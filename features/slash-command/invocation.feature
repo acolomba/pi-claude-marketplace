@@ -456,3 +456,31 @@ Feature: Slash command invocation
     Then the model receives these calls:
       | call | role | text       |
       | 1    | user | Shell: ran |
+  Scenario: A command reaches the model with the installed name of a skill that it mentions by the plugin.json name
+    Given pi runs with the scripted model
+    Given the marketplace "fixtures" is published as a dir source
+    Given the marketplace "fixtures" offers these plugins:
+      | name | version |
+      | demo | 1.0.0   |
+    Given the published plugin "demo" of the marketplace "fixtures" has the file ".claude-plugin/plugin.json" with this text:
+      """
+      { "name": "tools", "version": "1.0.0" }
+      """
+    Given the published plugin "demo" of the marketplace "fixtures" has the skill "review" described as "Reviews the draft." with this body:
+      """
+      Review the draft.
+      """
+    Given the published plugin "demo" of the marketplace "fixtures" has the slash command "deploy" described as "Deploys the build." with this body:
+      """
+      Use the skill tools:review, then run /tools:deploy again.
+      """
+    Given the marketplace "fixtures" is added to the project scope
+    Given the user has run "/claude:plugin install demo@fixtures --scope project"
+    Given the user has reloaded pi
+    Given the scripted model plays these steps:
+      | reply       |
+      | Hello, Ada. |
+    When the user prompts "/tools:deploy"
+    Then the model receives these calls:
+      | call | role | text                                                            |
+      | 1    | user | Use the skill /skill:tools-review, then run /tools:deploy again. |

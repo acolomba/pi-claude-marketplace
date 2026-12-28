@@ -54,15 +54,15 @@ function recordMatcherMismatches(
 /** Dropped skill hooks need consent but never signal a structural defect. */
 export async function resolveSkillHooks(
   args: {
-    readonly entry: { readonly name: string };
+    readonly prefix: string;
     readonly pluginRoot: string;
     readonly resolution: HooksResolution & Pick<ComponentPathResolution, "componentPaths">;
   },
   readers: { readonly readFileText: (file: string) => Promise<string> },
 ): Promise<boolean> {
-  const { entry, pluginRoot, resolution } = args;
+  const { prefix, pluginRoot, resolution } = args;
   const { discovered } = await discoverPluginSkills({
-    pluginName: entry.name,
+    pluginName: prefix,
     resolved: { pluginRoot, componentPaths: resolution.componentPaths },
   });
   const values = await Promise.all(

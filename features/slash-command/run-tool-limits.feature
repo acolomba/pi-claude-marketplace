@@ -283,3 +283,46 @@ Feature: Slash command run tool limits
       | user        | Leave the branch as it is.                                             |
       | assistant   | tool call run_plugin_command {"command":"demo:lint"}                   |
       | tool result | run_plugin_command failed: Skill execution blocked by permission rules |
+  Scenario: A limit on a skill holds for a plugin whose plugin.json name has a colon
+    Given pi runs with the scripted model
+    Given the marketplace "fixtures" is published as a dir source
+    Given the marketplace "fixtures" offers these plugins:
+      | name | version |
+      | demo | 1.0.0   |
+    Given the published plugin "demo" of the marketplace "fixtures" has the file ".claude-plugin/plugin.json" with this text:
+      """
+      { "name": "team:demo", "version": "1.0.0" }
+      """
+    Given the published plugin "demo" of the marketplace "fixtures" has the skill "review" described as "Reviews the draft." with this body:
+      """
+      Review the draft.
+      """
+    Given the published plugin "demo" of the marketplace "fixtures" has the slash command "deploy" described as "Deploys the build." with this body:
+      """
+      Deploy the build.
+      """
+    Given the published plugin "demo" of the marketplace "fixtures" has the slash command "guard" with this command file:
+      """
+      ---
+      description: Deploys the branch.
+      disallowed-tools: Skill(review), Skill(deploy)
+      ---
+
+      Start nothing of the plugin.
+      """
+    Given the marketplace "fixtures" is added to the project scope
+    Given the user has run "/claude:plugin install demo@fixtures --scope project", which did not fail
+    Given the user has reloaded pi
+    Given the scripted model plays these steps:
+      | reply    | tool               | arguments                                                                                     |
+      |          | read               | {"path":"{project dir}/.pi/pi-claude-marketplace/resources/skills/team-demo-review/SKILL.md"} |
+      |          | run_plugin_command | {"command":"team:demo:deploy"}                                                                |
+      | Stopped. |                    |                                                                                               |
+    When the user prompts "/team:demo:guard"
+    Then the model call 3 receives these messages:
+      | role        | text                                                                                                         |
+      | user        | Start nothing of the plugin.                                                                                 |
+      | assistant   | tool call read {"path":"{project dir}/.pi/pi-claude-marketplace/resources/skills/team-demo-review/SKILL.md"} |
+      | tool result | read failed: Skill execution blocked by permission rules                                                     |
+      | assistant   | tool call run_plugin_command {"command":"team:demo:deploy"}                                                  |
+      | tool result | run_plugin_command failed: Skill execution blocked by permission rules                                       |

@@ -698,6 +698,7 @@ test("FMRUN-02: the whole Skill limit refuses before a name limit, with its own 
 });
 
 for (const { rule, command, refusal, claudeName } of [
+  { rule: "Skill(deploy)", command: "team:demo:deploy", refusal: SKILL_BLOCKED },
   { rule: "Skill(demo:review)", command: "demo:review", refusal: SKILL_BLOCKED },
   { rule: "Skill(demo:review)", command: "/demo:review", refusal: SKILL_BLOCKED },
   { rule: "Skill(demo:review)", command: "demo:other", refusal: undefined },
@@ -835,6 +836,29 @@ for (const { label, requested, home } of [
     verify(ctx);
   });
 }
+
+test("a bare skill limit uses the full prefix of a staged skill", async () => {
+  // arrange
+  const pi = commandsPi(REVIEW_COMMAND);
+  const names = namesOf({ "demo-review": { name: "team:demo:review", prefix: "team:demo" } });
+  const ctx = readContext(1);
+
+  // act
+  const refusal = await judgeSkillCall(
+    pi,
+    names,
+    homedir,
+    limitsOf(["Skill(review)"]),
+    toolCall("read", { path: STAGED_REVIEW }),
+    ctx,
+  );
+
+  // assert
+  assert.deepStrictEqual(refusal, SKILL_BLOCKED);
+  verify(pi);
+  verify(names);
+  verify(ctx);
+});
 
 test("ISO-04: the limit Skill(demo:review) refuses a read of a shared store's demo:review SKILL.md by the name table with the project unloaded", async (t) => {
   // arrange

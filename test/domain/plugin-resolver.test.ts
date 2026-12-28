@@ -571,6 +571,41 @@ describe("resolveStrict", () => {
     ]);
   });
 
+  for (const [name, manifestName] of [
+    ["tools", "Tools"],
+    ["é", "e\u0301"],
+    ["tools", "tools"],
+    ["tools", undefined],
+  ] as const) {
+    test(
+      "keeps only a distinct manifest name for " + name + " and " + JSON.stringify(manifestName),
+      async () => {
+        // arrange
+        const root = pathUnderMarketplace("./local");
+        const context = resolveContext(marketplaceRoot, {
+          [root]: "dir",
+          ...(manifestName !== undefined && {
+            [path.join(root, ".claude-plugin", "plugin.json")]: {
+              contents: JSON.stringify({ name: manifestName }),
+            },
+          }),
+        });
+
+        // act
+        const plugin = await resolveStrict(pluginEntry({ name, source: "./local" }), context);
+
+        // assert
+        assert.strictEqual(plugin.state, "installable");
+        assert.strictEqual(plugin.name, name);
+        assert.strictEqual(
+          Object.hasOwn(plugin, "manifestName"),
+          manifestName !== undefined && manifestName !== name,
+        );
+        assert.strictEqual(plugin.manifestName, manifestName === name ? undefined : manifestName);
+      },
+    );
+  }
+
   test("D-CPL5-02: a refused plugin.json name makes the plugin unavailable, and the note names the rule", async () => {
     // arrange
     const context = resolveContext(marketplaceRoot, {
@@ -700,6 +735,9 @@ describe("resolveStrict", () => {
     const localRoot = pathUnderMarketplace("./local");
     const context = resolveContext(marketplaceRoot, {
       [localRoot]: "dir",
+      [path.join(localRoot, ".claude-plugin", "plugin.json")]: {
+        contents: JSON.stringify({ name: "tools" }),
+      },
       [path.join(localRoot, "hooks", "hooks.json")]: {
         contents: JSON.stringify({
           hooks: {
@@ -716,6 +754,7 @@ describe("resolveStrict", () => {
     // assert
     assert.deepStrictEqual(resolvedPlugin, {
       state: "partially-available",
+      manifestName: "tools",
       installable: true,
       name: "p1",
       pluginRoot: localRoot,

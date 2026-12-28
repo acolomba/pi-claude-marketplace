@@ -2272,7 +2272,10 @@ const SESSION_START_HOOKS = {
 test("writes the hooks config and records the plugin's hooks slug on the state row", async (t) => {
   // arrange
   const environment = await createHermeticEnvironment(t, "install-outcome-hooks-");
-  const seeded = await seedPlugin(environment.cwd, { hooksJson: SESSION_START_HOOKS });
+  const seeded = await seedPlugin(environment.cwd, {
+    hooksJson: SESSION_START_HOOKS,
+    pluginJson: { name: "tools" },
+  });
   const locations = locationsFor("project", environment.cwd);
 
   // act
@@ -2300,6 +2303,7 @@ test("writes the hooks config and records the plugin's hooks slug on the state r
   // materialized and carries the plugin id as its hooks-container slug, so a
   // later `info` need not read the config back off disk.
   const record = seeded.state.marketplaces.marketplace?.plugins.empty;
+  assert.strictEqual(record?.manifestName, "tools");
   assert.deepStrictEqual(record?.resources.hooks, ["empty"]);
   assert.deepStrictEqual(
     record?.hookEntries?.map((entry) => entry.event),
@@ -4841,6 +4845,7 @@ test("D-07-06: with no pathPinProbe override, a pinned path-source install falls
   assert.ok(ledgerOutcome.kind === "installed");
   assert.equal(ledgerOutcome.summary.version, "1.0.0");
   const record = seeded.state.marketplaces.marketplace?.plugins.empty;
+  assert.strictEqual(Object.hasOwn(record ?? {}, "manifestName"), false);
   assert.equal(record?.resolvedSha, tagOid);
   assert.ok(
     record?.resolvedSource.includes(`${path.sep}plugin-clones${path.sep}`),

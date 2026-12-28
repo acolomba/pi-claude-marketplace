@@ -78,3 +78,56 @@ Feature: Workflow listing
     Given the user has reloaded pi
     When the user lists the slash commands pi offers
     Then pi offers no workflow commands
+
+  Scenario: A workflow command carries the name of the plugin.json
+    Given pi runs with the scripted model and these companions:
+      | companion            |
+      | pi-dynamic-workflows |
+    Given the marketplace "fixtures" is published as a dir source
+    Given the marketplace "fixtures" offers these plugins:
+      | name | version |
+      | demo | 1.0.0   |
+    Given the published plugin "demo" of the marketplace "fixtures" has the file ".claude-plugin/plugin.json" with this text:
+      """
+      { "name": "tools", "version": "1.0.0" }
+      """
+    Given the published plugin "demo" of the marketplace "fixtures" has the workflow "hello" described as "Says hello." that returns "Hello from demo."
+    Given the marketplace "fixtures" is added to the user scope
+    Given the user has run "/claude:plugin install demo@fixtures --scope user"
+    Given the user has reloaded pi
+    When the user lists the slash commands pi offers
+    Then pi offers these workflow commands:
+      | command      | description |
+      | /tools:hello | Says hello. |
+
+  Scenario: Info on a plugin that is not installed names its workflow after the plugin.json
+    Given pi runs with the scripted model and these companions:
+      | companion            |
+      | pi-dynamic-workflows |
+    Given the marketplace "fixtures" is published as a dir source
+    Given the marketplace "fixtures" offers these plugins:
+      | name | version |
+      | demo | 1.0.0   |
+    Given the published plugin "demo" of the marketplace "fixtures" has the file ".claude-plugin/plugin.json" with this text:
+      """
+      { "name": "tools", "version": "1.0.0" }
+      """
+    Given the published plugin "demo" of the marketplace "fixtures" has the workflow "hello" described as "Says hello." that returns "Hello from demo."
+    Given the marketplace "fixtures" is added to the user scope
+    When the user runs "/claude:plugin info demo@fixtures"
+    Then the result has these fields:
+      | kind                           | plugin-info                                            |
+      | marketplace details autoupdate | false                                                  |
+      | marketplace name               | fixtures                                               |
+      | marketplace scope              | user                                                   |
+      | needs reload                   | false                                                  |
+      | plugin components resolved     | true                                                   |
+      | plugin components skills       | demo-skill                                             |
+      | plugin components workflows    | tools:hello                                            |
+      | plugin id                      | demo@fixtures                                          |
+      | plugin name                    | demo                                                   |
+      | plugin reasons                 |                                                        |
+      | plugin requires                | [{"companion":"pi-dynamic-workflows","missing":false}] |
+      | plugin status                  | available                                              |
+      | plugin version                 | 1.0.0                                                  |
+      | severity                       | info                                                   |

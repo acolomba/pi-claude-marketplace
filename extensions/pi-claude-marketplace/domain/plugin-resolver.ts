@@ -64,7 +64,12 @@ import { MANIFEST_CANDIDATES } from "./manifest-path.ts";
 import { entryFaultOf } from "./manifest.ts";
 import { effectiveMcpCompatibility, type ActiveMcpImplementation } from "./mcp-implementation.ts";
 import { resolveStrictMcp, type McpResolution } from "./mcp-resolution.ts";
-import { assertSafeName, isReservedRecordKey, manifestNameRefusal } from "./name.ts";
+import {
+  assertSafeName,
+  componentPrefix,
+  isReservedRecordKey,
+  manifestNameRefusal,
+} from "./name.ts";
 import { resolveSkillHooks } from "./skill-hooks-resolution.ts";
 import {
   parseEntrySource,
@@ -178,6 +183,7 @@ function unavailable(
  * preflight stage: `defaultEnabled` (DFEN-03) and `description` (ANAME-06).
  */
 interface PluginMetadata {
+  readonly ownName: Pick<ResolvedPluginInstallable, "manifestName">;
   readonly defaultEnabled: boolean;
   readonly description: string | undefined;
 }
@@ -212,6 +218,7 @@ function materializableFields(
     declaredMcpServers: partial.declaredMcpServers,
     ...(partial.mcpBundle !== undefined && { mcpBundle: partial.mcpBundle }),
     ...(partial.hooksValue !== undefined && { hooksValue: partial.hooksValue }),
+    ...metadata.ownName,
     ...agentHookFlags,
     ...mcpToolHookFlags,
     ...(partial.skillHttpHookHosts !== undefined && {
@@ -730,6 +737,7 @@ async function preflightStages(
     manifest: manifestResult.manifest,
     partial,
     metadata: {
+      ownName: resolveManifestName(entry, manifestResult.manifest),
       defaultEnabled: resolveDefaultEnabled(entry, manifestResult.manifest),
       description: resolveDescription(entry, manifestResult.manifest),
     },
@@ -838,7 +846,8 @@ export async function resolveStrict(
   }
 
   const { pluginRoot, manifest, partial, metadata } = pre;
-  const dirty = await runStructuralStages({ entry, ctx, pluginRoot, manifest, partial });
+  const prefix = componentPrefix(entry.name, metadata.ownName);
+  const dirty = await runStructuralStages({ prefix, entry, ctx, pluginRoot, manifest, partial });
   const optionsDirty = resolveUserConfig(entry, manifest, partial);
 
   // Step 9 (PR-3 / PR-4): unsupported components declared explicitly or via
@@ -931,6 +940,7 @@ export function resolutionFor(
  * subset; hooks-config discovery remains the separate shared stage below.
  */
 async function runStructuralStages(args: {
+  readonly prefix: string;
   readonly entry: PluginEntry;
   readonly ctx: ResolveContext;
   readonly pluginRoot: string;
@@ -960,7 +970,7 @@ async function runStructuralStages(args: {
       { statKind: statKindOf(ctx), readFileText: readFileTextOf(ctx) },
     ),
     await resolveSkillHooks(
-      { entry, pluginRoot, resolution: partial },
+      { prefix: args.prefix, pluginRoot, resolution: partial },
       { readFileText: readFileTextOf(ctx) },
     ),
   );
@@ -1143,4 +1153,12 @@ export function requirePartialInstallable(
     partialable: false,
     ...(resolved.refusal !== undefined && { refusal: resolved.refusal }),
   });
+}
+
+function resolveManifestName(
+  entry: PluginEntry,
+  manifest: Record<string, unknown> | null,
+): Pick<ResolvedPluginInstallable, "manifestName"> {
+  const manifestName = manifest?.name;
+  return typeof manifestName === "string" && manifestName !== entry.name ? { manifestName } : {};
 }

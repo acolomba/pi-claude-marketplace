@@ -252,10 +252,18 @@ Feature: Plugin install
       | ./plugins   |
       | ./plugins/  |
 
-  Scenario: A plugin whose plugin.json holds another name keeps the name of its entry
+  Scenario: The components of a plugin carry the name of its plugin.json
     Given the published plugin "demo" of the marketplace "fixtures" has the file ".claude-plugin/plugin.json" with this text:
       """
-      { "name": "other", "version": "1.0.0" }
+      { "name": "tools", "version": "1.0.0" }
+      """
+    Given the published plugin "demo" of the marketplace "fixtures" has the skill "review" described as "Reviews the draft." with this body:
+      """
+      Review the draft.
+      """
+    Given the published plugin "demo" of the marketplace "fixtures" has the slash command "deploy" described as "Deploys the build." with this body:
+      """
+      Deploy the build.
       """
     When the user runs "/claude:plugin install demo@fixtures --scope project"
     Then the result lists these plugins:
@@ -264,10 +272,47 @@ Feature: Plugin install
     Then the installation record of the project scope holds these plugins:
       | id            | version | enabled |
       | demo@fixtures | 1.0.0   | true    |
+    Then the project scope stages these skills and prompts:
+      | kind   | name             |
+      | skill  | tools-demo-skill |
+      | skill  | tools-review     |
+      | prompt | tools:deploy.md  |
     When the user reloads pi
     Then the session offers these skills:
-      | command           | description            |
-      | /skill:demo-skill | A skill of demo 1.0.0. |
+      | command                 | description            |
+      | /skill:tools-demo-skill | A skill of demo 1.0.0. |
+      | /skill:tools-review     | Reviews the draft.     |
+
+  Scenario: Installing a second plugin whose plugin.json has the same name fails while both have a component of one name
+    Given the published plugin "demo" of the marketplace "fixtures" has the file ".claude-plugin/plugin.json" with this text:
+      """
+      { "name": "tools", "version": "1.0.0" }
+      """
+    Given the published plugin "demo" of the marketplace "fixtures" has the slash command "deploy" described as "Deploys the build." with this body:
+      """
+      Deploy the build.
+      """
+    Given the user has run "/claude:plugin install demo@fixtures --scope project"
+    Given the marketplace "more" is published as a dir source
+    Given the marketplace "more" offers these plugins:
+      | name  | version |
+      | other | 1.0.0   |
+    Given the published plugin "other" of the marketplace "more" has the file ".claude-plugin/plugin.json" with this text:
+      """
+      { "name": "tools", "version": "1.0.0" }
+      """
+    Given the published plugin "other" of the marketplace "more" has the slash command "deploy" described as "Deploys the build." with this body:
+      """
+      Deploy the build.
+      """
+    Given the marketplace "more" is added to the project scope
+    When the user runs "/claude:plugin install other@more --scope project"
+    Then the result lists these plugins:
+      | marketplace name | marketplace scope | id         | name  | status | reasons | scope   | cause chain                                                                        | cause truncated | leaks | rollback partial |
+      | more             | project           | other@more | other | failed |         | project | Cross-plugin name conflict:\n  - command "tools:deploy" already owned by plugin "demo" | false           |       |                  |
+    Then the installation record of the project scope holds these plugins:
+      | id            | version | enabled |
+      | demo@fixtures | 1.0.0   | true    |
 
   Scenario Outline: A plugin whose plugin.json name <rule> is refused
     Given the published plugin "demo" of the marketplace "fixtures" has the file ".claude-plugin/plugin.json" with this text:

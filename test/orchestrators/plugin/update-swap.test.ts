@@ -4688,3 +4688,57 @@ test("D-SI-02: an update whose new workflow name is taken after its intent mark 
     [{ reason: "rollback partial", phases: ["workflows", "mcp"] }],
   );
 });
+
+for (const [previous, name, blocked, expected] of [
+  [undefined, "tools", false, "tools"],
+  ["old", "tools", false, "tools"],
+  ["old", "hello", false, undefined],
+  ["old", "hello", true, "old"],
+] as const) {
+  test(
+    "updates the stored prefix from " +
+      (previous ?? "the entry name") +
+      " to " +
+      name +
+      " with the skill commit " +
+      (blocked ? "blocked" : "allowed"),
+    async (t) => {
+      // arrange
+      const { cwd } = await createHermeticEnvironment(t, "update-name-");
+      const args = await seedOptionsUpdate(cwd, {}, undefined);
+      const state = await loadState(args.locations.extensionRoot);
+      const record = state.marketplaces.mp?.plugins.hello;
+      assert.ok(record);
+      if (previous !== undefined) {
+        record.manifestName = previous;
+      }
+
+      await saveState(args.locations.extensionRoot, state);
+      await writeFile(
+        path.join(cwd, "mp-src", "plugins", "hello", ".claude-plugin", "plugin.json"),
+        JSON.stringify({ name, version: "2.0.0" }),
+      );
+      if (blocked) {
+        await mkdir(args.locations.skillsTargetDir, { recursive: true });
+        await writeFile(
+          path.join(args.locations.skillsTargetDir, "hello-tool"),
+          "old-resource-tree",
+        );
+      }
+
+      const preflight = await preparePluginUpdate({ policy: UPDATE_POLICY, ...args });
+      assert.ok(!("partition" in preflight));
+
+      // act
+      const outcome = await swapPluginUpdate(args, preflight, UPDATE_POLICY);
+
+      // assert
+      assert.strictEqual(outcome.partition, blocked ? "failed" : "updated");
+      const updated = (await loadState(args.locations.extensionRoot)).marketplaces.mp?.plugins
+        .hello;
+      assert.ok(updated);
+      assert.strictEqual(updated.manifestName, expected);
+      assert.strictEqual(Object.hasOwn(updated, "manifestName"), expected !== undefined);
+    },
+  );
+}

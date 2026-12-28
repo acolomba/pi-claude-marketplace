@@ -15,6 +15,7 @@ import { projectContext, quietContext } from "./tool-call-doubles.ts";
 
 import type {
   PathLimit,
+  StartedName,
   ToolLimit,
 } from "../../../extensions/pi-claude-marketplace/orchestrators/run-settings/limit-rules.ts";
 import type { ExtensionContext } from "../../../extensions/pi-claude-marketplace/platform/pi-api.ts";
@@ -57,7 +58,7 @@ function limitOf(rule: string, ctx: ExtensionContext): ToolLimit {
 }
 
 /** The Claude-form names that the `Skill(<name>)` rule `rule` accepts. */
-function skillNamesOf(rule: string): (claudeName: string) => boolean {
+function skillNamesOf(rule: string): (start: StartedName) => boolean {
   const limit = limitOf(rule, quietContext());
   if (limit.kind !== "skill" || limit.names === undefined) {
     throw new Error(`${rule} is no Skill name limit`);
@@ -192,7 +193,29 @@ for (const { rules, limits } of [
   });
 }
 
-for (const { rule, claudeName, accepted } of [
+for (const { rule, claudeName, accepted, prefix } of [
+  { rule: "Skill(review)", claudeName: "team:demo:review", prefix: "team:demo", accepted: true },
+  {
+    rule: "Skill(team:demo:review)",
+    claudeName: "team:demo:review",
+    prefix: "team:demo",
+    accepted: true,
+  },
+  {
+    rule: "Skill(team:demo:*)",
+    claudeName: "team:demo:review",
+    prefix: "team:demo",
+    accepted: true,
+  },
+  { rule: "Skill(team:*)", claudeName: "team:demo:review", prefix: "team:demo", accepted: true },
+  {
+    rule: "Skill(demo:review)",
+    claudeName: "team:demo:review",
+    prefix: "team:demo",
+    accepted: false,
+  },
+  { rule: "Skill(web)", claudeName: "demo:build:web", prefix: "demo", accepted: false },
+  { rule: "Skill(deploy)", claudeName: "team:demo:deploy", accepted: true },
   { rule: "Skill(demo:review)", claudeName: "demo:review", accepted: true },
   { rule: "Skill(demo:review)", claudeName: "demo:other", accepted: false },
   { rule: "Skill(demo:review *)", claudeName: "demo:review", accepted: true },
@@ -207,7 +230,7 @@ for (const { rule, claudeName, accepted } of [
     const names = skillNamesOf(rule);
 
     // act
-    const answer = names(claudeName);
+    const answer = names({ name: claudeName, prefix });
 
     // assert
     assert.strictEqual(answer, accepted);

@@ -31,7 +31,7 @@ import { randomUUID } from "node:crypto";
 import { mkdir, rename, unlink, writeFile } from "node:fs/promises";
 import path from "node:path";
 
-import { assertSafeName } from "../../domain/name.ts";
+import { assertSafeName, componentPrefix } from "../../domain/name.ts";
 import { BridgeStagingError } from "../../shared/errors-bridges.ts";
 import {
   appendLeakToError,
@@ -141,7 +141,8 @@ export async function prepareStageCommands(
   ops: RemovalOps,
   input: StageCommandsInput,
 ): Promise<PreparedCommandsStaging> {
-  const { locations, pluginName, pluginRoot, pluginDataDir, resolved, cwd } = input;
+  const { locations, pluginRoot, pluginDataDir, resolved, cwd } = input;
+  const pluginName = componentPrefix(input.pluginName, resolved);
   const previousNames = input.previousCommandNames ?? [];
   // D-07: discover returns { discovered, warnings }. warnings carry
   // duplicate-generated-name first-wins skips across multiple
@@ -229,7 +230,7 @@ export async function prepareStageCommands(
         renamePairs.push({ from: stagedFile, to: targetFile });
         stagedNames.push(command.generatedName);
       } catch (err) {
-        throw contextualStagingError(pluginName, command.generatedName, err);
+        throw contextualStagingError(input.pluginName, command.generatedName, err);
       }
     }
   } catch (err) {

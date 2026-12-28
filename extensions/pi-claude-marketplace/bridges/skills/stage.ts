@@ -22,7 +22,7 @@ import path from "node:path";
 import { descriptionFallback } from "../../domain/description-fallback.ts";
 import { forkFrontmatterOf } from "../../domain/fork-plan.ts";
 import { invocationFieldWarnings } from "../../domain/invocation-frontmatter.ts";
-import { assertSafeName } from "../../domain/name.ts";
+import { assertSafeName, componentPrefix } from "../../domain/name.ts";
 import {
   commandUpstreamNames,
   discoverPluginSkills,
@@ -455,7 +455,8 @@ export async function prepareStageSkills(
   ops: RemovalOps,
   input: StageSkillsInput,
 ): Promise<PreparedSkillsStaging> {
-  const { locations, pluginName, pluginRoot, pluginDataDir, resolved, cwd } = input;
+  const { locations, pluginRoot, pluginDataDir, resolved, cwd } = input;
+  const pluginName = componentPrefix(input.pluginName, resolved);
   const previousNames = input.previousSkillNames ?? [];
 
   // D-07: discover returns { discovered, warnings }. warnings surface

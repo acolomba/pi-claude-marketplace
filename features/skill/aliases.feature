@@ -415,3 +415,34 @@ Feature: Skill aliases
     Then pi's terminal menu offers these slash commands:
       | command    | argument hint | description       |
       | demo:fancy | <change> now  | Reviews a change. |
+  Scenario Outline: A skill answers to the names that its plugin's plugin.json name gives it
+    Given the published plugin "demo" of the marketplace "fixtures" has the file ".claude-plugin/plugin.json" with this text:
+      """
+      { "name": "team:demo", "version": "1.0.0" }
+      """
+    Given the published plugin "demo" of the marketplace "fixtures" has the skill "review" with this skill file:
+      """
+      ---
+      name: fancy
+      description: Reviews a change.
+      ---
+
+      Review the change.
+      """
+    Given the marketplace "fixtures" is added to the project scope
+    Given the user has run "/claude:plugin install demo@fixtures --scope project"
+    Given the user has reloaded pi
+    Given the scripted model plays these steps:
+      | reply  |
+      | Noted. |
+    When the user prompts "<typed name> Ada"
+    Then the model receives these calls:
+      | call | role | text      |
+      | 1    | user | <message> |
+
+    Examples:
+      | typed name        | message                                                                                                                                                                                                                                                                             |
+      | /team:demo:review | <skill name="team-demo-fancy" location="{project dir}/.pi/pi-claude-marketplace/resources/skills/team-demo-fancy/SKILL.md">\nReferences are relative to {project dir}/.pi/pi-claude-marketplace/resources/skills/team-demo-fancy.\n\nReview the change.\n\nARGUMENTS: Ada\n</skill> |
+      | /team:demo:fancy  | <skill name="team-demo-fancy" location="{project dir}/.pi/pi-claude-marketplace/resources/skills/team-demo-fancy/SKILL.md">\nReferences are relative to {project dir}/.pi/pi-claude-marketplace/resources/skills/team-demo-fancy.\n\nReview the change.\n\nARGUMENTS: Ada\n</skill> |
+      | /fancy            | <skill name="team-demo-fancy" location="{project dir}/.pi/pi-claude-marketplace/resources/skills/team-demo-fancy/SKILL.md">\nReferences are relative to {project dir}/.pi/pi-claude-marketplace/resources/skills/team-demo-fancy.\n\nReview the change.\n\nARGUMENTS: Ada\n</skill> |
+      | /demo:review      | /demo:review Ada                                                                                                                                                                                                                                                                    |

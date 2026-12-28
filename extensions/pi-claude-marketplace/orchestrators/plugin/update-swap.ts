@@ -1040,6 +1040,12 @@ function applyAllSuccessRecordFields(sRecord: PluginStateRecord, preflight: Plug
   sRecord.mcpBundle = installable.mcpBundle === true;
 
   sRecord.resolvedSource = installable.pluginRoot;
+  if (installable.manifestName === undefined) {
+    delete sRecord.manifestName;
+  } else {
+    sRecord.manifestName = installable.manifestName;
+  }
+
   // PURL-06 / D-78-01: write the git-source commit identity so the
   // post-commit GC and the next update read the swapped sha. Undefined for
   // an unpinned source (no clone to protect). WR-01: also clear a STALE

@@ -314,34 +314,34 @@ describe("prepareStageWorkflows", () => {
     const pluginRoot = await createPluginRoot(t, "workflows-envelope-source-");
     const workflowsDir = await createWorkflowsDir(pluginRoot);
     await writeWorkflowScript(workflowsDir, "greet.js", GREET_SOURCE);
-    const expectedTarget = await locations.workflowArtifactPath("acme:greet");
+    const expectedTarget = await locations.workflowArtifactPath("tools:greet");
 
     // act
     const prepared = stagedPreparation(
       await prepareStageWorkflows({
         locations,
         pluginName: PLUGIN_NAME,
-        resolved: resolvedPlugin(pluginRoot, ["workflows"]),
+        resolved: { ...resolvedPlugin(pluginRoot, ["workflows"]), manifestName: "tools" },
       }),
     );
-    const stagedBytes = await readFile(path.join(prepared.stagingRoot, "acme:greet.json"), "utf8");
+    const stagedBytes = await readFile(path.join(prepared.stagingRoot, "tools:greet.json"), "utf8");
 
     // assert
     assert.strictEqual(prepared.kind, "staged");
     assert.deepStrictEqual(prepared.result, {
-      stagedNames: ["acme:greet"],
+      stagedNames: ["tools:greet"],
       warnings: [],
       unownedNames: [],
     });
     assert.deepStrictEqual(
       prepared._renamePairs.map((pair) => pair.name),
-      ["acme:greet"],
+      ["tools:greet"],
     );
     assert.deepStrictEqual(
       prepared._renamePairs.map((pair) => pair.to),
       [expectedTarget],
     );
-    assert.strictEqual(stagedBytes, GREET_ENVELOPE);
+    assert.strictEqual(stagedBytes, GREET_ENVELOPE.replace("acme:greet", "tools:greet"));
   });
 
   test("omits the description key rather than emitting an empty one", async (t) => {
