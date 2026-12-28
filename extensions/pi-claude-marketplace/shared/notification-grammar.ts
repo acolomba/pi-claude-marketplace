@@ -624,6 +624,17 @@ function renderPerson(person: InfoPerson): string {
   return `${person.name}${email}${url}`;
 }
 
+const DISPLAY_LINES: readonly [string, (row: PluginInfoRow) => string | undefined][] = [
+  ["display name", (row) => (row.displayName === row.name ? undefined : row.displayName)],
+  ["author", (row) => (row.author === undefined ? undefined : renderPerson(row.author))],
+  ["homepage", (row) => row.homepage],
+  ["repository", (row) => row.repository],
+  ["license", (row) => row.license],
+  ["keywords", (row) => row.keywords?.join(", ")],
+  ["category", (row) => row.category],
+  ["tags", (row) => row.tags?.join(", ")],
+];
+
 /** Encode an info-only view; never alter the parsed policy used for matching. */
 function renderAllowedMarketplaces(names: readonly string[]): string {
   return JSON.stringify(names).replace(
@@ -998,7 +1009,7 @@ export function renderPruneCommittedWarning(
  * marketplace header at col 0;
  * plugin row at 2-space indent (status glyph + name + optional scope
  * bracket + version + (status) + optional reasons brace); optional
- * description block wrapped via `wrapDescription(text, 4, 66)`; then
+ * description block wrapped via `wrapDescription(text, 4, 66)`, display lines, then
  * either per-kind component lists at 4-space indent + optional
  * `requires:` line + optional `dependencies:` line
  * (componentsResolved: true), or the single marker line
@@ -1025,7 +1036,7 @@ export function renderPluginInfo(message: PluginInfoMessage): string {
   const plugin = message.plugin;
 
   // INFO-02 standard path: marketplace header + 2-space-indent row + optional
-  // description + per-kind components.
+  // description + display lines + clone note + per-kind components.
   const lines: string[] = [
     composeMpInfoHeader(
       message.marketplaceName,
@@ -1048,11 +1059,22 @@ export function renderPluginInfo(message: PluginInfoMessage): string {
     lines.push(...wrapDescription(plugin.description, 4, DESCRIPTION_MAX_COLS));
   }
 
+  for (const [label, read] of DISPLAY_LINES) {
+    const value = read(plugin);
+    if (value !== undefined) {
+      lines.push(`    ${label}: ${value}`);
+    }
+  }
+
   lines.push(...composeCloneNoteLines(plugin.clone, "    "));
 
   // INFO-02 / INFO-05: per-kind components OR the unresolved marker.
   switch (plugin.componentsResolved) {
     case true:
+      if (plugin.componentPrefix !== undefined) {
+        lines.push(`    component prefix: ${plugin.componentPrefix}`);
+      }
+
       appendResolvedComponentLines(lines, plugin.components, plugin.requires, plugin.dependencies);
       break;
 

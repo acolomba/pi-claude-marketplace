@@ -238,9 +238,7 @@ function shownPerson(person: InfoPerson): InfoPerson | undefined {
   }
 
   const email = displayText(person.email ?? "", INFO_TEXT_LIMIT);
-  const link = displayLink(person.url ?? "");
-  // A cut address leads elsewhere, so a longer one is left out.
-  const url = link !== undefined && link.length <= INFO_TEXT_LIMIT ? link : undefined;
+  const url = shownLink(person.url);
   return { name, ...(email !== "" && { email }), ...(url !== undefined && { url }) };
 }
 
@@ -254,9 +252,47 @@ function plainMarketplaceInfo(message: MarketplaceInfoMessage): MarketplaceInfoM
     : { ...texts, source, ...(person !== undefined && { owner: person }) };
 }
 
+/** A cut address leads elsewhere, so omit a longer one. */
+function shownLink(value: string | undefined): string | undefined {
+  const link = displayLink(value ?? "");
+  return link !== undefined && link.length <= INFO_TEXT_LIMIT ? link : undefined;
+}
+
+function shownList(items: readonly string[] | undefined): string[] | undefined {
+  const result: string[] = [];
+  let remaining = INFO_TEXT_LIMIT;
+  for (const item of items ?? []) {
+    const text = displayText(item);
+    if (!text) {
+      continue;
+    }
+
+    remaining -= Array.from(text).length;
+    if (remaining < 0) {
+      break;
+    }
+
+    result.push(text);
+    remaining -= 2;
+  }
+
+  return result.length ? result : undefined;
+}
+
 function plainPluginInfo(message: PluginInfoMessage): PluginInfoMessage {
-  const plugin = plain(message.plugin) as PluginInfoMessage["plugin"];
-  return plugin === message.plugin ? message : { ...message, plugin };
+  const { author, homepage, repository, keywords, tags, ...rest } = message.plugin;
+  const plugin = {
+    ...(plain(rest) as typeof rest),
+    author: author === undefined ? undefined : shownPerson(author),
+    homepage: shownLink(homepage),
+    repository: shownLink(repository),
+    keywords: shownList(keywords),
+    tags: shownList(tags),
+  };
+  const shown = Object.fromEntries(
+    Object.entries(plugin).filter(([, value]) => value !== undefined && value !== ""),
+  ) as PluginInfoMessage["plugin"];
+  return isDeepStrictEqual(shown, message.plugin) ? message : { ...message, plugin: shown };
 }
 
 /**

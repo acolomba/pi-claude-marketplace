@@ -789,7 +789,16 @@ test("VER-02: an available path plugin shows the version its plugin.json declare
       mpName: "mp",
       manifest: {
         name: "mp",
-        plugins: [{ name: "bar", source: "./bar", version: "0.5.0", skills: "./skills" }],
+        plugins: [
+          {
+            name: "bar",
+            source: "./bar",
+            version: "0.5.0",
+            description: "",
+            keywords: [],
+            skills: "./skills",
+          },
+        ],
       },
       installablePluginDirs: ["bar"],
       componentDirs: { bar: ["skills/s1"] },
@@ -797,7 +806,7 @@ test("VER-02: an available path plugin shows the version its plugin.json declare
     await mkdir(path.join(mpRoot, "bar", ".claude-plugin"), { recursive: true });
     await writeFile(
       path.join(mpRoot, "bar", ".claude-plugin", "plugin.json"),
-      JSON.stringify({ name: "bar", version: "0.6.0" }),
+      JSON.stringify({ name: "kit", version: "0.6.0", description: "Tools", keywords: ["lint"] }),
     );
 
     const { ctx, run, notifications } = makeCtx();
@@ -806,7 +815,14 @@ test("VER-02: an available path plugin shows the version its plugin.json declare
     // assert
     assert.equal(
       notifications[0]!.message,
-      ["● mp [user] <no autoupdate>", "  ○ bar v0.6.0 (available)", "    skills: s1"].join("\n"),
+      [
+        "● mp [user] <no autoupdate>",
+        "  ○ bar v0.6.0 (available)",
+        "    Tools",
+        "    keywords: lint",
+        "    component prefix: kit",
+        "    skills: s1",
+      ].join("\n"),
     );
   });
 });
@@ -829,13 +845,14 @@ test("VER-02: a partially available path plugin shows the version its plugin.jso
     await mkdir(path.join(mpRoot, "bar", ".claude-plugin"), { recursive: true });
     await writeFile(
       path.join(mpRoot, "bar", ".claude-plugin", "plugin.json"),
-      JSON.stringify({ name: "bar", version: "0.6.0" }),
+      JSON.stringify({ name: "kit", version: "0.6.0" }),
     );
 
     const { ctx, run, notifications } = makeCtx();
     // act
     await getPluginInfo({ ctx, run, marketplace: "mp", plugin: "bar", scope: "user", cwd });
     // assert
+    assert.match(notifications[0]!.message, /component prefix: kit/);
     assert.match(
       notifications[0]!.message,
       /^ {2}\S+ bar v0\.6\.0 \(partially-available\) \{lsp\}$/m,
@@ -3162,6 +3179,7 @@ for (const manifestName of ["alpha", "tools"]) {
           message: [
             "● mp [user] <no autoupdate>",
             "  ● alpha v1.0.0 (installed) {not in manifest}",
+            ...(manifestName === "alpha" ? [] : ["    component prefix: tools"]),
             `    mcp: plugin:${manifestName}:db (status unknown), plugin:${manifestName}:my.api (status unknown)`,
             "    requires: pi-mcp-adapter (missing)",
           ].join("\n"),
@@ -3438,10 +3456,11 @@ test("plugin info manifest absent: D-96-03: a record with no recorded hooks omit
   });
 });
 
-test("OPIC-F27 / RMV-04: the info reader opens no file for a record-only row", async () => {
+test("OPIC-F27 / RMV-04: a record-only row reads the installed plugin.json and no other file", async () => {
   await withHermeticHome(async ({ home, cwd }) => {
     // arrange
     const userRoot = path.join(home, ".pi", "agent");
+    const root = path.join(userRoot, "marketplaces", "mp", "alpha");
     const mpRoot = await seedPathMarketplace({
       scope: "user",
       scopeRoot: userRoot,
@@ -3450,6 +3469,7 @@ test("OPIC-F27 / RMV-04: the info reader opens no file for a record-only row", a
       manifest: { name: "mp", plugins: [] },
       installed: {
         alpha: {
+          resolvedSource: root,
           version: "1.0.0",
           resources: { hooks: ["alpha"] },
           hookEntries: [{ event: "Stop" }],
@@ -3464,6 +3484,9 @@ test("OPIC-F27 / RMV-04: the info reader opens no file for a record-only row", a
         PreToolUse: [{ matcher: "Bash", hooks: [{ type: "command", command: "echo b" }] }],
       }),
     );
+    await mkdir(root, { recursive: true });
+    const file = path.join(root, "plugin.json");
+    await writeFile(file, JSON.stringify({ description: "Recorded." }));
     const reads: string[] = [];
     const lists: string[] = [];
     const reader: PluginInfoReader = {
@@ -3491,7 +3514,7 @@ test("OPIC-F27 / RMV-04: the info reader opens no file for a record-only row", a
     });
 
     // assert
-    assert.deepEqual(reads, []);
+    assert.deepEqual(reads, [file]);
     assert.deepEqual(lists, []);
     assert.deepEqual(await readdir(mpRoot, { recursive: true }), before);
     assert.deepStrictEqual(notifications, [
@@ -3499,6 +3522,7 @@ test("OPIC-F27 / RMV-04: the info reader opens no file for a record-only row", a
         message: [
           "● mp [user] <no autoupdate>",
           "  ● alpha v1.0.0 (installed) {not in manifest}",
+          "    Recorded.",
           "    hooks:",
           "      Stop",
           "    skills: alpha-skill",
@@ -7409,7 +7433,7 @@ test("FTCH-03: info --fetch on a COLD pinned git plugin materializes the clone t
     await mkdir(path.join(fixtureRepoDir, ".claude-plugin"), { recursive: true });
     await writeFile(
       path.join(fixtureRepoDir, ".claude-plugin", "plugin.json"),
-      JSON.stringify({ name: "gplug" }),
+      JSON.stringify({ name: "gplug", license: "MIT", dependencies: ["new@mp"] }),
     );
     await mkdir(path.join(fixtureRepoDir, "skills", "fetched-skill"), { recursive: true });
     await writeFile(
@@ -7438,6 +7462,7 @@ test("FTCH-03: info --fetch on a COLD pinned git plugin materializes the clone t
               ref: "main",
             },
             version: "1.0.0",
+            dependencies: ["old@mp"],
           },
         ],
       },
@@ -7463,6 +7488,8 @@ test("FTCH-03: info --fetch on a COLD pinned git plugin materializes the clone t
     assert.ok(gitState.cloneCalls.length >= 1, "the fetch hook cloned the cold mirror");
     assert.equal(notifications.length, 1);
     const msg = notifications[0]!.message;
+    assert.match(msg, /license: MIT/);
+    assert.match(msg, /dependencies: old@mp/);
     assert.match(msg, /○ gplug v1\.0\.0 \(available\)/, msg);
     assert.match(msg, /skills: fetched-skill/, msg);
     assert.doesNotMatch(msg, /components: not resolved/, msg);
@@ -15330,5 +15357,96 @@ test("an available plugin lists its server under the manifest name", async () =>
 
     // assert
     assert.match(notifications[0]!.message, /mcp: plugin:tools:api/);
+  });
+});
+
+for (const { label, plugins, record } of [
+  { label: "dropped disabled", plugins: [], record: { disabled: true } },
+  { label: "dropped partial", plugins: [], record: { unsupported: ["lsp"] } },
+  {
+    label: "refused entry",
+    plugins: [{ name: "alpha", source: "./alpha", description: 7 }],
+    record: {},
+  },
+  {
+    label: "uncached new commit",
+    plugins: [
+      {
+        name: "alpha",
+        source: { source: "github", repo: "org/repo", sha: "a".repeat(40) },
+        category: "tools",
+      },
+    ],
+    record: {},
+  },
+]) {
+  test(`info reads the installed display fields for a ${label} plugin`, async () => {
+    await withHermeticHome(async ({ home, cwd }) => {
+      // arrange
+      const scopeRoot = path.join(home, ".pi", "agent");
+      const resolvedSource = path.join(scopeRoot, "marketplaces", "mp", "alpha");
+      await seedPathMarketplace({
+        scope: "user",
+        scopeRoot,
+        cwd,
+        mpName: "mp",
+        manifest: { name: "mp", plugins },
+        installed: { alpha: { version: "1.0.0", resolvedSource, ...record } },
+      });
+      await mkdir(resolvedSource, { recursive: true });
+      await writeFile(
+        path.join(resolvedSource, "plugin.json"),
+        JSON.stringify({
+          name: "alpha",
+          license: "MIT",
+          category: "hidden",
+          dependencies: ["hidden@mp"],
+        }),
+      );
+      const { ctx, run, notifications } = makeCtx();
+
+      // act
+      await getPluginInfo({ ctx, run, marketplace: "mp", plugin: "alpha", scope: "user", cwd });
+
+      // assert
+      const text = notifications[0]?.message ?? "";
+      assert.match(text, /license: MIT/);
+      assert.doesNotMatch(text, /hidden/);
+      assert.equal(text.includes("category: tools"), label === "uncached new commit");
+    });
+  });
+}
+
+test("a partially available warm clone shows its component prefix", async () => {
+  await withHermeticHome(async ({ home, cwd }) => {
+    // arrange
+    const cloneUrl = "https://example.com/kit";
+    await seedPathMarketplace({
+      scope: "user",
+      scopeRoot: path.join(home, ".pi", "agent"),
+      cwd,
+      mpName: "mp",
+      manifest: {
+        name: "mp",
+        plugins: [{ name: "alpha", source: { source: "url", url: cloneUrl } }],
+      },
+    });
+    await seedWarmMirror({
+      scope: "user",
+      cwd,
+      cloneUrl,
+      pluginJson: { name: "kit", lspServers: { server: {} } },
+      componentDirs: ["skills/bravo"],
+    });
+    const { ctx, run, notifications } = makeCtx();
+
+    // act
+    await getPluginInfo({ ctx, run, marketplace: "mp", plugin: "alpha", scope: "user", cwd });
+
+    // assert
+    assert.match(
+      notifications[0]?.message ?? "",
+      /\(partially-available\) .*\n {4}component prefix: kit\n {4}skills: bravo/,
+    );
   });
 });

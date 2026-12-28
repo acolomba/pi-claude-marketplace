@@ -1084,6 +1084,23 @@
                 "version": { "type": "string" },
                 "scope": { "enum": ["user", "project"] },
                 "description": { "type": "string" },
+                "displayName": { "type": "string" },
+                "author": {
+                  "type": "object",
+                  "required": ["name"],
+                  "properties": {
+                    "name": { "type": "string" },
+                    "email": { "type": "string" },
+                    "url": { "type": "string" }
+                  },
+                  "additionalProperties": false
+                },
+                "homepage": { "type": "string" },
+                "repository": { "type": "string" },
+                "license": { "type": "string" },
+                "keywords": { "type": "array", "items": { "type": "string" } },
+                "category": { "type": "string" },
+                "tags": { "type": "array", "items": { "type": "string" } },
                 "notes": { "type": "array", "items": { "type": "string" } },
                 "dependencies": { "type": "array", "items": { "type": "string" } },
                 "clone": {
@@ -1098,6 +1115,7 @@
                   "additionalProperties": false
                 },
                 "componentsResolved": { "type": "boolean", "const": true },
+                "componentPrefix": { "type": "string" },
                 "components": {
                   "type": "object",
                   "properties": {
@@ -1304,6 +1322,23 @@
                 "version": { "type": "string" },
                 "scope": { "enum": ["user", "project"] },
                 "description": { "type": "string" },
+                "displayName": { "type": "string" },
+                "author": {
+                  "type": "object",
+                  "required": ["name"],
+                  "properties": {
+                    "name": { "type": "string" },
+                    "email": { "type": "string" },
+                    "url": { "type": "string" }
+                  },
+                  "additionalProperties": false
+                },
+                "homepage": { "type": "string" },
+                "repository": { "type": "string" },
+                "license": { "type": "string" },
+                "keywords": { "type": "array", "items": { "type": "string" } },
+                "category": { "type": "string" },
+                "tags": { "type": "array", "items": { "type": "string" } },
                 "notes": { "type": "array", "items": { "type": "string" } },
                 "dependencies": { "type": "array", "items": { "type": "string" } },
                 "clone": {
@@ -1610,6 +1645,23 @@
                       "version": { "type": "string" },
                       "scope": { "enum": ["user", "project"] },
                       "description": { "type": "string" },
+                      "displayName": { "type": "string" },
+                      "author": {
+                        "type": "object",
+                        "required": ["name"],
+                        "properties": {
+                          "name": { "type": "string" },
+                          "email": { "type": "string" },
+                          "url": { "type": "string" }
+                        },
+                        "additionalProperties": false
+                      },
+                      "homepage": { "type": "string" },
+                      "repository": { "type": "string" },
+                      "license": { "type": "string" },
+                      "keywords": { "type": "array", "items": { "type": "string" } },
+                      "category": { "type": "string" },
+                      "tags": { "type": "array", "items": { "type": "string" } },
                       "notes": { "type": "array", "items": { "type": "string" } },
                       "dependencies": { "type": "array", "items": { "type": "string" } },
                       "clone": {
@@ -1626,6 +1678,7 @@
                         "additionalProperties": false
                       },
                       "componentsResolved": { "type": "boolean", "const": true },
+                      "componentPrefix": { "type": "string" },
                       "components": {
                         "type": "object",
                         "properties": {
@@ -1838,6 +1891,23 @@
                       "version": { "type": "string" },
                       "scope": { "enum": ["user", "project"] },
                       "description": { "type": "string" },
+                      "displayName": { "type": "string" },
+                      "author": {
+                        "type": "object",
+                        "required": ["name"],
+                        "properties": {
+                          "name": { "type": "string" },
+                          "email": { "type": "string" },
+                          "url": { "type": "string" }
+                        },
+                        "additionalProperties": false
+                      },
+                      "homepage": { "type": "string" },
+                      "repository": { "type": "string" },
+                      "license": { "type": "string" },
+                      "keywords": { "type": "array", "items": { "type": "string" } },
+                      "category": { "type": "string" },
+                      "tags": { "type": "array", "items": { "type": "string" } },
                       "notes": { "type": "array", "items": { "type": "string" } },
                       "dependencies": { "type": "array", "items": { "type": "string" } },
                       "clone": {

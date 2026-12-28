@@ -579,7 +579,7 @@ function wirePluginInfoRow(plugin: PluginInfoRow, message: PluginInfoMessage) {
     reasons: plugin.reasons === undefined ? [] : [...plugin.reasons],
     ...wireScope(plugin, message.marketplaceScope),
     ...versionField(plugin.version),
-    ...(plugin.description === undefined ? {} : { description: plugin.description }),
+    ...wirePluginDisplay(plugin),
     ...(plugin.notes === undefined ? {} : { notes: [...plugin.notes] }),
     ...(plugin.dependencies === undefined ? {} : { dependencies: [...plugin.dependencies] }),
     ...wireClone(plugin.clone),
@@ -588,6 +588,7 @@ function wirePluginInfoRow(plugin: PluginInfoRow, message: PluginInfoMessage) {
     ? {
         ...fields,
         componentsResolved: plugin.componentsResolved,
+        ...(plugin.componentPrefix !== undefined && { componentPrefix: plugin.componentPrefix }),
         components: wireComponents(plugin.components),
         ...(plugin.requires === undefined
           ? {}
@@ -596,6 +597,20 @@ function wirePluginInfoRow(plugin: PluginInfoRow, message: PluginInfoMessage) {
             }),
       }
     : { ...fields, componentsResolved: plugin.componentsResolved };
+}
+
+function wirePluginDisplay(plugin: PluginInfoRow) {
+  return {
+    ...(plugin.description === undefined ? {} : { description: plugin.description }),
+    ...(plugin.displayName !== undefined && { displayName: plugin.displayName }),
+    ...(plugin.author !== undefined && { author: { ...plugin.author } }),
+    ...(plugin.homepage !== undefined && { homepage: plugin.homepage }),
+    ...(plugin.repository !== undefined && { repository: plugin.repository }),
+    ...(plugin.license !== undefined && { license: plugin.license }),
+    ...(plugin.keywords !== undefined && { keywords: [...plugin.keywords] }),
+    ...(plugin.category !== undefined && { category: plugin.category }),
+    ...(plugin.tags !== undefined && { tags: [...plugin.tags] }),
+  };
 }
 
 function wireComponents(components: PluginInfoComponentsResolved["components"]) {

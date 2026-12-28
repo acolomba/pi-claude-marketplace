@@ -2474,7 +2474,20 @@ test("converts an unresolved catalogue plugin-info row with no scope and empty r
   const presentation = {
     kind: "plugin-info",
     envelope: infoEnvelope(),
-    message: unresolvedPluginInfo(),
+    message: {
+      ...unresolvedPluginInfo(),
+      plugin: {
+        ...unresolvedPluginInfo().plugin,
+        displayName: "Alpha",
+        author: { name: "Ann" },
+        homepage: "https://example.org/",
+        repository: "https://example.org/src",
+        license: "MIT",
+        keywords: ["lint"],
+        category: "tools",
+        tags: ["beta"],
+      },
+    },
   } satisfies NotificationPresentation;
 
   // act
@@ -2499,6 +2512,14 @@ test("converts an unresolved catalogue plugin-info row with no scope and empty r
       name: "alpha",
       id: "alpha@mp",
       reasons: [],
+      displayName: "Alpha",
+      author: { name: "Ann" },
+      homepage: "https://example.org/",
+      repository: "https://example.org/src",
+      license: "MIT",
+      keywords: ["lint"],
+      category: "tools",
+      tags: ["beta"],
       componentsResolved: false,
     },
   });
@@ -2688,6 +2709,7 @@ test("converts a resolved installed plugin-info row with every component and opt
         reasons: ["lsp"],
         notes: ["note one"],
         componentsResolved: true,
+        componentPrefix: "kit",
         components: {
           agents: ["alpha:reviewer"],
           commands: ["alpha:run"],
@@ -2748,6 +2770,7 @@ test("converts a resolved installed plugin-info row with every component and opt
       notes: ["note one"],
       dependencies: ["beta@mp"],
       componentsResolved: true,
+      componentPrefix: "kit",
       components: {
         agents: ["alpha:reviewer"],
         commands: ["alpha:run"],

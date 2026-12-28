@@ -3709,11 +3709,15 @@ ______________________________________________________________________
 
 ## `/claude:plugin info <plugin>@<marketplace>`
 
-Read-only detail surface. Renders the install-cascade always-marketplace-header form (mirrors `install`'s shape per INFO-02) with a per-plugin row at 2-space indent, optional description block hard-wrapped at col 4 / 66-col text width, then either per-kind component lists (sorted: `agents`, `commands`, `mcp`, `skills`, `workflows`) followed by an optional `requires:` line (ADET-01) and an optional `dependencies:` line LAST, OR the `components: not resolved` marker (INFO-05), itself followed by the same optional `dependencies:` line on the cold git-source row (D-01-32). INFO-02 + INFO-05 + INFO-07 lock the full state set below.
+Read-only detail surface. Renders the install-cascade always-marketplace-header form (mirrors `install`'s shape per INFO-02) with a per-plugin row at 2-space indent, optional description block hard-wrapped at col 4 / 66-col text width, display lines, an optional clone note, then either per-kind component lists (sorted: `agents`, `commands`, `mcp`, `skills`, `workflows`) followed by an optional `requires:` line (ADET-01) and an optional `dependencies:` line LAST, OR the `components: not resolved` marker (INFO-05), itself followed by the same optional `dependencies:` line on the cold git-source row (D-01-32). INFO-02 + INFO-05 + INFO-07 lock the full state set below.
 
 Severity routing: every success state (installed / available / unavailable / installed-both-scopes / state-only-installed-both-scopes / state-only-installed / state-only-partially-installed / state-only-disabled-with-components / installed-with-missing-companion / installed-with-every-companion / partially-installed-with-mcp-status / installed-with-mcp-pending-approval / installed-with-mcp-not-loaded / installed-both-scopes-mcp-overridden) is `info` severity (no second arg to `ctx.ui.notify`); the `state-only-fetch-skipped` and `disabled-fetch-skipped` notes are the two `warning` states on this surface (the user asked for a fetch and the command did not do it); the three `(failed)` states (`{marketplace not added}` missing-marketplace, `{marketplace not added}` --scope mismatch, `{not in manifest}` missing-plugin with NO installation record) route to `error`. No reload-hint fires on any state (info surfaces are read-only per SNM-33).
 
-Component lines (RMV-04, INFO-11, closed-catalog amendment): an installed row of any source kind takes its component lines from the installation record, not from the plugin's current files. So the lines show what the install put in place, also after the plugin's files change. They use the Pi-generated installed names: `<plugin>-<skill>` for skills, `<plugin>:<command>` for commands, and `pi-claude-marketplace-<plugin>-<agent>` for agents (D-96-01). The `hooks:` block, the `mcp:` line with its unset variables, the `requires:` line, and the note about unset required options come from the record too. The status and the reasons come from the record as well, as `list` shows them, so a change to the plugin's files changes neither; a failure to read the plugin's files adds its reason after the record's. The description and the notes about the plugin's files still come from the marketplace catalog. A plugin that is not installed shows the source names from its files. The example blocks below show the layout of each state; their component names are only examples.
+Component lines (RMV-04, INFO-11, closed-catalog amendment): an installed row of any source kind takes its component lines from the installation record, not from the plugin's current files. So the lines show what the install put in place, also after the plugin's files change. They use the Pi-generated installed names: `<plugin>-<skill>` for skills, `<plugin>:<command>` for commands, and `pi-claude-marketplace-<plugin>-<agent>` for agents (D-96-01). The `hooks:` block, the `mcp:` line with its unset variables, the `requires:` line, and the note about unset required options come from the record too. The status and the reasons come from the record as well, as `list` shows them, so a change to the plugin's files changes neither; a failure to read the plugin's files adds its reason after the record's. Notes about the plugin's current files follow the component lines. A plugin that is not installed shows the source names from its files. The example blocks below show the layout of each state; their component names are only examples.
+
+Display lines (D-CPL5-05, closed-catalog amendment): after the description come `display name:`, `author:`, `homepage:`, `repository:`, `license:`, `keywords:`, `category:` and `tags:`, in that order. Only the description wraps. Missing values have no line. The terminal omits a display name equal to the plugin name. JSON keeps it. Each field takes the catalog entry first, then the offered copy's local `plugin.json`. Blank text, empty lists and fields of the wrong type in the file count as absent. Only the entry supplies category and tags. If the offered copy is off disk, the entry is invalid or the catalog dropped the plugin, the installed copy supplies the file. An unreadable file in the offered copy stops the search. This lookup stays offline. An explicit `--fetch` can supply a new copy for display while dependencies keep their earlier answer.
+
+Pi strips escape sequences, flattens controls and line breaks, and limits each text to 4,096 code points. Lists keep whole items within that limit. Links must use HTTP or HTTPS without a username or password. Pi omits longer links and authors whose names become empty. When component names use a different prefix, `component prefix:` comes first in the resolved component block.
 
 Shared workflow folder note (WISO-05, D-SI-02, closed-catalog amendment): the block of an enabled project plugin that has workflows ends its record notes with one `note:` line while this project's `.pi/workflows` folder is your user workflow folder. The line reads `workflows show in every project: this project's .pi/workflows folder is your user workflow folder. To fix it, uninstall the plugin at project scope and install it at user scope.` When the extension cannot tell whether the two are one folder, the line starts with `workflows may show in every project: it is not clear whether this project's .pi/workflows folder is your user workflow folder.` and gives the same fix. The line comes from the installation record, after the note about unset required options, so it also shows for a plugin that the marketplace no longer lists. A user-scope, disabled, or not installed plugin never shows it. It does not change the severity.
 
@@ -3767,6 +3771,17 @@ Triggered by `plugin info <plugin>@<marketplace> --scope user` against an instal
     commands: c1, c2
     skills: commit-summary
     requires: pi-subagents
+```
+
+### Installed plugin with a different component prefix
+
+<!-- catalog-state: installed-with-component-prefix -->
+
+```text
+● tools [user] <no autoupdate>
+  ● alpha v1.0.0 (installed)
+    component prefix: kit
+    skills: kit-alpha-skill
 ```
 
 ### Success -- installed single scope with dependencies
@@ -4033,7 +4048,7 @@ The plugin has agents, MCP servers and workflow scripts, so it needs all three c
 
 ### Success -- installed from the installation record (INFO-09)
 
-The marketplace manifest loads correctly, but it does not declare the plugin. An enabled installation record for the plugin exists, so the row shows the plugin as installed and states the absence as a reason. The version comes from the installation record, because there is no manifest entry to supply one. No description line and no dependencies line show: the manifest is the only source of both, and this state does not reconstruct them. The component names are the Pi-generated INSTALLED names -- `<plugin>-<skill>` for skills, `<plugin>:<command>` for commands, and `pi-claude-marketplace-<plugin>-<agent>` for agents. Every installed row shows these installed names. Only a plugin that is not installed shows the source names from its files (D-96-01). MCP servers are the one exception: the installation record keeps each server's declared name. From that name, `info` shows every plugin MCP server under the name the active MCP implementation registers it under, or as `plugin:<plugin>:<server>`, the name Claude Code gives it, when no implementation is active. It does this on the manifest-backed states and on the installation-record states alike (ANAME-01, D-MSN-01). This state replaces the `error`-severity `missing-plugin-not-in-manifest` outcome for this input, so the severity for an installed record changes from `error` to `info`. Severity `info`; no reload-hint (read-only surface).
+The marketplace manifest loads correctly, but it does not declare the plugin. An enabled installation record for the plugin exists, so the row shows the plugin as installed and states the absence as a reason. The version comes from the installation record, because there is no manifest entry to supply one. The installed copy supplies any description. There is no dependencies line. The component names are the Pi-generated INSTALLED names -- `<plugin>-<skill>` for skills, `<plugin>:<command>` for commands, and `pi-claude-marketplace-<plugin>-<agent>` for agents. Every installed row shows these installed names. Only a plugin that is not installed shows the source names from its files (D-96-01). MCP servers are the one exception: the installation record keeps each server's declared name. From that name, `info` shows every plugin MCP server under the name the active MCP implementation registers it under, or as `plugin:<plugin>:<server>`, the name Claude Code gives it, when no implementation is active. It does this on the manifest-backed states and on the installation-record states alike (ANAME-01, D-MSN-01). This state replaces the `error`-severity `missing-plugin-not-in-manifest` outcome for this input, so the severity for an installed record changes from `error` to `info`. Severity `info`; no reload-hint (read-only surface).
 
 <!-- catalog-state: state-only-installed-single-scope -->
 
@@ -4156,9 +4171,28 @@ Triggered by `plugin info <plugin>@<marketplace>` against a plugin declared in `
     skills: chat-init
 ```
 
+### Available plugin with display values
+
+<!-- catalog-state: available-with-display-values -->
+
+```text
+● tools [user] <no autoupdate>
+  ○ alpha v1.0.0 (available)
+    Formats code on every save.
+    display name: Alpha Tools
+    author: Ann Author <ann@example.com> (https://ann.example/)
+    homepage: https://example.com/alpha
+    repository: https://github.com/acme/alpha
+    license: MIT
+    keywords: format, style
+    category: development
+    tags: beta, tools
+    skills: alpha-skill
+```
+
 ### Success -- available single scope that would install disabled (OUT-03 / DFEN-04)
 
-The same not-installed plugin as the state above, whose marketplace ENTRY declares `defaultEnabled: false`. The `info` surface states the fact through the reason brace its row already had, so this render differs from `available-single-scope` by that brace alone: no extra body line, and the description and per-kind component lines are untouched. The two declarations behind the token, and their order, are the ones the `available-installs-disabled` list state sets out; `info` reads them the same way and reads nothing on disk to do it. Severity `info`; no reload-hint (read-only surface): nothing has happened at all, so the row states a fact about a future action rather than a shortfall of a completed one.
+The same not-installed plugin as in `available-single-scope`, whose marketplace ENTRY declares `defaultEnabled: false`. The `info` surface states the fact through the reason brace its row already had, so this render differs from `available-single-scope` by that brace alone: no extra body line, and the description and per-kind component lines are untouched. The two declarations behind the token, and their order, are the ones the `available-installs-disabled` list state sets out; `info` reads them the same way and reads nothing on disk to do it. Severity `info`; no reload-hint (read-only surface): nothing has happened at all, so the row states a fact about a future action rather than a shortfall of a completed one.
 
 <!-- catalog-state: available-installs-disabled -->
 
@@ -4203,17 +4237,17 @@ The same not-installed git-source plugin as the state above, whose marketplace E
 
 The `info` surface conveys a recorded-but-disabled plugin via the SAME `(disabled)` token the list surface uses (see [`## /claude:plugin list`](#claudeplugin-list) `disabled-inventory` catalog state). That the row reports the plugin as disabled is preserved behavior, not new behavior.
 
-What is new is the path. The orchestrator renders this row through the standalone `PluginInfoMessage` variant, and through the same block builder that every other installation record uses (ENBL-17). Earlier releases sent it through the cascade path (list-arm marketplace header + `PluginDisabledMessage` row) and showed no component block. Thus this row now carries lines the list-surface row does not: a description when the manifest supplies one, and the per-kind component inventory, which the disable preserves (ENBL-18).
+What is new is the path. The orchestrator renders this row through the standalone `PluginInfoMessage` variant, and through the same block builder that every other installation record uses (ENBL-17). Earlier releases sent it through the cascade path (list-arm marketplace header + `PluginDisabledMessage` row) and showed no component block. Thus this row now carries lines the list-surface row does not: a description when the entry or local plugin file supplies one, and the per-kind component inventory, which the disable preserves (ENBL-18).
 
-A manifest that still declares the plugin supplies the description and the components, exactly as it does for a not-installed plugin, and the row carries no reason brace. A manifest that no longer declares it sends every line to the installation record; for that byte form see the state below. Severity `info`; no reload-hint.
+The catalog entry and the local plugin file supply the description. The record supplies the components. A plugin that the catalog still lists has no reason brace. The next example shows a plugin that the catalog dropped. Severity `info` with no reload hint.
 
 ### Success -- disabled from the installation record (ENBL-16 / ENBL-17)
 
-The state record carries the explicit `enabled: false` marker (ENBL-05), and the marketplace manifest loads correctly but does not declare the plugin. Every line comes from the installation record. The manifest declares nothing about this plugin, and the disable deleted the materialized artifacts (ENBL-02), thus neither can supply a line. Disable preserves the record's component inventory (ENBL-18), and that inventory is what this state reports.
+The state record carries the explicit `enabled: false` marker (ENBL-05), and the marketplace manifest loads correctly but does not declare the plugin. The installation record supplies the status and version even after disable removes the materialized artifacts (ENBL-02). Disable preserves the record's component inventory (ENBL-18), and that inventory is what this state reports.
 
 The hook entries come from the record's `hookEntries` key, as in every installed state (D-100-03).
 
-No description line and no dependencies line show. The manifest is the only source of both, and this state does not reconstruct them -- the same limit that the `state-only-installed-single-scope` state above records.
+The installed copy supplies any description. There is no dependencies line.
 
 This row can carry two kinds of reason: manifest absence, and the failure class (`source missing`, `unreadable`, `permission denied`, `network unreachable`, `authentication required`). A disabled record whose install-time resolution dropped a component kind keeps its unsupported-kind tokens hidden, and the soft-dependency markers cannot appear (ENBL-15 / D-100-06). The governing rule: report the durable facts that limit what the user can do next, and hide the facts about runtime behavior that the disable suspended. `/claude:plugin enable` re-runs the install ledger against the manifest AND against the plugin source, thus a name the manifest no longer declares and a source that cannot be read both stop the user from enabling the plugin again. A dropped component kind describes a runtime that is not running, thus it stays hidden until the plugin runs again.
 

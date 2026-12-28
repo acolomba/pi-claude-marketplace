@@ -8,10 +8,9 @@
 // Every reader that looks for a manifest walks this list instead of joining a
 // path of its own: `domain/plugin-resolver.ts::readManifest`,
 // `orchestrators/plugin/shared.ts::resolvePluginVersion` tier 1, the
-// `orchestrators/plugin/info.ts` dependency read, and
-// `orchestrators/plugin/dependency-declaration-read.ts`, the cascade's read of
-// the same field. Each keeps its own I/O and
-// its own error contract; only the ordering is shared (D-01-06). Readers
+// shared `orchestrators/plugin/own-manifest-read.ts` walk for info and the
+// dependency cascade (D-CPL5-05). Each caller decides what to do with an
+// unusable manifest (D-01-06). Readers
 // locating one file independently is how a fallback lands in one of them and
 // not in the others. The link containment of each candidate is shared too, in
 // `domain/manifest-containment.ts` (D-PL2-24).

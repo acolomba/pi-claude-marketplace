@@ -428,6 +428,17 @@ const STRINGS = Type.Array(Type.String());
  * D-04: the marketplace-info body. `source` follows `sourceKind`; a path
  * source carries the absolute path the text form shows (NFR-9).
  */
+const INFO_PERSON = Type.Optional(
+  Type.Object(
+    {
+      name: Type.String(),
+      email: Type.Optional(Type.String()),
+      url: Type.Optional(Type.String()),
+    },
+    { additionalProperties: false },
+  ),
+);
+
 const MARKETPLACE_INFO_FIELDS = {
   name: Type.String(),
   scope: SCOPE,
@@ -453,16 +464,7 @@ const MARKETPLACE_INFO_FIELDS = {
   ]),
   description: Type.Optional(Type.String()),
   version: Type.Optional(Type.String()),
-  owner: Type.Optional(
-    Type.Object(
-      {
-        name: Type.String(),
-        email: Type.Optional(Type.String()),
-        url: Type.Optional(Type.String()),
-      },
-      { additionalProperties: false },
-    ),
-  ),
+  owner: INFO_PERSON,
   allowedMarketplaces: Type.Optional(STRINGS),
   leftOutEntries: Type.Optional(Type.Integer({ minimum: 1 })),
 };
@@ -498,6 +500,14 @@ const PLUGIN_INFO_ROW_FIELDS = {
   version: Type.Optional(Type.String()),
   scope: Type.Optional(SCOPE),
   description: Type.Optional(Type.String()),
+  displayName: Type.Optional(Type.String()),
+  author: INFO_PERSON,
+  homepage: Type.Optional(Type.String()),
+  repository: Type.Optional(Type.String()),
+  license: Type.Optional(Type.String()),
+  keywords: Type.Optional(STRINGS),
+  category: Type.Optional(Type.String()),
+  tags: Type.Optional(STRINGS),
   notes: Type.Optional(STRINGS),
   dependencies: Type.Optional(STRINGS),
   clone: Type.Optional(CLONE),
@@ -535,6 +545,7 @@ const PLUGIN_INFO_ROW = Type.Union([
     {
       ...PLUGIN_INFO_ROW_FIELDS,
       componentsResolved: Type.Literal(true),
+      componentPrefix: Type.Optional(Type.String()),
       components: Type.Object(
         {
           agents: Type.Optional(STRINGS),
