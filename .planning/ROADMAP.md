@@ -97,7 +97,7 @@ maintainer chose both routes on 2026-12-26 (D-PO-04).
 - [x] **Phase 3: Install Values and Unset Options** - `install --config` sets options, and a plugin with unset options installs and says what is missing (completed 2026-12-27)
 - [x] **Phase 4: Secrets File and Lifecycle** - Secrets sit in a file that only the user can read, and no uninstall deletes a saved value (D-PO-05) (completed 2026-12-27)
 - [x] **Phase 5: Secrets in MCP Servers** - A server that needs a secret connects with it under both MCP implementations, and the secret stays out of Pi's environment (completed 2026-12-28)
-- [ ] **Phase 6: Documents** - The documents describe how to set options, where the values are stored, and each difference from Claude Code
+- [x] **Phase 6: Documents** - The documents describe how to set options, where the values are stored, and each difference from Claude Code (completed 2026-12-28)
 
 #### Phase 1: Saved Values in Hooks and MCP Servers
 
@@ -332,7 +332,7 @@ Plans:
   2. No document, message, or help text promises a form.
   3. BACKLOG USRCFG-01 is closed, and OPTFORM-01 holds what is left of it.
 
-**Plans**: 2/2 plans executed
+**Plans**: 2/2 plans complete
 
 Plans:
 
@@ -497,7 +497,7 @@ Plans:
 | 3. Install Values and Unset Options | 7/7 | Complete    | 2026-12-27 |
 | 4. Secrets File and Lifecycle | 9/9 | Complete    | 2026-12-27 |
 | 5. Secrets in MCP Servers | 13/13 | Complete    | 2026-12-28 |
-| 6. Documents | 2/2 | In Progress | - |
+| 6. Documents | 2/2 | Complete    | 2026-12-28 |
 
 ## Carried Forward
 

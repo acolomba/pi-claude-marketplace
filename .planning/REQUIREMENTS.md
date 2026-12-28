@@ -58,7 +58,7 @@ The form in the terminal is not part of it (D-PO-08).
 
 ### Documents
 
-- [ ] **OPTDOC-01**: The README, the environment variable, hooks, MCP, and skills documents, and the output catalog describe how to set options, where values are stored, and each difference from Claude Code.
+- [x] **OPTDOC-01**: The README, the environment variable, hooks, MCP, and skills documents, and the output catalog describe how to set options, where values are stored, and each difference from Claude Code.
 
 ## Verification
 
@@ -115,7 +115,7 @@ gate passes on the final tree.
 | OPTREQ-03   | Phase 3 | Complete |
 | OPTLIFE-01  | Phase 4 | Complete |
 | OPTLIFE-02  | Phase 4 | Complete |
-| OPTDOC-01   | Phase 6 | Pending |
+| OPTDOC-01   | Phase 6 | Complete |
 
 **Coverage:**
 
