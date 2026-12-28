@@ -227,6 +227,8 @@ async function populateRuntimeRoute(
     logPrefix: "enable-disable-owner-test",
     marketplace,
     plugin,
+    prefix: plugin,
+    installedAt: "2026-01-01T00:00:00.000Z",
     resolvedSource: asAbsolutePluginRoot(pluginRoot),
     scope,
     options: resolveOptions(undefined),
@@ -2148,7 +2150,7 @@ test("D-PG10-10: an enable gives its plugin's routing entries the options of the
     } as const;
     await writeFile(
       path.join(mpRoot, "plugins", "foo", ".claude-plugin", "plugin.json"),
-      JSON.stringify({ name: "foo", version: "1.2.3", userConfig }),
+      JSON.stringify({ name: "tools", version: "1.2.3", userConfig }),
     );
     const runtime = createHooksRuntime();
     const { ctx } = makeCtx(cwd);
@@ -2165,6 +2167,13 @@ test("D-PG10-10: an enable gives its plugin's routing entries the options of the
     });
 
     // assert
+    assert.deepStrictEqual(
+      Array.from(runtime.parsedConfigEntries().values(), ({ prefix, installedAt }) => ({
+        prefix,
+        installedAt,
+      })),
+      [{ prefix: "tools", installedAt: "2026-01-01T00:00:00.000Z" }],
+    );
     assert.deepStrictEqual(
       runtime.getRoutingBucket("PreToolUse").map((entry) => entry.options),
       [resolveOptions(userConfig)],
@@ -6634,6 +6643,8 @@ test("orchestrated partial disable folds a removed hook after MCP cleanup fails"
       logPrefix: "partial-disable-owner-test",
       marketplace: "mp",
       plugin: "foo",
+      prefix: "foo",
+      installedAt: "2026-01-01T00:00:00.000Z",
       resolvedSource: asAbsolutePluginRoot(cwd),
       scope: "user",
       options: resolveOptions(undefined),
@@ -6733,6 +6744,8 @@ test("a partial disable preserves its committed fold when route publication fail
       logPrefix: "partial-disable-routing-failure-test",
       marketplace: "mp",
       plugin: "foo",
+      prefix: "foo",
+      installedAt: "2026-01-01T00:00:00.000Z",
       resolvedSource: asAbsolutePluginRoot(cwd),
       scope: "user",
       options: resolveOptions(undefined),

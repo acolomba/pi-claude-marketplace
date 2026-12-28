@@ -2979,6 +2979,8 @@ function registerPrompt(runtime: HooksRuntime, lane: StopLane): RoutingEntry {
     handlerDecl: { type: "prompt", prompt: "Check the result" },
   };
   runtime.setParsedConfig(entry.pluginId, {
+    prefix: entry.pluginId,
+    installedAt: "2026-01-01T00:00:00.000Z",
     ...entry,
     config: { [lane.event]: [{ hooks: [entry.handlerDecl] }] },
     ifPredicates: new Map(),

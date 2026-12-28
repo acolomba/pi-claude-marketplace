@@ -54,6 +54,7 @@ import {
   MATCHER_RULES,
   type BucketAEvent,
 } from "../../domain/components/hook-events.ts";
+import { hookNameHolders } from "../../domain/components/hooks/name-holder.ts";
 import {
   parseHooksConfig,
   parseMatcher,
@@ -61,6 +62,7 @@ import {
   type HooksConfig,
   type ParsedMatcher,
 } from "../../domain/components/hooks.ts";
+import { componentPrefix } from "../../domain/name.ts";
 import { asAbsolutePluginRoot, type AbsolutePluginRoot } from "../../domain/plugin-root.ts";
 import { locationsFor, type ScopedLocations } from "../../persistence/locations.ts";
 import { scopeRootsRelation } from "../../persistence/scope-roots.ts";
@@ -119,6 +121,7 @@ import {
   PROMPT_CONTEXT_EVENTS,
   type CacheEntry,
   type HookOrigin,
+  type HooksEntry,
   type PendingPromptContext,
   type PromptContextEvent,
   type RoutingEntry,
@@ -336,6 +339,8 @@ function readSessionLaunchFacts(
  * orchestrators without losing call-site attribution.
  */
 export interface ReadAndCachePluginHooksOptions {
+  readonly prefix: string;
+  readonly installedAt: string;
   readonly scope: Scope;
   readonly marketplace: string;
   readonly plugin: string;
@@ -385,6 +390,8 @@ async function readAndCachePluginHooksWith(
     scope: opts.scope,
     marketplace: opts.marketplace,
     pluginId: opts.plugin,
+    prefix: opts.prefix,
+    installedAt: opts.installedAt,
     resolvedSource: opts.resolvedSource,
     config: parsed.value,
     ifPredicates: parsed.ifPredicates,
@@ -663,10 +670,13 @@ function rebuildRoutingTablesWith(routingState: EventRouterRoutingState): void {
 
   // Collect every cache entry across both scopes in cross-plugin sort
   // order; declarationIndex is assigned during flatten.
-  const sortedEntries = collectAllCachedPlugins(routingState);
+  const claims = collectAllCachedPlugins(routingState).map(hookClaim);
+  const holders = hookNameHolders(claims);
 
-  for (const cacheEntry of sortedEntries) {
-    flattenPluginIntoBuckets(cacheEntry, buckets, PLUGIN_HOOK_SOURCE);
+  for (const claim of claims) {
+    if (holders.get(claim.prefix) === claim) {
+      flattenPluginIntoBuckets(claim.entry, buckets, PLUGIN_HOOK_SOURCE);
+    }
   }
 
   // D-RG10-03: a skill's hooks run after every plugin's own hooks.
@@ -745,6 +755,11 @@ export function createHooksRouting(runtime: HooksRuntime, reader: HooksFileReade
   };
 }
 
+function hookClaim(entry: CacheEntry) {
+  const { scope, marketplace, pluginId, prefix, installedAt } = entry;
+  return { scope, prefix, installedAt, key: `${pluginId}@${marketplace}`, entry };
+}
+
 /**
  * Collect every cache entry across both scopes for the rebuild walk.
  * Cross-plugin sort by `compareByNameThenScope` -- project before user,
@@ -799,7 +814,7 @@ function routedMatcher(claudeEvent: BucketAEvent, rawMatcher: string): ParsedMat
  * stays continuous across every group and event of one plugin.
  */
 function pushGroupHandlers(
-  cacheEntry: CacheEntry,
+  cacheEntry: HooksEntry,
   bucket: RoutingEntry[],
   group: HooksConfig[BucketAEvent] extends readonly (infer G)[] ? G : never,
   position: { readonly claudeEvent: BucketAEvent; readonly groupIndex: number },
@@ -848,7 +863,7 @@ function pushGroupHandlers(
  * plugins' entries into the same bucket.
  */
 function flattenPluginIntoBuckets(
-  cacheEntry: CacheEntry,
+  cacheEntry: HooksEntry,
   buckets: Map<BucketAEvent, RoutingEntry[]>,
   source: HookSource,
 ): void {
@@ -1299,6 +1314,8 @@ function hydrateTargets(
           scope: loc.scope,
           marketplace: mpName,
           pluginId,
+          prefix: componentPrefix(pluginId, pluginRecord),
+          installedAt: pluginRecord.installedAt,
           resolvedSource: pluginRecord.resolvedSource,
           options: recordedOptionsOf(pluginRecord),
           hooksJsonPath: path.join(loc.hooksDir, slug, "hooks.json"),
@@ -1318,6 +1335,8 @@ function hydrateTargets(
  * corrupted record actually crosses.
  */
 interface HydrateOnePluginTarget {
+  readonly prefix: string;
+  readonly installedAt: string;
   readonly scope: Scope;
   readonly marketplace: string;
   readonly pluginId: string;
@@ -1396,6 +1415,8 @@ async function tryHydrateOnePlugin(
     scope,
     marketplace,
     pluginId,
+    prefix: target.prefix,
+    installedAt: target.installedAt,
     resolvedSource: branded,
     config: result.value,
     ifPredicates: result.ifPredicates,

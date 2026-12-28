@@ -29,6 +29,7 @@ import { planWorkflowUndo } from "../workflow-claims.ts";
 import { carryUnsavedAdds } from "./carried-marketplace-adds.ts";
 import { filledCommitCopy } from "./clone-cache.ts";
 import { makePresenceProbe } from "./git-source-probe.ts";
+import { savedHookNameFacts } from "./hook-names.ts";
 import { CASCADE_CONTEXT, composeCascadeMemberRows } from "./install-cascade.messaging.ts";
 import { runInstallCascade, runInstallCascadeOrPlanMoves } from "./install-cascade.ts";
 import { resolveInstallDeclaredEnabled } from "./install-declared-enabled.ts";
@@ -391,6 +392,7 @@ async function prepareRootDeclarationPreview(args: {
  * line and never fails the command that committed the state.
  */
 export async function hydrateInstalledHooks(args: {
+  readonly state: ExtensionState;
   readonly hooksRouting: InstallHooksRouting;
   readonly scope: Scope;
   readonly cwd: string;
@@ -408,6 +410,7 @@ export async function hydrateInstalledHooks(args: {
       const hooksJsonPath = await stagedHooksPath(locations, member.name);
       // eslint-disable-next-line no-await-in-loop -- hydrates one member at a time, as /reload does
       await args.hooksRouting.readAndCachePluginHooks({
+        ...savedHookNameFacts(args.state, member.marketplace, member.name),
         scope: args.scope,
         marketplace: member.marketplace,
         plugin: member.name,
@@ -815,6 +818,7 @@ async function installPluginWithTransaction(
           // Hydrated after the save like the cascade's members are; the list
           // is empty unless the promotion re-materialized a disabled record.
           await hydrateInstalledHooks({
+            state,
             hooksRouting,
             scope,
             cwd,
@@ -1131,6 +1135,7 @@ async function installPluginWithTransaction(
         // inert until the next `/reload` -- exactly the divergence this block
         // exists to close, reopened for the members the user did not type.
         await hydrateInstalledHooks({
+          state,
           hooksRouting,
           scope,
           cwd,

@@ -107,6 +107,7 @@ import {
   type EnableCascadeMemberRow,
   type EnableMsg,
 } from "./enable-disable.messaging.ts";
+import { savedHookNameFacts } from "./hook-names.ts";
 import { installDisplayCause, withCloneNote } from "./install.messaging.ts";
 import { mcpDependencyOf } from "./mcp-verdict.ts";
 import {
@@ -2062,6 +2063,7 @@ function dropCachedHooksAfterSave(
 
 /** Publish one freshly enabled hooks config after state and config are durable. */
 async function addCachedHooks(
+  state: ExtensionState,
   hooksRouting: EnableDisableHooksRouting,
   opts: EnableDisablePluginOptions,
   scope: Scope,
@@ -2069,6 +2071,7 @@ async function addCachedHooks(
 ): Promise<void> {
   try {
     await hooksRouting.readAndCachePluginHooks({
+      ...savedHookNameFacts(state, opts.marketplace, opts.plugin),
       cwd: opts.cwd,
       hooksJsonPath: await stagedHooksPath(locationsFor(scope, opts.cwd), opts.plugin),
       logPrefix: "enable",
@@ -2087,6 +2090,7 @@ async function addCachedHooks(
 }
 
 async function addCachedHooksAfterSave(
+  state: ExtensionState,
   hooksRouting: EnableDisableHooksRouting,
   opts: EnableDisablePluginOptions,
   scope: Scope,
@@ -2096,7 +2100,7 @@ async function addCachedHooksAfterSave(
     return;
   }
 
-  await addCachedHooks(hooksRouting, opts, scope, outcome.addRoutesAfterSave);
+  await addCachedHooks(state, hooksRouting, opts, scope, outcome.addRoutesAfterSave);
 }
 
 /**
@@ -2111,6 +2115,7 @@ async function addCachedHooksAfterSave(
  * through `hookDebugLog` rather than surfacing as `(failed)`.
  */
 async function hydrateReEnabledMemberHooks(
+  state: ExtensionState,
   hooksRouting: EnableDisableHooksRouting,
   opts: EnableDisablePluginOptions,
   scope: Scope,
@@ -2128,6 +2133,7 @@ async function hydrateReEnabledMemberHooks(
       const hooksJsonPath = await stagedHooksPath(locations, member.name);
       // eslint-disable-next-line no-await-in-loop -- hydrates one member at a time, as /reload does
       await hooksRouting.readAndCachePluginHooks({
+        ...savedHookNameFacts(state, member.marketplace, member.name),
         cwd: opts.cwd,
         hooksJsonPath,
         logPrefix: "enable",
@@ -2375,7 +2381,7 @@ async function settleIdempotentEnableCascade(args: {
     // call: `resolveEnableCascadeStep` skips the cascade entirely for
     // `orchestrated`.
     await tx.save();
-    await hydrateReEnabledMemberHooks(hooksRouting, opts, scope, materialized.hydratable);
+    await hydrateReEnabledMemberHooks(state, hooksRouting, opts, scope, materialized.hydratable);
   }
 
   return { rows: materialized.rows, outcome: idempotentOutcome };
@@ -2446,8 +2452,8 @@ async function runFreshEnableCascadeWithRoot(args: {
   // ledger's own final phase, so only the save and the post-save hook work
   // remain.
   await tx.save();
-  await addCachedHooksAfterSave(hooksRouting, opts, scope, merged.root);
-  await hydrateReEnabledMemberHooks(hooksRouting, opts, scope, merged.hydratable);
+  await addCachedHooksAfterSave(state, hooksRouting, opts, scope, merged.root);
+  await hydrateReEnabledMemberHooks(state, hooksRouting, opts, scope, merged.hydratable);
 
   return { rows: merged.rows, outcome: merged.root };
 }
@@ -2743,7 +2749,7 @@ async function runSetEnabledOutcome(
         }
 
         await tx.save();
-        await addCachedHooksAfterSave(hooksRouting, opts, scope, branchOutcome);
+        await addCachedHooksAfterSave(state, hooksRouting, opts, scope, branchOutcome);
         dropCachedHooksAfterSave(hooksRouting, opts, scope, removeRoutesAfterSave, "", true);
 
         return branchOutcome;

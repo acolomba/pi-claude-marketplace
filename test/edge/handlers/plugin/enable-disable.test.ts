@@ -332,6 +332,8 @@ async function populateRuntimeRoute(
     logPrefix: "enable-disable-owner-test",
     marketplace: "mp",
     plugin: "alpha",
+    prefix: "alpha",
+    installedAt: "2026-01-01T00:00:00.000Z",
     resolvedSource: asAbsolutePluginRoot(pluginRoot),
     scope: "user",
     options: resolveOptions(undefined),

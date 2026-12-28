@@ -622,6 +622,8 @@ async function populateRuntimeRoute(
     logPrefix: "reconcile-uninstall-owner-test",
     marketplace: opts.marketplace,
     plugin: opts.plugin,
+    prefix: opts.plugin,
+    installedAt: "2026-01-01T00:00:00.000Z",
     resolvedSource: asAbsolutePluginRoot(pluginRoot),
     scope: "project",
     options: resolveOptions(undefined),

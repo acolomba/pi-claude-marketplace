@@ -8441,6 +8441,8 @@ test("WR-03: one update owner refreshes direct and cascade routes without leakin
         scope: "user",
         marketplace: "mp",
         plugin: "hello",
+        prefix: "hello",
+        installedAt: "2026-01-01T00:00:00.000Z",
         resolvedSource: asAbsolutePluginRoot(pluginRoot),
         hooksJsonPath: path.join(pluginRoot, "hooks", "hooks.json"),
         cwd,
