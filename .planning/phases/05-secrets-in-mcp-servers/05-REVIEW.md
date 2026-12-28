@@ -100,17 +100,19 @@ files_reviewed_list:
   - schema/claude-plugin.schema.json
   - scripts/build-package.mjs
 findings:
-  critical: 1
-  warning: 5
-  info: 2
-  total: 8
+  critical: 0
+  warning: 0
+  info: 0
+  total: 0
   necessity: 0
-status: issues_found
+status: clean
 ---
 
 # Phase 5: Code Review Report
 
 Two reviewers read the change. Part A covers the MCP, agents, and hooks bridges. Part B covers the option stores, the program that prints a secret, and the output. IN-01 and B-WR-02 are about the same lines.
+
+**Status after the later reviews:** clean. The counts in the header are those that are open now. The two parts below are the first review and stand as they were written: 1 critical, 5 warnings, and 2 info findings. [Later reviews](#later-reviews) says how each finding ended.
 
 ## Part A
 
@@ -372,3 +374,35 @@ This covers the `owner/repo` and `https` spellings. The `git@github.com:` spelli
 _Reviewed: 2026-12-28T00:47:11Z_
 _Reviewer: Claude (gsd-code-reviewer)_
 _Depth: standard_
+
+## Later reviews
+
+The same two reviewers read each fix. Part A took six looks and part B three. The fixes and their evidence are in `05-REVIEW-FIX-A.md` to `05-REVIEW-FIX-F.md`.
+
+| Finding | Severity | About | End |
+|---|---|---|---|
+| CR-01 | critical | an agent's call through a server's own proxy tool runs no hook | fixed, `383a286d`, `9f4738af`, `a6dc35da` |
+| WR-01 | warning | the user's server starts beside a blocked project server | fixed, `0128f2e9` |
+| WR-02 | warning | `/mcp-adapter enable` cannot undo an off switch | fixed, `44052f55`. At the user scope, a documented limit |
+| IN-01, B-WR-02 | warning | quoting of the command on Windows | fixed, `7f98985e`. Not run on Windows |
+| B-WR-01 | warning | forms of a secret that the replacement misses | fixed, `25191967`, `87652728` |
+| B-WR-03 | warning | one GitHub repository with several keys | fixed, `916ce38c` |
+| B-IN-01 | info | two addresses with one key | fixed, `c3ed3cea` |
+| A2-WR-01 | warning | a cut tool name is not read back | fixed, `9f4738af` |
+| A2-WR-02, A3-WR-01 | warning | a hook reads `_` for a `-` | a proxy call shows the `-`, `9f4738af`. On a direct call, a documented limit of Pi |
+| A2-IN-01 | info | a user server with an entry starts beside a blocked project server | accepted, T-05-69, documented |
+| A2-IN-02 | info | the notice about an off switch names the wrong file | fixed, `10077f09` |
+| B2-WR-01 | warning | `cmd.exe` takes a bare `node` from the current folder | fixed, `7f38a0c7` |
+| B2-WR-02 | warning | a scope that cannot be read counts as having no secret | fixed, `a16de69b` |
+| B2-IN-01 | info | the JSON escapes of .NET | fixed, `641cdc6f` |
+| B3-IN-01 | info | a damaged install record hides a secret from the check | fixed, `f02a6969` |
+| A3-WR-02, A3-IN-01 | warning, info | a hook for every tool runs once for each server, or stops a call | accepted, T-05-68, documented |
+| A3-IN-02, A3-IN-03 | info | matching of cut and shown names | fixed, `567fa336`, `a6dc35da` |
+| A4-WR-01 | warning | one hook changes the input several times | fixed, `10426a21` |
+| A4-WR-02, A4-IN-01 | warning, info | the documents promise too much for a full name | corrected, `02c81a59` |
+| A4-WR-03 | warning | a pattern with a `-` misses a direct call | fixed, `10426a21` |
+| A4-IN-02 | info | a non-capturing list fires for a cut name | accepted, it fails to the safe side |
+| A5-WR-01, A5-WR-02 | warning | a pattern that leaves tools out runs for such a tool | fixed, `2cf5cd90`, `d83b8412` |
+| A5-IN-01 | info | four rare cases, each with several conditions | accepted, T-05-71 for the one with two servers |
+
+The orchestrator wrote `f02a6969` and `2cf5cd90` itself, and the reviewer of part A read both. It also wrote `d83b8412` with the change that the reviewer gave for A5-WR-02, and no further look followed. Nothing ran on Windows or macOS.
