@@ -21,6 +21,7 @@ import {
   parsePluginSource,
   pathSource,
 } from "../../../extensions/pi-claude-marketplace/domain/source.ts";
+import { addMarketplace } from "../../../extensions/pi-claude-marketplace/orchestrators/marketplace/add.ts";
 import { previewMarketplaceRemoval } from "../../../extensions/pi-claude-marketplace/orchestrators/marketplace/removal-plan.ts";
 import {
   MarketplaceRemoveFailureError,
@@ -352,7 +353,7 @@ test("reports an explicit-scope missing marketplace without mutating project sta
   notification.verifyInteractions();
 });
 
-test("invalidates committed full removal after persistence and before data hygiene", async (testContext) => {
+test("invalidates a committed full removal after persistence and data cleanup", async (testContext) => {
   // arrange
   const { cwd, locations } = await projectCase(testContext);
   const marketplace = "ordered-remove";
@@ -395,10 +396,11 @@ test("invalidates committed full removal after persistence and before data hygie
         });
       }
 
-      assert.strictEqual(await pathExists(pluginData), true);
-      assert.strictEqual(await pathExists(marketplaceData), true);
+      assert.strictEqual(await pathExists(pluginData), false);
+      assert.strictEqual(await pathExists(marketplaceData), false);
       assert.strictEqual(pluginCachePath, await locations.pluginCacheFile(marketplace));
       await delegate.dropMarketplaceCache(pluginCachePath);
+      events.push("invalidated");
     },
   };
   const notification = notificationBoundary(1);
@@ -421,7 +423,7 @@ test("invalidates committed full removal after persistence and before data hygie
 
   // assert
   assert.strictEqual(outcome, undefined);
-  assert.deepStrictEqual(events, ["cascade", "plugins"]);
+  assert.deepStrictEqual(events, ["cascade", "plugins", "invalidated"]);
   assert.strictEqual(await pathExists(pluginData), false);
   assert.strictEqual(await pathExists(marketplaceData), false);
   assert.deepStrictEqual(notification.calls, [
@@ -431,6 +433,72 @@ test("invalidates committed full removal after persistence and before data hygie
     },
   ]);
   notification.verifyInteractions();
+});
+
+test("removal preserves data written by a new Add during cache invalidation", async (t) => {
+  // arrange
+  const { cwd, locations } = await projectCase(t);
+  await seedMarketplace(locations, { cwd, name: "tools", source: pathSource("./first") });
+  await saveConfig(
+    locations.baseConfigJsonPath,
+    {
+      schemaVersion: 1,
+      marketplaces: { tools: { source: "./first" } },
+    },
+    locations.scopeRoot,
+  );
+  const folder = path.join(cwd, "second", ".claude-plugin");
+  await mkdir(folder, { recursive: true });
+  await writeFile(
+    path.join(folder, "marketplace.json"),
+    JSON.stringify({
+      name: "tools",
+      owner: { name: "owner" },
+      plugins: [],
+    }),
+  );
+  const query = { name: "tools", scope: "project", cwd, local: false } as const;
+  const expected = await previewMarketplaceRemoval(query);
+  assert.equal(expected.kind, "known");
+  const notification = notificationBoundary(1);
+  const added = notificationBoundary(1);
+  const data = await locations.marketplaceDataDir("tools");
+  await mkdir(data, { recursive: true });
+  await writeFile(path.join(data, "old"), "first");
+  const completionCache = createCompletionCache();
+
+  // act
+  await removeMarketplace({
+    ...query,
+    expected,
+    ctx: notification.ctx,
+    run: notification.run,
+    hooksRouting,
+    completionCache: {
+      ...completionCache,
+      dropMarketplaceCache: async (file) => {
+        await completionCache.dropMarketplaceCache(file);
+        await addMarketplace({
+          ctx: added.ctx,
+          run: added.run,
+          scope: "project",
+          cwd,
+          rawSource: "./second",
+          completionCache,
+        });
+        await mkdir(data, { recursive: true });
+        await writeFile(path.join(data, "new"), "second");
+      },
+    },
+  });
+
+  // assert
+  const state = await loadState(locations.extensionRoot);
+  assert.equal(state.marketplaces.tools?.marketplaceRoot, path.join(cwd, "second"));
+  assert.equal(await pathExists(path.join(data, "old")), false);
+  assert.equal(await readFile(path.join(data, "new"), "utf8"), "second");
+  notification.verifyInteractions();
+  added.verifyInteractions();
 });
 
 test("invalidates a partial removal while retaining failed plugin data", async (testContext) => {
@@ -1714,6 +1782,9 @@ test("reports a concurrent in-lock disappearance as an empty successful removal"
     name: "concurrent",
     source: pathSource("./concurrent"),
   });
+  const data = await locations.marketplaceDataDir("concurrent");
+  await mkdir(data, { recursive: true });
+  await writeFile(path.join(data, "new"), "untouched");
   // The pre-guard probe reads the real file and finds the record; this load,
   // which runs inside the lock, does not. That asymmetry IS the concurrent
   // removal, expressed without racing a real writer.
@@ -1749,6 +1820,7 @@ test("reports a concurrent in-lock disappearance as an empty successful removal"
   // assert
   assert.strictEqual(inLockLoads, 1);
   assert.strictEqual(outcome, undefined);
+  assert.equal(await readFile(path.join(data, "new"), "utf8"), "untouched");
   assert.deepStrictEqual(notification.calls, [{ message: "● concurrent [project] (removed)" }]);
   assert.deepStrictEqual(await loadState(locations.extensionRoot), {
     schemaVersion: STATE_SCHEMA_VERSION,

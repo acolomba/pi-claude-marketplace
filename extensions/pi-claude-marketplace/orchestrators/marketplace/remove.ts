@@ -52,13 +52,10 @@
 //          layers with `deleteMarketplaceConfigEntryWithCascade(...)`
 //          (entry-level patch through saveConfig).
 //        await tx.save()  // WR-04: explicit save on the mutating arms.
+//        Remove data for each uninstalled plugin and the footprint of any
+//        deleted marketplace while the lock still protects the name.
 //      })
-//   3. POST-STATE cleanup (after guard returns):
-//        - drop the target marketplace's plugin cache file
-//        - per-plugin data dirs (always)
-//        - marketplace data dir + clone dir (github/url sources; ONLY when the
-//          state record was deleted, so never after a failed plugin; MR-7)
-//        - cleanup failures are SWALLOWED silently per D-18-01.
+//   3. Invalidate the cache, then take a fresh lock to collect unused plugin clones.
 //   4. Compose user-visible output via one `notify(opts.ctx, opts.run, ...)` call.
 //
 // D-02: hand-rolled try/catch loop (NOT the phase-ledger runner).
@@ -697,7 +694,7 @@ async function cascadeDependencies(
 }
 
 /**
- * What the lock body leaves for the post-guard cleanup: the recorded
+ * What the saved transaction authorizes for cleanup: the recorded
  * `source.kind` (github clone retention) and whether the state record is gone.
  */
 interface RemoveLockResult {
@@ -758,7 +755,7 @@ async function runRemoveLockBody(args: {
     // save the (unchanged) state and let the post-guard arm emit the
     // header-only `(removed)` row.
     await tx.save();
-    return { sourceKind: undefined, recordDeleted: true };
+    return { sourceKind: undefined, recordDeleted: false };
   }
 
   const plan = await readMarketplaceRemoval({
@@ -1078,14 +1075,8 @@ async function removeMarketplaceFootprint(
 }
 
 /**
- * POST-STATE cleanup (MR-5 / MR-6 / MR-7), run OUTSIDE the guard once
- * state.json has already saved. Every arm is hygienic, never a contract: per
- * D-18-01 individual failures are swallowed by `removePath` and the `rm()`
- * calls themselves still run, because there is no notification shape for a
- * cache or cleanup failure AFTER a successful state mutation.
- *
- * D-03-INV: the marketplace's plugin cache file is unlinked because the
- * marketplace is gone.
+ * Remove the saved transaction's data before another Add can reuse these paths.
+ * D-18-01: `removePath` treats failures as cleanup warnings.
  *
  * MR-7: the marketplace data dir and clone dirs are retained when ANY plugin
  * failed, so they are only reclaimed on the all-unstaged arm, and only when
@@ -1095,7 +1086,24 @@ async function removeMarketplaceFootprint(
  * both github and url sources have a `sources/<name>/` clone, and a url clone
  * left behind would permanently trip MA-6 `{stale clone}` on re-add; path
  * sources never have one.
- *
+ */
+async function removeCommittedData(
+  locations: ScopedLocations,
+  name: string,
+  successfullyUnstaged: readonly string[],
+  removal: RemoveLockResult,
+): Promise<void> {
+  for (const cleaned of successfullyUnstaged) {
+    // eslint-disable-next-line no-await-in-loop -- bounded IO: one recursive data-dir delete at a time
+    await removePath(locations.pluginDataDir(name, cleaned));
+  }
+
+  if (removal.recordDeleted) {
+    await removeMarketplaceFootprint(locations, name, removal.sourceKind);
+  }
+}
+
+/**
  * PURL-05 / PURL-06 / D-78-01: the plugin-clone GC reclaims any
  * `plugin-clones/<key>/` dir the cascade-uninstalled plugins no longer
  * reference. It runs post-commit, so it derives live clone keys from the
@@ -1111,10 +1119,7 @@ async function runPostRemoveCleanup(args: {
   readonly locations: ScopedLocations;
   readonly name: string;
   readonly completionCache: CompletionCache;
-  readonly successfullyUnstaged: readonly string[];
   readonly allPluginsUnstaged: boolean;
-  readonly recordDeleted: boolean;
-  readonly sourceKindAtRecord: RecordedSourceKind | undefined;
 }): Promise<void> {
   const { completionCache, locations, name } = args;
 
@@ -1125,17 +1130,8 @@ async function runPostRemoveCleanup(args: {
     hookDebugLog(`post-remove cache invalidation failed: ${errorMessage(err)}`);
   }
 
-  for (const cleaned of args.successfullyUnstaged) {
-    // eslint-disable-next-line no-await-in-loop -- bounded IO: one recursive data-dir delete at a time
-    await removePath(locations.pluginDataDir(name, cleaned));
-  }
-
   if (!args.allPluginsUnstaged) {
     return;
-  }
-
-  if (args.recordDeleted) {
-    await removeMarketplaceFootprint(locations, name, args.sourceKindAtRecord);
   }
 
   try {
@@ -1284,6 +1280,7 @@ async function runRemoveOutcome(
           hooksDropped,
           cfgInvalidSentinel,
         });
+        await removeCommittedData(locations, opts.name, successfullyUnstaged, removal);
       },
       opts.stateTransaction,
     );
@@ -1306,10 +1303,7 @@ async function runRemoveOutcome(
     locations,
     name: opts.name,
     completionCache: opts.completionCache,
-    successfullyUnstaged,
     allPluginsUnstaged: failedPlugins.length === 0,
-    recordDeleted: removal.recordDeleted,
-    sourceKindAtRecord: removal.sourceKind,
   });
 
   if (removal.changed) {
