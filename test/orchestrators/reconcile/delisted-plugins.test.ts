@@ -985,7 +985,7 @@ describe("reportRefusedOptions", () => {
     saved: SavedPluginOptions;
     sentence: string;
   }[]) {
-    test(`D-PO4-03: names the command for a secret in ${file} that does not fit`, () => {
+    test(`D-PO4-03: names the command for a secret in ${file} that fails validation`, () => {
       // arrange
       const outcomes: PerEntryOutcome[] = [];
 

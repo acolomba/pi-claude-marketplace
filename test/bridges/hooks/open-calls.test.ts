@@ -155,7 +155,7 @@ for (const { title, other, otherTool } of [
   });
 }
 
-test("gives the id of the call of the server's own proxy under a name that does not fit (D-PO5-04)", () => {
+test("gives the id of the call of the server's own proxy under a different name (D-PO5-04)", () => {
   // arrange
   const openCalls = createOpenCalls();
   const own = "mcp__plugin_demo_srv_";

@@ -845,7 +845,6 @@ Feature: MCP server agent grants
       systemPromptMode: replace
       inheritProjectContext: true
       inheritSkills: true
-      advertise: true
       async: true
       provenance:
         generatedBy: pi-claude-marketplace
@@ -908,7 +907,6 @@ Feature: MCP server agent grants
       systemPromptMode: replace
       inheritProjectContext: true
       inheritSkills: false
-      advertise: true
       async: true
       provenance:
         generatedBy: pi-claude-marketplace
@@ -997,7 +995,6 @@ Feature: MCP server agent grants
       systemPromptMode: replace
       inheritProjectContext: true
       inheritSkills: false
-      advertise: true
       async: true
       provenance:
         generatedBy: pi-claude-marketplace
@@ -1107,7 +1104,6 @@ Feature: MCP server agent grants
       systemPromptMode: replace
       inheritProjectContext: true
       inheritSkills: false
-      advertise: true
       async: true
       provenance:
         generatedBy: pi-claude-marketplace
