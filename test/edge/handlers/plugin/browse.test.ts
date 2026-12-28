@@ -1109,6 +1109,35 @@ for (const local of [true, false]) {
   );
 }
 
+test("PBM-04: the page reads its new offers and the result of the same update", async (t) => {
+  // arrange
+  const { cwd } = await createHermeticScope(t, "update-market");
+  await seedMarketplace(cwd, "official");
+  const calls: string[] = [];
+  const browser = await mount(cwd, {
+    async marketplaceUpdate(args, ctx, run) {
+      calls.push(args);
+      await writeCatalog(cwd, twoEntryCatalog("official"));
+      notify(ctx, run, {
+        marketplaces: [{ name: "official", scope: "project", status: "updated", plugins: [] }],
+      });
+    },
+  });
+  browser.press(right, right, enter, down);
+
+  // act
+  const page = await browser.choose();
+
+  // assert
+  assert.deepStrictEqual(calls, ["official --scope project"]);
+  assert.deepStrictEqual(page.slice(-3), [
+    "Browse plugins (2)",
+    "❯ Update marketplace",
+    "✓ Updated marketplace official.",
+  ]);
+  await browser.close();
+});
+
 test("shows a silent inspection as a missing outcome", async (t) => {
   // arrange
   const browser = await mount(await seedOffer(t), { pluginInfo: () => Promise.resolve() });
@@ -1781,7 +1810,7 @@ async function updateOfSeveral(
 }
 
 const toEverything = [right, "\x01", enter];
-const toOfficial = [right, right, enter, down, enter];
+const toOfficial = [right, right, enter, down, down, enter];
 const sayNothing: BrowseActionHandlers["update"] = () => Promise.resolve();
 
 for (const { title, keys, args } of [
@@ -3958,6 +3987,7 @@ test("shows the active autoupdate setting on the marketplace page", async (t) =>
     "Installed:   none",
     "Autoupdate:  on",
     "❯ Browse plugins (2)",
+    "Update marketplace",
   ]);
   await browser.close();
 });

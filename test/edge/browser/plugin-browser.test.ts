@@ -584,7 +584,7 @@ test("shows the scroll range and the end of a clipped source", async () => {
   view.terminal.rows = 20;
 
   // act
-  const first = await view.press(right, right, enter, end, enter);
+  const first = await view.press(right, right, enter, down, enter);
   const last = view.key(end);
 
   // assert
@@ -3340,7 +3340,7 @@ test("the search of a catalog goes with its last plugin", async () => {
     perform: answer,
     refresh: () => Promise.resolve([market([])]),
   });
-  await view.press(right, right, enter, down, enter, ...Array.from("app"), enter);
+  await view.press(right, right, enter, enter, ...Array.from("app"), enter);
 
   // act
   const removed = await view.press(enter, down, down, down, enter, end, enter, right, enter);
@@ -4188,7 +4188,7 @@ const toUpdate = [...toActions, enter];
 const toScopes = [...toActions, down, enter];
 const toPrune = [...toActions, end, enter];
 const toReinstallAll = [...toActions, end, up, enter];
-const toMarketMessage = [...toMarket, down, down, enter, escape, right, enter];
+const toMarketMessage = [...toMarket, down, down, down, enter, escape, right, enter];
 const messageMenuOf = (screen: string) =>
   screen.match(/^(?:❯ )?(?:Open \w+|Retry|Dismiss message)$/gmu);
 
@@ -4293,11 +4293,12 @@ const pointerTargets = [
   { title: "option of an update", text: "Map model", route: toUpdate, keys: [end] },
   { title: "scope of a fetch", text: "Project\n", route: toScopes, keys: [down] },
   { title: "marked scope of a fetch", text: "❯ All", route: toScopes, keys: [enter] },
-  { title: "Fetch plugins row", text: "Fetch plugins", route: toMarket, keys: [down, down] },
+  { title: "Update marketplace row", text: "Update marketplace", route: toMarket, keys: [down] },
+  { title: "Fetch plugins row", text: "Fetch plugins", route: toMarket, keys: [down, down, down] },
   {
     title: "marked Fetch plugins row",
     text: "❯ Fetch plugins",
-    route: [...toMarket, down, down],
+    route: [...toMarket, down, down, down],
     keys: [enter],
   },
   {
@@ -7624,7 +7625,7 @@ describe("Fetch", () => {
     });
 
     // act
-    const page = await view.press(...toMarket, down, enter);
+    const page = await view.press(...toMarket, down, down, enter);
     const message = await view.press(escape, right, enter);
     const opened = await view.press(enter);
 
@@ -7677,7 +7678,7 @@ describe("Fetch", () => {
       const name = "a-plugin-with-a-very-long-name-that-goes-on-and-on-over-the-whole-row-and-more";
       const { view, follow } = heldFetch([market([remote({ name })])]);
       view.terminal.columns = columns;
-      await view.press(...toMarket, down, enter);
+      await view.press(...toMarket, down, down, enter);
       follow({ kind: "started", sources: Array.from({ length: 12 }, () => of(name)) });
 
       // act
@@ -7694,7 +7695,7 @@ describe("Fetch", () => {
     // arrange
     const several = heldFetch([market([remote()])]);
     const single = heldFetch([market([remote()])]);
-    await several.view.press(...toMarket, down, enter);
+    await several.view.press(...toMarket, down, down, enter);
     await single.view.press(enter, down, enter);
     const events: FetchProgress[] = [
       { kind: "started", sources: [of("one"), of("two")] },
@@ -7730,7 +7731,7 @@ describe("Fetch", () => {
     test("PBO-03: " + title + " stops a fetch once and waits for its result", async () => {
       // arrange
       const { view, aborts, finish } = heldFetch([market([remote()])]);
-      await view.press(...toMarket, down, enter);
+      await view.press(...toMarket, down, down, enter);
       const cell = cellOf(view, "Cancel ^X");
       const frames = view.frames();
 
@@ -7759,7 +7760,7 @@ describe("Fetch", () => {
       const read = delayedCommand();
       const markets = [market([plugin({ name: "app" }), remote({ name: "far" })])];
       const { view, aborts, finish } = heldFetch(markets, {}, { app: read.promise });
-      await view.press(...toMarket, down, enter, escape, left, left, enter);
+      await view.press(...toMarket, down, down, enter, escape, left, left, enter);
       const reading = view.screen();
       const cell = cellOf(view, "Cancel ^X");
       const tabCell = cellOf(view, " Marketplaces ");
@@ -7840,7 +7841,7 @@ describe("Fetch", () => {
       async () => {
         // arrange
         const { view, aborts, follow, finish } = heldFetch([market([remote()])]);
-        await view.press(...toMarket, down, enter);
+        await view.press(...toMarket, down, down, enter);
 
         // act
         close(view);
@@ -7864,7 +7865,7 @@ describe("Fetch", () => {
     const lists = delayedCommand<MarketplaceEntry[]>();
     const markets = [market([remote()])];
     const { view, aborts, finish } = heldFetch(markets, { refresh: () => lists.promise });
-    await view.press(...toMarket, down, enter);
+    await view.press(...toMarket, down, down, enter);
 
     // act
     const refreshing = await finish({ report: { ...report, fetched: [of("fmt")] } });
@@ -7883,7 +7884,7 @@ describe("Fetch", () => {
   test("PBO-03: a fetch that finished before the stop keeps its result", async () => {
     // arrange
     const { view, finish } = heldFetch([market([remote()])]);
-    await view.press(...toMarket, down, enter, cancelKey);
+    await view.press(...toMarket, down, down, enter, cancelKey);
 
     // act
     const ended = await finish({ report: { ...report, fetched: [of("fmt")] } });
@@ -8178,7 +8179,7 @@ describe("Reinstall of several plugins", () => {
       keys: [...toMarketReinstall, end, enter],
       selection: { marketplace: "tools", scope: "project" },
       command: "/claude:plugin reinstall @tools --scope project",
-      from: "Browse plugins (1)\nUpdate plugins\n❯ Reinstall plugins\n",
+      from: "Browse plugins (1)\nUpdate marketplace\nUpdate plugins\n❯ Reinstall plugins\n",
     },
   ] as const) {
     test("PBL-07: a reinstall of " + title + " is one command", async () => {
@@ -8461,7 +8462,7 @@ describe("Update of several plugins", () => {
   const held = installed({ name: "held" });
   const inUser = (entry: PluginEntry) => market([{ ...entry, scope: "user" }], { scope: "user" });
   const twice = [market([held]), inUser(held)];
-  const toMarketUpdate = [...toMarket, down, enter];
+  const toMarketUpdate = [...toMarket, down, down, enter];
   const all = "Configurations: (x) All  ( ) Local only";
   const boxes = ["[ ] Partial (omit unsupported components)", "[ ] Map model (Claude to Pi)"];
   const ended = (name: string, kind: BulkMember["kind"]): BulkMember => ({
@@ -8562,7 +8563,7 @@ describe("Update of several plugins", () => {
       selection: { marketplace: "tools", scope: "project", local: true },
       command: "/claude:plugin update @tools --scope project --local",
       scopes: "[project]",
-      from: "Browse plugins (1)\n❯ Update plugins\n",
+      from: "Browse plugins (1)\nUpdate marketplace\n❯ Update plugins\n",
     },
   ] as const) {
     test("PBL-07: an update of " + title + " is one command", async () => {
@@ -9872,7 +9873,7 @@ describe("Retry of a fetch", () => {
     const view = setup([market([far("a")])], {
       perform: () => Promise.resolve(outcome({ reload: false, success: false, failure })),
     });
-    await view.press(right, right, enter, down, enter);
+    await view.press(right, right, enter, down, down, enter);
 
     // act
     const opened = await view.press(escape, right, enter);
@@ -9955,7 +9956,7 @@ describe("Retry of a fetch", () => {
     });
 
     // act
-    const page = await view.press(...toMarket, down, enter);
+    const page = await view.press(...toMarket, down, down, enter);
     const opened = await view.press(escape, right, enter);
 
     // assert
@@ -11984,6 +11985,59 @@ describe("PBM-01: Add marketplace in the browser", () => {
 });
 
 describe("Every end of a change has a message", () => {
+  test("PBM-04: a failed marketplace update retries that scope and keeps its marker across resizes", async () => {
+    // arrange
+    const place = market([], { source: "/tools/" + "a".repeat(48) });
+    const text = "Update marketplace failed for tools: network error.";
+    const facts = { text, isError: true, mayRetry: true, causes: ["Host unavailable."] };
+    const view = setup([place], {
+      perform: () =>
+        Promise.resolve(outcome({ text, market: facts, success: false, reload: false })),
+      refresh: () => Promise.resolve([place]),
+    });
+
+    // act
+    const page = await view.press(...toMarket, down, enter);
+    view.terminal.columns = 60;
+    const narrow = view.screen();
+    await view.press(escape, right, enter, enter);
+
+    // assert
+    assert.match(page, /❯ Update marketplace\n⊘ Update marketplace failed/u);
+    assert.match(narrow, /Info\n❯ Update marketplace/u);
+    const update = { action: "marketplace update", marketplace: "tools", scope: "project" };
+    assert.deepStrictEqual(view.calls, [update, update]);
+    assert.deepStrictEqual(view.session.messages[0]?.lines, [text, "Host unavailable."]);
+    assert.deepStrictEqual(view.session.messages[0].commands, [
+      "/claude:plugin marketplace update tools --scope project",
+    ]);
+  });
+
+  test("PBM-04: the page of a marketplace that went during an update returns to the list", async () => {
+    // arrange
+    const text = "Marketplace tools is no longer added.";
+    const view = setup([market([])], {
+      perform: () =>
+        Promise.resolve(
+          outcome({
+            text,
+            market: { text, causes: [], isError: true, mayRetry: false },
+            success: false,
+            reload: false,
+            refreshed: [],
+          }),
+        ),
+    });
+
+    // act
+    const page = await view.press(...toMarket, down, enter);
+
+    // assert
+    assert.match(page, /No marketplaces\. Add one or run Bootstrap\./u);
+    assert.ok(page.includes("⊘ " + text), page);
+    assert.equal(view.session.messages[0]?.mayRetry, false);
+  });
+
   type Kind = NonNullable<BrowserResult["change"]>;
   const why = { success: false, reload: false, text: "It says why.", details: ["A cause."] };
   const move = { from: "1.0.0", to: "2.0.0" };
@@ -13792,7 +13846,7 @@ describe("pages that are open when an operation ends", () => {
   test("PBC-05: a fetch of the marketplace renews Info of one of its plugins", async () => {
     // arrange
     const { view, finish } = fetching();
-    await view.press(right, right, enter, down, enter, escape);
+    await view.press(right, right, enter, down, down, enter, escape);
 
     // act
     const held = await view.press(left, left, enter, end, enter);
@@ -13973,7 +14027,7 @@ describe("pages that are open when an operation ends", () => {
       refresh: () => Promise.resolve([market([after], { source: source + "/new" })]),
       perform: () => go.promise,
     });
-    const held = await view.press(right, right, enter, end, enter, up, enter);
+    const held = await view.press(right, right, enter, end, enter, up, up, enter);
 
     // act
     go.resolve(outcome({ reload: false }));

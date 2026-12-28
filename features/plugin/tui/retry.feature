@@ -79,7 +79,7 @@ Feature: Plugin TUI retry
     Given the git host answers 404 for the plugin "one"
     Given the git host answers 404 for the plugin "two"
     When the user opens the plugin picker with "/claude:plugin browse" in pi's terminal
-    When the user presses "Right Right Enter Down Enter" in the plugin browser
+    When the user presses "Right Right Enter Down Down Enter" in the plugin browser
     Then the plugin browser shows these rows:
       """
       ‹ gits [project]
@@ -88,6 +88,7 @@ Feature: Plugin TUI retry
       Installed:   none
       Autoupdate:  off
       Browse plugins (2)
+      Update marketplace
       ❯ Fetch plugins
       ⊘ Fetch failed for gits: source missing. See Messages.
       """
@@ -496,7 +497,7 @@ Feature: Plugin TUI retry
     Given the marketplace "gits" is added to the project scope
     Given the git host holds the response body for the plugin "two"
     When the user opens the plugin picker with "/claude:plugin browse" in pi's terminal
-    When the user presses "Right Right Enter Down" in the plugin browser
+    When the user presses "Right Right Enter Down Down" in the plugin browser
     When the user presses "Enter" while the browser works and sees "Fetching two@gits: 1 of 3 done   Cancel ^X"
     Then the git host is holding a request for "two"
     When the user presses "Ctrl+X" while the browser works and sees "Canceling…"
@@ -649,7 +650,7 @@ Feature: Plugin TUI retry
       | two  | github      | two        | false  |
     Given the marketplace "gits" is added to the project scope
     When the user opens the plugin picker with "/claude:plugin browse" in pi's terminal
-    When the user presses "Right Right Enter Down" in the plugin browser
+    When the user presses "Right Right Enter Down Down" in the plugin browser
     When the installation record of the project scope is rewritten as release "0.23.0" wrote it
     When the user presses "Enter" in the plugin browser
     When the user presses "Escape Right Enter" in the plugin browser

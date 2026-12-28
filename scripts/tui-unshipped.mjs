@@ -19,7 +19,6 @@ export const unshipped = {
   "marketplace actions": {
     keys: { "ctrl+a": ["Marketplaces"] },
     rows: [
-      "    Update marketplace",
       "    Enable autoupdate",
       "    Disable autoupdate",
       "    Remove marketplace",

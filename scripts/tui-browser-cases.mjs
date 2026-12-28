@@ -788,6 +788,36 @@ cases.push(
     "Left Back Back Exit",
   ]),
   route("BS2-closed", { ...empty, isOfficialPublished: true }, "X Enter Enter Exit"),
+  route(
+    "MU1",
+    catalog(
+      [{ ...tools(user), next: [app, { ...app, name: "new" }] }],
+      [app, { ...app, name: "old" }],
+    ),
+    [
+      "X Right Right Enter",
+      ...click("Update marketplace").map((step) => ({
+        ...step,
+        publish: step.pointer === "press",
+      })),
+      "Enter Enter Back Right Enter Back Exit",
+    ],
+  ),
+  route(
+    "MU2",
+    catalog(
+      [{ ...tools(user), next: [app, { ...app, name: "new" }, { ...app, name: "more" }] }],
+      [app, { ...app, name: "old" }],
+    ),
+    [
+      "X Space Down Space Right Right Enter",
+      ...click("Update marketplace").map((step) => ({
+        ...step,
+        publish: step.pointer === "press",
+      })),
+      "Enter Back Left Left Exit",
+    ],
+  ),
   route("BS3", catalog([tools(user)]), [
     "X Right Right Right Left Left Left",
     typed("app"),
@@ -3271,6 +3301,12 @@ export function* journeys(scenario, all) {
 // Feature, exact title and examples. Each row identifies one production branch,
 // all example values, its one-based outcome step and the isolated fault to inject.
 const branches = [
+  ["update-marketplace", "Updating a marketplace from its page", [["MU1", [], 9, "lost row"]]],
+  [
+    "update-marketplace",
+    "A refreshed catalog renews the counts and the offers",
+    [["MU2", [], 9, "lost row"]],
+  ],
   ["add-marketplace", "A marketplace is added from its folder", [["AD1", [], 15, "lost focus"]]],
   [
     "add-marketplace",

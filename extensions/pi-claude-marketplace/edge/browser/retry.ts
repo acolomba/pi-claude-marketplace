@@ -315,7 +315,7 @@ function remainingFetch(
 
 function addedMarket(
   markets: readonly MarketplaceEntry[],
-  command: MarketCommand,
+  command: Exclude<MarketCommand, { action: "marketplace update" }>,
 ): MarketplaceEntry | undefined {
   if (command.action === "bootstrap") {
     return markets.find(({ name }) => name === command.marketplace);
@@ -328,7 +328,7 @@ function addedMarket(
 
 /** What a fresh read found when another command finished the same work. */
 export function retryNotice(selection: Selection, markets: readonly MarketplaceEntry[]): string {
-  if (isMarketCommand(selection)) {
+  if (isMarketCommand(selection) && selection.action !== "marketplace update") {
     const record = addedMarket(markets, selection);
     if (record) {
       const where =
@@ -344,7 +344,10 @@ export function retryNotice(selection: Selection, markets: readonly MarketplaceE
  * Whether nobody needs a command again that adds a marketplace. Any scope can have the one of
  * Bootstrap. An Add is done when the configuration that it names declares its source.
  */
-export function isAdded(markets: readonly MarketplaceEntry[], command: MarketCommand): boolean {
+export function isAdded(
+  markets: readonly MarketplaceEntry[],
+  command: Exclude<MarketCommand, { action: "marketplace update" }>,
+): boolean {
   return addedMarket(markets, command) !== undefined;
 }
 
@@ -362,6 +365,10 @@ export function retrySelection(
   const { selection, unfinished, mayRetry } = message;
   if (!mayRetry) {
     return undefined;
+  }
+
+  if (selection.action === "marketplace update") {
+    return marketIn(markets, selection.marketplace, selection.scope) ? selection : undefined;
   }
 
   if (isMarketCommand(selection)) {

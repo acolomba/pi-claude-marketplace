@@ -102,13 +102,13 @@ Feature: Plugin TUI update marketplace
     When the user presses "Escape Left Left" in the plugin browser
     Then the plugin browser shows these boxes:
       """
-          [x] ○ app (available)  @tools  [user]
-      ❯   [ ] ○ more (available)  @tools  [user]
-          [ ] ○ new (available)  @tools  [user]
+      ❯ [x] ○ app (available)  @tools  [user]
+        [ ] ○ more (available)  @tools  [user]
+        [ ] ○ new (available)  @tools  [user]
       """
     Then the plugin browser shows these hints:
       """
-      ↑ ↓ navigate · Space select · i install 1 · Enter details · type to search
+      ↑ ↓ navigate · Space deselect · i install 1 · Enter details · type to search
       ← → tabs · Esc close
       """
     When the user presses "Escape" in the plugin browser

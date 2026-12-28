@@ -36,8 +36,15 @@ export interface BootstrapCommand extends Omit<
   readonly local?: undefined;
 }
 
+/** Refreshes the catalog of one marketplace. */
+export interface MarketUpdate extends Omit<BootstrapCommand, "action" | "marketplace" | "scope"> {
+  readonly action: "marketplace update";
+  readonly marketplace: string;
+  readonly scope: Scope;
+}
+
 /** A command about a marketplace. Its action is what a user types. */
-export type MarketCommand = AddCommand | BootstrapCommand;
+export type MarketCommand = AddCommand | BootstrapCommand | MarketUpdate;
 
 export const bootstrap: BootstrapCommand = {
   action: "bootstrap",
@@ -46,7 +53,11 @@ export const bootstrap: BootstrapCommand = {
 };
 
 export function isMarketCommand(command: { readonly action: string }): command is MarketCommand {
-  return command.action === "bootstrap" || command.action === "marketplace add";
+  return (
+    command.action === "bootstrap" ||
+    command.action === "marketplace add" ||
+    command.action === "marketplace update"
+  );
 }
 
 /**
@@ -58,7 +69,8 @@ export function marketArgs(command: MarketCommand): string {
     return "";
   }
 
-  return "--scope " + command.scope + (command.local ? " --local" : "");
+  const target = command.action === "marketplace update" ? command.marketplace + " " : "";
+  return target + "--scope " + command.scope + (command.local ? " --local" : "");
 }
 
 /** A hash, because a source can hold a credential and the browser keeps this for Retry. */

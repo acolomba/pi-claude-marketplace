@@ -624,6 +624,7 @@ Feature: Plugin TUI install results
       Installed:   none
       Autoupdate:  off
       ❯ Browse plugins (1)
+      Update marketplace
       """
     When the user presses "Enter" in the plugin browser
     Then the plugin browser shows these rows:
@@ -694,6 +695,7 @@ Feature: Plugin TUI install results
       Installed:   app
       Autoupdate:  off
       ❯ Browse plugins (1)
+      Update marketplace
       Update plugins
       Reinstall plugins
       Changes applied. Reload now ^R
@@ -802,6 +804,7 @@ Feature: Plugin TUI install results
       Installed:   none
       Autoupdate:  off
       ❯ Browse plugins (1)
+      Update marketplace
       """
     When the user presses "Enter" in the plugin browser
     Then the plugin browser shows these rows:
@@ -872,6 +875,7 @@ Feature: Plugin TUI install results
       Installed:   app
       Autoupdate:  off
       ❯ Browse plugins (1)
+      Update marketplace
       Update plugins
       Reinstall plugins
       Changes applied. Reload now ^R
@@ -1011,6 +1015,7 @@ Feature: Plugin TUI install results
       Installed:   lib-01, lib-02, lib-03, lib-04, lib-05, lib-06, lib-07, lib-08, lib-09, lib-10, lib-11
       Autoupdate:  off
       ❯ Browse plugins (12)
+      Update marketplace
       Update plugins
       Reinstall plugins
       """
@@ -1125,6 +1130,7 @@ Feature: Plugin TUI install results
       Installed:   app, lib-01, lib-02, lib-03, lib-04, lib-05, lib-06, lib-07, lib-08, lib-09, lib-10, lib-11
       Autoupdate:  off
       ❯ Browse plugins (12)
+      Update marketplace
       Update plugins
       Reinstall plugins
       Changes applied. Reload now ^R

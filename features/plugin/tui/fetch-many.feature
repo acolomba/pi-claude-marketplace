@@ -30,10 +30,11 @@ Feature: Plugin TUI fetch many
       Installed:   none
       Autoupdate:  off
       ❯ Browse plugins (3)
+      Update marketplace
       Fetch plugins
       """
     Then the git host receives no request
-    When the user presses "Down Enter" in the plugin browser
+    When the user presses "Down Down Enter" in the plugin browser
     Then the plugin browser shows these rows:
       """
       ‹ gits [project]
@@ -42,6 +43,7 @@ Feature: Plugin TUI fetch many
       Installed:   none
       Autoupdate:  off
       Browse plugins (3)
+      Update marketplace
       ❯ Fetch plugins
       ✓ Fetched 2 plugins of gits.
       """
@@ -81,6 +83,7 @@ Feature: Plugin TUI fetch many
       Installed:   none
       Autoupdate:  off
       ❯ Browse plugins (3)
+      Update marketplace
       Fetch plugins
       """
 
@@ -104,7 +107,7 @@ Feature: Plugin TUI fetch many
     Given the config and installation record bytes of the project scope are remembered
     Given the git host holds the response body for the plugin "two"
     When the user opens the plugin picker with "/claude:plugin browse" in pi's terminal
-    When the user presses "Right Right Enter Down" in the plugin browser
+    When the user presses "Right Right Enter Down Down" in the plugin browser
     When the user presses "Enter" while the browser works and sees "Fetching two@gits: 1 of 3 done   Cancel ^X"
     Then the browser says "Fetching two@gits: 1 of 3 done   Cancel ^X" above its hints
     Then the git host is holding a request for "two"
@@ -126,10 +129,11 @@ Feature: Plugin TUI fetch many
       Installed:   none
       Autoupdate:  off
       Browse plugins (3)
+      Update marketplace
       ❯ Fetch plugins
       ⊘ Fetch canceled: 1 fetched, 1 canceled, 1 not started. See Messages.
       """
-    When the user presses "Up Enter" in the plugin browser
+    When the user presses "Home Enter" in the plugin browser
     Then the plugin browser shows these rows:
       """
       ‹ gits [project]
@@ -306,7 +310,7 @@ Feature: Plugin TUI fetch many
     Given the marketplace "gits" is added to the project scope
     Given the git host holds the response body for the plugin "two"
     When the user opens the plugin picker with "/claude:plugin browse" in pi's terminal
-    When the user presses "Right Right Enter Down" in the plugin browser
+    When the user presses "Right Right Enter Down Down" in the plugin browser
     When the user presses "Enter" while the browser works and sees "Fetching two@gits: 1 of 3 done   Cancel ^X"
     Then the git host is holding a request for "two"
     When the user presses "Ctrl+X" while the browser works and sees "Canceling…"
@@ -321,6 +325,7 @@ Feature: Plugin TUI fetch many
       Installed:   none
       Autoupdate:  off
       Browse plugins (3)
+      Update marketplace
       ❯ Fetch plugins
       ✓ Fetched 3 plugins of gits.
       """
@@ -350,7 +355,7 @@ Feature: Plugin TUI fetch many
     Given the config and installation record bytes of the project scope are remembered
     Given the git host holds the response body for the plugin "two"
     When the user opens the plugin picker with "/claude:plugin browse" in pi's terminal
-    When the user presses "Right Right Enter Down" in the plugin browser
+    When the user presses "Right Right Enter Down Down" in the plugin browser
     When the user presses "Enter" while the browser works and sees "Fetching two@gits: 1 of 3 done   Cancel ^X"
     Then the git host is holding a request for "two"
     When the user presses "Ctrl+C" in the plugin browser

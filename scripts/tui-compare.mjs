@@ -22,7 +22,14 @@ import {
 } from "../features/lib/plugin-picker.ts";
 
 import { cases, journeys } from "./tui-browser-cases.mjs";
-import { leaveOut, obstruct, seed, withPair, withReference } from "./tui-reference.mjs";
+import {
+  leaveOut,
+  obstruct,
+  publishNext,
+  seed,
+  withPair,
+  withReference,
+} from "./tui-reference.mjs";
 import { lacks, pinTabs, unshipped, unshippedControls, unshippedRows } from "./tui-unshipped.mjs";
 
 const deadline = 15_000;
@@ -920,6 +927,10 @@ async function live(folder, scenario, pair, report) {
   const left = [];
   const right = [];
   for (const [index, step] of scenario.events.entries()) {
+    if (step.publish) {
+      await publishNext(actual.sandbox.home, scenario.fixture);
+    }
+
     if (step.name === "Inspect missing source") {
       assert.equal(scenario.id, "R9");
       assert.ok(actual.tui.screenLines().some((line) => line.trim() === "‹ app"));
@@ -1283,6 +1294,8 @@ const lengths = {
   "AD12-left": 11,
   "BS4-action": 4,
   "BS4-retry": 10,
+  MU1: 13,
+  MU2: 14,
   AD11: 8,
   "AD12-blank": 7,
   "AD12-quote": 7,
@@ -2722,9 +2735,9 @@ if (mode === "--negative") {
       assert.equal(await next(["  Status:       " + status, "  ❯ Install"]), undefined);
     }
 
-    assert.equal(await next(["  ❯ Update marketplace", "    Info"]), "Down");
+    assert.equal(await next(["  ❯ Remove marketplace", "    Info"]), "Down");
     assert.equal(
-      await next(["  ❯ Update marketplace", "    Info"], without("marketplace actions")),
+      await next(["  ❯ Remove marketplace", "    Info"], without("marketplace actions")),
       undefined,
     );
     assert.equal(await next(["  ❯ Uninstall"]), undefined);
@@ -3050,6 +3063,8 @@ if (mode === "--negative") {
         "AD9",
         "AD10",
         "AD11",
+        "MU1",
+        "MU2",
         "AD12",
       ],
       ...["B8", "B9", "P30", "P31", "P32", "P33", "P34"],

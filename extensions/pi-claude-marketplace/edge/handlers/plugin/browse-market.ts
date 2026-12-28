@@ -1,7 +1,12 @@
 /** @fileoverview The way from a command about marketplaces in the browser to its typed handler. */
 
-import { captureTuiPresentations } from "../../../shared/notification-dispatch.ts";
+import {
+  captureTuiPresentations,
+  notifyUsageError,
+} from "../../../shared/notification-dispatch.ts";
 import { marketArgs, type MarketCommand } from "../../browser/market-command.ts";
+import { isTypable } from "../../browser/shown-command.ts";
+import { marketplaceUsage } from "../../router.ts";
 import { generationProbeFor, runThroughScopeRootsGate } from "../../scope-roots-gate.ts";
 import { runThroughStateGenerationGate } from "../../state-generation-gate.ts";
 
@@ -52,15 +57,26 @@ export async function runMarketCommand(
     fact = saved;
   };
 
-  const handler: SubcommandHandler = (args, context, derived, view) =>
-    command.action === "bootstrap"
+  const handler: SubcommandHandler = (args, context, derived, view) => {
+    if (command.action === "marketplace update") {
+      if (!isTypable(command) || command.marketplace.startsWith("-")) {
+        notifyUsageError(context, derived, {
+          message: "Invalid marketplace name.",
+          usage: marketplaceUsage("update"),
+        });
+        return Promise.resolve();
+      }
+
+      return handlers.marketplaceUpdate(args, context, derived, view);
+    }
+
+    return command.action === "bootstrap"
       ? handlers.bootstrap(args, context, derived, view, onOutcome)
       : handlers.marketplaceAdd(args, context, derived, view, command.source, onOutcome);
-  const args = marketArgs(command);
-  const route =
-    command.action === "bootstrap"
-      ? ({ commandId: "plugin bootstrap", handler, args } as const)
-      : ({ commandId: "marketplace add", handler, args } as const);
+  };
+
+  const commandId = command.action === "bootstrap" ? "plugin bootstrap" : command.action;
+  const route = { commandId, handler, args: marketArgs(command) } as const;
   const items = await captureTuiPresentations(ctx, run, (derived) =>
     runThroughGates(route, ctx, derived),
   );

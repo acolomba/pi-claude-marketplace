@@ -292,7 +292,7 @@ export interface MarketplaceEntry {
   readonly plugins: readonly PluginEntry[];
 }
 export interface BrowserResult {
-  /** The records an Add read for its result, also used to renew the browser. */
+  /** The records a marketplace command read for its result, also used to renew the browser. */
   readonly refreshed?: readonly MarketplaceEntry[] | undefined;
   readonly text: string;
   readonly info: PluginInfoRow | undefined;
@@ -1552,6 +1552,17 @@ export class PluginBrowser {
       });
     }
 
+    items.push({
+      label: "Update marketplace",
+      run: () => {
+        this.runMarket({
+          action: "marketplace update",
+          marketplace: market.name,
+          scope: market.scope,
+        });
+      },
+    });
+
     const hasInstalled = market.plugins.some((p) => p.installed);
     if (hasInstalled) {
       items.push(this.changeItem("update", market));
@@ -2222,7 +2233,7 @@ export class PluginBrowser {
       // A failure stays on the form, as it does for the first attempt.
       if (selection.action === "bootstrap") {
         this.openBootstrap();
-      } else {
+      } else if (selection.action === "marketplace add") {
         this.openAdd(selection.source, addFormOf(selection));
       }
 
@@ -2664,8 +2675,11 @@ export class PluginBrowser {
     this.begin(command, subject, (work) => this.execute(command, work));
   }
   private runMarket(command: MarketCommand): void {
-    const isAdd = command.action === "marketplace add";
-    const target = isAdd ? shownSource(command.source) : command.marketplace;
+    const prefix = command.action === "marketplace update" ? "marketplace " : "";
+    const target =
+      command.action === "marketplace add"
+        ? shownSource(command.source)
+        : prefix + command.marketplace;
     const subject = { target, place: "", from: undefined };
     this.begin(command, subject, (work) => this.execute(command, work));
   }
@@ -3010,7 +3024,7 @@ export class PluginBrowser {
       await this.present(ended);
     }
   }
-  /** An Add already read both scopes for its result. Other commands read them here. */
+  /** A marketplace command already read both scopes for its result. Other commands read them here. */
   private async afterCommand(outcome: Outcome): Promise<readonly MarketplaceEntry[] | undefined> {
     return outcome.refreshed ?? (await this.options.refresh().catch(() => undefined));
   }
@@ -3262,7 +3276,8 @@ export class PluginBrowser {
     const items = this.actions(page);
     const last = items.length - 1;
     const index = items.findIndex((item) => idOf(item) === mark);
-    const nearest = page.kind === "detail" ? last : Math.max(0, Math.min(cursor, last));
+    const fallback = page.kind === "market" ? 0 : Math.max(0, Math.min(cursor, last));
+    const nearest = page.kind === "detail" ? last : fallback;
     position.cursor = index < 0 ? nearest : index;
   }
   /** TUI-S104: marks a new marketplace in the list. Only a search or a scope that hides it goes. */
@@ -3273,6 +3288,14 @@ export class PluginBrowser {
 
     const { marketplace, scope } = command;
     const added = this.markets.find((m) => m.name === marketplace && m.scope === scope);
+    if (command.action === "marketplace update") {
+      if (!added && this.page.kind === "market") {
+        this.back();
+      }
+
+      return;
+    }
+
     if (!added) {
       return;
     }
@@ -4738,18 +4761,30 @@ export class PluginBrowser {
 
     return [""];
   }
+  /** The source may gain or lose its Info row when the width changes. */
+  private resize(width: number, height: number): void {
+    if (width !== this.width || height !== this.height) {
+      this.pointer.cancel();
+    }
+
+    const marketMark =
+      width !== this.width && this.page.kind === "market"
+        ? idOf(this.items[this.position.cursor])
+        : undefined;
+    this.width = width;
+    if (marketMark) {
+      this.markAction(this.position, marketMark);
+    }
+
+    this.height = height;
+  }
   render(width: number): string[] {
     if (this.closed) {
       return [];
     }
 
     const { columns, rows: height } = this.options.tui.terminal;
-    if (width !== this.width || height !== this.height) {
-      this.pointer.cancel();
-    }
-
-    this.width = width;
-    this.height = height;
+    this.resize(width, height);
     this.hits = [];
     this.barTop = undefined;
     if (this.undersized()) {

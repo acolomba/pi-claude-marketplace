@@ -22,6 +22,7 @@ Feature: Plugin TUI marketplace
       Installed:   none
       Autoupdate:  on
       ❯ Browse plugins (1)
+      Update marketplace
       """
     When the user presses "Escape Escape" in the plugin browser
     Then the plugin picker is closed without a duplicate notice

@@ -150,7 +150,7 @@ Feature: Plugin TUI bulk
       | name   | event        | matcher |
       | notice | ConfigChange |         |
     When the user opens the plugin picker with "/claude:plugin browse" in pi's terminal
-    When the user presses "Right Right Down Enter Down Enter" in the plugin browser
+    When the user presses "Right Right Down Enter Down Down Enter" in the plugin browser
     Then the plugin browser shows these rows:
       """
       ‹ Update plugins · tools
@@ -169,6 +169,7 @@ Feature: Plugin TUI bulk
       Installed:   app, lib
       Autoupdate:  off
       Browse plugins (2)
+      Update marketplace
       ❯ Update plugins
       Reinstall plugins
       ✓ Updated 2 plugins of tools. Content left out: lib.
@@ -303,7 +304,7 @@ Feature: Plugin TUI bulk
       Prune unused dependencies
       ✓ Nothing to update: no plugins are declared in Local of either scope.
       """
-    When the user presses "Escape Right Enter Down Enter End Enter" in the plugin browser
+    When the user presses "Escape Right Enter Down Down Enter End Enter" in the plugin browser
     Then the plugin browser shows these rows:
       """
       ‹ tools [user]
@@ -312,6 +313,7 @@ Feature: Plugin TUI bulk
       Installed:   app
       Autoupdate:  off
       Browse plugins (1)
+      Update marketplace
       ❯ Update plugins
       Reinstall plugins
       ✓ The plugins of tools are already up to date.
@@ -593,7 +595,7 @@ Feature: Plugin TUI bulk
     Given the plugin "app@tools" has written the file "notes.txt" with the text "Notes of app" to its data directory in the project scope
     Given the plugin "lib@tools" has written the file "notes.txt" with the text "Notes of lib" to its data directory in the project scope
     When the user opens the plugin picker with "/claude:plugin browse" in pi's terminal
-    When the user presses "Right Right Down Enter Down Down Enter" in the plugin browser
+    When the user presses "Right Right Down Enter Down Down Down Enter" in the plugin browser
     Then the plugin browser shows these rows:
       """
       ‹ Reinstall plugins · tools
@@ -612,6 +614,7 @@ Feature: Plugin TUI bulk
       Installed:   app, lib
       Autoupdate:  off
       Browse plugins (2)
+      Update marketplace
       Update plugins
       ❯ Reinstall plugins
       ✓ Reinstalled 2 plugins of tools.

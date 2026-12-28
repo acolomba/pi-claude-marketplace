@@ -294,6 +294,7 @@ Feature: Plugin TUI browse
       Installed:   lint
       Autoupdate:  off
       ❯ Browse plugins (2)
+      Update marketplace
       Update plugins
       Reinstall plugins
       """
@@ -314,6 +315,7 @@ Feature: Plugin TUI browse
       Installed:   app
       Autoupdate:  off
       ❯ Browse plugins (2)
+      Update marketplace
       Update plugins
       Reinstall plugins
       """

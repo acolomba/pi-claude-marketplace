@@ -12,8 +12,9 @@ import type { AddFact } from "../../orchestrators/marketplace/add.ts";
 import type { TuiPresentation } from "../../shared/notification-dispatch.ts";
 import type { ResolvedMarketplace } from "../../shared/notification-resolve.ts";
 import type { Scope } from "../../shared/types.ts";
-import type { AddCommand } from "./market-command.ts";
+import type { AddCommand, MarketUpdate } from "./market-command.ts";
 import type { FetchEnd } from "./operation.ts";
+import type { MarketplaceEntry } from "./plugin-browser.ts";
 
 /** The result of a command about marketplaces. Its texts are safe to show. */
 export interface MarketEnd extends FetchEnd {
@@ -199,4 +200,68 @@ export function addEnd(
   return endOf(items, "Add marketplace", done, (line) =>
     shownText(line.replaceAll(source, () => shownSource(source))),
   );
+}
+
+/** A record replaced under the same name no longer owns the result. */
+export function updateEnd(
+  items: readonly TuiPresentation[],
+  command: MarketUpdate,
+  before: readonly Pick<MarketplaceEntry, "name" | "scope" | "sourceKey">[],
+  after: readonly Pick<MarketplaceEntry, "name" | "scope" | "sourceKey">[],
+): MarketEnd {
+  const { marketplace, scope } = command;
+  const name = shownText(marketplace);
+  const matches = (m: Pick<MarketplaceEntry, "name" | "scope">) =>
+    m.name === marketplace && m.scope === scope;
+  const row = blocksOf(items)[0];
+  if (
+    !items.length ||
+    !after.some(matches) ||
+    before.find(matches)?.sourceKey !== after.find(matches)?.sourceKey ||
+    items.some(({ presentation }) => presentation.kind === "marketplace-not-added")
+  ) {
+    return {
+      text: "Marketplace " + name + " is no longer added.",
+      causes: [],
+      isError: true,
+      mayRetry: false,
+    };
+  }
+
+  if (row?.status === "updated") {
+    const twin = after.some((m) => m.name === marketplace && m.scope !== scope);
+    return {
+      text: "Updated marketplace " + name + (twin ? " in " + caption(scope) + " scope" : "") + ".",
+      causes: [],
+      isError: false,
+      mayRetry: false,
+    };
+  }
+
+  if (row?.status === "skipped" && row.reasons?.includes("up-to-date")) {
+    return {
+      text: "Marketplace " + name + " is already up to date.",
+      causes: [],
+      isError: false,
+      mayRetry: false,
+    };
+  }
+
+  if (!row) {
+    const [text = "The command reported no outcome.", ...causes] = linesOf(items);
+    return { text, causes, isError: true, mayRetry: true };
+  }
+
+  return refreshFailure(row, name);
+}
+
+function refreshFailure(row: ResolvedMarketplace, name: string): MarketEnd {
+  const child = row.plugins.find((p) => "marketplaceSubject" in p && p.marketplaceSubject);
+  const reason = (child?.reasons ?? ("reasons" in row ? row.reasons : undefined) ?? []).join(", ");
+  const label =
+    row.status === "skipped"
+      ? "Marketplace " + name + " was not updated"
+      : "Update marketplace failed for " + name;
+  const causes = (child?.failure?.cause?.causeChain ?? []).map(shownText);
+  return { text: label + (reason && ": " + reason) + ".", causes, isError: true, mayRetry: true };
 }

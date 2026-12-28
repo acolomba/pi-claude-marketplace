@@ -743,7 +743,38 @@ function recordedComponents(components) {
 
 // Only the command outcome is a fixture. The pin owns the operation, focus,
 // installed detail, Info, document layout and every subsequent key.
-export function seedResult(app, { plugins, installations, missingSource, duplicate }) {
+export function seedResult(app, { markets, plugins, installations, missingSource, duplicate }) {
+  if (markets.some((market) => market.next)) {
+    const result = app.resultText.bind(app);
+    app.resultText = (op, subject, targets, t, ...rest) => {
+      if (op !== "marketplace update") {
+        return result(op, subject, targets, t, ...rest);
+      }
+
+      const selected = app.markets.filter(
+        (m) => (!subject || subject.name === m.name) && (!t.scope || t.scope === m.scope),
+      );
+      const changed = selected.filter((m) => m.next);
+      for (const m of changed) {
+        app.plugins = app.plugins.filter((p) => p.market !== m.name || p.scope !== m.scope);
+        app.plugins.push(
+          ...offersOf(
+            app,
+            m.next.map((p) => ({ ...p, scope: m.scope, market: m.name })),
+          ),
+        );
+        delete m.next;
+      }
+
+      sortOffers(app.plugins);
+      if (!changed.length) {
+        return "Marketplace " + subject.name + " is already up to date.";
+      }
+
+      return result(op, subject, targets, t, ...rest);
+    };
+  }
+
   if (duplicate) {
     const notify = app.notify.bind(app);
     app.notify = (text, ...args) => {
@@ -1188,6 +1219,17 @@ async function publishUpdates(home, { plugins, installations }) {
     await rm(path.join(folder, "plugins"), { recursive: true });
     const current = offers.map((plugin) => currentOffer(plugin, installations));
     await publishMarketplace(folder, home, name, current);
+  }
+}
+
+export async function publishNext(home, { markets }) {
+  for (const market of markets.filter((m) => m.next)) {
+    await publishMarketplace(
+      path.join(home, "marketplaces", market.name),
+      home,
+      market.name,
+      market.next,
+    );
   }
 }
 

@@ -19,6 +19,7 @@ export const words = {
   fetch: { now: "Fetching", done: "Fetched" },
   prune: { now: "Pruning", done: "Pruned" },
   bootstrap: { now: "Adding", done: "Added" },
+  "marketplace update": { now: "Updating", done: "Updated" },
   "marketplace add": { now: "Adding", done: "Added" },
 } as const;
 

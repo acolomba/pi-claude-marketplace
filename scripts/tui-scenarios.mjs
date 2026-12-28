@@ -761,6 +761,15 @@ async function replay(Browser, scenario, ansiPalette) {
   const setup = steps.slice(0, first);
   const size = initialSize(setup);
   const fixture = { ...fixtureFor(setup, scenario.name), failure: readFailure(setup, steps) };
+  for (const step of steps.slice(first + 1)) {
+    const later = /^the marketplace "([^"]+)" offers these plugins:$/u.exec(step.text);
+    if (later) {
+      for (const market of fixture.markets.filter((m) => m.name === later[1])) {
+        market.next = table(step);
+      }
+    }
+  }
+
   const palette = setup.some(({ text }) => text === "the terminal has inverse styling disabled")
     ? { ...ansiPalette(), inverse: (text) => text }
     : undefined;
@@ -800,6 +809,7 @@ async function replay(Browser, scenario, ansiPalette) {
 // From these steps on, only Pi can run the scenario. The pin has a Help page and
 // no typed command.
 const firstOnlyInPi = new Map([
+  ["A refreshed catalog renews the counts and the offers", "the plugin browser shows these boxes:"],
   // The pin has no other Pi, so nothing there settles the second failure.
   [
     "A failure that was settled offers no Retry",
@@ -1490,7 +1500,7 @@ function inspectionInput(app, fixture, isClosed) {
       return false;
     }
 
-    pressKeys(app, referenceKeys(app, fixture, sequence), isClosed);
+    pressKeys(app, sequence, isClosed);
     if (missing) {
       assert.equal(sequence, "Enter");
       assert.equal(app.page, "operation");
@@ -1538,7 +1548,13 @@ function effectCheck(app, fixture, steps) {
 /** The pin installs without a word about a companion, about omissions or what else Pi reports. */
 function seedNotes(app, fixture) {
   const [target] = fixture.plugins;
-  if (fixture.duplicate || target?.agents || target?.partial || target?.fetchedSupport?.partial) {
+  if (
+    fixture.markets.some((m) => m.next) ||
+    fixture.duplicate ||
+    target?.agents ||
+    target?.partial ||
+    target?.fetchedSupport?.partial
+  ) {
     seedResult(app, fixture);
   }
 
@@ -1657,7 +1673,9 @@ async function replayEntry(Browser, fixture, size, steps, setup, palette) {
         return;
       }
 
-      if (resizeTerminal(size, text)) {
+      if (text.endsWith(" offers these plugins:")) {
+        assert.ok(fixture.markets.some((m) => m.next));
+      } else if (resizeTerminal(size, text)) {
         app.render();
       } else if (
         reloadInput(app, text, () => closed) ||
@@ -1931,16 +1949,6 @@ function install(fixture, command) {
   }
 
   return undefined;
-}
-
-function referenceKeys(app, fixture, sequence) {
-  // The prototype has three additional marketplace actions below Info.
-  if (sequence === "End Enter" && fixture.markets[0]?.stored) {
-    assert.deepEqual(sharedRows(app).slice(-2), ["❯ Browse plugins (1)", "Info"]);
-    return "Down Enter";
-  }
-
-  return sequence;
 }
 
 /** Takes the marker of the pin down from rows that Pi does not have, once from each. */

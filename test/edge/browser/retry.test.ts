@@ -192,6 +192,24 @@ describe("isSameOffer", () => {
   }
 });
 
+test("PBM-04: Retry leaves a marketplace of the other scope alone", () => {
+  // arrange
+  const selection = {
+    action: "marketplace update",
+    marketplace: "tools",
+    scope: "project",
+  } as const;
+  const message = failed(selection);
+
+  // act
+  const gone = retrySelection(message, [market([], { scope: "user" })]);
+  const kept = retrySelection(message, [market([])]);
+
+  // assert
+  assert.equal(gone, undefined);
+  assert.deepStrictEqual(kept, selection);
+});
+
 describe("canRepeat", () => {
   const texts = { target: "app", text: "A sentence." };
   for (const [change, expected] of [

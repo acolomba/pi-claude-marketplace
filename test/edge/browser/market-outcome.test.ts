@@ -6,6 +6,7 @@ import { mock, when } from "strong-mock";
 import {
   addEnd,
   bootstrapEnd,
+  updateEnd,
 } from "../../../extensions/pi-claude-marketplace/edge/browser/market-outcome.ts";
 import {
   captureTuiPresentations,
@@ -478,4 +479,115 @@ describe("dependencies of an added marketplace", () => {
       mayRetry: false,
     });
   });
+});
+
+describe("PBM-04: a named marketplace update", () => {
+  const record = { name: "tools", scope: "user", sourceKey: "folder" } as const;
+  const command = { action: "marketplace update", marketplace: "tools", scope: "user" } as const;
+  const updated = { ...official, name: "tools", status: "updated" } as const;
+
+  for (const scope of ["user", "project"] as const) {
+    const other = scope === "user" ? "project" : "user";
+    test("names the scope when updating the twin in " + scope, async () => {
+      // arrange
+      const records = [
+        { ...record, scope: "user" },
+        { ...record, scope: "project" },
+      ] as const;
+      const items = await saying([{ ...updated, scope }]);
+
+      // act
+      const result = updateEnd(items, { ...command, scope }, records, records);
+
+      // assert
+      assert.equal(
+        result.text,
+        "Updated marketplace tools in " + (other === "project" ? "User" : "Project") + " scope.",
+      );
+    });
+  }
+
+  for (const {
+    title,
+    items,
+    text,
+    causes = [],
+    isError = false,
+    mayRetry = false,
+    after = [record],
+  } of [
+    { title: "updated", items: () => saying([updated]), text: "Updated marketplace tools." },
+    {
+      title: "up-to-date",
+      items: () => saying([{ ...skipped, reasons: ["up-to-date"] as const }]),
+      text: "Marketplace tools is already up to date.",
+    },
+    {
+      title: "a failed refresh",
+      items: () => saying([failedWith(["lock held"], new Error("Busy."))]),
+      text: "Update marketplace failed for tools: lock held.",
+      causes: ["Busy."],
+      isError: true,
+      mayRetry: true,
+    },
+    {
+      title: "a retained checkout",
+      items: () => saying([{ ...skipped, reasons: ["network unreachable"] as const }]),
+      text: "Marketplace tools was not updated: network unreachable.",
+      isError: true,
+      mayRetry: true,
+    },
+    {
+      title: "a failure without detail",
+      items: () => saying([failed]),
+      text: "Update marketplace failed for tools.",
+      isError: true,
+      mayRetry: true,
+    },
+    {
+      title: "a thrown error",
+      items: () => saying([], new Error("Busy.")),
+      text: "Command failed unexpectedly.",
+      causes: ["Busy."],
+      isError: true,
+      mayRetry: true,
+    },
+    {
+      title: "a silent command",
+      items: () => saying([]),
+      text: "Marketplace tools is no longer added.",
+      isError: true,
+    },
+    {
+      title: "a removal",
+      items: () => saying([updated]),
+      after: [],
+      text: "Marketplace tools is no longer added.",
+      isError: true,
+    },
+    {
+      title: "a replacement",
+      items: () => saying([updated]),
+      after: [{ ...record, sourceKey: "replacement" }],
+      text: "Marketplace tools is no longer added.",
+      isError: true,
+    },
+    {
+      title: "a missing marketplace",
+      items: () =>
+        captured((ctx, run) => {
+          notify(ctx, run, { kind: "marketplace-not-added", name: "tools", scope: "user" });
+        }),
+      text: "Marketplace tools is no longer added.",
+      isError: true,
+    },
+  ]) {
+    test("reports " + title, async () => {
+      // act
+      const result = updateEnd(await items(), command, [record], after);
+
+      // assert
+      assert.deepStrictEqual(result, { text, causes, isError, mayRetry });
+    });
+  }
 });

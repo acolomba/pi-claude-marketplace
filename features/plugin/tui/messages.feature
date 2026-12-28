@@ -474,7 +474,7 @@ Feature: Plugin TUI messages
       | one  | github      | one        | false  |
     Given the marketplace "gits" is added to the project scope
     When the user opens the plugin picker with "/claude:plugin browse" in pi's terminal
-    When the user presses "Right Right Enter Down Enter Escape Right Enter Enter Enter Enter" in the plugin browser
+    When the user presses "Right Right Enter Down Down Enter Escape Right Enter Enter Enter Enter" in the plugin browser
     Then the plugin browser shows these rows:
       """
       ‹ app
@@ -691,7 +691,7 @@ Feature: Plugin TUI messages
       | notice | ConfigChange |         |
     When the user opens the plugin picker with "/claude:plugin browse" in pi's terminal
     When the user presses "Right Right Enter" in the plugin browser
-    When the user presses "Down Enter End Enter" in the plugin browser
+    When the user presses "Down Down Enter End Enter" in the plugin browser
     Then the plugin browser shows these rows:
       """
       ‹ extras [user]
@@ -700,6 +700,7 @@ Feature: Plugin TUI messages
       Installed:   fmt
       Autoupdate:  off
       Browse plugins (1)
+      Update marketplace
       ❯ Update plugins
       Reinstall plugins
       ✓ Updated 1 plugin of extras.

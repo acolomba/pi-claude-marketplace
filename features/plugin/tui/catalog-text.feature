@@ -33,6 +33,7 @@ Feature: Plugin TUI catalog text
       Installed:   none
       Autoupdate:  off
       ❯ Browse plugins (1)
+      Update marketplace
       """
     When the user presses "Escape Escape" in the plugin browser
     Then the terminal has exposed no source credentials
@@ -78,6 +79,7 @@ Feature: Plugin TUI catalog text
       Autoupdate:  off
       ❯ Browse plugins (1)
       Info
+      Update marketplace
       """
     When the user presses "Down Enter" in the plugin browser
     Then the terminal has exposed no source credentials
@@ -128,6 +130,7 @@ Feature: Plugin TUI catalog text
       Autoupdate:  off
       Browse plugins (1)
       ❯ Info
+      Update marketplace
       """
     When the user presses "Escape Escape" in the plugin browser
     Then the terminal has exposed no source credentials

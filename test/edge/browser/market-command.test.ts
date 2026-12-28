@@ -49,6 +49,7 @@ test("the key of a source tells sources apart and shows no credential", () => {
 
 for (const { action, expected } of [
   { action: "bootstrap", expected: true },
+  { action: "marketplace update", expected: true },
   { action: "marketplace add", expected: true },
   { action: "fetch", expected: false },
   { action: "update", expected: false },
@@ -62,3 +63,11 @@ for (const { action, expected } of [
     assert.equal(isMarket, expected);
   });
 }
+
+test("PBM-04: an update names the marketplace before its scope", () => {
+  // act
+  const args = marketArgs({ action: "marketplace update", marketplace: "tools", scope: "project" });
+
+  // assert
+  assert.equal(args, "tools --scope project");
+});

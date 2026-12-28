@@ -169,3 +169,46 @@ test("a read behind the gates gets the view of the only store", async (t) => {
   verify(handler);
   verify(ui);
 });
+
+test("PBM-04: Update sends its name and scope to the typed handler", async (t) => {
+  // arrange
+  const { ctx } = await arrange(t);
+  const calls: string[] = [];
+  const handlers = marketHandlers({
+    marketplaceUpdate: async (args) => {
+      await Promise.resolve();
+      calls.push(args);
+    },
+  });
+
+  // act
+  const result = await runMarketCommand(
+    handlers,
+    { action: "marketplace update", marketplace: "tools", scope: "user" },
+    ctx,
+    runWithNothingLoaded(),
+  );
+
+  // assert
+  assert.deepStrictEqual(calls, ["tools --scope user"]);
+  assert.deepStrictEqual(result, { items: [], fact: undefined });
+});
+
+for (const marketplace of ["two words", "--scope"]) {
+  test("PBM-04: a name cannot turn into command arguments: " + marketplace, async (t) => {
+    // arrange
+    const { ctx } = await arrange(t);
+    const command = { action: "marketplace update", marketplace, scope: "project" } as const;
+
+    // act
+    const { items } = await runMarketCommand(
+      marketHandlers(),
+      command,
+      ctx,
+      runWithNothingLoaded(),
+    );
+
+    // assert
+    assert.match(items[0]?.text ?? "", /Invalid marketplace name/u);
+  });
+}

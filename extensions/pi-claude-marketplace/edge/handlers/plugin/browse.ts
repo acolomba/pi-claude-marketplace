@@ -49,7 +49,7 @@ import {
   unavailableText,
 } from "../../browser/install-outcome.ts";
 import { isMarketCommand, type MarketCommand, sourceKey } from "../../browser/market-command.ts";
-import { addEnd, bootstrapEnd } from "../../browser/market-outcome.ts";
+import { addEnd, bootstrapEnd, updateEnd } from "../../browser/market-outcome.ts";
 import { marketplaceSource } from "../../browser/marketplace-source.ts";
 import { fetchReport, type UnreadCatalog } from "../../browser/operation.ts";
 import {
@@ -798,10 +798,17 @@ function needsReload(items: readonly TuiPresentation[]): boolean {
 function marketResult(
   command: MarketCommand,
   { items, fact }: Awaited<ReturnType<typeof runMarketCommand>>,
+  before: readonly MarketplaceEntry[],
   markets: readonly MarketplaceEntry[],
 ): BrowserResult {
   const isAdd = command.action === "marketplace add";
-  const market = isAdd ? addEnd(items, command, markets, fact) : bootstrapEnd(items, fact);
+  let market;
+  if (command.action === "marketplace update") {
+    market = updateEnd(items, command, before, markets);
+  } else {
+    market = isAdd ? addEnd(items, command, markets, fact) : bootstrapEnd(items, fact);
+  }
+
   const { text, isError, added } = market;
   // The name of a new marketplace is known only now. The message and the list need it.
   const ran = isAdd && added !== undefined ? { ...command, marketplace: added } : undefined;
@@ -1283,10 +1290,11 @@ export function makeBrowseHandler(
             },
             async perform(selection, check, control) {
               if (isMarketCommand(selection)) {
+                const before = marketplaces;
                 const result = await runMarketCommand(handlers, selection, ctx, run);
                 const refreshed = await refresh().catch(() => undefined);
                 marketplaces = refreshed ?? marketplaces;
-                return { ...marketResult(selection, result, marketplaces), refreshed };
+                return { ...marketResult(selection, result, before, marketplaces), refreshed };
               }
 
               if (control) {
