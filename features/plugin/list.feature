@@ -428,6 +428,23 @@ Feature: Plugin list
       | "settings": "dark"        | settings: must be object              |
       | "skills": 5               | skills: Invalid input                 |
 
+  Scenario: A plugin with a refused plugin.json name is listed as unavailable
+    Given the marketplace "tools" is published as a dir source
+    Given the marketplace "tools" offers these plugins:
+      | name  | version |
+      | alpha | 1.0.0   |
+      | beta  | 1.0.0   |
+    Given the published plugin "alpha" of the marketplace "tools" has the file ".claude-plugin/plugin.json" with this text:
+      """
+      { "name": "alpha tools", "version": "1.0.0" }
+      """
+    Given the marketplace "tools" is added to the project scope
+    When the user runs "/claude:plugin list --scope project"
+    Then the result lists these plugins:
+      | marketplace name | marketplace scope | id          | name  | status      | reasons          | version |
+      | tools            | project           | alpha@tools | alpha | unavailable | invalid manifest | 1.0.0   |
+      | tools            | project           | beta@tools  | beta  | available   |                  | 1.0.0   |
+
   Scenario: The list shows the plugin.json version of a fetched git-source plugin whose entry declares none
     Given the git repository "ghp" holds these plugins:
       | name | version | path |

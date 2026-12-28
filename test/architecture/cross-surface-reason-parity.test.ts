@@ -120,6 +120,7 @@ for (const { note, reason } of [
     note: "Plugin source-kit has conflicting manifests: both plugin.json and marketplace entry specify components. Set strict: true in marketplace entry or remove component specs from one location.",
     reason: "invalid manifest",
   },
+  { note: "refused plugin.json name: must be string", reason: "invalid manifest" },
   { note: "malformed marketplace entry: source: Invalid input", reason: "invalid manifest" },
   { note: "malformed marketplace entry: mcpServers: Invalid input", reason: "invalid manifest" },
   { note: "malformed marketplace entry: lspServers: Invalid input", reason: "invalid manifest" },

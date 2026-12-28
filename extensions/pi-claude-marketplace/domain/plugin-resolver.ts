@@ -41,6 +41,7 @@ import { PathContainmentError, assertPathInside } from "../shared/path-safety.ts
 import {
   ENTRY_MALFORMED_NOTE,
   MANIFEST_ESCAPE_NOTE,
+  MANIFEST_NAME_REFUSED_NOTE,
   narrowUnsupportedKinds,
   SOURCE_DIR_MISSING_NOTE,
   STRICT_CONFLICT_NOTE_TAIL,
@@ -62,7 +63,7 @@ import { MANIFEST_CANDIDATES } from "./manifest-path.ts";
 import { entryFaultOf } from "./manifest.ts";
 import { effectiveMcpCompatibility, type ActiveMcpImplementation } from "./mcp-implementation.ts";
 import { resolveStrictMcp, type McpResolution } from "./mcp-resolution.ts";
-import { assertSafeName, isReservedRecordKey } from "./name.ts";
+import { assertSafeName, isReservedRecordKey, manifestNameRefusal } from "./name.ts";
 import { resolveSkillHooks } from "./skill-hooks-resolution.ts";
 import {
   parseEntrySource,
@@ -353,9 +354,13 @@ async function manifestCandidateIsFile(
   }
 }
 
-/** What one manifest read answers: its parsed manifest, or the structural note. */
+/**
+ * What one manifest read answers: its parsed manifest, or the structural note.
+ * `refusal` stands beside the note of a file that is refused for what it holds (D-CPL5-02).
+ */
 type ManifestRead =
-  { ok: true; manifest: Record<string, unknown> | null } | { ok: false; reason: string };
+  | { ok: true; manifest: Record<string, unknown> | null }
+  | { ok: false; reason: string; refusal?: string };
 
 /**
  * MANF-01 / MANF-02: reads the plugin's own manifest in `MANIFEST_CANDIDATES`
@@ -426,6 +431,10 @@ async function readOpenedManifest(
 
   try {
     const parsed: unknown = JSON.parse(raw);
+    const refusal = refusedNameNote(parsed);
+    if (refusal !== undefined) {
+      return { ok: false, reason: refusal, refusal };
+    }
 
     if (!PLUGIN_MANIFEST_VALIDATOR.Check(parsed)) {
       const detail = PLUGIN_MANIFEST_VALIDATOR.Errors(parsed)
@@ -456,6 +465,16 @@ async function readOpenedManifest(
       reason: `malformed plugin.json: ${errorMessage(err)}`,
     };
   }
+}
+
+/** D-CPL5-02: why the name of a parsed plugin.json refuses its plugin, or `undefined`. */
+function refusedNameNote(parsed: unknown): string | undefined {
+  if (typeof parsed !== "object" || parsed === null || Array.isArray(parsed)) {
+    return undefined;
+  }
+
+  const name = manifestNameRefusal((parsed as Readonly<Record<string, unknown>>).name);
+  return name === undefined ? undefined : `${MANIFEST_NAME_REFUSED_NOTE}: ${name}`;
 }
 
 /**
@@ -709,7 +728,11 @@ async function preflightStages(
   if (!manifestResult.ok) {
     return {
       kind: "unavailable",
-      result: unavailable(entry.name, [...partial.notes, manifestResult.reason]),
+      result: unavailable(
+        entry.name,
+        [...partial.notes, manifestResult.reason],
+        manifestResult.refusal === undefined ? {} : { refusal: manifestResult.refusal },
+      ),
     };
   }
 

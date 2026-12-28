@@ -570,6 +570,30 @@ describe("resolveStrict", () => {
     ]);
   });
 
+  test("D-CPL5-02: a refused plugin.json name makes the plugin unavailable, and the note names the rule", async () => {
+    // arrange
+    const context = resolveContext(marketplaceRoot, {
+      [pathUnderMarketplace("./local")]: "dir",
+      [path.join(pathUnderMarketplace("./local"), ".claude-plugin", "plugin.json")]: {
+        contents: JSON.stringify({ name: "my plugin" }),
+      },
+    });
+
+    // act
+    const resolvedPlugin = await resolveStrict(pluginEntry({ source: "./local" }), context);
+
+    // assert
+    const note =
+      "refused plugin.json name: must not contain a space, a control character, or a direction character (U+0020)";
+    assert.deepStrictEqual(resolvedPlugin, {
+      state: "unavailable",
+      installable: false,
+      name: "p1",
+      notes: [note],
+      refusal: note,
+    });
+  });
+
   test("PR-2(4) malformed plugin.json -> notInstallable", async () => {
     // arrange
     const context = resolveContext(marketplaceRoot, {

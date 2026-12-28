@@ -154,6 +154,9 @@ export const SOURCE_DIR_MISSING_NOTE = "source dir does not exist";
  */
 export const MANIFEST_ESCAPE_NOTE = "plugin manifest resolves outside the";
 
+/** The start of the note about a plugin.json whose `name` is refused. */
+export const MANIFEST_NAME_REFUSED_NOTE = "refused plugin.json name";
+
 /** The start of the note about an entry of marketplace.json that is refused. */
 export const ENTRY_MALFORMED_NOTE = "malformed marketplace entry";
 
@@ -181,6 +184,8 @@ export const STRICT_CONFLICT_NOTE_TAIL =
   " has conflicting manifests: both plugin.json and marketplace entry specify components." +
   " Set strict: true in marketplace entry or remove component specs from one location.";
 
+const INVALID_MANIFEST_NOTES = [ENTRY_MALFORMED_NOTE, MANIFEST_NAME_REFUSED_NOTE];
+
 /**
  * D-CPL5-08 / D-RG2-03: the reason of a note that says why a manifest or an entry is refused, or
  * `undefined`. Both reason classifiers ask it first, because these notes hold a field name or a
@@ -188,7 +193,9 @@ export const STRICT_CONFLICT_NOTE_TAIL =
  */
 export function refusedManifestReason(note: string): "invalid manifest" | undefined {
   const isStrictConflict = note.startsWith("Plugin ") && note.endsWith(STRICT_CONFLICT_NOTE_TAIL);
-  return isStrictConflict || note.startsWith(ENTRY_MALFORMED_NOTE) ? "invalid manifest" : undefined;
+  return isStrictConflict || INVALID_MANIFEST_NOTES.some((start) => note.startsWith(start))
+    ? "invalid manifest"
+    : undefined;
 }
 
 // A whole `contains <kind>` note: one word of letters after the prefix.

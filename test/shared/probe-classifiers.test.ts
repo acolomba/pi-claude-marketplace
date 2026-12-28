@@ -230,6 +230,18 @@ describe("narrowResolverNotes", () => {
     });
   }
 
+  for (const { note, reason } of [
+    { note: "refused plugin.json name: must be string", reason: "invalid manifest" },
+  ]) {
+    test(`D-CPL5-02: classifies the note "${note}" as ${reason}`, () => {
+      // act
+      const reasons = narrowResolverNotes([note]);
+
+      // assert
+      assert.deepStrictEqual(reasons, [reason]);
+    });
+  }
+
   test("D-RG2-03: does not read a note that starts with Plugin and lacks the conflict sentence as invalid manifest", () => {
     // arrange
     const notes = ["Plugin lspServers-kit has conflicting manifests"];

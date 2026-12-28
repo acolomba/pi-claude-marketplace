@@ -365,6 +365,25 @@ Feature: Plugin info
       | plugin version                 | 2.0.0         |
       | severity                       | info          |
 
+  Scenario: Info names the rule that a plugin.json name breaks
+    Given the marketplace "fixtures" is published as a dir source
+    Given the marketplace "fixtures" offers these plugins:
+      | name | version |
+      | demo | 1.0.0   |
+    Given the published plugin "demo" of the marketplace "fixtures" has the file ".claude-plugin/plugin.json" with this text:
+      """
+      { "name": "demo\u202e", "version": "1.0.0" }
+      """
+    Given the marketplace "fixtures" is added to the project scope
+    When the user runs "/claude:plugin info demo@fixtures" in pi's terminal
+    Then pi's terminal shows this result of the command:
+      """
+      ● fixtures [project] <no autoupdate>
+        ⊘ demo v1.0.0 (unavailable) {invalid manifest}
+          skills: demo-skill
+          note: refused plugin.json name: must not contain a space, a control character, or a direction character (U+202E)
+      """
+
   Scenario: Info on a path-source plugin whose directory is missing names it unavailable as source missing
     Given the marketplace "fixtures" is published as a dir source
     Given the marketplace "fixtures" publishes this manifest:
