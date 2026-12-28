@@ -12,6 +12,7 @@ import path from "node:path";
 import { needsPiSubagents } from "../../domain/components/hooks/pi-subagents-need.ts";
 import { lookupDeclaredPlugin } from "../../domain/manifest-lookup.ts";
 import { loadMarketplaceManifest } from "../../domain/manifest.ts";
+import { componentPrefix } from "../../domain/name.ts";
 import { asAbsolutePluginRoot } from "../../domain/plugin-root.ts";
 import { parseEntrySource } from "../../domain/source.ts";
 import { locationsFor } from "../../persistence/locations.ts";
@@ -985,6 +986,7 @@ async function installPluginWithTransaction(
           foldUnstageNotices(folded, {
             scope: locations.scope,
             plugin,
+            prefix: componentPrefix(plugin, installed.root.resolved),
             droppedServers: disableResult.droppedMcpServers,
             notices: disableResult.mcpConfigNotices,
           });

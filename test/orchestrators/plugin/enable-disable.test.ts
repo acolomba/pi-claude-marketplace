@@ -10410,52 +10410,63 @@ test("AFILE-04: an enable cascade undo that unstages from a commented mcp-adapte
   });
 });
 
-test("AVAR-04: an enable cascade undo shows no variable notice for the member server it removed", async () => {
-  await withHermeticHome(async ({ cwd, home }) => {
-    // arrange -- the member's server references a variable the empty staging
-    // environment lacks, and the root's ledger throws after the member staged it.
-    const { mpRoot } = await seedEdepGraph(home, [
-      { name: "a", version: "1.0.0", dependencies: [{ name: "b" }], enabled: false },
-      { name: "b", version: "1.0.0", enabled: false },
-    ]);
-    await writeFile(
-      path.join(mpRoot, "plugins", "b", ".mcp.json"),
-      JSON.stringify({
-        mcpServers: { "b-server": { command: "node", args: ["${B_SERVER_SITE}"] } },
-      }),
-    );
-    const transaction: EnableDisableTransaction = {
-      ...REAL_ENABLE_DISABLE_TRANSACTION,
-      async runInstallLedger(state, locations, options, capture) {
-        if (options.plugin === "a") {
-          return rejectUnknown(new Error("a's own ledger failed"));
-        }
+for (const manifestName of ["b", "tools"]) {
+  test(`AVAR-04: an enable cascade undo shows no variable notice for the member server it removed with ${manifestName} in plugin.json`, async () => {
+    await withHermeticHome(async ({ cwd, home }) => {
+      // arrange -- the member's server references a variable the empty staging
+      // environment lacks, and the root's ledger throws after the member staged it.
+      const { mpRoot } = await seedEdepGraph(home, [
+        { name: "a", version: "1.0.0", dependencies: [{ name: "b" }], enabled: false },
+        { name: "b", version: "1.0.0", enabled: false },
+      ]);
+      await writeFile(
+        path.join(mpRoot, "plugins", "b", ".claude-plugin", "plugin.json"),
+        JSON.stringify({ name: manifestName, version: "1.0.0" }),
+      );
+      await writeFile(
+        path.join(mpRoot, "plugins", "b", ".mcp.json"),
+        JSON.stringify({
+          mcpServers: { "b-server": { command: "node", args: ["${B_SERVER_SITE}"] } },
+        }),
+      );
+      const transaction: EnableDisableTransaction = {
+        ...REAL_ENABLE_DISABLE_TRANSACTION,
+        async runInstallLedger(state, locations, options, capture) {
+          if (options.plugin === "a") {
+            return rejectUnknown(new Error("a's own ledger failed"));
+          }
 
-        return REAL_ENABLE_DISABLE_TRANSACTION.runInstallLedger(state, locations, options, capture);
-      },
-    };
-    const setPluginEnabledForOwner = createSetPluginEnabled(
-      transaction,
-      createHooksRouting(createHooksRuntime(), { readHooksJson }),
-      {},
-    );
-    const { ctx, notifications } = makeCtx(cwd);
+          return REAL_ENABLE_DISABLE_TRANSACTION.runInstallLedger(
+            state,
+            locations,
+            options,
+            capture,
+          );
+        },
+      };
+      const setPluginEnabledForOwner = createSetPluginEnabled(
+        transaction,
+        createHooksRouting(createHooksRuntime(), { readHooksJson }),
+        {},
+      );
+      const { ctx, notifications } = makeCtx(cwd);
 
-    // act
-    await setPluginEnabledForOwner({
-      ctx,
-      run: runWithMcpAdapterLoaded(),
-      cwd,
-      marketplace: "official",
-      plugin: "a",
-      enable: true,
-      scope: "user",
+      // act
+      await setPluginEnabledForOwner({
+        ctx,
+        run: runWithMcpAdapterLoaded(),
+        cwd,
+        marketplace: "official",
+        plugin: "a",
+        enable: true,
+        scope: "user",
+      });
+
+      // assert
+      assert.deepStrictEqual(notifications, [ROOT_LEDGER_FAILED_ROW]);
     });
-
-    // assert
-    assert.deepStrictEqual(notifications, [ROOT_LEDGER_FAILED_ROW]);
   });
-});
+}
 
 const STAGING_ENABLED_ROW = {
   message: "● mp [user]\n  ● foo v1.2.3 (installed)\n\n/reload to pick up changes",

@@ -876,14 +876,14 @@ A server that a partial install leaves out has `unsupportedFeature` and no state
 
 <!-- fields: mcp-server -->
 
-| Field path           | Type            | Presence | Meaning                                                                                                                                                                                                    |
-| -------------------- | --------------- | -------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| `name`               | string          | required | Claude Code's name for the server, `plugin:<plugin>:<server>`, under every MCP implementation.                                                                                                             |
-| `registeredName`     | string          | optional | Name the active MCP implementation registers the server under: `plugin_<plugin>_<server>_` under pi-mcp-adapter, `plugin_<plugin>_<server>` under Pi's built-in MCP. Absent with no active implementation. |
-| `unsupportedFeature` | string          | optional | Claude Code MCP feature that the active MCP implementation cannot run.                                                                                                                                     |
-| `unsetVariables`     | string[]        | optional | Referenced environment variables that are not set. Names only.                                                                                                                                             |
-| `withheldVariables`  | string[]        | optional | Credential variables written as empty values. Names only.                                                                                                                                                  |
-| `status`             | McpServerStatus | optional | The active MCP implementation's last known state of a server that an install record lists.                                                                                                                 |
+| Field path           | Type            | Presence | Meaning                                                                                                                                                                                                                                       |
+| -------------------- | --------------- | -------- | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `name`               | string          | required | Claude Code's name for the server, `plugin:<plugin>:<server>`, under every MCP implementation. `<plugin>` is the `name` in the plugin's `plugin.json`, or the name of the marketplace entry when the plugin has no `plugin.json` (D-CPL5-01). |
+| `registeredName`     | string          | optional | Name the active MCP implementation registers the server under: `plugin_<plugin>_<server>_` under pi-mcp-adapter, `plugin_<plugin>_<server>` under Pi's built-in MCP. Absent with no active implementation.                                    |
+| `unsupportedFeature` | string          | optional | Claude Code MCP feature that the active MCP implementation cannot run.                                                                                                                                                                        |
+| `unsetVariables`     | string[]        | optional | Referenced environment variables that are not set. Names only.                                                                                                                                                                                |
+| `withheldVariables`  | string[]        | optional | Credential variables written as empty values. Names only.                                                                                                                                                                                     |
+| `status`             | McpServerStatus | optional | The active MCP implementation's last known state of a server that an install record lists.                                                                                                                                                    |
 
 <!-- /fields -->
 

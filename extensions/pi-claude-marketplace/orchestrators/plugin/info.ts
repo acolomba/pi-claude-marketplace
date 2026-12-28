@@ -1099,7 +1099,7 @@ async function composeResolvedComponents(
     written.map(([server, config]) => [server, scanClaudeServerVariables(config, env)]),
   );
   const mcp = composeMcpEntries(
-    pluginName,
+    componentPrefix(pluginName, resolved),
     mcpImplementation,
     written.map(([server]) => server),
     resolved.droppedMcpServers,
@@ -2318,9 +2318,10 @@ function recordMcpEntries(
   env: ClaudeEnv,
 ): readonly McpServerSummaryEntry[] {
   const { mcpImplementation } = installed;
+  const prefix = componentPrefix(pluginName, installed.record);
   const { recorded, effective } = installed.verdict;
   if (recorded.kind === "unreadable") {
-    return composeMcpEntries(pluginName, mcpImplementation, installed.record.resources.mcpServers);
+    return composeMcpEntries(prefix, mcpImplementation, installed.record.resources.mcpServers);
   }
 
   const leftOut = new Set(effective.blocked.map(({ server }) => server));
@@ -2329,7 +2330,7 @@ function recordMcpEntries(
     written.map(({ name, config }) => [name, scanClaudeServerVariables(config, env)]),
   );
   return composeMcpEntries(
-    pluginName,
+    prefix,
     mcpImplementation,
     written.map(({ name }) => name),
     effective.blocked,
@@ -2365,18 +2366,18 @@ function compareComponentNames(a: string, b: string): number {
  * passes no scans only when the recorded servers cannot be read.
  */
 function composeMcpEntries(
-  pluginName: string,
+  prefix: string,
   mcpImplementation: ActiveMcpImplementation,
   servers: readonly string[],
   dropped: readonly DroppedMcpServer[] = [],
   scans?: ReadonlyMap<string, ServerVariableScan>,
 ): readonly McpServerSummaryEntry[] {
   const written: readonly McpServerSummaryEntry[] = servers.map((server) => ({
-    ...mcpServerNames(pluginName, server, mcpImplementation),
+    ...mcpServerNames(prefix, server, mcpImplementation),
     ...variableFields(scans?.get(server)),
   }));
   const leftOut: readonly McpServerSummaryEntry[] = dropped.map(({ server, feature }) => ({
-    ...mcpServerNames(pluginName, server, mcpImplementation),
+    ...mcpServerNames(prefix, server, mcpImplementation),
     unsupportedFeature: feature,
   }));
   return [...written, ...leftOut].sort((a, b) => compareComponentNames(a.name, b.name));
@@ -2384,16 +2385,16 @@ function composeMcpEntries(
 
 /** D-MSN-01: one server's Claude Code name, and its registered name under an active implementation. */
 function mcpServerNames(
-  pluginName: string,
+  prefix: string,
   server: string,
   mcpImplementation: ActiveMcpImplementation,
 ): Pick<McpServerSummaryEntry, "name" | "registeredName"> {
-  const name = mcpServerDisplayName(pluginName, server);
+  const name = mcpServerDisplayName(prefix, server);
   if (mcpImplementation === "none") {
     return { name };
   }
 
-  return { name, registeredName: profileFor(mcpImplementation).serverName(pluginName, server) };
+  return { name, registeredName: profileFor(mcpImplementation).serverName(prefix, server) };
 }
 
 function variableFields(
