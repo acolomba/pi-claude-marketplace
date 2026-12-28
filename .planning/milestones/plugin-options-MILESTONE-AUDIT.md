@@ -12,7 +12,6 @@ gaps:
   integration: []
   flows: []
 pending_human:
-  - "Review the decisions of phases 1 to 4 and 6 and their accepted risks. The autonomous run settled them. Phase 5 is accepted (2026-12-28)."
   - "Run the command that hands a secret to a server on Windows and macOS (D-PO5-02)."
   - "Have a native speaker read the new Spanish text of README.es.md."
 tech_debt:
@@ -41,7 +40,18 @@ nyquist:
 
 All six phases passed re-verification at `a6875744e`. The handoff records a passing `npm run check` at `37f59de8`. Only Markdown changed between those commits.
 
-`main` has moved on since the milestone began (a5e2ca23). It is not merged yet, and this audit does not cover the merged tree.
+The original audit preceded the merge of `main` (`a5e2ca23`) into the branch at `e833a01fb`.
+
+## Follow-up on [PR #399](https://github.com/acolomba/pi-claude-marketplace/pull/399)
+
+The maintainer accepted phase 5 and reviewed the decisions that needed attention. The remaining implementation choices stand without individual sign-off.
+
+- Users can type secrets into commands (0.1). The README explains where the text can remain.
+- Keep the project’s server override when the plugin belongs to the user scope (1.42, OPTENABLE-01).
+- If another extension edits tool arguments after the first hook pass, honor a denial on the second pass and ignore a second argument edit (5.101).
+- For entries left by an earlier release, run `/claude:plugin reinstall <plugin>@<marketplace> --keep-data`, then `/reload` (1.47). To rebuild a scope, use `/claude:plugin reset --keep-data`, then `/reload`.
+
+All 16 GitHub checks passed. SonarCloud passed on `fb78f08a8` with zero open issues, 100% coverage on new code and no duplicated new lines.
 
 ## Requirements
 

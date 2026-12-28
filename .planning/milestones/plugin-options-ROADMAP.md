@@ -2,7 +2,7 @@
 
 ## Milestones
 
-- 🚧 **plugin-options** Plugin Options *(in progress on branch `claude/zealous-carson-o7n21a`, started 2026-12-26; 6 phases, 27 requirements)*
+- ✅ **plugin-options** Plugin Options — completed 2026-12-28 on branch `claude/zealous-carson-o7n21a` ([PR #399](https://github.com/acolomba/pi-claude-marketplace/pull/399)). All 6 phases and 27 requirements are complete.
 
 ### Completed milestones
 
@@ -33,7 +33,7 @@ Earlier milestones remain in [MILESTONES.md](MILESTONES.md).
 
 ## Phases
 
-### In progress milestone plugin-options -- Plugin Options
+### Completed milestone plugin-options -- Plugin Options
 
 **Milestone goal:** A user can set the options that a Claude plugin declares
 in `userConfig`, secrets included, and every component of the plugin uses the

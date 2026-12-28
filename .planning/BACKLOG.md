@@ -6311,7 +6311,7 @@ Noted 2026-12-26 (D-CPR-03, moved here from the closed seed SEED-261212-hfz). pi
 
 ## OPTENABLE-01: `/mcp-adapter enable` can start a server that is held back
 
-Noted 2026-12-26 (plugin-options, D-PO1-05). Under pi-mcp-adapter 7.0.1, a user enables a server of a user-scope plugin with `/mcp-adapter enable`. The adapter writes `{"disabled": false}` into the project's `.pi/mcp-adapter.json`. That entry wins over the user scope's entry and has no marker of this extension. So a server whose option has no usable value starts in that project, with an empty text or with a home path that the adapter expands. This was read in the adapter's source and not run. Release 0.24 has the same gap for D-PG10-25. `docs/mcp-compatibility.md` names it. Decide whether the load may change a project file for a plugin of the user scope, and first pin the behavior with a scenario that runs the adapter's own command.
+Noted 2026-12-26 (plugin-options, D-PO1-05). Under pi-mcp-adapter 7.0.1, a user enables a server of a user-scope plugin with `/mcp-adapter enable`. The adapter writes `{"disabled": false}` into the project's `.pi/mcp-adapter.json`. That entry wins over the user scope's entry and has no marker of this extension. So a server whose option has no usable value starts in that project, with an empty text or with a home path that the adapter expands. This was read in the adapter's source and not run. Release 0.24 has the same gap for D-PG10-25. `docs/mcp-compatibility.md` names it. The maintainer chose to respect the project override in PR #399. Loading a user plugin leaves the project file alone. A scenario that runs the adapter's own command is still missing.
 
 ## SECRETSCMD-01: no command deletes the saved options and secrets of a plugin
 
