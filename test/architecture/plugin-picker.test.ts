@@ -5,6 +5,7 @@ import { describe, test } from "node:test";
 
 import { finishRefresh } from "../../features/lib/picker-inspection.ts";
 import {
+  checkSourceSecret,
   isControlRow,
   isWorkRow,
   messageText,
@@ -1121,4 +1122,14 @@ describe("the text on the page of a message", () => {
       assert.throws(read, assert.AssertionError);
     });
   }
+});
+
+test("detects a source credential on a discarded terminal row", () => {
+  // arrange
+  const output = "\x1b[6;1H  ❯ Source: alice\x1b[10;1H  Adding alice\x1b[10;1H  Done";
+
+  // act & assert
+  assert.throws(() => {
+    checkSourceSecret(output, "alice");
+  }, /source credential outside the field/u);
 });

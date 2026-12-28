@@ -1,23 +1,77 @@
 /** @fileoverview The controls and pages of the marketplaces in the plugin browser. */
 
 import assert from "node:assert/strict";
-import { readFile } from "node:fs/promises";
+import { readFile, rm, writeFile } from "node:fs/promises";
 import path from "node:path";
 
-import { Then, When } from "@cucumber/cucumber";
+import { Given, Then, When } from "@cucumber/cucumber";
 
-import { pickerControls, pickerText, pressFieldKey, sourceField } from "../../lib/plugin-picker.ts";
+import {
+  currentPickerScreen,
+  checkSourceSecret,
+  pickerControls,
+  pickerText,
+  pressFieldKey,
+  sourceField,
+} from "../../lib/plugin-picker.ts";
+import { expandTokens } from "../../lib/run-tokens.ts";
 
 import type { ScenarioWorld } from "../../support/world.ts";
 
-Then("the plugin browser shows no control", function (this: ScenarioWorld) {
-  assert.deepStrictEqual(pickerControls(this.requireTuiSession().screenLines()), []);
+// Git appends /info/refs after a query. Map the whole address to the repository
+// so both attempts reach the same loopback server.
+Given(
+  "git maps the address {string} to the marketplace {string}",
+  async function (this: ScenarioWorld, address: string, name: string) {
+    const target = this.requirePublished(name);
+    assert.equal(target.kind, "url");
+    const config = path.join(this.tokens.home, ".gitconfig");
+    const alias = expandTokens(address, this.tokens);
+    await writeFile(config, '[url "' + target.source + '"]\n\tinsteadOf = ' + alias + "\n", {
+      flag: "wx",
+    });
+    this.onRelease(() => rm(config, { force: true }));
+  },
+);
+
+interface CopyWorld extends ScenarioWorld {
+  copiedCommand?: string;
+}
+
+When("the user copies the marketplace command from the message", function (this: CopyWorld) {
+  const rows = currentPickerScreen(this.requireTuiSession());
+  const command = rows.find((line) => line.startsWith("/claude:plugin marketplace add "));
+  assert.ok(command);
+  this.copiedCommand = command;
 });
+
+When(
+  "the user runs the copied marketplace command in the same terminal",
+  function (this: CopyWorld) {
+    assert.ok(this.copiedCommand);
+    this.requireTuiSession().sendLine(this.copiedCommand);
+  },
+);
 
 When(
   "the user presses {string} in the source field",
   async function (this: ScenarioWorld, key: string) {
     await pressFieldKey(this.requireTuiSession(), key);
+  },
+);
+
+Then("the plugin browser shows no control", function (this: ScenarioWorld) {
+  assert.deepStrictEqual(pickerControls(this.requireTuiSession().screenLines()), []);
+});
+
+Then(
+  "only the source field has shown {string}",
+  async function (this: ScenarioWorld, secret: string) {
+    const { events } = await this.requireTuiSession().snapshot();
+    const output = events
+      .flatMap((event) => (event.kind === "output" ? [event.text] : []))
+      .join("");
+    checkSourceSecret(output, secret);
   },
 );
 

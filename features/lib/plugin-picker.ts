@@ -6,12 +6,13 @@ import { constants } from "node:fs";
 import { open, readFile, rename, writeFile } from "node:fs/promises";
 import path from "node:path";
 import { setTimeout as delay } from "node:timers/promises";
-import { isDeepStrictEqual, promisify } from "node:util";
+import { isDeepStrictEqual, promisify, stripVTControlCharacters } from "node:util";
 
 import { visibleWidth } from "@earendil-works/pi-tui";
 import xterm from "@xterm/headless";
 
 import { hasTuiFrame, type PiTuiSession } from "./pi-tui.ts";
+import { expandTokens, type RunTokens } from "./run-tokens.ts";
 
 import type { TuiEvent } from "./tui-screen.ts";
 
@@ -69,10 +70,28 @@ export const pickerKeys = {
 };
 
 /** Decodes the `\uXXXX` escapes that a scenario uses for text that the commit hooks rewrite. */
-export function pickerText(text: string): string {
-  return text.replace(/\\u([0-9a-f]{4})/gu, (_escape, code: string) =>
+export function pickerText(text: string, tokens?: RunTokens): string {
+  const value = tokens ? expandTokens(text, tokens) : text;
+  return value.replace(/\\u([0-9a-f]{4})/gu, (_escape, code: string) =>
     String.fromCharCode(Number.parseInt(code, 16)),
   );
+}
+
+/** A secret may appear only in the editable Source row, even in a discarded frame. */
+export function checkSourceSecret(output: string, secret: string): void {
+  // Keep cursor moves and line erasures as boundaries before removing the colors.
+  const boundary = /[\r\n]|\p{Cc}\[[\d;]*[A-HK]/u;
+  const rows = output.split(boundary).map(stripVTControlCharacters);
+  const source = (line: string) => line.startsWith("  ❯ Source: ");
+  assert.ok(
+    rows.some((line) => source(line) && line.includes(secret)),
+    "source never showed the test credential",
+  );
+  const other = rows
+    .filter((line) => !source(line))
+    .join("")
+    .replace(/[\s↑↓│┃]/gu, "");
+  assert.equal(other.includes(secret), false, "source credential outside the field");
 }
 
 /** The bytes that a terminal sends for one paste, with its line endings as they are. */

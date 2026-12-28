@@ -1704,6 +1704,9 @@ async function replayEntry(Browser, fixture, size, steps, setup, palette) {
 // These scenarios need Pi's own modes, files, processes or errors. The
 // prototype models none of them.
 const onlyInPi = new Set([
+  "A credential in a source stays in its field",
+  "A source reaches the command as it was typed",
+  "A source that looks like an option is a source",
   "A Bootstrap that ends late leaves the view of the user",
   "Bootstrap ends by itself after the browser closes",
   "A description with the words of a lost part hides no lost part in Info",

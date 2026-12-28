@@ -191,6 +191,8 @@ async function changeRecord(root, fault) {
 const boxRow = /^( {2}[❯ ] )\[([ x])\]/u;
 
 const rowFaults = {
+  "parsed option": (lines) =>
+    lines.map((line) => line.replace("unsupported source.", "missing source.")),
   "false support": (lines) =>
     lines.map((line) =>
       line

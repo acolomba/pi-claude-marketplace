@@ -151,6 +151,7 @@ function described(description) {
 
 const toolsFolder = "../home/marketplaces/tools";
 const longSource = "/home/日本語/プラグイン/市場/very/long/path/to/marketplaces/日本/tools";
+const addressWithPassword = "https://alice:demo@example.test/acme/tools.git?token=DEMO42";
 /** The folder of `tools` holds a marketplace that no scope has yet. */
 const toolsBeside = (markets = []) => ({
   ...catalog(markets),
@@ -917,6 +918,46 @@ cases.push(
     typed(toolsFolder),
     "Enter Left Left Exit",
   ]),
+  route(
+    "AD11",
+    {
+      ...empty,
+      isOfficialPublished: true,
+      alias: addressWithPassword,
+      failure: {
+        operation: "Add marketplace",
+        reason: "source missing",
+        repositories: ["anthropics/claude-plugins-official"],
+        causes: [],
+      },
+    },
+    ["X Right Right Enter", pasted(addressWithPassword), fails, "Back Exit"],
+    "Retry against a git host and whole-session credential checks",
+  ),
+  route(
+    "AD12-blank",
+    empty,
+    ["X Right Right Enter", typed("  ../home/marketplaces/my tools "), "Back Exit"],
+    "A folder with a blank and the copied command",
+  ),
+  route(
+    "AD12-quote",
+    empty,
+    ["X Right Right Enter", typed(`../home/marketplaces/it's "tools"`), "Back Exit"],
+    "A folder with quotes and the copied command",
+  ),
+  route(
+    "AD12-home",
+    toolsBeside(),
+    ["X Right Right Enter", typed("~/marketplaces/tools"), "Enter Exit"],
+    "The copied command with a home folder",
+  ),
+  route(
+    "AD12-dash",
+    empty,
+    ["X Right Right Enter", typed("--local"), "Back Exit"],
+    "A leading dash at the typed command boundary",
+  ),
   route("E3", catalog([tools(user)], []), "X Ignore I Exit"),
   route("E4", half, "B Enter Back I Exit", "Unreadable file and diagnostic"),
   route(
@@ -3260,6 +3301,48 @@ const branches = [
     "add-marketplace",
     "Adding a name that the other scope has keeps the choices about it",
     [["AD10", [], 8, "lost focus"]],
+  ],
+  [
+    "add-marketplace",
+    "A credential in a source stays in its field",
+    [["AD11", [], 24, "leaked source"]],
+  ],
+  [
+    "add-marketplace",
+    "A source reaches the command as it was typed",
+    [
+      [
+        "AD12-blank",
+        [
+          "\\u0020\\u0020../home/marketplaces/my tools\\u0020",
+          "../home/marketplaces/my tools",
+          '"../home/marketplaces/my tools"',
+        ],
+        8,
+        "lost row",
+      ],
+      [
+        "AD12-quote",
+        [
+          "../home/marketplaces/it's \\u0022tools\\u0022",
+          '../home/marketplaces/it\'s "tools"',
+          '"../home/marketplaces/it\'s "\'"\'"tools"\'"\'',
+        ],
+        8,
+        "lost row",
+      ],
+      [
+        "AD12-home",
+        ["~/marketplaces/tools", "~/marketplaces/tools", "~/marketplaces/tools"],
+        8,
+        "lost row",
+      ],
+    ],
+  ],
+  [
+    "add-marketplace",
+    "A source that looks like an option is a source",
+    [["AD12-dash", [], 7, "parsed option"]],
   ],
   ["browse", "Both commands keep an empty browser open", [["E1", [], 11, "lost row"]]],
   [

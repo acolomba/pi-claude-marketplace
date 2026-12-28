@@ -371,6 +371,7 @@ describe("PBM-01: the end of an Add", () => {
 
   for (const source of [
     "https://alice:hunter2@example.test/m",
+    "https://alice:hun@ter2@example.test/m",
     "https://alice:hunter2/x@example.test/m",
     "alice:hunter2@example.test/m",
     "https://example.test/m.json?token=hunter2",
@@ -380,13 +381,20 @@ describe("PBM-01: the end of an Add", () => {
       const cause = new Error('Cannot add marketplace from "' + source + '": it is gone');
       const failing = await saying([failedWith(["source missing"], cause)]);
       const throwing = await saying([], cause);
+      const duplicate = await saying([
+        { ...failed, name: "tools", reasons: ["duplicate name"] as const },
+      ]);
 
       // act
       const results = [failing, throwing].map((items) => addEnd(items, { ...command, source }, []));
 
       // assert
       assert.match(results[0]?.causes.join("\n") ?? "", /^Cannot add marketplace from /u);
-      assert.doesNotMatch(JSON.stringify(results), /hunter2/u);
+      assert.doesNotMatch(JSON.stringify(results), /alice|hunter2|hun@ter2/u);
+      assert.doesNotMatch(
+        addEnd(duplicate, command, [{ name: "tools", scope: "user", source }]).text,
+        /alice|hunter2|hun@ter2/u,
+      );
     });
   }
 });

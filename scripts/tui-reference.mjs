@@ -1034,7 +1034,7 @@ async function publishRepositories(folder, home, offers) {
 }
 
 /** Puts a repository of the official marketplace where git looks for the one on GitHub. */
-async function publishOfficial(home) {
+async function publishOfficial(home, alias) {
   const name = officialName;
   const folder = repositoryOf(home, officialSource);
   await writeMarketplace(
@@ -1055,7 +1055,8 @@ async function publishOfficial(home) {
   const repositories = pathToFileURL(path.join(home, "repositories")).href + "/";
   await writeFile(
     path.join(home, "gitconfig"),
-    `[url "${repositories}"]\n\tinsteadOf = https://github.com/\n`,
+    `[url "${repositories}"]\n\tinsteadOf = https://github.com/\n` +
+      (alias ? `[url "${pathToFileURL(folder).href}"]\n\tinsteadOf = ${alias}\n` : ""),
   );
 }
 
@@ -1209,7 +1210,7 @@ async function setup({ tui, sandbox }, fixture) {
   }
 
   if (fixture.isOfficialPublished) {
-    await publishOfficial(sandbox.home);
+    await publishOfficial(sandbox.home, fixture.alias);
   }
 
   for (const { name, plugins } of fixture.published ?? []) {

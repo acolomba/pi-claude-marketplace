@@ -47,7 +47,7 @@ When(
 When(
   "the user types {string} in the plugin browser",
   async function (this: ScenarioWorld, text: string) {
-    await typePickerText(this.requireTuiSession(), pickerText(text));
+    await typePickerText(this.requireTuiSession(), pickerText(text, this.tokens));
   },
 );
 
@@ -63,7 +63,7 @@ When(
 When(
   "the user pastes {string} in the plugin browser",
   async function (this: ScenarioWorld, text: string) {
-    await typePickerText(this.requireTuiSession(), pickerPaste(pickerText(text)));
+    await typePickerText(this.requireTuiSession(), pickerPaste(pickerText(text, this.tokens)));
   },
 );
 

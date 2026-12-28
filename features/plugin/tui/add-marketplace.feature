@@ -532,3 +532,127 @@ Feature: Plugin TUI add marketplace
       """
     When the user presses "Escape" in the plugin browser
     Then the plugin picker is closed without a duplicate notice
+
+  Scenario: A credential in a source stays in its field
+    Given the marketplace "tools" is published as a url source
+    Given the marketplace "tools" offers these plugins:
+      | name | version |
+      | app  | 1.0.0   |
+    Given git maps the address "https://alice:demo@{git host}/acme/tools.git?token=DEMO42" to the marketplace "tools"
+    Given the git host answers 404 for the marketplace "tools"
+    When the user opens the plugin picker with "/claude:plugin browse" in pi's terminal
+    When the user presses "Right Right Enter" in the plugin browser
+    When the user pastes "https://alice:demo@{git host}/acme/tools.git?token=DEMO42" in the plugin browser
+    When the user presses "Enter" in the plugin browser
+    Then the plugin browser shows these rows:
+      """
+      ‹ Add marketplace
+      ❯ Source: https://alice:demo@{git host}/acme/tools.git?token=DEMO42
+      Scope: ( ) Project (this repository)  (x) User (all projects)
+      Configuration: (x) Base  ( ) Local
+      Add marketplace
+      ⊘ Add marketplace failed: source missing. See Messages.
+      """
+    When the user presses "Escape Right Enter" in the plugin browser
+    Then the message offers these actions:
+      """
+      ❯ Retry
+      Dismiss message
+      """
+    When the git host serves the marketplace "tools" again
+    When the user presses "Enter" in the plugin browser
+    Then the plugin browser shows these rows:
+      """
+      ❯ ✓ Added marketplace tools.  [user]
+      /claude:plugin marketplace add https://***@{git host}/acme/tools.git?token=*** --scope user
+      ⊘ Add marketplace failed: source missing.  [user]
+      /claude:plugin marketplace add https://***@{git host}/acme/tools.git?token=*** --scope user
+      ✓ Added marketplace tools.
+      1\u20132 of 2
+      """
+    When the user presses "Enter Enter" in the plugin browser
+    Then the plugin browser shows these rows:
+      """
+      ‹ tools [user]
+      Source:      https://***@{git host}/acme/tools.git?token=***
+      Available:   1 plugin
+      Installed:   none
+      Autoupdate:  off
+      ❯ Browse plugins (1)
+      """
+    When the user resizes pi's terminal to 62 columns and 20 rows
+    When the user presses "Down Enter" in the plugin browser
+    Then the plugin browser shows these rows:
+      """
+      ‹ Info
+      tools [user]
+      Source:
+      https://***@{git host}/acme/tools.git?token=***
+      """
+    When the user presses "Escape Escape Escape Left Left Left" in the plugin browser
+    Then the plugin browser shows these rows:
+      """
+      ❯ ○ app  @tools  [user]
+      1\u20131 of 1
+      """
+    When the user presses "Escape" in the plugin browser
+    Then the plugin picker is closed without a duplicate notice
+    Then only the source field has shown "alice"
+    Then only the source field has shown "demo"
+    Then only the source field has shown "DEMO42"
+
+  Scenario Outline: A source reaches the command as it was typed
+    Given the marketplace "tools" is published as a dir source
+    Given a second marketplace declaring the name "tools" is ready to add from "my tools"
+    Given a second marketplace declaring the name "tools" is ready to add from "it's \"tools\""
+    When the user opens the plugin picker with "/claude:plugin browse" in pi's terminal
+    When the user presses "Right Right Enter" in the plugin browser
+    When the user types "<typed>" in the plugin browser
+    When the user presses "Enter Right Enter" in the plugin browser
+    Then the plugin browser shows these rows:
+      """
+      ‹ Message
+      Added marketplace tools.
+      Scope: [user]
+      /claude:plugin marketplace add <argument> --scope user
+      ❯ Open marketplace
+      Dismiss message
+      """
+    When the user copies the marketplace command from the message
+    When the user presses "Escape Escape" in the plugin browser
+    Then the plugin picker is closed without a duplicate notice
+    Then the "claude-plugins.json" file of the user scope declares these marketplaces:
+      | name  | source   |
+      | tools | <source> |
+    When the user runs the copied marketplace command in the same terminal
+    Then pi's terminal shows this result of the command:
+      """
+      ● tools [user] (skipped) {already added}
+      """
+
+    Examples:
+      | typed | source | argument |
+      | \u0020\u0020../home/marketplaces/my tools\u0020 | ../home/marketplaces/my tools | "../home/marketplaces/my tools" |
+      | ../home/marketplaces/it's \u0022tools\u0022 | ../home/marketplaces/it's "tools" | "../home/marketplaces/it's "'"'"tools"'"' |
+      | ~/marketplaces/tools | ~/marketplaces/tools | ~/marketplaces/tools |
+
+  Scenario: A source that looks like an option is a source
+    Given the marketplace "tools" is published as a dir source
+    Given the config bytes of the user scope are remembered
+    When the user opens the plugin picker with "/claude:plugin browse" in pi's terminal
+    When the user presses "Right Right Enter" in the plugin browser
+    When the user types "--local" in the plugin browser
+    When the user presses "Enter" in the plugin browser
+    Then the plugin browser shows these rows:
+      """
+      ‹ Add marketplace
+      ❯ Source: --local
+      Scope: ( ) Project (this repository)  (x) User (all projects)
+      Configuration: (x) Base  ( ) Local
+      Add marketplace
+      ⊘ Add marketplace failed: unsupported source.
+      """
+    When the user presses "Escape Escape" in the plugin browser
+    Then the plugin picker is closed without a duplicate notice
+    Then the config bytes of the user scope are unchanged
+    Then the "claude-plugins.local.json" file of the user scope does not exist
