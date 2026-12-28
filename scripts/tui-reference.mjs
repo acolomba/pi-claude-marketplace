@@ -268,6 +268,7 @@ export function seed(app, fixture) {
   };
 
   nameAutoupdate(app);
+  describeBaseWrites(app);
   nameComponents(app);
   nameNeeds(app);
   wordRemoval(app);
@@ -302,6 +303,32 @@ export function seed(app, fixture) {
       }
     }
   }
+}
+
+// The count belongs to the pin. The note also names writes hidden by a Local override.
+function describeBaseWrites(app) {
+  const action = app.action.bind(app);
+  app.action = (label, run, description) => {
+    const choice = /^(Enable|Disable) autoupdate \((\d+)\)$/u.exec(label);
+    if (app.page !== "market-auto" || app.target.local || !choice) {
+      return action(label, run, description);
+    }
+
+    const enable = choice[1] === "Enable";
+    const others = app.markets.filter(
+      (market) =>
+        (!app.target.scope || app.target.scope === market.scope) &&
+        app.layers(market).length === 2 &&
+        market.autoLayers?.local === enable &&
+        (market.autoLayers.base ?? app.usual(market, "auto")) !== enable,
+    );
+    if (others.length) {
+      description =
+        choice[2] + (enable ? " off." : " on.") + " Also set Base for " + others.length + " more.";
+    }
+
+    return action(label, run, description);
+  };
 }
 
 /** D-PBT-08: Info has the same value, and the page names the deciding configuration. */

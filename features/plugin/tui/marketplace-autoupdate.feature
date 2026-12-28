@@ -476,3 +476,34 @@ Feature: Plugin TUI marketplace autoupdate
     Then the "claude-plugins.json" file of the project scope declares these marketplaces:
       | name  | source                    | autoupdate |
       | tools | {home}/marketplaces/tools | true       |
+
+  Scenario: All configurations warn when an override hides another Base write
+    Given the marketplace "tools" is published as a dir source
+    Given the marketplace "tools" offers these plugins:
+      | name | version |
+      | app  | 1.0.0   |
+    Given the marketplace "tools" is added to the project scope
+    Given the marketplace "beta" is published as a dir source
+    Given the marketplace "beta" is added to the project scope
+    Given the user has run "/claude:plugin marketplace add {home}/marketplaces/beta --scope project --local"
+    Given the user has run "/claude:plugin marketplace autoupdate beta --scope project --local"
+    When the user opens the plugin picker with "/claude:plugin browse" in pi's terminal
+    When the user presses "Right Right Ctrl+A Down Enter" in the plugin browser
+    Then the browser reports "Also set Base for 1 more." and "Enable autoupdate (1)" without reload
+    When the user presses "Down Enter" in the plugin browser
+    Then the plugin browser shows these rows:
+      """
+      ‹ Autoupdate
+      Scope: (x) All  ( ) Project  ( ) User
+      ❯ Configurations: ( ) All  (x) Local only
+      Disable autoupdate (1)
+      1 marketplace currently on; set it off.
+      """
+    When the user presses "Enter Down Enter" in the plugin browser
+    Then the browser reports "✓ Enabled autoupdate in both scopes." and "❯ Autoupdate" without reload
+    When the user presses "Escape Escape" in the plugin browser
+    Then the plugin picker is closed without a duplicate notice
+    Then the "claude-plugins.json" file of the project scope declares these marketplaces:
+      | name  | source                    | autoupdate |
+      | tools | {home}/marketplaces/tools | true       |
+      | beta  | {home}/marketplaces/beta  | true       |

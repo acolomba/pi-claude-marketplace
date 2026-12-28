@@ -133,6 +133,9 @@ test("PBM-05: each direction has its count, explanation and command", () => {
   // act
   const all = flipButtons([market, on, off], page);
   const local = flipButtons([on], { ...page, scope: "project", local: true });
+  const mixed = [market, on, { ...off, autoupdateIn: { base: true, local: false } }];
+  const reverse = flipButtons(mixed, page);
+  const localOnly = flipButtons(mixed, { ...page, local: true });
   const empty = flipButtons([], page);
   const none = flipButtons([{ ...market, layer: "none" }], page);
   const base = flipButtons([{ ...market, layer: "base" }], { ...page, local: true });
@@ -141,7 +144,7 @@ test("PBM-05: each direction has its count, explanation and command", () => {
   assert.deepStrictEqual(all.buttons, [
     {
       label: "Enable autoupdate (2)",
-      note: "2 marketplaces currently off; set them on.",
+      note: "2 off. Also set Base for 1 more.",
       command: { action: "marketplace autoupdate" },
     },
     {
@@ -154,6 +157,8 @@ test("PBM-05: each direction has its count, explanation and command", () => {
     local.buttons.map(({ command }) => command),
     [{ action: "marketplace noautoupdate", scope: "project", local: true }],
   );
+  assert.equal(reverse.buttons[1]?.note, "1 on. Also set Base for 1 more.");
+  assert.ok(localOnly.buttons.every(({ note }) => !note.includes("Base")));
   assert.equal(empty.empty, "No marketplaces in this scope");
   assert.equal(none.empty, "No marketplace declarations in this scope");
   assert.equal(base.empty, "No marketplace declarations in Local configuration");

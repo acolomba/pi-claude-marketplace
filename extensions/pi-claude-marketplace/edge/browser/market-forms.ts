@@ -69,6 +69,24 @@ export interface FlipForm {
   local: boolean;
 }
 
+function flipNote(enabled: boolean, count: number, extra: number): string {
+  const current = enabled ? "on" : "off";
+  if (extra) {
+    return String(count) + " " + current + ". Also set Base for " + String(extra) + " more.";
+  }
+
+  const plural = count !== 1;
+  return (
+    String(count) +
+    (plural ? " marketplaces" : " marketplace") +
+    " currently " +
+    current +
+    "; set " +
+    (plural ? "them" : "it") +
+    (enabled ? " off." : " on.")
+  );
+}
+
 /** Directions without a change have no button. */
 export function flipButtons(
   markets: readonly MarketplaceEntry[],
@@ -78,7 +96,7 @@ export function flipButtons(
   empty: string;
 } {
   const { scope, local } = form;
-  const { on, off, hasRecords } = flipCounts(markets, form);
+  const { on, off, extraOn, extraOff, hasRecords } = flipCounts(markets, form);
   const buttons = [false, true].flatMap((enabled) => {
     const count = enabled ? on : off;
     if (!count) {
@@ -91,15 +109,7 @@ export function flipButtons(
       ...(scope !== "all" && { scope }),
       ...(local && { local }),
     };
-    const plural = count !== 1;
-    const note =
-      String(count) +
-      (plural ? " marketplaces" : " marketplace") +
-      " currently " +
-      (enabled ? "on" : "off") +
-      "; set " +
-      (plural ? "them" : "it") +
-      (enabled ? " off." : " on.");
+    const note = flipNote(enabled, count, enabled ? extraOff : extraOn);
     return [{ command, label: flipLabel(action) + " (" + String(count) + ")", note }];
   });
   const where = local ? "Local configuration" : "this scope";

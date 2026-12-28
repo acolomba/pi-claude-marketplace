@@ -89,9 +89,26 @@ for (const [scope, local, on, off] of [
     const result = flipCounts(rows, { scope, local });
 
     // assert
-    assert.deepStrictEqual(result, { on, off, hasRecords: true });
+    assert.deepStrictEqual(result, { on, off, extraOn: 0, extraOff: 0, hasRecords: true });
   });
 }
+
+test("only All counts Base writes hidden by Local overrides", () => {
+  // arrange
+  const rows = [
+    { name: "one", scope: "user", layer: "both", autoupdateIn: { base: false, local: true } },
+    { name: "two", scope: "user", layer: "both", autoupdateIn: { base: true, local: false } },
+    { name: "three", scope: "user", layer: "both", autoupdateIn: { local: true } },
+  ] as const;
+
+  // act
+  const all = flipCounts(rows, { scope: "all", local: false });
+  const local = flipCounts(rows, { scope: "user", local: true });
+
+  // assert
+  assert.deepEqual(all, { on: 2, off: 1, extraOn: 2, extraOff: 1, hasRecords: true });
+  assert.deepEqual(local, { on: 2, off: 1, extraOn: 0, extraOff: 0, hasRecords: true });
+});
 
 test("PBM-05: a scope without records has no directions", () => {
   // act
@@ -100,7 +117,7 @@ test("PBM-05: a scope without records has no directions", () => {
   const one = flipPlace({ action: "marketplace noautoupdate", scope: "user" });
 
   // assert
-  assert.deepStrictEqual(result, { on: 0, off: 0, hasRecords: false });
+  assert.deepStrictEqual(result, { on: 0, off: 0, extraOn: 0, extraOff: 0, hasRecords: false });
   assert.equal(all, "both scopes (Local)");
   assert.equal(one, "User scope");
 });

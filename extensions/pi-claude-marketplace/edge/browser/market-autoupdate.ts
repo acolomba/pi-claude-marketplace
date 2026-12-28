@@ -45,11 +45,22 @@ export function flipLabel(action: MarketFlip["action"]): string {
 export function flipCounts(
   markets: readonly (RecordSettings & { scope: Scope })[],
   { scope, local }: { scope: Scope | "all"; local: boolean },
-): { on: number; off: number; hasRecords: boolean } {
+): { on: number; off: number; extraOn: number; extraOff: number; hasRecords: boolean } {
   const scoped = markets.filter((m) => scope === "all" || m.scope === scope);
   const declared = scoped.filter((m) => m.layer !== "none" && (!local || m.layer !== "base"));
   const on = declared.filter((m) => autoupdateOf(m)).length;
-  return { on, off: declared.length - on, hasRecords: scoped.length > 0 };
+  // Choosing All writes Base even where a Local override already gives the desired value.
+  const extra = declared.filter(
+    (m) => !local && m.layer === "both" && autoupdateOf(m, true) !== autoupdateOf(m),
+  );
+  const extraOn = extra.filter((m) => autoupdateOf(m)).length;
+  return {
+    on,
+    off: declared.length - on,
+    extraOn,
+    extraOff: extra.length - extraOn,
+    hasRecords: scoped.length > 0,
+  };
 }
 
 /** The work row and the result name the scopes and configurations in the same way. */

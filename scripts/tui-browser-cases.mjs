@@ -1048,6 +1048,18 @@ cases.push(
     "Only Pi can refuse to replace a linked Local file after writing the Base configuration.",
   ),
   route(
+    "AU4-base",
+    catalog(
+      [
+        tools(project),
+        { name: "beta", scope: project, layers: twoLayers, autoLayers: { local: true } },
+      ],
+      [app],
+    ),
+    "X Right Right Ctrl+A Down Enter Down Enter Enter Down Enter Back Exit",
+    "Only Pi writes Base for another marketplace while its Local value stays on.",
+  ),
+  route(
     "RM3",
     needed([
       ["app", ["lib"]],
@@ -3973,6 +3985,11 @@ const branches = [
     "marketplace-autoupdate",
     "A Local write failure names the marketplace already changed in Base",
     [["AU6-partial", [], 8, "stale acceptance"]],
+  ],
+  [
+    "marketplace-autoupdate",
+    "All configurations warn when an override hides another Base write",
+    [["AU4-base", [], 10, "stale acceptance"]],
   ],
   [
     "remove-marketplace",
