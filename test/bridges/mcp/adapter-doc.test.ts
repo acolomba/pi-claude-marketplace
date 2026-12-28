@@ -11,6 +11,7 @@ import {
   assertOwnedMarkersReadable,
   isFullDefinition,
   isOffSwitch,
+  isOnSwitch,
   leavingCaFileServers,
   partitionServers,
   readMcpConfigDoc,
@@ -1562,6 +1563,38 @@ describe("isOffSwitch", () => {
     test(`D-PO5-03: answers ${String(expected)} for ${title}`, () => {
       // act
       const answer = isOffSwitch(entry);
+
+      // assert
+      assert.strictEqual(answer, expected);
+    });
+  }
+});
+
+describe("isOnSwitch", () => {
+  for (const { title, entry, expected } of [
+    { title: "an entry with only disabled false", entry: { disabled: false }, expected: true },
+    {
+      title: "an entry with disabled false and another field",
+      entry: { disabled: false, approveTools: ["echo"] },
+      expected: true,
+    },
+    { title: "an entry that turns the server off", entry: { disabled: true }, expected: false },
+    { title: "an entry without disabled", entry: { approveTools: ["echo"] }, expected: false },
+    {
+      title: "a definition of a server",
+      entry: { command: "srv", disabled: false },
+      expected: false,
+    },
+    {
+      title: "an entry with a marker",
+      entry: { disabled: false, _piClaudeMarketplace: ACME_MARKER },
+      expected: false,
+    },
+    { title: "no entry", entry: undefined, expected: false },
+  ]) {
+    test(`D-PO5-03: answers ${String(expected)} for ${title}`, () => {
+      // act
+      const answer = isOnSwitch(entry);
 
       // assert
       assert.strictEqual(answer, expected);

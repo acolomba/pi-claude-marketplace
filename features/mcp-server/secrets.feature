@@ -1697,6 +1697,51 @@ Feature: MCP server secrets
       | tagged | core-7/demo     |
 
   @adapter-only
+  Scenario: A load names the user's own entry that keeps the server of a project's plugin off after the user turned the server on (D-PO5-03)
+    Given the published plugin "demo" of the marketplace "fixtures" has the file ".claude-plugin/plugin.json" with this text:
+      """
+      {
+        "name": "demo",
+        "version": "1.0.0",
+        "userConfig": {
+          "token": { "type": "string", "title": "Token", "description": "The token.", "sensitive": true }
+        }
+      }
+      """
+    Given the published plugin "demo" of the marketplace "fixtures" has the file ".mcp.json" with these stub mcp servers:
+      """
+      {"mcpServers": {"tagged": {"stub": {"plugin": "${user_config.token}/demo"}}}}
+      """
+    Given the marketplace "fixtures" is added to the project scope
+    Given the user has run "/claude:plugin install demo@fixtures --scope project --config token=core-7", which did not fail
+    Given the user has written the mcp-adapter.json file of the user scope with this text:
+      """
+      {"mcpServers": {"plugin_demo_tagged_": {"disabled": true}}}
+      """
+    Given the project holds a pi settings file
+    Given pi runs with the scripted model and the mcp implementation
+    Given the scripted model calls the tool "echo" of the hooks' stub mcp server "tagged" of the plugin "demo" through the mcp implementation with '{"text":"ping"}', then replies "Done."
+    When the user turns the mcp server "plugin_demo_tagged_" on with the command of pi-mcp-adapter
+    When the user reloads pi
+    Then the session reports these results:
+      | kind               | severity | needs reload | notices                                                                                                                                        |
+      | mcp-config-notices | warning  | false        | [{"kind":"server-name-taken","scope":"project","file":"mcp-adapter.json","plugin":"demo","server":"plugin_demo_tagged_","holder":"user-file"}] |
+    When the user removes the mcp server "plugin_demo_tagged_" from the mcp-adapter.json file of the user scope
+    When the user removes the mcp server "plugin_demo_tagged_" from the mcp-adapter.json file of the project scope
+    When the user reloads pi
+    Then the session reports no results
+    Then the mcp implementation has listed the tools of the stub mcp server "tagged" of the plugin "core-7/demo"
+    When the user prompts "call the stub"
+    Then the last model call receives these messages under the mcp implementation:
+      | profile | role        | text                                                                          |
+      | adapter | user        | call the stub                                                                 |
+      | adapter | assistant   | tool call mcp {"tool":"mcp__plugin_demo_tagged__echo","args":{"text":"ping"}} |
+      | adapter | tool result | mcp returned: echo:ping                                                       |
+    Then of all stub mcp servers these start, one after the other:
+      | server | plugin argument |
+      | tagged | core-7/demo     |
+
+  @adapter-only
   Scenario: Info shows the state of a server that runs without an entry as it does for one with an entry (OPTSEC-04, D-PO5-03)
     Given the published plugin "demo" of the marketplace "fixtures" has the file ".claude-plugin/plugin.json" with this text:
       """

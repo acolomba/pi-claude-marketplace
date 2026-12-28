@@ -33,6 +33,20 @@ const PROGRAM = fileURLToPath(
 const POSIX_PROGRAM = "/opt/it's a $HOME `id`/print-option.cjs";
 const WINDOWS_PROGRAM = "C:\\pi\\print-option.cjs";
 
+/** What only the search for another Node on Windows reads. */
+const NO_SEARCH = {
+  env: {},
+  fileExists: () => assert.fail("this command needs no other Node"),
+} satisfies Partial<ShellHost>;
+
+/** A machine whose PATH is `directories` and that has the files `files`. */
+function searchOf(
+  directories: string,
+  files: readonly string[],
+): Pick<ShellHost, "env" | "fileExists"> {
+  return { env: { Path: directories }, fileExists: (file) => files.includes(file) };
+}
+
 for (const { title, host, start } of [
   {
     title: "names Node and the program in single quotes on a POSIX system",
@@ -41,6 +55,7 @@ for (const { title, host, start } of [
       program: POSIX_PROGRAM,
       bun: false,
       windows: false,
+      ...NO_SEARCH,
     },
     start:
       String.raw`'/opt/it'\''s a $HOME ` +
@@ -55,33 +70,58 @@ for (const { title, host, start } of [
       program: "C:\\Users\\svc$\\print-option.cjs",
       bun: false,
       windows: true,
+      ...NO_SEARCH,
     },
     start: `"C:/it's 100% me$/node.exe" "C:/Users/svc$/print-option.cjs"`,
   },
   {
     title: "names the word node under Bun",
-    host: { execPath: "/opt/bun", program: "/opt/print-option.ts", bun: true, windows: false },
+    host: {
+      execPath: "/opt/bun",
+      program: "/opt/print-option.ts",
+      bun: true,
+      windows: false,
+      ...NO_SEARCH,
+    },
     start: "'node' '/opt/print-option.ts'",
   },
   {
-    title: "names the word node under Bun on Windows",
+    title: "names the Node of PATH by its full path under Bun on Windows",
     host: {
       execPath: "C:\\bun.exe",
       program: WINDOWS_PROGRAM,
       bun: true,
       windows: true,
+      ...searchOf(".;bin;C:\\empty;C:\\tools;C:\\later", [
+        "node.exe",
+        "bin\\node.exe",
+        "C:\\tools\\node.exe",
+        "C:\\later\\node.exe",
+      ]),
     },
-    start: '"node" "C:/pi/print-option.cjs"',
+    start: '"C:/tools/node.exe" "C:/pi/print-option.cjs"',
   },
   {
-    title: "names the word node for a path of Node with a variable of cmd.exe",
+    title: "names another Node of PATH for a path of Node with a variable of cmd.exe",
     host: {
       execPath: "C:\\a%PATH%\\node.exe",
       program: WINDOWS_PROGRAM,
       bun: false,
       windows: true,
+      ...searchOf("C:\\a%PATH%;C:\\tools", ["C:\\a%PATH%\\node.exe", "C:\\tools\\node.exe"]),
     },
-    start: '"node" "C:/pi/print-option.cjs"',
+    start: '"C:/tools/node.exe" "C:/pi/print-option.cjs"',
+  },
+  {
+    title: "names the place of an installed Node on Windows when PATH has none",
+    host: {
+      execPath: "C:\\bun.exe",
+      program: WINDOWS_PROGRAM,
+      bun: true,
+      windows: true,
+      ...searchOf("C:\\tools", []),
+    },
+    start: '"C:/Program Files/nodejs/node.exe" "C:/pi/print-option.cjs"',
   },
 ] satisfies readonly {
   readonly title: string;
@@ -108,6 +148,7 @@ test("D-PO5-02: hides a path of the program that a Windows shell would change", 
     program: "C:\\a $HOME\\`b`\\%PATH%\\print-option.cjs",
     bun: false,
     windows: true,
+    ...NO_SEARCH,
   });
 
   // assert
@@ -134,6 +175,7 @@ for (const folder of ["with $HOME", "with `id`", "with %PATH%"]) {
           program: path.join(place, path.basename(PROGRAM)),
           bun: false,
           windows: true,
+          ...NO_SEARCH,
         },
       );
 
@@ -167,6 +209,7 @@ for (const { title, command } of [
       program: "C:\\%PATH%\\print-option.cjs",
       bun: false,
       windows: true,
+      ...NO_SEARCH,
     }),
   },
 ]) {

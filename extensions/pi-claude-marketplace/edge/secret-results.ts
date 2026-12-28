@@ -11,9 +11,13 @@
 // The result of any other tool stays as it is: a model that reads the secrets
 // file with bash gets its text.
 //
-// When the replacement fails, nobody knows whether the result holds a secret. So
-// one fixed sentence takes the place of the whole result, unless the user is
-// known to have no secret that this module looks for.
+// While the user's secrets file cannot be read, or when the replacement fails,
+// nobody knows whether the result holds a secret. So one fixed sentence takes the
+// place of the whole result. After a failed replacement, the result stays as it is
+// when the user is known to have no secret that this module looks for. A missing
+// secrets file holds no secret and hides nothing. A `state.json` that cannot be read
+// hides nothing either, because `orchestrators/secret-values.ts` knows the secrets
+// without it.
 
 import {
   MCP_PROXY_TOOL,
@@ -24,7 +28,7 @@ import { BUILTIN_MCP_SOURCE_PATH } from "../platform/pi-api.ts";
 import { hookDebugLog } from "../shared/debug-log.ts";
 import { redactSecrets, secretSpellings } from "../shared/redact-secrets.ts";
 
-import type { SecretValues } from "../orchestrators/secret-values.ts";
+import type { KnownSecrets, SecretValues } from "../orchestrators/secret-values.ts";
 import type {
   ExtensionAPI,
   ExtensionContext,
@@ -32,9 +36,14 @@ import type {
   ToolResultEventResult,
 } from "../platform/pi-api.ts";
 
-/** What the model gets in the place of a result that was not checked. */
-const HIDDEN_RESULT =
+/** What the model gets in the place of a result whose check failed. */
+const FAILED_CHECK =
   "This result is hidden, because the check that keeps saved secrets out of it failed.";
+
+/** What the model gets in the place of each result while the secrets are not known. */
+const UNKNOWN_SECRETS =
+  "This result is hidden, because it can hold a saved secret and the claude-plugins.secrets.json " +
+  "of the user scope cannot be read. When the file is correct again, results are shown.";
 
 /** The members of a result that Pi saves, or that a hook reads. */
 type ResultMembers = Pick<ToolResultEvent, "content" | "details" | "structuredContent">;
@@ -95,8 +104,8 @@ function replacedResult(
  * result whose content changes alone, and it keeps the details that no handler
  * replaces, so these details are empty. The result stays an error or none.
  */
-function hiddenResult(): ToolResultEventResult {
-  return { content: [{ type: "text", text: HIDDEN_RESULT }], details: {} };
+function hiddenResult(reason: string): ToolResultEventResult {
+  return { content: [{ type: "text", text: reason }], details: {} };
 }
 
 /** NFR-2 / D-PO1-09: the debug line of a failure, which holds no text of its error. */
@@ -121,7 +130,7 @@ function canBeMcpTool(pi: ExtensionAPI, toolName: string): boolean {
  * could not be checked is hidden.
  */
 export function registerSecretResults(pi: ExtensionAPI, secrets: SecretValues): void {
-  const known = (ctx: ExtensionContext): Promise<ReadonlySet<string>> =>
+  const known = (ctx: ExtensionContext): Promise<KnownSecrets> =>
     secrets.known(ctx.cwd, ctx.isProjectTrusted());
 
   pi.on("session_start", async (_event, ctx) => {
@@ -139,11 +148,16 @@ export function registerSecretResults(pi: ExtensionAPI, secrets: SecretValues): 
 
     let spellings: readonly string[] | undefined;
     try {
-      spellings = secretSpellings(await known(ctx));
+      const found = await known(ctx);
+      if (found.kind === "unreadable") {
+        return hiddenResult(UNKNOWN_SECRETS);
+      }
+
+      spellings = secretSpellings(found.secrets);
       return replacedResult(event, spellings);
     } catch (err) {
       logFailure("secrets in a tool result were not replaced", err);
-      return spellings?.length === 0 ? undefined : hiddenResult();
+      return spellings?.length === 0 ? undefined : hiddenResult(FAILED_CHECK);
     }
   });
 }

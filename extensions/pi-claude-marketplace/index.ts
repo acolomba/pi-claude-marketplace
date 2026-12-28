@@ -86,6 +86,7 @@ import {
 } from "./orchestrators/typed-expansion.ts";
 import { locationsFor } from "./persistence/locations.ts";
 import { readSavedOptions } from "./persistence/saved-options.ts";
+import { loadSecretsFile } from "./persistence/secrets-io.ts";
 import { loadState } from "./persistence/state-io.ts";
 import { workflowDirsRelation } from "./persistence/workflow-dirs.ts";
 import { createBuiltinMcpStatusReader } from "./platform/mcp-builtin-status.ts";
@@ -455,6 +456,7 @@ export default async function claudeMarketplaceExtension(
   const secretValues = createSecretValues({
     loadState,
     readSavedOptions,
+    loadSecretsFile,
     projectScopeLoads,
     env: process.env,
   });

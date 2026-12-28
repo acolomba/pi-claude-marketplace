@@ -15,11 +15,18 @@
 // shells, but Git Bash replaces `$NAME` and a backquote in them, and cmd.exe
 // replaces `%NAME%`, and no escape means the same to both. So a command does not
 // show such a path of the program. Node then loads the program from an address
-// in base64url. For such a path of Node itself, the command names `node`.
+// in base64url. For such a path of Node itself, the command needs another Node.
 //
-// Pi can run on Bun, whose executable does not run the program as Node does. The
-// command then names `node` too, which the shell finds in PATH.
+// Pi can run on Bun, whose executable does not run the program as Node does, so
+// the command needs another Node then too. On a POSIX system it names `node`,
+// which the shell finds in PATH. On Windows it never does: cmd.exe looks for a
+// name in the current folder first, and a `node.bat` of a project would run there.
+// So the command names the full path of a `node.exe` that this module found
+// (D-PL9-18). When there is none, it names the place where the installer of Node
+// puts it. The server does not connect until a Node is there.
 
+import { existsSync } from "node:fs";
+import path from "node:path";
 import { fileURLToPath, pathToFileURL } from "node:url";
 
 import {
@@ -27,6 +34,7 @@ import {
   encodeSecretField,
   type SecretField,
 } from "../../domain/secret-field.ts";
+import { windowsPathDirectories } from "../../platform/process-run.ts";
 
 /** What the command text depends on, beside the field. */
 export interface ShellHost {
@@ -35,6 +43,9 @@ export interface ShellHost {
   readonly program: string;
   readonly bun: boolean;
   readonly windows: boolean;
+  /** Holds the PATH that Windows searches for Node. */
+  readonly env: NodeJS.ProcessEnv;
+  readonly fileExists: (file: string) => boolean;
 }
 
 const THIS_HOST: ShellHost = {
@@ -42,7 +53,12 @@ const THIS_HOST: ShellHost = {
   program: fileURLToPath(new URL("../../print-option.ts", import.meta.url)),
   bun: process.versions.bun !== undefined,
   windows: process.platform === "win32",
+  env: process.env,
+  fileExists: existsSync,
 };
+
+/** Where the installer of Node puts it. Only an administrator can write there. */
+const INSTALLED_WINDOWS_NODE = "C:/Program Files/nodejs/node.exe";
 
 /**
  * What a Windows shell can replace in double quotes: a backquote, two `%`, and
@@ -71,12 +87,28 @@ function loadedProgram(file: string): string {
   return `-e "import(Buffer.from('${address}','base64url').toString())" print-option`;
 }
 
+/** The full path of a Node, in double quotes: the one that runs Pi, or one in PATH. */
+function quotedWindowsNode({ execPath, bun, env, fileExists }: ShellHost): string {
+  const own = bun ? undefined : quotedWindowsPath(execPath);
+  return (
+    own ??
+    windowsPathDirectories(env)
+      .map((directory) => path.win32.join(directory, "node.exe"))
+      .filter((file) => fileExists(file))
+      .map(quotedWindowsPath)
+      .find((quoted) => quoted !== undefined) ??
+    `"${INSTALLED_WINDOWS_NODE}"`
+  );
+}
+
 /** The start of the command, up to the argument of the program. */
-function programCall({ execPath, program, bun, windows }: ShellHost): string {
-  const node = bun ? "node" : execPath;
-  return windows
-    ? `${quotedWindowsPath(node) ?? '"node"'} ${quotedWindowsPath(program) ?? loadedProgram(program)}`
-    : `${quotedPosixPath(node)} ${quotedPosixPath(program)}`;
+function programCall(host: ShellHost): string {
+  const { execPath, program, bun, windows } = host;
+  if (windows) {
+    return `${quotedWindowsNode(host)} ${quotedWindowsPath(program) ?? loadedProgram(program)}`;
+  }
+
+  return `${quotedPosixPath(bun ? "node" : execPath)} ${quotedPosixPath(program)}`;
 }
 
 /** The `env` or `headers` value whose command prints `field`. */

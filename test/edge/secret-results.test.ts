@@ -58,7 +58,10 @@ interface PiLists {
 /** The secrets of the trusted project at `CWD`, and none of any other place. */
 const secrets: SecretValues = {
   known: (cwd, projectTrusted) =>
-    Promise.resolve(new Set(cwd === CWD && projectTrusted ? [TOKEN] : [])),
+    Promise.resolve({
+      kind: "known",
+      secrets: new Set(cwd === CWD && projectTrusted ? [TOKEN] : []),
+    }),
 };
 
 /** Registers the handlers with `known` on a strict Pi mock and gives their listeners. */
@@ -273,7 +276,7 @@ test("D-PO5-06: reads the secrets once at the start of a session", async () => {
   // arrange
   const known = mock<SecretValues>({ exactParams: true, name: "secret values" });
   when(() => known.known(CWD, true))
-    .thenResolve(new Set())
+    .thenResolve({ kind: "known", secrets: new Set() })
     .times(1);
   const { sessionStart } = register(known);
 
@@ -318,11 +321,31 @@ function brokenResult(): ToolResultEvent {
   });
 }
 
+const NO_SECRETS: SecretValues = {
+  known: () => Promise.resolve({ kind: "known", secrets: new Set<string>() }),
+};
+
+test("D-PO5-06: hides each result while the secrets file cannot be read, and says why", async () => {
+  // arrange
+  const { listener } = register({ known: () => Promise.resolve({ kind: "unreadable" }) });
+  const event = resultOf("mcp", "plain", { details: { raw: "plain" } });
+
+  // act
+  const replaced = await listener(event, trustedContext());
+
+  // assert
+  const text =
+    "This result is hidden, because it can hold a saved secret and the " +
+    "claude-plugins.secrets.json of the user scope cannot be read. When the file is correct " +
+    "again, results are shown.";
+  assert.deepStrictEqual(replaced, { content: [{ type: "text", text }], details: {} });
+});
+
 for (const { title, known, expected } of [
   { title: "hides a result", known: secrets, expected: HIDDEN },
   {
     title: "leaves a result as it is for a user without a secret",
-    known: { known: () => Promise.resolve(new Set<string>()) },
+    known: NO_SECRETS,
     expected: undefined,
   },
 ]) {

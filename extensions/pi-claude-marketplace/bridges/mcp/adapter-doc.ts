@@ -645,6 +645,15 @@ export function isOffSwitch(entry: unknown): boolean {
   return isOverlay(entry) && isPlainObject(entry) && entry.disabled === true;
 }
 
+/**
+ * D-PO5-03: whether `entry` only turns a server on: it has no marker, defines no
+ * server, and holds `disabled: false`. `/mcp-adapter enable` writes such an entry
+ * into the project's file for a server that the user's file turns off.
+ */
+export function isOnSwitch(entry: unknown): boolean {
+  return isOverlay(entry) && isPlainObject(entry) && entry.disabled === false;
+}
+
 /** The server map without the entries of the plugin under `keys`. */
 function withoutOwnedServers(
   servers: Readonly<Record<string, unknown>>,

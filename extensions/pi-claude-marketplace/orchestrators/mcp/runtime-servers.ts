@@ -35,11 +35,11 @@ import { isDeepStrictEqual } from "node:util";
 import {
   ADAPTER_SERVER_KEYS,
   isOffSwitch,
+  isOnSwitch,
   readMcpConfigDoc,
   storedChoicesFor,
 } from "../../bridges/mcp/adapter-doc.ts";
 import { withAdapterOptionValues } from "../../bridges/mcp/adapter-escape.ts";
-import { isPlainObject } from "../../bridges/mcp/marker.ts";
 import { runtimeDefinitions } from "../../bridges/mcp/runtime-definition.ts";
 import { directOptionKeys, mcpOptionBlock } from "../../domain/claude-mcp-variables.ts";
 import { profileFor } from "../../domain/mcp-implementation.ts";
@@ -283,23 +283,29 @@ function keysWithoutEntry(
   return keys;
 }
 
+/** The entry of `key` in the file of `scope`, or `undefined`. */
+function entryOf(files: AdapterFiles, scope: Scope, key: string): unknown {
+  const file = files.get(scope);
+  return ownValue(file?.serverMaps.get(file.serverKey), key);
+}
+
 /**
- * Whether the project's file turns on the server `key` that the user's file turns
- * off. pi-mcp-adapter lays the project's fields over the user's ones, and
+ * Whether the user's file turns the server `key` off and the project's file only
+ * turns it on. pi-mcp-adapter lays the project's fields over the user's ones, and
  * `/mcp-adapter enable` writes only into the project's file. The user's entry
  * still has the name then, so the server cannot start, and the user hears why.
  */
-function isTurnedOnInProject(files: AdapterFiles, key: string): boolean {
-  const file = files.get("project");
-  const entry = ownValue(file?.serverMaps.get(file.serverKey), key);
-  return isPlainObject(entry) && entry.disabled === false;
+function isTurnedOnInProjectOnly(files: AdapterFiles, key: string): boolean {
+  return isOffSwitch(entryOf(files, "user", key)) && isOnSwitch(entryOf(files, "project", key));
 }
 
 /**
  * The entry of `mcp-adapter.json` that has the name of `server`. An entry whose
  * key differs only in `-` and `_` has the same namespace in Pi (ANAME-03), so it
  * has the name too, but the exact key comes first. The file of the server's own
- * scope comes first, because the server's own entry can be there.
+ * scope comes first, because the server's own entry can be there. An entry of the
+ * project that only turns on what the user's file turns off is no reason to keep
+ * the server off, so the user's entry has the name then.
  */
 function entryHolderOf(files: AdapterFiles, server: WantedServer): NameHolder | undefined {
   const scopes = [server.scope, ...SCOPES.filter((scope) => scope !== server.scope)];
@@ -314,15 +320,9 @@ function entryHolderOf(files: AdapterFiles, server: WantedServer): NameHolder | 
   const found =
     entries.find(({ key }) => key === server.key) ??
     entries.find(({ key }) => foldedMcpServerKey(key) === namespace);
-  if (
-    found?.holder.scope === "user" &&
-    isOffSwitch(found.holder.entry) &&
-    isTurnedOnInProject(files, found.key)
-  ) {
-    return { ...found.holder, entry: { disabled: false } };
-  }
-
-  return found?.holder;
+  return found !== undefined && isTurnedOnInProjectOnly(files, found.key)
+    ? { kind: "entry", scope: "user", entry: { disabled: false } }
+    : found?.holder;
 }
 
 /**

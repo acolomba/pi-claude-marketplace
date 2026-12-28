@@ -55,6 +55,7 @@ describe("secretSpellings", () => {
       title: "a quote and a backslash as a JSON text and an address write them",
       secrets: ['quo"te\\x'],
       expected: [
+        "quo\\u0022te\\\\x",
         "quo%22te%5Cx",
         "quo%22te%5cx",
         'quo\\"te\\\\x',
@@ -69,6 +70,8 @@ describe("secretSpellings", () => {
       expected: [
         "sla%2Fsh%2Ba%20b",
         "sla%2fsh%2ba%20b",
+        "sla/sh\\u002ba b",
+        "sla/sh\\u002Ba b",
         "sla%2Fsh%2Ba+b",
         "sla%2fsh%2ba+b",
         "sla%2Fsh+a%20b",
@@ -81,12 +84,24 @@ describe("secretSpellings", () => {
     {
       title: "a letter that is not ASCII in a JSON text and in an address",
       secrets: ["caf\u00e9-code"],
-      expected: ["caf\\u00e9-code", "caf%C3%A9-code", "caf%c3%a9-code", "caf\u00e9-code"],
+      expected: [
+        "caf\\u00e9-code",
+        "caf\\u00E9-code",
+        "caf%C3%A9-code",
+        "caf%c3%a9-code",
+        "caf\u00e9-code",
+      ],
     },
     {
       title: "a lone surrogate as a URL parser replaces it",
       secrets: ["surrogate\ud800"],
-      expected: ["surrogate%EF%BF%BD", "surrogate%ef%bf%bd", "surrogate\\ud800", "surrogate\ud800"],
+      expected: [
+        "surrogate%EF%BF%BD",
+        "surrogate%ef%bf%bd",
+        "surrogate\\ud800",
+        "surrogate\\uD800",
+        "surrogate\ud800",
+      ],
     },
     {
       title: "no form that lost the tabs of the secret and is too short",
@@ -199,6 +214,24 @@ describe("redactSecrets", () => {
       writer: "a JSON encoder that writes ASCII only and escapes a slash",
       secret: "caf\u00e9/code",
       printed: String.raw`"caf\u00e9\/code"`,
+      expected: '"[secret]"',
+    },
+    {
+      writer: "a JSON encoder that escapes a plus",
+      secret: "abc+def/ghij",
+      printed: String.raw`"abc\u002Bdef/ghij"`,
+      expected: '"[secret]"',
+    },
+    {
+      writer: "a JSON encoder that escapes the characters of HTML in capital hex digits",
+      secret: "abc&def<ghij>",
+      printed: String.raw`"abc\u0026def\u003Cghij\u003E"`,
+      expected: '"[secret]"',
+    },
+    {
+      writer: "a JSON encoder that escapes quotes and writes ASCII only in capital hex digits",
+      secret: "p\u00e4ss\"'`\\word",
+      printed: String.raw`"p\u00E4ss\u0022\u0027\u0060\\word"`,
       expected: '"[secret]"',
     },
   ]) {

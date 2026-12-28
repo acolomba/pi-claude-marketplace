@@ -1337,6 +1337,54 @@ describe("afterLoad", () => {
       });
     }
 
+    for (const { title, user, project, holders } of [
+      {
+        title:
+          "names the user's off entry of a project's server that the user turned on in the project",
+        user: { disabled: true },
+        project: { disabled: false },
+        holders: [{ file: "mcp-adapter.json", holder: "user-file" }],
+      },
+      {
+        title:
+          "names the project's entry of a project's server when the user's one is no off entry",
+        user: { lifecycle: "lazy" },
+        project: { disabled: false },
+        holders: [{ file: "mcp-adapter.json", holder: "project-file" }],
+      },
+      {
+        title: "names the project's own definition of a server beside the user's off entry",
+        user: { disabled: true },
+        project: { command: "node", disabled: false },
+        holders: [{ file: "mcp-adapter.json", holder: "project-file" }],
+      },
+      {
+        title: "shows no notice for a project's server that only the user's file turns off",
+        user: { disabled: true },
+        project: undefined,
+        holders: [],
+      },
+    ]) {
+      test(title, async (t) => {
+        // arrange
+        const { fixture, keys, adapter, runtimeServers } = await startedSession(t);
+        await writeState(fixture, "user", {});
+        await writeState(fixture, "project", { demo: secretRecord(fixture) });
+        await writeJson(adapterFile(fixture, "user"), { mcpServers: { [KEY]: user } });
+        await writeJson(adapterFile(fixture, "project"), { mcpServers: { [KEY]: project } });
+        const { shown, input } = createRecorder(fixture);
+
+        // act
+        await runtimeServers.afterLoad(input(adapter, true));
+
+        // assert
+        const expected = holders.map((holder) =>
+          messageOf({ ...noticeOf("demo", KEY, holder), scope: "project" }),
+        );
+        assert.deepStrictEqual([keys, shown], [new Set(), expected]);
+      });
+    }
+
     test("ANAME-03: names the second of two servers whose names differ in their spelling", async (t) => {
       // arrange
       const { fixture, keys, adapter, runtimeServers } = await startedSession(t);
