@@ -8,6 +8,7 @@ import { It, mock, verify, when } from "strong-mock";
 import { parsePluginSource } from "../../../../extensions/pi-claude-marketplace/domain/source.ts";
 import {
   bootstrap,
+  declarationKey,
   sourceKey,
 } from "../../../../extensions/pi-claude-marketplace/edge/browser/market-command.ts";
 import {
@@ -320,8 +321,9 @@ for (const [source, equivalent, different] of [
       marketplaceAutoupdate: async (_args, _context, _run, _view, request) => {
         await Promise.resolve();
         accepted.push(
-          request?.accepts?.(parsePluginSource(equivalent), "/a") === true,
-          request?.accepts?.(replacement, "/b") === true,
+          request?.accepts?.(parsePluginSource(equivalent), "/a", source) === true,
+          request?.accepts?.(replacement, "/b", source) === true,
+          request?.accepts?.(selected, "/a", different) === true,
         );
       },
     });
@@ -334,13 +336,14 @@ for (const [source, equivalent, different] of [
         marketplace: "tools",
         scope: "user",
         sourceKey: sourceKey(selected, "/a"),
+        declarationKey: declarationKey(source),
       },
       ctx,
       runWithNothingLoaded(),
     );
 
     // assert
-    assert.deepStrictEqual(accepted, [true, false]);
+    assert.deepStrictEqual(accepted, [true, false, false]);
   });
 }
 

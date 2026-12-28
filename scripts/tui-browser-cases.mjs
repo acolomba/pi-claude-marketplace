@@ -1046,6 +1046,12 @@ cases.push(
     "Only Pi checks the state generation again when the user submits a bulk update.",
   ),
   route(
+    "AU6-declaration",
+    personal,
+    "X Right Right Enter End Up Back Exit",
+    "Only Pi can edit a declaration without changing the record before Retry.",
+  ),
+  route(
     "AU6-replaced",
     personal,
     "X Right Right Enter End Up Back Exit",
@@ -4052,6 +4058,11 @@ const branches = [
     "update-marketplace",
     "A refused update of all marketplaces names the reset and the untouched record",
     [["MU5-refused", [], 9, "stale acceptance"]],
+  ],
+  [
+    "marketplace-autoupdate",
+    "Retry leaves a replacement declaration alone when the record did not change",
+    [["AU6-declaration", [], 13, "stale acceptance"]],
   ],
   [
     "marketplace-autoupdate",

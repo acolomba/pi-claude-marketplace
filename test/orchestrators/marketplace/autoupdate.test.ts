@@ -2205,3 +2205,46 @@ test("a browser switch leaves a replaced source unchanged under the lock", async
     assert.deepStrictEqual(await scopeBytes(locations), before);
   });
 });
+
+for (const layer of ["base", "local"] as const) {
+  test("a named switch checks the source in " + layer + " under the lock", async () => {
+    await withHermeticHome(async ({ cwd }) => {
+      // arrange
+      const locations = locationsFor("project", cwd);
+      await recordAndDeclare(locations, cwd, layer);
+      const local = layer === "local";
+      await writeConfig(
+        locations,
+        { schemaVersion: 1, marketplaces: { mp: { source: "./second" } } },
+        local,
+      );
+      const before = await scopeBytes(locations);
+      const boundary = notificationBoundary({
+        matches: (message) => message.includes("marketplace source changed"),
+        severity: "error",
+      });
+      const seen: (string | undefined)[] = [];
+
+      // act
+      await setMarketplaceAutoupdate({
+        ctx: boundary.ctx,
+        run: boundary.run,
+        name: "mp",
+        enable: true,
+        scope: "project",
+        cwd,
+        local,
+        accepts: (_source, _root, declaration) => {
+          seen.push(declaration);
+          return declaration === "./src";
+        },
+      });
+
+      // assert
+      assert.deepStrictEqual(seen, ["./second"]);
+      assert.deepStrictEqual(await scopeBytes(locations), before);
+      verify(boundary.ctx);
+      verify(boundary.ui);
+    });
+  });
+}

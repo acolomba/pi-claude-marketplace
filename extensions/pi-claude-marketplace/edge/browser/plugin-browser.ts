@@ -309,6 +309,10 @@ export interface MarketplaceEntry {
   readonly sourceKey: string;
   /** The recorded spelling when a path still resolves to this record from here. */
   readonly addPathKey?: string;
+  readonly declarationKeys?: {
+    readonly base: string | undefined;
+    readonly local: string | undefined;
+  };
   readonly missingDownload?: boolean;
   readonly pluginCount: number | undefined;
   readonly unreadable?: ReturnType<typeof narrowProbeError>;

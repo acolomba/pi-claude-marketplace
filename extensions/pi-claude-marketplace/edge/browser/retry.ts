@@ -385,8 +385,10 @@ function retryMarket(
   }
 
   const market = markets.find((m) => m.name === marketplace && m.scope === scope);
+  const layer = local ? "local" : "base";
   return market &&
     market.sourceKey === selection.sourceKey &&
+    market.declarationKeys?.[layer] === selection.declarationKey &&
     isDeclared(market, local) &&
     autoupdateOf(market, !local) !== on
     ? selection

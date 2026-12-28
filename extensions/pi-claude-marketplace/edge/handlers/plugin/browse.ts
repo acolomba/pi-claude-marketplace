@@ -52,7 +52,12 @@ import {
   omissions,
   unavailableText,
 } from "../../browser/install-outcome.ts";
-import { isMarketCommand, type MarketCommand, sourceKey } from "../../browser/market-command.ts";
+import {
+  declarationKey,
+  isMarketCommand,
+  type MarketCommand,
+  sourceKey,
+} from "../../browser/market-command.ts";
 import {
   addEnd,
   bootstrapEnd,
@@ -187,13 +192,16 @@ async function readScope(
       const scoped = blocks.filter((b) => b.name === name && b.scope === scope);
       const rows = scoped.flatMap((b) => b.plugins);
       const installedNames = Object.keys(record.plugins);
+      const base = ownValue(layers.current.marketplaces, name);
+      const local = ownValue(layers.other.marketplaces, name);
       const entry: MarketplaceEntry = {
         name,
         scope,
         ...catalog,
-        autoupdateIn: {
-          base: ownValue(layers.current.marketplaces, name)?.autoupdate,
-          local: ownValue(layers.other.marketplaces, name)?.autoupdate,
+        autoupdateIn: { base: base?.autoupdate, local: local?.autoupdate },
+        declarationKeys: {
+          base: declarationKey(base?.source),
+          local: declarationKey(local?.source),
         },
         source: marketplaceSource(source),
         sourceKey: sourceKey(source, record.marketplaceRoot),

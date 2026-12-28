@@ -56,6 +56,7 @@ export interface MarketUpdate extends Omit<BootstrapCommand, "action" | "marketp
 /** Changes one declaration, or all declarations within the chosen scopes. */
 export interface MarketFlip extends Omit<MarketUpdate, "action" | "only" | "local"> {
   readonly action: "marketplace autoupdate" | "marketplace noautoupdate";
+  readonly declarationKey?: string | undefined;
   readonly local?: boolean;
 }
 
@@ -105,6 +106,11 @@ export function marketArgs(command: MarketCommand): string {
   ]
     .filter(Boolean)
     .join(" ");
+}
+
+/** A physical declaration can change before anyone applies it to the state record. */
+export function declarationKey(source: string | undefined): string | undefined {
+  return source === undefined ? undefined : createHash("sha256").update(source).digest("hex");
 }
 
 /** A hash, because a source can hold a credential and the browser keeps this for Retry. */

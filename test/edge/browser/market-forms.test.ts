@@ -88,6 +88,7 @@ for (const [layer, autoupdateIn, local] of [
         scope: "project",
         layer,
         autoupdateIn,
+        declarationKeys: { base: "first", local: "second" },
         plugins: [],
         source: "/tools",
         sourceKey: "/tools",
@@ -117,6 +118,7 @@ for (const [layer, autoupdateIn, local] of [
         scope: "project",
         local: !local,
         sourceKey: market.sourceKey,
+        declarationKey: local ? "first" : "second",
       });
     },
   );

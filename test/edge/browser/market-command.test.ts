@@ -4,6 +4,7 @@ import test from "node:test";
 import { parsePluginSource } from "../../../extensions/pi-claude-marketplace/domain/source.ts";
 import {
   bootstrap,
+  declarationKey,
   isMarketCommand,
   marketArgs,
   sourceKey,
@@ -34,6 +35,20 @@ for (const { scope, local, expected } of [
     assert.equal(args, expected);
   });
 }
+
+test("declaration keys distinguish a changed address without keeping a token", () => {
+  // arrange
+  const url = "https://example.test/catalog.json?token=private";
+
+  // act
+  const key = declarationKey(url);
+
+  // assert
+  assert.match(key ?? "", /^[\da-f]{64}$/u);
+  assert.equal(key, declarationKey(url));
+  assert.notEqual(key, declarationKey(url + "2"));
+  assert.equal(declarationKey(undefined), undefined);
+});
 
 test("the same spelling in two directories cannot identify a replacement", () => {
   // arrange

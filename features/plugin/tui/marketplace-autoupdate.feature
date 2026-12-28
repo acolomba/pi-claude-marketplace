@@ -557,3 +557,26 @@ Feature: Plugin TUI marketplace autoupdate
     Then the "claude-plugins.json" file of the user scope declares these marketplaces:
       | name  | source                          |
       | tools | {home}/marketplaces/other/tools |
+
+  Scenario: Retry leaves a replacement declaration alone when the record did not change
+    Given the marketplace "tools" is published as a dir source
+    Given the marketplace "tools" offers these plugins:
+      | name | version |
+      | app  | 1.0.0   |
+    Given the marketplace "tools" is added to the user scope
+    Given another process holds the state lock of the user scope
+    When the user opens the plugin picker with "/claude:plugin browse" in pi's terminal
+    When the user presses "Right Right Enter End Up Enter" in the plugin browser
+    Then the browser reports "⊘ Enable autoupdate failed for tools: lock held. See Messages." and "❯ Enable autoupdate" without reload
+    When the user presses "Escape Right Enter" in the plugin browser
+    Then the browser reports "Another pi-claude-marketplace operation is in progress" and "❯ Retry" without reload
+    When the other process releases the state lock of the user scope
+    When a config in scope user and layer base, with this text:
+      """
+      {"schemaVersion":1,"marketplaces":{"tools":{"source":"./second"}}}
+      """
+    When the user presses "Enter" in the plugin browser
+    Then the browser reports "✓ Nothing left to retry." and "Enable autoupdate failed for tools" without reload
+    Then the "claude-plugins.json" file of the user scope declares these marketplaces:
+      | name  | source   |
+      | tools | ./second |

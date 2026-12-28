@@ -1750,6 +1750,7 @@ const onlyInPi = new Set([
   "Local only succeeds without Retry when the last declaration disappears",
   "A refused update of all marketplaces names the reset and the untouched record",
   "Retry leaves a replacement marketplace alone",
+  "Retry leaves a replacement declaration alone when the record did not change",
   "Retry leaves autoupdate off for a replacement marketplace",
   "A removal asks again for a new declaration and an unapplied plugin",
   "Removal warns about data saved by a previous uninstall",

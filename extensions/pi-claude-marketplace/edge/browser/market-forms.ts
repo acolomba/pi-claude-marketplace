@@ -64,7 +64,10 @@ export function marketFormCommand({
     marketplace: market.name,
     scope: market.scope,
     local,
-    ...(action !== "marketplace remove" && { sourceKey: market.sourceKey }),
+    ...(action !== "marketplace remove" && {
+      sourceKey: market.sourceKey,
+      declarationKey: market.declarationKeys?.[local ? "local" : "base"],
+    }),
   };
 }
 

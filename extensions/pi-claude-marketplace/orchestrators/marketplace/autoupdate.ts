@@ -122,7 +122,11 @@ export interface PartialAutoupdate {
 export interface AutoupdateOptions {
   readonly onPartial?: (write: PartialAutoupdate) => void;
   /** Only a named browser operation holds a selected source. */
-  readonly accepts?: (source: ParsedSource, root: string) => boolean;
+  readonly accepts?: (
+    source: ParsedSource,
+    root: string,
+    declaration: string | undefined,
+  ) => boolean;
   readonly ctx: NotificationContext;
   /**
    * D-05 / D-07: the command's run, or the bootstrap run when bootstrap drives
@@ -476,7 +480,14 @@ async function planNamedFlip(
     throw new MarketplaceNotFoundError(name, []);
   }
 
-  if (opts.accepts && !opts.accepts(record.source as ParsedSource, record.marketplaceRoot)) {
+  if (
+    opts.accepts &&
+    !opts.accepts(
+      record.source as ParsedSource,
+      record.marketplaceRoot,
+      ownValue(target.config.marketplaces, name)?.source,
+    )
+  ) {
     throw new Error("The marketplace source changed. Select the new source to change autoupdate.");
   }
 

@@ -12491,6 +12491,7 @@ describe("Every end of a change has a message", () => {
         scope: "project",
         local: false,
         sourceKey: "/tools",
+        declarationKey: undefined,
       },
     ]);
     assert.deepStrictEqual(view.session.messages[0]?.lines, [text]);
@@ -17241,6 +17242,7 @@ test("PBM-05: a click on Base keeps the page verb, and a failure keeps the form"
       scope: "project",
       local: false,
       sourceKey: "/tools",
+      declarationKey: undefined,
     },
   ]);
 });

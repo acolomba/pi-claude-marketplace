@@ -1173,6 +1173,34 @@ test("PBM-05: Retry only changes the configuration that still needs the value", 
   assert.equal(replacement, undefined);
 });
 
+for (const local of [false, true]) {
+  test("Retry checks the selected declaration with local " + String(local), () => {
+    // arrange
+    const command = {
+      action: "marketplace autoupdate",
+      marketplace: "tools",
+      scope: "project",
+      local,
+      sourceKey: "/tools",
+      declarationKey: "first",
+    } as const;
+    const message = failed(command);
+    const record = market([], {
+      layer: "both",
+      declarationKeys: { base: "first", local: "first" },
+    });
+    const replacement = { ...record, declarationKeys: { base: "second", local: "first" } };
+
+    // act & assert
+    assert.equal(retrySelection(message, [record]), command);
+    assert.equal(retrySelection(message, [replacement]), local ? command : undefined);
+    assert.equal(
+      retrySelection(message, [{ ...record, declarationKeys: { base: "first", local: "second" } }]),
+      local ? undefined : command,
+    );
+  });
+}
+
 test("PBM-05: Retry of a bulk switch checks each declaration the command can write", () => {
   // arrange
   const command = { action: "marketplace autoupdate" } as const;

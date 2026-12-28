@@ -1329,6 +1329,7 @@ const lengths = {
   "RM6-config": 9,
   "MU5-replaced": 9,
   "MU5-refused": 8,
+  "AU6-declaration": 8,
   "AU6-replaced": 8,
   "AU5-empty": 11,
   "AU6-partial": 11,

@@ -10,6 +10,7 @@ import {
   notifyUsageError,
 } from "../../../shared/notification-dispatch.ts";
 import {
+  declarationKey,
   marketArgs,
   sourceKey,
   type MarketCommand,
@@ -126,7 +127,9 @@ export async function runMarketCommand(
         onPartial(write) {
           partial.push(write);
         },
-        accepts: (source, root) => sourceKey(source, root) === command.sourceKey,
+        accepts: (source, root, declaration) =>
+          sourceKey(source, root) === command.sourceKey &&
+          declarationKey(declaration) === command.declarationKey,
       });
     }
 
