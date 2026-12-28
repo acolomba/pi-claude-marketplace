@@ -441,6 +441,7 @@
   ["MU4-kept","adapter","c7d640833009cd38223374590c395a3749331b432b1b61e375f4f2274e959cf6",11,"the browser reports \"Marketplace remote unreachable, keeping existing clone\" and \"❯ Retry\" without reload","lost retry","plugin/picker.steps.ts:682",16],
   ["MU4-closed","adapter","aad6fee6825633d9b0b016eaabde1443917d084195e9bf780648560530ca66a9",31,"the plugin browser shows these rows:","wrong reason","plugin/picker.steps.ts:352",31],
   ["MU7","adapter","dc972fbb3044929961869f04683cfebc015cbb0e7935861d366aa8f491663973",19,"the plugin browser shows these rows:","wrong reason","plugin/picker.steps.ts:352",25],
+  ["MU5-replaced","adapter","97748efa3b39ee2a7c7e8290be2143b3dd3ba09d1042d278fcfc29f127386e6d",15,"the browser reports \"✓ Nothing left to retry.\" and \"Update marketplace failed for tools\" without reload","stale acceptance","plugin/picker.steps.ts:681",15],
   ["U31-form","adapter","01f5136072bcf98622feffb1204b0ddaa0b21dea2924b71e6995438abc866396",18,"the plugin browser shows these rows:","wrong neighbor","plugin/picker.steps.ts:352",20],
   ["U32-unknown","adapter","0f41a0d851ed0450ae230c63a5b377beb37429aaac7a3f11b766d512c6219da5",15,"the git host receives no request","unexpected request","git-host.steps.ts:672",18],
   ["U33-info","adapter","be74ba7e766fa900e366a1a929ea65b6c63a5d6b9b0e4954216260cb36c94ee4",11,"the plugin browser shows these rows:","lost omission","plugin/picker.steps.ts:352",13],

@@ -12517,7 +12517,12 @@ describe("Every end of a change has a message", () => {
       /❯ Update marketplace\nEnable autoupdate\nRemove marketplace\n⊘ Update marketplace failed/u,
     );
     assert.match(narrow, /Info\n❯ Update marketplace/u);
-    const update = { action: "marketplace update", marketplace: "tools", scope: "project" };
+    const update = {
+      action: "marketplace update",
+      marketplace: "tools",
+      scope: "project",
+      sourceKey: "/tools",
+    };
     assert.deepStrictEqual(view.calls, [update, update]);
     assert.deepStrictEqual(view.session.messages[0]?.lines, [text, "Host unavailable."]);
     assert.deepStrictEqual(view.session.messages[0].commands, [

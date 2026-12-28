@@ -496,3 +496,22 @@ Feature: Plugin TUI update marketplace
       /claude:plugin marketplace update tools --scope project
       ❯ Dismiss message
       """
+
+  Scenario: Retry leaves a replacement marketplace alone
+    Given the marketplace "tools" is published as a dir source
+    Given the marketplace "tools" offers these plugins:
+      | name | version |
+      | app  | 1.0.0   |
+    Given the marketplace "tools" is added to the user scope
+    Given a second marketplace declaring the name "tools" is ready to add from "other/tools"
+    Given another process holds the state lock of the user scope
+    When the user opens the plugin picker with "/claude:plugin browse" in pi's terminal
+    When the user presses "Right Right Enter Down Enter" in the plugin browser
+    Then the browser reports "⊘ Update marketplace failed for tools: lock held. See Messages." and "❯ Update marketplace" without reload
+    When the user presses "Escape Right Enter" in the plugin browser
+    Then the browser reports "Another pi-claude-marketplace operation is in progress" and "❯ Retry" without reload
+    When the other process releases the state lock of the user scope
+    When the user has run "/claude:plugin marketplace remove tools --scope user"
+    When the user has run "/claude:plugin marketplace add {home}/marketplaces/other/tools --scope user"
+    When the user presses "Enter" in the plugin browser
+    Then the browser reports "✓ Nothing left to retry." and "Update marketplace failed for tools" without reload

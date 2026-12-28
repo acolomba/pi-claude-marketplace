@@ -487,3 +487,4 @@ The following cases have an injected assertion failure and a clean rerun. They l
 - RM1-data runs only in Pi. It cancels, checks the file saved by an earlier uninstall with `--keep-data`, then removes the marketplace and checks that its data directory is gone. For full removals the reference supplies the warning about all saved data because the prototype has no such directory.
 - RM6-config runs only in Pi. Another terminal declares the marketplace and then adds an unapplied Local plugin key while the question is open.
 - AD11 now includes a second question mark in the token. Retry must still reach the exact mapped address, and raw terminal events must hide the suffix everywhere outside the Source field.
+- MU5-replaced runs only in Pi. Only Pi can replace a failed target in another terminal before Retry reads its source again.

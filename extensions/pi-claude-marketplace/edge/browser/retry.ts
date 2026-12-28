@@ -448,7 +448,8 @@ function updateAgain(
   markets: readonly MarketplaceEntry[],
 ): MarketUpdate | undefined {
   if (command.marketplace && command.scope) {
-    return marketIn(markets, command.marketplace, command.scope) ? command : undefined;
+    const market = marketIn(markets, command.marketplace, command.scope);
+    return market && market.sourceKey === command.sourceKey ? command : undefined;
   }
 
   const only = command.only?.filter(

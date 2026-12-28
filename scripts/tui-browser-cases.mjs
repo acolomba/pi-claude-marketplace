@@ -1017,6 +1017,12 @@ cases.push(
     "Another terminal declares the marketplace and then adds an unapplied Local plugin key while the question is open.",
   ),
   route(
+    "MU5-replaced",
+    catalog([tools(user)], [app]),
+    "X Right Right Enter Down Enter Back Back Exit",
+    "Only Pi can replace a failed target in another terminal before Retry reads its source again.",
+  ),
+  route(
     "RM3",
     needed([
       ["app", ["lib"]],
@@ -3922,6 +3928,11 @@ const branches = [
     "remove-marketplace",
     "A removal asks again for a new declaration and an unapplied plugin",
     [["RM6-config", [], 19, "missing extra"]],
+  ],
+  [
+    "update-marketplace",
+    "Retry leaves a replacement marketplace alone",
+    [["MU5-replaced", [], 15, "stale acceptance"]],
   ],
   [
     "remove-marketplace",

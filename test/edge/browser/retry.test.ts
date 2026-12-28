@@ -211,6 +211,8 @@ test("PBM-04: a retry names only the sources that remain", () => {
   // assert
   assert.deepStrictEqual(both, { action, only });
   assert.deepStrictEqual(one, { action, ...only[1] });
+  assert.ok(one);
+  assert.equal(retrySelection(failed(one), [{ ...user, sourceKey: "replacement" }]), undefined);
   assert.equal(none, undefined);
 });
 
@@ -218,17 +220,20 @@ test("PBM-04: Retry leaves a marketplace of the other scope alone", () => {
   // arrange
   const selection = {
     action: "marketplace update",
+    sourceKey: "/tools",
     marketplace: "tools",
     scope: "project",
   } as const;
   const message = failed(selection);
 
   // act
+  const replaced = retrySelection(message, [market([], { sourceKey: "replacement" })]);
   const gone = retrySelection(message, [market([], { scope: "user" })]);
   const kept = retrySelection(message, [market([])]);
 
   // assert
   assert.equal(gone, undefined);
+  assert.equal(replaced, undefined);
   assert.deepStrictEqual(kept, selection);
 });
 

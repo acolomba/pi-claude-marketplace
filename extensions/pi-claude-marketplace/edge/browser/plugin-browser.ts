@@ -1658,6 +1658,7 @@ export class PluginBrowser {
         this.runMarket({
           action: "marketplace update",
           marketplace: market.name,
+          sourceKey: market.sourceKey,
           scope: market.scope,
         });
       },
