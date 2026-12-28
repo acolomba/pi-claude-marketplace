@@ -43,9 +43,15 @@ export function engineMisfit(
   return { range: displayText(range, 200), needsNewer: !gtr(version, range) };
 }
 
-function needs(plugin: string, version: string | undefined, misfit: EngineMisfit): string {
+function remedy(misfit: EngineMisfit): string {
+  return misfit.needsNewer
+    ? "Update pi-claude-marketplace."
+    : "A newer version of the plugin may fit.";
+}
+
+function needs(subject: string, version: string | undefined, misfit: EngineMisfit): string {
   const shown = version === undefined ? "" : ` ${displayText(version, 64)}`;
-  return `"${plugin}"${shown} needs Claude Code ${misfit.range}. This extension follows Claude Code ${CLAUDE_CODE_VERSION}.`;
+  return `${subject}${shown} needs Claude Code ${misfit.range}. This extension follows Claude Code ${CLAUDE_CODE_VERSION}.`;
 }
 
 /** Builds a refusal with the version and a suggested remedy. */
@@ -54,10 +60,8 @@ export function engineRangeError(
   version: string | undefined,
   misfit: EngineMisfit,
 ): EngineRangeError {
-  const way = misfit.needsNewer
-    ? "Update pi-claude-marketplace."
-    : "A newer version of the plugin may fit.";
-  return new EngineRangeError(`${needs(plugin, version, misfit)} ${way}`, {
+  const sentence = needs(`"${plugin}"`, version, misfit);
+  return new EngineRangeError(`${sentence} ${remedy(misfit)}`, {
     plugin,
     version,
     misfit,
@@ -70,5 +74,16 @@ export function localFolderEngineNote(
   version: string | undefined,
   misfit: EngineMisfit,
 ): string {
-  return `${needs(plugin, version, misfit)} It is installed anyway, because its marketplace is a local folder.`;
+  const sentence = needs(`"${plugin}"`, version, misfit);
+  return `${sentence} It is installed anyway, because its marketplace is a local folder.`;
+}
+
+/** Explains the mismatch without predicting which release an install will choose. */
+export function engineInfoNote(
+  version: string | undefined,
+  misfit: EngineMisfit,
+  keepsRunning: boolean,
+): string {
+  const subject = version === undefined ? "The plugin" : "version";
+  return `${needs(subject, version, misfit)} ${remedy(misfit)}${keepsRunning ? " The installed plugin keeps running." : ""}`;
 }

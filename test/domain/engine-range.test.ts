@@ -3,6 +3,7 @@ import { describe, test } from "node:test";
 
 import { CLAUDE_CODE_VERSION } from "../../extensions/pi-claude-marketplace/domain/claude-code-version.ts";
 import {
+  engineInfoNote,
   engineMisfit,
   engineRangeError,
   localFolderEngineNote,
@@ -95,19 +96,25 @@ describe("engineMisfit", () => {
   });
 });
 
-for (const [version, shown] of [
+const versions = [
   ["2", " 2"],
   [undefined, ""],
   ["\u001b[31ma\nb", " a b"],
   ["v".repeat(65), " " + "v".repeat(64)],
-] as const) {
-  const sentence =
+] as const;
+function sentenceFor(shown: string): string {
+  return (
     '"tool"' +
     shown +
     " needs Claude Code >99. This extension follows Claude Code " +
     CLAUDE_CODE_VERSION +
-    ".";
-  describe("engineRangeError", () => {
+    "."
+  );
+}
+
+describe("engineRangeError", () => {
+  for (const [version, shown] of versions) {
+    const sentence = sentenceFor(shown);
     test("keeps the raw version and cleans the message for " + JSON.stringify(version), () => {
       // arrange
       const misfit = { range: ">99", needsNewer: true };
@@ -119,8 +126,27 @@ for (const [version, shown] of [
       assert.equal(error.version, version);
       assert.equal(error.message, sentence + " Update pi-claude-marketplace.");
     });
+  }
+
+  test("suggests a newer plugin when the range ends below the followed release", () => {
+    // arrange
+    const misfit = { range: "<1", needsNewer: false };
+
+    // act
+    const error = engineRangeError("tool", undefined, misfit);
+
+    // assert
+    assert.equal(
+      error.message,
+      '"tool" needs Claude Code <1. This extension follows Claude Code ' +
+        CLAUDE_CODE_VERSION +
+        ". A newer version of the plugin may fit.",
+    );
   });
-  describe("localFolderEngineNote", () => {
+});
+describe("localFolderEngineNote", () => {
+  for (const [version, shown] of versions) {
+    const sentence = sentenceFor(shown);
     test("explains the local exception for " + JSON.stringify(version), () => {
       // arrange
       const misfit = { range: ">99", needsNewer: true };
@@ -134,21 +160,40 @@ for (const [version, shown] of [
         sentence + " It is installed anyway, because its marketplace is a local folder.",
       );
     });
+  }
+});
+
+describe("engineInfoNote", () => {
+  for (const [version, shown] of versions) {
+    test("describes the running copy at " + JSON.stringify(version), () => {
+      // arrange
+      const misfit = { range: ">99", needsNewer: true };
+
+      // act
+      const note = engineInfoNote(version, misfit, true);
+
+      // assert
+      assert.equal(
+        note,
+        sentenceFor(shown).replace('"tool"', version === undefined ? "The plugin" : "version") +
+          " Update pi-claude-marketplace. The installed plugin keeps running.",
+      );
+    });
+  }
+
+  test("leaves out the running claim for a disabled record", () => {
+    // arrange
+    const misfit = { range: "<1", needsNewer: false };
+
+    // act
+    const note = engineInfoNote("2", misfit, false);
+
+    // assert
+    assert.equal(
+      note,
+      "version 2 needs Claude Code <1. This extension follows Claude Code " +
+        CLAUDE_CODE_VERSION +
+        ". A newer version of the plugin may fit.",
+    );
   });
-}
-
-test("suggests a newer plugin when the range ends below the followed release", () => {
-  // arrange
-  const misfit = { range: "<1", needsNewer: false };
-
-  // act
-  const error = engineRangeError("tool", undefined, misfit);
-
-  // assert
-  assert.equal(
-    error.message,
-    '"tool" needs Claude Code <1. This extension follows Claude Code ' +
-      CLAUDE_CODE_VERSION +
-      ". A newer version of the plugin may fit.",
-  );
 });

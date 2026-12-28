@@ -1,3 +1,4 @@
+import { engineInfoNote } from "../../../../extensions/pi-claude-marketplace/domain/engine-range.ts";
 import { piWithAllLoaded, piWithBothLoaded, piWithSubagentsLoaded } from "../mock-pi.ts";
 
 import type { FixtureMap } from "../fixture-types.ts";
@@ -445,6 +446,27 @@ export const PLUGIN_INFO_FIXTURES: FixtureMap = {
           version: "0.5.0",
           description: "Checks the style of each file.",
           notes: ["plugin.json has fields that have no effect here: category, logo, scripts"],
+          componentsResolved: true,
+          components: { skills: ["lint"] },
+        },
+      },
+    },
+    "installed-with-engines-note": {
+      pi: piWithBothLoaded(),
+      message: {
+        kind: "plugin-info",
+        marketplaceName: "tools",
+        marketplaceScope: "project",
+        marketplaceDetails: { autoupdate: false },
+        plugin: {
+          status: "installed",
+          name: "tool",
+          scope: "project",
+          version: "2.0.0",
+          notes: [
+            engineInfoNote("2.0.0", { range: ">=2.1.400", needsNewer: true }, true),
+            "plugin.json has a field that has no effect here: logo",
+          ],
           componentsResolved: true,
           components: { skills: ["lint"] },
         },

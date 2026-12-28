@@ -253,3 +253,64 @@ Feature: Plugin engine range
       | marketplace name | marketplace scope | id        | name      | status    | reasons | scope   | version | cause chain                                                                                                                                                          | cause truncated | leaks | rollback partial |
       | tools            | project           | app@tools | app       | installed |         | project | 1.0.0   | "app" 1.0.0 needs Claude Code >=99.0.0. This extension follows Claude Code {claude code release}. It is installed anyway, because its marketplace is a local folder. | false           |       |                  |
       | tools            | project           | lib@tools | lib@tools | installed |         | project | 2.0.0   | "lib" 2.0.0 needs Claude Code >=99.0.0. This extension follows Claude Code {claude code release}. It is installed anyway, because its marketplace is a local folder. | false           |       |                  |
+
+  Scenario: Info on a plugin whose engines do not fit names the range
+    Given the marketplace "tools" is published as a url source
+    Given the marketplace "tools" offers these plugins:
+      | name | version |
+      | tool | 2.0.0   |
+    Given the published plugin "tool" of the marketplace "tools" has the file ".claude-plugin/plugin.json" with this text:
+      """
+      { "name": "tool", "version": "2.0.0", "engines": { "claude-code": ">=99.0.0" } }
+      """
+    Given the marketplace "tools" is added to the project scope
+    When the user runs "/claude:plugin info tool@tools"
+    Then the result has these fields:
+      | kind                           | plugin-info                                                                                                                       |
+      | marketplace details autoupdate | false                                                                                                                             |
+      | marketplace name               | tools                                                                                                                             |
+      | marketplace scope              | project                                                                                                                           |
+      | needs reload                   | false                                                                                                                             |
+      | plugin components resolved     | true                                                                                                                              |
+      | plugin components skills       | tool-skill                                                                                                                        |
+      | plugin id                      | tool@tools                                                                                                                        |
+      | plugin name                    | tool                                                                                                                              |
+      | plugin notes                   | version 2.0.0 needs Claude Code >=99.0.0. This extension follows Claude Code {claude code release}. Update pi-claude-marketplace. |
+      | plugin reasons                 |                                                                                                                                   |
+      | plugin status                  | available                                                                                                                         |
+      | plugin version                 | 2.0.0                                                                                                                             |
+      | severity                       | info                                                                                                                              |
+
+  Scenario: Info on an installed plugin whose engines no longer fit says so, and the plugin keeps working after a reload
+    Given the marketplace "tools" is published as a url source
+    Given the marketplace "tools" offers these plugins:
+      | name | version |
+      | tool | 1.0.0   |
+    Given the marketplace "tools" is added to the project scope
+    Given the user has run "/claude:plugin install tool@tools --scope project"
+    Given the published plugin "tool" of the marketplace "tools" has the file ".claude-plugin/plugin.json" with this text:
+      """
+      { "name": "tool", "version": "1.0.0", "engines": { "claude-code": ">=99.0.0" } }
+      """
+    Given the user has run "/claude:plugin marketplace update tools --scope project"
+    When the user runs "/claude:plugin info tool@tools"
+    Then the result has these fields:
+      | kind                           | plugin-info                                                                                                                                                           |
+      | marketplace details autoupdate | false                                                                                                                                                                 |
+      | marketplace name               | tools                                                                                                                                                                 |
+      | marketplace scope              | project                                                                                                                                                               |
+      | needs reload                   | false                                                                                                                                                                 |
+      | plugin components resolved     | true                                                                                                                                                                  |
+      | plugin components skills       | tool-skill                                                                                                                                                            |
+      | plugin id                      | tool@tools                                                                                                                                                            |
+      | plugin name                    | tool                                                                                                                                                                  |
+      | plugin notes                   | version 1.0.0 needs Claude Code >=99.0.0. This extension follows Claude Code {claude code release}. Update pi-claude-marketplace. The installed plugin keeps running. |
+      | plugin reasons                 |                                                                                                                                                                       |
+      | plugin scope                   | project                                                                                                                                                               |
+      | plugin status                  | installed                                                                                                                                                             |
+      | plugin version                 | 1.0.0                                                                                                                                                                 |
+      | severity                       | info                                                                                                                                                                  |
+    When the user reloads pi
+    Then the session offers these skills:
+      | command           | description            |
+      | /skill:tool-skill | A skill of tool 1.0.0. |

@@ -6,6 +6,7 @@ import { parseArgs } from "node:util";
 import {
   decisionProblem,
   readCodeTable,
+  readCodeText,
   readDecisions,
   readRequirements,
   readScenarios,
@@ -20,7 +21,10 @@ import { PAGE_ROOT, renderPages } from "./parity-pages.mjs";
  * repository and uses no network. `--closed` also refuses each open row and each limit that waits
  * for a requirement, for the audit of a milestone (D-CPL1-04). `npm run check:parity:closed` sets it.
  *
+ * D-CPL5-06: the extension follows the release recorded for the ledger.
+ *
  * What a pass does not prove:
+ * - The versions agree, but only a person can confirm that someone read that release.
  * - The name check compares the last part of an id with the scenarios (D-CPL1-05). A match does not
  *   prove that a scenario tests the capability. For a short ordinary name, such as `name`, the check
  *   judges nothing, because nearly every scenario holds the word. For a command it asks for the whole
@@ -403,6 +407,18 @@ function areaListProblems(areas) {
   ];
 }
 
+function releaseProblems(projectRoot) {
+  const file = "extensions/pi-claude-marketplace/domain/claude-code-version.ts";
+  const version = readCodeText(projectRoot, file, "CLAUDE_CODE_VERSION");
+  const baseline = "scripts/claude-code-release.json";
+  const { claudeCode } = JSON.parse(readFileSync(path.join(projectRoot, baseline), "utf8"));
+  return version === claudeCode
+    ? []
+    : [
+        `${file} has CLAUDE_CODE_VERSION ${version} and ${baseline} has claudeCode ${claudeCode}. Raise both together.`,
+      ];
+}
+
 function check(projectRoot, isClosed) {
   const areas = readLedger(projectRoot);
   const manifest = JSON.parse(readFileSync(path.join(projectRoot, "package.json"), "utf8"));
@@ -421,6 +437,7 @@ function check(projectRoot, isClosed) {
     ...TABLE_PAIRS.flatMap((pair) => tablePairProblems(projectRoot, rows, pair)),
     ...componentKindProblems(projectRoot, rows),
     ...agentFieldProblems(projectRoot, rows),
+    ...releaseProblems(projectRoot),
   ];
 
   // A row with a wrong shape cannot be rendered.
