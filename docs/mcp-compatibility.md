@@ -778,7 +778,7 @@ In the result of an MCP tool, this extension replaces each saved secret of 8 or 
 - the data of an image
 - the result of any other tool, such as `bash` or `read`
 
-If the replacement itself fails, the result stays as the server gave it, and only the debug log has a line about it.
+If the replacement itself fails, nobody knows whether the result holds a secret. The model, the hooks, and the session file then get this text in the place of the whole result, and the debug log gets a line without a text of the result: `This result is hidden, because the check that keeps saved secrets out of it failed.` Only when you have no secret of 8 or more characters does the result stay as the server gave it (`test/edge/secret-results.test.ts`).
 
 ##### What does not work for a secret
 

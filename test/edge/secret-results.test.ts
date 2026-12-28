@@ -25,6 +25,17 @@ import type {
 const TOKEN = "dummy-value-7";
 const CWD = "/work/project";
 
+/** What takes the place of a result that could not be checked. */
+const HIDDEN = {
+  content: [
+    {
+      type: "text",
+      text: "This result is hidden, because the check that keeps saved secrets out of it failed.",
+    },
+  ],
+  details: {},
+};
+
 type ToolResultListener = (
   event: ToolResultEvent,
   ctx: ExtensionContext,
@@ -277,7 +288,7 @@ for (const { title, failure, kind } of [
   { title: "an error", failure: new TypeError(TOKEN), kind: "TypeError" },
   { title: "a value that is no error", failure: TOKEN, kind: "string" },
 ]) {
-  test(`NFR-2 / D-PO1-09: neither handler throws when the read of the secrets fails with ${title}`, async (t) => {
+  test(`NFR-2 / D-PO5-06: hides a result when the read of the secrets fails with ${title}, and logs no text of it`, async (t) => {
     // arrange
     const logged = captureDebugLog(t);
     const { sessionStart, listener } = register({
@@ -290,10 +301,63 @@ for (const { title, failure, kind } of [
     const replaced = await listener(resultOf("mcp", TOKEN), trustedContext());
 
     // assert
-    assert.strictEqual(replaced, undefined);
+    assert.deepStrictEqual(replaced, HIDDEN);
     assert.deepStrictEqual(logged, [
       `[mcp] the secrets of a session's start were not read: ${kind}`,
       `[mcp] secrets in a tool result were not replaced: ${kind}`,
     ]);
   });
 }
+
+/** A result whose content cannot be read. */
+function brokenResult(): ToolResultEvent {
+  return Object.defineProperty(resultOf("mcp", TOKEN), "content", {
+    get: () => {
+      throw new RangeError(TOKEN);
+    },
+  });
+}
+
+for (const { title, known, expected } of [
+  { title: "hides a result", known: secrets, expected: HIDDEN },
+  {
+    title: "leaves a result as it is for a user without a secret",
+    known: { known: () => Promise.resolve(new Set<string>()) },
+    expected: undefined,
+  },
+]) {
+  test(`NFR-2 / D-PO5-06: ${title} when the replacement fails`, async (t) => {
+    // arrange
+    const logged = captureDebugLog(t);
+    const { listener } = register(known);
+
+    // act
+    const replaced = await listener(brokenResult(), trustedContext());
+
+    // assert
+    assert.deepStrictEqual(replaced, expected);
+    assert.deepStrictEqual(logged, [
+      "[mcp] secrets in a tool result were not replaced: RangeError",
+    ]);
+  });
+}
+
+test("NFR-2 / D-PO5-06: replaces a secret in the result of a tool whose source cannot be read", async (t) => {
+  // arrange
+  const logged = captureDebugLog(t);
+  const { pi, listener } = register();
+  when(() => pi.getAllTools())
+    .thenThrow(new TypeError(TOKEN))
+    .times(1);
+
+  // act
+  const replaced = await listener(resultOf("srv_echo", TOKEN), trustedContext());
+
+  // assert
+  assert.deepStrictEqual(replaced, {
+    content: [{ type: "text", text: "[secret]" }],
+    details: undefined,
+  });
+  assert.deepStrictEqual(logged, ["[mcp] the source of a tool was not read: TypeError"]);
+  verify(pi);
+});

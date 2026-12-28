@@ -10,6 +10,10 @@
 //
 // The result of any other tool stays as it is: a model that reads the secrets
 // file with bash gets its text.
+//
+// When the replacement fails, nobody knows whether the result holds a secret. So
+// one fixed sentence takes the place of the whole result, unless the user is
+// known to have no secret that this module looks for.
 
 import {
   MCP_PROXY_TOOL,
@@ -27,6 +31,10 @@ import type {
   ToolResultEvent,
   ToolResultEventResult,
 } from "../platform/pi-api.ts";
+
+/** What the model gets in the place of a result that was not checked. */
+const HIDDEN_RESULT =
+  "This result is hidden, because the check that keeps saved secrets out of it failed.";
 
 /** The members of a result that Pi saves, or that a hook reads. */
 type ResultMembers = Pick<ToolResultEvent, "content" | "details" | "structuredContent">;
@@ -82,16 +90,35 @@ function replacedResult(
   };
 }
 
+/**
+ * The members that hide a whole result. Pi drops the structured content of a
+ * result whose content changes alone, and it keeps the details that no handler
+ * replaces, so these details are empty. The result stays an error or none.
+ */
+function hiddenResult(): ToolResultEventResult {
+  return { content: [{ type: "text", text: HIDDEN_RESULT }], details: {} };
+}
+
 /** NFR-2 / D-PO1-09: the debug line of a failure, which holds no text of its error. */
 function logFailure(what: string, err: unknown): void {
   hookDebugLog(`${what}: ${err instanceof Error ? err.name : typeof err}`, "mcp");
 }
 
+/** Whether `toolName` is an MCP tool. One whose source cannot be read counts as one. */
+function canBeMcpTool(pi: ExtensionAPI, toolName: string): boolean {
+  try {
+    return isMcpTool(pi, toolName);
+  } catch (err) {
+    logFailure("the source of a tool was not read", err);
+    return true;
+  }
+}
+
 /**
  * Registers the handler that puts `[secret]` in the place of each secret that
  * `secrets` knows, and the one that reads them at the start of a session. NFR-2:
- * neither throws, and an unexpected failure leaves one debug line and the
- * result as it was.
+ * neither throws, and an unexpected failure leaves one debug line. A result that
+ * could not be checked is hidden.
  */
 export function registerSecretResults(pi: ExtensionAPI, secrets: SecretValues): void {
   const known = (ctx: ExtensionContext): Promise<ReadonlySet<string>> =>
@@ -106,13 +133,17 @@ export function registerSecretResults(pi: ExtensionAPI, secrets: SecretValues): 
   });
 
   pi.on("tool_result", async (event, ctx) => {
+    if (!canBeMcpTool(pi, event.toolName)) {
+      return undefined;
+    }
+
+    let spellings: readonly string[] | undefined;
     try {
-      return isMcpTool(pi, event.toolName)
-        ? replacedResult(event, secretSpellings(await known(ctx)))
-        : undefined;
+      spellings = secretSpellings(await known(ctx));
+      return replacedResult(event, spellings);
     } catch (err) {
       logFailure("secrets in a tool result were not replaced", err);
-      return undefined;
+      return spellings?.length === 0 ? undefined : hiddenResult();
     }
   });
 }
