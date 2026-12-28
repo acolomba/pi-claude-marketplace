@@ -501,3 +501,7 @@ The fault runs for the new review cases replace the decisive message with a fals
 - RM4-neither runs only in Pi. It checks the reason for keeping an installation after both files stop naming it.
 - AD8-repair runs only in Pi. It removes a registered checkout, makes the host unavailable and retries the download after the host recovers.
 - RM10-part keeps its `missing failed plugin` fault. On Retry the question lists the remaining installation and the Base declaration left behind by the successful uninstall.
+
+## Second review
+
+- AD11 checks the Add address throughout the terminal session. The hosted HTTP 503 case in `market-outcome.test.ts` also sends the typed failure through notification capture and checks both cause lines. The terminal fixture maps a git repository and cannot inject a hosted download error.

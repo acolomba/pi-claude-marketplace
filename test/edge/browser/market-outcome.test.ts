@@ -10,6 +10,9 @@ import {
   removeEnd,
   updateEnd,
 } from "../../../extensions/pi-claude-marketplace/edge/browser/market-outcome.ts";
+import { notifyAddFailure } from "../../../extensions/pi-claude-marketplace/orchestrators/marketplace/add.ts";
+import { createCompletionCache } from "../../../extensions/pi-claude-marketplace/shared/completion-cache.ts";
+import { HostedManifestHttpError } from "../../../extensions/pi-claude-marketplace/shared/errors.ts";
 import {
   captureTuiPresentations,
   notify,
@@ -371,6 +374,38 @@ describe("PBM-01: the end of an Add", () => {
     // assert
     assert.equal(result.text, "Added marketplace to [2J ols.");
     assert.equal(result.added, "to\u001b[2J\u202eols");
+  });
+
+  test("masks the complete token in both lines of a hosted HTTP failure", async () => {
+    // arrange
+    const source = "https://example.test/catalog.json?token=demo?private";
+    const items = await captured((ctx, run) => {
+      notifyAddFailure(
+        {
+          ctx,
+          run,
+          rawSource: source,
+          cwd: "/work",
+          scope: command.scope,
+          completionCache: createCompletionCache(),
+        },
+        new HostedManifestHttpError(source, 503),
+      );
+    });
+
+    // act
+    const result = addEnd(items, { ...command, source }, []);
+
+    // assert
+    assert.deepStrictEqual(result, {
+      text: "Add marketplace failed: network error.",
+      causes: [
+        "503 on https://example.test/catalog.json?token=***",
+        "HTTP 503 error while downloading marketplace from https://example.test/catalog.json?token=*** The marketplace file may not exist at this URL.",
+      ],
+      isError: true,
+      mayRetry: true,
+    });
   });
 
   for (const source of [

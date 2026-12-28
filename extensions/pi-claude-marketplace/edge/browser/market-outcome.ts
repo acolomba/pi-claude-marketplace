@@ -1,6 +1,7 @@
 /** @fileoverview How a command about marketplaces ended, read from its rows. */
 
 import { BOOTSTRAP_MARKETPLACE_NAME } from "../../orchestrators/plugin/bootstrap.ts";
+import { redactCredentials } from "../../shared/redact-credentials.ts";
 
 import { listOf } from "./batch.ts";
 import { caption } from "./browser-text.ts";
@@ -213,8 +214,11 @@ export function addEnd(
     return { name, text: savedText(saved, scope, local, twin) };
   };
 
+  // Notification capture may have already masked only the first part of a query value.
+  const displayed = shownSource(source);
+  const captured = redactCredentials(source);
   return endOf(items, "Add marketplace", done, (line) =>
-    shownText(line.replaceAll(source, () => shownSource(source))),
+    shownText(line.replaceAll(source, () => displayed).replaceAll(captured, () => displayed)),
   );
 }
 
