@@ -300,8 +300,8 @@ Given(
   },
 );
 
-Then("the other extension gets an error", async function (this: ScenarioWorld) {
+Then("the other extension gets an approval denial", async function (this: ScenarioWorld) {
   const file = path.join(this.profileHarness(), MCP_EVENT_ANSWER);
-  const answer = JSON.parse(await readFile(file, "utf8")) as { readonly ok: unknown };
-  assert.equal(answer.ok, false);
+  const answer: unknown = JSON.parse(await readFile(file, "utf8"));
+  assert.deepStrictEqual(answer, { ok: false, error: "MCP tool call failed: approval_denied" });
 });

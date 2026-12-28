@@ -329,7 +329,16 @@ describe("recordedMcpServers", () => {
       const recorded = await recordedMcpServers(projectMarketplaceSource(marketplace, record));
 
       // assert
-      assert.strictEqual(recorded.kind, kind);
+      assert.deepStrictEqual(
+        recorded,
+        kind === "recorded"
+          ? {
+              kind: "recorded",
+              servers: [{ name: "a", config: { command: "node" } }],
+              bundle: false,
+            }
+          : { kind: "unreadable" },
+      );
     });
   }
 

@@ -7782,11 +7782,16 @@ test("D-PO3-05: the option list of a plugin goes out at info severity", (t) => {
   });
 
   // assert
-  assert.deepStrictEqual(ctx.ui.notify.mock.calls[0]!.arguments, [
-    "Options for demo@tools:\n  url -- Server URL (required, set)\n\n" +
-      "Set values with /claude:plugin configure demo@tools KEY=VALUE.",
-    "info",
-  ]);
+  assert.deepStrictEqual(
+    ctx.ui.notify.mock.calls.map((call) => call.arguments),
+    [
+      [
+        "Options for demo@tools:\n  url -- Server URL (required, set)\n\n" +
+          "Set values with /claude:plugin configure demo@tools KEY=VALUE.",
+        "info",
+      ],
+    ],
+  );
 });
 
 test("RELOADCMD-D1: reload-started delivers nothing to Pi's terminal", (t) => {

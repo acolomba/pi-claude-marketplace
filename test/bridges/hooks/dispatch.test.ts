@@ -12672,16 +12672,10 @@ function createReachedSession(
     builtinToolEntries("PostToolUse", [{ pluginId: "after", rawMatcher: "*" }]),
   );
   const received: ReceivedEvent[] = [];
-  const sent: unknown[] = [];
+  const sent: SentMessage[] = [];
   const decisions = Object.fromEntries(matchers.map((matcher) => [matcher, decision]));
   const { executor = createEventKeepingExecutor(decisions, received), host, now } = parts;
-  const pi =
-    host?.pi ??
-    ({
-      sendMessage: (message: unknown): void => {
-        sent.push(message);
-      },
-    } as unknown as ExtensionAPI);
+  const pi = host?.pi ?? createMessagePi(sent);
   const tools = createFrozenToolView("plugin_demo_first_", SECOND_KEY);
   const generation = runtime.currentGeneration();
   const context = host?.context ?? createExtensionContext("/workspace/reached");
@@ -12691,7 +12685,9 @@ function createReachedSession(
   return {
     runtime,
     received,
-    sent,
+    get sent() {
+      return sent.map(({ message }) => message);
+    },
     judge: (call) => before(call, context),
     finish: (result) => after(result, context),
     checkFor: (call) => checkFor(call, context),
@@ -13288,7 +13284,7 @@ describe("calls that reach a tool of a memory server (D-PO5-04)", () => {
     const refusal = await reachedToolCheckFor(
       runtime,
       generation,
-      { sendMessage: () => undefined } as unknown as ExtensionAPI,
+      createMessagePi([]),
       executor,
       tools,
     )(reachedCall(listed), context)?.();

@@ -255,7 +255,9 @@ Given(
 // new values. Every other member of the file stays as the commands wrote it.
 async function editSavedOptions(file: string, key: string, options: unknown): Promise<void> {
   const config = JSON.parse(await readFile(file, "utf8")) as Readonly<Record<string, unknown>>;
-  const pluginConfigs = { [key]: { options } };
+  const existing = config.pluginConfigs as
+    Readonly<Record<string, Readonly<Record<string, unknown>>>> | undefined;
+  const pluginConfigs = { ...(existing ?? {}), [key]: { ...(existing?.[key] ?? {}), options } };
   const edited = `${JSON.stringify({ ...config, pluginConfigs }, null, 2)}\n`;
   await writeFile(file, edited);
   assert.strictEqual(await readFile(file, "utf8"), edited);

@@ -248,7 +248,7 @@ Feature: Hook MCP entry tools
     Given pi runs with the mcp implementation and another extension that calls mcp tools
     Given the mcp implementation has listed the tools of the stub mcp server "my-server" of the plugin "user"
     When the other extension calls the tool "echo" of the mcp server "my-server" with '{"text":"one"}'
-    Then the other extension gets an error
+    Then the other extension gets an approval denial
     Then the hooks' stub mcp server "my-server" of the plugin "user" has received no tool call
 
   @adapter-only

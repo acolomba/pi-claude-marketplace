@@ -33,7 +33,8 @@ export default function mcpEventCaller(pi: ExtensionAPI): void {
     const request: Record<string, unknown> = { ...input, version: 1 };
     pi.events.emit(CALL_CHANNEL, request);
     const file = path.join(harnessDirectory(process.env.HOME ?? ""), MCP_EVENT_ANSWER);
-    await writeFile(file, `${JSON.stringify(await request.result)}\n`);
+    const answer = (await request.result) as { readonly ok: boolean; readonly error?: Error };
+    await writeFile(file, `${JSON.stringify({ ...answer, error: answer.error?.message })}\n`);
   };
 
   const callAfter = async (input: EventCall, first: { readonly result?: unknown }) => {

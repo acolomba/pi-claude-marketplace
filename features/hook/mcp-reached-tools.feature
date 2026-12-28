@@ -222,7 +222,7 @@ Feature: Hook MCP reached tools
     Given pi runs with the mcp implementation and another extension that calls mcp tools
     Given the mcp implementation has listed the tools of the stub mcp server "stub-server" of the plugin "core-7/hook-demo"
     When the other extension calls the tool "echo" of the mcp server "plugin_hook-demo_stub-server_" with '{"text":"one"}'
-    Then the other extension gets an error
+    Then the other extension gets an approval denial
     Then the hooks' stub mcp server "stub-server" of the plugin "core-7/hook-demo" has received no tool call
 
   @adapter-only
@@ -258,7 +258,7 @@ Feature: Hook MCP reached tools
       | reply |
       | Done. |
     When the user prompts "hello"
-    Then the other extension gets an error
+    Then the other extension gets an approval denial
     Then the hooks' stub mcp server "stub-server" of the plugin "core-7/hook-demo" has received these tool calls:
       | tool | arguments       |
       | echo | {"text":"zero"} |
