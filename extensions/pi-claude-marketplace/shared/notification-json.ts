@@ -1,3 +1,4 @@
+import { shownCauseEntry } from "./errors.ts";
 import { RAW_SURFACE_SEVERITY } from "./notification-resolve.ts";
 import { isPendingPluginRow } from "./notification-types.ts";
 
@@ -771,5 +772,5 @@ function wireFailure(failure: ResolvedFailure) {
 }
 
 function wireCause(cause: SerializedCauseChain) {
-  return { causeChain: [...cause.causeChain], truncated: cause.truncated };
+  return { causeChain: cause.causeChain.map(shownCauseEntry), truncated: cause.truncated };
 }

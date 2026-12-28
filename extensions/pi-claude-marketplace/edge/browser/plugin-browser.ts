@@ -30,6 +30,7 @@ import {
 
 import { DynamicBorder, type Theme } from "../../platform/pi-api.ts";
 import { hookDebugLog } from "../../shared/debug-log.ts";
+import { displayText } from "../../shared/display-text.ts";
 import { errorMessage } from "../../shared/errors.ts";
 import {
   pluginScopeOrFallback,
@@ -342,7 +343,7 @@ export class PluginBrowser {
         const version = pluginVersion(p);
         const scope = pluginScopeOrFallback(p, mp.scope);
         return version !== undefined
-          ? { name: p.name, status: p.status, scope, version }
+          ? { name: p.name, status: p.status, scope, version: displayText(version) }
           : { name: p.name, status: p.status, scope };
       });
       this.pluginsByName.clear();

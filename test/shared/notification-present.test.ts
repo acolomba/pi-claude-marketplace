@@ -467,6 +467,74 @@ function pluginInfo(): PluginInfoMessage {
 }
 
 describe("presentNotification", () => {
+  test("cleans nested plugin texts before redaction in both scopes", () => {
+    // arrange
+    const block = {
+      ...pluginInfo(),
+      plugin: {
+        status: "available",
+        name: "demo",
+        version: "\n1",
+        description: "😀".repeat(4097),
+        componentsResolved: true,
+        components: {
+          skills: ["one\ntwo"],
+          hooks: [{ event: "PreToolUse", matcher: "a\u202eb" }],
+        },
+        dependencies: ["dep\tname"],
+        notes: ["gh\x1b[0mp_0123456789abcdefghijklmnopqrstuvwxyz\nrejected"],
+      },
+    } satisfies PluginInfoMessage;
+
+    // act
+    const result = presentNotification(runWithAllLoaded(), {
+      kind: "plugin-info-cascade",
+      blocks: [block, { ...block, marketplaceScope: "project" }],
+    });
+
+    // assert
+    assert.ok(result.kind === "plugin-info-cascade");
+    for (const { plugin } of result.message.blocks) {
+      assert.deepStrictEqual(plugin, {
+        status: "available",
+        name: "demo",
+        version: "1",
+        description: "😀".repeat(4096),
+        componentsResolved: true,
+        components: {
+          skills: ["one two"],
+          hooks: [{ event: "PreToolUse", matcher: "a b" }],
+        },
+        dependencies: ["dep name"],
+        notes: ["*** rejected"],
+      });
+    }
+  });
+
+  test("cleans catalog text in both scopes and preserves the source path", () => {
+    // arrange
+    const block = {
+      ...marketplaceInfo(),
+      description: "a\x1b[31m\nb",
+      allowedMarketplaces: ["a\tb"],
+      source: { sourceKind: "path", absPath: "/one  two" },
+    } satisfies MarketplaceInfoMessage;
+
+    // act
+    const result = presentNotification(runWithAllLoaded(), {
+      kind: "marketplace-info-cascade",
+      blocks: [block, { ...block, scope: "project" }],
+    });
+
+    // assert
+    assert.ok(result.kind === "marketplace-info-cascade");
+    for (const item of result.message.blocks) {
+      assert.deepStrictEqual(item.source, block.source);
+      assert.equal(item.description, "a b");
+      assert.deepStrictEqual(item.allowedMarketplaces, ["a b"]);
+    }
+  });
+
   test("presents a cascade with no kind under the central row policy", () => {
     // arrange
     const message = {

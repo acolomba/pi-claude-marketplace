@@ -1,5 +1,6 @@
 import { boundedNote, compactOutput } from "./child-output.ts";
 import { gitFailureRemedy } from "./git-failure-remedy.ts";
+import { showHiddenCharacters } from "./hidden-characters.ts";
 import { redactCredentials } from "./redact-credentials.ts";
 import { stateGenerationRemedy } from "./state-generation-remedy.ts";
 
@@ -201,6 +202,11 @@ export function serializeCauseChain(err: unknown): SerializedCauseChain | undefi
   };
 }
 
+/** `entry` with each hidden character but a line break shown as its code point. */
+export function shownCauseEntry(entry: string): string {
+  return entry.split("\n").map(showHiddenCharacters).join("\n");
+}
+
 /**
  * MSG-CC-1 (CMC-18): the one cause-line format,
  * `cause: <l1> -> <l2> -> ... [(truncated)]`. The ` (truncated)` suffix
@@ -208,7 +214,7 @@ export function serializeCauseChain(err: unknown): SerializedCauseChain | undefi
  */
 export function formatCauseChain(chain: SerializedCauseChain): string {
   const suffix = chain.truncated ? " (truncated)" : "";
-  return `cause: ${chain.causeChain.join(" -> ")}${suffix}`;
+  return `cause: ${chain.causeChain.map(shownCauseEntry).join(" -> ")}${suffix}`;
 }
 
 /**
@@ -1151,8 +1157,8 @@ export function manualRecoveryLeaks(err: unknown): readonly string[] {
  * `narrowNotInstallableReasons` in `orchestrators/plugin/install.messaging.ts`
  * narrows a refused shape to closed-set `Reason` members for a row, and the
  * `classifyEntityShapeError` consumer in the same module calls it. Carrying
- * the raw strings here preserves byte-equal `.message` text (the resolver's
- * notes are joined verbatim) and removes the regex re-parse path entirely.
+ * the raw reasons lets callers inspect them while the message shows hidden
+ * characters as code points.
  *
  * `Error.cause` flows through `ErrorOptions` (mirrors `ManualRecoveryError`
  * / `PluginUpdatePhase3Error` precedents) so the depth-5
@@ -1230,9 +1236,9 @@ function buildPluginShapeMessage(shape: PluginShapeErrorShape): string {
     case "already-installed":
       return `Plugin "${shape.plugin}" is already installed in marketplace "${shape.marketplace}".`;
     case "not-installable":
-      return `Plugin "${shape.plugin}" is not installable: ${shape.reasons.join("; ")}`;
+      return `Plugin "${shape.plugin}" is not installable: ${shape.reasons.map(showHiddenCharacters).join("; ")}`;
     case "no-longer-installable":
-      return `Plugin "${shape.plugin}" is no longer installable: ${shape.reasons.join("; ")}`;
+      return `Plugin "${shape.plugin}" is no longer installable: ${shape.reasons.map(showHiddenCharacters).join("; ")}`;
   }
 }
 

@@ -880,8 +880,8 @@ const versionCases = [
   },
   {
     marketplace: "available-mp",
-    title: "carries the declared version of an available row",
-    plugin: { name: "alpha", manifestVersion: "3.0.0" },
+    title: "carries the plain version of an available row",
+    plugin: { name: "alpha", manifestVersion: "\x1b[31m3.0.0\n" },
     line: "  [available] alpha  3.0.0",
     row: {
       status: "available",

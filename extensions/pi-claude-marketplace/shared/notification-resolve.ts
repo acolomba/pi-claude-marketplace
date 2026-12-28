@@ -2,6 +2,7 @@ import { stripVTControlCharacters } from "node:util";
 
 import { isMcpDependency, softDepMarkers } from "./concerns/soft-dep.ts";
 import { hookDebugLog } from "./debug-log.ts";
+import { displayText } from "./display-text.ts";
 import { errorMessage, manualRecoveryLeaks, serializeCauseChain } from "./errors.ts";
 import { mcpConfigNoticeLine } from "./notification-mcp.ts";
 import {
@@ -418,9 +419,22 @@ export function resolveRows(
       const named =
         typeof name === "string" ? { ...resolved, name: redactRowName(name) } : resolved;
       const redacted = "clone" in named ? { ...named, clone: redactCloneNote(named.clone) } : named;
-      return policy === undefined ? { ...redacted, missingPolicy: true } : redacted;
+      const cleaned = plainRowTexts(redacted);
+      return policy === undefined ? { ...cleaned, missingPolicy: true } : cleaned;
     }),
   }));
+}
+
+const ROW_TEXT_FIELDS = ["description", "version", "from", "to"] as const;
+
+/** `row` with its author texts as plain lines (D-CPL5-05). */
+function plainRowTexts(row: ResolvedRow): ResolvedRow {
+  const facts = row as unknown as Readonly<Record<string, unknown>>;
+  const changed = ROW_TEXT_FIELDS.flatMap((field) => {
+    const text = facts[field];
+    return typeof text === "string" ? [[field, displayText(text)] as const] : [];
+  }).filter(([field, text]) => text !== facts[field]);
+  return changed.length === 0 ? row : { ...row, ...Object.fromEntries(changed) };
 }
 
 /**
@@ -918,8 +932,8 @@ function resolveBackgroundUpdate(surface: BackgroundUpdateSurface): BackgroundUp
       scope: plugin.scope,
       ...(plugin.fromVersion === undefined
         ? {}
-        : { fromVersion: redactCredentials(plugin.fromVersion) }),
-      toVersion: redactCredentials(plugin.toVersion),
+        : { fromVersion: redactCredentials(displayText(plugin.fromVersion)) }),
+      toVersion: redactCredentials(displayText(plugin.toVersion)),
     })),
   };
 }

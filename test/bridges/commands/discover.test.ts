@@ -309,7 +309,7 @@ test("D-CF3-05 skips a declared command file whose name is unsafe and reports it
   const expectedDiscovery = {
     discovered: [],
     warnings: [
-      `${nameErrorMessage} -- cause: ${nameErrorMessage} -> command path segment in "${unsafeSourceName}" "${unsafeSourceName}" must not contain ASCII control characters.; skipping file.`,
+      `${nameErrorMessage} -- cause: invalid command source "bad\\u{1}" in "${commandsDirectory}" -> command path segment in "bad\\u{1}" "bad\\u{1}" must not contain ASCII control characters.; skipping file.`,
     ],
   };
 
@@ -574,7 +574,7 @@ test("skips an unsafe command name and reports its complete cause chain", async 
       { kind: "file", sourceName: "good", generatedName: "acme:good", commandFile: goodPath },
     ],
     warnings: [
-      `${nameErrorMessage} -- cause: ${nameErrorMessage} -> command path segment in "${unsafeSourceName}" "${unsafeSourceName}" must not contain ASCII control characters.; skipping file.`,
+      `${nameErrorMessage} -- cause: invalid command source "bad\\u{1}" in "${commandsDirectory}" -> command path segment in "bad\\u{1}" "bad\\u{1}" must not contain ASCII control characters.; skipping file.`,
     ],
   };
 

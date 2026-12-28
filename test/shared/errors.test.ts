@@ -752,6 +752,17 @@ describe("gitFailureDetails", () => {
 });
 
 describe("formatCauseChain", () => {
+  test("keeps a message line break and escapes a tab", () => {
+    // arrange
+    const chain = { causeChain: ["a\nb\tc"], truncated: false };
+
+    // act
+    const result = formatCauseChain(chain);
+
+    // assert
+    assert.equal(result, "cause: a\nb\\u{9}c");
+  });
+
   test("joins the links after the cause prefix", () => {
     // arrange
     const chain = { causeChain: ["outer", "inner"], truncated: false };
@@ -3234,6 +3245,27 @@ describe("manualRecoveryLeaks", () => {
 });
 
 describe("PluginShapeError", () => {
+  for (const kind of ["not-installable", "no-longer-installable"] as const) {
+    test("shows hidden characters in the message and preserves the reasons for " + kind, () => {
+      // arrange
+      const reasons = ["a\nb\x1b"];
+
+      // act
+      const error = new PluginShapeError({
+        kind,
+        plugin: "demo",
+        reasons,
+        partialable: false,
+        unsupportedKinds: [],
+      });
+
+      // assert
+      assert.ok(error.message.endsWith("a\\u{A}b\\u{1B}"));
+      assert.ok(error.shape.kind === kind);
+      assert.deepStrictEqual(error.shape.reasons, ["a\nb\x1b"]);
+    });
+  }
+
   test("exposes the complete not-in-manifest arm", () => {
     // arrange
     const shape = {
