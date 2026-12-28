@@ -1083,6 +1083,12 @@ cases.push(
     "Only Pi can retain an installed plugin after both declaration files stop naming it.",
   ),
   route(
+    "AD8-folder",
+    besideBeta,
+    "X Right Right Ctrl+N Back Exit",
+    "Only Pi can retry a User Add from another directory after a lock failure.",
+  ),
+  route(
     "AD8-repair",
     catalog([tools(user)], [app]),
     "X Right Right Ctrl+N Back Exit",
@@ -4034,6 +4040,11 @@ const branches = [
     "remove-marketplace",
     "A plugin declared in neither configuration stays without a Local declaration",
     [["RM4-neither", [], 10, "stale acceptance"]],
+  ],
+  [
+    "add-marketplace",
+    "Retry adds a different folder with the same relative path",
+    [["AD8-folder", [], 15, "stale acceptance"]],
   ],
   [
     "add-marketplace",

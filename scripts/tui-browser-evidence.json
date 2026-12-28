@@ -23,6 +23,7 @@
   ["AD12-closed","adapter","72bba4054baf1802a9af35fb60357c5d1daacdb9511e3e0e491e51e93ba4db10",24,"the plugin browser shows these rows:","lost notice","plugin/picker.steps.ts:352",27],
   ["AD12-left","adapter","a4b3ea6dc20a42f7f067db64bb3b2da2074c6e26210203e74313179106228392",18,"the plugin browser shows these rows:","lost focus","plugin/picker.steps.ts:352",24],
   ["AD8-repair","adapter","977bdbf8b92dc699912a272531dfe3de9b79c874807c3518d8340641070f0f9a",15,"the browser reports \"❯ ✓ Marketplace tools was already added. Downloaded it again.\" and \"Add marketplace failed: source missing.\" without reload","stale acceptance","plugin/picker.steps.ts:681",17],
+  ["AD8-folder","adapter","7dc059a97bf2c25a02fe5e8732860f30b7c555b1b981250c76e0391ac834a372",15,"the browser reports \"❯ ✓ Added marketplace tools.\" and \"Add marketplace failed: lock held.\" without reload","stale acceptance","plugin/picker.steps.ts:681",16],
   ["BS1","adapter","34833d8e758e02b9a27f4b014de01849ebd083e96541e980408b1af9f8562296",16,"the git host receives no request","unexpected request","git-host.steps.ts:672",16],
   ["BS2-browse","adapter","bafc4ca326346b7db070366f2371fd02a0204e48e7b4371d9221e464dfe925f4",6,"the plugin browser shows these rows:","lost result","plugin/picker.steps.ts:352",13],
   ["BS2-failed","adapter","3c014f785f7395be3b3d8aba162f289bc036a2fd1862572669c56a7aaab953f4",6,"the plugin browser shows these rows:","wrong reason","plugin/picker.steps.ts:352",16],

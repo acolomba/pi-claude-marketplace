@@ -108,6 +108,8 @@ export function marketArgs(command: MarketCommand): string {
 }
 
 /** A hash, because a source can hold a credential and the browser keeps this for Retry. */
-export function sourceKey(source: ParsedSource): string {
-  return createHash("sha256").update(sourceLogical(source)).digest("hex");
+export function sourceKey(source: ParsedSource, root?: string): string {
+  const logical = sourceLogical(source);
+  const key = source.kind === "path" && root ? JSON.stringify([logical, root]) : logical;
+  return createHash("sha256").update(key).digest("hex");
 }

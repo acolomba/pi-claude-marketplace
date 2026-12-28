@@ -115,7 +115,7 @@ export type AutoupdateNotifications =
 /** Inputs to `setMarketplaceAutoupdate`: the notification context, target marketplace, and desired flag. */
 export interface AutoupdateOptions {
   /** Only a named browser operation holds a selected source. */
-  readonly accepts?: (source: ParsedSource) => boolean;
+  readonly accepts?: (source: ParsedSource, root: string) => boolean;
   readonly ctx: NotificationContext;
   /**
    * D-05 / D-07: the command's run, or the bootstrap run when bootstrap drives
@@ -459,7 +459,7 @@ async function planNamedFlip(
     throw new MarketplaceNotFoundError(name, []);
   }
 
-  if (opts.accepts && !opts.accepts(record.source as ParsedSource)) {
+  if (opts.accepts && !opts.accepts(record.source as ParsedSource, record.marketplaceRoot)) {
     throw new Error("The marketplace source changed. Select the new source to change autoupdate.");
   }
 

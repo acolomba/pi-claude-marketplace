@@ -35,6 +35,19 @@ for (const { scope, local, expected } of [
   });
 }
 
+test("the same spelling in two directories cannot identify a replacement", () => {
+  // arrange
+  const path = parsePluginSource("./tools");
+
+  // act
+  const key = sourceKey(path, "/one/tools");
+
+  // assert
+  assert.notEqual(key, sourceKey(path, "/two/tools"));
+  assert.notEqual(key, sourceKey(path));
+  assert.equal(key, sourceKey(path, "/one/tools"));
+});
+
 test("the key of a source tells sources apart and shows no credential", () => {
   // act
   const [first, again, other] = ["demo", "demo", "test"].map((password) =>

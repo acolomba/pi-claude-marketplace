@@ -591,7 +591,7 @@ function addSubjectName(rawErr: unknown, rawSource: string): string {
  * spelling typed in another directory names another directory, which the add
  * must read. Other kinds match on `samePlannedSource` alone.
  */
-function resolvesToRecord(
+export function resolvesToRecord(
   record: ExtensionState["marketplaces"][string],
   rawSource: string,
   cwd: string,

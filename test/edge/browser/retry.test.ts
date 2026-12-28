@@ -566,6 +566,28 @@ describe("retrySelection", () => {
     assert.equal(retryNotice(change("install"), markets), "Nothing left to retry.");
   });
 
+  test("a relative path only counts as added where it resolves to its recorded root", () => {
+    // arrange
+    const add = {
+      action: "marketplace add",
+      source: "./tools",
+      scope: "user",
+      local: false,
+    } as const;
+    const path = parsePluginSource(add.source);
+    const saved = inUser([], { sourceKey: sourceKey(path, "/one/tools") });
+    const sameRoot = { ...saved, addPathKey: sourceKey(path) };
+
+    // act
+    const another = retrySelection(failed(add), [saved]);
+    const sameDirectory = retrySelection(failed(add), [sameRoot]);
+
+    // assert
+    assert.equal(another, add);
+    assert.equal(sameDirectory, undefined);
+    assert.equal(retryNotice(add, [sameRoot]), "Marketplace tools is already added in User scope.");
+  });
+
   const ownKey = { sourceKey: sourceKey(parsePluginSource("acme/tools")) };
   for (const [scope, label] of [
     ["user", "User"],

@@ -207,7 +207,7 @@ import type {
 
 export interface UpdateMarketplaceOptions {
   /** A named browser command must still refer to the record the user selected. */
-  readonly accepts?: (source: ParsedSource) => boolean;
+  readonly accepts?: (source: ParsedSource, root: string) => boolean;
   readonly completionCache: CompletionCache;
   readonly ctx: NotificationContext;
   /** Single marketplace by name. Required for `updateMarketplace`; rejected by `updateAllMarketplaces` (which derives the list from state). */
@@ -735,7 +735,7 @@ async function snapshotAfterRefresh(args: RefreshRunArgs): Promise<RefreshSnapsh
         return undefined;
       }
 
-      if (args.accepts && !args.accepts(record.source as ParsedSource)) {
+      if (args.accepts && !args.accepts(record.source as ParsedSource, record.marketplaceRoot)) {
         throw new Error("The marketplace source changed. Select the new source to update it.");
       }
 

@@ -804,3 +804,24 @@ Feature: Plugin TUI add marketplace
     Then the browser reports "❯ ✓ Marketplace tools was already added. Downloaded it again." and "Add marketplace failed: source missing." without reload
     When the user presses "Enter Enter" in the plugin browser
     Then the browser reports "Available:   1 plugin" and "❯ Browse plugins (1)" without reload
+
+  Scenario: Retry adds a different folder with the same relative path
+    Given the marketplace "beta" is published as a dir source
+    Given the marketplace "beta" is added to the user scope
+    Given the marketplace "beta" has the stored path source "../home/marketplaces/tools" in the user scope
+    Given the marketplace "tools" is published as a dir source
+    Given another process holds the state lock of the user scope
+    When the user opens the plugin picker with "/claude:plugin browse" in pi's terminal
+    When the user presses "Right Right Ctrl+N" in the plugin browser
+    When the user types "../home/marketplaces/tools" in the plugin browser
+    When the user presses "Enter" in the plugin browser
+    Then the browser reports "⊘ Add marketplace failed: lock held." and "‹ Add marketplace" without reload
+    When the user presses "Escape Right Enter" in the plugin browser
+    Then the browser reports "Another pi-claude-marketplace operation is in progress" and "❯ Retry" without reload
+    When the other process releases the state lock of the user scope
+    When the user presses "Enter" in the plugin browser
+    Then the browser reports "❯ ✓ Added marketplace tools." and "Add marketplace failed: lock held." without reload
+    Then the "claude-plugins.json" file of the user scope declares these marketplaces:
+      | name  | source                     |
+      | beta  | {home}/marketplaces/beta   |
+      | tools | ../home/marketplaces/tools |

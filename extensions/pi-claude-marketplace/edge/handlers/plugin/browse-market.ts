@@ -108,7 +108,7 @@ export async function runMarketCommand(
 
       if (command.action === "marketplace update") {
         return handlers.marketplaceUpdate(args, context, derived, view, {
-          accepts: (source) => sourceKey(source) === command.sourceKey,
+          accepts: (source, root) => sourceKey(source, root) === command.sourceKey,
           onStart(marketplace, scope) {
             active = { marketplace, scope };
           },
@@ -120,7 +120,7 @@ export async function runMarketCommand(
         "marketplace noautoupdate": handlers.marketplaceNoautoupdate,
       };
       return actions[command.action](args, context, derived, view, {
-        accepts: (source) => sourceKey(source) === command.sourceKey,
+        accepts: (source, root) => sourceKey(source, root) === command.sourceKey,
       });
     }
 

@@ -331,7 +331,11 @@ function addedMarket(
   const { scope, local } = command;
   const key = sourceKey(parsePluginSource(command.source));
   return markets.find(
-    (m) => m.scope === scope && m.sourceKey === key && isDeclared(m, local) && !m.missingDownload,
+    (m) =>
+      m.scope === scope &&
+      (m.addPathKey ?? m.sourceKey) === key &&
+      isDeclared(m, local) &&
+      !m.missingDownload,
   );
 }
 

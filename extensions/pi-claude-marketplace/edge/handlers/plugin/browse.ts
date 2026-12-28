@@ -6,7 +6,10 @@ import assert from "node:assert/strict";
 import { isDeepStrictEqual } from "node:util";
 
 import { parsePluginSource, type ParsedSource } from "../../../domain/source.ts";
-import { missingMarketplaceDownload } from "../../../orchestrators/marketplace/add.ts";
+import {
+  missingMarketplaceDownload,
+  resolvesToRecord,
+} from "../../../orchestrators/marketplace/add.ts";
 import { previewMarketplaceRemoval } from "../../../orchestrators/marketplace/removal-plan.ts";
 import {
   invalidStoredSourceScope,
@@ -193,7 +196,9 @@ async function readScope(
           local: ownValue(layers.other.marketplaces, name)?.autoupdate,
         },
         source: marketplaceSource(source),
-        sourceKey: sourceKey(source),
+        sourceKey: sourceKey(source, record.marketplaceRoot),
+        ...(source.kind === "path" &&
+          resolvesToRecord(record, source.logical, cwd) && { addPathKey: sourceKey(source) }),
         installedCount: installedNames.length,
         ...(catalog.pluginCount === undefined && {
           installedNames,
@@ -1016,7 +1021,8 @@ async function checkTarget(
   if (
     !resolved ||
     !isExpected ||
-    sourceKey(resolved.record.source as ParsedSource) !== source.sourceKey
+    sourceKey(resolved.record.source as ParsedSource, resolved.record.marketplaceRoot) !==
+      source.sourceKey
   ) {
     const text = "The marketplace changed. Check the offer again.";
     return { problem: { kind: "changed", text } };

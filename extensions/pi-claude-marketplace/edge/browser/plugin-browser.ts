@@ -307,6 +307,8 @@ export interface MarketplaceEntry {
   readonly source: string;
   /** Tells one source from another. Nothing shows it. */
   readonly sourceKey: string;
+  /** The recorded spelling when a path still resolves to this record from here. */
+  readonly addPathKey?: string;
   readonly missingDownload?: boolean;
   readonly pluginCount: number | undefined;
   readonly unreadable?: ReturnType<typeof narrowProbeError>;

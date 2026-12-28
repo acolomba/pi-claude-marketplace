@@ -258,8 +258,8 @@ test("each queued dispatch checks its own source after the previous update", asy
   const first = parsePluginSource("../first");
   const second = parsePluginSource("../second");
   const only = [
-    { marketplace: "tools", scope: "user", sourceKey: sourceKey(first) },
-    { marketplace: "tools", scope: "project", sourceKey: sourceKey(second) },
+    { marketplace: "tools", scope: "user", sourceKey: sourceKey(first, "/a") },
+    { marketplace: "tools", scope: "project", sourceKey: sourceKey(second, "/b") },
   ] as const;
   let entered!: () => void;
   let resume!: () => void;
@@ -279,7 +279,7 @@ test("each queued dispatch checks its own source after the previous update", asy
         await resumed;
       }
 
-      if (request?.accepts?.(user ? first : current)) {
+      if (request?.accepts?.(user ? first : current, user ? "/a" : "/b")) {
         updated.push(args);
       }
     },
@@ -311,8 +311,8 @@ test("the named switch passes its source check into the write transaction", asyn
     marketplaceAutoupdate: async (_args, _context, _run, _view, request) => {
       await Promise.resolve();
       accepted.push(
-        request?.accepts?.(selected) === true,
-        request?.accepts?.(replacement) === true,
+        request?.accepts?.(selected, "/a") === true,
+        request?.accepts?.(replacement, "/b") === true,
       );
     },
   });
@@ -324,7 +324,7 @@ test("the named switch passes its source check into the write transaction", asyn
       action: "marketplace autoupdate",
       marketplace: "tools",
       scope: "user",
-      sourceKey: sourceKey(selected),
+      sourceKey: sourceKey(selected, "/a"),
     },
     ctx,
     runWithNothingLoaded(),
