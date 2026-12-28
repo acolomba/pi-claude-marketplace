@@ -95,7 +95,7 @@ maintainer chose both routes on 2026-12-26 (D-PO-04).
 - [x] **Phase 1: Saved Values in Hooks and MCP Servers** - A user sets a non-secret option with `configure`, and the plugin's hooks and MCP servers use it (completed 2026-12-26)
 - [x] **Phase 2: Saved Values in Skills, Commands, and Agents** - The plugin's content shows a saved value as plain text, and every component follows a changed value after `/reload` (completed 2026-12-26)
 - [x] **Phase 3: Install Values and Unset Options** - `install --config` sets options, and a plugin with unset options installs and says what is missing (completed 2026-12-27)
-- [x] **Phase 4: Secrets File and Lifecycle** - Secrets sit in a file that only the user can read, and both stores last as long as the plugin (completed 2026-12-27)
+- [x] **Phase 4: Secrets File and Lifecycle** - Secrets sit in a file that only the user can read, and no uninstall deletes a saved value (D-PO-05) (completed 2026-12-27)
 - [ ] **Phase 5: Secrets in MCP Servers** - A server that needs a secret connects with it under both MCP implementations, and the secret stays out of Pi's environment
 - [ ] **Phase 6: Documents** - The documents describe how to set options, where the values are stored, and each difference from Claude Code
 
@@ -208,7 +208,7 @@ Plans:
 
 #### Phase 4: Secrets File and Lifecycle
 
-**Goal**: A secret is saved in a file that only the user can read, reaches the plugin's hooks, and shows in no output. The values and the secrets of a plugin go away with its last installation and survive everything else.
+**Goal**: A secret is saved in a file that only the user can read, reaches the plugin's hooks, and shows in no output. The first build deleted the values and the secrets of a plugin with its last installation. Since D-PO-05, no uninstall deletes them.
 **Depends on**: Phase 1, Phase 3
 **Requirements**: OPTST-02, OPTST-04, OPTCMD-06, OPTLIFE-01, OPTLIFE-02
 **Research first**: Yes, before any plan for the typed forms. Check whether Pi writes a typed line to disk, in its session file or anywhere else. A first reading of Pi 1.11.0 (source only, not run) says: the command runs before the session file gets anything, and the editor keeps the line in an input history that lives in memory and that the Up key shows. Run it to confirm, in the terminal and in RPC mode.
@@ -332,7 +332,14 @@ Plans:
   2. No document, message, or help text promises a form.
   3. BACKLOG USRCFG-01 is closed, and OPTFORM-01 holds what is left of it.
 
-**Plans**: TBD
+**Plans**: 2 plans
+
+Plans:
+
+**Wave 1**
+
+- [ ] 06-01-PLAN.md — The README, in both languages, and the other user documents say how to set options, where they stand, and what differs from Claude Code
+- [ ] 06-02-PLAN.md — BACKLOG USRCFG-01 is closed, and the product, comparison, and architecture documents describe what is built
 
 <details>
 <summary>✅ foreground-child-hooks — Foreground Child Hooks — COMPLETED 2026-12-25</summary>

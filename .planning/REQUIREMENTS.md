@@ -69,7 +69,7 @@ gate passes on the final tree.
 
 ## Future Requirements
 
-- The settings of a server inside an `.mcpb` bundle (`--config <server>.<key>=<value>`). No MCP implementation runs a bundle today.
+- The settings of a server inside an `.mcpb` bundle (`--config <server>.<key>=<value>`). This extension does not unpack a bundle, so a server in one does not run (`docs/mcp-compatibility.md`).
 - An option inside a `${NAME:-default}` default (BACKLOG MCPOPTFALLBACK-01).
 - The form in the terminal, OPTDLG-01 to OPTDLG-06 (BACKLOG OPTFORM-01). The user moved it out on 2026-12-27: the session that builds the plugin browser takes it after this milestone is merged (D-PO-08). Until then, `configure` with no value lists the options in the terminal too.
 - A form in RPC mode. Pi's `ctx.ui.input` cannot mask its text there.

@@ -137,7 +137,7 @@ decision or a named Pi or companion gap.
   `AskUserQuestion`, `NotebookEdit`) and the matchers and grants that depend on
   one (BACKLOG CCTOOLS-01); an MCP client or a subagent runner of our own;
   managed settings; reading Claude Code's files in place; and the candidates
-  PC-14, PC-16 (waits for USRCFG-01), PC-17, PC-18, and PC-20.
+  PC-14, PC-16 (it waited for USRCFG-01, which the milestone plugin-options built), PC-17, PC-18, and PC-20.
 - A change that a user can see ships with a cucumber scenario that fails
   without it, and the upstream contract is researched with
   `.agents/skills/claude-code-compat-research` before a scenario pins it.

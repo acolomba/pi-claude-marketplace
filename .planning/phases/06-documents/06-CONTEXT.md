@@ -13,6 +13,10 @@ The documents describe the complete milestone, and BACKLOG USRCFG-01 is closed. 
 <decisions>
 ## Implementation Decisions
 
+### Decision index
+
+- **D-PO6-07:** The documents.
+
 ### Documents (D-PO6-07; OPTDOC-01)
 
 - README.md and README.es.md in one commit, `docs/env-vars.md`, `docs/hooks-compatibility.md`, `docs/mcp-compatibility.md`, `docs/skills-commands-compatibility.md`, `docs/agents-compatibility.md`, `docs/output-catalog.md`, `docs/json-output.md`, and the architecture maps.
