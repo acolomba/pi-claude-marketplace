@@ -27,8 +27,14 @@
   - Security fix: values that stand side by side in a field of an MCP server no longer make the server get another environment variable.
   - Security fix: a plugin's MCP server fields and HTTP hook headers no longer read the options of another plugin.
   - With Pi's built-in MCP, a hook whose `matcher` is a pattern now also runs for a tool with a `-` in its name, such as `mcp__github__(delete-repo|drop-repo)`.
-  - With pi-mcp-adapter, a full MCP tool name with `_` for a character such as `/` now matches the tool, up to 64 characters. The hook reads that `_` in `tool_name` too, so change a script that compares the old spelling.
+  - With pi-mcp-adapter, a full MCP tool name with `_` for a character such as `/` now matches the tool. The hook reads that `_` in `tool_name` too, so change a script that compares the old spelling.
   - Plugins installed by 0.24.0 need one reinstall for the security fixes, left-out MCP servers, saved values in content, and the tools an agent denies. Run `/claude:plugin reinstall --keep-data` once, then `/reload`. An `update` without a new version is not enough.
+
+- With pi-mcp-adapter, a hook now runs for every MCP tool that its `matcher` names in Claude Code, also when Pi shows the tool under another name.
+
+  - A matcher such as `mcp__my-server__echo` now selects a tool of your own MCP server with a `-` in its name. The hook also runs when `directTools` or `MCP_DIRECT_TOOLS` changes the tool's name.
+  - Hooks now run for MCP calls inside the `mcp` tool of pi-mcp-adapter, and a `PreToolUse` hook also stops MCP calls of other extensions.
+  - After an MCP call that was refused before the server got it, no `PostToolUse` hook runs.
 
 - With pi-mcp-adapter, a hook now runs once for a call to an MCP server whose name has more than 59 characters. A skill's `disallowed-tools` rules now also cover the proxy tool of such a server.
 
