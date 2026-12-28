@@ -6322,3 +6322,9 @@ Closed 2026-12-28 (plugin-options): a full name with a `_` for each such charact
 Noted 2026-12-28 (plugin-options, planning of the documents). Under pi-mcp-adapter, a server of a plugin can have a tool whose own name holds a character such as `/`, a blank, or `:`, for example `get/it`. For a server with an entry in `mcp-adapter.json`, a hook whose `matcher` holds the full name does not match the name that such a tool gets in Pi, a short name too. A server prefix and a hook for every tool still match. "Tool name mapping" in `docs/hooks-compatibility.md` says that the full name matches. For a server without an entry, AR-05-13 case 3 of the milestone covers the same characters.
 
 This comes from the naming functions of pi-mcp-adapter 7.0.1 and `toolLiteralNames`, not from a run in Pi. Measure it in Pi first. Then compare the names after the change that the adapter makes to them, or correct the sentence.
+
+## HOOKDIRECTENV-01: a hook with the full name misses a plugin's MCP tool while `MCP_DIRECT_TOOLS` names other tools
+
+Noted 2026-12-28 (plugin-options, planning of the documents). When the variable `MCP_DIRECT_TOOLS` of pi-mcp-adapter names other servers or tools, the adapter registers a plugin's tool under another name. For a server with an entry in `mcp-adapter.json`, a hook with the full name then does not match. This is older than the milestone. A server without an entry is not concerned, because the check just before each call uses the tool's own name.
+
+This comes from the naming functions of both packages and not from a run in Pi. Measure it in Pi first.
