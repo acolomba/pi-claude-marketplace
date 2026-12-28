@@ -1477,6 +1477,12 @@ cases.push(
     "Another terminal adds the official marketplace first",
   ),
   route(
+    "BS4-local",
+    { ...empty, isOfficialPublished: true },
+    "X Enter Enter Exit",
+    "Another terminal adds the official marketplace in User Local before confirmation",
+  ),
+  route(
     "BS4-retry",
     { ...empty, isOfficialPublished: true, failure: lockHeld("Bootstrap", user) },
     ["X Enter", fails, "Back Right Right Right Enter Enter Exit"],
@@ -3963,6 +3969,11 @@ const branches = [
     "bootstrap",
     "Retry of Bootstrap adds nothing when the marketplace has arrived",
     [["BS4-retry", [], 13, "lost result"]],
+  ],
+  [
+    "bootstrap",
+    "Bootstrap leaves a marketplace added in User Local alone",
+    [["BS4-local", [], 15, "lost result"]],
   ],
   ["browse", "Both commands keep an empty browser open", [["E1", [], 11, "lost row"]]],
   [

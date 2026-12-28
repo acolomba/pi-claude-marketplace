@@ -1786,6 +1786,7 @@ const onlyInPi = new Set([
   "An add that ends late leaves the form that the user opened meanwhile",
   "Bootstrap adds nothing when the marketplace has arrived",
   "Retry of Bootstrap adds nothing when the marketplace has arrived",
+  "Bootstrap leaves a marketplace added in User Local alone",
   "A credential in a source stays in its field",
   "A malformed address keeps the password inside the source field",
   "A source reaches the command as it was typed",

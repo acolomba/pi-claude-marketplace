@@ -1298,6 +1298,7 @@ const lengths = {
   "AD12-closed": 7,
   "AD12-left": 11,
   "BS4-action": 4,
+  "BS4-local": 4,
   "BS4-retry": 10,
   MU1: 13,
   MU2: 14,
