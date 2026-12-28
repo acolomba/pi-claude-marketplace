@@ -26,6 +26,7 @@ import type { NotificationRun } from "../../../shared/notification-run.ts";
 import type { MarketItem } from "../../browser/market-outcome.ts";
 import type { SelectedCommandRoute, SubcommandHandler } from "../../router.ts";
 import type { AddHandler } from "../marketplace/add.ts";
+import type { AutoupdateHandler } from "../marketplace/autoupdate.ts";
 import type { RemoveHandler } from "../marketplace/remove.ts";
 import type { MarketplaceUpdateHandler } from "../marketplace/update.ts";
 import type { BootstrapHandler } from "./bootstrap.ts";
@@ -36,8 +37,8 @@ export interface MarketActionHandlers {
   readonly marketplaceAdd: AddHandler;
   readonly marketplaceRemove: RemoveHandler;
   readonly marketplaceUpdate: MarketplaceUpdateHandler;
-  readonly marketplaceAutoupdate: SubcommandHandler;
-  readonly marketplaceNoautoupdate: SubcommandHandler;
+  readonly marketplaceAutoupdate: AutoupdateHandler;
+  readonly marketplaceNoautoupdate: AutoupdateHandler;
 }
 
 /** Runs a handler behind the same gates as a typed command (ISO-01, GEN-03). */
@@ -118,7 +119,9 @@ export async function runMarketCommand(
         "marketplace autoupdate": handlers.marketplaceAutoupdate,
         "marketplace noautoupdate": handlers.marketplaceNoautoupdate,
       };
-      return actions[command.action](args, context, derived, view);
+      return actions[command.action](args, context, derived, view, {
+        accepts: (source) => sourceKey(source) === command.sourceKey,
+      });
     }
 
     return command.action === "bootstrap"

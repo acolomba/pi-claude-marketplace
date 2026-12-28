@@ -59,7 +59,13 @@ export function marketFormCommand({
   market,
   local,
 }: MarketForm): MarketFlip | MarketRemove {
-  return { action, marketplace: market.name, scope: market.scope, local };
+  return {
+    action,
+    marketplace: market.name,
+    scope: market.scope,
+    local,
+    ...(action !== "marketplace remove" && { sourceKey: market.sourceKey }),
+  };
 }
 
 /** The two choices on the bulk autoupdate page. */

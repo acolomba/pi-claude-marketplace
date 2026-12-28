@@ -98,9 +98,16 @@ for (const [layer, autoupdateIn, local] of [
       // act
       const form = flipForm(market);
       const command = marketFormCommand({ ...form, local: !local });
+      const remove = marketFormCommand({ ...form, action: "marketplace remove" });
 
       // assert
       assert.equal(form.local, local);
+      assert.deepStrictEqual(remove, {
+        action: "marketplace remove",
+        marketplace: "tools",
+        scope: "project",
+        local,
+      });
       assert.deepStrictEqual(command, {
         action:
           layer === "both" && !local && "base" in autoupdateIn
@@ -109,6 +116,7 @@ for (const [layer, autoupdateIn, local] of [
         marketplace: "tools",
         scope: "project",
         local: !local,
+        sourceKey: market.sourceKey,
       });
     },
   );

@@ -361,7 +361,7 @@ export function isAdded(
 }
 
 function retryMarket(
-  selection: Exclude<MarketCommand, MarketUpdate>,
+  selection: Exclude<MarketCommand, MarketUpdate | MarketRemove>,
   markets: readonly MarketplaceEntry[],
 ): MarketCommand | undefined {
   if (selection.action === "bootstrap" || selection.action === "marketplace add") {
@@ -381,7 +381,10 @@ function retryMarket(
   }
 
   const market = markets.find((m) => m.name === marketplace && m.scope === scope);
-  return market && isDeclared(market, local) && autoupdateOf(market, !local) !== on
+  return market &&
+    market.sourceKey === selection.sourceKey &&
+    isDeclared(market, local) &&
+    autoupdateOf(market, !local) !== on
     ? selection
     : undefined;
 }

@@ -301,6 +301,39 @@ test("each queued dispatch checks its own source after the previous update", asy
   assert.deepStrictEqual(updated, ["tools --scope user"]);
 });
 
+test("the named switch passes its source check into the write transaction", async (t) => {
+  // arrange
+  const { ctx } = await arrange(t);
+  const selected = parsePluginSource("../old");
+  const replacement = parsePluginSource("../other");
+  const accepted: boolean[] = [];
+  const handlers = marketHandlers({
+    marketplaceAutoupdate: async (_args, _context, _run, _view, request) => {
+      await Promise.resolve();
+      accepted.push(
+        request?.accepts?.(selected) === true,
+        request?.accepts?.(replacement) === true,
+      );
+    },
+  });
+
+  // act
+  await runMarketCommand(
+    handlers,
+    {
+      action: "marketplace autoupdate",
+      marketplace: "tools",
+      scope: "user",
+      sourceKey: sourceKey(selected),
+    },
+    ctx,
+    runWithNothingLoaded(),
+  );
+
+  // assert
+  assert.deepStrictEqual(accepted, [true, false]);
+});
+
 test("a failed marketplace handler does not stop the next retry", async (t) => {
   // arrange
   const { ctx } = await arrange(t);

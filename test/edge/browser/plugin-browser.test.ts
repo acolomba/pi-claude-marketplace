@@ -12483,7 +12483,13 @@ describe("Every end of a change has a message", () => {
       /❯ Disable autoupdate\nRemove marketplace\n✓ Enabled autoupdate for tools\./u,
     );
     assert.deepStrictEqual(view.calls, [
-      { action: "marketplace autoupdate", marketplace: "tools", scope: "project", local: false },
+      {
+        action: "marketplace autoupdate",
+        marketplace: "tools",
+        scope: "project",
+        local: false,
+        sourceKey: "/tools",
+      },
     ]);
     assert.deepStrictEqual(view.session.messages[0]?.lines, [text]);
   });
@@ -17188,7 +17194,13 @@ test("PBM-05: a click on Base keeps the page verb, and a failure keeps the form"
   // assert
   assert.match(after, /Configuration: \(x\) Base {2}\( \) Local\n❯ Disable autoupdate/u);
   assert.deepStrictEqual(view.calls, [
-    { action: "marketplace noautoupdate", marketplace: "tools", scope: "project", local: false },
+    {
+      action: "marketplace noautoupdate",
+      marketplace: "tools",
+      scope: "project",
+      local: false,
+      sourceKey: "/tools",
+    },
   ]);
 });
 

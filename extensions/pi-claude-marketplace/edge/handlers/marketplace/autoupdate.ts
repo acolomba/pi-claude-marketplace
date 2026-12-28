@@ -12,7 +12,10 @@
 // D-05: the orchestrator renders from the router's notification run, which
 // the handler forwards.
 
-import { setMarketplaceAutoupdate } from "../../../orchestrators/marketplace/autoupdate.ts";
+import {
+  type AutoupdateOptions,
+  setMarketplaceAutoupdate,
+} from "../../../orchestrators/marketplace/autoupdate.ts";
 import { notifyUsageError } from "../../../shared/notification-dispatch.ts";
 import { parseCommandArgs } from "../../args-schema.ts";
 import { marketplaceUsage } from "../../router.ts";
@@ -20,10 +23,13 @@ import { extractLocalFlag } from "../shared.ts";
 
 import type { SubcommandHandler } from "../../router.ts";
 
-export function makeAutoupdateHandler(enable: boolean): SubcommandHandler {
+export type AutoupdateHandler = (
+  ...params: [...Parameters<SubcommandHandler>, Pick<AutoupdateOptions, "accepts">?]
+) => Promise<void>;
+
+export function makeAutoupdateHandler(enable: boolean): AutoupdateHandler {
   const usage = marketplaceUsage(enable ? "autoupdate" : "noautoupdate");
-  // fallow-ignore-next-line code-duplication -- reviewed: autoupdate and enable/disable share the same --local argument prologue on purpose, so each handler reads top to bottom
-  return async (args, ctx, run): Promise<void> => {
+  return async (args, ctx, run, _view, requested): Promise<void> => {
     const localFlag = extractLocalFlag(args, { ctx, run, usage });
     if (localFlag === undefined) {
       return;
@@ -44,6 +50,7 @@ export function makeAutoupdateHandler(enable: boolean): SubcommandHandler {
     }
 
     await setMarketplaceAutoupdate({
+      ...requested,
       ctx,
       run,
       cwd: ctx.cwd,

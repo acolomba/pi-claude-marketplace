@@ -93,6 +93,7 @@ import { withLockedStateTransaction } from "../../transaction/with-state-guard.t
 import { AUTOUPDATE_CONTEXT, NOAUTOUPDATE_CONTEXT } from "./autoupdate.messaging.ts";
 import { crossScopeFlag, marketplaceFailureRows, marketplaceLayerVerdict } from "./shared.ts";
 
+import type { ParsedSource } from "../../domain/source.ts";
 import type { ConfigLoadResult, ScopeConfig } from "../../persistence/config-io.ts";
 import type { ScopedLocations } from "../../persistence/locations.ts";
 import type { ExtensionState } from "../../persistence/state-io.ts";
@@ -113,6 +114,8 @@ export type AutoupdateNotifications =
 
 /** Inputs to `setMarketplaceAutoupdate`: the notification context, target marketplace, and desired flag. */
 export interface AutoupdateOptions {
+  /** Only a named browser operation holds a selected source. */
+  readonly accepts?: (source: ParsedSource) => boolean;
   readonly ctx: NotificationContext;
   /**
    * D-05 / D-07: the command's run, or the bootstrap run when bootstrap drives
@@ -451,8 +454,13 @@ async function planNamedFlip(
     local ? locations.localConfigJsonPath : locations.baseConfigJsonPath,
     local,
   );
-  if (ownValue(state.marketplaces, name) === undefined) {
+  const record = ownValue(state.marketplaces, name);
+  if (!record) {
     throw new MarketplaceNotFoundError(name, []);
+  }
+
+  if (opts.accepts && !opts.accepts(record.source as ParsedSource)) {
+    throw new Error("The marketplace source changed. Select the new source to change autoupdate.");
   }
 
   const other = await loadConfig(

@@ -54,7 +54,7 @@ export interface MarketUpdate extends Omit<BootstrapCommand, "action" | "marketp
 }
 
 /** Changes one declaration, or all declarations within the chosen scopes. */
-export interface MarketFlip extends Omit<MarketUpdate, "action" | "only" | "local" | "sourceKey"> {
+export interface MarketFlip extends Omit<MarketUpdate, "action" | "only" | "local"> {
   readonly action: "marketplace autoupdate" | "marketplace noautoupdate";
   readonly local?: boolean;
 }

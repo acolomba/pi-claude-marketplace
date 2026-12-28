@@ -1037,6 +1037,12 @@ cases.push(
     "Only Pi checks the state generation again when the user submits a bulk update.",
   ),
   route(
+    "AU6-replaced",
+    personal,
+    "X Right Right Enter End Up Back Exit",
+    "Only Pi can replace a marketplace in another terminal before Retry checks the selected source.",
+  ),
+  route(
     "AU5-empty",
     catalog([{ ...tools(user), layers: twoLayers, autoLayers: {} }], [app]),
     "X Right Right Ctrl+A Down Enter Down Enter Back Back Exit",
@@ -3998,6 +4004,11 @@ const branches = [
     "update-marketplace",
     "A refused update of all marketplaces names the reset and the untouched record",
     [["MU5-refused", [], 9, "stale acceptance"]],
+  ],
+  [
+    "marketplace-autoupdate",
+    "Retry leaves autoupdate off for a replacement marketplace",
+    [["AU6-replaced", [], 15, "stale acceptance"]],
   ],
   [
     "marketplace-autoupdate",

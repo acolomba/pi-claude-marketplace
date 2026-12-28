@@ -1106,6 +1106,7 @@ test("PBM-05: Retry only changes the configuration that still needs the value", 
   // arrange
   const command = {
     action: "marketplace autoupdate",
+    sourceKey: "/tools",
     marketplace: "tools",
     scope: "project",
   } as const;
@@ -1117,12 +1118,14 @@ test("PBM-05: Retry only changes the configuration that still needs the value", 
   const already = retrySelection(message, [done]);
   const other = retrySelection(message, [inUser([])]);
   const absent = retrySelection(message, [market([], { layer: "local" })]);
+  const replacement = retrySelection(message, [market([], { sourceKey: "/other" })]);
 
   // assert
   assert.deepStrictEqual(pending, command);
   assert.equal(already, undefined);
   assert.equal(other, undefined);
   assert.equal(absent, undefined);
+  assert.equal(replacement, undefined);
 });
 
 test("PBM-05: Retry of a bulk switch checks each declaration the command can write", () => {

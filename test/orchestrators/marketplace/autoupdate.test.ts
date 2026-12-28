@@ -303,6 +303,7 @@ test("disables one project marketplace when base config is enabled", async () =>
       run: boundary.run,
       name: "mp",
       enable: false,
+      accepts: (source) => source.kind === "path",
       scope: "project",
       cwd,
     });
@@ -2168,5 +2169,34 @@ test("D-08-07: reports a marketplace named constructor as not added when no reco
     assert.deepEqual(await scopeBytes(locations), bytesBefore);
     verify(boundary.ctx);
     verify(boundary.ui);
+  });
+});
+
+test("a browser switch leaves a replaced source unchanged under the lock", async () => {
+  await withHermeticHome(async ({ cwd }) => {
+    // arrange
+    const locations = locationsFor("project", cwd);
+    await recordAndDeclare(locations, cwd, "base");
+    const before = await scopeBytes(locations);
+    const boundary = notificationBoundary({
+      matches: (message) => message.includes("marketplace source changed"),
+      severity: "error",
+    });
+
+    // act
+    await setMarketplaceAutoupdate({
+      ctx: boundary.ctx,
+      run: boundary.run,
+      name: "mp",
+      enable: true,
+      scope: "project",
+      cwd,
+      accepts: () => false,
+    });
+
+    // assert
+    verify(boundary.ctx);
+    verify(boundary.ui);
+    assert.deepStrictEqual(await scopeBytes(locations), before);
   });
 });
