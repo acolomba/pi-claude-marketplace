@@ -2010,6 +2010,54 @@ test("GV-01: a pinned plugin directory plugin still listed at its recorded commi
   assert.deepStrictEqual(fetched, []);
 });
 
+for (const [label, enabled, missing, moves] of [
+  ["an enabled copy", true, false, true],
+  ["a disabled copy", false, false, false],
+  ["a missing copy", true, true, false],
+] as const) {
+  test(`checks a new prefix at the listed directory commit for ${label}`, async (t) => {
+    // arrange
+    const sha = "9".repeat(40);
+    const url = "https://example.com/directory";
+    const seed = await seedUpdate({
+      marketplaceName: "anthropic-plugin-directory",
+      installed: (pluginRoot) => ({
+        ...installedRecord("1.0.0-999999999999", enabled),
+        resolvedSource: pluginRoot,
+        resolvedSha: sha,
+      }),
+      source: { source: "url", url, sha },
+      version: "1.0.0",
+      pluginJson: { name: "tools" },
+    });
+    t.after(() => rm(seed.cwd, { force: true, recursive: true }));
+    if (missing) {
+      await rm(seed.pluginRoot, { recursive: true });
+    }
+
+    const before = await readFile(seed.locations.stateJsonPath);
+
+    // act
+    const outcome = await prepare(seed, {
+      constraintGate: () => Promise.resolve({ kind: "unconstrained" }),
+      cloneCacheSeam: {
+        resolvePluginPin: () => Promise.resolve({ cloneUrl: url, pin: sha }),
+        materializePluginClone: () => Promise.resolve(seed.pluginRoot),
+        materializeOrRefreshPluginMirror: () =>
+          Promise.reject(new Error("unexpected mirror refresh")),
+        materializePluginCommitCopy: () => Promise.reject(new Error("unexpected commit copy")),
+      },
+    });
+
+    // assert
+    assert.strictEqual(
+      "partition" in outcome ? outcome.partition : outcome.installable.manifestName,
+      moves ? "tools" : "unchanged",
+    );
+    assert.deepStrictEqual(await readFile(seed.locations.stateJsonPath), before);
+  });
+}
+
 test("GV-01: a plugin directory record at its listed commit is unchanged whatever its version string", async (t) => {
   // arrange
   const pinnedSha = "9999999999999999999999999999999999999999";

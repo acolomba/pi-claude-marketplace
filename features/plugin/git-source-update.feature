@@ -2,6 +2,7 @@ Feature: Plugin git source update
 
   An update fetches and installs a git-source plugin's new revision.
   A reinstall uses the cached revision without another request.
+  A record without a manifest name represents an earlier installation.
 
   Scenario: Updating a git-source plugin fetches its new revision
     Given the git repository "ghp" holds these plugins:
@@ -407,3 +408,27 @@ Feature: Plugin git source update
       | kind         | reconcile-pending-empty |
       | severity     | info                    |
       | needs reload | false                   |
+
+  Scenario: An update moves a plugin of the official directory at its listed commit
+    Given the git repository "dirp" holds these plugins:
+      | name | version | path | manifest name |
+      | dirp | 1.0.0   |      | tools         |
+    Given the marketplace "anthropic-plugin-directory" is published by the anthropics organization
+    Given the marketplace "anthropic-plugin-directory" offers these plugins from git repositories:
+      | name | source kind | repository | pinned |
+      | dirp | url         | dirp       | true   |
+    Given the marketplace "anthropic-plugin-directory" is added to the project scope
+    Given the user has run "/claude:plugin install dirp@anthropic-plugin-directory --scope project"
+    Given the installation record of the plugin "dirp@anthropic-plugin-directory" in the project scope lacks its "manifestName" member
+    When the user runs "/claude:plugin update dirp@anthropic-plugin-directory --scope project"
+    Then the result has these fields:
+      | kind         | cascade |
+      | severity     | info    |
+      | needs reload | true    |
+    Then the result lists these plugins:
+      | marketplace name           | marketplace scope | id                              | name | status  | reasons | scope   | from                    | to                      | component names from | component names to |
+      | anthropic-plugin-directory | project           | dirp@anthropic-plugin-directory | dirp | updated |         | project | 1.0.0-{dirp revision 1} | 1.0.0-{dirp revision 1} | dirp                 | tools              |
+    When the user reloads pi
+    Then the session offers these skills:
+      | command                 | description            |
+      | /skill:tools-dirp-skill | A skill of dirp 1.0.0. |

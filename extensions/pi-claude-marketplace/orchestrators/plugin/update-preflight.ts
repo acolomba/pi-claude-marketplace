@@ -49,6 +49,7 @@ import {
   resolvePluginPin,
 } from "./clone-cache.ts";
 import { admitResolvedVersion, evaluateCatalogConstraint } from "./constraint-fold.ts";
+import { installedCopyReadOptions, readInstalledCopyName } from "./dependency-declaration-read.ts";
 import { newlyDroppedKinds } from "./mcp-verdict.ts";
 import { DEFAULT_PACKAGE_INSTALL_OPS, removeInstalledPackages } from "./package-install.ts";
 import {
@@ -1110,12 +1111,14 @@ function postFetchGuard(
  * the commit its catalog lists is the one the record holds, with no fetch and
  * before its post-fetch range check (`updatePluginOp`), so a dependent's range
  * its version falls outside does not hold it. Its row names no range.
+ * An enabled copy with a new prefix still needs a swap at this commit.
  * `reinstall` re-materializes the recorded revision, so it reads no shortcut.
  */
-function unchangedDirectoryPin(
+async function unchangedDirectoryPin(
   options: PreparePluginUpdateOptions,
+  marketplaceRoot: string,
   triaged: { readonly record: PluginStateRecord; readonly entry: PluginEntry },
-): PluginUpdateUnchangedOutcome | undefined {
+): Promise<PluginUpdateUnchangedOutcome | undefined> {
   const { record } = triaged;
   if (
     !options.policy.skipSameRevision ||
@@ -1126,6 +1129,18 @@ function unchangedDirectoryPin(
     )
   ) {
     return undefined;
+  }
+
+  if (!isRecordedButDisabled(record)) {
+    const manifestName = await readInstalledCopyName(
+      installedCopyReadOptions(record, {
+        marketplaceRoot,
+        pluginClonesDir: options.locations.pluginClonesDir,
+      }),
+    );
+    if (manifestName !== undefined && !carriesPrefix(record, options.plugin, { manifestName })) {
+      return undefined;
+    }
   }
 
   return {
@@ -1266,7 +1281,7 @@ export async function preparePluginUpdate(
     );
   }
 
-  const listedAtRecord = unchangedDirectoryPin(options, triaged);
+  const listedAtRecord = await unchangedDirectoryPin(options, marketplace.marketplaceRoot, triaged);
   if (listedAtRecord !== undefined) {
     return listedAtRecord;
   }

@@ -24,6 +24,7 @@ export interface RangedDependency {
 /** One plugin the marketplace offers. */
 export interface OfferedPlugin {
   readonly name: string;
+  readonly manifestName?: string;
   readonly version: string;
   /**
    * Dependency elements such as `lib`, `lib@tools` or `lib@^2.0.0`, or an
@@ -113,7 +114,7 @@ export async function writePluginFiles(pluginRoot: string, plugin: OfferedPlugin
   await writeFile(
     path.join(pluginRoot, ".claude-plugin", "plugin.json"),
     JSON.stringify({
-      name: plugin.name,
+      name: plugin.manifestName ?? plugin.name,
       version: plugin.version,
       ...(plugin.dependencies !== undefined && { dependencies: plugin.dependencies }),
     }),
