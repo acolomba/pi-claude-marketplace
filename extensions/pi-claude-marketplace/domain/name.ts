@@ -963,3 +963,14 @@ function assertSafeSavedWorkflowName(name: string): void {
     );
   }
 }
+
+/** Older records and records with an invalid name use the marketplace entry (D-CPL5-01). */
+export function componentPrefix(
+  entryName: string,
+  holder: { readonly manifestName?: string | undefined },
+): string {
+  const { manifestName } = holder;
+  return manifestName !== undefined && manifestNameRefusal(manifestName) === undefined
+    ? manifestName
+    : entryName;
+}

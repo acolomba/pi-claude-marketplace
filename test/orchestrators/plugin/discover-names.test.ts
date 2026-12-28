@@ -129,14 +129,14 @@ test("composes generated names from every bridge in each bridge's declared order
   });
 
   // act
-  const discovered = await discoverGeneratedNames("acme", resolved);
+  const discovered = await discoverGeneratedNames("acme", { ...resolved, manifestName: "tools" });
 
   // assert
   assert.deepStrictEqual(discovered, {
     agents: ["pi-claude-marketplace-acme-alpha", "pi-claude-marketplace-acme-zeta"],
     agentsDirs: [agentsDirectory],
-    commands: ["acme:alpha", "acme:zeta"],
-    skills: ["acme-alpha-guide", "acme-zeta-guide"],
+    commands: ["tools:alpha", "tools:zeta"],
+    skills: ["tools-alpha-guide", "tools-zeta-guide"],
     skillsByFolderName: new Map(),
     workflows: ["acme:alpha", "acme:zeta"],
     workflowAgentNotes: [],

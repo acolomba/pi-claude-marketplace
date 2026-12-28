@@ -697,6 +697,8 @@ void (true satisfies IsExact<
   | "provenance"
   | "resolvedSha"
   | "resolvedSource"
+  // D-CPL5-01 allows the installed name to differ from the record key.
+  | "manifestName"
   | "resolvedVersion"
   | "resources"
   | "skillAgentHook"

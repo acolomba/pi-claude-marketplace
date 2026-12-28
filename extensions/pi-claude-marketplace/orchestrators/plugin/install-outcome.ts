@@ -1812,6 +1812,9 @@ async function runInstallLedgerBody(
         ...(installCtx.resolvedVersion !== undefined && {
           resolvedVersion: installCtx.resolvedVersion,
         }),
+        ...(installCtx.resolved.manifestName !== undefined && {
+          manifestName: installCtx.resolved.manifestName,
+        }),
         // D-100-01 / ENBL-10: describe the hooks the install materialized, so
         // a later `info` need not read the config back off disk. Empty when
         // the plugin declares no hooks config (GEN-05).

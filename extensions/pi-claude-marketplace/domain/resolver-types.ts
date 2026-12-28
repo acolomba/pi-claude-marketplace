@@ -174,6 +174,7 @@ type DroppedMcpServerKeysCheck = AssertTrue<
 interface MaterializableFields {
   installable: Type.TLiteral<true>;
   name: Type.TString;
+  manifestName: Type.TOptional<Type.TString>;
   pluginRoot: Type.TString;
   supported: Type.TArray<Type.TString>;
   unsupported: Type.TArray<Type.TString>;

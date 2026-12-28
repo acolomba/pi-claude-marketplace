@@ -12892,84 +12892,103 @@ test("a cold git root installs dependencies declared only in its own manifest", 
   });
 });
 
-test("PURL-04: a second install of the same url+sha does NOT clone again (dedup)", async () => {
-  await withHermeticHome(async ({ installPlugin }) => {
-    const cwd = await mkdtemp(path.join(tmpdir(), "install-purl-dedup-"));
-    try {
-      // arrange
-      const fixtureRepoDir = path.join(cwd, "repo-fixture");
-      await seedGitSourceMarketplace({
-        cwd,
-        marketplaceRoot: path.join(cwd, "mp-src"),
-        marketplaceName: "mp",
-        pluginName: "gp1",
-        source: { source: "url", url: "https://example.com/org/repo", sha: GIT_SOURCE_SHA },
-        fixtureRepoDir,
+for (const sharedName of [true, false]) {
+  test(
+    sharedName
+      ? "RN-3: two entries of one repository share the name of its plugin.json, so the second install is refused"
+      : "PURL-04: a second install of the same url+sha does NOT clone again (dedup)",
+    async () => {
+      await withHermeticHome(async ({ installPlugin }) => {
+        const cwd = await mkdtemp(path.join(tmpdir(), "install-purl-dedup-"));
+        try {
+          // arrange
+          const fixtureRepoDir = path.join(cwd, "repo-fixture");
+          await seedGitSourceMarketplace({
+            cwd,
+            marketplaceRoot: path.join(cwd, "mp-src"),
+            marketplaceName: "mp",
+            pluginName: "gp1",
+            source: { source: "url", url: "https://example.com/org/repo", sha: GIT_SOURCE_SHA },
+            fixtureRepoDir,
+          });
+          if (!sharedName) {
+            await rm(path.join(fixtureRepoDir, ".claude-plugin"), { recursive: true });
+          }
+
+          // A second plugin (different name) referencing the SAME url+sha.
+          const manifestPath = path.join(cwd, "mp-src", ".claude-plugin", "marketplace.json");
+          await writeFile(
+            manifestPath,
+            JSON.stringify({
+              name: "mp",
+              owner: { name: "fixtures" },
+              plugins: [
+                {
+                  name: "gp1",
+                  source: {
+                    source: "url",
+                    url: "https://example.com/org/repo",
+                    sha: GIT_SOURCE_SHA,
+                  },
+                },
+                {
+                  name: "gp2",
+                  source: {
+                    source: "url",
+                    url: "https://example.com/org/repo",
+                    sha: GIT_SOURCE_SHA,
+                  },
+                },
+              ],
+            }),
+          );
+
+          const { gitOps, state: gitState } = createGitOps({ fixtureSourceDir: fixtureRepoDir });
+          const seam = seamWith(gitOps);
+          const { ctx, run } = makeCtx();
+
+          // act
+          await installPlugin({
+            ctx,
+            run,
+            scope: "project",
+            cwd,
+            marketplace: "mp",
+            plugin: "gp1",
+            cloneCacheSeam: seam,
+          });
+          assert.equal(gitState.cloneCalls.length, 1, "first install clones once");
+
+          await installPlugin({
+            ctx,
+            run,
+            scope: "project",
+            cwd,
+            marketplace: "mp",
+            plugin: "gp2",
+            cloneCacheSeam: seam,
+          });
+
+          // assert
+          assert.equal(
+            gitState.cloneCalls.length,
+            1,
+            "second install reuses the warm cache (no new clone)",
+          );
+
+          const locations = locationsFor("project", cwd);
+          const after = await loadState(locations.extensionRoot);
+          assert.deepStrictEqual(
+            Object.keys(after.marketplaces.mp?.plugins ?? {}),
+            sharedName ? ["gp1"] : ["gp1", "gp2"],
+          );
+        } finally {
+          await rm(cwd, { recursive: true, force: true });
+        }
       });
-      // A second plugin (different name) referencing the SAME url+sha.
-      const manifestPath = path.join(cwd, "mp-src", ".claude-plugin", "marketplace.json");
-      await writeFile(
-        manifestPath,
-        JSON.stringify({
-          name: "mp",
-          owner: { name: "fixtures" },
-          plugins: [
-            {
-              name: "gp1",
-              source: { source: "url", url: "https://example.com/org/repo", sha: GIT_SOURCE_SHA },
-            },
-            {
-              name: "gp2",
-              source: { source: "url", url: "https://example.com/org/repo", sha: GIT_SOURCE_SHA },
-            },
-          ],
-        }),
-      );
-
-      const { gitOps, state: gitState } = createGitOps({ fixtureSourceDir: fixtureRepoDir });
-      const seam = seamWith(gitOps);
-      const { ctx, run } = makeCtx();
-
-      // act
-      await installPlugin({
-        ctx,
-        run,
-        scope: "project",
-        cwd,
-        marketplace: "mp",
-        plugin: "gp1",
-        cloneCacheSeam: seam,
-      });
-      assert.equal(gitState.cloneCalls.length, 1, "first install clones once");
-
-      await installPlugin({
-        ctx,
-        run,
-        scope: "project",
-        cwd,
-        marketplace: "mp",
-        plugin: "gp2",
-        cloneCacheSeam: seam,
-      });
-
-      // assert
-      assert.equal(
-        gitState.cloneCalls.length,
-        1,
-        "second install reuses the warm cache (no new clone)",
-      );
-
-      const locations = locationsFor("project", cwd);
-      const after = await loadState(locations.extensionRoot);
-      assert.ok(
-        after.marketplaces["mp"]?.plugins["gp2"] !== undefined,
-        "second plugin still records",
-      );
-    } finally {
-      await rm(cwd, { recursive: true, force: true });
-    }
-  });
-});
+    },
+  );
+}
 
 test("PURL-03: git-subdir install resolves pluginRoot = cloneRoot + subdir", async () => {
   await withHermeticHome(async ({ installPlugin }) => {
@@ -13134,6 +13153,7 @@ test("D-77-06: a github-object source dedups to the same clone as a url naming t
         source: { source: "github", repo: "org/repo", sha: GIT_SOURCE_SHA },
         fixtureRepoDir,
       });
+      await rm(path.join(fixtureRepoDir, ".claude-plugin"), { recursive: true });
       const manifestPath = path.join(cwd, "mp-src", ".claude-plugin", "marketplace.json");
       await writeFile(
         manifestPath,

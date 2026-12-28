@@ -21,7 +21,7 @@ async function guardSkill(t: TestContext, hooks: unknown) {
   await writeFile(path.join(guard, "SKILL.md"), `\uFEFF---\n${JSON.stringify({ hooks })}\n---\n`);
   const resolution: HooksResolution = { supported: ["skills"], unsupported: [], notes: [] };
   return {
-    entry: { name: "demo" },
+    prefix: "demo",
     pluginRoot,
     resolution: Object.assign(resolution, {
       componentPaths: { skills: ["skills"], commands: [], agents: [], workflows: [] },
@@ -456,3 +456,18 @@ for (const { title, readFileText } of [
     assert.deepStrictEqual(plugin.resolution, before);
   });
 }
+
+test("counts the hooks once when two folders give the same skill under the manifest name", async (t) => {
+  // arrange
+  const plugin = await guardSkill(t, {});
+  await addSkill(plugin.pluginRoot, "skills/review", "", modelSwitchHooks("opus"));
+  await addSkill(plugin.pluginRoot, "skills/tools-review", "", modelSwitchHooks("opus"));
+
+  // act
+  await resolveSkillHooks({ ...plugin, prefix: "tools" }, readers);
+
+  // assert
+  assert.deepStrictEqual(plugin.resolution.hookMatcherMismatches, [
+    { event: "PostModelSwitch", matcher: "opus" },
+  ]);
+});

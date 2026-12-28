@@ -212,6 +212,40 @@ async function stagedSkillWarnings(
 }
 
 describe("prepareStageSkills", () => {
+  test("stores the manifest name and rewrites only references under it", async (t) => {
+    // arrange
+    const paths = await writeSkillFiles(t, {
+      "review/SKILL.md":
+        "---\nname: review\ndescription: Review\n---\n\nUse tools:other or acme:other.\n",
+      "other/SKILL.md": "---\nname: other\ndescription: Other\n---\nOther.\n",
+    });
+    const { locations, scopeRoot, pluginRoot, pluginDataDir, skillsDirectory } = paths;
+
+    // act
+    const prepared = await prepareStageSkills(createRemovalOps(), {
+      locations,
+      cwd: scopeRoot,
+      knownWorkflowNames: [],
+      options: undefined,
+      pluginName: "acme",
+      pluginRoot,
+      pluginDataDir,
+      resolved: {
+        ...installableSkillsPlugin(pluginRoot, [skillsDirectory]),
+        manifestName: "tools",
+      },
+    });
+
+    // assert
+    assert.strictEqual(prepared.kind, "staged");
+    assert.strictEqual(
+      await readFile(path.join(prepared.stagingRoot, "tools-review", "SKILL.md"), "utf8"),
+      "---\nname: tools-review\ndescription: Review\n" +
+        recordLine(["tools:review", "review"], pluginRoot, pluginDataDir) +
+        "---\n\nUse /skill:tools-other or acme:other.\n",
+    );
+  });
+
   test("returns a complete no-op without materializing bridge directories", async (t) => {
     // arrange
     const { locations, pluginDataDir, pluginRoot, scopeRoot } = await allocateCasePaths(

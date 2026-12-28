@@ -27,7 +27,7 @@ import path from "node:path";
 import { discoverPluginAgents, listedToolNames } from "../../bridges/agents/index.ts";
 import { discoverPluginCommands } from "../../bridges/commands/index.ts";
 import { discoverPluginWorkflows } from "../../bridges/workflows/index.ts";
-import { declaredAgentName } from "../../domain/name.ts";
+import { componentPrefix, declaredAgentName } from "../../domain/name.ts";
 import { discoverPluginSkills } from "../../domain/skill-discovery.ts";
 import { disallowedToolTokens, memoryTools, toolNameOf } from "../../domain/tool-list.ts";
 import { forMessage } from "../../domain/workflow-script.ts";
@@ -339,9 +339,10 @@ export async function discoverGeneratedNames(
   plugin: string,
   resolved: MaterializablePlugin,
 ): Promise<DiscoveredGeneratedNames> {
-  const skillsDiscovery = await discoverPluginSkills({ pluginName: plugin, resolved });
+  const pluginName = componentPrefix(plugin, resolved);
+  const skillsDiscovery = await discoverPluginSkills({ pluginName, resolved });
   const commandsDiscovery = await discoverPluginCommands({
-    pluginName: plugin,
+    pluginName,
     resolved,
   });
   const agentsDirs = resolvedAgentsDirs(resolved);

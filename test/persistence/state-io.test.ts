@@ -551,6 +551,25 @@ test("loads complete hook and resolved-sha plugin records", async (t) => {
   assert.deepStrictEqual(loadedState, storedState);
 });
 
+for (const extra of [{}, { manifestName: "tools" }]) {
+  test(
+    "preserves the installed name across a save and reload with " + JSON.stringify(extra),
+    async (t) => {
+      // arrange
+      const extensionRoot = await createExtensionRoot(t, "state-name-");
+      const stored = storedStateWithPluginKeys(extra);
+      await writeFile(path.join(extensionRoot, "state.json"), JSON.stringify(stored));
+
+      // act
+      const loaded = await loadState(extensionRoot);
+      await saveState(extensionRoot, loaded);
+
+      // assert
+      assert.deepStrictEqual(await loadState(extensionRoot), stored);
+    },
+  );
+}
+
 /** A stored document whose one plugin record carries the given extra keys. */
 function storedStateWithPluginKeys(extra: Readonly<Record<string, unknown>>): unknown {
   return {

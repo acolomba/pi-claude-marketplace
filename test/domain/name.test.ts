@@ -17,6 +17,7 @@ import {
   generatedSkillName,
   generatedWorkflowName,
   isReservedRecordKey,
+  componentPrefix,
   manifestNameRefusal,
   marketplaceSourceRef,
   mcpServerDisplayName,
@@ -297,6 +298,28 @@ describe("refusedNameCharacter", () => {
 
       // assert
       assert.strictEqual(character, undefined);
+    });
+  }
+});
+
+describe("componentPrefix", () => {
+  for (const [manifestName, expected] of [
+    [undefined, "tools"],
+    ["other", "other"],
+    ["Tools", "Tools"],
+    ["", "tools"],
+    ["..", "tools"],
+    ["a/b", "tools"],
+  ] as const) {
+    test("uses " + expected + " for the stored name " + JSON.stringify(manifestName), () => {
+      // arrange
+      const holder = { manifestName };
+
+      // act
+      const prefix = componentPrefix("tools", holder);
+
+      // assert
+      assert.strictEqual(prefix, expected);
     });
   }
 });

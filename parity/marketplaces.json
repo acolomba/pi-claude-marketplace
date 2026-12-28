@@ -303,7 +303,7 @@
       "scenarios": [
         "features/plugin/install.feature :: Installing a plugin whose name breaks the plugin id rule fails as an invalid manifest",
         "features/plugin/search.feature :: A term matches the name or the description, with case ignored",
-        "features/plugin/install.feature :: A plugin whose plugin.json holds another name keeps the name of its entry",
+        "features/plugin/install.feature :: The components of a plugin carry the name of its plugin.json",
         "features/plugin/list.feature :: An entry with no usable name is left out, and the other plugins stay"
       ],
       "claudeCode": "2.1.358",

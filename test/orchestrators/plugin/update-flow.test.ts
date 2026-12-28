@@ -9774,11 +9774,6 @@ async function seedConstrainedGitSiblings(
   cloneUrl: string,
   fixtureRepoDir: string,
 ): Promise<void> {
-  await mkdir(path.join(fixtureRepoDir, ".claude-plugin"), { recursive: true });
-  await writeFile(
-    path.join(fixtureRepoDir, ".claude-plugin", "plugin.json"),
-    JSON.stringify({ name: "placeholder", version: "1.2.0" }),
-  );
   const skillDir = path.join(fixtureRepoDir, "skills", "greet");
   await mkdir(skillDir, { recursive: true });
   await writeFile(path.join(skillDir, "SKILL.md"), "---\nname: greet\n---\n\nHello.\n");
