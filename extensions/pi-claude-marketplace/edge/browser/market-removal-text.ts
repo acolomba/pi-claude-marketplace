@@ -85,18 +85,26 @@ export function marketRemovalQuestion(
     );
   }
 
-  if (removed.length) {
-    lines.push(...consequences(preview, marketplace));
-  }
+  lines.push(...consequences(preview, marketplace));
 
   return { lines, canRun: true };
 }
 
 function consequences(
-  { needers = [], unsure }: Extract<MarketRemovalPreview, { kind: "known" }>,
+  {
+    needers = [],
+    unsure,
+    layerOnly,
+    kept,
+    removed,
+  }: Extract<MarketRemovalPreview, { kind: "known" }>,
   marketplace: string,
 ): DocumentLine[] {
   const lines: DocumentLine[] = [];
+  if (!removed.length && (layerOnly || kept.length)) {
+    return lines;
+  }
+
   if (needers.length) {
     lines.push(
       "Still needed by:",
@@ -111,7 +119,9 @@ function consequences(
   }
 
   lines.push(
-    "Delete saved data for uninstalled plugins. Marketplace removal has no Keep data option.",
+    layerOnly || kept.length
+      ? "Delete saved data for uninstalled plugins. Marketplace removal has no Keep data option."
+      : "Delete all marketplace data, including plugin data kept with --keep-data. No Keep data option.",
   );
   if (needers.some((holder) => holder.enabled)) {
     lines.push(
@@ -121,7 +131,10 @@ function consequences(
     );
   }
 
-  lines.push("Reload after removal to update the active session.");
+  if (removed.length) {
+    lines.push("Reload after removal to update the active session.");
+  }
+
   return lines;
 }
 

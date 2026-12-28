@@ -1005,6 +1005,12 @@ cases.push(
     "A configuration emptied by hand after adding a marketplace",
   ),
   route(
+    "RM1-data",
+    catalog([tools(project)], [app]),
+    "X Right Right Enter End Enter Enter Enter Right Enter Exit",
+    "Only Pi keeps files from an earlier uninstall.",
+  ),
+  route(
     "RM3",
     needed([
       ["app", ["lib"]],
@@ -3900,6 +3906,11 @@ const branches = [
     "marketplace",
     "A record that no configuration declares offers no autoupdate",
     [["MV1-none", [], 7, "lost marketplace warning"]],
+  ],
+  [
+    "remove-marketplace",
+    "Removal warns about data saved by a previous uninstall",
+    [["RM1-data", [], 9, "missing saved data warning"]],
   ],
   [
     "remove-marketplace",

@@ -43,7 +43,7 @@ Feature: Plugin TUI remove marketplace
       Will uninstall:
       app@tools
       lib@tools
-      Delete saved data for uninstalled plugins. Marketplace removal has no Keep data option.
+      Delete all marketplace data, including plugin data kept with --keep-data. No Keep data option.
       Reload after removal to update the active session.
       Cancel    Remove
       """
@@ -125,7 +125,7 @@ Feature: Plugin TUI remove marketplace
       lib@tools
       Still needed by:
       one@spare
-      Delete saved data for uninstalled plugins. Marketplace removal has no Keep data option.
+      Delete all marketplace data, including plugin data kept with --keep-data. No Keep data option.
       Plugins that still need them keep loading. The next /claude:plugin apply disables them while tools is missing.
       Reload after removal to update the active session.
       Cancel    Remove
@@ -207,7 +207,7 @@ Feature: Plugin TUI remove marketplace
       Remove the final marketplace declaration and its plugin declarations from both Base and Local.
       Will uninstall:
       app@tools
-      Delete saved data for uninstalled plugins. Marketplace removal has no Keep data option.
+      Delete all marketplace data, including plugin data kept with --keep-data. No Keep data option.
       Reload after removal to update the active session.
       Cancel    Remove
       """
@@ -224,7 +224,7 @@ Feature: Plugin TUI remove marketplace
       Will uninstall:
       app@tools
       extra@tools
-      Delete saved data for uninstalled plugins. Marketplace removal has no Keep data option.
+      Delete all marketplace data, including plugin data kept with --keep-data. No Keep data option.
       Reload after removal to update the active session.
       Cancel    Remove
       ⊘ Removal preview changed. Review it again. See Messages.
@@ -388,8 +388,8 @@ Feature: Plugin TUI remove marketplace
       lib-10@tools                                      │
       lib-11@tools                                      ┃
       lib-12@tools                                      ┃
-      Delete saved data for uninstalled plugins.          ┃
-      Marketplace removal has no Keep data option.        ↓
+      Delete all marketplace data, including plugin data  ┃
+      kept with --keep-data. No Keep data option.         ↓
       Cancel    Remove
       11\u201320 of 21
       """
@@ -405,8 +405,8 @@ Feature: Plugin TUI remove marketplace
       lib-10@tools                                      │
       lib-11@tools                                      │
       lib-12@tools                                      ┃
-      Delete saved data for uninstalled plugins.          ┃
-      Marketplace removal has no Keep data option.        ┃
+      Delete all marketplace data, including plugin data  ┃
+      kept with --keep-data. No Keep data option.         ┃
       Reload after removal to update the active session.  ↓
       Cancel    Remove
       12\u201321 of 21
@@ -437,7 +437,7 @@ Feature: Plugin TUI remove marketplace
       Will uninstall:
       app@tools
       lib@tools (unused dependency)
-      Delete saved data for uninstalled plugins. Marketplace removal has no Keep data option.
+      Delete all marketplace data, including plugin data kept with --keep-data. No Keep data option.
       Reload after removal to update the active session.
       Cancel    Remove
       """
@@ -558,7 +558,7 @@ Feature: Plugin TUI remove marketplace
       Will uninstall:
       app@tools
       lib@tools (unused dependency)
-      Delete saved data for uninstalled plugins. Marketplace removal has no Keep data option.
+      Delete all marketplace data, including plugin data kept with --keep-data. No Keep data option.
       Reload after removal to update the active session.
       Cancel    Remove
       """
@@ -590,7 +590,7 @@ Feature: Plugin TUI remove marketplace
       Will uninstall:
       app@tools
       ⚠ Cannot find out whether other plugins need them: the dependencies of one@spare cannot be read.
-      Delete saved data for uninstalled plugins. Marketplace removal has no Keep data option.
+      Delete all marketplace data, including plugin data kept with --keep-data. No Keep data option.
       Reload after removal to update the active session.
       Cancel    Remove
       """
@@ -608,7 +608,7 @@ Feature: Plugin TUI remove marketplace
       Remove the final marketplace declaration and its plugin declarations from both Base and Local.
       Will uninstall:
       one@spare
-      Delete saved data for uninstalled plugins. Marketplace removal has no Keep data option.
+      Delete all marketplace data, including plugin data kept with --keep-data. No Keep data option.
       Reload after removal to update the active session.
       Cancel    Remove
       Changes applied. Reload now ^R
@@ -816,7 +816,7 @@ Feature: Plugin TUI remove marketplace
       Remove the final marketplace declaration and its plugin declarations from both Base and Local.
       Will uninstall:
       app@tools
-      Delete saved data for uninstalled plugins. Marketplace removal has no Keep data option.
+      Delete all marketplace data, including plugin data kept with --keep-data. No Keep data option.
       Reload after removal to update the active session.
       Cancel    Remove
       """
@@ -957,7 +957,7 @@ Feature: Plugin TUI remove marketplace
       Remove the final marketplace declaration and its plugin declarations from both Base and Local.
       Will uninstall:
       lib@tools
-      Delete saved data for uninstalled plugins. Marketplace removal has no Keep data option.
+      Delete all marketplace data, including plugin data kept with --keep-data. No Keep data option.
       Reload after removal to update the active session.
       Cancel    Remove
       Changes applied. Reload now ^R
@@ -969,3 +969,32 @@ Feature: Plugin TUI remove marketplace
     Then the project scope holds no marketplace record
     Then the project scope holds no plugin data
     Then the agents directory of the project scope holds no files
+
+  Scenario: Removal warns about data saved by a previous uninstall
+    Given the marketplace "tools" is published as a dir source
+    Given the marketplace "tools" offers these plugins:
+      | name | version |
+      | app  | 1.0.0   |
+    Given the marketplace "tools" is added to the project scope
+    Given the user has run "/claude:plugin install app@tools --scope project"
+    Given the data directory of "app@tools" in the project scope holds the file "notes.txt" with the text "Kept by the user."
+    Given the user has run "/claude:plugin uninstall app@tools --scope project --keep-data"
+    When the user opens the plugin picker with "/claude:plugin browse" in pi's terminal
+    When the user presses "Right Right Enter End Enter" in the plugin browser
+    Then the plugin browser shows these rows:
+      """
+      ‹ Remove marketplace tools?
+      Project / Base · tools
+      Applies to this repository. User installations are unchanged.
+      No plugin of this marketplace is installed in this scope.
+      Delete all marketplace data, including plugin data kept with --keep-data. No Keep data option.
+      Cancel    Remove
+      """
+    Then the removal question highlights "Cancel"
+    When the user presses "Enter" in the plugin browser
+    Then the data directory of "app@tools" in the project scope holds these files:
+      | file      | text              |
+      | notes.txt | Kept by the user. |
+    When the user presses "Enter Right Enter" in the plugin browser
+    Then the browser reports "✓ Removed marketplace tools." and "No marketplaces. Add one or run Bootstrap." without reload
+    Then the project scope holds no data directory for the marketplace "tools"

@@ -481,3 +481,7 @@ The following cases have an injected assertion failure and a clean rerun. They l
 | 06-05 | AU1-left | The existing completion path kept focus |
 | 06-07 | RM3, RM7-refused, RM8-twin, RM10-closed | Passed before the corresponding change once fixtures were valid |
 | 06-08 | MJ1 and the longer routes | Integration of existing actions. MV4 separately failed on the old resize code in Pi and the unit test |
+
+## Review cases
+
+- RM1-data runs only in Pi. It cancels, checks the file saved by an earlier uninstall with `--keep-data`, then removes the marketplace and checks that its data directory is gone. For full removals the reference supplies the warning about all saved data because the prototype has no such directory.

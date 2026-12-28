@@ -1324,6 +1324,7 @@ const lengths = {
   "BS2-closed": 4,
   BS3: 12,
   "BS3-project": 6,
+  "RM1-data": 11,
   RM3: 9,
   RM4: 9,
   "RM7-refused": 9,

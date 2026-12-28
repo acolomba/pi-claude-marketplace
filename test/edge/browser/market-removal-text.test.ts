@@ -33,17 +33,18 @@ test("the question names every uninstalled key, saved data and reload", () => {
       "Will uninstall:",
       "  app@tools",
       "  lib@tools (unused dependency)",
-      "Delete saved data for uninstalled plugins. Marketplace removal has no Keep data option.",
+      "Delete all marketplace data, including plugin data kept with --keep-data. No Keep data option.",
       "Reload after removal to update the active session.",
     ],
   });
 });
-test("a marketplace with no installations has no data warning", () => {
+test("a final record without installations still warns about retained data", () => {
   const result = marketRemovalQuestion(known, { ...command, scope: "project", local: true });
   assert.deepEqual(result.lines, [
     "Project / Local · tools",
     "Applies to this repository. User installations are unchanged.",
     "No plugin of this marketplace is installed in this scope.",
+    "Delete all marketplace data, including plugin data kept with --keep-data. No Keep data option.",
   ]);
 });
 for (const local of [true, false]) {
@@ -106,14 +107,14 @@ test("the question marks disabled holders and warns only about enabled ones", ()
   assert.deepStrictEqual(disabled.lines.slice(5), [
     "Still needed by:",
     "  off@spare (disabled)",
-    "Delete saved data for uninstalled plugins. Marketplace removal has no Keep data option.",
+    "Delete all marketplace data, including plugin data kept with --keep-data. No Keep data option.",
     "Reload after removal to update the active session.",
   ]);
   assert.deepStrictEqual(enabled.lines.slice(5), [
     "Still needed by:",
     "  off@spare (disabled)",
     "  one@spare",
-    "Delete saved data for uninstalled plugins. Marketplace removal has no Keep data option.",
+    "Delete all marketplace data, including plugin data kept with --keep-data. No Keep data option.",
     "Plugins that still need them keep loading. The next /claude:plugin apply disables them while tools is missing.",
     "Reload after removal to update the active session.",
   ]);
@@ -132,6 +133,7 @@ test("a record without a declaration can still have an installation or be empty"
   assert.deepEqual(empty.lines.slice(2), [
     "No configuration declares this marketplace. This removes what is left of it.",
     "No plugin of this marketplace is installed in this scope.",
+    "Delete all marketplace data, including plugin data kept with --keep-data. No Keep data option.",
   ]);
   assert.equal(installed.canRun, true);
   assert.deepEqual(installed.lines.slice(2, 5), [
@@ -192,3 +194,17 @@ for (const [unsure, warning] of [
     assert.deepEqual(question.lines[5], { inspection: warning });
   });
 }
+
+test("removal of a single declaration only deletes the removed plugin's data", () => {
+  // arrange
+  const preview = { ...known, layerOnly: true, removed: ["app@tools"] };
+
+  // act
+  const question = marketRemovalQuestion(preview, command);
+
+  // assert
+  assert.deepEqual(question.lines.slice(-2), [
+    "Delete saved data for uninstalled plugins. Marketplace removal has no Keep data option.",
+    "Reload after removal to update the active session.",
+  ]);
+});

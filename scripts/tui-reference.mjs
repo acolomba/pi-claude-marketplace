@@ -447,9 +447,17 @@ function wordRemoval(app) {
     if (app.detail.operation === "marketplace remove") {
       marketLines = plan.removed.map((p) => "Uninstalled " + app.pluginId(p) + ".");
       const other = app.target.local ? "Base" : "Local";
+      const final =
+        !plan.error && !plan.retained.length && !app.layers(plan.market).includes(plan.other);
+      const warning =
+        "Delete all marketplace data, including plugin data kept with --keep-data. No Keep data option.";
       const lines = plan.lines
         .filter((line) => !/^(Dependency installations|Plugins that lose)/u.test(line))
         .map((line) => {
+          if (final && line.startsWith("Delete saved data")) {
+            return warning;
+          }
+
           const names = (p) => line === "  " + app.pluginId(p);
           if (plan.retained.some(names)) {
             return line + " (declared in " + other + ")";
@@ -459,6 +467,10 @@ function wordRemoval(app) {
             ? line + " (unused dependency)"
             : line;
         });
+      if (final && !plan.removed.length) {
+        lines.push(warning);
+      }
+
       return { ...plan, lines };
     }
 

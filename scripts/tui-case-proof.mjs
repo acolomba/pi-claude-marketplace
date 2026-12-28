@@ -191,6 +191,7 @@ async function changeRecord(root, fault) {
 const boxRow = /^( {2}[❯ ] )\[([ x])\]/u;
 
 const rowFaults = {
+  "missing saved data warning": (lines) => lines.filter((line) => !line.includes("--keep-data")),
   "missing unused dependency": (lines) =>
     lines.filter((line) => !line.includes("lib@tools (unused dependency)")),
   "missing retention reason": (lines) =>
