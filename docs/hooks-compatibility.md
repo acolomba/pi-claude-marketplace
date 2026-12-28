@@ -720,7 +720,20 @@ Plugin MCP tools normally reach hooks under their Claude Code names, `mcp__plugi
 
 Under Pi's built-in MCP, a hook sees a tool as `mcp__<server>__<tool>`, with the server as Pi registered it and `-` kept (D-MB-08): `plugin_<plugin>_<server>` for a plugin server, or the key in Pi's `mcp.json` for a server that you configure yourself. The tool segment keeps Pi's change of `-`, and of every other character outside `[A-Za-z0-9_]`, to `_`, because Pi does not report the original tool name (Pi gap, D-MB-08). For example, the tool `echo-text` of the `mcp.json` server `echo-server` reaches hooks as `mcp__echo-server__echo_text`. Pi ends a tool's name with a hash in two cases: the name is longer than 64 characters, or another tool of the same server already has the name after the change to `_`. For example, of the tools `a-b` and `a_b` of one server, the tool that Pi registers second gets the hash. For a name longer than 64 characters, Pi keeps the first 55 characters, then `_`, then the first 8 hex digits of the sha256 of `<server>`, a NUL character, and `<tool>` (`dist/extensions/mcp/tools.js`, D-MB-13). Pi computes the hash from the original tool name. So for a name with a hash, only a matcher with Claude Code's full name fires, and a matcher with `-` changed to `_` in the tool segment does not. The tool segment keeps Pi's cut and hash, and when the cut falls inside the server part, the hook sees Pi's whole name (Pi gap). `features/hook/mcp-tool-names.feature` shows these names.
 
+Under pi-mcp-adapter, a plugin server whose `command`, `args`, or `url` names a [secret](env-vars.md#secrets) runs without an entry in `mcp-adapter.json`. Its tools have other names in Pi, such as `mcp__plugin_my_plugin_srv___echo`. Hooks still get Claude Code's name, `mcp__plugin_my-plugin_srv__echo`, and a full name, a server prefix, and an `if` field match it as for the plugin's other servers (D-PO5-04, `features/hook/mcp-tool-names.feature`). Two limits remain:
+
+- The tool segment has `_` in the place of each `-` and `.`, because Pi does not report the original name (Pi gap). A matcher with Claude Code's full name still fires.
+- pi-mcp-adapter ends a name with a hash when it is too long, or when two tools of the server would get one name. The hook then gets the name with the hash. A matcher with Claude Code's full name still fires, except for a tool that reads a resource of the server (`test/domain/components/hooks/builtin-mcp-tool-names.test.ts`).
+
+See [Servers that use a secret](mcp-compatibility.md#servers-that-use-a-secret).
+
 A call made through pi-mcp-adapter's `mcp` proxy tool (`mcp({ tool })`) runs a nested Pi call of the real tool. The outer proxy call runs no hook. The nested call runs each matching hook once, under the real tool name, with `tool_input` set to the tool's arguments (D-CF5-12). The same rule applies to a namespace proxy tool `mcp__<server>`, and to the name `mcp___mcpns__h_...` that the adapter makes from a server name of more than 59 characters. A proxy call that searches, describes, or reports status still reaches hooks as the proxy tool, because Claude Code has no proxy tool (Pi gap). A tool whose 64-character pi-mcp-adapter name looks like a namespace proxy is a direct tool, not a proxy call; its matching hooks run (D-PG1-08, `features/hook/tool-use.feature`). A call that the adapter runs inside the proxy with no nested Pi call does not reach hooks (Pi gap). This proxy rule applies only while pi-mcp-adapter is the active MCP implementation. The bridge checks the active MCP implementation once, at the first proxy-shaped call after a load, and keeps that answer until `/reload`. If that check cannot read Pi's tool or command list, the bridge treats pi-mcp-adapter as not active until `/reload`, so a proxy call then runs each matching hook on the outer call and again on the nested call. Under Pi's built-in MCP, or with no MCP implementation, no call is a proxy call (MHK-02). So each matching hook runs on every call, and a `*` hook also runs on Pi's `tool_search`. `features/hook/tool-use.feature` shows the proxy rule under each MCP implementation.
+
+A `PostToolUse` or `PostToolUseFailure` hook on an MCP tool reads `[secret]` in the place of each saved secret of 8 or more characters in the result (D-PO5-06, `features/mcp-server/tool-results.feature`). See [Where a secret can still be read](mcp-compatibility.md#where-a-secret-can-still-be-read).
+
+Some calls stay inside the proxy tool, so no hook sees the tool that runs. This happens under `MCP_DIRECT_TOOLS=__none__`. It also happens for a server without an entry while `freezeDirectTools` is `true` in pi-mcp-adapter and no list of the server's tools is cached. Both were measured outside the scenarios.
+
+An agent that grants a whole server without an entry calls it only through the server's own proxy tool, `mcp__plugin_<plugin>_<server>_`. In the child, a `PreToolUse` hook that denies a tool of that server does not see such a call (read in the source of pi-mcp-adapter, `index.ts`). So do not rely on such a hook as a guard for that agent.
 
 A tool that Pi does not have drops out of its `matcher` list, and the other alternatives keep working. For example, `Edit|Write|MultiEdit` still runs on `Edit` and `Write`. Pi drops the whole group only when no supported alternative is left. The plugin then reports `(partially-available)` with the reason `{unsupported hooks}`, the same as a matcher of `MultiEdit` alone, or `(unavailable)` with that reason when it has no supported component.
 
@@ -1183,6 +1196,8 @@ For a server of an enabled plugin, `server` is `plugin:<plugin>:<server>`, with 
 
 Any other name is not connected. That includes an empty name, the bare name `guard` of a plugin's server, and the name that pi-mcp-adapter itself gives a plugin's server, such as `plugin_demo_guard_`. The hook then calls nothing and fails. After a Bash call, the notice is `PostToolUse:Bash hook error: MCP server 'plugin:demo:ghost' not connected`.
 
+`plugin:<plugin>:<server>` also names a server that uses a secret and has no entry in `mcp-adapter.json` (D-PO5-04, `features/hook/mcp-tool-hooks.feature`).
+
 The extension passes the tool name to pi-mcp-adapter as written. A tool that the server does not have is a failed call.
 
 ### What `input` can hold
@@ -1205,6 +1220,8 @@ Pi joins the text parts of the answer with line breaks and writes `[image]` for 
 - After `/compact`, each `PostCompact` hook has one line, such as `PostCompact [plugin:demo:guard/echo] completed successfully: echo:manual`.
 
 Context over 10,000 characters goes to a file, and the model gets its path and a preview.
+
+If the server repeats a saved secret in its answer, the text stays as it is. The answer is the output of the plugin's own hook, and this extension replaces a secret only in the results of the model's MCP calls (D-PO5-06).
 
 A hook waits 600 seconds by default, and 30 seconds on `UserPromptSubmit` and `PostModelSwitch`. All hooks on `SessionEnd` share 1.5 seconds. MCP tool hooks do not queue. If two hooks have the same `server`, `tool`, `input` and `if`, the tool runs once, and the last hook's `onFailure` counts.
 

@@ -12,7 +12,11 @@
   - Values that are not sensitive are in the user scope's `claude-plugins.json`, also for a plugin that you installed in a project.
   - `configure` and `install --config` save a sensitive option in `claude-plugins.secrets.json` of the user scope, which only your user can read.
   - The plugin decides which option is sensitive. Before you type a token in a project that you do not trust, run `configure` with only the plugin and look for the word `sensitive`.
-  - Only a plugin's hooks get a sensitive option. An MCP server that names one waits, also after you set it. A skill, command, or agent shows a fixed text in its place.
+  - A plugin's hooks and MCP servers get a sensitive option. A skill, command, or agent shows a fixed text in its place.
+  - With pi-mcp-adapter, a server whose command, arguments, or address name a sensitive option runs without an entry in `mcp-adapter.json`. It starts at each start of Pi, and its tools have another name in Pi.
+  - An agent that allows only single tools of such a server gets none of them. The command that installs it says so.
+  - A saved secret of 8 or more characters shows as `[secret]` in the results of MCP tools.
+  - Saved values and secrets belong to the plugin and the source of its marketplace. A plugin of the same name from another source gets none of them.
   - An uninstall keeps a plugin's saved options and secrets, and a later install uses them again. To remove them, delete the plugin's entries in both files by hand.
   - A value that does not fit its option stops the hooks, MCP servers, skills, and commands that name it. `list` and `info` say why.
   - A value is plain text in skills, commands, and agents, so no command inside the value runs there.
@@ -22,7 +26,7 @@
   - Skills that a waiting subagent reads now have their variables and option values filled in.
   - Security fix: values that stand side by side in a field of an MCP server no longer make the server get another environment variable.
   - Security fix: a plugin's MCP server fields and HTTP hook headers no longer read the options of another plugin.
-  - Plugins installed by 0.24.0 need one reinstall for the security fixes, left-out MCP servers, and saved values in skills, commands, and agents. Run `/claude:plugin reinstall --keep-data` once, then `/reload`. An `update` without a new version is not enough.
+  - Plugins installed by 0.24.0 need one reinstall for the security fixes, left-out MCP servers, saved values in content, and the tools an agent denies. Run `/claude:plugin reinstall --keep-data` once, then `/reload`. An `update` without a new version is not enough.
 
 - With pi-mcp-adapter, a hook now runs once for a call to an MCP server whose name has more than 59 characters. A skill's `disallowed-tools` rules now also cover the proxy tool of such a server.
 
