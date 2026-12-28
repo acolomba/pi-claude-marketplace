@@ -497,7 +497,48 @@ test("keeps a reached tool only while the call is open (D-PO5-04)", () => {
   assert.strictEqual(openCalls.reachedBy("call-1"), undefined);
 });
 
-test("keeps no call of a tool that is no MCP tool (D-PO5-04)", () => {
+for (const { title, call, reached, tools, known } of [
+  {
+    title: "a direct call that shows its tool",
+    call: DIRECT_CALL.event,
+    reached: REACHED,
+    tools: DIRECT_CALL.asked,
+    known: GET_IT,
+  },
+  {
+    title: "a direct call under a name without mcp__",
+    call: toolCall("call-1", "github_get-it"),
+    reached: { server: "github", tool: "get-it", shownName: "github_get-it", args: {} },
+    tools: [{ piName: "github_get-it", builtinServer: undefined }],
+    known: { server: "github", tool: "get-it" },
+  },
+  {
+    title: "a call through a proxy",
+    call: toolCall("call-1", "mcp"),
+    reached: REACHED,
+    tools: [proxiedTool(SERVER, "get_it")],
+    known: undefined,
+  },
+]) {
+  test(`knows ${known === undefined ? "no tool" : "the tool"} for the later calls after ${title} (D-PO5-04)`, () => {
+    // arrange
+    const openCalls = createOpenCalls();
+    const { server, tool } = reached;
+    judgedCall(openCalls, call, undefined);
+
+    // act
+    openCalls.keepReached(reached, () => tools);
+    openCalls.clear();
+
+    // assert
+    assert.deepStrictEqual(openCalls.knownTool(call.toolName), known);
+    assert.strictEqual(openCalls.knows({ server, tool }), known !== undefined);
+    assert.strictEqual(openCalls.knows({ server, tool: "put-it" }), false);
+    assert.strictEqual(openCalls.knows({ server: "other", tool }), false);
+  });
+}
+
+test("keeps no call of one of Pi's own tools (D-PO5-04)", () => {
   // arrange
   const openCalls = createOpenCalls();
   openCalls.begin(toolCall("call-1", "bash"));

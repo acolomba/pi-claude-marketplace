@@ -36,6 +36,7 @@ const REQUEST_VALIDATOR = Compile(
     requestId: Type.String(),
     serverName: Type.String(),
     originalToolName: Type.String(),
+    prefixedToolName: Type.Optional(Type.String()),
     origin: Type.String(),
     args: Type.Record(Type.String(), Type.Unknown()),
     claim: Type.Function([Type.Unknown()], Type.Boolean()),
@@ -58,6 +59,8 @@ export interface McpReachedCall {
   readonly server: string;
   /** The tool's own name, as the server gives it. */
   readonly tool: string;
+  /** The name that the adapter shows of the tool, which a direct tool has in Pi. */
+  readonly shownName?: string;
   readonly args: Record<string, unknown>;
   /**
    * Whether a tool call of Pi makes the call, so that the model reads why it is
@@ -226,12 +229,20 @@ export function onMcpToolReached(
     }
 
     const { requestId, serverName: server, originalToolName: tool, args, origin } = request;
+    const { prefixedToolName: shownName } = request;
     if (isOwnMcpCall(origin)) {
       return;
     }
 
     const isToolCall = TOOL_CALL_ORIGINS.has(origin);
-    const check = checkOrFailure(checkFor, { requestId, server, tool, args, isToolCall });
+    const check = checkOrFailure(checkFor, {
+      requestId,
+      server,
+      tool,
+      ...(shownName !== undefined && { shownName }),
+      args,
+      isToolCall,
+    });
     if (check === undefined) {
       return;
     }

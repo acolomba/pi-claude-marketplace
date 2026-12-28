@@ -2,8 +2,9 @@ import assert from "node:assert/strict";
 import { describe, test } from "node:test";
 
 import {
-  asksForMemoryTool,
+  asksForReachedTool,
   claudeFormToolName,
+  claudeToolName,
   cutNameFitsPattern,
   cutNameMayBe,
   hookPatternNames,
@@ -11,8 +12,8 @@ import {
   isMcpProxyToolName,
   isProxiedTool,
   looksLikeCutAdapterToolName,
+  mayReachTool,
   memoryProxyKey,
-  memoryServerPrefix,
   memoryToolExcludes,
   proxiedIdentity,
   proxiedToolOf,
@@ -201,76 +202,180 @@ describe("proxiedIdentity", () => {
   });
 });
 
+describe("claudeToolName", () => {
+  for (const { server, tool, name } of [
+    { server: "plugin_my-demo_srv", tool: "get-it", name: "mcp__plugin_my-demo_srv__get-it" },
+    { server: "my.server", tool: "get.it/now", name: "mcp__my_server__get_it_now" },
+    { server: "srv", tool: "x".repeat(70), name: `mcp__srv__${"x".repeat(70)}` },
+  ]) {
+    test(`gives Claude Code's name of the tool ${tool} of ${server}, whole (D-PO5-04)`, () => {
+      // act
+      const toolName = claudeToolName(server, tool);
+
+      // assert
+      assert.strictEqual(toolName, name);
+    });
+  }
+});
+
 describe("reachedToolIdentity", () => {
-  for (const { tool, name } of [
-    { tool: "get-it", name: "mcp__plugin_my-demo_srv__get-it" },
-    { tool: "get.it/now", name: "mcp__plugin_my-demo_srv__get_it_now" },
-    { tool: "x".repeat(70), name: `mcp__plugin_my-demo_srv__${"x".repeat(70)}` },
-  ]) {
-    test(`gives Claude Code's name of the tool ${tool}, whole (D-PO5-04)`, () => {
-      // act
-      const identity = reachedToolIdentity("plugin_my-demo_srv_", tool);
-
-      // assert
-      assert.deepStrictEqual(identity, {
-        piName: name,
-        claudeName: name,
-        builtinServer: undefined,
-      });
-    });
-  }
-});
-
-describe("asksForMemoryTool", () => {
-  for (const { title, tool, asks } of [
-    {
-      title: "Pi's folded name of the tool",
-      tool: memoryTool("mcp__plugin_my_demo_srv___get_it"),
-      asks: true,
-    },
-    {
-      title: "Pi's name of another tool",
-      tool: memoryTool("mcp__plugin_my_demo_srv___put_it"),
-      asks: false,
-    },
-    {
-      title: "a name with the hash of another tool",
-      tool: memoryTool("mcp__plugin_my_demo_srv___get_it_0a1b2c3d"),
-      asks: false,
-    },
-    {
-      title: "a name on another server",
-      tool: memoryTool("mcp__plugin_my_demo_srv___get_it", "plugin_other_srv_"),
-      asks: false,
-    },
-    {
-      title: "a proxy's call of the tool",
-      tool: proxiedIdentity("mcp", { serverKey: "plugin_my-demo_srv_", spelling: "get_it" }),
-      asks: true,
-    },
-    {
-      title: "a proxy's call of another tool",
-      tool: proxiedIdentity("mcp", { serverKey: "plugin_my-demo_srv_", spelling: "put_it" }),
-      asks: false,
-    },
-  ]) {
-    test(`says for ${title} whether it asks for the tool: ${asks} (D-PO5-04)`, () => {
-      // act
-      const isAsking = asksForMemoryTool(tool, "plugin_my-demo_srv_", "get-it");
-
-      // assert
-      assert.strictEqual(isAsking, asks);
-    });
-  }
-});
-
-describe("memoryServerPrefix", () => {
-  test("gives the start of Claude Code's names of the server's tools (D-PO5-04)", () => {
+  test("compares the one name that is known (D-PO5-04)", () => {
     // act
-    const prefix = memoryServerPrefix("plugin_my-demo_srv_");
+    const identity = reachedToolIdentity("mcp__my-server__get-it");
 
     // assert
-    assert.strictEqual(prefix, "mcp__plugin_my-demo_srv__");
+    assert.deepStrictEqual(identity, {
+      piName: "mcp__my-server__get-it",
+      claudeName: "mcp__my-server__get-it",
+      builtinServer: undefined,
+    });
+  });
+});
+
+// A tool of a server from the adapter's file.
+function entryTool(piName: string): McpToolIdentity {
+  return { piName, builtinServer: undefined };
+}
+
+for (const { title, tool, reached, asks, may } of [
+  {
+    title: "Pi's folded name of the tool",
+    tool: memoryTool("mcp__plugin_my_demo_srv___get_it"),
+    asks: true,
+    may: true,
+  },
+  {
+    title: "Pi's name of another tool",
+    tool: memoryTool("mcp__plugin_my_demo_srv___put_it"),
+    asks: false,
+    may: false,
+  },
+  {
+    title: "a name with the hash of another tool",
+    tool: memoryTool("mcp__plugin_my_demo_srv___get_it_0a1b2c3d"),
+    asks: false,
+    may: true,
+  },
+  {
+    title: "a name on another server",
+    tool: memoryTool("mcp__plugin_other_srv___get_it", "plugin_other_srv_"),
+    asks: false,
+    may: false,
+  },
+  {
+    title: "a proxy's call of the tool",
+    tool: proxiedIdentity("mcp", { serverKey: "plugin_my-demo_srv_", spelling: "get_it" }),
+    asks: true,
+    may: true,
+  },
+  {
+    title: "a proxy's call of another tool",
+    tool: proxiedIdentity("mcp", { serverKey: "plugin_my-demo_srv_", spelling: "put_it" }),
+    asks: false,
+    may: false,
+  },
+  {
+    title: "a proxy's call of another server",
+    tool: proxiedIdentity("mcp", { serverKey: "plugin_other_srv_", spelling: "get_it" }),
+    asks: false,
+    may: false,
+  },
+  {
+    title: "the folded name of a tool that the adapter does not register directly",
+    tool: entryTool("mcp__my_server__get_it"),
+    reached: { server: "my-server", tool: "get-it" },
+    asks: true,
+    may: true,
+  },
+  {
+    title: "the folded name of another tool of that server",
+    tool: entryTool("mcp__my_server__put_it"),
+    reached: { server: "my-server", tool: "get-it" },
+    asks: false,
+    may: false,
+  },
+  {
+    title: "a name of that server with the hash of another tool",
+    tool: entryTool("mcp__my_server__get_it_0a1b2c3d"),
+    reached: { server: "my-server", tool: "get-it" },
+    asks: false,
+    may: true,
+  },
+  {
+    title: "a name that the adapter shows of the tool",
+    tool: entryTool("my-server_get-it"),
+    reached: { server: "my-server", tool: "get-it", shownName: "my-server_get-it" },
+    asks: true,
+    may: true,
+  },
+  {
+    title: "another name than the one that the adapter shows of the tool",
+    tool: entryTool("my-server_put-it"),
+    reached: { server: "my-server", tool: "get-it", shownName: "my-server_get-it" },
+    asks: false,
+    may: false,
+  },
+]) {
+  const target = reached ?? { server: "plugin_my-demo_srv_", tool: "get-it" };
+
+  test(`says for ${title} whether it asks for the tool: ${asks} (D-PO5-04)`, () => {
+    // act
+    const isAsking = asksForReachedTool(tool, target);
+
+    // assert
+    assert.strictEqual(isAsking, asks);
+  });
+
+  test(`says for ${title} whether its call can reach the tool: ${may} (D-PO5-04)`, () => {
+    // act
+    const isAble = mayReachTool(tool, target);
+
+    // assert
+    assert.strictEqual(isAble, may);
+  });
+}
+
+describe("a tool of a server from the adapter's file whose own name the adapter told", () => {
+  const TOLD: McpToolIdentity = {
+    piName: "mcp__my_server__get_it",
+    builtinServer: undefined,
+    ownName: "mcp__my-server__get-it",
+  };
+
+  for (const { literal, names } of [
+    { literal: "mcp__my-server__get-it", names: true },
+    { literal: "mcp__my_server__get_it", names: true },
+    { literal: "mcp__my-server__put-it", names: false },
+  ]) {
+    test(`says for the literal ${literal} whether it names the tool: ${names} (D-PO5-04)`, () => {
+      // act
+      const isNamed = toolLiteralNames(literal, TOLD);
+
+      // assert
+      assert.strictEqual(isNamed, names);
+    });
+  }
+
+  for (const { prefix, names } of [
+    { prefix: "mcp__my-server__", names: true },
+    { prefix: "mcp__my_server__", names: true },
+    { prefix: "mcp__my__", names: false },
+  ]) {
+    test(`says for the prefix ${prefix} whether it names the server: ${names} (D-PO5-04)`, () => {
+      // act
+      const isNamed = serverPrefixNames(prefix, TOLD);
+
+      // assert
+      assert.strictEqual(isNamed, names);
+    });
+  }
+
+  test("a pattern is tested against Claude Code's name after the one that Pi has (D-PO5-04)", () => {
+    // act
+    const names = hookPatternNames(TOLD, "mcp__.*");
+
+    // assert
+    assert.deepStrictEqual(names, ["mcp__my_server__get_it", "mcp__my-server__get-it"]);
   });
 });
 

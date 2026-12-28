@@ -48,9 +48,10 @@ export default function mcpApprovalProbe(pi: ExtensionAPI): void {
       );
       const other = await request.result;
       const report: ApprovalProbeReport = {
-        checked: checked.map(({ server, tool, args, isToolCall }) => ({
+        checked: checked.map(({ server, tool, shownName, args, isToolCall }) => ({
           server,
           tool,
+          ...(shownName !== undefined && { shownName }),
           args,
           isToolCall,
         })),

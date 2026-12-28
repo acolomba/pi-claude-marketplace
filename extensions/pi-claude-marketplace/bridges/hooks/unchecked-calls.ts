@@ -1,6 +1,6 @@
 // bridges/hooks/unchecked-calls.ts
 //
-// The notice about a call to a server in memory that no `PreToolUse` hook checked just
+// The notice about a call to an MCP server that no `PreToolUse` hook checked just
 // before the server got it (D-PO5-04). pi-mcp-adapter asks other extensions about each
 // call, and the hooks run on that request. Another extension can answer the request
 // first or lock it, and a release of the adapter can change its form. The call then goes
@@ -10,9 +10,10 @@
 
 import { CLAUDE_TO_PI_TOOL_NAMES } from "../../domain/components/hook-tool-names.ts";
 import {
+  claudeToolName,
   MCP_TOOL_PREFIX,
-  memoryServerPrefix,
 } from "../../domain/components/hooks/builtin-mcp-tool-names.ts";
+import { AGENT_MATCHER_NAMES } from "../../domain/components/hooks/matcher.ts";
 
 import type { ParsedMatcher } from "../../domain/components/hooks.ts";
 import type { McpUncheckedCall } from "../../platform/mcp-approval.ts";
@@ -31,28 +32,37 @@ function answeredNotice(server: string): string {
   );
 }
 
-const NATIVE_TOOL_NAMES = Object.keys(CLAUDE_TO_PI_TOOL_NAMES);
+// Claude Code's names of its own tools. The last ones have no tool in Pi.
+const CLAUDE_TOOL_NAMES = [
+  ...Object.keys(CLAUDE_TO_PI_TOOL_NAMES),
+  ...AGENT_MATCHER_NAMES,
+  "MultiEdit",
+  "NotebookEdit",
+  "WebFetch",
+  "WebSearch",
+  "TodoWrite",
+  "KillShell",
+  "BashOutput",
+];
 
-// Whether `matcher` can name a tool of one of the servers whose tools have the prefixes
-// `prefixes`. Nothing tells the names of all their tools, so a pattern counts unless
-// it shows that it is about Pi's native tools only.
-function canNameTool(matcher: ParsedMatcher, prefixes: readonly string[]): boolean {
+// Whether each word that the pattern `source` writes is a part of the name of a tool of
+// Claude Code itself. A set of characters and an escape are no word.
+function writesOwnToolsOnly(source: string): boolean {
+  const words = source.replaceAll(/\\.|\[[^[\]]*\]/g, " ").match(/[a-z]+/gi) ?? [];
+  return words.every((word) => CLAUDE_TOOL_NAMES.some((name) => name.includes(word)));
+}
+
+// Whether `matcher` can name an MCP tool whose name starts with `prefix`. Nothing tells
+// the names of all these tools, so a pattern counts unless it shows that it is about
+// Claude Code's own tools only.
+function canNameTool(matcher: ParsedMatcher, prefix: string): boolean {
   switch (matcher.kind) {
     case "match-all":
       return true;
     case "tool-set":
-      return [...matcher.toolNames].some((name) =>
-        prefixes.some((prefix) => name.startsWith(prefix)),
-      );
-    case "regex": {
-      const { pattern } = matcher;
-      return (
-        pattern.source.includes(MCP_TOOL_PREFIX) ||
-        !NATIVE_TOOL_NAMES.some((name) => pattern.test(name)) ||
-        prefixes.some((prefix) => pattern.test(`${prefix}tool`))
-      );
-    }
-
+      return [...matcher.toolNames].some((name) => name.startsWith(prefix));
+    case "regex":
+      return !writesOwnToolsOnly(matcher.pattern.source) || matcher.pattern.test(`${prefix}tool`);
     case "name-set":
     case "invalid-pattern":
     case "unmapped":
@@ -73,8 +83,8 @@ function canRunForMcpTool({ ifPredicate }: RoutingEntry): boolean {
 export interface UncheckedCallFacts {
   /** The `PreToolUse` hooks. */
   readonly hooks: readonly RoutingEntry[];
-  /** The keys of the servers in memory. */
-  readonly memoryServers: ReadonlySet<string>;
+  /** Claude Code's name of the server with a key. */
+  readonly claudeServerName: (key: string) => string;
   /** The name that the user knows a server by, for its key. */
   readonly nameOf: (key: string) => string;
 }
@@ -86,21 +96,20 @@ export interface UncheckedCallNotice {
 }
 
 /**
- * The notice about `call`. There is none when the request is unreadable and it names a
- * server that is not in memory, or no hook can be one for a tool of such a server.
+ * The notice about `call`. There is none when the request is unreadable and no hook can
+ * be one for a tool of its server, or of any MCP server when it does not give one.
  */
 export function uncheckedCallNotice(
   { cause, server }: McpUncheckedCall,
-  { hooks, memoryServers, nameOf }: UncheckedCallFacts,
+  { hooks, claudeServerName, nameOf }: UncheckedCallFacts,
 ): UncheckedCallNotice | undefined {
   if (cause === "answered") {
     return { text: answeredNotice(nameOf(server)), startFailureKey: `mcp-unchecked:${server}` };
   }
 
-  const servers = server === undefined ? [...memoryServers] : [server];
-  const prefixes = servers.filter((key) => memoryServers.has(key)).map(memoryServerPrefix);
-  return prefixes.length > 0 &&
-    hooks.some((hook) => canRunForMcpTool(hook) && canNameTool(hook.matcher, prefixes))
+  const prefix =
+    server === undefined ? MCP_TOOL_PREFIX : claudeToolName(claudeServerName(server), "");
+  return hooks.some((hook) => canRunForMcpTool(hook) && canNameTool(hook.matcher, prefix))
     ? { text: UNREADABLE_NOTICE, startFailureKey: "mcp-unchecked" }
     : undefined;
 }

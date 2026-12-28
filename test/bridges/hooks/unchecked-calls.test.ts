@@ -43,10 +43,10 @@ function guard(hook: Partial<RoutingEntry>): RoutingEntry {
   };
 }
 
-function facts(hooks: readonly RoutingEntry[], servers: readonly string[] = [SERVER]) {
+function facts(hooks: readonly RoutingEntry[]) {
   return {
     hooks,
-    memoryServers: new Set(servers),
+    claudeServerName: (key) => (key === SERVER ? "plugin_my-demo_srv" : key),
     nameOf: (key) => `name of ${key}`,
   } satisfies UncheckedCallFacts;
 }
@@ -66,12 +66,16 @@ describe("uncheckedCallNotice", () => {
   for (const { matcher, notice } of [
     { matcher: "*", notice: UNREADABLE_NOTICE },
     { matcher: "Bash|mcp__plugin_my-demo_srv__get-it", notice: UNREADABLE_NOTICE },
-    { matcher: "mcp__plugin_my-demo_other__get-it", notice: undefined },
+    { matcher: "mcp__plugin_my-demo_other__get-it", notice: UNREADABLE_NOTICE },
     { matcher: "Bash", notice: undefined },
     { matcher: "mcp__.*__delete.*", notice: UNREADABLE_NOTICE },
     { matcher: ".*delete.*", notice: UNREADABLE_NOTICE },
+    { matcher: "Write|.*delete.*", notice: UNREADABLE_NOTICE },
+    { matcher: ".*Write.*", notice: undefined },
     { matcher: "[a-zA-Z_-]+", notice: UNREADABLE_NOTICE },
     { matcher: "^(Bash|Edit)$", notice: undefined },
+    { matcher: "Edit|Write|Notebook.*", notice: undefined },
+    { matcher: "^Web(Fetch|Search)$|^Task$", notice: undefined },
     { matcher: "(", notice: undefined },
   ]) {
     test(`gives ${notice === undefined ? "no" : "a"} notice about an unreadable request for the matcher ${matcher} (D-PO5-04)`, () => {
@@ -103,10 +107,20 @@ describe("uncheckedCallNotice", () => {
     });
   }
 
-  for (const { title, server, hooks, servers, notice } of [
-    { title: "a server in memory", server: SERVER, hooks: [guard({})], notice: UNREADABLE_NOTICE },
-    { title: "a server with an entry", server: "github", hooks: [guard({})] },
-    { title: "no server in memory", server: undefined, hooks: [guard({})], servers: [] },
+  for (const { title, server, hooks, notice } of [
+    { title: "a plugin's server", server: SERVER, hooks: [guard({})], notice: UNREADABLE_NOTICE },
+    { title: "a user's server", server: "github", hooks: [guard({})], notice: UNREADABLE_NOTICE },
+    {
+      title: "a hook on the server",
+      server: SERVER,
+      hooks: [guard({ matcher: parseMatcher("mcp__plugin_my-demo_srv__get-it") })],
+      notice: UNREADABLE_NOTICE,
+    },
+    {
+      title: "a hook on another server",
+      server: SERVER,
+      hooks: [guard({ matcher: parseMatcher("mcp__github__get-it") })],
+    },
     { title: "no hook", server: undefined, hooks: [] },
     {
       title: "a matcher that compares no tool",
@@ -116,7 +130,7 @@ describe("uncheckedCallNotice", () => {
   ]) {
     test(`gives ${notice === undefined ? "no" : "a"} notice about an unreadable request with ${title} (D-PO5-04)`, () => {
       // act
-      const shown = uncheckedCallNotice({ cause: "unreadable", server }, facts(hooks, servers));
+      const shown = uncheckedCallNotice({ cause: "unreadable", server }, facts(hooks));
 
       // assert
       assert.deepStrictEqual(shown, notice);

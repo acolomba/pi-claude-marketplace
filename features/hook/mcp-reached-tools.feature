@@ -345,7 +345,7 @@ Feature: Hook MCP reached tools
     When the user prompts "call the stub"
     Then the hooks record these runs in any order:
       | event              | session | tool name                                    | tool use id  | duration ms    | mcp server                                                | tool input     | error                | is interrupt | cwd           | transcript path | arguments | CLAUDE_PROJECT_DIR | CLAUDE_PLUGIN_ROOT                             | CLAUDE_PLUGIN_DATA                                        | CLAUDE_CODE_SESSION_ID | CLAUDE_SESSION_ID | CLAUDECODE | CLAUDE_CODE_CHILD_SESSION | CLAUDE_PID | CLAUDE_PLUGIN_OPTION_TOKEN |
-      | PostToolUseFailure | first   | mcp__plugin_hook-demo_stub-server__get_issue | {tool use 1} | {milliseconds} | {"name":"plugin:hook-demo:stub-server","source":"plugin"} | {"text":"one"} | Error: no such issue | false        | {project dir} |                 | pattern   | {project dir}      | {home}/marketplaces/fixtures/plugins/hook-demo | {agent dir}/pi-claude-marketplace/data/fixtures/hook-demo | first                  | first             | 1          | 1                         | {pi pid}   | core-7                     |
+      | PostToolUseFailure | first   | mcp__plugin_hook-demo_stub-server__get-issue | {tool use 1} | {milliseconds} | {"name":"plugin:hook-demo:stub-server","source":"plugin"} | {"text":"one"} | Error: no such issue | false        | {project dir} |                 | pattern   | {project dir}      | {home}/marketplaces/fixtures/plugins/hook-demo | {agent dir}/pi-claude-marketplace/data/fixtures/hook-demo | first                  | first             | 1          | 1                         | {pi pid}   | core-7                     |
       | PostToolUseFailure | first   | mcp__plugin_hook-demo_stub-server__get_issue | {tool use 1} | {milliseconds} | {"name":"plugin:hook-demo:stub-server","source":"plugin"} | {"text":"one"} | Error: no such issue | false        | {project dir} |                 | both      | {project dir}      | {home}/marketplaces/fixtures/plugins/hook-demo | {agent dir}/pi-claude-marketplace/data/fixtures/hook-demo | first                  | first             | 1          | 1                         | {pi pid}   | core-7                     |
 
   @adapter-only
@@ -385,11 +385,11 @@ Feature: Hook MCP reached tools
     When the user prompts "call the stub"
     Then the hooks record these runs in any order:
       | event              | session | tool name                                    | tool use id  | duration ms    | mcp server                                                | tool input     | error                | is interrupt | cwd           | transcript path | arguments | CLAUDE_PROJECT_DIR | CLAUDE_PLUGIN_ROOT                             | CLAUDE_PLUGIN_DATA                                        | CLAUDE_CODE_SESSION_ID | CLAUDE_SESSION_ID | CLAUDECODE | CLAUDE_CODE_CHILD_SESSION | CLAUDE_PID | CLAUDE_PLUGIN_OPTION_TOKEN |
-      | PostToolUseFailure | first   | mcp__plugin_hook-demo_stub-server__get_issue | {tool use 1} | {milliseconds} | {"name":"plugin:hook-demo:stub-server","source":"plugin"} | {"text":"new"} | Error: no such issue | false        | {project dir} |                 | pattern   | {project dir}      | {home}/marketplaces/fixtures/plugins/hook-demo | {agent dir}/pi-claude-marketplace/data/fixtures/hook-demo | first                  | first             | 1          | 1                         | {pi pid}   | core-7                     |
+      | PostToolUseFailure | first   | mcp__plugin_hook-demo_stub-server__get-issue | {tool use 1} | {milliseconds} | {"name":"plugin:hook-demo:stub-server","source":"plugin"} | {"text":"new"} | Error: no such issue | false        | {project dir} |                 | pattern   | {project dir}      | {home}/marketplaces/fixtures/plugins/hook-demo | {agent dir}/pi-claude-marketplace/data/fixtures/hook-demo | first                  | first             | 1          | 1                         | {pi pid}   | core-7                     |
       | PostToolUseFailure | first   | mcp__plugin_hook-demo_stub-server__get_issue | {tool use 1} | {milliseconds} | {"name":"plugin:hook-demo:stub-server","source":"plugin"} | {"text":"new"} | Error: no such issue | false        | {project dir} |                 | both      | {project dir}      | {home}/marketplaces/fixtures/plugins/hook-demo | {agent dir}/pi-claude-marketplace/data/fixtures/hook-demo | first                  | first             | 1          | 1                         | {pi pid}   | core-7                     |
 
   @adapter-only
-  Scenario: The user reads once that a hook did not run for the calls of a server without an entry while another extension answers the requests of pi-mcp-adapter first (D-PO5-04)
+  Scenario: The user reads that a hook did not run for a call to a server without an entry while another extension answers the requests of pi-mcp-adapter first, and the hook stops the next call of the tool (D-PO5-04)
     Given the marketplace "fixtures" is published as a dir source
     Given the marketplace "fixtures" offers these plugins:
       | name      | version |
@@ -428,7 +428,6 @@ Feature: Hook MCP reached tools
     Then the hooks' stub mcp server "stub-server" of the plugin "core-7/hook-demo" has received these tool calls:
       | tool      | arguments      |
       | get-issue | {"text":"one"} |
-      | get-issue | {"text":"two"} |
 
   @adapter-only
   Scenario: The user reads once that a hook may not have run for the calls of a server without an entry when the requests of pi-mcp-adapter have an unknown form (D-PO5-04)
