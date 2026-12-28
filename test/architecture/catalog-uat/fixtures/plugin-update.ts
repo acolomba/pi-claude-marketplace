@@ -638,6 +638,33 @@ export const PLUGIN_UPDATE_FIXTURES: FixtureMap = {
       },
     },
 
+    // D-CPL5-08: the plugin stays installed, and the cause names the field and the rule.
+    "update-refused-marketplace-entry": {
+      pi: piWithBothLoaded(),
+      expectedSeverity: "warning",
+      message: {
+        label: "Plugin update",
+        cardinality: "single",
+        marketplaces: [
+          {
+            name: "mp",
+            scope: "user",
+            plugins: [
+              {
+                status: "skipped",
+                severity: "warning",
+                needsReload: false,
+                name: "shared-lib",
+                version: "1.0.0",
+                reasons: ["no longer installable"],
+                cause: new Error("malformed marketplace entry: strict: must be boolean"),
+              },
+            ],
+          },
+        ],
+      },
+    },
+
     // D-10-14 / D-10-15: a constrained path source with no satisfying
     // marketplace tag fell back to the marketplace's current copy, and it
     // landed in range. Reuses the install cascade's existing `{dependency

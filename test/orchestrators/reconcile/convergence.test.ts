@@ -564,12 +564,11 @@ test("GIT-01: an unpinned mirror at the recorded commit is not a move although i
 });
 
 test("D-10: a cached git tree that resolves unavailable is not a move", async (t) => {
-  // arrange: a component path that is not a string makes the candidate unavailable
+  // arrange: a version that is no text makes the candidate unavailable
   const fixture = await createFixture(t, "git-warm-unavailable");
-  await seedWarmMirror(fixture.locations, DEMO_URL, { name: "demo", version: "2.0.0" });
+  await seedWarmMirror(fixture.locations, DEMO_URL, { name: "demo", version: 5 });
   const state = await stageGitDemo(fixture, {
     source: { source: "url", url: DEMO_URL },
-    skills: 5,
   });
 
   // act

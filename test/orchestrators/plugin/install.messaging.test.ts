@@ -218,6 +218,41 @@ describe("composeInstallFailureMessage", () => {
     });
   });
 
+  test("D-CPL5-08: gives an unavailable row the resolver's refusal as its cause, with no absolute path", () => {
+    // arrange
+    const failure = new PluginShapeError({
+      kind: "not-installable",
+      plugin: "helper",
+      reasons: ["Path not found: /private/scope/extra.json (hooks)"],
+      partialable: false,
+      refusal: "Path not found: /private/scope/extra.json (hooks)",
+    });
+
+    // act
+    const message = composeInstallFailureMessage({
+      err: failure,
+      plugin: "helper",
+      scope: "project",
+      version: undefined,
+      rolledBackPartial: false,
+      rollbackPartials: [],
+      entityErrorRow: classifyEntityShapeError(failure, {
+        plugin: "helper",
+        marketplace: "official",
+        scope: "project",
+      }),
+    });
+
+    // assert
+    assert.deepStrictEqual(message, {
+      status: "unavailable",
+      name: "helper",
+      reasons: ["unsupported source"],
+      severity: "error",
+      cause: new Error("Path not found: extra.json (hooks)"),
+    });
+  });
+
   test("redacts rollback-partial child causes and preserves causal order", () => {
     // arrange
     const failure = new Error("install failed");

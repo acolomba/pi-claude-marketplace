@@ -5,6 +5,8 @@ import path from "node:path";
 import { describe, test } from "node:test";
 
 import {
+  ENTRY_FAULT,
+  entryFaultOf,
   loadMarketplaceManifest,
   loadMarketplaceManifestDocument,
   type MarketplaceManifest,
@@ -35,6 +37,11 @@ void ({
   // @ts-expect-error The dependency allowlist contains strings only.
   allowCrossMarketplaceDependenciesOn: [42],
 } satisfies MarketplaceManifest);
+
+/** The stub that the reader puts in the place of a refused entry. */
+function refusedEntry(name: string, fault: string): Readonly<Record<string | symbol, unknown>> {
+  return { name, source: { source: "unsupported" }, [ENTRY_FAULT]: fault };
+}
 
 /**
  * MM-1: the compiled validator is module-private, so a schema case reaches it
@@ -113,10 +120,6 @@ describe("marketplace manifest schema", () => {
     [{ name: 42, plugins: [] }, "/name: must be string"],
     [{ name: "marketplace", plugins: null }, "/plugins: must be array"],
     [{ name: "marketplace", plugins: {} }, "/plugins: must be array"],
-    [
-      { name: "marketplace", plugins: [{ name: "plugin" }] },
-      "/plugins/0: must have required properties source",
-    ],
     [
       {
         name: "marketplace",
@@ -258,8 +261,7 @@ describe("loadMarketplaceManifest", () => {
       name: "marketplace",
       plugins: [
         {
-          name: "broken",
-          source: { source: "unsupported" },
+          ...refusedEntry("broken", "dependencies.0: Invalid input"),
           dependencies: ["foo@~1.0.0"],
         },
         {
@@ -273,6 +275,57 @@ describe("loadMarketplaceManifest", () => {
     assert.strictEqual(document.comparisonJson, raw);
     assert.strictEqual(document.manifest, manifest);
     assert.strictEqual(cachedDocument, document);
+  });
+
+  test("D-CPL5-08: puts a stub in the place of each entry with a wrong field and keeps its siblings", async (t) => {
+    // arrange
+    const raw =
+      '{"name":"marketplace","plugins":[{"name":"flag","source":"./flag","strict":"yes","description":"kept out"},{"name":"no-source","version":"1.0.0"},{"source":"./unnamed","strict":"yes"},{"name":"healthy","source":"./healthy","vendor":5}]}';
+    const manifestPath = await manifestFileWith(t, raw);
+
+    // act
+    const document = await loadMarketplaceManifestDocument(manifestPath);
+
+    // assert
+    assert.deepStrictEqual(document, {
+      manifest: {
+        name: "marketplace",
+        plugins: [
+          refusedEntry("flag", "strict: must be boolean"),
+          refusedEntry("no-source", "source: Invalid input"),
+          { name: "healthy", source: "./healthy", vendor: 5 },
+        ],
+      },
+      comparisonJson: raw,
+    });
+  });
+
+  test("D-CPL5-08: gives the fault of a refused entry, and none for a healthy one", async (t) => {
+    // arrange
+    const manifestPath = await manifestFileWith(
+      t,
+      '{"name":"marketplace","plugins":[{"name":"flag","source":"./flag","strict":"yes"},{"name":"healthy","source":"./healthy","entry fault":"strict: must be boolean"}]}',
+    );
+
+    // act
+    const manifest = await loadMarketplaceManifest(manifestPath);
+
+    // assert
+    assert.deepStrictEqual(manifest.plugins.map(entryFaultOf), [
+      "strict: must be boolean",
+      undefined,
+    ]);
+  });
+
+  test("refuses the catalog when an entry is no object", async (t) => {
+    // arrange
+    const manifestPath = await manifestFileWith(t, '{"name":"marketplace","plugins":[5]}');
+
+    // act & assert
+    await assert.rejects(() => loadMarketplaceManifest(manifestPath), {
+      name: "InvalidMarketplaceManifestError",
+      message: "marketplace.json schema invalid: /plugins/0: must be object",
+    });
   });
 
   test("retains changed comparison fields from an isolated dependency entry", async (t) => {
@@ -369,7 +422,7 @@ describe("loadMarketplaceManifest", () => {
     // arrange
     const manifestPath = await manifestFileWith(
       t,
-      '{"name":"marketplace","plugins":[{"name":"plugin","source":"./plugin","defaultEnabled":"false"}]}',
+      '{"name":"marketplace","plugins":[{"name":5,"source":"./plugin"}]}',
     );
 
     // act & assert
@@ -380,7 +433,7 @@ describe("loadMarketplaceManifest", () => {
         assert.strictEqual(error.name, "InvalidMarketplaceManifestError");
         assert.strictEqual(
           error.message,
-          "marketplace.json schema invalid: /plugins/0/defaultEnabled: must be boolean",
+          "marketplace.json schema invalid: /plugins/0/name: must be string",
         );
         assert.strictEqual(error.cause, undefined);
         return true;

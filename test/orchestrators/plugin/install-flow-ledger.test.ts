@@ -1124,9 +1124,8 @@ test("PI-4: unsupported source (npm) -> V2 unavailable/{unsupported source}", as
       // and reasons narrowed to the closed `unsupported source` Reason.
       // No `v<version>` slot because PI-4 throws BEFORE
       // `resolvePluginVersion` runs (`failureVersion` is undefined at
-      // throw time). PluginUnavailableMessage carries no `cause?` field
-      // per D-15-01 -- the reason text carries the explanation; no
-      // cause-chain trailer. D-70-02 / SEV-02: the structural `unavailable`
+      // throw time). An unsupported source has no refusal text, so the row has
+      // no cause-chain trailer (D-CPL5-08). D-70-02 / SEV-02: the structural `unavailable`
       // install failure stamps `severity: "error"` (so the leading summary
       // line fires), but carries NO `--partial` hint trailer -- `--partial`
       // cannot degrade-install a structural defect.

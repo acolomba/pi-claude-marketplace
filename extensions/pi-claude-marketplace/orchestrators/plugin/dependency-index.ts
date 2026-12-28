@@ -23,7 +23,9 @@
 // DLS-01 / DLS-D1: a record its loaded manifest no longer lists is read from
 // its installed copy (`readInstalledCopyDeclaration`), because Pi keeps such a
 // plugin running and it keeps the dependencies it runs with. Upstream reads
-// none: it does not load a delisted plugin at all.
+// none: it does not load a delisted plugin at all. A record whose entry the
+// reader of `marketplace.json` refuses is read in the same way, because its
+// plugin keeps running too (D-CPL5-08).
 //
 // D-05-07: the walk FAILS CLOSED. The first record whose declarations cannot
 // be established -- its marketplace manifest fails to load, neither that
@@ -73,7 +75,7 @@
 import { parseDeclaredDependencies } from "../../domain/dependencies.ts";
 import { toClosureLookupResult } from "../../domain/dependency-closure.ts";
 import { lookupDeclaredPlugin } from "../../domain/manifest-lookup.ts";
-import { loadMarketplaceManifest } from "../../domain/manifest.ts";
+import { entryFaultOf, loadMarketplaceManifest } from "../../domain/manifest.ts";
 import { isRecordedButDisabled } from "../../persistence/state-io.ts";
 import { InvalidMarketplaceManifestError, isErrnoException } from "../../shared/errors.ts";
 import { ownValue } from "../../shared/own-key.ts";
@@ -306,7 +308,9 @@ function addressedDeclarations(
 /**
  * The catalog read of one record against its loaded marketplace manifest, in
  * the D-05-06 order: the entry's plugin root (own manifest first, entry
- * second), or the installed copy of a record the manifest no longer lists.
+ * second), or the installed copy of a record the manifest no longer lists or
+ * whose entry it refuses. A refused entry still answers with its own
+ * `dependencies` when the installed copy has no manifest (D-CPL5-08).
  */
 async function readCatalogDeclarations(
   options: ScopeDeclarationDetailOptions,
@@ -316,8 +320,9 @@ async function readCatalogDeclarations(
 ): Promise<RecordDeclarations> {
   const key = `${name}@${marketplace.name}`;
   const declared = lookupDeclaredPlugin(manifest, name);
+  const refused = declared.kind !== "absent" && entryFaultOf(declared.entry) !== undefined;
   const read =
-    declared.kind === "absent"
+    declared.kind === "absent" || refused
       ? await readInstalledCopy(options, marketplace, name)
       : await readDependencyDeclaration({
           marketplaceRoot: marketplace.marketplaceRoot,
@@ -327,7 +332,9 @@ async function readCatalogDeclarations(
           refuseUnusableOwnManifest: true,
         });
   if (read.kind === "absent") {
-    return notInManifest(key);
+    return declared.kind === "absent"
+      ? notInManifest(key)
+      : entryDeclarations(key, declared.entry, marketplace);
   }
 
   if (read.kind === "unusable") {

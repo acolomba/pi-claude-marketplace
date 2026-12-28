@@ -10,6 +10,7 @@ import path from "node:path";
 import { describe, test, type TestContext } from "node:test";
 import { fileURLToPath } from "node:url";
 
+import { ENTRY_FAULT } from "../../extensions/pi-claude-marketplace/domain/manifest.ts";
 import {
   requirePartialInstallable,
   requireInstallable,
@@ -404,16 +405,12 @@ describe("resolveStrict", () => {
     });
   });
 
-  test("strict resolution reports the isolated marketplace-entry dependencies defect ahead of an unrelated bad source", async () => {
-    // arrange -- domain/manifest.ts::normalizeDependencyEntries keeps the
-    // malformed `dependencies` value on the entry it isolates; the resolver
-    // must report THAT defect even when the entry's `source` is independently
-    // unclassifiable.
+  test("D-CPL5-08: strict resolution reports the fault of a refused entry ahead of its unknown source", async () => {
+    // arrange -- the stub of a refused entry has an unknown source. The
+    // resolver must report the fault that `domain/manifest.ts` found, and not
+    // that source.
     const context = resolveContext(marketplaceRoot, {});
-    const entry = pluginEntry({
-      source: 42,
-      dependencies: ["foo@~1.0.0"],
-    });
+    const entry = { ...pluginEntry({ source: 42 }), [ENTRY_FAULT]: "strict: must be boolean" };
 
     // act
     const resolved = await resolveStrict(entry, context);
@@ -423,7 +420,8 @@ describe("resolveStrict", () => {
       state: "unavailable",
       installable: false,
       name: "p1",
-      notes: ["malformed marketplace entry: dependencies.0: Invalid input"],
+      notes: ["malformed marketplace entry: strict: must be boolean"],
+      refusal: "malformed marketplace entry: strict: must be boolean",
     });
   });
 
@@ -457,6 +455,7 @@ describe("resolveStrict", () => {
       installable: false,
       name: "__proto__",
       notes: ['malformed marketplace entry: plugin name "__proto__" is reserved'],
+      refusal: 'malformed marketplace entry: plugin name "__proto__" is reserved',
     });
   });
 
@@ -5418,6 +5417,42 @@ describe("requireInstallable", () => {
       },
     );
   });
+
+  for (const [gate, narrow] of [
+    [
+      "requireInstallable",
+      (plugin) => {
+        requireInstallable(plugin);
+      },
+    ],
+    [
+      "requirePartialInstallable",
+      (plugin) => {
+        requirePartialInstallable(plugin);
+      },
+    ],
+  ] satisfies readonly (readonly [string, (plugin: ResolvedPlugin) => void])[]) {
+    test(`D-CPL5-08: ${gate} hands on why an unavailable plugin is refused`, async () => {
+      // arrange
+      const refused = { ...pluginEntry({}), [ENTRY_FAULT]: "strict: must be boolean" };
+      const resolvedPlugin = await resolveStrict(refused, resolveContext(marketplaceRoot, {}));
+
+      // act & assert
+      assert.throws(
+        () => {
+          narrow(resolvedPlugin);
+        },
+        (error: unknown) => {
+          assert.ok(error instanceof PluginShapeError && error.shape.kind === "not-installable");
+          assert.strictEqual(
+            error.shape.refusal,
+            "malformed marketplace entry: strict: must be boolean",
+          );
+          return true;
+        },
+      );
+    });
+  }
 
   test("PR-6 requireInstallable(resolvedPlugin, 'update') throws with 'is no longer installable'", async () => {
     // arrange

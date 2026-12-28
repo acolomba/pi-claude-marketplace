@@ -14,8 +14,7 @@ import { Compile } from "typebox/compile";
 import { hookDebugLog } from "../shared/debug-log.ts";
 import { InvalidMarketplaceManifestError } from "../shared/errors.ts";
 
-import { PLUGIN_ENTRY_SCHEMA } from "./components/plugin.ts";
-import { parseDeclaredDependencies } from "./dependencies.ts";
+import { entryFault, PLUGIN_ENTRY_SCHEMA, type PluginEntry } from "./components/plugin.ts";
 import { createManifestCache } from "./manifest-cache.ts";
 
 /**
@@ -27,8 +26,8 @@ import { createManifestCache } from "./manifest-cache.ts";
  * and no consumer reads it. The resolver reads an entry's own `strict`: with
  * `strict: false` beside a `plugin.json`, an entry that declares a component
  * key makes the plugin unavailable (D-RG2-03). Otherwise the resolver takes
- * the MM-5 union. `PLUGIN_ENTRY_SCHEMA` leaves the entry's `strict` out, so a
- * value of another type is ignored.
+ * the MM-5 union. The type of each field of an entry is checked by
+ * `entryFault`, which refuses the entry and not the catalog (D-CPL5-08).
  */
 const MARKETPLACE_SCHEMA = Type.Object({
   name: Type.String(),
@@ -47,61 +46,64 @@ export type MarketplaceManifest = Type.Static<typeof MARKETPLACE_SCHEMA>;
 /** Two read-only views of one validated manifest load. */
 export interface MarketplaceManifestDocument {
   readonly manifest: Readonly<MarketplaceManifest>;
-  /** Complete parsed JSON before invalid dependency entries are normalized. */
+  /** Complete parsed JSON, with each refused entry as its author wrote it. */
   readonly comparisonJson: string;
 }
 
 /** JIT-compiled validator (D-07). Call its `Check` (or coercing `Parse`) method. */
 const MARKETPLACE_VALIDATOR = Compile(MARKETPLACE_SCHEMA);
 
+/** The key that holds the fault of a refused entry. No JSON text can hold it. */
+// fallow-ignore-next-line unused-export -- only the tests of the readers build a refused entry by hand
+export const ENTRY_FAULT: unique symbol = Symbol("entry fault");
+
+/** The fault that made the reader refuse this entry, or undefined. */
+export function entryFaultOf(entry: PluginEntry): string | undefined {
+  return (entry as PluginEntry & { readonly [ENTRY_FAULT]?: string })[ENTRY_FAULT];
+}
+
+function isObject(value: unknown): value is Readonly<Record<string, unknown>> {
+  return typeof value === "object" && value !== null && !Array.isArray(value);
+}
+
 /**
- * Isolates invalid dependency declarations before validating the marketplace.
- * The stub's `source` sub-object is the shape `info.ts`'s
- * `isUnsupportedEntrySource` check and `test/architecture/partial-vocabulary-guard.test.ts`
- * both pin. The stub keeps the entry's own `dependencies` value: the resolver
- * parses it again and reports the parse failure as the entry's defect, so no
- * synthetic marker is needed and a real entry cannot be mistaken for a stub.
+ * D-CPL5-08: puts a stub in the place of each entry that has a fault, so one bad
+ * entry does not refuse the catalog. The stub's `source` is the shape that
+ * `test/architecture/partial-vocabulary-guard.test.ts` counts. The stub keeps
+ * the author's `dependencies`, because prune must not read a refused entry as
+ * one that needs nothing.
  */
-function normalizeDependencyEntries(raw: unknown): unknown {
-  if (
-    typeof raw !== "object" ||
-    raw === null ||
-    !("plugins" in raw) ||
-    !Array.isArray(raw.plugins)
-  ) {
+function refuseFaultyEntries(raw: unknown): unknown {
+  if (!isObject(raw) || !Array.isArray(raw.plugins)) {
     return raw;
   }
 
   const plugins: unknown[] = [];
-  const entries: readonly unknown[] = raw.plugins;
-  let changed = false;
-  for (const [index, entry] of entries.entries()) {
-    if (typeof entry !== "object" || entry === null || !("dependencies" in entry)) {
+  let refused = 0;
+  for (const entry of raw.plugins as readonly unknown[]) {
+    const fault = isObject(entry) ? entryFault(entry) : undefined;
+    if (!isObject(entry) || fault === undefined) {
       plugins.push(entry);
       continue;
     }
 
-    const dependencies = parseDeclaredDependencies(entry.dependencies);
-    if (dependencies.ok) {
-      plugins.push(entry);
-      continue;
-    }
-
-    changed = true;
-    hookDebugLog(
-      `Invalid dependencies in marketplace entry ${index}; isolating the entry.`,
-      "plugins",
-    );
-    if ("name" in entry && typeof entry.name === "string" && entry.name.length > 0) {
+    refused += 1;
+    if (typeof entry.name === "string" && entry.name.length > 0) {
       plugins.push({
         name: entry.name,
         source: { source: "unsupported" },
-        dependencies: entry.dependencies,
+        ...("dependencies" in entry && { dependencies: entry.dependencies }),
+        [ENTRY_FAULT]: fault,
       });
     }
   }
 
-  return changed ? { ...raw, plugins } : raw;
+  if (refused === 0) {
+    return raw;
+  }
+
+  hookDebugLog(`Refused ${refused} invalid entries of a marketplace.json.`, "plugins");
+  return { ...raw, plugins };
 }
 
 /**
@@ -123,8 +125,9 @@ function repeatedNameIndex(plugins: MarketplaceManifest["plugins"]): number {
  * marketplace.json file read in the repo (CACHE-06) and the injected loader
  * behind the cache. Valid entries retain the RAW JSON.parse value (WR-01),
  * including key order and extra fields (`info.ts` reads `parsed.description`).
- * The comparison text preserves every parsed field. Invalid dependency entries
- * become unsupported stubs, or are dropped when unnamed, as in Claude Code.
+ * The comparison text preserves every parsed field. An entry with a field of a
+ * wrong type becomes a stub that holds only its name, its `dependencies`, and
+ * its fault, or is dropped when it has no name (D-CPL5-08).
  * Keep this focused on path-based reads only: no cache state, invalidation, or
  * caller-specific error wrapping belongs here.
  */
@@ -149,7 +152,7 @@ async function loadMarketplaceManifestUncached(
   }
 
   const comparisonJson = JSON.stringify(parsed);
-  parsed = normalizeDependencyEntries(parsed);
+  parsed = refuseFaultyEntries(parsed);
   if (!MARKETPLACE_VALIDATOR.Check(parsed)) {
     const validationErrors = MARKETPLACE_VALIDATOR.Errors(parsed);
     const detail = validationErrors

@@ -377,6 +377,57 @@ Feature: Plugin list
       | marketplace name | marketplace scope | id              | name   | status      | reasons               | version |
       | fixtures         | project           | styler@fixtures | styler | unavailable | unsupported component | 1.0.0   |
 
+  Scenario Outline: An entry with a wrong field is unavailable as an invalid manifest, and the other plugins still install
+    Given the marketplace "tools" is published as a dir source
+    Given the marketplace "tools" offers these plugins:
+      | name        | version |
+      | code-review | 1.0.0   |
+      | review-bot  | 1.0.0   |
+    Given the marketplace "tools" publishes this manifest:
+      """
+      {
+        "name": "tools",
+        "owner": { "name": "features" },
+        "plugins": [
+          { "name": "code-review", "source": "./plugins/code-review", "version": "1.0.0" },
+          { "name": "review-bot", "source": "./plugins/review-bot", "version": "1.0.0", <wrong field> }
+        ]
+      }
+      """
+    Given the marketplace "tools" is added to the project scope
+    When the user runs "/claude:plugin list --scope project"
+    Then the result lists these plugins:
+      | marketplace name | marketplace scope | id                | name        | status      | reasons          | version |
+      | tools            | project           | code-review@tools | code-review | available   |                  | 1.0.0   |
+      | tools            | project           | review-bot@tools  | review-bot  | unavailable | invalid manifest |         |
+    When the user runs "/claude:plugin info review-bot@tools --scope project" in pi's terminal
+    Then pi's terminal shows this result of the command:
+      """
+      ● tools [project] <no autoupdate>
+        ⊘ review-bot (unavailable) {invalid manifest}
+          components: not resolved
+          note: malformed marketplace entry: <fault>
+      """
+    When the user runs "/claude:plugin install review-bot@tools --scope project"
+    Then the result lists these plugins:
+      | marketplace name | marketplace scope | id               | name       | status      | reasons          | cause chain                          | cause truncated | leaks | rollback partial |
+      | tools            | project           | review-bot@tools | review-bot | unavailable | invalid manifest | malformed marketplace entry: <fault> | false           |       |                  |
+    When the user runs "/claude:plugin install code-review@tools --scope project"
+    Then the result lists these plugins:
+      | marketplace name | marketplace scope | id                | name        | status    | reasons | scope   | version |
+      | tools            | project           | code-review@tools | code-review | installed |         | project | 1.0.0   |
+
+    Examples:
+      | wrong field               | fault                                 |
+      | "strict": "yes"           | strict: must be boolean               |
+      | "defaultEnabled": null    | defaultEnabled: must be boolean       |
+      | "description": 5          | description: must be string           |
+      | "author": "Ada"           | author: must be an object with a name |
+      | "homepage": "example.com" | homepage: must be a URL               |
+      | "tags": "review"          | tags: must be an array of strings     |
+      | "settings": "dark"        | settings: must be object              |
+      | "skills": 5               | skills: Invalid input                 |
+
   Scenario: The list shows the plugin.json version of a fetched git-source plugin whose entry declares none
     Given the git repository "ghp" holds these plugins:
       | name | version | path |

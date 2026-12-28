@@ -135,8 +135,8 @@ Feature: Hook handler types
       | needs reload | false                          |
       | summary      | A plugin operation has failed. |
     Then the result lists these plugins:
-      | marketplace name | marketplace scope | id            | name | status      | reasons           |
-      | fixtures         | project           | demo@fixtures | demo | unavailable | unsupported hooks |
+      | marketplace name | marketplace scope | id            | name | status      | reasons           | cause chain                                                                              | cause truncated | leaks | rollback partial |
+      | fixtures         | project           | demo@fixtures | demo | unavailable | unsupported hooks | hooks.json failed schema validation: UserPromptSubmit.0.hooks.0: url must be a valid URL | false           |       |                  |
     Then the project scope has no installed plugins
 
   Scenario: Installing a plugin with a prompt hook on SessionStart names the hook type mismatch without --partial

@@ -123,8 +123,8 @@ Feature: Hook configuration
       | needs reload | false                          |
       | summary      | A plugin operation has failed. |
     Then the result lists these plugins:
-      | marketplace name | marketplace scope | id            | name | status      | reasons           |
-      | fixtures         | project           | demo@fixtures | demo | unavailable | unsupported hooks |
+      | marketplace name | marketplace scope | id            | name | status      | reasons           | cause chain                                | cause truncated | leaks | rollback partial |
+      | fixtures         | project           | demo@fixtures | demo | unavailable | unsupported hooks | Path not found: ./extra/hooks.json (hooks) | false           |       |                  |
 
   Scenario: A hook with an if condition on a session event does not run
     Given pi runs with the scripted model

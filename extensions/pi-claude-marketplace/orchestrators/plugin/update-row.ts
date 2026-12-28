@@ -300,15 +300,19 @@ function outcomeDependencies(
  * UPDT-02 / D-10-11 / D-10-13: the constraint gate's cause line, read off
  * whichever partition carries it. The `skipped` arm carries the held-update
  * cause on `notes`; the `unchanged` and `updated` arms carry the gate's
- * disclosure on `constraint` (D-10-17a). `undefined` for every other outcome,
- * so its row carries no cause line (no other producer sets either field under
- * this reason).
+ * disclosure on `constraint` (D-10-17a). A skipped plugin that can no longer be
+ * installed carries the text that says why on `refusal` (D-CPL5-08).
+ * `undefined` for every other outcome, so its row carries no cause line.
  */
 export function constraintCauseFor(
   outcome: PluginUpdateSkippedOutcome | PluginUpdateUnchangedOutcome | PluginUpdateUpdatedOutcome,
 ): Error | undefined {
   if (outcome.partition !== "skipped") {
     return disclosureCause(outcome.constraint);
+  }
+
+  if (outcome.refusal !== undefined) {
+    return new Error(outcome.refusal);
   }
 
   if (!outcome.reasons.includes("dependents constrain") || outcome.notes.length === 0) {

@@ -148,12 +148,13 @@
     },
     {
       "id": "marketplace.behavior.strict-that-is-not-a-boolean",
-      "capability": "Leaves out an entry whose `strict` is neither `true` nor `false`, and goes on with the other entries of the catalog.",
-      "state": "open",
-      "requirement": "PMNF-04",
-      "note": "Today such a value is ignored, and the plugin installs as if `strict` were absent.",
+      "capability": "Refuses to install an entry whose `strict` is neither `true` nor `false`, and goes on with the other entries of the catalog.",
+      "state": "shipped",
+      "scenarios": [
+        "features/plugin/list.feature :: An entry with a wrong field is unavailable as an invalid manifest, and the other plugins still install"
+      ],
       "claudeCode": "2.1.358",
-      "source": "https://code.claude.com/docs/en/plugins/marketplace-reference#plugin-entries"
+      "source": "binary:This plugin's marketplace entry is invalid"
     },
     {
       "id": "marketplace.behavior.submodules-of-a-marketplace",
@@ -514,7 +515,7 @@
       "capability": "Lists the plugins of the marketplace. Each entry is checked on its own, so one bad entry does not stop the others.",
       "state": "open",
       "requirement": "PMNF-04",
-      "note": "The list itself works. A `name`, `version`, `description`, `defaultEnabled`, or `mcpServers` of a wrong type in one entry still refuses the whole catalog.",
+      "note": "The list itself works. One item that is no object, or that has no `name` or a `name` that is no text, still refuses the whole catalog.",
       "claudeCode": "2.1.358",
       "source": "https://code.claude.com/docs/en/plugins/marketplace-reference#top-level-fields"
     },

@@ -14,6 +14,9 @@
 import Type from "typebox";
 import { Compile } from "typebox/compile";
 
+import { parseDeclaredDependencies } from "../dependencies.ts";
+import { parseUserConfig } from "../user-config.ts";
+
 import { MCP_SERVERS_SCHEMA } from "./mcp.ts";
 
 const PLUGIN_METADATA_FIELDS = {
@@ -34,7 +37,7 @@ const SUPPORTED_COMPONENT_PATH_FIELDS = {
 };
 
 // D-PS-11: only the catalog entry declares a display name, where upstream's panel reads it.
-// The search reads it only when it is text, so another value fails no catalog.
+// `entryFault` refuses an entry with one that is no text, so a reader sees text or nothing.
 const CATALOG_DISPLAY_NAME_FIELD = {
   displayName: Type.Optional(Type.Unknown()),
 };
@@ -121,3 +124,133 @@ const PLUGIN_MANIFEST_SCHEMA = Type.Object({
 
 /** JIT-compiled validator (D-07). */
 export const PLUGIN_MANIFEST_VALIDATOR = Compile(PLUGIN_MANIFEST_SCHEMA);
+
+/** A rule of one field: what the value must be, or undefined when it is that. */
+type FieldRule = (value: unknown) => string | undefined;
+
+type Holds = (value: unknown) => boolean;
+
+const INVALID_INPUT = "Invalid input";
+
+function rule(holds: Holds, text: string): FieldRule {
+  return (value) => (holds(value) ? undefined : text);
+}
+
+const isText: Holds = (value) => typeof value === "string";
+const isFlag: Holds = (value) => typeof value === "boolean";
+
+function isMap(value: unknown): value is Readonly<Record<string, unknown>> {
+  return typeof value === "object" && value !== null && !Array.isArray(value);
+}
+
+function listOf(holds: Holds): Holds {
+  return (value) => Array.isArray(value) && value.every(holds);
+}
+
+function mapOf(holds: Holds): Holds {
+  return (value) => isMap(value) && Object.values(value).every(holds);
+}
+
+function anyOf(...shapes: readonly Holds[]): Holds {
+  return (value) => shapes.some((holds) => holds(value));
+}
+
+const TEXT = rule(isText, "must be string");
+const FLAG = rule(isFlag, "must be boolean");
+const OBJECT = rule(isMap, "must be object");
+const TEXTS = rule(listOf(isText), "must be an array of strings");
+const PATHS = rule(anyOf(isText, listOf(isText)), INVALID_INPUT);
+const PATHS_OR_MAPS = rule(anyOf(isText, isMap, listOf(anyOf(isText, isMap))), INVALID_INPUT);
+
+const isAuthor: Holds = (value) => isMap(value) && isText(value.name) && value.name !== "";
+
+type FieldRules = readonly (readonly [field: string, rule: FieldRule])[];
+
+/** The fields that a plugin.json and a catalog entry share, with one shape at both places. */
+const SHARED_RULES: FieldRules = [
+  ["version", TEXT],
+  ["defaultEnabled", FLAG],
+  ["settings", OBJECT],
+  ["userConfig", (value) => (parseUserConfig(value).kind === "ok" ? undefined : INVALID_INPUT)],
+  ["types", TEXT],
+  ["commands", rule(anyOf(isText, listOf(isText), mapOf(isMap)), INVALID_INPUT)],
+  ["agents", PATHS],
+  ["skills", PATHS],
+  ["outputStyles", PATHS],
+  ["workflows", PATHS],
+  ["themes", PATHS],
+  ["monitors", rule(anyOf(isText, listOf(anyOf(isText, isMap))), INVALID_INPUT)],
+  ["hooks", PATHS_OR_MAPS],
+  ["mcpServers", PATHS_OR_MAPS],
+  ["lspServers", PATHS_OR_MAPS],
+  [
+    "channels",
+    rule(
+      listOf((value) => isMap(value) && isText(value.server)),
+      INVALID_INPUT,
+    ),
+  ],
+];
+
+const EXPERIMENTAL_RULES: FieldRules = [
+  ["themes", PATHS],
+  ["outputStyles", PATHS],
+  ["evals", PATHS],
+  ["monitors", rule(anyOf(isText, listOf(anyOf(isText, isMap))), INVALID_INPUT)],
+  ["syntaxHighlighting", OBJECT],
+];
+
+const ENTRY_RULES: FieldRules = [
+  ["strict", FLAG],
+  ["description", TEXT],
+  ["displayName", TEXT],
+  ["category", TEXT],
+  ["license", TEXT],
+  ["repository", TEXT],
+  ["$schema", TEXT],
+  ["headersHelper", TEXT],
+  ["headers", rule(mapOf(isText), "must be an object of strings")],
+  ["tags", TEXTS],
+  ["keywords", TEXTS],
+  ["homepage", rule((value) => typeof value === "string" && URL.canParse(value), "must be a URL")],
+  ["author", rule(isAuthor, "must be an object with a name")],
+];
+
+const AUTHOR_RULES: FieldRules = [
+  ["email", TEXT],
+  ["url", TEXT],
+];
+
+/** The first field of `fields` that breaks its rule. A value that is no object has no fields. */
+function firstFault(fields: unknown, rules: FieldRules, prefix = ""): string | undefined {
+  for (const [field, broken] of rules) {
+    const value = isMap(fields) ? fields[field] : undefined;
+    const text = value === undefined ? undefined : broken(value);
+    if (text !== undefined) {
+      return `${prefix}${field}: ${text}`;
+    }
+  }
+
+  return undefined;
+}
+
+function sharedFault(fields: Readonly<Record<string, unknown>>): string | undefined {
+  const dependencies = parseDeclaredDependencies(fields.dependencies);
+  return (
+    firstFault(fields, SHARED_RULES) ??
+    (dependencies.ok ? undefined : dependencies.reason) ??
+    firstFault(fields.experimental, EXPERIMENTAL_RULES, "experimental.")
+  );
+}
+
+/**
+ * D-CPL5-08: the first field of a marketplace.json entry whose value has a wrong type, as
+ * `<field>: <rule>`, or undefined. It never holds a value of the author.
+ */
+export function entryFault(entry: Readonly<Record<string, unknown>>): string | undefined {
+  return isText(entry.source) || isMap(entry.source)
+    ? (firstFault(entry, ENTRY_RULES) ??
+        firstFault(entry.author, AUTHOR_RULES, "author.") ??
+        sharedFault(entry))
+    : `source: ${INVALID_INPUT}`;
+}

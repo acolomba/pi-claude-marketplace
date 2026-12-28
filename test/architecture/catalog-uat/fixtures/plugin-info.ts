@@ -414,6 +414,24 @@ export const PLUGIN_INFO_FIXTURES: FixtureMap = {
       },
     },
 
+    // D-CPL5-08: a refused entry gives no version and no component.
+    "unavailable-with-refused-marketplace-entry-note": {
+      pi: piWithBothLoaded(),
+      message: {
+        kind: "plugin-info",
+        marketplaceName: "community-mp",
+        marketplaceScope: "user",
+        marketplaceDetails: { autoupdate: false },
+        plugin: {
+          status: "unavailable",
+          name: "hook-kit",
+          reasons: ["invalid manifest"],
+          notes: ["malformed marketplace entry: strict: must be boolean"],
+          componentsResolved: false,
+        },
+      },
+    },
+
     "state-only-installed-single-scope": {
       pi: piWithBothLoaded(),
       message: {

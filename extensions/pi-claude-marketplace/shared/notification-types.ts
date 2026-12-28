@@ -641,6 +641,8 @@ export interface PluginUnavailableMessage extends MessageBase {
   readonly version?: string;
   readonly description?: string;
   readonly partialHint?: boolean;
+  /** D-CPL5-08: why the resolver refuses the plugin, for the row's `cause:` line. */
+  readonly cause?: Error;
 }
 
 /** Partially available plugin row. */

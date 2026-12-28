@@ -66,7 +66,7 @@ import { loadMarketplaceManifest, type MarketplaceManifest } from "../../domain/
 import { hasMcpToolHook, profileFor } from "../../domain/mcp-implementation.ts";
 import { type DroppedMcpServer } from "../../domain/mcp-server-features.ts";
 import { assertRecordedMarketplaceName, mcpServerDisplayName } from "../../domain/name.ts";
-import { resolutionFor, resolveStrict } from "../../domain/plugin-resolver.ts";
+import { entryDefect, resolutionFor, resolveStrict } from "../../domain/plugin-resolver.ts";
 import { parseSkillSourceFrontmatter } from "../../domain/skill-source-frontmatter.ts";
 import {
   parseEntrySource,
@@ -1632,14 +1632,15 @@ async function buildBlock(args: {
   // because the D-01-32 read below is source-kind-dependent.
   const parsedSource = parseEntrySource(entry.source);
 
-  if (isUnsupportedEntrySource(entry.source)) {
+  const defect = entryDefect(entry);
+  if (defect !== undefined) {
     return invalidManifestBlock({
       marketplace,
       scope,
       marketplaceDetails,
       entry,
       installed,
-      reason: "unsupported source",
+      notes: [defect],
     });
   }
 
@@ -1669,7 +1670,7 @@ async function buildBlock(args: {
       marketplaceDetails,
       entry,
       installed,
-      reason: "invalid manifest",
+      notes: [],
     });
   }
 
@@ -1814,16 +1815,6 @@ async function workflowFolderNotes(
   ];
 }
 
-/** Recognizes the stub used for an invalid marketplace entry. */
-function isUnsupportedEntrySource(source: unknown): boolean {
-  return (
-    typeof source === "object" &&
-    source !== null &&
-    "source" in source &&
-    source.source === "unsupported"
-  );
-}
-
 /**
  * Reports a rejected manifest while preserving the recorded install state.
  */
@@ -1833,7 +1824,7 @@ function invalidManifestBlock(args: {
   marketplaceDetails: { readonly autoupdate: boolean };
   entry: MarketplaceManifest["plugins"][number];
   installed: InstalledRecordView | undefined;
-  reason: "invalid manifest" | "unsupported source";
+  notes: readonly string[];
 }): InfoBlock {
   const { marketplace, scope, marketplaceDetails, entry, installed } = args;
   if (installed === undefined) {
@@ -1846,7 +1837,8 @@ function invalidManifestBlock(args: {
         name: entry.name,
         ...(entry.version !== undefined && { version: entry.version }),
         ...(entry.description !== undefined && { description: entry.description }),
-        reasons: [args.reason],
+        reasons: ["invalid manifest"],
+        ...advisoryFields(args.notes),
         componentsResolved: false,
       },
       NO_COMPANION_NEEDS,
@@ -1858,8 +1850,8 @@ function invalidManifestBlock(args: {
     { pluginName: entry.name, version: installed.record.version, description: entry.description },
     {
       status: derivePersistedInstalledStatus(installed.verdict.effective.unsupported),
-      reasons: [args.reason],
-      notes: [],
+      reasons: ["invalid manifest"],
+      notes: args.notes,
     },
     installed.inventory,
   );
@@ -1914,9 +1906,10 @@ function wrapBlock(
  * the disable suspended, and they return on their own once the plugin is
  * enabled again.
  *
- * `unparseable` and `invalid manifest` are deliberately absent: both name a
- * marketplace-manifest defect, and a block that could not read its manifest
- * never reaches this shape (arm (a) returns first).
+ * `unparseable` and `invalid manifest` are deliberately absent. A block that
+ * could not read its marketplace manifest never reaches this shape (arm (a)
+ * returns first), and for a refused entry the row's note names the field and
+ * the rule (D-CPL5-08).
  */
 const DISABLED_ROW_REASONS: ReadonlySet<ContentReason> = new Set<ContentReason>([
   "not in manifest",
