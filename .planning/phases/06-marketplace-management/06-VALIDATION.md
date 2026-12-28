@@ -3,7 +3,7 @@ phase: "06"
 slug: marketplace-management
 status: draft
 nyquist_compliant: false
-wave_0_complete: false
+wave_0_complete: true
 created: "2026-12-27"
 ---
 
@@ -34,36 +34,36 @@ Set `TMPDIR=/var/tmp/pbt` before a heavy command.
 
 | Requirement | Risk to detect | Test | Status |
 | --- | --- | --- | --- |
-| PBM-01 | The page shows another autoupdate value than the one that the command uses | `browse.test.ts` with each pair of values, scenario with both files | Pending |
-| PBM-02, PBN-07 | A source is split, read as an option, or submitted by a paste | `plugin-browser.test.ts`, scenario with a source that starts with `--` | Pending |
-| PBM-02 | A credential inside a source shows in a result, Messages or Info | Unit tests of each place, scenario with a credential (Pi only) | Pending |
-| PBM-02 | A refused source is lost, or the same source under another state reads as a failure | Scenarios for a correction, a repeated source and the other configuration | Pending |
-| PBM-04 | An unreachable marketplace stops the others, or has no line in the result | Scenario with local repositories, one of them gone (Pi only) | Pending |
-| PBM-04 | An update moves plugins and does not say what they lost | Scenario with autoupdate and a new version that loses a part (Pi only) | Pending |
+| PBM-01 | The page shows another autoupdate value than the one that the command uses | `browse.test.ts`, MV1-value | Pending |
+| PBM-02, PBN-07 | A source is split, read as an option, or submitted by a paste | `plugin-browser.test.ts`, AD4-paste, AD12-blank, AD12-dash | Pending |
+| PBM-02 | A credential inside a source shows in a result, Messages or Info | `shown-command.test.ts`, `plugin-picker.test.ts`, AD11 (Pi only) | Pending |
+| PBM-02 | A refused source is lost, or the same source under another state reads as a failure | AD6, AD8-same, AD8-local, MJ1 | Pending |
+| PBM-04 | An unreachable marketplace stops the others, or has no line in the result | MU4, MU4-closed (Pi only) | Pending |
+| PBM-04 | An update moves plugins and does not say what they lost | MU5-moved, MU5-held (Pi only) | Pending |
 | PBM-04 | A marketplace that goes during its own update reads as updated or as a failure to retry | MU7 with another terminal, while the host holds the first answer (Pi only) | Pending |
 | PBM-04 | A checkout that was kept because its host does not answer reads as up to date | MU4-kept with the keep variable set (Pi only) | Pending |
-| PBM-05 | A bulk action counts or changes records that it does not name | Unit tests over scopes and configurations, scenario that reads both files | Pending |
-| PBM-06 | The removal takes more than the question named | Check under the lock in unit tests, scenario with a second session (Pi only) | Pending |
-| PBM-06 | A failed read looks like "nothing needs it", or the question offers a Remove that the command refuses | Unit tests of the preview, scenario with a dependent | Pending |
+| PBM-05 | A bulk action counts or changes records that it does not name | `market-autoupdate.test.ts`, AU4-scope, AU4-local, AU5 | Pending |
+| PBM-06 | The removal takes more than the question named | `removal-plan.test.ts`, RM6 (Pi only) | Pending |
+| PBM-06 | A failed read looks like "nothing needs it", or the question offers a Remove that the command refuses | `removal-plan.test.ts`, RM5-refused, RM7-refused, RM7-goes | Pending |
 | PBM-06 | The result leaves out a plugin that needs a removed one since after the question | RM5-warns with another terminal, `removal-plan.test.ts`, `browse-market.test.ts` (Pi only) | Pending |
-| PBM-06 | Checks, filters or Retry keep a marketplace that is gone, or lose one that the other scope still has | `plugin-browser.test.ts`, scenario with one name in both scopes | Pending |
-| PBM-03 | Bootstrap shows although a scope has the official marketplace, or adds it twice | Scenario with a record that arrives before Retry (Pi only) | Pending |
+| PBM-06 | Checks, filters or Retry keep a marketplace that is gone, or lose one that the other scope still has | `plugin-browser.test.ts`, RM8, RM8-twin | Pending |
+| PBM-03 | Bootstrap shows although a scope has the official marketplace, or adds it twice | BS3-project, BS4-action, BS4-retry | Pending |
 | PBM-02, PBM-03, PBM-04, PBM-06 | A command ends with its browser, or its result and its reload get lost | BS2-closed, AD12-closed, MU4-closed (a Retry of two), MU5-closed, RM10-closed: close, let it end, open again (Pi only) | Pending |
 | PBM-02 to PBM-06 | A late result takes the page, the form, the tab, the marker or the search of a user who went on | BS2-left, AD12-left, MU7, AU1-left, RM8-left (Pi only) | Pending |
-| PBM-01 to PBM-06 | At 60×20 a long source or question pushes Cancel or the names out of reach | Comparison at every size at the phase gate, and as above in each plan | Pending |
+| PBM-01 to PBM-06 | At 60×20 a long source or question pushes Cancel or the names out of reach | AD2-long, C8-long, RM9, Q1-box, MV4 at the sizes above | Pending |
 
-Three paths run code that another case proves: a Retry of Bootstrap, a Retry of a removal, and a browser that closes during an autoupdate change. `06-CASES.md` names each with that case and the reason, under `Paths without a scenario of their own`.
+Five paths share tested code. They cover late retries of Bootstrap, a removal or one marketplace update, a switch after close and an update while another page is open. `06-CASES.md` names each with that case and the reason, under `Paths without a scenario of their own`.
 
 ## Wave 0 Requirements
 
-The plan that first needs one of these makes it before the scenario that uses it:
+The first scenario for each item used the following support. The marketplace entries in the comparison ended with their respective controls.
 
-- [ ] A stand-in for the official marketplace that needs no network
-- [ ] Local git repositories as marketplace sources, one of which can disappear
-- [ ] `features/lib/plugin-picker.ts`: the work rows of the new verbs
-- [ ] `scripts/tui-unshipped.mjs`: one entry for each part of the marketplace actions
-- [ ] A step that holds a marketplace command at its first read under the lock, for the late results in 06-05 and 06-07
-- [ ] `06-CASES.md`
+- [x] A stand-in for the official marketplace that needs no network
+- [x] Local git repositories as marketplace sources, one of which can disappear
+- [x] `features/lib/plugin-picker.ts`: the work rows of the new verbs
+- [x] `scripts/tui-unshipped.mjs`: one entry for each part of the marketplace actions
+- [x] A step that holds a marketplace command at its first read under the lock, for the late results in 06-05 and 06-07
+- [x] `06-CASES.md`
 
 ## Manual-Only Verifications
 

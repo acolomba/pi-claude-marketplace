@@ -10,8 +10,8 @@ The letters are those of the inventory: BS for Bootstrap, AD for Add, MU for Upd
 | --- | --- |
 | [bootstrap.feature](../../../features/plugin/tui/bootstrap.feature) | BS1, BS2-browse, BS2-markets, BS2-failed, BS2-left, BS2-closed, BS3, BS3-project, BS4-action, BS4-retry |
 | [add-marketplace.feature](../../../features/plugin/tui/add-marketplace.feature) | AD1, AD2-cut, AD2-long, AD3, AD4-paste, AD4-text, AD5, AD6, AD6-retry, AD7-scope, AD7-search, AD8-same, AD8-local, AD9, AD10, AD11, AD12-blank, AD12-quote, AD12-home, AD12-dash, AD12-needed, AD12-closed, AD12-left |
-| [marketplace.feature](../../../features/plugin/tui/marketplace.feature) | MV1-value, MV1, MV1-none, MV3, MJ1 |
-| [remove-marketplace.feature](../../../features/plugin/tui/remove-marketplace.feature) | RM1, RM2, RM5-warns, RM5-refused, RM6, RM9 |
+| [marketplace.feature](../../../features/plugin/tui/marketplace.feature) | MV1-value, MV1, MV1-none, MV3, MV4, MJ1 |
+| [remove-marketplace.feature](../../../features/plugin/tui/remove-marketplace.feature) | RM1, RM2, RM3, RM4, RM5-warns, RM5-refused, RM6, RM7-refused, RM7-goes, RM8, RM8-twin, RM8-left, RM9, RM10, RM10-closed, RM10-part |
 | [marketplace-autoupdate.feature](../../../features/plugin/tui/marketplace-autoupdate.feature) | AU1, AU1-left, AU2, AU3-now, AU3-already, AU4-scope, AU4-local, AU5, AU6 |
 | [browse.feature](../../../features/plugin/tui/browse.feature) | E1, changed twice: Bootstrap, then the sentence that names both commands |
 | [filters.feature](../../../features/plugin/tui/filters.feature), [pointer.feature](../../../features/plugin/tui/pointer.feature), [terminal.feature](../../../features/plugin/tui/terminal.feature) | 18 changed steps: the controls end with `Bootstrap ^B` |
@@ -47,6 +47,11 @@ The last hidden key was Actions on Marketplaces. All controls above lists now us
 | The plugins of a marketplace that Add declares | The field `published` of a fixture names folders with a marketplace that no scope has. `offerPublished` gives the pin their plugins when it adds the record, and `setup` writes the folders | The pin knows no plugin of a new marketplace. What a folder offers is a fact of the fixture |
 | `source missing` for a folder that does not exist | The failure of a fixture has the field `isMistyped`. The pin fails as told, and `obstruct` does nothing in Pi | The typed folder alone makes the command fail |
 | A refusal names the source already recorded for that name | `seedResult` uses the fixture's original source in the refusal | Another source can have the same name, even when it spells the same folder differently. The typed add refuses it. The user can compare the two sources. The recorded source is masked |
+| `(declared in Base)`, `(declared in Local)`, `(unused dependency)`, `Uninstalled …` | `wordRemoval` uses the pin's own removal plan and the fixture's automatic installations | The pin omits the reasons and individual uninstalls. Its blanket statements about retention and disabling on load do not apply in Pi |
+| The catalog after a second declaration or re-add | `offerPublished` supplies the shared offers in RM8-twin and offers them again in RM8 | The pin has no shared folder |
+| The missing source after a successful Bootstrap | `seedFailure` arms the refusal on the first successful Bootstrap notice in MJ1 | A failure on the first operation would fail Bootstrap instead of Add |
+
+Only Pi can report a repaired download, a waiting dependency installed or refused, a missing declaration, an unreadable catalog and its reason, and actual lock or host failures. Its update reports changed, current, failed, kept or disappeared records, plus plugin versions, omissions, holds, new dependencies and failures. A switch names a failure in one scope. Its removal question and result explain blocked choices, retained dependencies, uninstalled and failed plugins, kept workflows, holders, the effect of apply and any unreadable dependencies. These results appear in the cases below. They have no general text substitution in the driver.
 
 The page of Bootstrap and the form of Add stay open on both sides after a failure, so `leaveAfterFailure` and the driver leave them alone, like the form of an installation.
 
@@ -156,7 +161,7 @@ The pin cannot hold a git response, fail a request, act from another terminal or
 
 ## Narrow screens
 
-All 444 cases match at 60×20. The run has 445 matching folders because K10-refuse also reopens at the restored size. On Marketplaces, `Actions ^A` fits between `Add marketplace ^N` and `Bootstrap ^B` on the line below Scope. The control costs no extra list row. A declared marketplace has its switch just above Remove marketplace. The added action leaves the other rows in place. At 60 columns a long source adds Info before Update marketplace. The three scope choices and both configuration choices on Autoupdate each fit on one line. The last run at 61×21 had the 389 cases before Add. The controls took these places there.
+In 06-05 all 444 cases matched at 60×20. The run has 445 matching folders because K10-refuse also reopens at the restored size. On Marketplaces, `Actions ^A` fits between `Add marketplace ^N` and `Bootstrap ^B` on the line below Scope. The control costs no extra list row. A declared marketplace has its switch just above Remove marketplace. The added action leaves the other rows in place. At 60 columns a long source adds Info before Update marketplace. The three scope choices and both configuration choices on Autoupdate each fit on one line. The first sweep at 61×21 had 389 cases before Add. The longer routes below repeat that size after Remove. The controls took these places there.
 
 | Page | Place of `Bootstrap ^B` | Effect |
 | --- | --- | --- |
@@ -246,7 +251,33 @@ A failure offers Open marketplace while the record exists in that scope. Retry a
 
 A saved removal drops the record's pages, forms, Info and catalog as well as plugin pages with no remaining offer. A surviving offer renews the page. The current tab stays selected. Checks and excluded filters leave with the last record of the name. The marketplace search clears with the last record. An outside removal leaves the page text in place and its next action reports the missing marketplace.
 
+### Longer routes
+
+On 2026-12-28 (06-08) these comparisons ran at 120×40, 60×20, 61×21, 80×24 and 100×32. The first number counts transitions at the default size. The resize events of MV4 run only there.
+
+| Route | Transitions | What the frames show |
+| --- | --- | --- |
+| MV4 | 13 | End, Up selects Enable autoupdate. The marker follows that action when Info appears or disappears at 60 and 100 columns and after the warning at 59 columns. The page has eight actions at 60 and seven at 100. The state remains visible. |
+| Q1-box | 20 | The marketplace page reaches Remove marketplace and returns to Browse plugins. The catalog shows which rows have a box. |
+| C8-long | 13 | End and three Up keys reach Info past Enable autoupdate and Update marketplace. Enter opens the source and End reaches the bottom. C8-apostrophe-info and C8-question-info share this route. |
+| P8 | 16 | End reaches lib-40 and search narrows the list on Browse and in the catalog. |
+| P9 | 40 | The pointer, wheel, arrows and drag operate on both lists with Bootstrap present on Browse. |
+| P15 | 22 | The page keys move through the same 40 offers twice, with one fewer row in the catalog at 120 columns. |
+| P15-mixed | 14 | Four descriptions change the first page of each list. The Pi scenario also tests a list of 60 with descriptions in the middle. |
+
+### Remaining comparison rules
+
+The only entries of `tui-unshipped.mjs` are Pending (tab, including compact position), Autoapply (Settings row and value), Import, Reset and Help (Settings rows and descriptions, plus the Help footer hint). The first two end in Phase 7, the rest in Phase 8. Replay skips the absent tab and rows, including their focus stops. The comparison records the pin's intervening frames. No key, row, gap or empty-state sentence of a marketplace is hidden.
+
+The rules from [05-CASES.md](../05-installed-plugin-management/05-CASES.md#rules-of-the-comparison) and its [reviewed differences](../05-installed-plugin-management/05-CASES.md#reviewed-differences) still apply to plugin operations. In particular:
+
+- The driver removes only matching idle Pi cells after exit or below the resize warning. Monochrome drops colors. D-PBT-06 marks the selected blank on an unstyled question. D-PBT-07 orders offers and installed names alphabetically. PBC-04 uses `Requires mcp` on Info. PBC-05 uses `fetch` in Messages for the pin's `info --fetch`.
+- The pin gets component and dependency labels, omitted parts and runtime warnings from the fixture because it has no loader. A disabled plugin retains the offer's server warnings. A Local override gets its label and the refused change links back to the plugin. Update, reinstall, uninstall and prune keep their version, loss, saved data, holder and per-plugin result words. Long results point to Messages.
+- The driver closes only the extra forms the pin leaves after a failure and preserves the reason and causes. Bootstrap, Add and install keep their forms. The fixture supplies the failed operation and its causes because the pin has only one generic error.
+
 ## Paths without a scenario of their own
+
+Rechecked on 2026-12-28. `startAgain` sends a removal to `askMarket` for a fresh question and the other commands to `runMarket`. After submission `finish` records the result before `present` looks for a live browser. `show` checks the view again after the read.
 
 | Path | Case that proves the same code | Why that is enough |
 | --- | --- | --- |
@@ -256,9 +287,86 @@ A saved removal drops the record's pages, forms, Info and catalog as well as plu
 | A switch ends after the browser closes | BS2-closed, MU5-closed and the two closed-browser switch tests | `finish` gives success or failure to the session. A switch has no loop or reload of its own |
 | An update ends while a different page is open | MU7 and the browser tests for renewal | The browser refreshes the records of open pages and only leaves the form that started the operation |
 
+## Source audit
+
+Each row links an obligation to a route, a unit test file or a review below. A comparison covers only the shared part of a route. The scenarios run the commands in Pi.
+
+| Source | ID | Check | Evidence |
+| --- | --- | --- | --- |
+| Roadmap | 1 | Find a marketplace and open the right catalog | AD7-search, MV1, MV1-value |
+| Roadmap | 2 | Edit, correct and reveal a source, or bootstrap once | AD2-long, AD3, AD4-paste, AD6, AD7-scope, BS4-retry, MJ1 |
+| Roadmap | 3 | Refresh one or several and separate the results | MU1, MU3-all, MU4, MU5-moved |
+| Roadmap | 4 | Switch, count and write only the chosen declarations | AU2, AU4-scope, AU4-local, AU5 |
+| Roadmap | 5 | Review before removing and retire only obsolete offers | RM1, RM2, RM4, RM6, RM8-twin |
+| Roadmap | 6 | Keep the selected boxes through the complete marketplace page | Q1-box |
+| Requirement | PBM-01 | Search, source, scope, configuration, counts, effective value and catalog | AD7-search, MV1, MV1-value, MV3, C8-long |
+| Requirement | PBM-02 | Add a source, preserve refused input and reveal the result | AD1, AD6, AD7-scope, AD7-search, AD10, AD11 |
+| Requirement | PBM-03 | Add the official marketplace once in User | BS2-browse, BS3-project, BS4-action, BS4-retry |
+| Requirement | PBM-04 | Named and scoped refresh with separate plugin outcomes | MU1, MU3-user, MU4, MU5-held, MU5-moved |
+| Requirement | PBM-05 | Effective values, counts and writes | MV1-value, AU1, AU2, AU4-scope, AU4-local, AU5 |
+| Requirement | PBM-06 | Preview deletions and retention, preserve other scopes, clean up | RM1, RM2, RM3, RM4, RM6, RM8, RM8-twin |
+| Requirement | PBN-07 | Caret, cut, restore, Unicode and paste in Source and search | AD2-cut, AD2-long, AD3, AD4-paste, P8, `text-editor.test.ts` |
+| Decision | D-01 | Use typed handlers and repeat checks under lock | `browse-market.test.ts`, RM6, MJ1 |
+| Decision | D-02 | Choose only the record's scope and applicable layers | MV1, AU1, AU2, RM2 |
+| Decision | D-03 | Separate success, no change and error from plugin results | AD8-same, AD9, MU4, MU5-held |
+| Decision | D-04 | Opening forms stays offline | BS1, BS3, AD4-paste, `browse-market.test.ts` |
+| Decision | D-05 | No cancellation after confirmation, result survives closing | BS2-closed, AD12-closed, MU4-closed, RM10-closed |
+| Decision | D-06 | Same facts on page and Info, name deciding configuration | MV1, MV1-value, MV4, C8-long |
+| Decision | D-07 | Counts and Browse follow the selected record | MV1, RM8-twin |
+| Decision | D-08 | Keep actions for a broken catalog, explain a blocked removal | MV3, RM7-refused, RM7-goes |
+| Decision | D-09 | Start in Source, edit, paste, leave with Escape | AD1, AD2-cut, AD2-long, AD3, AD4-paste, AD4-text |
+| Decision | D-10 | One argument, including quotes and dashes | AD12-blank, AD12-quote, AD12-dash |
+| Decision | D-11 | Ask for a source and preserve refused text and caret | AD5, AD6 |
+| Decision | D-12 | Reveal only as needed, keep other filters | AD7-scope, AD7-search, AD10 |
+| Decision | D-13 | Same, extra or conflicting declaration | AD8-same, AD8-local, AD9 |
+| Decision | D-14 | Hide credentials, retain original for Retry | AD11, `market-command.test.ts`, `shown-command.test.ts` |
+| Decision | D-15 | Name a dependency installed by Add and signal reload | AD12-needed, AD12-closed |
+| Decision | D-16 | Offer Bootstrap on both tabs only when absent | BS1, BS3, BS3-project, BS2-browse |
+| Decision | D-17 | Check again on Enter and Retry | BS4-action, BS4-retry |
+| Decision | D-18 | Named refresh from page, scoped form starts on All | MU1, MU3-all, MU3-user |
+| Decision | D-19 | Current, changed, failed, and retry only failures | MU3-all, MU4, MU4-kept, MU4-closed, MU7 |
+| Decision | D-20 | Name versions, omissions, holds and failures, reload for plugin changes | MU5-moved, MU5-held, MU5-closed, MU6, MJ1 |
+| Decision | D-21 | Renew open pages and drop obsolete checks and retries | MU2, MU7, `plugin-browser.test.ts`, `retry.test.ts` |
+| Decision | D-22 | Choose the deciding layer and explain overrides | AU1, AU2, AU3-now, AU3-already |
+| Decision | D-23 | Count by scope and configuration, hide zero actions | AU4-scope, AU4-local, AU5 |
+| Decision | D-24 | Cancel first, choose a declaration if needed | RM1, RM2 |
+| Decision | D-25 | Name removals, deleted data, holders and dependencies first | RM1, RM2, RM3, RM4, RM5-warns, RM9 |
+| Decision | D-26 | Refuse a wider removal and renew the question | RM6, `removal-plan.test.ts` |
+| Decision | D-27 | Give the reason and withhold Remove when blocked | RM5-refused, RM7-refused |
+| Decision | D-28 | Retry asks again and requires a current target | RM10, RM10-part, `retry.test.ts` |
+| Decision | D-29 | Select successor and keep other scope's catalog and checks | RM8, RM8-twin, RM8-left, MJ1 |
+| Decision | D-30 | No hidden marketplace controls or shortened routes for them | Comparison self-test, Q1-box, C8-long, P8, P9, P15, P15-mixed |
+| After research | Effective autoupdate | Local value, Base value, default | MV1-value, `browse.test.ts` |
+| After research | Undeclared record | Omit switch, explain retention | MV1-none, RM4 |
+| After research | Unreadable catalog | Keep row, block an unsafe removal | MV3, RM7-refused, RM7-goes |
+| After research | Source text | Trim outer blanks only on submission | AD12-blank, AD12-dash, `market-command.test.ts` |
+| After research | Outcomes | Use typed facts to distinguish identical rows | AD8-local, RM2, `browse-market.test.ts` |
+| After research | Same folder, other spelling | Name the recorded source on conflict | AD9, `market-outcome.test.ts` |
+| After research | Update | Account for missing rows, failures and lost parts | MU4-kept, MU5-moved, MU5-held, MU7 |
+| After research | Bulk Autoupdate | Omit undeclared records | MV1-none, AU4-local |
+| After research | Full removal | Name unused dependencies and warn about apply | RM3, RM5-warns |
+| After research | One of two configurations | Block when a holder requires it | RM5-refused |
+| After research | Evidence | Retire all three control entries | Rules of the comparison, comparison self-test |
+| After research | Info | Same labels with a separate state | MV1-value, MV3, `plugin-browser.test.ts` |
+| Edge | PBM-01, unreadable facts | Give the reason or unknown | MV3, assumption below |
+| Edge | PBM-02, special paths | Leave validation to the command | Assumption below |
+| Edge | PBM-02, duplicate | Repeat one declaration without writing again | AD8-same |
+| Edge | PBM-03, idempotency | Hide both controls when either scope has it | BS2-browse, BS3-project |
+| Edge | PBM-03, concurrency | Complete once across navigation or close | BS2-left, BS2-closed, `plugin-browser.test.ts` |
+| Edge | PBM-03, race | Another terminal adds first | BS4-action, BS4-retry |
+| Edge | PBM-04, repeat | Report no change | MU1, MU6 |
+| Edge | PBM-04, concurrent change | Lock refusal, stale target and late result | MU7, `market-outcome.test.ts`, `plugin-browser.test.ts` |
+| Edge | PBM-05, concurrent change | Recheck under lock after the count | AU6 for lock failure, assumption below |
+| Edge | PBM-06, concurrent change | Compare membership under the lock | RM6, assumption below |
+| Edge | PBM-06, partial failure | Name both outcomes and ask again | RM10-part |
+| Edge | PBM-06, navigation | Keep tab and result across close and retire missing pages | RM8-left, RM10-closed |
+| Edge | PBN-07, idempotency | Busy Enter, cut restore and replacement | AD2-cut, `text-editor.test.ts`, `plugin-browser.test.ts` |
+| Edge | PBN-07, concurrency | Preserve input across resize, refresh and late answer | AD12-left, `plugin-browser.test.ts` |
+| Edge | PBN-07, paste | A newline cannot confirm a form | AD4-paste |
+
 ## Inventory rows
 
-The rows are those of [06-RESEARCH.md](06-RESEARCH.md), "Inventory of prototype behavior". The third column names the plan that owns the row. The plan that finishes a row fills its last cell.
+The rows are those of [06-RESEARCH.md](06-RESEARCH.md), "Inventory of prototype behavior". The third column names the plan that owns the row. The last column gives its evidence.
 
 | ID | Behavior | Plan | Evidence |
 | --- | --- | --- | --- |
@@ -302,6 +410,74 @@ The rows are those of [06-RESEARCH.md](06-RESEARCH.md), "Inventory of prototype 
 | RM9 | A long question at 60×20 keeps Cancel in view | 06-06 | RM9 |
 | RM10 | Retry of a failed removal asks again | 06-07 | RM10, RM10-closed, RM10-part |
 | MV1 | Page: source, counts, autoupdate, configuration, who decides | 06-05. 06-01 delivered the value of autoupdate | MV1, MV1-value, MV1-none |
-| MV2 | All actions of the page, packed at 60×20 | 06-06 the packed page, 06-08 the route Q1-box | RM9 |
+| MV2 | All actions of the page, packed at 60×20 | 06-06 the packed page, 06-08 the route Q1-box | RM9, Q1-box, MV4 |
 | MV3 | The page of an unreadable catalog | 06-05 | MV3 |
-| MV4 | A resize keeps the marked action | 06-08 | |
+| MV4 | A resize keeps the marked action | 06-08 | MV4, `plugin-browser.test.ts` |
+
+## Prohibitions that a person must judge
+
+| Plan | What must not happen | How to check |
+| --- | --- | --- |
+| 06-01 | Display a shadowed value | MV1-value and the full layer table in `browse.test.ts` |
+| 06-01 | Claim Bootstrap added an existing record | BS4-action, BS4-retry |
+| 06-01 | Substitute a different source, scope or configuration | BS2-browse inspects the declaration and host |
+| 06-02 | Add special handling for other drives, devices or pipes | Flagged assumptions |
+| 06-02 | Submit a paste | AD4-paste and the input tests |
+| 06-02 | Split a source or parse flags out of it | AD12-blank, AD12-quote, AD12-dash |
+| 06-02 | Change refused text | AD6 and MJ1 correct it in place |
+| 06-03 | Disclose a credential outside Source, including transient rows, command or debug log | AD11, `plugin-picker.test.ts`, `shown-command.test.ts` and the credential tests |
+| 06-03 | Omit installed or failed dependencies | AD12-needed, AD12-closed, `market-outcome.test.ts` |
+| 06-03 | Retry a Bootstrap that has already succeeded elsewhere | BS4-retry counts requests |
+| 06-04 | Call an unreached marketplace current | MU4, MU4-kept, MU7 |
+| 06-04 | Omit plugin moves, losses, holds or errors | MU5-moved, MU5-held |
+| 06-04 | Retry a successful catalog | MU4, MU4-closed |
+| 06-05 | Present unknown data as zero or off | MV3, Flagged assumptions |
+| 06-05 | Trust an earlier count after a concurrent change | Flagged assumptions |
+| 06-05 | Write outside the counted selection | AU4-local and AU5 inspect the files. See the Base alignment caveat under Autoupdate value |
+| 06-05 | Ignore a Local override in a result | AU3-now, AU3-already |
+| 06-05 | Present an unreadable catalog as empty | MV3 |
+| 06-06 | Treat order or version alone as widening a removal | Flagged assumptions |
+| 06-06 | Delete more than the question named | RM6 and the two checks in `removal-plan.test.ts` |
+| 06-06 | Offer removal without warning about deleted data | RM1, RM3, RM9 |
+| 06-06 | Treat a failed read as proof of no holders | RM7-refused, RM7-goes |
+| 06-07 | Remove on Retry before another confirmation | RM10, RM10-part |
+| 06-07 | Hide either side of partial failure | RM10-part |
+| 06-08 | Promise cancellation, undo or Keep data for a marketplace | Read the browser paragraphs in both languages against RM1, RM3, RM4, RM5-warns and the closed-browser cases |
+
+## Flagged assumptions
+
+The following edges have no assigned class. Each has a limit to its proof.
+
+- PBM-02. Other drives, devices and named pipes go to the same typed source reader. The tests use ordinary local paths and git hosts. They do not open a device or a pipe.
+- PBM-01. A missing fact should show as unknown or with its reason. MV3 covers catalog failure. A default autoupdate value on an undeclared record in MV1-none is a known policy value.
+- PBM-05. A second writer can change the records after counting. The typed command reads again and its result wins. AU6 tests contention. It cannot establish every ordering of two writes.
+- PBM-06. The expectation protects membership and the distinction between one declaration and the entire record. A replacement version under the same key requires no new confirmation. RM6 covers an additional key.
+
+## Pi only
+
+| Cases | Why the shared route is insufficient |
+| --- | --- |
+| BS2-left, BS2-closed, BS4-action, BS4-retry | Delayed effects and a second writer |
+| AD11, AD12-blank, AD12-quote, AD12-home, AD12-dash | Live credentials, typed parser, file bytes and a real refusal |
+| AD12-needed, AD12-closed, AD12-left | Dependency installation and late results |
+| MV1-none, MV3 | Undeclared state and a broken catalog |
+| MU4, MU4-kept, MU4-closed, MU5-moved, MU5-held, MU5-closed, MU6, MU7 | Broken hosts, plugins on disk, retries and races |
+| AU1-left, AU5, AU6 | Late answers, file contents and lock failure |
+| RM3, RM4, RM5-warns, RM5-refused, RM6, RM7-refused, RM7-goes | Dependency graph, data, concurrent writer and bad catalog |
+| RM8-left, RM10-closed, RM10-part | Late answer and partial removal |
+| MJ1 | The comparison ends after installation. Pi updates the plugin and checks live skill and MCP availability after both reloads |
+
+MU2 also checks disappearing selection in Pi and MU3-user checks scoped writes and result details there. P15-mixed uses a separate Pi scenario for a page boundary among tall entries. The comparison covers mixed heights at the start of both lists.
+
+## Weak proofs
+
+The following cases have an injected assertion failure and a clean rerun. They lack a product failure on a valid earlier scenario or cover a path that already worked. Fixture, navigation and wording mistakes are excluded as evidence of product failure.
+
+| Plan | Cases | Reason |
+| --- | --- | --- |
+| 06-01 | BS3-project, BS2-closed | The absent control or shared completion behavior already held |
+| 06-02 | AD2-cut, AD2-long, AD4-paste, AD4-text, AD7-scope, AD7-search | The shared editor and record selection shipped first |
+| 06-03 | AD8-same, AD10, AD11, AD12-blank, AD12-quote, AD12-home, AD12-dash, AD12-left | Existing behavior, corrected setup or expectations. AD11 also has a failing credential detector test |
+| 06-05 | AU1-left | The existing completion path kept focus |
+| 06-07 | RM3, RM7-refused, RM8-twin, RM10-closed | Passed before the corresponding change once fixtures were valid |
+| 06-08 | MJ1 and the longer routes | Integration of existing actions. MV4 separately failed on the old resize code in Pi and the unit test |

@@ -34,7 +34,7 @@ The letters are H for the form of one plugin, J for remote plugins and the ends 
 | --- | --- | --- |
 | `plugin updates` | `Update now`, `Reinstall`, `Update plugins`, `Reinstall plugins`, `Prune unused dependencies`, and the spare row that `Reinstall` takes from a page. `Actions ^A` on Installed where no plugin comes from git | Phase 5. The entry ended on 2026-12-27 (05-07) |
 | `removal options` | `[ ] Keep data`, `[ ] Prune unused dependencies`, and the keys that clear Prune on the pin | Phase 5. The entry ended on 2026-12-26 (05-02) |
-| `marketplace actions` | The rows and controls that change marketplaces, Bootstrap, and the guidance of an empty Browse | Phase 6 |
+| `marketplace actions` | The rows and controls that change marketplaces, Bootstrap, and the guidance of an empty Browse | Phase 6. The last entry ended on 2026-12-28 (06-06) |
 | `pending` | The tab Pending in the full and in the compact strip | Phase 7 |
 | `autoapply` | The row in Settings and its second row | Phase 7 |
 | `import`, `reset` | Each row in Settings and its description | Phase 8 |
@@ -310,7 +310,7 @@ One plugin that is left installs as a single one does. It gets a row for its dow
 
 Earlier phases left three rows to this one. The hidden count of TUI-S79 is Q3 and Q4. A message with several commands, G7 of Phase 3, is U13. An unavailable plugin that leaves the selection, F9 of Phase 3, is Q6 and U9.
 
-PBN-03 waits for the tab Pending in Phase 7, and PBN-07 for the Source field in Phase 6. Nothing here completes them.
+PBN-03 waits for the tab Pending in Phase 7. The Source field of PBN-07 shipped on 2026-12-27 (06-02).
 
 ## Inventory rows
 
@@ -473,7 +473,7 @@ The edge probe could not classify these two.
 | J6-consent | The form with Partial on, before the download |
 | J7-moved | The form of the fetched plugin with Map model on, before the install |
 | J8-named | The form of the fetched plugin with Partial on, before the install |
-| Q1-box | Browse with every status. The page of a marketplace with a fetch and an installed plugin packs its rows on the pin until Phase 6, see [05-CASES.md](../05-installed-plugin-management/05-CASES.md), "Longer routes". So the shared scenario alone shows its catalog. Q2 has the boxes of a catalog |
+| Q1-box | Browse with every status. Since 2026-12-28 (06-08) the comparison also covers the packed marketplace page, its first and last actions and its catalog. See [06-CASES.md](../06-marketplace-management/06-CASES.md#longer-routes) |
 | Q3-keep | The search, the filters and the other tab, before `Disable plugin`. The marker goes to the first row before the filter, because an empty list keeps the place of the marker in Pi (PBC-03) |
 | Q7-removed | The boxes on Browse and the page of the remote plugin, before its fetch |
 | U4-fail, U11-known | The form with its choices, before the run |

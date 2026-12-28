@@ -447,7 +447,7 @@ Open the browser in Pi's terminal with either command.
 /claude:plugin
 ```
 
-Use Left and Right to switch between **Browse**, **Installed**, **Marketplaces**, **Messages** and **Settings**. Move with Up and Down. Press Enter to open the selected row. If you have no marketplaces, close the browser and use `/claude:plugin marketplace add <source>`.
+Use Left and Right to switch between **Browse**, **Installed**, **Marketplaces**, **Messages** and **Settings**. Move with Up and Down. Press Enter to open the selected row. If you have no marketplaces, **Bootstrap** adds the official Claude Code marketplace. To add your own, choose **Add marketplace**.
 
 To search a list, start to type. A plugin must match every word, and quotes turn several words into one phrase. The best match comes first. Press `/` to start again with an empty search. On a list with a search, Esc clears the search first.
 
@@ -477,7 +477,13 @@ To update or reinstall several plugins, press Ctrl+A on **Installed**, or open t
 
 Ctrl+A on **Installed** also offers **Prune unused dependencies**, which deletes the saved data of what it removes. Check **Dry run** to see the list first, without a change. The prune itself looks again, so it can remove other plugins than the list named.
 
-Esc goes back one screen and closes the browser from the top level. Ctrl+C returns to Pi from any screen. Closing the browser cancels a fetch, also one that **Install** started. If you install several plugins, also with **Retry**, the current one finishes and no other one starts. Any other operation that you confirmed goes on, and the next browser shows its result in **Messages**. Wait for that result before you reload or quit Pi. A reload ends a **Retry** of several updates or reinstalls after the current plugin, and if you quit, the operation can end early. The browser cannot stop or undo an update, a reinstall, an uninstall or a prune.
+On **Marketplaces**, press Ctrl+N to add a folder, a GitHub repository (`owner/repo`) or an address. If you paste the source, the form waits for Enter. If Pi refuses it, you can correct it in place. Messages hide passwords and tokens in the source. **Retry** can still use the original source until you reload Pi.
+
+Open a marketplace to browse or fetch its plugins, update its catalog, switch autoupdate on or off, or remove it. On the list, press Ctrl+A to update the marketplaces in a scope or change their autoupdate settings. With autoupdate on, updating a marketplace also updates its plugins, even when Pi leaves out parts of the new versions. The result names those parts.
+
+**Remove marketplace** uninstalls plugins from that marketplace in its scope and deletes their saved data. There is no **Keep data** here. Before you confirm, the browser lists the plugins it will uninstall and the ones it will keep. It also lists plugins from other marketplaces that still need the ones you remove, or warns you if it cannot check. **Cancel** is selected at first. A dependency that another plugin needs can keep the marketplace in place. If **Base** and **Local** both declare the marketplace, you choose which declaration to remove. The other stays.
+
+Esc goes back one screen and closes the browser from the top level. Ctrl+C returns to Pi from any screen. Closing the browser cancels a fetch, also one that **Install** started. If you install several plugins, also with **Retry**, the current one finishes and no other one starts. Any other operation that you confirmed goes on, and the next browser shows its result in **Messages**. Wait for that result before you reload or quit Pi. A reload ends a **Retry** of several updates or reinstalls after the current plugin, and if you quit, the operation can end early. The browser cannot stop or undo an update, a reinstall, an uninstall, a prune or a change to a marketplace.
 
 When your changes need a reload, press Ctrl+R, or choose **Reload now** under **Settings**. The browser closes and Pi loads the changes. If Pi says that the session is busy, wait until it is idle and try again. If Pi reports that the reload failed, run `/reload`.
 

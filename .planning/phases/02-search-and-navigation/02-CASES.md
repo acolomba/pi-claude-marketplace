@@ -412,7 +412,7 @@ I read every rule of `scripts/tui-compare.mjs` and `scripts/tui-scenarios.mjs` o
 | Pending, Messages and Settings tabs, the count of the compact strip, message counts, `Reload now ^R`, `Fetch`, the prompt of a long result (D-PBT-05) | Phase 3 (Pending: Phase 7) |
 | Selection checkbox and its columns, `Space select`, Partial, Map model and the rows that they take from the text of the install form, `Install` and the Partial note on the page of a partial or a remote plugin | Phase 4. All gone on 2026-12-25, see [04-CASES.md](../04-compatibility-and-batch-installs/04-CASES.md) |
 | `Actions ^A` on Installed, Update now, Reinstall, Update plugins, Reinstall plugins, Keep data, Prune | Phase 5. All gone on 2026-12-27, see [05-CASES.md](../05-installed-plugin-management/05-CASES.md) |
-| `Bootstrap ^B`, `Add marketplace ^N`, marketplace `Actions ^A`, Update marketplace, Enable autoupdate, Remove marketplace, and the sentences that name them | Phase 6 |
+| `Bootstrap ^B`, `Add marketplace ^N`, marketplace `Actions ^A`, Update marketplace, Enable autoupdate, Remove marketplace, and the sentences that name them | Phase 6. Done on 2026-12-28 (06-01 through 06-06) |
 | `? help` | Phase 8 |
 
 Four rules have no end, because each is a decided difference and not a hidden control:
@@ -425,7 +425,7 @@ Four rules have no end, because each is a decided difference and not a hidden co
 ### Where the two sides are not compared
 
 - F17 is proved in Pi only, by case P7 and a unit test. The comparison ends that route before the click.
-- A long Browse list, P9, P15 and P15-mixed have no comparison in Browse. At 60 and 61 columns the pin gives `Bootstrap ^B` a row of its own, so its list has one row less until Bootstrap ships in Phase 6. The catalog of a marketplace is compared at every size. For Browse, only the Cucumber scenarios of P15 and P15-mixed have a list that does not fit.
+- On 2026-12-28 (06-08) P8, P9, P15 and P15-mixed began comparing Browse and then the marketplace catalog with 40 installable plugins, including at 60 and 61 columns. Both browsers give Bootstrap its own row there. Pi also pages through mixed heights in the middle of a longer list. See [06-CASES.md](../06-marketplace-management/06-CASES.md#longer-routes).
 - TUI-S87 was not written here, because no hint of this phase was too wide. Phase 4 wrote it. `footer-hints.test.ts` has each width at which the search hint and then the movement hint go. Q4-none ("A search without matches still offers the checked plugins") has the key on a list without rows, and Q3-keep the hidden count. See [04-CASES.md](../04-compatibility-and-batch-installs/04-CASES.md), rows C6 to C8.
 
 ## Source audit
@@ -454,7 +454,7 @@ This is the audit table of [02-08-PLAN.md](02-08-PLAN.md), checked row by row ag
 | Research | Security patterns | Six threat patterns | Covered. Corrected: T-02-10 has two tests in place of the one that swaps a plugin under an open press, because no refresh can happen there | T-02-03, T-02-04, T-02-06 to T-02-14, T-02-19. T-02-05 is an accepted risk |
 | Research | Scale | Timings, and no test asserts a time | Covered | 02-01-SUMMARY.md and "Timings" below |
 | Research | Documentation | Guide, README, CHANGELOG | Covered | `docs/interactive-tui-harness.md`, both READMEs, `CHANGELOG.md` |
-| Context | Tabs and view state | TUI-S14, S23, S24, S46, S47, S53, S100, S105 | Corrected: partly covered | N rows, F1, F19. In TUI-S46 the focus after an add belongs to Phase 6, and in TUI-S105 the parts about Help, messages and Changes belong to later areas. When a resize makes the whole source of a marketplace fit, `Info` goes and `Browse plugins` gets the marker: unit in `plugin-browser.test.ts`, titled `TUI-S100`. |
+| Context | Tabs and view state | TUI-S14, S23, S24, S46, S47, S53, S100, S105 | Corrected: partly covered | N rows, F1, F19. AD7-search and AD7-scope cover focus after an add for TUI-S46 (06-02, 2026-12-27). In TUI-S105 the parts about Help, messages and Changes belong to later areas. When a resize makes the whole source of a marketplace fit, `Info` goes and `Browse plugins` gets the marker: unit in `plugin-browser.test.ts`, titled `TUI-S100`. |
 | Context | Search | TUI-S27, S34, S42, S101, S113, D-PBT-07 | Covered | S rows, F12, F15, and the unit tests with these IDs |
 | Context | Search | TUI-S87 | Covered in Phase 4 | `footer-hints.test.ts`, Q3-keep and Q4-none. See the section above |
 | Context | Scope and Filters | TUI-S09, S10, S25, S32, S40, S43, S118 | Covered. In TUI-S118 the parts about Reset and bulk actions belong to later areas | F rows |

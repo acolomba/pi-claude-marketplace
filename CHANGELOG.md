@@ -16,6 +16,8 @@
   - **Reinstall** deletes the saved data of a plugin unless you check **Keep data**.
   - **Uninstall** lists every plugin that goes, and says what happens to the saved data.
   - **Messages** keeps the results of the session, and **Retry** repeats what failed.
+  - **Bootstrap** adds the official Claude Code marketplace, and Ctrl+N on **Marketplaces** lets you add your own.
+  - Update marketplaces or change autoupdate by scope, and see which plugins will lose their saved data before you remove a marketplace.
   - **Reload now** (Ctrl+R) loads your changes from inside the browser.
 
 - Enter in Pi's terminal now runs a complete `/claude:plugin` command, such as `update` or `list`, exactly as you typed it. Press Tab to choose an argument from the menu. (#394)
