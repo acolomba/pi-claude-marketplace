@@ -135,6 +135,31 @@ export function secretsOf(file: SecretsFile, owner: OptionOwner): SavedSecrets |
   }
 }
 
+/** The object under `key` of `parent`, an empty one when the key is absent, or nothing for another value. */
+function objectUnder(parent: JsonObject, key: string): JsonObject | undefined {
+  const child = Object.hasOwn(parent, key) ? parent[key] : {};
+  return isJsonObject(child) ? child : undefined;
+}
+
+/**
+ * D-PO5-06: every secret of the file, whichever plugin it belongs to, or nothing
+ * when a part of the file cannot be read. An absent file holds none. A value that
+ * is no text is no secret of a plugin (D-PO4-01), so it is left out.
+ */
+export function secretTextsIn(file: SecretsFile): readonly string[] | undefined {
+  if (file.kind !== "read") {
+    return file.kind === "absent" ? [] : undefined;
+  }
+
+  const plugins = objectUnder(file.content, optionStoreMember("claude-plugins.secrets.json"));
+  const stores = Object.values(plugins ?? {}).map((entry) =>
+    isJsonObject(entry) ? objectUnder(entry, "options") : undefined,
+  );
+  return plugins !== undefined && stores.every((options) => options !== undefined)
+    ? stores.flatMap((options) => Object.values(options).filter((text) => typeof text === "string"))
+    : undefined;
+}
+
 /** The texts of the two files, `undefined` for one that cannot be read. */
 export interface StoreTexts {
   readonly secrets: string | undefined;

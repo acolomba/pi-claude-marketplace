@@ -4,21 +4,34 @@
 // that fails can print its secret into the result of a tool, so the handler of
 // `tool_result` has to know the texts to look for.
 //
-// Each call reads the install records and the saved values again. A server keeps
-// the text that it started with, so every secret that a call gave counts until
-// the extension loads again: also one that the user replaced or removed, and one
-// of a plugin that is gone. A disabled plugin counts too. Which option is a secret
-// for a server is the rule of `isServerSecret`, and whose saved values a plugin
-// gets is the rule of `optionOwnerOf` (D-PO-06).
+// Each call reads the user's files again. A server keeps the text that it started
+// with, so every secret that a call gave counts until the extension loads again:
+// also one that the user replaced or removed.
+//
+// Every text of the secrets file counts, whatever the install records say. So a
+// `state.json` that cannot be read, or that another release wrote, keeps no secret
+// of that file from this module. A secret can also stand in `claude-plugins.json`
+// (D-PO4-02), and there the record of its plugin says which value is one, by the
+// rule of `isServerSecret`. A disabled plugin counts too. Whose saved values a
+// plugin gets is the rule of `optionOwnerOf` (D-PO-06). When the records of a scope
+// cannot be read, pi-mcp-adapter still starts the entries of its file. The command
+// in such an entry names the secret that the server gets (D-PO5-02).
+//
+// While the secrets file cannot be read, nobody knows what a server got from it
+// before, so the answer says that. A user without the file has no secret in it.
 //
 // A server gets a secret with each `${NAME}` in it filled (D-PO1-05), by one rule
 // for its address and headers and by another one for its other fields. So the
 // saved text and both filled ones count.
 //
-// NFR-2: a scope that cannot be read gives nothing, and the other one still
-// does. No debug line holds a value or a path (D-PO1-09).
+// NFR-2: nothing here rejects because of a file. No debug line holds a value or a
+// path (D-PO1-09).
 
+import { ADAPTER_SERVER_KEYS, readMcpConfigDoc } from "../bridges/mcp/adapter-doc.ts";
+import { secretFieldOf } from "../bridges/mcp/secret-command.ts";
 import { fillOptionValue, isServerSecret } from "../domain/claude-mcp-variables.ts";
+import { isJsonObject, secretTextsIn } from "../domain/option-stores.ts";
+import { resolveOptions } from "../domain/user-config.ts";
 import { locationsFor } from "../persistence/locations.ts";
 import { optionOwnerOf } from "../persistence/option-owner.ts";
 import { recordedOptionsOf } from "../persistence/state-io.ts";
@@ -27,8 +40,10 @@ import { SCOPES } from "../shared/types.ts";
 
 import { recordedPlugins } from "./skill-hooks.ts";
 
+import type { McpConfigDoc } from "../bridges/mcp/adapter-doc.ts";
 import type { ClaudeEnv } from "../domain/claude-mcp-variables.ts";
 import type { readSavedOptions, SavedOptions } from "../persistence/saved-options.ts";
+import type { loadSecretsFile } from "../persistence/secrets-io.ts";
 import type { ExtensionState, loadState, PluginInstallRecord } from "../persistence/state-io.ts";
 import type { Scope } from "../shared/types.ts";
 import type { projectScopeLoads } from "./scope-roots.ts";
@@ -39,28 +54,55 @@ export interface SecretValuesDependencies {
   readonly loadState: typeof loadState;
   /** The reader of the user's saved option values. */
   readonly readSavedOptions: typeof readSavedOptions;
+  /** The reader of the user's secrets file. */
+  readonly loadSecretsFile: typeof loadSecretsFile;
   /** Whether the project scope of a working directory counts. */
   readonly projectScopeLoads: typeof projectScopeLoads;
   /** The variables that fill a `${NAME}` in a secret. */
   readonly env: ClaudeEnv;
 }
 
+/** Every secret that a server can hold, or that the user's secrets file cannot be read. */
+export type KnownSecrets =
+  | { readonly kind: "known"; readonly secrets: ReadonlySet<string> }
+  | { readonly kind: "unreadable" };
+
 /** The known secrets, for one load of the extension. */
 export interface SecretValues {
   /**
-   * Every secret that a server of the session can hold: those of the user's
-   * files now, and those of the earlier calls. Never rejects.
+   * The secrets that a server of the session can hold: those of the user's files
+   * now, and those of the earlier calls.
    */
-  readonly known: (cwd: string, projectTrusted: boolean) => Promise<ReadonlySet<string>>;
+  readonly known: (cwd: string, projectTrusted: boolean) => Promise<KnownSecrets>;
 }
 
-function secretsIn(state: ExtensionState, saved: SavedOptions): readonly string[] {
+/** The secrets of the plugins that `state` records, as their servers get them. */
+function secretsOfRecords(state: ExtensionState, saved: SavedOptions): readonly string[] {
   return recordedPlugins<PluginInstallRecord>(state).flatMap(({ pluginId, plugin, origin }) => {
     const options = recordedOptionsOf(plugin, saved.of(optionOwnerOf(pluginId, origin)));
     return [...options.values]
       .filter(([key]) => isServerSecret(options, key))
       .map(([, secret]) => secret);
   });
+}
+
+/** The secrets that the commands of the entries in `file` print. */
+function secretsOfEntries(file: McpConfigDoc, saved: SavedOptions): readonly string[] {
+  return [...file.serverMaps.values()]
+    .flatMap((servers) => Object.values(servers))
+    .flatMap((entry) => (isJsonObject(entry) ? [entry.env, entry.headers] : []))
+    .flatMap((values) => (isJsonObject(values) ? Object.values(values) : []))
+    .flatMap((value) => secretFieldOf(value) ?? [])
+    .flatMap(({ plugin, parts }) => {
+      const owner = { id: plugin, key: plugin, marketplace: "" };
+      const { values } = resolveOptions(undefined, saved.of(owner));
+      return parts.flatMap((part) => (part.kind === "secret" ? (values.get(part.key) ?? []) : []));
+    });
+}
+
+function logUnread(what: string, error: unknown): void {
+  const kind = error instanceof Error ? error.name : typeof error;
+  hookDebugLog(`secrets of tool results: ${what} can't be read: ${kind}`, "mcp");
 }
 
 /** Makes the holder of one load of the extension. It reads nothing here. */
@@ -71,36 +113,49 @@ export function createSecretValues(deps: SecretValuesDependencies): SecretValues
     scope: Scope,
     cwd: string,
     projectTrusted: boolean,
-    saved: Promise<SavedOptions>,
+    saved: SavedOptions,
   ): Promise<readonly string[]> {
+    const { extensionRoot, mcpAdapterJsonPath } = locationsFor(scope, cwd);
     try {
       if (scope === "project" && !(await deps.projectScopeLoads(cwd, projectTrusted))) {
         return [];
       }
 
-      const { extensionRoot } = locationsFor(scope, cwd);
-      const [state, store] = await Promise.all([deps.loadState(extensionRoot), saved]);
-      return secretsIn(state, store);
+      return secretsOfRecords(await deps.loadState(extensionRoot), saved);
     } catch (error) {
-      const kind = error instanceof Error ? error.name : typeof error;
-      hookDebugLog(`secrets of tool results: the ${scope} scope can't be read: ${kind}`, "mcp");
+      logUnread(`the ${scope} scope`, error);
+    }
+
+    try {
+      const file = await readMcpConfigDoc(mcpAdapterJsonPath, ADAPTER_SERVER_KEYS);
+      return secretsOfEntries(file, saved);
+    } catch (error) {
+      // pi-mcp-adapter cannot start a server from this file either.
+      logUnread(`the mcp-adapter.json of the ${scope} scope`, error);
       return [];
     }
   }
 
   return {
     known: async (cwd, projectTrusted) => {
-      const saved = deps.readSavedOptions(locationsFor("user", cwd));
-      const secrets = await Promise.all(
+      const user = locationsFor("user", cwd);
+      const [saved, secretsFile] = await Promise.all([
+        deps.readSavedOptions(user),
+        deps.loadSecretsFile(user),
+      ]);
+      const ofScopes = await Promise.all(
         SCOPES.map((scope) => secretsOfScope(scope, cwd, projectTrusted, saved)),
       );
-      for (const secret of secrets.flat()) {
+      const ofFile = secretTextsIn(secretsFile);
+      for (const secret of [...ofScopes.flat(), ...(ofFile ?? [])]) {
         seen.add(secret);
         seen.add(fillOptionValue(secret, deps.env, ["plain"]));
         seen.add(fillOptionValue(secret, deps.env, ["remote"]));
       }
 
-      return new Set(seen);
+      return ofFile === undefined
+        ? { kind: "unreadable" }
+        : { kind: "known", secrets: new Set(seen) };
     },
   };
 }

@@ -1,13 +1,17 @@
 import assert from "node:assert/strict";
+import { mkdir, writeFile } from "node:fs/promises";
 import path from "node:path";
 import { test } from "node:test";
 
+import { secretFieldCommand } from "../../extensions/pi-claude-marketplace/bridges/mcp/secret-command.ts";
 import { createSecretValues } from "../../extensions/pi-claude-marketplace/orchestrators/secret-values.ts";
 import { locationsFor } from "../../extensions/pi-claude-marketplace/persistence/locations.ts";
 import { captureDebugLog } from "../platform/debug-log-capture.ts";
+import { createHermeticEnvironment } from "../platform/hermetic-environment.ts";
 
 import { pluginRecord, savedKey, stateFor } from "./scope-state-seeds.ts";
 
+import type { SecretsFile } from "../../extensions/pi-claude-marketplace/domain/option-stores.ts";
 import type { SavedPluginOptions } from "../../extensions/pi-claude-marketplace/domain/option-values.ts";
 import type { SecretValuesDependencies } from "../../extensions/pi-claude-marketplace/orchestrators/secret-values.ts";
 import type {
@@ -42,15 +46,29 @@ function secrets(values: Readonly<Record<string, string>>): SavedPluginOptions {
   return { ...NOTHING_SAVED, secrets: { kind: "values", values: new Map(Object.entries(values)) } };
 }
 
+/** What `claude-plugins.json` holds for a plugin that has nothing in the secrets file. */
+function configValues(values: Readonly<Record<string, string>>): SavedPluginOptions {
+  return { kind: "values", values: new Map(Object.entries(values)) };
+}
+
 /** What the user has now: the records of each scope, and the saved values by the key of their owner. */
 interface UserFiles {
   states: Partial<Record<Scope, ExtensionState>>;
   saved: Readonly<Record<string, SavedPluginOptions>>;
 }
 
+/** The secrets file that gives the secrets of `saved`. */
+function secretsFileOf(saved: UserFiles["saved"]): SecretsFile {
+  const entries = Object.entries(saved).flatMap(([key, { secrets: stored }]) =>
+    stored?.kind === "values" ? [[key, { options: Object.fromEntries(stored.values) }]] : [],
+  );
+  return { kind: "read", content: { pluginSecrets: Object.fromEntries(entries) as unknown } };
+}
+
 /** The reads of `files`, where a scope without records cannot be read. */
 function readsOf(files: UserFiles): SecretValuesDependencies {
   return {
+    loadSecretsFile: () => Promise.resolve(secretsFileOf(files.saved)),
     loadState: (extensionRoot) => {
       const scopes = ["user", "project"] as const;
       const scope = scopes.find((name) => locationsFor(name, CWD).extensionRoot === extensionRoot);
@@ -88,7 +106,10 @@ test("D-PO5-06: knows the secrets of both files and no default, and no value of 
   const known = await secretValues.known(CWD, false);
 
   // assert
-  assert.deepStrictEqual(known, new Set(["of-the-config", "of-the-secrets"]));
+  assert.deepStrictEqual(known, {
+    kind: "known",
+    secrets: new Set(["of-the-config", "of-the-secrets"]),
+  });
 });
 
 test("D-PO5-06: knows the secrets of a disabled plugin, whose server can still run", async () => {
@@ -104,7 +125,7 @@ test("D-PO5-06: knows the secrets of a disabled plugin, whose server can still r
   const known = await secretValues.known(CWD, false);
 
   // assert
-  assert.deepStrictEqual(known, new Set(["dummy-value-7"]));
+  assert.deepStrictEqual(known, { kind: "known", secrets: new Set(["dummy-value-7"]) });
 });
 
 for (const { title, projectTrusted, expected } of [
@@ -128,8 +149,8 @@ for (const { title, projectTrusted, expected } of [
           project: stateFor("project", SECOND, { demo: secretRecord() }),
         },
         saved: {
-          [savedKey("demo@catalog", FIRST)]: secrets({ token: "of-the-first" }),
-          [savedKey("demo@catalog", SECOND)]: secrets({ token: "of-the-second" }),
+          [savedKey("demo@catalog", FIRST)]: configValues({ token: "of-the-first" }),
+          [savedKey("demo@catalog", SECOND)]: configValues({ token: "of-the-second" }),
         },
       }),
     );
@@ -138,17 +159,22 @@ for (const { title, projectTrusted, expected } of [
     const known = await secretValues.known(CWD, projectTrusted);
 
     // assert
-    assert.deepStrictEqual(known, expected);
+    assert.deepStrictEqual(known, { kind: "known", secrets: expected });
   });
 }
 
-for (const { title, later } of [
+for (const { title, later, replacedBy } of [
   {
     title: "the user replaced it",
     later: { saved: { [savedKey("demo@catalog", FIRST)]: secrets({ token: "of-the-second" }) } },
+    replacedBy: ["of-the-second"],
   },
-  { title: "the saved values are gone", later: { saved: {} } },
-  { title: "the plugin has no record", later: { states: { user: stateFor("user", FIRST, {}) } } },
+  { title: "the saved values are gone", later: { saved: {} }, replacedBy: [] },
+  {
+    title: "the plugin and the saved values are gone",
+    later: { saved: {}, states: { user: stateFor("user", FIRST, {}) } },
+    replacedBy: [],
+  },
 ]) {
   test(`D-PO5-06: still knows a secret after ${title}, because a server can hold it`, async () => {
     // arrange
@@ -164,27 +190,87 @@ for (const { title, later } of [
     const known = await secretValues.known(CWD, false);
 
     // assert
-    assert.deepStrictEqual(atStart, new Set(["of-the-first"]));
-    assert.ok(known.has("of-the-first"));
+    const expected = { kind: "known", secrets: new Set(["of-the-first", ...replacedBy]) };
+    assert.deepStrictEqual(atStart, { kind: "known", secrets: new Set(["of-the-first"]) });
+    assert.deepStrictEqual(known, expected);
   });
 }
 
-test("D-PO5-06: knows both the replaced secret and the new one", async () => {
+test("D-PO5-06: knows a secret of a plugin that no record names, and no text beside the secrets", async () => {
   // arrange
-  const key = savedKey("demo@catalog", FIRST);
-  const files: UserFiles = {
-    states: { user: stateFor("user", FIRST, { demo: secretRecord() }) },
-    saved: { [key]: secrets({ token: "of-the-first" }) },
+  const pluginSecrets = {
+    [savedKey("gone@catalog", FIRST)]: {
+      marketplace: "of-the-marketplace",
+      options: { token: "of-the-first", port: 12_345_678 },
+    },
+    [savedKey("empty@catalog", FIRST)]: { marketplace: "of-the-marketplace" },
   };
-  const secretValues = createSecretValues(readsOf(files));
-  await secretValues.known(CWD, false);
-  files.saved = { [key]: secrets({ token: "of-the-second" }) };
+  const secretValues = createSecretValues({
+    ...readsOf({ states: { user: stateFor("user", FIRST, {}) }, saved: {} }),
+    loadSecretsFile: () => Promise.resolve({ kind: "read", content: { pluginSecrets } }),
+  });
 
   // act
   const known = await secretValues.known(CWD, false);
 
   // assert
-  assert.deepStrictEqual(known, new Set(["of-the-first", "of-the-second"]));
+  assert.deepStrictEqual(known, { kind: "known", secrets: new Set(["of-the-first"]) });
+});
+
+for (const { title, secretsFile, expected } of [
+  {
+    title: "says that the secrets file cannot be read, although a record names a secret",
+    secretsFile: { kind: "unreadable", reason: "claude-plugins.secrets.json cannot be read" },
+    expected: { kind: "unreadable" },
+  },
+  {
+    title: "knows the secret of claude-plugins.json for a user without a secrets file",
+    secretsFile: { kind: "absent" },
+    expected: { kind: "known", secrets: new Set(["of-the-config"]) },
+  },
+] satisfies readonly {
+  readonly title: string;
+  readonly secretsFile: SecretsFile;
+  readonly expected: unknown;
+}[]) {
+  test(`D-PO5-06: ${title}`, async () => {
+    // arrange
+    const secretValues = createSecretValues({
+      ...readsOf({
+        states: { user: stateFor("user", FIRST, { demo: secretRecord() }) },
+        saved: { [savedKey("demo@catalog", FIRST)]: configValues({ token: "of-the-config" }) },
+      }),
+      loadSecretsFile: () => Promise.resolve(secretsFile),
+    });
+
+    // act
+    const known = await secretValues.known(CWD, false);
+
+    // assert
+    assert.deepStrictEqual(known, expected);
+  });
+}
+
+test("D-PO5-06: remembers a secret that it knew while the secrets file could not be read", async () => {
+  // arrange
+  const files: UserFiles = {
+    states: { user: stateFor("user", FIRST, { demo: secretRecord() }) },
+    saved: { [savedKey("demo@catalog", FIRST)]: configValues({ token: "of-the-config" }) },
+  };
+  let secretsFile: SecretsFile = { kind: "unreadable", reason: "broken" };
+  const secretValues = createSecretValues({
+    ...readsOf(files),
+    loadSecretsFile: () => Promise.resolve(secretsFile),
+  });
+  await secretValues.known(CWD, false);
+  files.saved = {};
+  secretsFile = { kind: "absent" };
+
+  // act
+  const known = await secretValues.known(CWD, false);
+
+  // assert
+  assert.deepStrictEqual(known, { kind: "known", secrets: new Set(["of-the-config"]) });
 });
 
 test("D-PO5-06 / D-PO1-05: knows a secret with a variable as saved and as a server gets it", async () => {
@@ -201,7 +287,83 @@ test("D-PO5-06 / D-PO1-05: knows a secret with a variable as saved and as a serv
   const known = await secretValues.known(CWD, false);
 
   // assert
-  assert.deepStrictEqual(known, new Set([token, "x-north-of-the-machine", "x-north-"]));
+  assert.deepStrictEqual(known, {
+    kind: "known",
+    secrets: new Set([token, "x-north-of-the-machine", "x-north-"]),
+  });
+});
+
+/** The command in an entry that prints a secret of `demo` with the option `key`. */
+function commandFor(key: string): string {
+  return secretFieldCommand({
+    plugin: savedKey("demo@catalog", FIRST),
+    secretsFile: "/home/claude-plugins.secrets.json",
+    configFile: "/home/claude-plugins.json",
+    fieldClass: "plain",
+    parts: [
+      { kind: "text", text: "Bearer " },
+      { kind: "secret", key },
+    ],
+  });
+}
+
+test("D-PO5-06 / D-PO5-02: knows the secrets that the entries of a scope name when its records can't be read", async (t) => {
+  // arrange
+  const logged = captureDebugLog(t);
+  const { cwd } = await createHermeticEnvironment(t, "secret-values-");
+  const { mcpAdapterJsonPath } = locationsFor("project", cwd);
+  const mcpServers = {
+    local: { command: "srv", env: { TOKEN: commandFor("token"), MODE: "plain", LEVEL: 7 } },
+    remote: { url: "https://stub.example/", headers: { "X-Key": commandFor("key") } },
+    unset: { command: "srv", env: { TOKEN: commandFor("unset") } },
+    broken: "srv",
+  };
+  await mkdir(path.dirname(mcpAdapterJsonPath), { recursive: true });
+  await writeFile(mcpAdapterJsonPath, JSON.stringify({ mcpServers }));
+  const saved: SavedPluginOptions = {
+    ...configValues({ token: "of-the-config", mode: "of-the-mode" }),
+    secrets: { kind: "values", values: new Map([["key", "of-the-secrets"]]) },
+  };
+  const secretValues = createSecretValues({
+    ...readsOf({ states: {}, saved: { [savedKey("demo@catalog", FIRST)]: saved } }),
+    loadState: () => Promise.reject(new TypeError("broken")),
+    projectScopeLoads: () => Promise.resolve(true),
+  });
+
+  // act
+  const known = await secretValues.known(cwd, true);
+
+  // assert
+  const expectedSecrets = new Set(["of-the-config", "of-the-secrets"]);
+  assert.deepStrictEqual(known, { kind: "known", secrets: expectedSecrets });
+  assert.deepStrictEqual(logged, [
+    "[mcp] secrets of tool results: the user scope can't be read: TypeError",
+    "[mcp] secrets of tool results: the project scope can't be read: TypeError",
+  ]);
+});
+
+test("NFR-2 / D-PO5-06: knows the secrets file when neither the records nor the entries of a scope can be read", async (t) => {
+  // arrange
+  const logged = captureDebugLog(t);
+  const { cwd } = await createHermeticEnvironment(t, "secret-values-");
+  await writeFile(locationsFor("user", cwd).mcpAdapterJsonPath, "{ of-the-file");
+  const secretValues = createSecretValues({
+    ...readsOf({
+      states: {},
+      saved: { [savedKey("demo@catalog", FIRST)]: secrets({ token: "of-the-secrets" }) },
+    }),
+    loadState: () => Promise.reject(new TypeError("broken")),
+  });
+
+  // act
+  const known = await secretValues.known(cwd, false);
+
+  // assert
+  assert.deepStrictEqual(known, { kind: "known", secrets: new Set(["of-the-secrets"]) });
+  assert.deepStrictEqual(logged, [
+    "[mcp] secrets of tool results: the user scope can't be read: TypeError",
+    "[mcp] secrets of tool results: the mcp-adapter.json of the user scope can't be read: McpConfigFileError",
+  ]);
 });
 
 test("NFR-2 / D-PO1-09: gives the secrets of the scope that can be read, with one debug line that holds no path", async (t) => {
@@ -210,7 +372,7 @@ test("NFR-2 / D-PO1-09: gives the secrets of the scope that can be read, with on
   const secretValues = createSecretValues(
     readsOf({
       states: { project: stateFor("project", SECOND, { demo: secretRecord() }) },
-      saved: { [savedKey("demo@catalog", SECOND)]: secrets({ token: "of-the-second" }) },
+      saved: { [savedKey("demo@catalog", SECOND)]: configValues({ token: "of-the-second" }) },
     }),
   );
 
@@ -218,7 +380,7 @@ test("NFR-2 / D-PO1-09: gives the secrets of the scope that can be read, with on
   const known = await secretValues.known(CWD, true);
 
   // assert
-  assert.deepStrictEqual(known, new Set(["of-the-second"]));
+  assert.deepStrictEqual(known, { kind: "known", secrets: new Set(["of-the-second"]) });
   assert.deepStrictEqual(logged, [
     "[mcp] secrets of tool results: the user scope can't be read: TypeError",
   ]);
@@ -239,7 +401,7 @@ test("NFR-2 / D-PO5-06: gives the user's secrets when it can't tell whether the 
   const known = await secretValues.known(CWD, true);
 
   // assert
-  assert.deepStrictEqual(known, new Set(["of-the-first"]));
+  assert.deepStrictEqual(known, { kind: "known", secrets: new Set(["of-the-first"]) });
   assert.deepStrictEqual(logged, [
     "[mcp] secrets of tool results: the project scope can't be read: RangeError",
   ]);
@@ -258,7 +420,7 @@ test("NFR-2: does not reject when a read fails with a value that is no error", a
   const known = await secretValues.known(CWD, false);
 
   // assert
-  assert.deepStrictEqual(known, new Set());
+  assert.deepStrictEqual(known, { kind: "known", secrets: new Set() });
   assert.deepStrictEqual(logged, [
     "[mcp] secrets of tool results: the user scope can't be read: string",
   ]);

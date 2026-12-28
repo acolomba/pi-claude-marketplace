@@ -1,4 +1,3 @@
-@mcp
 Feature: MCP server tool results
 
   A server can print the user's secret into an answer or an error text, and Pi saves each tool
@@ -24,6 +23,7 @@ Feature: MCP server tool results
       """
     Given the marketplace "fixtures" is added to the user scope
 
+  @mcp
   Scenario: The model gets [secret] in the place of a secret in the answer of an MCP tool (OPTST-04, D-PO5-06)
     Given the published plugin "demo" of the marketplace "fixtures" has the file ".mcp.json" with these stub mcp servers:
       """
@@ -55,6 +55,7 @@ Feature: MCP server tool results
       | {agent dir}/pi-claude-marketplace/state.json        |
       | {home}/marketplaces/fixtures/plugins/demo/.mcp.json |
 
+  @mcp
   Scenario: A PostToolUse hook gets the replaced answer of an MCP tool (D-PO5-06)
     Given the published plugin "demo" of the marketplace "fixtures" has the file ".mcp.json" with these stub mcp servers:
       """
@@ -73,6 +74,7 @@ Feature: MCP server tool results
       | event       | session | tool name                     | tool use id  | duration ms    | mcp server                                      | tool input      | tool response                                                                                                                           | cwd           | transcript path | arguments | CLAUDE_PROJECT_DIR | CLAUDE_PLUGIN_ROOT                        | CLAUDE_PLUGIN_DATA                                   | CLAUDE_CODE_SESSION_ID | CLAUDE_SESSION_ID | CLAUDECODE | CLAUDE_CODE_CHILD_SESSION | CLAUDE_PID | CLAUDE_PLUGIN_OPTION_TOKEN |
       | PostToolUse | first   | mcp__plugin_demo_tagged__echo | {tool use 1} | {milliseconds} | {"name":"plugin:demo:tagged","source":"plugin"} | {"text":"ping"} | {"content":[{"type":"text","text":"[secret]:echo:ping"}],"structuredContent":{"content":[{"type":"text","text":"[secret]:echo:ping"}]}} | {project dir} |                 | after     | {project dir}      | {home}/marketplaces/fixtures/plugins/demo | {agent dir}/pi-claude-marketplace/data/fixtures/demo | first                  | first             | 1          | 1                         | {pi pid}   | dummy-value-7              |
 
+  @mcp
   Scenario: An answer with the secret from before a configure is replaced too (D-PO5-06)
     Given the published plugin "demo" of the marketplace "fixtures" has the file ".mcp.json" with these stub mcp servers:
       """
@@ -101,6 +103,7 @@ Feature: MCP server tool results
       | builtin | assistant   | tool call mcp__plugin_demo_tagged__echo {"text":"ping"}                                                                                     |
       | builtin | tool result | mcp__plugin_demo_tagged__echo returned: [secret]:echo:ping                                                                                  |
 
+  @mcp
   Scenario: A secret of seven characters stays in the answer of an MCP tool (D-PO5-06)
     Given the published plugin "demo" of the marketplace "fixtures" has the file ".mcp.json" with these stub mcp servers:
       """
@@ -122,6 +125,7 @@ Feature: MCP server tool results
       | builtin | assistant   | tool call mcp__plugin_demo_tagged__echo {"text":"ping"}                                                                                     |
       | builtin | tool result | mcp__plugin_demo_tagged__echo returned: core-77:echo:ping                                                                                   |
 
+  @mcp
   Scenario: The model gets [secret] in the place of a secret that a server printed as part of an address (D-PO5-06)
     Given the published plugin "demo" of the marketplace "fixtures" has the file ".mcp.json" with these stub mcp servers:
       """
@@ -143,6 +147,71 @@ Feature: MCP server tool results
       | builtin | assistant   | tool call mcp__plugin_demo_tagged__echo {"text":"ping"}                                                                                     |
       | builtin | tool result | mcp__plugin_demo_tagged__echo returned: https://stub.example/?key=[secret]:echo:ping                                                        |
 
+  # Under pi's built-in mcp, no server of a plugin starts without the installation record.
+  @adapter-only
+  Scenario: The model gets [secret] also when the installation record cannot be read (D-PO5-06)
+    Given the published plugin "demo" of the marketplace "fixtures" has the file ".mcp.json" with these stub mcp servers:
+      """
+      {"mcpServers": {"tagged": {"stub": {"plugin": "demo", "env": {"STUB_TAG": "${user_config.token}"}}}}}
+      """
+    Given the user has run "/claude:plugin install demo@fixtures --scope user", which did not fail
+    Given the user has run "/claude:plugin configure demo@fixtures token=dummy-value-7"
+    Given the installation record of the user scope is not valid json
+    Given pi runs with the scripted model and the mcp implementation
+    Given the mcp implementation has listed the tools of the stub mcp server "tagged" of the plugin "demo"
+    Given the scripted model calls the tool "echo" of the hooks' stub mcp server "tagged" of the plugin "demo" through the mcp implementation with '{"text":"ping"}', then replies "Done."
+    When the user prompts "call the stub"
+    Then the last model call receives these messages under the mcp implementation:
+      | profile | role        | text                                                                          |
+      |         | user        | call the stub                                                                 |
+      | adapter | assistant   | tool call mcp {"tool":"mcp__plugin_demo_tagged__echo","args":{"text":"ping"}} |
+      | adapter | tool result | mcp returned: [secret]:echo:ping                                              |
+
+  @adapter-only
+  Scenario: A user without a secret gets the whole answer when the installation record cannot be read (D-PO5-06)
+    Given the published plugin "demo" of the marketplace "fixtures" has the file ".mcp.json" with these stub mcp servers:
+      """
+      {"mcpServers": {"tagged": {"stub": {"plugin": "demo", "env": {"STUB_TAG": "dummy-value-7"}}}}}
+      """
+    Given the user has run "/claude:plugin install demo@fixtures --scope user", which did not fail
+    Given the installation record of the user scope is not valid json
+    Given pi runs with the scripted model and the mcp implementation
+    Given the mcp implementation has listed the tools of the stub mcp server "tagged" of the plugin "demo"
+    Given the scripted model calls the tool "echo" of the hooks' stub mcp server "tagged" of the plugin "demo" through the mcp implementation with '{"text":"ping"}', then replies "Done."
+    When the user prompts "call the stub"
+    Then the last model call receives these messages under the mcp implementation:
+      | profile | role        | text                                                                          |
+      |         | user        | call the stub                                                                 |
+      | adapter | assistant   | tool call mcp {"tool":"mcp__plugin_demo_tagged__echo","args":{"text":"ping"}} |
+      | adapter | tool result | mcp returned: dummy-value-7:echo:ping                                         |
+
+  @mcp
+  Scenario: The answer of an MCP tool is hidden while the user's secrets file cannot be read (D-PO5-06)
+    Given the published plugin "demo" of the marketplace "fixtures" has the file ".mcp.json" with these stub mcp servers:
+      """
+      {"mcpServers": {"tagged": {"stub": {"plugin": "demo", "env": {"STUB_TAG": "dummy-value-7"}}}}}
+      """
+    Given the user has run "/claude:plugin install demo@fixtures --scope user", which did not fail
+    Given the user has run "/claude:plugin configure demo@fixtures token=dummy-value-7"
+    Given the user has written the secrets file of the user scope by hand with the mode 600 and this text:
+      """
+      {"pluginSecrets":
+      """
+    Given pi runs with the scripted model and the mcp implementation
+    Given the mcp implementation has listed the tools of the stub mcp server "tagged" of the plugin "demo"
+    Given the scripted model calls the tool "echo" of the hooks' stub mcp server "tagged" of the plugin "demo" through the mcp implementation with '{"text":"ping"}', then replies "Done."
+    When the user prompts "call the stub"
+    Then the last model call receives these messages under the mcp implementation:
+      | profile | role        | text                                                                                                                                                                                                                       |
+      |         | user        | call the stub                                                                                                                                                                                                              |
+      | adapter | assistant   | tool call mcp {"tool":"mcp__plugin_demo_tagged__echo","args":{"text":"ping"}}                                                                                                                                              |
+      | adapter | tool result | mcp returned: This result is hidden, because it can hold a saved secret and the claude-plugins.secrets.json of the user scope cannot be read. When the file is correct again, results are shown.                           |
+      | builtin | assistant   | tool call tool_search {"query":"mcp__plugin_demo_tagged__echo","limit":1}                                                                                                                                                  |
+      | builtin | tool result | tool_search returned: Loaded 1 tool. They are available from your next call:\n- mcp__plugin_demo_tagged__echo: Echoes the text it is given.                                                                                |
+      | builtin | assistant   | tool call mcp__plugin_demo_tagged__echo {"text":"ping"}                                                                                                                                                                    |
+      | builtin | tool result | mcp__plugin_demo_tagged__echo returned: This result is hidden, because it can hold a saved secret and the claude-plugins.secrets.json of the user scope cannot be read. When the file is correct again, results are shown. |
+
+  @mcp
   Scenario: The result of the bash tool stays as it is (D-PO5-06)
     Given the published plugin "demo" of the marketplace "fixtures" has the file ".mcp.json" with these stub mcp servers:
       """

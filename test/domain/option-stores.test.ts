@@ -7,6 +7,7 @@ import {
   jsonObjectIn,
   savedOptionsIn,
   savedSecretIn,
+  secretTextsIn,
   secretsOf,
   type EntryChange,
   type SecretsFile,
@@ -413,6 +414,66 @@ describe("changedStore", () => {
         );
       });
     }
+  }
+});
+
+describe("secretTextsIn", () => {
+  for (const { title, secretsFile, expected } of [
+    { title: "none for an absent file", secretsFile: { kind: "absent" }, expected: [] },
+    {
+      title: "nothing for a file that cannot be read",
+      secretsFile: { kind: "unreadable", reason: "broken" },
+      expected: undefined,
+    },
+    {
+      title: "none for a file without the member of the secrets",
+      secretsFile: { kind: "read", content: { other: SECRET } },
+      expected: [],
+    },
+    {
+      title: "each text under options of each plugin, and no other text or value",
+      secretsFile: {
+        kind: "read",
+        content: {
+          pluginSecrets: {
+            [DEMO.key]: { marketplace: "fixtures", options: { token: SECRET, port: 7 } },
+            "other@/marketplaces/fixtures": { options: { key: "dummy-value-8" } },
+            "third@/marketplaces/fixtures": { token: "beside the options" },
+          },
+        },
+      },
+      expected: [SECRET, "dummy-value-8"],
+    },
+    {
+      title: "nothing when the member of the secrets is no object",
+      secretsFile: { kind: "read", content: { pluginSecrets: [SECRET] } },
+      expected: undefined,
+    },
+    {
+      title: "nothing when the entry of one plugin is no object",
+      secretsFile: {
+        kind: "read",
+        content: { pluginSecrets: { [DEMO.key]: { options: { token: SECRET } }, other: SECRET } },
+      },
+      expected: undefined,
+    },
+    {
+      title: "nothing when the options of one plugin are no object",
+      secretsFile: { kind: "read", content: { pluginSecrets: { [DEMO.key]: { options: null } } } },
+      expected: undefined,
+    },
+  ] satisfies readonly {
+    readonly title: string;
+    readonly secretsFile: SecretsFile;
+    readonly expected: readonly string[] | undefined;
+  }[]) {
+    test(`D-PO5-06: gives ${title}`, () => {
+      // act
+      const texts = secretTextsIn(secretsFile);
+
+      // assert
+      assert.deepStrictEqual(texts, expected);
+    });
   }
 });
 
