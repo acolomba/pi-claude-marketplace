@@ -63,6 +63,14 @@ export interface OptionSync {
   readonly atSessionPoint: (cwd: string, projectTrusted: boolean) => Promise<void>;
 }
 
+async function setVariables(apply: () => Promise<void>): Promise<void> {
+  try {
+    await apply();
+  } catch (err) {
+    hookDebugLog(`plugin option variables skipped: ${errorMessage(err)}`, "env");
+  }
+}
+
 /** Creates the step over the option variables of one extension load. */
 export function createOptionSync({
   variables,
@@ -78,14 +86,6 @@ export function createOptionSync({
     } catch (err) {
       hookDebugLog(`scope roots uncertain: ${errorMessage(err)}`, "state");
       return false;
-    }
-  }
-
-  async function setVariables(apply: () => Promise<void>): Promise<void> {
-    try {
-      await apply();
-    } catch (err) {
-      hookDebugLog(`plugin option variables skipped: ${errorMessage(err)}`, "env");
     }
   }
 

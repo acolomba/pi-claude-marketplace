@@ -130,6 +130,14 @@ function logUnreadable(scope: Scope, error: unknown): void {
   hookDebugLog(`content options: the ${scope} scope can't be read: ${failureName(error)}`, "env");
 }
 
+async function valuesNow(
+  { name, record, origin }: EnabledPlugin,
+  saved: () => Promise<SavedOptions>,
+): Promise<HeldValues> {
+  const store = await saved();
+  return { updatedAt: record.updatedAt, saved: store.of(optionOwnerOf(name, origin)) };
+}
+
 /** Makes the holder of one load of the extension. It reads nothing here. */
 export function createContentOptions(deps: ContentOptionsDependencies): ContentOptionsHolder {
   // By the scope's extension root.
@@ -144,14 +152,6 @@ export function createContentOptions(deps: ContentOptionsDependencies): ContentO
   // `homedir()` stands in for it.
   function readSaved(): Promise<SavedOptions> {
     return deps.readSavedOptions(locationsFor("user", homedir()));
-  }
-
-  async function valuesNow(
-    { name, record, origin }: EnabledPlugin,
-    saved: () => Promise<SavedOptions>,
-  ): Promise<HeldValues> {
-    const store = await saved();
-    return { updatedAt: record.updatedAt, saved: store.of(optionOwnerOf(name, origin)) };
   }
 
   async function holdScope(

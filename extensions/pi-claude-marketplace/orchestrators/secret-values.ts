@@ -133,22 +133,22 @@ function logUnread(what: string, error: unknown): void {
   hookDebugLog(`secrets of tool results: ${what} can't be read: ${kind}`, "mcp");
 }
 
+/** The secrets that `read` gives, or none and a debug line when it fails. */
+async function readable(
+  what: string,
+  read: () => Promise<readonly string[]>,
+): Promise<readonly string[]> {
+  try {
+    return await read();
+  } catch (error) {
+    logUnread(what, error);
+    return [];
+  }
+}
+
 /** Makes the holder of one load of the extension. It reads nothing here. */
 export function createSecretValues(deps: SecretValuesDependencies): SecretValues {
   const seen = new Set<string>();
-
-  /** The secrets that `read` gives, or none and a debug line when it fails. */
-  async function readable(
-    what: string,
-    read: () => Promise<readonly string[]>,
-  ): Promise<readonly string[]> {
-    try {
-      return await read();
-    } catch (error) {
-      logUnread(what, error);
-      return [];
-    }
-  }
 
   /** The scopes that count. A project that nobody can judge counts, because it only adds secrets. */
   async function countedScopes(cwd: string, projectTrusted: boolean): Promise<readonly Scope[]> {
