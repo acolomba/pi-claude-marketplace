@@ -29,6 +29,14 @@ export const firstFilters: Filters = {
   off: new Set(),
 };
 
+/** An added name starts checked once the last record of it has gone. */
+export function keptNames(
+  off: ReadonlySet<string>,
+  markets: readonly MarketplaceEntry[],
+): ReadonlySet<string> {
+  return new Set(markets.map(({ name }) => name).filter((name) => off.has(name)));
+}
+
 /** One row of the Filters page. */
 export interface FilterRow {
   readonly kind: "filter";

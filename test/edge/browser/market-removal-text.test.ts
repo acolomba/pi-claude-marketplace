@@ -79,13 +79,13 @@ test("one refusal per plugin names the enabled dependents", () => {
 });
 test("unknown is a refusal and catalog names cannot draw another row", () => {
   const result = marketRemovalQuestion(
-    { kind: "unknown", declarer: "a\nb\u001b@tools" },
+    { kind: "blocked", declarer: "a\nb\u001b@tools" },
     { ...command, marketplace: "tools\u001b\n" },
   );
   assert.equal(result.canRun, false);
   assert.doesNotMatch(JSON.stringify(result.lines), /\\n|\\u001b/u);
   assert.match(JSON.stringify(result.lines), /the dependencies of .* cannot be read/u);
-  assert.deepEqual(marketRemovalQuestion({ kind: "unknown" }, command).lines.at(-1), {
+  assert.deepEqual(marketRemovalQuestion({ kind: "blocked" }, command).lines.at(-1), {
     inspection: "⊘ Cannot find out which plugins need them.",
   });
 });
@@ -172,3 +172,23 @@ test("the saved reason limits long lists and uses a singular verb for one holder
   // assert
   assert.equal(reason, "one@spare needs a@tools, b@tools, c@tools and 1 more.");
 });
+
+for (const [unsure, warning] of [
+  [{ kind: "unknown" }, "⚠ Cannot find out whether other plugins need them."],
+  [
+    { kind: "unknown", declarer: "one@spare" },
+    "⚠ Cannot find out whether other plugins need them: the dependencies of one@spare cannot be read.",
+  ],
+] as const) {
+  test("an optional read leaves Remove available with " + warning, () => {
+    // arrange
+    const preview = { ...known, removed: ["app@tools"], unsure };
+
+    // act
+    const question = marketRemovalQuestion(preview, command);
+
+    // assert
+    assert.equal(question.canRun, true);
+    assert.deepEqual(question.lines[5], { inspection: warning });
+  });
+}

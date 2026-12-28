@@ -158,7 +158,7 @@ describe("previewMarketplaceRemoval", () => {
     const { cwd } = await createHermeticEnvironment(t, "market-missing-");
     assert.deepEqual(
       await previewMarketplaceRemoval({ name: "tools", scope: "project", cwd, local: false }),
-      { kind: "unknown" },
+      { kind: "blocked" },
     );
   });
   test("a final declaration uninstalls an explicit plugin and its unused dependency", async (t) => {
@@ -184,11 +184,11 @@ describe("previewMarketplaceRemoval", () => {
     });
     await writeFile(record.manifestPath, "{");
     assert.deepEqual(await previewMarketplaceRemoval(query), {
-      kind: "unknown",
+      kind: "blocked",
       declarer: "app@tools",
     });
     await writeFile(locations.localConfigJsonPath, "{");
-    assert.deepEqual(await previewMarketplaceRemoval(query), { kind: "unknown" });
+    assert.deepEqual(await previewMarketplaceRemoval(query), { kind: "blocked" });
   });
   test("an undeclared broken record with no dependencies is still removable", async (t) => {
     const { record, locations, state } = await fixture(t, { app: {} });
@@ -210,7 +210,7 @@ describe("previewMarketplaceRemoval", () => {
       kept: [],
     });
     await writeFile(locations.localConfigJsonPath, "{");
-    assert.deepEqual(await previewMarketplaceRemoval(query), { kind: "unknown" });
+    assert.deepEqual(await previewMarketplaceRemoval(query), { kind: "blocked" });
   });
 });
 
@@ -273,7 +273,7 @@ describe("readNeeders", () => {
       needers: [],
     });
   });
-  test("an unreadable holder blocks a preview even when the command needs no index", async (t) => {
+  test("an unreadable holder warns when the command needs no index", async (t) => {
     // arrange
     const { locations, state, record } = await fixture(t, { app: {} });
     const other = marketplaceRecord("spare", "project", record.marketplaceRoot, {
@@ -296,7 +296,16 @@ describe("readNeeders", () => {
     });
 
     // assert
-    assert.deepStrictEqual(preview, { kind: "unknown", declarer: "one@spare" });
+    assert.deepStrictEqual(preview, {
+      kind: "known",
+      layerOnly: false,
+      undeclared: true,
+      held: [],
+      removed: ["app@tools"],
+      kept: [],
+      unused: [],
+      unsure: { kind: "unknown", declarer: "one@spare" },
+    });
   });
   for (const disabled of [true, false]) {
     test(

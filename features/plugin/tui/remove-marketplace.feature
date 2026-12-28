@@ -521,3 +521,249 @@ Feature: Plugin TUI remove marketplace
     Then the running pi has the skill "lib-skill"
     Then the running pi has the skill "top-skill"
     Then the running pi has no skill "app-skill"
+
+  Scenario: A removal that cannot tell who needs what is not offered
+    Given the marketplace "tools" is published as a dir source
+    Given the marketplace "tools" offers these plugins with dependencies:
+      | name | version | dependencies |
+      | app  | 1.0.0   | lib          |
+      | lib  | 1.0.0   |              |
+    Given the marketplace "tools" is added to the project scope
+    Given the user has run "/claude:plugin install app@tools --scope project"
+    Given the manifest of the marketplace "tools" has become invalid
+    Given both scopes' declarations and staged files are remembered
+    When the user opens the plugin picker with "/claude:plugin browse" in pi's terminal
+    When the user presses "Right Right Enter End Enter" in the plugin browser
+    Then the plugin browser shows these rows:
+      """
+      ‹ Remove marketplace tools?
+      Project / Base · tools
+      Applies to this repository. User installations are unchanged.
+      ⊘ Cannot find out which plugins need them: the dependencies of lib@tools cannot be read.
+      Cancel
+      """
+    When the user presses "Right Enter" in the plugin browser
+    Then both scopes' declarations and staged files are unchanged
+    When the marketplace "tools" offers these plugins with dependencies:
+      | name | version | dependencies |
+      | app  | 1.0.0   | lib          |
+      | lib  | 1.0.0   |              |
+    When the user presses "Enter" in the plugin browser
+    Then the plugin browser shows these rows:
+      """
+      ‹ Remove marketplace tools?
+      Project / Base · tools
+      Applies to this repository. User installations are unchanged.
+      Remove the final marketplace declaration and its plugin declarations from both Base and Local.
+      Will uninstall:
+      app@tools
+      lib@tools (unused dependency)
+      Delete saved data for uninstalled plugins. Marketplace removal has no Keep data option.
+      Reload after removal to update the active session.
+      Cancel    Remove
+      """
+    Then the removal question highlights "Cancel"
+
+  Scenario: A marketplace whose catalog is broken can still go
+    Given the marketplace "tools" is published as a dir source
+    Given the marketplace "tools" offers these plugins:
+      | name | version |
+      | app  | 1.0.0   |
+    Given the marketplace "tools" is added to the project scope
+    Given the marketplace "spare" is published as a dir source
+    Given the marketplace "spare" offers these plugins:
+      | name | version |
+      | one  | 1.0.0   |
+    Given the marketplace "spare" is added to the project scope
+    Given the user has run "/claude:plugin install app@tools --scope project"
+    Given the user has run "/claude:plugin install one@spare --scope project"
+    Given the manifest of the marketplace "tools" has become invalid
+    Given the manifest of the marketplace "spare" has become invalid
+    When the user opens the plugin picker with "/claude:plugin browse" in pi's terminal
+    When the user presses "Right Right Down Enter End Enter" in the plugin browser
+    Then the plugin browser shows these rows:
+      """
+      ‹ Remove marketplace tools?
+      Project / Base · tools
+      Applies to this repository. User installations are unchanged.
+      Remove the final marketplace declaration and its plugin declarations from both Base and Local.
+      Will uninstall:
+      app@tools
+      ⚠ Cannot find out whether other plugins need them: the dependencies of one@spare cannot be read.
+      Delete saved data for uninstalled plugins. Marketplace removal has no Keep data option.
+      Reload after removal to update the active session.
+      Cancel    Remove
+      """
+    When the user presses "Right Enter" in the plugin browser
+    Then the browser reports "✓ Removed marketplace tools and uninstalled app." and "❯ spare [project]" with reload
+    Then the installation record of the project scope holds these plugins:
+      | id        | version | enabled |
+      | one@spare | 1.0.0   | true    |
+    When the user presses "Enter End Enter" in the plugin browser
+    Then the plugin browser shows these rows:
+      """
+      ‹ Remove marketplace spare?
+      Project / Base · spare
+      Applies to this repository. User installations are unchanged.
+      Remove the final marketplace declaration and its plugin declarations from both Base and Local.
+      Will uninstall:
+      one@spare
+      Delete saved data for uninstalled plugins. Marketplace removal has no Keep data option.
+      Reload after removal to update the active session.
+      Cancel    Remove
+      Changes applied. Reload now ^R
+      """
+    When the user presses "Right Enter" in the plugin browser
+    Then the browser reports "✓ Removed marketplace spare and uninstalled one." and "No marketplaces." with reload
+    Then the project scope holds no marketplace record
+    Then the project scope holds no plugin data
+    Then the "claude-plugins.json" file of the project scope declares no marketplaces
+    Then the "claude-plugins.json" file of the project scope declares no plugins
+
+  Scenario: The last record of a name takes its checks and its filter along
+    Given the marketplace "spare" is published as a dir source
+    Given the marketplace "spare" offers these plugins:
+      | name | version |
+      | bar  | 1.0.0   |
+    Given the marketplace "spare" is added to the user scope
+    Given the marketplace "tools" is published as a dir source
+    Given the marketplace "tools" offers these plugins:
+      | name | version |
+      | app  | 1.0.0   |
+    Given the marketplace "tools" is added to the user scope
+    When the user opens the plugin picker with "/claude:plugin browse" in pi's terminal
+    When the user presses "Space Down Space Ctrl+F End Space Escape" in the plugin browser
+    Then the plugin browser shows these hints:
+      """
+      ↑ ↓ navigate · Space deselect · i install 2 (1 hidden) · Enter details · type to search
+      ← → tabs · Esc close
+      """
+    When the user presses "Right Right End Enter End Enter Right Enter" in the plugin browser
+    Then the plugin browser shows these rows:
+      """
+      ❯ spare [user]
+      1 available -- {home}/marketplaces/spare
+      ✓ Removed marketplace tools.
+      1\u20131 of 1
+      """
+    When the user presses "Ctrl+N" in the plugin browser
+    When the user types "../home/marketplaces/tools" in the plugin browser
+    When the user presses "Enter" in the plugin browser
+    Then the plugin browser shows these rows:
+      """
+      spare [user]
+      1 available -- {home}/marketplaces/spare
+      ❯ tools [user]
+      1 available -- ../home/marketplaces/tools
+      ✓ Added marketplace tools.
+      1\u20132 of 2
+      """
+    When the user presses "Left Left" in the plugin browser
+    Then the plugin browser shows these controls:
+      """
+      Scope ^S: (x) All  ( ) Project  ( ) User   Filters ^F   Bootstrap ^B
+      """
+    Then the plugin browser shows these boxes:
+      """
+      ❯ [ ] ○ app (available)  @tools  [user]
+        [x] ○ bar (available)  @spare  [user]
+      """
+    Then the plugin browser shows these hints:
+      """
+      ↑ ↓ navigate · Space select · i install 1 · Enter details · type to search
+      ← → tabs · Esc close
+      """
+    When the user presses "Escape" in the plugin browser
+    Then the plugin picker is closed without a duplicate notice
+
+  Scenario: A name of the other scope keeps its checks and its filter
+    Given the marketplace "spare" is published as a dir source
+    Given the marketplace "spare" offers these plugins:
+      | name | version |
+      | bar  | 1.0.0   |
+    Given the marketplace "spare" is added to the user scope
+    Given the marketplace "tools" is published as a dir source
+    Given the marketplace "tools" offers these plugins:
+      | name | version |
+      | app  | 1.0.0   |
+    Given the marketplace "tools" is added to the user scope
+    Given the marketplace "tools" is added to the project scope
+    When the user opens the plugin picker with "/claude:plugin browse" in pi's terminal
+    When the user presses "Down Space Down Space Ctrl+F End Space Escape" in the plugin browser
+    Then the plugin browser shows these hints:
+      """
+      ↑ ↓ navigate · Space deselect · i install 2 (1 hidden) · Enter details · type to search
+      ← → tabs · Esc close
+      """
+    When the user presses "Right Right End Enter End Enter Right Enter" in the plugin browser
+    Then the plugin browser shows these rows:
+      """
+      spare [user]
+      1 available -- {home}/marketplaces/spare
+      ❯ tools [project]
+      1 available -- {home}/marketplaces/tools
+      ✓ Removed marketplace tools from User scope.
+      1\u20132 of 2
+      """
+    When the user presses "Left Left" in the plugin browser
+    Then the plugin browser shows these controls:
+      """
+      Scope ^S: (x) All  ( ) Project  ( ) User   Filters (1) ^F   Bootstrap ^B
+      """
+    When the user presses "Ctrl+F End Space Escape Right Left" in the plugin browser
+    Then the plugin browser shows these controls:
+      """
+      Scope ^S: (x) All  ( ) Project  ( ) User   Filters ^F   Bootstrap ^B
+      """
+    Then the plugin browser shows these boxes:
+      """
+      ❯ [x] ○ app (available)  @tools  [project]
+        [x] ○ bar (available)  @spare  [user]
+      """
+    Then the plugin browser shows these hints:
+      """
+      ↑ ↓ navigate · Space deselect · i install 2 · Enter details · type to search
+      ← → tabs · Esc close
+      """
+    When the user presses "Escape" in the plugin browser
+    Then the plugin picker is closed without a duplicate notice
+
+  Scenario: A removal that ends late closes the page of a plugin that went with it
+    Given the marketplace "tools" is published as a dir source
+    Given the marketplace "tools" offers these plugins:
+      | name | version |
+      | app  | 1.0.0   |
+    Given the marketplace "tools" is added to the project scope
+    Given the marketplace "spare" is published as a dir source
+    Given the marketplace "spare" offers these plugins:
+      | name | version |
+      | one  | 1.0.0   |
+    Given the marketplace "spare" is added to the project scope
+    Given the user has run "/claude:plugin install app@tools --scope project"
+    Given the user has run "/claude:plugin install one@spare --scope project"
+    When the user opens the plugin picker with "/claude:plugin browse" in pi's terminal
+    When the user presses "Right Right Down Enter End Enter Right" in the plugin browser
+    Then the removal question highlights "Remove"
+    When the user starts the marketplace command while its first read is pending
+    Then the browser says "Removing marketplace tools…" above its hints
+    When the user presses "Escape" while the browser works and sees "‹ tools [project]"
+    When the user presses "Escape" while the browser works and sees "❯ tools [project]"
+    When the user presses "Left" while the browser works and sees "❯ ● app (installed)  @tools  [project]"
+    When the user presses "Enter" while the browser works and sees "‹ app"
+    When the pending browser read finishes
+    Then the plugin browser shows these rows:
+      """
+      ❯ ● one (installed)  @spare  [project]
+      ✓ Removed marketplace tools and uninstalled app.
+      1\u20131 of 1   Changes applied. Reload now ^R
+      """
+    When the user presses "Right" in the plugin browser
+    Then the plugin browser shows these rows:
+      """
+      ❯ spare [project]
+      1 available • 1 installed -- {home}/marketplaces/spare
+      1\u20131 of 1   Changes applied. Reload now ^R
+      """
+    Then the installation record of the project scope holds these plugins:
+      | id        | version | enabled |
+      | one@spare | 1.0.0   | true    |

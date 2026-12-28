@@ -14,6 +14,10 @@ type DetailPage = InspectedPlugin & { readonly kind: "detail" };
 /** The pages that hold a record of the lists. */
 type RecordPage =
   | MarketPage
+  | {
+      readonly kind: "market-remove";
+      readonly command: { readonly marketplace: string; readonly scope: Scope };
+    }
   | { readonly kind: "catalog" | "market-form"; readonly market: MarketplaceEntry }
   | { readonly kind: "change"; readonly market: MarketplaceEntry | undefined }
   | DetailPage
@@ -41,7 +45,6 @@ interface OtherPage {
     | "message"
     | "clear"
     | "document"
-    | "market-remove"
     | "market-actions"
     | "market-scopes"
     | "market-flips"
@@ -71,6 +74,50 @@ export function withMembers<T extends OpenPage>(
   return positions.filter(
     ({ page }) => (page.kind !== "batch" && page.kind !== "members") || count(page.market) > 0,
   );
+}
+
+function holdsRecord(page: OpenPage["page"]): page is RecordPage {
+  return (
+    "market" in page || "command" in page || "plugin" in page || "of" in page || "detail" in page
+  );
+}
+
+/** A removal here closes only the selected record and plugin pages it orphaned. */
+// fallow-ignore-next-line private-type-leak -- The browser owns the page union used by renewPages.
+export function withoutMarket<T extends OpenPage>(
+  positions: readonly T[],
+  removed: { readonly marketplace: string; readonly scope: Scope },
+  records: Parameters<typeof renewPages>[1],
+): readonly T[] {
+  const gone = (name: string, scope: Scope) =>
+    name === removed.marketplace && scope === removed.scope;
+  const keep = (p: PluginEntry) => !gone(p.marketplace, p.scope) || records.plugin(p) !== undefined;
+  return positions.filter(({ page }) => {
+    if (!holdsRecord(page)) {
+      return true;
+    }
+
+    switch (page.kind) {
+      case "market-remove":
+        return !gone(page.command.marketplace, page.command.scope);
+      case "market":
+      case "catalog":
+      case "market-form":
+      case "change":
+      case "members":
+      case "batch":
+        return !page.market || !gone(page.market.name, page.market.scope);
+      case "detail":
+        return keep(page.plugin);
+      case "info":
+        return page.of.kind === "detail"
+          ? keep(page.of.plugin)
+          : !gone(page.of.market.name, page.of.market.scope);
+      case "form":
+      case "remove":
+        return keep(page.detail.plugin);
+    }
+  });
 }
 
 function renewMarket({ market }: MarketPage, records: Records): MarketPage {

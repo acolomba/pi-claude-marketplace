@@ -298,13 +298,14 @@ export interface RemoveFact {
 
 /** A question can be answered only when the files that decide it were readable. */
 export type MarketRemovalPreview =
-  | { readonly kind: "unknown"; readonly declarer?: string }
+  | { readonly kind: "blocked"; readonly declarer?: string }
   | (RemoveFact & {
       readonly kind: "known";
       readonly undeclared?: true;
       readonly held: readonly HeldRemoval[];
       readonly unused: readonly string[];
       readonly needers?: readonly Needer[];
+      readonly unsure?: Extract<Needers, { kind: "unknown" }>;
     });
 
 /** Reads the same plan without a lock. The command decides again with the lock held. */
@@ -327,7 +328,7 @@ export async function previewMarketplaceRemoval({
       local ? locations.localConfigJsonPath : locations.baseConfigJsonPath,
     );
     if (!record || cfg.status === "invalid") {
-      return { kind: "unknown" };
+      return { kind: "blocked" };
     }
 
     const plan = await readMarketplaceRemoval({
@@ -341,9 +342,6 @@ export async function previewMarketplaceRemoval({
     });
     const { layerOnly, removed, kept, held } = plan;
     const read = await readNeeders({ cwd, scope, names: held.length ? [] : removed });
-    if (read.kind === "unknown") {
-      return read;
-    }
 
     return {
       kind: "known",
@@ -355,13 +353,15 @@ export async function previewMarketplaceRemoval({
         ? { undeclared: true as const }
         : {}),
       unused: removed.slice(plan.entries.length),
-      ...(read.needers.length > 0 && { needers: read.needers }),
+      ...(read.kind === "unknown"
+        ? { unsure: read }
+        : read.needers.length > 0 && { needers: read.needers }),
     };
   } catch (error: unknown) {
     hookDebugLog("marketplace removal preview: " + errorMessage(error), "browse");
     return error instanceof DeclarationIndexStop
-      ? { kind: "unknown", declarer: error.declarer }
-      : { kind: "unknown" };
+      ? { kind: "blocked", declarer: error.declarer }
+      : { kind: "blocked" };
   }
 }
 

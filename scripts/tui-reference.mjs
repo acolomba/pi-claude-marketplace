@@ -168,10 +168,31 @@ function askForSource(app) {
 }
 
 /** Gives a marketplace that the pin adds the plugins of its folder. The pin knows none. */
-function offerPublished(app, published) {
+function offerPublished(app, published, sharedCatalog, readded) {
+  if (sharedCatalog) {
+    // The pin has one catalog per name. Browse shows one offer per scope,
+    // while a check and a removal still use the pin's single catalog.
+    const rows = app.pluginRows.bind(app);
+    app.pluginRows = () =>
+      app.tab === 0
+        ? rows().flatMap((p) =>
+            p.market === sharedCatalog
+              ? app.markets
+                  .filter((m) => m.name === sharedCatalog)
+                  .map((m) => ({ ...p, scope: m.scope }))
+              : [p],
+          )
+        : rows();
+  }
+
+  const initial = app.plugins.filter((p) => p.market === readded);
   const notify = app.notify.bind(app);
   const waiting = new Map(published.map(({ name, plugins }) => [name, plugins]));
   app.notify = (...args) => {
+    if (readded && !app.markets.some((m) => m.name === readded)) {
+      waiting.set(readded, initial);
+    }
+
     for (const { name: market } of app.markets.filter(({ name }) => waiting.has(name))) {
       const plugins = waiting.get(market).map((plugin) => ({ ...plugin, market }));
       app.plugins.push(...offersOf(app, plugins));
@@ -256,7 +277,7 @@ export function seed(app, fixture) {
   wordBulkReinstall(app);
   wordPrune(app);
   addressOfficial(app);
-  offerPublished(app, fixture.published ?? []);
+  offerPublished(app, fixture.published ?? [], fixture.sharedCatalog, fixture.readded);
   askForSource(app);
   app.declarations = new Map([...structuredClone(app.installations), ...fixture.declarations]);
   for (const { name, market, scope, layers, enabledLayers } of fixture.installations) {

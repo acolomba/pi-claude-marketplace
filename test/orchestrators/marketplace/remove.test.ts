@@ -3433,3 +3433,77 @@ test("the saved fact includes an installation in a layer added after confirmatio
   ]);
   notification.verifyInteractions();
 });
+
+for (const dependency of [false, true]) {
+  for (const broken of ["neither", "tools", "spare"]) {
+    test(
+      "PBM-06: preview agrees with removal for dependency " +
+        String(dependency) +
+        " and broken catalog " +
+        broken,
+      async (t) => {
+        // arrange
+        const { cwd, locations } = await projectCase(t);
+        const state = marketplaceState({
+          cwd,
+          name: "tools",
+          scope: "project",
+          source: pathSource("./tools"),
+          plugins: {
+            app: { ...pluginRecord(), provenance: dependency ? "dependency" : "explicit" },
+          },
+        });
+        const spare = path.join(cwd, "spare");
+        await mkdir(spare);
+        const other = marketplaceState({
+          cwd: spare,
+          name: "spare",
+          scope: "project",
+          source: pathSource("./spare"),
+          plugins: { one: pluginRecord() },
+        });
+        await saveState(locations.extensionRoot, {
+          ...state,
+          marketplaces: { ...state.marketplaces, ...other.marketplaces },
+        });
+        for (const [name, dir, plugin] of [
+          ["tools", cwd, "app"],
+          ["spare", spare, "one"],
+        ] as const) {
+          await writeFile(
+            path.join(dir, "marketplace.json"),
+            broken === name
+              ? "{"
+              : JSON.stringify({ name, plugins: [{ name: plugin, source: "./" + plugin }] }),
+          );
+        }
+
+        const query = { name: "tools", scope: "project", cwd, local: false } as const;
+        const notification = notificationBoundary(1);
+
+        // act
+        const preview = await previewMarketplaceRemoval(query);
+        await removeMarketplace({
+          ...query,
+          ctx: notification.ctx,
+          run: notification.run,
+          hooksRouting,
+          completionCache: createCompletionCache(),
+        });
+        const after = await loadState(locations.extensionRoot);
+
+        // assert
+        const blocked = dependency && broken !== "neither";
+        assert.equal(preview.kind, blocked ? "blocked" : "known");
+        assert.equal(after.marketplaces.tools !== undefined, blocked);
+        assert.ok(after.marketplaces.spare);
+        if (preview.kind === "known") {
+          assert.deepEqual(preview.removed, ["app@tools"]);
+          assert.equal(preview.unsure?.declarer, broken === "spare" ? "one@spare" : undefined);
+        }
+
+        notification.verifyInteractions();
+      },
+    );
+  }
+}

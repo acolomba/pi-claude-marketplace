@@ -5,6 +5,7 @@ import {
   renewInspection,
   renewPages,
   withMembers,
+  withoutMarket,
 } from "../../../extensions/pi-claude-marketplace/edge/browser/open-pages.ts";
 
 import type {
@@ -336,5 +337,82 @@ describe("renewInspection", () => {
 
     // assert
     assert.deepStrictEqual(renewed, before);
+  });
+});
+
+describe("withoutMarket", () => {
+  const removed = { marketplace: "tools", scope: "project" } as const;
+  const root = { page: { kind: "root" } } as const;
+  const of = { kind: "market", market: old, installed: [] } as const;
+  test("pages with no scoped record stay open", () => {
+    // arrange
+    const kinds = [
+      "root",
+      "filters",
+      "message",
+      "clear",
+      "document",
+      "market-actions",
+      "market-scopes",
+      "market-flips",
+      "actions",
+      "scopes",
+      "prune",
+      "bootstrap",
+      "add",
+    ] as const;
+    const positions = kinds.map((kind) => ({ page: { kind } }));
+
+    // act
+    const kept = withoutMarket(positions, removed, records());
+
+    // assert
+    assert.deepEqual(kept, positions);
+  });
+
+  const related = [
+    ...pages(),
+    { page: { kind: "market-form", market: old } },
+    { page: { kind: "market-remove", command: removed } },
+    { page: { kind: "info", of } },
+    { page: { kind: "info", of: detail } },
+    { page: { kind: "members", market: old } },
+    { page: { kind: "batch", market: old } },
+  ] as const;
+
+  for (const markets of [[], [user]]) {
+    test(
+      "closes the removed record and its lost plugins with " +
+        String(markets.length) +
+        " other records",
+      () => {
+        // arrange
+        const positions = [root, ...related];
+
+        // act
+        const kept = withoutMarket(positions, removed, records(...markets));
+
+        // assert
+        assert.deepEqual(kept, [root]);
+      },
+    );
+  }
+
+  test("keeps a plugin still listed and pages outside the removed scope", () => {
+    // arrange
+    const positions = [
+      root,
+      { page: detail },
+      { page: { kind: "batch", market: undefined } },
+      { page: { kind: "market", market: user, installed: [] } },
+      { page: { ...detail, plugin: plugin({ scope: "user" }) } },
+      { page: { kind: "market-remove", command: { ...removed, marketplace: "other" } } },
+    ] as const;
+
+    // act
+    const kept = withoutMarket(positions, removed, records(fresh, user));
+
+    // assert
+    assert.deepEqual(kept, positions);
   });
 });

@@ -3,7 +3,6 @@ import { caption, clean } from "./browser-text.ts";
 
 import type {
   MarketRemovalPreview,
-  Needer,
   RemoveFact,
 } from "../../orchestrators/marketplace/removal-plan.ts";
 import type { DocumentLine } from "./browser-text.ts";
@@ -49,7 +48,7 @@ export function marketRemovalQuestion(
   }
 
   const refused = refusals(preview, marketplace);
-  if (preview.kind === "unknown" || refused.length) {
+  if (preview.kind === "blocked" || refused.length) {
     return { lines: [...lines, ...refused], canRun: false };
   }
 
@@ -87,19 +86,28 @@ export function marketRemovalQuestion(
   }
 
   if (removed.length) {
-    lines.push(...consequences(preview.needers ?? [], marketplace));
+    lines.push(...consequences(preview, marketplace));
   }
 
   return { lines, canRun: true };
 }
 
-function consequences(needers: readonly Needer[], marketplace: string): string[] {
-  const lines: string[] = [];
+function consequences(
+  { needers = [], unsure }: Extract<MarketRemovalPreview, { kind: "known" }>,
+  marketplace: string,
+): DocumentLine[] {
+  const lines: DocumentLine[] = [];
   if (needers.length) {
     lines.push(
       "Still needed by:",
       ...needers.map(({ key, enabled }) => "  " + clean(key) + (enabled ? "" : " (disabled)")),
     );
+  }
+
+  if (unsure) {
+    lines.push({
+      inspection: "⚠ Cannot find out whether other plugins need them" + unreadable(unsure.declarer),
+    });
   }
 
   lines.push(
@@ -119,11 +127,10 @@ function consequences(needers: readonly Needer[], marketplace: string): string[]
 
 function refusals(preview: MarketRemovalPreview, marketplace: string): DocumentLine[] {
   const lines: DocumentLine[] = [];
-  if (preview.kind === "unknown") {
-    const why = preview.declarer
-      ? ": the dependencies of " + clean(preview.declarer) + " cannot be read."
-      : ".";
-    lines.push({ inspection: "⊘ Cannot find out which plugins need them" + why });
+  if (preview.kind === "blocked") {
+    lines.push({
+      inspection: "⊘ Cannot find out which plugins need them" + unreadable(preview.declarer),
+    });
     return lines;
   }
 
@@ -149,4 +156,8 @@ function refusals(preview: MarketRemovalPreview, marketplace: string): DocumentL
   }
 
   return lines;
+}
+
+function unreadable(declarer: string | undefined): string {
+  return declarer ? ": the dependencies of " + clean(declarer) + " cannot be read." : ".";
 }

@@ -496,6 +496,14 @@ function fixtureFor(steps, title) {
   }
 
   populatePlugins(fixture, offers, entryPerRecord.has(title));
+  if (title === "A name of the other scope keeps its checks and its filter") {
+    fixture.sharedCatalog = "tools";
+  }
+
+  if (title === "The last record of a name takes its checks and its filter along") {
+    fixture.readded = "tools";
+  }
+
   // A dependency joins the list while the loop runs, so what it needs comes in too.
   for (const record of fixture.installations) {
     const offer = fixture.plugins.find((p) => p.name === record.name && p.market === record.market);

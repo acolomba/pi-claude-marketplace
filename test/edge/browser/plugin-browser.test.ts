@@ -12051,6 +12051,67 @@ describe("PBM-01: Add marketplace in the browser", () => {
 });
 
 describe("Every end of a change has a message", () => {
+  for (const [place, before, after, marker] of [
+    ["first", [], ["z"], "❯ z [project]"],
+    ["last", ["a"], [], "❯ a [project]"],
+    ["only", [], [], "❯ Add marketplace"],
+  ] as const) {
+    test("PBM-06: keeps a marker after removing the " + place + " marketplace", async () => {
+      // arrange
+      const text = "Removed marketplace tools.";
+      const records = (names: readonly string[]) => names.map((name) => market([], { name }));
+      const view = setup([...records(before), market([]), ...records(after)], {
+        perform: () =>
+          Promise.resolve(
+            outcome({
+              text,
+              market: { text, removedRecord: true, isError: false, mayRetry: false, causes: [] },
+              refreshed: records([...before, ...after]),
+            }),
+          ),
+      });
+
+      // act
+      const list = await view.press(
+        right,
+        right,
+        ...before.map(() => down),
+        enter,
+        end,
+        enter,
+        right,
+        enter,
+      );
+
+      // assert
+      assert.ok(list.includes(marker), list);
+      assert.equal(view.calls.length, 1);
+    });
+  }
+
+  test("PBM-06: a search hiding a remaining marketplace survives removal", async () => {
+    // arrange
+    const other = market([], { name: "spare", source: "/spare" });
+    const text = "Removed marketplace tools.";
+    const view = setup([market([]), other], {
+      perform: () =>
+        Promise.resolve(
+          outcome({
+            text,
+            market: { text, removedRecord: true, isError: false, mayRetry: false, causes: [] },
+            refreshed: [other],
+          }),
+        ),
+    });
+
+    // act
+    const list = await view.press(right, right, "t", "o", enter, enter, end, enter, right, enter);
+
+    // assert
+    assert.equal(fieldRow(list), "⌕ to");
+    assert.match(list, /No marketplaces match/u);
+  });
+
   test("PBM-06: a confirmed removal selects the successor and reports once", async () => {
     const before = market([], { name: "a" }),
       after = market([], { name: "z" });
@@ -12112,7 +12173,7 @@ describe("Every end of a change has a message", () => {
   });
   test("an unreadable removal leaves only Cancel", async () => {
     const view = setup([market([], { layer: "local" })], {
-      previewRemoval: () => Promise.resolve({ kind: "unknown" }),
+      previewRemoval: () => Promise.resolve({ kind: "blocked" }),
     });
     const question = await view.press(...toMarket, end, enter, right);
     assert.match(question, /Cannot find out/u);
@@ -12190,10 +12251,10 @@ describe("Every end of a change has a message", () => {
   }
 
   test("a late removal read cannot open the question on another page", async () => {
-    const pending = delayedCommand<{ kind: "unknown" }>();
+    const pending = delayedCommand<{ kind: "blocked" }>();
     const view = setup([market([])], { previewRemoval: () => pending.promise });
     await view.press(...toMarket, end, enter, escape);
-    pending.resolve({ kind: "unknown" });
+    pending.resolve({ kind: "blocked" });
     await setImmediate();
     assert.doesNotMatch(view.screen(), /Remove marketplace tools/u);
   });

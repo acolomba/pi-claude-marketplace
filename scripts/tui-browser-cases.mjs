@@ -974,6 +974,32 @@ cases.push(
     "A configuration emptied by hand after adding a marketplace",
   ),
   route(
+    "RM8",
+    {
+      ...catalog(
+        [{ name: "spare", scope: user }, tools(user)],
+        [app, { ...app, name: "bar", market: "spare" }],
+      ),
+      readded: "tools",
+    },
+    [
+      "X Space Down Space Ctrl+F End Space Back Right Right End Enter End Enter Right Enter Ctrl+N",
+      typed(toolsFolder),
+      "Enter Left Left Exit",
+    ],
+  ),
+  route(
+    "RM8-twin",
+    {
+      ...catalog(
+        [{ name: "spare", scope: user }, ...both],
+        [app, { ...app, name: "bar", market: "spare" }],
+      ),
+      sharedCatalog: "tools",
+    },
+    "X Down Space Down Space Ctrl+F End Space Back Right Right End Enter End Enter Right Enter Left Left Ctrl+F End Space Back Right Left Exit",
+  ),
+  route(
     "RM5-warns",
     catalog(
       [{ name: "spare", scope: project }, tools(project)],
@@ -3785,6 +3811,16 @@ const branches = [
     "marketplace",
     "A record that no configuration declares offers no autoupdate",
     [["MV1-none", [], 7, "lost marketplace warning"]],
+  ],
+  [
+    "remove-marketplace",
+    "The last record of a name takes its checks and its filter along",
+    [["RM8", [], 18, "lost focus"]],
+  ],
+  [
+    "remove-marketplace",
+    "A name of the other scope keeps its checks and its filter",
+    [["RM8-twin", [], 17, "lost focus"]],
   ],
   [
     "remove-marketplace",

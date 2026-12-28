@@ -34,6 +34,7 @@ import {
   emptyText,
   firstFilters,
   keepLast,
+  keptNames,
   marketPage,
   nearestAction,
 } from "./browser-list.ts";
@@ -86,7 +87,7 @@ import {
 import { marketRemovalQuestion } from "./market-removal-text.ts";
 import { clearQuestion, messagePage, messageRows, messagesIn, perWidth } from "./message-rows.ts";
 import { noticeRows } from "./notice-rows.ts";
-import { renewInspection, renewPages, withMembers } from "./open-pages.ts";
+import { renewInspection, renewPages, withMembers, withoutMarket } from "./open-pages.ts";
 import {
   fetchEnd,
   progressAfter,
@@ -2095,9 +2096,9 @@ export class PluginBrowser {
     }
   }
   /** Leaves the pages of a batch that has no plugin any more, wherever they are open. */
-  private followChecks(): void {
+  private followChecks(positions: readonly Position[] = this.positions()): void {
     const { position, work } = this;
-    const kept = withMembers(this.positions(), (market) => this.membersIn({ market }).length);
+    const kept = withMembers(positions, (market) => this.membersIn({ market }).length);
     this.stack.splice(0, this.stack.length, ...kept.slice(0, -1));
     this.position = at(kept, -1);
     if (this.position === position) {
@@ -3295,7 +3296,7 @@ export class PluginBrowser {
     const hasMoved = markOf(this.position) !== work.mark;
     let waits = isThere;
     if (markets) {
-      waits = this.renew(markets) || isThere;
+      waits = this.renew(markets, { command, outcome }) || isThere;
     } else {
       text += " Could not refresh the browser. Close it and try again.";
       this.options.session.amend(message.id, [text, ...causes]);
@@ -3504,12 +3505,16 @@ export class PluginBrowser {
    * Takes lists that were just read. Every open page keeps its place, its search
    * and its marked item. Returns whether another record has the marker.
    */
-  private renew(markets: readonly MarketplaceEntry[]): boolean {
+  private renew(
+    markets: readonly MarketplaceEntry[],
+    ended?: Pick<EndedOperation, "command" | "outcome">,
+  ): boolean {
     const positions = this.positions();
     const marks = positions.map(({ page, cursor }) => idOf(this.actions(page)[cursor]));
     const { id } = this.position;
     this.dropFrame();
     this.checked = afterRefresh(this.checked, this.markets, markets);
+    this.filters = { ...this.filters, off: keptNames(this.filters.off, markets) };
     this.markets = markets;
     this.lists = createBrowserList(markets);
     // A field that is open keeps its text, also over a list that is empty now.
@@ -3519,10 +3524,11 @@ export class PluginBrowser {
       }
     }
 
-    renewPages(positions, {
-      market: (name, scope) => this.findMarket(name, scope),
-      plugin: (plugin) => this.find(plugin, plugin.scope),
-    });
+    const records = {
+      market: (name: string, scope: Scope) => this.findMarket(name, scope),
+      plugin: (plugin: PluginEntry) => this.find(plugin, plugin.scope),
+    };
+    renewPages(positions, records);
     for (const [index, mark] of marks.entries()) {
       if (mark !== undefined) {
         this.markAction(at(positions, index), mark);
@@ -3543,7 +3549,12 @@ export class PluginBrowser {
       }
     }
 
-    this.followChecks();
+    const removed = ended?.outcome.market?.removedRecord ? ended.command : undefined;
+    this.followChecks(
+      removed?.action === "marketplace remove"
+        ? withoutMarket(this.positions(), removed, records)
+        : this.positions(),
+    );
     this.entries();
     return this.position.id !== id;
   }

@@ -6,6 +6,7 @@ import {
   createBrowserList,
   emptyText,
   keepLast,
+  keptNames,
   firstFilters,
   nearestAction,
 } from "../../../extensions/pi-claude-marketplace/edge/browser/browser-list.ts";
@@ -792,4 +793,19 @@ test("PBC-07: keepLast builds again only for another input", () => {
     [1, 2, 3, 2],
     [1, 2, 3, 2],
   ]);
+});
+
+describe("keptNames", () => {
+  test("a name stays off while either scope holds it", () => {
+    // arrange
+    const off = new Set(["tools", "gone"]);
+    const records = [market([], { scope: "user" }), market([], { name: "new" })];
+
+    // act
+    const kept = keptNames(off, records);
+
+    // assert
+    assert.deepStrictEqual(kept, new Set(["tools"]));
+    assert.deepStrictEqual(off, new Set(["tools", "gone"]));
+  });
 });
