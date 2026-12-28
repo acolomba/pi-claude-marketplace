@@ -332,14 +332,14 @@ Plans:
   2. No document, message, or help text promises a form.
   3. BACKLOG USRCFG-01 is closed, and OPTFORM-01 holds what is left of it.
 
-**Plans**: 2 plans
+**Plans**: 2/2 plans executed
 
 Plans:
 
 **Wave 1**
 
-- [ ] 06-01-PLAN.md — The README, in both languages, and the other user documents say how to set options, where they stand, and what differs from Claude Code
-- [ ] 06-02-PLAN.md — BACKLOG USRCFG-01 is closed, and the product, comparison, and architecture documents describe what is built
+- [x] 06-01-PLAN.md — The README, in both languages, and the other user documents say how to set options, where they stand, and what differs from Claude Code
+- [x] 06-02-PLAN.md — BACKLOG USRCFG-01 is closed, and the product, comparison, and architecture documents describe what is built
 
 <details>
 <summary>✅ foreground-child-hooks — Foreground Child Hooks — COMPLETED 2026-12-25</summary>
@@ -497,7 +497,7 @@ Plans:
 | 3. Install Values and Unset Options | 7/7 | Complete    | 2026-12-27 |
 | 4. Secrets File and Lifecycle | 9/9 | Complete    | 2026-12-27 |
 | 5. Secrets in MCP Servers | 13/13 | Complete    | 2026-12-28 |
-| 6. Documents | 0/TBD | Not started | - |
+| 6. Documents | 2/2 | In Progress | - |
 
 ## Carried Forward
 
