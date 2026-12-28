@@ -39,12 +39,20 @@ function jsonEscaped(text: string, characters: RegExp): string {
 /**
  * `secret` in the text of a JSON string. Some encoders also write a slash as
  * `\/`, or `&`, `<`, and `>` as `\uXXXX`, or so each character outside ASCII.
+ * The encoder of .NET also writes quotes, a backquote, and `+` so. The hex digits
+ * can be small or capital letters.
  */
 function jsonForms(secret: string): readonly string[] {
   const json = JSON.stringify(secret).slice(1, -1);
-  return [json, json.replaceAll("/", String.raw`\/`), jsonEscaped(json, /[&<>]/g)].flatMap(
-    (form) => [form, jsonEscaped(form, /[\u0080-\uffff]/g)],
-  );
+  const withoutQuotes = json.replaceAll(String.raw`\"`, String.raw`\u0022`);
+  return [
+    json,
+    json.replaceAll("/", String.raw`\/`),
+    jsonEscaped(json, /[&<>]/g),
+    jsonEscaped(withoutQuotes, /[&<>'`+]/g),
+  ]
+    .flatMap((form) => [form, jsonEscaped(form, /[\u0080-\uffff]/g)])
+    .flatMap((form) => [form, form.replaceAll(/(?<=\\u)[0-9a-f]{4}/g, (hex) => hex.toUpperCase())]);
 }
 
 /** `secret` as the functions of JavaScript and of RFC 3986 encode it, or none for a lone surrogate. */
