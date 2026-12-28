@@ -149,6 +149,7 @@ import {
 } from "./clone-cache.ts";
 import { workflowAgentNotes } from "./discover-names.ts";
 import { makePresenceProbe } from "./git-source-probe.ts";
+import { hooksDoNotRun, otherHolderOf, recordedHookNameClaims } from "./hook-names.ts";
 import { withMcpServerStatus } from "./info-mcp-status.ts";
 import {
   PLUGIN_INFO_CONTEXT,
@@ -163,6 +164,7 @@ import {
   resolveDeclaredPluginVersion,
 } from "./shared.ts";
 
+import type { HookNameClaim } from "../../domain/components/hooks/name-holder.ts";
 import type { ActiveMcpImplementation, McpToolHookFlags } from "../../domain/mcp-implementation.ts";
 import type {
   GitPluginRootResult,
@@ -1504,6 +1506,7 @@ function probeErrorRow(
  *       `(unavailable)` row with closed-set reasons.
  */
 async function buildBlock(args: {
+  readonly hookClaims: readonly HookNameClaim[];
   reader: PluginInfoReader;
   /** AVAR-04: the environment the MCP variable lists are computed from. */
   readonly env: ClaudeEnv;
@@ -1593,6 +1596,7 @@ async function buildBlock(args: {
   // (D-99-02a) is reachable only on the successful-read path and answers
   // `declared` or `absent`, never "unknown".
   const installed = await readInstalledRecord({
+    hookClaims: args.hookClaims,
     env,
     locations,
     mpRecord,
@@ -1762,6 +1766,7 @@ interface InstalledRecordView {
  * whose state file holds `mpRecord` (UF-1).
  */
 async function readInstalledRecord(args: {
+  readonly hookClaims: readonly HookNameClaim[];
   readonly env: ClaudeEnv;
   readonly locations: ScopedLocations;
   readonly mpRecord: MarketplaceRecord;
@@ -1783,7 +1788,45 @@ async function readInstalledRecord(args: {
   const view = { record, verdict, mcpImplementation };
   const inventory = composeRecordComponents(args, view);
   const folderNotes = await workflowFolderNotes(args, record);
-  return { ...view, inventory: { ...inventory, notes: [...inventory.notes, ...folderNotes] } };
+  const hookNotes = hookNameNotes(
+    args.hookClaims,
+    locations.scope,
+    `${pluginName}@${mpRecord.name}`,
+  );
+  return {
+    ...view,
+    inventory: { ...inventory, notes: [...inventory.notes, ...folderNotes, ...hookNotes] },
+  };
+}
+
+function hookNameNotes(
+  claims: readonly HookNameClaim[],
+  scope: Scope,
+  key: string,
+): readonly string[] {
+  const holder = otherHolderOf(claims, scope, key);
+  return holder === undefined
+    ? []
+    : [`${hooksDoNotRun(holder)}. Disable or uninstall the copy that you do not need.`];
+}
+
+async function readHookNameClaims(opts: GetPluginInfoOptions): Promise<readonly HookNameClaim[]> {
+  async function readScope(scope: Scope): Promise<readonly HookNameClaim[]> {
+    try {
+      return recordedHookNameClaims(
+        scope,
+        await loadState(locationsFor(scope, opts.cwd).extensionRoot),
+      );
+    } catch {
+      // An unreadable scope cannot supply a name and must not hide the other scope's row.
+      return [];
+    }
+  }
+
+  const user = await readScope("user");
+  return opts.projectTrusted && opts.readsProjectScope !== false
+    ? [...user, ...(await readScope("project"))]
+    : user;
 }
 
 /**
@@ -2231,7 +2274,7 @@ interface RecordInventory {
   /**
    * The D-RG14-04 line about MCP tool hooks that do not run, the D-PG10-06 line
    * that names the record's unset required options, then the WISO-05 line about
-   * a shared workflow folder.
+   * a shared workflow folder and the name of the plugin whose hooks run instead.
    */
   readonly notes: readonly string[];
 }
@@ -3940,6 +3983,7 @@ async function readProjectInstallRecord(
  * GitHub clone this scope ran and never the other scope's.
  */
 async function buildScopeBlock(args: {
+  readonly hookClaims: readonly HookNameClaim[];
   readonly reader: PluginInfoReader;
   readonly env: ClaudeEnv;
   readonly relateWorkflowDirs: typeof workflowDirsRelation;
@@ -3954,6 +3998,7 @@ async function buildScopeBlock(args: {
       ? undefined
       : { ...fetchCtx, transportContext: withOwnCloneNotes(fetchCtx.transportContext) };
   const scopeBlock = await buildBlock({
+    hookClaims: args.hookClaims,
     reader,
     env,
     marketplace: opts.marketplace,
@@ -4039,6 +4084,7 @@ async function getPluginInfoWithReader(
   }
 
   const projectRecord = await readProjectInstallRecord(opts, found);
+  const hookClaims = await readHookNameClaims(opts);
 
   // D-100-08 / ENBL-17: every found scope goes to `buildBlock`, including a
   // recorded-but-disabled one. A disabled record its manifest still declares
@@ -4053,6 +4099,7 @@ async function getPluginInfoWithReader(
   // undefined)` has under `noUncheckedIndexedAccess`.
   const buildScope = (scoped: ScopedMarketplaceRecord): Promise<InfoBlock> =>
     buildScopeBlock({
+      hookClaims,
       reader,
       env,
       relateWorkflowDirs,

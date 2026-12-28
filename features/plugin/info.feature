@@ -616,3 +616,62 @@ Feature: Plugin info
       | plugin status                  | available                |
       | plugin version                 | 1.0.0                    |
       | severity                       | info                     |
+
+  Scenario: Info names the plugin whose hooks run instead
+    Given the marketplace "fixtures" is published as a dir source
+    Given the marketplace "fixtures" offers these plugins:
+      | name | version |
+      | demo | 1.0.0   |
+    Given the published plugin "demo" of the marketplace "fixtures" has these hooks, each recording its runs:
+      | name  | event      | matcher |
+      | guard | PreToolUse | Bash    |
+    Given the marketplace "fixtures" is added to the project scope
+    Given the user has run "/claude:plugin install demo@fixtures --scope project"
+    Given the marketplace "shared" is published as a dir source
+    Given the marketplace "shared" offers these plugins:
+      | name  | version |
+      | audit | 1.0.0   |
+    Given the published plugin "audit" of the marketplace "shared" has the file ".claude-plugin/plugin.json" with this text:
+      """
+      {"name":"demo","version":"1.0.0"}
+      """
+    Given the published plugin "audit" of the marketplace "shared" has these hooks, each recording its runs:
+      | name  | event      | matcher |
+      | watch | PreToolUse | Bash    |
+    Given the marketplace "shared" is added to the project scope
+    Given the user has run "/claude:plugin install audit@shared --scope project", which did not fail
+    When the user runs "/claude:plugin info audit@shared"
+    Then the result has these fields:
+      | kind                           | plugin-info                                                                                                                                                           |
+      | marketplace details autoupdate | false                                                                                                                                                                 |
+      | marketplace name               | shared                                                                                                                                                                |
+      | marketplace scope              | project                                                                                                                                                               |
+      | needs reload                   | false                                                                                                                                                                 |
+      | plugin components hooks        | [{"event":"PreToolUse","matcher":"Bash"}]                                                                                                                             |
+      | plugin components resolved     | true                                                                                                                                                                  |
+      | plugin components skills       | demo-audit-skill                                                                                                                                                      |
+      | plugin id                      | audit@shared                                                                                                                                                          |
+      | plugin name                    | audit                                                                                                                                                                 |
+      | plugin notes                   | the hooks do not run: "demo" is also the name of demo@fixtures [project], and one plugin per name runs its hooks. Disable or uninstall the copy that you do not need. |
+      | plugin reasons                 |                                                                                                                                                                       |
+      | plugin scope                   | project                                                                                                                                                               |
+      | plugin status                  | installed                                                                                                                                                             |
+      | plugin version                 | 1.0.0                                                                                                                                                                 |
+      | severity                       | info                                                                                                                                                                  |
+    When the user runs "/claude:plugin info demo@fixtures"
+    Then the result has these fields:
+      | kind                           | plugin-info                               |
+      | marketplace details autoupdate | false                                     |
+      | marketplace name               | fixtures                                  |
+      | marketplace scope              | project                                   |
+      | needs reload                   | false                                     |
+      | plugin components hooks        | [{"event":"PreToolUse","matcher":"Bash"}] |
+      | plugin components resolved     | true                                      |
+      | plugin components skills       | demo-skill                                |
+      | plugin id                      | demo@fixtures                             |
+      | plugin name                    | demo                                      |
+      | plugin reasons                 |                                           |
+      | plugin scope                   | project                                   |
+      | plugin status                  | installed                                 |
+      | plugin version                 | 1.0.0                                     |
+      | severity                       | info                                      |
