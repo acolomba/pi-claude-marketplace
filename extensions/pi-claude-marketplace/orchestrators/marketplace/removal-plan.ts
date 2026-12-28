@@ -1,0 +1,268 @@
+/** @fileoverview The offline decisions shared by a marketplace removal and its preview. */
+import path from "node:path";
+
+import {
+  findDependents,
+  pruneOrphans,
+  pruneOrphansReachableFrom,
+} from "../../domain/dependency-orphans.ts";
+import { loadConfig } from "../../persistence/config-io.ts";
+import { ownValue } from "../../shared/own-key.ts";
+import { buildScopeDeclarationIndex, withoutDisabledHolders } from "../plugin/dependency-index.ts";
+
+import { marketplaceLayerVerdict, type MarketplaceLayerVerdict } from "./shared.ts";
+
+import type { DeclarationIndex } from "../../domain/dependency-orphans.ts";
+import type { ScopeConfig } from "../../persistence/config-io.ts";
+import type { ScopedLocations } from "../../persistence/locations.ts";
+import type { ExtensionState, PluginInstallRecord } from "../../persistence/state-io.ts";
+import type {
+  MarketplaceStateRecord,
+  ScopeDeclarationIndexResult,
+} from "../plugin/dependency-index.ts";
+
+/** A layer gate verdict that stops a standalone remove before any change. */
+export type LayerGateStopVerdict = Extract<
+  MarketplaceLayerVerdict,
+  { kind: "refused" | "other-unreadable" }
+>;
+
+/**
+ * Leaves the state lock without `tx.save()` when the layer gate stops a
+ * remove, carrying the verdict to the row emitter outside the lock.
+ */
+export class LayerGateStop extends Error {
+  readonly verdict: LayerGateStopVerdict;
+  constructor(verdict: LayerGateStopVerdict) {
+    super("layer-gate-stop");
+    this.name = "LayerGateStop";
+    this.verdict = verdict;
+  }
+}
+
+/**
+ * What a remove takes away. A layer remove (`layerOnly`) drops only the target
+ * layer's declarations and keeps the state record; a full remove deletes the
+ * record. `entries` are the plugin records to unstage.
+ */
+export interface ExplicitRemoval {
+  readonly layerOnly: boolean;
+  readonly entries: readonly (readonly [string, PluginInstallRecord])[];
+}
+
+/**
+ * The full remove unstages every explicit record; the dependency records under
+ * the marketplace follow the retention rule in `planMarketplaceRemoval`.
+ */
+function fullRemovePlan(record: MarketplaceStateRecord): ExplicitRemoval {
+  return {
+    layerOnly: false,
+    entries: Object.entries(record.plugins).filter(([, plugin]) => !isDependencyRecord(plugin)),
+  };
+}
+
+function isDependencyRecord(plugin: PluginInstallRecord): boolean {
+  return plugin.provenance === "dependency";
+}
+
+/**
+ * LAYER-02 / D-MF-03: a named remove changes only its target layer. It loads
+ * the other layer and stops the remove, before anything is mutated, when the
+ * target layer does not declare the marketplace while the other layer does, or
+ * when the other layer cannot be read. An unreadable other layer may declare
+ * the marketplace or any of its plugin keys, so the remove cannot tell which
+ * plugins it would leave without a declaration; the `{invalid manifest}` row
+ * names that file for the user to repair. Reconcile-driven removals never call
+ * it (WR-09).
+ *
+ * LAYER-03: while the other layer declares the marketplace, the remove is a
+ * layer remove. Otherwise, including a recorded marketplace no layer declares,
+ * it is the full remove.
+ */
+async function planStandaloneRemove(args: {
+  readonly target: ScopeConfig;
+  readonly locations: ScopedLocations;
+  readonly targetIsLocal: boolean;
+  readonly record: MarketplaceStateRecord;
+  readonly marketplace: string;
+}): Promise<ExplicitRemoval> {
+  const { locations, targetIsLocal } = args;
+  const other = await loadConfig(
+    targetIsLocal ? locations.baseConfigJsonPath : locations.localConfigJsonPath,
+  );
+  const verdict = marketplaceLayerVerdict({
+    target: args.target,
+    other,
+    targetIsLocal,
+    marketplace: args.marketplace,
+  });
+  if (verdict.kind === "refused") {
+    throw new LayerGateStop(verdict);
+  }
+
+  if (other.status === "invalid") {
+    throw new LayerGateStop({
+      kind: "other-unreadable",
+      otherBasename: path.basename(other.filePath),
+    });
+  }
+
+  if (verdict.kind !== "declared" || other.status !== "valid" || verdict.other === "silent") {
+    return fullRemovePlan(args.record);
+  }
+
+  return {
+    layerOnly: true,
+    entries: layerRemovalEntries(args.record, args.target, other.config, args.marketplace),
+  };
+}
+
+/**
+ * LAYER-03: the explicit plugins whose `<plugin>@<marketplace>` key the target
+ * layer declares and the other layer does not. A key both layers declare stays
+ * installed. A dependency record follows the retention rule in
+ * `cascadeDependencies`, as on the full remove, even when a file declares its
+ * key.
+ */
+function layerRemovalEntries(
+  record: MarketplaceStateRecord,
+  target: ScopeConfig,
+  other: ScopeConfig,
+  marketplace: string,
+): readonly (readonly [string, PluginInstallRecord])[] {
+  return Object.entries(record.plugins).filter(([plugin, installed]) => {
+    const key = `${plugin}@${marketplace}`;
+    return (
+      !isDependencyRecord(installed) &&
+      ownValue(target.plugins, key) !== undefined &&
+      ownValue(other.plugins, key) === undefined
+    );
+  });
+}
+
+/**
+ * Leaves the state lock without `tx.save()` when the scope's declarations
+ * cannot be read, carrying the index's cause line to the row emitter.
+ */
+export class DeclarationIndexStop extends Error {
+  readonly unreadable: Error;
+  constructor(unreadable: Error) {
+    super("declaration-index-stop");
+    this.name = "DeclarationIndexStop";
+    this.unreadable = unreadable;
+  }
+}
+
+/**
+ * The scope's declaration index, read offline (NFR-5) only when the remove has
+ * something to decide with it: the record holds a dependency record, or a
+ * layer remove uninstalls a plugin that a staying plugin may declare. Without
+ * either, a marketplace whose own manifest broke stays removable. D-05-05: one
+ * state document, so every holder is a record of this scope, including a
+ * plugin of a marketplace a project install brought in from the user scope.
+ * D-05-07: an index that cannot be read refuses the remove before any cascade.
+ */
+async function readRetentionIndex(args: {
+  readonly state: ExtensionState;
+  readonly record: MarketplaceStateRecord;
+  readonly plan: ExplicitRemoval;
+  readonly locations: ScopedLocations;
+  readonly read: typeof buildScopeDeclarationIndex;
+}): Promise<Extract<ScopeDeclarationIndexResult, { readonly ok: true }> | undefined> {
+  const layerUninstalls = args.plan.layerOnly && args.plan.entries.length > 0;
+  if (!layerUninstalls && !Object.values(args.record.plugins).some(isDependencyRecord)) {
+    return undefined;
+  }
+
+  const result = await args.read({ state: args.state, locations: args.locations });
+  if (!result.ok) {
+    throw new DeclarationIndexStop(result.cause);
+  }
+
+  return result;
+}
+
+/** One plugin a layer remove would uninstall while staying plugins declare it. */
+export interface HeldRemoval {
+  readonly plugin: string;
+  readonly dependents: readonly string[];
+}
+
+/**
+ * LAYER-03: a layer remove never uninstalls a plugin that a plugin it leaves
+ * installed still declares, whether that plugin is under the same marketplace
+ * in the other file or under another marketplace. Such a remove is refused
+ * before anything changes, as `disable` refuses (`{dependents remain}`): the
+ * user uninstalls the dependents first, or removes the marketplace from the
+ * other file too. The full remove applies no such rule, because it removes the
+ * marketplace from the scope. MPR-01: the caller passes the index without its
+ * disabled holders, so a disabled dependent does not refuse the remove, as it
+ * does not refuse a named uninstall.
+ */
+function heldRemovals(
+  plan: ExplicitRemoval,
+  index: DeclarationIndex | undefined,
+  marketplace: string,
+): readonly HeldRemoval[] {
+  if (!plan.layerOnly || index === undefined) {
+    return [];
+  }
+
+  const keyOf = (plugin: string): string => `${plugin}@${marketplace}`;
+  const removed = new Set(plan.entries.map(([plugin]) => keyOf(plugin)));
+  return plan.entries.flatMap(([plugin]): HeldRemoval[] => {
+    const dependents = findDependents(keyOf(plugin), index).filter((key) => !removed.has(key));
+    return dependents.length === 0 ? [] : [{ plugin, dependents }];
+  });
+}
+
+/** The ordered cascade and the declarations that can prevent it. */
+export interface RemovalPlan extends ExplicitRemoval {
+  readonly index: DeclarationIndex;
+  readonly dependencies: ExplicitRemoval["entries"];
+  readonly held: readonly HeldRemoval[];
+}
+
+function planMarketplaceRemoval(
+  plan: ExplicitRemoval,
+  record: MarketplaceStateRecord,
+  marketplace: string,
+  read: Extract<ScopeDeclarationIndexResult, { readonly ok: true }> | undefined,
+): RemovalPlan {
+  const index = read?.index ?? new Map<string, ReadonlySet<string>>();
+  const keyOf = (plugin: string): string => `${plugin}@${marketplace}`;
+  const dependencies = Object.entries(record.plugins).filter(([, plugin]) =>
+    isDependencyRecord(plugin),
+  );
+  const candidates = dependencies.map(([plugin]) => ({
+    key: keyOf(plugin),
+    provenance: "dependency" as const,
+  }));
+  const removed = new Set(plan.entries.map(([plugin]) => keyOf(plugin)));
+  const order = (plan.layerOnly ? pruneOrphansReachableFrom : pruneOrphans)(
+    candidates,
+    index,
+    removed,
+  );
+  // Every key in `order` is a candidate's key, so each yields one entry.
+  const members = order.flatMap((key) => dependencies.filter(([plugin]) => keyOf(plugin) === key));
+  const enabled = read && withoutDisabledHolders(index, read.candidates);
+  return { ...plan, dependencies: members, index, held: heldRemovals(plan, enabled, marketplace) };
+}
+
+/** Reads only what the command needs. A broken catalog without dependencies stays removable. */
+export async function readMarketplaceRemoval(
+  args: Parameters<typeof planStandaloneRemove>[0] & {
+    readonly state: ExtensionState;
+    readonly orchestrated: boolean;
+    readonly read?: typeof buildScopeDeclarationIndex | undefined;
+  },
+): Promise<RemovalPlan> {
+  const plan = args.orchestrated ? fullRemovePlan(args.record) : await planStandaloneRemove(args);
+  const read = await readRetentionIndex({
+    ...args,
+    plan,
+    read: args.read ?? buildScopeDeclarationIndex,
+  });
+  return planMarketplaceRemoval(plan, args.record, args.marketplace, read);
+}
