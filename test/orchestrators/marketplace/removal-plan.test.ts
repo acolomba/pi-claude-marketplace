@@ -7,9 +7,13 @@ import {
   DeclarationIndexStop,
   LayerGateStop,
   readMarketplaceRemoval,
+  previewMarketplaceRemoval,
 } from "../../../extensions/pi-claude-marketplace/orchestrators/marketplace/removal-plan.ts";
 import { locationsFor } from "../../../extensions/pi-claude-marketplace/persistence/locations.ts";
-import { STATE_SCHEMA_VERSION } from "../../../extensions/pi-claude-marketplace/persistence/state-io.ts";
+import {
+  saveState,
+  STATE_SCHEMA_VERSION,
+} from "../../../extensions/pi-claude-marketplace/persistence/state-io.ts";
 import { createHermeticEnvironment } from "../../platform/hermetic-environment.ts";
 import { marketplaceRecord, pluginRecord } from "../scope-state-seeds.ts";
 
@@ -143,5 +147,65 @@ describe("readMarketplaceRemoval", () => {
     const plan = await readMarketplaceRemoval({ ...args, target: config() });
     assert.equal(plan.layerOnly, true);
     assert.deepEqual(plan.entries, []);
+  });
+});
+
+describe("previewMarketplaceRemoval", () => {
+  test("a missing record is an unknown answer", async (t) => {
+    const { cwd } = await createHermeticEnvironment(t, "market-missing-");
+    assert.deepEqual(
+      await previewMarketplaceRemoval({ name: "tools", scope: "project", cwd, local: false }),
+      { kind: "unknown" },
+    );
+  });
+  test("a final declaration uninstalls an explicit plugin and its unused dependency", async (t) => {
+    const { record, locations, state } = await fixture(t, {
+      app: { needs: ["lib"] },
+      lib: { dependency: true },
+    });
+    await saveState(locations.extensionRoot, state);
+    await writeFile(locations.localConfigJsonPath, JSON.stringify(config("app")));
+    const query = {
+      name: "tools",
+      scope: "project",
+      cwd: record.marketplaceRoot,
+      local: true,
+    } as const;
+    assert.deepEqual(await previewMarketplaceRemoval(query), {
+      kind: "known",
+      layerOnly: false,
+      removed: ["app@tools", "lib@tools"],
+      unused: ["lib@tools"],
+      held: [],
+      kept: [],
+    });
+    await writeFile(record.manifestPath, "{");
+    assert.deepEqual(await previewMarketplaceRemoval(query), {
+      kind: "unknown",
+      declarer: "app@tools",
+    });
+    await writeFile(locations.localConfigJsonPath, "{");
+    assert.deepEqual(await previewMarketplaceRemoval(query), { kind: "unknown" });
+  });
+  test("an undeclared broken record with no dependencies is still removable", async (t) => {
+    const { record, locations, state } = await fixture(t, { app: {} });
+    await saveState(locations.extensionRoot, state);
+    await writeFile(record.manifestPath, "{");
+    const query = {
+      name: "tools",
+      scope: "project",
+      cwd: record.marketplaceRoot,
+      local: false,
+    } as const;
+    assert.deepEqual(await previewMarketplaceRemoval(query), {
+      kind: "known",
+      layerOnly: false,
+      removed: ["app@tools"],
+      unused: [],
+      held: [],
+      kept: [],
+    });
+    await writeFile(locations.localConfigJsonPath, "{");
+    assert.deepEqual(await previewMarketplaceRemoval(query), { kind: "unknown" });
   });
 });

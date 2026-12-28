@@ -24,6 +24,7 @@ Feature: Plugin TUI marketplace
       ❯ Browse plugins (1)
       Update marketplace
       Disable autoupdate
+      Remove marketplace
       """
     When the user presses "Escape Escape" in the plugin browser
     Then the plugin picker is closed without a duplicate notice
@@ -55,6 +56,7 @@ Feature: Plugin TUI marketplace
       ❯ Browse plugins (1)
       Update marketplace
       Disable autoupdate
+      Remove marketplace
       """
     When the user presses "Escape Down Enter" in the plugin browser
     Then the plugin browser shows these rows:
@@ -69,6 +71,7 @@ Feature: Plugin TUI marketplace
       Update plugins
       Reinstall plugins
       Enable autoupdate
+      Remove marketplace
       """
     When the user presses "Escape Escape" in the plugin browser
     Then the plugin picker is closed without a duplicate notice
@@ -96,8 +99,9 @@ Feature: Plugin TUI marketplace
       Update plugins
       Reinstall plugins
       Enable autoupdate
+      Remove marketplace
       """
-    When the user presses "End Enter" in the plugin browser
+    When the user presses "End Up Enter" in the plugin browser
     Then the plugin browser shows these rows:
       """
       ‹ broken [user]
@@ -111,6 +115,7 @@ Feature: Plugin TUI marketplace
       Update plugins
       Reinstall plugins
       ❯ Disable autoupdate
+      Remove marketplace
       ✓ Enabled autoupdate for broken.
       """
     When the marketplace "broken" offers these plugins:
@@ -129,6 +134,7 @@ Feature: Plugin TUI marketplace
       Update plugins
       Reinstall plugins
       Disable autoupdate
+      Remove marketplace
       ✓ Marketplace broken is already up to date.
       """
     When the user presses "Escape Escape" in the plugin browser
@@ -146,7 +152,7 @@ Feature: Plugin TUI marketplace
       {"schemaVersion":1,"marketplaces":{}}
       """
     When the user opens the plugin picker with "/claude:plugin browse" in pi's terminal
-    When the user presses "Right Right Enter End" in the plugin browser
+    When the user presses "Right Right Enter End Up" in the plugin browser
     Then the plugin browser shows these rows:
       """
       ‹ tools [project]
@@ -157,6 +163,7 @@ Feature: Plugin TUI marketplace
       No configuration declares this marketplace.
       Browse plugins (1)
       ❯ Update marketplace
+      Remove marketplace
       """
     When the user presses "Escape Ctrl+A" in the plugin browser
     Then the plugin browser shows these rows:

@@ -60,6 +60,7 @@ Feature: Plugin TUI navigation
       ❯ Browse plugins (2)
       Update marketplace
       Enable autoupdate
+      Remove marketplace
       """
     When the user presses "Enter" in the plugin browser
     Then the plugin browser shows these rows:
@@ -134,6 +135,7 @@ Feature: Plugin TUI navigation
       Update plugins
       Reinstall plugins
       Enable autoupdate
+      Remove marketplace
       Changes applied. Reload now ^R
       """
     When the user presses "Escape" in the plugin browser
@@ -194,6 +196,7 @@ Feature: Plugin TUI navigation
       Update plugins
       Reinstall plugins
       Enable autoupdate
+      Remove marketplace
       """
     When the user presses "Enter" in the plugin browser
     Then the plugin browser shows these rows:
@@ -269,6 +272,7 @@ Feature: Plugin TUI navigation
       Update plugins
       Reinstall plugins
       Enable autoupdate
+      Remove marketplace
       """
     When the user presses "Enter" in the plugin browser
     Then the plugin browser shows these rows:
@@ -343,6 +347,7 @@ Feature: Plugin TUI navigation
       Update plugins
       Reinstall plugins
       Enable autoupdate
+      Remove marketplace
       Changes applied. Reload now ^R
       """
     When the user presses "Escape" in the plugin browser
@@ -367,6 +372,7 @@ Feature: Plugin TUI navigation
       Update plugins
       Reinstall plugins
       Enable autoupdate
+      Remove marketplace
       Changes applied. Reload now ^R
       """
     When the user presses "Enter" in the plugin browser
@@ -390,6 +396,7 @@ Feature: Plugin TUI navigation
       Update plugins
       Reinstall plugins
       Enable autoupdate
+      Remove marketplace
       Changes applied. Reload now ^R
       """
     When the user presses "Escape" in the plugin browser
@@ -475,6 +482,7 @@ Feature: Plugin TUI navigation
       Update plugins
       Reinstall plugins
       Enable autoupdate
+      Remove marketplace
       """
     When the user presses "Enter" in the plugin browser
     Then the plugin browser shows these rows:
@@ -546,6 +554,7 @@ Feature: Plugin TUI navigation
       ❯ Browse plugins (2)
       Update marketplace
       Enable autoupdate
+      Remove marketplace
       Changes applied. Reload now ^R
       """
     When the user presses "Escape" in the plugin browser
@@ -623,6 +632,7 @@ Feature: Plugin TUI navigation
       ❯ Browse plugins (2)
       Update marketplace
       Enable autoupdate
+      Remove marketplace
       """
     When the user presses "Enter" in the plugin browser
     Then the plugin browser shows these rows:
@@ -699,6 +709,7 @@ Feature: Plugin TUI navigation
       Update plugins
       Reinstall plugins
       Enable autoupdate
+      Remove marketplace
       """
     When the user presses "Escape" in the plugin browser
     Then the plugin browser shows these rows:

@@ -91,6 +91,7 @@ Feature: Plugin TUI retry
       Update marketplace
       ❯ Fetch plugins
       Enable autoupdate
+      Remove marketplace
       ⊘ Fetch failed for gits: source missing. See Messages.
       """
     When the user presses "Escape Right Enter" in the plugin browser

@@ -420,9 +420,11 @@ function nameOmissions(app, { name, market, reasons }) {
 function wordRemoval(app) {
   const removalPlan = app.removalPlan.bind(app);
   let named = { unused: [], holders: [] };
+  let marketLines = [];
   app.removalPlan = () => {
     const plan = removalPlan();
     if (app.detail.operation === "marketplace remove") {
+      marketLines = plan.removed.map((p) => "Uninstalled " + app.pluginId(p) + ".");
       const other = app.target.local ? "Base" : "Local";
       const lines = plan.lines
         .filter((line) => !/^(Dependency installations|Plugins that lose)/u.test(line))
@@ -445,6 +447,12 @@ function wordRemoval(app) {
 
   const notify = app.notify.bind(app);
   app.notify = (text, error, command, ...args) => {
+    if (!error && command.startsWith("/claude:plugin marketplace remove ")) {
+      notify(text, error, command, ...args);
+      explain(app, marketLines);
+      return;
+    }
+
     const isRemoval = /^Uninstalled \S+(?: from \w+ scope)?\.$/u.test(text);
     if (!isRemoval || !command.startsWith("/claude:plugin uninstall ")) {
       notify(text, error, command, ...args);

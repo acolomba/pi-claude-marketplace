@@ -281,3 +281,23 @@ test("PBM-05: both switches call their typed handlers behind the gates", async (
     "disable tools --scope user --local",
   ]);
 });
+
+test("PBM-06: Remove passes the named configuration and captures its saved result", async (t) => {
+  const { ctx } = await arrange(t);
+  const fact = { layerOnly: false, removed: ["app@tools"], kept: [] };
+  const handlers = marketHandlers({
+    marketplaceRemove: async (args, _ctx, _run, _view, request) => {
+      assert.equal(args, "tools --scope user --local");
+      request?.onOutcome?.(fact);
+      await Promise.resolve();
+    },
+  });
+  const command = {
+    action: "marketplace remove",
+    marketplace: "tools",
+    scope: "user",
+    local: true,
+  } as const;
+  const result = await runMarketCommand(handlers, command, ctx, runWithNothingLoaded());
+  assert.deepEqual(result.removed, fact);
+});

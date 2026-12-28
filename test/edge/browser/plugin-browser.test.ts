@@ -143,6 +143,15 @@ function setup(
       exits.push(next);
     },
     refresh: () => Promise.resolve(markets),
+    previewRemoval: () =>
+      Promise.resolve({
+        kind: "known",
+        removed: [],
+        kept: [],
+        held: [],
+        unused: [],
+        layerOnly: false,
+      }),
     ...overrides,
     perform(selection, offer, control) {
       calls.push(selection);
@@ -4312,13 +4321,13 @@ const pointerTargets = [
   {
     title: "marked autoupdate row of a marketplace",
     text: "❯ Enable autoupdate",
-    route: [...toMarket, end],
+    route: [...toMarket, end, up],
     keys: [enter],
   },
   {
     title: "marked Reinstall plugins row of a marketplace",
     text: "❯ Reinstall plugins",
-    route: [...toMarket, end, up],
+    route: [...toMarket, end, up, up],
     keys: [enter],
   },
   { title: "scope of a reinstall", text: "User\n", route: toReinstallAll, keys: [up, up] },
@@ -4345,6 +4354,7 @@ const pointerTargets = [
   { title: "option of an update", text: "Map model", route: toUpdate, keys: [end] },
   { title: "scope of a fetch", text: "Project\n", route: toScopes, keys: [down] },
   { title: "marked scope of a fetch", text: "❯ All", route: toScopes, keys: [enter] },
+  { title: "Remove marketplace row", text: "Remove marketplace", route: toMarket, keys: [end] },
   { title: "Update marketplace row", text: "Update marketplace", route: toMarket, keys: [down] },
   { title: "Fetch plugins row", text: "Fetch plugins", route: toMarket, keys: [down, down, down] },
   {
@@ -7702,7 +7712,7 @@ describe("Fetch", () => {
     });
 
     // act
-    const page = await view.press(right, right, down, enter, end, up, enter);
+    const page = await view.press(right, right, down, enter, end, up, up, enter);
 
     // assert
     assert.ok(page.includes("✓ Fetched 1 plugin of tools in User scope."), page);
@@ -8136,7 +8146,7 @@ describe("Reinstall of several plugins", () => {
   const held = installed({ name: "held" });
   const inUser = (entry: PluginEntry) => market([{ ...entry, scope: "user" }], { scope: "user" });
   const twice = [market([held]), inUser(held)];
-  const toMarketReinstall = [...toMarket, end, up, enter];
+  const toMarketReinstall = [...toMarket, end, up, up, enter];
   const configurations = "Configurations: (x) All  ( ) Local only";
   const warning = "Without it, the plugins' saved data is deleted.";
   const member = (kind: BulkMember["kind"], ...reasons: string[]): BulkMember => ({
@@ -12041,6 +12051,45 @@ describe("PBM-01: Add marketplace in the browser", () => {
 });
 
 describe("Every end of a change has a message", () => {
+  test("PBM-06: a confirmed removal selects the successor and reports once", async () => {
+    const before = market([], { name: "a" }),
+      after = market([], { name: "z" });
+    const text = "Removed marketplace tools.";
+    const view = setup([before, market([]), after], {
+      perform: () =>
+        Promise.resolve(
+          outcome({
+            text,
+            market: { text, causes: [], isError: false, mayRetry: false },
+            refreshed: [before, after],
+          }),
+        ),
+    });
+    const question = await view.press(right, right, down, enter, end, enter);
+    assert.match(question, /‹ Remove marketplace tools[?]/u);
+    const result = await view.press(right, enter);
+    assert.match(result, /❯ z /u);
+    assert.equal(view.calls.length, 1);
+    assert.deepEqual(view.session.messages[0]?.lines, [text]);
+  });
+  test("an unreadable removal leaves only Cancel", async () => {
+    const view = setup([market([], { layer: "local" })], {
+      previewRemoval: () => Promise.resolve({ kind: "unknown" }),
+    });
+    const question = await view.press(...toMarket, end, enter, right);
+    assert.match(question, /Cannot find out/u);
+    assert.doesNotMatch(question, /Cancel +Remove/u);
+    assert.match(await view.press(enter), /❯ Remove marketplace/u);
+  });
+  test("a late removal read cannot open the question on another page", async () => {
+    const pending = delayedCommand<{ kind: "unknown" }>();
+    const view = setup([market([])], { previewRemoval: () => pending.promise });
+    await view.press(...toMarket, end, enter, escape);
+    pending.resolve({ kind: "unknown" });
+    await setImmediate();
+    assert.doesNotMatch(view.screen(), /Remove marketplace tools/u);
+  });
+
   test("PBM-04: the update form returns to Marketplace actions and retries only failed records", async () => {
     // arrange
     const place = market([], { sourceKey: "first" });
@@ -12085,7 +12134,10 @@ describe("Every end of a change has a message", () => {
     const page = await view.press(...toMarket, down, down, enter);
 
     // assert
-    assert.match(page, /❯ Disable autoupdate\n✓ Enabled autoupdate for tools\./u);
+    assert.match(
+      page,
+      /❯ Disable autoupdate\nRemove marketplace\n✓ Enabled autoupdate for tools\./u,
+    );
     assert.deepStrictEqual(view.calls, [
       { action: "marketplace autoupdate", marketplace: "tools", scope: "project", local: false },
     ]);
@@ -12110,7 +12162,10 @@ describe("Every end of a change has a message", () => {
     await view.press(escape, right, enter, enter);
 
     // assert
-    assert.match(page, /❯ Update marketplace\nEnable autoupdate\n⊘ Update marketplace failed/u);
+    assert.match(
+      page,
+      /❯ Update marketplace\nEnable autoupdate\nRemove marketplace\n⊘ Update marketplace failed/u,
+    );
     assert.match(narrow, /Info\n❯ Update marketplace/u);
     const update = { action: "marketplace update", marketplace: "tools", scope: "project" };
     assert.deepStrictEqual(view.calls, [update, update]);
@@ -14134,7 +14189,7 @@ describe("pages that are open when an operation ends", () => {
       refresh: () => Promise.resolve([market([after], { source: source + "/new" })]),
       perform: () => go.promise,
     });
-    const held = await view.press(right, right, enter, end, up, enter, up, up, enter);
+    const held = await view.press(right, right, enter, end, up, up, enter, up, up, enter);
 
     // act
     go.resolve(outcome({ reload: false }));
@@ -16744,7 +16799,7 @@ test("PBM-05: two declarations open a choice on Local before changing either fil
   const view = setup([market([], { layer: "both", autoupdateIn: { local: false } })]);
 
   // act
-  const form = await view.press(...toMarket, end, enter);
+  const form = await view.press(...toMarket, end, up, enter);
 
   // assert
   assert.match(
@@ -16759,7 +16814,7 @@ test("PBM-05: a click on Base keeps the page verb, and a failure keeps the form"
   const view = setup([market([], { layer: "both", autoupdateIn: { local: true } })], {
     perform: () => Promise.resolve(outcome({ success: false, reload: false, text: "Busy." })),
   });
-  await view.press(...toMarket, end, enter);
+  await view.press(...toMarket, end, up, enter);
 
   // act
   click(view, "Base");
@@ -16784,7 +16839,7 @@ for (const layer of ["both", "base", undefined] as const) {
         perform: () => pending.promise,
         refresh: () => Promise.resolve(fresh),
       });
-      await view.press(...toMarket, down, enter, end, enter);
+      await view.press(...toMarket, down, enter, end, up, enter);
 
       // act
       pending.resolve(outcome({ reload: false }));
@@ -16828,7 +16883,7 @@ for (const reason of [
   });
 }
 
-test("PBM-05: marketplace actions open a bulk autoupdate form", async () => {
+test("PBM-05: the Marketplace actions open a bulk autoupdate form", async () => {
   // arrange
   const view = setup([market()]);
 
@@ -16903,8 +16958,8 @@ for (const success of [true, false]) {
 
 for (const [where, keys, row] of [
   ["list", [escape], "❯ tools [project]"],
-  ["another page", [escape, down, enter, end], "❯ Enable autoupdate"],
-  ["another form", [escape, down, enter, end, enter], "‹ Enable autoupdate · work"],
+  ["another page", [escape, down, enter, end, up], "❯ Enable autoupdate"],
+  ["another form", [escape, down, enter, end, up, enter], "‹ Enable autoupdate · work"],
   ["another tab", [escape, right], "Messages (1)"],
 ] as const) {
   test("PBM-05: a late switch leaves the user on " + where, async () => {
@@ -16912,7 +16967,7 @@ for (const [where, keys, row] of [
     const go = delayedCommand();
     const work = market([], { name: "work", layer: "both" });
     const view = setup([market(), work], { perform: () => go.promise });
-    await view.press(...toMarket, end, enter, ...keys);
+    await view.press(...toMarket, end, up, enter, ...keys);
     const text = "Enabled autoupdate for tools.";
 
     // act
@@ -16930,3 +16985,49 @@ for (const [where, keys, row] of [
     assert.deepStrictEqual(view.session.messages[0]?.lines, [text]);
   });
 }
+
+for (const [columns, rows] of [
+  [60, 20],
+  [60, 24],
+  [80, 24],
+] as const) {
+  for (const count of [6, 7, 8]) {
+    test(
+      "PBM-06: the marketplace page fits " +
+        String(count) +
+        " actions at " +
+        String(columns) +
+        "x" +
+        String(rows),
+      async () => {
+        const source = count === 8 ? "/" + "a".repeat(70) : "/tools";
+        const place = market([installed({ fetchable: count > 6 })], { source });
+        const view = setup([place]);
+        view.terminal.columns = columns;
+        view.terminal.rows = rows;
+        const page = await view.press(...toMarket);
+        const packed = rows === 20 && count === 8;
+        assert.equal(
+          page.includes("Available: 1 plugin · Installed: fmt · Autoupdate: off"),
+          packed,
+          page,
+        );
+        assert.equal(
+          page.includes("Available:   1 plugin\nInstalled:   fmt\nAutoupdate:  off"),
+          !packed,
+          page,
+        );
+        assert.match(page, /Reinstall plugins\nEnable autoupdate\nRemove marketplace/u);
+      },
+    );
+  }
+}
+
+test("a catalog warning keeps its own row when the fields are packed", async () => {
+  const place = market([installed({ fetchable: true })], { unreadable: "unparseable" });
+  const view = setup([place]);
+  view.terminal.columns = 60;
+  view.terminal.rows = 20;
+  const page = await view.press(...toMarket);
+  assert.match(page, /Autoupdate: off\n⊘ Catalog cannot be read: unparseable.\n❯ Browse plugins/u);
+});

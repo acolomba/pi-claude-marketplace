@@ -104,6 +104,7 @@ import {
   LayerGateStop,
   DeclarationIndexStop,
   type HeldRemoval,
+  type RemoveFact,
   type LayerGateStopVerdict,
   type ExplicitRemoval,
   type RemovalPlan,
@@ -240,6 +241,8 @@ export interface RemoveMarketplaceOptions {
    * fallback.
    */
   readonly cascade?: typeof cascadeUnstagePlugin;
+  /** Reports a successful removal only after saving the locked state. */
+  readonly onOutcome?: (fact: RemoveFact) => void;
   /**
    * D-12-style injection seam for the scope's declaration index. Defaults to
    * `buildScopeDeclarationIndex`, the offline reader (NFR-5). Tests inject a
@@ -780,6 +783,10 @@ async function runRemoveLockBody(args: {
     }));
 
   await tx.save();
+  if (!failedPlugins.length) {
+    opts.onOutcome?.({ layerOnly: plan.layerOnly, removed: plan.removed, kept: plan.kept });
+  }
+
   return { sourceKind, recordDeleted };
 }
 

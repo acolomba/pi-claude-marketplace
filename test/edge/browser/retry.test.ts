@@ -1140,3 +1140,13 @@ test("PBM-05: Retry of a bulk switch checks each declaration the command can wri
   assert.equal(elsewhere, undefined);
   assert.equal(finished, undefined);
 });
+
+test("a marketplace removal never repeats without another confirmation", () => {
+  const message = failed({
+    action: "marketplace remove",
+    marketplace: "tools",
+    scope: "project",
+    local: false,
+  });
+  assert.equal(retrySelection(message, [market([])]), undefined);
+});

@@ -1156,8 +1156,9 @@ test("PBM-05: a named flip shows the value from the new configuration", async (t
   const page = await browser.choose();
 
   // assert
-  assert.deepStrictEqual(page.slice(-2), [
+  assert.deepStrictEqual(page.slice(-3), [
     "❯ Disable autoupdate",
+    "Remove marketplace",
     "✓ Enabled autoupdate for official.",
   ]);
   await browser.close();
@@ -1184,9 +1185,10 @@ test("PBM-04: the page reads its new offers and the result of the same update", 
 
   // assert
   assert.deepStrictEqual(calls, ["official --scope project"]);
-  assert.deepStrictEqual(page.slice(-3), [
+  assert.deepStrictEqual(page.slice(-4), [
     "Browse plugins (2)",
     "❯ Update marketplace",
+    "Remove marketplace",
     "✓ Updated marketplace official.",
   ]);
   await browser.close();
@@ -2384,7 +2386,7 @@ async function reinstallOfSeveral(
 }
 
 const toReinstallAll = [right, "\x01", down, enter];
-const toReinstallOfficial = [right, right, enter, end, enter];
+const toReinstallOfficial = [right, right, enter, end, up, enter];
 
 for (const { title, keys, args } of [
   { title: "everything", keys: [...toReinstallAll, home], args: "" },
@@ -4043,6 +4045,7 @@ test("shows the active autoupdate setting on the marketplace page", async (t) =>
     "❯ Browse plugins (2)",
     "Update marketplace",
     "Disable autoupdate",
+    "Remove marketplace",
   ]);
   await browser.close();
 });
@@ -4396,7 +4399,7 @@ const lockedRow = {
 /** Fetches the plugins of the one marketplace. Gives the last row and the lines of its message. */
 async function fetchMarket(cwd: string, fetch: FetchHandler) {
   const browser = await mount(cwd, { pluginInfo: inspect, fetch });
-  browser.press(right, right, enter, "\x1b[F");
+  browser.press(right, right, enter, "\x1b[F", up);
   const rows = await browser.choose();
   const message = browser.press(escape, right, enter);
   const end = message.findIndex((row) => row.includes("Scope:"));
@@ -4529,7 +4532,7 @@ test("PBO-05: a new attempt gives the command the sources that are left", async 
   };
 
   const browser = await mount(cwd, { pluginInfo: inspect, fetch });
-  browser.press(right, right, enter, "\x1b[F");
+  browser.press(right, right, enter, "\x1b[F", up);
   await browser.choose();
   browser.press(escape, right);
   const message = await browser.choose();
@@ -5437,3 +5440,25 @@ for (const [fault, commands, message] of [
     await browser.close();
   });
 }
+
+test("PBM-06: confirmation forwards the read record to the removal handler", async (t) => {
+  const { cwd } = await createHermeticScope(t, "remove-market");
+  await seedMarketplace(cwd, "official");
+  const browser = await mount(cwd, {
+    async marketplaceRemove(args, ctx, run, _view, request) {
+      assert.equal(args, "official --scope project");
+      request?.onOutcome?.({ layerOnly: false, removed: [], kept: [] });
+      notify(ctx, run, {
+        marketplaces: [{ name: "official", scope: "project", status: "removed", plugins: [] }],
+      });
+      await Promise.resolve();
+    },
+  });
+  browser.press(right, right, enter, end);
+  const question = await browser.choose();
+  assert.ok(question.includes("‹ Remove marketplace official?"));
+  browser.press(right);
+  const result = await browser.choose();
+  assert.equal(result.at(-1), "✓ Removed marketplace official.");
+  await browser.close();
+});

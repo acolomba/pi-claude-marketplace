@@ -21,6 +21,7 @@ import {
   parsePluginSource,
   pathSource,
 } from "../../../extensions/pi-claude-marketplace/domain/source.ts";
+import { previewMarketplaceRemoval } from "../../../extensions/pi-claude-marketplace/orchestrators/marketplace/removal-plan.ts";
 import {
   MarketplaceRemoveFailureError,
   removeMarketplace,
@@ -3219,3 +3220,116 @@ test("D-RG10-02: a hooks routing failure leaves the remove's outcome as it was",
   // assert
   assert.deepStrictEqual(outcome, { status: "removed", name: "tools", unstaged: ["alpha"] });
 });
+
+for (const { title, plugins, local, disabled, removed } of [
+  { title: "no plugin", plugins: [], removed: [] },
+  { title: "an undeclared record", plugins: ["app"], removed: ["app"] },
+  { title: "an unused dependency", plugins: ["lib"], removed: ["lib"] },
+  {
+    title: "a chain of unused dependencies",
+    plugins: ["app", "lib", "last"],
+    removed: ["app", "lib", "last"],
+  },
+  {
+    title: "a shared plugin and a needed dependency chain",
+    plugins: ["app", "shared", "other", "lib", "last"],
+    local: ["shared", "other"],
+    removed: ["app"],
+  },
+  {
+    title: "a disabled plugin holds its dependency chain",
+    plugins: ["app", "other", "lib", "last"],
+    local: ["other"],
+    disabled: true,
+    removed: ["app"],
+  },
+  { title: "two layers without plugins", plugins: [], local: [], removed: [] },
+]) {
+  test("PBM-06: preview and command agree on " + title, async (t) => {
+    // arrange
+    const { cwd, locations } = await projectCase(t);
+    const records: Record<string, PluginRecord> = {};
+    for (const name of plugins) {
+      records[name] = {
+        ...pluginRecord(),
+        enabled: name !== "other" || !disabled,
+        provenance: ["lib", "last"].includes(name) ? "dependency" : "explicit",
+      };
+    }
+
+    await seedMarketplace(locations, {
+      cwd,
+      name: "tools",
+      source: pathSource("./tools"),
+      plugins: records,
+    });
+    await writeFile(
+      path.join(cwd, "marketplace.json"),
+      JSON.stringify({
+        name: "tools",
+        plugins: plugins.map((name) => ({
+          name,
+          source: "./" + name,
+          dependencies: removalDependencies(name, plugins),
+        })),
+      }),
+    );
+    if (local) {
+      await saveConfig(
+        locations.baseConfigJsonPath,
+        removalConfig(plugins.filter((name) => name === "app" || name === "shared")),
+        locations.scopeRoot,
+      );
+      await saveConfig(locations.localConfigJsonPath, removalConfig(local), locations.scopeRoot);
+    }
+
+    const notification = notificationBoundary(1);
+    const query = { name: "tools", scope: "project", cwd, local: false } as const;
+    const facts: unknown[] = [];
+
+    // act
+    const preview = await previewMarketplaceRemoval(query);
+    await removeMarketplace({
+      ...query,
+      ctx: notification.ctx,
+      run: notification.run,
+      hooksRouting,
+      completionCache: createCompletionCache(),
+      onOutcome(fact) {
+        facts.push(fact);
+      },
+    });
+
+    // assert
+    assert.equal(preview.kind, "known");
+    assert.deepEqual(
+      preview.removed,
+      removed.map((name) => name + "@tools"),
+    );
+    assert.deepEqual(facts, [
+      { layerOnly: preview.layerOnly, removed: preview.removed, kept: preview.kept },
+    ]);
+    const after = await loadState(locations.extensionRoot);
+    assert.deepEqual(
+      Object.keys(after.marketplaces.tools?.plugins ?? {}),
+      plugins.filter((name) => !removed.includes(name)),
+    );
+    notification.verifyInteractions();
+  });
+}
+
+function removalDependencies(name: string, plugins: readonly string[]) {
+  if (name === "lib") {
+    return plugins.filter((key) => key === "last");
+  }
+
+  return name === "last" ? [] : plugins.filter((key) => key === "lib");
+}
+
+function removalConfig(names: readonly string[]) {
+  return {
+    schemaVersion: 1,
+    marketplaces: { tools: { source: "./tools" } },
+    plugins: Object.fromEntries(names.map((name) => [name + "@tools", { enabled: true }])),
+  } as const;
+}

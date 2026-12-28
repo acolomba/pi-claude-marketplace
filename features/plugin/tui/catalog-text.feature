@@ -35,6 +35,7 @@ Feature: Plugin TUI catalog text
       ❯ Browse plugins (1)
       Update marketplace
       Enable autoupdate
+      Remove marketplace
       """
     When the user presses "Escape Escape" in the plugin browser
     Then the terminal has exposed no source credentials
@@ -82,6 +83,7 @@ Feature: Plugin TUI catalog text
       Info
       Update marketplace
       Enable autoupdate
+      Remove marketplace
       """
     When the user presses "Down Enter" in the plugin browser
     Then the terminal has exposed no source credentials
@@ -134,6 +136,7 @@ Feature: Plugin TUI catalog text
       ❯ Info
       Update marketplace
       Enable autoupdate
+      Remove marketplace
       """
     When the user presses "Escape Escape" in the plugin browser
     Then the terminal has exposed no source credentials

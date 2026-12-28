@@ -57,8 +57,15 @@ export interface MarketFlip extends Omit<MarketUpdate, "action" | "only" | "loca
   readonly local?: boolean;
 }
 
+/** The chosen record and configuration for a marketplace removal. */
+export interface MarketRemove extends Omit<AddCommand, "action" | "source" | "marketplace"> {
+  readonly action: "marketplace remove";
+  readonly marketplace: string;
+}
+
 /** A command about a marketplace. Its action is what a user types. */
-export type MarketCommand = AddCommand | BootstrapCommand | MarketUpdate | MarketFlip;
+export type MarketCommand =
+  AddCommand | BootstrapCommand | MarketUpdate | MarketFlip | MarketRemove;
 
 export const bootstrap: BootstrapCommand = {
   action: "bootstrap",
@@ -70,6 +77,7 @@ export function isMarketCommand(command: { readonly action: string }): command i
   return (
     command.action === "bootstrap" ||
     command.action === "marketplace add" ||
+    command.action === "marketplace remove" ||
     command.action === "marketplace update" ||
     command.action === "marketplace autoupdate" ||
     command.action === "marketplace noautoupdate"

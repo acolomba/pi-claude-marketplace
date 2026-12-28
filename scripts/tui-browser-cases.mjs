@@ -3703,7 +3703,7 @@ const branches = [
   [
     "marketplace-autoupdate",
     "A switch of autoupdate that ends late leaves the page of another marketplace alone",
-    [["AU1-left", [], 15, "lost focus"]],
+    [["AU1-left", [], 16, "lost focus"]],
   ],
   [
     "marketplace-autoupdate",

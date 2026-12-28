@@ -21,6 +21,7 @@ Feature: Plugin TUI marketplace autoupdate
       ❯ Browse plugins (1)
       Update marketplace
       Enable autoupdate
+      Remove marketplace
       """
     When the user presses "Down Down Enter" in the plugin browser
     Then the plugin browser shows these rows:
@@ -33,6 +34,7 @@ Feature: Plugin TUI marketplace autoupdate
       Browse plugins (1)
       Update marketplace
       ❯ Disable autoupdate
+      Remove marketplace
       ✓ Enabled autoupdate for tools.
       """
     When the user presses "Enter" in the plugin browser
@@ -46,6 +48,7 @@ Feature: Plugin TUI marketplace autoupdate
       Browse plugins (1)
       Update marketplace
       ❯ Enable autoupdate
+      Remove marketplace
       ✓ Disabled autoupdate for tools.
       """
     When the user presses "Escape Right Enter" in the plugin browser
@@ -81,6 +84,7 @@ Feature: Plugin TUI marketplace autoupdate
       ❯ Browse plugins (1)
       Update marketplace
       Enable autoupdate
+      Remove marketplace
       """
     When the user presses "Down Down Enter" in the plugin browser
     Then the plugin browser shows these rows:
@@ -101,6 +105,7 @@ Feature: Plugin TUI marketplace autoupdate
       Browse plugins (1)
       Update marketplace
       ❯ Disable autoupdate
+      Remove marketplace
       ✓ Enabled autoupdate for tools in Local.
       """
     When the user presses "Enter" in the plugin browser
@@ -147,6 +152,7 @@ Feature: Plugin TUI marketplace autoupdate
       Browse plugins (1)
       Update marketplace
       ❯ Enable autoupdate
+      Remove marketplace
       ✓ Enabled autoupdate for tools in Base. Local keeps it off.
       """
     When the user presses "Escape Escape" in the plugin browser
@@ -188,6 +194,7 @@ Feature: Plugin TUI marketplace autoupdate
       Browse plugins (1)
       Update marketplace
       ❯ Enable autoupdate
+      Remove marketplace
       ✓ Autoupdate for tools is already on in Base. Local keeps it off.
       """
     When the user presses "Escape Escape" in the plugin browser
@@ -412,13 +419,14 @@ Feature: Plugin TUI marketplace autoupdate
     Given the marketplace "extras" is published as a dir source
     Given the marketplace "extras" is added to the project scope
     When the user opens the plugin picker with "/claude:plugin browse" in pi's terminal
-    When the user presses "Right Right Down Enter End" in the plugin browser
+    When the user presses "Right Right Down Enter End Up" in the plugin browser
     When the user starts the marketplace command while its first read is pending
     Then the browser says "Enabling autoupdate for tools…" above its hints
     When the user presses "Escape" while the browser works and sees "❯ tools [project]"
     When the user presses "Up" while the browser works and sees "❯ extras [project]"
     When the user presses "Enter" while the browser works and sees "‹ extras [project]"
-    When the user presses "End" while the browser works and sees "❯ Enable autoupdate"
+    When the user presses "End" while the browser works and sees "❯ Remove marketplace"
+    When the user presses "Up" while the browser works and sees "❯ Enable autoupdate"
     When the pending browser read finishes
     Then the plugin browser shows these rows:
       """
@@ -430,10 +438,11 @@ Feature: Plugin TUI marketplace autoupdate
       Browse plugins (0)
       Update marketplace
       ❯ Enable autoupdate
+      Remove marketplace
       ✓ Enabled autoupdate for tools.
       """
     Then the tab strip names "Messages (1)"
-    When the user presses "Escape Down Enter End" in the plugin browser
+    When the user presses "Escape Down Enter End Up" in the plugin browser
     Then the browser reports "Autoupdate:  on" and "❯ Disable autoupdate" without reload
     When the user presses "Escape Escape" in the plugin browser
     Then the plugin picker is closed without a duplicate notice

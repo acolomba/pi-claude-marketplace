@@ -803,7 +803,7 @@ async function replay(Browser, scenario, ansiPalette) {
 const firstOnlyInPi = new Map([
   [
     "Removing a marketplace asks with Cancel selected and names what goes",
-    'the uninstall has removed the data directory of "app@tools" from the user scope',
+    "the user scope holds no plugin data",
   ],
   [
     "Updating the marketplaces of one scope leaves the other alone",

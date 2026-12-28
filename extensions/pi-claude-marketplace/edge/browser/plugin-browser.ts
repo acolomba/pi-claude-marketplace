@@ -65,7 +65,12 @@ import {
 } from "./install-form.ts";
 import { type InstallOutcome, unavailableText } from "./install-outcome.ts";
 import { autoupdateText, flipLabel, flipPlace } from "./market-autoupdate.ts";
-import { bootstrap, isMarketCommand, type MarketCommand } from "./market-command.ts";
+import {
+  bootstrap,
+  isMarketCommand,
+  type MarketCommand,
+  type MarketRemove,
+} from "./market-command.ts";
 import {
   addCommand,
   type AddForm,
@@ -78,6 +83,7 @@ import {
   newAddForm,
   scopeForm,
 } from "./market-forms.ts";
+import { marketRemovalQuestion } from "./market-removal-text.ts";
 import { clearQuestion, messagePage, messageRows, messagesIn, perWidth } from "./message-rows.ts";
 import { noticeRows } from "./notice-rows.ts";
 import { renewInspection, renewPages, withMembers } from "./open-pages.ts";
@@ -141,6 +147,7 @@ import {
   windowOf,
 } from "./viewport.ts";
 
+import type { MarketRemovalPreview } from "../../orchestrators/marketplace/removal-plan.ts";
 import type {
   FetchControl,
   FetchedSource,
@@ -387,6 +394,7 @@ export interface PluginBrowserOptions {
   readonly theme: Pick<Theme, "fg" | "inverse" | "bold">;
   readonly marketplaces: readonly MarketplaceEntry[];
   readonly refresh: () => Promise<readonly MarketplaceEntry[]>;
+  readonly previewRemoval: (command: MarketRemove) => Promise<MarketRemovalPreview>;
   /** Runs a command. A fetch gets a control, which nothing else may have (PBO-03). */
   readonly perform: (
     selection: PickerResult | MarketCommand,
@@ -503,7 +511,13 @@ interface InfoPage {
 interface Clearing {
   readonly kind: "clear";
 }
+interface RemoveQuestion {
+  readonly kind: "market-remove";
+  readonly command: MarketRemove;
+  readonly preview: MarketRemovalPreview;
+}
 type Page =
+  | RemoveQuestion
   | { kind: "root" }
   | { kind: "filters" }
   | MarketPage
@@ -527,6 +541,7 @@ type Page =
 /** The pages that run a command from their items. None of these does anything while one runs. */
 const formKinds = [
   "market-form",
+  "market-remove",
   "market-flips",
   "change",
   "prune",
@@ -975,8 +990,19 @@ function questionKeys(answers: number): string[] {
 }
 
 /** Whether a page asks before it removes something. Its first button is Cancel (TUI-S44). */
-function isQuestion(page: Page): page is Extract<Page, Removal | Clearing> {
-  return page.kind === "remove" || page.kind === "clear";
+function isQuestion(page: Page): page is Extract<Page, Removal | Clearing | RemoveQuestion> {
+  return page.kind === "remove" || page.kind === "clear" || page.kind === "market-remove";
+}
+
+function questionTitle(page: Extract<Page, Removal | Clearing | RemoveQuestion>): string {
+  switch (page.kind) {
+    case "remove":
+      return "Uninstall " + clean(page.detail.plugin.name) + "?";
+    case "market-remove":
+      return "Remove marketplace " + clean(page.command.marketplace) + "?";
+    case "clear":
+      return "Clear all messages?";
+  }
 }
 
 function newPosition(page: Page, cursor = 0): Position {
@@ -1665,7 +1691,32 @@ export class PluginBrowser {
       });
     }
 
+    items.push({
+      label: "Remove marketplace",
+      run: () => {
+        if (!this.refuses()) {
+          void this.askMarket({
+            action: "marketplace remove",
+            marketplace: market.name,
+            scope: market.scope,
+            local: market.layer === "local",
+          });
+        }
+      },
+    });
     return items;
+  }
+  /** Reads without a lock. Leaving the page invalidates the answer. */
+  private async askMarket(command: MarketRemove): Promise<void> {
+    const epoch = ++this.epoch;
+    this.reading = true;
+    this.dropFrame();
+    const preview = await this.options.previewRemoval(command);
+    if (epoch === this.epoch) {
+      this.reading = false;
+      this.push({ kind: "market-remove", command, preview });
+      this.redraw();
+    }
   }
   /** Fetches a marketplace, or every plugin of a scope or of both. */
   private fetchSeveral(target: Omit<BulkFetch, "action">): void {
@@ -2623,6 +2674,14 @@ export class PluginBrowser {
         return this.formItems(page);
       case "batch":
         return this.batchItems(page);
+      case "market-remove": {
+        const { command, preview } = page;
+        const items = this.confirmation("Remove", () => {
+          this.runMarket(command);
+        });
+        return marketRemovalQuestion(preview, command).canRun ? items : items.slice(0, 1);
+      }
+
       case "remove": {
         const submit = () => {
           this.submit(page);
@@ -2826,7 +2885,10 @@ export class PluginBrowser {
     this.begin(command, subject, (work) => this.execute(command, work));
   }
   private runMarket(command: MarketCommand): void {
-    const prefix = command.action === "marketplace update" ? "marketplace " : "";
+    const prefix =
+      command.action === "marketplace update" || command.action === "marketplace remove"
+        ? "marketplace "
+        : "";
     const name = command.marketplace ? prefix + command.marketplace : "marketplaces";
     const target = command.action === "marketplace add" ? shownSource(command.source) : name;
     const isFlip =
@@ -3423,6 +3485,13 @@ export class PluginBrowser {
       if (mark !== undefined) {
         this.markAction(at(positions, index), mark);
       }
+    }
+
+    if (
+      this.page.kind === "market-remove" &&
+      !this.findMarket(this.page.command.marketplace, this.page.command.scope)
+    ) {
+      this.back();
     }
 
     if (this.page.kind === "market-form") {
@@ -4042,6 +4111,10 @@ export class PluginBrowser {
     return { text, targets: [{ x: 2, width: this.width - 6, part, run }] };
   }
   private title(page: Exclude<Page, { kind: "root" }>): string {
+    if (isQuestion(page)) {
+      return questionTitle(page);
+    }
+
     if (isBulkPage(page)) {
       return bulkTitles[page.kind];
     }
@@ -4077,10 +4150,6 @@ export class PluginBrowser {
         return "Install · " + countOf(this.membersIn(page));
       case "members":
         return "Selected plugins";
-      case "remove":
-        return "Uninstall " + clean(page.detail.plugin.name) + "?";
-      case "clear":
-        return "Clear all messages?";
     }
   }
   private fields(rows: [string, string][]): string[] {
@@ -4093,10 +4162,10 @@ export class PluginBrowser {
         clean(value),
     );
   }
-  private packed(fields: [string, string][], first: number, second: number): string {
+  private packed(fields: [string, string][], ...indexes: number[]): string {
     return (
       "  " +
-      [first, second]
+      indexes
         .map((index) => {
           const [name, value] = at(fields, index);
           return this.options.theme.bold(name + ":") + " " + clean(value);
@@ -4380,20 +4449,21 @@ export class PluginBrowser {
       };
     });
   }
-  private marketRows({ market, installed }: MarketPage): Line[] {
+  private marketRows({ market, installed }: MarketPage, space: number): Line[] {
     const count = market.pluginCount;
     const noun = count === 1 ? " plugin" : " plugins";
-    return [
-      ...this.fields([
-        ["Source", market.source],
-        ["Available", count === undefined ? "unknown" : String(count) + noun],
-        ["Installed", installed.join(", ") || "none"],
-        ["Autoupdate", autoupdateText(market)],
-      ]),
-      ...marketWarnings(market).map((line) => "    " + line),
-      "",
-      ...this.buttons(),
+    const fields: [string, string][] = [
+      ["Source", market.source],
+      ["Available", count === undefined ? "unknown" : String(count) + noun],
+      ["Installed", installed.join(", ") || "none"],
+      ["Autoupdate", autoupdateText(market)],
     ];
+    const warnings = marketWarnings(market).map((line) => "    " + line);
+    const tall = space - this.items.length - warnings.length - 1 >= fields.length;
+    const rows = tall
+      ? this.fields(fields)
+      : [this.packed(fields, 0), this.packed(fields, 1, 2, 3)];
+    return [...rows, ...warnings, ...(tall || this.height >= 24 ? [""] : []), ...this.buttons()];
   }
   private body(page: Page, space: number): Line[] {
     if (isForm(page)) {
@@ -4422,7 +4492,7 @@ export class PluginBrowser {
       case "detail":
         return [...this.details(page, space), ...this.buttons()];
       case "market":
-        return this.marketRows(page);
+        return this.marketRows(page, space);
       case "clear":
         return this.question(clearQuestion(this.options.session.messages.length), space);
     }
@@ -4458,6 +4528,8 @@ export class PluginBrowser {
       case "form":
       case "batch":
         return this.form(page, space);
+      case "market-remove":
+        return this.question(marketRemovalQuestion(page.preview, page.command).lines, space);
       case "remove":
         return this.question(
           removalQuestion(page.expectedRemoval, page.detail.dependents).lines,

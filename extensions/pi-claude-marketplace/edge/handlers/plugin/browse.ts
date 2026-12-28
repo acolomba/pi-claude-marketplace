@@ -6,6 +6,7 @@ import assert from "node:assert/strict";
 import { isDeepStrictEqual } from "node:util";
 
 import { parsePluginSource, type ParsedSource } from "../../../domain/source.ts";
+import { previewMarketplaceRemoval } from "../../../orchestrators/marketplace/removal-plan.ts";
 import {
   invalidStoredSourceScope,
   loadVisibleMarketplaces,
@@ -48,7 +49,13 @@ import {
   unavailableText,
 } from "../../browser/install-outcome.ts";
 import { isMarketCommand, type MarketCommand, sourceKey } from "../../browser/market-command.ts";
-import { addEnd, bootstrapEnd, flipEnd, updateEnd } from "../../browser/market-outcome.ts";
+import {
+  addEnd,
+  bootstrapEnd,
+  flipEnd,
+  updateEnd,
+  removeEnd,
+} from "../../browser/market-outcome.ts";
 import { marketplaceSource } from "../../browser/marketplace-source.ts";
 import { fetchReport, type UnreadCatalog } from "../../browser/operation.ts";
 import {
@@ -797,7 +804,7 @@ function needsReload(items: readonly TuiPresentation[]): boolean {
 /** Reads how a command about marketplaces ended, with the records after the command. */
 function marketResult(
   command: MarketCommand,
-  { items, fact }: Awaited<ReturnType<typeof runMarketCommand>>,
+  { items, fact, removed }: Awaited<ReturnType<typeof runMarketCommand>>,
   before: readonly MarketplaceEntry[],
   markets: readonly MarketplaceEntry[],
 ): BrowserResult {
@@ -805,6 +812,8 @@ function marketResult(
   let market;
   if (command.action === "marketplace update") {
     market = updateEnd(items, command, before, markets);
+  } else if (command.action === "marketplace remove") {
+    market = removeEnd(items, command, before, removed);
   } else if (
     command.action === "marketplace autoupdate" ||
     command.action === "marketplace noautoupdate"
@@ -1289,6 +1298,8 @@ export function makeBrowseHandler(
             tui,
             theme,
             marketplaces,
+            previewRemoval: ({ marketplace: name, scope, local }) =>
+              previewMarketplaceRemoval({ name, scope, local, cwd: ctx.cwd }),
             async refresh() {
               marketplaces = await refresh();
               return marketplaces;

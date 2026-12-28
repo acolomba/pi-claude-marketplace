@@ -19,6 +19,7 @@ export const words = {
   fetch: { now: "Fetching", done: "Fetched" },
   prune: { now: "Pruning", done: "Pruned" },
   bootstrap: { now: "Adding", done: "Added" },
+  "marketplace remove": { now: "Removing", done: "Removed" },
   "marketplace update": { now: "Updating", done: "Updated" },
   "marketplace autoupdate": { now: "Enabling", done: "Enabled" },
   "marketplace noautoupdate": { now: "Disabling", done: "Disabled" },

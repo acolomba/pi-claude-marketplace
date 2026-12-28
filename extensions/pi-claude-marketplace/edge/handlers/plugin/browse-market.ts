@@ -11,18 +11,20 @@ import { generationProbeFor, runThroughScopeRootsGate } from "../../scope-roots-
 import { runThroughStateGenerationGate } from "../../state-generation-gate.ts";
 
 import type { AddFact } from "../../../orchestrators/marketplace/add.ts";
+import type { RemoveFact } from "../../../orchestrators/marketplace/removal-plan.ts";
 import type { ExtensionCommandContext } from "../../../platform/pi-api.ts";
 import type { NotificationRun } from "../../../shared/notification-run.ts";
 import type { MarketItem } from "../../browser/market-outcome.ts";
 import type { SelectedCommandRoute, SubcommandHandler } from "../../router.ts";
 import type { AddHandler } from "../marketplace/add.ts";
+import type { RemoveHandler } from "../marketplace/remove.ts";
 import type { BootstrapHandler } from "./bootstrap.ts";
 
 /** The typed handlers of the commands about marketplaces, by their keys in the router. */
 export interface MarketActionHandlers {
   readonly bootstrap: BootstrapHandler;
   readonly marketplaceAdd: AddHandler;
-  readonly marketplaceRemove: SubcommandHandler;
+  readonly marketplaceRemove: RemoveHandler;
   readonly marketplaceUpdate: SubcommandHandler;
   readonly marketplaceAutoupdate: SubcommandHandler;
   readonly marketplaceNoautoupdate: SubcommandHandler;
@@ -51,12 +53,13 @@ export async function runMarketCommand(
   command: MarketCommand,
   ctx: ExtensionCommandContext,
   run: NotificationRun,
-): Promise<{ items: readonly MarketItem[]; fact: AddFact | undefined }> {
+): Promise<{ items: readonly MarketItem[]; fact: AddFact | undefined; removed?: RemoveFact }> {
   if (command.action === "marketplace update" && command.only) {
     return { items: await updateRest(handlers, command.only, ctx, run), fact: undefined };
   }
 
   let fact: AddFact | undefined;
+  let removed: RemoveFact | undefined;
   const onOutcome = (saved: AddFact) => {
     fact = saved;
   };
@@ -64,6 +67,7 @@ export async function runMarketCommand(
   const handler: SubcommandHandler = (args, context, derived, view) => {
     if (command.action !== "bootstrap" && command.action !== "marketplace add") {
       const verbs = {
+        "marketplace remove": "remove",
         "marketplace update": "update",
         "marketplace autoupdate": "autoupdate",
         "marketplace noautoupdate": "noautoupdate",
@@ -74,6 +78,14 @@ export async function runMarketCommand(
           usage: marketplaceUsage(verbs[command.action]),
         });
         return Promise.resolve();
+      }
+
+      if (command.action === "marketplace remove") {
+        return handlers.marketplaceRemove(args, context, derived, view, {
+          onOutcome(saved) {
+            removed = saved;
+          },
+        });
       }
 
       const actions = {
@@ -94,7 +106,7 @@ export async function runMarketCommand(
   const items = await captureTuiPresentations(ctx, run, (derived) =>
     runThroughGates(route, ctx, derived),
   );
-  return { items, fact };
+  return { items, fact, ...(removed && { removed }) };
 }
 
 /** A retry holds the lock of one scope at a time and outlives the browser that started it. */

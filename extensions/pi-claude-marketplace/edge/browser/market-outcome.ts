@@ -11,11 +11,18 @@ import { autoupdateOf, flipLabel, flipPlace } from "./market-autoupdate.ts";
 import { shownSource, shownText } from "./shown-command.ts";
 
 import type { AddFact } from "../../orchestrators/marketplace/add.ts";
+import type { RemoveFact } from "../../orchestrators/marketplace/removal-plan.ts";
 import type { TuiPresentation } from "../../shared/notification-dispatch.ts";
 import type { ResolvedMarketplace } from "../../shared/notification-resolve.ts";
 import type { Scope } from "../../shared/types.ts";
 import type { BulkMember } from "./bulk-outcome.ts";
-import type { AddCommand, MarketFlip, MarketTarget, MarketUpdate } from "./market-command.ts";
+import type {
+  AddCommand,
+  MarketFlip,
+  MarketRemove,
+  MarketTarget,
+  MarketUpdate,
+} from "./market-command.ts";
 import type { FetchEnd } from "./operation.ts";
 import type { MarketplaceEntry } from "./plugin-browser.ts";
 
@@ -580,4 +587,69 @@ function setEnd(
     named,
     false,
   );
+}
+
+/** The saved result distinguishes one declaration from the whole marketplace. */
+export function removeEnd(
+  items: readonly MarketItem[],
+  command: MarketRemove,
+  markets: readonly Pick<MarketplaceEntry, "name" | "scope">[],
+  fact?: RemoveFact,
+): MarketEnd {
+  const { marketplace, scope, local } = command;
+  const name = shownText(marketplace);
+  const row = blocksOf(items)[0];
+  const done = { isError: false, mayRetry: false, causes: [] };
+  if (!fact) {
+    return noRemoval(items, name);
+  }
+
+  const twin = markets.some((m) => m.name === marketplace && m.scope !== scope);
+  const where = twin ? " from " + caption(scope) + " scope" : "";
+  const selected = local ? "Local" : "Base";
+  const other = local ? "Base" : "Local";
+  const place = fact.layerOnly ? " from " + selected : where;
+  const stays = fact.layerOnly ? " " + other + " still declares it." : "";
+  const names = fact.removed.map((key) => shownText(key.slice(0, -marketplace.length - 1)));
+  const many = names.length === 1 ? names.join("") : String(names.length) + " plugins";
+  const gone = names.length ? " and uninstalled " + many : "";
+  const text = "Removed marketplace " + name + place + gone + "." + stays;
+  const causes = (row?.plugins ?? [])
+    .filter((p) => p.status === "uninstalled")
+    .map(
+      (p) =>
+        "Uninstalled " +
+        shownText(p.name + "@" + marketplace) +
+        (p.reasons.includes("workflow kept") ? " (workflow kept)" : "") +
+        ".",
+    );
+  return { ...done, text, causes };
+}
+
+function noRemoval(items: readonly MarketItem[], name: string): MarketEnd {
+  const row = blocksOf(items)[0];
+  if (
+    row?.status === "removed" ||
+    items.some(({ presentation }) => presentation.kind === "marketplace-not-added")
+  ) {
+    return {
+      isError: false,
+      mayRetry: false,
+      causes: [],
+      text: "Marketplace " + name + " is no longer added.",
+    };
+  }
+
+  if (row?.status === "failed") {
+    const { reason, causes } = reasonOf(row);
+    return {
+      text: "Remove marketplace failed for " + name + (reason ? ": " + reason : "") + ".",
+      causes,
+      isError: true,
+      mayRetry: false,
+    };
+  }
+
+  const [text = "The command reported no outcome.", ...causes] = linesOf(items);
+  return { text, causes, isError: true, mayRetry: false };
 }

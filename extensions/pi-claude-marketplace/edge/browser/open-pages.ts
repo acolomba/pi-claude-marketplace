@@ -41,6 +41,7 @@ interface OtherPage {
     | "message"
     | "clear"
     | "document"
+    | "market-remove"
     | "market-actions"
     | "market-scopes"
     | "market-flips"

@@ -704,6 +704,7 @@ Feature: Plugin TUI messages
       ❯ Update plugins
       Reinstall plugins
       Enable autoupdate
+      Remove marketplace
       ✓ Updated 1 plugin of extras.
       Changes applied. Reload now ^R
       """

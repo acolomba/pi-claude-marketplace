@@ -399,6 +399,10 @@ export function retrySelection(
     return undefined;
   }
 
+  if (selection.action === "marketplace remove") {
+    return undefined;
+  }
+
   if (selection.action === "marketplace update") {
     return updateAgain(selection, markets);
   }

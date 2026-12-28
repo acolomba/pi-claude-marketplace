@@ -33,6 +33,7 @@ Feature: Plugin TUI fetch many
       Update marketplace
       Fetch plugins
       Enable autoupdate
+      Remove marketplace
       """
     Then the git host receives no request
     When the user presses "Down Down Enter" in the plugin browser
@@ -47,6 +48,7 @@ Feature: Plugin TUI fetch many
       Update marketplace
       ❯ Fetch plugins
       Enable autoupdate
+      Remove marketplace
       ✓ Fetched 2 plugins of gits.
       """
     Then the git host receives these requests:
@@ -88,6 +90,7 @@ Feature: Plugin TUI fetch many
       Update marketplace
       Fetch plugins
       Enable autoupdate
+      Remove marketplace
       """
 
   Scenario: Canceling a fetch says what was fetched and what was not
@@ -135,6 +138,7 @@ Feature: Plugin TUI fetch many
       Update marketplace
       ❯ Fetch plugins
       Enable autoupdate
+      Remove marketplace
       ⊘ Fetch canceled: 1 fetched, 1 canceled, 1 not started. See Messages.
       """
     When the user presses "Home Enter" in the plugin browser
@@ -332,6 +336,7 @@ Feature: Plugin TUI fetch many
       Update marketplace
       ❯ Fetch plugins
       Enable autoupdate
+      Remove marketplace
       ✓ Fetched 3 plugins of gits.
       """
     Then the project scope holds these git clones:

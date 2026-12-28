@@ -22,6 +22,7 @@ Feature: Plugin TUI update marketplace
       ❯ Browse plugins (2)
       Update marketplace
       Enable autoupdate
+      Remove marketplace
       """
     When the marketplace "tools" offers these plugins:
       | name | version |
@@ -38,6 +39,7 @@ Feature: Plugin TUI update marketplace
       Browse plugins (2)
       ❯ Update marketplace
       Enable autoupdate
+      Remove marketplace
       ✓ Updated marketplace tools.
       """
     When the user presses "Enter" in the plugin browser
@@ -51,6 +53,7 @@ Feature: Plugin TUI update marketplace
       Browse plugins (2)
       ❯ Update marketplace
       Enable autoupdate
+      Remove marketplace
       ✓ Marketplace tools is already up to date.
       """
     When the user presses "Escape Right Enter" in the plugin browser
@@ -85,6 +88,7 @@ Feature: Plugin TUI update marketplace
       ❯ Browse plugins (2)
       Update marketplace
       Enable autoupdate
+      Remove marketplace
       """
     When the marketplace "tools" offers these plugins:
       | name | version |
@@ -102,6 +106,7 @@ Feature: Plugin TUI update marketplace
       Browse plugins (3)
       ❯ Update marketplace
       Enable autoupdate
+      Remove marketplace
       ✓ Updated marketplace tools.
       """
     When the user presses "Escape Left Left" in the plugin browser

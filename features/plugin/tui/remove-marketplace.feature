@@ -80,6 +80,8 @@ Feature: Plugin TUI remove marketplace
       """
       ‹ Message
       Removed marketplace tools and uninstalled 2 plugins.
+      Uninstalled app@tools.
+      Uninstalled lib@tools.
       Scope: [user]
       /claude:plugin marketplace remove tools --scope user
       ❯ Dismiss message
@@ -87,7 +89,7 @@ Feature: Plugin TUI remove marketplace
       """
     When the user presses "Escape Escape" in the plugin browser
     Then the plugin picker is closed without a duplicate notice
-    Then the uninstall has removed the data directory of "app@tools" from the user scope
+    Then the user scope holds no plugin data
     Then the installation record of the user scope holds no plugins
     Then the "claude-plugins.json" file of the user scope declares these marketplaces:
       | name  | source                    |

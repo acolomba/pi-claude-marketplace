@@ -7,6 +7,10 @@ import {
   pruneOrphansReachableFrom,
 } from "../../domain/dependency-orphans.ts";
 import { loadConfig } from "../../persistence/config-io.ts";
+import { locationsFor } from "../../persistence/locations.ts";
+import { loadState } from "../../persistence/state-io.ts";
+import { hookDebugLog } from "../../shared/debug-log.ts";
+import { errorMessage } from "../../shared/errors.ts";
 import { ownValue } from "../../shared/own-key.ts";
 import { buildScopeDeclarationIndex, withoutDisabledHolders } from "../plugin/dependency-index.ts";
 
@@ -16,6 +20,7 @@ import type { DeclarationIndex } from "../../domain/dependency-orphans.ts";
 import type { ScopeConfig } from "../../persistence/config-io.ts";
 import type { ScopedLocations } from "../../persistence/locations.ts";
 import type { ExtensionState, PluginInstallRecord } from "../../persistence/state-io.ts";
+import type { Scope } from "../../shared/types.ts";
 import type {
   MarketplaceStateRecord,
   ScopeDeclarationIndexResult,
@@ -146,8 +151,10 @@ function layerRemovalEntries(
  */
 export class DeclarationIndexStop extends Error {
   readonly unreadable: Error;
-  constructor(unreadable: Error) {
+  readonly declarer: string;
+  constructor(unreadable: Error, declarer: string) {
     super("declaration-index-stop");
+    this.declarer = declarer;
     this.name = "DeclarationIndexStop";
     this.unreadable = unreadable;
   }
@@ -176,7 +183,7 @@ async function readRetentionIndex(args: {
 
   const result = await args.read({ state: args.state, locations: args.locations });
   if (!result.ok) {
-    throw new DeclarationIndexStop(result.cause);
+    throw new DeclarationIndexStop(result.cause, result.declarer);
   }
 
   return result;
@@ -217,7 +224,7 @@ function heldRemovals(
 }
 
 /** The ordered cascade and the declarations that can prevent it. */
-export interface RemovalPlan extends ExplicitRemoval {
+export interface RemovalPlan extends ExplicitRemoval, RemoveFact {
   readonly index: DeclarationIndex;
   readonly dependencies: ExplicitRemoval["entries"];
   readonly held: readonly HeldRemoval[];
@@ -247,7 +254,22 @@ function planMarketplaceRemoval(
   // Every key in `order` is a candidate's key, so each yields one entry.
   const members = order.flatMap((key) => dependencies.filter(([plugin]) => keyOf(plugin) === key));
   const enabled = read && withoutDisabledHolders(index, read.candidates);
-  return { ...plan, dependencies: members, index, held: heldRemovals(plan, enabled, marketplace) };
+  const gone = new Set([...removed, ...order]);
+  const kept = Object.keys(record.plugins)
+    .map(keyOf)
+    .filter((key) => !gone.has(key))
+    .map((key) => ({
+      key,
+      neededBy: findDependents(key, index).filter((holder) => !gone.has(holder)),
+    }));
+  return {
+    ...plan,
+    removed: [...gone],
+    kept,
+    dependencies: members,
+    index,
+    held: heldRemovals(plan, enabled, marketplace),
+  };
 }
 
 /** Reads only what the command needs. A broken catalog without dependencies stays removable. */
@@ -265,4 +287,69 @@ export async function readMarketplaceRemoval(
     read: args.read ?? buildScopeDeclarationIndex,
   });
   return planMarketplaceRemoval(plan, args.record, args.marketplace, read);
+}
+
+/** The keys a successful command took and the records that kept their marketplace. */
+export interface RemoveFact {
+  readonly layerOnly: boolean;
+  readonly removed: readonly string[];
+  readonly kept: readonly { readonly key: string; readonly neededBy: readonly string[] }[];
+}
+
+/** A question can be answered only when the files that decide it were readable. */
+export type MarketRemovalPreview =
+  | { readonly kind: "unknown"; readonly declarer?: string }
+  | (RemoveFact & {
+      readonly kind: "known";
+      readonly held: readonly HeldRemoval[];
+      readonly unused: readonly string[];
+    });
+
+/** Reads the same plan without a lock. The command decides again with the lock held. */
+export async function previewMarketplaceRemoval({
+  name,
+  scope,
+  cwd,
+  local,
+}: {
+  readonly name: string;
+  readonly scope: Scope;
+  readonly cwd: string;
+  readonly local: boolean;
+}): Promise<MarketRemovalPreview> {
+  try {
+    const locations = locationsFor(scope, cwd);
+    const state = await loadState(locations.extensionRoot);
+    const record = ownValue(state.marketplaces, name);
+    const cfg = await loadConfig(
+      local ? locations.localConfigJsonPath : locations.baseConfigJsonPath,
+    );
+    if (!record || cfg.status === "invalid") {
+      return { kind: "unknown" };
+    }
+
+    const plan = await readMarketplaceRemoval({
+      state,
+      record,
+      locations,
+      marketplace: name,
+      targetIsLocal: local,
+      orchestrated: false,
+      target: cfg.status === "valid" ? cfg.config : { schemaVersion: 1 },
+    });
+    const { layerOnly, removed, kept, held } = plan;
+    return {
+      kind: "known",
+      layerOnly,
+      removed,
+      kept,
+      held,
+      unused: removed.slice(plan.entries.length),
+    };
+  } catch (error: unknown) {
+    hookDebugLog("marketplace removal preview: " + errorMessage(error), "browse");
+    return error instanceof DeclarationIndexStop
+      ? { kind: "unknown", declarer: error.declarer }
+      : { kind: "unknown" };
+  }
 }

@@ -7,6 +7,7 @@ import {
   addEnd,
   bootstrapEnd,
   flipEnd,
+  removeEnd,
   updateEnd,
 } from "../../../extensions/pi-claude-marketplace/edge/browser/market-outcome.ts";
 import {
@@ -1022,4 +1023,64 @@ describe("PBM-05: changing all marketplaces", () => {
       });
     });
   }
+});
+
+describe("removeEnd", () => {
+  const command = {
+    action: "marketplace remove",
+    marketplace: "tools",
+    scope: "project",
+    local: false,
+  } as const;
+  const removed = { ...official, name: "tools", status: "removed" } as const;
+  const done = { layerOnly: false, removed: [], kept: [] };
+  test("a gone record and a completed empty removal have different messages", async () => {
+    const items = await saying([removed]);
+    assert.equal(removeEnd(items, command, []).text, "Marketplace tools is no longer added.");
+    assert.equal(removeEnd(items, command, [], done).text, "Removed marketplace tools.");
+  });
+  test("the twin names the scope and the message lists every uninstalled plugin", async () => {
+    const app = {
+      name: "app",
+      status: "uninstalled",
+      severity: "info",
+      needsReload: true,
+    } as const;
+    const items = await saying([
+      { ...removed, plugins: [app, { ...app, name: "lib", reasons: ["workflow kept"] }] },
+    ]);
+    const fact = { ...done, removed: ["app@tools", "lib@tools"] };
+    assert.deepEqual(removeEnd(items, command, [{ name: "tools", scope: "user" }], fact), {
+      text: "Removed marketplace tools from Project scope and uninstalled 2 plugins.",
+      causes: ["Uninstalled app@tools.", "Uninstalled lib@tools (workflow kept)."],
+      mayRetry: false,
+      isError: false,
+    });
+  });
+  for (const local of [true, false]) {
+    test("the other declaration stays for local = " + String(local), () => {
+      const fact = { ...done, layerOnly: true, removed: ["app@tools"] };
+      const result = removeEnd([], { ...command, local }, [], fact);
+      assert.equal(
+        result.text,
+        local
+          ? "Removed marketplace tools from Local and uninstalled app. Base still declares it."
+          : "Removed marketplace tools from Base and uninstalled app. Local still declares it.",
+      );
+    });
+  }
+
+  test("a failed header with and without a cause and a missing result", async () => {
+    const items = await saying([failedWith(["lock held"], new Error("busy"))]);
+    assert.equal(
+      removeEnd(items, command, []).text,
+      "Remove marketplace failed for tools: lock held.",
+    );
+    assert.equal(
+      removeEnd(await saying([failed]), command, []).text,
+      "Remove marketplace failed for tools.",
+    );
+    assert.equal(removeEnd([], command, []).text, "The command reported no outcome.");
+    assert.equal(removeEnd(await saying([], new Error("broken")), command, []).isError, true);
+  });
 });
