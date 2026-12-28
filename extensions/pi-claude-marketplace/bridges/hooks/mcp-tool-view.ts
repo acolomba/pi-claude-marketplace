@@ -43,6 +43,7 @@ import { gatewayServers } from "./gateway-servers.ts";
 import type { McpToolIdentity } from "../../domain/components/hooks/builtin-mcp-tool-names.ts";
 import type { ExtensionAPI, PiInventory } from "../../platform/pi-api.ts";
 import type { AgentToolProof, AgentToolSource, ToolSourceProof } from "./agent-tool-source.ts";
+import type { GatewayServers } from "./gateway-servers.ts";
 
 type PiTool = ReturnType<ExtensionAPI["getAllTools"]>[number];
 
@@ -80,12 +81,12 @@ export interface HookToolView {
   /** The tool the event names `piName`, read from Pi's tool list once per call. */
   identify(piName: string): McpToolIdentity;
   /**
-   * D-PO5-04: the keys of `memoryServers` that pi-mcp-adapter can reach for
+   * D-PO5-04: the servers of `memoryServers` that pi-mcp-adapter can reach for
    * `spelling`, a tool that a call of its gateway names without a server. It
    * reads Pi's tool list only while a server runs in memory. A read that throws
-   * rules no server out.
+   * rules no server out, and no server is certain then.
    */
-  gatewayServers(spelling: string): readonly string[];
+  gatewayServers(spelling: string): GatewayServers;
   /**
    * MHK-02, D-P5-06: whether pi-mcp-adapter is the active MCP implementation,
    * so that its proxy rule (D-CF5-12) applies. Under Pi's built-in MCP, or
@@ -312,14 +313,14 @@ export function createHookToolView(
     gatewayServers(spelling) {
       const keys = [...memoryServers];
       if (pi === undefined || keys.length === 0) {
-        return keys;
+        return { keys, certain: false };
       }
 
       try {
         return gatewayServers(spelling, keys, pi.getAllTools());
       } catch (error: unknown) {
         reportReadFailure(error);
-        return keys;
+        return { keys, certain: false };
       }
     },
     agentTool: async (piName) => (await agentToolProof(piName)) === "own",

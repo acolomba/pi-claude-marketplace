@@ -313,7 +313,7 @@ for (const { description, keys, reads, servers } of [
     const reached = hookToolView.gatewayServers("get-it");
 
     // assert
-    assert.deepStrictEqual(reached, servers);
+    assert.deepStrictEqual(reached, { keys: servers, certain: false });
     verify(pi);
   });
 }
@@ -326,7 +326,7 @@ test("gives each registered key for a gateway call without an extension API (D-P
   const reached = hookToolView.gatewayServers("get-it");
 
   // assert
-  assert.deepStrictEqual(reached, [MEMORY_KEY]);
+  assert.deepStrictEqual(reached, { keys: [MEMORY_KEY], certain: false });
 });
 
 test("gives each registered key with one debug line when the tool read throws (D-PO5-04, HOOKTOOLREAD-01)", (t) => {
@@ -340,7 +340,7 @@ test("gives each registered key with one debug line when the tool read throws (D
   const reached = hookToolView.gatewayServers("get-it");
 
   // assert
-  assert.deepStrictEqual(reached, [MEMORY_KEY]);
+  assert.deepStrictEqual(reached, { keys: [MEMORY_KEY], certain: false });
   assert.deepStrictEqual(logged, [READ_FAILURE_LINE]);
   verify(pi);
 });

@@ -4963,7 +4963,7 @@ function createProxyRuleView(applies: boolean, log: string[]): HookToolView {
       log.push(`identify ${piName}`);
       return { piName, builtinServer: undefined };
     },
-    gatewayServers: () => [],
+    gatewayServers: () => ({ keys: [], certain: true }),
     proxyRuleApplies: () => {
       log.push("proxyRuleApplies");
       return applies;
@@ -8720,7 +8720,7 @@ function createBuiltinToolView(identified: string[]): HookToolView {
       identified.push(piName);
       return BUILTIN_TOOLS[piName] ?? { piName, builtinServer: undefined };
     },
-    gatewayServers: () => [],
+    gatewayServers: () => ({ keys: [], certain: true }),
     proxyRuleApplies: () => false,
     agentTool: () => Promise.resolve(false),
     agentToolProof: () => Promise.resolve("foreign"),
@@ -10599,7 +10599,11 @@ describe("calls that ask the mcp proxy for a tool of a memory server (D-PO5-04)"
       ),
       createFrozenToolView("plugin_my-demo_srv_"),
     );
-    const call = createToolCallEvent("mcp", { tool: "get-it", args: '{"text":"ping"}' });
+    const call = createToolCallEvent("mcp", {
+      tool: "get-it",
+      server: "plugin_my-demo_srv_",
+      args: '{"text":"ping"}',
+    });
 
     // act
     await handler(call, createExtensionContext("/workspace/gateway"));
@@ -10609,8 +10613,177 @@ describe("calls that ask the mcp proxy for a tool of a memory server (D-PO5-04)"
       received.map(({ pluginId, event }) => [pluginId, (event as ToolCallEvent).toolName]),
       ["literal", "prefix", "if-literal", "if-prefix"].map((id) => [id, PROXIED_CLAUDE_NAME]),
     );
-    assert.deepStrictEqual(call.input, { tool: "get-it", args: { text: "from-hook" } });
+    assert.deepStrictEqual(call.input, {
+      tool: "get-it",
+      server: "plugin_my-demo_srv_",
+      args: { text: "from-hook" },
+    });
   });
+
+  for (const { title, tool, rawMatcher, rule, updatedInput, answer, args } of [
+    {
+      title: "that names one tool blocks a call that can reach another server",
+      tool: "get-it",
+      rawMatcher: "mcp__plugin_my-demo_srv__get-it",
+      rule: undefined,
+      updatedInput: { text: "from-hook" },
+      answer: {
+        block: true,
+        reason: `PreToolUse:${PROXIED_CLAUDE_NAME} hook error: it changes the input of a tool of one server, and this call names no server. Call the tool again with \`server\`.`,
+      },
+      args: { text: "ping" },
+    },
+    {
+      title: "that names one tool in its if field blocks a call that can reach another server",
+      tool: "get-it",
+      rawMatcher: "*",
+      rule: "mcp__plugin_my-demo_srv__get-it",
+      updatedInput: { text: "from-hook" },
+      answer: {
+        block: true,
+        reason: `PreToolUse:${PROXIED_CLAUDE_NAME} hook error: it changes the input of a tool of one server, and this call names no server. Call the tool again with \`server\`.`,
+      },
+      args: { text: "ping" },
+    },
+    {
+      title: "that runs for every tool changes the input of a call that can reach another server",
+      tool: "get-it",
+      rawMatcher: "*",
+      rule: undefined,
+      updatedInput: { text: "from-hook" },
+      answer: undefined,
+      args: { text: "from-hook" },
+    },
+    {
+      title: "that gives the input back lets a call pass that can reach another server",
+      tool: "get-it",
+      rawMatcher: "mcp__plugin_my-demo_srv__get-it",
+      rule: undefined,
+      updatedInput: { text: "ping" },
+      answer: undefined,
+      args: { text: "ping" },
+    },
+    {
+      title: "whose pattern can name a tool behind a cut name blocks the call",
+      tool: "mcp__plugin_my-demo_srv__long_tool_name_long_tool_name__477cddb8",
+      rawMatcher: "mcp__.*_name_$",
+      rule: undefined,
+      updatedInput: { text: "from-hook" },
+      answer: {
+        block: true,
+        reason:
+          "PreToolUse:mcp__plugin_my-demo_srv__long_tool_name_long_tool_name__477cddb8 hook error: it changes the input of a tool that this call names only by a shortened name. Call the tool by its own name.",
+      },
+      args: { text: "ping" },
+    },
+    {
+      title: "whose pattern names the server changes the input of a call with a cut name",
+      tool: "mcp__plugin_my-demo_srv__long_tool_name_long_tool_name__477cddb8",
+      rawMatcher: "mcp__plugin_my-demo_srv__.*",
+      rule: undefined,
+      updatedInput: { text: "from-hook" },
+      answer: undefined,
+      args: { text: "from-hook" },
+    },
+  ]) {
+    test(`a hook with a changed input ${title}`, async () => {
+      // arrange
+      const runtime = createHooksRuntime();
+      runtime.advanceGeneration();
+      runtime.setRoutingBucket("PreToolUse", [
+        createRoutingEntry({
+          pluginId: "change",
+          claudeEvent: "PreToolUse",
+          rawMatcher,
+          declarationIndex: 0,
+          ...(rule !== undefined && {
+            ifPredicate: compileIfPredicate(rule, "PreToolUse", MEMORY_IF_CONTEXT),
+          }),
+        }),
+      ]);
+      const handler = compositeHandlerFor(
+        runtime,
+        "PreToolUse",
+        runtime.currentGeneration(),
+        undefined,
+        createEventKeepingExecutor({ change: { kind: "mutate", updatedInput } }, []),
+        createFrozenToolView("plugin_my-demo_srv_"),
+      );
+      const call = createToolCallEvent("mcp", { tool, args: { text: "ping" } });
+
+      // act
+      const handled = await handler(call, createExtensionContext("/workspace/gateway"));
+
+      // assert
+      assert.deepStrictEqual(handled, answer);
+      assert.deepStrictEqual(call.input, { tool, args });
+    });
+  }
+
+  for (const { title, matchers, ran } of [
+    {
+      title: "that a hook names is the whole name for every hook, and only its hooks run",
+      matchers: [
+        "mcp__plugin_kubernetes-operations_kubernetes-cluster-admin__delete_namespace",
+        "mcp__plugin_kubernetes-operations_kubernetes-cluster-admin__list_pods",
+        "mcp__.*__delete_.*",
+        "mcp__.*__list_.*",
+      ],
+      ran: ["0", "2"].map((id) => [
+        id,
+        "mcp__plugin_kubernetes-operations_kubernetes-cluster-admin__delete_namespace",
+      ]),
+    },
+    {
+      title: "that no hook names runs each pattern that can name it, and no hook of another tool",
+      matchers: [
+        "mcp__plugin_kubernetes-operations_kubernetes-cluster-admin__list_pods",
+        "mcp__.*__delete_.*",
+        "mcp__github__.*",
+        "*",
+      ],
+      ran: ["1", "3"].map((id) => [
+        id,
+        "mcp__plugin_kubernetes-operations_kubernetes-cluster-admin__b5359fe7",
+      ]),
+    },
+  ]) {
+    test(`a tool behind a name that is cut inside the server's part ${title}`, async () => {
+      // arrange
+      const runtime = createHooksRuntime();
+      runtime.advanceGeneration();
+      runtime.setRoutingBucket(
+        "PreToolUse",
+        builtinToolEntries(
+          "PreToolUse",
+          matchers.map((rawMatcher, index) => ({ pluginId: String(index), rawMatcher })),
+        ),
+      );
+      const received: ReceivedEvent[] = [];
+      const handler = compositeHandlerFor(
+        runtime,
+        "PreToolUse",
+        runtime.currentGeneration(),
+        undefined,
+        createEventKeepingExecutor({}, received),
+        createFrozenToolView("plugin_kubernetes-operations_kubernetes-cluster-admin_"),
+      );
+
+      // act
+      await handler(
+        createToolCallEvent("mcp", {
+          tool: "mcp__plugin_kubernetes-operations_kubernetes-cluster-ad_b5359fe7",
+        }),
+        createExtensionContext("/workspace/gateway"),
+      );
+
+      // assert
+      assert.deepStrictEqual(
+        received.map(({ pluginId, event }) => [pluginId, (event as ToolCallEvent).toolName]),
+        ran,
+      );
+    });
+  }
 
   test("a call that names no server is judged for each server that it can reach, up to the first denial", async () => {
     // arrange
@@ -11526,7 +11699,7 @@ function createAgentToolView(own: boolean, asked: string[]): HookToolView {
   return {
     memoryServers: new Set(),
     identify: (piName) => ({ piName, builtinServer: undefined }),
-    gatewayServers: () => [],
+    gatewayServers: () => ({ keys: [], certain: true }),
     proxyRuleApplies: () => false,
     agentTool: (piName) => {
       asked.push(piName);

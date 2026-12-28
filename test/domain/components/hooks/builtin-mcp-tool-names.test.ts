@@ -3,6 +3,7 @@ import { describe, test } from "node:test";
 
 import {
   claudeFormToolName,
+  cutNameFitsPattern,
   cutNameMayBe,
   hookPatternNames,
   isMcpProxyCall,
@@ -13,6 +14,7 @@ import {
   memoryToolExcludes,
   proxiedIdentity,
   proxiedToolOf,
+  readProxiedTools,
   recoverAdapterToolName,
   serverPrefixNames,
   toolLiteralNames,
@@ -228,6 +230,91 @@ describe("isProxiedTool", () => {
 
       // assert
       assert.strictEqual(proxied, same);
+    });
+  }
+});
+
+const LONG_KEY = "plugin_kubernetes-operations_kubernetes-cluster-admin_";
+const CUT_DELETE = {
+  serverKey: LONG_KEY,
+  spelling: "mcp__plugin_kubernetes-operations_kubernetes-cluster-ad_b5359fe7",
+  otherServers: true,
+} as const;
+
+describe("readProxiedTools", () => {
+  const listPods = "mcp__plugin_kubernetes-operations_kubernetes-cluster-admin__list_pods";
+  const deleteNamespace =
+    "mcp__plugin_kubernetes-operations_kubernetes-cluster-admin__delete_namespace";
+  const otherServer = { ...CUT_DELETE, serverKey: "plugin_kubernetes-operations_other_" };
+  for (const { title, proxied, literals, read } of [
+    {
+      title: "the own name of the tool that a hook names in place of a cut spelling",
+      proxied: [CUT_DELETE],
+      literals: [listPods, "Edit", deleteNamespace],
+      read: [{ serverKey: LONG_KEY, spelling: "delete_namespace" }],
+    },
+    {
+      title: "only the server whose tool the hash proves",
+      proxied: [otherServer, CUT_DELETE],
+      literals: [deleteNamespace],
+      read: [{ serverKey: LONG_KEY, spelling: "delete_namespace" }],
+    },
+    {
+      title: "the cut spelling when the hooks name only other tools",
+      proxied: [CUT_DELETE],
+      literals: [listPods],
+      read: [CUT_DELETE],
+    },
+    {
+      title: "a whole name as the call spells it",
+      proxied: [{ serverKey: LONG_KEY, spelling: "delete-namespace" }],
+      literals: [deleteNamespace],
+      read: [{ serverKey: LONG_KEY, spelling: "delete-namespace" }],
+    },
+  ]) {
+    test(`gives ${title} (D-PO5-04)`, () => {
+      // act
+      const tools = readProxiedTools(proxied, () => literals);
+
+      // assert
+      assert.deepStrictEqual(tools, read);
+    });
+  }
+});
+
+describe("cutNameFitsPattern", () => {
+  for (const { title, tool, source, fits } of [
+    {
+      title: "a tool that a cut spelling hides",
+      tool: proxiedIdentity("mcp", CUT_DELETE),
+      source: "delete_.*",
+      fits: true,
+    },
+    {
+      title: "a tool that a cut spelling hides, for a pattern of another server",
+      tool: proxiedIdentity("mcp", CUT_DELETE),
+      source: "mcp__github__.*",
+      fits: false,
+    },
+    {
+      title: "a tool with a whole name",
+      tool: proxiedIdentity("mcp", { serverKey: LONG_KEY, spelling: "get-it" }),
+      source: "delete_.*",
+      fits: false,
+    },
+    {
+      title: "a tool that no proxy is asked for",
+      tool: memoryTool("mcp__plugin_my_demo_srv___get_it"),
+      source: "delete_.*",
+      fits: false,
+    },
+  ]) {
+    test(`says of ${title} whether the pattern can name it: ${fits} (D-PO5-04)`, () => {
+      // act
+      const canName = cutNameFitsPattern(source, tool);
+
+      // assert
+      assert.strictEqual(canName, fits);
     });
   }
 });

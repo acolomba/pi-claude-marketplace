@@ -27,6 +27,8 @@ import { createHash } from "node:crypto";
 import { adapterProxyName, fittedAdapterToolName } from "../../mcp-implementation.ts";
 
 import {
+  cutPatternMayName,
+  isCutSpelling,
   nestedToolIsProxied,
   proxiedPatternNames,
   proxiedToolIs,
@@ -331,6 +333,41 @@ export function toolLiteralNames(literal: string, tool: McpToolIdentity): boolea
   return tool.proxied === undefined
     ? piToolNames(server, named).includes(tool.piName)
     : proxiedToolIs(tool.proxied, named);
+}
+
+/**
+ * D-PO5-04: the tools `proxied` of a proxy's call, with the tool's own name in the
+ * place of a cut spelling when one of the hook literals `literals` names the tool. The
+ * hash of the spelling proves the name and the server, so then only such a tool
+ * stays. pi-mcp-adapter gives the own names of a memory server's tools to
+ * nobody, so without such a literal a cut spelling stays.
+ */
+export function readProxiedTools(
+  proxied: readonly ProxiedTool[],
+  literals: () => readonly string[],
+): readonly ProxiedTool[] {
+  if (!proxied.some(isCutSpelling)) {
+    return proxied;
+  }
+
+  const named = literals();
+  const read = proxied.flatMap((asked) => {
+    const { serverKey } = asked;
+    const server = memoryServerNames(serverKey);
+    const spelling = named
+      .map((literal) => literalToolOf(literal, server))
+      .find((tool) => tool !== undefined && proxiedToolIs(asked, tool));
+    return spelling === undefined ? [] : [{ serverKey, spelling }];
+  });
+  return read.length > 0 ? read : proxied;
+}
+
+/**
+ * D-PO5-04: whether the hook pattern `source` can name `tool`, a tool that a call
+ * of a proxy spells with a cut name, so that its whole name is not known.
+ */
+export function cutNameFitsPattern(source: string, { proxied }: McpToolIdentity): boolean {
+  return proxied !== undefined && isCutSpelling(proxied) && cutPatternMayName(proxied, source);
 }
 
 /**

@@ -42,22 +42,31 @@ function shownNames({
   return [foldedToolText(name), shown, shown.slice(MCP_TOOL_PREFIX.length)];
 }
 
+/** The servers in memory that a gateway call without a server can reach (D-PO5-04). */
+export interface GatewayServers {
+  readonly keys: readonly string[];
+  /** Whether the call can reach no server but the one in `keys`. */
+  readonly certain: boolean;
+}
+
 /**
- * The keys among `keys`, the servers in memory, that the adapter can reach for
+ * The servers among `keys`, the servers in memory, that the adapter can reach for
  * `spelling`, a tool that a gateway call names without a server. `listed` is Pi's
  * tool list. A spelling that names one of the servers reaches only the servers
  * that it names, and the shown name of a tool from the adapter's file reaches none.
  * For any other spelling, a server leaves the answer when Pi lists tools of the
- * server and none of them is the tool.
+ * server and none of them is the tool. One server is certain when the spelling
+ * names it or Pi lists the tool for it: the adapter refuses a tool's own name that
+ * a second server has too.
  */
 export function gatewayServers(
   spelling: string,
   keys: readonly string[],
   listed: ReturnType<ExtensionAPI["getAllTools"]>,
-): readonly string[] {
+): GatewayServers {
   const named = keys.filter((key) => spellingNamesServer(key, spelling));
   if (named.length > 0) {
-    return named;
+    return { keys: named, certain: named.length === 1 };
   }
 
   const adapterPath = listed.find(({ name }) => name === MCP_PROXY_TOOL)?.sourceInfo.path;
@@ -65,11 +74,13 @@ export function gatewayServers(
     .filter(({ sourceInfo }) => sourceInfo.path === adapterPath)
     .flatMap(shownNames);
   if (shown.includes(foldedToolText(spelling))) {
-    return [];
+    return { keys: [], certain: true };
   }
 
-  return keys.filter((key) => {
-    const own = listed.filter(({ namespace }) => namespace?.name === adapterProxyName(key));
+  const ownTools = (key: string) =>
+    listed.filter(({ namespace }) => namespace?.name === adapterProxyName(key));
+  const reached = keys.filter((key) => {
+    const own = ownTools(key);
     return (
       own.length === 0 ||
       own.some(({ name }) =>
@@ -80,4 +91,9 @@ export function gatewayServers(
       )
     );
   });
+  const [only, second] = reached;
+  return {
+    keys: reached,
+    certain: only !== undefined && second === undefined && ownTools(only).length > 0,
+  };
 }

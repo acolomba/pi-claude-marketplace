@@ -23,66 +23,96 @@ const FIRST_GET = adapterTool("mcp__plugin_my_demo_srv___get_it", "mcp__plugin_m
 const FILE_ECHO = adapterTool("mcp__plugin_my-demo_file__echo", "mcp__plugin_my_demo_file_");
 const FILE_FOLDED_ECHO = adapterTool("mcp__github__echo", "mcp__github");
 
-for (const { title, spelling, listed, servers } of [
+for (const { title, spelling, keys = [FIRST, SECOND, LONG], listed, servers } of [
   {
     title: "every server for a tool's own name, when Pi lists no tool of them",
     spelling: "get-it",
     listed: [],
-    servers: [FIRST, SECOND, LONG],
+    servers: { keys: [FIRST, SECOND, LONG], certain: false },
   },
   {
     title: "the server that the spelling names before the tool",
     spelling: "mcp__plugin_my-demo_other__get-it",
     listed: [],
-    servers: [SECOND],
+    servers: { keys: [SECOND], certain: true },
   },
   {
     title: "the server whose name fills a cut spelling",
     spelling: `mcp__${LONG}`.slice(0, 55) + "_0a1b2c3d",
     listed: [],
-    servers: [LONG],
+    servers: { keys: [LONG], certain: true },
   },
   {
     title: "no server without the tool, when Pi lists that server's tools",
     spelling: "echo",
     listed: [FIRST_GET],
-    servers: [SECOND, LONG],
+    servers: { keys: [SECOND, LONG], certain: false },
   },
   {
     title: "the server for which Pi lists the tool",
     spelling: "get-it",
     listed: [FIRST_GET],
-    servers: [FIRST, SECOND, LONG],
+    servers: { keys: [FIRST, SECOND, LONG], certain: false },
+  },
+  {
+    title: "the only server, when Pi lists the tool for it",
+    spelling: "get-it",
+    keys: [FIRST],
+    listed: [FIRST_GET],
+    servers: { keys: [FIRST], certain: true },
+  },
+  {
+    title: "the only server without certainty, when Pi lists no tool of it",
+    spelling: "get-it",
+    keys: [FIRST],
+    listed: [],
+    servers: { keys: [FIRST], certain: false },
+  },
+  {
+    title: "every server that a cut spelling can name",
+    spelling: "mcp__plugin_my-demo_a-long-name-of-a-server-that-is-cut_0a1b2c3d",
+    keys: [
+      "plugin_my-demo_a-long-name-of-a-server-that-is-cut-one_",
+      "plugin_my-demo_a-long-name-of-a-server-that-is-cut-two_",
+    ],
+    listed: [],
+    servers: {
+      keys: [
+        "plugin_my-demo_a-long-name-of-a-server-that-is-cut-one_",
+        "plugin_my-demo_a-long-name-of-a-server-that-is-cut-two_",
+      ],
+      certain: false,
+    },
   },
   {
     title: "every server for a name that a tool from the adapter's file has too",
     spelling: "echo",
     listed: [FILE_FOLDED_ECHO],
-    servers: [FIRST, SECOND, LONG],
+    servers: { keys: [FIRST, SECOND, LONG], certain: false },
   },
   {
     title: "no server for Pi's name of a tool from the adapter's file",
     spelling: "mcp__plugin_my-demo_file__echo",
     listed: [FILE_ECHO],
-    servers: [],
+    servers: { keys: [], certain: true },
   },
   {
     title: "no server for the name that the adapter shows of a tool from its file",
     spelling: "github_echo",
     listed: [FILE_FOLDED_ECHO],
-    servers: [],
+    servers: { keys: [], certain: true },
   },
   {
     title: "no server for a tool from the adapter's file that has no namespace",
     spelling: "echo",
     listed: [adapterTool("echo")],
-    servers: [],
+    servers: { keys: [], certain: true },
   },
   {
     title: "every server for the name of a tool that another extension registered",
     spelling: "echo",
     listed: [toolInfo("echo")],
-    servers: [FIRST, SECOND, LONG],
+    servers: { keys: [FIRST, SECOND, LONG], certain: false },
   },
 ]) {
   test(`gives ${title} (D-PO5-04)`, () => {
@@ -90,7 +120,7 @@ for (const { title, spelling, listed, servers } of [
     const piTools = [adapterProxyTool(), ...listed];
 
     // act
-    const reached = gatewayServers(spelling, [FIRST, SECOND, LONG], piTools);
+    const reached = gatewayServers(spelling, keys, piTools);
 
     // assert
     assert.deepStrictEqual(reached, servers);

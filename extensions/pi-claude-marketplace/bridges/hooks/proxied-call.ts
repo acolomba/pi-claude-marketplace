@@ -22,7 +22,9 @@ import {
   isProxiedTool,
   MCP_PROXY_TOOL,
   proxiedToolOf,
+  readProxiedTools,
 } from "../../domain/components/hooks/builtin-mcp-tool-names.ts";
+import { proxiedToolIs } from "../../domain/components/hooks/proxied-tool-names.ts";
 
 import type { ProxiedTool } from "../../domain/components/hooks/proxied-tool-names.ts";
 import type { ToolCallEvent, ToolResultEvent } from "../../platform/pi-api.ts";
@@ -69,11 +71,18 @@ function gatewayTools(input: object, tools: HookToolView): readonly ProxiedTool[
     return [];
   }
 
-  const keys =
-    server === undefined || server === ""
-      ? tools.gatewayServers(tool)
-      : [...tools.memoryServers].filter((key) => key === server);
-  return keys.map((serverKey) => ({ serverKey, spelling: tool }));
+  if (server !== undefined && server !== "") {
+    return [...tools.memoryServers]
+      .filter((key) => key === server)
+      .map((serverKey) => ({ serverKey, spelling: tool }));
+  }
+
+  const { keys, certain } = tools.gatewayServers(tool);
+  return keys.map((serverKey) => ({
+    serverKey,
+    spelling: tool,
+    ...(!certain && { otherServers: true }),
+  }));
 }
 
 // The tools that a call of a proxy can ask for, one for each server in memory that
@@ -89,20 +98,22 @@ function proxiedTools(event: ToolCallEvent, tools: HookToolView): readonly Proxi
 
 /**
  * Keeps the tools that `event` can ask a proxy for, so that its nested call can be
- * told, and notes a nested call for the call that issued it. It runs for every tool
- * call, also when no hook of the event exists, because the hooks after a call are
- * judged by the same rule.
+ * told, and notes a nested call for the call that issued it. `literals` gives the
+ * MCP names of the hooks, by which a cut name of a tool is read back. It runs for
+ * every tool call, also when no hook of the event exists, because the hooks after a
+ * call are judged by the same rule.
  */
 export function recordProxiedCall(
   runtime: HooksRuntime,
   event: ToolCallEvent,
   tools: HookToolView,
+  literals: () => readonly string[],
 ): void {
   if (event.parentToolCallId !== undefined) {
     runtime.recordNestedCall(event.parentToolCallId);
   }
 
-  const proxied = proxiedTools(event, tools);
+  const proxied = readProxiedTools(proxiedTools(event, tools), literals);
   if (proxied.length > 0) {
     runtime.recordProxiedCall(event.toolCallId, proxied);
   }
@@ -125,6 +136,22 @@ export function judgedNestedTool(
 
   const nested = tools.identify(event.toolName);
   return call.tools.find((proxied) => isProxiedTool(nested, proxied));
+}
+
+/**
+ * `proxied` with the tool's own name when the details of the result `event` give it.
+ * The adapter puts it there, with each `-` and whole, for a call that reached the
+ * server. For a tool that reads a resource it puts the resource's address there,
+ * which is no name of the tool.
+ */
+export function namedByResult(proxied: ProxiedTool, { details }: ToolResultEvent): ProxiedTool {
+  const { serverKey } = proxied;
+  return isRecord(details) &&
+    details.server === serverKey &&
+    typeof details.tool === "string" &&
+    proxiedToolIs(proxied, details.tool)
+    ? { serverKey, spelling: details.tool }
+    : proxied;
 }
 
 /**

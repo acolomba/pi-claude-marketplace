@@ -55,6 +55,7 @@
 // generation changed while its hooks ran folds to noop.
 
 import { homedir } from "node:os";
+import { isDeepStrictEqual } from "node:util";
 
 import { closedSetMatcherValues, MATCHER_RULES } from "../../domain/components/hook-events.ts";
 import { mapPiToClaudeToolName } from "../../domain/components/hook-tool-names.ts";
@@ -65,6 +66,7 @@ import {
 } from "../../domain/components/hooks/agent-call.ts";
 import {
   claudeFormToolName,
+  cutNameFitsPattern,
   hookPatternNames,
   isMcpProxyCall,
   MCP_TOOL_PREFIX,
@@ -114,6 +116,7 @@ import { withToolFacts } from "./payloads/tool-event-facts.ts";
 import { expansionPrompt } from "./payloads/user-prompt-expansion.ts";
 import {
   judgedNestedTool,
+  namedByResult,
   proxiedArguments,
   proxiedResultTool,
   recordProxiedCall,
@@ -178,10 +181,17 @@ export type HookExecutor = (
 // Matcher-fires predicates
 // ──────────────────────────────────────────────────────────────────────────
 
+// Whether a regex matcher fires on a name of `tool` that is known.
+function patternNamesTool(pattern: RegExp, tool: McpToolIdentity): boolean {
+  return hookPatternNames(tool).some((name) => pattern.test(mapPiToClaudeToolName(name)));
+}
+
 /**
  * Exact members retain the native mapping and MCP recovery rules. Regexes
  * test the recovered Claude-form name, including mapped native tool names, and
- * for a call of a proxy tool each name of the tool that it asks for (D-PO5-04).
+ * for a call of a proxy tool each name of the tool that it asks for (D-PO5-04). When
+ * such a call gives only a cut name that no hook literal explains, a regex fires
+ * unless it names another tool, so a guard is not passed.
  *
  * HMAT-02 / D-RG4-01: the `Agent` literal fires only for a call that the
  * source proof made an Agent call, so a foreign tool named `Agent` never fires
@@ -198,7 +208,8 @@ function matcherFiresOnToolEvent(matcher: ParsedMatcher, tool: McpToolIdentity):
     case "regex":
       return tool.agentCall === true
         ? AGENT_MATCHER_NAMES.some((name) => matcher.pattern.test(name))
-        : hookPatternNames(tool).some((name) => matcher.pattern.test(mapPiToClaudeToolName(name)));
+        : patternNamesTool(matcher.pattern, tool) ||
+            cutNameFitsPattern(matcher.pattern.source, tool);
     case "name-set":
     case "invalid-pattern":
     case "unmapped":
@@ -751,6 +762,44 @@ function acceptedToolOutput(
   return accepted;
 }
 
+// D-PO5-04: why the input that the hook `entry` changes may not reach the call that
+// `tool` stands for: nothing shows that the hook is for the tool, or that the call
+// reaches the tool's server. A hook for every tool of every server is always sure.
+function unsureInputReason(
+  { matcher, ifPredicate }: RoutingEntry,
+  tool: McpToolIdentity,
+): string | undefined {
+  if (matcher.kind === "regex" && !patternNamesTool(matcher.pattern, tool)) {
+    return "it changes the input of a tool that this call names only by a shortened name. Call the tool by its own name.";
+  }
+
+  return tool.proxied?.otherServers === true &&
+    (matcher.kind !== "match-all" || ifPredicate.kind !== "match-all")
+    ? "it changes the input of a tool of one server, and this call names no server. Call the tool again with `server`."
+    : undefined;
+}
+
+// D-PO5-04: the result of a hook, or a block in its place when the hook changes the
+// input of a call that may be for another tool. The changed input would reach that
+// tool, and the call without the change would pass the hook.
+function withoutUnsureInput(
+  result: HookExecResult,
+  entry: RoutingEntry,
+  { event, tool }: HookEventView,
+): HookExecResult {
+  if (
+    tool?.proxied === undefined ||
+    result.kind !== "mutate" ||
+    result.updatedInput === undefined ||
+    isDeepStrictEqual(result.updatedInput, (event as ToolCallEvent).input)
+  ) {
+    return result;
+  }
+
+  const reason = unsureInputReason(entry, tool);
+  return reason === undefined ? result : { kind: "block", reason };
+}
+
 // Run the matching hooks of `bucket` for the view's event and fold their
 // outcomes.
 async function runAndFold(
@@ -765,7 +814,9 @@ async function runAndFold(
   const { event } = view;
   const hooks = matchingHooks(bucket, event, ctx, matcherFires, view.tool);
   const execute = eventExecutor(executor, runtime, ctx, pi);
-  const outcomes = await runHooks(runtime, hooks, (entry) => execute(entry, event));
+  const outcomes = await runHooks(runtime, hooks, async (entry) =>
+    withoutUnsureInput(await execute(entry, event), entry, view),
+  );
   return outcomes === undefined ? NOOP_FOLD : foldOutcomes(outcomes);
 }
 
@@ -1428,7 +1479,9 @@ export function compositeHandlerFor<E extends CompositeDispatchEvent>(
 
     if (claudeEvent === "PreToolUse") {
       runtime.recordToolCall();
-      recordProxiedCall(runtime, event as ToolCallEvent, tools);
+      recordProxiedCall(runtime, event as ToolCallEvent, tools, () =>
+        toolEventMcpLiterals(runtime),
+      );
     }
 
     if (claudeEvent === "UserPromptSubmit") {
@@ -2097,12 +2150,12 @@ function toolResultView(
   const nested = judgedNestedTool(runtime, event, tools);
   if (nested !== undefined) {
     const { parentToolCallId: toolCallId = event.toolCallId } = event;
-    return proxiedToolView({ ...event, toolCallId }, nested, event.input);
+    return proxiedToolView({ ...event, toolCallId }, namedByResult(nested, event), event.input);
   }
 
   const proxied = proxiedResultTool(runtime, event, tools);
   if (proxied !== undefined) {
-    return proxiedToolView(event, proxied, proxiedArguments(event));
+    return proxiedToolView(event, namedByResult(proxied, event), proxiedArguments(event));
   }
 
   return isSkippedProxyCall(event, tools)
