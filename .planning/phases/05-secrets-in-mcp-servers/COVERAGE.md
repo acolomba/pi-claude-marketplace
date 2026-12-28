@@ -16,7 +16,7 @@ The detector fires on the roadmap entry ("connects" beside "mcp") and on one pla
 | a `!<command>` as the value of `env` or `headers` in an entry | INTEGRATE | 05-04, 05-05 |
 | direct tools of a registered server | OPT-OUT | pi-mcp-adapter turns them off for each registered server, and 05-CONTEXT.md defers them |
 | `runtime-snapshot:v1`: read the registered definitions | OPT-OUT | It hands out the whole definition with its secret, and this extension knows its own registrations |
-| `tool-approval-request`: decide on a call | OPT-OUT | pi-mcp-adapter asks the user itself (`approveTools`), and this extension decides no call |
+| `tool-approval-request`: decide on a call | INTEGRATE | `platform/mcp-approval.ts`: the `PreToolUse` hooks judge a call to a server in memory just before the server gets it (D-PO5-04). With no hook to run, the extension claims nothing, and pi-mcp-adapter asks the user itself (`approveTools`) |
 | `protocol:v1`: protocol methods and streams | OPT-OUT | No Claude plugin can declare one |
 | `pi.registerMcpServer` while pi-mcp-adapter is loaded | OPT-OUT | It has the gaps of the event, and no place for `lifecycle`, `approveTools`, or `literalEnv` (05-RESEARCH.md) |
 | servers from package files: `claudePlugins`, `agentPluginPaths`, `pi.mcp` | OPT-OUT | Each one reads a server from a file, and that file would hold the secret |
