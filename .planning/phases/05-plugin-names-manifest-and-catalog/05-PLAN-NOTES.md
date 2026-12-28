@@ -41,3 +41,13 @@ The planner of 05-18 to 05-21 built a trial of 05-20 and 05-21 and stopped befor
 - `engine-range.feature` has 18 scenarios after 05-19, 26 after 05-20, and 31 after 05-21. Four are not in the outline, and each plan adds one to `background-update.feature`.
 - Not checked: full direct coverage, `fallow dupes` over the update search, and the sentence on installed rows, which needs 05-13 and 05-18.
 - Read in today's code but not run: when a dependency must move first, a plugin with submodules is cloned again without them. No plan repairs that.
+
+## What 05-20 and 05-21 must fit
+
+The planner of 05-22 and 05-23 wrote these plans without 05-20 and 05-21.
+
+- 05-18 makes `noteCause(note)` with one argument, and 05-22 makes it variadic. If 05-21 needs two notes first, make it variadic there. Pass new notes as arguments, because `updatedRowFromOutcome` stands near the complexity limit (14 of 15 in a trial).
+- `installPluginWithTransaction` has 20 of 20 branches. 05-20 can add none there.
+- 05-22 relies on the search running in `resolveCascade` for every member, with its sentence on the member's row. It has a scenario for an optional dependency that gets an earlier release.
+- 05-23 wraps the runner in `settling` of `createPluginUpdateOperations`. If 05-21 changes `settling`, `reinstall` and `convergePlugin` stay outside it.
+- 05-25 assumes that an uninstall made by `apply` writes no config file. Compare this with 05-23, which was written later.
