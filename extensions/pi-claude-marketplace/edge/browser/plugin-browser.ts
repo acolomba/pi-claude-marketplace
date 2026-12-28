@@ -25,6 +25,7 @@ import {
   matchesKey,
   SelectList,
   Text,
+  truncateToWidth,
   type SelectItem,
   type SelectListTheme,
 } from "@earendil-works/pi-tui";
@@ -121,6 +122,9 @@ export interface PluginBrowserOptions {
 }
 
 const MAX_VISIBLE = 12;
+const SHORT_TEXT_LIMIT = 100;
+const LINK_LIMIT = 150;
+const DESCRIPTION_LINES = 6;
 
 // ─── display helpers ──────────────────────────────────────────────────────
 
@@ -241,10 +245,27 @@ function makeSelectListTheme(theme: Theme): SelectListTheme {
   };
 }
 
+/** Keep room for the actions as pi-tui rewraps the description on resize. */
+class Description extends Text {
+  override render(width: number): string[] {
+    const lines = super.render(width);
+    if (lines.length <= DESCRIPTION_LINES) {
+      return [...lines];
+    }
+
+    const last = DESCRIPTION_LINES - 1;
+    const rest = lines
+      .slice(last)
+      .map((line) => line.trim())
+      .join(" ");
+    return [...lines.slice(0, last), ` ${truncateToWidth(rest, width - 2)} `];
+  }
+}
+
 function pluginEntry(row: PluginNotificationMessage, fallback: Scope): PluginEntry {
-  const name = displayText(("displayName" in row && row.displayName) || "");
+  const name = displayText(("displayName" in row && row.displayName) || "", SHORT_TEXT_LIMIT);
   const description = displayText(("description" in row && row.description) || "", 4096);
-  const version = displayText(pluginVersion(row) ?? "");
+  const version = displayText(pluginVersion(row) ?? "", SHORT_TEXT_LIMIT);
   return {
     name: row.name,
     status: row.status,
@@ -504,19 +525,19 @@ export class PluginBrowser {
       muted(`Version: ${plugin.version}`);
     }
 
-    const author = displayText(details.author?.name ?? "");
+    const author = displayText(details.author?.name ?? "", SHORT_TEXT_LIMIT);
     if (author) {
       muted(`Author: ${author}`);
     }
 
     const description = displayText(details.description ?? plugin.description ?? "", 4096);
     if (description) {
-      texts.push(new Text(description, 1, 0));
+      texts.push(new Description(description, 1, 0));
     }
 
     for (const field of ["homepage", "repository"] as const) {
       const link = displayLink(details[field] ?? "");
-      if (link !== undefined) {
+      if (link !== undefined && link.length <= LINK_LIMIT) {
         muted(`${capitalize(field)}: ${link}`);
       }
     }

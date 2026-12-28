@@ -7,6 +7,7 @@ import { locationsFor } from "../../persistence/locations.ts";
 import { loadState } from "../../persistence/state-io.ts";
 import { ownValue } from "../../shared/own-key.ts";
 
+import { installedCopyReadOptions } from "./dependency-declaration-read.ts";
 import {
   offeredManifestBoundary,
   readBoundedManifest,
@@ -34,18 +35,25 @@ export function createLoadPluginDetails(reader: OwnManifestReader) {
     const catalog = await loadMarketplaceManifest(record.manifestPath);
     assertRecordedMarketplaceName(record.name, record.source as ParsedSource, catalog.name);
     const lookup = lookupDeclaredPlugin(catalog, plugin);
-    if (lookup.kind === "absent") {
-      return {};
-    }
-
-    const { entry } = lookup;
-    const boundary = await offeredManifestBoundary(reader, {
-      marketplaceRoot: record.marketplaceRoot,
-      source: parseEntrySource(entry.source),
-      locations,
-    });
+    const installed = ownValue(record.plugins, plugin);
+    const installedCopy =
+      installed === undefined
+        ? undefined
+        : installedCopyReadOptions(installed, {
+            marketplaceRoot: record.marketplaceRoot,
+            pluginClonesDir: locations.pluginClonesDir,
+          });
+    const entry = lookup.kind === "declared" ? lookup.entry : undefined;
+    const boundary =
+      entry === undefined
+        ? undefined
+        : await offeredManifestBoundary(reader, {
+            marketplaceRoot: record.marketplaceRoot,
+            source: parseEntrySource(entry.source),
+            locations,
+          });
     const offered =
       boundary === undefined ? undefined : await readBoundedManifest(reader, boundary);
-    return pluginDisplay(entry, await readShownManifest(reader, offered, undefined));
+    return pluginDisplay(entry, await readShownManifest(reader, offered, installedCopy));
   };
 }

@@ -8,6 +8,7 @@
 
 import assert from "node:assert/strict";
 import { test } from "node:test";
+import { stripVTControlCharacters } from "node:util";
 
 import {
   PluginBrowser,
@@ -1058,3 +1059,128 @@ for (const [destination, keys] of [
     assert.equal(requestRender.mock.callCount(), requests);
   });
 }
+
+test("the second identical label selects the second plugin", async (t) => {
+  // arrange
+  const onSelect = t.mock.fn((selection: PickerResult) => selection);
+  const browser = browserOverRows(
+    ["alpha", "beta"].map((name) => ({ ...alpha, name, displayName: "Tools" })),
+    { onSelect },
+  );
+  browser.handleInput(ENTER);
+  await flush();
+
+  // act
+  browser.handleInput(DOWN);
+  browser.handleInput(ENTER);
+  await flush();
+  const frame = actionFrame(browser);
+  browser.handleInput(DOWN);
+  browser.handleInput(ENTER);
+
+  // assert
+  assert.deepEqual(frame, [
+    "Action: Tools",
+    "beta@official",
+    "→ Install install beta@official (choose scope next)",
+    "Info info beta@official --scope user",
+  ]);
+  assert.deepEqual(
+    onSelect.mock.calls.map((call) => call.arguments),
+    [[{ plugin: "beta", marketplace: "official", scope: "user", action: "info" }]],
+  );
+});
+
+for (const length of [100, 101]) {
+  test(`limits short fields of ${length} characters and omits overlong links`, async () => {
+    // arrange
+    const text = "A".repeat(length);
+    const link = "https://example.org/".padEnd(length + 50, "a");
+    const browser = browserOverRows([{ ...alpha, displayName: text, version: text }], {
+      detailsLoader: () =>
+        Promise.resolve({ author: { name: text }, homepage: link, repository: link }),
+    });
+
+    // act
+    await openActions(browser);
+    await flush();
+
+    // assert
+    const shown = "A".repeat(100);
+    assert.deepEqual(actionFrame(browser, 200).slice(0, -2), [
+      `Action: ${shown}`,
+      "alpha@official",
+      `Version: ${shown}`,
+      `Author: ${shown}`,
+      ...(length === 100 ? [`Homepage: ${link}`, `Repository: ${link}`] : []),
+    ]);
+  });
+}
+
+for (const count of [6, 7]) {
+  test(`wraps a single word of ${count} lines again after a resize`, async () => {
+    // arrange
+    const description = "x".repeat(78 * count);
+    const browser = browserOverRows([{ ...alpha, description }]);
+
+    // act
+    await openActions(browser);
+    await flush();
+    const frames = [80, 40, 200].map((width) =>
+      actionFrame(browser, width)
+        .slice(1, -2)
+        .map((line) => stripVTControlCharacters(line)),
+    );
+
+    // assert
+    const full = "x".repeat(78);
+    assert.deepEqual(frames[0], [
+      full,
+      full,
+      full,
+      full,
+      full,
+      count === 6 ? full : "x".repeat(75) + "...",
+    ]);
+    assert.deepEqual(frames[1], [...Array<string>(5).fill("x".repeat(38)), "x".repeat(35) + "..."]);
+    assert.deepEqual(frames[2], ["x".repeat(198), "x".repeat(198), description.slice(396)]);
+  });
+}
+
+test("the title and both actions fit in an 80 by 24 terminal with long details", async () => {
+  // arrange
+  const browser = browserOverRows(
+    [
+      {
+        ...alpha,
+        displayName: "Alpha Tools",
+        version: "1.0.0",
+        description: "Formats code on every save. ".repeat(30),
+      },
+    ],
+    {
+      detailsLoader: () =>
+        Promise.resolve({
+          author: { name: "Ann Author" },
+          homepage: "https://example.com/alpha",
+          repository: "https://github.com/acme/alpha",
+        }),
+    },
+  );
+
+  // act
+  await openActions(browser);
+  await flush();
+  const lines = actionFrame(browser);
+
+  // assert
+  assert.ok(browser.render(80).length <= 24);
+  assert.equal(lines[0], "Action: Alpha Tools");
+  assert.match(stripVTControlCharacters(lines[9] ?? ""), /\.\.\.$/u);
+  assert.deepEqual(lines.slice(-4), [
+    "Homepage: https://example.com/alpha",
+    "Repository: https://github.com/acme/alpha",
+    "→ Install install alpha@official (choose scope next)",
+    "Info info alpha@official --scope user",
+  ]);
+});
