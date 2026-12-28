@@ -58,6 +58,7 @@ export const pickerKeys = {
   "Alt+D": "\x1bd",
   "Alt+F": "\x1bf",
   "Alt+Y": "\x1by",
+  "Alt+Backspace": "\x1b\x7f",
   "Alt+Delete": "\x1b[3;3~",
   "Ctrl+Delete": "\x1b[3;5~",
   "Alt+Home": "\x1b[1;3H",

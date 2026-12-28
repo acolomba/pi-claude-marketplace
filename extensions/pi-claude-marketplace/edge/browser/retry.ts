@@ -2,8 +2,10 @@
 
 import { isDeepStrictEqual } from "node:util";
 
+import { parsePluginSource } from "../../domain/source.ts";
+
 import { isInstallable } from "./install-form.ts";
-import { isMarketCommand, type MarketCommand } from "./market-command.ts";
+import { isMarketCommand, type MarketCommand, sourceKey } from "./market-command.ts";
 import { isTypable } from "./shown-command.ts";
 
 import type { PluginInfoRow, Reason } from "../../shared/notification-types.ts";
@@ -129,13 +131,13 @@ export function isSameOffer(seen: ConfirmedOffer, now: ConfirmedOffer, target: S
   return isDeepStrictEqual(contentOf(before, isMoved), contentOf(info, isMoved));
 }
 
-/** Whether both configurations of the scope declare the plugin of an entry. */
-export function isInBoth({ layer }: PluginEntry): boolean {
+/** Whether both configurations of the scope declare a plugin or a marketplace. */
+export function isInBoth({ layer }: Pick<PluginEntry, "layer">): boolean {
   return layer === "both" || layer === "override";
 }
 
-/** Whether the chosen configuration of the scope declares the plugin of an entry. */
-function isDeclared(entry: PluginEntry, local: boolean | undefined): boolean {
+/** Whether the chosen configuration of the scope declares a plugin or a marketplace. */
+function isDeclared(entry: Pick<PluginEntry, "layer">, local: boolean | undefined): boolean {
   return isInBoth(entry) || entry.layer === (local ? "local" : "base");
 }
 
@@ -310,12 +312,18 @@ function remainingFetch(
   return only.length ? { ...selection, only } : undefined;
 }
 
-/** Whether any scope has the marketplace that Bootstrap adds. Then nobody needs it again. */
-export function isAdded(
-  markets: readonly MarketplaceEntry[],
-  { marketplace }: MarketCommand,
-): boolean {
-  return markets.some(({ name }) => name === marketplace);
+/**
+ * Whether nobody needs a command again that adds a marketplace. Any scope can have the one of
+ * Bootstrap. An Add is done when the configuration that it names declares its source.
+ */
+export function isAdded(markets: readonly MarketplaceEntry[], command: MarketCommand): boolean {
+  if (command.action === "bootstrap") {
+    return markets.some(({ name }) => name === command.marketplace);
+  }
+
+  const { scope, local } = command;
+  const key = sourceKey(parsePluginSource(command.source));
+  return markets.some((m) => m.scope === scope && m.sourceKey === key && isDeclared(m, local));
 }
 
 /**
@@ -335,8 +343,7 @@ export function retrySelection(
   }
 
   if (isMarketCommand(selection)) {
-    const isOpen = selection.action === "bootstrap" && !isAdded(markets, selection);
-    return isOpen ? selection : undefined;
+    return isAdded(markets, selection) ? undefined : selection;
   }
 
   if (isBatch(selection)) {

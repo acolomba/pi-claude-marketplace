@@ -157,6 +157,16 @@ const toolsBeside = (markets = []) => ({
   plugins: markets.map(({ name }) => ({ ...app, market: name })),
   published: [{ name: "tools", plugins: [{ name: "app", version: "1.0.0" }] }],
 });
+/** No folder has this name, so the add fails without help. */
+const mistyped = {
+  operation: "Add marketplace",
+  reason: "source missing",
+  causes: [],
+  isMistyped: true,
+};
+const besideBeta = toolsBeside([{ name: "beta", scope: user }]);
+const tooling = { name: "tooling", plugins: [{ name: "app", version: "1.0.0" }] };
+const toolingBeside = { ...besideBeta, published: [...besideBeta.published, tooling] };
 const personal = catalog([tools(user)]);
 const repository = catalog([tools(project)]);
 const apostrophe = {
@@ -839,6 +849,45 @@ cases.push(
     "X Right Right Enter",
     ...[..."/?i m"].map(typed),
     "Down Left Home Back Ctrl+N Back Exit",
+  ]),
+  route("AD5", empty, [
+    "X Right Right Enter Enter Space Space Down Down Down Enter Space",
+    typed("a"),
+    "Back Right Exit",
+  ]),
+  route("AD6", { ...toolsBeside(), failure: mistyped }, [
+    "X Right Right Enter",
+    typed("../home/marketplaces/tols"),
+    fails,
+    "Alt+Backspace",
+    typed("tools"),
+    "Enter Exit",
+  ]),
+  route("AD6-retry", { ...toolsBeside(), failure: lockHeld("Add marketplace", project) }, [
+    "X Right Right Enter",
+    typed(toolsFolder),
+    "Down Left Down Right Down",
+    fails,
+    "Back Right Enter Enter Down Enter Back Exit",
+  ]),
+  route(
+    "AD7-scope",
+    toolsBeside([
+      { name: "beta", scope: project },
+      { name: "gamma", scope: user },
+    ]),
+    ["X Right Right Ctrl+S Ctrl+N", typed(toolsFolder), "Enter Exit"],
+  ),
+  route("AD7-search", toolingBeside, [
+    "X Right Right",
+    typed("beta"),
+    "Ctrl+N",
+    typed(toolsFolder),
+    "Enter",
+    typed("too"),
+    "Ctrl+N",
+    typed("../home/marketplaces/tooling"),
+    "Enter Back Exit",
   ]),
   route("E3", catalog([tools(user)], []), "X Ignore I Exit"),
   route("E4", half, "B Enter Back I Exit", "Unreadable file and diagnostic"),
@@ -3142,6 +3191,27 @@ const branches = [
     "add-marketplace",
     "Keys of the browser are text in Source",
     [["AD4-text", [], 6, "unwanted text"]],
+  ],
+  ["add-marketplace", "An empty source is asked for", [["AD5", [], 3, "lost result"]]],
+  [
+    "add-marketplace",
+    "A refused source stays and can be corrected",
+    [["AD6", [], 7, "wrong caret"]],
+  ],
+  [
+    "add-marketplace",
+    "Retry of a refused add keeps its source, scope and configuration",
+    [["AD6-retry", [], 9, "lost retry"]],
+  ],
+  [
+    "add-marketplace",
+    "Adding a marketplace shows it although the scope hides it",
+    [["AD7-scope", [], 11, "lost row"]],
+  ],
+  [
+    "add-marketplace",
+    "Adding a marketplace clears only a search that hides it",
+    [["AD7-search", [], 17, "lost row"]],
   ],
   ["browse", "Both commands keep an empty browser open", [["E1", [], 11, "lost row"]]],
   [

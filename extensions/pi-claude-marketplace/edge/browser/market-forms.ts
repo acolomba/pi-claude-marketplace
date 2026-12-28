@@ -14,6 +14,11 @@ export function newAddForm(): AddForm {
   return { scope: "user", local: false };
 }
 
+/** The form that makes a command again, with the choices of its first attempt. */
+export function addFormOf({ scope, local }: AddCommand): AddForm {
+  return { scope, local };
+}
+
 /** The command of a form. A blank source makes none, and the spaces around one mean nothing. */
 export function addCommand({ scope, local }: AddForm, text: string): AddCommand | undefined {
   const source = text.trim();

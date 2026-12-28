@@ -9,27 +9,28 @@ The letters are those of the inventory: BS for Bootstrap, AD for Add, MU for Upd
 | Feature | Cases |
 | --- | --- |
 | [bootstrap.feature](../../../features/plugin/tui/bootstrap.feature) | BS1, BS2-browse, BS2-markets, BS2-failed, BS2-left, BS2-closed, BS3, BS3-project |
+| [add-marketplace.feature](../../../features/plugin/tui/add-marketplace.feature) | AD1, AD2-cut, AD2-long, AD3, AD4-paste, AD4-text, AD5, AD6, AD6-retry, AD7-scope, AD7-search |
 | [marketplace.feature](../../../features/plugin/tui/marketplace.feature) | MV1-value |
-| [browse.feature](../../../features/plugin/tui/browse.feature) | The changed E1 |
+| [browse.feature](../../../features/plugin/tui/browse.feature) | E1, changed twice: Bootstrap, then the sentence that names both commands |
 | [filters.feature](../../../features/plugin/tui/filters.feature), [pointer.feature](../../../features/plugin/tui/pointer.feature), [terminal.feature](../../../features/plugin/tui/terminal.feature) | 18 changed steps: the controls end with `Bootstrap ^B` |
+| bootstrap, browse, filters, [fetch](../../../features/plugin/tui/fetch.feature) and [install-results](../../../features/plugin/tui/install-results.feature) | Changed by `Add marketplace ^N`: BS1, BS2-markets, BS3, BS3-project, E1, F1, F21, R15-gone, X16-gone. Marketplaces has the new control before Bootstrap, and an empty browser names it |
 
 ## Rules of the comparison
 
-`scripts/tui-unshipped.mjs` holds one entry for each control that the pin has and Pi does not have yet. The entry `marketplace actions` of Phase 4 is split into three. The entry `bootstrap` ended when the control was in Pi on both tabs.
+`scripts/tui-unshipped.mjs` holds one entry for each control that the pin has and Pi does not have yet. The entry `marketplace actions` of Phase 4 is split into three. The entries `bootstrap` and `add marketplace` ended when their controls were in Pi.
 
 | Entry | What it hides | Ends with |
 | --- | --- | --- |
 | `bootstrap` | `Bootstrap ^B` with its key on Browse and Marketplaces | 06-01. The entry has ended |
-| `add marketplace` | `Add marketplace ^N` with its key on Marketplaces, and the guidance of an empty browser that names it | 06-02 |
+| `add marketplace` | `Add marketplace ^N` with its key on Marketplaces, and the guidance of an empty browser that names it | 06-02. The entry has ended |
 | `marketplace actions` | `Actions ^A` with its key on Marketplaces, the rows `Update marketplace`, `Enable autoupdate`, `Disable autoupdate` and `Remove marketplace` of a marketplace, the row `Autoupdate` of the page of actions, and the parts of two sentences that name them | The last plan that ships one of them |
 
-`keys` of an entry names controls by their key, each with the tabs that lack it. `leaveOut(app, names)` in `scripts/tui-reference.mjs` drops these controls from the pin before it draws, so the pin itself places the others, gives the first one the marker, and ignores the missing key. Before that, the comparison cut the controls out of the finished frame, with one rule for each place. Those rules are deleted, and with them `stageEmpty`, `stageNoOffers` and `withoutMarketplaceActions`. No plan adds an entry or widens a rule.
+`keys` of an entry names controls by their key, each with the tabs that lack it. `leaveOut(app, names)` in `scripts/tui-reference.mjs` drops these controls from the pin before it draws, so the pin itself places the others and ignores the missing key. The first control of an empty browser takes the marker on the pin too, so the rule that gave it one ended with `add marketplace`. Before that, the comparison cut the controls out of the finished frame, with one rule for each place. Those rules are deleted, and with them `stageEmpty`, `stageNoOffers` and `withoutMarketplaceActions`. No plan adds an entry or widens a rule.
 
-`leaveOut` also gives the pin three texts of Pi. Each goes with the entry that it names.
+`leaveOut` also gives the pin two texts of Pi. Each goes with the entry that it names.
 
 | Text | Entry |
 | --- | --- |
-| `No marketplaces. After closing, run` and `/claude:plugin marketplace add <source>` | `add marketplace` |
 | `No plugins in your marketplaces. See Installed.` on Browse | `marketplace actions` |
 | `No plugins in this marketplace.` in a catalog | `marketplace actions` |
 
@@ -41,8 +42,11 @@ The letters are those of the inventory: BS for Bootstrap, AD for Add, MU for Upd
 | --- | --- | --- |
 | `https://github.com/anthropics/claude-plugins-official` as the source of the official marketplace | `addressOfficial` wraps `notify`, and `sourceOf` gives it to a fixture. The pin shows the short name `anthropics/claude-plugins-official` | Pi shows the address of a source everywhere, and the typed `marketplace list` does too |
 | `Autoupdate:  on` for a marketplace whose Base says on and whose Local says nothing | A market of a fixture has the field `autoLayers`. `seed` computes the value from it, and `setup` runs the typed commands. `setup` gives Base its value before it adds the marketplace to Local, because Pi replaces its last status row and two equal results cannot be told apart | The value is a fact of the fixture, not a word of Pi. The pin has one value for a record |
+| No message for `Enter a marketplace source.` | `askForSource` wraps `notify` and takes the message away again. The pin counts the question as a result, so its tab says `Messages (1)` | The question belongs to no operation. Pi says it as it says `Nothing left to retry.`, which is no message either |
+| The plugins of a marketplace that Add declares | The field `published` of a fixture names folders with a marketplace that no scope has. `offerPublished` gives the pin their plugins when it adds the record, and `setup` writes the folders | The pin knows no plugin of a new marketplace. What a folder offers is a fact of the fixture |
+| `source missing` for a folder that does not exist | The failure of a fixture has the field `isMistyped`. The pin fails as told, and `obstruct` does nothing in Pi | The typed folder alone makes the command fail |
 
-The page of Bootstrap stays open on both sides after a failure, so `leaveAfterFailure` and the driver leave it alone, like the form of an installation.
+The page of Bootstrap and the form of Add stay open on both sides after a failure, so `leaveAfterFailure` and the driver leave them alone, like the form of an installation.
 
 ## The ends of Bootstrap
 
@@ -75,15 +79,45 @@ After a success that started on Marketplaces the new record has the marker (TUI-
 
 BS2-left and BS2-closed run only in Pi, because an operation of the pin ends at once. Their routes go on after the end of the operation, and there both sides are compared.
 
+## The ends of Add
+
+`addEnd` in `edge/browser/market-outcome.ts` reads the row in the same way. The table test "Every end of a change has a message" has these seven ends with their page and their Retry.
+
+| Typed row | Kind | What the browser says | Retry |
+| --- | --- | --- | --- |
+| `(added)` | ✓ | `Added marketplace tools.`, and with a record of that name in the other scope `Added marketplace tools in User scope.` | None |
+| `(skipped) {already added}` | ✓ | `Marketplace tools is already added in User scope.` | None |
+| `(failed) {duplicate name}` or `{unsupported source}` | ⊘, the form stays | `Add marketplace failed: ` and the reason | None |
+| `(failed)` with any other reason | ⊘, the form stays | The same | While the chosen configuration of that scope does not declare the source |
+| No row of a marketplace, or the handler throws | ⊘, the form stays | As for Bootstrap | The same |
+
+A record counts as the source when its hash is the same, whatever its name is. A source that only the other configuration of the scope declares keeps Retry. The row of the work is `Adding ../home/marketplaces/tools…`. The row, the message and the shown command hide a password or a token.
+
+Retry opens the form with the source and the choices of the first attempt and runs at once. A success leads to the list of messages, and a new failure keeps the form.
+
+| Case | Result and what must not happen | Fault |
+| --- | --- | --- |
+| AD1 | `tools` is added to Base of User from its folder. The marker is on its record, Browse shows its plugin, and the message has the command | `lost focus` |
+| AD2-cut | The search `beta`, cut there, comes back in Source. `Alt+Y` replaces the part of a path that was cut later | `lost cut` |
+| AD2-long | At 60 columns a path with wide characters scrolls with its caret, and shows its start without one | `wrong caret` |
+| AD3 | `Alt+Delete` cuts to the end, `Ctrl+Shift+Home` does nothing, `Alt+Home` goes to the start, and `Ctrl+Delete` takes one character | `wrong caret` |
+| AD4-paste | A pasted line ending runs nothing, and two pasted lines change nothing. The configuration file does not exist until Enter | `submitted paste` |
+| AD4-text | `/`, `?`, `i` and a blank are text. Escape leaves the form at once, and the next form is empty, with User and Base | `unwanted text` |
+| AD5 | An empty source and one of blanks are asked for, with the caret in Source. A blank keeps the question and a letter ends it. No message and no configuration file | `lost result` |
+| AD6 | A folder that does not exist: the text stays with the caret behind it. Corrected, it is added, and only `tools` is declared | `wrong caret` |
+| AD6-retry | Another process holds the lock of Project. Retry adds the source to Local of Project later, and the old message then has no Retry | `lost retry` |
+| AD7-scope | Marketplaces shows Project. After an Add to User it shows All, with the marker on `tools` | `lost row` |
+| AD7-search | The search `beta` hides `tools`, so it goes. The search `too` shows `tooling`, so it stays | `lost row` |
+
 ## Narrow screens
 
-All 389 cases match at 60×20 and at 61×21. The control took these places there.
+All 400 cases match at 60×20. The last run at 61×21 had the 389 cases before Add. The controls took these places there.
 
 | Page | Place of `Bootstrap ^B` | Effect |
 | --- | --- | --- |
 | Browse | A line of its own below Scope and Filters. With a filter set, Filters moves down and the control stands beside it | The list has one row fewer |
-| Marketplaces | On the line of Scope | None |
-| Both, without any marketplace | The first line of the page, with the marker | None |
+| Marketplaces | On a line of its own with `Add marketplace ^N`, below Scope | The list has one row fewer |
+| Both, without any marketplace | The first line of the page. On Browse it has the marker, and on Marketplaces `Add marketplace ^N` stands before it with the marker | None |
 
 ## Autoupdate value
 
@@ -107,13 +141,13 @@ The rows are those of [06-RESEARCH.md](06-RESEARCH.md), "Inventory of prototype 
 | BS2 | The page says what it downloads. It adds, returns, and Browse shows the offers | 06-01 | BS2-browse, BS2-markets, BS2-failed, BS2-left, BS2-closed |
 | BS3 | It shows on both tabs while no scope has the marketplace, and not when only Project has it | 06-01 | BS3, BS3-project |
 | BS4 | It arrived meanwhile: action and Retry say so and add nothing | 06-03 | |
-| AD1 | `Add marketplace ^N` opens with the caret in Source, User, Base | 06-02 | |
-| AD2 | Words, cuts, Ctrl+Y and Alt+Y over both fields, wide characters, a text wider than the field | 06-02 | |
-| AD3 | Alt+Delete, Home and End in Source | 06-02 | |
-| AD4 | A paste never submits. `/` and `?` are text | 06-02 | |
-| AD5 | Empty: `Enter a marketplace source.`, gone at the first letter | 06-02 | |
-| AD6 | A refused source stays with reason and caret, is corrected and added | 06-02 | |
-| AD7 | The new record has the cursor. Only a hiding scope or search changes | 06-02 | |
+| AD1 | `Add marketplace ^N` opens with the caret in Source, User, Base | 06-02 | AD1. The search field takes the key too: `plugin-browser.test.ts` |
+| AD2 | Words, cuts, Ctrl+Y and Alt+Y over both fields, wide characters, a text wider than the field | 06-02 | AD2-cut, AD2-long |
+| AD3 | Alt+Delete, Home and End in Source | 06-02 | AD3. All sequences of each key in both fields: `text-editor.test.ts` |
+| AD4 | A paste never submits. `/` and `?` are text | 06-02 | AD4-paste, AD4-text |
+| AD5 | Empty: `Enter a marketplace source.`, gone at the first letter | 06-02 | AD5 |
+| AD6 | A refused source stays with reason and caret, is corrected and added | 06-02 | AD6, AD6-retry |
+| AD7 | The new record has the cursor. Only a hiding scope or search changes | 06-02 | AD7-scope, AD7-search |
 | AD8 | `Marketplace tools is already added in User scope.`, `Declared marketplace tools in Local.` | 06-03 | |
 | AD9 | Another source under the name is an error that names the recorded one | 06-03 | |
 | AD10 | The name in the other scope: the result says the scope, the filter stays | 06-03 | |

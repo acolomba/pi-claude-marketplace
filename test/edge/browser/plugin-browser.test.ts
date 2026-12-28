@@ -6,7 +6,9 @@ import { stripVTControlCharacters } from "node:util";
 
 import { type TuiMouseEvent, visibleWidth } from "@earendil-works/pi-tui";
 
+import { parsePluginSource } from "../../../extensions/pi-claude-marketplace/domain/source.ts";
 import { createBrowserSession } from "../../../extensions/pi-claude-marketplace/edge/browser/browser-session.ts";
+import { sourceKey } from "../../../extensions/pi-claude-marketplace/edge/browser/market-command.ts";
 import {
   PluginBrowser,
   type BrowserResult,
@@ -11407,7 +11409,11 @@ describe("PBM-01: Add marketplace in the browser", () => {
   const typed = "../m/tools";
   const own = market([plugin()], { scope: "project" });
   const beta = market([], { name: "beta", scope: "user", source: "../m/beta" });
-  const added = market([], { scope: "user", source: typed });
+  const added = market([], {
+    scope: "user",
+    source: typed,
+    sourceKey: sourceKey(parsePluginSource(typed)),
+  });
   const command: Performed = {
     action: "marketplace add",
     source: typed,
@@ -11436,6 +11442,7 @@ describe("PBM-01: Add marketplace in the browser", () => {
     inverse: (text: string) => "|" + text,
   };
   const example = "owner/repo, Git URL, catalog URL or local path";
+  const required = "\u2298 Enter a marketplace source.";
   const choices = [
     "Scope: ( ) Project (this repository)  (x) User (all projects)",
     "Configuration: (x) Base  ( ) Local",
@@ -11710,16 +11717,23 @@ describe("PBM-01: Add marketplace in the browser", () => {
     { text: "An empty source", keys: [enter] },
     { text: "A source of blanks", keys: [" ", " ", down, down, down, enter] },
   ]) {
-    test(text + " adds nothing", async () => {
+    test(text + " adds nothing and asks for one until some text comes", async () => {
       // arrange
-      const view = setup([own]);
+      const view = setup([own], { theme });
       await view.press(...toMarkets, addKey);
 
       // act
-      const page = await view.press(...keys);
+      const asked = await view.press(...keys);
+      const blank = await view.press(" ");
+      const answered = await view.press("a");
 
       // assert
-      assert.equal(formOf(page)[0], empty[0]);
+      const blanks = text === "An empty source" ? "" : "  ";
+      assert.ok(asked.includes("\n" + required + "\n"), asked);
+      assert.equal(formOf(asked)[1], "\u276f Source: " + (blanks ? blanks + "|" : "|" + example));
+      assert.ok(blank.includes("\n" + required + "\n"), blank);
+      assert.equal(focusedRow(answered), "\u276f Source: " + blanks + " a|");
+      assert.ok(!answered.includes(required), answered);
       assert.deepStrictEqual(view.calls, []);
       assert.deepStrictEqual(view.session.messages, []);
     });
@@ -11735,9 +11749,119 @@ describe("PBM-01: Add marketplace in the browser", () => {
 
     // assert
     assert.deepStrictEqual(formOf(kept), [empty[0], "\u276f Source:  " + typed + " |", ...choices]);
-    assert.match(kept, /\n\u2298 Add marketplace failed: source missing\.\n/u);
+    assert.match(kept, /\n\u2298 Add marketplace failed: source missing\. See Messages\.\n/u);
     assert.equal(view.session.messages[0]?.mayRetry, true);
   });
+
+  test("PBO-05: text for a refused source leaves the refusal, and a second one has its own message", async () => {
+    // arrange
+    const view = setup([own], { theme, perform: () => Promise.resolve(failure) });
+    await view.press(...toMarkets, addKey, "a", enter);
+
+    // act
+    const corrected = await view.press("b");
+    await view.press(enter);
+    const list = await view.press(escape, right);
+
+    // assert
+    assert.equal(focusedRow(corrected), "\u276f Source: ab|");
+    assert.match(corrected, /\n\u2298 Add marketplace failed: source missing\./u);
+    assert.equal(list.match(/\u2298 Add marketplace failed: source missing\./gu)?.length, 2);
+    assert.deepStrictEqual(
+      view.calls.map((call) => "source" in call && call.source),
+      ["a", "ab"],
+    );
+  });
+
+  test("PBO-05: Retry runs the typed source with its choices, and a new failure keeps the form", async () => {
+    // arrange
+    const view = setup([own], { theme, perform: () => Promise.resolve(failure) });
+    await view.press(...toMarkets, addKey, ...letters(typed), down, left, down, right, up, up);
+    await view.press(enter, escape, right, enter);
+
+    // act
+    const kept = await view.press(enter);
+    const list = await view.press(escape);
+
+    // assert
+    const again = { ...command, scope: "project", local: true };
+    assert.deepStrictEqual(view.calls, [again, again]);
+    assert.deepStrictEqual(formOf(kept), [
+      empty[0],
+      "\u276f Source: " + typed + "|",
+      "Scope: (x) Project (this repository)  ( ) User (all projects)",
+      "Configuration: ( ) Base  (x) Local",
+      "Add marketplace",
+    ]);
+    assert.match(kept, /\n\u2298 Add marketplace failed: source missing\. See Messages\.\n/u);
+    assert.equal(list.match(/\u2298 Add marketplace failed: source missing\./gu)?.length, 2);
+  });
+
+  test("PBO-05: the message of an earlier refusal has no Retry once its source was added", async () => {
+    // arrange
+    let markets = [own];
+    const ends = [failure, success];
+    const view = setup([own], {
+      perform: () => Promise.resolve(ends.shift() ?? success),
+      refresh: () => Promise.resolve(markets),
+    });
+    await view.press(...toMarkets, addKey, ...letters(typed), enter);
+    markets = [own, added];
+
+    // act
+    await view.press(enter);
+    const offered = await view.press(right, down, enter);
+
+    // assert
+    assert.match(offered, /Add marketplace failed: source missing\./u);
+    assert.deepStrictEqual(messageMenuOf(offered), ["\u276f Dismiss message"]);
+  });
+
+  test("PBO-05: the next browser can retry what an earlier one failed to add", async () => {
+    // arrange
+    const view = setup([own], { perform: () => Promise.resolve(failure) });
+    await view.press(...toMarkets, addKey, ...letters(typed), enter);
+    view.browser.dispose();
+    const next = setup([own], {
+      session: view.session,
+      perform: () => Promise.resolve(success),
+      refresh: () => Promise.resolve(next.calls.length ? [own, added] : [own]),
+    });
+
+    // act
+    const list = await next.press(...toMarkets, right, enter, enter);
+
+    // assert
+    assert.deepStrictEqual(next.calls, [command]);
+    assert.match(focusedRow(list) ?? "", /\u2713 Added marketplace tools\./u);
+    assert.match(list, /\n\u2298 Add marketplace failed: source missing\./u);
+  });
+
+  for (const { name, box } of [
+    { name: "tools", box: "[ ]" },
+    { name: "other", box: "[x]" },
+  ]) {
+    test("TUI-S104: Filters keep tools unchecked and show " + name + " with " + box, async () => {
+      // arrange
+      const record = { ...added, name };
+      const text = "Added marketplace " + name + ".";
+      const end = { text, causes: [], isError: false, mayRetry: false, added: name };
+      const view = setup([own], {
+        perform: () => Promise.resolve({ ...success, text, market: end }),
+        refresh: () => Promise.resolve([own, record]),
+      });
+      await view.press(filtersKey);
+      click(view, "[x] tools");
+      await view.press(escape, ...toMarkets, addKey, ...letters(typed), enter);
+
+      // act
+      const filters = await view.press(left, left, filtersKey);
+
+      // assert
+      assert.match(filters, /\[ \] tools/u);
+      assert.ok(filters.includes(box + " " + name), filters);
+    });
+  }
 
   test("the running command names its source without a password, and the source takes no key", async () => {
     // arrange
@@ -11895,6 +12019,67 @@ describe("Every end of a change has a message", () => {
       assert.deepStrictEqual(message.scopes, ["user"]);
       const action = isReinstall ? "reinstall" : "update";
       assert.deepStrictEqual(message.commands, [`/claude:plugin ${action} fmt@tools --scope user`]);
+    });
+  }
+
+  // What an Add leaves: its text, its page and its Retry.
+  for (const { end, isDone = false, isTwice = false, canRetry = false, line } of [
+    { end: "adds it", isDone: true, line: "Added marketplace tools." },
+    {
+      end: "adds it beside its twin",
+      isDone: true,
+      isTwice: true,
+      line: "Added marketplace tools in User scope.",
+    },
+    { end: "finds it", isDone: true, line: "Marketplace tools is already added in User scope." },
+    { end: "finds its name taken", line: "Add marketplace failed: duplicate name." },
+    { end: "cannot use its source", line: "Add marketplace failed: unsupported source." },
+    {
+      end: "fails otherwise",
+      canRetry: true,
+      line: "Add marketplace failed: network unreachable.",
+    },
+    { end: "reports nothing", canRetry: true, line: "The command reported no outcome." },
+  ]) {
+    test("PBO-04: an Add that " + end + " says so once and keeps its command", async () => {
+      // arrange
+      const add = { action: "marketplace add", source: "a", scope: "user", local: false } as const;
+      const other = market([], { name: isTwice ? "tools" : "other" });
+      const added = market([], { scope: "user" });
+      const facts = { text: line, causes: ["A cause."], isError: !isDone, mayRetry: canRetry };
+      const view = setup([other], {
+        perform: () =>
+          Promise.resolve(
+            outcome({
+              success: isDone,
+              reload: isDone,
+              text: line,
+              info: undefined,
+              ...(isDone
+                ? { market: { ...facts, added: "tools" }, ran: { ...add, marketplace: "tools" } }
+                : { market: facts }),
+            }),
+          ),
+        refresh: () => Promise.resolve(isDone ? [other, added] : [other]),
+      });
+
+      // act
+      const page = await view.press(...toAdd, enter);
+      const message = await view.press(...(isDone ? [] : [escape]), right, enter);
+
+      // assert
+      assert.equal(page.includes("\u2039 Add marketplace"), !isDone);
+      assert.equal(page.includes("\u276f tools [user]"), isDone);
+      assert.equal(view.session.messages.length, 1);
+      assert.deepStrictEqual(view.session.messages[0]?.lines, [line, "A cause."]);
+      assert.deepStrictEqual(view.session.messages[0].commands, [
+        "/claude:plugin marketplace add a --scope user",
+      ]);
+      const lead = [...(isDone ? ["Open marketplace"] : []), ...(canRetry ? ["Retry"] : [])];
+      assert.deepStrictEqual(
+        messageMenuOf(message)?.map((action) => action.replace("\u276f ", "")),
+        [...lead, "Dismiss message"],
+      );
     });
   }
 

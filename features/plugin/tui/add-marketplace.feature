@@ -189,3 +189,196 @@ Feature: Plugin TUI add marketplace
       """
     When the user presses "Escape Escape" in the plugin browser
     Then the plugin picker is closed without a duplicate notice
+
+  Scenario: An empty source is asked for
+    When the user opens the plugin picker with "/claude:plugin browse" in pi's terminal
+    When the user presses "Right Right Enter Enter" in the plugin browser
+    Then the plugin browser shows these rows:
+      """
+      ‹ Add marketplace
+      ❯ Source: owner/repo, Git URL, catalog URL or local path
+      Scope: ( ) Project (this repository)  (x) User (all projects)
+      Configuration: (x) Base  ( ) Local
+      Add marketplace
+      ⊘ Enter a marketplace source.
+      """
+    Then the source field shows "|owner/repo, Git URL, catalog URL or local path"
+    When the user presses "Space" in the source field
+    When the user presses "Space" in the source field
+    When the user presses "Down Down Down Enter" in the plugin browser
+    Then the source field shows "  |"
+    When the user presses "Space" in the source field
+    Then the plugin browser shows these rows:
+      """
+      ‹ Add marketplace
+      ❯ Source:
+      Scope: ( ) Project (this repository)  (x) User (all projects)
+      Configuration: (x) Base  ( ) Local
+      Add marketplace
+      ⊘ Enter a marketplace source.
+      """
+    When the user types "a" in the plugin browser
+    Then the plugin browser shows these rows:
+      """
+      ‹ Add marketplace
+      ❯ Source:    a
+      Scope: ( ) Project (this repository)  (x) User (all projects)
+      Configuration: (x) Base  ( ) Local
+      Add marketplace
+      """
+    When the user presses "Escape Right" in the plugin browser
+    Then the plugin browser shows these rows:
+      """
+      No messages. Operation results appear here.
+      """
+    When the user presses "Escape" in the plugin browser
+    Then the plugin picker is closed without a duplicate notice
+    Then the "claude-plugins.json" file of the user scope does not exist
+
+  Scenario: A refused source stays and can be corrected
+    Given the marketplace "tools" is published as a dir source
+    When the user opens the plugin picker with "/claude:plugin browse" in pi's terminal
+    When the user presses "Right Right Enter" in the plugin browser
+    When the user types "../home/marketplaces/tols" in the plugin browser
+    When the user presses "Enter" in the plugin browser
+    Then the plugin browser shows these rows:
+      """
+      ‹ Add marketplace
+      ❯ Source: ../home/marketplaces/tols
+      Scope: ( ) Project (this repository)  (x) User (all projects)
+      Configuration: (x) Base  ( ) Local
+      Add marketplace
+      ⊘ Add marketplace failed: source missing. See Messages.
+      """
+    Then the source field shows "../home/marketplaces/tols|"
+    When the user presses "Alt+Backspace" in the source field
+    When the user types "tools" in the plugin browser
+    When the user presses "Enter" in the plugin browser
+    Then the plugin browser shows these rows:
+      """
+      ❯ tools [user]
+      0 available -- ../home/marketplaces/tools
+      ✓ Added marketplace tools.
+      1\u20131 of 1
+      """
+    When the user presses "Escape" in the plugin browser
+    Then the plugin picker is closed without a duplicate notice
+    Then the "claude-plugins.json" file of the user scope declares these marketplaces:
+      | name  | source                     |
+      | tools | ../home/marketplaces/tools |
+
+  Scenario: Retry of a refused add keeps its source, scope and configuration
+    Given the marketplace "tools" is published as a dir source
+    Given another process holds the state lock of the project scope
+    When the user opens the plugin picker with "/claude:plugin browse" in pi's terminal
+    When the user presses "Right Right Enter" in the plugin browser
+    When the user types "../home/marketplaces/tools" in the plugin browser
+    When the user presses "Down Left Down Right Down Enter" in the plugin browser
+    Then the plugin browser shows these rows:
+      """
+      ‹ Add marketplace
+      ❯ Source: ../home/marketplaces/tools
+      Scope: (x) Project (this repository)  ( ) User (all projects)
+      Configuration: ( ) Base  (x) Local
+      Add marketplace
+      ⊘ Add marketplace failed: lock held. See Messages.
+      """
+    When the user presses "Escape Right Enter" in the plugin browser
+    Then the plugin browser shows these rows:
+      """
+      ‹ Message
+      Add marketplace failed: lock held.
+      Another pi-claude-marketplace operation is in progress for project scope (.state-lock). Retry after it
+      completes.
+      Lock file is already being held
+      Scope: [project]
+      /claude:plugin marketplace add ../home/marketplaces/tools --scope project --local
+      ❯ Retry
+      Dismiss message
+      """
+    When the other process releases the state lock of the project scope
+    When the user presses "Enter" in the plugin browser
+    Then the plugin browser shows these rows:
+      """
+      ❯ ✓ Added marketplace tools.  [project]
+      /claude:plugin marketplace add ../home/marketplaces/tools --scope project --local
+      ⊘ Add marketplace failed: lock held.  [project]
+      /claude:plugin marketplace add ../home/marketplaces/tools --scope project --local
+      ✓ Added marketplace tools.
+      1\u20132 of 2
+      """
+    When the user presses "Down Enter" in the plugin browser
+    Then the message offers these actions:
+      """
+      ❯ Dismiss message
+      """
+    When the user presses "Escape Escape" in the plugin browser
+    Then the plugin picker is closed without a duplicate notice
+    Then the "claude-plugins.local.json" file of the project scope declares these marketplaces:
+      | name  | source                     |
+      | tools | ../home/marketplaces/tools |
+
+  Scenario: Adding a marketplace shows it although the scope hides it
+    Given the marketplace "beta" is published as a dir source
+    Given the marketplace "beta" is added to the project scope
+    Given the marketplace "gamma" is published as a dir source
+    Given the marketplace "gamma" is added to the user scope
+    Given the marketplace "tools" is published as a dir source
+    When the user opens the plugin picker with "/claude:plugin browse" in pi's terminal
+    When the user presses "Right Right Ctrl+S Ctrl+N" in the plugin browser
+    When the user types "../home/marketplaces/tools" in the plugin browser
+    When the user presses "Enter" in the plugin browser
+    Then the plugin browser shows these controls:
+      """
+      Scope ^S: (x) All  ( ) Project  ( ) User   Add marketplace ^N   Bootstrap ^B
+      """
+    Then the plugin browser shows these rows:
+      """
+      beta [project]
+      0 available -- {home}/marketplaces/beta
+      gamma [user]
+      0 available -- {home}/marketplaces/gamma
+      ❯ tools [user]
+      0 available -- ../home/marketplaces/tools
+      ✓ Added marketplace tools.
+      1\u20133 of 3
+      """
+    When the user presses "Escape" in the plugin browser
+    Then the plugin picker is closed without a duplicate notice
+
+  Scenario: Adding a marketplace clears only a search that hides it
+    Given the marketplace "beta" is published as a dir source
+    Given the marketplace "beta" is added to the user scope
+    Given the marketplace "tooling" is published as a dir source
+    Given the marketplace "tools" is published as a dir source
+    When the user opens the plugin picker with "/claude:plugin browse" in pi's terminal
+    When the user presses "Right Right" in the plugin browser
+    When the user types "beta" in the plugin browser
+    When the user presses "Ctrl+N" in the plugin browser
+    When the user types "../home/marketplaces/tools" in the plugin browser
+    When the user presses "Enter" in the plugin browser
+    Then the plugin browser shows these rows:
+      """
+      beta [user]
+      0 available -- {home}/marketplaces/beta
+      ❯ tools [user]
+      0 available -- ../home/marketplaces/tools
+      ✓ Added marketplace tools.
+      1\u20132 of 2
+      """
+    When the user types "too" in the plugin browser
+    When the user presses "Ctrl+N" in the plugin browser
+    When the user types "../home/marketplaces/tooling" in the plugin browser
+    When the user presses "Enter" in the plugin browser
+    Then the search field keeps "too"
+    Then the plugin browser shows these rows:
+      """
+      ❯ tooling [user]
+      0 available -- ../home/marketplaces/tooling
+      tools [user]
+      0 available -- ../home/marketplaces/tools
+      ✓ Added marketplace tooling.
+      1\u20132 of 2
+      """
+    When the user presses "Escape Escape" in the plugin browser
+    Then the plugin picker is closed without a duplicate notice

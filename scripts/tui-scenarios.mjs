@@ -1612,6 +1612,11 @@ function readFailure(setup, steps) {
   const lock = setup
     .map(({ text }) => /^another process holds the state lock of the (\w+) scope$/u.exec(text))
     .find((match) => match !== null)?.[1];
+  // A typed folder that does not exist fails without help.
+  if (!lock && operation === "Add marketplace") {
+    return { operation, reason: "source missing", causes: [] };
+  }
+
   if (!lock) {
     return undefined;
   }

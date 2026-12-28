@@ -3,6 +3,7 @@ import test from "node:test";
 
 import {
   addCommand,
+  addFormOf,
   newAddForm,
 } from "../../../extensions/pi-claude-marketplace/edge/browser/market-forms.ts";
 
@@ -12,6 +13,19 @@ test("PBM-01: a new form chooses Base of User", () => {
 
   // assert
   assert.deepStrictEqual(form, { scope: "user", local: false });
+});
+
+test("PBO-05: the form of a new attempt has the choices of the first one", () => {
+  // act
+  const form = addFormOf({
+    action: "marketplace add",
+    source: "../m",
+    scope: "project",
+    local: true,
+  });
+
+  // assert
+  assert.deepStrictEqual(form, { scope: "project", local: true });
 });
 
 for (const { text, source } of [

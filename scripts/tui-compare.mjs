@@ -839,7 +839,8 @@ function checkPlainDestination(scenario, index, lines) {
 const back = { name: "Back", text: "\x1b" };
 const failureRule = "03-CASES.md#a-failure-on-both-sides";
 // The pin keeps the form or the question of an operation that failed. Pi leaves it, except
-// the page of Bootstrap and the form of an installation or a change of several plugins.
+// the pages of Bootstrap and Add marketplace, and the form of an installation or a change of
+// several plugins.
 const isForm = ({ rows }) =>
   /^ {2}‹ (?!Install · \d+ plugins?$)(?:(?:Install|Fetch(?: plugins)?|Uninstall|Enable|Disable|Update|Reinstall) · .+|Uninstall .+\?)$/u.test(
     rowText(rows[3]),
@@ -1268,6 +1269,11 @@ const lengths = {
   AD3: 14,
   "AD4-paste": 8,
   "AD4-text": 16,
+  AD5: 16,
+  AD6: 10,
+  "AD6-retry": 19,
+  "AD7-scope": 8,
+  "AD7-search": 13,
   BS1: 7,
   "BS2-browse": 9,
   "BS2-failed": 13,
@@ -3013,7 +3019,7 @@ if (mode === "--negative") {
       ...["Q1", "Q2", "Q3", "U1", "U2", "V5", "V30"],
       ...["R31", "R32", "R33", "R34"],
       ...["E32", "E33", "E34", "E35", "E36"],
-      ...["BS1", "BS2", "BS3", "MV1", "AD1", "AD2", "AD3", "AD4"],
+      ...["BS1", "BS2", "BS3", "MV1", "AD1", "AD2", "AD3", "AD4", "AD5", "AD6", "AD7"],
       ...["B8", "B9", "P30", "P31", "P32", "P33", "P34"],
       "G1",
       "G2",

@@ -65,7 +65,7 @@ import {
 } from "./install-form.ts";
 import { type InstallOutcome, unavailableText } from "./install-outcome.ts";
 import { bootstrap, isMarketCommand, type MarketCommand } from "./market-command.ts";
-import { addCommand, type AddForm, newAddForm } from "./market-forms.ts";
+import { addCommand, type AddForm, addFormOf, newAddForm } from "./market-forms.ts";
 import { clearQuestion, messagePage, messageRows, messagesIn, perWidth } from "./message-rows.ts";
 import { noticeRows } from "./notice-rows.ts";
 import { renewInspection, renewPages, withMembers } from "./open-pages.ts";
@@ -564,6 +564,8 @@ const scopeChoices = ["all", "project", "user"] as const;
 const pageSteps: Record<string, 1 | -1> = { pageDown: 1, pageUp: -1 };
 const tabSteps: Record<string, 1 | -1> = { right: 1, tab: 1, left: -1, "shift+tab": -1 };
 const sourceExamples = "owner/repo, Git URL, catalog URL or local path";
+/** The question for a source. It is no result, so Messages does not get it. */
+const sourceRequired = "Enter a marketplace source.";
 const logo = ["⡏⠉⣉⣉⣉⣉⣉⢹", "⡇⠶⢿⡾⢷⡿⠉⢸", "⣇⣀⣘⣃⣘⣃⣀⣸"];
 const scopeNames = { project: "Project (this repository)", user: "User (all projects)" };
 const nouns: Record<Tab, string> = {
@@ -1429,10 +1431,10 @@ export class PluginBrowser {
     this.editing = false;
     this.push({ kind: "bootstrap" });
   }
-  private openAdd(): void {
+  private openAdd(source = "", form = newAddForm()): void {
     this.editing = false;
-    this.source.open("");
-    this.push({ kind: "add", ...newAddForm() });
+    this.source.open(source);
+    this.push({ kind: "add", ...form });
   }
   /** TUI-S40: a tab without a record has nothing to narrow, so it has none of these. */
   private recordControls(): Control[] {
@@ -2214,8 +2216,13 @@ export class PluginBrowser {
   private startAgain(selection: Selection, message: Message): void {
     const { confirmed, shownOffer, needing = [] } = message;
     if (isMarketCommand(selection)) {
-      // A failure stays on this page, as it does for the first attempt.
-      this.push({ kind: "bootstrap" });
+      // A failure stays on the form, as it does for the first attempt.
+      if (selection.action === "bootstrap") {
+        this.openBootstrap();
+      } else {
+        this.openAdd(selection.source, addFormOf(selection));
+      }
+
       this.runMarket(selection);
       return;
     }
@@ -2514,6 +2521,9 @@ export class PluginBrowser {
       const command = addCommand(form, this.source.text);
       if (command) {
         this.runMarket(command);
+      } else {
+        this.openField();
+        this.say(sourceRequired, true);
       }
     };
 
@@ -3610,6 +3620,9 @@ export class PluginBrowser {
       this.select(key, false);
     } else {
       this.source.handle(data);
+      if (this.source.text.trim() && this.notice?.text === sourceRequired) {
+        this.endNotice();
+      }
     }
   }
   /** The first marketplace that the search of Filters found, or no index. */

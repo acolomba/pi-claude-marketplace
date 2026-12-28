@@ -1,7 +1,11 @@
 import assert from "node:assert/strict";
 import { describe, test } from "node:test";
 
-import { bootstrap } from "../../../extensions/pi-claude-marketplace/edge/browser/market-command.ts";
+import { parsePluginSource } from "../../../extensions/pi-claude-marketplace/domain/source.ts";
+import {
+  bootstrap,
+  sourceKey,
+} from "../../../extensions/pi-claude-marketplace/edge/browser/market-command.ts";
 import {
   canRepeat,
   confirmedOffer,
@@ -500,6 +504,75 @@ describe("retrySelection", () => {
 
       // assert
       assert.equal(again, expected);
+    });
+  }
+
+  const ownKey = { sourceKey: sourceKey(parsePluginSource("acme/tools")) };
+  for (const { title, local, markets, isOffered } of [
+    { title: "no scope has its source", local: false, markets: [inUser([])], isOffered: true },
+    {
+      title: "only the other scope has its source",
+      local: false,
+      markets: [market([], ownKey)],
+      isOffered: true,
+    },
+    {
+      title: "only Local declares its source and it names Base",
+      local: false,
+      markets: [inUser([], { ...ownKey, layer: "local" })],
+      isOffered: true,
+    },
+    {
+      title: "only Base declares its source and it names Local",
+      local: true,
+      markets: [inUser([], ownKey)],
+      isOffered: true,
+    },
+    {
+      title: "nothing declares the record of its source",
+      local: false,
+      markets: [inUser([], { ...ownKey, layer: "none" })],
+      isOffered: true,
+    },
+    {
+      title: "Base declares its source",
+      local: false,
+      markets: [inUser([], { ...ownKey, name: "other" })],
+      isOffered: false,
+    },
+    {
+      title: "Local declares its source",
+      local: true,
+      markets: [inUser([], { ...ownKey, layer: "local" })],
+      isOffered: false,
+    },
+    {
+      title: "both configurations declare its source",
+      local: true,
+      markets: [inUser([], { ...ownKey, layer: "both" })],
+      isOffered: false,
+    },
+  ] satisfies {
+    title: string;
+    local: boolean;
+    markets: MarketplaceEntry[];
+    isOffered: boolean;
+  }[]) {
+    test("PBO-05: an Add has " + (isOffered ? "a" : "no") + " Retry while " + title, () => {
+      // arrange
+      const add = {
+        action: "marketplace add",
+        source: "https://github.com/acme/tools",
+        scope: "user",
+        local,
+      } as const;
+      const message = failed(add, { unfinished: undefined });
+
+      // act
+      const again = retrySelection(message, markets);
+
+      // assert
+      assert.equal(again, isOffered ? add : undefined);
     });
   }
 

@@ -185,6 +185,17 @@ function sortOffers(plugins) {
   );
 }
 
+/** The question for a source is no result. The pin counts it as one, and Pi shows it alone. */
+function askForSource(app) {
+  const notify = app.notify.bind(app);
+  app.notify = (text, ...args) => {
+    notify(text, ...args);
+    if (text === "Enter a marketplace source.") {
+      app.messages.shift();
+    }
+  };
+}
+
 /** Gives a marketplace that the pin adds the plugins of its folder. The pin knows none. */
 function offerPublished(app, published) {
   const notify = app.notify.bind(app);
@@ -273,6 +284,7 @@ export function seed(app, fixture) {
   wordPrune(app);
   addressOfficial(app);
   offerPublished(app, fixture.published ?? []);
+  askForSource(app);
   app.declarations = new Map([...structuredClone(app.installations), ...fixture.declarations]);
   for (const { name, market, scope, layers, enabledLayers } of fixture.installations) {
     if (!layers) {
@@ -1353,9 +1365,14 @@ export function withPair(source, fixture, options, run) {
 
 /**
  * Makes the operation of `failure` fail in Pi for real: another process holds the lock of
- * the scope, or the repositories are gone. The returned function takes that back.
+ * the scope, or the repositories are gone. The returned function takes that back. The folder
+ * that a user mistyped fails without help, so `isMistyped` obstructs nothing.
  */
-export async function obstruct({ home, cwd }, { lock, skill, repositories = [] }) {
+export async function obstruct({ home, cwd }, { isMistyped, lock, skill, repositories = [] }) {
+  if (isMistyped) {
+    return;
+  }
+
   if (lock) {
     const scopeRoot = lock === "user" ? path.join(home, ".pi", "agent") : path.join(cwd, ".pi");
     const extensionRoot = path.join(scopeRoot, "pi-claude-marketplace");
