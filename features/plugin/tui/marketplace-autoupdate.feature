@@ -461,3 +461,18 @@ Feature: Plugin TUI marketplace autoupdate
       """
       ❯ Dismiss message
       """
+
+  Scenario: A Local write failure names the marketplace already changed in Base
+    Given the marketplace "tools" is published as a dir source
+    Given the marketplace "tools" is added to the project scope
+    Given the marketplace "beta" is published as a dir source
+    Given the user has run "/claude:plugin marketplace add {home}/marketplaces/beta --scope project --local"
+    Given the project local configuration is a link to the same contents
+    When the user opens the plugin picker with "/claude:plugin browse" in pi's terminal
+    When the user presses "Right Right Ctrl+A Down Enter Down Down Enter" in the plugin browser
+    Then the browser reports "Enabled autoupdate in Project scope: tools." and "Failed in Project scope: unreadable. Not started: User scope." without reload
+    When the user presses "Escape Escape Right Enter" in the plugin browser
+    Then the browser reports "saveConfig contains symlink" and "❯ Retry" without reload
+    Then the "claude-plugins.json" file of the project scope declares these marketplaces:
+      | name  | source                    | autoupdate |
+      | tools | {home}/marketplaces/tools | true       |

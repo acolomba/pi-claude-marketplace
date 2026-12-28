@@ -1740,6 +1740,7 @@ async function replayEntry(Browser, fixture, size, steps, setup, palette) {
 // These scenarios need Pi's own modes, files, processes or errors. The
 // prototype models none of them.
 const onlyInPi = new Set([
+  "A Local write failure names the marketplace already changed in Base",
   "Local only succeeds without Retry when the last declaration disappears",
   "A refused update of all marketplaces names the reset and the untouched record",
   "Retry leaves a replacement marketplace alone",

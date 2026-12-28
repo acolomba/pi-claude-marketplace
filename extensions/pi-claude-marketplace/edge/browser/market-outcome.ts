@@ -324,19 +324,40 @@ function bulkFlip(rows: readonly ResolvedMarketplace[], command: MarketFlip): Ma
     both && scope === "user" && project.length > 0
       ? bulkFlipText(project, { ...command, scope: "project" }) + " "
       : "";
-  const start = done ? "Failed" : flipLabel(command.action) + " failed";
+  const completed = rows.filter(
+    (row) =>
+      row.scope === scope &&
+      (row.status === "autoupdate enabled" || row.status === "autoupdate disabled"),
+  );
+  const partial = completed.length
+    ? bulkFlipText(completed, { ...command, scope }, true) + " "
+    : "";
+  const start = done || partial ? "Failed" : flipLabel(command.action) + " failed";
   const rest = both && scope === "project" ? " Not started: User scope." : "";
   const text =
-    done + start + " in " + caption(scope) + " scope" + (reason && ": " + reason) + "." + rest;
+    done +
+    partial +
+    start +
+    " in " +
+    caption(scope) +
+    " scope" +
+    (reason && ": " + reason) +
+    "." +
+    rest;
   return { text, causes, isError: true, mayRetry: true };
 }
 
-function bulkFlipText(rows: readonly ResolvedMarketplace[], command: MarketFlip): string {
+function bulkFlipText(
+  rows: readonly ResolvedMarketplace[],
+  command: MarketFlip,
+  nameChanges = false,
+): string {
   const enable = command.action === "marketplace autoupdate";
   const already = "Autoupdate is already " + (enable ? "on" : "off");
   const changed = (enable ? "Enabled" : "Disabled") + " autoupdate";
   const words = rows.every((row) => row.status === "skipped") ? already : changed;
-  return words + " in " + flipPlace(command) + ".";
+  const names = nameChanges ? ": " + rows.map(({ name }) => shownText(name)).join(", ") : "";
+  return words + " in " + flipPlace(command) + names + ".";
 }
 
 function namedFlip(

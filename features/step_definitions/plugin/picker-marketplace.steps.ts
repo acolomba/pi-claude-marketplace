@@ -2,7 +2,7 @@
 
 import assert from "node:assert/strict";
 import { existsSync } from "node:fs";
-import { readFile, rm, writeFile } from "node:fs/promises";
+import { readFile, rename, rm, symlink, writeFile } from "node:fs/promises";
 import path from "node:path";
 
 import { Given, Then, When } from "@cucumber/cucumber";
@@ -82,6 +82,17 @@ Then("the source field shows {string}", async function (this: ScenarioWorld, tex
   const { events } = await this.requireTuiSession().snapshot();
   assert.deepStrictEqual(await sourceField(events), { focused: true, text: pickerText(text) });
 });
+
+// A link still reads normally, but the config writer refuses to replace it.
+Given(
+  "the project local configuration is a link to the same contents",
+  async function (this: ScenarioWorld) {
+    const file = path.join(this.scopeRoot("project"), "claude-plugins.local.json");
+    const copy = file + ".target";
+    await rename(file, copy);
+    await symlink(copy, file);
+  },
+);
 
 Then("the base config bytes of the user scope are unchanged", async function (this: ScenarioWorld) {
   const file = "claude-plugins.json";

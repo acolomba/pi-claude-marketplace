@@ -1093,6 +1093,10 @@ describe("PBM-05: changing all marketplaces", () => {
     const second = await saying([project, busy]);
     const user = await saying([busy]);
     const partial = await saying([{ ...project, scope: "user" }, failed]);
+    const interrupted = await saying([
+      { ...project, name: "first" },
+      { ...busy, scope: "project" },
+    ]);
 
     // act
     const stopped = flipEnd(first, command, []);
@@ -1112,7 +1116,16 @@ describe("PBM-05: changing all marketplaces", () => {
       "Enabled autoupdate in Project scope. Failed in User scope: lock held.",
     );
     assert.equal(one.text, "Enable autoupdate failed in User scope: lock held.");
-    assert.equal(unknown.text, "Enable autoupdate failed in User scope.");
+    assert.equal(
+      unknown.text,
+      "Enabled autoupdate in User scope: claude-plugins-official. Failed in User scope.",
+    );
+    assert.deepStrictEqual(flipEnd(interrupted, command, []), {
+      text: "Enabled autoupdate in Project scope: first. Failed in Project scope: lock held. Not started: User scope.",
+      causes: ["Busy."],
+      isError: true,
+      mayRetry: true,
+    });
   });
 
   for (const [action, status, past, value] of [

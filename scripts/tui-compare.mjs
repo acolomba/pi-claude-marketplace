@@ -1329,6 +1329,7 @@ const lengths = {
   "MU5-replaced": 9,
   "MU5-refused": 8,
   "AU5-empty": 11,
+  "AU6-partial": 11,
   RM3: 9,
   RM4: 9,
   "RM7-refused": 9,

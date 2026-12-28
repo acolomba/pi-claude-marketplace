@@ -1042,6 +1042,12 @@ cases.push(
     "Only Pi can lose the last Local declaration while the bulk autoupdate form is open.",
   ),
   route(
+    "AU6-partial",
+    catalog([tools(project), { name: "beta", scope: project, layers: ["local"] }], [app]),
+    "X Right Right Ctrl+A Down Enter Down Down Enter Back Exit",
+    "Only Pi can refuse to replace a linked Local file after writing the Base configuration.",
+  ),
+  route(
     "RM3",
     needed([
       ["app", ["lib"]],
@@ -3962,6 +3968,11 @@ const branches = [
     "marketplace-autoupdate",
     "Local only succeeds without Retry when the last declaration disappears",
     [["AU5-empty", [], 8, "stale acceptance"]],
+  ],
+  [
+    "marketplace-autoupdate",
+    "A Local write failure names the marketplace already changed in Base",
+    [["AU6-partial", [], 8, "stale acceptance"]],
   ],
   [
     "remove-marketplace",
