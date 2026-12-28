@@ -1153,3 +1153,76 @@ Feature: Hook options
     Then the model receives these calls:
       | call | role | text     |
       | 1    | user | say done |
+
+  Scenario: A hook of a plugin that import installs gets the secret that the user saved before (D-PO1-03, D-PO4-01)
+    Given pi runs with the scripted model
+    Given the marketplace "fixtures" is published as a dir source
+    Given the marketplace "fixtures" offers these plugins:
+      | name | version |
+      | demo | 1.0.0   |
+    Given the published plugin "demo" of the marketplace "fixtures" has the file ".claude-plugin/plugin.json" with this text:
+      """
+      {
+        "name": "demo",
+        "version": "1.0.0",
+        "userConfig": {
+          "token": { "type": "string", "title": "Token", "description": "The token.", "required": true, "sensitive": true }
+        }
+      }
+      """
+    Given the published plugin "demo" of the marketplace "fixtures" has these hooks, each recording its runs:
+      | name        | event            | matcher | form | arguments                |
+      | option-hook | UserPromptSubmit |         | exec | ["${user_config.token}"] |
+    Given the user has written the secrets file of the user scope by hand with the mode 600 and this text:
+      """
+      { "pluginSecrets": { "demo@{home}/marketplaces/fixtures": { "marketplace": "fixtures", "options": { "token": "dummy-value-7" } } } }
+      """
+    Given the claude code settings file of the user scope holds this text:
+      """
+      {
+        "enabledPlugins": { "demo@fixtures": true },
+        "extraKnownMarketplaces": { "fixtures": { "source": { "source": "directory", "path": "{home}/marketplaces/fixtures" } } }
+      }
+      """
+    Given the user has run "/claude:plugin import --scope user", which did not fail
+    Given the scripted model plays these steps:
+      | reply |
+      | Done. |
+    When the user prompts "say done"
+    Then the hooks record these runs:
+      | event            | session | prompt   | cwd           | transcript path | arguments                 | CLAUDE_PROJECT_DIR | CLAUDE_PLUGIN_ROOT                        | CLAUDE_PLUGIN_DATA                                   | CLAUDE_PLUGIN_OPTION_TOKEN | CLAUDE_CODE_SESSION_ID | CLAUDE_SESSION_ID | CLAUDECODE | CLAUDE_CODE_CHILD_SESSION | CLAUDE_PID |
+      | UserPromptSubmit | first   | say done | {project dir} |                 | option-hook dummy-value-7 | {project dir}      | {home}/marketplaces/fixtures/plugins/demo | {agent dir}/pi-claude-marketplace/data/fixtures/demo | dummy-value-7              | first                  | first             | 1          | 1                         | {pi pid}   |
+
+  Scenario: A hook gets the saved secret after a project install from a marketplace that only the user scope has (D-PO-06)
+    Given pi runs with the scripted model
+    Given the marketplace "fixtures" is published as a dir source
+    Given the marketplace "fixtures" offers these plugins:
+      | name | version |
+      | demo | 1.0.0   |
+    Given the published plugin "demo" of the marketplace "fixtures" has the file ".claude-plugin/plugin.json" with this text:
+      """
+      {
+        "name": "demo",
+        "version": "1.0.0",
+        "userConfig": {
+          "token": { "type": "string", "title": "Token", "description": "The token.", "required": true, "sensitive": true }
+        }
+      }
+      """
+    Given the published plugin "demo" of the marketplace "fixtures" has these hooks, each recording its runs:
+      | name        | event            | matcher | form | arguments                |
+      | option-hook | UserPromptSubmit |         | exec | ["${user_config.token}"] |
+    Given the marketplace "fixtures" is added to the user scope
+    Given the user has written the secrets file of the user scope by hand with the mode 600 and this text:
+      """
+      { "pluginSecrets": { "demo@{home}/marketplaces/fixtures": { "marketplace": "fixtures", "options": { "token": "dummy-value-7" } } } }
+      """
+    Given the user has run "/claude:plugin install demo@fixtures --scope project", which did not fail
+    Given the user has reloaded pi
+    Given the scripted model plays these steps:
+      | reply |
+      | Done. |
+    When the user prompts "say done"
+    Then the hooks record these runs:
+      | event            | session | prompt   | cwd           | transcript path | arguments                 | CLAUDE_PROJECT_DIR | CLAUDE_PLUGIN_ROOT                        | CLAUDE_PLUGIN_DATA                                         | CLAUDE_PLUGIN_OPTION_TOKEN | CLAUDE_CODE_SESSION_ID | CLAUDE_SESSION_ID | CLAUDECODE | CLAUDE_CODE_CHILD_SESSION | CLAUDE_PID |
+      | UserPromptSubmit | first   | say done | {project dir} |                 | option-hook dummy-value-7 | {project dir}      | {home}/marketplaces/fixtures/plugins/demo | {project dir}/.pi/pi-claude-marketplace/data/fixtures/demo | dummy-value-7              | first                  | first             | 1          | 1                         | {pi pid}   |

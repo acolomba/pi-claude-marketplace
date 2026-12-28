@@ -69,6 +69,8 @@ interface MemoryAdapter {
   /** What the adapter was asked and what ended, in order. */
   readonly steps: string[];
   readonly calls: readonly ToolCall[];
+  /** Settles once `reached` holds, at the end or the call that makes it hold. */
+  readonly until: (reached: () => boolean) => Promise<void>;
 }
 
 /** How an adapter answers. */
@@ -94,6 +96,13 @@ function createMemoryAdapter({
   const servers = new Map<string, Definition>();
   const steps: string[] = [];
   const calls: ToolCall[] = [];
+  const watchers: (() => void)[] = [];
+  const tellWatchers = (): void => {
+    for (const watcher of watchers) {
+      watcher();
+    }
+  };
+
   events.on(REGISTER_CHANNEL, (sent) => {
     const request = sent as { name: string; definition: Definition; result?: unknown };
     const { name, definition } = request;
@@ -107,6 +116,7 @@ function createMemoryAdapter({
     servers.set(name, structuredClone(definition));
     const dispose = async (): Promise<void> => {
       servers.delete(name);
+      tellWatchers();
       await ending;
       steps.push(`ended ${name}`);
     };
@@ -119,8 +129,20 @@ function createMemoryAdapter({
     calls.push({ server, tool, args });
     steps.push(`call ${server}`);
     request.result = callAnswer({ server, tool, args });
+    tellWatchers();
   });
-  return { events, servers, steps, calls };
+  const until = (reached: () => boolean): Promise<void> =>
+    new Promise((resolve) => {
+      const settleOnceReached = (): void => {
+        if (reached()) {
+          resolve();
+        }
+      };
+
+      watchers.push(settleOnceReached);
+      settleOnceReached();
+    });
+  return { events, servers, steps, calls, until };
 }
 
 function takenText(name: string): string {
@@ -310,14 +332,6 @@ function createRecorder(fixture: Session): Recorder {
       },
     }),
   };
-}
-
-/** Waits, turn by turn of the event loop, until `reached` holds. */
-async function waitFor(reached: () => boolean): Promise<void> {
-  for (let turn = 0; !reached(); turn += 1) {
-    assert.ok(turn < 10_000, "the pass did not come so far");
-    await setImmediate();
-  }
 }
 
 interface Deferred<T> {
@@ -940,7 +954,7 @@ describe("afterLoad", () => {
 
     // act
     const loaded = afterLoad();
-    await waitFor(() => adapter.servers.size === 0);
+    await adapter.until(() => adapter.servers.size === 0);
     await setImmediate();
     const beforeTheEnd = { steps: [...adapter.steps], keys: new Set(keys) };
     end(undefined);
@@ -1076,7 +1090,7 @@ describe("afterLoad", () => {
 
     // act
     const loaded = afterLoad();
-    await waitFor(() => adapter.calls.length === 2);
+    await adapter.until(() => adapter.calls.length === 2);
     const called = adapter.calls.map(({ server }) => server);
     answer({ ok: false, error: new Error("MCP tool call failed: tool_not_found") });
     await loaded;
@@ -1126,7 +1140,7 @@ describe("afterLoad", () => {
     const loaded = afterLoad().then(() => {
       returned = true;
     });
-    await waitFor(() => adapter.calls.length === 1);
+    await adapter.until(() => adapter.calls.length === 1);
     t.mock.timers.tick(9_999);
     await setImmediate();
     const beforeTheLimit = returned;
@@ -1160,7 +1174,7 @@ describe("afterLoad", () => {
 
       // act
       const older = afterLoad();
-      await waitFor(() => reached(adapter));
+      await adapter.until(() => reached(adapter));
       await writeState(fixture, "user", {});
       const newer = afterLoad();
       release(undefined);

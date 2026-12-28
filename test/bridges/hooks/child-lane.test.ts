@@ -46,6 +46,12 @@ function guardHooks(log: string): HooksJson {
   };
 }
 
+// A plugin whose hook writes its name and the value of the option `mode` to `log`.
+function optionHook(name: string, log: string): HooksJson {
+  const command = `printf '{"hook":"${name}","mode":"%s"}\\n' "$CLAUDE_PLUGIN_OPTION_MODE" >> '${log}'`;
+  return { PreToolUse: [{ matcher: "Bash", hooks: [{ type: "command", command }] }] };
+}
+
 const BLOCKED = {
   block: true,
   reason: `PreToolUse:Bash hook error: [${GUARD_COMMAND}]: not here`,
@@ -156,7 +162,7 @@ interface MainSession {
   readonly cwd: string;
   readonly childFolder: string;
   readonly log: string;
-  /** The inputs that the SubagentStart hook of `guardHooks` read. */
+  /** What the hooks of `guardHooks` and `optionHook` wrote to `log`. */
   readonly starts: () => Promise<Record<string, unknown>[]>;
   /** Reads the installed hooks as the main session's own load does. */
   readonly readHooks: () => Promise<void>;
@@ -169,6 +175,7 @@ interface MainSession {
 async function mainSession(
   t: TestContext,
   overrides: Partial<ChildHooksDeps> = {},
+  readSavedOptions: () => Promise<SavedOptions> = readNoSavedOptions,
 ): Promise<MainSession> {
   const { root, cwd } = await createHermeticEnvironment(t, "child-lane-");
   restoreEnvironmentAfter(t, ["PI_SUBAGENT_CHILD"]);
@@ -180,7 +187,7 @@ async function mainSession(
     loadState,
     readHooksJson,
     readMcpServerNames: () => Promise.resolve([]),
-    readSavedOptions: readNoSavedOptions,
+    readSavedOptions,
   };
   const runtime = createHooksRuntime();
   const shown = makeCtx(cwd);
@@ -207,7 +214,7 @@ async function mainSession(
       hydration,
       host: () => host,
       expected: () => true,
-      hooked: () => runtime.parsedConfigEntries().keys(),
+      held: () => runtime.parsedConfigEntries(),
       readLaunch: () => ({ kind: "missing" }),
       isFork: () => false,
       ...overrides,
@@ -501,6 +508,31 @@ describe("attach", () => {
       assert.deepStrictEqual(notices, []);
     });
   }
+
+  test("D-FCH-02: a child runs a held plugin's hook with the main session's option value, and a plugin that only the child read with the saved one", async (t) => {
+    // arrange
+    let saved = "slow";
+    const { cwd, log, starts, readHooks, hooks } = await mainSession(t, {}, () =>
+      Promise.resolve({ of: () => ({ kind: "values", values: new Map([["mode", saved]]) }) }),
+    );
+    await install("user", cwd, { demo: optionHook("held", log) });
+    await readHooks();
+    saved = "quick";
+    await install("user", cwd, {
+      demo: optionHook("read later", log),
+      notes: optionHook("notes", log),
+    });
+    const child = childOf(hooks, cwd, "child-1");
+    await child.load();
+
+    // act
+    await child.run();
+    await child.fire("tool_call", BASH_CALL);
+
+    // assert
+    const runs = (await starts()).map((run) => `${String(run.hook)} ${String(run.mode)}`);
+    assert.deepStrictEqual(runs.sort(), ["held slow", "notes quick"]);
+  });
 
   test("D-FCH-04: the main session says once why its children run no hook", async (t) => {
     // arrange

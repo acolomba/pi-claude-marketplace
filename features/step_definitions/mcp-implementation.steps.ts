@@ -60,6 +60,20 @@ Given(
   },
 );
 
+// D-SI-01: as above, with this project's .pi folder as the agent folder, so
+// both scope roots are one folder.
+Given(
+  "pi runs with the scripted model, the mcp implementation, and its agent folder at this project's .pi folder",
+  { timeout: PROFILE_PI_START_TIMEOUT_MS },
+  async function (this: ScenarioWorld) {
+    await this.usePiWithProfile({
+      ...mcpImplementationLaunch(this.mcpProfile),
+      agentFolder: "this project's .pi folder",
+    });
+    assert.strictEqual(this.scopeRoot("user"), this.scopeRoot("project"));
+  },
+);
+
 // D-PO5-04: Pi declares a deferred tool, such as one of a server in memory, only
 // once its `tool_search` loads it, and Pi has that tool only when it is named.
 Given(

@@ -39,6 +39,12 @@ const SCOPED_LOCATIONS_BRAND: unique symbol = Symbol("ScopedLocations");
 export interface ScopedLocations {
   readonly [SCOPED_LOCATIONS_BRAND]: true;
   readonly scope: Scope;
+  /**
+   * The working folder that the bundle was made for. No path of the user scope
+   * depends on it. It names the project whose `.pi` folder can be the user
+   * scope's root (D-SI-01).
+   */
+  readonly cwd: string;
   /** Pi agent dir for user scope, `<cwd>/.pi` for project scope. */
   readonly scopeRoot: string;
   /** `<scopeRoot>/pi-claude-marketplace/` -- the extension's writable root. */
@@ -304,6 +310,7 @@ export function locationsFor(scope: Scope, cwd: string): ScopedLocations {
   const bundle: ScopedLocations = Object.freeze({
     [SCOPED_LOCATIONS_BRAND]: true as const,
     scope,
+    cwd,
     scopeRoot,
     extensionRoot,
     stateJsonPath,

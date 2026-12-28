@@ -53,19 +53,21 @@ export type McpServerNamesReader = (
   plugin: string,
 ) => Promise<readonly string[]>;
 
-/** The servers of every enabled record of `locations`' scope in `state`, as `readNames` names them. */
+/**
+ * The servers of every enabled record of `marketplaces`, as `readNames` names
+ * them. The caller passes the marketplace records that belong to the store at
+ * `locations`.
+ */
 export async function mcpServerEntries(
-  state: ExtensionState,
+  marketplaces: readonly ExtensionState["marketplaces"][string][],
   locations: ScopedLocations,
   readNames: McpServerNamesReader,
 ): Promise<McpServerEntry[]> {
-  const records = Object.values(state.marketplaces)
-    .filter((marketplace) => marketplace.scope === locations.scope)
-    .flatMap((marketplace) =>
-      Object.entries(marketplace.plugins)
-        .filter(([, record]) => !isRecordedButDisabled(record))
-        .map(([plugin]) => ({ marketplace, plugin })),
-    );
+  const records = marketplaces.flatMap((marketplace) =>
+    Object.entries(marketplace.plugins)
+      .filter(([, record]) => !isRecordedButDisabled(record))
+      .map(([plugin]) => ({ marketplace, plugin })),
+  );
   const entries = await Promise.all(
     records.map(async ({ marketplace, plugin }) =>
       (await readNames(locations, marketplace, plugin)).flatMap(

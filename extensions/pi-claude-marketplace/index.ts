@@ -150,13 +150,13 @@ interface ChildHooksOffering {
 /**
  * D-FCH-01, D-FCH-02: puts this load's hooks bridge where a child in Pi's
  * process finds it, and names the entry that finds it to pi-subagents.
- * `hooked` gives the keys of the plugins whose hooks this load holds.
+ * `held` gives the hooks that this load holds, with their option values.
  * D-PO2-01: the offer also carries `readFill`, so a skill that such a child
  * reads shows its variables and option values.
  */
 function createChildHooksOffering(
   pi: ExtensionAPI,
-  hooked: () => Iterable<string>,
+  held: Parameters<typeof createChildHooks>[0]["held"],
   readFill: SkillReadFillPorts,
 ): ChildHooksOffering {
   const entry = createRequiredChildExtension({
@@ -184,7 +184,7 @@ function createChildHooksOffering(
     hydration: HOOKS_HYDRATION,
     host,
     expected: entry.registered,
-    hooked,
+    held,
     readLaunch: readForkLaunch,
     isFork: isForkChild,
   });
@@ -375,7 +375,7 @@ export default async function claudeMarketplaceExtension(
   // has a Pi of its own there.
   const childHooks = child
     ? undefined
-    : createChildHooksOffering(pi, hookedPlugins, skillReadFillPorts(contentStart));
+    : createChildHooksOffering(pi, heldHooks, skillReadFillPorts(contentStart));
   const acquireAgentGuard = childHooks?.offeredFirst(createAgentGuard(runRecord.limits));
   // D-RG6-03: a fork's child names its agent to its hooks by Claude Code's name.
   const hooksRuntime = buildRuntime({
@@ -386,8 +386,8 @@ export default async function claudeMarketplaceExtension(
   });
 
   // The offer is made before the runtime, and a child asks only later.
-  function hookedPlugins(): Iterable<string> {
-    return hooksRuntime.parsedConfigEntries().keys();
+  function heldHooks(): ReturnType<typeof hooksRuntime.parsedConfigEntries> {
+    return hooksRuntime.parsedConfigEntries();
   }
 
   const hooksRouting = createHooksRouting(hooksRuntime, { readHooksJson });

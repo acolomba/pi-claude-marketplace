@@ -9,7 +9,6 @@ import {
   type McpServerNamesReader,
 } from "../../../extensions/pi-claude-marketplace/bridges/hooks/mcp-server-table.ts";
 import { locationsFor } from "../../../extensions/pi-claude-marketplace/persistence/locations.ts";
-import { STATE_SCHEMA_VERSION } from "../../../extensions/pi-claude-marketplace/persistence/state-io.ts";
 
 import type { McpToolIdentity } from "../../../extensions/pi-claude-marketplace/domain/components/hooks/builtin-mcp-tool-names.ts";
 import type { ExtensionState } from "../../../extensions/pi-claude-marketplace/persistence/state-io.ts";
@@ -51,15 +50,6 @@ function scopeState(
   };
 }
 
-function stateOf(...marketplaces: ExtensionState["marketplaces"][string][]): ExtensionState {
-  return {
-    schemaVersion: STATE_SCHEMA_VERSION,
-    marketplaces: Object.fromEntries(
-      marketplaces.map((marketplace) => [marketplace.name, marketplace]),
-    ),
-  };
-}
-
 function demoStubEntry(): McpServerEntry {
   return {
     builtinServer: "plugin_demo_stub",
@@ -98,11 +88,11 @@ const USER_LOCATIONS = locationsFor("user", "/workspace");
 describe("mcpServerEntries", () => {
   test("names each server the reader gives for an enabled record under both keys (D-PG6-07)", async () => {
     // arrange
-    const state = stateOf(scopeState("user", { demo: storedPlugin(["ignored"]) }));
+    const marketplaces = [scopeState("user", { demo: storedPlugin(["ignored"]) })];
     const reader = namesReader(["stub"]);
 
     // act
-    const entries = await mcpServerEntries(state, USER_LOCATIONS, reader.read);
+    const entries = await mcpServerEntries(marketplaces, USER_LOCATIONS, reader.read);
 
     // assert
     assert.deepStrictEqual(entries, [demoStubEntry()]);
@@ -113,11 +103,11 @@ describe("mcpServerEntries", () => {
 
   test("keeps a `-` and a `.` of the server name in the name it sends", async () => {
     // arrange
-    const state = stateOf(scopeState("user", { demo: storedPlugin([]) }));
+    const marketplaces = [scopeState("user", { demo: storedPlugin([]) })];
 
     // act
     const entries = await mcpServerEntries(
-      state,
+      marketplaces,
       USER_LOCATIONS,
       namesReader(["stub-server.v1"]).read,
     );
@@ -146,38 +136,43 @@ describe("mcpServerEntries", () => {
   ]) {
     test(`gives no entry for ${name}`, async () => {
       // arrange
-      const state = stateOf(scopeState("user", plugins));
+      const marketplaces = [scopeState("user", plugins)];
 
       // act
-      const entries = await mcpServerEntries(state, USER_LOCATIONS, namesReader(names).read);
+      const entries = await mcpServerEntries(marketplaces, USER_LOCATIONS, namesReader(names).read);
 
       // assert
       assert.deepStrictEqual(entries, []);
     });
   }
 
-  for (const { name, marketplace } of [
-    {
-      name: "a disabled record",
-      marketplace: scopeState("user", { demo: storedPlugin([], false) }),
-    },
-    {
-      name: "a record of the other scope",
-      marketplace: scopeState("project", { demo: storedPlugin([]) }),
-    },
-  ]) {
-    test(`reads no server of ${name}`, async () => {
-      // arrange
-      const reader = namesReader(["stub"]);
+  test("reads no server of a disabled record", async () => {
+    // arrange
+    const marketplaces = [scopeState("user", { demo: storedPlugin([], false) })];
+    const reader = namesReader(["stub"]);
 
-      // act
-      const entries = await mcpServerEntries(stateOf(marketplace), USER_LOCATIONS, reader.read);
+    // act
+    const entries = await mcpServerEntries(marketplaces, USER_LOCATIONS, reader.read);
 
-      // assert
-      assert.deepStrictEqual(entries, []);
-      assert.deepStrictEqual(reader.reads, []);
-    });
-  }
+    // assert
+    assert.deepStrictEqual(entries, []);
+    assert.deepStrictEqual(reader.reads, []);
+  });
+
+  test("D-SI-01: names the servers of a project record that the caller gives for the user's store", async () => {
+    // arrange
+    const marketplaces = [scopeState("project", { demo: storedPlugin([]) })];
+    const reader = namesReader(["stub"]);
+
+    // act
+    const entries = await mcpServerEntries(marketplaces, USER_LOCATIONS, reader.read);
+
+    // assert
+    assert.deepStrictEqual(entries, [demoStubEntry()]);
+    assert.deepStrictEqual(reader.reads, [
+      { scope: "user", marketplace: "project-catalog", plugin: "demo" },
+    ]);
+  });
 });
 
 describe("findMcpServer", () => {

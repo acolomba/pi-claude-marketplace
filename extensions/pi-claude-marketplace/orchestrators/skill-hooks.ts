@@ -19,6 +19,8 @@ import { readSkillRecord } from "../bridges/skills/skill-names.ts";
 import { forkFrontmatterOf } from "../domain/fork-plan.ts";
 import { assertSafeName } from "../domain/name.ts";
 import { asAbsolutePluginRoot } from "../domain/plugin-root.ts";
+import { locationsFor } from "../persistence/locations.ts";
+import { recordLocations } from "../persistence/scope-roots.ts";
 import { isRecordedButDisabled, loadState } from "../persistence/state-io.ts";
 import { getAgentDir, parseFrontmatter } from "../platform/pi-api.ts";
 import { hookDebugLog } from "../shared/debug-log.ts";
@@ -188,11 +190,23 @@ export function recordedPlugins<Plugin>(state: {
   );
 }
 
-/** The plugin of `scope` whose record lists `skill`, as the hooks hydrate reads a record. */
-function pluginOf(state: SkillHookState, scope: Scope, skill: string) {
-  return recordedPlugins(state).find(
-    (owner) => owner.scope === scope && owner.plugin.resources.skills.includes(skill),
+/**
+ * The plugin whose record lists `skill` in the store of `scope`, as the hooks
+ * hydrate reads a record: one of the scope, or any one of a user store that
+ * the project of `cwd` shares (D-SI-01).
+ */
+async function pluginOf(state: SkillHookState, scope: Scope, skill: string, cwd: string) {
+  const owners = recordedPlugins(state).filter(({ plugin }) =>
+    plugin.resources.skills.includes(skill),
   );
+  for (const owner of owners) {
+    // eslint-disable-next-line no-await-in-loop -- the first record that belongs to the store counts
+    if ((await recordLocations(locationsFor(scope, cwd), owner.scope)) !== undefined) {
+      return owner;
+    }
+  }
+
+  return undefined;
 }
 
 /**
@@ -268,7 +282,7 @@ async function startInScope(
   // the routing refuse the start.
   const drops = routing.pluginHookDrops();
   const state = await dependencies.loadState(path.join(found.root, "pi-claude-marketplace"));
-  const owner = pluginOf(state, found.scope, start.skill);
+  const owner = await pluginOf(state, found.scope, start.skill, ctx.cwd);
   if (owner === undefined) {
     return end(`no plugin of the ${found.scope} scope lists it`);
   }

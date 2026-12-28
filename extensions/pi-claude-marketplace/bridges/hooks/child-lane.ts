@@ -28,6 +28,11 @@
 // A lane that a failure closes takes guards away, so the main session shows
 // the reason, once for each reason.
 //
+// An open lane runs the main session's own entry of each plugin that both sides
+// hold, with its hooks and its option values. The child read the disk later, so
+// without that a value that the user saved since would reach the child's hooks
+// before the reload that brings it to the main session's (OPTUSE-05).
+//
 // D-FCH-04: an open lane leaves a report of what the child did itself, and
 // only that report makes the main session skip an event. A child ends before
 // the main session handles its result, so a closed report stays for a while.
@@ -43,7 +48,7 @@ import { openNotificationRun } from "../../shared/notification-run.ts";
 import { settlesWithin } from "../../shared/settles-within.ts";
 
 import { HOOK_AGENT_PREFIX } from "./agent-delegation.ts";
-import { createHooksHydration } from "./event-router.ts";
+import { createHooksHydration, createHooksRouting } from "./event-router.ts";
 import { createHooksRuntime } from "./runtime.ts";
 
 import type {
@@ -53,6 +58,7 @@ import type {
 } from "../../platform/pi-api.ts";
 import type { AttachChildHooks, ChildHooksAsker } from "../../shared/child-hooks-slot.ts";
 import type { HooksHydrationDeps } from "./event-router.ts";
+import type { CacheEntry } from "./routing-state.ts";
 import type { ChildMarks, ChildReports, HooksHost, HooksRuntime } from "./runtime.ts";
 
 /** What a child reads under its agent's name. */
@@ -72,8 +78,8 @@ export interface ChildHooksDeps {
   readonly host: () => HooksHost | undefined;
   /** Whether pi-subagents loads this extension's entry in a child that starts now. */
   readonly expected: () => boolean;
-  /** The keys of the plugins whose hooks the main session holds. */
-  readonly hooked: () => Iterable<string>;
+  /** The hooks that the main session holds, with their option values, by plugin key. */
+  readonly held: () => ReadonlyMap<string, CacheEntry>;
   readonly readLaunch: (agent: string) => ChildLaunchRead;
   /** Whether the entry of forks claimed the child with this session manager. */
   readonly isFork: (session: object) => boolean;
@@ -233,7 +239,7 @@ export function createChildHooks(deps: ChildHooksDeps): ChildHooks {
     }
 
     const own = runtime.parsedConfigEntries();
-    for (const key of deps.hooked()) {
+    for (const key of deps.held().keys()) {
       if (!own.has(key) && !runtime.hooksRemoved(key)) {
         const [, marketplace, plugin] = key.split("\0");
         throw new Error(`it could not read the hooks of ${plugin}@${marketplace}`);
@@ -244,6 +250,18 @@ export function createChildHooks(deps: ChildHooksDeps): ChildHooks {
       reportKey: asker === "fork" ? agent : sessionManager.getSessionId(),
       claudeAgent,
     };
+  }
+
+  // The main session's hooks and values take the place of those that the child
+  // read. A plugin that only the child has keeps what the child read.
+  function takeHeldEntries(runtime: HooksRuntime): void {
+    for (const [key, entry] of deps.held()) {
+      if (runtime.parsedConfigEntries().has(key)) {
+        runtime.setParsedConfig(key, entry);
+      }
+    }
+
+    createHooksRouting(runtime, deps.hydration).rebuildRoutingTables();
   }
 
   async function attach(pi: ExtensionAPI, asker: ChildHooksAsker): Promise<void> {
@@ -291,6 +309,7 @@ export function createChildHooks(deps: ChildHooksDeps): ChildHooks {
 
         const owner = laneOwner(pi, asker, runtime, event, ctx);
         if (owner !== undefined) {
+          takeHeldEntries(runtime);
           const report: KeptReport = { sessionId, marks, closed: false };
           kept.set(owner.reportKey, report);
           lane = { ...owner, report };
