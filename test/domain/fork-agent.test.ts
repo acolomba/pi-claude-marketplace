@@ -207,6 +207,19 @@ test("D-RG6-03: a plugin agent copy drops the empty entries of a comma list", ()
   assert.deepStrictEqual(copy.excludeTools, ["write"]);
 });
 
+test("D-PO5-04: a plugin agent copy keeps a server's own tool among the plain tools", () => {
+  // act
+  const copy = pluginAgentCopy(
+    { description: "Reviews.", tools: "read,mcp__plugin_demo_stub_,mcp:docs/search" },
+    "Review.",
+    AGENTS_DIR,
+  );
+
+  // assert
+  assert.deepStrictEqual(copy.tools, ["read", "mcp__plugin_demo_stub_"]);
+  assert.deepStrictEqual(copy.mcpDirectTools, ["docs/search"]);
+});
+
 test("D-RG6-03: a plugin agent copy keeps an absolute skill path as it is", () => {
   // act
   const copy = pluginAgentCopy(

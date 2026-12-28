@@ -66,11 +66,7 @@
 //
 // The sync writes nothing when no entry changes, so it is idempotent (NFR-3).
 
-import {
-  mcpOptionBlock,
-  runsFromMemory,
-  serverSecretsOf,
-} from "../../domain/claude-mcp-variables.ts";
+import { mcpOptionBlock, serverSecretsOf } from "../../domain/claude-mcp-variables.ts";
 import { translateMcpServer } from "../../domain/mcp-server-features.ts";
 import { generatedMcpServerKey } from "../../domain/name.ts";
 import { declaredOptions, OWNED_VARIABLE_PREFIX } from "../../domain/user-config.ts";
@@ -100,6 +96,7 @@ import {
   type MarkerObject,
   type McpMarkerOwner,
 } from "./marker.ts";
+import { memoryServerKeys } from "./memory-route.ts";
 import { safeSet } from "./safe-set.ts";
 import { secretFieldOf } from "./secret-command.ts";
 import { substituteAndInject } from "./substitute.ts";
@@ -341,18 +338,36 @@ function namesUnusableOption(
   return named.length > 0 && (lacksValue || named.includes(false));
 }
 
+/** The recorded servers, or none when the facts do not say what a stage writes for them. */
+function stagedServersOf({
+  servers,
+  pluginData,
+}: OwnerServerFacts): readonly (readonly [name: string, config: unknown])[] {
+  return servers.kind === "recorded" && pluginData !== undefined
+    ? servers.servers.map(({ name, config }) => [name, config] as const)
+    : [];
+}
+
 /**
  * The config that the record of the plugin `owner` declares for the entry `key`,
  * or nothing when the facts do not say what a stage writes for it.
  */
-function declaredConfigOf(
+function declaredConfigOf(key: string, owner: McpMarkerOwner, facts: OwnerServerFacts): unknown {
+  return stagedServersOf(facts).find(
+    ([name]) => generatedMcpServerKey(owner.plugin, name) === key,
+  )?.[1];
+}
+
+/** D-PO5-03: whether the entry `key` of `owner` belongs to a server that runs from memory. */
+function runsWithoutEntry(
   key: string,
   owner: McpMarkerOwner,
-  { servers, pluginData }: OwnerServerFacts,
-): unknown {
-  return servers.kind === "recorded" && pluginData !== undefined
-    ? servers.servers.find(({ name }) => generatedMcpServerKey(owner.plugin, name) === key)?.config
-    : undefined;
+  facts: OwnerServerFacts,
+  env: ClaudeEnv,
+): boolean {
+  const servers = stagedServersOf(facts);
+  const { options } = facts;
+  return memoryServerKeys({ pluginName: owner.plugin, servers, options, env }).has(key);
 }
 
 /**
@@ -442,12 +457,12 @@ function nextEntry(key: string, entry: unknown, input: OptionWithholdInput): unk
     stagedEntry(config, owner, { ...recorded, options }, input),
   );
   // A server that runs from memory has an entry here only after a silent run.
-  const declared = declaredOptions(options);
   return withHeldBackState(
     withOAuthSetting(current, marker, adapterEnv),
     config === undefined
       ? namesUnusableOption(current, options, owner, scope)
-      : mcpOptionBlock(config, declared, env) !== undefined || runsFromMemory(config, declared),
+      : mcpOptionBlock(config, declaredOptions(options), env) !== undefined ||
+          runsWithoutEntry(key, owner, recorded, env),
   );
 }
 
@@ -464,13 +479,7 @@ function leavesForMemory(
   { env, factsOf }: OptionWithholdInput,
 ): boolean {
   const facts = factsOf(owner);
-  if (facts === undefined) {
-    return false;
-  }
-
-  const config = declaredConfigOf(key, owner, facts);
-  const options = declaredOptions(withAdapterOptionValues(facts.options, env));
-  return mcpOptionBlock(config, options, env) === undefined && runsFromMemory(config, options);
+  return facts !== undefined && runsWithoutEntry(key, owner, facts, env);
 }
 
 /** The entries whose servers run from memory, by their owner. */

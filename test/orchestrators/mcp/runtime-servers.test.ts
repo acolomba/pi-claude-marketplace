@@ -1405,3 +1405,229 @@ describe("afterLoad", () => {
     });
   });
 });
+
+describe("memoryServersOf", () => {
+  /** The lookup's answer for each scope, with the key `<plugin>@<marketplace>` of each plugin. */
+  type Answers = Partial<Record<ScopeName, Record<string, ReadonlySet<string> | undefined>>>;
+
+  /** Asks a holder for the servers of each plugin that `answers` names. */
+  function asked(runtimeServers: RuntimeServers, answers: Answers): Answers {
+    return Object.fromEntries(
+      Object.entries(answers).map(([scope, plugins]) => [
+        scope,
+        Object.fromEntries(
+          Object.keys(plugins).map((id) => {
+            const [plugin = "", marketplace = ""] = id.split("@");
+            return [
+              id,
+              runtimeServers.memoryServersOf(scope as ScopeName)({ plugin, marketplace }),
+            ];
+          }),
+        ),
+      ]),
+    );
+  }
+
+  /** The holder once the first pass of a session in a trusted or untrusted project ended. */
+  async function holderAfterStart(fixture: Session, trusted = true): Promise<RuntimeServers> {
+    const runtimeServers = createRuntimeServers({ keys: new Set(), env: {} });
+    await runtimeServers.atSessionStart({
+      pi: createMemoryAdapter(),
+      ctx: sessionContext(fixture, trusted),
+      snapshot: runOf("adapter"),
+    });
+    return runtimeServers;
+  }
+
+  /** What the scopes hold, and what the lookup answers then. */
+  interface AnswerCase {
+    readonly label: string;
+    readonly seed: (fixture: Session) => Promise<void>;
+    readonly answers: Answers;
+  }
+
+  for (const { label, seed, answers } of [
+    {
+      label: "names a server with a secret in an argument",
+      seed: (fixture) => writeState(fixture, "user", { demo: secretRecord(fixture) }),
+      answers: { user: { "demo@mp": new Set([KEY]) } },
+    },
+    {
+      label: "names a server whose options block it",
+      seed: async (fixture) => {
+        await writeState(fixture, "user", { demo: secretRecord(fixture) });
+        await writeSecret(fixture, 7);
+      },
+      answers: { user: { "demo@mp": new Set([KEY]) } },
+    },
+    {
+      label: "leaves out a server with an entry of this extension",
+      seed: async (fixture) => {
+        await writeState(fixture, "user", { demo: secretRecord(fixture) });
+        await writeJson(adapterFile(fixture, "user"), {
+          mcpServers: {
+            [KEY]: {
+              command: "node",
+              [CLAUDE_MARKETPLACE_MARKER_KEY]: { plugin: "demo", marketplace: "mp" },
+            },
+          },
+        });
+      },
+      answers: { user: { "demo@mp": new Set() } },
+    },
+    {
+      label: "leaves out a blocked server with an entry of the user",
+      seed: async (fixture) => {
+        await writeState(fixture, "user", { demo: secretRecord(fixture) });
+        await writeSecret(fixture, 7);
+        await writeJson(adapterFile(fixture, "user"), { mcpServers: { [KEY]: { command: "x" } } });
+      },
+      answers: { user: { "demo@mp": new Set() } },
+    },
+    {
+      label: "leaves out a server whose name an entry has with another spelling",
+      seed: async (fixture) => {
+        await writeState(fixture, "user", { demo: secretRecord(fixture) });
+        await writeJson(adapterFile(fixture, "user"), {
+          "mcp-servers": { "plugin-demo-srv-": { command: "node" } },
+        });
+      },
+      answers: { user: { "demo@mp": new Set() } },
+    },
+    {
+      label: "leaves out a server with its secret in env only, blocked or not",
+      seed: (fixture) =>
+        writeState(fixture, "user", {
+          demo: secretRecord(fixture, [
+            { name: "srv", config: { command: "node", env: { TOKEN: "${user_config.token}" } } },
+            { name: "off", config: { command: "node", env: { TOKEN: "${user_config.none}" } } },
+          ]),
+        }),
+      answers: { user: { "demo@mp": new Set() } },
+    },
+    {
+      label: "gives a name that two plugins fold to one to the first of them",
+      seed: async (fixture) => {
+        await writeState(fixture, "user", {
+          demo: secretRecord(fixture, [{ name: "a-b", config: TOKEN_SERVER }]),
+          "demo-a": secretRecord(fixture, [{ name: "b", config: TOKEN_SERVER }]),
+        });
+        await writeSecret(fixture, SECRET, ["demo", "demo-a"]);
+      },
+      answers: { user: { "demo@mp": new Set(["plugin_demo_a-b_"]), "demo-a@mp": new Set() } },
+    },
+    {
+      label: "gives such a name to the server that runs, before one that its options block",
+      seed: async (fixture) => {
+        await writeState(fixture, "user", {
+          demo: secretRecord(fixture, [{ name: "a-b", config: TOKEN_SERVER }]),
+          "demo-a": secretRecord(fixture, [{ name: "b", config: TOKEN_SERVER }]),
+        });
+        await writeJson(secretsFile(fixture), {
+          pluginSecrets: {
+            [savedKey("demo@mp", fixture.marketplaceRoot)]: { options: { token: 7 } },
+            [savedKey("demo-a@mp", fixture.marketplaceRoot)]: { options: { token: SECRET } },
+          },
+        });
+      },
+      answers: { user: { "demo@mp": new Set(), "demo-a@mp": new Set(["plugin_demo-a_b_"]) } },
+    },
+    {
+      label: "has no answer for a plugin that is off, not installed, or without a server",
+      seed: (fixture) =>
+        writeState(fixture, "user", {
+          demo: { ...secretRecord(fixture), enabled: false },
+          bare: secretRecord(fixture, []),
+        }),
+      answers: { user: { "demo@mp": undefined, "bare@mp": undefined, "none@mp": undefined } },
+    },
+    {
+      label: "has no answer for a scope whose mcp-adapter.json cannot be read",
+      seed: async (fixture) => {
+        await writeState(fixture, "user", { demo: secretRecord(fixture) });
+        await writeState(fixture, "project", { demo: secretRecord(fixture) });
+        await writeFile(adapterFile(fixture, "user"), "{");
+      },
+      answers: { user: { "demo@mp": undefined }, project: { "demo@mp": new Set([KEY]) } },
+    },
+    {
+      label: "has no answer for a scope whose state.json cannot be read",
+      seed: async (fixture) => {
+        await writeState(fixture, "user", { demo: secretRecord(fixture) });
+        await writeState(fixture, "project", { demo: secretRecord(fixture) });
+        await writeFile(path.join(fixture.roots.project, "state.json"), "{");
+      },
+      answers: { user: { "demo@mp": new Set([KEY]) }, project: { "demo@mp": undefined } },
+    },
+  ] satisfies readonly AnswerCase[]) {
+    test(`D-PO5-04: ${label}`, async (t) => {
+      // arrange
+      const fixture = await secretSession(t);
+      await seed(fixture);
+
+      // act
+      const runtimeServers = await holderAfterStart(fixture);
+
+      // assert
+      assert.deepStrictEqual(asked(runtimeServers, answers), answers);
+    });
+  }
+
+  test("D-PO5-04: gives a user's plugin the same servers with and without a project that replaces one", async (t) => {
+    // arrange
+    const fixture = await secretSession(t);
+    await writeState(fixture, "user", { demo: secretRecord(fixture) });
+    await writeState(fixture, "project", { demo: secretRecord(fixture) });
+    await writeJson(adapterFile(fixture, "project"), { mcpServers: { [KEY]: { command: "x" } } });
+
+    // act
+    const withProject = await holderAfterStart(fixture);
+    const withoutProject = await holderAfterStart(fixture, false);
+
+    // assert
+    const ofUser = { user: { "demo@mp": new Set([KEY]) } };
+    assert.deepStrictEqual(asked(withProject, ofUser), ofUser);
+    assert.deepStrictEqual(asked(withoutProject, ofUser), ofUser);
+  });
+
+  test("D-PO5-04: has no answer before the first pass and after a start under another MCP implementation", async (t) => {
+    // arrange
+    const fixture = await secretSession(t);
+    await writeState(fixture, "user", { demo: secretRecord(fixture) });
+    const adapter = createMemoryAdapter();
+    const runtimeServers = createRuntimeServers({ keys: new Set(), env: {} });
+    const inputUnder = (implementation: "adapter" | "builtin"): RuntimeServerInput => ({
+      pi: adapter,
+      ctx: createRecorder(fixture).input(adapter, false).ctx,
+      snapshot: runOf(implementation),
+    });
+    const answerNow = (): unknown =>
+      runtimeServers.memoryServersOf("user")({ plugin: "demo", marketplace: "mp" });
+
+    // act
+    const answers = [answerNow()];
+    await runtimeServers.atSessionStart(inputUnder("adapter"));
+    answers.push(answerNow());
+    await runtimeServers.atSessionStart(inputUnder("builtin"));
+    answers.push(answerNow());
+
+    // assert
+    assert.deepStrictEqual(answers, [undefined, new Set([KEY]), undefined]);
+  });
+
+  test("D-PO5-04: a load brings the answer in line with what it left", async (t) => {
+    // arrange
+    const fixture = await secretSession(t);
+    await writeState(fixture, "user", { demo: secretRecord(fixture) });
+    const runtimeServers = await holderAfterStart(fixture, false);
+    await writeJson(adapterFile(fixture, "user"), { mcpServers: { [KEY]: { command: "x" } } });
+    const adapter = createMemoryAdapter();
+
+    // act
+    await runtimeServers.afterLoad(createRecorder(fixture).input(adapter, false));
+
+    // assert
+    const answers = { user: { "demo@mp": new Set<string>() } };
+    assert.deepStrictEqual(asked(runtimeServers, answers), answers);
+  });
+});

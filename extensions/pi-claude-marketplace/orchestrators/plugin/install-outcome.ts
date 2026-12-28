@@ -85,6 +85,7 @@ import {
 } from "../../bridges/commands/index.ts";
 import { removeHookConfig, writeHookConfig } from "../../bridges/hooks/index.ts";
 import {
+  memoryServerKeys,
   prepareStageMcpServers,
   replacePreparedMcp,
   rollbackMcpReplacement,
@@ -1568,6 +1569,13 @@ async function runInstallLedgerBody(
         mcpGrantForms: {
           active: opts.run.softDeps.mcpImplementation,
           declaredMcpServers: installCtx.resolved.declaredMcpServers,
+          // D-PO5-04: the servers that the mcp phase writes no entry for.
+          memoryServers: memoryServerKeys({
+            pluginName: installCtx.plugin,
+            servers: Object.entries(installCtx.resolved.mcpServers),
+            options: installCtx.options,
+            env: opts.env,
+          }),
         },
         // SUB-02: project-scope ${CLAUDE_PROJECT_DIR} resolves to the install cwd.
         cwd: installCtx.cwd,
@@ -1592,6 +1600,9 @@ async function runInstallLedgerBody(
       for (const f of prep.result.failed) {
         installCtx.agentForeignFailures.push({ generatedName: f.generatedName, reason: f.reason });
       }
+
+      // D-PO5-04: the grants that the written agents do not get.
+      installCtx.mcpConfigNotices.push(...prep.result.notices);
     },
     undo: async (installCtx) => {
       if (installCtx.agentsPrep === undefined) {

@@ -4102,6 +4102,139 @@ test("MGRT-01 / D-MB-03: a swap whose arguments name no MCP implementation resta
   });
 });
 
+for (const { label, server, grant } of [
+  {
+    label: "an argument, so the agent gets the server's own tool",
+    server: { command: "srv", args: ["${user_config.token}"] },
+    grant: "mcp__plugin_hello_db_",
+  },
+  {
+    label: "the environment, so the agent keeps the server's selector",
+    server: { command: "srv", env: { TOKEN: "${user_config.token}" } },
+    grant: "mcp:plugin_hello_db_",
+  },
+]) {
+  test(`D-PO5-04: a swap tells the agents of a server with a secret in ${label}`, async (t) => {
+    // arrange
+    const { cwd } = await createHermeticEnvironment(t, "update-swap-memory-grant-");
+    await writeFile(
+      locationsFor("user", cwd).secretsJsonPath,
+      JSON.stringify({
+        pluginSecrets: {
+          [savedKey("hello@mp", path.join(cwd, "mp-src"))]: { options: { token: "core-7" } },
+        },
+      }),
+      { mode: 0o600 },
+    );
+    const args = await seedOptionsUpdate(
+      cwd,
+      { mode: { ...MODE_OPTION, default: "fast" } },
+      { token: { ...MODE_OPTION, sensitive: true } },
+    );
+    const pluginRoot = path.join(cwd, "mp-src", "plugins", "hello");
+    await writeFile(
+      path.join(pluginRoot, ".mcp.json"),
+      JSON.stringify({ mcpServers: { db: server } }),
+    );
+    await mkdir(path.join(pluginRoot, "agents"), { recursive: true });
+    await writeFile(
+      path.join(pluginRoot, "agents", "bot.md"),
+      "---\nname: bot\ndescription: Queries.\ntools: Read, mcp__plugin_hello_db\n---\n\nBody.\n",
+    );
+
+    // act
+    const outcome = await swapPluginUpdate(args, await preflightOf(args), UPDATE_POLICY);
+
+    // assert
+    assert.strictEqual(outcome.partition, "updated");
+    const text = await readFile(
+      path.join(args.locations.agentsDir, "pi-claude-marketplace-hello-bot.md"),
+      "utf8",
+    );
+    assert.deepStrictEqual(
+      text.split("\n").filter((line) => line.startsWith("tools:")),
+      [`tools: read,${grant}`],
+    );
+  });
+}
+
+const LEFT_OUT_QUERY = {
+  kind: "agent-grant-left-out",
+  scope: "project",
+  plugin: "hello",
+  agent: "hello:bot",
+  server: "plugin_hello_db_",
+  serverTool: "mcp__plugin_hello_db_",
+  tools: ["query"],
+  starts: true,
+} as const;
+
+for (const { label, isTargetTaken, partition, notices } of [
+  {
+    label: "carries the notice of the left-out grant before those of the MCP servers",
+    isTargetTaken: false,
+    partition: "updated",
+    notices: [LEFT_OUT_QUERY, PROJECT_COMMENTS_DROPPED],
+  },
+  {
+    label: "whose agents commit fails carries only the notices of the MCP servers",
+    isTargetTaken: true,
+    partition: "failed",
+    notices: [PROJECT_COMMENTS_DROPPED],
+  },
+] as const) {
+  test(`D-PO5-04: a swap ${label}`, async (t) => {
+    // arrange
+    const { cwd } = await createHermeticEnvironment(t, "update-swap-left-out-");
+    await writeFile(
+      locationsFor("user", cwd).secretsJsonPath,
+      JSON.stringify({
+        pluginSecrets: {
+          [savedKey("hello@mp", path.join(cwd, "mp-src"))]: { options: { token: "core-7" } },
+        },
+      }),
+      { mode: 0o600 },
+    );
+    const args = await seedOptionsUpdate(
+      cwd,
+      { mode: { ...MODE_OPTION, default: "fast" } },
+      { token: { ...MODE_OPTION, sensitive: true } },
+    );
+    const pluginRoot = path.join(cwd, "mp-src", "plugins", "hello");
+    await writeFile(
+      path.join(pluginRoot, ".mcp.json"),
+      JSON.stringify({
+        mcpServers: {
+          db: { command: "srv", args: ["${user_config.token}"] },
+          plain: { command: "srv" },
+        },
+      }),
+    );
+    await mkdir(path.join(pluginRoot, "agents"), { recursive: true });
+    await writeFile(
+      path.join(pluginRoot, "agents", "bot.md"),
+      "---\nname: bot\ndescription: Queries.\ntools: Read, mcp__plugin_hello_db__query\n---\n\nBody.\n",
+    );
+    await writeFile(args.locations.mcpAdapterJsonPath, COMMENTED_ADAPTER_TEXT);
+    await mkdir(args.locations.agentsDir, { recursive: true });
+    const agentPath = path.join(args.locations.agentsDir, "pi-claude-marketplace-hello-bot.md");
+    const preflight = await preflightOf(args);
+
+    // act
+    const outcome = await swapPluginUpdate(
+      isTargetTaken
+        ? { ...args, stateTransaction: takeNameAfterIntentMark(agentPath, "Mine.\n") }
+        : args,
+      preflight,
+      UPDATE_POLICY,
+    );
+
+    // assert
+    assert.strictEqual(outcome.partition, partition);
+    assert.deepStrictEqual(outcome.mcpConfigNotices, notices);
+  });
+}
+
 /**
  * D-PG3-03: seeds `hello` 2.0.0 shipping the ordinary agent `bot`, and an
  * install of 1.0.0 whose generated file and index row hold the bytes an
@@ -4234,14 +4367,17 @@ test("D-PG3-03: a load keeps an earlier ordinary agent's async false bytes and a
   const { args, target, earlierBytes, indexBytes } = fixture;
 
   // act: the agents pass is the only step of a load that rewrites an agent file
-  const loadOptions = () => Promise.reject(new Error("no row stores an option body"));
+  const facts = {
+    loadOptions: () => Promise.reject(new Error("no row stores an option body")),
+    memoryServersOf: () => new Set<string>(),
+  };
   const rewriteNeeded = [
-    await needsAgentRewrite(args.locations, { active: "adapter", loadOptions }),
-    await needsAgentRewrite(args.locations, { active: "builtin", loadOptions }),
+    await needsAgentRewrite(args.locations, { active: "adapter", ...facts }),
+    await needsAgentRewrite(args.locations, { active: "builtin", ...facts }),
   ];
   await rewriteAgents(
     args.locations,
-    { active: "builtin", loadOptions },
+    { active: "builtin", ...facts },
     createRemovalOps(),
     () => undefined,
   );

@@ -21,6 +21,7 @@ import type { InstalledReferenceNames } from "../../domain/skill-tokens.ts";
 import type { ResolvedOptions } from "../../domain/user-config.ts";
 import type { AgentsIndexRow } from "../../persistence/agents-index-io.ts";
 import type { ScopedLocations } from "../../persistence/locations.ts";
+import type { McpAgentGrantLeftOutNotice } from "../../shared/notification-types.ts";
 import type { StagingWarning } from "../../shared/staging-warnings.ts";
 import type { AgentOptionBody } from "./option-body.ts";
 
@@ -116,11 +117,15 @@ export interface StageAgentsInput {
    * declared servers its implementation runs, writes the active
    * implementation's form (`none` writes the adapter form), and records both
    * forms on the agent's index row (RMV-05). A plugin that declares no MCP
-   * server passes an empty `declaredMcpServers`.
+   * server passes an empty `declaredMcpServers`. `memoryServers` are the keys of
+   * the servers that run without an entry in `mcp-adapter.json`; an agent that
+   * grants one of them gets the memory form in place of the adapter form
+   * (D-PO5-04).
    */
   readonly mcpGrantForms: {
     readonly active: ActiveMcpImplementation;
     readonly declaredMcpServers: Readonly<Record<string, unknown>>;
+    readonly memoryServers: ReadonlySet<string>;
   };
   /**
    * D-CF4-04: the skills phase's recorded rows. The stage reads each row's
@@ -206,6 +211,12 @@ export interface StageAgentsCommitResult {
    * orchestrator reports these as post-commit warnings.
    */
   readonly failed: readonly UnstageAgentFailure[];
+  /**
+   * D-PO5-04: one notice for each grant that a staged agent does not get,
+   * because its server runs without an entry. The caller shows them once the
+   * commit returned. `warnings` does not repeat them.
+   */
+  readonly notices: readonly McpAgentGrantLeftOutNotice[];
 }
 
 export type PreparedAgentsStaging = PreparedAgentsNoop | PreparedAgentsStaged;

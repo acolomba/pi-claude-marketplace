@@ -15,10 +15,13 @@ import {
   BODY,
   builtinBlock,
   indexPath,
+  memoryBlock,
+  memoryRow,
   optionText,
   readIndexRows,
   storedRow,
   swappedRow,
+  wholeGrantBlock,
   withOptionBody,
   writeAgent,
   writeIndex,
@@ -29,6 +32,7 @@ import { runWithSoftDeps } from "../../shared/notification-run-seeds.ts";
 import { marketplaceRecord, pluginRecord, savedKey, seedState } from "../scope-state-seeds.ts";
 
 import type { McpImplementationId } from "../../../extensions/pi-claude-marketplace/domain/mcp-implementation.ts";
+import type { AgentGrantsStepOptions } from "../../../extensions/pi-claude-marketplace/orchestrators/mcp/agent-grants-step.ts";
 import type { ScopeRootsRelation } from "../../../extensions/pi-claude-marketplace/orchestrators/scope-roots.ts";
 import type { AgentsIndexEntry } from "../../../extensions/pi-claude-marketplace/persistence/agents-index-schema.ts";
 import type { ScopedLocations } from "../../../extensions/pi-claude-marketplace/persistence/locations.ts";
@@ -41,7 +45,14 @@ import type {
 import type { NotificationRun } from "../../../extensions/pi-claude-marketplace/shared/notification-run.ts";
 import type { TestContext } from "node:test";
 
-const NOT_A_CHILD = {};
+/** A session that is no pi-subagents child, in which each server has an entry. */
+function stepOptions(overrides: Partial<AgentGrantsStepOptions> = {}): AgentGrantsStepOptions {
+  return { env: {}, memoryServersOf: () => () => new Set(), ...overrides };
+}
+
+function neverAsked(): never {
+  throw new Error("a pi-subagents child reads no servers");
+}
 
 function runFor(mcpImplementation: ActiveMcpImplementation): NotificationRun {
   return runWithSoftDeps({
@@ -148,7 +159,7 @@ test("MGRT-01 / D-PO2-05: with no active implementation, writes a changed value 
   const ctx = contextFor(cwd, true);
 
   // act
-  await agentGrantsStep({ pi, ctx, snapshot: runFor("none") }, NOT_A_CHILD);
+  await agentGrantsStep({ pi, ctx, snapshot: runFor("none") }, stepOptions());
 
   // assert
   assert.strictEqual(await readFile(agentPath(user), "utf8"), adapterBlock() + optionText("blue"));
@@ -175,7 +186,7 @@ test("D-PO-06: writes the value saved for the source of the marketplace and not 
   const ctx = contextFor(cwd, false);
 
   // act
-  await agentGrantsStep({ pi, ctx, snapshot: runFor("none") }, NOT_A_CHILD);
+  await agentGrantsStep({ pi, ctx, snapshot: runFor("none") }, stepOptions());
 
   // assert
   assert.strictEqual(await readFile(agentPath(user), "utf8"), adapterBlock() + optionText("blue"));
@@ -195,7 +206,7 @@ test("D-PO2-05 / D-PO2-08: with no active implementation and no text that names 
   const ctx = contextFor(cwd, false);
 
   // act
-  await agentGrantsStep({ pi, ctx, snapshot: runFor("none") }, NOT_A_CHILD);
+  await agentGrantsStep({ pi, ctx, snapshot: runFor("none") }, stepOptions());
 
   // assert
   assert.deepStrictEqual(await filesOf(user), before);
@@ -213,7 +224,10 @@ test("MGRT-02 / D-MB-12: in a pi-subagents background child, reads nothing from 
   const ctx = mock<ExtensionContext>({ exactParams: true, name: "extension context" });
 
   // act
-  await agentGrantsStep({ pi, ctx, snapshot: runFor("builtin") }, { PI_SUBAGENT_CHILD: "1" });
+  await agentGrantsStep(
+    { pi, ctx, snapshot: runFor("builtin") },
+    stepOptions({ env: { PI_SUBAGENT_CHILD: "1" }, memoryServersOf: neverAsked }),
+  );
 
   // assert
   assert.strictEqual(await readFile(agentPath(user), "utf8"), adapterBlock() + BODY);
@@ -231,7 +245,7 @@ test("MGRT-01 / D-MB-03: under Pi's built-in MCP, rewrites the adapter form in b
   const ctx = contextFor(cwd, true);
 
   // act
-  await agentGrantsStep({ pi, ctx, snapshot: runFor("builtin") }, NOT_A_CHILD);
+  await agentGrantsStep({ pi, ctx, snapshot: runFor("builtin") }, stepOptions());
 
   // assert
   assert.strictEqual(await readFile(agentPath(user), "utf8"), builtinBlock() + BODY);
@@ -252,7 +266,7 @@ test("MGRT-01 / D-MB-03: under pi-mcp-adapter, rewrites the built-in form back t
   const ctx = contextFor(cwd, false);
 
   // act
-  await agentGrantsStep({ pi, ctx, snapshot: runFor("adapter") }, NOT_A_CHILD);
+  await agentGrantsStep({ pi, ctx, snapshot: runFor("adapter") }, stepOptions());
 
   // assert
   assert.strictEqual(await readFile(agentPath(user), "utf8"), adapterBlock() + BODY);
@@ -270,7 +284,7 @@ test("D-06: a user state.json that does not load blocks no rewrite and stays as 
   const ctx = contextFor(cwd, false);
 
   // act
-  await agentGrantsStep({ pi, ctx, snapshot: runFor("builtin") }, NOT_A_CHILD);
+  await agentGrantsStep({ pi, ctx, snapshot: runFor("builtin") }, stepOptions());
 
   // assert
   assert.strictEqual(await readFile(agentPath(user), "utf8"), builtinBlock() + BODY);
@@ -293,7 +307,7 @@ test("GEN-02: a project scope of another generation keeps its agent files while 
   const ctx = contextFor(cwd, true);
 
   // act
-  await agentGrantsStep({ pi, ctx, snapshot: runFor("builtin") }, NOT_A_CHILD);
+  await agentGrantsStep({ pi, ctx, snapshot: runFor("builtin") }, stepOptions());
 
   // assert
   assert.strictEqual(await readFile(agentPath(user), "utf8"), builtinBlock() + BODY);
@@ -318,7 +332,7 @@ test("D-LOC-01: in a project Pi does not trust, rewrites only the user scope", a
   const ctx = contextFor(cwd, false);
 
   // act
-  await agentGrantsStep({ pi, ctx, snapshot: runFor("builtin") }, NOT_A_CHILD);
+  await agentGrantsStep({ pi, ctx, snapshot: runFor("builtin") }, stepOptions());
 
   // assert
   assert.deepStrictEqual(await readIndexRows(user), [swappedRow(userRow, "builtin")]);
@@ -352,7 +366,7 @@ for (const relation of [
     when(() => relate(cwd)).thenResolve(relation);
 
     // act
-    await agentGrantsStep({ pi, ctx, snapshot: runFor("builtin") }, NOT_A_CHILD, relate);
+    await agentGrantsStep({ pi, ctx, snapshot: runFor("builtin") }, stepOptions({ relate }));
 
     // assert
     assert.strictEqual(await readFile(agentPath(user), "utf8"), adapterBlock() + BODY);
@@ -385,7 +399,7 @@ test("ISO-04: while the scope roots are distinct, rewrites both scopes of a trus
   when(() => relate(cwd)).thenResolve({ kind: "distinct" });
 
   // act
-  await agentGrantsStep({ pi, ctx, snapshot: runFor("builtin") }, NOT_A_CHILD, relate);
+  await agentGrantsStep({ pi, ctx, snapshot: runFor("builtin") }, stepOptions({ relate }));
 
   // assert
   assert.deepStrictEqual(await readIndexRows(user), [swappedRow(userRow, "builtin")]);
@@ -406,7 +420,7 @@ test("NFR-2: a held user-scope lock skips the user scope and still rewrites the 
 
   // act
   await withLockedStateTransaction(user, () =>
-    agentGrantsStep({ pi, ctx, snapshot: runFor("builtin") }, NOT_A_CHILD),
+    agentGrantsStep({ pi, ctx, snapshot: runFor("builtin") }, stepOptions()),
   );
 
   // assert
@@ -429,7 +443,7 @@ test("NFR-2: a trust question that throws resolves the step after the user scope
   when(() => ctx.isProjectTrusted()).thenThrow(new Error("the trust store is unreadable"));
 
   // act
-  await agentGrantsStep({ pi, ctx, snapshot: runFor("builtin") }, NOT_A_CHILD);
+  await agentGrantsStep({ pi, ctx, snapshot: runFor("builtin") }, stepOptions());
 
   // assert
   assert.deepStrictEqual(await readIndexRows(user), [swappedRow(userRow, "builtin")]);
@@ -445,7 +459,7 @@ test("MGRT-01: a scope with no agents index stays absent", async (t) => {
   const ctx = contextFor(cwd, true);
 
   // act
-  await agentGrantsStep({ pi, ctx, snapshot: runFor("builtin") }, NOT_A_CHILD);
+  await agentGrantsStep({ pi, ctx, snapshot: runFor("builtin") }, stepOptions());
 
   // assert
   await assert.rejects(stat(user.extensionRoot), { code: "ENOENT" });
@@ -464,7 +478,7 @@ test("NFR-2: an unparseable user agents index changes nothing there and the proj
   const ctx = contextFor(cwd, true);
 
   // act
-  await agentGrantsStep({ pi, ctx, snapshot: runFor("builtin") }, NOT_A_CHILD);
+  await agentGrantsStep({ pi, ctx, snapshot: runFor("builtin") }, stepOptions());
 
   // assert
   assert.strictEqual(await readFile(indexPath(user), "utf8"), "{ not json");
@@ -484,7 +498,7 @@ test("T-04-13: an index with a corrupt row saves nothing and the step resolves",
   const ctx = contextFor(cwd, false);
 
   // act
-  await agentGrantsStep({ pi, ctx, snapshot: runFor("builtin") }, NOT_A_CHILD);
+  await agentGrantsStep({ pi, ctx, snapshot: runFor("builtin") }, stepOptions());
 
   // assert
   assert.strictEqual(await readFile(target, "utf8"), adapterBlock() + BODY);
@@ -504,7 +518,7 @@ test("D-PO2-05 / D-MB-03: one start writes the active grant form and a changed v
   const ctx = contextFor(cwd, false);
 
   // act
-  await agentGrantsStep({ pi, ctx, snapshot: runFor("builtin") }, NOT_A_CHILD);
+  await agentGrantsStep({ pi, ctx, snapshot: runFor("builtin") }, stepOptions());
 
   // assert
   assert.strictEqual(await readFile(agentPath(user), "utf8"), builtinBlock() + optionText("blue"));
@@ -530,7 +544,7 @@ for (const { label, plugins } of [
     const ctx = contextFor(cwd, false);
 
     // act
-    await agentGrantsStep({ pi, ctx, snapshot: runFor("adapter") }, NOT_A_CHILD);
+    await agentGrantsStep({ pi, ctx, snapshot: runFor("adapter") }, stepOptions());
 
     // assert
     assert.deepStrictEqual(await filesOf(user), before);
@@ -551,7 +565,7 @@ test("D-PO2-05: a start with no changed value takes no lock and writes nothing",
 
   // act: a step that asked for the held lock would log that it is held
   await withLockedStateTransaction(user, () =>
-    agentGrantsStep({ pi, ctx, snapshot: runFor("adapter") }, NOT_A_CHILD),
+    agentGrantsStep({ pi, ctx, snapshot: runFor("adapter") }, stepOptions()),
   );
 
   // assert
@@ -572,7 +586,7 @@ test("D-PO2-05: a state.json that does not load keeps the text, blocks no swap, 
   const ctx = contextFor(cwd, false);
 
   // act
-  await agentGrantsStep({ pi, ctx, snapshot: runFor("builtin") }, NOT_A_CHILD);
+  await agentGrantsStep({ pi, ctx, snapshot: runFor("builtin") }, stepOptions());
 
   // assert
   assert.strictEqual(await readFile(agentPath(user), "utf8"), builtinBlock() + optionText("core"));
@@ -594,7 +608,10 @@ test("MGRT-02 / D-PO2-05: in a pi-subagents background child, reads nothing from
   const ctx = mock<ExtensionContext>({ exactParams: true, name: "extension context" });
 
   // act
-  await agentGrantsStep({ pi, ctx, snapshot: runFor("adapter") }, { PI_SUBAGENT_CHILD: "1" });
+  await agentGrantsStep(
+    { pi, ctx, snapshot: runFor("adapter") },
+    stepOptions({ env: { PI_SUBAGENT_CHILD: "1" }, memoryServersOf: neverAsked }),
+  );
 
   // assert
   assert.deepStrictEqual(await filesOf(user), before);
@@ -613,7 +630,7 @@ test("D-LOC-01 / D-PO2-05: in a project Pi does not trust, writes a changed valu
   const ctx = contextFor(cwd, false);
 
   // act
-  await agentGrantsStep({ pi, ctx, snapshot: runFor("adapter") }, NOT_A_CHILD);
+  await agentGrantsStep({ pi, ctx, snapshot: runFor("adapter") }, stepOptions());
 
   // assert
   assert.deepStrictEqual(await readIndexRows(user), [withOptionBody(userRow, "blue")]);
@@ -638,8 +655,9 @@ for (const relation of [
     when(() => ctx.cwd).thenReturn(cwd);
 
     // act
-    await agentGrantsStep({ pi, ctx, snapshot: runFor("adapter") }, NOT_A_CHILD, () =>
-      Promise.resolve(relation),
+    await agentGrantsStep(
+      { pi, ctx, snapshot: runFor("adapter") },
+      stepOptions({ relate: () => Promise.resolve(relation) }),
     );
 
     // assert
@@ -661,7 +679,7 @@ test("GEN-02 / D-PO2-05: a scope of another generation keeps the texts of its ag
   const ctx = contextFor(cwd, false);
 
   // act
-  await agentGrantsStep({ pi, ctx, snapshot: runFor("adapter") }, NOT_A_CHILD);
+  await agentGrantsStep({ pi, ctx, snapshot: runFor("adapter") }, stepOptions());
 
   // assert
   assert.deepStrictEqual(await filesOf(user), before);
@@ -684,7 +702,7 @@ test("NFR-2 / D-PO2-05: a held lock keeps the text until the next start", async 
 
   // act
   await withLockedStateTransaction(user, () =>
-    agentGrantsStep({ pi, ctx, snapshot: runFor("adapter") }, NOT_A_CHILD),
+    agentGrantsStep({ pi, ctx, snapshot: runFor("adapter") }, stepOptions()),
   );
 
   // assert
@@ -706,7 +724,7 @@ test("D-PO2-07 / D-PO1-09: a saved value that no longer fits gives the reference
   const ctx = contextFor(cwd, false);
 
   // act
-  await agentGrantsStep({ pi, ctx, snapshot: runFor("adapter") }, NOT_A_CHILD);
+  await agentGrantsStep({ pi, ctx, snapshot: runFor("adapter") }, stepOptions());
 
   // assert
   const reference = "${user_config.note}";
@@ -729,7 +747,7 @@ test("D-PO2-07: a file of saved values that cannot be read gives the reference b
   const ctx = contextFor(cwd, false);
 
   // act
-  await agentGrantsStep({ pi, ctx, snapshot: runFor("adapter") }, NOT_A_CHILD);
+  await agentGrantsStep({ pi, ctx, snapshot: runFor("adapter") }, stepOptions());
 
   // assert
   assert.strictEqual(
@@ -751,7 +769,7 @@ test("D-PO2-07: a record whose options do not parse gives the reference back", a
   const ctx = contextFor(cwd, false);
 
   // act
-  await agentGrantsStep({ pi, ctx, snapshot: runFor("adapter") }, NOT_A_CHILD);
+  await agentGrantsStep({ pi, ctx, snapshot: runFor("adapter") }, stepOptions());
 
   // assert
   assert.strictEqual(
@@ -760,4 +778,32 @@ test("D-PO2-07: a record whose options do not parse gives the reference back", a
   );
   verify(pi);
   verify(ctx);
+});
+
+test("D-PO5-04: asks for the servers without an entry in each scope, and a second start writes nothing", async (t) => {
+  // arrange
+  const { cwd, user, project } = await scopes(t);
+  for (const locations of [user, project]) {
+    const { memoryForm: _none, ...row } = memoryRow(agentPath(locations));
+    await writeAgent(agentPath(locations), wholeGrantBlock() + BODY);
+    await writeIndex(locations, [row]);
+  }
+
+  const pi = inventory();
+  const inMemory = { user: new Set(["plugin_demo_stub_"]), project: new Set<string>() };
+  const options = stepOptions({ memoryServersOf: (scope) => () => inMemory[scope] });
+  const start = (): Promise<void> =>
+    agentGrantsStep({ pi, ctx: contextFor(cwd, true), snapshot: runFor("adapter") }, options);
+
+  // act
+  await start();
+  const afterFirst = await filesOf(user);
+  await start();
+
+  // assert
+  assert.strictEqual(await readFile(agentPath(user), "utf8"), memoryBlock() + BODY);
+  assert.deepStrictEqual(await readIndexRows(user), [memoryRow(agentPath(user))]);
+  assert.strictEqual(await readFile(agentPath(project), "utf8"), wholeGrantBlock() + BODY);
+  assert.deepStrictEqual(await filesOf(user), afterFirst);
+  verify(pi);
 });

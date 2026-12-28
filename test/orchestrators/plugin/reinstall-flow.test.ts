@@ -1039,14 +1039,17 @@ test("D-PG3-03: a load keeps an earlier ordinary agent's async false bytes and a
     assert.ok(recordBefore !== undefined);
 
     // act: the agents pass is the only step of a load that rewrites an agent file
-    const loadOptions = () => Promise.reject(new Error("no row stores an option body"));
+    const facts = {
+      loadOptions: () => Promise.reject(new Error("no row stores an option body")),
+      memoryServersOf: () => new Set<string>(),
+    };
     const rewriteNeeded = [
-      await needsAgentRewrite(locations, { active: "adapter", loadOptions }),
-      await needsAgentRewrite(locations, { active: "builtin", loadOptions }),
+      await needsAgentRewrite(locations, { active: "adapter", ...facts }),
+      await needsAgentRewrite(locations, { active: "builtin", ...facts }),
     ];
     await rewriteAgents(
       locations,
-      { active: "builtin", loadOptions },
+      { active: "builtin", ...facts },
       createRemovalOps(),
       () => undefined,
     );

@@ -18,6 +18,11 @@
  * and the hooks bridge read to know the tools of these servers (D-PO5-04). Of
  * the keys that have one namespace in Pi, the set holds one at most.
  *
+ * It also answers which servers of a plugin have no entry, so the agent grants
+ * step can give each agent a grant that pi-subagents accepts (D-PO5-04). This
+ * answer comes from the records and the file of one scope alone: a user's agent
+ * file must not change each time the user goes to another project.
+ *
  * NFR-2: a scope, a record, or a file that cannot be read is debug-logged on
  * the `mcp` channel, its live servers stay, and the other servers register.
  * NFR-5: reading the records and registering a server use no network. The wake
@@ -53,6 +58,7 @@ import { projectScopeLoads } from "../scope-roots.ts";
 import { isInFailure, walkEnabledRecords } from "./enabled-records.ts";
 import { takenNameNotice } from "./taken-names.ts";
 
+import type { MemoryServersLookup } from "../../bridges/agents/index.ts";
 import type { McpConfigDoc } from "../../bridges/mcp/adapter-doc.ts";
 import type { ExtensionAPI, ExtensionContext } from "../../platform/pi-api.ts";
 import type { NotificationRun } from "../../shared/notification-run.ts";
@@ -80,6 +86,12 @@ export interface RuntimeServers {
    * latest, and the work goes on.
    */
   readonly afterLoad: (input: RuntimeServerInput) => Promise<void>;
+  /**
+   * D-PO5-04: the servers of each plugin of `scope` that have no entry, as the
+   * newest pass found them. A plugin has no answer when that pass did not read
+   * its scope or its record, or found no enabled record of it with a server.
+   */
+  readonly memoryServersOf: (scope: Scope) => MemoryServersLookup;
 }
 
 /** What `createRuntimeServers` works with. */
@@ -119,8 +131,22 @@ interface ServerChoice {
   readonly taken: TakenNames;
 }
 
+/** What one record wants of the adapter's memory. */
+interface RecordPlan {
+  readonly scope: Scope;
+  readonly marketplace: string;
+  readonly plugin: string;
+  readonly servers: readonly MemoryServer[];
+  /** The keys of the servers that would run from memory, but whose options block them. */
+  readonly blockedKeys: readonly string[];
+}
+
+/** The keys of the servers without an entry, by scope and then by plugin. */
+type KeysWithoutEntry = ReadonlyMap<Scope, ReadonlyMap<string, ReadonlySet<string>>>;
+
 /** What one pass over the records and the adapter's files found. */
 interface WantedServers extends ServerChoice {
+  readonly withoutEntry: KeysWithoutEntry;
   /** Every server that the records want, in record order. */
   readonly found: readonly MemoryServer[];
   /** The scopes and records that could not be read, whose live servers stay. */
@@ -137,49 +163,58 @@ function debugLog(detail: string): void {
   hookDebugLog(detail, "mcp");
 }
 
-/**
- * The declared servers of one record that run from memory when no file has an
- * entry for them, by their key. A server of a plugin without options never left
- * its file for one.
- */
-function memoryServersOf(
+/** The declared servers of one record that name an option where an entry would show it. */
+interface MemoryCandidates {
+  /** Those that run from memory when no file has an entry for them, by their key. */
+  readonly runnable: Readonly<Record<string, unknown>>;
+  /** The keys of those whose options block them. */
+  readonly blockedKeys: readonly string[];
+}
+
+/** A server of a plugin without options never left its file for one. */
+function memoryCandidatesOf(
   { plugin, servers, options }: RecordServers,
   env: NodeJS.ProcessEnv,
-): Record<string, unknown> {
+): MemoryCandidates {
+  const runnable: Record<string, unknown> = {};
+  const blockedKeys: string[] = [];
   const declared = declaredOptions(withAdapterOptionValues(options, env));
   if (declared === undefined) {
-    return {};
+    return { runnable, blockedKeys };
   }
 
-  const found: Record<string, unknown> = {};
   for (const { name, config } of servers) {
     const key = ADAPTER_PROFILE.serverName(plugin, name);
-    if (ADAPTER_PROFILE.classify(config).kind !== "supported" || Object.hasOwn(found, key)) {
+    if (ADAPTER_PROFILE.classify(config).kind !== "supported" || Object.hasOwn(runnable, key)) {
       continue;
     }
 
+    const namesOption = directOptionKeys(config).length > 0;
     const block = mcpOptionBlock(config, declared, env);
     if (block !== undefined) {
       debugLog(
         `MCP server ${key} does not run from memory: ${block.reason} (${block.keys.join(", ")})`,
       );
-    } else if (directOptionKeys(config).length > 0) {
-      found[key] = config;
+      if (namesOption) {
+        blockedKeys.push(key);
+      }
+    } else if (namesOption) {
+      runnable[key] = config;
     }
   }
 
-  return found;
+  return { runnable, blockedKeys };
 }
 
-/** The servers that one record wants in the adapter's memory. */
-function wantedOf(record: RecordServers, facts: BuildFacts): MemoryServer[] {
+/** What one record wants of the adapter's memory; no server while its file cannot be read. */
+function planOf(record: RecordServers, facts: BuildFacts): RecordPlan {
   const { scope, marketplace, plugin, pluginRoot, pluginData, description } = record;
   const file = facts.files.get(scope);
   if (file === undefined) {
-    return [];
+    return { scope, marketplace, plugin, servers: [], blockedKeys: [] };
   }
 
-  const servers = memoryServersOf(record, facts.env);
+  const { runnable, blockedKeys } = memoryCandidatesOf(record, facts.env);
   const definitions = runtimeDefinitions({
     plugin,
     marketplace,
@@ -191,18 +226,55 @@ function wantedOf(record: RecordServers, facts: BuildFacts): MemoryServer[] {
       env: facts.env,
       options: declaredOptions(record.options),
     },
-    servers,
-    choices: storedChoicesFor(file, plugin, marketplace, Object.keys(servers)),
+    servers: runnable,
+    choices: storedChoicesFor(file, plugin, marketplace, Object.keys(runnable)),
     description,
     unusedTool: facts.unusedTool,
   });
-  return [...definitions].map(([key, definition]) => ({
+  const servers = [...definitions].map(([key, definition]) => ({
     key,
     scope,
     marketplace,
     plugin,
     definition,
   }));
+  return { scope, marketplace, plugin, servers, blockedKeys };
+}
+
+function pluginId({ plugin, marketplace }: Pick<RecordPlan, "plugin" | "marketplace">): string {
+  return `${plugin}@${marketplace}`;
+}
+
+/**
+ * D-PO5-04: the servers of each record of one scope that have no entry in its
+ * file. The options of a server can block it: it is in the set too, so a value
+ * that is gone for a while writes no agent file. Of the servers with one
+ * namespace in Pi, only one is in a set, and a server that runs comes before a
+ * blocked one, because an agent must not get the own tool of another plugin's
+ * server.
+ */
+function keysWithoutEntry(
+  plans: readonly RecordPlan[],
+  file: McpConfigDoc,
+): ReadonlyMap<string, ReadonlySet<string>> {
+  const keys = new Map(plans.map((plan) => [pluginId(plan), new Set<string>()]));
+  const entries = Object.keys(file.serverMaps.get(file.serverKey) ?? {});
+  const namespaces = new Set(entries.map((key) => foldedMcpServerKey(key)));
+  const candidates = [
+    ...plans.map((plan) => ({ plan, planKeys: plan.servers.map(({ key }) => key) })),
+    ...plans.map((plan) => ({ plan, planKeys: plan.blockedKeys })),
+  ];
+  for (const { plan, planKeys } of candidates) {
+    for (const key of planKeys) {
+      const namespace = foldedMcpServerKey(key);
+      if (!namespaces.has(namespace)) {
+        namespaces.add(namespace);
+        keys.get(pluginId(plan))?.add(key);
+      }
+    }
+  }
+
+  return keys;
 }
 
 /**
@@ -318,6 +390,7 @@ export function createRuntimeServers({ keys, env }: RuntimeServersDeps): Runtime
   // The number of the newest pass. An older one whose load stopped waiting for
   // it changes nothing more.
   let newest = 0;
+  let withoutEntry: KeysWithoutEntry = new Map();
 
   const wantedServers = async (ctx: ExtensionContext): Promise<WantedServers> => {
     // One read, so the adapter's files, the records, and the values of a pass
@@ -327,11 +400,27 @@ export function createRuntimeServers({ keys, env }: RuntimeServersDeps): Runtime
     const saved = await readSavedOptions(locationsFor("user", cwd));
     const scopes: readonly Scope[] = projectLoads ? SCOPES : ["user"];
     const files = await readAdapterFiles(scopes, cwd);
-    const { found, failures } = await walkEnabledRecords({ cwd, projectLoads, saved }, (record) =>
-      wantedOf(record, { cwd, files, env, unusedTool }),
+    const { found: plans, failures } = await walkEnabledRecords(
+      { cwd, projectLoads, saved },
+      (record) => [planOf(record, { cwd, files, env, unusedTool })],
     );
+    const found = plans.flatMap(({ servers }) => servers);
     const unread = scopes.filter((scope) => !files.has(scope)).map((scope) => ({ scope }));
-    return { found, ...chosenServers(found, files), failures: [...failures, ...unread] };
+    const foundWithoutEntry = new Map(
+      [...files].map(([scope, file]) => [
+        scope,
+        keysWithoutEntry(
+          plans.filter((plan) => plan.scope === scope),
+          file,
+        ),
+      ]),
+    );
+    return {
+      found,
+      ...chosenServers(found, files),
+      withoutEntry: foundWithoutEntry,
+      failures: [...failures, ...unread],
+    };
   };
 
   /**
@@ -425,6 +514,7 @@ export function createRuntimeServers({ keys, env }: RuntimeServersDeps): Runtime
       return;
     }
 
+    withoutEntry = wanted.withoutEntry;
     await endUnwanted(wanted);
     if (pass !== newest) {
       return;
@@ -460,15 +550,17 @@ export function createRuntimeServers({ keys, env }: RuntimeServersDeps): Runtime
 
   return {
     atSessionStart: async ({ pi, ctx, snapshot }) => {
+      const pass = ++newest;
+      withoutEntry = new Map();
       if (snapshot.softDeps.mcpImplementation !== "adapter") {
         return;
       }
 
-      const pass = ++newest;
-      const { servers } = await wantedServers(ctx);
+      const wanted = await wantedServers(ctx);
       if (pass === newest) {
+        withoutEntry = wanted.withoutEntry;
         // `afterLoad` asks again for a name that is taken now.
-        register(pi, servers);
+        register(pi, wanted.servers);
       }
     },
     afterLoad: async (input) => {
@@ -476,5 +568,6 @@ export function createRuntimeServers({ keys, env }: RuntimeServersDeps): Runtime
         await settlesWithin(followLoad(input), WAKE_WAIT_MS);
       }
     },
+    memoryServersOf: (scope) => (row) => withoutEntry.get(scope)?.get(pluginId(row)),
   };
 }

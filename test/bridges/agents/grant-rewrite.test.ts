@@ -24,6 +24,8 @@ import {
   heldOnlyRow,
   indexPath,
   legacyRow,
+  memoryBlock,
+  memoryRow,
   NAME,
   optionText,
   OTHER_NAME,
@@ -33,13 +35,18 @@ import {
   sameGrantForms,
   storedRow,
   swappedRow,
+  wholeGrantBlock,
   withOptionBody,
   writeAgent,
   writeIndex,
 } from "./agent-grant-seeds.ts";
 
-import type { AgentRewriteInput } from "../../../extensions/pi-claude-marketplace/bridges/agents/grant-rewrite.ts";
+import type {
+  AgentRewriteInput,
+  MemoryServersLookup,
+} from "../../../extensions/pi-claude-marketplace/bridges/agents/grant-rewrite.ts";
 import type { ResolvedOptions } from "../../../extensions/pi-claude-marketplace/domain/user-config.ts";
+import type { AgentsIndexRow } from "../../../extensions/pi-claude-marketplace/persistence/agents-index-io.ts";
 import type { AgentsIndexEntry } from "../../../extensions/pi-claude-marketplace/persistence/agents-index-schema.ts";
 import type { ScopedLocations } from "../../../extensions/pi-claude-marketplace/persistence/locations.ts";
 import type { RemovalOps } from "../../../extensions/pi-claude-marketplace/shared/fs-utils.ts";
@@ -50,10 +57,28 @@ const CORRECTED_ADAPTER =
   "the agent runs in the background (`async: true`); " +
   "a launch before pi-mcp-adapter has cached the server's tools still fails";
 
-/** A pass over rows that name no option: it swaps grants, and it may not ask for option values. */
-function grantsOnly(active: "adapter" | "builtin"): AgentRewriteInput {
+/** The lookup of a scope in which each server has an entry. */
+function noServersInMemory(): ReadonlySet<string> {
+  return new Set();
+}
+
+/** The lookup of a pass that may not ask for the servers without an entry. */
+function neverAsked(): never {
+  throw new Error("only pi-mcp-adapter runs a server without an entry");
+}
+
+/**
+ * A pass over rows that name no option: it swaps grants, and it may not ask for
+ * option values. Under pi-mcp-adapter, `memoryServersOf` says which servers have
+ * no entry.
+ */
+function grantsOnly(
+  active: "adapter" | "builtin",
+  memoryServersOf: MemoryServersLookup = noServersInMemory,
+): AgentRewriteInput {
   return {
     active,
+    memoryServersOf: active === "adapter" ? memoryServersOf : neverAsked,
     loadOptions: () => Promise.reject(new Error("no row stores an option body")),
   };
 }
@@ -68,7 +93,11 @@ function noteOptions(note: string): ResolvedOptions {
 
 /** A pass that gives every row the saved `note`. */
 function withNote(active: "adapter" | "builtin" | undefined, note: string): AgentRewriteInput {
-  return { active, loadOptions: () => Promise.resolve(() => noteOptions(note)) };
+  return {
+    active,
+    memoryServersOf: active === "adapter" ? noServersInMemory : neverAsked,
+    loadOptions: () => Promise.resolve(() => noteOptions(note)),
+  };
 }
 
 /** The bytes and times of what a pass may write. */
@@ -682,6 +711,308 @@ describe("rewriteAgents", () => {
   });
 });
 
+describe("rewriteAgents memory form", () => {
+  test("D-PO5-04 / MGRT-01: a switch to the built-in form replaces the memory block, keeps both base forms, and drops the memory form", async (t) => {
+    // arrange
+    const locations = await userScope(t);
+    const row = memoryRow(agentPath(locations));
+    await writeAgent(agentPath(locations), memoryBlock() + BODY);
+    await writeIndex(locations, [row]);
+
+    // act
+    await rewriteAgents(locations, grantsOnly("builtin"), createRemovalOps(), lockHeld);
+
+    // assert
+    const { memoryForm: _left, ...base } = row;
+    assert.strictEqual(await readFile(agentPath(locations), "utf8"), builtinBlock() + BODY);
+    assert.deepStrictEqual(await readIndexRows(locations), [swappedRow(base, "builtin")]);
+  });
+
+  test("AG-5 / D-PO5-04: a file that the user edited keeps its bytes and its row keeps the memory form", async (t) => {
+    // arrange
+    const locations = await userScope(t);
+    const row = memoryRow(agentPath(locations));
+    const edited = memoryBlock().replace("Helps with", "Edited by hand,") + BODY;
+    await writeAgent(agentPath(locations), edited);
+    await writeIndex(locations, [row]);
+
+    // act
+    await rewriteAgents(locations, grantsOnly("builtin"), createRemovalOps(), lockHeld);
+
+    // assert
+    assert.strictEqual(await readFile(agentPath(locations), "utf8"), edited);
+    assert.deepStrictEqual(await readIndexRows(locations), [row]);
+  });
+
+  const WARNINGS = memoryRow("").warnings;
+  const STUB = "plugin_demo_stub_";
+  const FILES = "plugin_demo_files_";
+  const TWO_SERVERS = agentBlock(`tools: read,mcp:${STUB},mcp:${FILES}`, WARNINGS);
+  const STUB_IN_MEMORY = agentBlock(`tools: read,mcp__${STUB},mcp:${FILES}`, WARNINGS);
+  const BOTH_IN_MEMORY = agentBlock(`tools: read,mcp__${STUB},mcp__${FILES}`, WARNINGS);
+  const ECHO_LEFT_OUT =
+    `the agent does not get these tools of the server "${STUB}": echo. The command, arguments, ` +
+    "or address of the server hold a secret, so the server runs without an entry, and " +
+    "pi-subagents can give an agent only all tools of such a server. To give the agent all of " +
+    `them, name mcp__${STUB} in the tools of a pi-subagents agent override.`;
+  const NO_ECHO = agentBlock("tools: read", [
+    ...WARNINGS,
+    `"${ECHO_LEFT_OUT.replaceAll('"', '\\"')}"`,
+  ]);
+
+  /** The row of an agent that grants two whole servers, with the memory form `block`. */
+  function twoServerRow(targetPath: string, block?: string): AgentsIndexRow {
+    const { memoryForm, ...row } = memoryRow(targetPath);
+    const { adapter, builtin } = row.mcpForms;
+    assert.ok(memoryForm !== undefined && adapter !== undefined && builtin !== undefined);
+    return {
+      ...row,
+      mcpImplementation: "adapter",
+      mcpForms: { adapter: { ...adapter, frontmatter: TWO_SERVERS }, builtin },
+      ...(block !== undefined && { memoryForm: { ...memoryForm, frontmatter: block } }),
+    };
+  }
+
+  /** The row of `memoryRow` while its server has an entry. */
+  function wholeGrantRow(targetPath: string): AgentsIndexRow {
+    const { memoryForm: _none, ...row } = memoryRow(targetPath);
+    return row;
+  }
+
+  /** The row of `memoryRow` while its file holds the built-in form. */
+  function builtinRow(targetPath: string): AgentsIndexRow {
+    const { mcpForms, ...row } = wholeGrantRow(targetPath);
+    const { adapter, builtin } = mcpForms;
+    assert.ok(adapter !== undefined && builtin !== undefined);
+    return {
+      ...row,
+      warnings: [...builtin.warnings],
+      droppedTools: [...builtin.droppedTools],
+      mcpImplementation: "builtin",
+      mcpForms: { adapter, builtin },
+    };
+  }
+
+  /** The row of an agent that grants one tool of a server without an entry. */
+  function noEchoRow(targetPath: string): AgentsIndexEntry {
+    const row = storedRow(targetPath, "adapter");
+    const warnings = [...row.warnings, ECHO_LEFT_OUT];
+    return {
+      ...row,
+      warnings,
+      memoryForm: {
+        frontmatter: NO_ECHO,
+        warnings,
+        droppedTools: [],
+        agent: NAME,
+        leftOut: [{ server: STUB, tools: ["echo"] }],
+        starts: true,
+      },
+    };
+  }
+
+  /** One row and its file before a pass, the servers without an entry, and what the pass leaves. */
+  interface GrantCase {
+    readonly label: string;
+    readonly block: string;
+    readonly row: (targetPath: string) => AgentsIndexEntry;
+    readonly servers: readonly string[] | undefined;
+    readonly nextBlock: string;
+    readonly nextRow: (targetPath: string) => AgentsIndexEntry;
+  }
+
+  for (const { label, block, row, servers, nextBlock, nextRow } of [
+    {
+      label: "a server that lost its entry gives its own tool",
+      block: wholeGrantBlock(),
+      row: wholeGrantRow,
+      servers: [STUB],
+      nextBlock: memoryBlock(),
+      nextRow: memoryRow,
+    },
+    {
+      label: "a server that lost its entry gives no single tool",
+      block: adapterBlock(),
+      row: (targetPath) => storedRow(targetPath, "adapter"),
+      servers: [STUB],
+      nextBlock: NO_ECHO,
+      nextRow: noEchoRow,
+    },
+    {
+      label: "a server that got its entry back gives the stored grant",
+      block: memoryBlock(),
+      row: memoryRow,
+      servers: [],
+      nextBlock: wholeGrantBlock(),
+      nextRow: wholeGrantRow,
+    },
+    {
+      label: "a server that got its entry back gives its single tool again",
+      block: NO_ECHO,
+      row: noEchoRow,
+      servers: [],
+      nextBlock: adapterBlock(),
+      nextRow: (targetPath) => storedRow(targetPath, "adapter"),
+    },
+    {
+      label: "a second server that lost its entry gives another memory form",
+      block: STUB_IN_MEMORY,
+      row: (targetPath) => twoServerRow(targetPath, STUB_IN_MEMORY),
+      servers: [STUB, FILES],
+      nextBlock: BOTH_IN_MEMORY,
+      nextRow: (targetPath) => twoServerRow(targetPath, BOTH_IN_MEMORY),
+    },
+    {
+      label: "a file that still holds the stored grant gets another memory form",
+      block: TWO_SERVERS,
+      row: (targetPath) => twoServerRow(targetPath, STUB_IN_MEMORY),
+      servers: [STUB, FILES],
+      nextBlock: BOTH_IN_MEMORY,
+      nextRow: (targetPath) => twoServerRow(targetPath, BOTH_IN_MEMORY),
+    },
+    {
+      label: "a switch from Pi's built-in MCP gives the memory form at once",
+      block: builtinBlock(),
+      row: builtinRow,
+      servers: [STUB],
+      nextBlock: memoryBlock(),
+      nextRow: memoryRow,
+    },
+    {
+      label: "a switch from Pi's built-in MCP with unknown servers gives the stored grant",
+      block: builtinBlock(),
+      row: builtinRow,
+      servers: undefined,
+      nextBlock: wholeGrantBlock(),
+      nextRow: wholeGrantRow,
+    },
+  ] satisfies readonly GrantCase[]) {
+    test(`D-PO5-04: ${label}, and the next pass has no work`, async (t) => {
+      // arrange
+      const locations = await userScope(t);
+      const target = agentPath(locations);
+      await writeAgent(target, block + BODY);
+      await writeIndex(locations, [row(target)]);
+      const input = grantsOnly("adapter", () => servers && new Set(servers));
+
+      // act
+      const needed = await needsAgentRewrite(locations, input);
+      await rewriteAgents(locations, input, createRemovalOps(), lockHeld);
+
+      // assert
+      assert.strictEqual(needed, true);
+      assert.strictEqual(await readFile(target, "utf8"), nextBlock + BODY);
+      assert.deepStrictEqual(await readIndexRows(locations), [nextRow(target)]);
+      assert.strictEqual(await needsAgentRewrite(locations, input), false);
+    });
+  }
+
+  for (const { label, servers } of [
+    { label: "nobody can tell which servers have an entry", servers: undefined },
+    { label: "the recorded form is the wanted one", servers: new Set([STUB]) },
+  ]) {
+    test(`D-PO5-04: a row with a memory form keeps it, and no file is read, while ${label}`, async (t) => {
+      // arrange
+      const locations = await userScope(t);
+      await writeIndex(locations, [memoryRow(agentPath(locations))]);
+      const indexBefore = await readFile(indexPath(locations), "utf8");
+      const debugLines = captureDebugLog(t);
+      const input = grantsOnly("adapter", () => servers);
+
+      // act
+      const needed = await needsAgentRewrite(locations, input);
+      await rewriteAgents(locations, input, createRemovalOps(), lockHeld);
+
+      // assert
+      assert.strictEqual(needed, false);
+      assert.strictEqual(await readFile(indexPath(locations), "utf8"), indexBefore);
+      assert.deepStrictEqual(debugLines, []);
+    });
+  }
+
+  test("D-PO5-04: asks for the servers of the plugin and marketplace of the row", async (t) => {
+    // arrange
+    const locations = await userScope(t);
+    await writeIndex(locations, [memoryRow(agentPath(locations))]);
+    const asked: string[] = [];
+    const input = grantsOnly("adapter", ({ plugin, marketplace }) => {
+      asked.push(`${plugin}@${marketplace}`);
+      return undefined;
+    });
+
+    // act
+    await needsAgentRewrite(locations, input);
+
+    // assert
+    assert.deepStrictEqual(asked, ["demo@mp"]);
+  });
+
+  test("D-PO5-04 / D-PO2-05: one pass writes the grant of a server that got its entry back and a changed value", async (t) => {
+    // arrange
+    const locations = await userScope(t);
+    const target = agentPath(locations);
+    await writeAgent(target, memoryBlock() + optionText("core"));
+    await writeIndex(locations, [withOptionBody(memoryRow(target), "core")]);
+
+    // act
+    await rewriteAgents(locations, withNote("adapter", "blue"), createRemovalOps(), lockHeld);
+
+    // assert
+    assert.strictEqual(await readFile(target, "utf8"), wholeGrantBlock() + optionText("blue"));
+    assert.deepStrictEqual(await readIndexRows(locations), [
+      withOptionBody(wholeGrantRow(target), "blue"),
+    ]);
+  });
+
+  test("AG-5 / D-PO5-04: a file that the user edited keeps its grant when its server loses the entry", async (t) => {
+    // arrange
+    const locations = await userScope(t);
+    const target = agentPath(locations);
+    await writeAgent(target, wholeGrantBlock().replace("Helps with", "Edited by hand,") + BODY);
+    await writeIndex(locations, [wholeGrantRow(target)]);
+    const before = await filesOf(locations, target);
+    const debugLines = captureDebugLog(t);
+    const input = grantsOnly("adapter", () => new Set([STUB]));
+
+    // act
+    const needed = await needsAgentRewrite(locations, input);
+    await rewriteAgents(locations, input, createRemovalOps(), lockHeld);
+
+    // assert
+    assert.strictEqual(needed, false);
+    assert.deepStrictEqual(await filesOf(locations, target), before);
+    assert.deepStrictEqual(debugLines, [`[mcp] agent ${NAME}: the file holds neither stored form`]);
+  });
+
+  test("AG-4 / D-PO5-04: a stored grant without the generated marker is neither matched nor written", async (t) => {
+    // arrange
+    const locations = await userScope(t);
+    const target = agentPath(locations);
+    const row = twoServerRow(target, STUB_IN_MEMORY);
+    const { adapter } = row.mcpForms;
+    assert.ok(adapter !== undefined);
+    const foreign = TWO_SERVERS.replace("  generatedBy: pi-claude-marketplace\n", "");
+    await writeAgent(target, STUB_IN_MEMORY + BODY);
+    await writeIndex(locations, [
+      { ...row, mcpForms: { ...row.mcpForms, adapter: { ...adapter, frontmatter: foreign } } },
+    ]);
+    const before = await filesOf(locations, target);
+    const debugLines = captureDebugLog(t);
+
+    // act
+    await rewriteAgents(
+      locations,
+      grantsOnly("adapter", () => new Set([STUB, FILES])),
+      createRemovalOps(),
+      lockHeld,
+    );
+
+    // assert
+    assert.deepStrictEqual(await filesOf(locations, target), before);
+    assert.deepStrictEqual(debugLines, [`[mcp] agent ${NAME}: a stored grant form is malformed`]);
+  });
+});
+
 describe("rewriteAgents option values", () => {
   test("D-PO2-05: writes a changed value into the text, keeps the block, and saves the row", async (t) => {
     // arrange
@@ -798,7 +1129,11 @@ describe("rewriteAgents option values", () => {
     {
       label: "the plugin of the row has no options to give",
       text: adapterBlock() + optionText("core"),
-      input: { active: "adapter", loadOptions: () => Promise.resolve(() => undefined) },
+      input: {
+        active: "adapter",
+        memoryServersOf: noServersInMemory,
+        loadOptions: () => Promise.resolve(() => undefined),
+      },
       lines: [],
     },
     {
@@ -1077,6 +1412,7 @@ describe("rewriteAgents after an interrupted start", () => {
     await writeIndex(locations, [row]);
     const input: AgentRewriteInput = {
       active: "builtin",
+      memoryServersOf: neverAsked,
       loadOptions: () => Promise.resolve(() => undefined),
     };
 

@@ -23,8 +23,11 @@
 // too, at the start of the extension and at the start and the end of a session,
 // where no notice can be shown, so it runs silently there and leaves to the load
 // what needs one (AFILE-04, D-PO5-03). `/claude:plugin configure` runs it after
-// it saved a value (D-PO1-07). It also reports a server that waits when the scope
-// has no `mcp-adapter.json`, because a server of memory has no entry.
+// it saved a value (D-PO1-07), and so does an install with `--config`. It also
+// reports a server that waits when the scope has no `mcp-adapter.json`, because
+// a server of memory has no entry, and it names each agent that loses tools when
+// a server loses its entry (D-PO5-04). It writes no agent file: the agent grants
+// step does that at the next start.
 //
 // GEN-02: a scope of another generation keeps its files. The step asks the
 // generation probe before it takes the scope's lock, as the agent grants step
@@ -32,16 +35,22 @@
 //
 // NFR-5: no network. This module stays outside `NETWORK_SEAMS`.
 
+import { grantNoticesAfterSave } from "../../bridges/agents/index.ts";
 import {
   ADAPTER_SERVER_KEYS,
   partitionServers,
   readMcpConfigDoc,
 } from "../../bridges/mcp/adapter-doc.ts";
 import { withAdapterOptionValues } from "../../bridges/mcp/adapter-escape.ts";
-import { optionBlockedNotice, syncWithheldOptionServers } from "../../bridges/mcp/index.ts";
+import {
+  memoryServerKeys,
+  optionBlockedNotice,
+  syncWithheldOptionServers,
+} from "../../bridges/mcp/index.ts";
 import { mcpOptionBlock } from "../../domain/claude-mcp-variables.ts";
 import { generatedMcpServerKey } from "../../domain/name.ts";
 import { declaredOptions, ownedOptions } from "../../domain/user-config.ts";
+import { loadAgentsIndex } from "../../persistence/agents-index-io.ts";
 import { locationsFor } from "../../persistence/locations.ts";
 import { optionOwnerOf } from "../../persistence/option-owner.ts";
 import { readSavedOptions } from "../../persistence/saved-options.ts";
@@ -204,18 +213,42 @@ async function readableAdapterFile(filePath: string): Promise<McpConfigDoc | und
 }
 
 /**
+ * D-PO5-04: the notices on the agents of the plugin that lose tools, because
+ * the servers with the keys `servers` run without an entry. The index is read
+ * without the lock, because the answer is only a message. The values are saved
+ * already, so an index that cannot be read gives a debug line and no notice.
+ */
+async function agentGrantNotices(
+  { scope, cwd, plugin, marketplace }: PluginServersInput,
+  servers: ReadonlySet<string>,
+): Promise<readonly McpConfigNotice[]> {
+  try {
+    const { agents } = await loadAgentsIndex(locationsFor(scope, cwd));
+    return grantNoticesAfterSave({ scope, plugin, marketplace }, agents, servers);
+  } catch (err) {
+    hookDebugLog(
+      `agents of ${plugin}@${marketplace} that lose MCP tools not named: ${errorMessage(err)}`,
+      "mcp",
+    );
+    return [];
+  }
+}
+
+/**
  * D-PO1-07: syncs the entries of one scope after the options of a plugin
  * changed. It gives the notices of the sync, and then one `option-blocked`
  * notice for each server of the plugin that its options still keep from running,
  * as an install gives them (D-PG10-21). The notice names the file only for a
  * server with an entry in it, and a scope without the file has the notices too
- * (D-PO5-03). A file that pi-mcp-adapter cannot read
- * gives the `left-unchanged` notice alone (AFILE-02).
+ * (D-PO5-03). The last notices name the agents that lose tools (D-PO5-04). A
+ * file that pi-mcp-adapter cannot read gives the `left-unchanged` notice alone
+ * (AFILE-02).
  */
 export async function syncPluginOptionServers(
-  { scope, cwd, plugin, marketplace }: PluginServersInput,
+  input: PluginServersInput,
   env: ClaudeEnv = process.env,
 ): Promise<readonly McpConfigNotice[]> {
+  const { scope, cwd, plugin, marketplace } = input;
   const synced = await syncScope({ scope, cwd }, { env, silent: false });
   if (synced === undefined) {
     return [];
@@ -248,5 +281,11 @@ export async function syncPluginOptionServers(
       ? []
       : [optionBlockedNotice({ scope, ...held, plugin, marketplace, server }, block, options)];
   });
-  return [...synced.notices, ...blocked];
+  const servers = memoryServerKeys({
+    pluginName: plugin,
+    servers: facts.servers.servers.map(({ name, config }) => [name, config]),
+    options: facts.options,
+    env,
+  });
+  return [...synced.notices, ...blocked, ...(await agentGrantNotices(input, servers))];
 }

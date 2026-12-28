@@ -145,7 +145,11 @@ const PLUGIN = "demo";
 const MCP_SERVER = "stub";
 
 /** The stub MCP server's tool, by the name a Claude agent grants it. */
-const MCP_TOOL = `mcp__plugin_${PLUGIN}_${MCP_SERVER}__echo`;
+const STUB_TOOL = "echo";
+const MCP_TOOL = `mcp__plugin_${PLUGIN}_${MCP_SERVER}__${STUB_TOOL}`;
+
+/** The tool that pi-mcp-adapter registers for the plugin's MCP server itself. */
+const MCP_SERVER_TOOL = `mcp__plugin_${PLUGIN}_${MCP_SERVER}_`;
 
 /** The message of the HTTP 400 answer to the final call of a failing child. */
 const STUB_MODEL_ERROR = "stub model error";
@@ -194,6 +198,8 @@ const HOOKS = [
 export interface ScriptedToolCall {
   readonly tool: string;
   readonly arguments: Readonly<Record<string, unknown>>;
+  /** Present when the child must not be offered the tool, so Pi refuses the call. */
+  readonly unoffered?: true;
 }
 
 /**
@@ -227,6 +233,12 @@ export interface RealChildFixtureOptions {
   readonly asyncByDefault?: boolean;
   /** Gives the plugin's MCP server `alwaysLoad: true`, so its tools are direct ones. */
   readonly mcpAlwaysLoad?: true;
+  /**
+   * A sensitive option that the plugin declares, with the value that the
+   * secrets file of the user holds for it. An argument of the plugin's MCP
+   * server names it, so the server runs without an entry (D-PO5-01).
+   */
+  readonly mcpArgumentSecret?: RealChildSavedOption;
   /** Turns pi-subagents' workflow scripts off, so that one call can hold an `options.chain`. */
   readonly workflowScripts?: false;
   /** A directory that holds the compile cache of every Pi of the run. */
@@ -636,20 +648,57 @@ function launchingSkillText(name: string, limits: string): string {
   return `---\n${lines.join("\n")}\n---\n\nLaunch the agent the arguments name.\n`;
 }
 
-// Declares the option `key` in the manifest of the plugin in the folder
-// `marketplace`, and saves `value` for it in the config of the user scope at
-// `agentDir`, under the plugin name and that folder (D-PO-06).
+// Declares the option `key`, with the members `more`, in the manifest of the
+// plugin in the folder `marketplace`.
+async function declareOption(
+  marketplace: string,
+  key: string,
+  more: Readonly<Record<string, boolean>>,
+): Promise<void> {
+  const file = path.join(marketplace, "plugins", PLUGIN, ".claude-plugin", "plugin.json");
+  const manifest = JSON.parse(await readFile(file, "utf8")) as Readonly<Record<string, unknown>>;
+  const option = { type: "string", title: key, description: `The ${key}.`, ...more };
+  await writeFile(file, JSON.stringify({ ...manifest, userConfig: { [key]: option } }));
+}
+
+// Declares the option `key` of the plugin in the folder `marketplace`, and
+// saves `value` for it in the config of the user scope at `agentDir`, under the
+// plugin name and that folder (D-PO-06).
 async function writeSavedOption(
   marketplace: string,
   agentDir: string,
   { key, value }: RealChildSavedOption,
 ): Promise<void> {
-  const file = path.join(marketplace, "plugins", PLUGIN, ".claude-plugin", "plugin.json");
-  const manifest = JSON.parse(await readFile(file, "utf8")) as Readonly<Record<string, unknown>>;
-  const option = { type: "string", title: key, description: `The ${key}.`, required: false };
-  await writeFile(file, JSON.stringify({ ...manifest, userConfig: { [key]: option } }));
+  await declareOption(marketplace, key, { required: false });
   const saved = { pluginConfigs: { [`${PLUGIN}@${marketplace}`]: { options: { [key]: value } } } };
   await writeFile(path.join(agentDir, "claude-plugins.json"), JSON.stringify(saved));
+}
+
+// Declares the sensitive option `key` of the plugin in the folder
+// `marketplace`, names it in the last argument of the server in `mcpFile`, and
+// saves `value` for it in the secrets file of the user scope at `agentDir`,
+// under the plugin name and that folder (D-PO-06). The stub server takes its
+// tool as an argument before that one.
+async function writeArgumentSecret(
+  marketplace: string,
+  agentDir: string,
+  mcpFile: string,
+  { key, value }: RealChildSavedOption,
+): Promise<void> {
+  await declareOption(marketplace, key, { sensitive: true });
+  const { mcpServers } = JSON.parse(await readFile(mcpFile, "utf8")) as {
+    readonly mcpServers: Readonly<Record<string, { readonly args: readonly string[] }>>;
+  };
+  const server = mcpServers[MCP_SERVER];
+  assert.ok(server !== undefined, "the plugin declares its stub mcp server");
+  const args = [...server.args, STUB_TOOL, `\${user_config.${key}}`];
+  await writeFile(mcpFile, JSON.stringify({ mcpServers: { [MCP_SERVER]: { ...server, args } } }));
+  const saved = { marketplace: MARKETPLACE, options: { [key]: value } };
+  await writeFile(
+    path.join(agentDir, "claude-plugins.secrets.json"),
+    JSON.stringify({ pluginSecrets: { [`${PLUGIN}@${marketplace}`]: saved } }),
+    { mode: 0o600 },
+  );
 }
 
 // Writes the fixture of one run: its directories, the trusted project, the
@@ -696,6 +745,10 @@ async function createFixture(
     };
     const server = { ...mcpServers[MCP_SERVER], alwaysLoad: true };
     await writeFile(mcpFile, JSON.stringify({ mcpServers: { [MCP_SERVER]: server } }));
+  }
+
+  if (options.mcpArgumentSecret !== undefined) {
+    await writeArgumentSecret(marketplace, agentDir, mcpFile, options.mcpArgumentSecret);
   }
 
   const agentsDir = path.join(marketplace, "plugins", PLUGIN, "agents");
@@ -1168,7 +1221,7 @@ async function detachedChild(agent: string, asyncDir: string): Promise<DetachedC
 }
 
 // Fails unless each request of the child of `agent` offered every tool of
-// `calls`, and the child sent the provider the results of all of them. Pi
+// `calls` but those that the child must not be offered, and the child sent the provider the results of all of them. Pi
 // answers a call to a tool that the session does not offer with an error
 // result and no tool event, so no hook would show such a call.
 function assertCallsAnswered(
@@ -1177,12 +1230,13 @@ function assertCallsAnswered(
   calls: readonly ScriptedToolCall[],
 ): void {
   const requests = run.provider.requests.filter(({ marker }) => marker === taskMarker(agent));
+  const unoffered = calls.filter((call) => call.unoffered === true).map(({ tool }) => tool);
   assert.deepStrictEqual(
     requests.map(({ tools }) =>
       calls.map(({ tool }) => tool).filter((tool) => !tools.includes(tool)),
     ),
-    requests.map(() => []),
-    `the child of ${agent} was offered every tool it calls`,
+    requests.map(() => unoffered),
+    `the child of ${agent} was offered the tools it calls`,
   );
   assert.ok(
     requests.some(({ toolResults }) => toolResults === calls.length),
@@ -1599,10 +1653,16 @@ export async function runConcurrentRealSubagentChildren(
 }
 
 // The tool calls a table cell names, by the name a step uses for each.
+const SERVER_TOOL_CALL: ScriptedToolCall = {
+  tool: MCP_SERVER_TOOL,
+  arguments: { tool: STUB_TOOL, args: { text: "pg3" } },
+};
 const NAMED_CALLS: Readonly<Record<string, ScriptedToolCall>> = {
   bash: { tool: "bash", arguments: { command: "echo from-child" } },
   "failing read": { tool: "read", arguments: { path: "missing.txt" } },
   "stub mcp tool": { tool: MCP_TOOL, arguments: { text: "pg3" } },
+  "stub mcp server tool": SERVER_TOOL_CALL,
+  "unoffered stub mcp server tool": { ...SERVER_TOOL_CALL, unoffered: true },
 };
 
 // A `write <file>` call writes the line `from-child` to the project file `file`.
@@ -1658,8 +1718,8 @@ function tableRecords(
  * gives an agent with an empty body. A
  * table without the `body` column gives every agent the body "Run the tools
  * the task names.". `tool calls` names the calls the agent's child makes, from
- * `bash`, `failing read`, `stub mcp tool`, and `write <file>`, separated by
- * commas. A `final model call` cell is `answers`, the default, or `fails`,
+ * `bash`, `failing read`, `stub mcp tool`, `stub mcp server tool`, and
+ * `write <file>`, separated by commas. A `final model call` cell is `answers`, the default, or `fails`,
  * which answers the child's model call after its tool calls with an HTTP 400
  * error. An optional last column, `launching skill limits`, gives the
  * `disallowed-tools` of a skill that the user types to launch the child; an

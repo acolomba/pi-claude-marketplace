@@ -13,12 +13,18 @@ import {
   assertAgentTargetsFree,
   commitPreparedAgents,
   discoverPluginAgents,
+  grantNoticesAfterSave,
   listedToolNames,
+  leftOutNotices,
   needsAgentRewrite,
   prepareStagePluginAgents,
   rewriteAgents,
   unstagePluginAgents,
 } from "../../../extensions/pi-claude-marketplace/bridges/agents/index.ts";
+import {
+  grantNoticesAfterSave as definingGrantNoticesAfterSave,
+  leftOutNotices as definingLeftOutNotices,
+} from "../../../extensions/pi-claude-marketplace/bridges/agents/memory-grants.ts";
 import {
   abortPreparedAgents as definingAbortPreparedAgents,
   assertAgentCommitTargets as definingAssertAgentCommitTargets,
@@ -28,10 +34,14 @@ import {
 import { assertAgentTargetsFree as definingAssertAgentTargetsFree } from "../../../extensions/pi-claude-marketplace/bridges/agents/target-check.ts";
 import { unstagePluginAgents as definingUnstagePluginAgents } from "../../../extensions/pi-claude-marketplace/bridges/agents/unstage.ts";
 
-import type { AgentOptionsLookup as DefiningAgentOptionsLookup } from "../../../extensions/pi-claude-marketplace/bridges/agents/grant-rewrite.ts";
+import type {
+  AgentOptionsLookup as DefiningAgentOptionsLookup,
+  MemoryServersLookup as DefiningMemoryServersLookup,
+} from "../../../extensions/pi-claude-marketplace/bridges/agents/grant-rewrite.ts";
 import type * as AgentsBarrel from "../../../extensions/pi-claude-marketplace/bridges/agents/index.ts";
 import type {
   AgentOptionsLookup as BarrelAgentOptionsLookup,
+  MemoryServersLookup as BarrelMemoryServersLookup,
   PreparedAgentsStaging as BarrelPreparedAgentsStaging,
 } from "../../../extensions/pi-claude-marketplace/bridges/agents/index.ts";
 import type { PreparedAgentsStaging as DefiningPreparedAgentsStaging } from "../../../extensions/pi-claude-marketplace/bridges/agents/types.ts";
@@ -41,12 +51,13 @@ type PreparedAgentsNoop = Extract<BarrelPreparedAgentsStaging, { kind: "noop" }>
 type PreparedAgentsStaged = Extract<BarrelPreparedAgentsStaging, { kind: "staged" }>;
 
 void (true satisfies Same<BarrelAgentOptionsLookup, DefiningAgentOptionsLookup>);
+void (true satisfies Same<BarrelMemoryServersLookup, DefiningMemoryServersLookup>);
 void (true satisfies Same<BarrelPreparedAgentsStaging, DefiningPreparedAgentsStaging>);
 void (true satisfies Same<PreparedAgentsNoop["kind"], "noop">);
 void (true satisfies Same<PreparedAgentsStaged["kind"], "staged">);
 void ({
   kind: "noop",
-  result: { stagedNames: [], recorded: [], warnings: [], failed: [] },
+  result: { stagedNames: [], recorded: [], warnings: [], failed: [], notices: [] },
 } satisfies BarrelPreparedAgentsStaging);
 
 // @ts-expect-error staging internals require narrowing to the staged handle
@@ -122,6 +133,32 @@ describe("discoverPluginAgents", () => {
 
     // assert
     assert.strictEqual(agentsDiscoverPluginAgents, expectedDiscoverPluginAgents);
+  });
+});
+
+describe("grantNoticesAfterSave", () => {
+  test("re-exports the defining binding", () => {
+    // arrange
+    const expectedGrantNoticesAfterSave = definingGrantNoticesAfterSave;
+
+    // act
+    const agentsGrantNoticesAfterSave = grantNoticesAfterSave;
+
+    // assert
+    assert.strictEqual(agentsGrantNoticesAfterSave, expectedGrantNoticesAfterSave);
+  });
+});
+
+describe("leftOutNotices", () => {
+  test("re-exports the defining binding", () => {
+    // arrange
+    const expectedLeftOutNotices = definingLeftOutNotices;
+
+    // act
+    const agentsLeftOutNotices = leftOutNotices;
+
+    // assert
+    assert.strictEqual(agentsLeftOutNotices, expectedLeftOutNotices);
   });
 });
 

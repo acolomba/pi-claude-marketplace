@@ -74,6 +74,7 @@ import { removeHookConfig, writeHookConfig } from "../../bridges/hooks/index.ts"
 import {
   abortPreparedMcp,
   commitPreparedMcp,
+  memoryServerKeys,
   prepareStageMcpServers,
 } from "../../bridges/mcp/index.ts";
 import {
@@ -562,6 +563,13 @@ async function prepareUpdateAgents(
       // ANAME-02: each form maps the declared servers its implementation runs.
       active: args.mcpImplementation,
       declaredMcpServers: installable.declaredMcpServers,
+      // D-PO5-04: the servers that this update writes no entry for.
+      memoryServers: memoryServerKeys({
+        pluginName: args.plugin,
+        servers: Object.entries(installable.mcpServers),
+        options: inputs.options,
+        env: args.env,
+      }),
     },
     // SUB-02: project-scope ${CLAUDE_PROJECT_DIR} resolves to the install cwd.
     cwd: args.cwd,
@@ -1491,8 +1499,12 @@ async function commitUpdatePhase3a(
     failures.push({ phase: "commands", msg: errorMessage(err), cause: err as Error });
   }
 
+  // AFILE-04 / D-PO5-04: a notice describes a write, so each commit adds its
+  // notices only once it has returned.
+  const mcpConfigNotices: McpConfigNotice[] = [];
   try {
     const leak = await commitPreparedAgents(ops, handles.agents, { force: overwrite });
+    mcpConfigNotices.push(...handles.agents.result.notices);
     if (leak !== undefined) {
       const cleanupFailure = commitCleanupFailure(
         "agents",
@@ -1517,12 +1529,9 @@ async function commitUpdatePhase3a(
     failures.push({ phase: "hooks", msg: errorMessage(err), cause: err as Error });
   }
 
-  // AFILE-04: the notices describe a write, so they are taken only once the
-  // commit that performs it has returned.
-  let mcpConfigNotices: readonly McpConfigNotice[] = [];
   try {
     await commitPreparedMcp(handles.mcp);
-    mcpConfigNotices = handles.mcp.result.notices;
+    mcpConfigNotices.push(...handles.mcp.result.notices);
   } catch (err) {
     failures.push({ phase: "mcp", msg: errorMessage(err), cause: err as Error });
   }

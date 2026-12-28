@@ -1,19 +1,23 @@
 /**
  * The step that brings the generated agent files in line at a session start.
  *
- * `session-materialize.ts` runs it at every `session_start`, after the built-in
- * registration step and before pi-subagents reads an agent file. Two changes
+ * `session-materialize.ts` runs it at every `session_start`, after the two
+ * registration steps and before pi-subagents reads an agent file. Three changes
  * reach an agent file in no other way:
  *
  * - A switch between MCP implementations is installing or removing
  *   pi-mcp-adapter, which runs no plugin command. The step swaps each file
  *   whose stored grant form differs for the active form (MGRT-01, D-MB-03).
+ * - A saved secret can take the entry of a server away from
+ *   `mcp-adapter.json`. The step gives each agent that grants the server the
+ *   form that pi-subagents can start (D-PO5-04).
  * - A changed option value stands only in the user's config. The step writes
  *   the text of each agent that names the option again (D-PO2-05).
  *
  * The file format work lives in the agents bridge
- * (`bridges/agents/grant-rewrite.ts`); this step decides when, which scopes,
- * and which option values, and holds the scope's state lock.
+ * (`bridges/agents/grant-rewrite.ts`), and the holder of the servers in memory
+ * says which servers have no entry (`runtime-servers.ts`); this step decides
+ * when, which scopes, and which option values, and holds the scope's state lock.
  *
  * - In a pi-subagents background child, it returns before it reads the
  *   context; a child changes no installation state (MGRT-02, D-MB-12). With no
@@ -59,7 +63,7 @@ import { scopeRootsDistinct } from "../scope-roots.ts";
 import { recordedPlugins } from "../skill-hooks.ts";
 import { otherGenerationScopes } from "../state-generation.ts";
 
-import type { AgentOptionsLookup } from "../../bridges/agents/index.ts";
+import type { AgentOptionsLookup, MemoryServersLookup } from "../../bridges/agents/index.ts";
 import type { McpImplementationId } from "../../domain/mcp-implementation.ts";
 import type { ScopedLocations } from "../../persistence/locations.ts";
 import type { ExtensionContext, PiInventory } from "../../platform/pi-api.ts";
@@ -74,6 +78,16 @@ export interface AgentGrantsStepInput {
   readonly ctx: ExtensionContext;
   /** The run whose soft-dependency snapshot names the active implementation (D-05). */
   readonly snapshot: NotificationRun;
+}
+
+/** What the agent grants step asks beside its input. */
+export interface AgentGrantsStepOptions {
+  /** Where the pi-subagents child marker is read (MGRT-02). */
+  readonly env: SubagentChildEnv;
+  /** The servers without an entry, by scope and plugin (D-PO5-04). */
+  readonly memoryServersOf: (scope: Scope) => MemoryServersLookup;
+  /** Tells whether the two scope roots are one folder (ISO-04). */
+  readonly relate?: typeof scopeRootsRelation;
 }
 
 /**
@@ -126,15 +140,24 @@ function optionsLoader(locations: ScopedLocations, cwd: string): () => Promise<A
   };
 }
 
+/** What the rewrite of either scope brings the grants in line with. */
+interface RewriteFacts extends Pick<AgentGrantsStepOptions, "memoryServersOf"> {
+  readonly active: McpImplementationId | undefined;
+}
+
 /** Brings one scope's agent files in line; never rejects. */
 async function rewriteScope(
   scope: Scope,
   cwd: string,
-  active: McpImplementationId | undefined,
+  { active, memoryServersOf }: RewriteFacts,
 ): Promise<void> {
   try {
     const locations = locationsFor(scope, cwd);
-    const input = { active, loadOptions: optionsLoader(locations, cwd) };
+    const input = {
+      active,
+      memoryServersOf: memoryServersOf(scope),
+      loadOptions: optionsLoader(locations, cwd),
+    };
     if (!(await needsAgentRewrite(locations, input))) {
       return;
     }
@@ -162,15 +185,13 @@ async function rewriteScope(
 }
 
 /**
- * MGRT-01 / D-MB-03 / D-PO2-05: brings the generated agent files in line with
- * the active MCP implementation and the option values of this load. `env` is
- * where the pi-subagents child marker is read (MGRT-02). `relate` tells whether
- * the two scope roots are one folder (ISO-04).
+ * MGRT-01 / D-MB-03 / D-PO2-05 / D-PO5-04: brings the generated agent files in
+ * line with the active MCP implementation, the servers without an entry, and the
+ * option values of this load.
  */
 export async function agentGrantsStep(
   input: AgentGrantsStepInput,
-  env: SubagentChildEnv,
-  relate: typeof scopeRootsRelation = scopeRootsRelation,
+  { env, memoryServersOf, relate = scopeRootsRelation }: AgentGrantsStepOptions,
 ): Promise<void> {
   if (isSubagentChild(env)) {
     return;
@@ -178,7 +199,10 @@ export async function agentGrantsStep(
 
   try {
     const { mcpImplementation } = input.snapshot.softDeps;
-    const active = mcpImplementation === "none" ? undefined : mcpImplementation;
+    const facts = {
+      active: mcpImplementation === "none" ? undefined : mcpImplementation,
+      memoryServersOf,
+    };
     const cwd = input.ctx.cwd;
     if (!(await scopeRootsDistinct(cwd, relate))) {
       hookDebugLog(
@@ -188,9 +212,9 @@ export async function agentGrantsStep(
       return;
     }
 
-    await rewriteScope("user", cwd, active);
+    await rewriteScope("user", cwd, facts);
     if (input.ctx.isProjectTrusted()) {
-      await rewriteScope("project", cwd, active);
+      await rewriteScope("project", cwd, facts);
     }
   } catch (error: unknown) {
     hookDebugLog(`agent grants skipped: ${errorMessage(error)}`, "mcp");
