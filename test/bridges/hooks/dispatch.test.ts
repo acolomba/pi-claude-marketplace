@@ -15,6 +15,7 @@ import {
   reachedToolCheckFor,
   showOutcomeNotices,
   toolResultCompositeHandler,
+  uncheckedCallReporterFor,
 } from "../../../extensions/pi-claude-marketplace/bridges/hooks/dispatch.ts";
 import { createHooksRouting } from "../../../extensions/pi-claude-marketplace/bridges/hooks/event-router.ts";
 import {
@@ -66,6 +67,7 @@ import type { McpToolIdentity } from "../../../extensions/pi-claude-marketplace/
 import type {
   McpCallCheck,
   McpReachedCall,
+  McpUncheckedCall,
 } from "../../../extensions/pi-claude-marketplace/platform/mcp-approval.ts";
 import type {
   AssistantMessage,
@@ -13240,4 +13242,203 @@ describe("calls that reach a tool of a memory server (D-PO5-04)", () => {
       assert.deepStrictEqual(toolNamesOf(session.received), ran);
     });
   }
+
+  const PATTERN = "mcp__.*__(?!get[_-]).*";
+  const EITHER = "mcp__.*__get[_-]it";
+  const FOLDED_CALL = createToolCallEvent("mcp__plugin_demo_second___get_it", { text: "ping" });
+  const GATEWAY_CALL = createToolCallEvent("mcp", {
+    tool: "get_it",
+    server: SECOND_KEY,
+    args: { text: "ping" },
+  });
+
+  /** The matchers and tool names of the hooks that run after `call`, which reaches `tool`. */
+  async function runsAfter(
+    call: ToolCallEvent,
+    tool: string | undefined,
+    result: Pick<ToolResultEvent, "isError" | "details">,
+  ): Promise<unknown[]> {
+    const session = createReachedSession([]);
+    for (const claudeEvent of ["PostToolUse", "PostToolUseFailure"] as const) {
+      session.runtime.setRoutingBucket(
+        claudeEvent,
+        builtinToolEntries(claudeEvent, [
+          { pluginId: "shown", rawMatcher: "mcp__plugin_demo_second__get-it" },
+          { pluginId: "own", rawMatcher: "mcp__plugin_demo_second__get-it" },
+          { pluginId: "pattern", rawMatcher: "mcp__.*__(?!get_).*" },
+          { pluginId: "both", rawMatcher: EITHER },
+        ]),
+      );
+    }
+
+    await session.judge(call);
+    if (tool !== undefined) {
+      const check = session.checkFor(reachedCall(tool));
+      assert.strictEqual(check, undefined);
+    }
+
+    await session.finish({ ...call, type: "tool_result", content: [], ...result });
+    return toolNamesOf(session.received);
+  }
+
+  for (const { title, call, result, name } of [
+    {
+      title: "a failed direct call",
+      call: FOLDED_CALL,
+      result: { isError: true, details: { error: "tool_error", server: SECOND_KEY } },
+      name: "mcp__plugin_demo_second__get_it",
+    },
+    {
+      title: "a failed call through the gateway",
+      call: GATEWAY_CALL,
+      result: { isError: true, details: {} },
+      name: "mcp__plugin_demo_second__get-it",
+    },
+    {
+      title: "a direct call whose result names no tool",
+      call: FOLDED_CALL,
+      result: { isError: false, details: { server: SECOND_KEY, resourceUri: "stub://notes" } },
+      name: "mcp__plugin_demo_second__get_it",
+    },
+  ]) {
+    test(`a pattern for the own name of the tool selects a hook after ${title}, and each hook runs once`, async () => {
+      // act
+      const runs = await runsAfter(call, "get-it", result);
+
+      // assert
+      assert.deepStrictEqual(
+        runs,
+        ["shown", "own", "pattern", "both"].map((hook) => [hook, name]),
+      );
+    });
+  }
+
+  test("no hook runs after a call that was refused before the server got it", async () => {
+    // act
+    const runs = await runsAfter(FOLDED_CALL, "get-it", {
+      isError: true,
+      details: { error: "approval_denied", server: SECOND_KEY },
+    });
+
+    // assert
+    assert.deepStrictEqual(runs, []);
+  });
+
+  test("the hooks after a failed call that reached no known tool are selected by the name that Pi shows", async () => {
+    // act
+    const runs = await runsAfter(FOLDED_CALL, undefined, {
+      isError: true,
+      details: { error: "tool_error", server: SECOND_KEY },
+    });
+
+    // assert
+    assert.deepStrictEqual(runs, [
+      ["shown", "mcp__plugin_demo_second__get_it"],
+      ["own", "mcp__plugin_demo_second__get_it"],
+      ["both", "mcp__plugin_demo_second__get_it"],
+    ]);
+  });
+
+  test("a call of another extension gives no open call its tool", async () => {
+    // arrange
+    const session = createReachedSession([]);
+    await session.judge(FOLDED_CALL);
+
+    // act
+    const check = session.checkFor(reachedCall("get-it", { isToolCall: false }));
+
+    // assert
+    assert.strictEqual(check, undefined);
+    assert.strictEqual(session.runtime.openCalls.reachedBy(FOLDED_CALL.toolCallId), undefined);
+  });
+
+  /** A reporter of a session with the one `PreToolUse` hook `matcher`. */
+  function createReporter(matcher: string): {
+    readonly runtime: HooksRuntime;
+    readonly host: ReturnType<typeof createNoticeHost>;
+    readonly report: (call: McpUncheckedCall) => void;
+  } {
+    const host = createNoticeHost("/workspace/reached");
+    const { runtime } = createReachedSession([matcher], undefined, { host });
+    const report = uncheckedCallReporterFor(
+      runtime,
+      runtime.currentGeneration(),
+      host.pi,
+      createFrozenToolView("plugin_demo_first_", SECOND_KEY),
+    );
+    return {
+      runtime,
+      host,
+      report: (call) => {
+        report(call, host.context);
+      },
+    };
+  }
+
+  function answeredText(server: string): string {
+    return `A PreToolUse hook did not run for a call to the MCP server "${server}", because another Pi extension answered or locked the approval request of pi-mcp-adapter. The hook did not stop the call. Remove that extension, or load it after pi-claude-marketplace, then run /reload.`;
+  }
+
+  test("the user reads once for each server that a hook did not run for its calls", () => {
+    // arrange
+    const { runtime, host, report } = createReporter(PATTERN);
+    runtime.setMcpServers("user", [
+      {
+        builtinServer: "plugin_demo_second",
+        adapterKey: SECOND_KEY,
+        server: { name: "plugin:demo:second", source: "plugin" },
+      },
+    ]);
+
+    // act
+    for (const server of [SECOND_KEY, SECOND_KEY, "plugin_demo_first_"]) {
+      report({ cause: "answered", server });
+    }
+
+    // assert
+    assert.deepStrictEqual(host.capture.entries, [
+      hookNoticeEntry(answeredText("plugin:demo:second")),
+      hookNoticeEntry(answeredText("plugin_demo_first_")),
+    ]);
+  });
+
+  test("the user reads once about requests that cannot be read", () => {
+    // arrange
+    const { host, report } = createReporter(PATTERN);
+
+    // act
+    for (const server of [undefined, SECOND_KEY]) {
+      report({ cause: "unreadable", server });
+    }
+
+    // assert
+    assert.deepStrictEqual(host.capture.entries, [
+      hookNoticeEntry(
+        "pi-mcp-adapter announced an MCP call in a form that pi-claude-marketplace cannot read, so a PreToolUse hook for MCP tools may not have run for it. The call was not stopped. Update pi-claude-marketplace and pi-mcp-adapter, then run /reload.",
+      ),
+    ]);
+  });
+
+  test("the user reads nothing about a request that no hook can be for", () => {
+    // arrange
+    const { host, report } = createReporter("Bash");
+
+    // act
+    report({ cause: "unreadable", server: undefined });
+
+    // assert
+    assert.deepStrictEqual(host.capture.entries, []);
+  });
+
+  test("the user reads nothing about a call from hooks that a reload replaced", () => {
+    // arrange
+    const { runtime, host, report } = createReporter(PATTERN);
+    runtime.advanceGeneration();
+
+    // act
+    report({ cause: "answered", server: SECOND_KEY });
+
+    // assert
+    assert.deepStrictEqual(host.capture.entries, []);
+  });
 });

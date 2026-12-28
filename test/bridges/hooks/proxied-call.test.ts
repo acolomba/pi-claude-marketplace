@@ -492,6 +492,38 @@ describe("namedByResult", () => {
   }
 });
 
+describe("namedByResult for a tool that the call reached", () => {
+  const asked = { serverKey: SERVER_KEY, spelling: "get_it" };
+  for (const { title, details, reached, named } of [
+    {
+      title: "the reached tool for a result without details",
+      details: undefined,
+      reached: { server: SERVER_KEY, tool: "get-it" },
+      named: { serverKey: SERVER_KEY, spelling: "get-it" },
+    },
+    {
+      title: "the reached tool for details that name a resource",
+      details: { server: SERVER_KEY, tool: "stub://notes" },
+      reached: { server: SERVER_KEY, tool: "get-it" },
+      named: { serverKey: SERVER_KEY, spelling: "get-it" },
+    },
+    {
+      title: "the tool as asked for a tool of another server",
+      details: undefined,
+      reached: { server: OTHER_KEY, tool: "get-it" },
+      named: asked,
+    },
+  ]) {
+    test(`gives ${title} (D-PO5-04)`, () => {
+      // act
+      const resultTool = namedByResult(asked, toolResult("mcp", {}, details), reached);
+
+      // assert
+      assert.deepStrictEqual(resultTool, named);
+    });
+  }
+});
+
 describe("proxiedArguments", () => {
   test("gives the object that the proxy reads the arguments from (D-PO5-04)", () => {
     // arrange

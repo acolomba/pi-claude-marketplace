@@ -2,6 +2,7 @@ import assert from "node:assert/strict";
 import { describe, test } from "node:test";
 
 import {
+  asksForMemoryTool,
   claudeFormToolName,
   cutNameFitsPattern,
   cutNameMayBe,
@@ -11,6 +12,7 @@ import {
   isProxiedTool,
   looksLikeCutAdapterToolName,
   memoryProxyKey,
+  memoryServerPrefix,
   memoryToolExcludes,
   proxiedIdentity,
   proxiedToolOf,
@@ -217,6 +219,59 @@ describe("reachedToolIdentity", () => {
       });
     });
   }
+});
+
+describe("asksForMemoryTool", () => {
+  for (const { title, tool, asks } of [
+    {
+      title: "Pi's folded name of the tool",
+      tool: memoryTool("mcp__plugin_my_demo_srv___get_it"),
+      asks: true,
+    },
+    {
+      title: "Pi's name of another tool",
+      tool: memoryTool("mcp__plugin_my_demo_srv___put_it"),
+      asks: false,
+    },
+    {
+      title: "a name with the hash of another tool",
+      tool: memoryTool("mcp__plugin_my_demo_srv___get_it_0a1b2c3d"),
+      asks: false,
+    },
+    {
+      title: "a name on another server",
+      tool: memoryTool("mcp__plugin_my_demo_srv___get_it", "plugin_other_srv_"),
+      asks: false,
+    },
+    {
+      title: "a proxy's call of the tool",
+      tool: proxiedIdentity("mcp", { serverKey: "plugin_my-demo_srv_", spelling: "get_it" }),
+      asks: true,
+    },
+    {
+      title: "a proxy's call of another tool",
+      tool: proxiedIdentity("mcp", { serverKey: "plugin_my-demo_srv_", spelling: "put_it" }),
+      asks: false,
+    },
+  ]) {
+    test(`says for ${title} whether it asks for the tool: ${asks} (D-PO5-04)`, () => {
+      // act
+      const isAsking = asksForMemoryTool(tool, "plugin_my-demo_srv_", "get-it");
+
+      // assert
+      assert.strictEqual(isAsking, asks);
+    });
+  }
+});
+
+describe("memoryServerPrefix", () => {
+  test("gives the start of Claude Code's names of the server's tools (D-PO5-04)", () => {
+    // act
+    const prefix = memoryServerPrefix("plugin_my-demo_srv_");
+
+    // assert
+    assert.strictEqual(prefix, "mcp__plugin_my-demo_srv__");
+  });
 });
 
 describe("isProxiedTool", () => {

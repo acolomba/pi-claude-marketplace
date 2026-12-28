@@ -214,10 +214,7 @@ export function proxiedIdentity(piName: string, proxied: ProxiedTool): McpToolId
  * known, so the hooks compare Claude Code's name of the tool and no other.
  */
 export function reachedToolIdentity(key: string, tool: string): McpToolIdentity {
-  const name = `${claudeServerPrefix(memoryServerNames(key))}${tool}`.replaceAll(
-    CLAUDE_FOLDED_CHARACTER,
-    "_",
-  );
+  const name = `${memoryServerPrefix(key)}${tool}`.replaceAll(CLAUDE_FOLDED_CHARACTER, "_");
   return { piName: name, claudeName: name, builtinServer: undefined };
 }
 
@@ -235,6 +232,20 @@ export function isProxiedTool(tool: McpToolIdentity, proxied: ProxiedTool): bool
   return (
     !tool.piName.startsWith(prefix) ||
     nestedToolIsProxied(proxied, tool.piName.slice(prefix.length))
+  );
+}
+
+/**
+ * D-PO5-04: whether the call of `tool` asks for the tool `ownName` of the memory
+ * server with the key `key`, where `ownName` is the tool's own name. The hash of a
+ * name that Pi cut is compared, so unlike `isProxiedTool`, no other tool counts.
+ */
+export function asksForMemoryTool(tool: McpToolIdentity, key: string, ownName: string): boolean {
+  return (
+    tool.memoryServer === key &&
+    (tool.proxied === undefined
+      ? piToolNames(memoryServerNames(key), ownName).includes(tool.piName)
+      : proxiedToolIs(tool.proxied, ownName))
   );
 }
 
@@ -317,6 +328,14 @@ function piToolNames(server: FoldedServer, tool: string): readonly string[] {
 // tools.
 function claudeServerPrefix({ claudeName }: FoldedServer): string {
   return `${MCP_TOOL_PREFIX}${claudeName}${SEGMENT_SEPARATOR}`;
+}
+
+/**
+ * D-PO5-04: the `mcp__<server>__` text that starts Claude Code's names of the tools of
+ * the memory server with the key `key`.
+ */
+export function memoryServerPrefix(key: string): string {
+  return claudeServerPrefix(memoryServerNames(key));
 }
 
 // The tool that `literal` names on `server`, or `undefined` for the name of a
