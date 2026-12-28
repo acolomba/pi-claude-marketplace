@@ -84,7 +84,7 @@ This holds for each way to start:
 - The model reads the skill's `SKILL.md`, or runs the command with `run_plugin_command` (`features/skill/model-reads.feature:381`, `features/slash-command/model-runs.feature:308`).
 - A forked skill starts (`features/skill/fork.feature:1334`). No subagent starts.
 
-After you save the value and run `/reload`, the skill or command starts (`features/plugin/options.feature:978`). A saved empty text stops nothing (`features/plugin/options.feature:1122`). A sensitive option stops nothing either, because its reference always gives the fixed text (`features/skill/options.feature:807`).
+After you save the value and run `/reload`, the skill or command starts (`features/plugin/options.feature:978`). A saved empty text stops nothing when the option is a text without declared choices, a directory, or a file (`features/plugin/options.feature:1122`). A sensitive option stops nothing either, because its reference always gives the fixed text (`features/skill/options.feature:807`).
 
 Claude Code sends the reference to the model as text. Reason for the difference: a project decision (D-PO-03).
 

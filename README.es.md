@@ -317,7 +317,7 @@ En un proyecto, confirma (`commit`) la configuración base, `.pi/claude-plugins.
 
 Los valores de opciones en la configuración de un proyecto no tienen efecto, así que cada colaborador guarda los suyos. Los archivos generados en `.pi/agents/` pueden contener valores de opciones como texto. Para más información, consulta [Valores en un proyecto compartido](docs/agents-compatibility.md#values-in-a-shared-project).
 
-Si guardas las configuraciones del ámbito de usuario en un repositorio, deja fuera `claude-plugins.secrets.json`. La configuración base, `claude-plugins.json`, contiene tus demás valores de opciones como texto, a veces un token. Revísala antes de agregarla al repositorio.
+Si guardas las configuraciones del ámbito de usuario en un repositorio, deja fuera `claude-plugins.secrets.json`. La configuración base, `claude-plugins.json`, contiene tus demás valores de opciones como texto, a veces un token. Los archivos generados en `~/.pi/agent/agents/` pueden repetir estos valores. Revisa estos archivos antes de agregarlos al repositorio.
 
 ### Activación de complementos
 

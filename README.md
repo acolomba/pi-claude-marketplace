@@ -317,7 +317,7 @@ In a project, commit the base config, `.pi/claude-plugins.json`. Then each colla
 
 Option values in a project config have no effect, so each collaborator saves their own. The generated files in `.pi/agents/` can hold option values as text. For more information, see [Values in a shared project](docs/agents-compatibility.md#values-in-a-shared-project).
 
-If you keep the configs of the user scope in a repository, leave out `claude-plugins.secrets.json`. The base config, `claude-plugins.json`, holds your other option values as text, sometimes a token. Check it before you commit it.
+If you keep the configs of the user scope in a repository, leave out `claude-plugins.secrets.json`. The base config, `claude-plugins.json`, holds your other option values as text, sometimes a token. The generated files in `~/.pi/agent/agents/` can repeat these values. Check these files before you commit them.
 
 ### Plugin enablement
 

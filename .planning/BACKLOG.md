@@ -6313,9 +6313,9 @@ Proposals from an autonomous discussion on 2026-12-27. The user has confirmed no
 
 ## HOOKDASHKEY-01: a hook misses the tools of the user's own MCP server when its name holds a `-`
 
-Noted 2026-12-28 (plugin-options, Phase 5, code review and security audit). Older than that milestone. For a server that the user configures for pi-mcp-adapter, not a plugin's server, Pi can name a tool with `_` for each `-`: `mcp__my_server__create_issue` for the tool `create-issue` of `my-server`. A hook with Claude Code's full name, `mcp__my-server__create-issue`, does not match that name, so a hook that denies the tool does not run. A probe of the matching function confirms it. No run in a real Pi has. The documents do not say it.
+Noted 2026-12-28 (plugin-options, Phase 5, code review and security audit). Older than that milestone. For a server that the user configures for pi-mcp-adapter, not a plugin's server, Pi can name a tool with `_` for each `-`: `mcp__my_server__create_issue` for the tool `create-issue` of `my-server`. A hook with Claude Code's full name, `mcp__my-server__create-issue`, does not match that name, so a hook that denies the tool does not run. A probe of the matching function confirms it. No run in a real Pi has. "Calls that a hook can miss" in `docs/hooks-compatibility.md` tells the user which matcher to write.
 
-First, measure in Pi with pi-mcp-adapter when it gives the folded name. Then give the hooks the server's own key, as for a plugin's server, or say in `docs/hooks-compatibility.md` which name to write.
+First, measure in Pi with pi-mcp-adapter when it gives the folded name. Then give the hooks the server's own key, as for a plugin's server.
 
 ## ~~HOOKODDNAME-01: a hook with the full name misses a plugin's MCP tool whose own name has unusual characters~~ -- CLOSED
 
