@@ -893,7 +893,7 @@ export function gitHubRepositoryOf(source: ParsedSource): string | undefined {
 }
 
 /** A source as a GitHub repository and ref, the form the D-SG-23 comparison reads. */
-interface GitHubIdentity {
+export interface GitHubIdentity {
   readonly repository: string;
   readonly ref: string | undefined;
 }
@@ -903,7 +903,7 @@ interface GitHubIdentity {
  * form: a github source always, with its `owner/repo` exact when it does not
  * fold, and a url source when its url folds.
  */
-function gitHubIdentityOf(source: ParsedSource): GitHubIdentity | undefined {
+export function gitHubIdentityOf(source: ParsedSource): GitHubIdentity | undefined {
   const repository = gitHubRepositoryOf(source);
   if (source.kind === "github") {
     return { repository: repository ?? `${source.owner}/${source.repo}`, ref: source.ref };

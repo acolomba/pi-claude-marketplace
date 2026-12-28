@@ -2,7 +2,7 @@
 
 import { createHash } from "node:crypto";
 
-import { sourceLogical, type ParsedSource } from "../../domain/source.ts";
+import { gitHubIdentityOf, sourceLogical, type ParsedSource } from "../../domain/source.ts";
 import { BOOTSTRAP_MARKETPLACE_NAME } from "../../orchestrators/plugin/bootstrap.ts";
 
 import type { MarketRemovalExpectation } from "../../orchestrators/marketplace/removal-plan.ts";
@@ -109,7 +109,9 @@ export function marketArgs(command: MarketCommand): string {
 
 /** A hash, because a source can hold a credential and the browser keeps this for Retry. */
 export function sourceKey(source: ParsedSource, root?: string): string {
-  const logical = sourceLogical(source);
-  const key = source.kind === "path" && root ? JSON.stringify([logical, root]) : logical;
-  return createHash("sha256").update(key).digest("hex");
+  const github = gitHubIdentityOf(source);
+  const key = github
+    ? ["github", github.repository, github.ref]
+    : [source.kind, sourceLogical(source), source.kind === "path" ? root : undefined];
+  return createHash("sha256").update(JSON.stringify(key)).digest("hex");
 }

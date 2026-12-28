@@ -588,6 +588,29 @@ describe("retrySelection", () => {
     assert.equal(retryNotice(add, [sameRoot]), "Marketplace tools is already added in User scope.");
   });
 
+  for (const [source, stored, same] of [
+    ["https://example.test/catalog.json.git", "https://example.test/catalog.json", false],
+    ["git@github.com:acme/tools.git", "acme/tools", true],
+    ["git@github.com:acme/tools.git#v2", "acme/tools#v1", false],
+  ] as const) {
+    test("Retry compares " + source + " with " + stored + " as Add does", () => {
+      // arrange
+      const add = { action: "marketplace add", scope: "user", local: false, source } as const;
+      const flip = {
+        action: "marketplace autoupdate",
+        marketplace: "tools",
+        scope: "user",
+        local: false,
+        sourceKey: sourceKey(parsePluginSource(source)),
+      } as const;
+      const markets = [inUser([], { sourceKey: sourceKey(parsePluginSource(stored)) })];
+
+      // act & assert
+      assert.equal(retrySelection(failed(add), markets), same ? undefined : add);
+      assert.equal(retrySelection(failed(flip), markets), same ? flip : undefined);
+    });
+  }
+
   const ownKey = { sourceKey: sourceKey(parsePluginSource("acme/tools")) };
   for (const [scope, label] of [
     ["user", "User"],

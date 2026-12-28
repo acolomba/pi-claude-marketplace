@@ -852,3 +852,21 @@ Feature: Plugin TUI add marketplace
       | name  | source                     |
       | beta  | {home}/marketplaces/beta   |
       | tools | ../home/marketplaces/tools |
+
+  Scenario: Retry recognizes a GitHub repository added under its short name
+    Given the marketplace "tools" is published as a github source
+    Given another process holds the state lock of the user scope
+    When the user opens the plugin picker with "/claude:plugin browse" in pi's terminal
+    When the user presses "Right Right Enter" in the plugin browser
+    When the user pastes "git@github.com:acme/tools.git" in the plugin browser
+    When the user presses "Enter" in the plugin browser
+    Then the browser reports "⊘ Add marketplace failed: lock held." and "‹ Add marketplace" without reload
+    When the user presses "Escape Right Enter" in the plugin browser
+    Then the browser reports "Another pi-claude-marketplace operation is in progress" and "❯ Retry" without reload
+    When the other process releases the state lock of the user scope
+    When the user has run "/claude:plugin marketplace add acme/tools --scope user"
+    When the user presses "Enter" in the plugin browser
+    Then the browser reports "✓ Marketplace tools is already added in User scope." and "Add marketplace failed: lock held." without reload
+    Then the "claude-plugins.json" file of the user scope declares these marketplaces:
+      | name  | source     |
+      | tools | acme/tools |

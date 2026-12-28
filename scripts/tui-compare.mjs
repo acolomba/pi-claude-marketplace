@@ -1335,6 +1335,7 @@ const lengths = {
   "AU4-base": 13,
   "AU3-refresh": 11,
   "RM4-neither": 12,
+  "AD8-alias": 7,
   "AD8-folder": 6,
   "AD8-repair": 6,
   RM3: 9,

@@ -48,6 +48,18 @@ test("the same spelling in two directories cannot identify a replacement", () =>
   assert.equal(key, sourceKey(path, "/one/tools"));
 });
 
+test("a GitHub alias shares the repository and ref, and a hosted catalog has its own key", () => {
+  // arrange
+  const git = parsePluginSource("https://example.test/catalog.json.git");
+  const catalog = parsePluginSource("https://example.test/catalog.json");
+  const ssh = parsePluginSource("git@github.com:acme/tools.git#stable");
+
+  // act & assert
+  assert.notEqual(sourceKey(git), sourceKey(catalog));
+  assert.equal(sourceKey(ssh), sourceKey(parsePluginSource("acme/tools#stable")));
+  assert.notEqual(sourceKey(ssh), sourceKey(parsePluginSource("acme/tools")));
+});
+
 test("the key of a source tells sources apart and shows no credential", () => {
   // act
   const [first, again, other] = ["demo", "demo", "test"].map((password) =>

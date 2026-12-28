@@ -1103,6 +1103,12 @@ cases.push(
     "Only Pi can retain an installed plugin after both declaration files stop naming it.",
   ),
   route(
+    "AD8-alias",
+    empty,
+    ["X Right Right Enter", pasted("git@github.com:acme/tools.git"), "Back Exit"],
+    "Only Pi can add a second spelling of the repository in another terminal.",
+  ),
+  route(
     "AD8-folder",
     besideBeta,
     "X Right Right Ctrl+N Back Exit",
@@ -4076,6 +4082,11 @@ const branches = [
     "remove-marketplace",
     "A plugin declared in neither configuration stays without a Local declaration",
     [["RM4-neither", [], 10, "stale acceptance"]],
+  ],
+  [
+    "add-marketplace",
+    "Retry recognizes a GitHub repository added under its short name",
+    [["AD8-alias", [], 13, "stale acceptance"]],
   ],
   [
     "add-marketplace",

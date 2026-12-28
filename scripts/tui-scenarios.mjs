@@ -1740,6 +1740,7 @@ async function replayEntry(Browser, fixture, size, steps, setup, palette) {
 // These scenarios need Pi's own modes, files, processes or errors. The
 // prototype models none of them.
 const onlyInPi = new Set([
+  "Retry recognizes a GitHub repository added under its short name",
   "Retry adds a different folder with the same relative path",
   "Retry repairs the missing checkout of a declared marketplace",
   "A plugin declared in neither configuration stays without a Local declaration",

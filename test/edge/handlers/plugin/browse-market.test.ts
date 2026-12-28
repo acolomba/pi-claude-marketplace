@@ -301,38 +301,48 @@ test("each queued dispatch checks its own source after the previous update", asy
   assert.deepStrictEqual(updated, ["tools --scope user"]);
 });
 
-test("the named switch passes its source check into the write transaction", async (t) => {
-  // arrange
-  const { ctx } = await arrange(t);
-  const selected = parsePluginSource("../old");
-  const replacement = parsePluginSource("../other");
-  const accepted: boolean[] = [];
-  const handlers = marketHandlers({
-    marketplaceAutoupdate: async (_args, _context, _run, _view, request) => {
-      await Promise.resolve();
-      accepted.push(
-        request?.accepts?.(selected, "/a") === true,
-        request?.accepts?.(replacement, "/b") === true,
-      );
-    },
+for (const [source, equivalent, different] of [
+  ["../old", "../old", "../other"],
+  ["git@github.com:acme/tools.git", "acme/tools", "acme/tools#next"],
+  [
+    "https://example.test/catalog.json.git",
+    "https://example.test/catalog.json.git",
+    "https://example.test/catalog.json",
+  ],
+] as const) {
+  test("the named switch checks " + source + " in the write transaction", async (t) => {
+    // arrange
+    const { ctx } = await arrange(t);
+    const selected = parsePluginSource(source);
+    const replacement = parsePluginSource(different);
+    const accepted: boolean[] = [];
+    const handlers = marketHandlers({
+      marketplaceAutoupdate: async (_args, _context, _run, _view, request) => {
+        await Promise.resolve();
+        accepted.push(
+          request?.accepts?.(parsePluginSource(equivalent), "/a") === true,
+          request?.accepts?.(replacement, "/b") === true,
+        );
+      },
+    });
+
+    // act
+    await runMarketCommand(
+      handlers,
+      {
+        action: "marketplace autoupdate",
+        marketplace: "tools",
+        scope: "user",
+        sourceKey: sourceKey(selected, "/a"),
+      },
+      ctx,
+      runWithNothingLoaded(),
+    );
+
+    // assert
+    assert.deepStrictEqual(accepted, [true, false]);
   });
-
-  // act
-  await runMarketCommand(
-    handlers,
-    {
-      action: "marketplace autoupdate",
-      marketplace: "tools",
-      scope: "user",
-      sourceKey: sourceKey(selected, "/a"),
-    },
-    ctx,
-    runWithNothingLoaded(),
-  );
-
-  // assert
-  assert.deepStrictEqual(accepted, [true, false]);
-});
+}
 
 test("a failed marketplace handler does not stop the next retry", async (t) => {
   // arrange
