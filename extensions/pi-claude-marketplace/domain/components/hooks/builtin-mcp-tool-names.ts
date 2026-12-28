@@ -374,10 +374,13 @@ export function cutNameFitsPattern(source: string, { proxied }: McpToolIdentity)
 /**
  * Whether the hook pattern `source` leaves tools out with `(?!` or `(?<!` and writes no
  * `-` for a tool. Each `mcp__<server>__` is skipped, because a server's name can hold
- * a `-` too.
+ * a `-` too, and so is the `-` of a range such as `[a-z_]`.
  */
 function leavesOutFoldedNames(source: string): boolean {
-  return /\(\?<?!/.test(source) && !source.replaceAll(/mcp__[^|]*?__/g, "").includes("-");
+  const written = source
+    .replaceAll(/mcp__[^|]*?__/g, "")
+    .replaceAll(/\[[^[\]]*\]/g, (characters) => characters.replaceAll(/\w-\w/g, ""));
+  return /\(\?<?!/.test(source) && !written.includes("-");
 }
 
 /**

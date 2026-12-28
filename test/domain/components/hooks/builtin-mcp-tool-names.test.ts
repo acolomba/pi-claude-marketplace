@@ -395,6 +395,9 @@ describe("hookPatternNames", () => {
     { source: "mcp__plugin.*get-it|mcp__github__.*", hyphens: true },
     { source: "mcp__.*__get[^_]it", hyphens: true },
     { source: "mcp__plugin_my-demo_srv__(?!get-).*", hyphens: true },
+    { source: "mcp__plugin_my-demo_srv__(?!get_)[A-Za-z0-9_]+", hyphens: false },
+    { source: "mcp__plugin_my-demo_srv__(?!list_)[a-z_-]+", hyphens: true },
+    { source: "mcp__plugin_my-demo_srv__(?!list_)get[-_]it", hyphens: true },
     { source: "get-it$", hyphens: true },
   ]) {
     test(`gives the names with a - ${hyphens ? "" : "not "}to the pattern ${source} (D-PO5-04)`, () => {
