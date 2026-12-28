@@ -6,7 +6,8 @@
  * over its stdin and stdout. It answers `initialize`, lists one tool named by
  * its optional fourth argument (`echo` by default), and answers a `tools/call`
  * with `<tool>:<text>`, or `<tag>:<tool>:<text>` when its environment sets
- * `STUB_TAG`. When its environment sets `STUB_RESOURCE` to a name, it also
+ * `STUB_TAG`. When its environment sets `STUB_OTHER_TOOL` to a name, it lists a
+ * second tool with that name (D-PO5-04). When its environment sets `STUB_RESOURCE` to a name, it also
  * declares the `resources` capability and offers one static text resource,
  * `stub://<name>` with the text `stub <name>`, through `resources/list` and
  * `resources/read` (D-PG9-10). Any other request gets an empty result,
@@ -45,6 +46,9 @@ const FALLBACK_PROTOCOL_VERSION = "2025-06-18";
 
 /** The variable of the stub's environment that names its one text resource. */
 export const STUB_RESOURCE_VARIABLE = "STUB_RESOURCE";
+
+/** The variable of the stub's environment that names the second tool it lists. */
+export const STUB_OTHER_TOOL_VARIABLE = "STUB_OTHER_TOOL";
 
 /**
  * One message a stub received, as it logged it: the plugin and server it was
@@ -198,6 +202,13 @@ const ECHO_TOOL = {
   },
 };
 
+// The tools that the stub lists: `tool`, and a second one when a scenario names it.
+function toolsListResult(tool: string): unknown {
+  const other = process.env[STUB_OTHER_TOOL_VARIABLE];
+  const names = other === undefined || other === "" ? [tool] : [tool, other];
+  return { tools: names.map((name) => ({ ...ECHO_TOOL, name })) };
+}
+
 // A non-empty `STUB_TAG` in the stub's environment prefixes the answer, so a
 // scenario sees the value the adapter passed when it started the stub.
 function callResult(params: unknown, tool: string): unknown {
@@ -213,7 +224,7 @@ function resultFor(method: unknown, params: unknown, tool: string): unknown {
     case "initialize":
       return initializeResult(params);
     case "tools/list":
-      return { tools: [{ ...ECHO_TOOL, name: tool }] };
+      return toolsListResult(tool);
     case "tools/call":
       return callResult(params, tool);
     case "resources/list":

@@ -735,8 +735,8 @@ A `PostToolUse` or `PostToolUseFailure` hook on an MCP tool reads `[secret]` in 
 
 The model can call a tool of a server without an entry through `mcp`, or through the server's own proxy tool, `mcp__plugin_<plugin>_<server>_`. pi-mcp-adapter then often runs the tool inside the proxy, with no nested Pi call. It does so under its setting `freezeDirectTools`, under `MCP_DIRECT_TOOLS=__none__`, and in a background agent that grants the whole server. So the hooks judge the call of the proxy itself, as a call of the tool that it asks for (D-PO5-04, `features/hook/mcp-tool-names.feature`):
 
-- Each matching hook runs once. If pi-mcp-adapter also makes a nested call of the tool, the `PreToolUse` hooks do not run again, and the `PostToolUse` hooks run on the nested result only.
-- The hook gets Claude Code's name of the tool. The tool segment keeps a `-` as the call spells it.
+- Each matching hook runs once for each server without an entry that the call can reach. If pi-mcp-adapter also makes a nested call of the tool, the `PreToolUse` hooks do not run again, and the `PostToolUse` hooks run on the nested result only.
+- The hook gets Claude Code's name of the tool. The tool segment keeps a `-` as the call spells it. On a direct call of such a tool, each `-` of the tool segment is a `_`, because Pi does not give the tool's own name before the call (Pi gap). So a script that compares `tool_name` must accept both spellings, for example `delete-repo` and `delete_repo`. A `matcher` or an `if` field that holds the full name selects both calls.
 - `tool_input` holds the `args` of the call, and the server gets an `updatedInput`.
 - The `tool_response` of a call without a nested call holds `content` only.
 - If pi-mcp-adapter refuses the call before the tool runs, no `PostToolUse` or `PostToolUseFailure` hook runs.
@@ -745,10 +745,10 @@ A hook that denies a tool therefore also holds in a background agent that calls 
 
 Some calls do not tell which tool they reach. A guard must not miss such a call, so a hook can run once too often:
 
-- A call of `mcp` with a tool name and no `server` can reach each server that has such a tool. The hooks run for each server without an entry that can have the tool, and the first denial stops the call. A hook can then run for a call that reaches another server.
+- A call of `mcp` with a tool name and no `server` can reach each server that has such a tool. pi-mcp-adapter also runs a tool that Pi does not list, for example one that an agent disallows. So the hooks run for every server without an entry, and the first denial stops the call. A hook can then run for a call that reaches another server. A hook for every tool runs once for each of these servers, and once more when pi-mcp-adapter makes a nested call for a server with an entry. So one call can ask the user twice, add a context twice, or use up a skill's `once` hook. This does not happen when the call holds a `server`, or the full name of a plugin's tool, which starts with `mcp__plugin_`.
 - pi-mcp-adapter also accepts a tool by its shortened name, which ends in a hash. If a matcher or an `if` field holds the full name, every hook gets the full name. Otherwise the hook gets the shortened name. Then a server prefix, a catch-all, and a pattern that can match the tool still fire.
 
-In both cases, a hook can run for a tool that it is not for. When this is possible, a changed input stops the call, and the message tells the model to call the tool again with `server` or by its own name. A hook that fires for every tool can still change the input.
+In both cases, a hook can run for a tool that it is not for. When this is possible, a changed input stops the call, and the message tells the model to call the tool again with `server` or by its own name. Only a hook for every tool, with `*` or no `matcher` and with no `if`, can still change the input. A pattern for every MCP tool, such as `mcp__.*`, stops a call that does not show its server, also when the call is meant for a server with an entry.
 
 A tool that Pi does not have drops out of its `matcher` list, and the other alternatives keep working. For example, `Edit|Write|MultiEdit` still runs on `Edit` and `Write`. Pi drops the whole group only when no supported alternative is left. The plugin then reports `(partially-available)` with the reason `{unsupported hooks}`, the same as a matcher of `MultiEdit` alone, or `(unavailable)` with that reason when it has no supported component.
 

@@ -779,12 +779,13 @@ In the result of an MCP tool, this extension replaces each saved secret of 8 or 
 
 - a secret of fewer than 8 characters, because such a text also stands in normal text
 - a secret in another form, for example split into parts, or in base64, as the header `Authorization: Basic` holds a user name and a password together
+- a secret that you save and then replace between two results
 - the data of an image
 - the result of any other tool, such as `bash` or `read`
 
 If the replacement itself fails, nobody knows whether the result holds a secret. The model, the hooks, and the session file then get this text in the place of the whole result, and the debug log gets a line without a text of the result: `This result is hidden, because the check that keeps saved secrets out of it failed.` Only when you have no secret of 8 or more characters does the result stay as the server gave it (`test/edge/secret-results.test.ts`).
 
-While `claude-plugins.secrets.json` exists and cannot be read, nobody knows your secrets. This text then takes the place of each result of an MCP tool: `This result is hidden, because it can hold a saved secret and the claude-plugins.secrets.json of the user scope cannot be read. When the file is correct again, results are shown.` Correct the file to see the results again. If you have no such file, the results stay (`features/mcp-server/tool-results.feature`).
+While `claude-plugins.secrets.json` exists and cannot be read, nobody knows your secrets. This text then takes the place of each result of an MCP tool: `This result is hidden, because it can hold a saved secret and the claude-plugins.secrets.json of the user scope cannot be read. When the file is correct again, results are shown.` Correct the file to see the results again. If you have no such file, the results stay (`features/mcp-server/tool-results.feature`). A `claude-plugins.json` that cannot be read hides no result, although it can hold a sensitive value.
 
 ##### What does not work for a secret
 

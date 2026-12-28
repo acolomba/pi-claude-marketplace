@@ -680,7 +680,7 @@ Feature: Hook MCP tool names
       | PreToolUse | first   | mcp__plugin_hook-demo_stub-server__delete-repo | {tool use 2} | {"name":"plugin:hook-demo:stub-server","source":"plugin"} | {"text":"two"} | {project dir} |                 | every     | {project dir}      | {home}/marketplaces/fixtures/plugins/hook-demo | {agent dir}/pi-claude-marketplace/data/fixtures/hook-demo | first                  | first             | 1          | 1                         | {pi pid}   | core-7                     |
 
   @adapter-only
-  Scenario: A hook whose pattern names a tool stops a call that spells it with a name that pi-mcp-adapter cut (D-PO5-04)
+  Scenario: A hook whose pattern names a tool, and no hook for built-in tools, stops a call that spells the tool with a name that pi-mcp-adapter cut (D-PO5-04)
     Given the marketplace "fixtures" is published as a dir source
     Given the marketplace "fixtures" offers these plugins:
       | name                  | version |
@@ -700,8 +700,9 @@ Feature: Hook MCP tool names
       {"mcpServers": {"kubernetes-cluster-admin": {"stub": {"plugin": "${user_config.token}/kubernetes-operations", "tool": "delete_namespace"}}}}
       """
     Given the published plugin "kubernetes-operations" of the marketplace "fixtures" has these hooks, each recording its runs:
-      | name  | event      | matcher            | form   | output                                                                                                                    |
-      | guard | PreToolUse | mcp__.*__delete_.* | script | {"hookSpecificOutput":{"hookEventName":"PreToolUse","permissionDecision":"deny","permissionDecisionReason":"no deletes"}} |
+      | name    | event      | matcher            | form   | output                                                                                                                    |
+      | builtin | PreToolUse | ^(Bash\|Write)$    | script | {"hookSpecificOutput":{"hookEventName":"PreToolUse","permissionDecision":"deny","permissionDecisionReason":"no shell"}}   |
+      | guard   | PreToolUse | mcp__.*__delete_.* | script | {"hookSpecificOutput":{"hookEventName":"PreToolUse","permissionDecision":"deny","permissionDecisionReason":"no deletes"}} |
     Given the user has written the mcp-adapter.json file of the user scope with this text:
       """
       { "settings": { "freezeDirectTools": true }, "mcpServers": {} }
@@ -720,3 +721,48 @@ Feature: Hook MCP tool names
       | assistant   | tool call mcp {"tool":"mcp__plugin_kubernetes-operations_kubernetes-cluster-ad_b5359fe7","args":{"text":"one"}}    |
       | tool result | mcp failed: PreToolUse:mcp__plugin_kubernetes-operations_kubernetes-cluster-admin__b5359fe7 hook error: no deletes |
     Then the hooks' stub mcp server "kubernetes-cluster-admin" of the plugin "core-7/kubernetes-operations" has received no tool call
+
+  @adapter-only
+  Scenario: A hook for every tool runs once for each server without an entry on a call through the mcp tool that names no server (D-PO5-04)
+    Given the marketplace "fixtures" is published as a dir source
+    Given the marketplace "fixtures" offers these plugins:
+      | name      | version |
+      | hook-demo | 1.0.0   |
+    Given the published plugin "hook-demo" of the marketplace "fixtures" has the file ".claude-plugin/plugin.json" with this text:
+      """
+      {
+        "name": "hook-demo",
+        "version": "1.0.0",
+        "userConfig": {
+          "token": { "type": "string", "title": "Token", "description": "The token.", "required": true, "sensitive": true }
+        }
+      }
+      """
+    Given the published plugin "hook-demo" of the marketplace "fixtures" has the file ".mcp.json" with these stub mcp servers:
+      """
+      {
+        "mcpServers": {
+          "stub-server": { "stub": { "plugin": "${user_config.token}/hook-demo" } },
+          "other-server": { "stub": { "plugin": "${user_config.token}/hook-demo", "tool": "reverse" } }
+        }
+      }
+      """
+    Given the published plugin "hook-demo" of the marketplace "fixtures" has these hooks, each recording its runs:
+      | name  | event       | matcher |
+      | every | PreToolUse  | *       |
+      | after | PostToolUse | *       |
+    Given the marketplace "fixtures" is added to the user scope
+    Given the user has run "/claude:plugin install hook-demo@fixtures --scope user --config token=core-7", which did not fail
+    Given pi runs with the scripted model and the mcp implementation
+    Given the mcp implementation has listed the tools of the stub mcp server "stub-server" of the plugin "core-7/hook-demo"
+    Given the mcp implementation has listed the tools of the stub mcp server "other-server" of the plugin "core-7/hook-demo"
+    Given the scripted model plays these steps:
+      | reply | tool | arguments                             |
+      |       | mcp  | {"tool":"echo","args":{"text":"one"}} |
+      | Done. |      |                                       |
+    When the user prompts "call the stub"
+    Then the hooks record these runs in any order:
+      | event       | session | tool name                                | tool use id  | duration ms    | mcp server                                                 | tool input     | tool response                                                                                                       | cwd           | transcript path | arguments | CLAUDE_PROJECT_DIR | CLAUDE_PLUGIN_ROOT                             | CLAUDE_PLUGIN_DATA                                        | CLAUDE_CODE_SESSION_ID | CLAUDE_SESSION_ID | CLAUDECODE | CLAUDE_CODE_CHILD_SESSION | CLAUDE_PID | CLAUDE_PLUGIN_OPTION_TOKEN |
+      | PreToolUse  | first   | mcp__plugin_hook-demo_stub-server__echo  | {tool use 1} |                | {"name":"plugin:hook-demo:stub-server","source":"plugin"}  | {"text":"one"} |                                                                                                                     | {project dir} |                 | every     | {project dir}      | {home}/marketplaces/fixtures/plugins/hook-demo | {agent dir}/pi-claude-marketplace/data/fixtures/hook-demo | first                  | first             | 1          | 1                         | {pi pid}   | core-7                     |
+      | PreToolUse  | first   | mcp__plugin_hook-demo_other-server__echo | {tool use 1} |                | {"name":"plugin:hook-demo:other-server","source":"plugin"} | {"text":"one"} |                                                                                                                     | {project dir} |                 | every     | {project dir}      | {home}/marketplaces/fixtures/plugins/hook-demo | {agent dir}/pi-claude-marketplace/data/fixtures/hook-demo | first                  | first             | 1          | 1                         | {pi pid}   | core-7                     |
+      | PostToolUse | first   | mcp__plugin_hook-demo_stub-server__echo  | {tool use 1} | {milliseconds} | {"name":"plugin:hook-demo:stub-server","source":"plugin"}  | {"text":"one"} | {"content":[{"type":"text","text":"echo:one"}],"structuredContent":{"content":[{"type":"text","text":"echo:one"}]}} | {project dir} |                 | after     | {project dir}      | {home}/marketplaces/fixtures/plugins/hook-demo | {agent dir}/pi-claude-marketplace/data/fixtures/hook-demo | first                  | first             | 1          | 1                         | {pi pid}   | core-7                     |

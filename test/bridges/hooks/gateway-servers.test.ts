@@ -43,13 +43,20 @@ for (const { title, spelling, keys = [FIRST, SECOND, LONG], listed, servers } of
     servers: { keys: [LONG], certain: true },
   },
   {
-    title: "no server without the tool, when Pi lists that server's tools",
+    title: "every server, when Pi lists another tool of one of them",
     spelling: "echo",
     listed: [FIRST_GET],
-    servers: { keys: [SECOND, LONG], certain: false },
+    servers: { keys: [FIRST, SECOND, LONG], certain: false },
   },
   {
-    title: "the server for which Pi lists the tool",
+    title: "the only server without certainty, when Pi lists another tool of it",
+    spelling: "echo",
+    keys: [FIRST],
+    listed: [FIRST_GET],
+    servers: { keys: [FIRST], certain: false },
+  },
+  {
+    title: "every server, when Pi lists the tool for one of them",
     spelling: "get-it",
     listed: [FIRST_GET],
     servers: { keys: [FIRST, SECOND, LONG], certain: false },
@@ -97,10 +104,22 @@ for (const { title, spelling, keys = [FIRST, SECOND, LONG], listed, servers } of
     servers: { keys: [], certain: true },
   },
   {
-    title: "no server for the name that the adapter shows of a tool from its file",
+    title: "every server for the folded name that Pi gives a tool from the adapter's file",
+    spelling: "mcp__github__echo",
+    listed: [FILE_FOLDED_ECHO],
+    servers: { keys: [FIRST, SECOND, LONG], certain: false },
+  },
+  {
+    title: "every server for the server and the tool of a folded name",
     spelling: "github_echo",
     listed: [FILE_FOLDED_ECHO],
-    servers: { keys: [], certain: true },
+    servers: { keys: [FIRST, SECOND, LONG], certain: false },
+  },
+  {
+    title: "every server for a name that differs from the shown name of a tool only by a -",
+    spelling: "my_server_x",
+    listed: [adapterTool("my-server_x")],
+    servers: { keys: [FIRST, SECOND, LONG], certain: false },
   },
   {
     title: "no server for a tool from the adapter's file that has no namespace",

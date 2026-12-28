@@ -34,6 +34,10 @@ const NAME_HASH_LENGTH = 8;
 // The text that the adapter can put before the server's key.
 const ADAPTER_PREFIX = "mcp__";
 
+// A pattern that is one list of names at the start of the tool's name, such as
+// `^(Bash|Write)$`.
+const ANCHORED_NAMES = /^\^\(([\w|-]+)\)\$?$/;
+
 // The most `_` for which every spelling with a `-` is tried: 2 to the power of
 // this number names.
 const MOST_SEPARATORS = 6;
@@ -51,8 +55,8 @@ export interface ProxiedTool {
   readonly otherServers?: true;
 }
 
-/** `name` with each character outside `[A-Za-z0-9_]` as `_`, as Pi's names have it. */
-export function foldedToolText(name: string): string {
+// `name` with each character outside `[A-Za-z0-9_]` as `_`, as Pi's names have it.
+function foldedToolText(name: string): string {
   return name.replaceAll(FOLDED_CHARACTER, "_");
 }
 
@@ -156,22 +160,27 @@ export function isCutSpelling({ spelling }: ProxiedTool): boolean {
   return isCut(foldedToolText(spelling));
 }
 
+// The text of one alternative of a pattern that shows which tool it names, or an
+// empty text.
+function namedText(alternative: string): string {
+  const [text = ""] =
+    /mcp__[\w-]*(?![?*{])/.exec(alternative) ?? /(?<=^\^)[\w-]*(?![?*{])/.exec(alternative) ?? [];
+  return text;
+}
+
 /**
  * Whether the hook pattern `source` can name the tool of a cut spelling. A pattern
  * with an alternative that names no other tool can: nothing shows the end of the
  * tool's name, and a guard must run for a tool that it can name. An alternative
  * names another tool when its text after `mcp__`, or after a `^` at its start, does
  * not agree with the server and with the part of the tool that the spelling keeps.
+ * Each name of a list at the start of a pattern is compared in the same way.
  */
 export function cutPatternMayName(proxied: ProxiedTool, source: string): boolean {
   const { kept } = cutToolName(proxied);
   const known = foldedToolText(`${ADAPTER_PREFIX}${proxied.serverKey}_${kept}`);
-  return source.split("|").some((alternative) => {
-    const [text = ""] =
-      /mcp__[\w-]*(?![?*{])/.exec(alternative) ?? /(?<=^\^)[\w-]*(?![?*{])/.exec(alternative) ?? [];
-    const named = foldedToolText(text);
-    return known.startsWith(named) || named.startsWith(known);
-  });
+  const names = ANCHORED_NAMES.exec(source)?.[1]?.split("|") ?? source.split("|").map(namedText);
+  return names.map(foldedToolText).some((name) => known.startsWith(name) || name.startsWith(known));
 }
 
 /**
