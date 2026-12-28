@@ -266,7 +266,7 @@ for (const { label, prepare, resolution, notification } of [
     // device to the bare sibling and names that file's invalid list.
     resolution: { state: "unavailable" },
     notification:
-      "● mp [user] <no autoupdate>\n  ⊘ alpha v1.0.0 (unavailable) {invalid manifest}\n    components: not resolved\n    note: malformed plugin.json: dependencies.0: Invalid input",
+      "● mp [user] <no autoupdate>\n  ⊘ alpha v1.0.0 (unavailable) {invalid manifest}\n    bare manifest\n    components: not resolved\n    note: malformed plugin.json: dependencies.0: Invalid input",
   },
   {
     label: "a symlink loop preventing stat and read",
@@ -398,7 +398,7 @@ for (const { label, prepare } of [
         state: "installable",
         version: "9.9.9",
         notifications: [
-          "● mp [user] <no autoupdate>\n  ○ alpha v9.9.9 (available)\n    dependencies: fresh-dep@mp",
+          "● mp [user] <no autoupdate>\n  ○ alpha v9.9.9 (available)\n    bare manifest\n    dependencies: fresh-dep@mp",
         ],
         declaration: declares("fresh-dep"),
         description: "bare manifest",
@@ -421,7 +421,7 @@ const FOLLOWED = {
   resolved: { state: "installable", defaultEnabled: true },
   version: "3.0.0",
   notifications: [
-    "● mp [user] <no autoupdate>\n  ○ alpha v3.0.0 (available)\n    dependencies: linked-dep@mp",
+    "● mp [user] <no autoupdate>\n  ○ alpha v3.0.0 (available)\n    linked manifest\n    dependencies: linked-dep@mp",
   ],
   declaration: declares("linked-dep"),
   description: "linked manifest",
@@ -435,7 +435,7 @@ const REFUSED = {
   },
   version: "1.0.0",
   notifications: [
-    "● mp [user] <no autoupdate>\n  ⊘ alpha v1.0.0 (unavailable) {unreadable manifest}",
+    "● mp [user] <no autoupdate>\n  ⊘ alpha v1.0.0 (unavailable) {unreadable manifest}\n    linked manifest",
   ],
   declaration: declares("stale-dep"),
   description: undefined,
@@ -533,7 +533,7 @@ for (const { label, plant, expected } of [
       resolved: { state: "installable", defaultEnabled: false },
       version: "9.9.9",
       notifications: [
-        "● mp [user] <no autoupdate>\n  ○ alpha v9.9.9 (available)\n    dependencies: fresh-dep@mp",
+        "● mp [user] <no autoupdate>\n  ○ alpha v9.9.9 (available)\n    bare manifest\n    dependencies: fresh-dep@mp",
       ],
       declaration: declares("fresh-dep"),
       description: "bare manifest",
@@ -693,7 +693,7 @@ test("all six readers locate one bare manifest, and two let it outrank the entry
       defaultEnabled: false,
       version: "9.9.9",
       notifications: [
-        "● mp [user] <no autoupdate>\n  ○ alpha v9.9.9 (available)\n    dependencies: fresh-dep@mp",
+        "● mp [user] <no autoupdate>\n  ○ alpha v9.9.9 (available)\n    bare manifest\n    dependencies: fresh-dep@mp",
       ],
       declaration: declares("fresh-dep"),
       description: "bare manifest",

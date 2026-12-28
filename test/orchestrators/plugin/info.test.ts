@@ -789,7 +789,16 @@ test("VER-02: an available path plugin shows the version its plugin.json declare
       mpName: "mp",
       manifest: {
         name: "mp",
-        plugins: [{ name: "bar", source: "./bar", version: "0.5.0", skills: "./skills" }],
+        plugins: [
+          {
+            name: "bar",
+            source: "./bar",
+            version: "0.5.0",
+            description: "",
+            keywords: [],
+            skills: "./skills",
+          },
+        ],
       },
       installablePluginDirs: ["bar"],
       componentDirs: { bar: ["skills/s1"] },
@@ -797,7 +806,7 @@ test("VER-02: an available path plugin shows the version its plugin.json declare
     await mkdir(path.join(mpRoot, "bar", ".claude-plugin"), { recursive: true });
     await writeFile(
       path.join(mpRoot, "bar", ".claude-plugin", "plugin.json"),
-      JSON.stringify({ name: "bar", version: "0.6.0" }),
+      JSON.stringify({ name: "bar", version: "0.6.0", description: "Tools", keywords: ["lint"] }),
     );
 
     const { ctx, run, notifications } = makeCtx();
@@ -806,7 +815,13 @@ test("VER-02: an available path plugin shows the version its plugin.json declare
     // assert
     assert.equal(
       notifications[0]!.message,
-      ["● mp [user] <no autoupdate>", "  ○ bar v0.6.0 (available)", "    skills: s1"].join("\n"),
+      [
+        "● mp [user] <no autoupdate>",
+        "  ○ bar v0.6.0 (available)",
+        "    Tools",
+        "    keywords: lint",
+        "    skills: s1",
+      ].join("\n"),
     );
   });
 });

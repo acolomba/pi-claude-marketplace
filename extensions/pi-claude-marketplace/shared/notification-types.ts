@@ -1237,6 +1237,14 @@ export interface PluginInfoRowBase {
   readonly version?: string;
   readonly scope?: Scope;
   readonly description?: string;
+  readonly displayName?: string;
+  readonly author?: InfoPerson;
+  readonly homepage?: string;
+  readonly repository?: string;
+  readonly license?: string;
+  readonly keywords?: readonly string[];
+  readonly category?: string;
+  readonly tags?: readonly string[];
   readonly reasons?: readonly ContentReason[];
   /**
    * WR-09: free-text advisory lines about individual component FILES, rendered

@@ -423,6 +423,14 @@ void ({
 void ({
   status: "remote",
   name: "ghp",
+  displayName: "Alpha",
+  author: { name: "Ann" },
+  homepage: "https://example.org/",
+  repository: "https://example.org/src",
+  license: "MIT",
+  keywords: ["lint"],
+  category: "tools",
+  tags: ["beta"],
   componentsResolved: false,
   clone: { note: "via-https", url: "https://github.com/acme/ghp.git" },
 } satisfies PluginInfoRow);

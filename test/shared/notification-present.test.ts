@@ -1462,3 +1462,68 @@ describe("presentNotification", () => {
     });
   });
 });
+
+test("cleans every plugin display field before either renderer sees it", () => {
+  // arrange
+  const text = "\u001b[31mone\ntwo";
+  const message = pluginInfo();
+  const plugin = {
+    ...message.plugin,
+    description: text,
+    displayName: text,
+    author: { name: text, email: text, url: "mailto:ann@example.org" },
+    homepage: "javascript:alert(1)",
+    repository: "https://me@host/",
+    license: text,
+    keywords: ["\n", text],
+    category: text,
+    tags: [text],
+  };
+
+  // act
+  const result = presentNotification(runWithAllLoaded(), { ...message, plugin });
+
+  // assert
+  assert.ok(result.kind === "plugin-info");
+  assert.deepStrictEqual(result.message.plugin, {
+    ...message.plugin,
+    description: "one two",
+    displayName: "one two",
+    author: { name: "one two", email: "one two" },
+    license: "one two",
+    keywords: ["one two"],
+    category: "one two",
+    tags: ["one two"],
+  });
+});
+
+test("cuts text at 4096 characters and keeps only whole links and list items", () => {
+  // arrange
+  const message = pluginInfo();
+  const limit = "https://example.org/".padEnd(4096, "a");
+  const longer = limit + "b";
+  const plugin = {
+    ...message.plugin,
+    displayName: limit,
+    description: longer,
+    homepage: limit,
+    repository: longer,
+    keywords: [limit, "x"],
+    tags: [longer],
+    category: "\n",
+    author: { name: "\n" },
+  };
+
+  // act
+  const result = presentNotification(runWithAllLoaded(), { ...message, plugin });
+
+  // assert
+  assert.ok(result.kind === "plugin-info");
+  assert.deepStrictEqual(result.message.plugin, {
+    ...message.plugin,
+    displayName: limit,
+    description: limit,
+    homepage: limit,
+    keywords: [limit],
+  });
+});

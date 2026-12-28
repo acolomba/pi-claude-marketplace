@@ -1247,6 +1247,14 @@ test("D-SG-22: renders an info row's clone note and its retry after the descript
       status: "available",
       name: "ghp",
       description: "Greets.",
+      displayName: "Alpha",
+      author: { name: "Ann" },
+      homepage: "https://example.org/",
+      repository: "https://example.org/src",
+      license: "MIT",
+      keywords: ["lint"],
+      category: "tools",
+      tags: ["beta"],
       componentsResolved: true,
       components: { skills: ["greet"] },
       clone: {
@@ -1267,6 +1275,14 @@ test("D-SG-22: renders an info row's clone note and its retry after the descript
       "● gits [user] <no autoupdate>",
       "  ○ ghp (available)",
       "    Greets.",
+      "    display name: Alpha",
+      "    author: Ann",
+      "    homepage: https://example.org/",
+      "    repository: https://example.org/src",
+      "    license: MIT",
+      "    keywords: lint",
+      "    category: tools",
+      "    tags: beta",
       "    SSH not configured, cloning via HTTPS: https://github.com/acme/ghp.git",
       "    HTTPS clone failed, retrying with SSH: git@github.com:acme/ghp.git",
       "    skills: greet",
@@ -3259,3 +3275,29 @@ for (const [fields, lines] of [
     assert.equal(result, ["● tools [user] <no autoupdate>", "path: /tools", ...lines].join("\n"));
   });
 }
+
+test("keeps an equal display name off the unresolved row", () => {
+  // arrange
+  const message: PluginInfoMessage = {
+    kind: "plugin-info",
+    marketplaceName: "mp",
+    marketplaceScope: "user",
+    marketplaceDetails: { autoupdate: false },
+    plugin: {
+      status: "remote",
+      name: "alpha",
+      displayName: "alpha",
+      license: "MIT",
+      componentsResolved: false,
+    },
+  };
+
+  // act
+  const rendered = renderPluginInfo(message);
+
+  // assert
+  assert.deepStrictEqual(rendered.split("\n").slice(2), [
+    "    license: MIT",
+    "    components: not resolved",
+  ]);
+});

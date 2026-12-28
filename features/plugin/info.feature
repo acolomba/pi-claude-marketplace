@@ -675,3 +675,117 @@ Feature: Plugin info
       | plugin status                  | installed                                 |
       | plugin version                 | 1.0.0                                     |
       | severity                       | info                                      |
+
+  Scenario: Info shows the display name, author, links, license, keywords, category, and tags of a plugin
+    Given the marketplace "tools" is published as a dir source
+    Given the marketplace "tools" offers these plugins:
+      | name  | version |
+      | alpha | 1.0.0   |
+    Given the published plugin "alpha" of the marketplace "tools" has the file ".claude-plugin/plugin.json" with this text:
+      """
+      {"name":"alpha","version":"1.0.0","description":"Formats code on every save.","displayName":"Alpha Tools","author":{"name":"Ann Author","email":"ann@example.com","url":"https://ann.example"},"homepage":"https://example.com/alpha","repository":"https://github.com/acme/alpha","license":"MIT","keywords":["format","style"]}
+      """
+    Given the marketplace "tools" publishes this manifest:
+      """
+      {"name":"tools","owner":{"name":"features"},"plugins":[{"name":"alpha","source":"./plugins/alpha","version":"1.0.0","category":"development","tags":["beta","tools"]}]}
+      """
+    Given the marketplace "tools" is added to the user scope
+    When the user runs "/claude:plugin info alpha@tools" in pi's terminal
+    Then pi's terminal shows this result of the command:
+      """
+      ● tools [user] <no autoupdate>
+        ○ alpha v1.0.0 (available)
+          Formats code on every save.
+          display name: Alpha Tools
+          author: Ann Author <ann@example.com> (https://ann.example/)
+          homepage: https://example.com/alpha
+          repository: https://github.com/acme/alpha
+          license: MIT
+          keywords: format, style
+          category: development
+          tags: beta, tools
+          skills: alpha-skill
+      """
+
+  Scenario: The entry's display fields win over plugin.json one by one, before and after the install
+    Given the marketplace "tools" is published as a dir source
+    Given the marketplace "tools" offers these plugins:
+      | name  | version |
+      | alpha | 1.0.0   |
+    Given the published plugin "alpha" of the marketplace "tools" has the file ".claude-plugin/plugin.json" with this text:
+      """
+      {"name":"alpha","version":"1.0.0","description":"Formats code on every save.","displayName":"Alpha Tools","author":{"name":"Ann Author","email":"ann@example.com","url":"https://ann.example"},"homepage":"https://example.com/alpha","repository":"https://github.com/acme/alpha","license":"MIT","keywords":["format","style"],"category":"ignored","tags":["ignored"]}
+      """
+    Given the marketplace "tools" publishes this manifest:
+      """
+      {"name":"tools","owner":{"name":"features"},"plugins":[{"name":"alpha","source":"./plugins/alpha","version":"1.0.0","displayName":"Name of the entry","description":"","author":{"name":"Ben Editor"},"homepage":"https://example.com/entry","keywords":["lint"]}]}
+      """
+    Given the marketplace "tools" is added to the user scope
+    When the user runs "/claude:plugin info alpha@tools"
+    Then the result has these fields:
+      | kind                           | plugin-info                      |
+      | marketplace details autoupdate | false                            |
+      | marketplace name               | tools                            |
+      | marketplace scope              | user                             |
+      | needs reload                   | false                            |
+      | plugin author name             | Ben Editor                       |
+      | plugin components resolved     | true                             |
+      | plugin components skills       | alpha-skill                      |
+      | plugin description             | Formats code on every save.      |
+      | plugin display name            | Name of the entry                |
+      | plugin homepage                | https://example.com/entry        |
+      | plugin id                      | alpha@tools                      |
+      | plugin keywords                | lint                             |
+      | plugin license                 | MIT                              |
+      | plugin name                    | alpha                            |
+      | plugin reasons                 |                                  |
+      | plugin repository              | https://github.com/acme/alpha    |
+      | plugin status                  | available                        |
+      | plugin version                 | 1.0.0                            |
+      | severity                       | info                             |
+    When the user runs "/claude:plugin install alpha@tools --scope user"
+    Then the result lists these plugins:
+      | marketplace name | marketplace scope | id          | name  | status    | reasons | scope | version |
+      | tools            | user              | alpha@tools | alpha | installed |         | user  | 1.0.0   |
+    When the user runs "/claude:plugin info alpha@tools"
+    Then the result has these fields:
+      | kind                           | plugin-info                      |
+      | marketplace details autoupdate | false                            |
+      | marketplace name               | tools                            |
+      | marketplace scope              | user                             |
+      | needs reload                   | false                            |
+      | plugin author name             | Ben Editor                       |
+      | plugin components resolved     | true                             |
+      | plugin components skills       | alpha-skill                      |
+      | plugin description             | Formats code on every save.      |
+      | plugin display name            | Name of the entry                |
+      | plugin homepage                | https://example.com/entry        |
+      | plugin id                      | alpha@tools                      |
+      | plugin keywords                | lint                             |
+      | plugin license                 | MIT                              |
+      | plugin name                    | alpha                            |
+      | plugin reasons                 |                                  |
+      | plugin repository              | https://github.com/acme/alpha    |
+      | plugin scope                   | user                             |
+      | plugin status                  | installed                        |
+      | plugin version                 | 1.0.0                            |
+      | severity                       | info                             |
+
+  Scenario: A display field of a wrong type in plugin.json is not shown, and the plugin stays available
+    Given the marketplace "tools" is published as a dir source
+    Given the marketplace "tools" offers these plugins:
+      | name  | version |
+      | alpha | 1.0.0   |
+    Given the published plugin "alpha" of the marketplace "tools" has the file ".claude-plugin/plugin.json" with this text:
+      """
+      {"name":"alpha","version":"1.0.0","description":"Formats code on every save.","displayName":7,"author":"Ann Author","homepage":"javascript:alert(1)","repository":"https://user:token@github.com/acme/alpha","license":["MIT"],"keywords":"format"}
+      """
+    Given the marketplace "tools" is added to the user scope
+    When the user runs "/claude:plugin info alpha@tools" in pi's terminal
+    Then pi's terminal shows this result of the command:
+      """
+      ● tools [user] <no autoupdate>
+        ○ alpha v1.0.0 (available)
+          Formats code on every save.
+          skills: alpha-skill
+      """

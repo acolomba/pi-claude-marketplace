@@ -70,6 +70,7 @@ import {
   componentPrefix,
   mcpServerDisplayName,
 } from "../../domain/name.ts";
+import { pluginDisplay, type PluginDisplay } from "../../domain/plugin-display.ts";
 import { entryDefect, resolutionFor, resolveStrict } from "../../domain/plugin-resolver.ts";
 import { parseSkillSourceFrontmatter } from "../../domain/skill-source-frontmatter.ts";
 import {
@@ -637,12 +638,13 @@ function renderDependencyList(
  * it does for the marketplace entry's copy of the same field.
  */
 type OwnManifestRead =
-  { readonly kind: "readable"; readonly dependencies: unknown } | { readonly kind: "not-readable" };
+  | { readonly kind: "readable"; readonly manifest: Record<string, unknown> }
+  | { readonly kind: "not-readable" };
 
 const OWN_MANIFEST_NOT_READABLE: OwnManifestRead = { kind: "not-readable" };
 
 /**
- * D-01-32 / NFR-5: the plugin root `readOwnManifestDependencies` may open, or
+ * D-01-32 / NFR-5: the plugin root `readOwnManifest` may open, or
  * `undefined` where no root is readable WITHOUT a network call.
  *
  * A path source derives its root through `derivePluginRootForInfo`, whose
@@ -753,12 +755,12 @@ function parseOwnManifest(raw: string): OwnManifestRead {
 
   return {
     kind: "readable",
-    dependencies: "dependencies" in parsed ? parsed.dependencies : undefined,
+    manifest: parsed as Record<string, unknown>,
   };
 }
 
 /**
- * D-01-32: the `dependencies` value the plugin's OWN manifest declares, read
+ * D-01-32: the plugin's own manifest, read
  * from the first `MANIFEST_CANDIDATES` location that exists under
  * `pluginRoot`. This is the THIRD reader of that shared ordering, alongside
  * `domain/plugin-resolver.ts::readManifest` and
@@ -781,7 +783,7 @@ function parseOwnManifest(raw: string): OwnManifestRead {
  *
  * NFR-5: reads `<pluginRoot>/<candidate>` only, no network.
  */
-async function readOwnManifestDependencies(
+async function readOwnManifest(
   reader: PluginInfoReader,
   pluginRoot: string,
 ): Promise<OwnManifestRead> {
@@ -1475,18 +1477,12 @@ function withoutMcpDependency(row: PluginInfoRow): ComposedRow {
 }
 
 /** An `(unavailable)` row whose reason `narrowProbeError` classifies from a probe throw. */
-function probeErrorRow(
-  err: unknown,
-  pluginName: string,
-  version: string | undefined,
-  description: string | undefined,
-): ComposedRow {
+function probeErrorRow(err: unknown, pluginName: string, version: string | undefined): ComposedRow {
   const reasons: readonly ContentReason[] = [narrowProbeError(err)];
   return withoutMcpDependency({
     status: "unavailable",
     name: pluginName,
     ...(version !== undefined && { version }),
-    ...(description !== undefined && { description }),
     reasons,
     componentsResolved: false,
   });
@@ -1578,6 +1574,7 @@ async function buildBlock(args: {
         componentsResolved: true,
         components: {},
       },
+      {},
       NO_COMPANION_NEEDS,
     );
   }
@@ -1614,6 +1611,7 @@ async function buildBlock(args: {
         scope,
         marketplaceDetails,
         applyRecordRowShape(stateOnly.row, installed.record),
+        {},
         stateOnly,
         skipReasonFor(installed.record, true),
       );
@@ -1630,13 +1628,13 @@ async function buildBlock(args: {
         componentsResolved: true,
         components: {},
       },
+      {},
       NO_COMPANION_NEEDS,
     );
   }
 
   const entry = lookup.entry;
   const manifestVersion = entry.version;
-  const description = entry.description;
   // INFO-05 source-kind gate. `parsedSource` is threaded into both row
   // builders so the not-installable arms can enumerate components from
   // disk against the resolver's not-installable variant when the source
@@ -1653,6 +1651,7 @@ async function buildBlock(args: {
       marketplaceDetails,
       entry,
       installed,
+      display: pluginDisplay(entry, undefined),
       notes: [defect],
     });
   }
@@ -1671,8 +1670,13 @@ async function buildBlock(args: {
   const ownManifest =
     ownPluginRoot === undefined
       ? OWN_MANIFEST_NOT_READABLE
-      : await readOwnManifestDependencies(reader, ownPluginRoot);
-  const declared = ownManifest.kind === "readable" ? ownManifest.dependencies : entry.dependencies;
+      : await readOwnManifest(reader, ownPluginRoot);
+  const display = pluginDisplay(
+    entry,
+    ownManifest.kind === "readable" ? ownManifest.manifest : undefined,
+  );
+  const declared =
+    ownManifest.kind === "readable" ? ownManifest.manifest.dependencies : entry.dependencies;
   const dependencyList = renderDependencyList(declared, marketplace);
   if (dependencyList === undefined) {
     return invalidManifestBlock({
@@ -1681,6 +1685,7 @@ async function buildBlock(args: {
       marketplaceDetails,
       entry,
       installed,
+      display,
       notes: malformedDependencyNotes(declared),
     });
   }
@@ -1701,7 +1706,6 @@ async function buildBlock(args: {
       reader,
       pluginName,
       version: installed.record.version,
-      description,
       dependencies,
       entry,
       mpRecord,
@@ -1716,6 +1720,7 @@ async function buildBlock(args: {
       scope,
       marketplaceDetails,
       applyRecordRowShape(composed.row, installed.record),
+      display,
       composed,
       skipReasonFor(installed.record, false),
     );
@@ -1728,7 +1733,6 @@ async function buildBlock(args: {
     env,
     pluginName,
     version: manifestVersion,
-    description,
     dependencies,
     entry,
     mpRecord,
@@ -1742,6 +1746,7 @@ async function buildBlock(args: {
     scope,
     marketplaceDetails,
     applyInstallDisabledRowShape(composed.row, entry, declaredEnabled),
+    display,
     composed,
   );
 }
@@ -1875,6 +1880,7 @@ function malformedDependencyNotes(declared: unknown): readonly string[] {
  * Reports a rejected manifest while preserving the recorded install state.
  */
 function invalidManifestBlock(args: {
+  display: PluginDisplay;
   marketplace: string;
   scope: Scope;
   marketplaceDetails: { readonly autoupdate: boolean };
@@ -1892,18 +1898,18 @@ function invalidManifestBlock(args: {
         status: "unavailable",
         name: entry.name,
         ...(entry.version !== undefined && { version: entry.version }),
-        ...(entry.description !== undefined && { description: entry.description }),
         reasons: ["invalid manifest"],
         ...advisoryFields(args.notes),
         componentsResolved: false,
       },
+      args.display,
       NO_COMPANION_NEEDS,
     );
   }
 
   // RMV-04: an installed plugin lists what its record holds.
   const composed = recordInstalledRow(
-    { pluginName: entry.name, version: installed.record.version, description: entry.description },
+    { pluginName: entry.name, version: installed.record.version },
     {
       status: derivePersistedInstalledStatus(installed.verdict.effective.unsupported),
       reasons: ["invalid manifest"],
@@ -1916,6 +1922,7 @@ function invalidManifestBlock(args: {
     scope,
     marketplaceDetails,
     applyRecordRowShape(composed.row, installed.record),
+    args.display,
     composed,
     skipReasonFor(installed.record, false),
   );
@@ -1932,6 +1939,7 @@ function wrapBlock(
   scope: Scope,
   marketplaceDetails: { readonly autoupdate: boolean },
   plugin: PluginInfoRow,
+  display: PluginDisplay,
   needs: CompanionNeeds,
   skipReason?: ContentReason,
 ): InfoBlock {
@@ -1941,7 +1949,7 @@ function wrapBlock(
       marketplaceName: marketplace,
       marketplaceScope: scope,
       marketplaceDetails,
-      plugin,
+      plugin: plugin.status === "failed" ? plugin : { ...plugin, ...display },
     },
     mcpDependency: needs.mcpDependency,
     forkCount: needs.forkCount,
@@ -2179,7 +2187,7 @@ function buildStateOnlyInstalledRow(
 ): ComposedRow {
   const { unsupported } = installed.verdict.effective;
   return recordInstalledRow(
-    { pluginName, version: installed.record.version, description: undefined },
+    { pluginName, version: installed.record.version },
     {
       status: derivePersistedInstalledStatus(unsupported),
       // INFO-10: absence FIRST, then the kind tokens. `composeReasons`
@@ -2219,19 +2227,16 @@ function recordInstalledRow(
   identity: {
     readonly pluginName: string;
     readonly version: string;
-    readonly description: string | undefined;
   },
   facts: InstalledCatalogFacts,
   inventory: RecordInventory,
 ): ComposedRow {
-  const { description } = identity;
   const { reasons } = facts;
   return {
     row: {
       status: facts.status,
       name: identity.pluginName,
       version: identity.version,
-      ...(description !== undefined && { description }),
       ...(reasons.length > 0 && { reasons }),
       ...advisoryFields([...facts.notes, ...inventory.notes]),
       componentsResolved: true,
@@ -2914,7 +2919,6 @@ async function buildInstalledGitRow(opts: {
   reader: PluginInfoReader;
   pluginName: string;
   version: string;
-  description: string | undefined;
   dependencies: readonly string[] | undefined;
   entry: MarketplaceManifest["plugins"][number];
   mpRecord: MarketplaceRecord;
@@ -2924,7 +2928,7 @@ async function buildInstalledGitRow(opts: {
   readonly mcpImplementation: ActiveMcpImplementation;
   fetchCtx?: InfoFetchContext;
 }): Promise<ComposedRow> {
-  const { pluginName, version, description, installed, gitSource, locations, fetchCtx } = opts;
+  const { pluginName, version, installed, gitSource, locations, fetchCtx } = opts;
   // D-P3-05: the record's effective `unsupported` kinds for the run's implementation.
   const recorded = recordVerdictFacts(installed.verdict.effective.unsupported);
   let facts = recorded;
@@ -2945,7 +2949,7 @@ async function buildInstalledGitRow(opts: {
     // byte-identical to bare info.
     if (err instanceof StateLockHeldError || err instanceof StateLockCompromisedError) {
       return recordInstalledRow(
-        { pluginName, version, description: undefined },
+        { pluginName, version },
         { status: "failed", reasons: ["lock held"], notes: [] },
         installed.inventory,
       );
@@ -2956,7 +2960,7 @@ async function buildInstalledGitRow(opts: {
     }
   }
 
-  return recordInstalledRow({ pluginName, version, description }, facts, installed.inventory);
+  return recordInstalledRow({ pluginName, version }, facts, installed.inventory);
 }
 
 /**
@@ -3040,7 +3044,6 @@ async function buildInstalledRow(opts: {
   reader: PluginInfoReader;
   pluginName: string;
   version: string;
-  description: string | undefined;
   dependencies: readonly string[] | undefined;
   entry: MarketplaceManifest["plugins"][number];
   mpRecord: MarketplaceRecord;
@@ -3054,7 +3057,6 @@ async function buildInstalledRow(opts: {
     reader,
     pluginName,
     version,
-    description,
     dependencies,
     entry,
     mpRecord,
@@ -3070,7 +3072,6 @@ async function buildInstalledRow(opts: {
         reader,
         pluginName,
         version,
-        description,
         dependencies,
         entry,
         mpRecord,
@@ -3084,7 +3085,7 @@ async function buildInstalledRow(opts: {
 
     // D-P3-05: the record's effective `unsupported` kinds for the run's implementation.
     return recordInstalledRow(
-      { pluginName, version, description },
+      { pluginName, version },
       recordVerdictFacts(installed.verdict.effective.unsupported),
       installed.inventory,
     );
@@ -3101,7 +3102,7 @@ async function buildInstalledRow(opts: {
     // D-P3-05: the record's effective `unsupported` kinds for the run's implementation.
     recorded: recordVerdictFacts(installed.verdict.effective.unsupported),
   });
-  return recordInstalledRow({ pluginName, version, description }, facts, installed.inventory);
+  return recordInstalledRow({ pluginName, version }, facts, installed.inventory);
 }
 
 /**
@@ -3223,14 +3224,13 @@ async function buildNotInstalledPathRow(
     readonly env: ClaudeEnv;
     pluginName: string;
     version: string | undefined;
-    description: string | undefined;
     entry: MarketplaceManifest["plugins"][number];
     mpRecord: MarketplaceRecord;
     parsedSource: PathSource;
     readonly mcpImplementation: ActiveMcpImplementation;
   },
 ): Promise<ComposedRow> {
-  const { env, pluginName, version, description, entry, mpRecord, parsedSource } = opts;
+  const { env, pluginName, version, entry, mpRecord, parsedSource } = opts;
   const { mcpImplementation } = opts;
   try {
     const { fields, mcpDependency, forkCount, agentHookFlags } = await buildNonInstallableRowFields(
@@ -3247,7 +3247,6 @@ async function buildNotInstalledPathRow(
         status: resolved.state === "partially-available" ? "partially-available" : "unavailable",
         name: pluginName,
         ...(version !== undefined && { version }),
-        ...(description !== undefined && { description }),
         ...fields,
       },
       mcpDependency,
@@ -3256,7 +3255,7 @@ async function buildNotInstalledPathRow(
     };
   } catch (err) {
     // The probe-error catch arm stays `unavailable` (structural).
-    return probeErrorRow(err, pluginName, version, description);
+    return probeErrorRow(err, pluginName, version);
   }
 }
 
@@ -3275,14 +3274,12 @@ async function buildNotInstalledPathRow(
 function buildRemoteNotInstalledRow(
   pluginName: string,
   version: string | undefined,
-  description: string | undefined,
   dependencies: readonly string[] | undefined,
 ): PluginInfoRow {
   return {
     status: "remote",
     name: pluginName,
     ...(version !== undefined && { version }),
-    ...(description !== undefined && { description }),
     componentsResolved: false,
     ...(dependencies !== undefined && { dependencies }),
   };
@@ -3310,7 +3307,6 @@ async function buildGitNotInstalledRow(opts: {
   readonly env: ClaudeEnv;
   pluginName: string;
   version: string | undefined;
-  description: string | undefined;
   dependencies: readonly string[] | undefined;
   entry: MarketplaceManifest["plugins"][number];
   mpRecord: MarketplaceRecord;
@@ -3324,7 +3320,6 @@ async function buildGitNotInstalledRow(opts: {
     env,
     pluginName,
     version,
-    description,
     dependencies,
     entry,
     mpRecord,
@@ -3336,9 +3331,7 @@ async function buildGitNotInstalledRow(opts: {
   try {
     return await runFetchLocked(locations, fetchCtx, gitSource, async (presence) => {
       if (presence.kind !== "materialized") {
-        return withoutMcpDependency(
-          buildRemoteNotInstalledRow(pluginName, version, description, dependencies),
-        );
+        return withoutMcpDependency(buildRemoteNotInstalledRow(pluginName, version, dependencies));
       }
 
       const pluginRoot = presence.pluginRoot;
@@ -3372,7 +3365,6 @@ async function buildGitNotInstalledRow(opts: {
             env,
             pluginName,
             version: warmVersion,
-            description,
             pluginRoot,
             mcpImplementation,
           });
@@ -3383,7 +3375,6 @@ async function buildGitNotInstalledRow(opts: {
           env,
           pluginName,
           version: warmVersion,
-          description,
           dependencies,
           pluginRoot,
           resolvedForComponents: resolved,
@@ -3396,7 +3387,6 @@ async function buildGitNotInstalledRow(opts: {
           status: "remote",
           name: pluginName,
           version: warmVersion,
-          ...(description !== undefined && { description }),
           reasons: [narrowProbeError(err)],
           componentsResolved: false,
         });
@@ -3417,7 +3407,6 @@ async function buildGitNotInstalledRow(opts: {
       status: "remote",
       name: pluginName,
       ...(version !== undefined && { version }),
-      ...(description !== undefined && { description }),
       reasons: [foldFetchOrProbeError(err)],
       componentsResolved: false,
     });
@@ -3439,12 +3428,11 @@ async function buildWarmGitNonInstallableRow(
     readonly env: ClaudeEnv;
     pluginName: string;
     version: string | undefined;
-    description: string | undefined;
     pluginRoot: string;
     readonly mcpImplementation: ActiveMcpImplementation;
   },
 ): Promise<ComposedRow> {
-  const { reader, env, pluginName, version, description, pluginRoot, mcpImplementation } = opts;
+  const { reader, env, pluginName, version, pluginRoot, mcpImplementation } = opts;
   const status = resolved.state === "partially-available" ? "partially-available" : "unavailable";
   const resolverReasons =
     resolved.state === "partially-available"
@@ -3481,7 +3469,6 @@ async function buildWarmGitNonInstallableRow(
         status,
         name: pluginName,
         ...(version !== undefined && { version }),
-        ...(description !== undefined && { description }),
         ...(resolverReasons.length > 0 && { reasons: resolverReasons }),
         ...advisoryFields(composed.notes),
         componentsResolved: true,
@@ -3496,7 +3483,6 @@ async function buildWarmGitNonInstallableRow(
       status,
       name: pluginName,
       ...(version !== undefined && { version }),
-      ...(description !== undefined && { description }),
       reasons: [...resolverReasons, narrowProbeError(err)],
       componentsResolved: false,
     });
@@ -3514,7 +3500,6 @@ async function buildNotInstalledRow(opts: {
   readonly env: ClaudeEnv;
   pluginName: string;
   version: string | undefined;
-  description: string | undefined;
   dependencies: readonly string[] | undefined;
   entry: MarketplaceManifest["plugins"][number];
   mpRecord: MarketplaceRecord;
@@ -3528,7 +3513,6 @@ async function buildNotInstalledRow(opts: {
     env,
     pluginName,
     version,
-    description,
     dependencies,
     entry,
     mpRecord,
@@ -3553,7 +3537,6 @@ async function buildNotInstalledRow(opts: {
       env,
       pluginName,
       version,
-      description,
       dependencies,
       entry,
       mpRecord,
@@ -3582,7 +3565,7 @@ async function buildNotInstalledRow(opts: {
     // `"unreadable"` here would diverge from the list surface for the
     // same `EACCES` / `ENOENT` failures. No `resolved` value exists, so
     // there are no `componentPaths` to enumerate.
-    return probeErrorRow(err, pluginName, version, description);
+    return probeErrorRow(err, pluginName, version);
   }
 
   // VER-02: a resolved path tree shows its declared version (plugin.json, then
@@ -3602,7 +3585,6 @@ async function buildNotInstalledRow(opts: {
       env,
       pluginName,
       version: treeVersion,
-      description,
       entry,
       mpRecord,
       parsedSource,
@@ -3620,7 +3602,6 @@ async function buildNotInstalledRow(opts: {
     env,
     pluginName,
     version: treeVersion,
-    description,
     dependencies,
     pluginRoot: resolved.pluginRoot,
     resolvedForComponents: resolved,
@@ -3642,14 +3623,13 @@ function buildNotInstalledNonInstallableRow(
     readonly env: ClaudeEnv;
     pluginName: string;
     version: string | undefined;
-    description: string | undefined;
     entry: MarketplaceManifest["plugins"][number];
     mpRecord: MarketplaceRecord;
     parsedSource: ParsedSource;
     readonly mcpImplementation: ActiveMcpImplementation;
   },
 ): Promise<ComposedRow> | ComposedRow {
-  const { reader, env, pluginName, version, description, entry, mpRecord, parsedSource } = opts;
+  const { reader, env, pluginName, version, entry, mpRecord, parsedSource } = opts;
   const reasons =
     resolved.state === "unavailable"
       ? narrowResolverNotes(resolved.notes)
@@ -3660,7 +3640,6 @@ function buildNotInstalledNonInstallableRow(
       status: "unavailable",
       name: pluginName,
       ...(version !== undefined && { version }),
-      ...(description !== undefined && { description }),
       ...(reasons.length > 0 && { reasons }),
       componentsResolved: false,
     });
@@ -3673,7 +3652,6 @@ function buildNotInstalledNonInstallableRow(
     env,
     pluginName,
     version,
-    description,
     entry,
     mpRecord,
     parsedSource,
@@ -3694,13 +3672,12 @@ async function buildAvailableRow(opts: {
   readonly env: ClaudeEnv;
   readonly pluginName: string;
   readonly version: string | undefined;
-  readonly description: string | undefined;
   readonly dependencies: readonly string[] | undefined;
   readonly pluginRoot: string;
   readonly resolvedForComponents: Parameters<typeof composeResolvedComponents>[3];
   readonly mcpImplementation: ActiveMcpImplementation;
 }): Promise<ComposedRow> {
-  const { reader, env, pluginName, version, description, dependencies } = opts;
+  const { reader, env, pluginName, version, dependencies } = opts;
 
   try {
     const composed = await composeResolvedComponents(
@@ -3716,7 +3693,6 @@ async function buildAvailableRow(opts: {
         status: "available",
         name: pluginName,
         ...(version !== undefined && { version }),
-        ...(description !== undefined && { description }),
         ...advisoryFields(composed.notes),
         componentsResolved: true,
         components: composed.components,
@@ -3732,7 +3708,6 @@ async function buildAvailableRow(opts: {
       status: "available",
       name: pluginName,
       ...(version !== undefined && { version }),
-      ...(description !== undefined && { description }),
       reasons,
       componentsResolved: false,
     });
