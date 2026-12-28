@@ -5,6 +5,7 @@ import type {
   MismatchedHook,
 } from "./components/hooks.ts";
 import type { DroppedMcpServer } from "./mcp-server-features.ts";
+import type { PluginDisplay } from "./plugin-display.ts";
 import type { GitHubSource, GitSubdirSource, PathSource, UrlSource } from "./source.ts";
 import type { UserConfigSchema } from "./user-config.ts";
 import type Type from "typebox";
@@ -278,6 +279,7 @@ interface MaterializableFields {
   // plugin declares `userConfig`. It holds no value a user typed.
   declaredUserConfig: Type.TOptional<Type.TUnsafe<UserConfigSchema>>;
   defaultEnabled: Type.TBoolean;
+  manifestDisplay: Type.TOptional<Type.TUnsafe<PluginDisplay>>;
   // ANAME-06: written on every MCP server entry of the plugin.
   description: Type.TOptional<Type.TString>;
 }
@@ -297,6 +299,7 @@ type ResolvedPluginPartiallyAvailableSchema = Type.TObject<
 
 type ResolvedPluginUnavailableSchema = Type.TObject<{
   state: Type.TLiteral<"unavailable">;
+  manifestDisplay: Type.TOptional<Type.TUnsafe<PluginDisplay>>;
   installable: Type.TLiteral<false>;
   name: Type.TString;
   notes: Type.TArray<Type.TString>;

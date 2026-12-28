@@ -199,6 +199,7 @@
                     "fromCommit": { "type": "string" },
                     "toCommit": { "type": "string" },
                     "scope": { "enum": ["user", "project"] },
+                    "displayName": { "type": "string" },
                     "description": { "type": "string" },
                     "partial": { "type": "boolean" },
                     "hint": {
@@ -604,6 +605,7 @@
                     "fromCommit": { "type": "string" },
                     "toCommit": { "type": "string" },
                     "scope": { "enum": ["user", "project"] },
+                    "displayName": { "type": "string" },
                     "description": { "type": "string" },
                     "partial": { "type": "boolean" },
                     "hint": {
@@ -2332,6 +2334,7 @@
               "fromCommit": { "type": "string" },
               "toCommit": { "type": "string" },
               "scope": { "enum": ["user", "project"] },
+              "displayName": { "type": "string" },
               "description": { "type": "string" },
               "partial": { "type": "boolean" },
               "hint": {
@@ -2535,6 +2538,7 @@
                     "fromCommit": { "type": "string" },
                     "toCommit": { "type": "string" },
                     "scope": { "enum": ["user", "project"] },
+                    "displayName": { "type": "string" },
                     "description": { "type": "string" },
                     "partial": { "type": "boolean" },
                     "hint": {

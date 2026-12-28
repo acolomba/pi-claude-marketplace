@@ -415,6 +415,7 @@ void ({
 } satisfies PluginFailedMessage);
 void ({
   status: "available",
+  displayName: "Label",
   name: "ghp",
   clone: { note: "via-https", url: "https://github.com/acme/ghp.git" },
 } satisfies PluginAvailableMessage);

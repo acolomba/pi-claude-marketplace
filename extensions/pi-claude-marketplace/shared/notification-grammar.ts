@@ -1283,8 +1283,12 @@ export function composePluginLines<R extends ResolvedRow>(
 /** The 4-space lines under a plugin row: description, clone note, component names, hint, and failure. */
 function composeRowTailLines(p: ResolvedRow): string[] {
   const lines: string[] = [];
-  if (isDescriptionBearingRow(p) && p.description !== undefined && p.description.length > 0) {
-    lines.push(`    ${truncateDescription(p.description)}`);
+  if (isDescriptionBearingRow(p)) {
+    const label = p.displayName === p.name ? undefined : p.displayName;
+    const line = [label, p.description].filter(Boolean).join(" -- ");
+    if (line) {
+      lines.push(`    ${truncateDescription(line)}`);
+    }
   }
 
   lines.push(...composeCloneNoteLines(rowCloneNote(p), "    "));

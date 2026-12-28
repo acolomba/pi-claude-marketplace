@@ -636,3 +636,49 @@ Feature: Plugin list
 
       Plugin list: 1 success
       """
+
+  Scenario: List shows the display name and the description of plugin.json when the entry has none
+    Given the marketplace "tools" is published as a dir source
+    Given the marketplace "tools" offers these plugins:
+      | name  | version |
+      | alpha | 1.0.0   |
+      | beta  | 1.0.0   |
+      | gamma | 1.0.0   |
+    Given the published plugin "alpha" of the marketplace "tools" has the file ".claude-plugin/plugin.json" with this text:
+      """
+      {"name":"alpha","version":"1.0.0","displayName":"Alpha Tools","description":"Formats code on every save."}
+      """
+    Given the published plugin "beta" of the marketplace "tools" has the file ".claude-plugin/plugin.json" with this text:
+      """
+      {"name":"beta","version":"1.0.0","displayName":"Beta Kit","description":"Ignored."}
+      """
+    Given the published plugin "gamma" of the marketplace "tools" has the file ".claude-plugin/plugin.json" with this text:
+      """
+      {"name":"gamma","version":"1.0.0","displayName":7,"description":"Renames files."}
+      """
+    Given the marketplace "tools" publishes this manifest:
+      """
+      {
+        "name": "tools",
+        "owner": { "name": "features" },
+        "plugins": [
+          {"name":"alpha","source":"./plugins/alpha","version":"1.0.0"},
+          {"name":"beta","source":"./plugins/beta","version":"1.0.0","description":"The text of the entry."},
+          {"name":"gamma","source":"./plugins/gamma","version":"1.0.0"}
+        ]
+      }
+      """
+    Given the marketplace "tools" is added to the user scope
+    When the user runs "/claude:plugin list tools" in pi's terminal
+    Then pi's terminal shows this result of the command:
+      """
+      ● tools [user]
+        ○ alpha v1.0.0 (available)
+          Alpha Tools -- Formats code on every save.
+        ○ beta v1.0.0 (available)
+          Beta Kit -- The text of the entry.
+        ○ gamma v1.0.0 (available)
+          Renames files.
+
+      Plugin list: 3 successes
+      """

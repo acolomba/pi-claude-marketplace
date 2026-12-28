@@ -70,6 +70,10 @@ type DescriptionBearingByStatus = Extract<
 >;
 type MutuallyAssignable<A, B> = [A] extends [B] ? ([B] extends [A] ? true : false) : false;
 
+void (true satisfies MutuallyAssignable<
+  Extract<PluginNotificationMessage, { displayName?: string }>,
+  DescriptionBearingByMember
+>);
 void (true satisfies MutuallyAssignable<DescriptionBearingByMember, DescriptionBearingByStatus>);
 
 /**
@@ -1044,6 +1048,25 @@ for (const { plugin, expectedLines } of [
 
     // assert
     assert.deepStrictEqual(lines, expectedLines);
+  });
+}
+
+for (const [displayName, description, expected] of [
+  ["Label", "", "Label"],
+  ["alpha", "Text", "Text"],
+  ["Label", "Text", "Label -- Text"],
+  ["A", "x".repeat(61), "A -- " + "x".repeat(61)],
+  ["A", "x".repeat(62), "A -- " + "x".repeat(58) + "..."],
+] as const) {
+  test(`PL-4: shows one detail line for ${displayName} and ${description.length} description characters`, () => {
+    // act
+    const lines = composePluginLines(
+      { status: "available", name: "alpha", displayName, description, reasons: [] },
+      "user",
+    );
+
+    // assert
+    assert.deepStrictEqual(lines, ["  ○ alpha (available)", `    ${expected}`]);
   });
 }
 

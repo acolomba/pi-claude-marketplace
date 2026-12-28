@@ -72,6 +72,7 @@ function failedRow(): Record<string, unknown> {
     reasons: ["lock held", "requires pi-subagents"],
     version: "1.0.0",
     scope: "project",
+    displayName: "Alpha",
     description: "Alpha.",
     partial: true,
     hint: "partial-install",

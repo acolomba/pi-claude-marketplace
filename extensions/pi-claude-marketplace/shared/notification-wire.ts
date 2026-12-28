@@ -311,6 +311,7 @@ const PLUGIN_ROW = Type.Object(
     fromCommit: Type.Optional(Type.String()),
     toCommit: Type.Optional(Type.String()),
     scope: Type.Optional(SCOPE),
+    displayName: Type.Optional(Type.String()),
     description: Type.Optional(Type.String()),
     partial: Type.Optional(Type.Boolean()),
     hint: Type.Optional(ROW_HINT),
