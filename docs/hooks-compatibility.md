@@ -762,17 +762,20 @@ The calls of `mcp_tool` hooks run no hook, so that no hook starts itself. A hook
 
 A hook can deny the call at this time, and the model reads the reason. For a call from another extension or from a page, you see the reason as a message of the hook. The other extension gets only an error, and the page reads only that the call was blocked, because a reason can hold private text. A hook cannot change the input anymore, so a changed input stops the call, and the message tells the model to call the tool through `mcp` with `server` and `tool`. That call runs the hook before it starts. `continue: false` stops the call but not the turn.
 
+The `PostToolUse` and `PostToolUseFailure` hooks after a call of the model also use the tool that pi-mcp-adapter named. So a pattern such as `mcp__.*__(?!get_).*` runs after a failed call of `get-issue` too, although a failed result does not name the tool. Each hook runs once, also when both forms of the name select it. After a direct call, the hook gets the name that Pi shows, with `_` in the place of `-`.
+
 #### Calls that a hook can miss
 
 A `PreToolUse` hook with `*`, or with no `matcher`, runs for every call that the model makes to a server without an entry. A hook for one tool or one server can miss a call, and for some calls no hook runs:
 
-- A call to a server without an entry, while another extension answers the approval requests of pi-mcp-adapter first, or makes them read-only. Then the check just before the call does not run. A hook with `*` still runs for the calls of the model, but not for a call from another extension or from a page. To close this gap, remove that extension.
+- A call to a server without an entry, while another extension answers the approval requests of pi-mcp-adapter first, or makes them read-only. Then the check just before the call does not run, and the call goes on. A message names the server and says that a hook did not run, once for each server until the next `/reload`. A hook with `*` still runs for the calls of the model, but not for a call from another extension or from a page. To close this gap, remove that extension, or load it after pi-claude-marketplace.
+- A call to a server without an entry, while pi-mcp-adapter sends its requests in a form that this extension does not know. A message says that a hook may not have run, once until the next `/reload`, when a hook can be for a tool of such a server. To close this gap, update both extensions.
 - A call that another extension or the page of an MCP app makes to a server with an entry in `mcp-adapter.json`. No hook runs for it. Set `approveTools` for the server in `mcp-adapter.json`, so pi-mcp-adapter asks you before the call.
 - A call through a proxy tool to a server with an entry, when pi-mcp-adapter runs it inside the proxy. Leave `MCP_DIRECT_TOOLS=__none__` out, or set `approveTools`.
 - A call of a tool of a server with an entry, when the tool's name is over 64 characters and holds a character such as `/`. A full name does not match it. Use a server prefix, such as `mcp__plugin_my-plugin_srv__.*`.
 - Under Pi's built-in MCP, the tools that a pattern does not find because of the limits in [Tool name mapping](#tool-name-mapping). Use the full name of the tool.
 
-`PostToolUse` and `PostToolUseFailure` hooks do not run for a call from another extension or from a page. A `PostToolUseFailure` hook with a pattern can miss a direct call, because a failed result does not give the tool's own name. Use a server prefix or `*`.
+`PostToolUse` and `PostToolUseFailure` hooks do not run for a call from another extension or from a page. For a server with an entry, a `PostToolUseFailure` hook with a pattern can miss a direct call, because a failed result does not give the tool's own name. For a server without an entry, a pattern can miss a call only when it is not certain which tool the call reached. Examples are equal calls at the same time that ask for different tools, arguments that another extension changed after the hooks, and requests of an unknown form. Then the hooks go by the name that Pi shows. Use a server prefix or `*`.
 
 A tool that Pi does not have drops out of its `matcher` list, and the other alternatives keep working. For example, `Edit|Write|MultiEdit` still runs on `Edit` and `Write`. Pi drops the whole group only when no supported alternative is left. The plugin then reports `(partially-available)` with the reason `{unsupported hooks}`, the same as a matcher of `MultiEdit` alone, or `(unavailable)` with that reason when it has no supported component.
 
