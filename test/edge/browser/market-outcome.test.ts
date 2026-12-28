@@ -1034,6 +1034,37 @@ describe("removeEnd", () => {
   } as const;
   const removed = { ...official, name: "tools", status: "removed" } as const;
   const done = { layerOnly: false, removed: [], kept: [] };
+  test("the saved dependency keeps the marketplace listed", () => {
+    // arrange
+    const kept = [{ key: "lib@tools", neededBy: ["top@spare"] }];
+
+    // act
+    const end = removeEnd([], command, [], { ...done, kept, removed: ["app@tools"] });
+
+    // assert
+    assert.equal(
+      end.text,
+      "Removed the declaration of tools and uninstalled app. It stays listed while top@spare needs lib@tools.",
+    );
+  });
+
+  test("new dependencies in the saved result count even without an uninstall", () => {
+    // arrange
+    const kept = ["a", "b", "c", "d"].map((name) => ({
+      key: name + "@tools",
+      neededBy: [name + "@spare"],
+    }));
+
+    // act
+    const end = removeEnd([], command, [], { ...done, kept });
+
+    // assert
+    assert.equal(
+      end.text,
+      "Removed the declaration of tools. It stays listed while a@spare, b@spare, c@spare and 1 more need a@tools, b@tools, c@tools and 1 more.",
+    );
+  });
+
   test("only the saved full removal ends the marketplace page", () => {
     // arrange
     const whole = { ...done, removed: ["app@tools"] };

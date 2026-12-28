@@ -1,9 +1,37 @@
 /** @fileoverview Everything a marketplace removal will change, before the user agrees. */
 import { caption, clean } from "./browser-text.ts";
 
-import type { MarketRemovalPreview, Needer } from "../../orchestrators/marketplace/removal-plan.ts";
+import type {
+  MarketRemovalPreview,
+  Needer,
+  RemoveFact,
+} from "../../orchestrators/marketplace/removal-plan.ts";
 import type { DocumentLine } from "./browser-text.ts";
 import type { MarketRemove } from "./market-command.ts";
+
+function names(keys: readonly string[]): string {
+  const first = keys.slice(0, 3).map(clean);
+  if (keys.length > 3) {
+    return first.join(", ") + " and " + String(keys.length - 3) + " more";
+  }
+
+  return first.length > 1
+    ? first.slice(0, -1).join(", ") + " and " + first.slice(-1).join("")
+    : first.join("");
+}
+
+/** The question and the saved result name the holders that keep a record listed. */
+export function retentionReason(kept: RemoveFact["kept"], still: boolean): string {
+  const holders = [...new Set(kept.flatMap((member) => member.neededBy))];
+  const verb = holders.length === 1 ? "needs " : "need ";
+  return (
+    names(holders) +
+    (still ? " still " : " ") +
+    verb +
+    names(kept.map((member) => member.key)) +
+    "."
+  );
+}
 
 /** A refusal leaves Cancel as the only choice. */
 export function marketRemovalQuestion(
@@ -16,6 +44,10 @@ export function marketRemovalQuestion(
       ? "Applies to this repository. User installations are unchanged."
       : "Applies to all projects using this User installation. Project installations are unchanged.",
   ];
+  if ("undeclared" in preview) {
+    lines.push("No configuration declares this marketplace. This removes what is left of it.");
+  }
+
   const refused = refusals(preview, marketplace);
   if (preview.kind === "unknown" || refused.length) {
     return { lines: [...lines, ...refused], canRun: false };
@@ -23,10 +55,9 @@ export function marketRemovalQuestion(
 
   const { removed, kept, unused, layerOnly } = preview;
   const other = local ? "Base" : "Local";
-
   if (!removed.length && !kept.length) {
     lines.push("No plugin of this marketplace is installed in this scope.");
-  } else {
+  } else if (!preview.undeclared) {
     lines.push(
       layerOnly
         ? "Remove this marketplace declaration and its plugin declarations from the selected configuration. The other configuration retains the marketplace."
@@ -94,6 +125,10 @@ function refusals(preview: MarketRemovalPreview, marketplace: string): DocumentL
       : ".";
     lines.push({ inspection: "⊘ Cannot find out which plugins need them" + why });
     return lines;
+  }
+
+  if (preview.undeclared && !preview.removed.length && preview.kept.length) {
+    return [{ inspection: "⊘ Nothing to remove: " + retentionReason(preview.kept, true) }];
   }
 
   const { held } = preview;

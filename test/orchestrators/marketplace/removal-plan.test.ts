@@ -204,6 +204,7 @@ describe("previewMarketplaceRemoval", () => {
       kind: "known",
       layerOnly: false,
       removed: ["app@tools"],
+      undeclared: true,
       unused: [],
       held: [],
       kept: [],

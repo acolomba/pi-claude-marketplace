@@ -301,6 +301,7 @@ export type MarketRemovalPreview =
   | { readonly kind: "unknown"; readonly declarer?: string }
   | (RemoveFact & {
       readonly kind: "known";
+      readonly undeclared?: true;
       readonly held: readonly HeldRemoval[];
       readonly unused: readonly string[];
       readonly needers?: readonly Needer[];
@@ -350,6 +351,9 @@ export async function previewMarketplaceRemoval({
       removed,
       kept,
       held,
+      ...(cfg.status !== "valid" || ownValue(cfg.config.marketplaces, name) === undefined
+        ? { undeclared: true as const }
+        : {}),
       unused: removed.slice(plan.entries.length),
       ...(read.needers.length > 0 && { needers: read.needers }),
     };

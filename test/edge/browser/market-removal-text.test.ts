@@ -1,7 +1,10 @@
 import assert from "node:assert/strict";
 import test from "node:test";
 
-import { marketRemovalQuestion } from "../../../extensions/pi-claude-marketplace/edge/browser/market-removal-text.ts";
+import {
+  marketRemovalQuestion,
+  retentionReason,
+} from "../../../extensions/pi-claude-marketplace/edge/browser/market-removal-text.ts";
 
 const command = {
   action: "marketplace remove",
@@ -114,4 +117,58 @@ test("the question marks disabled holders and warns only about enabled ones", ()
     "Plugins that still need them keep loading. The next /claude:plugin apply disables them while tools is missing.",
     "Reload after removal to update the active session.",
   ]);
+});
+
+test("a record without a declaration can still have an installation or be empty", () => {
+  // arrange
+  const preview = { ...known, undeclared: true } as const;
+
+  // act
+  const empty = marketRemovalQuestion(preview, command);
+  const installed = marketRemovalQuestion({ ...preview, removed: ["app@tools"] }, command);
+
+  // assert
+  assert.equal(empty.canRun, true);
+  assert.deepEqual(empty.lines.slice(2), [
+    "No configuration declares this marketplace. This removes what is left of it.",
+    "No plugin of this marketplace is installed in this scope.",
+  ]);
+  assert.equal(installed.canRun, true);
+  assert.deepEqual(installed.lines.slice(2, 5), [
+    "No configuration declares this marketplace. This removes what is left of it.",
+    "Will uninstall:",
+    "  app@tools",
+  ]);
+});
+
+test("only Cancel remains when all dependencies still have holders", () => {
+  // arrange
+  const kept = [
+    { key: "lib@tools", neededBy: ["a@x", "b@y"] },
+    { key: "top@tools", neededBy: ["a@x"] },
+  ];
+
+  // act
+  const question = marketRemovalQuestion({ ...known, undeclared: true, kept }, command);
+
+  // assert
+  assert.equal(question.canRun, false);
+  assert.deepEqual(question.lines.slice(2), [
+    "No configuration declares this marketplace. This removes what is left of it.",
+    { inspection: "⊘ Nothing to remove: a@x and b@y still need lib@tools and top@tools." },
+  ]);
+});
+
+test("the saved reason limits long lists and uses a singular verb for one holder", () => {
+  // arrange
+  const kept = ["a", "b", "c", "d"].map((name) => ({
+    key: name + "@tools",
+    neededBy: ["one@spare"],
+  }));
+
+  // act
+  const reason = retentionReason(kept, false);
+
+  // assert
+  assert.equal(reason, "one@spare needs a@tools, b@tools, c@tools and 1 more.");
 });

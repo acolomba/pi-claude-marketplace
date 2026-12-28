@@ -509,8 +509,13 @@ Feature: Plugin TUI remove marketplace
       Cancel
       Changes applied. Reload now ^R
       """
-    Then the removal question highlights "Cancel"
-    When the user presses "Enter" in the plugin browser
+    Then the plugin browser shows these hints:
+      """
+
+      Enter select · Esc back
+      """
+    When the user presses "Right Enter" in the plugin browser
+    Then the browser reports "‹ tools [project]" and "❯ Remove marketplace" with reload
     Then both scopes' declarations and staged files are unchanged
     When the user presses "Ctrl+R" in the plugin browser, which reloads pi
     Then the running pi has the skill "lib-skill"
