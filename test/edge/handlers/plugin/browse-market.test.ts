@@ -3,6 +3,7 @@ import { mkdir, symlink, writeFile } from "node:fs/promises";
 import path from "node:path";
 import test, { type TestContext } from "node:test";
 
+import lockfile from "proper-lockfile";
 import { It, mock, verify, when } from "strong-mock";
 
 import { parsePluginSource } from "../../../../extensions/pi-claude-marketplace/domain/source.ts";
@@ -11,16 +12,25 @@ import {
   declarationKey,
   sourceKey,
 } from "../../../../extensions/pi-claude-marketplace/edge/browser/market-command.ts";
+import { retrySelection } from "../../../../extensions/pi-claude-marketplace/edge/browser/retry.ts";
+import { makeBootstrapHandler } from "../../../../extensions/pi-claude-marketplace/edge/handlers/plugin/bootstrap.ts";
 import {
   type MarketActionHandlers,
   runMarketCommand,
   runThroughGates,
 } from "../../../../extensions/pi-claude-marketplace/edge/handlers/plugin/browse-market.ts";
+import {
+  loadVisibleMarketplaces,
+  type GitOps,
+} from "../../../../extensions/pi-claude-marketplace/orchestrators/marketplace/shared.ts";
 import { locationsFor } from "../../../../extensions/pi-claude-marketplace/persistence/locations.ts";
 import {
+  loadState,
   saveState,
   STATE_SCHEMA_VERSION,
 } from "../../../../extensions/pi-claude-marketplace/persistence/state-io.ts";
+import { createCompletionCache } from "../../../../extensions/pi-claude-marketplace/shared/completion-cache.ts";
+import { pathExists } from "../../../../extensions/pi-claude-marketplace/shared/fs-utils.ts";
 import { notify } from "../../../../extensions/pi-claude-marketplace/shared/notification-dispatch.ts";
 import { marketplaceRecord, pluginRecord } from "../../../orchestrators/scope-state-seeds.ts";
 import { createHermeticEnvironment } from "../../../platform/hermetic-environment.ts";
@@ -28,6 +38,7 @@ import { runWithNothingLoaded } from "../../../shared/notification-run-seeds.ts"
 
 import type { AddHandler } from "../../../../extensions/pi-claude-marketplace/edge/handlers/marketplace/add.ts";
 import type { SubcommandHandler } from "../../../../extensions/pi-claude-marketplace/edge/router.ts";
+import type { ScopeDependencyInstallFn } from "../../../../extensions/pi-claude-marketplace/orchestrators/types.ts";
 import type { ExtensionCommandContext } from "../../../../extensions/pi-claude-marketplace/platform/pi-api.ts";
 
 async function arrange(t: TestContext) {
@@ -99,6 +110,87 @@ test("PBM-03: Bootstrap runs its typed handler without arguments and gives its r
     items.map(({ presentation }) => presentation.kind),
     ["cascade"],
   );
+});
+
+test("PBM-03: Retry skips Bootstrap when Project arrives under the User lock", async (t) => {
+  // arrange
+  const { ctx, cwd } = await arrange(t);
+  const user = locationsFor("user", cwd);
+  const project = locationsFor("project", cwd);
+  const name = bootstrap.marketplace;
+  const gitOps = mock<GitOps>({ exactParams: true, name: "Git" });
+  const installMissingDependencies = mock<ScopeDependencyInstallFn>({
+    exactParams: true,
+    name: "dependency install",
+  });
+  const handlers = marketHandlers({
+    bootstrap: makeBootstrapHandler({
+      completionCache: createCompletionCache(),
+      gitOps,
+      installMissingDependencies,
+    }),
+  });
+  const markets = await loadVisibleMarketplaces({ cwd });
+  assert.deepStrictEqual(markets, []);
+  const selection = retrySelection(
+    {
+      id: 1,
+      lines: ["Bootstrap failed: lock held."],
+      isError: true,
+      scopes: ["user"],
+      commands: ["/claude:plugin bootstrap"],
+      selection: bootstrap,
+      from: undefined,
+      mayRetry: true,
+      unfinished: undefined,
+    },
+    markets,
+  );
+  assert.ok(selection?.action === "bootstrap");
+  const events = ["eligible"];
+  const originalLock = lockfile.lock;
+  t.mock.method(lockfile, "lock", async (...args: Parameters<typeof lockfile.lock>) => {
+    const release = await originalLock(...args);
+    if (args[0] !== user.extensionRoot) {
+      events.push("another lock");
+      return release;
+    }
+
+    try {
+      assert.equal(await pathExists(user.stateLockFile), true);
+      const state = await loadState(project.extensionRoot);
+      assert.equal(state.marketplaces[name], undefined);
+      events.push("user locked");
+      await saveState(project.extensionRoot, {
+        ...state,
+        marketplaces: { [name]: marketplaceRecord(name, "project", cwd, {}) },
+      });
+      events.push("project saved");
+      return release;
+    } catch (error: unknown) {
+      await release();
+      throw error;
+    }
+  });
+
+  // act
+  const { items, fact } = await runMarketCommand(handlers, selection, ctx, runWithNothingLoaded());
+
+  // assert
+  assert.deepStrictEqual(events, ["eligible", "user locked", "project saved"]);
+  assert.equal(await pathExists(user.stateLockFile), false);
+  assert.deepStrictEqual(fact, { name, kind: "unchanged" });
+  assert.equal(items.length, 1);
+  const reply = items[0]?.presentation;
+  assert.ok(reply?.kind === "cascade");
+  assert.deepStrictEqual(reply.marketplaces, [
+    { name, scope: "user", status: "skipped", reasons: ["already added"], plugins: [] },
+  ]);
+  assert.equal(await pathExists(user.stateJsonPath), false);
+  assert.equal(await pathExists(user.baseConfigJsonPath), false);
+  assert.equal(await pathExists(user.localConfigJsonPath), false);
+  verify(gitOps);
+  verify(installMissingDependencies);
 });
 
 test("PBM-01: an Add gives its handler the options as text and the source as a value", async (t) => {

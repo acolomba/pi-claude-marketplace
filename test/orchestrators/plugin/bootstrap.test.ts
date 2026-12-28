@@ -29,6 +29,7 @@ import { createNotificationBoundary } from "../../edge/notification-boundary.ts"
 import { createGitOpsFake } from "../../platform/git-ops-fake.ts";
 import { createHermeticEnvironment } from "../../platform/hermetic-environment.ts";
 import { runWithNothingLoaded } from "../../shared/notification-run-seeds.ts";
+import { marketplaceRecord } from "../scope-state-seeds.ts";
 
 import { retryTree } from "./scope-tree-inventory.ts";
 
@@ -573,6 +574,44 @@ test("LAYER-01: declares a marketplace only the local layer holds in the base la
   assert.strictEqual(await readFile(locations.localConfigJsonPath, "utf8"), seededLocalConfig);
   assert.strictEqual(await readFile(locations.stateJsonPath, "utf8"), seededState);
   assert.deepStrictEqual(clonedUrls(), []);
+  verifyBoundary();
+});
+
+test("PBM-03: typed Bootstrap declares User Base when Project has the official marketplace", async (t) => {
+  // arrange
+  const { cwd, locations } = await createHermeticUserScope(t, "typed-project");
+  const project = locationsFor("project", cwd);
+  const name = "claude-plugins-official";
+  await saveState(project.extensionRoot, {
+    schemaVersion: STATE_SCHEMA_VERSION,
+    marketplaces: { [name]: marketplaceRecord(name, "project", cwd, {}) },
+  });
+  const projectBytes = await readFile(project.stateJsonPath);
+  const { ctx, verifyBoundary } = createNotificationBoundary(1);
+  const { gitOps, clonedUrls } = createBootstrapGitOps();
+  const outcomes: unknown[] = [];
+
+  // act
+  await bootstrapClaudePlugin({
+    ctx,
+    cwd,
+    run: runWithNothingLoaded(),
+    gitOps,
+    onOutcome(fact) {
+      outcomes.push(fact);
+    },
+    completionCache: createCompletionCache(),
+    installMissingDependencies: noDependencyInstalls,
+  });
+
+  // assert
+  assert.deepStrictEqual(outcomes, [{ name, kind: "added" }]);
+  assert.deepStrictEqual(clonedUrls(), [BOOTSTRAP_REMOTE]);
+  assert.deepStrictEqual(JSON.parse(await readFile(locations.baseConfigJsonPath, "utf8")), {
+    schemaVersion: 1,
+    marketplaces: { [name]: { source: "anthropics/claude-plugins-official" } },
+  });
+  assert.deepStrictEqual(await readFile(project.stateJsonPath), projectBytes);
   verifyBoundary();
 });
 

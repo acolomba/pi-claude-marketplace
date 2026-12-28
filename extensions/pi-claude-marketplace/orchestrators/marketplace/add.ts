@@ -70,6 +70,7 @@ import { parsePluginSource, samePlannedSource } from "../../domain/source.ts";
 import { loadConfig } from "../../persistence/config-io.ts";
 import { writeMarketplaceConfigEntry } from "../../persistence/config-write-back.ts";
 import { locationsFor } from "../../persistence/locations.ts";
+import { loadState } from "../../persistence/state-io.ts";
 import { hookDebugLog } from "../../shared/debug-log.ts";
 import {
   FetchedUrlCause,
@@ -248,7 +249,7 @@ export interface AddMarketplaceOptions {
   readonly run: NotificationRun;
   /** SC-5: the edge layer defaults this to "user"; orchestrator receives a fully resolved Scope. */
   readonly scope: Scope;
-  /** Used to compute project-scope locations (`<cwd>/.pi`). Ignored when scope === "user". */
+  /** Locates the Project store, also checked by browser Bootstrap when it targets User. */
   readonly cwd: string;
   /** The user-supplied source string (`owner/repo`, `https://...`, `~/path`, `./path`, etc.). */
   readonly rawSource: string;
@@ -324,7 +325,7 @@ export interface AddMarketplaceOptions {
    * other caller omits it: the add keeps its note in its own collector.
    */
   readonly cloneNotes?: AddCloneNotes;
-  /** Browser Bootstrap must leave a record with this name in its own layer. */
+  /** Browser Bootstrap skips this name if either scope already holds it. */
   readonly skipIfRecorded?: string;
   /** Reports the saved result before installing missing dependencies. */
   readonly onOutcome?: (fact: AddFact) => void;
@@ -1236,7 +1237,7 @@ async function runAddInGuard(args: {
     const state = tx.state;
 
     const name = opts.skipIfRecorded;
-    if (name !== undefined && ownValue(state.marketplaces, name) !== undefined) {
+    if (name !== undefined && (await bootstrapRecorded(state, opts.cwd, name))) {
       return { status: "unchanged", name };
     }
 
@@ -1294,6 +1295,20 @@ async function runAddInGuard(args: {
     });
     return { status: "added", name: added.name, kind: action ? "repaired" : "added" };
   });
+}
+
+/** A Project add can finish after Retry refreshes its list but before the User lock. */
+async function bootstrapRecorded(
+  user: ExtensionState,
+  cwd: string,
+  name: string,
+): Promise<boolean> {
+  if (ownValue(user.marketplaces, name) !== undefined) {
+    return true;
+  }
+
+  const project = await loadState(locationsFor("project", cwd).extensionRoot);
+  return ownValue(project.marketplaces, name) !== undefined;
 }
 
 /**
