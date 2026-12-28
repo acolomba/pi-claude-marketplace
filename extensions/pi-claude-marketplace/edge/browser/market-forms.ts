@@ -3,7 +3,7 @@
 import { decidedBy, flipAction, flipCounts, flipLabel } from "./market-autoupdate.ts";
 
 import type { Scope } from "../../shared/types.ts";
-import type { AddCommand, MarketFlip, MarketUpdate } from "./market-command.ts";
+import type { AddCommand, MarketFlip, MarketRemove, MarketUpdate } from "./market-command.ts";
 import type { MarketplaceEntry } from "./plugin-browser.ts";
 
 /** The choices of the form that adds a marketplace. The editor of its field has the source. */
@@ -39,7 +39,7 @@ export function scopeForm(choice: Scope | "all"): MarketUpdate {
 export interface MarketForm {
   readonly kind: "market-form";
   readonly market: MarketplaceEntry;
-  readonly action: MarketFlip["action"];
+  readonly action: MarketFlip["action"] | MarketRemove["action"];
   local: boolean;
 }
 
@@ -54,7 +54,11 @@ export function flipForm(market: MarketplaceEntry): MarketForm {
 }
 
 /** Only the selected declaration changes. */
-export function flipCommand({ action, market, local }: MarketForm): MarketFlip {
+export function marketFormCommand({
+  action,
+  market,
+  local,
+}: MarketForm): MarketFlip | MarketRemove {
   return { action, marketplace: market.name, scope: market.scope, local };
 }
 

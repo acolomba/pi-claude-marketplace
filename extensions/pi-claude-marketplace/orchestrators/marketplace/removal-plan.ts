@@ -303,6 +303,7 @@ export type MarketRemovalPreview =
       readonly kind: "known";
       readonly held: readonly HeldRemoval[];
       readonly unused: readonly string[];
+      readonly needers?: readonly Needer[];
     });
 
 /** Reads the same plan without a lock. The command decides again with the lock held. */
@@ -338,6 +339,11 @@ export async function previewMarketplaceRemoval({
       target: cfg.status === "valid" ? cfg.config : { schemaVersion: 1 },
     });
     const { layerOnly, removed, kept, held } = plan;
+    const read = await readNeeders({ cwd, scope, names: held.length ? [] : removed });
+    if (read.kind === "unknown") {
+      return read;
+    }
+
     return {
       kind: "known",
       layerOnly,
@@ -345,11 +351,85 @@ export async function previewMarketplaceRemoval({
       kept,
       held,
       unused: removed.slice(plan.entries.length),
+      ...(read.needers.length > 0 && { needers: read.needers }),
     };
   } catch (error: unknown) {
     hookDebugLog("marketplace removal preview: " + errorMessage(error), "browse");
     return error instanceof DeclarationIndexStop
       ? { kind: "unknown", declarer: error.declarer }
       : { kind: "unknown" };
+  }
+}
+
+/** Stops the lock body if it would remove more than the user confirmed. */
+export class RemovalChangedError extends Error {
+  constructor() {
+    super("Removal preview changed. Review it again.");
+    this.name = "RemovalChangedError";
+  }
+}
+
+/** Order, version changes and a smaller cascade cannot add a deletion. */
+export function checkMarketplaceRemoval(
+  plan: RemoveFact,
+  expected: Pick<RemoveFact, "layerOnly" | "removed">,
+): void {
+  const accepted = new Set(expected.removed);
+  if ((expected.layerOnly && !plan.layerOnly) || plan.removed.some((key) => !accepted.has(key))) {
+    throw new RemovalChangedError();
+  }
+}
+
+/** A plugin outside the removal that still declares one of its names. */
+export interface Needer {
+  readonly key: string;
+  readonly enabled: boolean;
+}
+
+/** The readers distinguish an empty list from an unreadable declaration. */
+export type Needers =
+  | { readonly kind: "known"; readonly needers: readonly Needer[] }
+  | { readonly kind: "unknown"; readonly declarer?: string };
+
+/** Repeated after removal, since the set of holders can change after confirmation. */
+export async function readNeeders({
+  scope,
+  cwd,
+  names,
+}: {
+  scope: Scope;
+  cwd: string;
+  names: readonly string[];
+}): Promise<Needers> {
+  if (names.length === 0) {
+    return { kind: "known", needers: [] };
+  }
+
+  try {
+    const locations = locationsFor(scope, cwd);
+    const state = await loadState(locations.extensionRoot);
+    const gone = new Set(names);
+    for (const [name, market] of Object.entries(state.marketplaces)) {
+      market.plugins = Object.fromEntries(
+        Object.entries(market.plugins).filter(([plugin]) => !gone.has(plugin + "@" + name)),
+      );
+    }
+
+    const read = await buildScopeDeclarationIndex({ state, locations });
+    if (!read.ok) {
+      return { kind: "unknown", declarer: read.declarer };
+    }
+
+    const enabled = withoutDisabledHolders(read.index, read.candidates);
+    const holders = new Set(names.flatMap((key) => findDependents(key, read.index)));
+    return {
+      kind: "known",
+      needers: [...holders]
+        .sort((a, b) => a.localeCompare(b))
+        .map((key) => ({ key, enabled: enabled.has(key) })),
+    };
+  } catch (error: unknown) {
+    hookDebugLog("marketplace dependents: " + errorMessage(error), "browse");
+    return { kind: "unknown" };
   }
 }

@@ -1741,6 +1741,9 @@ test("reports a concurrent in-lock disappearance as an empty successful removal"
     cwd,
     cascade,
     stateTransaction,
+    onOutcome() {
+      assert.fail("No removal was saved");
+    },
   });
 
   // assert
@@ -1970,6 +1973,9 @@ test("AFILE-04: a standalone marketplace remove whose state save fails still sho
     scope: "project",
     cwd,
     stateTransaction: failingSave(saveFailure),
+    onOutcome() {
+      assert.fail("No removal was saved");
+    },
   }).then(
     () => undefined,
     (error: unknown) => error,
@@ -2006,6 +2012,9 @@ test("AFILE-04: an orchestrated marketplace remove whose state save fails carrie
     cwd,
     notifications: { mode: "orchestrated" },
     stateTransaction: failingSave(saveFailure),
+    onOutcome() {
+      assert.fail("No removal was saved");
+    },
   }).then(
     () => undefined,
     (error: unknown) => error,
@@ -2054,6 +2063,9 @@ test("rethrows a state save failure unchanged when no cascade rewrote an MCP con
     cwd,
     notifications: { mode: "orchestrated" },
     stateTransaction: failingSave(saveFailure),
+    onOutcome() {
+      assert.fail("No removal was saved");
+    },
   }).then(
     () => undefined,
     (error: unknown) => error,
@@ -3333,3 +3345,91 @@ function removalConfig(names: readonly string[]) {
     plugins: Object.fromEntries(names.map((name) => [name + "@tools", { enabled: true }])),
   } as const;
 }
+
+test("PBM-06: refuses a new plugin under the lock before deleting any data", async (t) => {
+  // arrange
+  const { cwd, locations } = await projectCase(t);
+  await seedMarketplace(locations, {
+    cwd,
+    name: "tools",
+    source: pathSource("./tools"),
+    plugins: { app: pluginRecord(), extra: pluginRecord() },
+  });
+  const before = await readFile(locations.stateJsonPath);
+  const notification = notificationBoundary(1);
+  const facts: unknown[] = [];
+  const args = {
+    ctx: notification.ctx,
+    run: notification.run,
+    hooksRouting,
+    completionCache: createCompletionCache(),
+    cwd,
+    name: "tools",
+    scope: "project",
+    expected: { layerOnly: false, removed: ["app@tools"] },
+    onOutcome(fact: unknown) {
+      facts.push(fact);
+    },
+  } satisfies RemoveMarketplaceOptions;
+
+  // act
+  await removeMarketplace(args);
+
+  // assert
+  assert.deepStrictEqual(await readFile(locations.stateJsonPath), before);
+  assert.deepEqual(facts, []);
+  assert.match(notification.calls[0]?.message ?? "", /concurrently updated/u);
+  notification.verifyInteractions();
+});
+
+test("the saved fact includes an installation in a layer added after confirmation", async (t) => {
+  // arrange
+  const { cwd, locations } = await projectCase(t);
+  await seedMarketplace(locations, {
+    cwd,
+    name: "tools",
+    source: pathSource("./tools"),
+    plugins: { app: pluginRecord() },
+  });
+  await saveConfig(locations.baseConfigJsonPath, removalConfig(["app"]), locations.scopeRoot);
+  const query = { name: "tools", scope: "project", cwd, local: false } as const;
+  const expected = await previewMarketplaceRemoval(query);
+  assert.equal(expected.kind, "known");
+  assert.equal(expected.layerOnly, false);
+  const state = await loadState(locations.extensionRoot);
+  assert.ok(state.marketplaces.tools);
+  state.marketplaces.tools.plugins.extra = pluginRecord();
+  await saveState(locations.extensionRoot, state);
+  await saveConfig(locations.localConfigJsonPath, removalConfig(["extra"]), locations.scopeRoot);
+  await writeFile(
+    path.join(cwd, "marketplace.json"),
+    JSON.stringify({
+      name: "tools",
+      plugins: [
+        { name: "app", source: "./app" },
+        { name: "extra", source: "./extra" },
+      ],
+    }),
+  );
+  const facts: unknown[] = [];
+  const notification = notificationBoundary(1);
+
+  // act
+  await removeMarketplace({
+    ...query,
+    expected,
+    ctx: notification.ctx,
+    run: notification.run,
+    hooksRouting,
+    completionCache: createCompletionCache(),
+    onOutcome(fact) {
+      facts.push(fact);
+    },
+  });
+
+  // assert
+  assert.deepStrictEqual(facts, [
+    { layerOnly: true, removed: ["app@tools"], kept: [{ key: "extra@tools", neededBy: [] }] },
+  ]);
+  notification.verifyInteractions();
+});

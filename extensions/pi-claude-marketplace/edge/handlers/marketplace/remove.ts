@@ -26,7 +26,10 @@ const USAGE = marketplaceUsage("remove");
 
 /** A browser also gets the facts the saved rows omit. */
 export type RemoveHandler = (
-  ...params: [...Parameters<SubcommandHandler>, Pick<RemoveMarketplaceOptions, "onOutcome">?]
+  ...params: [
+    ...Parameters<SubcommandHandler>,
+    Pick<RemoveMarketplaceOptions, "onOutcome" | "expected">?,
+  ]
 ) => Promise<void>;
 
 export function makeRemoveHandler(

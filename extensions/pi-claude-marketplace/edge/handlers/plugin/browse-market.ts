@@ -1,6 +1,11 @@
 /** @fileoverview The way from a command about marketplaces in the browser to its typed handler. */
 
 import {
+  readNeeders,
+  type Needers,
+  type RemoveFact,
+} from "../../../orchestrators/marketplace/removal-plan.ts";
+import {
   captureTuiPresentations,
   notifyUsageError,
 } from "../../../shared/notification-dispatch.ts";
@@ -11,7 +16,6 @@ import { generationProbeFor, runThroughScopeRootsGate } from "../../scope-roots-
 import { runThroughStateGenerationGate } from "../../state-generation-gate.ts";
 
 import type { AddFact } from "../../../orchestrators/marketplace/add.ts";
-import type { RemoveFact } from "../../../orchestrators/marketplace/removal-plan.ts";
 import type { ExtensionCommandContext } from "../../../platform/pi-api.ts";
 import type { NotificationRun } from "../../../shared/notification-run.ts";
 import type { MarketItem } from "../../browser/market-outcome.ts";
@@ -53,7 +57,12 @@ export async function runMarketCommand(
   command: MarketCommand,
   ctx: ExtensionCommandContext,
   run: NotificationRun,
-): Promise<{ items: readonly MarketItem[]; fact: AddFact | undefined; removed?: RemoveFact }> {
+): Promise<{
+  items: readonly MarketItem[];
+  fact: AddFact | undefined;
+  removed?: RemoveFact;
+  needers?: Needers;
+}> {
   if (command.action === "marketplace update" && command.only) {
     return { items: await updateRest(handlers, command.only, ctx, run), fact: undefined };
   }
@@ -82,6 +91,7 @@ export async function runMarketCommand(
 
       if (command.action === "marketplace remove") {
         return handlers.marketplaceRemove(args, context, derived, view, {
+          ...(command.expected && { expected: command.expected }),
           onOutcome(saved) {
             removed = saved;
           },
@@ -106,7 +116,16 @@ export async function runMarketCommand(
   const items = await captureTuiPresentations(ctx, run, (derived) =>
     runThroughGates(route, ctx, derived),
   );
-  return { items, fact, ...(removed && { removed }) };
+  if (command.action === "marketplace remove" && removed) {
+    const needers = await readNeeders({
+      scope: command.scope,
+      cwd: ctx.cwd,
+      names: removed.removed,
+    });
+    return { items, fact, removed, needers };
+  }
+
+  return { items, fact };
 }
 
 /** A retry holds the lock of one scope at a time and outlives the browser that started it. */

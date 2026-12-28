@@ -191,6 +191,9 @@ async function changeRecord(root, fault) {
 const boxRow = /^( {2}[❯ ] )\[([ x])\]/u;
 
 const rowFaults = {
+  "missing needer": (lines) => lines.filter((line) => !line.includes("one@spare")),
+  "missing refusal": (lines) => lines.filter((line) => !line.includes("needs lib@tools.")),
+  "missing extra": (lines) => lines.filter((line) => !line.includes("extra@tools")),
   "parsed option": (lines) =>
     lines.map((line) => line.replace("unsupported source.", "missing source.")),
   "false support": (lines) =>

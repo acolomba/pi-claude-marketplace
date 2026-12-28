@@ -76,7 +76,7 @@ import {
   type AddForm,
   addFormOf,
   flipButtons,
-  flipCommand,
+  marketFormCommand,
   flipForm,
   type FlipForm,
   type MarketForm,
@@ -960,6 +960,10 @@ function labelFor(p: PluginEntry, width: number, box: string, showMarket: boolea
   };
 }
 
+function marketFormLabel(action: MarketForm["action"]): string {
+  return action === "marketplace remove" ? "Remove marketplace" : flipLabel(action);
+}
+
 function marketTitle({ name, scope, layer }: MarketplaceEntry): string {
   return clean(name) + " [" + scope + "]" + layerLabels[layer];
 }
@@ -1680,12 +1684,12 @@ export class PluginBrowser {
       const form = flipForm(market);
       items.push({
         id: "autoupdate",
-        label: flipLabel(form.action),
+        label: marketFormLabel(form.action),
         run: () => {
           if (market.layer === "both") {
             this.push(form);
           } else {
-            this.runMarket(flipCommand(form));
+            this.submitMarketForm(form);
           }
         },
       });
@@ -1694,17 +1698,28 @@ export class PluginBrowser {
     items.push({
       label: "Remove marketplace",
       run: () => {
-        if (!this.refuses()) {
-          void this.askMarket({
-            action: "marketplace remove",
-            marketplace: market.name,
-            scope: market.scope,
-            local: market.layer === "local",
-          });
+        const form: MarketForm = {
+          kind: "market-form",
+          market,
+          action: "marketplace remove",
+          local: market.layer === "local",
+        };
+        if (market.layer === "both") {
+          this.push(form);
+        } else {
+          this.submitMarketForm(form);
         }
       },
     });
     return items;
+  }
+  private submitMarketForm(form: MarketForm): void {
+    const command = marketFormCommand(form);
+    if (command.action !== "marketplace remove") {
+      this.runMarket(command);
+    } else if (!this.refuses()) {
+      void this.askMarket(command);
+    }
   }
   /** Reads without a lock. Leaving the page invalidates the answer. */
   private async askMarket(command: MarketRemove): Promise<void> {
@@ -1714,7 +1729,21 @@ export class PluginBrowser {
     const preview = await this.options.previewRemoval(command);
     if (epoch === this.epoch) {
       this.reading = false;
-      this.push({ kind: "market-remove", command, preview });
+      const expected =
+        preview.kind === "known"
+          ? { layerOnly: preview.layerOnly, removed: preview.removed }
+          : undefined;
+      const page: RemoveQuestion = {
+        kind: "market-remove",
+        command: expected ? { ...command, expected } : command,
+        preview,
+      };
+      if (this.page.kind === "market-remove") {
+        this.position = newPosition(page);
+      } else {
+        this.push(page);
+      }
+
       this.redraw();
     }
   }
@@ -2662,9 +2691,9 @@ export class PluginBrowser {
         return [
           this.layerItem(page),
           {
-            label: flipLabel(page.action),
+            label: marketFormLabel(page.action),
             run: () => {
-              this.runMarket(flipCommand(page));
+              this.submitMarketForm(page);
             },
           },
         ];
@@ -3321,6 +3350,8 @@ export class PluginBrowser {
       await this.renewForm(form, offerOf(form).plugin);
     } else if (isThere && this.page.kind === "remove") {
       await this.ask(this.page);
+    } else if (isThere && this.page.kind === "market-remove") {
+      await this.askMarket(this.page.command);
     } else if (isThere && this.page.kind === "add") {
       // The user corrects the source next.
       this.openField();
@@ -3376,18 +3407,29 @@ export class PluginBrowser {
    */
   private keepsForm(outcome: Outcome): boolean {
     const { page } = this;
-    return (
-      ((page.kind === "market-form" || page.kind === "market-flips") && !outcome.success) ||
-      (page.kind === "batch" && outcome.installed?.length === 0) ||
-      (page.kind === "form" && asksForChoice(outcome)) ||
-      ((page.kind === "bootstrap" || page.kind === "add") && outcome.market?.added === undefined) ||
-      ((page.kind === "change" || page.kind === "prune") &&
-        outcome.bulk !== undefined &&
-        isStuck(outcome.bulk)) ||
-      (page.kind === "remove" &&
-        isOutdated(outcome) &&
-        this.find(page.detail.plugin, page.scope)?.installed === true)
-    );
+    if (!isForm(page)) {
+      return false;
+    }
+
+    switch (page.kind) {
+      case "market-remove":
+        return outcome.market?.changedPreview === true;
+      case "market-form":
+      case "market-flips":
+        return !outcome.success;
+      case "batch":
+        return outcome.installed?.length === 0;
+      case "form":
+        return asksForChoice(outcome);
+      case "bootstrap":
+      case "add":
+        return outcome.market?.added === undefined;
+      case "change":
+      case "prune":
+        return outcome.bulk !== undefined && isStuck(outcome.bulk);
+      case "remove":
+        return isOutdated(outcome) && this.find(page.detail.plugin, page.scope)?.installed === true;
+    }
   }
   /** Goes back from the form that led to the operation. */
   private leaveForm(): void {
@@ -4131,7 +4173,7 @@ export class PluginBrowser {
       case "bootstrap":
         return caption(page.kind);
       case "market-form":
-        return flipLabel(page.action) + " · " + clean(page.market.name);
+        return marketFormLabel(page.action) + " · " + clean(page.market.name);
       case "add":
         return "Add marketplace";
       case "message":

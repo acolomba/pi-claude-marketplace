@@ -5,7 +5,7 @@ import {
   addCommand,
   addFormOf,
   flipForm,
-  flipCommand,
+  marketFormCommand,
   flipButtons,
   newAddForm,
   scopeForm,
@@ -97,7 +97,7 @@ for (const [layer, autoupdateIn, local] of [
 
       // act
       const form = flipForm(market);
-      const command = flipCommand({ ...form, local: !local });
+      const command = marketFormCommand({ ...form, local: !local });
 
       // assert
       assert.equal(form.local, local);

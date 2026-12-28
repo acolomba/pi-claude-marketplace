@@ -112,6 +112,7 @@ Feature: Plugin TUI remove marketplace
     Given the marketplace "tools" is added to the project scope
     Given the user has run "/claude:plugin install lib@tools --scope project"
     Given the user has run "/claude:plugin install one@spare --scope project"
+    Given the browser terminal loads the plugin registry probe
     When the user opens the plugin picker with "/claude:plugin browse" in pi's terminal
     When the user presses "Right Right Down Enter End Enter" in the plugin browser
     Then the plugin browser shows these rows:
@@ -132,27 +133,25 @@ Feature: Plugin TUI remove marketplace
     When the user has run "/claude:plugin install two@spare --scope project"
     When the user presses "Right Enter" in the plugin browser
     Then the browser reports "✓ Removed marketplace tools and uninstalled lib." and "Still needed by one@spare, two@spare." with reload
-    When the user presses "Escape" in the plugin browser
+    When the user presses "Ctrl+R" in the plugin browser, which reloads pi
     Then the plugin picker is closed without a duplicate notice
-    When the user reloads pi
-    Then the session offers these skills:
-      | command          | description           |
-      | /skill:one-skill | A skill of one 1.0.0. |
-      | /skill:two-skill | A skill of two 1.0.0. |
+    Then the running pi has the skill "one-skill"
+    Then the running pi has the skill "two-skill"
+    Then the running pi has no skill "lib-skill"
     When the user runs "/claude:plugin apply --scope project"
     Then the result has these fields:
       | kind           | reconcile-applied-cascade           |
-      | severity       | warning                             |
+      | severity       | error                               |
       | needs reload   | true                                |
-      | summary        | A plugin operation needs attention. |
+      | summary        | A plugin operation has failed.      |
       | tally label    | Reconcile                           |
-      | tally failures | 0                                   |
+      | tally failures | 1                                   |
       | tally warnings | 2                                   |
     Then the result lists these plugins:
-      | marketplace name | marketplace scope | id        | name | status   | reasons                | scope   | version | cause chain                                 | cause truncated | leaks | rollback partial |
-      | spare            | project           | one@spare | one  | disabled | dependency unsatisfied | project | 1.0.0   | Install "lib@tools" or uninstall "one@spare" | false           |       |                  |
-      | spare            | project           | two@spare | two  | disabled | dependency unsatisfied | project | 1.0.0   | Install "lib@tools" or uninstall "two@spare" | false           |       |                  |
-
+      | marketplace name | marketplace scope | id        | name | status   | reasons                | scope   | version | cause chain                                                                                                      | cause truncated | leaks | rollback partial |
+      | spare            | project           | one@spare | one  | disabled | dependency unsatisfied | project | 1.0.0   | Install "lib@tools" or uninstall "one@spare"                                                                     | false           |       |                  |
+      | spare            | project           | two@spare | two  | disabled | dependency unsatisfied | project | 1.0.0   | Install "lib@tools" or uninstall "two@spare"                                                                     | false           |       |                  |
+      | tools            | project           | lib@tools | lib  | failed   | dependency failed      | project |         | Dependency "lib@tools" requires marketplace "tools", which is not added. Run marketplace add <source> to add it. | false           |       |                  |
 
   Scenario: A declaration whose plugin is still needed cannot be removed
     Given the marketplace "tools" is published as a dir source
@@ -179,6 +178,10 @@ Feature: Plugin TUI remove marketplace
       Applies to this repository. User installations are unchanged.
       ⊘ one@spare needs lib@tools. Uninstall one@spare first.
       Cancel
+      """
+    Then the plugin browser shows these hints:
+      """
+
       Enter select · Esc back
       """
     When the user presses "Right Enter Escape Escape Escape" in the plugin browser

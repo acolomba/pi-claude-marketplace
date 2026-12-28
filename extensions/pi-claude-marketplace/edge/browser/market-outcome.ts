@@ -11,7 +11,7 @@ import { autoupdateOf, flipLabel, flipPlace } from "./market-autoupdate.ts";
 import { shownSource, shownText } from "./shown-command.ts";
 
 import type { AddFact } from "../../orchestrators/marketplace/add.ts";
-import type { RemoveFact } from "../../orchestrators/marketplace/removal-plan.ts";
+import type { RemoveFact, Needers } from "../../orchestrators/marketplace/removal-plan.ts";
 import type { TuiPresentation } from "../../shared/notification-dispatch.ts";
 import type { ResolvedMarketplace } from "../../shared/notification-resolve.ts";
 import type { Scope } from "../../shared/types.ts";
@@ -28,6 +28,7 @@ import type { MarketplaceEntry } from "./plugin-browser.ts";
 
 /** The result of a command about marketplaces. Its texts are safe to show. */
 export interface MarketEnd extends FetchEnd {
+  readonly changedPreview?: true;
   /** Whether the same command can still do what it did not do (PBO-05). */
   readonly mayRetry: boolean;
   /** Only the records this operation could not refresh. */
@@ -595,6 +596,7 @@ export function removeEnd(
   command: MarketRemove,
   markets: readonly Pick<MarketplaceEntry, "name" | "scope">[],
   fact?: RemoveFact,
+  needers?: Needers,
 ): MarketEnd {
   const { marketplace, scope, local } = command;
   const name = shownText(marketplace);
@@ -623,7 +625,19 @@ export function removeEnd(
         (p.reasons.includes("workflow kept") ? " (workflow kept)" : "") +
         ".",
     );
-  return { ...done, text, causes };
+  if (needers?.kind === "unknown") {
+    const why = needers.declarer
+      ? ": the dependencies of " + shownText(needers.declarer) + " cannot be read."
+      : ".";
+    causes.push("Cannot find out whether other plugins need them" + why);
+  }
+
+  const namesLeft =
+    needers?.kind === "known"
+      ? needers.needers.filter((n) => n.enabled).map((n) => ({ name: shownText(n.key) }))
+      : [];
+  const warning = namesLeft.length ? " Still needed by " + listOf(namesLeft) + "." : "";
+  return { ...done, text: text + warning, causes };
 }
 
 function noRemoval(items: readonly MarketItem[], name: string): MarketEnd {
@@ -642,6 +656,16 @@ function noRemoval(items: readonly MarketItem[], name: string): MarketEnd {
 
   if (row?.status === "failed") {
     const { reason, causes } = reasonOf(row);
+    if (reason === "concurrently updated") {
+      return {
+        isError: true,
+        mayRetry: false,
+        changedPreview: true,
+        causes,
+        text: "Removal preview changed. Review it again.",
+      };
+    }
+
     return {
       text: "Remove marketplace failed for " + name + (reason ? ": " + reason : "") + ".",
       causes,

@@ -12,7 +12,12 @@ import {
   runThroughGates,
 } from "../../../../extensions/pi-claude-marketplace/edge/handlers/plugin/browse-market.ts";
 import { locationsFor } from "../../../../extensions/pi-claude-marketplace/persistence/locations.ts";
+import {
+  saveState,
+  STATE_SCHEMA_VERSION,
+} from "../../../../extensions/pi-claude-marketplace/persistence/state-io.ts";
 import { notify } from "../../../../extensions/pi-claude-marketplace/shared/notification-dispatch.ts";
+import { marketplaceRecord, pluginRecord } from "../../../orchestrators/scope-state-seeds.ts";
 import { createHermeticEnvironment } from "../../../platform/hermetic-environment.ts";
 import { runWithNothingLoaded } from "../../../shared/notification-run-seeds.ts";
 
@@ -300,4 +305,65 @@ test("PBM-06: Remove passes the named configuration and captures its saved resul
   } as const;
   const result = await runMarketCommand(handlers, command, ctx, runWithNothingLoaded());
   assert.deepEqual(result.removed, fact);
+  assert.deepStrictEqual(result.needers, { kind: "known", needers: [] });
 });
+
+for (const broken of [false, true]) {
+  test(
+    "reads the dependents that remain after saving, with broken catalog = " + String(broken),
+    async (t) => {
+      // arrange
+      const { ctx, cwd } = await arrange(t);
+      const locations = locationsFor("project", cwd);
+      const spare = marketplaceRecord("spare", "project", cwd, {
+        one: pluginRecord(path.join(cwd, "one"), true),
+        off: pluginRecord(path.join(cwd, "off"), false),
+      });
+      const expected = { layerOnly: false, removed: ["lib@tools"] };
+      const command = {
+        action: "marketplace remove",
+        marketplace: "tools",
+        scope: "project",
+        local: false,
+        expected,
+      } as const;
+      const handlers = marketHandlers({
+        marketplaceRemove: async (_args, _ctx, _run, _view, request) => {
+          assert.deepStrictEqual(request?.expected, expected);
+          await mkdir(path.dirname(spare.manifestPath), { recursive: true });
+          const plugins = ["one", "off"].map((name) => ({
+            name,
+            source: "./" + name,
+            dependencies: ["lib@tools"],
+          }));
+          await writeFile(
+            spare.manifestPath,
+            broken ? "{" : JSON.stringify({ name: "spare", plugins }),
+          );
+          await saveState(locations.extensionRoot, {
+            schemaVersion: STATE_SCHEMA_VERSION,
+            marketplaces: { spare },
+          });
+          request?.onOutcome?.({ ...expected, kept: [] });
+        },
+      });
+
+      // act
+      const result = await runMarketCommand(handlers, command, ctx, runWithNothingLoaded());
+
+      // assert
+      assert.deepStrictEqual(
+        result.needers,
+        broken
+          ? { kind: "unknown", declarer: "one@spare" }
+          : {
+              kind: "known",
+              needers: [
+                { key: "off@spare", enabled: false },
+                { key: "one@spare", enabled: true },
+              ],
+            },
+      );
+    },
+  );
+}

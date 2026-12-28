@@ -5,6 +5,7 @@ import { createHash } from "node:crypto";
 import { sourceLogical, type ParsedSource } from "../../domain/source.ts";
 import { BOOTSTRAP_MARKETPLACE_NAME } from "../../orchestrators/plugin/bootstrap.ts";
 
+import type { RemoveFact } from "../../orchestrators/marketplace/removal-plan.ts";
 import type { Scope } from "../../shared/types.ts";
 
 /** Adds the marketplace of a source that the user typed. */
@@ -60,6 +61,7 @@ export interface MarketFlip extends Omit<MarketUpdate, "action" | "only" | "loca
 /** The chosen record and configuration for a marketplace removal. */
 export interface MarketRemove extends Omit<AddCommand, "action" | "source" | "marketplace"> {
   readonly action: "marketplace remove";
+  readonly expected?: Pick<RemoveFact, "layerOnly" | "removed">;
   readonly marketplace: string;
 }
 

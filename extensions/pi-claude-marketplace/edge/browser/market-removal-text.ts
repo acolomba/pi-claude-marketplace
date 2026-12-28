@@ -1,7 +1,7 @@
 /** @fileoverview Everything a marketplace removal will change, before the user agrees. */
 import { caption, clean } from "./browser-text.ts";
 
-import type { MarketRemovalPreview } from "../../orchestrators/marketplace/removal-plan.ts";
+import type { MarketRemovalPreview, Needer } from "../../orchestrators/marketplace/removal-plan.ts";
 import type { DocumentLine } from "./browser-text.ts";
 import type { MarketRemove } from "./market-command.ts";
 
@@ -56,13 +56,34 @@ export function marketRemovalQuestion(
   }
 
   if (removed.length) {
-    lines.push(
-      "Delete saved data for uninstalled plugins. Marketplace removal has no Keep data option.",
-      "Reload after removal to update the active session.",
-    );
+    lines.push(...consequences(preview.needers ?? [], marketplace));
   }
 
   return { lines, canRun: true };
+}
+
+function consequences(needers: readonly Needer[], marketplace: string): string[] {
+  const lines: string[] = [];
+  if (needers.length) {
+    lines.push(
+      "Still needed by:",
+      ...needers.map(({ key, enabled }) => "  " + clean(key) + (enabled ? "" : " (disabled)")),
+    );
+  }
+
+  lines.push(
+    "Delete saved data for uninstalled plugins. Marketplace removal has no Keep data option.",
+  );
+  if (needers.some((holder) => holder.enabled)) {
+    lines.push(
+      "Plugins that still need them keep loading. The next /claude:plugin apply disables them while " +
+        clean(marketplace) +
+        " is missing.",
+    );
+  }
+
+  lines.push("Reload after removal to update the active session.");
+  return lines;
 }
 
 function refusals(preview: MarketRemovalPreview, marketplace: string): DocumentLine[] {

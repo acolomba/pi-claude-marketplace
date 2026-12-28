@@ -101,6 +101,8 @@ import { applyPartialCascadeFold } from "../plugin/shared.ts";
 
 import {
   readMarketplaceRemoval,
+  checkMarketplaceRemoval,
+  RemovalChangedError,
   LayerGateStop,
   DeclarationIndexStop,
   type HeldRemoval,
@@ -241,6 +243,8 @@ export interface RemoveMarketplaceOptions {
    * fallback.
    */
   readonly cascade?: typeof cascadeUnstagePlugin;
+  /** The cascade the user saw. Typed commands supply no expectation. */
+  readonly expected?: Pick<RemoveFact, "layerOnly" | "removed">;
   /** Reports a successful removal only after saving the locked state. */
   readonly onOutcome?: (fact: RemoveFact) => void;
   /**
@@ -743,6 +747,10 @@ async function runRemoveLockBody(args: {
     throw new HeldRemovalStop([first, ...rest]);
   }
 
+  if (opts.expected) {
+    checkMarketplaceRemoval(plan, opts.expected);
+  }
+
   const src = record.source as { kind?: unknown };
   const sourceKind: RecordedSourceKind | undefined =
     src.kind === "github" ||
@@ -982,6 +990,16 @@ function surfaceRemoveStop(
       scope,
       reason: "unreadable",
       error: err.unreadable,
+    });
+  }
+
+  if (err instanceof RemovalChangedError) {
+    return surfaceMarketplaceFailure({
+      opts,
+      orchestrated,
+      scope,
+      reason: "concurrently updated",
+      error: err,
     });
   }
 

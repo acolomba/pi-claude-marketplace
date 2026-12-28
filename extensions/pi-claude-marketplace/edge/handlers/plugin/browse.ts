@@ -804,7 +804,7 @@ function needsReload(items: readonly TuiPresentation[]): boolean {
 /** Reads how a command about marketplaces ended, with the records after the command. */
 function marketResult(
   command: MarketCommand,
-  { items, fact, removed }: Awaited<ReturnType<typeof runMarketCommand>>,
+  { items, fact, removed, needers }: Awaited<ReturnType<typeof runMarketCommand>>,
   before: readonly MarketplaceEntry[],
   markets: readonly MarketplaceEntry[],
 ): BrowserResult {
@@ -813,7 +813,7 @@ function marketResult(
   if (command.action === "marketplace update") {
     market = updateEnd(items, command, before, markets);
   } else if (command.action === "marketplace remove") {
-    market = removeEnd(items, command, before, removed);
+    market = removeEnd(items, command, before, removed, needers);
   } else if (
     command.action === "marketplace autoupdate" ||
     command.action === "marketplace noautoupdate"

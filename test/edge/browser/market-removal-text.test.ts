@@ -86,3 +86,32 @@ test("unknown is a refusal and catalog names cannot draw another row", () => {
     inspection: "⊘ Cannot find out which plugins need them.",
   });
 });
+
+test("the question marks disabled holders and warns only about enabled ones", () => {
+  // arrange
+  const removed = ["lib@tools"];
+  const needers = [{ key: "off@spare", enabled: false }];
+
+  // act
+  const disabled = marketRemovalQuestion({ ...known, removed, needers }, command);
+  const enabled = marketRemovalQuestion(
+    { ...known, removed, needers: [...needers, { key: "one@spare", enabled: true }] },
+    command,
+  );
+
+  // assert
+  assert.deepStrictEqual(disabled.lines.slice(5), [
+    "Still needed by:",
+    "  off@spare (disabled)",
+    "Delete saved data for uninstalled plugins. Marketplace removal has no Keep data option.",
+    "Reload after removal to update the active session.",
+  ]);
+  assert.deepStrictEqual(enabled.lines.slice(5), [
+    "Still needed by:",
+    "  off@spare (disabled)",
+    "  one@spare",
+    "Delete saved data for uninstalled plugins. Marketplace removal has no Keep data option.",
+    "Plugins that still need them keep loading. The next /claude:plugin apply disables them while tools is missing.",
+    "Reload after removal to update the active session.",
+  ]);
+});

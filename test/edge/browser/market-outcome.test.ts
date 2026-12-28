@@ -1070,6 +1070,43 @@ describe("removeEnd", () => {
     });
   }
 
+  test("a changed preview must be read again before another removal", async () => {
+    // arrange
+    const items = await saying([failedWith(["concurrently updated"], new Error("changed"))]);
+    // act
+    const result = removeEnd(items, command, []);
+    // assert
+    assert.deepStrictEqual(result, {
+      isError: true,
+      mayRetry: false,
+      text: "Removal preview changed. Review it again.",
+      changedPreview: true,
+      causes: ["changed"],
+    });
+  });
+  test("a removal names enabled holders or explains a failed read", () => {
+    // arrange
+    const fact = { ...done, removed: ["lib@tools"] };
+    const needers = [
+      { key: "off@spare", enabled: false },
+      { key: "one@spare", enabled: true },
+    ];
+
+    // act & assert
+    assert.equal(
+      removeEnd([], command, [], fact, { kind: "known", needers }).text,
+      "Removed marketplace tools and uninstalled lib. Still needed by one@spare.",
+    );
+    assert.deepStrictEqual(
+      removeEnd([], command, [], fact, { kind: "unknown", declarer: "one@spare" }).causes,
+      [
+        "Cannot find out whether other plugins need them: the dependencies of one@spare cannot be read.",
+      ],
+    );
+    assert.deepStrictEqual(removeEnd([], command, [], fact, { kind: "unknown" }).causes, [
+      "Cannot find out whether other plugins need them.",
+    ]);
+  });
   test("a failed header with and without a cause and a missing result", async () => {
     const items = await saying([failedWith(["lock held"], new Error("busy"))]);
     assert.equal(

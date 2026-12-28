@@ -12072,6 +12072,44 @@ describe("Every end of a change has a message", () => {
     assert.equal(view.calls.length, 1);
     assert.deepEqual(view.session.messages[0]?.lines, [text]);
   });
+  test("a second confirmation cannot run while a changed preview reopens", async () => {
+    // arrange
+    const pending = delayedCommand();
+    const view = setup([market([])], { perform: () => pending.promise });
+    const text = "Removal preview changed. Review it again.";
+    await view.press(...toMarket, end, enter, right);
+
+    // act
+    view.browser.handleInput(enter);
+    view.browser.handleInput(enter);
+    pending.resolve(
+      outcome({
+        success: false,
+        reload: false,
+        text,
+        market: { text, causes: [], isError: true, mayRetry: false, changedPreview: true },
+      }),
+    );
+    await setImmediate();
+
+    // assert
+    assert.match(view.screen(), /Removal preview changed/u);
+    assert.equal(view.calls.length, 1);
+    assert.match(await view.press(enter), /❯ Remove marketplace/u);
+  });
+  test("the configuration form asks only after the user chooses a declaration", async () => {
+    // arrange
+    const view = setup([market([], { layer: "both" })]);
+
+    // act
+    const form = await view.press(...toMarket, end, enter);
+    const question = await view.press(right, down, enter);
+
+    // assert
+    assert.match(form, /‹ Remove marketplace · tools/u);
+    assert.match(question, /Local · tools/u);
+    assert.match(await view.press(escape), /Configuration: \( \) Base +\(x\) Local/u);
+  });
   test("an unreadable removal leaves only Cancel", async () => {
     const view = setup([market([], { layer: "local" })], {
       previewRemoval: () => Promise.resolve({ kind: "unknown" }),

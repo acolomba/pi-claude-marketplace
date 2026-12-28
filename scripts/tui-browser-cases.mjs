@@ -974,6 +974,35 @@ cases.push(
     "A configuration emptied by hand after adding a marketplace",
   ),
   route(
+    "RM5-warns",
+    catalog(
+      [{ name: "spare", scope: project }, tools(project)],
+      [lib],
+      [held(project, false, lib)],
+    ),
+    "X Right Right Down Enter End Enter Back Back Exit",
+    "Another terminal installs a second plugin that still needs lib.",
+  ),
+  route(
+    "RM5-refused",
+    catalog(
+      [
+        { name: "spare", scope: project },
+        { ...tools(project), layers: twoLayers },
+      ],
+      [lib],
+      [held(project, true, lib)],
+    ),
+    "X Right Right Down Enter End Enter Right Down Enter Back Back Back Exit",
+    "A plugin in another marketplace blocks the removal.",
+  ),
+  route(
+    "RM6",
+    catalog([tools(project)], [app, { ...app, name: "extra" }], [held(project)]),
+    "X Right Right Enter End Enter Back Back Exit",
+    "Another terminal installs a plugin after the question opens.",
+  ),
+  route(
     "RM1",
     catalog(
       [{ name: "spare", scope: user }, tools(user), { name: "zeta", scope: user }],
@@ -3729,6 +3758,21 @@ const branches = [
     "marketplace",
     "A record that no configuration declares offers no autoupdate",
     [["MV1-none", [], 7, "lost marketplace warning"]],
+  ],
+  [
+    "remove-marketplace",
+    "The question names a plugin of another marketplace that still needs one",
+    [["RM5-warns", [], 13, "missing needer"]],
+  ],
+  [
+    "remove-marketplace",
+    "A declaration whose plugin is still needed cannot be removed",
+    [["RM5-refused", [], 14, "missing refusal"]],
+  ],
+  [
+    "remove-marketplace",
+    "A plugin that another terminal installs meanwhile is not removed unasked",
+    [["RM6", [], 12, "missing extra"]],
   ],
   [
     "remove-marketplace",

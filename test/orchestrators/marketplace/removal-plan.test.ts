@@ -4,6 +4,9 @@ import path from "node:path";
 import { describe, test, type TestContext } from "node:test";
 
 import {
+  checkMarketplaceRemoval,
+  RemovalChangedError,
+  readNeeders,
   DeclarationIndexStop,
   LayerGateStop,
   readMarketplaceRemoval,
@@ -208,4 +211,124 @@ describe("previewMarketplaceRemoval", () => {
     await writeFile(locations.localConfigJsonPath, "{");
     assert.deepEqual(await previewMarketplaceRemoval(query), { kind: "unknown" });
   });
+});
+
+describe("checkMarketplaceRemoval", () => {
+  for (const [reason, layerOnly, removed, expectedLayer, accepted] of [
+    ["a new plugin", false, ["extra@tools"], false, false],
+    ["an extra dependency in a layer", true, ["app@tools", "extra@tools"], true, false],
+    ["a whole record in place of one layer", false, ["app@tools"], true, false],
+    ["a narrower removal", true, ["app@tools"], false, true],
+    ["one fewer plugin", false, ["app@tools"], false, true],
+    ["a different order", true, ["lib@tools", "app@tools"], true, true],
+  ] as const) {
+    test((accepted ? "allows " : "refuses ") + reason, () => {
+      // arrange
+      const expected = { layerOnly: expectedLayer, removed: ["app@tools", "lib@tools"] };
+      const check = () => {
+        checkMarketplaceRemoval({ layerOnly, removed, kept: [] }, expected);
+      };
+
+      // act & assert
+      if (accepted) {
+        assert.doesNotThrow(check);
+      } else {
+        assert.throws(check, RemovalChangedError);
+      }
+    });
+  }
+});
+
+describe("readNeeders", () => {
+  test("uses the remaining records and marks disabled holders without duplicates", async (t) => {
+    // arrange
+    const { locations, state, record } = await fixture(t, {
+      lib: {},
+      app: { needs: ["lib"] },
+      top: { needs: ["app", "lib"] },
+      off: { needs: ["lib"], disabled: true },
+    });
+    await saveState(locations.extensionRoot, state);
+    const query = {
+      cwd: record.marketplaceRoot,
+      scope: "project",
+      names: ["lib@tools", "app@tools"],
+    } as const;
+
+    // act & assert
+    assert.deepStrictEqual(await readNeeders(query), {
+      kind: "known",
+      needers: [
+        { key: "off@tools", enabled: false },
+        { key: "top@tools", enabled: true },
+      ],
+    });
+    await saveState(locations.extensionRoot, { ...state, marketplaces: {} });
+    assert.deepStrictEqual(await readNeeders(query), { kind: "known", needers: [] });
+    await writeFile(locations.stateJsonPath, "{");
+    assert.deepStrictEqual(await readNeeders(query), { kind: "unknown" });
+    assert.deepStrictEqual(await readNeeders({ ...query, names: [] }), {
+      kind: "known",
+      needers: [],
+    });
+  });
+  test("an unreadable holder blocks a preview even when the command needs no index", async (t) => {
+    // arrange
+    const { locations, state, record } = await fixture(t, { app: {} });
+    const other = marketplaceRecord("spare", "project", record.marketplaceRoot, {
+      one: pluginRecord("one", true),
+    });
+    await saveState(locations.extensionRoot, {
+      ...state,
+      marketplaces: {
+        ...state.marketplaces,
+        spare: { ...other, manifestPath: path.join(record.marketplaceRoot, "absent") },
+      },
+    });
+
+    // act
+    const preview = await previewMarketplaceRemoval({
+      name: "tools",
+      scope: "project",
+      local: false,
+      cwd: record.marketplaceRoot,
+    });
+
+    // assert
+    assert.deepStrictEqual(preview, { kind: "unknown", declarer: "one@spare" });
+  });
+  for (const disabled of [true, false]) {
+    test(
+      "a layer holder blocks the removal only when enabled, disabled = " + String(disabled),
+      async (t) => {
+        // arrange
+        const { locations, state, record } = await fixture(t, {
+          lib: {},
+          off: { needs: ["lib"], disabled },
+        });
+        await saveState(locations.extensionRoot, state);
+        await writeFile(locations.baseConfigJsonPath, JSON.stringify(config("lib")));
+        await writeFile(locations.localConfigJsonPath, JSON.stringify(config("off")));
+
+        // act
+        const preview = await previewMarketplaceRemoval({
+          name: "tools",
+          scope: "project",
+          local: false,
+          cwd: record.marketplaceRoot,
+        });
+
+        // assert
+        assert.deepStrictEqual(preview, {
+          kind: "known",
+          held: disabled ? [] : [{ plugin: "lib", dependents: ["off@tools"] }],
+          layerOnly: true,
+          removed: ["lib@tools"],
+          unused: [],
+          kept: [{ key: "off@tools", neededBy: [] }],
+          ...(disabled && { needers: [{ key: "off@tools", enabled: false }] }),
+        });
+      },
+    );
+  }
 });

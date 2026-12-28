@@ -1723,6 +1723,10 @@ async function replayEntry(Browser, fixture, size, steps, setup, palette) {
 // These scenarios need Pi's own modes, files, processes or errors. The
 // prototype models none of them.
 const onlyInPi = new Set([
+  "The question names a plugin of another marketplace that still needs one",
+  "A declaration whose plugin is still needed cannot be removed",
+  "A plugin that another terminal installs meanwhile is not removed unasked",
+
   "A switch of all marketplaces writes only what changes a value",
   "A scope that fails is named beside the one that is done",
   "A switch of autoupdate that ends late leaves the page of another marketplace alone",
