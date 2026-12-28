@@ -536,6 +536,78 @@ describe("atSessionStart", () => {
     });
   }
 
+  for (const { title, userName, projectName, trusted, runs } of [
+    {
+      title: "the user's server does not run while the options block the project's one",
+      userName: "s-rv",
+      projectName: "s-rv",
+      trusted: true,
+      runs: false,
+    },
+    {
+      title: "nor while the blocked one has its name in another spelling (ANAME-03)",
+      userName: "s-rv",
+      projectName: "s_rv",
+      trusted: true,
+      runs: false,
+    },
+    {
+      title: "the user's server runs beside a blocked server of the project with another name",
+      userName: "s-rv",
+      projectName: "other",
+      trusted: true,
+      runs: true,
+    },
+    {
+      title: "the user's server runs in a project that does not load",
+      userName: "s-rv",
+      projectName: "s-rv",
+      trusted: false,
+      runs: true,
+    },
+  ]) {
+    test(`D-PO5-03: ${title}`, async (t) => {
+      // arrange
+      const fixture = await secretSession(t);
+      const logged = captureDebugLog(t);
+      const blocked = { command: "node", args: ["${user_config.token}", "${user_config.missing}"] };
+      await writeState(fixture, "user", {
+        demo: secretRecord(fixture, [{ name: userName, config: TOKEN_SERVER }]),
+      });
+      await writeState(fixture, "project", {
+        demo: secretRecord(fixture, [{ name: projectName, config: blocked }]),
+      });
+      const keys = new Set<string>();
+      const adapter = createMemoryAdapter();
+      const runtimeServers = createRuntimeServers({ keys, env: {} });
+
+      // act
+      await runtimeServers.atSessionStart({
+        pi: adapter,
+        ctx: sessionContext(fixture, trusted),
+        snapshot: runOf("adapter"),
+      });
+
+      // assert
+      const userKey = `plugin_demo_${userName}_`;
+      const projectKey = `plugin_demo_${projectName}_`;
+      assert.deepStrictEqual(
+        [keys, [...adapter.servers.keys()]],
+        runs ? [new Set([userKey]), [userKey]] : [new Set(), []],
+      );
+      assert.deepStrictEqual(logged, [
+        ...(trusted
+          ? [`[mcp] MCP server ${projectKey} does not run from memory: unset (missing)`]
+          : []),
+        ...(runs
+          ? []
+          : [
+              `[mcp] MCP server ${userKey} of the user scope not registered: the project's server ${projectKey} has its name and cannot start`,
+            ]),
+      ]);
+    });
+  }
+
   test("registers no server of a project that does not load", async (t) => {
     // arrange
     const fixture = await secretSession(t);
@@ -1255,6 +1327,51 @@ describe("afterLoad", () => {
         ],
       );
     });
+
+    for (const { title, projectPlugin, projectServer, holders } of [
+      {
+        title:
+          "shows no notice for a user's server that the blocked server of the same plugin in the project keeps off",
+        projectPlugin: "demo",
+        projectServer: "a-b",
+        holders: [],
+      },
+      {
+        title:
+          "names a user's server that the blocked server of another plugin in the project keeps off",
+        projectPlugin: "demo-a",
+        projectServer: "b",
+        holders: [{ holder: "installation" }],
+      },
+    ]) {
+      test(title, async (t) => {
+        // arrange
+        const { fixture, keys, adapter, runtimeServers } = await startedSession(t);
+        const blocked = {
+          command: "node",
+          args: ["${user_config.token}", "${user_config.missing}"],
+        };
+        await writeState(fixture, "user", {
+          demo: secretRecord(fixture, [{ name: "a-b", config: TOKEN_SERVER }]),
+        });
+        await writeState(fixture, "project", {
+          [projectPlugin]: secretRecord(fixture, [{ name: projectServer, config: blocked }]),
+        });
+        const { shown, input } = createRecorder(fixture);
+
+        // act
+        await runtimeServers.afterLoad(input(adapter, true));
+
+        // assert
+        assert.deepStrictEqual(
+          [keys, shown],
+          [
+            new Set(),
+            holders.map((holder) => messageOf(noticeOf("demo", "plugin_demo_a-b_", holder))),
+          ],
+        );
+      });
+    }
 
     test("shows no notice for a server that runs from its own entry beside a server with the same name in another spelling", async (t) => {
       // arrange

@@ -127,6 +127,8 @@ type TakenNames = ReadonlyMap<MemoryServer, NameHolder>;
 
 /** The servers to register, and those whose name something else has. */
 interface ServerChoice {
+  /** Every server that the records want, in record order. */
+  readonly found: readonly MemoryServer[];
   readonly servers: readonly MemoryServer[];
   readonly taken: TakenNames;
 }
@@ -147,8 +149,6 @@ type KeysWithoutEntry = ReadonlyMap<Scope, ReadonlyMap<string, ReadonlySet<strin
 /** What one pass over the records and the adapter's files found. */
 interface WantedServers extends ServerChoice {
   readonly withoutEntry: KeysWithoutEntry;
-  /** Every server that the records want, in record order. */
-  readonly found: readonly MemoryServer[];
   /** The scopes and records that could not be read, whose live servers stay. */
   readonly failures: readonly ReadFailure[];
 }
@@ -300,14 +300,46 @@ function entryHolderOf(files: AdapterFiles, server: WantedServer): NameHolder | 
 }
 
 /**
+ * D-PO5-03: the project's servers whose options block them, by their namespace in
+ * Pi. The project's record decides in the project, so a user's server must not
+ * run there in the place of one of them, just as the held-back entry of a
+ * project's server keeps the user's one off.
+ */
+function blockedProjectServers(plans: readonly RecordPlan[]): ReadonlyMap<string, WantedServer> {
+  return new Map(
+    plans
+      .filter(({ scope }) => scope === "project")
+      .flatMap(({ scope, marketplace, plugin, blockedKeys }) =>
+        blockedKeys.map((key) => [
+          foldedMcpServerKey(key),
+          { scope, marketplace, plugin, key } satisfies WantedServer,
+        ]),
+      ),
+  );
+}
+
+/**
  * One server for each key and each namespace in Pi, in record order. A
- * project's server takes the place of the user's one with the same key.
+ * project's server takes the place of the user's one with the same key, and one
+ * whose options block it keeps the user's ones with its namespace off.
  * Of two other servers that share a key or a namespace, the first one stays. A
  * server whose name an entry of the adapter's files has is left out.
  */
-function chosenServers(found: readonly MemoryServer[], files: AdapterFiles): ServerChoice {
+function chosenServers(plans: readonly RecordPlan[], files: AdapterFiles): ServerChoice {
+  const found = plans.flatMap(({ servers }) => servers);
+  const blocked = blockedProjectServers(plans);
+  const blockerOf = ({ scope, key }: MemoryServer): WantedServer | undefined =>
+    scope === "user" ? blocked.get(foldedMcpServerKey(key)) : undefined;
   const chosen = new Map<string, MemoryServer>();
   for (const server of found) {
+    const blocker = blockerOf(server);
+    if (blocker !== undefined) {
+      debugLog(
+        `MCP server ${server.key} of the user scope not registered: the project's server ${blocker.key} has its name and cannot start`,
+      );
+      continue;
+    }
+
     const namespace = foldedMcpServerKey(server.key);
     const holder = chosen.get(namespace);
     if (holder === undefined || (holder.key === server.key && holder.scope !== server.scope)) {
@@ -319,7 +351,7 @@ function chosenServers(found: readonly MemoryServer[], files: AdapterFiles): Ser
 
   const taken = new Map<MemoryServer, NameHolder>();
   for (const server of found) {
-    const winner = chosen.get(foldedMcpServerKey(server.key));
+    const winner = blockerOf(server) ?? chosen.get(foldedMcpServerKey(server.key));
     const entry = entryHolderOf(files, server);
     if (entry !== undefined) {
       taken.set(server, entry);
@@ -328,7 +360,7 @@ function chosenServers(found: readonly MemoryServer[], files: AdapterFiles): Ser
     }
   }
 
-  return { servers: [...chosen.values()].filter((server) => !taken.has(server)), taken };
+  return { found, servers: [...chosen.values()].filter((server) => !taken.has(server)), taken };
 }
 
 /** Reads the adapter's file of each scope. A file that cannot be read is left out. */
@@ -404,7 +436,6 @@ export function createRuntimeServers({ keys, env }: RuntimeServersDeps): Runtime
       { cwd, projectLoads, saved },
       (record) => [planOf(record, { cwd, files, env, unusedTool })],
     );
-    const found = plans.flatMap(({ servers }) => servers);
     const unread = scopes.filter((scope) => !files.has(scope)).map((scope) => ({ scope }));
     const foundWithoutEntry = new Map(
       [...files].map(([scope, file]) => [
@@ -416,8 +447,7 @@ export function createRuntimeServers({ keys, env }: RuntimeServersDeps): Runtime
       ]),
     );
     return {
-      found,
-      ...chosenServers(found, files),
+      ...chosenServers(plans, files),
       withoutEntry: foundWithoutEntry,
       failures: [...failures, ...unread],
     };
