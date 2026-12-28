@@ -509,7 +509,7 @@ Feature: Hook MCP tool names
     Then the hooks' stub mcp server "stub-server" of the plugin "core-7/hook-demo" has received no tool call
 
   @adapter-only
-  Scenario: Hooks change the input and the result of a call through the mcp tool that reaches a server without an entry while pi-mcp-adapter keeps its tools frozen (D-PO5-04, D-CF5-12)
+  Scenario: Hooks change the input and the result of a call through the mcp tool that names a server without an entry while pi-mcp-adapter keeps its tools frozen, and the same call without the server is stopped (D-PO5-04, D-CF5-12)
     Given the marketplace "fixtures" is published as a dir source
     Given the marketplace "fixtures" offers these plugins:
       | name      | version |
@@ -540,15 +540,18 @@ Feature: Hook MCP tool names
     Given the user has run "/claude:plugin install hook-demo@fixtures --scope user --config token=core-7", which did not fail
     Given pi runs with the scripted model and the mcp implementation
     Given the scripted model plays these steps:
-      | reply | tool | arguments                                    |
-      |       | mcp  | {"tool":"echo","args":"{\"text\":\"ping\"}"} |
-      | Done. |      |                                              |
+      | reply | tool | arguments                                                                             |
+      |       | mcp  | {"tool":"echo","args":"{\"text\":\"ping\"}"}                                          |
+      |       | mcp  | {"tool":"echo","server":"plugin_hook-demo_stub-server_","args":"{\"text\":\"ping\"}"} |
+      | Done. |      |                                                                                       |
     When the user prompts "call the stub"
-    Then the model call 2 receives these messages:
-      | role        | text                                                       |
-      | user        | call the stub                                              |
-      | assistant   | tool call mcp {"tool":"echo","args":"{\"text\":\"ping\"}"} |
-      | tool result | mcp returned: changed                                      |
+    Then the model call 3 receives these messages:
+      | role        | text                                                                                                                                                                                       |
+      | user        | call the stub                                                                                                                                                                              |
+      | assistant   | tool call mcp {"tool":"echo","args":"{\"text\":\"ping\"}"}                                                                                                                                 |
+      | tool result | mcp failed: PreToolUse:mcp__plugin_hook-demo_stub-server__echo hook error: it changes the input of a tool of one server, and this call names no server. Call the tool again with `server`. |
+      | assistant   | tool call mcp {"tool":"echo","server":"plugin_hook-demo_stub-server_","args":"{\"text\":\"ping\"}"}                                                                                        |
+      | tool result | mcp returned: changed                                                                                                                                                                      |
     Then the hooks' stub mcp server "stub-server" of the plugin "core-7/hook-demo" has received these tool calls:
       | tool | arguments            |
       | echo | {"text":"from-hook"} |
