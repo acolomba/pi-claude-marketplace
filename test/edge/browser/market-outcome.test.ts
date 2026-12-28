@@ -839,6 +839,27 @@ describe("PBM-04: updating a set of marketplaces", () => {
     );
   }
 
+  test("a refused replacement explains why it did not run and cannot be retried", async () => {
+    // arrange
+    const items = await saying([{ ...failed, name: "tools" }]);
+
+    // act
+    const result = updateEnd(
+      items,
+      { action, only: [target] },
+      [record],
+      [{ ...record, sourceKey: "new" }],
+    );
+
+    // assert
+    assert.equal(result.text, "Update marketplaces failed: tools (source changed).");
+    assert.deepStrictEqual(result.causes, [
+      "tools [user]: source changed. Select the new source to update it.",
+    ]);
+    assert.equal(result.isError, true);
+    assert.equal(result.mayRetry, false);
+  });
+
   test("a stopped batch separates completed work from a pending update and a removal", async () => {
     // arrange
     const pending = { ...record, name: "later" };

@@ -5,7 +5,11 @@ import test, { type TestContext } from "node:test";
 
 import { It, mock, verify, when } from "strong-mock";
 
-import { bootstrap } from "../../../../extensions/pi-claude-marketplace/edge/browser/market-command.ts";
+import { parsePluginSource } from "../../../../extensions/pi-claude-marketplace/domain/source.ts";
+import {
+  bootstrap,
+  sourceKey,
+} from "../../../../extensions/pi-claude-marketplace/edge/browser/market-command.ts";
 import {
   type MarketActionHandlers,
   runMarketCommand,
@@ -246,6 +250,55 @@ test("an initial bulk update tags an interrupted dependency step with its active
     items.map((item) => item.target),
     [undefined, { marketplace: "tools", scope: "user" }],
   );
+});
+
+test("each queued dispatch checks its own source after the previous update", async (t) => {
+  // arrange
+  const { ctx } = await arrange(t);
+  const first = parsePluginSource("../first");
+  const second = parsePluginSource("../second");
+  const only = [
+    { marketplace: "tools", scope: "user", sourceKey: sourceKey(first) },
+    { marketplace: "tools", scope: "project", sourceKey: sourceKey(second) },
+  ] as const;
+  let entered!: () => void;
+  let resume!: () => void;
+  const paused = new Promise<void>((resolve) => {
+    entered = resolve;
+  });
+  const resumed = new Promise<void>((resolve) => {
+    resume = resolve;
+  });
+  let current = second;
+  const updated: string[] = [];
+  const handlers = marketHandlers({
+    marketplaceUpdate: async (args, _ctx, _run, _view, request) => {
+      const user = args.endsWith("user");
+      if (user) {
+        entered();
+        await resumed;
+      }
+
+      if (request?.accepts?.(user ? first : current)) {
+        updated.push(args);
+      }
+    },
+  });
+
+  // act
+  const pending = runMarketCommand(
+    handlers,
+    { action: "marketplace update", only },
+    ctx,
+    runWithNothingLoaded(),
+  );
+  await paused;
+  current = parsePluginSource("../replacement");
+  resume();
+  await pending;
+
+  // assert
+  assert.deepStrictEqual(updated, ["tools --scope user"]);
 });
 
 test("a failed marketplace handler does not stop the next retry", async (t) => {

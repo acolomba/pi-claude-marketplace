@@ -9,7 +9,12 @@ import {
   captureTuiPresentations,
   notifyUsageError,
 } from "../../../shared/notification-dispatch.ts";
-import { marketArgs, type MarketCommand, type MarketTarget } from "../../browser/market-command.ts";
+import {
+  marketArgs,
+  sourceKey,
+  type MarketCommand,
+  type MarketTarget,
+} from "../../browser/market-command.ts";
 import { isTypable } from "../../browser/shown-command.ts";
 import { marketplaceUsage } from "../../router.ts";
 import { generationProbeFor, runThroughScopeRootsGate } from "../../scope-roots-gate.ts";
@@ -102,6 +107,7 @@ export async function runMarketCommand(
 
       if (command.action === "marketplace update") {
         return handlers.marketplaceUpdate(args, context, derived, view, {
+          accepts: (source) => sourceKey(source) === command.sourceKey,
           onStart(marketplace, scope) {
             active = { marketplace, scope };
           },

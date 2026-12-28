@@ -718,6 +718,7 @@ test("marketplace update transport: checks and re-clones a GitHub source with on
       scope: "project",
       cwd,
       gitOps,
+      accepts: (source) => source.kind === "github",
     });
 
     // assert
@@ -7794,5 +7795,32 @@ test("D-SG-22: a failed autoupdate whose clone failed over both transports names
         severity: "error",
       },
     ]);
+  });
+});
+
+test("a rejected source under the lock starts no refresh or cascade", async () => {
+  await withHermeticHome(async ({ cwd }) => {
+    // arrange
+    await seedGithubMarketplace({ cwd, name: "tools", autoupdate: true });
+    const { gitOps, state } = createGitOps();
+    const { ctx, run, notifications } = makeCtx();
+
+    // act
+    await updateMarketplace({
+      completionCache: createCompletionCache(),
+      ctx,
+      run,
+      name: "tools",
+      scope: "project",
+      cwd,
+      gitOps,
+      accepts: () => false,
+    });
+
+    // assert
+    assert.deepStrictEqual(state.lsRemoteCalls, []);
+    assert.deepStrictEqual(state.cloneCalls, []);
+    assert.deepStrictEqual(state.resolveRefCalls, []);
+    assert.match(notifications[0]?.message ?? "", /marketplace source changed/u);
   });
 });

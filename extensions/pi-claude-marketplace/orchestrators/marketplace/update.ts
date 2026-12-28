@@ -206,6 +206,8 @@ import type {
 } from "../types.ts";
 
 export interface UpdateMarketplaceOptions {
+  /** A named browser command must still refer to the record the user selected. */
+  readonly accepts?: (source: ParsedSource) => boolean;
   readonly completionCache: CompletionCache;
   readonly ctx: NotificationContext;
   /** Single marketplace by name. Required for `updateMarketplace`; rejected by `updateAllMarketplaces` (which derives the list from state). */
@@ -301,6 +303,7 @@ export async function updateMarketplace(opts: UpdateMarketplaceOptions): Promise
     ctx: opts.ctx,
     run: opts.run,
     cardinality: "single",
+    ...(opts.accepts && { accepts: opts.accepts }),
     name: opts.name,
     scope: resolved.scope,
     cwd: opts.cwd,
@@ -387,7 +390,7 @@ export async function updateAllMarketplaces(opts: UpdateAllMarketplacesOptions):
   }
 }
 
-interface RefreshOneArgs {
+interface RefreshOneArgs extends Pick<UpdateMarketplaceOptions, "accepts"> {
   readonly completionCache: CompletionCache;
   readonly ctx: NotificationContext;
   readonly cardinality: "single" | "plural";
@@ -730,6 +733,10 @@ async function snapshotAfterRefresh(args: RefreshRunArgs): Promise<RefreshSnapsh
         // saves the unmodified state (a harmless re-write of the same content).
         await tx.save();
         return undefined;
+      }
+
+      if (args.accepts && !args.accepts(record.source as ParsedSource)) {
+        throw new Error("The marketplace source changed. Select the new source to update it.");
       }
 
       const refreshed = await refreshRecord(record, tx.state.marketplaces, args);

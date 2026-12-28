@@ -537,8 +537,19 @@ function refreshOf(
   const thrown = dispatchErrors(items).filter(
     ({ target }) => target?.marketplace === marketplace && target.scope === scope,
   );
-  if (after.find(same)?.sourceKey !== sourceKey) {
+  const latest = after.find(same);
+  if (!latest) {
     return { name, kind: "gone", members: [], lines: [id + ": no longer added."] };
+  }
+
+  if (latest.sourceKey !== sourceKey) {
+    return {
+      name,
+      kind: "failed",
+      reason: "source changed",
+      members: [],
+      lines: [id + ": source changed. Select the new source to update it."],
+    };
   }
 
   const retry = { marketplace, scope, sourceKey };
@@ -665,7 +676,8 @@ function setEnd(
     {
       text,
       causes,
-      isError: !!error.length || !!retry.length,
+      isError:
+        !!error.length || !!retry.length || results.some((result) => result.kind === "failed"),
       mayRetry: !!retry.length,
       ...(retry.length && { retry }),
     },
