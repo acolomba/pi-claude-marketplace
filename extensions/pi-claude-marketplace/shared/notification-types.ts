@@ -1343,6 +1343,7 @@ export interface McpServerSummaryEntry {
  * plugin addresses and optional version/SHA constraints, sorted by dependency name.
  */
 export interface PluginInfoComponentsResolved {
+  readonly componentPrefix?: string;
   readonly componentsResolved: true;
   readonly components: {
     readonly agents?: readonly string[];

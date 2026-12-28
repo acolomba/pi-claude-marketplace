@@ -61,7 +61,6 @@ import {
   inPlaceManifestBoundary,
 } from "../../domain/manifest-containment.ts";
 import { lookupDeclaredPlugin } from "../../domain/manifest-lookup.ts";
-import { MANIFEST_CANDIDATES } from "../../domain/manifest-path.ts";
 import { loadMarketplaceManifest, type MarketplaceManifest } from "../../domain/manifest.ts";
 import { hasMcpToolHook, profileFor } from "../../domain/mcp-implementation.ts";
 import { type DroppedMcpServer } from "../../domain/mcp-server-features.ts";
@@ -148,6 +147,7 @@ import {
   resolvePluginPin,
   sourceWantsSubmodules,
 } from "./clone-cache.ts";
+import { installedCopyReadOptions } from "./dependency-declaration-read.ts";
 import { workflowAgentNotes } from "./discover-names.ts";
 import { makePresenceProbe } from "./git-source-probe.ts";
 import { hooksDoNotRun, otherHolderOf, recordedHookNameClaims } from "./hook-names.ts";
@@ -159,6 +159,11 @@ import {
 } from "./info.messaging.ts";
 import { readRecordMcpVerdict } from "./mcp-verdict-read.ts";
 import { mcpDependencyOf, recordMcpDependency } from "./mcp-verdict.ts";
+import {
+  offeredManifestBoundary,
+  readBoundedManifest,
+  readShownManifest,
+} from "./own-manifest-read.ts";
 import {
   hookMatcherMismatchText,
   hookTypeMismatchText,
@@ -631,176 +636,6 @@ function renderDependencyList(
 }
 
 /**
- * D-01-32: the raw `dependencies` value the plugin's OWN manifest declares, or
- * the fact that no manifest could be read at all. The value stays `unknown`
- * because the manifest schema keeps the field opaque -- every question about
- * which elements are usable belongs to `parseDeclaredDependencies`, exactly as
- * it does for the marketplace entry's copy of the same field.
- */
-type OwnManifestRead =
-  | { readonly kind: "readable"; readonly manifest: Record<string, unknown> }
-  | { readonly kind: "not-readable" };
-
-const OWN_MANIFEST_NOT_READABLE: OwnManifestRead = { kind: "not-readable" };
-
-/**
- * D-01-32 / NFR-5: the plugin root `readOwnManifest` may open, or
- * `undefined` where no root is readable WITHOUT a network call.
- *
- * A path source derives its root through `derivePluginRootForInfo`, whose
- * `assertPathInside` re-check IS the NFR-10 containment guarantee for the read.
- * That function THROWS on a refusal, and this call site sits at BLOCK level --
- * above the row builders whose outer try/catch normally absorbs it -- so the
- * failure is caught HERE and reported as "no root". A path containment refuses
- * is a path this surface may not read, which is precisely the condition the
- * marketplace-entry fallback covers.
- *
- * The catch is deliberately TOTAL rather than `PathContainmentError`-only:
- * `assertPathInside` also lstats each component, so a source string the OS
- * rejects outright (an interior NUL byte) throws a plain `TypeError` from the
- * syscall layer instead. Neither failure may escape a read-only block, and
- * neither is this function's to CLASSIFY -- the row builders reach the same
- * derivation a moment later behind their own catch and render the closed-set
- * `{unreadable}` brace the surface already pins. All that is decided here is
- * whether a manifest can be opened.
- *
- * A git source goes through the fs-only `makePresenceProbe`, and ONLY its
- * `materialized` arm yields a root: `not-cached`, `escapes` and
- * `missing-subdir` each mean there is no local tree this surface may read. The
- * materializing fetch probe is NEVER reached from here, not even when
- * `--fetch` was passed -- "readable" never means fetching (D-01-32), NFR-5
- * forbids `info` touching the network, and BLOCK F in `eslint.config.js` gates
- * this file, which is not in `NETWORK_SEAMS`. The consequence is deliberate and worth
- * stating: on a cold `--fetch` run the dependency list comes from the entry
- * even though the row builders materialize a clone moments later.
- *
- * A probe throw -- a mirror that exists but whose `.git/HEAD` is corrupt or
- * concurrently rewritten -- folds to `undefined` rather than propagating, the
- * same degrade `pluginFactReader` applies to the same failure. One broken
- * mirror must not fail a whole read-only block.
- */
-async function resolveInfoPluginRootFsOnly(
-  marketplaceRoot: string,
-  source: ParsedSource,
-  locations: ScopedLocations,
-): Promise<string | undefined> {
-  if (isLocallyResolvable(source)) {
-    try {
-      return await derivePluginRootForInfo(marketplaceRoot, source);
-    } catch {
-      return undefined;
-    }
-  }
-
-  if (!isGitSource(source)) {
-    return undefined;
-  }
-
-  try {
-    const presence = await makePresenceProbe(locations)(source);
-    return presence.kind === "materialized" ? presence.pluginRoot : undefined;
-  } catch {
-    return undefined;
-  }
-}
-
-/** One manifest candidate as this surface sees it. Nothing here throws. */
-type ManifestCandidateRead =
-  | { readonly kind: "absent" }
-  | { readonly kind: "text"; readonly raw: string }
-  | { readonly kind: "unusable" };
-
-/**
- * Read ONE manifest candidate under the tolerant fs-only contract this file
- * already follows for `hooks.json`: nothing propagates, and the caller decides
- * what a failure means.
- *
- * Non-files, ENOENT and ENOTDIR mean absence. Stat precedes the read so a
- * device or FIFO cannot supply bytes or block the command. Other failures
- * stop the candidate walk, as required by the shared manifest policy.
- */
-async function readManifestCandidate(
-  reader: PluginInfoReader,
-  absPath: string,
-): Promise<ManifestCandidateRead> {
-  try {
-    if (!(await reader.isRegularFile(absPath))) {
-      return { kind: "absent" };
-    }
-
-    return { kind: "text", raw: await reader.readTextFile(absPath) };
-  } catch (err) {
-    const code = isErrnoException(err) ? err.code : undefined;
-    return code === "ENOENT" || code === "ENOTDIR" ? { kind: "absent" } : { kind: "unusable" };
-  }
-}
-
-/**
- * Parse one manifest candidate's bytes into the `dependencies` value it
- * declares. A parse throw, or a payload that is not a JSON object, is a
- * present-but-unusable manifest and reads as not-readable -- never as a
- * manifest declaring nothing.
- */
-function parseOwnManifest(raw: string): OwnManifestRead {
-  let parsed: unknown;
-  try {
-    parsed = JSON.parse(raw);
-  } catch {
-    return OWN_MANIFEST_NOT_READABLE;
-  }
-
-  if (typeof parsed !== "object" || parsed === null || Array.isArray(parsed)) {
-    return OWN_MANIFEST_NOT_READABLE;
-  }
-
-  return {
-    kind: "readable",
-    manifest: parsed as Record<string, unknown>,
-  };
-}
-
-/**
- * D-01-32: the plugin's own manifest, read
- * from the first `MANIFEST_CANDIDATES` location that exists under
- * `pluginRoot`. This is the THIRD reader of that shared ordering, alongside
- * `domain/plugin-resolver.ts::readManifest` and
- * `orchestrators/plugin/shared.ts::resolvePluginVersion` tier 1; it keeps its
- * own I/O and its own error contract, and shares only the ordering (D-01-06).
- *
- * D-01-07: the walk falls through on ABSENCE ONLY. The first candidate that
- * exists is this plugin's manifest, and a candidate that exists but cannot be
- * used ends the walk as not-readable rather than handing off to its sibling.
- *
- * Upstream treats `plugin.json` as authoritative and the marketplace entry as a
- * mirror that can go stale. We render the authoritative source and stay SILENT
- * about a disagreement; upstream logs one, and we deliberately do not.
- *
- * The warm/cold render-symmetry exception this creates is scoped to the
- * `dependencies` field ONLY (D-01-32). Do not generalize it: `defaultEnabled`
- * and every other manifest-side claim on the read surfaces stay entry-sourced,
- * and `entryDeclaresInstallDisabled`'s one-parameter containment argument in
- * `domain/unsupported-components.ts` is untouched.
- *
- * NFR-5: reads `<pluginRoot>/<candidate>` only, no network.
- */
-async function readOwnManifest(
-  reader: PluginInfoReader,
-  pluginRoot: string,
-): Promise<OwnManifestRead> {
-  for (const candidate of MANIFEST_CANDIDATES) {
-    // eslint-disable-next-line no-await-in-loop -- the first existing manifest candidate decides the read
-    const read = await readManifestCandidate(reader, path.join(pluginRoot, candidate));
-    if (read.kind === "absent") {
-      continue;
-    }
-
-    return read.kind === "text" ? parseOwnManifest(read.raw) : OWN_MANIFEST_NOT_READABLE;
-  }
-
-  return OWN_MANIFEST_NOT_READABLE;
-}
-
-/**
  * PHOOK-05 / D-71-05: project the partition's `dropped` enumeration to
  * lenient `HookSummaryEntry` rows so a partially-available plugin enumerates
  * the handlers the install path WILL drop. A `kind:"event"` drop (a whole
@@ -1066,6 +901,7 @@ async function composeResolvedComponents(
   pluginName: string,
   mcpImplementation: ActiveMcpImplementation,
 ): Promise<{
+  readonly componentPrefix?: string;
   readonly components: {
     readonly agents?: readonly string[];
     readonly commands?: readonly string[];
@@ -1102,8 +938,9 @@ async function composeResolvedComponents(
   const scans = new Map(
     written.map(([server, config]) => [server, scanClaudeServerVariables(config, env)]),
   );
+  const prefix = componentPrefix(pluginName, resolved);
   const mcp = composeMcpEntries(
-    componentPrefix(pluginName, resolved),
+    prefix,
     mcpImplementation,
     written.map(([server]) => server),
     resolved.droppedMcpServers,
@@ -1118,6 +955,7 @@ async function composeResolvedComponents(
   const { workflows, notes } = await previewFileAdvisories(pluginName, pluginRoot, resolved);
 
   return {
+    ...(prefix !== pluginName && { componentPrefix: prefix }),
     components: {
       ...(agents.length > 0 && { agents }),
       ...(commands.length > 0 && { commands }),
@@ -1602,6 +1440,14 @@ async function buildBlock(args: {
     cwd,
     relateWorkflowDirs,
   });
+  const manifestReader = { ...reader, makePresenceProbe };
+  const installedCopy =
+    installed === undefined
+      ? undefined
+      : installedCopyReadOptions(installed.record, {
+          marketplaceRoot: mpRecord.marketplaceRoot,
+          pluginClonesDir: locations.pluginClonesDir,
+        });
   const lookup = lookupDeclaredPlugin(manifest, pluginName);
   if (lookup.kind === "absent") {
     if (installed !== undefined) {
@@ -1611,7 +1457,7 @@ async function buildBlock(args: {
         scope,
         marketplaceDetails,
         applyRecordRowShape(stateOnly.row, installed.record),
-        {},
+        pluginDisplay(undefined, await readShownManifest(manifestReader, undefined, installedCopy)),
         stateOnly,
         skipReasonFor(installed.record, true),
       );
@@ -1651,7 +1497,10 @@ async function buildBlock(args: {
       marketplaceDetails,
       entry,
       installed,
-      display: pluginDisplay(entry, undefined),
+      display: pluginDisplay(
+        entry,
+        await readShownManifest(manifestReader, undefined, installedCopy),
+      ),
       notes: [defect],
     });
   }
@@ -1662,21 +1511,25 @@ async function buildBlock(args: {
   // where it declares nothing -- an absent `dependencies` key means the plugin
   // declares no dependencies, not that the entry's list should reappear behind
   // it.
-  const ownPluginRoot = await resolveInfoPluginRootFsOnly(
-    mpRecord.marketplaceRoot,
-    parsedSource,
-    locations,
-  );
-  const ownManifest =
-    ownPluginRoot === undefined
-      ? OWN_MANIFEST_NOT_READABLE
-      : await readOwnManifest(reader, ownPluginRoot);
-  const display = pluginDisplay(
-    entry,
-    ownManifest.kind === "readable" ? ownManifest.manifest : undefined,
-  );
+  // D-CPL5-05: display fields prefer the entry. Dependencies keep D-01-32
+  // precedence and defaultEnabled stays with the entry.
+  async function offeredCopy() {
+    const boundary = await offeredManifestBoundary(manifestReader, {
+      marketplaceRoot: mpRecord.marketplaceRoot,
+      source: parsedSource,
+      locations,
+    });
+    return boundary === undefined ? undefined : readBoundedManifest(manifestReader, boundary);
+  }
+
+  const ownManifest = await offeredCopy();
+  async function displayAfter(context?: InfoFetchContext): Promise<PluginDisplay> {
+    const offered = context === undefined ? ownManifest : await offeredCopy();
+    return pluginDisplay(entry, await readShownManifest(manifestReader, offered, installedCopy));
+  }
+
   const declared =
-    ownManifest.kind === "readable" ? ownManifest.manifest.dependencies : entry.dependencies;
+    ownManifest?.kind === "readable" ? ownManifest.manifest.dependencies : entry.dependencies;
   const dependencyList = renderDependencyList(declared, marketplace);
   if (dependencyList === undefined) {
     return invalidManifestBlock({
@@ -1685,7 +1538,7 @@ async function buildBlock(args: {
       marketplaceDetails,
       entry,
       installed,
-      display,
+      display: await displayAfter(),
       notes: malformedDependencyNotes(declared),
     });
   }
@@ -1720,7 +1573,7 @@ async function buildBlock(args: {
       scope,
       marketplaceDetails,
       applyRecordRowShape(composed.row, installed.record),
-      display,
+      await displayAfter(blockFetchCtx),
       composed,
       skipReasonFor(installed.record, false),
     );
@@ -1746,7 +1599,7 @@ async function buildBlock(args: {
     scope,
     marketplaceDetails,
     applyInstallDisabledRowShape(composed.row, entry, declaredEnabled),
-    display,
+    await displayAfter(fetchCtx),
     composed,
   );
 }
@@ -2160,14 +2013,14 @@ function skipReasonFor(
 
 /**
  * INFO-09 / INFO-10 / INFO-11 / D-96-01: describe an installation record whose
- * marketplace manifest LOADED but no longer declares it. Every fact comes from
+ * marketplace manifest LOADED but no longer declares it. Row facts come from
  * the record: `version` (the schema declares it required, so there is nothing
  * to fall back to), the `(installed)` / `(partially-installed)` split from the
  * persisted `compatibility.unsupported`, and the component inventory from
  * `resources.*`.
  *
- * No `description` and no `dependencies`: both are manifest-only metadata and
- * are NOT reconstructed.
+ * D-CPL5-05: the block adds display fields from the installed copy.
+ * A dropped plugin still has no dependencies line.
  *
  * NFR-5 / INFO-12: the parameter list takes no `fetchCtx` and no manifest
  * entry, and the body constructs no probe, so the arm is network-free by
@@ -2240,6 +2093,9 @@ function recordInstalledRow(
       ...(reasons.length > 0 && { reasons }),
       ...advisoryFields([...facts.notes, ...inventory.notes]),
       componentsResolved: true,
+      ...(inventory.componentPrefix !== undefined && {
+        componentPrefix: inventory.componentPrefix,
+      }),
       components: inventory.components,
       ...(facts.dependencies !== undefined && { dependencies: facts.dependencies }),
     },
@@ -2264,6 +2120,7 @@ function derivePersistedInstalledStatus(
 
 /** RMV-04: the components an installation record holds, as an installed row lists them. */
 interface RecordInventory {
+  readonly componentPrefix?: string;
   readonly components: Extract<PluginInfoRow, { componentsResolved: true }>["components"];
   /**
    * D-P3-08 / P3-DC-24: the MCP dependency of the recorded servers, or the
@@ -2326,8 +2183,10 @@ function composeRecordComponents(
   const skills = sortComponentNames(record.resources.skills);
   const workflows = sortComponentNames(record.resources.workflows);
   const hooks = hookSummaryEntriesFromPersisted(record.hookEntries);
+  const prefix = componentPrefix(pluginName, record);
 
   return {
+    ...(prefix !== pluginName && { componentPrefix: prefix }),
     components: {
       ...(agents.length > 0 && { agents }),
       ...(commands.length > 0 && { commands }),
@@ -2470,6 +2329,7 @@ type NotInstallableRowFields =
       readonly reasons?: readonly ContentReason[];
       readonly notes?: readonly string[];
       readonly componentsResolved: true;
+      readonly componentPrefix?: string;
       readonly components: Awaited<ReturnType<typeof composeResolvedComponents>>["components"];
     }
   | {
@@ -2524,6 +2384,9 @@ async function buildNotInstallablePathRowFields(
         ...(resolverReasons.length > 0 && { reasons: resolverReasons }),
         ...advisoryFields(resolvedComponents.notes),
         componentsResolved: true,
+        ...(resolvedComponents.componentPrefix !== undefined && {
+          componentPrefix: resolvedComponents.componentPrefix,
+        }),
         components: resolvedComponents.components,
       },
       mcpDependency: resolvedComponents.mcpDependency,
@@ -3472,6 +3335,9 @@ async function buildWarmGitNonInstallableRow(
         ...(resolverReasons.length > 0 && { reasons: resolverReasons }),
         ...advisoryFields(composed.notes),
         componentsResolved: true,
+        ...(composed.componentPrefix !== undefined && {
+          componentPrefix: composed.componentPrefix,
+        }),
         components: composed.components,
       },
       mcpDependency: composed.mcpDependency,
@@ -3695,6 +3561,9 @@ async function buildAvailableRow(opts: {
         ...(version !== undefined && { version }),
         ...advisoryFields(composed.notes),
         componentsResolved: true,
+        ...(composed.componentPrefix !== undefined && {
+          componentPrefix: composed.componentPrefix,
+        }),
         components: composed.components,
         ...(dependencies !== undefined && { dependencies }),
       },

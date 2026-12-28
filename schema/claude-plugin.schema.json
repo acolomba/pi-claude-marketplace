@@ -1115,6 +1115,7 @@
                   "additionalProperties": false
                 },
                 "componentsResolved": { "type": "boolean", "const": true },
+                "componentPrefix": { "type": "string" },
                 "components": {
                   "type": "object",
                   "properties": {
@@ -1677,6 +1678,7 @@
                         "additionalProperties": false
                       },
                       "componentsResolved": { "type": "boolean", "const": true },
+                      "componentPrefix": { "type": "string" },
                       "components": {
                         "type": "object",
                         "properties": {

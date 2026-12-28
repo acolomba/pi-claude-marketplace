@@ -1071,6 +1071,10 @@ export function renderPluginInfo(message: PluginInfoMessage): string {
   // INFO-02 / INFO-05: per-kind components OR the unresolved marker.
   switch (plugin.componentsResolved) {
     case true:
+      if (plugin.componentPrefix !== undefined) {
+        lines.push(`    component prefix: ${plugin.componentPrefix}`);
+      }
+
       appendResolvedComponentLines(lines, plugin.components, plugin.requires, plugin.dependencies);
       break;
 

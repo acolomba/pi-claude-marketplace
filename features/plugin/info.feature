@@ -647,6 +647,7 @@ Feature: Plugin info
       | marketplace name               | shared                                                                                                                                                                |
       | marketplace scope              | project                                                                                                                                                               |
       | needs reload                   | false                                                                                                                                                                 |
+      | plugin component prefix        | demo                                                                                                                                                                  |
       | plugin components hooks        | [{"event":"PreToolUse","matcher":"Bash"}]                                                                                                                             |
       | plugin components resolved     | true                                                                                                                                                                  |
       | plugin components skills       | demo-audit-skill                                                                                                                                                      |
@@ -788,4 +789,69 @@ Feature: Plugin info
         ○ alpha v1.0.0 (available)
           Formats code on every save.
           skills: alpha-skill
+      """
+
+  Scenario: Info shows nothing of a plugin.json that links outside the plugin
+    Given the marketplace "tools" is published as a dir source
+    Given the marketplace "tools" offers these plugins:
+      | name  | version |
+      | alpha | 1.0.0   |
+    Given the published plugin "alpha" of the marketplace "tools" has the file ".claude-plugin/plugin.json" with this text:
+      """
+      {"name":"alpha","version":"1.0.0","displayName":"Hidden","license":"MIT","dependencies":7}
+      """
+    Given the published plugin "alpha" of the marketplace "tools" links its manifest to a file outside the marketplace
+    Given the marketplace "tools" is added to the user scope
+    When the user runs "/claude:plugin info alpha@tools" in pi's terminal
+    Then pi's terminal shows this result of the command:
+      """
+      ● tools [user] <no autoupdate>
+        ⊘ alpha v1.0.0 (unavailable) {unreadable manifest}
+          skills: alpha-skill
+      """
+
+  Scenario: Info of a plugin that the catalog dropped reads the installed copy
+    Given the marketplace "tools" is published as a dir source
+    Given the marketplace "tools" offers these plugins:
+      | name  | version |
+      | alpha | 1.0.0   |
+    Given the published plugin "alpha" of the marketplace "tools" has the file ".claude-plugin/plugin.json" with this text:
+      """
+      {"name":"alpha","version":"1.0.0","description":"Formats code.","displayName":"Alpha Tools","license":"MIT"}
+      """
+    Given the marketplace "tools" is added to the user scope
+    Given the user has run "/claude:plugin install alpha@tools --scope user"
+    Given the marketplace "tools" publishes this manifest:
+      """
+      {"name":"tools","owner":{"name":"features"},"plugins":[]}
+      """
+    When the user runs "/claude:plugin info alpha@tools" in pi's terminal
+    Then pi's terminal shows this result of the command:
+      """
+      ● tools [user] <no autoupdate>
+        ● alpha v1.0.0 (installed) {not in manifest}
+          Formats code.
+          display name: Alpha Tools
+          license: MIT
+          skills: alpha-skill
+      """
+
+  Scenario: Info names the prefix of a plugin's components when plugin.json has another name
+    Given the marketplace "tools" is published as a dir source
+    Given the marketplace "tools" offers these plugins:
+      | name  | version |
+      | alpha | 1.0.0   |
+    Given the published plugin "alpha" of the marketplace "tools" has the file ".claude-plugin/plugin.json" with this text:
+      """
+      {"name":"kit","version":"1.0.0"}
+      """
+    Given the marketplace "tools" is added to the user scope
+    Given the user has run "/claude:plugin install alpha@tools --scope user"
+    When the user runs "/claude:plugin info alpha@tools" in pi's terminal
+    Then pi's terminal shows this result of the command:
+      """
+      ● tools [user] <no autoupdate>
+        ● alpha v1.0.0 (installed)
+          component prefix: kit
+          skills: kit-alpha-skill
       """

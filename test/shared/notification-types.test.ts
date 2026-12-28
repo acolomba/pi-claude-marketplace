@@ -435,6 +435,13 @@ void ({
   clone: { note: "via-https", url: "https://github.com/acme/ghp.git" },
 } satisfies PluginInfoRow);
 void ({
+  status: "installed",
+  name: "alpha",
+  componentsResolved: true,
+  componentPrefix: "kit",
+  components: {},
+} satisfies PluginInfoRow);
+void ({
   ...skippedMessage,
   // @ts-expect-error D-SG-22: a skipped row ran no clone, so it carries no clone note
   clone: { note: "via-https", url: "https://github.com/acme/ghp.git" },

@@ -8,41 +8,6 @@
 // AUTHORITATIVE even where it declares nothing -- an absent `dependencies` key
 // means the plugin declares no dependencies, and the entry's list does not
 // reappear behind it.
-//
-// NFR-5: the read reaches the filesystem and the warm clone cache only. There
-// is no materializing path here at all. A git source yields a plugin root only
-// from the fs-only presence probe's `materialized` arm, and no option reaches a
-// fetch. The install owners that drive this read are gated by BLOCK F in
-// `eslint.config.js` (neither is in `NETWORK_SEAMS`), and routing the read
-// through this module is what keeps them gated.
-//
-// The deliberate consequence, stated rather than left to be discovered: a
-// git-source dependency whose clone is not materialized yet has no readable
-// manifest at closure time, so its marketplace entry answers for it. That is
-// the price of keeping the read offline, and it is the same shape the
-// read-only surfaces already accept for this field.
-//
-// D-01-06 / D-01-07: the candidate walk is over the SHARED manifest ordering,
-// and it falls through on ABSENCE ONLY. The first candidate that EXISTS is this
-// plugin's manifest, and a candidate that exists but cannot be used ends the
-// walk as unusable rather than handing off to its sibling. What happens to a
-// present-but-unusable manifest is the caller's rule: the install cascade lets
-// the entry answer for it (D-01-07), and the dependents index opts into
-// refusing it through `refuseUnusableOwnManifest` (D-05-07). Under neither
-// rule is it read as a plugin that declares nothing -- that distinction is
-// what stops a truncated or corrupted manifest from silently suppressing a
-// dependency the plugin really declares.
-//
-// NFR-10: a path source derives its root through `path.resolve` +
-// `assertPathInside`, and that re-check IS the containment guarantee for the
-// read. The derivation THROWS on a refusal and the throw is caught here as "no
-// root", because a path this module may not read is precisely the condition the
-// entry fallback covers. The catch is deliberately TOTAL rather than
-// `PathContainmentError`-only: `assertPathInside` also lstats each path
-// component, so a source string the operating system rejects outright (an
-// interior NUL byte) throws a plain `TypeError` from the syscall layer instead.
-// Neither failure is this module's to classify; all it decides is whether a
-// manifest can be opened.
 
 import { readFile, stat } from "node:fs/promises";
 import path from "node:path";
@@ -52,40 +17,25 @@ import { toClosureLookupResult } from "../../domain/dependency-closure.ts";
 import {
   copyManifestBoundary,
   inPlaceManifestBoundary,
-  isAbsenceError,
-  locateManifestCandidate,
   sourceManifestBoundary,
 } from "../../domain/manifest-containment.ts";
-import { MANIFEST_CANDIDATES } from "../../domain/manifest-path.ts";
 import { manifestNameRefusal } from "../../domain/name.ts";
 import { parseEntrySource } from "../../domain/source.ts";
-import { isErrnoException } from "../../shared/errors.ts";
-import { assertPathInside } from "../../shared/path-safety.ts";
 
 import { makePresenceProbe } from "./git-source-probe.ts";
+import {
+  offeredManifestBoundary,
+  readBoundedManifest,
+  readInstalledManifest,
+  type InstalledManifestOptions,
+  type OwnManifestReader,
+} from "./own-manifest-read.ts";
 
 import type { DeclarationLookupResult } from "../../domain/dependency-closure.ts";
-import type { ManifestBoundary } from "../../domain/manifest-containment.ts";
 import type { ManifestPluginEntry } from "../../domain/manifest-lookup.ts";
-import type { GitPluginRootResult } from "../../domain/resolver-types.ts";
-import type { GitBackedSource, PathSource } from "../../domain/source.ts";
 import type { ScopedLocations } from "../../persistence/locations.ts";
 
-/**
- * The filesystem authority this read needs, as one injectable seam. It mirrors
- * the reader the plugin-info surface already uses for the same two operations
- * rather than inventing a different shape, and adds the fs-only presence probe
- * because clone PRESENCE is a filesystem question here too.
- *
- * `makePresenceProbe` is the whole git story: it is the only clone-facing
- * operation in this module, and it never clones, fetches or spawns git.
- */
-export interface DependencyDeclarationReader {
-  /** Follows symlinks; true only for a regular file. */
-  readonly isRegularFile: (filePath: string) => Promise<boolean>;
-  readonly readTextFile: (filePath: string) => Promise<string>;
-  readonly makePresenceProbe: typeof makePresenceProbe;
-}
+export type DependencyDeclarationReader = OwnManifestReader;
 
 /** Inputs of one declaration read. */
 export interface DependencyDeclarationReadOptions {
@@ -137,185 +87,12 @@ const REAL_DEPENDENCY_DECLARATION_READER: DependencyDeclarationReader = Object.f
   makePresenceProbe,
 });
 
-/**
- * What the plugin's OWN manifest declares (`readable`), or why it does not:
- * no candidate exists under a root this module may open (`absent`), or a
- * candidate exists but cannot be used (`unusable`).
- *
- * The value stays `unknown` because the manifest schema keeps the field opaque
- * -- every question about which elements are usable belongs to
- * `parseDeclaredDependencies`, exactly as it does for the entry's copy.
- */
-type OwnManifestRead =
-  | { readonly kind: "readable"; readonly name: unknown; readonly dependencies: unknown }
-  | { readonly kind: "absent" }
-  | { readonly kind: "unusable" };
-
-const ABSENT: OwnManifestRead = { kind: "absent" };
-const UNUSABLE: OwnManifestRead = { kind: "unusable" };
-
 // T-05-04: a fixed phrase -- no path, no manifest text, no chained cause.
 const OWN_MANIFEST_REFUSAL: OwnManifestRefusal = {
   kind: "unusable",
   detail: "its own manifest is present but cannot be read",
   ownManifest: true,
 };
-
-/**
- * A path source's in-place manifest boundary, or `undefined` where containment
- * refuses it. The refusal is a read this module may not perform, which is
- * exactly what the entry fallback covers.
- */
-async function derivePathPluginRoot(
-  marketplaceRoot: string,
-  source: PathSource,
-): Promise<ManifestBoundary | undefined> {
-  try {
-    const pluginRoot = path.resolve(marketplaceRoot, source.raw);
-    await assertPathInside(marketplaceRoot, pluginRoot, `dependency source for "${source.raw}"`);
-    return inPlaceManifestBoundary(pluginRoot, marketplaceRoot);
-  } catch {
-    return undefined;
-  }
-}
-
-/**
- * A git source's root, from the WARM clone cache only. `not-cached`, `escapes`
- * and `missing-subdir` each mean there is no local tree to read, and a probe
- * throw -- a mirror that exists but whose `.git/HEAD` is corrupt or being
- * rewritten -- folds to the same answer rather than failing the cascade.
- */
-async function probeGitPluginRoot(
-  reader: DependencyDeclarationReader,
-  locations: ScopedLocations,
-  source: GitBackedSource,
-): Promise<ManifestBoundary | undefined> {
-  let presence: GitPluginRootResult;
-  try {
-    presence = await reader.makePresenceProbe(locations)(source);
-  } catch {
-    return undefined;
-  }
-
-  return presence.kind === "materialized" ? copyManifestBoundary(presence.pluginRoot) : undefined;
-}
-
-/**
- * The manifest boundary of the plugin root this read may open, WITHOUT a
- * network call (D-PL2-17): a path source is read in place from its
- * marketplace tree, and a warm git clone is a copy. The exhaustive switch
- * keeps a future source kind a compile error rather than silently routing it
- * at one of the arms below.
- */
-async function resolvePluginRootFsOnly(
-  reader: DependencyDeclarationReader,
-  options: DependencyDeclarationReadOptions,
-): Promise<ManifestBoundary | undefined> {
-  const source = parseEntrySource(options.entry.source);
-  switch (source.kind) {
-    case "path":
-      return derivePathPluginRoot(options.marketplaceRoot, source);
-    case "url":
-    case "git-subdir":
-    case "github":
-      return probeGitPluginRoot(reader, options.locations, source);
-    case "npm":
-    case "hosted":
-    case "unknown":
-      return undefined;
-  }
-}
-
-/**
- * Parses one candidate's bytes into the `dependencies` value it declares. A
- * parse throw, or a payload that is not a JSON object, is a
- * present-but-unusable manifest and reads as the `unusable` arm.
- */
-function parseOwnManifest(raw: string): OwnManifestRead {
-  let parsed: unknown;
-  try {
-    parsed = JSON.parse(raw);
-  } catch {
-    return UNUSABLE;
-  }
-
-  if (typeof parsed !== "object" || parsed === null || Array.isArray(parsed)) {
-    return UNUSABLE;
-  }
-
-  const { name, dependencies } = parsed as Record<string, unknown>;
-  return { kind: "readable", name, dependencies };
-}
-
-/**
- * Reads ONE candidate. `undefined` means ABSENT and is the only answer the walk
- * may continue past; every other answer ENDS the walk (D-01-07).
- *
- * Stat precedes the read so a device node or a FIFO planted at a candidate path
- * cannot supply unbounded bytes or block the install. ENOENT and ENOTDIR mean
- * absence, as does a candidate that is not a regular file; every other failure
- * is a present-but-unusable manifest.
- */
-async function readManifestCandidate(
-  reader: DependencyDeclarationReader,
-  absPath: string,
-): Promise<OwnManifestRead | undefined> {
-  let raw: string;
-  try {
-    if (!(await reader.isRegularFile(absPath))) {
-      return undefined;
-    }
-
-    raw = await reader.readTextFile(absPath);
-  } catch (err) {
-    return isAbsenceError(err) ? undefined : UNUSABLE;
-  }
-
-  return parseOwnManifest(raw);
-}
-
-/**
- * D-PL2-24 / D-PL2-17: one candidate, located inside `boundary` before it is
- * read. A link whose target leaves the boundary, or that cannot be resolved,
- * is a present-but-unusable manifest and ends the walk (D-01-07); a dangling
- * link is no manifest.
- */
-async function readBoundedCandidate(
-  reader: DependencyDeclarationReader,
-  boundary: ManifestBoundary,
-  candidatePath: string,
-): Promise<OwnManifestRead | undefined> {
-  const location = await locateManifestCandidate(boundary, candidatePath);
-  switch (location.kind) {
-    case "open":
-      return readManifestCandidate(reader, location.path);
-    case "absent":
-      return undefined;
-    case "escapes":
-    case "unresolvable":
-      return UNUSABLE;
-  }
-}
-
-/** Walks the shared candidate ordering under the boundary's plugin root (D-PL2-24). */
-async function readOwnManifest(
-  reader: DependencyDeclarationReader,
-  boundary: ManifestBoundary,
-): Promise<OwnManifestRead> {
-  for (const candidate of MANIFEST_CANDIDATES) {
-    // eslint-disable-next-line no-await-in-loop -- the first existing manifest candidate decides the read
-    const read = await readBoundedCandidate(
-      reader,
-      boundary,
-      path.join(boundary.pluginRoot, candidate),
-    );
-    if (read !== undefined) {
-      return read;
-    }
-  }
-
-  return ABSENT;
-}
 
 /**
  * What this plugin declares, in the D-01-32 read order, mapped onto the closure
@@ -339,16 +116,21 @@ export async function readDependencyDeclaration(
   options: DependencyDeclarationReadOptions,
 ): Promise<DeclarationLookupResult | OwnManifestRefusal> {
   const reader = options.reader ?? REAL_DEPENDENCY_DECLARATION_READER;
-  const boundary = await resolvePluginRootFsOnly(reader, options);
-  const own = boundary === undefined ? ABSENT : await readOwnManifest(reader, boundary);
-  if (own.kind === "unusable" && options.refuseUnusableOwnManifest !== undefined) {
+  const boundary = await offeredManifestBoundary(reader, {
+    marketplaceRoot: options.marketplaceRoot,
+    source: parseEntrySource(options.entry.source),
+    locations: options.locations,
+  });
+  const own = boundary === undefined ? undefined : await readBoundedManifest(reader, boundary);
+  if (own?.kind === "unusable" && options.refuseUnusableOwnManifest !== undefined) {
     return OWN_MANIFEST_REFUSAL;
   }
 
   // A readable manifest wins outright, INCLUDING when its `dependencies` key is
   // absent: that means the plugin declares nothing, not that the entry's list
   // should reappear behind it.
-  const declared = own.kind === "readable" ? own.dependencies : options.entry.dependencies;
+  const declared =
+    own?.kind === "readable" ? own.manifest.dependencies : options.entry.dependencies;
   return toClosureLookupResult(parseDeclaredDependencies(declared));
 }
 
@@ -389,8 +171,8 @@ export async function readCandidateDeclaration(options: {
           options.marketplace.marketplaceRoot,
           options.pin,
         );
-  const own = await readOwnManifest(reader, boundary);
-  const declared = own.kind === "readable" ? own.dependencies : options.entry.dependencies;
+  const own = await readBoundedManifest(reader, boundary);
+  const declared = own.kind === "readable" ? own.manifest.dependencies : options.entry.dependencies;
   return toClosureLookupResult(parseDeclaredDependencies(declared));
 }
 
@@ -432,14 +214,7 @@ export function installedCopyReadOptions(
 }
 
 /** Inputs of one read of an installed copy. */
-export interface InstalledCopyDeclarationReadOptions {
-  /** The boundary of the record's `resolvedSource`, the plugin root its install materialized. */
-  readonly boundary: ManifestBoundary;
-  /**
-   * NFR-10 / D-PL2-23: the one clone root that owns the record. A copy
-   * anywhere else is never opened (D-PL2-12).
-   */
-  readonly ownerRoot: string;
+export interface InstalledCopyDeclarationReadOptions extends InstalledManifestOptions {
   /** Filesystem seam; production omits it and reads real disk. */
   readonly reader?: DependencyDeclarationReader;
 }
@@ -449,38 +224,19 @@ export interface InstalledCopyAbsent {
   readonly kind: "absent";
 }
 
-/**
- * NFR-10 / D-PL2-12: whether the copy root sits under its owning root. An
- * ENOTDIR from the lstat walk admits it, because the read itself answers that
- * as absence (WR-03); a containment refusal and every other fault of the walk
- * do not.
- */
-async function copyRootAdmitted(ownerRoot: string, pluginRoot: string): Promise<boolean> {
-  try {
-    await assertPathInside(ownerRoot, pluginRoot, "installed plugin copy");
-    return true;
-  } catch (err) {
-    return isErrnoException(err) && err.code === "ENOTDIR";
-  }
-}
-
-async function readInstalledManifest(
-  options: InstalledCopyDeclarationReadOptions,
-): Promise<OwnManifestRead> {
-  return (await copyRootAdmitted(options.ownerRoot, options.boundary.pluginRoot))
-    ? readOwnManifest(options.reader ?? REAL_DEPENDENCY_DECLARATION_READER, options.boundary)
-    : UNUSABLE;
+function installedManifest(options: InstalledCopyDeclarationReadOptions) {
+  return readInstalledManifest(options.reader ?? REAL_DEPENDENCY_DECLARATION_READER, options);
 }
 
 /** The installed copy's usable manifest name, if it has one. */
 export async function readInstalledCopyName(
   options: InstalledCopyDeclarationReadOptions,
 ): Promise<string | undefined> {
-  const own = await readInstalledManifest(options);
+  const own = await installedManifest(options);
   return own.kind === "readable" &&
-    typeof own.name === "string" &&
-    manifestNameRefusal(own.name) === undefined
-    ? own.name
+    typeof own.manifest.name === "string" &&
+    manifestNameRefusal(own.manifest.name) === undefined
+    ? own.manifest.name
     : undefined;
 }
 
@@ -502,13 +258,13 @@ export async function readInstalledCopyName(
 export async function readInstalledCopyDeclaration(
   options: InstalledCopyDeclarationReadOptions,
 ): Promise<DeclarationLookupResult | OwnManifestRefusal | InstalledCopyAbsent> {
-  const own = await readInstalledManifest(options);
+  const own = await installedManifest(options);
   switch (own.kind) {
     case "absent":
       return { kind: "absent" };
     case "unusable":
       return OWN_MANIFEST_REFUSAL;
     case "readable":
-      return toClosureLookupResult(parseDeclaredDependencies(own.dependencies));
+      return toClosureLookupResult(parseDeclaredDependencies(own.manifest.dependencies));
   }
 }

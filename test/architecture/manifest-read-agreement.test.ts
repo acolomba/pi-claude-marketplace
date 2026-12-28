@@ -29,10 +29,7 @@
  *     the file that won.
  *   - `readInstalledCopyName` reads the prefix at the listed directory commit.
  *
- * D-PL2-24: every half but `info`'s own walk reaches each candidate through
- * the one link containment of `domain/manifest-containment.ts`, so the
- * link-shape block below drives them over the same planted links and expects
- * one verdict. `info`'s own walk is outside that containment.
+ * D-PL2-24 / D-CPL5-05: all six readers use the same link containment.
  *
  * The list is deliberately open: a reader added later is added here too
  * (MANF-01, MANF-02, MANF-05).
@@ -262,11 +259,10 @@ for (const { label, prepare, resolution, notification } of [
     },
     // D-PL2-24: the link leaves the boundary, so the resolver refuses the
     // plugin and the version and cascade reads treat the manifest as
-    // unusable. `info`'s own dependency walk is not contained: it passes the
-    // device to the bare sibling and names that file's invalid list.
+    // unusable. The info row reports the same refusal.
     resolution: { state: "unavailable" },
     notification:
-      "● mp [user] <no autoupdate>\n  ⊘ alpha v1.0.0 (unavailable) {invalid manifest}\n    bare manifest\n    components: not resolved\n    note: malformed plugin.json: dependencies.0: Invalid input",
+      "● mp [user] <no autoupdate>\n  ⊘ alpha v1.0.0 (unavailable) {unreadable manifest}",
   },
   {
     label: "a symlink loop preventing stat and read",
@@ -435,7 +431,7 @@ const REFUSED = {
   },
   version: "1.0.0",
   notifications: [
-    "● mp [user] <no autoupdate>\n  ⊘ alpha v1.0.0 (unavailable) {unreadable manifest}\n    linked manifest",
+    "● mp [user] <no autoupdate>\n  ⊘ alpha v1.0.0 (unavailable) {unreadable manifest}",
   ],
   declaration: declares("stale-dep"),
   description: undefined,

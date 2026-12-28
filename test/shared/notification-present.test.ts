@@ -1527,3 +1527,21 @@ test("cuts text at 4096 characters and keeps only whole links and list items", (
     keywords: [limit],
   });
 });
+
+test("keeps the component prefix on one line", () => {
+  // arrange
+  const message = pluginInfo();
+  const plugin = {
+    ...message.plugin,
+    componentsResolved: true,
+    components: {},
+    componentPrefix: "kit\n\u001b[31mtools",
+  } as const;
+
+  // act
+  const result = presentNotification(runWithAllLoaded(), { ...message, plugin });
+
+  // assert
+  assert.ok(result.kind === "plugin-info" && result.message.plugin.componentsResolved);
+  assert.equal(result.message.plugin.componentPrefix, "kit tools");
+});

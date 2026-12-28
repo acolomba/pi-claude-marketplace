@@ -1256,6 +1256,7 @@ test("D-SG-22: renders an info row's clone note and its retry after the descript
       category: "tools",
       tags: ["beta"],
       componentsResolved: true,
+      componentPrefix: "kit",
       components: { skills: ["greet"] },
       clone: {
         note: "ssh-not-configured",
@@ -1285,6 +1286,7 @@ test("D-SG-22: renders an info row's clone note and its retry after the descript
       "    tags: beta",
       "    SSH not configured, cloning via HTTPS: https://github.com/acme/ghp.git",
       "    HTTPS clone failed, retrying with SSH: git@github.com:acme/ghp.git",
+      "    component prefix: kit",
       "    skills: greet",
     ].join("\n"),
   );

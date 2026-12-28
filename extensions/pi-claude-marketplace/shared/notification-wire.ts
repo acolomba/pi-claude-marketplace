@@ -545,6 +545,7 @@ const PLUGIN_INFO_ROW = Type.Union([
     {
       ...PLUGIN_INFO_ROW_FIELDS,
       componentsResolved: Type.Literal(true),
+      componentPrefix: Type.Optional(Type.String()),
       components: Type.Object(
         {
           agents: Type.Optional(STRINGS),

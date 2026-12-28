@@ -1169,6 +1169,7 @@ for (const { title, status, expectedValid } of [
         keywords: ["lint"],
         category: "tools",
         tags: ["beta"],
+        componentPrefix: "kit",
         components: { mcp: [{ name: "plugin:p:s", status }] },
         requires: [{ companion: "pi-mcp-adapter", missing: false }],
       },

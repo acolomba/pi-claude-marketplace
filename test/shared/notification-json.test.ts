@@ -2709,6 +2709,7 @@ test("converts a resolved installed plugin-info row with every component and opt
         reasons: ["lsp"],
         notes: ["note one"],
         componentsResolved: true,
+        componentPrefix: "kit",
         components: {
           agents: ["alpha:reviewer"],
           commands: ["alpha:run"],
@@ -2769,6 +2770,7 @@ test("converts a resolved installed plugin-info row with every component and opt
       notes: ["note one"],
       dependencies: ["beta@mp"],
       componentsResolved: true,
+      componentPrefix: "kit",
       components: {
         agents: ["alpha:reviewer"],
         commands: ["alpha:run"],

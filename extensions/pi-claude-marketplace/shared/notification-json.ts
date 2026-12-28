@@ -588,6 +588,7 @@ function wirePluginInfoRow(plugin: PluginInfoRow, message: PluginInfoMessage) {
     ? {
         ...fields,
         componentsResolved: plugin.componentsResolved,
+        ...(plugin.componentPrefix !== undefined && { componentPrefix: plugin.componentPrefix }),
         components: wireComponents(plugin.components),
         ...(plugin.requires === undefined
           ? {}
