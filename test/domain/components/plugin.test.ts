@@ -282,10 +282,16 @@ const FIELD_CASES: readonly FieldCase[] = [
       "license",
       "repository",
       "$schema",
-      "types",
+
       "headersHelper",
     ],
     passes: ["", "text"],
+    refused: [5, ["text"], null],
+    rule: "must be string",
+  },
+  {
+    fields: ["types"],
+    passes: ["./a.d.ts"],
     refused: [5, ["text"], null],
     rule: "must be string",
   },
@@ -333,7 +339,6 @@ const FIELD_CASES: readonly FieldCase[] = [
   },
   {
     fields: [
-      "agents",
       "skills",
       "outputStyles",
       "workflows",
@@ -347,14 +352,20 @@ const FIELD_CASES: readonly FieldCase[] = [
     rule: "Invalid input",
   },
   {
+    fields: ["agents"],
+    passes: ["./a.md", ["./a.md"], []],
+    refused: [5, [5], {}, null],
+    rule: "Invalid input",
+  },
+  {
     fields: ["monitors", "experimental.monitors"],
-    passes: ["./a", ["./a", {}], []],
+    passes: ["./a.json", ["./a.json", {}], []],
     refused: [5, [5], {}, null],
     rule: "Invalid input",
   },
   {
     fields: ["hooks", "mcpServers", "lspServers"],
-    passes: ["./a", {}, ["./a", {}], []],
+    passes: ["./a.json", {}, ["./a.json", {}], []],
     refused: [5, [5], null],
     rule: "Invalid input",
   },
@@ -372,7 +383,164 @@ function fieldsWith(field: string, value: unknown): Record<string, unknown> {
   return { [outer]: inner === undefined ? value : { [inner]: value } };
 }
 
+function checkPaths(check: typeof entryFault): void {
+  const pathFields = [
+    ["skills", ""],
+    ["commands", ""],
+    ["agents", ".md"],
+    ["workflows", ""],
+    ["outputStyles", ""],
+    ["themes", ""],
+    ["hooks", ".json"],
+    ["mcpServers", ".json"],
+    ["lspServers", ".json"],
+    ["monitors", ".json"],
+    ["types", ".d.ts"],
+    ["experimental.themes", ""],
+    ["experimental.outputStyles", ""],
+    ["experimental.monitors", ".json"],
+  ] as const;
+  for (const [field, ending] of pathFields) {
+    for (const path of ["b", "../b", "/etc/b", "~/b", " ./b", "", "secret\n\x1b[31m"]) {
+      test(`${field} refuses ${JSON.stringify(path)} without repeating it`, () => {
+        // act
+        const fault = check({ source: "./p", ...fieldsWith(field, path) });
+
+        // assert
+        assert.strictEqual(fault, `${field}: must start with "./"`);
+      });
+    }
+
+    for (const path of [`./b${ending}`, `./../b${ending}`, `./a\nb${ending}`]) {
+      test(`${field} accepts ${JSON.stringify(path)}`, () => {
+        // act
+        const fault = check({ source: "./p", ...fieldsWith(field, path) });
+
+        // assert
+        assert.strictEqual(fault, undefined);
+      });
+    }
+  }
+
+  for (const [field, ending] of pathFields.filter(([, suffix]) => suffix !== "")) {
+    for (const path of ["./x.ts", `./a${ending.toUpperCase()}`, `./a${ending}/b`]) {
+      test(`${field} requires ${ending} at the end of ${path}`, () => {
+        // act
+        const fault = check({ source: "./p", ...fieldsWith(field, path) });
+
+        // assert
+        assert.strictEqual(fault, `${field}: must end with "${ending}"`);
+      });
+    }
+  }
+
+  for (const [fields, expected] of [
+    [{ mcpServers: "./x.MCPB" }, 'mcpServers: must end with ".json"'],
+    [{ mcpServers: "./x.dxt " }, 'mcpServers: must end with ".json"'],
+    [{ skills: "." }, undefined],
+    [{ skills: ["./a", "."] }, undefined],
+    [{ skills: ["./a", "b"] }, 'skills: must start with "./"'],
+    [{ commands: "." }, 'commands: must start with "./"'],
+    [{ commands: { a: { source: "b" } } }, 'commands: must start with "./"'],
+    [{ commands: { a: { content: "text" } } }, undefined],
+    [{ mcpServers: "./x.mcpb" }, undefined],
+    [{ mcpServers: "https://example.com/x.mcpb" }, undefined],
+    [{ mcpServers: " https://example.com/x.dxt " }, undefined],
+    [{ mcpServers: "x.mcpb" }, 'mcpServers: must start with "./"'],
+    [{ mcpServers: "https://example.com/x.zip" }, 'mcpServers: must start with "./"'],
+    [{ mcpServers: ["./a.json", { local: { command: "node" } }] }, undefined],
+    [{ experimental: { evals: "b" } }, undefined],
+    [{ skills: "b", experimental: { themes: 5 } }, "experimental.themes: Invalid input"],
+  ] as const) {
+    test(`checks paths in ${JSON.stringify(fields)}`, () => {
+      // act
+      const fault = check({ source: "./p", ...fields });
+
+      // assert
+      assert.strictEqual(fault, expected);
+    });
+  }
+}
+
 describe("entryFault", () => {
+  test("accepts every Claude Code event beside a hook file", () => {
+    // arrange
+    const events = {
+      SessionStart: [],
+      Setup: [],
+      UserPromptSubmit: [],
+      UserPromptExpansion: [],
+      PreSkillShellCommand: [],
+      PreToolUse: [],
+      PermissionRequest: [],
+      PermissionDenied: [],
+      PostToolUse: [],
+      PostToolUseFailure: [],
+      PostToolBatch: [],
+      Notification: [],
+      MessageDisplay: [],
+      SubagentStart: [],
+      SubagentStop: [],
+      TaskCreated: [],
+      TaskCompleted: [],
+      Stop: [],
+      StopFailure: [],
+      Interrupt: [],
+      TeammateIdle: [],
+      InstructionsLoaded: [],
+      ConfigChange: [],
+      CwdChanged: [],
+      DirectoryAdded: [],
+      FileChanged: [],
+      WorktreeCreate: [],
+      WorktreeRemove: [],
+      PreCompact: [],
+      PostCompact: [],
+      PreModelSwitch: [],
+      PostModelSwitch: [],
+      Elicitation: [],
+      ElicitationResult: [],
+      SessionEnd: [],
+    };
+
+    // act
+    const fault = entryFault({ source: "./p", hooks: ["./hooks.json", events] });
+
+    // assert
+    assert.strictEqual(fault, undefined);
+  });
+
+  const unknownEvent = "hooks: unknown event name";
+  const wrapper = 'hooks: must map event names to lists, with no "hooks" wrapper';
+  for (const [hooks, expected] of [
+    [{ stop: [] }, unknownEvent],
+    [{ constructor: [] }, unknownEvent],
+    [{ Stop: [], description: "a" }, unknownEvent],
+    [{ modules: [] }, unknownEvent],
+    [{ hooks: { Stop: [] } }, wrapper],
+    [{ Stop: [], hooks: {} }, wrapper],
+    [[{ Stop: [] }, { "secret\n\x1b[31m": [] }], unknownEvent],
+  ] as const) {
+    test(`refuses only the catalog entry for ${JSON.stringify(hooks)}`, () => {
+      // act
+      const entry = entryFault({ source: "./p", hooks });
+      const manifest = manifestFault({ hooks });
+
+      // assert
+      assert.deepStrictEqual({ entry, manifest }, { entry: expected, manifest: undefined });
+    });
+  }
+
+  test("reports a path fault before an unknown event", () => {
+    // act
+    const fault = entryFault({ source: "./p", hooks: [{ unknown: [] }, "wrong"] });
+
+    // assert
+    assert.strictEqual(fault, 'hooks: must start with "./"');
+  });
+
+  checkPaths(entryFault);
+
   for (const { fields, passes, refused, rule } of FIELD_CASES) {
     for (const field of fields) {
       test(`${field}: every right value passes`, () => {
@@ -483,6 +651,8 @@ const ENTRY_ONLY_FIELDS: ReadonlySet<string> = new Set([
 ]);
 
 describe("manifestFault", () => {
+  checkPaths(manifestFault);
+
   for (const { fields, passes, refused, rule } of FIELD_CASES) {
     for (const field of fields) {
       const answer = ENTRY_ONLY_FIELDS.has(field) ? undefined : `${field}: ${rule}`;

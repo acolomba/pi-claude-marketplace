@@ -591,7 +591,7 @@ function buildSeededPluginManifest(
 function buildSeededMarketplaceEntry(
   pluginName: string,
   opts: {
-    agentDirectories?: readonly string[];
+    agentPaths?: readonly string[];
     rawSourceOverride?: unknown;
     pluginVersion?: string;
     declareDependencies?: boolean;
@@ -605,7 +605,7 @@ function buildSeededMarketplaceEntry(
     name: pluginName,
     ...(opts.entryDescription !== undefined && { description: opts.entryDescription }),
     source: opts.rawSourceOverride ?? `./plugins/${pluginName}`,
-    ...(opts.agentDirectories !== undefined && { agents: [...opts.agentDirectories] }),
+    ...(opts.agentPaths !== undefined && { agents: [...opts.agentPaths] }),
     ...(opts.pluginVersion !== undefined && { version: opts.pluginVersion }),
     // RESV-01: a declaration the cascade can actually satisfy, so the case
     // exercises the successful-install surface. The named plugin must be seeded
@@ -736,8 +736,8 @@ async function seedPathMarketplaceWithPlugin(opts: {
   skills?: { sourceName: string; frontmatterName?: string; body?: string }[];
   /** Commands -- each becomes <pluginRoot>/commands/<sourceName>.md. */
   commands?: { sourceName: string; body?: string }[];
-  /** Declared agent directories; the conventional agents/ directory remains additive. */
-  agentDirectories?: readonly string[];
+  /** Agent files in declaration order. */
+  agentPaths?: readonly string[];
   /** Agents -- each defaults to <pluginRoot>/agents/<sourceName>.md. */
   agents?: readonly SeededAgentSource[];
   /** mcp.json contents at <pluginRoot>/.mcp.json (raw object). */
@@ -1350,7 +1350,7 @@ test("AGENT-01: fresh install preserves prefixed and unprefixed agent identities
   });
 });
 
-test("PDEF-01: install preview detects an agent conflict from a later resolved directory", async () => {
+test("PDEF-01: install preview detects an agent conflict from a later declared path", async () => {
   await withHermeticHome(async ({ installPlugin }) => {
     const cwd = await mkdtemp(path.join(tmpdir(), "install-agent-dir-preview-"));
     try {
@@ -1361,7 +1361,7 @@ test("PDEF-01: install preview detects an agent conflict from a later resolved d
         marketplaceRoot: path.join(cwd, "mp-src"),
         marketplaceName: "mp",
         pluginName: "hello",
-        agentDirectories: ["declared-agents", "agents"],
+        agentPaths: ["./declared-agents/first.md", "./agents/later.md"],
         agents: [
           { directory: "declared-agents", sourceName: "first", description: "First agent" },
           { sourceName: "later", description: "Later agent" },
@@ -1402,7 +1402,7 @@ test("PDEF-01: install preview detects an agent conflict from a later resolved d
   });
 });
 
-test("PDEF-01: install stages every agent directory and warns on a later duplicate", async () => {
+test("PDEF-01: install stages every declared agent file and warns on a later duplicate", async () => {
   await withHermeticHome(async ({ installPlugin }) => {
     const cwd = await mkdtemp(path.join(tmpdir(), "install-agent-dirs-"));
     try {
@@ -1413,7 +1413,11 @@ test("PDEF-01: install stages every agent directory and warns on a later duplica
         marketplaceRoot: path.join(cwd, "mp-src"),
         marketplaceName: "mp",
         pluginName: "hello",
-        agentDirectories: ["declared-agents", "agents"],
+        agentPaths: [
+          "./declared-agents/shared-first.md",
+          "./agents/later.md",
+          "./agents/shared-later.md",
+        ],
         agents: [
           {
             directory: "declared-agents",
@@ -1491,7 +1495,7 @@ test("PDEF-01 / D-PL1-02: a standalone install reports a later duplicate agent a
         marketplaceRoot: path.join(cwd, "mp-src"),
         marketplaceName: "mp",
         pluginName: "hello",
-        agentDirectories: ["declared-agents", "agents"],
+        agentPaths: ["./declared-agents/shared-first.md", "./agents/shared-later.md"],
         agents: [
           {
             directory: "declared-agents",
@@ -1566,7 +1570,7 @@ async function seedCollidingAgentsBehindBlockedMcp(cwd: string): Promise<string>
     marketplaceRoot: path.join(cwd, "mp-src"),
     marketplaceName: "mp",
     pluginName: "hello",
-    agentDirectories: ["declared-agents", "agents"],
+    agentPaths: ["./declared-agents/shared-first.md", "./agents/shared-later.md"],
     agents: [
       {
         directory: "declared-agents",

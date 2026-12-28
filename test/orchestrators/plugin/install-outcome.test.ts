@@ -3394,7 +3394,7 @@ test("D-PG10-21: the mcp phase stages every server of a plugin with no userConfi
 test("MREC-01: a bundle reference records the bundle flag beside no recorded server", async (t) => {
   // arrange
   const environment = await createHermeticEnvironment(t, "install-outcome-mcp-bundle-");
-  const seeded = await seedPlugin(environment.cwd, { pluginJson: { mcpServers: "server.mcpb" } });
+  const seeded = await seedPlugin(environment.cwd, { pluginJson: { mcpServers: "./server.mcpb" } });
   await mkdir(path.join(seeded.pluginRoot, "skills"));
   const locations = locationsFor("project", environment.cwd);
 
@@ -3872,7 +3872,7 @@ test("D-PG4-01: an escaping listed skills path of a root-source entry joins the 
     JSON.stringify({
       name: "marketplace",
       owner: { name: "fixtures" },
-      plugins: [{ name: "empty", source: "./", skills: ["./skills/a", "../outside"] }],
+      plugins: [{ name: "empty", source: "./", skills: ["./skills/a", "./../outside"] }],
     }),
   );
   await mkdir(path.join(marketplaceRoot, "skills", "a"), { recursive: true });
@@ -3904,7 +3904,7 @@ test("D-PG4-01: an escaping listed skills path of a root-source entry joins the 
     },
     {
       discoveryWarnings: [
-        { kind: "discovery", message: "skills path escapes plugin directory: ../outside" },
+        { kind: "discovery", message: "skills path escapes plugin directory: ./../outside" },
       ],
       stagedSkillNames: ["empty-a"],
     },

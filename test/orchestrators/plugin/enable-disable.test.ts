@@ -4064,7 +4064,7 @@ async function seedDisabledPluginWithAbsoluteHooksPath(home: string): Promise<vo
   );
 }
 
-test("T-55-02-02: an enable whose plugin.json names an absolute hooks path shows only its last segment in the cause", async () => {
+test("T-55-02-02: an enable whose plugin.json names an absolute hooks path names the field and not the path", async () => {
   await withHermeticHome(async ({ cwd, home }) => {
     // arrange
     await seedDisabledPluginWithAbsoluteHooksPath(home);
@@ -4090,14 +4090,14 @@ test("T-55-02-02: an enable whose plugin.json names an absolute hooks path shows
           "",
           "● mp [user]",
           "  ⊘ foo-plugin v1.2.3 (failed)",
-          '    cause: Plugin "foo-plugin" is not installable: malformed hooks.json: Path escapes plugin directory: x.json (hooks)',
+          '    cause: Plugin "foo-plugin" is not installable: malformed plugin.json: hooks: must start with "./"',
         ].join("\n"),
       },
     ]);
   });
 });
 
-test("T-55-02-02: an orchestrated enable whose plugin.json names an absolute hooks path carries the redacted cause", async () => {
+test("T-55-02-02: an orchestrated enable whose plugin.json names an absolute hooks path names the field and not the path", async () => {
   await withHermeticHome(async ({ cwd, home }) => {
     // arrange
     await seedDisabledPluginWithAbsoluteHooksPath(home);
@@ -4119,7 +4119,7 @@ test("T-55-02-02: an orchestrated enable whose plugin.json names an absolute hoo
     assert.equal(outcome.status, "failed");
     assert.equal(
       outcome.status === "failed" ? outcome.cause : undefined,
-      'Plugin "foo-plugin" is not installable: malformed hooks.json: Path escapes plugin directory: x.json (hooks)',
+      'Plugin "foo-plugin" is not installable: malformed plugin.json: hooks: must start with "./"',
     );
   });
 });

@@ -2433,7 +2433,7 @@ describe("resolveStrict", () => {
     const context = resolveContext(marketplaceRoot, {
       [localRoot]: "dir",
       [path.join(localRoot, ".claude-plugin", "plugin.json")]: {
-        contents: JSON.stringify({ name: "p1", mcpServers: "x.mcp.json" }),
+        contents: JSON.stringify({ name: "p1", mcpServers: "./x.mcp.json" }),
       },
       [path.join(localRoot, "x.mcp.json")]: { contents: WRAPPED_MCP },
     });
@@ -3088,16 +3088,20 @@ describe("resolveStrict", () => {
 
   // D-CF1-06: a manifest that declares a replace kind beside its existing
   // conventional folder resolves to the declared path alone.
-  for (const kind of ["commands", "agents", "workflows"] as const) {
+  for (const [kind, declared] of [
+    ["commands", "custom"],
+    ["agents", "custom/new.md"],
+    ["workflows", "custom"],
+  ] as const) {
     test(`D-CF1-06 a manifest-declared ${kind} path replaces the existing ${kind}/ folder`, async () => {
       // arrange
       const localRoot = pathUnderMarketplace("./local");
       const context = resolveContext(marketplaceRoot, {
         [localRoot]: "dir",
         [path.join(localRoot, ".claude-plugin", "plugin.json")]: {
-          contents: JSON.stringify({ name: "p1", [kind]: "./custom" }),
+          contents: JSON.stringify({ name: "p1", [kind]: `./${declared}` }),
         },
-        [path.join(localRoot, "custom")]: "dir",
+        [path.join(localRoot, declared)]: kind === "agents" ? { contents: "" } : "dir",
         [path.join(localRoot, kind)]: "dir",
       });
 
@@ -3120,7 +3124,7 @@ describe("resolveStrict", () => {
             commands: [],
             agents: [],
             workflows: [],
-            [kind]: ["custom"],
+            [kind]: [declared],
           },
           shadowedFolders: [kind],
         },
@@ -3203,7 +3207,7 @@ describe("resolveStrict", () => {
     const manifestPath = path.join(localRoot, ".claude-plugin", "plugin.json");
     const context = resolveContext(marketplaceRoot, {
       [localRoot]: "dir",
-      [manifestPath]: { contents: JSON.stringify({ name: "p1", skills: "skills" }) },
+      [manifestPath]: { contents: JSON.stringify({ name: "p1", skills: "./skills" }) },
       [path.join(localRoot, "skills")]: "dir",
     });
 
@@ -3818,7 +3822,7 @@ describe("resolveStrict", () => {
     const manifestPath = path.join(localRoot, ".claude-plugin", "plugin.json");
     const context = resolveContext(marketplaceRoot, {
       [localRoot]: "dir",
-      [manifestPath]: { contents: JSON.stringify({ name: "p1", skills: ["custom/skills"] }) },
+      [manifestPath]: { contents: JSON.stringify({ name: "p1", skills: ["./custom/skills"] }) },
       [path.join(localRoot, "custom", "skills")]: "dir",
       // NOTE: /local/skills is intentionally absent.
     });
@@ -3847,7 +3851,7 @@ describe("resolveStrict", () => {
     const manifestPath = path.join(localRoot, ".claude-plugin", "plugin.json");
     const context = resolveContext(marketplaceRoot, {
       [localRoot]: "dir",
-      [manifestPath]: { contents: JSON.stringify({ name: "p1", skills: ["custom/skills"] }) },
+      [manifestPath]: { contents: JSON.stringify({ name: "p1", skills: ["./custom/skills"] }) },
       [path.join(localRoot, "custom", "skills")]: "dir",
       [path.join(localRoot, "skills")]: "dir", // default ALSO exists
     });
@@ -3877,7 +3881,7 @@ describe("resolveStrict", () => {
       [localRoot]: "dir",
       [manifestPath]: {
         // manifest declares "shared" AND "manifest-only"
-        contents: JSON.stringify({ name: "p1", skills: ["shared", "manifest-only"] }),
+        contents: JSON.stringify({ name: "p1", skills: ["./shared", "./manifest-only"] }),
       },
       [path.join(localRoot, "entry-only")]: "dir",
       [path.join(localRoot, "shared")]: "dir",
@@ -4531,7 +4535,7 @@ describe("resolveStrict", () => {
     const context = resolveContext(marketplaceRoot, {
       [localRoot]: "dir",
       [manifestPath]: {
-        contents: JSON.stringify({ name: "p1", skills: ["shared", "manifest-only"] }),
+        contents: JSON.stringify({ name: "p1", skills: ["./shared", "./manifest-only"] }),
       },
       [path.join(localRoot, "skills")]: "dir",
     });

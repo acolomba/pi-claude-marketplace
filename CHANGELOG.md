@@ -8,6 +8,10 @@
   - An installed plugin keeps running if its entry or its `plugin.json` turns invalid. `update` skips it and names the field.
   - A `plugin.json` now needs a `name` without spaces, slashes, backslashes, control characters, or direction marks. The names `.` and `..` also prevent installation.
   - A `plugin.json` with a syntax error now reads `{unparseable}` in `list`, `search`, `info`, `install`, and `update`.
+  - Component paths in catalog entries and `plugin.json` must start with `./`. You can also use `.` for `skills` and an address for an MCP bundle.
+  - Each `agents` path must name a `.md` file. Remove the field to use the default `agents/` folder.
+  - Paths in `hooks`, `mcpServers`, `lspServers` and `monitors` must name `.json` files, except for MCP bundles. The `types` path must end in `.d.ts`.
+  - A catalog entry with an unknown hook event or a `hooks` wrapper now reads `(unavailable) {invalid manifest}`.
   - A non-string `description` in `plugin.json` no longer prevents installation.
 
 - Claude model names, path rules, and plugin sources now work as in Claude Code, and an agent runs on its own model. After you upgrade, run `/claude:plugin reinstall --keep-data` once, then `/reload`. (#398)

@@ -479,7 +479,7 @@ async function discoverComponentFiles(
 ): Promise<ReadonlyMap<string, string>> {
   const found: ComponentFile[] = [];
   for (const rel of componentDirs) {
-    const abs = path.isAbsolute(rel) ? rel : path.join(pluginRoot, rel);
+    const abs = path.join(pluginRoot, rel);
     // eslint-disable-next-line no-await-in-loop -- bounded by the declared component dirs, one readdir each
     const entries = await readEntriesOrEmpty(reader, abs);
     found.push(...componentFilesFromEntries(abs, entries, kind));
@@ -2539,9 +2539,9 @@ function deriveLenientComponentPaths(
  * D-CF1-06 rule applies. The listed strings that are relative and stay inside
  * the plugin root replace the `skills/` folder, in listed order and once each;
  * the folder follows only when the root itself is listed. When no kept string
- * names a directory, an absolute or escaping string leaves nothing listed, and
+ * names a directory, an escaping string leaves nothing listed, and
  * otherwise the D-CF1-06 rule applies, as the strict rule falls back. The
- * containment test is lexical, so an absolute or escaping string never reaches
+ * containment test is lexical, so an escaping string never reaches
  * a directory read.
  */
 async function rootSourceLenientSkillPaths(
@@ -2577,16 +2577,12 @@ async function rootSourceLenientSkillPaths(
 
 /**
  * The lexically normalized form of a relative path that stays inside the
- * plugin root, `.` for the root itself, or `undefined` for an absolute or
+ * plugin root, `.` for the root itself, or `undefined` for an
  * escaping path. The normalization works on the string alone, so the
  * process's working directory never decides the answer, and no filesystem
  * read is made.
  */
 function containedRelativePath(declared: string): string | undefined {
-  if (path.isAbsolute(declared)) {
-    return undefined;
-  }
-
   const normalized = path.normalize(declared);
   const relative = normalized.endsWith(path.sep) ? normalized.slice(0, -1) : normalized;
   if (relative === ".." || relative.startsWith(`..${path.sep}`)) {

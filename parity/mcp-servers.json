@@ -225,9 +225,10 @@
     {
       "id": "mcp.behavior.path-without-a-dot",
       "capability": "Refuses a path in `mcpServers` that does not start with `./`.",
-      "state": "open",
-      "requirement": "PMCP-02",
-      "note": "The extension loads such a file today, so an author does not see the fault here.",
+      "state": "shipped",
+      "scenarios": [
+        "features/mcp-server/sources.feature :: A server reference without ./ makes the plugin unavailable"
+      ],
       "claudeCode": "2.1.358",
       "source": "https://code.claude.com/docs/en/plugins/manifest-reference#path-rules"
     },

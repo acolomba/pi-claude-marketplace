@@ -17,7 +17,8 @@ import { Compile } from "typebox/compile";
 import { parseDeclaredDependencies } from "../dependencies.ts";
 import { parseUserConfig } from "../user-config.ts";
 
-import { MCP_SERVERS_SCHEMA } from "./mcp.ts";
+import { isClaudeHookEvent } from "./hooks/claude-hook-events.ts";
+import { isMcpBundle, MCP_SERVERS_SCHEMA } from "./mcp.ts";
 
 const PLUGIN_METADATA_FIELDS = {
   description: Type.Optional(Type.String()),
@@ -194,6 +195,73 @@ const ENTRY_RULES: FieldRules = [
   ["author", rule(isAuthor, "must be an object with a name")],
 ];
 
+/** The rule a path breaks, or undefined if it passes. */
+type PathText = (text: string) => string | undefined;
+
+const PATH_START = 'must start with "./"';
+
+const pathStart: PathText = (text) => (text.startsWith("./") ? undefined : PATH_START);
+
+function fileEndingIn(ending: string): PathText {
+  return (text) =>
+    pathStart(text) ?? (text.endsWith(ending) ? undefined : `must end with "${ending}"`);
+}
+
+const JSON_FILE = fileEndingIn(".json");
+
+/** `.` names the plugin's own folder, and only `skills` takes it. */
+const skillsFolder: PathText = (text) => (text === "." ? undefined : pathStart(text));
+
+/** A bundle stands behind a `./` path or an address of any protocol. */
+const mcpSource: PathText = (text) =>
+  isMcpBundle(text) && (text.startsWith("./") || URL.canParse(text.trim()))
+    ? undefined
+    : JSON_FILE(text);
+
+/** The rule of a field whose value is a path, a list of them, or something else. */
+function paths(rule: PathText): FieldRule {
+  return (value) => {
+    for (const item of [value].flat()) {
+      const broken = typeof item === "string" ? rule(item) : undefined;
+      if (broken !== undefined) {
+        return broken;
+      }
+    }
+
+    return undefined;
+  };
+}
+
+/** Only the source of each command names a path. */
+function commandPaths(value: unknown): unknown {
+  return isMap(value)
+    ? Object.values(value)
+        .filter(isMap)
+        .map((command) => command.source)
+    : value;
+}
+
+/** D-CPL5-08: the resolver still checks containment. Even `./../b` passes the prefix check. */
+const PATH_RULES: FieldRules = [
+  ["skills", paths(skillsFolder)],
+  ["commands", (value) => paths(pathStart)(commandPaths(value))],
+  ["agents", paths(fileEndingIn(".md"))],
+  ["workflows", paths(pathStart)],
+  ["outputStyles", paths(pathStart)],
+  ["themes", paths(pathStart)],
+  ["hooks", paths(JSON_FILE)],
+  ["mcpServers", paths(mcpSource)],
+  ["lspServers", paths(JSON_FILE)],
+  ["monitors", paths(JSON_FILE)],
+  ["types", paths(fileEndingIn(".d.ts"))],
+];
+
+const EXPERIMENTAL_PATH_RULES: FieldRules = [
+  ["themes", paths(pathStart)],
+  ["outputStyles", paths(pathStart)],
+  ["monitors", paths(JSON_FILE)],
+];
+
 const AUTHOR_RULES: FieldRules = [
   ["email", TEXT],
   ["url", TEXT],
@@ -213,7 +281,7 @@ function firstFault(fields: unknown, rules: FieldRules, prefix = ""): string | u
 }
 
 /**
- * D-CPL5-08: the first field of a plugin.json whose value has a wrong type, as `<field>: <rule>`,
+ * D-CPL5-08: the first field of a plugin.json with a wrong type or path, as `<field>: <rule>`,
  * or undefined. It never holds a value of the author. A field that only describes the plugin
  * refuses nothing here, as in Claude Code.
  */
@@ -222,8 +290,26 @@ export function manifestFault(manifest: Readonly<Record<string, unknown>>): stri
   return (
     firstFault(manifest, SHARED_RULES) ??
     (dependencies.ok ? undefined : dependencies.reason) ??
-    firstFault(manifest.experimental, EXPERIMENTAL_RULES, "experimental.")
+    firstFault(manifest.experimental, EXPERIMENTAL_RULES, "experimental.") ??
+    firstFault(manifest, PATH_RULES) ??
+    firstFault(manifest.experimental, EXPERIMENTAL_PATH_RULES, "experimental.")
   );
+}
+
+// D-CPL5-08: Claude Code refuses unknown events only in catalog entries.
+// In plugin.json it accepts the manifest and drops the unknown hooks.
+function hookEventFault(hooks: unknown): string | undefined {
+  for (const map of [hooks].flat().filter(isMap)) {
+    if (Object.hasOwn(map, "hooks")) {
+      return 'hooks: must map event names to lists, with no "hooks" wrapper';
+    }
+
+    if (!Object.keys(map).every(isClaudeHookEvent)) {
+      return "hooks: unknown event name";
+    }
+  }
+
+  return undefined;
 }
 
 /** D-CPL5-08: the same for an entry of marketplace.json, whose display fields count too. */
@@ -231,6 +317,7 @@ export function entryFault(entry: Readonly<Record<string, unknown>>): string | u
   return isText(entry.source) || isMap(entry.source)
     ? (firstFault(entry, ENTRY_RULES) ??
         firstFault(entry.author, AUTHOR_RULES, "author.") ??
-        manifestFault(entry))
+        manifestFault(entry) ??
+        hookEventFault(entry.hooks))
     : `source: ${INVALID_INPUT}`;
 }

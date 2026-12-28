@@ -662,9 +662,8 @@ function fooInstalledEntry(over: Record<string, unknown> = {}): Record<string, u
     source: "./foo",
     version: "1.2.3",
     description: "Foo plugin",
-    skills: "skills",
-    commands: "commands",
-    agents: "agents",
+    skills: "./skills",
+    commands: "./commands",
     ...over,
   };
 }
@@ -752,7 +751,7 @@ test("INFO-02: single-scope available (path source) renders `○ ... (available)
             source: "./bar",
             version: "0.5.0",
             description: "Bar plugin; not installed.",
-            skills: "skills",
+            skills: "./skills",
           },
         ],
       },
@@ -788,7 +787,7 @@ test("VER-02: an available path plugin shows the version its plugin.json declare
       mpName: "mp",
       manifest: {
         name: "mp",
-        plugins: [{ name: "bar", source: "./bar", version: "0.5.0", skills: "skills" }],
+        plugins: [{ name: "bar", source: "./bar", version: "0.5.0", skills: "./skills" }],
       },
       installablePluginDirs: ["bar"],
       componentDirs: { bar: ["skills/s1"] },
@@ -981,7 +980,7 @@ test("INFO-02: single-scope unavailable (malformed hooks/hooks.json) renders `�
 // ---------------------------------------------------------------------------
 // (c2) D-64-05: the `unavailable` arm re-derives the component search paths
 // from the RAW manifest entry via `deriveLenientComponentPaths`. An
-// ARRAY-form component field (`skills: ["skills", "extra", "extra"]`)
+// ARRAY-form component field (`skills: ["./skills", "./extra", "./extra"]`)
 // exercises the array-normalize branch (`asDeclaredList` returns the array
 // as-is) AND both sides of the `!out[kind].includes(d)` dedup guard: the
 // default "skills" search path is skipped, "extra" is pushed once, and the
@@ -1009,7 +1008,7 @@ test("D-64-05: unavailable arm derives lenient component paths from an array-for
             // ("skills") AND a duplicated declared path ("extra"). This is
             // the only shape that drives both the array branch of
             // `asDeclaredList` and the push/skip arms of the dedup guard.
-            skills: ["skills", "extra", "extra"],
+            skills: ["./skills", "./extra", "./extra"],
           },
         ],
       },
@@ -1145,7 +1144,7 @@ test("INFO-03: both-scopes fan-out emits ONE notify call; project block FIRST, u
       mpName: "mp",
       manifest: {
         name: "mp",
-        plugins: [{ name: "foo", source: "./foo", version: "1.0.0", skills: "skills" }],
+        plugins: [{ name: "foo", source: "./foo", version: "1.0.0", skills: "./skills" }],
       },
       installed: { foo: { version: "1.0.0", resources: { skills: ["s1"] } } },
       installablePluginDirs: ["foo"],
@@ -1159,7 +1158,7 @@ test("INFO-03: both-scopes fan-out emits ONE notify call; project block FIRST, u
       mpName: "mp",
       manifest: {
         name: "mp",
-        plugins: [{ name: "foo", source: "./foo", version: "2.0.0", agents: "agents" }],
+        plugins: [{ name: "foo", source: "./foo", version: "2.0.0" }],
       },
       installed: { foo: { version: "2.0.0", resources: { agents: ["a1"], skills: [] } } },
       installablePluginDirs: ["foo"],
@@ -1514,7 +1513,7 @@ test("RMV-04: an installed plugin whose hooks file is now malformed keeps its re
   });
 });
 
-test("HSRC-02 / D-RG2-02: an installed plugin whose plugin.json now names a refused hooks source shows Claude Code's reason first, redacted", async () => {
+test("HSRC-02 / D-RG2-02: an installed plugin whose plugin.json now names an absolute hooks path shows the field and not the path", async () => {
   await withHermeticHome(async ({ home, cwd }) => {
     // arrange
     const userRoot = path.join(home, ".pi", "agent");
@@ -1548,7 +1547,7 @@ test("HSRC-02 / D-RG2-02: an installed plugin whose plugin.json now names a refu
         message: [
           "● mp [user] <no autoupdate>",
           "  ● legacy v0.1.0 (installed)",
-          "    note: Path escapes plugin directory: hooks.json (hooks)",
+          '    note: malformed plugin.json: hooks: must start with "./"',
         ].join("\n"),
       },
     ]);
@@ -1945,7 +1944,7 @@ test("RMV-04: readFile EACCES on an installed plugin's hooks file surfaces `{per
             source: "./p",
             version: "1.0.0",
             description: "Installed unreadable plugin.",
-            skills: "skills",
+            skills: "./skills",
           },
         ],
       },
@@ -1991,7 +1990,7 @@ test("RMV-04: a read fault on a partially installed plugin adds its reason to th
       mpName: "mp",
       manifest: {
         name: "mp",
-        plugins: [{ name: "p", source: "./p", version: "1.0.0", skills: "skills" }],
+        plugins: [{ name: "p", source: "./p", version: "1.0.0", skills: "./skills" }],
       },
       installed: { p: { version: "1.0.0", unsupported: ["lspServers"] } },
       installablePluginDirs: ["p"],
@@ -2034,7 +2033,7 @@ test("readdir EACCES on available plugin's skills dir surfaces `{permission deni
       mpName: "mp",
       manifest: {
         name: "mp",
-        plugins: [{ name: "p", source: "./p", version: "1.0.0", skills: "skills" }],
+        plugins: [{ name: "p", source: "./p", version: "1.0.0", skills: "./skills" }],
       },
       // Not installed -> goes through buildNotInstalledRow ->
       // buildAvailableRow (resolvable: true) -> composeResolvedComponents.
@@ -2070,7 +2069,7 @@ test("OPIC-F27: required reader preserves an available-row directory failure and
       mpName: "mp",
       manifest: {
         name: "mp",
-        plugins: [{ name: "p", source: "./p", version: "1.0.0", skills: "skills" }],
+        plugins: [{ name: "p", source: "./p", version: "1.0.0", skills: "./skills" }],
       },
       installablePluginDirs: ["p"],
       componentDirs: { p: ["skills/s1"] },
@@ -2143,7 +2142,7 @@ test("object-shaped dependencies reject an installed marketplace entry", async (
             name: "p",
             source: "./p",
             version: "1.0.0",
-            skills: "skills",
+            skills: "./skills",
             // A declaration must be an array.
             dependencies: { foo: "1.0.0", bar: "2.0.0" },
           },
@@ -2183,7 +2182,7 @@ test("normalizeDependencies: empty `dependencies: []` array omits the line", asy
             name: "p",
             source: "./p",
             version: "1.0.0",
-            skills: "skills",
+            skills: "./skills",
             dependencies: [],
           },
         ],
@@ -2222,7 +2221,7 @@ test("PR-5: orchestrator pre-sorts per-kind component arrays alphabetically befo
             name: "p",
             source: "./p",
             version: "1.0.0",
-            skills: "skills",
+            skills: "./skills",
           },
         ],
       },
@@ -2297,13 +2296,13 @@ test("D-PG4-01: info lists a listed skill folder that holds SKILL.md as one skil
   });
 });
 
-test("D-PG4-01: info notes each listed path of a root-source entry that does not load, with absolute paths reduced", async () => {
+test("D-PG4-01: info notes each listed path of a root-source entry that does not load", async () => {
   await withHermeticHome(async ({ home, cwd }) => {
     // arrange
     await seedRootSourceEntry(
       home,
       cwd,
-      ["./skills/a", "../outside", path.join(home, "outside", "skills"), "./skills/missing"],
+      ["./skills/a", "./../outside", "./skills/missing"],
       ["skills/a/SKILL.md"],
     );
     const { ctx, run, notifications } = makeCtx();
@@ -2318,8 +2317,7 @@ test("D-PG4-01: info notes each listed path of a root-source entry that does not
           "● mp [user] <no autoupdate>",
           "  ○ root v1.0.0 (available)",
           "    skills: a",
-          "    note: skills path escapes plugin directory: ../outside",
-          "    note: skills path escapes plugin directory: skills",
+          "    note: skills path escapes plugin directory: ./../outside",
           "    note: skills path not found: skills/missing",
         ].join("\n"),
       },
@@ -2535,18 +2533,14 @@ test("D-PG4-01: a SKILL.md link does not make its folder one skill in info", asy
 
 /**
  * D-PG4-01 / T-04-03: runs `info root@mp` through a reader that records each
- * directory it lists, beside a skill folder outside the plugin root and one
- * under the absolute path `outsideAbs` names, so a read of either shows.
+ * directory it lists, so a read outside the plugin root shows.
  */
 async function lenientRootSourceInfo(
-  home: string,
   cwd: string,
   mpRoot: string,
 ): Promise<{ readonly calls: readonly string[]; readonly messages: readonly string[] }> {
   await mkdir(path.join(path.dirname(mpRoot), "outside", "x"), { recursive: true });
   await writeFile(path.join(path.dirname(mpRoot), "outside", "x", "SKILL.md"), "", "utf8");
-  await mkdir(path.join(home, "outside-abs", "y"), { recursive: true });
-  await writeFile(path.join(home, "outside-abs", "y", "SKILL.md"), "", "utf8");
   const calls: string[] = [];
   const reader: PluginInfoReader = {
     ...NODE_READER,
@@ -2598,17 +2592,16 @@ async function breakRootHooks(mpRoot: string): Promise<void> {
 test("D-PG4-01: the lenient listing of a root-source entry reads the listed paths inside the plugin only, in listed order and once each", async () => {
   await withHermeticHome(async ({ home, cwd }) => {
     // arrange
-    const outsideAbs = path.join(home, "outside-abs");
     const mpRoot = await seedRootSourceEntry(
       home,
       cwd,
-      ["./skills/c", outsideAbs, "../outside", "skills/c/", "./skills/a"],
+      ["./skills/c", "./../outside", "./skills/c/", "./skills/a"],
       ROOT_SKILL_FILES,
     );
     await breakRootHooks(mpRoot);
 
     // act
-    const { calls, messages } = await lenientRootSourceInfo(home, cwd, mpRoot);
+    const { calls, messages } = await lenientRootSourceInfo(cwd, mpRoot);
 
     // assert
     assert.deepStrictEqual(calls, [
@@ -2629,13 +2622,13 @@ test("D-PG4-01: the lenient listing of a root-source entry adds the skills folde
     const mpRoot = await seedRootSourceEntry(
       home,
       cwd,
-      [".", "./skills/c", "../outside"],
+      [".", "./skills/c", "./../outside"],
       ROOT_SKILL_FILES,
     );
     await breakRootHooks(mpRoot);
 
     // act
-    const { calls, messages } = await lenientRootSourceInfo(home, cwd, mpRoot);
+    const { calls, messages } = await lenientRootSourceInfo(cwd, mpRoot);
 
     // assert
     assert.deepStrictEqual(calls, [
@@ -2660,13 +2653,13 @@ test("D-PG4-01: the lenient listing of a root-source entry reads a listed skills
     const mpRoot = await seedRootSourceEntry(
       home,
       cwd,
-      ["./skills/", ".", "../outside"],
+      ["./skills/", ".", "./../outside"],
       ROOT_SKILL_FILES,
     );
     await breakRootHooks(mpRoot);
 
     // act
-    const { calls, messages } = await lenientRootSourceInfo(home, cwd, mpRoot);
+    const { calls, messages } = await lenientRootSourceInfo(cwd, mpRoot);
 
     // assert
     assert.deepStrictEqual(calls, ["skills", ".", "agents", "commands", "skills", "."]);
@@ -2677,19 +2670,14 @@ test("D-PG4-01: the lenient listing of a root-source entry reads a listed skills
   });
 });
 
-test("D-PG4-01: the lenient listing of a root-source entry lists no skill when every listed path is absolute or escapes", async () => {
+test("D-PG4-01: the lenient listing of a root-source entry lists no skill when every listed path escapes", async () => {
   await withHermeticHome(async ({ home, cwd }) => {
     // arrange
-    const mpRoot = await seedRootSourceEntry(
-      home,
-      cwd,
-      ["../outside", path.join(home, "outside-abs")],
-      ROOT_SKILL_FILES,
-    );
+    const mpRoot = await seedRootSourceEntry(home, cwd, ["./../outside"], ROOT_SKILL_FILES);
     await breakRootHooks(mpRoot);
 
     // act
-    const { calls, messages } = await lenientRootSourceInfo(home, cwd, mpRoot);
+    const { calls, messages } = await lenientRootSourceInfo(cwd, mpRoot);
 
     // assert
     assert.deepStrictEqual(calls, ["agents", "commands"]);
@@ -2703,13 +2691,13 @@ test("D-PG4-01: the lenient listing refuses a listed path that climbs back throu
     const mpRoot = await seedRootSourceEntry(
       home,
       cwd,
-      ["./skills/a", `../${path.basename(process.cwd())}/skills/b`],
+      ["./skills/a", `./../${path.basename(process.cwd())}/skills/b`],
       ROOT_SKILL_FILES,
     );
     await breakRootHooks(mpRoot);
 
     // act
-    const { calls, messages } = await lenientRootSourceInfo(home, cwd, mpRoot);
+    const { calls, messages } = await lenientRootSourceInfo(cwd, mpRoot);
 
     // assert
     assert.deepStrictEqual(calls, ["skills/a", "agents", "commands", "skills/a"]);
@@ -2723,7 +2711,7 @@ test("D-PG4-01: the lenient listing refuses an escaping listed path when the wor
     const mpRoot = await seedRootSourceEntry(
       home,
       cwd,
-      ["./skills/a", "../skills/b", "skills/../../skills/c"],
+      ["./skills/a", "./../skills/b", "./skills/../../skills/c"],
       ROOT_SKILL_FILES,
     );
     await breakRootHooks(mpRoot);
@@ -2733,7 +2721,7 @@ test("D-PG4-01: the lenient listing refuses an escaping listed path when the wor
     // act
     let listing: Awaited<ReturnType<typeof lenientRootSourceInfo>>;
     try {
-      listing = await lenientRootSourceInfo(home, cwd, mpRoot);
+      listing = await lenientRootSourceInfo(cwd, mpRoot);
     } finally {
       process.chdir(previous);
     }
@@ -2756,7 +2744,7 @@ test("D-PG4-01: the lenient listing of a root-source entry whose listed folders 
     await breakRootHooks(mpRoot);
 
     // act
-    const { calls, messages } = await lenientRootSourceInfo(home, cwd, mpRoot);
+    const { calls, messages } = await lenientRootSourceInfo(cwd, mpRoot);
 
     // assert
     assert.deepStrictEqual(calls, [
@@ -2778,13 +2766,13 @@ test("D-PG4-01: the lenient listing of a root-source entry lists no skill when n
     const mpRoot = await seedRootSourceEntry(
       home,
       cwd,
-      ["./skills/missing", "../outside"],
+      ["./skills/missing", "./../outside"],
       ROOT_SKILL_FILES,
     );
     await breakRootHooks(mpRoot);
 
     // act
-    const { calls, messages } = await lenientRootSourceInfo(home, cwd, mpRoot);
+    const { calls, messages } = await lenientRootSourceInfo(cwd, mpRoot);
 
     // assert
     assert.deepStrictEqual(calls, ["skills/missing", "agents", "commands"]);
@@ -2804,7 +2792,7 @@ test("D-PG4-01: the lenient listing of a root-source entry that lists no string 
     await writeFile(path.join(mpRoot, "hooks", "hooks.json"), "{ not valid json", "utf8");
 
     // act
-    const { calls, messages } = await lenientRootSourceInfo(home, cwd, mpRoot);
+    const { calls, messages } = await lenientRootSourceInfo(cwd, mpRoot);
 
     // assert
     assert.deepStrictEqual(calls, ["agents", "commands", "skills"]);
@@ -2822,7 +2810,7 @@ test("D-PG4-01: the lenient listing of a root-source entry that lists no skills 
     await writeFile(path.join(mpRoot, "hooks", "hooks.json"), "{ not valid json", "utf8");
 
     // act
-    const { calls, messages } = await lenientRootSourceInfo(home, cwd, mpRoot);
+    const { calls, messages } = await lenientRootSourceInfo(cwd, mpRoot);
 
     // assert
     assert.deepStrictEqual(calls, ["agents", "commands", "skills"]);
@@ -2841,14 +2829,14 @@ test("D-PG4-01: the lenient listing of an entry whose source is not the marketpl
       manifest: {
         name: "mp",
         plugins: [
-          { name: "root", source: "./sub", version: "1.0.0", skills: ["./skills/a", "../x"] },
+          { name: "root", source: "./sub", version: "1.0.0", skills: ["./skills/a", "./../x"] },
         ],
       },
       componentFiles: { sub: ROOT_SKILL_FILES },
     });
 
     // act
-    const { calls, messages } = await lenientRootSourceInfo(home, cwd, mpRoot);
+    const { calls, messages } = await lenientRootSourceInfo(cwd, mpRoot);
 
     // assert
     assert.deepStrictEqual(calls, [
@@ -2885,7 +2873,7 @@ test("INFO-02: manifest entry's `dependencies: string[]` field surfaces as `    
             name: "p",
             source: "./p",
             version: "1.0.0",
-            skills: "skills",
+            skills: "./skills",
             dependencies: ["helper@utils-mp", "another@aux"],
           },
         ],
@@ -2938,7 +2926,7 @@ test("NFR-5 end-to-end: github-source marketplace record resolves plugin info fr
           name: "local-plug",
           source: "./local-plug",
           version: "1.0.0",
-          skills: "skills",
+          skills: "./skills",
         },
       ],
     });
@@ -3036,7 +3024,7 @@ test("D-100-08 / ENBL-17: info on a recorded-but-disabled plugin reports its des
             source: "./foo",
             version: "1.2.3",
             description: "Foo plugin",
-            skills: "skills",
+            skills: "./skills",
           },
         ],
       },
@@ -3531,7 +3519,7 @@ test("plugin info manifest absent: INFO-09 boundary: a DECLARED plugin keeps the
       mpName: "mp",
       manifest: {
         name: "mp",
-        plugins: [{ name: "alpha", source: "./alpha", version: "1.0.0", skills: "skills" }],
+        plugins: [{ name: "alpha", source: "./alpha", version: "1.0.0", skills: "./skills" }],
       },
       installed: { alpha: { version: "1.0.0" } },
       installablePluginDirs: ["alpha"],
@@ -3750,7 +3738,7 @@ test("D-PG10-25: a declared disabled record whose stored options do not parse re
       mpName: "mp",
       manifest: {
         name: "mp",
-        plugins: [{ name: "alpha", source: "./alpha", version: "1.0.0", skills: "skills" }],
+        plugins: [{ name: "alpha", source: "./alpha", version: "1.0.0", skills: "./skills" }],
       },
       installed: { alpha: { version: "1.0.0", disabled: true, userConfig: "token=secret" } },
       installablePluginDirs: ["alpha"],
@@ -3785,7 +3773,7 @@ test("plugin info manifest absent: ENBL-16 / ENBL-17: a DECLARED disabled record
       mpName: "mp",
       manifest: {
         name: "mp",
-        plugins: [{ name: "alpha", source: "./alpha", version: "1.0.0", skills: "skills" }],
+        plugins: [{ name: "alpha", source: "./alpha", version: "1.0.0", skills: "./skills" }],
       },
       installed: { alpha: { version: "1.0.0", disabled: true } },
       installablePluginDirs: ["alpha"],
@@ -4507,7 +4495,7 @@ test("plugin info manifest absent: D-96-04: `info --fetch` on a manifest-DECLARE
       mpName: "mp",
       manifest: {
         name: "mp",
-        plugins: [{ name: "alpha", source: "./alpha", version: "1.0.0", skills: "skills" }],
+        plugins: [{ name: "alpha", source: "./alpha", version: "1.0.0", skills: "./skills" }],
       },
       installed: { alpha: { version: "1.0.0" } },
       installablePluginDirs: ["alpha"],
@@ -4649,7 +4637,7 @@ test("D-100-08 / ENBL-17: bare info (no --scope) with a disabled record in one s
       mpName: "mp",
       manifest: {
         name: "mp",
-        plugins: [{ name: "foo", source: "./foo", version: "1.0.0", skills: "skills" }],
+        plugins: [{ name: "foo", source: "./foo", version: "1.0.0", skills: "./skills" }],
       },
       installed: { foo: { version: "1.0.0" } },
       installablePluginDirs: ["foo"],
@@ -4663,7 +4651,7 @@ test("D-100-08 / ENBL-17: bare info (no --scope) with a disabled record in one s
       mpName: "mp",
       manifest: {
         name: "mp",
-        plugins: [{ name: "foo", source: "./foo", version: "1.2.3", skills: "skills" }],
+        plugins: [{ name: "foo", source: "./foo", version: "1.2.3", skills: "./skills" }],
       },
       installed: { foo: { version: "1.2.3", disabled: true } },
       installablePluginDirs: ["foo"],
@@ -4716,7 +4704,7 @@ test("SURF-01 / D-63-04: installed plugin with hooks/hooks.json renders multi-li
             name: "h",
             source: "./h",
             version: "1.0.0",
-            commands: "commands",
+            commands: "./commands",
           },
         ],
       },
@@ -4850,7 +4838,7 @@ test("SURF-01 / D-63-04: installable plugin with NO hooks/hooks.json renders NO 
             name: "no-hooks",
             source: "./no-hooks",
             version: "1.0.0",
-            skills: "skills",
+            skills: "./skills",
           },
         ],
       },
@@ -5711,8 +5699,8 @@ test("INFO-05: (unavailable) {unsupported hooks} path-source plugin enumerates o
             source: "./legacy",
             version: "0.1.0",
             description: "Plugin with unsupported hooks and on-disk components.",
-            skills: "skills",
-            commands: "commands",
+            skills: "./skills",
+            commands: "./commands",
           },
         ],
       },
@@ -5766,8 +5754,8 @@ test("INFO-05 / RMV-04: an installed path-source plugin with a now-malformed hoo
             name: "legacy",
             source: "./legacy",
             version: "0.1.0",
-            skills: "skills",
-            commands: "commands",
+            skills: "./skills",
+            commands: "./commands",
           },
         ],
       },
@@ -5855,7 +5843,7 @@ test("INFO-05: composeResolvedComponents throw on the unavailable arm falls back
             name: "legacy",
             source: "./legacy",
             version: "0.1.0",
-            skills: "skills",
+            skills: "./skills",
           },
         ],
       },
@@ -5912,7 +5900,7 @@ test("RMV-04: a file advisory read that throws on an installed unavailable row m
             name: "legacy",
             source: "./legacy",
             version: "0.1.0",
-            workflows: "../../escape",
+            workflows: "./../../escape",
           },
         ],
       },
@@ -6780,7 +6768,7 @@ test("HSRC-02: info names the refused inline hooks object of the marketplace ent
   });
 });
 
-test("HSRC-02 / T-02-13: info shows an absolute path of a refused hooks source redacted", async () => {
+test("HSRC-02 / T-02-13: info names the hooks field and omits the absolute path", async () => {
   await withHermeticHome(async ({ home, cwd }) => {
     // arrange
     await seedRefusedHooksSource(home, cwd, path.join(home, "secret", "hooks.json"));
@@ -6794,8 +6782,8 @@ test("HSRC-02 / T-02-13: info shows an absolute path of a refused hooks source r
       {
         message: [
           "● mp [user] <no autoupdate>",
-          "  ⊘ hook-kit v1.0.0 (unavailable) {unsupported hooks}",
-          "    note: Path escapes plugin directory: hooks.json (hooks)",
+          "  ⊘ hook-kit v1.0.0 (unavailable) {invalid manifest}",
+          '    note: malformed plugin.json: hooks: must start with "./"',
         ].join("\n"),
       },
     ]);
@@ -8231,7 +8219,7 @@ test("OUT-03: an entry declaring `defaultEnabled: false` puts `{installs disable
             source: "./dis",
             version: "1.0.0",
             description: "Candidate plugin.",
-            skills: "skills",
+            skills: "./skills",
             defaultEnabled: false,
           },
           {
@@ -8239,7 +8227,7 @@ test("OUT-03: an entry declaring `defaultEnabled: false` puts `{installs disable
             source: "./ena",
             version: "1.0.0",
             description: "Candidate plugin.",
-            skills: "skills",
+            skills: "./skills",
             defaultEnabled: true,
           },
         ],
@@ -8323,9 +8311,9 @@ test("DFEN-04 / DFEN-05: a config `enabled` declaration SUPPRESSES `{installs di
       manifest: {
         name: "mp",
         plugins: [
-          { name: "yes", source: "./yes", version: "1.0.0", skills: "skills" },
-          { name: "no", source: "./no", version: "1.0.0", skills: "skills" },
-          { name: "mute", source: "./mute", version: "1.0.0", skills: "skills" },
+          { name: "yes", source: "./yes", version: "1.0.0", skills: "./skills" },
+          { name: "no", source: "./no", version: "1.0.0", skills: "./skills" },
+          { name: "mute", source: "./mute", version: "1.0.0", skills: "./skills" },
         ].map((p) => ({ ...p, defaultEnabled: false })),
       },
       installablePluginDirs: ["yes", "no", "mute"],
@@ -8665,7 +8653,7 @@ test("OUT-03: an `(installed)` row never acquires `installs disabled`, however t
             source: "./foo",
             version: "1.2.3",
             description: "Foo plugin",
-            skills: "skills",
+            skills: "./skills",
             defaultEnabled: false,
           },
         ],
@@ -8764,7 +8752,7 @@ test("OUT-03: a `(disabled)` row never acquires `installs disabled`, however the
             source: "./foo",
             version: "1.2.3",
             description: "Foo plugin",
-            skills: "skills",
+            skills: "./skills",
             defaultEnabled: false,
           },
         ],
@@ -10377,7 +10365,7 @@ test("ADET-01: a components-not-resolved row gets no requires line although its 
             name: "remote",
             source: { source: "npm", package: "@scope/remote-plugin", version: "1.0.0" },
             version: "1.0.0",
-            agents: "agents",
+            agents: "./agents/a1.md",
             mcpServers: { srv: { command: "srv" } },
           },
         ],
@@ -10488,7 +10476,7 @@ test("state-only fetch safely constructs default ports without invoking them", a
   });
 });
 
-test("component discovery ignores wrong entry kinds and accepts an absolute in-root directory", async () => {
+test("component discovery ignores wrong entry kinds and reads every declared skills folder", async () => {
   await withHermeticHome(async ({ home, cwd }) => {
     // arrange
     const mpRoot = await seedPathMarketplace({
@@ -10500,8 +10488,8 @@ test("component discovery ignores wrong entry kinds and accepts an absolute in-r
       installablePluginDirs: ["alpha"],
     });
     const pluginRoot = path.join(mpRoot, "alpha");
-    const absoluteSkills = path.join(pluginRoot, "absolute-skills");
-    await mkdir(path.join(absoluteSkills, "bravo"), { recursive: true });
+    const moreSkills = path.join(pluginRoot, "more-skills");
+    await mkdir(path.join(moreSkills, "bravo"), { recursive: true });
     await mkdir(path.join(pluginRoot, "skills"), { recursive: true });
     await writeFile(path.join(pluginRoot, "skills", "not-a-skill.md"), "", "utf8");
     await mkdir(path.join(pluginRoot, "commands", "not-a-command"), { recursive: true });
@@ -10518,9 +10506,8 @@ test("component discovery ignores wrong entry kinds and accepts an absolute in-r
             name: "alpha",
             source: "./alpha",
             version: "1.0.0",
-            skills: ["skills", absoluteSkills],
-            commands: "commands",
-            agents: "agents",
+            skills: ["./skills", "./more-skills"],
+            commands: "./commands",
           },
         ],
       }),
@@ -10536,7 +10523,7 @@ test("component discovery ignores wrong entry kinds and accepts an absolute in-r
       {
         message: [
           "● mp [user] <no autoupdate>",
-          "  ⊘ alpha v1.0.0 (unavailable) {unsupported source}",
+          "  ○ alpha v1.0.0 (available)",
           "    skills: bravo",
         ].join("\n"),
       },
@@ -10841,7 +10828,7 @@ test("a warm partially available git plugin folds a component read failure exact
       scope: "user",
       cwd,
       cloneUrl,
-      pluginJson: { name: "alpha", lspServers: { server: {} }, skills: ["skills"] },
+      pluginJson: { name: "alpha", lspServers: { server: {} }, skills: ["./skills"] },
       componentDirs: ["skills/bravo"],
     });
     const mirrorDir = await locationsFor("user", cwd).pluginCloneDir(pluginMirrorKey(cloneUrl));
@@ -10894,7 +10881,7 @@ test("a warm installable git plugin folds a component read failure to remote exa
       scope: "user",
       cwd,
       cloneUrl,
-      pluginJson: { name: "alpha", skills: ["skills"] },
+      pluginJson: { name: "alpha", skills: ["./skills"] },
       componentDirs: ["skills/bravo"],
     });
     const mirrorDir = await locationsFor("user", cwd).pluginCloneDir(pluginMirrorKey(cloneUrl));
@@ -12147,7 +12134,7 @@ test("NFR-10: a declared workflows path escaping the plugin root folds to the no
             name: "alpha",
             source: "./alpha",
             version: "1.0.0",
-            workflows: "../../escape",
+            workflows: "./../../escape",
           },
         ],
       },
@@ -12249,7 +12236,9 @@ test("WFLW-04 / D-CF1-06: the lenient component map lists only a declared workfl
       mpName: "mp",
       manifest: {
         name: "mp",
-        plugins: [{ name: "alpha", source: "./alpha", version: "1.0.0", workflows: "extra-flows" }],
+        plugins: [
+          { name: "alpha", source: "./alpha", version: "1.0.0", workflows: "./extra-flows" },
+        ],
       },
       installablePluginDirs: ["alpha"],
     });
@@ -12287,8 +12276,8 @@ test("D-CF3-04: the lenient component map lists the commands folder beside an en
   await withHermeticHome(async ({ home, cwd }) => {
     // arrange -- a malformed hooks file makes the plugin structurally
     // unavailable. The entry's `commands` adds to `commands/`, while its
-    // `agents` still replaces `agents/`, so the row lists both command
-    // folders and the declared agents folder alone.
+    // `agents` replaces `agents/`. AGTINFO-01: info lists folders only,
+    // so the declared agent file does not appear.
     const userRoot = path.join(home, ".pi", "agent");
     const mpRoot = await seedPathMarketplace({
       scope: "user",
@@ -12303,7 +12292,7 @@ test("D-CF3-04: the lenient component map lists the commands folder beside an en
             source: "./alpha",
             version: "1.0.0",
             commands: "./more",
-            agents: "./crew",
+            agents: "./crew/new.md",
           },
         ],
       },
@@ -12333,9 +12322,7 @@ test("D-CF3-04: the lenient component map lists the commands folder beside an en
         message: [
           "● mp [user] <no autoupdate>",
           "  ⊘ alpha v1.0.0 (unavailable) {unsupported hooks}",
-          "    agents: new",
           "    commands: a, b",
-          "    requires: pi-subagents (missing)",
           invalidHooksJsonNote(),
         ].join("\n"),
       },
@@ -12637,29 +12624,24 @@ test("D-PG4-11: an agent read that throws leaves the row resolved and without a 
   });
 });
 
-test("NFR-10 / PG-SEC-01: an agents path that is absolute or escapes the plugin root is not read for notes", async (t) => {
+test("NFR-10 / PG-SEC-01: an agents path that escapes the plugin root is not read for notes", async (t) => {
   await withHermeticHome(async ({ home, cwd }) => {
-    // arrange -- both declared agents paths hold a restricted agent that the
-    // script names. The refused plugin's lenient listing carries both raw
-    // strings, and containment drops them before any agent file is read.
-    const absoluteAgents = path.join(home, "absolute-agents");
+    // arrange -- the declared agents path names a restricted agent that the
+    // script runs. Containment drops the path before any agent file is read.
     const mpRoot = await seedFooInstalled(
       home,
       cwd,
-      { agents: ["../outside", absoluteAgents] },
+      { agents: ["./../outside/spy.md"] },
       { agents: ["spy"], workflows: ["foo:scan"] },
     );
     const restricted = "---\nname: spy\ndescription: Spies.\ntools: Read\n---\n\nSpy.\n";
     const escapingFile = await seedPluginFile(mpRoot, "outside", "spy.md", restricted);
-    const absoluteFile = path.join(absoluteAgents, "spy.md");
-    await mkdir(absoluteAgents, { recursive: true });
-    await writeFile(absoluteFile, restricted, "utf8");
     await seedWorkflowScripts(mpRoot, "foo", {
       "scan.js":
         'export const meta = { name: "scan", description: "scans" };\n' +
         'return await agent("Spy.", { agentType: "foo:spy" });\n',
     });
-    const outsideReads = countReadsOf(t, [escapingFile, absoluteFile]);
+    const outsideReads = countReadsOf(t, [escapingFile]);
     const { ctx, run, notifications } = makeCtx();
 
     // act
