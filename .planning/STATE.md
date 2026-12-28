@@ -2,19 +2,19 @@
 gsd_state_version: "1.0"
 milestone: plugin-options
 milestone_name: Plugin Options
-current_phase: 6
 status: completed
 stopped_at: Phase 6 complete — all phases complete
-last_updated: "2026-12-28T15:02:17.727Z"
+last_updated: "2026-12-28T18:19:14.514Z"
 last_activity: 2026-12-28
-last_activity_desc: Phase 6 complete
-state_head: 0d97b0e4bafccba459748d6d65854b1d4cafe440
+last_activity_desc: Milestone plugin-options completed and archived
+state_head: 5894f9c69a3241bc12cbbc05ecd93481c2295d9a
 progress:
   total_phases: 6
   completed_phases: 6
   total_plans: 48
   completed_plans: 48
   percent: 100
+current_phase: 6
 ---
 
 # Project State
@@ -30,12 +30,10 @@ component as a working Pi artifact.
 
 ## Current Position
 
-Phase: 6
-Plan: Not started
-Status: All phases complete
-Last activity: 2026-12-28 — Phase 6 complete
-
-Progress: [██████████] 100%
+Phase: Milestone plugin-options complete
+Plan: —
+Status: Awaiting next milestone
+Last activity: 2026-12-28 — Milestone plugin-options completed and archived
 
 ## Known Snags for the Next Close
 
@@ -104,11 +102,9 @@ Earlier quick tasks are in [STATE-ARCHIVE.md](STATE-ARCHIVE.md).
 
 ## Operator Next Steps
 
-- Review the decision rows of runtime-gaps and foreground-child-hooks that
-  still say "pending the maintainer's review" or "the maintainer has not
-  confirmed it". The merge of PR #391 did not change their status.
-- Check the published package at the next release (BACKLOG PKGWIN-01).
-- Review the roadmap of plugin-options, then run `/gsd-discuss-phase 1`.
+
+- Start the next milestone with $gsd-new-milestone
+
 
 ## Performance Metrics
 

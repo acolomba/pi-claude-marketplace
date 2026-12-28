@@ -21,13 +21,13 @@ Use these terms in code, messages, docs, and planning (user decisions 2026-10-17
 - **Declaration:** an entry in a layer. **Installation:** the plugin's artifacts and record in a scope.
 - **Effective configuration:** a scope's two layers merged field by field, local winning on conflicts. The same intent may be declared in both layers.
 
-## Current Milestone: plugin-options -- Plugin Options
+## Previous Milestone: plugin-options -- Plugin Options (completed 2026-12-28, draft PR #399)
 
 **Goal:** A user can set the options that a Claude plugin declares in
 `userConfig`, secrets included, and every component of the plugin uses the
 saved values. It closes BACKLOG USRCFG-01.
 
-**Target features:**
+**Completed features:**
 
 - Storage: non-secret values in the user scope's `claude-plugins.json`, and
   secrets in a separate user-scope file with mode 0600. Values in a project's
