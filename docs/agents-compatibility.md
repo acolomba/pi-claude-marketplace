@@ -113,7 +113,7 @@ Under pi-mcp-adapter, a plugin server can lose its entry in `mcp-adapter.json` w
 
 - For a tool with a long name, `excludeTools` holds a pattern on the first 55 characters of the name. The pattern can take away a second tool of the same server that starts in the same way.
 - When a server has two tools such as `get.it` and `get-it`, deny each one with the name that the server gives it. A deny of `get_it` misses both.
-- An agent that grants a whole server and denies one of its tools loses the grant while the server has no entry. The commands say so in the notice `MCP tools of an agent left out.`
+- An agent that grants a whole server and denies one of its tools loses the grant while the server has no entry. The command or the load that takes the grant away says so in the notice `MCP tools of an agent left out.`
 
 See [Customizing generated agents](mcp-compatibility.md#customizing-generated-agents) for the rules of the grants.
 

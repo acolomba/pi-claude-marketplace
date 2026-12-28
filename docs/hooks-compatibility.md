@@ -775,7 +775,14 @@ A `PreToolUse` hook with `*`, or with no `matcher`, runs for every call that the
 - A call of a tool of a server with an entry, when the tool's name is over 64 characters and holds a character such as `/`. A full name does not match it. Use a server prefix, such as `mcp__plugin_my-plugin_srv__.*`.
 - Under Pi's built-in MCP, the tools that a pattern does not find because of the limits in [Tool name mapping](#tool-name-mapping). Use the full name of the tool.
 
-`PostToolUse` and `PostToolUseFailure` hooks do not run for a call from another extension or from a page. For a server with an entry, a `PostToolUseFailure` hook with a pattern can miss a direct call, because a failed result does not give the tool's own name. For a server without an entry, a pattern can miss a call only when it is not certain which tool the call reached. Examples are equal calls at the same time that ask for different tools, arguments that another extension changed after the hooks, and requests of an unknown form. Then the hooks go by the name that Pi shows. Use a server prefix or `*`.
+`PostToolUse` and `PostToolUseFailure` hooks do not run for a call from another extension or from a page. For a server with an entry, a `PostToolUseFailure` hook with a pattern can miss a direct call, because a failed result does not give the tool's own name. For a server without an entry, a pattern can miss a call only when it is not certain which tool the call reached. This happens in four cases:
+
+- Equal calls run at the same time and ask for different tools.
+- Another extension changed the arguments of a call after the `PreToolUse` hooks, or the arguments hold more than 10,000 values or 256 levels, while a second call that is still open asks for the same tool.
+- pi-mcp-adapter sends its requests in a form that this extension does not know.
+- The tool reads a resource of the server, and its name in Pi ends in a hash.
+
+Then the hooks go by the name that Pi shows. Use a server prefix or `*`.
 
 A tool that Pi does not have drops out of its `matcher` list, and the other alternatives keep working. For example, `Edit|Write|MultiEdit` still runs on `Edit` and `Write`. Pi drops the whole group only when no supported alternative is left. The plugin then reports `(partially-available)` with the reason `{unsupported hooks}`, the same as a matcher of `MultiEdit` alone, or `(unavailable)` with that reason when it has no supported component.
 
