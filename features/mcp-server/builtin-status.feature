@@ -390,6 +390,7 @@ Feature: MCP server builtin status
       | marketplace name               | fixtures                                                                                 |
       | marketplace scope              | user                                                                                     |
       | needs reload                   | false                                                                                    |
+      | plugin component prefix        | tools                                                                                    |
       | plugin components mcp          | [{"name":"plugin:tools:stub","registeredName":"plugin_tools_stub","status":"connected"}] |
       | plugin components resolved     | true                                                                                     |
       | plugin components skills       | tools-demo-skill                                                                         |
