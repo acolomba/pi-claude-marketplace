@@ -407,6 +407,35 @@ test("D-PG10-11 / D-PG10-23: the apply after a command leaves the project out wh
   assert.deepStrictEqual(scope.reads, [scope.userRoot]);
 });
 
+test("D-SI-01 / D-PG10-23: a variable of the user scope's store is named by the scope of its marketplace record", async (t) => {
+  // arrange
+  const scope = await createOptionScope(t, "record-scope");
+  const mode = { mode: option({ default: "fast" }), key: option({ required: true }) };
+  const plugins = { alpha: optionsRecord("/plugins/alpha", true, mode) };
+  await seedState(scope.userRoot, stateFor("project", "/marketplaces/catalog", plugins));
+  const projectMode = ownedName("project", "catalog", "alpha", "mode");
+  const projectKey = ownedName("project", "catalog", "alpha", "key");
+  scope.env[projectKey] = "earlier";
+  scope.env.PI_CLAUDE_MARKETPLACE_OPTIONS = `user:${projectKey}`;
+  const optionVariables = createPluginOptionVariables(scope.deps);
+
+  // act
+  await optionVariables.applyAgain();
+  const afterCommand = { ...scope.env };
+  await optionVariables.applyForLoad(scope.cwd, false);
+
+  // assert
+  assert.deepStrictEqual(afterCommand, {
+    [projectMode]: "fast",
+    [projectKey]: "earlier",
+    PI_CLAUDE_MARKETPLACE_OPTIONS: `user:${projectMode},user:${projectKey}`,
+  });
+  assert.deepStrictEqual(scope.env, {
+    [projectMode]: "fast",
+    PI_CLAUDE_MARKETPLACE_OPTIONS: `user:${projectMode}`,
+  });
+});
+
 test("D-PG10-11: the next apply removes the names of a plugin that is uninstalled or disabled, or no longer declares the option", async (t) => {
   // arrange
   const scope = await createOptionScope(t, "again-gone");

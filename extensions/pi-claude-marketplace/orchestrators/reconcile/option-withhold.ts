@@ -119,6 +119,7 @@ async function serverFactsOf(
       const owner = optionOwnerOf(plugin, mp);
       const facts: OwnedServerFacts = {
         owner,
+        scope: mp.scope,
         servers: await recordedMcpServers(recordedServersSourceFor(locations, mp, plugin)),
         options: ownedOptions(recordedOptionsOf(record, saved.of(owner)), owner),
         pluginRoot: record.resolvedSource,

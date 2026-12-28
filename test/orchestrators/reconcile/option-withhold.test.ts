@@ -277,6 +277,29 @@ describe("syncOptionServers", () => {
     );
   });
 
+  for (const { title, token, held } of [
+    { title: "keeps an entry whose option has a value as it is", token: "abc", held: false },
+    { title: "holds back an entry whose option has no value", token: undefined, held: true },
+  ]) {
+    test(`D-SI-01 / D-PO1-05: in the user scope's store, ${title} for a record that names the project scope`, async (t) => {
+      // arrange
+      const { cwd, userConfigPath } = await projectScope(t);
+      const { extensionRoot, mcpAdapterJsonPath } = locationsFor("user", cwd);
+      await saveState(extensionRoot, stateWith(cwd, { demo: pluginRecord(cwd, TOKEN) }));
+      await writeFile(userConfigPath, savedOptions({ token })(cwd));
+      await writeFile(mcpAdapterJsonPath, configText({ plugin_demo_keyed_: entry() }));
+
+      // act
+      await syncOptionServers({ scope: "user", cwd, notices: [] }, { env: {} });
+
+      // assert
+      assert.strictEqual(
+        await readFile(mcpAdapterJsonPath, "utf8"),
+        configText({ plugin_demo_keyed_: entry({ held }) }),
+      );
+    });
+  }
+
   test("D-PO1-05: keeps the held-back entry of a plugin with no record", async (t) => {
     // arrange
     const { cwd, adapterPath, extensionRoot } = await projectScope(t);

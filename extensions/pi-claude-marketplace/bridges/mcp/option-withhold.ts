@@ -107,9 +107,17 @@ import type { RecordedMcpServers } from "../../domain/mcp-implementation.ts";
 import type { OwnedOptions } from "../../domain/user-config.ts";
 import type { McpConfigNotice } from "../../shared/notification-types.ts";
 import type { Scope } from "../../shared/types.ts";
+import type { OwnedOptionVariable } from "./adapter-escape.ts";
 
 /** What an entry's owner declares, from its install record and the saved option values. */
 export interface OwnerServerFacts {
+  /**
+   * The scope that the owner's marketplace record names, whose install named the
+   * option variables in the entries. The user's store can hold a record of the
+   * project scope, which a project command wrote while its folder was the
+   * project's (D-SI-01).
+   */
+  readonly scope: Scope;
   readonly servers: RecordedMcpServers;
   /** The options as resolved; the sync fills the variable names inside their values. */
   readonly options: OwnedOptions;
@@ -315,12 +323,38 @@ function commandOptions(
     );
 }
 
+/**
+ * D-PG10-11: whether pi-mcp-adapter would expand an option of `command` or
+ * `args` to a path under the user's home. `owned` names the option of each
+ * variable, so the text of the entry is judged as the declared one would be.
+ */
+function namesHomePath(
+  { command, args }: Readonly<Record<string, unknown>>,
+  options: OwnedOptions,
+  owned: ReadonlyMap<string, OwnedOptionVariable>,
+  env: ClaudeEnv,
+): boolean {
+  const declaredText = (text: unknown): unknown =>
+    typeof text === "string"
+      ? [...owned].reduce(
+          (declared, [key, { name }]) =>
+            declared.replaceAll(`\${${name}}`, () => `\${user_config.${key}}`),
+          text,
+        )
+      : text;
+  const server = {
+    command: declaredText(command),
+    ...(Array.isArray(args) && { args: args.map(declaredText) }),
+  };
+  return mcpOptionBlock(server, options, env)?.reason === "home-path";
+}
+
 /** Whether the text of an entry shows that it cannot run with `options`. */
 function namesUnusableOption(
   entry: Readonly<Record<string, unknown>>,
   options: OwnedOptions,
   owner: McpMarkerOwner,
-  scope: Scope,
+  { scope, env }: { readonly scope: Scope; readonly env: ClaudeEnv },
 ): boolean {
   const owned = ownedOptionVariables({ scope, ...owner }, options.mcpValues);
   const variables = new Set([...owned.values()].map(({ name }) => name));
@@ -336,7 +370,10 @@ function namesUnusableOption(
     options.unreadable === true ||
     options.refused !== undefined ||
     options.unsetRequired.length > 0;
-  return named.length > 0 && (lacksValue || named.includes(false));
+  return (
+    named.length > 0 &&
+    (lacksValue || named.includes(false) || namesHomePath(entry, options, owned, env))
+  );
 }
 
 /** The recorded servers, or none when the facts do not say what a stage writes for them. */
@@ -379,9 +416,9 @@ function stagedEntry(
   config: unknown,
   owner: McpMarkerOwner,
   facts: OwnerServerFacts,
-  { scope, cwd, env }: OptionWithholdInput,
+  { cwd, env }: OptionWithholdInput,
 ): Readonly<Record<string, unknown>> {
-  const { pluginRoot, pluginData, options } = facts;
+  const { scope, pluginRoot, pluginData, options } = facts;
   if (!isPlainObject(config) || pluginData === undefined) {
     return {};
   }
@@ -449,7 +486,8 @@ function nextEntry(key: string, entry: unknown, input: OptionWithholdInput): unk
     return entry;
   }
 
-  const { scope, env } = input;
+  const { env } = input;
+  const { scope } = recorded;
   const options = withAdapterOptionValues(recorded.options, env);
   const adapterEnv = withCurrentOptionVariables(env, { scope, ...owner }, options.mcpValues);
   const config = declaredConfigOf(key, owner, recorded);
@@ -461,7 +499,7 @@ function nextEntry(key: string, entry: unknown, input: OptionWithholdInput): unk
   return withHeldBackState(
     withOAuthSetting(current, marker, adapterEnv),
     config === undefined
-      ? namesUnusableOption(current, options, owner, scope)
+      ? namesUnusableOption(current, options, owner, { scope, env })
       : mcpOptionBlock(config, declaredOptions(options), env) !== undefined ||
           runsWithoutEntry(key, owner, recorded, env),
   );

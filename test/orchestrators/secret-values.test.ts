@@ -293,12 +293,12 @@ test("D-PO5-06 / D-PO1-05: knows a secret with a variable as saved and as a serv
   });
 });
 
-/** The command in an entry that prints a secret of `demo` with the option `key`. */
-function commandFor(key: string): string {
+/** The command in an entry that prints the secret `key` of `demo` from the user's files in `folder`. */
+function commandFor(key: string, folder = locationsFor("user", CWD).scopeRoot): string {
   return secretFieldCommand({
     plugin: savedKey("demo@catalog", FIRST),
-    secretsFile: "/home/claude-plugins.secrets.json",
-    configFile: "/home/claude-plugins.json",
+    secretsFile: path.join(folder, "claude-plugins.secrets.json"),
+    configFile: path.join(folder, "claude-plugins.json"),
     fieldClass: "plain",
     parts: [
       { kind: "text", text: "Bearer " },
@@ -365,6 +365,46 @@ test("D-PO5-06 / D-PO5-02: knows the secret that an entry names when the options
 
   // assert
   assert.deepStrictEqual(known, { kind: "known", secrets: new Set(["of-the-config"]) });
+});
+
+test("D-SI-01 / D-PO5-06: knows the secret that an entry takes from the user's former folder", async (t) => {
+  // arrange
+  const { cwd } = await createHermeticEnvironment(t, "secret-values-");
+  const former = path.join(cwd, "former");
+  const gone = path.join(cwd, "gone");
+  const key = savedKey("demo@catalog", FIRST);
+  await mkdir(former);
+  await writeFile(
+    path.join(former, "claude-plugins.secrets.json"),
+    JSON.stringify({ pluginSecrets: { [key]: { options: { token: "of-the-former" } } } }),
+  );
+  await writeFile(
+    path.join(former, "claude-plugins.json"),
+    JSON.stringify({ pluginConfigs: { [key]: { options: { pin: "of-the-config" } } } }),
+  );
+  const env = {
+    TOKEN: commandFor("token", former),
+    PIN: commandFor("pin", former),
+    UNSET: commandFor("unset", former),
+    GONE: commandFor("token", gone),
+  };
+  await writeFile(
+    locationsFor("user", cwd).mcpAdapterJsonPath,
+    JSON.stringify({ mcpServers: { local: { command: "srv", env } } }),
+  );
+  const secretValues = createSecretValues({
+    ...readsOf({ states: {}, saved: {} }),
+    loadState: () => Promise.resolve(stateFor("user", FIRST, {})),
+  });
+
+  // act
+  const known = await secretValues.known(cwd, false);
+
+  // assert
+  assert.deepStrictEqual(known, {
+    kind: "known",
+    secrets: new Set(["of-the-former", "of-the-config"]),
+  });
 });
 
 test("NFR-2 / D-PO5-06: knows the secrets file when neither the records nor the entries of a scope can be read", async (t) => {
