@@ -9797,7 +9797,7 @@ test("a refresh replaces both scopes' servers with the ones their state names no
   );
 
   // act
-  await createHooksHydration(runtime, reader).refreshMcpServers(root, true);
+  await createHooksHydration(runtime, reader).refreshMcpServers(root, true, { kind: "distinct" });
 
   // assert
   assert.deepStrictEqual(
@@ -9827,7 +9827,7 @@ test("a refresh names no server of a project Pi does not trust, nor of a scope w
   );
 
   // act
-  await createHooksHydration(runtime, reader).refreshMcpServers(root, false);
+  await createHooksHydration(runtime, reader).refreshMcpServers(root, false, { kind: "distinct" });
 
   // assert
   assert.deepStrictEqual(
@@ -9836,24 +9836,28 @@ test("a refresh names no server of a project Pi does not trust, nor of a scope w
   );
 });
 
-test("D-SI-01: a refresh names the servers of a project record in a store that both scopes share", async (t) => {
-  // arrange
-  const { root } = await createHermeticEnvironment(t, "hooks-router-mcp-refresh-shared-");
-  process.env.PI_CODING_AGENT_DIR = path.join(root, ".pi");
-  const runtime = createHooksRuntime();
-  const reader = mcpStateReader(
-    new Map([[locationsFor("user", root).extensionRoot, mcpServerState("project", root, "demo")]]),
-  );
+for (const { relation, server } of [
+  { relation: { kind: "shared" }, server: { name: "plugin:demo:stub", source: "plugin" } },
+  { relation: { kind: "distinct" }, server: undefined },
+  { relation: { kind: "uncertain", reason: "project scope root: ELOOP" }, server: undefined },
+] satisfies Array<{ relation: ScopeRootsRelation; server: unknown }>) {
+  test(`D-SI-01: a refresh ${server === undefined ? "leaves out" : "names"} the servers of a project record in the user scope's store while the scope roots are ${relation.kind}`, async (t) => {
+    // arrange
+    const { root } = await createHermeticEnvironment(t, "hooks-router-mcp-refresh-shared-");
+    const runtime = createHooksRuntime();
+    const reader = mcpStateReader(
+      new Map([
+        [locationsFor("user", root).extensionRoot, mcpServerState("project", root, "demo")],
+      ]),
+    );
 
-  // act
-  await createHooksHydration(runtime, reader).refreshMcpServers(root, false);
+    // act
+    await createHooksHydration(runtime, reader).refreshMcpServers(root, false, relation);
 
-  // assert
-  assert.deepStrictEqual(mcpServerOf(runtime, "demo"), {
-    name: "plugin:demo:stub",
-    source: "plugin",
+    // assert
+    assert.deepStrictEqual(mcpServerOf(runtime, "demo"), server);
   });
-});
+}
 
 test("a refresh changes no server table when a server read advances the generation (D-PG6-07)", async (t) => {
   // arrange
@@ -9877,7 +9881,7 @@ test("a refresh changes no server table when a server read advances the generati
   };
 
   // act
-  await createHooksHydration(runtime, reader).refreshMcpServers(root, true);
+  await createHooksHydration(runtime, reader).refreshMcpServers(root, true, { kind: "distinct" });
 
   // assert
   assert.deepStrictEqual(

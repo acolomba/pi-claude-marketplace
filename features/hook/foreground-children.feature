@@ -388,6 +388,60 @@ Feature: Hook foreground children
     Then the hooks show the user no messages
     Then the project has no file "out.txt"
 
+  Scenario: A guard of a git-source plugin still blocks a waiting subagent after another pi updated the plugin (D-FCH-02)
+    Given pi runs with the scripted model and these companions:
+      | companion    |
+      | pi-subagents |
+    Given the git repository "ghp" holds these plugins:
+      | name | version | path |
+      | ghp  | 1.0.0   |      |
+    Given the git repository "ghp" adds this hooks/hooks.json to the plugin "ghp":
+      """
+      {
+        "hooks": {
+          "PreToolUse": [
+            { "matcher": "Bash", "hooks": [{ "type": "command", "command": "node \"${CLAUDE_PLUGIN_ROOT}/guard.mjs\"" }] }
+          ]
+        }
+      }
+      """
+    Given the git repository "ghp" adds this guard.mjs to the plugin "ghp":
+      """
+      process.stderr.write("no new files");
+      process.exitCode = 2;
+      """
+    Given the marketplace "gits" is published as a dir source
+    Given the marketplace "gits" offers these plugins from git repositories:
+      | name | source kind | repository | pinned |
+      | ghp  | github      | ghp        | false  |
+    Given the marketplace "gits" is added to the user scope
+    Given the user has run "/claude:plugin install ghp@gits --scope user"
+    Given the user has reloaded pi
+    Given the git repository "ghp" adds this guard.mjs to the plugin "ghp":
+      """
+      process.stderr.write("still no new files");
+      process.exitCode = 2;
+      """
+    Given the scripted model plays these steps:
+      | reply                | tool     | arguments                                                    |
+      |                      | subagent | {"agent":"delegate","task":"Write the notes.","async":false} |
+      |                      | bash     | {"command":"echo changed > out.txt"}                         |
+      | The hook refused it. |          |                                                              |
+      | Nothing was written. |          |                                                              |
+    When the user runs "/claude:plugin update ghp@gits --scope user" in pi's print mode
+    Then pi's print mode exits with code 0 and prints nothing
+    Then the user scope holds these git clones:
+      | clone  | origin                          | revision         |
+      | plugin | https://github.com/acme/ghp.git | {ghp revision 4} |
+      | plugin | https://github.com/acme/ghp.git | {ghp revision 4} |
+    When the user prompts "Have the notes written."
+    Then the model call 3 receives these messages:
+      | role        | text                                                                                                  |
+      | user        | task Write the notes.                                                                                 |
+      | assistant   | tool call bash {"command":"echo changed > out.txt"}                                                   |
+      | tool result | bash failed: PreToolUse:Bash hook error: [node "${CLAUDE_PLUGIN_ROOT}/guard.mjs"]: still no new files |
+    Then the project has no file "out.txt"
+
   Scenario: The main session says once that a waiting subagent runs without the plugin hooks because one plugin's hooks cannot be read
     Given pi runs with the scripted model and these companions:
       | companion    |

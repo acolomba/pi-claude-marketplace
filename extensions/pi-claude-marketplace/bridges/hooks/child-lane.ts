@@ -29,15 +29,20 @@
 // the reason, once for each reason.
 //
 // An open lane runs the main session's own entry of each plugin that both sides
-// hold, with its hooks and its option values. The child read the disk later, so
+// hold as one install, with its option values. The child read the disk later, so
 // without that a value that the user saved since would reach the child's hooks
-// before the reload that brings it to the main session's (OPTUSE-05).
+// before the reload that brings it to the main session's (OPTUSE-05). Another Pi
+// can update a plugin in between and remove the folder of the version that the
+// main session loaded. A guard from that folder would not start and would block
+// nothing. So with another folder or other hooks, the child runs the version that
+// it read, with the values that were saved then.
 //
 // D-FCH-04: an open lane leaves a report of what the child did itself, and
 // only that report makes the main session skip an event. A child ends before
 // the main session handles its result, so a closed report stays for a while.
 
 import { homedir } from "node:os";
+import { isDeepStrictEqual } from "node:util";
 
 import { createSubagentBus } from "../../platform/subagent-bus.ts";
 import { activeAgentName } from "../../platform/subagent-child.ts";
@@ -120,6 +125,11 @@ interface LaneOwner {
 
 interface OpenLane extends LaneOwner {
   readonly report: KeptReport;
+}
+
+/** Whether two entries of one plugin come from the same install, so only the option values differ. */
+function isSameInstall(one: CacheEntry, other: CacheEntry): boolean {
+  return one.resolvedSource === other.resolvedSource && isDeepStrictEqual(one.config, other.config);
 }
 
 /**
@@ -252,11 +262,13 @@ export function createChildHooks(deps: ChildHooksDeps): ChildHooks {
     };
   }
 
-  // The main session's hooks and values take the place of those that the child
-  // read. A plugin that only the child has keeps what the child read.
+  // The main session's option values take the place of those that the child
+  // read. A plugin that only the child has, or that the child read in another
+  // version, keeps what the child read.
   function takeHeldEntries(runtime: HooksRuntime): void {
     for (const [key, entry] of deps.held()) {
-      if (runtime.parsedConfigEntries().has(key)) {
+      const own = runtime.parsedConfigEntries().get(key);
+      if (own !== undefined && isSameInstall(own, entry)) {
         runtime.setParsedConfig(key, entry);
       }
     }

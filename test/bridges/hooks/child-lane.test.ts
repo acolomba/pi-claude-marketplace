@@ -1,5 +1,5 @@
 import assert from "node:assert/strict";
-import { mkdir, readFile, writeFile } from "node:fs/promises";
+import { mkdir, readFile, rm, symlink, writeFile } from "node:fs/promises";
 import { homedir } from "node:os";
 import path from "node:path";
 import { describe, test, type TestContext } from "node:test";
@@ -70,18 +70,19 @@ function stateFile(scope: "user" | "project", cwd: string): string {
   return path.join(locationsFor(scope, cwd).extensionRoot, "state.json");
 }
 
-// Installs `plugins` in one scope of the project at `cwd`.
+// Installs `plugins` in one scope of the project at `cwd`, with their files under `folder`.
 async function install(
   scope: "user" | "project",
   cwd: string,
   plugins: Readonly<Record<string, HooksJson>>,
+  folder = path.join(cwd, "plugins"),
 ): Promise<void> {
   const records: Parameters<typeof stateFor>[2] = {};
   for (const [plugin, hooks] of Object.entries(plugins)) {
     const file = hooksFile(scope, cwd, plugin);
     await mkdir(path.dirname(file), { recursive: true });
     await writeFile(file, JSON.stringify(hooks));
-    const record = pluginRecord(path.join(cwd, "plugins", plugin), true);
+    const record = pluginRecord(path.join(folder, plugin), true);
     records[plugin] = { ...record, resources: { ...record.resources, hooks: [plugin] } };
   }
 
@@ -166,6 +167,8 @@ interface MainSession {
   readonly starts: () => Promise<Record<string, unknown>[]>;
   /** Reads the installed hooks as the main session's own load does. */
   readonly readHooks: () => Promise<void>;
+  /** Registers the main session's hooks and starts it, which reads a shared store again (D-SI-01). */
+  readonly start: () => Promise<void>;
   readonly hooks: ChildHooks;
   /** What the main session showed the user. */
   readonly notices: ReturnType<typeof makeCtx>["notifications"];
@@ -209,6 +212,13 @@ async function mainSession(
       const hooks = createHooksHydration(runtime, hydration);
       await hooks.registerHooksBridge(makeMockPi([]).pi, { cwd: homedir() });
       await hooks.hydrateProjectScopeForCwd(cwd, true);
+    },
+    start: async () => {
+      const { pi, events } = makeMockPi([]);
+      await createHooksHydration(runtime, hydration).registerHooksBridge(pi, { cwd: homedir() });
+      for (const handler of events.get("session_start") ?? []) {
+        await handler({ type: "session_start", reason: "startup" }, host.ctx);
+      }
     },
     hooks: createChildHooks({
       hydration,
@@ -519,7 +529,7 @@ describe("attach", () => {
     await readHooks();
     saved = "quick";
     await install("user", cwd, {
-      demo: optionHook("read later", log),
+      demo: optionHook("held", log),
       notes: optionHook("notes", log),
     });
     const child = childOf(hooks, cwd, "child-1");
@@ -533,6 +543,115 @@ describe("attach", () => {
     const runs = (await starts()).map((run) => `${String(run.hook)} ${String(run.mode)}`);
     assert.deepStrictEqual(runs.sort(), ["held slow", "notes quick"]);
   });
+
+  test("D-FCH-02: a child runs the guard of the version that another Pi installed, when the main session's version is gone", async (t) => {
+    // arrange
+    const command = '"${CLAUDE_PLUGIN_ROOT}/guard.sh"';
+    const guard: HooksJson = {
+      PreToolUse: [{ matcher: "Bash", hooks: [{ type: "command", command }] }],
+    };
+    const { cwd, notices, readHooks, hooks } = await mainSession(t);
+    const installVersion = async (version: string): Promise<void> => {
+      const folder = path.join(cwd, "clones", version);
+      await mkdir(path.join(folder, "guard"), { recursive: true });
+      await writeFile(
+        path.join(folder, "guard", "guard.sh"),
+        `#!/bin/sh\necho '${version}' >&2\nexit 2\n`,
+        { mode: 0o755 },
+      );
+      await install("user", cwd, { guard }, folder);
+    };
+
+    await installVersion("first");
+    await readHooks();
+    await installVersion("second");
+    await rm(path.join(cwd, "clones", "first"), { recursive: true });
+    const child = childOf(hooks, cwd, "child-1");
+    await child.load();
+
+    // act
+    await child.run();
+    const answers = await child.fire("tool_call", BASH_CALL);
+
+    // assert
+    assert.deepStrictEqual(answers, [
+      { block: true, reason: `PreToolUse:Bash hook error: [${command}]: second` },
+    ]);
+    assert.deepStrictEqual(notices, []);
+  });
+
+  test("D-FCH-02: a child runs the changed hook of a plugin that another Pi updated in the same folder", async (t) => {
+    // arrange
+    const { cwd, log, starts, readHooks, hooks } = await mainSession(t);
+    await install("user", cwd, { demo: optionHook("held", log) });
+    await readHooks();
+    await install("user", cwd, { demo: optionHook("changed", log) });
+    const child = childOf(hooks, cwd, "child-1");
+    await child.load();
+
+    // act
+    await child.run();
+    await child.fire("tool_call", BASH_CALL);
+
+    // assert
+    assert.deepStrictEqual(await starts(), [{ hook: "changed", mode: "" }]);
+  });
+
+  for (const { title, failedRead, isLoop, reasons } of [
+    { title: "runs it", failedRead: 0, isLoop: false, reasons: [] },
+    {
+      title: "that cannot read the store again runs no hook, and the user hears why",
+      failedRead: 2,
+      isLoop: false,
+      reasons: ["it could not read the hooks of guard@catalog"],
+    },
+    {
+      title: "that cannot tell whose store it is runs no hook, and the user hears why",
+      failedRead: 0,
+      isLoop: true,
+      reasons: ["it could not read the hooks of guard@catalog"],
+    },
+  ]) {
+    test(`D-SI-01 / D-FCH-04: with a project's guard in the store of both scopes, a child ${title}`, async (t) => {
+      // arrange
+      let readsOfUserStore = 0;
+      const { cwd, log, notices, start, hooks } = await mainSession(t, {
+        hydration: {
+          loadState: (extensionRoot) => {
+            const isUserStore = extensionRoot === locationsFor("user", homedir()).extensionRoot;
+            readsOfUserStore += isUserStore ? 1 : 0;
+            return isUserStore && readsOfUserStore === failedRead
+              ? Promise.reject(new Error("the read failed"))
+              : loadState(extensionRoot);
+          },
+          readHooksJson,
+          readMcpServerNames: () => Promise.resolve([]),
+          readSavedOptions: readNoSavedOptions,
+        },
+      });
+      const projectFolder = path.join(cwd, ".pi");
+      process.env.PI_CODING_AGENT_DIR = path.join(cwd, "agent");
+      await mkdir(process.env.PI_CODING_AGENT_DIR);
+      await symlink(process.env.PI_CODING_AGENT_DIR, projectFolder);
+      await install("project", cwd, { guard: guardHooks(log) });
+      await start();
+      if (isLoop) {
+        await rm(projectFolder);
+        await symlink(projectFolder, projectFolder);
+      }
+
+      const child = childOf(hooks, cwd, "child-1");
+      await child.load();
+
+      // act
+      await child.run();
+      const answers = await child.fire("tool_call", BASH_CALL);
+
+      // assert
+      assert.deepStrictEqual(answers, reasons.length === 0 ? [BLOCKED] : []);
+      assert.deepStrictEqual(notices, reasons.map(closedNotice));
+    });
+  }
 
   test("D-FCH-04: the main session says once why its children run no hook", async (t) => {
     // arrange

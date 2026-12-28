@@ -53,6 +53,10 @@ const CALL_CHANNEL = "pi-mcp-adapter:runtime-tool-call:v1";
 const SECRET = "dummy-value-7";
 const KEY = "plugin_demo_srv_";
 
+// A case that mocks the timers must not stop the limit of `until`.
+const { setTimeout: startTimer, clearTimeout: stopTimer } = globalThis;
+const REACH_LIMIT_MS = 10_000;
+
 type Definition = Readonly<Record<string, unknown>>;
 
 /** One tool call that the adapter got. */
@@ -69,8 +73,11 @@ interface MemoryAdapter {
   /** What the adapter was asked and what ended, in order. */
   readonly steps: string[];
   readonly calls: readonly ToolCall[];
-  /** Settles once `reached` holds, at the end or the call that makes it hold. */
-  readonly until: (reached: () => boolean) => Promise<void>;
+  /**
+   * Settles once `reached` holds, at the end or the call that makes it hold. When
+   * it does not hold in time, the error names `awaited` and the steps so far.
+   */
+  readonly until: (awaited: string, reached: () => boolean) => Promise<void>;
 }
 
 /** How an adapter answers. */
@@ -131,10 +138,15 @@ function createMemoryAdapter({
     request.result = callAnswer({ server, tool, args });
     tellWatchers();
   });
-  const until = (reached: () => boolean): Promise<void> =>
-    new Promise((resolve) => {
+  const until = (awaited: string, reached: () => boolean): Promise<void> =>
+    new Promise((resolve, reject) => {
+      const limit = startTimer(() => {
+        const seen = steps.length === 0 ? "nothing" : steps.join(", ");
+        reject(new Error(`pi-mcp-adapter did not reach: ${awaited}. It did: ${seen}`));
+      }, REACH_LIMIT_MS);
       const settleOnceReached = (): void => {
         if (reached()) {
+          stopTimer(limit);
           resolve();
         }
       };
@@ -954,7 +966,7 @@ describe("afterLoad", () => {
 
     // act
     const loaded = afterLoad();
-    await adapter.until(() => adapter.servers.size === 0);
+    await adapter.until("no server in memory", () => adapter.servers.size === 0);
     await setImmediate();
     const beforeTheEnd = { steps: [...adapter.steps], keys: new Set(keys) };
     end(undefined);
@@ -1090,7 +1102,7 @@ describe("afterLoad", () => {
 
     // act
     const loaded = afterLoad();
-    await adapter.until(() => adapter.calls.length === 2);
+    await adapter.until("two calls", () => adapter.calls.length === 2);
     const called = adapter.calls.map(({ server }) => server);
     answer({ ok: false, error: new Error("MCP tool call failed: tool_not_found") });
     await loaded;
@@ -1140,7 +1152,7 @@ describe("afterLoad", () => {
     const loaded = afterLoad().then(() => {
       returned = true;
     });
-    await adapter.until(() => adapter.calls.length === 1);
+    await adapter.until("one call", () => adapter.calls.length === 1);
     t.mock.timers.tick(9_999);
     await setImmediate();
     const beforeTheLimit = returned;
@@ -1174,7 +1186,7 @@ describe("afterLoad", () => {
 
       // act
       const older = afterLoad();
-      await adapter.until(() => reached(adapter));
+      await adapter.until(point, () => reached(adapter));
       await writeState(fixture, "user", {});
       const newer = afterLoad();
       release(undefined);
