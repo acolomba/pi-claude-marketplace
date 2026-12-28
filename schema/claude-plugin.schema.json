@@ -189,7 +189,8 @@
                           "hook matcher mismatch",
                           "workflow folder shared",
                           "workflow name taken",
-                          "workflow kept"
+                          "workflow kept",
+                          "engines mismatch"
                         ]
                       }
                     },
@@ -376,7 +377,8 @@
                     "hook matcher mismatch",
                     "workflow folder shared",
                     "workflow name taken",
-                    "workflow kept"
+                    "workflow kept",
+                    "engines mismatch"
                   ]
                 }
               },
@@ -595,7 +597,8 @@
                           "hook matcher mismatch",
                           "workflow folder shared",
                           "workflow name taken",
-                          "workflow kept"
+                          "workflow kept",
+                          "engines mismatch"
                         ]
                       }
                     },
@@ -782,7 +785,8 @@
                     "hook matcher mismatch",
                     "workflow folder shared",
                     "workflow name taken",
-                    "workflow kept"
+                    "workflow kept",
+                    "engines mismatch"
                   ]
                 }
               },
@@ -1077,7 +1081,8 @@
                       "hook matcher mismatch",
                       "workflow folder shared",
                       "workflow name taken",
-                      "workflow kept"
+                      "workflow kept",
+                      "engines mismatch"
                     ]
                   }
                 },
@@ -1315,7 +1320,8 @@
                       "hook matcher mismatch",
                       "workflow folder shared",
                       "workflow name taken",
-                      "workflow kept"
+                      "workflow kept",
+                      "engines mismatch"
                     ]
                   }
                 },
@@ -1638,7 +1644,8 @@
                             "hook matcher mismatch",
                             "workflow folder shared",
                             "workflow name taken",
-                            "workflow kept"
+                            "workflow kept",
+                            "engines mismatch"
                           ]
                         }
                       },
@@ -1884,7 +1891,8 @@
                             "hook matcher mismatch",
                             "workflow folder shared",
                             "workflow name taken",
-                            "workflow kept"
+                            "workflow kept",
+                            "engines mismatch"
                           ]
                         }
                       },
@@ -2064,7 +2072,8 @@
               "hook matcher mismatch",
               "workflow folder shared",
               "workflow name taken",
-              "workflow kept"
+              "workflow kept",
+              "engines mismatch"
             ]
           }
         }
@@ -2394,7 +2403,8 @@
                     "hook matcher mismatch",
                     "workflow folder shared",
                     "workflow name taken",
-                    "workflow kept"
+                    "workflow kept",
+                    "engines mismatch"
                   ]
                 }
               },
@@ -2598,7 +2608,8 @@
                           "hook matcher mismatch",
                           "workflow folder shared",
                           "workflow name taken",
-                          "workflow kept"
+                          "workflow kept",
+                          "engines mismatch"
                         ]
                       }
                     },
@@ -2785,7 +2796,8 @@
                     "hook matcher mismatch",
                     "workflow folder shared",
                     "workflow name taken",
-                    "workflow kept"
+                    "workflow kept",
+                    "engines mismatch"
                   ]
                 }
               },

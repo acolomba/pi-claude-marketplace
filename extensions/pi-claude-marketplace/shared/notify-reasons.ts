@@ -193,7 +193,9 @@ export type FailureReason =
   // write. Install, enable, update, reinstall, and apply all refuse with them,
   // so they live in the shared failure group, as FIX-03's member does.
   | "workflow folder shared"
-  | "workflow name taken";
+  | "workflow name taken"
+  // D-CPL5-06: the plugin needs another Claude Code release.
+  | "engines mismatch";
 
 /**
  * D-102-06: author-declared install-time state -- a fact the plugin's OWN

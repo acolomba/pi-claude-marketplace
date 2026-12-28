@@ -11,6 +11,7 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
 
+import { CLAUDE_CODE_VERSION } from "../../extensions/pi-claude-marketplace/domain/claude-code-version.ts";
 import { STATE_SCHEMA_VERSION } from "../../extensions/pi-claude-marketplace/persistence/state-io.ts";
 import {
   MCP_ADAPTER_WRITE_ERROR_TOKEN,
@@ -219,4 +220,22 @@ test("reads git's output at the end of a notice line as the git output token", (
 
   // assert
   assert.strictEqual(projected, "  cause: Failed. -> git printed: {git output}\nnext line");
+});
+
+test("projects only the exact Claude Code release in a result", () => {
+  // arrange
+  const release = "Claude Code " + CLAUDE_CODE_VERSION;
+  const others = [
+    release + "0",
+    release + ".1",
+    release + "-rc",
+    release + "+build",
+    "Claude Code 0.0.0",
+  ].join(", ");
+
+  // act
+  const projected = projectTokens("causeChain", release + ". " + others, runTokens());
+
+  // assert
+  assert.equal(projected, "Claude Code {claude code release}. " + others);
 });

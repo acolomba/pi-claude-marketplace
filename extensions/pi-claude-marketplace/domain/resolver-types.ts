@@ -207,6 +207,8 @@ interface MaterializableFields {
       }>
     >
   >;
+  // D-CPL5-06: raw engines from plugin.json, never persisted.
+  manifestEngines: Type.TOptional<Type.TUnknown>;
   // MSEL-04: the subset pi-mcp-adapter supports, which the mcp phase stages
   // under every MCP implementation.
   mcpServers: McpServersFieldSchema;

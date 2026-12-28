@@ -1752,6 +1752,34 @@ function quotedName(name: string): string {
   return `"${name}"`;
 }
 
+/** D-CPL5-06: the display range and whether a higher release could satisfy it. */
+export interface EngineMisfit {
+  readonly range: string;
+  readonly needsNewer: boolean;
+}
+
+/** Refuses a plugin whose range excludes the followed Claude Code release. */
+export class EngineRangeError extends Error {
+  readonly plugin: string;
+  readonly version: string | undefined;
+  readonly misfit: EngineMisfit;
+
+  constructor(
+    message: string,
+    opts: {
+      readonly plugin: string;
+      readonly version: string | undefined;
+      readonly misfit: EngineMisfit;
+    },
+  ) {
+    super(message);
+    this.name = "EngineRangeError";
+    this.plugin = opts.plugin;
+    this.version = opts.version;
+    this.misfit = opts.misfit;
+  }
+}
+
 /**
  * GV-01: a plugin of Claude Code's plugin directory picks no release tag, and
  * the copy its catalog lists declares a version outside the range its

@@ -4,6 +4,7 @@ import {
   DependencyCascadeError,
   DirectoryPinUnsatisfiedError,
   InstallMarketplaceAddError,
+  EngineRangeError,
   WorkflowPlacementRefusedError,
 } from "../../shared/errors.ts";
 import { classifyGitHostFailure } from "../../shared/git-failure-classifiers.ts";
@@ -603,6 +604,10 @@ function memberReasons(
   // GV-01: a plugin directory copy outside its dependents' range.
   if (subject.error instanceof DirectoryPinUnsatisfiedError) {
     return ["version conflict"];
+  }
+
+  if (subject.error instanceof EngineRangeError) {
+    return ["engines mismatch"];
   }
 
   const gitReason = classifyGitHostFailure(subject.error);

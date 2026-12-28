@@ -169,6 +169,7 @@ import { assertWorkflowFolderFree, workflowHolderOf, workflowKeepFor } from "../
 
 import { materializeMarketplaceTagClone } from "./clone-cache.ts";
 import { discoverGeneratedNames } from "./discover-names.ts";
+import { judgeEngines } from "./engine-check.ts";
 import { probeInstallClone, type InstallCloneCacheSeam } from "./install-clone-probe.ts";
 import { mcpDependencyOf } from "./mcp-verdict.ts";
 import {
@@ -948,6 +949,8 @@ async function preflightInstallResolve(
     );
   }
 
+  await assertEnginesFit(targetMp, { opts, entry, resolved, resolvedSha });
+
   // After the gate `resolved` is narrowed to the materializable union
   // (`installable | partially-available`); pluginRoot etc. are reachable.
   // The `partially-available` arm carries only supported kinds in
@@ -961,6 +964,53 @@ async function preflightInstallResolve(
     marketplaceRoot: targetMp.marketplaceRoot,
   };
 }
+
+/** D-CPL5-06: an extension downgrade must still let the user enable the recorded release. */
+async function assertEnginesFit(
+  targetMp: MarketplaceRecordLike,
+  copy: {
+    readonly opts: InstallLedgerOptions;
+    readonly entry: PluginEntry;
+    readonly resolved: MaterializablePlugin;
+    readonly resolvedSha: string | undefined;
+  },
+): Promise<void> {
+  const { opts, entry, resolved, resolvedSha } = copy;
+  const answer = await judgeEngines({
+    entry,
+    resolved,
+    marketplace: {
+      marketplaceRoot: targetMp.marketplaceRoot,
+      marketplaceSource: targetMp.source,
+    },
+    sourcePin: opts.sourcePinOverride,
+    releaseVersion: opts.resolvedVersion,
+  });
+  if (answer?.kind !== "refused") {
+    return;
+  }
+
+  const kept = ownValue(targetMp.plugins, entry.name);
+  if (opts.allowExistingRecord === true && kept !== undefined) {
+    if (kept.resolvedSha !== undefined || resolvedSha !== undefined) {
+      if (kept.resolvedSha === resolvedSha) {
+        return;
+      }
+    } else {
+      const version = await resolvePluginVersion(entry, resolved, {
+        marketplaceName: targetMp.name,
+        marketplaceRoot: targetMp.marketplaceRoot,
+      });
+      if (version === kept.version) {
+        return;
+      }
+    }
+  }
+
+  throw answer.error;
+}
+
+type MarketplaceRecordLike = ExtensionState["marketplaces"][string];
 
 /** Cuts a directory-pin refusal field as Claude Code does (D-PL3-09). */
 function cutPinField(text: string): string {

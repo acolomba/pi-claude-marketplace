@@ -6,6 +6,7 @@ import test from "node:test";
 
 import { canonicalCloneUrl } from "../../../extensions/pi-claude-marketplace/domain/clone-key.ts";
 import { pathSource } from "../../../extensions/pi-claude-marketplace/domain/source.ts";
+import { computeHashVersion } from "../../../extensions/pi-claude-marketplace/domain/version.ts";
 import { defaultPluginTransportContext } from "../../../extensions/pi-claude-marketplace/orchestrators/marketplace/shared.ts";
 import {
   installedPluginOutcome,
@@ -33,6 +34,7 @@ import {
   InstallMarketplaceAddError,
   InvalidMarketplaceManifestError,
   ManualRecoveryError,
+  EngineRangeError,
   PluginShapeError,
   ReservedMarketplaceNameError,
   serializeCauseChain,
@@ -5601,4 +5603,83 @@ for (const [command, previous] of [
     const doc: unknown = JSON.parse(await readFile(locations.mcpAdapterJsonPath, "utf8"));
     assert.partialDeepStrictEqual(doc, { mcpServers: { plugin_tools_srv_: { disabled: true } } });
   });
+}
+
+const remoteTools = { kind: "github", raw: "org/tools", owner: "org", repo: "tools" } as const;
+const incompatibleEngines = { "claude-code": ">99" };
+
+for (const install of [previewInstall, runInstallLedger]) {
+  test(install.name + " refuses incompatible engines before writing", async (t) => {
+    // arrange
+    const { cwd } = await createHermeticEnvironment(t, "engine-refusal-");
+    const { state } = await seedPlugin(cwd, {
+      marketplaceSource: remoteTools,
+      pluginJson: { engines: incompatibleEngines },
+      components: { skills: ["tool"] },
+    });
+    const locations = locationsFor("project", cwd);
+    const before = structuredClone(state);
+    const bytes = await readFile(locations.stateJsonPath);
+
+    // act
+    const operation = install(state, locations, projectInstallOptions(cwd));
+
+    // assert
+    await assert.rejects(operation, EngineRangeError);
+    assert.deepEqual(state, before);
+    assert.deepEqual(await readFile(locations.stateJsonPath), bytes);
+    await assert.rejects(readdir(locations.skillsTargetDir), { code: "ENOENT" });
+  });
+}
+
+for (const identity of ["commit", "version", "hash"]) {
+  for (const same of [true, false]) {
+    test(
+      "enable " +
+        (same ? "accepts the recorded " : "refuses another ") +
+        identity +
+        " when engines do not fit",
+      async (t) => {
+        // arrange
+        const { cwd } = await createHermeticEnvironment(t, "engine-enable-");
+        const { state, pluginRoot } = await seedPlugin(cwd, {
+          preinstalled: true,
+          marketplaceSource: remoteTools,
+          pluginJson: {
+            version: identity === "hash" ? undefined : "2",
+            engines: incompatibleEngines,
+          },
+          ...(identity === "commit" && {
+            gitSource: { source: "url", url: "https://example.com/org/repo", sha: RESOLVED_SHA },
+          }),
+        });
+        const record = state.marketplaces.marketplace?.plugins.empty;
+        assert.ok(record);
+        record.enabled = false;
+        if (identity === "commit") {
+          record.resolvedSha = same ? RESOLVED_SHA : "b".repeat(40);
+        } else if (same) {
+          record.version = identity === "hash" ? await computeHashVersion(pluginRoot) : "2";
+        }
+
+        // act
+        const operation = runInstallLedger(state, locationsFor("project", cwd), {
+          ...projectInstallOptions(cwd),
+          allowExistingRecord: true,
+          cloneProbe: () =>
+            Promise.resolve({
+              result: { kind: "materialized", pluginRoot, resolvedSha: RESOLVED_SHA },
+              resolvedSha: RESOLVED_SHA,
+            }),
+        });
+
+        // assert
+        if (same) {
+          assert.equal((await operation).kind, "installed");
+        } else {
+          await assert.rejects(operation, EngineRangeError);
+        }
+      },
+    );
+  }
 }

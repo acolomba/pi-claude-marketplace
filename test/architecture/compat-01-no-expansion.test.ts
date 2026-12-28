@@ -333,6 +333,8 @@ const EXPECTED_REASONS = [
   "workflow name taken",
   // D-SI-02 / WISO-04: a removal kept a workflow file that the other scope also claims.
   "workflow kept",
+  // D-CPL5-06
+  "engines mismatch",
 ] as const;
 
 const EXPECTED_STATUS_TOKENS = [

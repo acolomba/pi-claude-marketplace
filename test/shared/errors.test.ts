@@ -14,6 +14,7 @@ import {
   DependencyCascadeError,
   DependencyDeclarationsUnreadableError,
   DirectoryPinUnsatisfiedError,
+  EngineRangeError,
   errorMessage,
   errorWithCleanupFailures,
   errorWithManualRecovery,
@@ -3727,4 +3728,24 @@ describe("WorkflowClaimsUnreadableError", () => {
       assert.doesNotMatch(error.message.replace("/claude:plugin", ""), /[/\\]/u);
     });
   }
+});
+
+describe("EngineRangeError", () => {
+  test("retains the declaration behind a refusal", () => {
+    // arrange
+    const declaration = {
+      plugin: "tool",
+      version: "2",
+      misfit: { range: ">99", needsNewer: true },
+    };
+
+    // act
+    const error = new EngineRangeError("refused", declaration);
+
+    // assert
+    assert.deepEqual(
+      [error.name, error.message, error.plugin, error.version, error.misfit],
+      ["EngineRangeError", "refused", "tool", "2", declaration.misfit],
+    );
+  });
 });

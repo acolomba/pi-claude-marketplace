@@ -4,6 +4,7 @@ import {
   InstallMarketplaceAddError,
   PluginShapeError,
   StateLockHeldError,
+  EngineRangeError,
   WorkflowPlacementRefusedError,
 } from "../../shared/errors.ts";
 import { classifyGitHostFailure } from "../../shared/git-failure-classifiers.ts";
@@ -185,6 +186,10 @@ function runtimeFailureReasons(
 
   if (err instanceof WorkflowPlacementRefusedError) {
     return [err.reason];
+  }
+
+  if (err instanceof EngineRangeError) {
+    return ["engines mismatch"];
   }
 
   return gitReason !== undefined ? [gitReason] : [];

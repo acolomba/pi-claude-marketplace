@@ -193,6 +193,8 @@ const EXPECTED_REASONS = [
   "workflow folder shared",
   "workflow name taken",
   "workflow kept",
+  // D-CPL5-06
+  "engines mismatch",
 ] as const;
 
 const EXPECTED_STATUS_TOKENS = [
