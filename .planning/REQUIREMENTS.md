@@ -130,8 +130,8 @@ A project rule (NFR-5, NFR-10, a rule-pack chokepoint, an earlier exclusion) is 
 - [x] **PMNF-02**: The manifest name is the prefix of a plugin's components, as in Claude Code. An installed plugin moves to the new names through a documented command. **[decision]** Rows: M-02.
 - [ ] **PMNF-03**: `engines` and `optionalDependencies` have the effect that Claude Code gives them. Rows: M-18, M-20, Y-10.
 - [ ] **PMNF-04**: A catalog's own fields work, its owner included, and one bad entry does not refuse the catalog. A duplicate plugin name still does (D-PS-16). Rows: K-03, K-04, K-07 to K-11, K-13, E-05.
-- [ ] **PMNF-05**: A `settings.json` with no key that Claude Code honors does not make a plugin partial, and `info` names a manifest field that nothing reads. Rows: C-23, C-24.
-- [ ] **PMNF-06**: The `binaries` field has the effect that Claude Code gives it, once the phase finds the contract. **[decision]** Rows: C-21.
+- [x] **PMNF-05**: A `settings.json` with no key that Claude Code honors does not make a plugin partial, and `info` names a manifest field that nothing reads. Rows: C-23, C-24.
+- [x] **PMNF-06**: The `binaries` field has the effect that Claude Code gives it, once the phase finds the contract. **[decision]** Rows: C-21.
 - [x] **PMNF-07**: `update` moves a plugin from git to a new commit only when the version that the plugin or its entry names has changed, as in Claude Code (D-CPL-09). A plugin that names no version moves with each commit, as today. Rows: the limits of `manifest.plugin.version` and `marketplace.entry.version`.
 
 ### Plugin sources (PSRK)
@@ -291,8 +291,8 @@ The roadmap fills this table.
 | PMNF-02 | Phase 5 | Complete |
 | PMNF-03 | Phase 5 | Pending |
 | PMNF-04 | Phase 5 | Pending |
-| PMNF-05 | Phase 5 | Pending |
-| PMNF-06 | Phase 5 | Pending |
+| PMNF-05 | Phase 5 | Complete |
+| PMNF-06 | Phase 5 | Complete |
 | PMNF-07 | Phase 5 | Complete |
 | PSRK-01 | Phase 17 | Pending |
 | PSRK-02 | Phase 17 | Pending |
