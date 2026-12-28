@@ -43,11 +43,16 @@
  *   gets its reference back (D-PO2-07); the load itself tells the user
  *   (D-PO1-08).
  * - A run that finds nothing to change writes nothing and reports nothing
- *   (RECON-05). A held lock skips the scope. The run at the end of the load then
- *   names each agent whose file stays as it is, because only another load can
- *   bring it in line. Any other failure, a context that throws included, is
- *   debug-logged on the `mcp` channel, and no run rejects (NFR-2).
+ *   (RECON-05). A held lock skips the scope at once at `session_start`. The run
+ *   at the end of the load tries the lock a few times first, because another load
+ *   holds it only for a moment. Then it names each agent whose file is still
+ *   behind, because only another load can bring it in line. While pi-subagents is
+ *   not loaded, nothing reads the files, so that run neither waits nor names an
+ *   agent. Any other failure, a context that throws included, is debug-logged on
+ *   the `mcp` channel, and no run rejects (NFR-2).
  */
+
+import { setTimeout as sleep } from "node:timers/promises";
 
 import { needsAgentRewrite, outdatedAgents, rewriteAgents } from "../../bridges/agents/index.ts";
 import { locationsFor } from "../../persistence/locations.ts";
@@ -102,6 +107,21 @@ export interface AgentGrantsStepOptions {
   readonly relate?: typeof scopeRootsRelation;
 }
 
+/** What the run at the end of a load asks beside its input. */
+export interface AgentGrantsAfterLoadOptions extends AgentGrantsStepOptions {
+  /** Waits between two tries for a held lock; a timer by default. */
+  readonly wait?: (ms: number) => Promise<void>;
+}
+
+/** Waits for a number of milliseconds. */
+type Wait = NonNullable<AgentGrantsAfterLoadOptions["wait"]>;
+
+/** How often the run at the end of a load waits for a held lock before it gives up. */
+const LOCK_WAITS = 2;
+
+/** How long each of these waits is. */
+const LOCK_WAIT_MS = 100;
+
 /**
  * The option values of each enabled plugin that the scope records, by the row
  * of an agent of the plugin (D-PO2-05).
@@ -155,6 +175,8 @@ function optionsLoader(locations: ScopedLocations, cwd: string): () => Promise<A
 /** What the rewrite of either scope brings the grants in line with. */
 interface RewriteFacts extends Pick<AgentGrantsStepOptions, "memoryServersOf"> {
   readonly active: McpImplementationId | undefined;
+  /** Set for a run that waits for a held lock and names the agents that stay behind. */
+  readonly wait: Wait | undefined;
 }
 
 /**
@@ -182,14 +204,37 @@ async function rewriteUnderLock(
 }
 
 /**
- * Brings one scope's agent files in line; never rejects. It returns one notice
- * for each agent whose file a held lock leaves as it is. The files are read
- * again for that, because the holder of the lock can have written them.
+ * Tries the rewrite again after each of `waits` waits, and returns false when
+ * the lock is still held. Another load holds it only for a moment, and the locked
+ * pass reads the files again, so it writes nothing that the other load wrote.
+ */
+async function rewriteOnceFree(
+  locations: ScopedLocations,
+  input: AgentRewriteInput,
+  wait: Wait,
+  waits: number,
+): Promise<boolean> {
+  if (waits === 0) {
+    return false;
+  }
+
+  await wait(LOCK_WAIT_MS);
+  return (
+    (await rewriteUnderLock(locations, input)) ||
+    (await rewriteOnceFree(locations, input, wait, waits - 1))
+  );
+}
+
+/**
+ * Brings one scope's agent files in line; never rejects. With `wait`, it tries a
+ * held lock again and returns one notice for each agent whose file is still
+ * behind then. The files are read again for that, because the holder of the lock
+ * can have written them.
  */
 async function rewriteScope(
   scope: Scope,
   cwd: string,
-  { active, memoryServersOf }: RewriteFacts,
+  { active, memoryServersOf, wait }: RewriteFacts,
 ): Promise<readonly McpAgentNotUpdatedNotice[]> {
   try {
     const locations = locationsFor(scope, cwd);
@@ -212,11 +257,18 @@ async function rewriteScope(
       return [];
     }
 
-    if (await rewriteUnderLock(locations, input)) {
+    if (
+      (await rewriteUnderLock(locations, input)) ||
+      (wait !== undefined && (await rewriteOnceFree(locations, input, wait, LOCK_WAITS)))
+    ) {
       return [];
     }
 
     hookDebugLog(`agent grants of the ${scope} scope skipped: its state lock is held`, "mcp");
+    if (wait === undefined) {
+      return [];
+    }
+
     const agents = await outdatedAgents(locations, input);
     return agents.map((agent) => ({ kind: "agent-not-updated", scope, ...agent }));
   } catch (error: unknown) {
@@ -225,10 +277,11 @@ async function rewriteScope(
   }
 }
 
-/** One run of the step over both scopes, with the notices about held locks; never rejects. */
+/** One run of the step over both scopes; never rejects. Only a run with `wait` returns notices. */
 async function rewriteScopes(
   input: AgentGrantsStepInput,
   { env, memoryServersOf, relate = scopeRootsRelation }: AgentGrantsStepOptions,
+  wait?: Wait,
 ): Promise<readonly McpAgentNotUpdatedNotice[]> {
   if (isSubagentChild(env)) {
     return [];
@@ -239,6 +292,7 @@ async function rewriteScopes(
     const facts = {
       active: mcpImplementation === "none" ? undefined : mcpImplementation,
       memoryServersOf,
+      wait,
     };
     const cwd = input.ctx.cwd;
     if (!(await scopeRootsDistinct(cwd, relate))) {
@@ -274,14 +328,16 @@ export async function agentGrantsStep(
 
 /**
  * D-PO5-04: the same step at the end of a load, after the load settled which
- * servers have an entry. It names each agent whose file a held lock leaves as it
- * is.
+ * servers have an entry. It waits a moment for a held lock and then names each
+ * agent whose file is still behind. Without pi-subagents no agent can start from
+ * its file, so the run then behaves as the one at `session_start`.
  */
 export async function agentGrantsAfterLoad(
   input: AgentGrantsStepInput,
-  options: AgentGrantsStepOptions,
+  { wait = sleep, ...options }: AgentGrantsAfterLoadOptions,
 ): Promise<void> {
-  const notices = await rewriteScopes(input, options);
+  const { piSubagentsLoaded } = input.snapshot.softDeps;
+  const notices = await rewriteScopes(input, options, piSubagentsLoaded ? wait : undefined);
   try {
     notifyMcpConfigNotices(input.ctx, input.snapshot, notices);
   } catch (error: unknown) {

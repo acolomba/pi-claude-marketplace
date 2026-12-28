@@ -1288,6 +1288,81 @@ Feature: MCP server agent grants
       | state.json       | user              | failed             | lock held           | state.json@state.json | state.json | failed | lock held | user  | Another pi-claude-marketplace operation is in progress for user scope (.state-lock). Retry after it completes. | false           |       |                  |
     Then the installed mcp agent names these tools: "mcp:plugin_demo_tagged_"
 
+  @adapter-only
+  Scenario: A load names no agent whose file is right already while another process holds the lock of the scope (D-PO5-04, D-06)
+    Given the marketplace "fixtures" is published as a dir source
+    Given the marketplace "fixtures" offers these plugins:
+      | name | version |
+      | demo | 1.0.0   |
+    Given the published plugin "demo" of the marketplace "fixtures" has the file ".claude-plugin/plugin.json" with this text:
+      """
+      {
+        "name": "demo",
+        "version": "1.0.0",
+        "userConfig": {
+          "token": { "type": "string", "title": "Token", "description": "The token.", "sensitive": true }
+        }
+      }
+      """
+    Given the published plugin "demo" of the marketplace "fixtures" has the file ".mcp.json" with these stub mcp servers:
+      """
+      {"mcpServers": {"tagged": {"stub": {"plugin": "${user_config.token}/demo"}}}}
+      """
+    Given the published plugin "demo" of the marketplace "fixtures" has the agent "runner" granted the mcp tool "mcp__plugin_demo_tagged"
+    Given the marketplace "fixtures" is added to the user scope
+    Given pi runs with the scripted model, pi-subagents, and the mcp implementation
+    Given the user has run "/claude:plugin install demo@fixtures --scope user", which did not fail
+    Given the user has reloaded pi
+    Given the user has copied the agents index
+    Given the user has run "/claude:plugin configure demo@fixtures token=core-7", which did not fail
+    Given the user has reloaded pi
+    Given the agents index is the copy again, as a load that ended early leaves it
+    Given another process holds the state lock of the user scope
+    When the user reloads pi
+    Then the session reports these results:
+      | kind                      | severity | needs reload | summary                      | tally failures | tally label | tally warnings |
+      | reconcile-applied-cascade | error    | false        | Some operations have failed. | 2              | Reconcile   | 0              |
+    Then the results list these marketplaces and plugins:
+      | marketplace name | marketplace scope | marketplace status | marketplace reasons | id                    | name       | status | reasons   | scope | cause chain                                                                                                    | cause truncated | leaks | rollback partial |
+      | state.json       | user              | failed             | lock held           | state.json@state.json | state.json | failed | lock held | user  | Another pi-claude-marketplace operation is in progress for user scope (.state-lock). Retry after it completes. | false           |       |                  |
+    Then the installed mcp agent names these tools: "mcp__plugin_demo_tagged_"
+
+  @adapter-only
+  Scenario: A load without pi-subagents names no agent while another process holds the lock of the scope (D-PO5-04, D-06)
+    Given the marketplace "fixtures" is published as a dir source
+    Given the marketplace "fixtures" offers these plugins:
+      | name | version |
+      | demo | 1.0.0   |
+    Given the published plugin "demo" of the marketplace "fixtures" has the file ".claude-plugin/plugin.json" with this text:
+      """
+      {
+        "name": "demo",
+        "version": "1.0.0",
+        "userConfig": {
+          "token": { "type": "string", "title": "Token", "description": "The token.", "sensitive": true }
+        }
+      }
+      """
+    Given the published plugin "demo" of the marketplace "fixtures" has the file ".mcp.json" with these stub mcp servers:
+      """
+      {"mcpServers": {"tagged": {"stub": {"plugin": "${user_config.token}/demo"}}}}
+      """
+    Given the published plugin "demo" of the marketplace "fixtures" has the agent "runner" granted the mcp tool "mcp__plugin_demo_tagged"
+    Given the marketplace "fixtures" is added to the user scope
+    Given pi runs with the scripted model and the mcp implementation
+    Given the user has run "/claude:plugin install demo@fixtures --scope user", which did not fail
+    Given the user has reloaded pi
+    Given the user has run "/claude:plugin configure demo@fixtures token=core-7", which did not fail
+    Given another process holds the state lock of the user scope
+    When the user reloads pi
+    Then the session reports these results:
+      | kind                      | severity | needs reload | summary                      | tally failures | tally label | tally warnings |
+      | reconcile-applied-cascade | error    | false        | Some operations have failed. | 2              | Reconcile   | 0              |
+    Then the results list these marketplaces and plugins:
+      | marketplace name | marketplace scope | marketplace status | marketplace reasons | id                    | name       | status | reasons   | scope | cause chain                                                                                                    | cause truncated | leaks | rollback partial |
+      | state.json       | user              | failed             | lock held           | state.json@state.json | state.json | failed | lock held | user  | Another pi-claude-marketplace operation is in progress for user scope (.state-lock). Retry after it completes. | false           |       |                  |
+    Then the installed mcp agent names these tools: "mcp:plugin_demo_tagged_"
+
   @own-implementation
   Scenario: An agent of a server that runs without an entry keeps its grant over a switch of the MCP implementation (D-PO5-04, D-MB-03)
     Given the marketplace "fixtures" is published as a dir source
