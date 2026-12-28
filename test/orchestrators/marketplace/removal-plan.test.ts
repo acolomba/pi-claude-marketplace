@@ -164,12 +164,36 @@ describe("readMarketplaceRemoval", () => {
         );
         assert.deepEqual(plan.dependencies, []);
         assert.deepEqual(
+          plan.kept.filter(({ declaredInOther }) => declaredInOther).map(({ key }) => key),
+          ["shared@tools", "other@tools"],
+        );
+        assert.deepEqual(
+          plan.kept.filter(({ dependency }) => dependency).map(({ key }) => key),
+          ["kept@tools", "orphan@tools"],
+        );
+        assert.deepEqual(
           plan.held,
           disabled ? [] : [{ plugin: "lib", dependents: ["shared@tools"] }],
         );
       },
     );
   }
+
+  test("a Local file with no plugin section claims no retained installations", async (t) => {
+    // arrange
+    const args = await fixture(t, { app: {} });
+    const { schemaVersion, marketplaces } = config();
+    await writeFile(
+      args.locations.localConfigJsonPath,
+      JSON.stringify({ schemaVersion, marketplaces }),
+    );
+
+    // act
+    const plan = await readMarketplaceRemoval({ ...args, target: config() });
+
+    // assert
+    assert.deepEqual(plan.kept, [{ key: "app@tools", neededBy: [] }]);
+  });
 
   test("both declare an empty marketplace", async (t) => {
     const args = await fixture(t);
@@ -418,7 +442,7 @@ describe("readNeeders", () => {
           layerOnly: true,
           removed: ["lib@tools"],
           unused: [],
-          kept: [{ key: "off@tools", neededBy: [] }],
+          kept: [{ key: "off@tools", neededBy: [], declaredInOther: true }],
           ...(disabled && { needers: [{ key: "off@tools", enabled: false }] }),
         });
       },

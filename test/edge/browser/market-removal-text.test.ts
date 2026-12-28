@@ -52,7 +52,9 @@ test("a final record without installations still warns about retained data", () 
 for (const local of [true, false]) {
   test("retention names the other declaration and holders for local = " + String(local), () => {
     const kept = [
-      { key: "app@tools", neededBy: [] },
+      { key: "app@tools", neededBy: [], declaredInOther: true as const },
+      { key: "neither@tools", neededBy: [] },
+      { key: "orphan@tools", neededBy: [], dependency: true as const },
       { key: "lib@tools", neededBy: ["one@spare"] },
     ];
     const result = marketRemovalQuestion(
@@ -63,6 +65,8 @@ for (const local of [true, false]) {
       "Remove this marketplace declaration and its plugin declarations from the selected configuration. The other configuration retains the marketplace.",
       "Will retain:",
       local ? "  app@tools (declared in Base)" : "  app@tools (declared in Local)",
+      "  neither@tools (not declared in either configuration)",
+      "  orphan@tools (dependency outside this removal)",
       "  lib@tools (needed by one@spare)",
     ]);
   });

@@ -1043,3 +1043,23 @@ Feature: Plugin TUI remove marketplace
       Cancel    Remove
       ⊘ Removal preview changed. Review it again. See Messages.
       """
+
+  Scenario: A plugin declared in neither configuration stays without a Local declaration
+    Given the marketplace "tools" is published as a dir source
+    Given the marketplace "tools" offers these plugins:
+      | name | version |
+      | app  | 1.0.0   |
+    Given the marketplace "tools" is added to the project scope
+    Given the user has run "/claude:plugin marketplace add {home}/marketplaces/tools --scope project --local"
+    Given the user has run "/claude:plugin install app@tools --scope project"
+    Given a config in scope project and layer base, with this text:
+      """
+      {"schemaVersion":1}
+      """
+    Given a config in scope project and layer base, with these marketplaces:
+      | name  | source                    | autoupdate |
+      | tools | {home}/marketplaces/tools |            |
+    When the user opens the plugin picker with "/claude:plugin browse" in pi's terminal
+    When the user presses "Right Right Enter End Enter Down Enter" in the plugin browser
+    Then the browser reports "app@tools (not declared in either configuration)" and "Will retain:" without reload
+    Then the removal question highlights "Cancel"

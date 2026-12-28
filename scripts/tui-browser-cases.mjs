@@ -1066,6 +1066,16 @@ cases.push(
     "Only Pi can lose the User configuration while applying a Project setting.",
   ),
   route(
+    "RM4-neither",
+    catalog(
+      [{ ...tools(project), layers: twoLayers, autoLayers: {} }],
+      [app],
+      [held(project, false)],
+    ),
+    "X Right Right Enter End Enter Down Enter Back Back Back Exit",
+    "Only Pi can retain an installed plugin after both declaration files stop naming it.",
+  ),
+  route(
     "RM3",
     needed([
       ["app", ["lib"]],
@@ -4001,6 +4011,11 @@ const branches = [
     "marketplace-autoupdate",
     "A failed refresh after enabling Base leaves the Local value unknown",
     [["AU3-refresh", [], 9, "stale acceptance"]],
+  ],
+  [
+    "remove-marketplace",
+    "A plugin declared in neither configuration stays without a Local declaration",
+    [["RM4-neither", [], 10, "stale acceptance"]],
   ],
   [
     "remove-marketplace",

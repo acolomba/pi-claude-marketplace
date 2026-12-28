@@ -3436,7 +3436,11 @@ test("the saved fact includes an installation in a layer added after confirmatio
 
   // assert
   assert.deepStrictEqual(facts, [
-    { layerOnly: true, removed: ["app@tools"], kept: [{ key: "extra@tools", neededBy: [] }] },
+    {
+      layerOnly: true,
+      removed: ["app@tools"],
+      kept: [{ key: "extra@tools", neededBy: [], declaredInOther: true }],
+    },
   ]);
   notification.verifyInteractions();
 });

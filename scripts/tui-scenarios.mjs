@@ -1740,6 +1740,7 @@ async function replayEntry(Browser, fixture, size, steps, setup, palette) {
 // These scenarios need Pi's own modes, files, processes or errors. The
 // prototype models none of them.
 const onlyInPi = new Set([
+  "A plugin declared in neither configuration stays without a Local declaration",
   "A failed refresh after enabling Base leaves the Local value unknown",
   "All configurations warn when an override hides another Base write",
   "A Local write failure names the marketplace already changed in Base",

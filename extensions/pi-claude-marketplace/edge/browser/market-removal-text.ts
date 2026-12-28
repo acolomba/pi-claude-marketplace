@@ -76,12 +76,7 @@ export function marketRemovalQuestion(
   if (kept.length) {
     lines.push(
       "Will retain:",
-      ...kept.map(({ key, neededBy }) => {
-        const reason = neededBy.length
-          ? "needed by " + neededBy.map(clean).join(", ")
-          : "declared in " + other;
-        return "  " + clean(key) + " (" + reason + ")";
-      }),
+      ...kept.map((item) => "  " + clean(item.key) + " (" + keptBecause(item, other) + ")"),
     );
   }
 
@@ -89,6 +84,21 @@ export function marketRemovalQuestion(
   lines.push(...consequences(preview, marketplace));
 
   return { lines, canRun: true };
+}
+
+function keptBecause(
+  { neededBy, declaredInOther, dependency }: RemoveFact["kept"][number],
+  other: string,
+): string {
+  if (neededBy.length) {
+    return "needed by " + neededBy.map(clean).join(", ");
+  }
+
+  if (declaredInOther) {
+    return "declared in " + other;
+  }
+
+  return dependency ? "dependency outside this removal" : "not declared in either configuration";
 }
 
 function otherDeclarations({

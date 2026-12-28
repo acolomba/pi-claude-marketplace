@@ -1332,6 +1332,7 @@ const lengths = {
   "AU6-partial": 11,
   "AU4-base": 13,
   "AU3-refresh": 11,
+  "RM4-neither": 12,
   RM3: 9,
   RM4: 9,
   "RM7-refused": 9,

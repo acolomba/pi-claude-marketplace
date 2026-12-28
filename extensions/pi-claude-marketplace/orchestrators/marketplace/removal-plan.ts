@@ -57,6 +57,7 @@ export interface ExplicitRemoval {
     readonly sourceKey: string | undefined;
     readonly plugins: readonly string[];
   }[];
+  readonly otherPlugins?: ReadonlySet<string>;
   readonly layerOnly: boolean;
   readonly entries: readonly (readonly [string, PluginInstallRecord])[];
 }
@@ -155,6 +156,7 @@ async function planStandaloneRemove(args: {
   return {
     declarations: [target],
     layerOnly: true,
+    otherPlugins: new Set(Object.keys(other.config.plugins ?? {})),
     entries: layerRemovalEntries(args.record, args.target, other.config, args.marketplace),
   };
 }
@@ -292,11 +294,13 @@ function planMarketplaceRemoval(
   const members = order.flatMap((key) => dependencies.filter(([plugin]) => keyOf(plugin) === key));
   const enabled = read && withoutDisabledHolders(index, read.candidates);
   const gone = new Set([...removed, ...order]);
-  const kept = Object.keys(record.plugins)
-    .map(keyOf)
-    .filter((key) => !gone.has(key))
-    .map((key) => ({
+  const kept = Object.entries(record.plugins)
+    .map(([name, plugin]) => ({ key: keyOf(name), plugin }))
+    .filter(({ key }) => !gone.has(key))
+    .map(({ key, plugin }) => ({
       key,
+      ...(plan.otherPlugins?.has(key) && { declaredInOther: true as const }),
+      ...(isDependencyRecord(plugin) && { dependency: true as const }),
       neededBy: findDependents(key, index).filter((holder) => !gone.has(holder)),
     }));
   return {
@@ -331,7 +335,12 @@ export async function readMarketplaceRemoval(
 export interface RemoveFact {
   readonly layerOnly: boolean;
   readonly removed: readonly string[];
-  readonly kept: readonly { readonly key: string; readonly neededBy: readonly string[] }[];
+  readonly kept: readonly {
+    readonly key: string;
+    readonly neededBy: readonly string[];
+    readonly declaredInOther?: true;
+    readonly dependency?: true;
+  }[];
 }
 
 /** The record and physical declarations covered by the user's confirmation. */
