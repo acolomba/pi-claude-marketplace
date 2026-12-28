@@ -37,32 +37,61 @@ describe("secretSpellings", () => {
     {
       title: "a secret as it is, without the white space at its ends, and in an address",
       secrets: [" eight-ch\t"],
-      expected: ["%20eight-ch%09", " eight-ch\\t", " eight-ch\t", "eight-ch"],
+      expected: [
+        "%20eight-ch%09",
+        "+eight-ch%09",
+        " eight-ch\\t",
+        "%20eight-ch",
+        " eight-ch\t",
+        "eight-ch",
+      ],
     },
     {
       title: "a secret whose white space makes it long enough only as it is",
       secrets: ["seven-c "],
-      expected: ["seven-c%20", "seven-c "],
+      expected: ["seven-c%20", "seven-c ", "seven-c+"],
     },
     {
       title: "a quote and a backslash as a JSON text and an address write them",
       secrets: ['quo"te\\x'],
-      expected: ["quo%22te%5Cx", 'quo\\"te\\\\x', 'quo"te\\x'],
+      expected: [
+        "quo%22te%5Cx",
+        "quo%22te%5cx",
+        'quo\\"te\\\\x',
+        "quo%22te\\x",
+        "quo%22te/x",
+        'quo"te\\x',
+      ],
     },
     {
       title: "a slash, a plus, and a space as each part of an address writes them",
       secrets: ["sla/sh+a b"],
-      expected: ["sla%2Fsh%2Ba%20b", "sla/sh+a%20b", "sla/sh+a b"],
+      expected: [
+        "sla%2Fsh%2Ba%20b",
+        "sla%2fsh%2ba%20b",
+        "sla%2Fsh%2Ba+b",
+        "sla%2fsh%2ba+b",
+        "sla%2Fsh+a%20b",
+        "sla%2fsh+a%20b",
+        "sla/sh+a%20b",
+        "sla\\/sh+a b",
+        "sla/sh+a b",
+      ],
     },
     {
-      title: "a letter that is not ASCII in an address",
+      title: "a letter that is not ASCII in a JSON text and in an address",
       secrets: ["caf\u00e9-code"],
-      expected: ["caf%C3%A9-code", "caf\u00e9-code"],
+      expected: ["caf\\u00e9-code", "caf%C3%A9-code", "caf%c3%a9-code", "caf\u00e9-code"],
     },
     {
-      title: "no address form for a lone surrogate",
+      title: "a lone surrogate as a URL parser replaces it",
       secrets: ["surrogate\ud800"],
-      expected: ["surrogate\\ud800", "surrogate\ud800"],
+      expected: ["surrogate%EF%BF%BD", "surrogate%ef%bf%bd", "surrogate\\ud800", "surrogate\ud800"],
+    },
+    {
+      title: "no form that lost the tabs of the secret and is too short",
+      secrets: ["a\t\t\t\t\t\tb"],
+      expected: ["a%09%09%09%09%09%09b", "a\\t\\t\\t\\t\\t\\tb", "a\t\t\t\t\t\tb"],
     },
     {
       title: "the longer of two secrets first, and each one once",
@@ -81,6 +110,121 @@ describe("secretSpellings", () => {
 });
 
 describe("redactSecrets", () => {
+  for (const { writer, secret, printed, expected } of [
+    {
+      writer: "a URL parser in a query",
+      secret: "pass'word-1",
+      printed: "?key=pass%27word-1",
+      expected: "?key=[secret]",
+    },
+    {
+      writer: "a URL parser in a query with a bar",
+      secret: "ab|cd efgh",
+      printed: "?key=ab|cd%20efgh",
+      expected: "?key=[secret]",
+    },
+    {
+      writer: "a URL parser in a query with braces",
+      secret: "tok{en} 12345",
+      printed: "?key=tok{en}%2012345",
+      expected: "?key=[secret]",
+    },
+    {
+      writer: "a URL parser in a query that a # ends",
+      secret: "tok{en}#1 2345",
+      printed: "?key=tok{en}#1%202345",
+      expected: "?key=[secret]",
+    },
+    {
+      writer: "a URL parser in the query part of an address",
+      secret: "tok{en}#1 2345",
+      printed: "?key=tok{en}%231%202345",
+      expected: "?key=[secret]",
+    },
+    {
+      writer: "a URL parser in a path with a part of two dots",
+      secret: "tok{e'n}/../1|2",
+      printed: "https://host/tok%7Be'n%7D/../1|2/",
+      expected: "https://host/[secret]/",
+    },
+    {
+      writer: "a URL parser in a password",
+      secret: "p@ss/w'ord",
+      printed: "https://me:p%40ss%2Fw'ord@host/",
+      expected: "https://me:[secret]@host/",
+    },
+    {
+      writer: "a form",
+      secret: "abc def~ghij",
+      printed: "k=abc+def%7Eghij",
+      expected: "k=[secret]",
+    },
+    {
+      writer: "an RFC 3986 encoder",
+      secret: "abc! (def)*'g",
+      printed: "k=abc%21%20%28def%29%2A%27g",
+      expected: "k=[secret]",
+    },
+    {
+      writer: "an RFC 3986 encoder that writes a space as +",
+      secret: "abc! (def)*'g",
+      printed: "k=abc%21+%28def%29%2A%27g",
+      expected: "k=[secret]",
+    },
+    {
+      writer: "an encoder with small hex digits",
+      secret: "abc/defghij",
+      printed: "k=abc%2fdefghij",
+      expected: "k=[secret]",
+    },
+    {
+      writer: "a JSON encoder that escapes a slash",
+      secret: "abc/def+ghij==",
+      printed: String.raw`"abc\/def+ghij=="`,
+      expected: '"[secret]"',
+    },
+    {
+      writer: "a JSON encoder that escapes the characters of HTML",
+      secret: "abc&def<ghij>",
+      printed: String.raw`"abc\u0026def\u003cghij\u003e"`,
+      expected: '"[secret]"',
+    },
+    {
+      writer: "a JSON encoder that writes ASCII only",
+      secret: "caf\u00e9/code",
+      printed: String.raw`"caf\u00e9/code"`,
+      expected: '"[secret]"',
+    },
+    {
+      writer: "a JSON encoder that writes ASCII only and escapes a slash",
+      secret: "caf\u00e9/code",
+      printed: String.raw`"caf\u00e9\/code"`,
+      expected: '"[secret]"',
+    },
+  ]) {
+    test(`D-PO5-06: replaces a secret as ${writer} writes it`, () => {
+      // arrange
+      const spellings = secretSpellings([secret]);
+
+      // act
+      const shown = redactSecrets(printed, spellings);
+
+      // assert
+      assert.strictEqual(shown, expected);
+    });
+  }
+
+  test("D-PO5-06: leaves a secret inside base64, as in a Basic header", () => {
+    // arrange
+    const text = `Basic ${Buffer.from("user:abcdefgh:ij").toString("base64")}`;
+
+    // act
+    const shown = redactSecrets(text, secretSpellings(["abcdefgh:ij"]));
+
+    // assert
+    assert.strictEqual(shown, text);
+  });
+
   for (const { title, value, expected } of [
     {
       title: "a text beside an image, whose bytes stay",

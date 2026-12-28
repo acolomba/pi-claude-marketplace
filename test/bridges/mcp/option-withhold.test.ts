@@ -1189,7 +1189,7 @@ describe("syncWithheldOptionServers", () => {
 const TAGGED = { command: "srv", env: { TAG: "t-${user_config.token}" } };
 
 /** The command that gives `tagged` its secret, with the parts and the members that differ. */
-function tagCommand(change: Partial<SecretField> = {}, host?: ShellHost): string {
+function tagCommand(change: Partial<SecretField> = {}, host?: Omit<ShellHost, "program">): string {
   const user = locationsFor("user", "/work");
   const field: SecretField = {
     plugin: "demo@/marketplaces/mp",
@@ -1202,7 +1202,9 @@ function tagCommand(change: Partial<SecretField> = {}, host?: ShellHost): string
     ],
     ...change,
   };
-  return secretFieldCommand(field, host);
+  return host === undefined
+    ? secretFieldCommand(field)
+    : secretFieldCommand(field, { ...host, program: "/opt/old/print-option.cjs" });
 }
 
 /** The entry of `tagged` with these values of `env`. */

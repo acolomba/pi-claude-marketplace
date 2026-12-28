@@ -4,8 +4,8 @@
 // to a plugin and the source of its marketplace, so each spelling of one source
 // must give one text, and two sources must never give the same text.
 //
-// Only the spellings of a GitHub repository fold, by the rule of D-SG-23 in
-// `shared/github-base-url.ts`. For every other host, an SSH and an HTTPS address
+// Only the spellings of a GitHub repository fold (`gitHubRepositoryNameOf` in
+// `shared/github-base-url.ts`). For every other host, an SSH and an HTTPS address
 // are two sources: a user who gets no value saves it again, and a wrong fold
 // would hand the values to another plugin.
 //
@@ -13,20 +13,27 @@
 // no user name and no password of a web address. An SSH login other than `git`
 // and a query select what a host serves, so they count, and only a digest of
 // them stands in the text. A ref and a commit id do not count.
+//
+// A `.git` at the end of a path does not count, except in a `file:` address: a
+// disk can hold two repositories whose folders differ in it alone. The address
+// of a hosted catalog has a mark in front, because one address can name both a
+// catalog file and a git repository.
 
 import { createHash } from "node:crypto";
 
-import { GITHUB_HOST } from "../shared/github-base-url.ts";
+import { GITHUB_HOST, GITHUB_ORIGIN, gitHubRepositoryNameOf } from "../shared/github-base-url.ts";
 
 import { isScpGitAddress } from "./git-url.ts";
-import { gitHubRepositoryOf } from "./source.ts";
+import { stripSlashAndFragment } from "./source.ts";
 
-import type { ParsedSource } from "./source.ts";
+import type { ParsedSource, UrlSource } from "./source.ts";
 
 /** The login that an SSH address without one stands for. */
 const DEFAULT_SSH_LOGIN = "git";
 
 const SSH_PROTOCOLS: ReadonlySet<string> = new Set(["ssh:", "git+ssh:", "ssh+git:"]);
+
+const FILE_ADDRESS = /^file:/i;
 
 /** The parts of an address that count and must not be readable in a key. */
 interface HiddenParts {
@@ -76,25 +83,41 @@ function urlIdentity(address: string): string {
   return `${protocol}//${host.toLowerCase()}${pathname}${hiddenSuffix({ login, query: search })}`;
 }
 
+/** The identity of a git address on another host than GitHub, or on this machine. */
+function gitUrlIdentity({ raw, url }: UrlSource): string {
+  if (isScpGitAddress(url)) {
+    return scpIdentity(url);
+  }
+
+  // `url` has lost a `.git` at its end, and `raw` still has it.
+  const address = FILE_ADDRESS.test(url) ? stripSlashAndFragment(raw).base : url;
+  return urlIdentity(address);
+}
+
+/** The identity of the GitHub repository that `address` names, or nothing for another address. */
+function gitHubIdentity(address: string): string | undefined {
+  const repository = gitHubRepositoryNameOf(address);
+  return repository === undefined ? undefined : `${GITHUB_HOST}/${repository}`;
+}
+
 /**
  * Gives the identity of a source. `place` is the real path of a `path` source,
  * which only the file system knows.
  */
 export function sourceIdentityOf(source: ParsedSource, place: string): string {
-  const repository = gitHubRepositoryOf(source);
-  if (repository !== undefined) {
-    return `${GITHUB_HOST}/${repository}`;
-  }
-
   switch (source.kind) {
-    case "github":
-      return `${GITHUB_HOST}/${source.owner}/${source.repo}`;
+    case "github": {
+      const name = `${source.owner}/${source.repo}`;
+      // A name that no repository of GitHub can have stays as it is.
+      return gitHubIdentity(`${GITHUB_ORIGIN}/${name}`) ?? `${GITHUB_HOST}/${name}`;
+    }
+
     case "path":
       return place;
     case "url":
-      return isScpGitAddress(source.url) ? scpIdentity(source.url) : urlIdentity(source.url);
+      return gitHubIdentity(source.url) ?? gitUrlIdentity(source);
     case "hosted":
-      return urlIdentity(source.url);
+      return `hosted:${urlIdentity(source.url)}`;
     case "git-subdir":
     case "npm":
     case "unknown":

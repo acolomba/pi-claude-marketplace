@@ -771,14 +771,14 @@ A secret must reach the server as plain text, so these places can show it (D-PO4
 - The answer of a server to an `mcp_tool` hook. See [MCP tool hooks](hooks-compatibility.md#mcp-tool-hooks).
 - A command of the bash tool, or any other program that runs as you, when it reads `claude-plugins.secrets.json`.
 
-In the result of an MCP tool, this extension replaces each saved secret of 8 or more characters with `[secret]` before the model, the hooks, and the session file get it. It does so under both implementations, also for the error text of a server that fails (D-PO5-06, `features/mcp-server/tool-results.feature`, `features/mcp-server/secrets.feature`). The replacement also finds a secret in the common forms that it has in JSON text and in an address. These texts stay as they are:
+In the result of an MCP tool, this extension replaces each saved secret of 8 or more characters with `[secret]` before the model, the hooks, and the session file get it. It does so under both implementations, also for the error text of a server that fails (D-PO5-06, `features/mcp-server/tool-results.feature`, `features/mcp-server/secrets.feature`). The replacement also finds a secret as JSON text shows it and as the common encoders write it into an address or a form, for example `%2F` or `%2f` for `/`, and `+` for a space (`test/shared/redact-secrets.test.ts`). These texts stay as they are:
 
 - a secret of fewer than 8 characters, because such a text also stands in normal text
-- a secret in another form, for example in base64 or split into parts
+- a secret in another form, for example split into parts, or in base64, as the header `Authorization: Basic` holds a user name and a password together
 - the data of an image
 - the result of any other tool, such as `bash` or `read`
 
-If the replacement itself fails, the result stays as the server gave it, and only the debug log has a line about it.
+If the replacement itself fails, nobody knows whether the result holds a secret. The model, the hooks, and the session file then get this text in the place of the whole result, and the debug log gets a line without a text of the result: `This result is hidden, because the check that keeps saved secrets out of it failed.` Only when you have no secret of 8 or more characters does the result stay as the server gave it (`test/edge/secret-results.test.ts`).
 
 ##### What does not work for a secret
 
@@ -786,7 +786,7 @@ If the replacement itself fails, the result stays as the server gave it, and onl
 - A header cannot carry a character outside Latin-1. The server then does not connect, and no message of this extension says why.
 - If Pi runs on Bun, for example as one binary, the command needs `node` on `PATH`.
 - A field in `env` or `headers` with more than about 95 KB of its own text does not reach the server. Linux takes 128 KB at most for one argument, and the encoded text is longer. The number was calculated and not measured. For the same reason, a secret over 128 KB in one argument of a server cannot start the server.
-- On Windows without Git Bash, the command does not start when the path of Node or of this extension holds `$` or a backquote. The commands were not run on Windows or macOS.
+- On Windows, pi-mcp-adapter runs the command in Git Bash, or in `cmd.exe` when there is no Git Bash. No text means the same to both shells when a path holds a backquote, a name such as `$NAME`, or two `%`. For such a path of this extension, the entry holds the path in base64, and the command works in both shells. For such a path of Node, the command needs `node` on `PATH`. The commands were not run on Windows or macOS.
 - An entry under the key in the `.pi/mcp-adapter.json` of a project that Pi does not trust keeps the server of a user plugin from running in that folder. No message says so, because this extension does not read that file.
 - A secret that would turn `command` or an argument into a path in your home directory holds the server back. See [Servers that wait for an option](#servers-that-wait-for-an-option).
 

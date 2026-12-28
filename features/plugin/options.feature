@@ -1770,3 +1770,110 @@ Feature: Plugin options
       | needs reload | false |
       | plugin       | demo@tools |
       | lists        | [{"scopes":["user"],"options":[{"key":"mode","title":"Mode","required":false,"sensitive":false,"state":"set"}]}] |
+
+  Scenario: A repository of a GitHub owner with an underscore keeps its saved values under each spelling (D-PO5-07)
+    Given the marketplace "tools" is published as a github source of the owner "acme_corp"
+    Given the marketplace "tools" offers these plugins:
+      | name | version |
+      | demo | 1.0.0   |
+    Given the published plugin "demo" of the marketplace "tools" has the file ".claude-plugin/plugin.json" with this text:
+      """
+      {
+        "name": "demo",
+        "version": "1.0.0",
+        "userConfig": {
+          "mode": { "type": "string", "title": "Mode", "description": "The mode.", "default": "fast" }
+        }
+      }
+      """
+    Given a config in scope user and layer base, with this text:
+      """
+      {
+        "pluginConfigs": { "demo@github.com/acme_corp/tools": { "options": { "mode": "slow" } } }
+      }
+      """
+    Given the user's ssh authenticates to "github.com" as "acme"
+    Given the user has run "/claude:plugin marketplace add git@github.com:acme_corp/tools.git --scope user"
+    Given the user has run "/claude:plugin install demo@tools --scope user"
+    When the user runs "/claude:plugin configure demo@tools"
+    Then the result has these fields:
+      | kind         | plugin-options |
+      | severity     | info |
+      | needs reload | false |
+      | plugin       | demo@tools |
+      | lists        | [{"scopes":["user"],"options":[{"key":"mode","title":"Mode","required":false,"sensitive":false,"state":"set"}]}] |
+
+  Scenario: A hosted catalog gives its plugin the values under its marked address, and none under the address alone (D-PO5-07)
+    Given the git repository "library" holds these plugins:
+      | name | version | path |
+      | demo | 1.0.0   |      |
+    Given the git repository "library" adds this .claude-plugin/plugin.json to the plugin "demo":
+      """
+      {
+        "name": "demo",
+        "version": "1.0.0",
+        "userConfig": {
+          "mode": { "type": "string", "title": "Mode", "description": "The mode.", "default": "fast" }
+        }
+      }
+      """
+    Given the marketplace "tools" is published as a hosted source
+    Given the marketplace "tools" offers these plugins from git repositories:
+      | name | source kind | repository | pinned |
+      | demo | url         | library    | false  |
+    Given a config in scope user and layer base, with this text:
+      """
+      {
+        "pluginConfigs": { "demo@https://{git host}/acme/tools/marketplace.json": { "options": { "mode": "alone" } } }
+      }
+      """
+    Given the marketplace "tools" is added to the user scope
+    When the user runs "/claude:plugin install demo@tools --scope user --config mode=slow"
+    Then the result has these fields:
+      | kind         | cascade |
+      | severity     | info    |
+      | needs reload | true    |
+      | advisories   | Configuration saved. |
+    Then the result lists these plugins:
+      | marketplace name | marketplace scope | id         | name | status    | reasons | scope | version |
+      | tools            | user              | demo@tools | demo | installed |         | user  | 1.0.0   |
+    Then the "claude-plugins.json" file of the user scope holds this "pluginConfigs" member:
+      """
+      {
+        "demo@https://{git host}/acme/tools/marketplace.json": { "options": { "mode": "alone" } },
+        "demo@hosted:https://{git host}/acme/tools/marketplace.json": { "marketplace": "tools", "options": { "mode": "slow" } }
+      }
+      """
+
+  Scenario: Two git repositories in folders that differ in .git alone do not share their values (D-PO5-07)
+    Given the marketplace "tools.git" is published as a git-folder source
+    Given the marketplace "tools.git" offers these plugins:
+      | name | version |
+      | demo | 1.0.0   |
+    Given the published plugin "demo" of the marketplace "tools.git" has the file ".claude-plugin/plugin.json" with this text:
+      """
+      {
+        "name": "demo",
+        "version": "1.0.0",
+        "userConfig": {
+          "mode": { "type": "string", "title": "Mode", "description": "The mode.", "default": "fast" }
+        }
+      }
+      """
+    Given a config in scope user and layer base, with this text:
+      """
+      {
+        "schemaVersion": 1,
+        "marketplaces": { "tools.git": { "source": "file://{home}/marketplaces/tools.git" } },
+        "plugins": { "demo@tools.git": {} },
+        "pluginConfigs": { "demo@file://{home}/marketplaces/tools": { "options": { "mode": "slow" } } }
+      }
+      """
+    Given the user has run "/claude:plugin apply"
+    When the user runs "/claude:plugin configure demo@tools.git"
+    Then the result has these fields:
+      | kind         | plugin-options |
+      | severity     | info |
+      | needs reload | false |
+      | plugin       | demo@tools.git |
+      | lists        | [{"scopes":["user"],"options":[{"key":"mode","title":"Mode","required":false,"sensitive":false,"state":"not-set"}]}] |

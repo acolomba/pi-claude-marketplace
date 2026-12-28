@@ -20,23 +20,85 @@ const SHORTEST_SECRET = 8;
  */
 const DEEPEST_LEVEL = 200;
 
-/** `secret` as `encode` writes it in an address, or nothing for a lone surrogate, which it refuses. */
-function addressForm(secret: string, encode: (text: string) => string): readonly string[] {
+/** Each ASCII character of `text` that `characters` finds as `%` and its code in hex. */
+function percentEncoded(text: string, characters: RegExp): string {
+  return text.replaceAll(
+    characters,
+    (character) => `%${character.charCodeAt(0).toString(16).toUpperCase()}`,
+  );
+}
+
+/** Each character of `text` that `characters` finds as the `\uXXXX` of a JSON text. */
+function jsonEscaped(text: string, characters: RegExp): string {
+  return text.replaceAll(
+    characters,
+    (character) => String.raw`\u` + character.charCodeAt(0).toString(16).padStart(4, "0"),
+  );
+}
+
+/**
+ * `secret` in the text of a JSON string. Some encoders also write a slash as
+ * `\/`, or `&`, `<`, and `>` as `\uXXXX`, or so each character outside ASCII.
+ */
+function jsonForms(secret: string): readonly string[] {
+  const json = JSON.stringify(secret).slice(1, -1);
+  return [json, json.replaceAll("/", String.raw`\/`), jsonEscaped(json, /[&<>]/g)].flatMap(
+    (form) => [form, jsonEscaped(form, /[\u0080-\uffff]/g)],
+  );
+}
+
+/** `secret` as the functions of JavaScript and of RFC 3986 encode it, or none for a lone surrogate. */
+function encodedForms(secret: string): readonly string[] {
   try {
-    return [encode(secret)];
+    const component = encodeURIComponent(secret);
+    const strict = percentEncoded(component, /[!'()*]/g);
+    return [encodeURI(secret), component, strict, strict.replaceAll("%20", "+")];
   } catch {
     return [];
   }
 }
 
-/** Each text in which a server can print `secret`: as it is, in a JSON text, and in an address. */
-function formsOf(secret: string): readonly string[] {
+/**
+ * `secret` as the URL parser of an HTTP client writes it in a query, a path, and
+ * a password, and in the text of a form.
+ */
+function parsedAddressForms(secret: string): readonly string[] {
+  const start = "https://host/?";
+  const address = new URL(start);
+  address.search = secret;
+  address.password = secret;
+  // With a letter before it, a part `..` stays a part of the path.
+  address.pathname = secret
+    .split(/[/\\]/)
+    .map((part) => `x${part}`)
+    .join("/");
+  const pathParts = address.pathname.split("/").slice(1);
   return [
-    secret,
-    JSON.stringify(secret).slice(1, -1),
-    ...addressForm(secret, encodeURI),
-    ...addressForm(secret, encodeURIComponent),
+    new URL(`${start}${secret}`).href.slice(start.length),
+    address.search.slice("?".length),
+    pathParts.map((part) => part.slice("x".length)).join("/"),
+    address.password,
+    new URLSearchParams([["", secret]]).toString().slice("=".length),
   ];
+}
+
+/** The forms of `secret` in an address, each also with its hex digits in small letters. */
+function addressForms(secret: string): readonly string[] {
+  return [...encodedForms(secret), ...parsedAddressForms(secret)].flatMap((form) => [
+    form,
+    form.replaceAll(/%[0-9A-F]{2}/g, (hex) => hex.toLowerCase()),
+  ]);
+}
+
+/**
+ * Each text in which a server can print `secret`: as it is, in a JSON text, and
+ * in an address. A form can be shorter than the secret, because a URL parser
+ * leaves out a tab and a line end, so the limit counts for each form.
+ */
+function formsOf(secret: string): readonly string[] {
+  return [secret, ...jsonForms(secret), ...addressForms(secret)].filter(
+    (form) => form.length >= SHORTEST_SECRET,
+  );
 }
 
 /**
