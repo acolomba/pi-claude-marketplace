@@ -83,7 +83,7 @@ A project rule (NFR-5, NFR-10, a rule-pack chokepoint, an earlier exclusion) is 
 - [ ] **PHRN-03**: A hook on a tool that Pi does not have does not make the plugin partial, as in Claude Code (amends D-CF5-19). Rows: MA-30.
 - [ ] **PHRN-04**: One malformed hook source or entry leaves the others working, with the exceptions that Claude Code makes. A hooks file with no `hooks` key is refused as Claude Code refuses it. Rows: SRC-11, SRC-12, SRC-13.
 - [ ] **PHRN-05**: A symbolic link in a hooks path is followed when its target stays inside the plugin or its marketplace. Rows: SRC-14.
-- [ ] **PHRN-06**: When two enabled plugins have the same manifest name, the hooks of one run, as in Claude Code. Rows: SRC-16.
+- [x] **PHRN-06**: When two enabled plugins have the same manifest name, the hooks of one run, as in Claude Code. Rows: SRC-16.
 - [ ] **PHRN-07**: Hook timing follows Claude Code: the wait for open output, the end of a session, the missing-script rule after a timeout, and the environment variables that change the limits. Rows: AS-07, AS-15, AS-16, EX-45, EX-47.
 - [ ] **PHRN-08**: On Windows, a hook with no `shell` runs in the shell that Claude Code chooses. On each system, `bash` and `powershell` start the shell that Claude Code starts. Rows: HF-12 to HF-15.
 - [ ] **PHRN-09**: A skill's hooks and tool limits behave as in Claude Code in the remaining cases. Rows: FM-07, FM-10, SK-13, FM-02.
@@ -256,7 +256,7 @@ The roadmap fills this table.
 | PHRN-03 | Phase 6 | Pending |
 | PHRN-04 | Phase 6 | Pending |
 | PHRN-05 | Phase 11 | Pending |
-| PHRN-06 | Phase 5 | Pending |
+| PHRN-06 | Phase 5 | Complete |
 | PHRN-07 | Phase 7 | Pending |
 | PHRN-08 | Phase 7 | Pending |
 | PHRN-09 | Phase 15 | Pending |
