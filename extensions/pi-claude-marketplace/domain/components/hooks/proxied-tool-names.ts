@@ -18,6 +18,9 @@
 // Without the `u` flag, `\W` is exactly `[^A-Za-z0-9_]`.
 const FOLDED_CHARACTER = /\W/g;
 
+// The characters that Claude Code turns into `_` in a tool's name.
+const UNKEPT_CHARACTER = /[^\w-]/g;
+
 // The characters that the adapter's older encoding of a server key keeps.
 const OLDER_KEY_CHARACTER = /[^A-Za-z0-9]/g;
 
@@ -74,21 +77,30 @@ export function spellingNamesServer(serverKey: string, spelling: string): boolea
   );
 }
 
-/**
- * The folded names of the tools that the spelling can mean, the likeliest
- * first: the spelling without a prefix that names the server, then the whole
- * spelling, because a tool's own name can start with that prefix. The end of a
- * cut name stays a hash.
- */
-export function proxiedToolNames({
-  serverKey,
-  spelling,
-}: ProxiedTool): readonly [...string[], string] {
+// The folded names of the tools that the spelling can mean, the likeliest
+// first: the spelling without a prefix that names the server, then the whole
+// spelling, because a tool's own name can start with that prefix. The end of a
+// cut name stays a hash.
+function proxiedToolNames({ serverKey, spelling }: ProxiedTool): readonly [...string[], string] {
   const name = foldedToolText(spelling);
   const stripped = serverPrefixes(serverKey)
     .filter((prefix) => name.startsWith(prefix) && name.length > prefix.length)
     .map((prefix) => name.slice(prefix.length));
   return [...stripped, name];
+}
+
+// The end of the spelling that `name`, a folded name of the tool, stands for, with
+// each `-` kept, as Claude Code keeps it.
+function asSpelled(spelling: string, name: string): string {
+  return spelling.slice(spelling.length - name.length).replaceAll(UNKEPT_CHARACTER, "_");
+}
+
+/**
+ * The tool's part of the name that the hooks see: the likeliest name of the tool,
+ * with a `-` where the call spells one. A `_` can stand for a `-` of the tool.
+ */
+export function proxiedToolName(proxied: ProxiedTool): string {
+  return asSpelled(proxied.spelling, proxiedToolNames(proxied)[0]);
 }
 
 /**
@@ -123,8 +135,7 @@ export function proxiedPatternNames(proxied: ProxiedTool): readonly string[] {
   const names = proxiedToolNames(proxied).flatMap((name) => {
     const parts = name.split("_");
     if (parts.length - 1 > MOST_SEPARATORS) {
-      const spelled = proxied.spelling.replaceAll(/[^\w-]/g, "_");
-      return [name, spelled.slice(spelled.length - name.length), parts.join("-")];
+      return [name, asSpelled(proxied.spelling, name), parts.join("-")];
     }
 
     const [first = "", ...rest] = parts;

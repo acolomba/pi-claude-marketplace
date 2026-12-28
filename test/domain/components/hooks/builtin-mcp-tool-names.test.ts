@@ -746,7 +746,7 @@ describe("claudeFormToolName", () => {
     const name = claudeFormToolName(tool);
 
     // assert
-    assert.strictEqual(name, "mcp__plugin_my-demo_srv__get_it");
+    assert.strictEqual(name, "mcp__plugin_my-demo_srv__get-it");
   });
 
   for (const { title, tool, hookName } of [

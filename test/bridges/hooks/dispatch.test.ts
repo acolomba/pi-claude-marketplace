@@ -10233,6 +10233,7 @@ describe("built-in MCP tool names in tool results and if fields (MHK-01)", () =>
 const MEMORY_PI_NAME = "mcp__plugin_my_demo_srv___get_it";
 const MEMORY_PROXY = "mcp__plugin_my_demo_srv_";
 const MEMORY_CLAUDE_NAME = "mcp__plugin_my-demo_srv__get_it";
+const PROXIED_CLAUDE_NAME = "mcp__plugin_my-demo_srv__get-it";
 const MEMORY_IF_CONTEXT = { homedir: "/home/tester", cwd: "/workspace", projectRoot: "/workspace" };
 
 /**
@@ -10458,7 +10459,7 @@ describe("calls that ask a memory server's own proxy for a tool (D-PO5-04)", () 
     );
 
     // assert
-    const hookEvent = createToolCallEvent(MEMORY_CLAUDE_NAME, { text: "ping" });
+    const hookEvent = createToolCallEvent(PROXIED_CLAUDE_NAME, { text: "ping" });
     assert.deepStrictEqual(received, [
       { pluginId: "literal", event: hookEvent },
       { pluginId: "prefix", event: hookEvent },
@@ -10558,7 +10559,7 @@ describe("calls that ask a memory server's own proxy for a tool (D-PO5-04)", () 
 
       // assert
       const hookEvent = {
-        ...builtinToolResultEvent(ran === "failure", MEMORY_CLAUDE_NAME),
+        ...builtinToolResultEvent(ran === "failure", PROXIED_CLAUDE_NAME),
         details,
       };
       assert.deepStrictEqual(
@@ -10606,7 +10607,7 @@ describe("calls that ask the mcp proxy for a tool of a memory server (D-PO5-04)"
     // assert
     assert.deepStrictEqual(
       received.map(({ pluginId, event }) => [pluginId, (event as ToolCallEvent).toolName]),
-      ["literal", "prefix", "if-literal", "if-prefix"].map((id) => [id, MEMORY_CLAUDE_NAME]),
+      ["literal", "prefix", "if-literal", "if-prefix"].map((id) => [id, PROXIED_CLAUDE_NAME]),
     );
     assert.deepStrictEqual(call.input, { tool: "get-it", args: { text: "from-hook" } });
   });
@@ -10713,7 +10714,7 @@ describe("calls that ask the mcp proxy for a tool of a memory server (D-PO5-04)"
         {
           pluginId: "after",
           toolCallId: "dispatch-call",
-          toolName: MEMORY_CLAUDE_NAME,
+          toolName: PROXIED_CLAUDE_NAME,
         },
       ],
     );

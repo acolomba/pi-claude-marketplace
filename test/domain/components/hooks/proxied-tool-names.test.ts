@@ -5,7 +5,7 @@ import {
   nestedToolIsProxied,
   proxiedPatternNames,
   proxiedToolIs,
-  proxiedToolNames,
+  proxiedToolName,
   spellingNamesServer,
 } from "../../../../extensions/pi-claude-marketplace/domain/components/hooks/proxied-tool-names.ts";
 
@@ -55,36 +55,38 @@ describe("spellingNamesServer", () => {
   }
 });
 
-describe("proxiedToolNames", () => {
-  for (const { title, spelling, names } of [
-    { title: "the tool's own name", spelling: "get-it", names: ["get_it"] },
+describe("proxiedToolName", () => {
+  for (const { title, spelling, name } of [
+    { title: "a - of the tool", spelling: "get-it", name: "get-it" },
     {
-      title: "the name after the server's key",
+      title: "a - behind a prefix that spells the server with _",
+      spelling: "mcp__plugin_my_demo_srv__get-it",
+      name: "get-it",
+    },
+    {
+      title: "a - behind the server's key",
       spelling: "plugin_my-demo_srv__get-it",
-      names: ["get_it", "plugin_my_demo_srv__get_it"],
+      name: "get-it",
     },
     {
-      title: "the name after mcp__ and the server's key",
-      spelling: "mcp__plugin_my-demo_srv__get-it",
-      names: ["get_it", "mcp__plugin_my_demo_srv__get_it"],
-    },
-    {
-      title: "the name after the key in the adapter's older encoding",
+      title: "a - behind the server's key in the adapter's older encoding",
       spelling: "plugin_5f_my_2d_demo_5f_srv_5f__get-it",
-      names: ["get_it", "plugin_5f_my_2d_demo_5f_srv_5f__get_it"],
+      name: "get-it",
     },
     {
-      title: "the server's prefix with no name after it",
+      title: "the whole spelling of a prefix with no tool after it",
       spelling: "plugin_my-demo_srv__",
-      names: ["plugin_my_demo_srv__"],
+      name: "plugin_my-demo_srv__",
     },
+    { title: "a _ that the call spells", spelling: "get_it", name: "get_it" },
+    { title: "a _ for another character", spelling: "get.it-now", name: "get_it-now" },
   ]) {
-    test(`gives the folded names that ${title} can mean (D-PO5-04)`, () => {
+    test(`gives ${title} to the hooks (D-PO5-04)`, () => {
       // act
-      const toolNames = proxiedToolNames({ serverKey: SERVER_KEY, spelling });
+      const toolName = proxiedToolName({ serverKey: SERVER_KEY, spelling });
 
       // assert
-      assert.deepStrictEqual(toolNames, names);
+      assert.strictEqual(toolName, name);
     });
   }
 });
@@ -97,6 +99,12 @@ describe("proxiedToolIs", () => {
       title: "the name behind the server's prefix",
       spelling: "mcp__plugin_my-demo_srv__get-it",
       toolName: "get-it",
+      asked: true,
+    },
+    {
+      title: "the whole spelling, which can be the tool's own name",
+      spelling: "plugin_my-demo_srv__get-it",
+      toolName: "plugin_my-demo_srv__get-it",
       asked: true,
     },
     { title: "another name", spelling: "get-it", toolName: "put-it", asked: false },
