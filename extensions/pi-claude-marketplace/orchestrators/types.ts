@@ -7,7 +7,7 @@
 // D-01's escalation note about a future BridgeOps<Prep, Target>
 // belonging at this same path.
 
-import { type ContentReason } from "../shared/notification-types.ts";
+import { type ComponentNames, type ContentReason } from "../shared/notification-types.ts";
 
 import type { ScopedLocations } from "../persistence/locations.ts";
 import type { ActiveMcpImplementation, NotificationContext } from "../platform/pi-api.ts";
@@ -38,6 +38,7 @@ export interface ReinstallOutcomeBase {
 
 export interface ReinstallReinstalledOutcome extends ReinstallOutcomeBase {
   readonly partition: "reinstalled";
+  readonly componentNames?: ComponentNames;
   readonly version: string;
   /**
    * UPR-03: the version the record held before the reinstall. The row shows
@@ -314,6 +315,7 @@ export interface UpdatePhaseFailure {
  * none, and a switch between source kinds has one on one side only.
  */
 export interface RevisionMove {
+  readonly componentNames?: ComponentNames;
   readonly fromVersion: string;
   readonly toVersion: string;
   readonly fromCommit?: string;
@@ -402,6 +404,7 @@ export type UpdateDependencyRow =
  */
 export interface PluginUpdateUpdatedOutcome extends PluginUpdateBase, LedgerDegradationSignals {
   readonly partition: "updated";
+  readonly componentNames?: ComponentNames;
   readonly fromVersion: string;
   readonly toVersion: string;
   /**
@@ -850,6 +853,7 @@ export type PluginConvergeFn = (target: PluginConvergeTarget) => Promise<PluginU
 export type InstallPluginOutcome =
   | ({
       readonly status: "installed";
+      readonly componentNames?: ComponentNames;
       readonly resourcesChanged: boolean;
       readonly declaresAgents: boolean;
       readonly declaresMcp: McpDependency | false;

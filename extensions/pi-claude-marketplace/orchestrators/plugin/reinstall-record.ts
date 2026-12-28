@@ -102,6 +102,7 @@ export function reinstallOutcomeFromRun(
         partition: "reinstalled",
         ...identity,
         version: run.toVersion,
+        ...(run.componentNames !== undefined && { componentNames: run.componentNames }),
         fromVersion: run.fromVersion,
         ...knownCommits(run),
         stagedAgentNames: run.stagedAgentNames,

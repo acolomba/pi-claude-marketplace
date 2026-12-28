@@ -112,17 +112,18 @@ export interface GitPluginEntry {
 const REPOSITORY_COLUMNS = ["name", "version", "path"] as const;
 
 /**
- * Reads a `| name | version | path |` table, or one with a last
- * `dependencies` column that `readDependencyCell` reads, throwing on a
- * missing or unknown column, on a path that is absolute or climbs out with
- * `..`, and on two plugins at one path.
+ * Reads name, version and path, with optional manifest name and dependencies.
+ * Rejects missing or unknown columns, absolute paths, paths that climb out
+ * with `..` and two plugins at one path.
  */
 export function readRepositoryPlugins(table: DataTable): RepositoryPlugin[] {
-  const declaresDependencies = table.raw()[0]?.length === REPOSITORY_COLUMNS.length + 1;
-  requireColumns(
-    table,
-    declaresDependencies ? [...REPOSITORY_COLUMNS, "dependencies"] : REPOSITORY_COLUMNS,
-  );
+  const header = table.raw()[0] ?? [];
+  const declaresDependencies = header.includes("dependencies");
+  requireColumns(table, [
+    ...REPOSITORY_COLUMNS,
+    ...(header.includes("manifest name") ? ["manifest name"] : []),
+    ...(declaresDependencies ? ["dependencies"] : []),
+  ]);
   const plugins = table.hashes().map((row) => {
     const pluginPath = String(row.path);
     if (path.posix.isAbsolute(pluginPath) || pluginPath.split("/").includes("..")) {
@@ -130,10 +131,12 @@ export function readRepositoryPlugins(table: DataTable): RepositoryPlugin[] {
     }
 
     const dependencies = declaresDependencies ? readDependencyCell(String(row.dependencies)) : [];
+    const manifestName = row["manifest name"] ?? "";
     return {
       name: String(row.name),
       version: String(row.version),
       path: pluginPath,
+      ...(manifestName.length > 0 && { manifestName }),
       ...(dependencies.length > 0 ? { dependencies } : {}),
     };
   });

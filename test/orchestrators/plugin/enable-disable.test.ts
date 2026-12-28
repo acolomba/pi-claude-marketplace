@@ -3358,6 +3358,50 @@ test("ENBL-19: an enable/disable/enable round trip succeeds -- the retained inve
 // ENBL-07: enable on a DISABLED PARTIAL record
 // ──────────────────────────────────────────────────────────────────────────
 
+for (const partial of [false, true]) {
+  test(`enable reports a prefix change on a ${partial ? "partial" : "full"} install`, async () => {
+    await withHermeticHome(async ({ cwd, home }) => {
+      // arrange
+      const { mpRoot } = await seedRealDisabledMarketplace(home, {
+        marketplaceName: "mp",
+        pluginName: "demo",
+        version: "1.0.0",
+        ...(partial && { unsupportedKind: "lspServers" as const }),
+      });
+      await writeFile(
+        path.join(mpRoot, "plugins", "demo", ".claude-plugin", "plugin.json"),
+        JSON.stringify({ name: "tools", version: "1.0.0" }),
+      );
+      const { ctx, notifications } = makeCtx(cwd);
+
+      // act
+      await setPluginEnabled({
+        ctx,
+        run: runWithNothingLoaded(),
+        cwd,
+        marketplace: "mp",
+        plugin: "demo",
+        enable: true,
+        scope: "user",
+      });
+
+      // assert
+      assert.deepStrictEqual(
+        notifications.map((notice) => notice.message),
+        [
+          [
+            "● mp [user]",
+            partial ? "  ◉ demo v1.0.0 (partially-installed) {lsp}" : "  ● demo v1.0.0 (installed)",
+            "    component names: demo: → tools:",
+            "",
+            "/reload to pick up changes",
+          ].join("\n"),
+        ],
+      );
+    });
+  });
+}
+
 test("ENBL-07: enable on a disabled PARTIAL re-materializes through the partial gate, restoring the CURRENT manifest's supported set (BFILL-01 / D-18-06 partial-capable stance)", async () => {
   await withHermeticHome(async ({ cwd, home }) => {
     // arrange
@@ -5529,11 +5573,15 @@ test("orchestrated mode enable-success returns { status: 'enabled', name, versio
   // apply-cascade is the sole projection seam in orchestrated mode.
   await withHermeticHome(async ({ cwd, home }) => {
     // arrange
-    await seedRealDisabledMarketplace(home, {
+    const { mpRoot } = await seedRealDisabledMarketplace(home, {
       marketplaceName: "acme-plugins",
       pluginName: "foo-plugin",
       version: "1.2.3",
     });
+    await writeFile(
+      path.join(mpRoot, "plugins", "foo-plugin", ".claude-plugin", "plugin.json"),
+      JSON.stringify({ name: "kit", version: "1.2.3" }),
+    );
     const { ctx, notifications } = makeCtx(cwd);
     // act
     const outcome = await setPluginEnabled({
@@ -5552,6 +5600,7 @@ test("orchestrated mode enable-success returns { status: 'enabled', name, versio
     assert.equal(outcome.status, "enabled");
     if (outcome.status === "enabled") {
       assert.equal(outcome.name, "foo-plugin");
+      assert.deepStrictEqual(outcome.componentNames, { from: "foo-plugin", to: "kit" });
       // ENBL-02: the version pin survives a disable -> enable cycle and
       // surfaces on the typed outcome so apply.ts can compose the
       // `(installed) v1.2.3` row in the reconcile cascade.
@@ -7585,6 +7634,10 @@ test("EDEP-01 / EDEP-03: enabling a plugin turns on its one disabled dependency 
       declareDependency: true,
       dependencyEnabled: false,
     });
+    await writeEdepPluginRoot(path.join(home, "tools-src", "plugins", "formatter"), {
+      name: "kit",
+      version: "2.1.0",
+    });
     const { ctx, notifications } = makeCtx(cwd);
 
     // act
@@ -7605,6 +7658,7 @@ test("EDEP-01 / EDEP-03: enabling a plugin turns on its one disabled dependency 
       [
         "● official [user]",
         "  ● formatter@tools v2.1.0 (installed) {dependency enabled}",
+        "    component names: formatter: → kit:",
         "  ● helper v1.0.0 (installed)",
         "",
         "/reload to pick up changes",

@@ -32,6 +32,29 @@ export const PLUGIN_ENABLE_FIXTURES: FixtureMap = {
       },
     },
 
+    "enable-component-names": {
+      pi: piWithBothLoaded(),
+      message: {
+        marketplaces: [
+          {
+            name: "official",
+            scope: "user",
+            plugins: [
+              {
+                status: "installed",
+                severity: "info",
+                needsReload: true,
+                name: "acme-tools",
+                version: "1.0.0",
+                componentNames: { from: "acme-tools", to: "tools" },
+                dependencies: [],
+              },
+            ],
+          },
+        ],
+      },
+    },
+
     // EDEP-01 / EDEP-03: the enable cascade's own multi-row block. `helper`
     // declares `formatter@tools`; both records are disabled, and the member
     // is re-materialized through its own record and carries the new

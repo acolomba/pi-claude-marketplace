@@ -853,6 +853,41 @@ test("PUP-1: a bare update against empty state reports its no-op headline", asyn
 
 // ─── PUP-3: unchanged path -- string version equality, no I/O ──────────────────
 
+test("a second update after a prefix change leaves the plugin alone", async () => {
+  await withHermeticHome(async () => {
+    // arrange
+    const cwd = await createCaseDir("update-prefix-");
+    const previousDirectory = process.cwd();
+    const marketplaceRoot = path.join(cwd, "mp-src");
+    try {
+      await seedPathMarketplace({
+        cwd,
+        marketplaceRoot,
+        marketplaceName: "mp",
+        manifestPlugins: { hello: { version: "1.0.0", hasSkill: true } },
+        installedVersions: { hello: "1.0.0" },
+      });
+      await writeFile(
+        path.join(marketplaceRoot, "plugins", "hello", ".claude-plugin", "plugin.json"),
+        JSON.stringify({ name: "tools", version: "1.0.0" }),
+      );
+      process.chdir(cwd);
+
+      // act
+      const first = await updateSinglePlugin("hello", "mp", "project");
+      const second = await updateSinglePlugin("hello", "mp", "project");
+
+      // assert
+      assert.strictEqual(first.partition, "updated");
+      assert.deepStrictEqual(first.componentNames, { from: "hello", to: "tools" });
+      assert.strictEqual(second.partition, "unchanged");
+    } finally {
+      process.chdir(previousDirectory);
+      await rm(cwd, { recursive: true, force: true });
+    }
+  });
+});
+
 test("PUP-3: version equality -> outcome.partition='unchanged'; no bridge state mutation", async (testContext) => {
   await withHermeticHome(async () => {
     const cwd = await createCaseDir("update-pup3-");

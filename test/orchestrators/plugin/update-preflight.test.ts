@@ -327,6 +327,26 @@ test("retains the recorded version when the refreshed manifest drops the plugin"
   });
 });
 
+test("prepares a new prefix at the installed version and root", async (t) => {
+  // arrange
+  const seed = await seedUpdate({
+    installed: (pluginRoot) => ({
+      ...installedRecord("2.0.0"),
+      manifestName: "old",
+      resolvedSource: pluginRoot,
+    }),
+  });
+  t.after(() => rm(seed.cwd, { force: true, recursive: true }));
+
+  // act
+  const outcome = await prepare(seed);
+
+  // assert
+  assert.ok(!("partition" in outcome));
+  assert.strictEqual(outcome.record.manifestName, "old");
+  assert.strictEqual(outcome.installable.manifestName, undefined);
+});
+
 test("returns an exact unchanged outcome for an enabled current plugin", async (t) => {
   // arrange
   const seed = await seedUpdate({
@@ -786,7 +806,7 @@ test("SRC-01: fails an unclassified resolve failure with no reason and the raw e
 
 test("refreshes a disabled pin without materializing its recorded resources", async (t) => {
   // arrange
-  const record = installedRecord("1.0.0", false);
+  const record = { ...installedRecord("1.0.0", false), manifestName: "old" };
   const seed = await seedUpdate({ installed: record });
   t.after(() => rm(seed.cwd, { force: true, recursive: true }));
 
@@ -807,6 +827,7 @@ test("refreshes a disabled pin without materializing its recorded resources", as
   assert.strictEqual(refreshed?.version, "2.0.0");
   assert.strictEqual(refreshed?.resolvedSource, seed.pluginRoot);
   assert.deepStrictEqual(refreshed?.resources, record.resources);
+  assert.strictEqual(refreshed?.manifestName, "old");
   assert.strictEqual(refreshed?.enabled, false);
 });
 
@@ -1988,6 +2009,54 @@ test("GV-01: a pinned plugin directory plugin still listed at its recorded commi
   });
   assert.deepStrictEqual(fetched, []);
 });
+
+for (const [label, enabled, missing, moves] of [
+  ["an enabled copy", true, false, true],
+  ["a disabled copy", false, false, false],
+  ["a missing copy", true, true, false],
+] as const) {
+  test(`checks a new prefix at the listed directory commit for ${label}`, async (t) => {
+    // arrange
+    const sha = "9".repeat(40);
+    const url = "https://example.com/directory";
+    const seed = await seedUpdate({
+      marketplaceName: "anthropic-plugin-directory",
+      installed: (pluginRoot) => ({
+        ...installedRecord("1.0.0-999999999999", enabled),
+        resolvedSource: pluginRoot,
+        resolvedSha: sha,
+      }),
+      source: { source: "url", url, sha },
+      version: "1.0.0",
+      pluginJson: { name: "tools" },
+    });
+    t.after(() => rm(seed.cwd, { force: true, recursive: true }));
+    if (missing) {
+      await rm(seed.pluginRoot, { recursive: true });
+    }
+
+    const before = await readFile(seed.locations.stateJsonPath);
+
+    // act
+    const outcome = await prepare(seed, {
+      constraintGate: () => Promise.resolve({ kind: "unconstrained" }),
+      cloneCacheSeam: {
+        resolvePluginPin: () => Promise.resolve({ cloneUrl: url, pin: sha }),
+        materializePluginClone: () => Promise.resolve(seed.pluginRoot),
+        materializeOrRefreshPluginMirror: () =>
+          Promise.reject(new Error("unexpected mirror refresh")),
+        materializePluginCommitCopy: () => Promise.reject(new Error("unexpected commit copy")),
+      },
+    });
+
+    // assert
+    assert.strictEqual(
+      "partition" in outcome ? outcome.partition : outcome.installable.manifestName,
+      moves ? "tools" : "unchanged",
+    );
+    assert.deepStrictEqual(await readFile(seed.locations.stateJsonPath), before);
+  });
+}
 
 test("GV-01: a plugin directory record at its listed commit is unchanged whatever its version string", async (t) => {
   // arrange

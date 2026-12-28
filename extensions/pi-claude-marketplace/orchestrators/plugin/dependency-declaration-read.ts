@@ -57,6 +57,7 @@ import {
   sourceManifestBoundary,
 } from "../../domain/manifest-containment.ts";
 import { MANIFEST_CANDIDATES } from "../../domain/manifest-path.ts";
+import { manifestNameRefusal } from "../../domain/name.ts";
 import { parseEntrySource } from "../../domain/source.ts";
 import { isErrnoException } from "../../shared/errors.ts";
 import { assertPathInside } from "../../shared/path-safety.ts";
@@ -146,7 +147,7 @@ const REAL_DEPENDENCY_DECLARATION_READER: DependencyDeclarationReader = Object.f
  * `parseDeclaredDependencies`, exactly as it does for the entry's copy.
  */
 type OwnManifestRead =
-  | { readonly kind: "readable"; readonly dependencies: unknown }
+  | { readonly kind: "readable"; readonly name: unknown; readonly dependencies: unknown }
   | { readonly kind: "absent" }
   | { readonly kind: "unusable" };
 
@@ -238,9 +239,12 @@ function parseOwnManifest(raw: string): OwnManifestRead {
     return UNUSABLE;
   }
 
-  return typeof parsed === "object" && parsed !== null && !Array.isArray(parsed)
-    ? { kind: "readable", dependencies: (parsed as Record<string, unknown>).dependencies }
-    : UNUSABLE;
+  if (typeof parsed !== "object" || parsed === null || Array.isArray(parsed)) {
+    return UNUSABLE;
+  }
+
+  const { name, dependencies } = parsed as Record<string, unknown>;
+  return { kind: "readable", name, dependencies };
 }
 
 /**
@@ -460,6 +464,26 @@ async function copyRootAdmitted(ownerRoot: string, pluginRoot: string): Promise<
   }
 }
 
+async function readInstalledManifest(
+  options: InstalledCopyDeclarationReadOptions,
+): Promise<OwnManifestRead> {
+  return (await copyRootAdmitted(options.ownerRoot, options.boundary.pluginRoot))
+    ? readOwnManifest(options.reader ?? REAL_DEPENDENCY_DECLARATION_READER, options.boundary)
+    : UNUSABLE;
+}
+
+/** The installed copy's usable manifest name, if it has one. */
+export async function readInstalledCopyName(
+  options: InstalledCopyDeclarationReadOptions,
+): Promise<string | undefined> {
+  const own = await readInstalledManifest(options);
+  return own.kind === "readable" &&
+    typeof own.name === "string" &&
+    manifestNameRefusal(own.name) === undefined
+    ? own.name
+    : undefined;
+}
+
 /**
  * DLS-01 / DLS-D1: what an installed plugin declares, read from the copy on
  * disk -- the version actually installed. Pi keeps a plugin its marketplace no
@@ -478,10 +502,7 @@ async function copyRootAdmitted(ownerRoot: string, pluginRoot: string): Promise<
 export async function readInstalledCopyDeclaration(
   options: InstalledCopyDeclarationReadOptions,
 ): Promise<DeclarationLookupResult | OwnManifestRefusal | InstalledCopyAbsent> {
-  const reader = options.reader ?? REAL_DEPENDENCY_DECLARATION_READER;
-  const own = (await copyRootAdmitted(options.ownerRoot, options.boundary.pluginRoot))
-    ? await readOwnManifest(reader, options.boundary)
-    : UNUSABLE;
+  const own = await readInstalledManifest(options);
   switch (own.kind) {
     case "absent":
       return { kind: "absent" };

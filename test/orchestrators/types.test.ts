@@ -58,6 +58,7 @@ const REINSTALL_REINSTALLED_FULL = {
   name: "alpha",
   notes: ["warning: skill alpha could not be read", "warning: command beta could not be read"],
   partition: "reinstalled",
+  componentNames: { from: "alpha", to: "tools" },
   resourcesChanged: true,
   scope: "user",
   stagedAgentNames: ["alpha-agent"],
@@ -379,6 +380,7 @@ const INSTALL_INSTALLED_FULL = {
   orphanRewake: true,
   postCommitWarnings: ["alpha was installed with a degraded skill"],
   promoted: true,
+  componentNames: { from: "alpha", to: "tools" },
   resourcesChanged: true,
   status: "installed",
   unsupported: ["hooks", "lsp"],
@@ -525,6 +527,7 @@ void ({
   fromVersion: "1.0.0",
   toVersion: "1.0.0",
   toCommit: "b".repeat(40),
+  componentNames: { from: "old", to: "new" },
 } satisfies RevisionMove);
 // UPR-03: a failure after the candidate names the move it attempted.
 void ({

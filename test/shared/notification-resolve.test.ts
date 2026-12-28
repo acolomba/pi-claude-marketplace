@@ -1552,6 +1552,37 @@ describe("resolveRows", () => {
     assert.strictEqual(row?.name, "foo@https://***@github.com/o/r.git");
   });
 
+  test("redacts credentials in both component prefixes", () => {
+    // arrange
+    const marketplaces: readonly MarketplaceNotificationMessage[] = [
+      {
+        name: "gits",
+        scope: "user",
+        plugins: [
+          {
+            status: "installed",
+            severity: "info",
+            needsReload: true,
+            name: "demo",
+            dependencies: [],
+            componentNames: {
+              from: "https://alice:secret@github.com/a",
+              to: "http://bob:pass@github.com/b",
+            },
+          },
+        ],
+      },
+    ];
+
+    // act
+    const resolved = resolveRows(marketplaces, allLoaded(), CENTRAL_ROW_POLICY);
+
+    // assert
+    assert.partialDeepStrictEqual(resolved[0]?.plugins[0], {
+      componentNames: { from: "https://***@github.com/a", to: "http://***@github.com/b" },
+    });
+  });
+
   test("D-SG-22: keeps a clone note with no plugin free of a plugin member", () => {
     // arrange
     const clone = { note: "via-ssh", url: "git@github.com:acme/ghp.git" } as const;

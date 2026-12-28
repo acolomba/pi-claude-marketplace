@@ -178,6 +178,7 @@ import {
 } from "./package-install.ts";
 import {
   assertNoCrossPluginConflicts,
+  componentNamesMove,
   logHookMatcherMismatches,
   logHookTypeMismatches,
   readDeclaredPluginVersion,
@@ -206,7 +207,7 @@ import type { NotificationContext } from "../../platform/pi-api.ts";
 import type { HookSummaryEntry } from "../../shared/concerns/hooks.ts";
 import type { WorkflowHolder } from "../../shared/errors-bridges.ts";
 import type { NotificationRun } from "../../shared/notification-run.ts";
-import type { McpConfigNotice } from "../../shared/notification-types.ts";
+import type { ComponentNames, McpConfigNotice } from "../../shared/notification-types.ts";
 import type {
   DiscoveryWarning,
   HygieneWarning,
@@ -389,6 +390,7 @@ export interface AgentForeignFailureRow {
 
 /** Readonly facts exposed after a completed ledger run. */
 export interface InstallLedgerSummary extends AgentHookFlags, McpToolHookFlags {
+  readonly componentNames?: ComponentNames;
   readonly locations: ScopedLocations;
   readonly cwd: string;
   readonly marketplace: string;
@@ -463,6 +465,7 @@ export type InstallLedgerResult =
  * orchestration callers consume that result instead.
  */
 interface InstallLedgerContext {
+  componentNames?: ComponentNames | undefined;
   readonly locations: ScopedLocations;
   readonly cwd: string;
   readonly marketplace: string;
@@ -1170,6 +1173,7 @@ function toInstallLedgerSummary(
     plugin: context.plugin,
     resolved: resolutionFor(context.resolved, active),
     version: context.version,
+    ...(context.componentNames !== undefined && { componentNames: context.componentNames }),
     pluginDataDir: context.pluginDataDir,
     frontmatterDegradations: context.frontmatterDegradations,
     stagedSkillNames: context.stagedSkillNames,
@@ -1803,6 +1807,14 @@ async function runInstallLedgerBody(
         // cleanly so the ledger rolls back the staged bridges.
         throw new Error(
           `Marketplace "${installCtx.marketplace}" disappeared from state during install of "${installCtx.plugin}".`,
+        );
+      }
+
+      if (existing !== undefined) {
+        installCtx.componentNames = componentNamesMove(
+          existing,
+          installCtx.plugin,
+          installCtx.resolved,
         );
       }
 

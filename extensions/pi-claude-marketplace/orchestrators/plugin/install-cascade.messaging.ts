@@ -27,6 +27,7 @@ import type { DependencyClosureResult } from "../../domain/dependency-closure.ts
 import type { SoftDepStatus } from "../../platform/pi-api.ts";
 import type { Dependency, McpDependency } from "../../shared/concerns/soft-dep.ts";
 import type {
+  ComponentNames,
   ContentReason,
   PluginFailedMessage,
   PluginInstalledMessage,
@@ -137,6 +138,7 @@ export interface CascadeInstalledRow extends Pick<
   LedgerDegradationSignals,
   "orphanRewake" | "hookTypeMismatch" | "hookMatcherMismatch" | "degradedKinds"
 > {
+  readonly componentNames?: ComponentNames;
   readonly key: string;
   readonly version: string;
   /** Unsupported kinds omitted by this member's partial installation. */
@@ -257,6 +259,7 @@ export function composeCascadeMemberRow(
     name: member.key,
     dependencies: stagedDependencies(member),
     version: member.version,
+    ...(member.componentNames !== undefined && { componentNames: member.componentNames }),
     ...(reasons.length > 0 && { reasons }),
     severity:
       malformed.length > 0

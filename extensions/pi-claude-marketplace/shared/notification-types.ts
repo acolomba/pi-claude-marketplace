@@ -468,9 +468,16 @@ export interface CloneTransportNote {
   readonly plugin?: string;
 }
 
+/** Component prefixes without the colon. Producers set this only when the prefixes differ. */
+export interface ComponentNames {
+  readonly from: string;
+  readonly to: string;
+}
+
 /** Installed plugin row. */
 export interface PluginInstalledMessage extends TransitionMessageBase {
   readonly status: "installed";
+  readonly componentNames?: ComponentNames;
   readonly name: string;
   /** D-SG-22: the transport note of the GitHub clone that produced this row. */
   readonly clone?: CloneTransportNote;
@@ -495,6 +502,7 @@ export interface VersionCommits {
 /** Updated plugin row. */
 export interface PluginUpdatedMessage extends TransitionMessageBase {
   readonly status: "updated";
+  readonly componentNames?: ComponentNames;
   readonly name: string;
   /** D-SG-22: the transport note of the GitHub clone that produced this row. */
   readonly clone?: CloneTransportNote;
@@ -530,6 +538,7 @@ export interface RevisionMoveFields {
 /** Reinstalled plugin row. */
 export interface PluginReinstalledMessage extends TransitionMessageBase, RevisionMoveFields {
   readonly status: "reinstalled";
+  readonly componentNames?: ComponentNames;
   readonly name: string;
   /** D-SG-22: the transport note of the GitHub clone that produced this row. */
   readonly clone?: CloneTransportNote;
@@ -670,6 +679,7 @@ export interface PluginUpgradableMessage extends MessageBase {
 /** Partially installed plugin row. */
 export interface PluginPartiallyInstalledMessage extends MessageBase, RevisionMoveFields {
   readonly status: "partially-installed";
+  readonly componentNames?: ComponentNames;
   readonly name: string;
   /** D-SG-22: the transport note of the GitHub clone that produced this row. */
   readonly clone?: CloneTransportNote;

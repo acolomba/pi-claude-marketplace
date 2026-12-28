@@ -1952,6 +1952,35 @@ test("UPR-02: an updated row with commits names each side's short commit", () =>
   assert.equal(arrow, expectedArrow);
 });
 
+test("a prefix change alone shows one version and escapes hidden characters after the clone note", () => {
+  // arrange
+  const row = {
+    status: "updated",
+    name: "ghp",
+    from: "1.0.0",
+    to: "1.0.0",
+    reasons: [],
+    severity: "info",
+    needsReload: true,
+    clone: { note: "ssh-not-configured", url: "https://github.com/acme/ghp.git" },
+  } as const;
+
+  // act
+  const moved = composePluginLines(
+    { ...row, componentNames: { from: "a\u200bb", to: "kit" } },
+    "user",
+  );
+  const growth = composePluginLines(row, "user");
+
+  // assert
+  assert.deepStrictEqual(moved, [
+    "  ● ghp v1.0.0 (updated)",
+    "    SSH not configured, cloning via HTTPS: https://github.com/acme/ghp.git",
+    "    component names: a\\u200bb: → kit:",
+  ]);
+  assert.strictEqual(growth[0], "  ● ghp v1.0.0 → v1.0.0 (updated)");
+});
+
 test("NREG-01: an updated row without commits keeps the plain sha arrow", () => {
   // arrange
   const expectedArrow = "  ● ghp v#aaaaaaa → v#bbbbbbb (updated)";

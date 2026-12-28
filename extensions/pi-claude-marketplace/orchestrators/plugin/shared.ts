@@ -23,7 +23,7 @@ import {
   sourceManifestBoundary,
 } from "../../domain/manifest-containment.ts";
 import { MANIFEST_CANDIDATES } from "../../domain/manifest-path.ts";
-import { assertSafeName } from "../../domain/name.ts";
+import { assertSafeName, componentPrefix } from "../../domain/name.ts";
 import { parseEntrySource } from "../../domain/source.ts";
 import {
   computeHashVersion,
@@ -55,7 +55,7 @@ import {
   PluginInLocalLayerOnlyError,
 } from "../../shared/errors.ts";
 import { notify } from "../../shared/notification-dispatch.ts";
-import { type ContentReason } from "../../shared/notification-types.ts";
+import { type ComponentNames, type ContentReason } from "../../shared/notification-types.ts";
 import { notifyWithContext } from "../../shared/notify-context.ts";
 import { ownValue, setOwn } from "../../shared/own-key.ts";
 import { assertPathInside } from "../../shared/path-safety.ts";
@@ -1568,6 +1568,26 @@ export function isRecordedCandidate(
       searched: candidate.searchedReleaseTags === true,
     }) && candidate.pluginRoot === record.resolvedSource
   );
+}
+
+/** The prefixes before and after a change of component names. */
+export function componentNamesMove(
+  record: PluginInstallRecord,
+  entryName: string,
+  candidate: { readonly manifestName?: string | undefined },
+): ComponentNames | undefined {
+  const from = componentPrefix(entryName, record);
+  const to = componentPrefix(entryName, candidate);
+  return from === to ? undefined : { from, to };
+}
+
+/** Whether the files on disk already carry the candidate's prefix. */
+export function carriesPrefix(
+  record: PluginInstallRecord,
+  entryName: string,
+  candidate: { readonly manifestName?: string | undefined },
+): boolean {
+  return componentNamesMove(record, entryName, candidate) === undefined;
 }
 
 function compareNames(a: string, b: string): number {

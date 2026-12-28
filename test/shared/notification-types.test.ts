@@ -327,6 +327,7 @@ const severity: Severity = "warning";
 void marketplaceStatusIsExhaustive;
 void notificationKindIsExhaustive;
 void ({
+  componentNames: { from: "old", to: "new" },
   status: "updated",
   name: "ghp",
   from: "1.0.0",

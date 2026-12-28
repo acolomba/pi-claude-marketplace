@@ -166,9 +166,12 @@ export function updatedRowFromOutcome(
   );
   const cause = constraintCauseFor(outcome);
   const dropped = outcome.partialDegrade;
+  const names =
+    outcome.componentNames === undefined ? {} : { componentNames: outcome.componentNames };
   if (dropped !== undefined && dropped.kinds.length > 0) {
     return {
       status: "partially-installed",
+      ...names,
       name: outcome.name,
       scope: rowScope,
       ...revisionVersionSlot(outcome),
@@ -183,6 +186,7 @@ export function updatedRowFromOutcome(
   const cleanFormReasons: readonly ContentReason[] = [...written, ...stale];
   return {
     status: "updated",
+    ...names,
     name: outcome.name,
     scope: rowScope,
     from: outcome.fromVersion,

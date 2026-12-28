@@ -308,6 +308,7 @@ interface ExpectedCause {
 }
 
 interface ExpectedRow {
+  readonly componentNames?: { readonly from: string; readonly to: string };
   readonly status: PluginStatus;
   readonly name: string;
   readonly id: string;
@@ -402,6 +403,7 @@ const STATUS_CASES: { readonly [S in PluginStatus]: StatusCase<S> } = {
     row: {
       status: "updated",
       name: "alpha",
+      componentNames: { from: "alpha", to: "tools" },
       severity: "info",
       needsReload: true,
       reasons: [],
@@ -411,6 +413,7 @@ const STATUS_CASES: { readonly [S in PluginStatus]: StatusCase<S> } = {
     expected: {
       status: "updated",
       name: "alpha",
+      componentNames: { from: "alpha", to: "tools" },
       id: "alpha@mp",
       reasons: [],
       from: "1.0.0",

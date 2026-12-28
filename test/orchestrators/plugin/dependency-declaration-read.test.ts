@@ -10,6 +10,7 @@ import {
   readCandidateDeclaration,
   readDependencyDeclaration,
   readInstalledCopyDeclaration,
+  readInstalledCopyName,
 } from "../../../extensions/pi-claude-marketplace/orchestrators/plugin/dependency-declaration-read.ts";
 import { locationsFor } from "../../../extensions/pi-claude-marketplace/persistence/locations.ts";
 import { CHMOD_DENIAL_HINT, chmodDeniesThisProcess } from "../../chmod-denial.ts";
@@ -633,6 +634,62 @@ test("D-01-06: the catalog read passes a dangling wrapped link to the bare manif
 const CLONES_ROOT = path.join(tmpdir(), "dependency-declaration-read-clones");
 
 const OWNER_ROOTS = { marketplaceRoot: MARKETPLACE_ROOT, pluginClonesDir: CLONES_ROOT };
+
+for (const [label, files, expected] of [
+  ["a wrapped manifest", { [WRAPPED]: '{"name":"tools"}', [BARE]: '{"name":"kit"}' }, "tools"],
+  ["a bare manifest", { [BARE]: '{"name":"kit"}' }, "kit"],
+  ["no manifest", {}, undefined],
+  ["invalid JSON", { [WRAPPED]: "{" }, undefined],
+  ["a refused name", { [WRAPPED]: '{"name":".."}' }, undefined],
+  ["an absent name", { [WRAPPED]: "{}" }, undefined],
+] as const) {
+  test(`reads the installed name from a copy with ${label}`, async () => {
+    // arrange
+    const reader = buildReader({ files });
+    const options = installedCopyReadOptions({ resolvedSource: PLUGIN_ROOT }, OWNER_ROOTS);
+
+    // act
+    const name = await readInstalledCopyName({ ...options, reader });
+
+    // assert
+    assert.strictEqual(name, expected);
+  });
+}
+
+test("a manifest link outside the installed copy never reaches the name reader", async (t) => {
+  // arrange
+  const { root, pluginRoot } = await linkedManifestCopy(t);
+  const target = await outsideManifest(t);
+  await linkWrappedManifest(pluginRoot, target);
+  const reader = buildReader({ files: { [target]: '{"name":"outside"}' } });
+  const options = installedCopyReadOptions(
+    { resolvedSource: pluginRoot, resolvedSha: "0123456" },
+    { marketplaceRoot: MARKETPLACE_ROOT, pluginClonesDir: root },
+  );
+
+  // act
+  const name = await readInstalledCopyName({ ...options, reader });
+
+  // assert
+  assert.strictEqual(name, undefined);
+  assert.deepStrictEqual(reader.opened, []);
+});
+
+test("a recorded root outside both clone roots never reaches the name reader", async () => {
+  // arrange
+  const reader = buildReader({});
+  const options = installedCopyReadOptions(
+    { resolvedSource: path.join(tmpdir(), "elsewhere", "alpha"), resolvedSha: "0123456" },
+    OWNER_ROOTS,
+  );
+
+  // act
+  const name = await readInstalledCopyName({ ...options, reader });
+
+  // assert
+  assert.strictEqual(name, undefined);
+  assert.deepStrictEqual(reader.opened, []);
+});
 
 /** `readInstalledCopyDeclaration` of a path record's `pluginRoot`, owned by the marketplace root. */
 function readInstalledCopy(

@@ -419,10 +419,19 @@ export function resolveRows(
       const named =
         typeof name === "string" ? { ...resolved, name: redactRowName(name) } : resolved;
       const redacted = "clone" in named ? { ...named, clone: redactCloneNote(named.clone) } : named;
-      const cleaned = plainRowTexts(redacted);
+      const cleaned = plainRowTexts(redactComponentNames(redacted));
       return policy === undefined ? { ...cleaned, missingPolicy: true } : cleaned;
     }),
   }));
+}
+
+function redactComponentNames(row: ResolvedRow): ResolvedRow {
+  if (!("componentNames" in row)) {
+    return row;
+  }
+
+  const { from, to } = row.componentNames;
+  return { ...row, componentNames: { from: redactRowName(from), to: redactRowName(to) } };
 }
 
 const ROW_TEXT_FIELDS = ["description", "version", "from", "to"] as const;
