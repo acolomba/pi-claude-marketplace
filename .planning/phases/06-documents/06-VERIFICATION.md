@@ -1,10 +1,10 @@
 ---
 phase: 06-documents
-verified: 2026-12-28T15:24:58Z
+verified: 2026-12-28T18:18:02Z
 status: passed
 score: 17/17 must-haves verified
-covered_files: [".agents/skills/claude-tui-alignment/references/pi-differences.md", ".planning/codebase/ARCHITECTURE.md", ".planning/codebase/INTEGRATIONS.md", ".planning/codebase/STACK.md", ".planning/codebase/STRUCTURE.md", ".planning/codebase/TESTING.md", ".planning/phases/06-documents/06-01-PLAN.md", ".planning/phases/06-documents/06-01-SUMMARY.md", ".planning/phases/06-documents/06-02-PLAN.md", ".planning/phases/06-documents/06-02-SUMMARY.md", "README.es.md", "README.md", "docs/agents-compatibility.md", "docs/competitive-analysis/README.md", "docs/competitive-analysis/anthara-pi-claude.md", "docs/competitive-analysis/pi-code-areas.md", "docs/competitive-analysis/pi-code.md", "docs/env-vars.md", "docs/hooks-compatibility.md", "docs/json-output.md", "docs/mcp-compatibility.md", "docs/output-catalog.md", "docs/prd/parity-gaps-prd.md", "docs/prd/pi-claude-marketplace-prd.md", "docs/skills-commands-compatibility.md"]
-covered_digest: "v4:sha256:df7e2bc42f7c48af6d2704de93ed67f632709a3671a016fd6f1e29871b88aefe"
+covered_files: [".agents/skills/claude-tui-alignment/references/pi-differences.md", ".planning/codebase/ARCHITECTURE.md", ".planning/codebase/INTEGRATIONS.md", ".planning/codebase/STACK.md", ".planning/codebase/STRUCTURE.md", ".planning/codebase/TESTING.md", ".planning/phases/06-documents/06-01-PLAN.md", ".planning/phases/06-documents/06-01-SUMMARY.md", ".planning/phases/06-documents/06-02-PLAN.md", ".planning/phases/06-documents/06-02-SUMMARY.md", "CHANGELOG.md", "README.es.md", "README.md", "docs/agents-compatibility.md", "docs/competitive-analysis/README.md", "docs/competitive-analysis/anthara-pi-claude.md", "docs/competitive-analysis/pi-code-areas.md", "docs/competitive-analysis/pi-code.md", "docs/env-vars.md", "docs/hooks-compatibility.md", "docs/json-output.md", "docs/mcp-compatibility.md", "docs/output-catalog.md", "docs/prd/parity-gaps-prd.md", "docs/prd/pi-claude-marketplace-prd.md", "docs/skills-commands-compatibility.md", "features/hook/foreground-children.feature", "features/hook/mcp-entry-tools.feature", "features/hook/mcp-reached-tools.feature", "features/hook/mcp-tool-names.feature", "features/hook/options.feature", "features/lib/mcp-implementation.ts", "features/mcp-server/secrets.feature", "features/plugin/shared-scope-roots-components.feature", "features/step_definitions/hook/mcp-tool-hooks.steps.ts", "features/step_definitions/mcp-implementation.steps.ts"]
+covered_digest: "v5:sha256:582109a856ab2b7f45d89c9bb10f1252c1a586fa123ddfcd469bd9827a93ebc3"
 behavior_unverified: 0
 overrides_applied: 0
 flagged_prohibitions: 10
@@ -21,8 +21,14 @@ advisory:
 
 # Phase 6: Documents Verification Report
 
+**Verified:** 2026-12-28T18:18:02Z at `a6875744e`. The evidence below from the previous run still applies except where this review updates it.
+
+The hook and MCP guides describe child reloads, shared stores, renamed tools and late checks. The Unreleased entry explains that a repeated edit is lost and a denial still counts. The README command examples are unchanged since the audit.
+
+The full `npm run check` passed at `37f59de8` before the handoff. Only Markdown changed since then.
+
 **Phase Goal:** A user can read how to set a plugin's options, where the values are stored, and where this extension differs from Claude Code.
-**Verified:** 2026-12-28T15:24:58Z, at `110f2d6b`
+**Previous verification:** 2026-12-28T15:24:58Z, at `110f2d6b`
 **Status:** passed, complete with 10 flagged prohibitions (unverified-prohibition, human review recommended)
 **Re-verification:** No gap was open. Refreshed after `74b092ed` and `110f2d6b`, whose diffs were read. The runs below are from `0d97b0e4`, and only `docs/prd/pi-claude-marketplace-prd.md` and records in `.planning` changed since then
 
