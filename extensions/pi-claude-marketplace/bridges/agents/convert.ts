@@ -781,6 +781,7 @@ function agentDescription(
 /** The arguments of `convertAgent`. */
 export interface ConvertAgentInput {
   pluginName: string;
+  prefix: string;
   pluginRoot: string;
   pluginDataDir: string;
   knownSkills: readonly string[];
@@ -864,6 +865,7 @@ type AgentConversion =
 function convertAgentOrEmpty(input: ConvertAgentInput): AgentConversion {
   const {
     pluginName,
+    prefix,
     pluginRoot,
     pluginDataDir,
     knownSkills,
@@ -884,12 +886,12 @@ function convertAgentOrEmpty(input: ConvertAgentInput): AgentConversion {
   // on, so a bridged workflow's agent({ agentType }) call resolves.
   // D-CF4-01: a nested file's folders name it as Claude Code does,
   // `<plugin>:<folder>...:<name>`.
-  const declaredName = declaredAgentName(pluginName, sourceName, discovered.namespace);
+  const declaredName = declaredAgentName(prefix, sourceName, discovered.namespace);
 
   const warnings: string[] = [];
 
   // 1. Description (with fallback)
-  const { description, sourceDescriptionMissing } = agentDescription(raw, pluginName);
+  const { description, sourceDescriptionMissing } = agentDescription(raw, prefix);
   if (sourceDescriptionMissing) {
     warnings.push("source description was missing or empty -- using fallback");
   }
@@ -932,7 +934,7 @@ function convertAgentOrEmpty(input: ConvertAgentInput): AgentConversion {
   // 5. Skills mapping (D-CF4-04: preloaded skills are inlined or skipped)
   const skillsResult = mapSkills(
     raw.skills,
-    pluginName,
+    prefix,
     knownSkills,
     installedNames.skillsByFolderName,
     input.skillPreloads ?? new Map(),
@@ -961,7 +963,7 @@ function convertAgentOrEmpty(input: ConvertAgentInput): AgentConversion {
     options,
   );
 
-  const convertedBody = rewriteMarkdownReferences(substitutedBody, pluginName, installedNames);
+  const convertedBody = rewriteMarkdownReferences(substitutedBody, prefix, installedNames);
 
   // 8. Hand off to the frontmatter emitter for final assembly. From here on,
   //    parser-safety (YAML quote-flipping, newline normalization, field

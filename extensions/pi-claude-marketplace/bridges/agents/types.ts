@@ -85,6 +85,8 @@ export interface StageAgentsInput {
   readonly locations: ScopedLocations;
   readonly marketplaceName: string;
   readonly pluginName: string;
+  /** The prefix from `componentPrefix` names the plugin in each agent name (D-CPL5-01). */
+  readonly prefix: string;
   readonly pluginRoot: string;
   readonly pluginDataDir: string;
   /** Absolute agent directories in resolver order; empty when no agents component exists. */

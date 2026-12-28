@@ -163,6 +163,7 @@ test("refuses a foreign index claim with no target file in both preview and stag
       locations,
       marketplaceName: "catalog",
       pluginName: "acme",
+      prefix: "acme",
       cwd: locations.scopeRoot,
       pluginRoot,
       pluginDataDir: path.join(locations.dataRoot, "catalog", "acme"),

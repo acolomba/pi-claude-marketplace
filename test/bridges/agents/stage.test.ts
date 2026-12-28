@@ -117,6 +117,58 @@ async function exists(filePath: string): Promise<boolean> {
 }
 
 describe("prepareStagePluginAgents", () => {
+  test("a new prefix replaces only the files and rows of the same entry", async (t) => {
+    // arrange
+    const { pluginRoot, agentsSourceDir, locations, pluginDataDir } = await createStageTree(
+      t,
+      "agent-prefix-",
+    );
+    await writeFile(
+      path.join(agentsSourceDir, "helper.md"),
+      "---\nname: helper\ndescription: Helps.\n---\nHelp.\n",
+    );
+    const ops = createRemovalOps();
+    const input = {
+      locations,
+      cwd: locations.scopeRoot,
+      options: undefined,
+      marketplaceName: "catalog",
+      pluginName: "acme",
+      prefix: "tools",
+      pluginRoot,
+      pluginDataDir,
+      agentsDirs: [agentsSourceDir],
+      mcpGrantForms: { active: "none", declaredMcpServers: {} } as const,
+    };
+    await commitPreparedAgents(ops, await prepareStagePluginAgents(ops, input));
+    const previous = await loadAgentsIndex(locations);
+    const oldFile = path.join(locations.agentsDir, "pi-claude-marketplace-tools-helper.md");
+    const oldText = await readFile(oldFile, "utf8");
+
+    // act
+    await commitPreparedAgents(
+      ops,
+      await prepareStagePluginAgents(ops, { ...input, prefix: "new" }),
+    );
+    const current = await loadAgentsIndex(locations);
+
+    // assert
+    assert.match(oldText, /^name: tools:helper$/m);
+    assert.deepStrictEqual(
+      previous.agents.map((row) => [row.plugin, row.generatedName]),
+      [["acme", "pi-claude-marketplace-tools-helper"]],
+    );
+    assert.strictEqual(await exists(oldFile), false);
+    assert.deepStrictEqual(
+      current.agents.map((row) => [row.plugin, row.generatedName]),
+      [["acme", "pi-claude-marketplace-new-helper"]],
+    );
+    await assert.rejects(
+      prepareStagePluginAgents(ops, { ...input, pluginName: "rival", prefix: "new" }),
+      /"pi-claude-marketplace-new-helper" already owned by catalog\/acme/,
+    );
+  });
+
   test("stages the first same-directory exact duplicate with full winner provenance", async (t) => {
     // arrange
     const { pluginRoot, agentsSourceDir, locations, pluginDataDir } = await createStageTree(
@@ -142,6 +194,7 @@ describe("prepareStagePluginAgents", () => {
       options: undefined,
       marketplaceName: "catalog",
       pluginName: "acme",
+      prefix: "acme",
       pluginRoot,
       pluginDataDir,
       agentsDirs: [agentsSourceDir],
@@ -207,6 +260,7 @@ describe("prepareStagePluginAgents", () => {
       options: undefined,
       marketplaceName: "catalog",
       pluginName: "acme",
+      prefix: "acme",
       pluginRoot,
       pluginDataDir,
       agentsDirs: [agentsSourceDir],
@@ -267,6 +321,7 @@ describe("prepareStagePluginAgents", () => {
       options: undefined,
       marketplaceName: "catalog",
       pluginName: "acme",
+      prefix: "acme",
       pluginRoot,
       pluginDataDir,
       agentsDirs: [agentsSourceDir],
@@ -309,6 +364,7 @@ describe("prepareStagePluginAgents", () => {
       options: undefined,
       marketplaceName: "catalog",
       pluginName: "acme",
+      prefix: "acme",
       pluginRoot,
       pluginDataDir,
       agentsDirs: [agentsSourceDir],
@@ -342,6 +398,7 @@ describe("prepareStagePluginAgents", () => {
       options: undefined,
       marketplaceName: "catalog",
       pluginName: "acme",
+      prefix: "acme",
       pluginRoot,
       pluginDataDir,
       agentsDirs: [agentsSourceDir],
@@ -371,6 +428,7 @@ describe("prepareStagePluginAgents", () => {
       options: undefined,
       marketplaceName: "catalog",
       pluginName: "acme",
+      prefix: "acme",
       pluginRoot,
       pluginDataDir,
       agentsDirs: [],
@@ -403,6 +461,7 @@ describe("prepareStagePluginAgents", () => {
       options: undefined,
       marketplaceName: "catalog",
       pluginName: "acme",
+      prefix: "acme",
       pluginRoot,
       pluginDataDir,
       agentsDirs: [agentsSourceDir],
@@ -452,6 +511,7 @@ describe("prepareStagePluginAgents", () => {
       options: undefined,
       marketplaceName: "catalog",
       pluginName: "acme",
+      prefix: "acme",
       pluginRoot,
       pluginDataDir,
       agentsDirs: [agentsSourceDir, generatedAgentsDir],
@@ -566,6 +626,7 @@ You are a bot. Read from ${pluginRoot}/data and ${locations.scopeRoot}.
       options: undefined,
       marketplaceName: "catalog",
       pluginName: "acme",
+      prefix: "acme",
       pluginRoot,
       pluginDataDir,
       agentsDirs: [agentsSourceDir],
@@ -629,6 +690,7 @@ You are a bot. Read from ${pluginRoot}/data and ${locations.scopeRoot}.
       options: undefined,
       marketplaceName: "catalog",
       pluginName: "acme",
+      prefix: "acme",
       pluginRoot,
       pluginDataDir,
       agentsDirs: [agentsSourceDir],
@@ -692,6 +754,7 @@ Read \${CLAUDE_PROJECT_DIR} and ${pluginRoot}.
       options: undefined,
       marketplaceName: "catalog",
       pluginName: "acme",
+      prefix: "acme",
       pluginRoot,
       pluginDataDir,
       agentsDirs: [agentsSourceDir],
@@ -762,6 +825,7 @@ Work in /work/app; see /skill:acme-rules.
       options: { values: new Map([["mode", "fast"]]), sensitive: new Set(["token"]) },
       marketplaceName: "catalog",
       pluginName: "acme",
+      prefix: "acme",
       pluginRoot: tree.pluginRoot,
       pluginDataDir: tree.pluginDataDir,
       agentsDirs: [tree.agentsSourceDir],
@@ -806,6 +870,7 @@ Work in /work/app; see /skill:acme-rules.
       options: undefined,
       marketplaceName: "catalog",
       pluginName: "acme",
+      prefix: "acme",
       pluginRoot,
       pluginDataDir,
       agentsDirs: [agentsSourceDir],
@@ -872,6 +937,7 @@ Bot body.
       options: undefined,
       marketplaceName: "catalog",
       pluginName: "acme",
+      prefix: "acme",
       pluginRoot,
       pluginDataDir,
       agentsDirs: [agentsSourceDir],
@@ -994,6 +1060,7 @@ Duplicate body.
       options: undefined,
       marketplaceName: "catalog",
       pluginName: "acme",
+      prefix: "acme",
       pluginRoot,
       pluginDataDir,
       agentsDirs: [agentsSourceDir],
@@ -1057,6 +1124,7 @@ Mixed body.
       options: undefined,
       marketplaceName: "catalog",
       pluginName: "acme",
+      prefix: "acme",
       pluginRoot,
       pluginDataDir,
       agentsDirs: [agentsSourceDir],
@@ -1138,6 +1206,7 @@ Review files.
       options: undefined,
       marketplaceName: "catalog",
       pluginName: "acme",
+      prefix: "acme",
       pluginRoot,
       pluginDataDir,
       agentsDirs: [agentsSourceDir],
@@ -1216,6 +1285,7 @@ Review files.
           options: undefined,
           marketplaceName: "catalog",
           pluginName: "acme",
+          prefix: "acme",
           pluginRoot,
           pluginDataDir,
           agentsDirs: [agentsSourceDir],
@@ -1267,6 +1337,7 @@ Review files.
       options: undefined,
       marketplaceName: "catalog",
       pluginName: "acme",
+      prefix: "acme",
       pluginRoot,
       pluginDataDir,
       agentsDirs: [agentsSourceDir],
@@ -1358,6 +1429,7 @@ describe("commitPreparedAgents", () => {
         options: undefined,
         marketplaceName: "catalog",
         pluginName: "acme",
+        prefix: "acme",
         pluginRoot,
         pluginDataDir,
         agentsDirs: [agentsSourceDir],
@@ -1421,6 +1493,7 @@ describe("commitPreparedAgents", () => {
         options: undefined,
         marketplaceName: "catalog",
         pluginName: "acme",
+        prefix: "acme",
         pluginRoot,
         pluginDataDir,
         agentsDirs: [agentsSourceDir],
@@ -1579,6 +1652,7 @@ describe("commitPreparedAgents", () => {
         options: undefined,
         marketplaceName: "catalog",
         pluginName: "acme",
+        prefix: "acme",
         pluginRoot,
         pluginDataDir,
         agentsDirs: [agentsSourceDir],
@@ -1719,6 +1793,7 @@ provenance:
       options: undefined,
       marketplaceName: "catalog",
       pluginName: "acme",
+      prefix: "acme",
       pluginRoot,
       pluginDataDir,
       agentsDirs: [agentsSourceDir],
@@ -1816,6 +1891,7 @@ provenance:
       options: undefined,
       marketplaceName: "catalog",
       pluginName: "acme",
+      prefix: "acme",
       pluginRoot,
       pluginDataDir,
       agentsDirs: [agentsSourceDir],
@@ -1908,6 +1984,7 @@ provenance:
       options: undefined,
       marketplaceName: "catalog",
       pluginName: "acme",
+      prefix: "acme",
       pluginRoot,
       pluginDataDir,
       agentsDirs: [agentsSourceDir],
@@ -1957,6 +2034,7 @@ provenance:
       options: undefined,
       marketplaceName: "catalog",
       pluginName: "acme",
+      prefix: "acme",
       pluginRoot,
       pluginDataDir,
       agentsDirs: [agentsSourceDir],
@@ -2013,6 +2091,7 @@ provenance:
       options: undefined,
       marketplaceName: "catalog",
       pluginName: "acme",
+      prefix: "acme",
       pluginRoot,
       pluginDataDir,
       agentsDirs: [agentsSourceDir],
@@ -2113,6 +2192,7 @@ provenance:
       options: undefined,
       marketplaceName: "catalog",
       pluginName: "acme",
+      prefix: "acme",
       pluginRoot,
       pluginDataDir,
       agentsDirs: [agentsSourceDir],
@@ -2191,6 +2271,7 @@ provenance:
       options: undefined,
       marketplaceName: "catalog",
       pluginName: "acme",
+      prefix: "acme",
       pluginRoot,
       pluginDataDir,
       agentsDirs: [agentsSourceDir],
@@ -2245,6 +2326,7 @@ provenance:
       options: undefined,
       marketplaceName: "catalog",
       pluginName: "acme",
+      prefix: "acme",
       pluginRoot,
       pluginDataDir,
       agentsDirs: [agentsSourceDir],
@@ -2295,6 +2377,7 @@ provenance:
       options: undefined,
       marketplaceName: "catalog",
       pluginName: "acme",
+      prefix: "acme",
       pluginRoot,
       pluginDataDir,
       agentsDirs: [agentsSourceDir],
@@ -2402,6 +2485,7 @@ provenance:
       options: undefined,
       marketplaceName: "catalog",
       pluginName: "acme",
+      prefix: "acme",
       pluginRoot,
       pluginDataDir,
       agentsDirs: [agentsSourceDir],
@@ -2484,6 +2568,7 @@ provenance:
       options: undefined,
       marketplaceName: "catalog",
       pluginName: "acme",
+      prefix: "acme",
       pluginRoot,
       pluginDataDir,
       agentsDirs: [agentsSourceDir],
@@ -2551,6 +2636,7 @@ provenance:
       options: undefined,
       marketplaceName: "catalog",
       pluginName: "acme",
+      prefix: "acme",
       pluginRoot,
       pluginDataDir,
       agentsDirs: [agentsSourceDir],
@@ -2622,6 +2708,7 @@ provenance:
       options: undefined,
       marketplaceName: "catalog",
       pluginName: "acme",
+      prefix: "acme",
       pluginRoot,
       pluginDataDir,
       agentsDirs: [agentsSourceDir],
@@ -2666,6 +2753,7 @@ describe("assertAgentCommitTargets", () => {
       options: undefined,
       marketplaceName: "catalog",
       pluginName: "acme",
+      prefix: "acme",
       pluginRoot,
       pluginDataDir,
       agentsDirs: [],
@@ -2702,6 +2790,7 @@ describe("assertAgentCommitTargets", () => {
       options: undefined,
       marketplaceName: "catalog",
       pluginName: "acme",
+      prefix: "acme",
       pluginRoot,
       pluginDataDir,
       agentsDirs: [agentsSourceDir],
@@ -2742,6 +2831,7 @@ describe("abortPreparedAgents", () => {
       options: undefined,
       marketplaceName: "catalog",
       pluginName: "acme",
+      prefix: "acme",
       pluginRoot,
       pluginDataDir,
       agentsDirs: [],
@@ -2773,6 +2863,7 @@ describe("abortPreparedAgents", () => {
       options: undefined,
       marketplaceName: "catalog",
       pluginName: "acme",
+      prefix: "acme",
       pluginRoot,
       pluginDataDir,
       agentsDirs: [agentsSourceDir],

@@ -37,6 +37,56 @@ Feature: Agent invocation
       | 3    | assistant   | tool call subagent {"agent":"demo:reviewer","task":"Review the README.","async":false} |
       | 3    | tool result | subagent returned: The README has no problems.                                         |
 
+  Scenario: An agent that names a skill by the plugin.json name runs with the content of that skill
+    Given pi runs with the scripted model and these companions:
+      | companion    |
+      | pi-subagents |
+    Given the marketplace "fixtures" is published as a dir source
+    Given the marketplace "fixtures" offers these plugins:
+      | name | version |
+      | demo | 1.0.0   |
+    Given the published plugin "demo" of the marketplace "fixtures" has the file ".claude-plugin/plugin.json" with this text:
+      """
+      {"name":"tools","version":"1.0.0"}
+      """
+    Given the published plugin "demo" of the marketplace "fixtures" has the file "skills/rules/SKILL.md" with this text:
+      """
+      ---
+      name: rules
+      description: Explains the house rules.
+      ---
+      Read ${CLAUDE_SKILL_DIR}/rules.md before you review.
+      The plugin lives in ${CLAUDE_PLUGIN_ROOT}.
+      """
+    Given the published plugin "demo" of the marketplace "fixtures" has these agents:
+      | file        | name     | description                    | skills      | body                                       |
+      | reviewer.md | reviewer | Reviews the files it is given. | tools:rules | Follow tools:rules, then review the files. |
+    Given the marketplace "fixtures" is added to the user scope
+    Given the user has run "/claude:plugin install demo@fixtures --scope user"
+    Given the user has reloaded pi
+    Given the scripted model plays these steps:
+      | reply                           | tool     | arguments                                                            |
+      |                                 | subagent | {"agent":"tools:reviewer","task":"Review the README.","async":false} |
+      | The README has no problems.     |          |                                                                      |
+      | The reviewer found no problems. |          |                                                                      |
+    When the user prompts "Ask the reviewer to check the README."
+    Then the agent's model call 2 runs on the body of the agent file "pi-claude-marketplace-tools-reviewer.md" of the user scope, which reads:
+      """
+      Follow /skill:tools-rules, then review the files.
+
+      Base directory for this skill: {agent dir}/pi-claude-marketplace/resources/skills/tools-rules
+
+      Read {agent dir}/pi-claude-marketplace/resources/skills/tools-rules/rules.md before you review.
+      The plugin lives in {home}/marketplaces/fixtures/plugins/demo.
+      """
+    Then the model receives these calls:
+      | call | role        | text                                                                                    |
+      | 1    | user        | Ask the reviewer to check the README.                                                   |
+      | 2    | user        | task Review the README.                                                                 |
+      | 3    | user        | Ask the reviewer to check the README.                                                   |
+      | 3    | assistant   | tool call subagent {"agent":"tools:reviewer","task":"Review the README.","async":false} |
+      | 3    | tool result | subagent returned: The README has no problems.                                          |
+
   Scenario: An agent that preloads a plugin skill runs with the skill's content in its system prompt
     Given pi runs with the scripted model and these companions:
       | companion    |

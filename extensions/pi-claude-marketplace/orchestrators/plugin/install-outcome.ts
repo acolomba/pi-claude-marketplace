@@ -116,7 +116,7 @@ import {
 } from "../../domain/dependency-range.ts";
 import { sourceManifestBoundary } from "../../domain/manifest-containment.ts";
 import { loadMarketplaceManifest } from "../../domain/manifest.ts";
-import { assertRecordedMarketplaceName } from "../../domain/name.ts";
+import { assertRecordedMarketplaceName, componentPrefix } from "../../domain/name.ts";
 import {
   requirePartialInstallable,
   requireInstallable,
@@ -1532,6 +1532,7 @@ async function runInstallLedgerBody(
         locations: installCtx.locations,
         marketplaceName: installCtx.marketplace,
         pluginName: installCtx.plugin,
+        prefix: componentPrefix(installCtx.plugin, installCtx.resolved),
         pluginRoot: installCtx.resolved.pluginRoot,
         pluginDataDir: installCtx.pluginDataDir,
         agentsDirs: installCtx.agentsDirs,

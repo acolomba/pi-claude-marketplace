@@ -36,6 +36,7 @@ const SERVER = "plugin_demo_warehouse_";
 function grantSelector(): string[] {
   const agent = convertAgent({
     pluginName: "demo",
+    prefix: "demo",
     pluginRoot: "/root",
     pluginDataDir: "/data",
     knownSkills: [],

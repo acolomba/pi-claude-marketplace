@@ -2094,7 +2094,7 @@ test("D-PG4-01: a swap to a root-source version that lists an escaping skills pa
 /**
  * PG-SEC-01: seeds an update to a version that leaves commands/ unread, ships
  * two agents that share a name, an agent `reader` with the given frontmatter
- * fields, and a workflow script that runs the agent type `hello:reader`.
+ * fields, and a workflow script that runs the agent type `tools:reader`.
  */
 async function seedWorkflowAgentUpdate(cwd: string, readerFields: string) {
   const marketplaceRoot = path.join(cwd, "mp-src");
@@ -2118,7 +2118,7 @@ async function seedWorkflowAgentUpdate(cwd: string, readerFields: string) {
   const pluginRoot = path.join(marketplaceRoot, "plugins", "hello");
   await writeFile(
     path.join(pluginRoot, ".claude-plugin", "plugin.json"),
-    JSON.stringify({ name: "hello", version: "2.0.0", commands: "./custom" }),
+    JSON.stringify({ name: "tools", version: "2.0.0", commands: "./custom" }),
   );
   await mkdir(path.join(pluginRoot, "custom"), { recursive: true });
   await writeFile(
@@ -2128,7 +2128,7 @@ async function seedWorkflowAgentUpdate(cwd: string, readerFields: string) {
   await mkdir(path.join(pluginRoot, "workflows"), { recursive: true });
   await writeFile(
     path.join(pluginRoot, "workflows", "scan.js"),
-    'export const meta = { name: "scan", description: "d" };\nawait agent("run", { agentType: "hello:reader" });\n',
+    'export const meta = { name: "scan", description: "d" };\nawait agent("run", { agentType: "tools:reader" });\n',
   );
   return { agentsDir: path.join(pluginRoot, "agents") };
 }
@@ -2136,7 +2136,7 @@ async function seedWorkflowAgentUpdate(cwd: string, readerFields: string) {
 function helperDuplicateWarning(agentsDir: string) {
   return {
     kind: "discovery",
-    message: `agent source "helper" at "${path.join(agentsDir, "second.md")}" duplicates generated name "pi-claude-marketplace-hello-helper" already produced by agent source "helper" at "${path.join(agentsDir, "first.md")}"; keeping first discovered source.`,
+    message: `agent source "helper" at "${path.join(agentsDir, "second.md")}" duplicates generated name "pi-claude-marketplace-tools-helper" already produced by agent source "helper" at "${path.join(agentsDir, "first.md")}"; keeping first discovered source.`,
   } as const;
 }
 
@@ -2167,7 +2167,7 @@ test("PG-SEC-01: a swap to a version whose workflow runs a tool-restricted agent
         SHADOWED_COMMANDS_WARNING,
         {
           kind: "discovery",
-          message: `workflow script "scan.js" in "workflows" runs agent type "hello:reader", which restricts its tools; the workflow engine may not keep that restriction, so the agent may use bash, edit, and write`,
+          message: `workflow script "scan.js" in "workflows" runs agent type "tools:reader", which restricts its tools; the workflow engine may not keep that restriction, so the agent may use bash, edit, and write`,
         },
         helperDuplicateWarning(agentsDir),
       ],

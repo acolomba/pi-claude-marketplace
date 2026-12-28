@@ -12585,10 +12585,16 @@ test("PG-SEC-01: an installed plugin whose workflow runs a tool-restricted agent
   await withHermeticHome(async ({ home, cwd }) => {
     // arrange
     const mpRoot = await seedFooInstalled(home, cwd, {}, { workflows: ["foo:scan"] });
+    await seedPluginFile(
+      mpRoot,
+      "foo",
+      ".claude-plugin/plugin.json",
+      JSON.stringify({ name: "tools", version: "1.2.3" }),
+    );
     await seedPluginFile(mpRoot, "foo", "agents/a1.md", RESTRICTED_A1_AGENT);
     await seedWorkflowScripts(mpRoot, "foo", {
       "helper.js": WORKFLOW_NO_META,
-      "scan.js": WORKFLOW_RUNS_FOO_A1,
+      "scan.js": WORKFLOW_RUNS_FOO_A1.replace("foo:a1", "tools:a1"),
     });
     const { ctx, run, notifications } = makeCtx();
 
@@ -12604,7 +12610,7 @@ test("PG-SEC-01: an installed plugin whose workflow runs a tool-restricted agent
           FOO_WORKFLOWS_REQUIRES_LINE,
           '    note: workflow script "helper.js" in "workflows" will not be installed: ' +
             "helper.js declares no `meta`, so there is nothing to install",
-          FOO_A1_RESTRICTION_NOTE,
+          FOO_A1_RESTRICTION_NOTE.replace("foo:a1", "tools:a1"),
         ].join("\n"),
       },
     ]);
