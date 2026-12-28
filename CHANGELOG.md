@@ -27,6 +27,7 @@
   - A catalog entry with an unknown hook event or a `hooks` wrapper now reads `(unavailable) {invalid manifest}`.
   - `list` and `search` use `plugin.json` for missing display names and descriptions, so the first search after a catalog update takes longer.
   - `info` now shows a plugin's display name, author, links, license, keywords, category, tags and any distinct component prefix.
+  - `browse` now shows the display name, install key, version, author, description, homepage and repository before you choose an action.
   - A non-string `description` in `plugin.json` no longer prevents installation.
   - Pi now follows Claude Code and rejects a marketplace whose `marketplace.json` lacks an `owner` with a `name`. Installed plugins keep running without updates. Pi warns at each start until the author adds the name.
   - Pi skips entries with no name or a space in the name. The other plugins still install.

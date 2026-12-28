@@ -20,6 +20,7 @@ import {
   choosePickerRow,
   currentPickerScreen,
   openPicker,
+  waitForPickerText,
 } from "../../lib/plugin-picker.ts";
 import { expandTokens, projectTokens } from "../../lib/run-tokens.ts";
 
@@ -99,5 +100,12 @@ Then(
       { title: screen.title, rows: [["label", "description"], ...rows] },
       { title, rows: table.raw() },
     );
+  },
+);
+
+Then(
+  "the plugin picker shows this text above its rows:",
+  async function (this: ScenarioWorld, expected: string): Promise<void> {
+    await waitForPickerText(this.requireTuiSession(), expected);
   },
 );

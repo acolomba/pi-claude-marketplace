@@ -218,12 +218,15 @@
     },
     {
       "id": "manifest.plugin.displayName",
-      "note": "A part works today: `list`, `search`, and `info` show it when the catalog entry has none. `browse` does not show it.",
       "capability": "Gives the plugin a name for people, which the lists and dialogs show in place of `name`.",
-      "state": "open",
-      "requirement": "PMNF-01",
+      "state": "shipped",
       "claudeCode": "2.1.358",
-      "source": "https://code.claude.com/docs/en/plugins/manifest-reference#displayname"
+      "source": "https://code.claude.com/docs/en/plugins/manifest-reference#displayname",
+      "scenarios": [
+        "features/plugin/browse.feature :: The plugin picker shows the display name, and its action screen the install key, author, description, and links",
+        "features/plugin/list.feature :: List shows the display name and the description of plugin.json when the entry has none"
+      ],
+      "note": "The rows of `list`, `search`, and `info` keep the plugin's `name`, because the user types it. The display name stands below it there."
     },
     {
       "id": "manifest.plugin.documentationUrl",

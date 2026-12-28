@@ -6,7 +6,8 @@
 // Claude Code's `/plugin` panel has tabs instead, and opens on a list of the
 // plugins of all marketplaces.
 //
-// Pure UI: data loading is injected via `pluginLoader` so the component has
+// Pure UI: data loading is injected via `pluginLoader` and `detailsLoader`.
+// The component has
 // no dependency on `ctx` / `pi` / orchestrators. The browse handler supplies
 // a loader that wraps `loadPluginListPayload`; tests and the standalone demo
 // supply canned data. The chosen action is returned to the caller (the browse
@@ -24,13 +25,14 @@ import {
   matchesKey,
   SelectList,
   Text,
+  truncateToWidth,
   type SelectItem,
   type SelectListTheme,
 } from "@earendil-works/pi-tui";
 
 import { DynamicBorder, type Theme } from "../../platform/pi-api.ts";
 import { hookDebugLog } from "../../shared/debug-log.ts";
-import { displayText } from "../../shared/display-text.ts";
+import { displayLink, displayText } from "../../shared/display-text.ts";
 import { errorMessage } from "../../shared/errors.ts";
 import {
   pluginScopeOrFallback,
@@ -75,6 +77,8 @@ interface PluginEntry {
   readonly status: PluginNotificationMessage["status"];
   readonly scope: Scope;
   readonly version?: string;
+  readonly displayName?: string;
+  readonly description?: string;
 }
 
 /**
@@ -87,6 +91,14 @@ interface PluginEntry {
  */
 export interface BrowserTui {
   requestRender(): void;
+}
+
+/** Raw fields for the action screen. */
+export interface PluginDetails {
+  readonly description?: string;
+  readonly author?: { readonly name: string };
+  readonly homepage?: string;
+  readonly repository?: string;
 }
 
 export interface PluginBrowserOptions {
@@ -103,11 +115,16 @@ export interface PluginBrowserOptions {
   readonly pluginLoader: (
     marketplace: MarketplaceEntry,
   ) => Promise<readonly PluginNotificationMessage[]>;
+  /** Reads one plugin's details from disk when its actions open. */
+  readonly detailsLoader: (marketplace: MarketplaceEntry, plugin: string) => Promise<PluginDetails>;
   readonly onSelect: (result: PickerResult) => void;
   readonly onCancel: () => void;
 }
 
 const MAX_VISIBLE = 12;
+const SHORT_TEXT_LIMIT = 100;
+const LINK_LIMIT = 150;
+const DESCRIPTION_LINES = 6;
 
 // ─── display helpers ──────────────────────────────────────────────────────
 
@@ -228,6 +245,37 @@ function makeSelectListTheme(theme: Theme): SelectListTheme {
   };
 }
 
+/** Keep room for the actions as pi-tui rewraps the description on resize. */
+class Description extends Text {
+  override render(width: number): string[] {
+    const lines = super.render(width);
+    if (lines.length <= DESCRIPTION_LINES) {
+      return [...lines];
+    }
+
+    const last = DESCRIPTION_LINES - 1;
+    const rest = lines
+      .slice(last)
+      .map((line) => line.trim())
+      .join(" ");
+    return [...lines.slice(0, last), ` ${truncateToWidth(rest, width - 2)} `];
+  }
+}
+
+function pluginEntry(row: PluginNotificationMessage, fallback: Scope): PluginEntry {
+  const name = displayText(("displayName" in row && row.displayName) || "", SHORT_TEXT_LIMIT);
+  const description = displayText(("description" in row && row.description) || "", 4096);
+  const version = displayText(pluginVersion(row) ?? "", SHORT_TEXT_LIMIT);
+  return {
+    name: row.name,
+    status: row.status,
+    scope: pluginScopeOrFallback(row, fallback),
+    ...(name && name !== row.name && { displayName: name }),
+    ...(description && { description }),
+    ...(version && { version }),
+  };
+}
+
 // ─── component ────────────────────────────────────────────────────────────
 
 /**
@@ -243,6 +291,7 @@ export class PluginBrowser {
   private readonly pluginLoader: (
     marketplace: MarketplaceEntry,
   ) => Promise<readonly PluginNotificationMessage[]>;
+  private readonly detailsLoader: PluginBrowserOptions["detailsLoader"];
   private readonly onSelect: (result: PickerResult) => void;
   private readonly onCancel: () => void;
 
@@ -260,6 +309,7 @@ export class PluginBrowser {
     this.theme = opts.theme;
     this.marketplaces = opts.marketplaces;
     this.pluginLoader = opts.pluginLoader;
+    this.detailsLoader = opts.detailsLoader;
     this.onSelect = opts.onSelect;
     this.onCancel = opts.onCancel;
     this.showMarketplaces();
@@ -284,10 +334,15 @@ export class PluginBrowser {
     return makeSelectListTheme(this.theme);
   }
 
-  private rebuild(titleText: string, hintText: string): void {
+  private rebuild(titleText: string, hintText: string, texts: readonly Text[] = []): void {
+    ++this.loadEpoch;
     this.container.clear();
     this.container.addChild(this.border());
     this.container.addChild(this.title(titleText));
+    for (const text of texts) {
+      this.container.addChild(text);
+    }
+
     if (this.list !== null) {
       this.container.addChild(this.list);
     }
@@ -299,7 +354,6 @@ export class PluginBrowser {
   // --- screen: marketplaces ---
 
   private showMarketplaces(): void {
-    ++this.loadEpoch;
     const items: SelectItem[] = this.marketplaces.map((m) => ({
       value: `${m.scope}:${m.name}`,
       label: `${m.name} [${m.scope}]`,
@@ -332,20 +386,14 @@ export class PluginBrowser {
   }
 
   private async loadPlugins(mp: MarketplaceEntry): Promise<void> {
-    const epoch = ++this.loadEpoch;
+    const epoch = this.loadEpoch;
     try {
       const rows = await this.pluginLoader(mp);
       if (epoch !== this.loadEpoch) {
         return;
       }
 
-      this.plugins = rows.map((p): PluginEntry => {
-        const version = pluginVersion(p);
-        const scope = pluginScopeOrFallback(p, mp.scope);
-        return version !== undefined
-          ? { name: p.name, status: p.status, scope, version: displayText(version) }
-          : { name: p.name, status: p.status, scope };
-      });
+      this.plugins = rows.map((row) => pluginEntry(row, mp.scope));
       this.pluginsByName.clear();
       for (const entry of this.plugins) {
         this.pluginsByName.set(entry.name, entry);
@@ -382,7 +430,7 @@ export class PluginBrowser {
       const described = statusDescription(p.status);
       return {
         value: p.name,
-        label: `${statusTag(p.status)} ${p.name}`,
+        label: `${statusTag(p.status)} ${p.displayName ?? p.name}`,
         description: p.version ?? described,
       };
     });
@@ -429,6 +477,7 @@ export class PluginBrowser {
         return;
       }
 
+      ++this.loadEpoch;
       this.onSelect({
         action,
         plugin: plugin.name,
@@ -442,7 +491,59 @@ export class PluginBrowser {
     };
 
     this.list = list;
-    this.rebuild(`Action: ${plugin.name} @ ${mp.name}`, "↑↓ navigate • enter select • esc back");
+    this.drawActions(mp, plugin, {});
+    void this.loadDetails(mp, plugin);
+  }
+
+  private async loadDetails(mp: MarketplaceEntry, plugin: PluginEntry): Promise<void> {
+    const epoch = this.loadEpoch;
+    try {
+      const details = await this.detailsLoader(mp, plugin.name);
+      if (epoch === this.loadEpoch) {
+        this.drawActions(mp, plugin, details);
+        this.tui.requestRender();
+      }
+    } catch (err) {
+      hookDebugLog(
+        `details load failed for ${plugin.name}@${mp.name}: ${errorMessage(err)}`,
+        "browser",
+      );
+    }
+  }
+
+  private drawActions(mp: MarketplaceEntry, plugin: PluginEntry, details: PluginDetails): void {
+    const texts: Text[] = [];
+    const muted = (line: string): void => {
+      texts.push(new Text(this.theme.fg("muted", line), 1, 0));
+    };
+
+    if (plugin.displayName !== undefined) {
+      muted(`${plugin.name}@${mp.name}`);
+    }
+
+    if (plugin.version !== undefined) {
+      muted(`Version: ${plugin.version}`);
+    }
+
+    const author = displayText(details.author?.name ?? "", SHORT_TEXT_LIMIT);
+    if (author) {
+      muted(`Author: ${author}`);
+    }
+
+    const description = displayText(details.description ?? plugin.description ?? "", 4096);
+    if (description) {
+      texts.push(new Description(description, 1, 0));
+    }
+
+    for (const field of ["homepage", "repository"] as const) {
+      const link = displayLink(details[field] ?? "");
+      if (link !== undefined && link.length <= LINK_LIMIT) {
+        muted(`${capitalize(field)}: ${link}`);
+      }
+    }
+
+    const title = plugin.displayName ?? `${plugin.name} @ ${mp.name}`;
+    this.rebuild(`Action: ${title}`, "↑↓ navigate • enter select • esc back", texts);
   }
 
   // --- screen: install scope ---

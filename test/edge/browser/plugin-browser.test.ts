@@ -8,12 +8,15 @@
 
 import assert from "node:assert/strict";
 import { test } from "node:test";
+import { stripVTControlCharacters } from "node:util";
 
 import {
   PluginBrowser,
   type MarketplaceEntry,
   type PickerResult,
+  type PluginBrowserOptions,
 } from "../../../extensions/pi-claude-marketplace/edge/browser/plugin-browser.ts";
+import { captureDebugLog } from "../../platform/debug-log-capture.ts";
 
 import type { Theme } from "../../../extensions/pi-claude-marketplace/platform/pi-api.ts";
 import type { PluginNotificationMessage } from "../../../extensions/pi-claude-marketplace/shared/notification-types.ts";
@@ -93,6 +96,7 @@ function makeBrowser(
     tui: noopTui(),
     theme: identityTheme(),
     marketplaces,
+    detailsLoader: () => Promise.resolve({}),
     pluginLoader: (mp): Promise<readonly PluginNotificationMessage[]> => {
       if (mp.name === "official") {
         return Promise.resolve(officialPlugins);
@@ -135,6 +139,7 @@ for (const { counts, description } of MARKETPLACE_ROW_CASES) {
       tui: noopTui(),
       theme: identityTheme(),
       marketplaces: [{ name: "mp", scope: "user", source: "github:a/b", ...counts }],
+      detailsLoader: () => Promise.resolve({}),
       pluginLoader: () => Promise.resolve([]),
       onSelect: () => undefined,
       onCancel: () => undefined,
@@ -165,14 +170,19 @@ const official: MarketplaceEntry = {
 };
 
 /** A browser over one marketplace whose loader hands back exactly `rows`. */
-function browserOverRows(rows: readonly PluginNotificationMessage[]): PluginBrowser {
+function browserOverRows(
+  rows: readonly PluginNotificationMessage[],
+  options: Partial<PluginBrowserOptions> = {},
+): PluginBrowser {
   return new PluginBrowser({
     tui: noopTui(),
     theme: identityTheme(),
     marketplaces: [official],
+    detailsLoader: () => Promise.resolve({}),
     pluginLoader: () => Promise.resolve(rows),
     onSelect: () => undefined,
     onCancel: () => undefined,
+    ...options,
   });
 }
 
@@ -380,6 +390,7 @@ test("PluginBrowser :: reports an empty marketplace list rather than an empty fr
     tui: noopTui(),
     theme: identityTheme(),
     marketplaces: [],
+    detailsLoader: () => Promise.resolve({}),
     pluginLoader: () => Promise.resolve([]),
     onSelect: () => undefined,
     onCancel: () => undefined,
@@ -406,6 +417,7 @@ test("PluginBrowser :: shows a scroll position once the marketplaces outrun one 
     tui: noopTui(),
     theme: identityTheme(),
     marketplaces: crowd,
+    detailsLoader: () => Promise.resolve({}),
     pluginLoader: () => Promise.resolve([]),
     onSelect: () => undefined,
     onCancel: () => undefined,
@@ -708,6 +720,7 @@ test("PluginBrowser :: pluginLoader rejection renders the failure hint", async (
     tui: noopTui(),
     theme: identityTheme(),
     marketplaces,
+    detailsLoader: () => Promise.resolve({}),
     pluginLoader: (): Promise<readonly PluginNotificationMessage[]> =>
       Promise.reject(new Error("boom")),
     onSelect: () => undefined,
@@ -746,6 +759,7 @@ test("PluginBrowser :: same-name marketplaces across scopes open their respectiv
     tui: noopTui(),
     theme: identityTheme(),
     marketplaces: sameNameMarketplaces,
+    detailsLoader: () => Promise.resolve({}),
     pluginLoader: (mp): Promise<readonly PluginNotificationMessage[]> => {
       return Promise.resolve([
         {
@@ -779,6 +793,7 @@ test("PluginBrowser :: stale load race is cancelled when user navigates back to 
     tui: noopTui(),
     theme: identityTheme(),
     marketplaces,
+    detailsLoader: () => Promise.resolve({}),
     pluginLoader: () => slowLoadPromise,
     onSelect: () => undefined,
     onCancel: () => undefined,
@@ -815,6 +830,7 @@ test("PluginBrowser :: stale load failure is cancelled when user navigates back 
     tui: noopTui(),
     theme: identityTheme(),
     marketplaces,
+    detailsLoader: () => Promise.resolve({}),
     pluginLoader: () => slowLoadPromise,
     onSelect: () => undefined,
     onCancel: () => undefined,
@@ -843,6 +859,7 @@ test("PluginBrowser :: non-install action preserves row-level scope on cross-sco
     tui: noopTui(),
     theme: identityTheme(),
     marketplaces,
+    detailsLoader: () => Promise.resolve({}),
     pluginLoader: (): Promise<readonly PluginNotificationMessage[]> => {
       return Promise.resolve([
         {
@@ -875,4 +892,295 @@ test("PluginBrowser :: non-install action preserves row-level scope on cross-sco
     marketplace: "official",
     scope: "project",
   });
+});
+
+const alpha = { name: "alpha", status: "available" } as const;
+
+async function openActions(browser: PluginBrowser): Promise<void> {
+  browser.handleInput(ENTER);
+  await flush();
+  browser.handleInput(ENTER);
+}
+
+function actionFrame(browser: PluginBrowser, width = 80): string[] {
+  return browser
+    .render(width)
+    .slice(1, -2)
+    .map((line) => line.trim().replace(/ +/gu, " "));
+}
+
+for (const displayName of [undefined, "alpha", "\n\x1b[0m"]) {
+  test(`shows the plugin name alone for display name ${JSON.stringify(displayName)}`, async () => {
+    // arrange
+    const browser = browserOverRows([
+      { ...alpha, ...(displayName !== undefined && { displayName }) },
+    ]);
+
+    // act
+    browser.handleInput(ENTER);
+    await flush();
+    const row = pluginLine(browser, "alpha");
+    browser.handleInput(ENTER);
+    await flush();
+
+    // assert
+    assert.equal(row, "[available] alpha not installed");
+    assert.deepEqual(actionFrame(browser), [
+      "Action: alpha @ official",
+      "→ Install install alpha@official (choose scope next)",
+      "Info info alpha@official --scope user",
+    ]);
+  });
+}
+
+test("shows clean row text immediately and keeps the selection when details arrive", async () => {
+  // arrange
+  const browser = browserOverRows(
+    [
+      {
+        ...alpha,
+        displayName: "Alpha\n\x1b[31mTools",
+        version: "1\n\x1b[0m2",
+        description: "From\n\x1b[0mrow",
+      },
+    ],
+    {
+      detailsLoader: () =>
+        Promise.resolve({
+          author: { name: "Ann\n\x1b[0mAuthor" },
+          description: "From\n\x1b[0mdisk",
+          homepage: "https://example.org",
+          repository: "http://example.org/repo",
+        }),
+    },
+  );
+
+  // act
+  browser.handleInput(ENTER);
+  await flush();
+  const row = pluginLine(browser, "Alpha Tools");
+  browser.handleInput(ENTER);
+  browser.handleInput(DOWN);
+  const first = actionFrame(browser);
+  await flush();
+
+  // assert
+  const heading = ["Action: Alpha Tools", "alpha@official", "Version: 1 2"];
+  const actions = [
+    "Install install alpha@official (choose scope next)",
+    "→ Info info alpha@official --scope user",
+  ];
+  assert.equal(row, "[available] Alpha Tools 1 2");
+  assert.deepEqual(first, [...heading, "From row", ...actions]);
+  assert.deepEqual(actionFrame(browser), [
+    ...heading,
+    "Author: Ann Author",
+    "From disk",
+    "Homepage: https://example.org/",
+    "Repository: http://example.org/repo",
+    ...actions,
+  ]);
+});
+
+for (const [details, lines] of [
+  [{ author: { name: "Ann" } }, ["Author: Ann"]],
+  [{ description: "Format." }, ["Format."]],
+  [{ homepage: "https://example.org" }, ["Homepage: https://example.org/"]],
+  [{ repository: "https://example.org/repo" }, ["Repository: https://example.org/repo"]],
+  [{ homepage: "javascript:alert(1)", repository: "http://user@example.org" }, []],
+  [{ homepage: "https://:password@example.org", repository: "bad\n\x1b[0mlink" }, []],
+] as const) {
+  test(`shows only safe details for ${JSON.stringify(details)}`, async () => {
+    // arrange
+    const browser = browserOverRows([alpha], { detailsLoader: () => Promise.resolve(details) });
+
+    // act
+    await openActions(browser);
+    await flush();
+
+    // assert
+    assert.deepEqual(actionFrame(browser).slice(1, -2), lines);
+  });
+}
+
+test("a failed details read leaves the actions and logs once", async (t) => {
+  // arrange
+  const logged = captureDebugLog(t);
+  const browser = browserOverRows([alpha], {
+    detailsLoader: () => Promise.reject(new Error("offline")),
+  });
+
+  // act
+  await openActions(browser);
+  await flush();
+
+  // assert
+  assert.deepEqual(logged, ["[browser] details load failed for alpha@official: offline"]);
+  assert.deepEqual(actionFrame(browser), [
+    "Action: alpha @ official",
+    "→ Install install alpha@official (choose scope next)",
+    "Info info alpha@official --scope user",
+  ]);
+});
+
+for (const [destination, keys] of [
+  ["plugins", [ESC]],
+  ["install scope", [ENTER]],
+  ["another plugin", [ESC, DOWN, ENTER]],
+  ["info", [DOWN, ENTER]],
+] as const) {
+  test(`drops late details after choosing ${destination}`, async (t) => {
+    // arrange
+    let finish!: (details: { description: string }) => void;
+    const pending = new Promise<{ description: string }>((resolve) => {
+      finish = resolve;
+    });
+    const requestRender = t.mock.fn();
+    const browser = browserOverRows([alpha, { ...alpha, name: "beta" }], {
+      tui: { requestRender },
+      detailsLoader: (_mp, plugin) =>
+        plugin === "alpha" ? pending : Promise.resolve({ description: "Beta" }),
+    });
+    await openActions(browser);
+    for (const key of keys) {
+      browser.handleInput(key);
+    }
+
+    await flush();
+    const screen = rendered(browser);
+    const requests = requestRender.mock.callCount();
+
+    // act
+    finish({ description: "Alpha" });
+    await flush();
+
+    // assert
+    assert.equal(rendered(browser), screen);
+    assert.equal(requestRender.mock.callCount(), requests);
+  });
+}
+
+test("the second identical label selects the second plugin", async (t) => {
+  // arrange
+  const onSelect = t.mock.fn((selection: PickerResult) => selection);
+  const browser = browserOverRows(
+    ["alpha", "beta"].map((name) => ({ ...alpha, name, displayName: "Tools" })),
+    { onSelect },
+  );
+  browser.handleInput(ENTER);
+  await flush();
+
+  // act
+  browser.handleInput(DOWN);
+  browser.handleInput(ENTER);
+  await flush();
+  const frame = actionFrame(browser);
+  browser.handleInput(DOWN);
+  browser.handleInput(ENTER);
+
+  // assert
+  assert.deepEqual(frame, [
+    "Action: Tools",
+    "beta@official",
+    "→ Install install beta@official (choose scope next)",
+    "Info info beta@official --scope user",
+  ]);
+  assert.deepEqual(
+    onSelect.mock.calls.map((call) => call.arguments),
+    [[{ plugin: "beta", marketplace: "official", scope: "user", action: "info" }]],
+  );
+});
+
+for (const length of [100, 101]) {
+  test(`limits short fields of ${length} characters and omits overlong links`, async () => {
+    // arrange
+    const text = "A".repeat(length);
+    const link = "https://example.org/".padEnd(length + 50, "a");
+    const browser = browserOverRows([{ ...alpha, displayName: text, version: text }], {
+      detailsLoader: () =>
+        Promise.resolve({ author: { name: text }, homepage: link, repository: link }),
+    });
+
+    // act
+    await openActions(browser);
+    await flush();
+
+    // assert
+    const shown = "A".repeat(100);
+    assert.deepEqual(actionFrame(browser, 200).slice(0, -2), [
+      `Action: ${shown}`,
+      "alpha@official",
+      `Version: ${shown}`,
+      `Author: ${shown}`,
+      ...(length === 100 ? [`Homepage: ${link}`, `Repository: ${link}`] : []),
+    ]);
+  });
+}
+
+for (const count of [6, 7]) {
+  test(`wraps a single word of ${count} lines again after a resize`, async () => {
+    // arrange
+    const description = "x".repeat(78 * count);
+    const browser = browserOverRows([{ ...alpha, description }]);
+
+    // act
+    await openActions(browser);
+    await flush();
+    const frames = [80, 40, 200].map((width) =>
+      actionFrame(browser, width)
+        .slice(1, -2)
+        .map((line) => stripVTControlCharacters(line)),
+    );
+
+    // assert
+    const full = "x".repeat(78);
+    assert.deepEqual(frames[0], [
+      full,
+      full,
+      full,
+      full,
+      full,
+      count === 6 ? full : "x".repeat(75) + "...",
+    ]);
+    assert.deepEqual(frames[1], [...Array<string>(5).fill("x".repeat(38)), "x".repeat(35) + "..."]);
+    assert.deepEqual(frames[2], ["x".repeat(198), "x".repeat(198), description.slice(396)]);
+  });
+}
+
+test("the title and both actions fit in an 80 by 24 terminal with long details", async () => {
+  // arrange
+  const browser = browserOverRows(
+    [
+      {
+        ...alpha,
+        displayName: "Alpha Tools",
+        version: "1.0.0",
+        description: "Formats code on every save. ".repeat(30),
+      },
+    ],
+    {
+      detailsLoader: () =>
+        Promise.resolve({
+          author: { name: "Ann Author" },
+          homepage: "https://example.com/alpha",
+          repository: "https://github.com/acme/alpha",
+        }),
+    },
+  );
+
+  // act
+  await openActions(browser);
+  await flush();
+  const lines = actionFrame(browser);
+
+  // assert
+  assert.ok(browser.render(80).length <= 24);
+  assert.equal(lines[0], "Action: Alpha Tools");
+  assert.match(stripVTControlCharacters(lines[9] ?? ""), /\.\.\.$/u);
+  assert.deepEqual(lines.slice(-4), [
+    "Homepage: https://example.com/alpha",
+    "Repository: https://github.com/acme/alpha",
+    "→ Install install alpha@official (choose scope next)",
+    "Info info alpha@official --scope user",
+  ]);
 });
