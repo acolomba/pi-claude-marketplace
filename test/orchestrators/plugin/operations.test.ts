@@ -26,6 +26,7 @@ import {
   createUpdateOperations,
   fetchPlugins,
   getPluginInfo,
+  loadPluginDetails,
   searchPlugins,
 } from "../../../extensions/pi-claude-marketplace/orchestrators/plugin/operations.ts";
 import { locationsFor } from "../../../extensions/pi-claude-marketplace/persistence/locations.ts";
@@ -1231,4 +1232,20 @@ test("SCAN-01: searchPlugins matches by scanning the catalog and writes no file"
     treeBeforeSearch,
   );
   verifyBoundary();
+});
+
+test("loadPluginDetails reads the selected folder", async (t) => {
+  // arrange
+  const { cwd } = await createHermeticEnvironment(t, "details-operation-");
+  await seedHooksDeclaringPlugin({ cwd, marketplace: "mp", plugin: "p1", hooksJson: {} });
+  await writeFile(
+    path.join(cwd, "mp-src/plugins/p1/.claude-plugin/plugin.json"),
+    JSON.stringify({ name: "p1", description: "Format." }),
+  );
+
+  // act
+  const details = await loadPluginDetails(cwd, "project", "mp", "p1");
+
+  // assert
+  assert.deepEqual(details, { description: "Format." });
 });

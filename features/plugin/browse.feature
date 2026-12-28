@@ -5,6 +5,50 @@ Feature: Plugin browse
   mode and read its JSON results. In a real terminal the picker opens, and a driver reads its rows
   from the screen and chooses or cancels as the user does.
 
+  Scenario: The plugin picker shows the display name, and its action screen the install key, author, description, and links
+    Given the marketplace "acme" is published as a dir source
+    Given the marketplace "acme" offers these plugins:
+      | name  | version |
+      | alpha | 1.0.0   |
+      | beta  | 2.0.0   |
+    Given the published plugin "alpha" of the marketplace "acme" has the file ".claude-plugin/plugin.json" with this text:
+      """
+      {"name":"alpha","version":"1.0.0","displayName":"Alpha Tools","description":"Formats code on every save.","author":{"name":"Ann Author","email":"ann@example.com","url":"https://ann.example"},"homepage":"https://example.com/alpha","repository":"https://github.com/acme/alpha"}
+      """
+    Given the marketplace "acme" is added to the user scope
+    When the user opens the plugin picker with "/claude:plugin browse" in pi's terminal
+    When the user chooses "acme [user]" in the plugin picker
+    Then the plugin picker shows the screen "Plugins in acme [user]" with these rows:
+      | label                   | description |
+      | [available] Alpha Tools | 1.0.0       |
+      | [available] beta        | 2.0.0       |
+    When the user chooses "[available] Alpha Tools" in the plugin picker
+    Then the plugin picker shows this text above its rows:
+      """
+      alpha@acme
+      Version: 1.0.0
+      Author: Ann Author
+      Formats code on every save.
+      Homepage: https://example.com/alpha
+      Repository: https://github.com/acme/alpha
+      """
+    Then the plugin picker shows the screen "Action: Alpha Tools" with these rows:
+      | label   | description                            |
+      | Install | install alpha@acme (choose scope next) |
+      | Info    | info alpha@acme --scope user           |
+    When the user chooses "Info" in the plugin picker
+    Then pi's terminal shows this result of the command:
+      """
+      ● acme [user] <no autoupdate>
+        ○ alpha v1.0.0 (available)
+          Formats code on every save.
+          display name: Alpha Tools
+          author: Ann Author <ann@example.com> (https://ann.example/)
+          homepage: https://example.com/alpha
+          repository: https://github.com/acme/alpha
+          skills: alpha-skill
+      """
+
   Scenario: Add a local marketplace and install through a resized browser
     Given the marketplace "extras" is published as a dir source
     Given the marketplace "extras" offers these plugins:

@@ -13,7 +13,9 @@ import {
   PluginBrowser,
   type MarketplaceEntry,
   type PickerResult,
+  type PluginBrowserOptions,
 } from "../../../extensions/pi-claude-marketplace/edge/browser/plugin-browser.ts";
+import { captureDebugLog } from "../../platform/debug-log-capture.ts";
 
 import type { Theme } from "../../../extensions/pi-claude-marketplace/platform/pi-api.ts";
 import type { PluginNotificationMessage } from "../../../extensions/pi-claude-marketplace/shared/notification-types.ts";
@@ -93,6 +95,7 @@ function makeBrowser(
     tui: noopTui(),
     theme: identityTheme(),
     marketplaces,
+    detailsLoader: () => Promise.resolve({}),
     pluginLoader: (mp): Promise<readonly PluginNotificationMessage[]> => {
       if (mp.name === "official") {
         return Promise.resolve(officialPlugins);
@@ -135,6 +138,7 @@ for (const { counts, description } of MARKETPLACE_ROW_CASES) {
       tui: noopTui(),
       theme: identityTheme(),
       marketplaces: [{ name: "mp", scope: "user", source: "github:a/b", ...counts }],
+      detailsLoader: () => Promise.resolve({}),
       pluginLoader: () => Promise.resolve([]),
       onSelect: () => undefined,
       onCancel: () => undefined,
@@ -165,14 +169,19 @@ const official: MarketplaceEntry = {
 };
 
 /** A browser over one marketplace whose loader hands back exactly `rows`. */
-function browserOverRows(rows: readonly PluginNotificationMessage[]): PluginBrowser {
+function browserOverRows(
+  rows: readonly PluginNotificationMessage[],
+  options: Partial<PluginBrowserOptions> = {},
+): PluginBrowser {
   return new PluginBrowser({
     tui: noopTui(),
     theme: identityTheme(),
     marketplaces: [official],
+    detailsLoader: () => Promise.resolve({}),
     pluginLoader: () => Promise.resolve(rows),
     onSelect: () => undefined,
     onCancel: () => undefined,
+    ...options,
   });
 }
 
@@ -380,6 +389,7 @@ test("PluginBrowser :: reports an empty marketplace list rather than an empty fr
     tui: noopTui(),
     theme: identityTheme(),
     marketplaces: [],
+    detailsLoader: () => Promise.resolve({}),
     pluginLoader: () => Promise.resolve([]),
     onSelect: () => undefined,
     onCancel: () => undefined,
@@ -406,6 +416,7 @@ test("PluginBrowser :: shows a scroll position once the marketplaces outrun one 
     tui: noopTui(),
     theme: identityTheme(),
     marketplaces: crowd,
+    detailsLoader: () => Promise.resolve({}),
     pluginLoader: () => Promise.resolve([]),
     onSelect: () => undefined,
     onCancel: () => undefined,
@@ -708,6 +719,7 @@ test("PluginBrowser :: pluginLoader rejection renders the failure hint", async (
     tui: noopTui(),
     theme: identityTheme(),
     marketplaces,
+    detailsLoader: () => Promise.resolve({}),
     pluginLoader: (): Promise<readonly PluginNotificationMessage[]> =>
       Promise.reject(new Error("boom")),
     onSelect: () => undefined,
@@ -746,6 +758,7 @@ test("PluginBrowser :: same-name marketplaces across scopes open their respectiv
     tui: noopTui(),
     theme: identityTheme(),
     marketplaces: sameNameMarketplaces,
+    detailsLoader: () => Promise.resolve({}),
     pluginLoader: (mp): Promise<readonly PluginNotificationMessage[]> => {
       return Promise.resolve([
         {
@@ -779,6 +792,7 @@ test("PluginBrowser :: stale load race is cancelled when user navigates back to 
     tui: noopTui(),
     theme: identityTheme(),
     marketplaces,
+    detailsLoader: () => Promise.resolve({}),
     pluginLoader: () => slowLoadPromise,
     onSelect: () => undefined,
     onCancel: () => undefined,
@@ -815,6 +829,7 @@ test("PluginBrowser :: stale load failure is cancelled when user navigates back 
     tui: noopTui(),
     theme: identityTheme(),
     marketplaces,
+    detailsLoader: () => Promise.resolve({}),
     pluginLoader: () => slowLoadPromise,
     onSelect: () => undefined,
     onCancel: () => undefined,
@@ -843,6 +858,7 @@ test("PluginBrowser :: non-install action preserves row-level scope on cross-sco
     tui: noopTui(),
     theme: identityTheme(),
     marketplaces,
+    detailsLoader: () => Promise.resolve({}),
     pluginLoader: (): Promise<readonly PluginNotificationMessage[]> => {
       return Promise.resolve([
         {
@@ -876,3 +892,169 @@ test("PluginBrowser :: non-install action preserves row-level scope on cross-sco
     scope: "project",
   });
 });
+
+const alpha = { name: "alpha", status: "available" } as const;
+
+async function openActions(browser: PluginBrowser): Promise<void> {
+  browser.handleInput(ENTER);
+  await flush();
+  browser.handleInput(ENTER);
+}
+
+function actionFrame(browser: PluginBrowser, width = 80): string[] {
+  return browser
+    .render(width)
+    .slice(1, -2)
+    .map((line) => line.trim().replace(/ +/gu, " "));
+}
+
+for (const displayName of [undefined, "alpha", "\n\x1b[0m"]) {
+  test(`shows the plugin name alone for display name ${JSON.stringify(displayName)}`, async () => {
+    // arrange
+    const browser = browserOverRows([
+      { ...alpha, ...(displayName !== undefined && { displayName }) },
+    ]);
+
+    // act
+    browser.handleInput(ENTER);
+    await flush();
+    const row = pluginLine(browser, "alpha");
+    browser.handleInput(ENTER);
+    await flush();
+
+    // assert
+    assert.equal(row, "[available] alpha not installed");
+    assert.deepEqual(actionFrame(browser), [
+      "Action: alpha @ official",
+      "→ Install install alpha@official (choose scope next)",
+      "Info info alpha@official --scope user",
+    ]);
+  });
+}
+
+test("shows clean row text immediately and keeps the selection when details arrive", async () => {
+  // arrange
+  const browser = browserOverRows(
+    [
+      {
+        ...alpha,
+        displayName: "Alpha\n\x1b[31mTools",
+        version: "1\n\x1b[0m2",
+        description: "From\n\x1b[0mrow",
+      },
+    ],
+    {
+      detailsLoader: () =>
+        Promise.resolve({
+          author: { name: "Ann\n\x1b[0mAuthor" },
+          description: "From\n\x1b[0mdisk",
+          homepage: "https://example.org",
+          repository: "http://example.org/repo",
+        }),
+    },
+  );
+
+  // act
+  browser.handleInput(ENTER);
+  await flush();
+  const row = pluginLine(browser, "Alpha Tools");
+  browser.handleInput(ENTER);
+  browser.handleInput(DOWN);
+  const first = actionFrame(browser);
+  await flush();
+
+  // assert
+  const heading = ["Action: Alpha Tools", "alpha@official", "Version: 1 2"];
+  const actions = [
+    "Install install alpha@official (choose scope next)",
+    "→ Info info alpha@official --scope user",
+  ];
+  assert.equal(row, "[available] Alpha Tools 1 2");
+  assert.deepEqual(first, [...heading, "From row", ...actions]);
+  assert.deepEqual(actionFrame(browser), [
+    ...heading,
+    "Author: Ann Author",
+    "From disk",
+    "Homepage: https://example.org/",
+    "Repository: http://example.org/repo",
+    ...actions,
+  ]);
+});
+
+for (const [details, lines] of [
+  [{ author: { name: "Ann" } }, ["Author: Ann"]],
+  [{ description: "Format." }, ["Format."]],
+  [{ homepage: "https://example.org" }, ["Homepage: https://example.org/"]],
+  [{ repository: "https://example.org/repo" }, ["Repository: https://example.org/repo"]],
+  [{ homepage: "javascript:alert(1)", repository: "http://user@example.org" }, []],
+  [{ homepage: "https://:password@example.org", repository: "bad\n\x1b[0mlink" }, []],
+] as const) {
+  test(`shows only safe details for ${JSON.stringify(details)}`, async () => {
+    // arrange
+    const browser = browserOverRows([alpha], { detailsLoader: () => Promise.resolve(details) });
+
+    // act
+    await openActions(browser);
+    await flush();
+
+    // assert
+    assert.deepEqual(actionFrame(browser).slice(1, -2), lines);
+  });
+}
+
+test("a failed details read leaves the actions and logs once", async (t) => {
+  // arrange
+  const logged = captureDebugLog(t);
+  const browser = browserOverRows([alpha], {
+    detailsLoader: () => Promise.reject(new Error("offline")),
+  });
+
+  // act
+  await openActions(browser);
+  await flush();
+
+  // assert
+  assert.deepEqual(logged, ["[browser] details load failed for alpha@official: offline"]);
+  assert.deepEqual(actionFrame(browser), [
+    "Action: alpha @ official",
+    "→ Install install alpha@official (choose scope next)",
+    "Info info alpha@official --scope user",
+  ]);
+});
+
+for (const [destination, keys] of [
+  ["plugins", [ESC]],
+  ["install scope", [ENTER]],
+  ["another plugin", [ESC, DOWN, ENTER]],
+  ["info", [DOWN, ENTER]],
+] as const) {
+  test(`drops late details after choosing ${destination}`, async (t) => {
+    // arrange
+    let finish!: (details: { description: string }) => void;
+    const pending = new Promise<{ description: string }>((resolve) => {
+      finish = resolve;
+    });
+    const requestRender = t.mock.fn();
+    const browser = browserOverRows([alpha, { ...alpha, name: "beta" }], {
+      tui: { requestRender },
+      detailsLoader: (_mp, plugin) =>
+        plugin === "alpha" ? pending : Promise.resolve({ description: "Beta" }),
+    });
+    await openActions(browser);
+    for (const key of keys) {
+      browser.handleInput(key);
+    }
+
+    await flush();
+    const screen = rendered(browser);
+    const requests = requestRender.mock.callCount();
+
+    // act
+    finish({ description: "Alpha" });
+    await flush();
+
+    // assert
+    assert.equal(rendered(browser), screen);
+    assert.equal(requestRender.mock.callCount(), requests);
+  });
+}

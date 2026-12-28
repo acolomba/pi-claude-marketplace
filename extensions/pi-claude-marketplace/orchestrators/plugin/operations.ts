@@ -13,7 +13,7 @@
 // same update operations factory the extension entry point binds for `update`
 // (D-26).
 //
-// Fetch, info, and search are bound as values rather than behind a factory: no
+// Fetch, info, picker details, and search are bound as values rather than behind a factory: no
 // caller has an owner to bind into them. A caller passes the status cache with
 // each search (SCACHE-01).
 
@@ -34,6 +34,7 @@ import {
 } from "./install-flow.ts";
 import { runInstallLedger } from "./install-outcome.ts";
 import { resolveListCandidate } from "./list-candidate-version.ts";
+import { createLoadPluginDetails } from "./plugin-details.ts";
 import { createPrunePlugin } from "./prune.ts";
 import { createReinstallPlugin } from "./reinstall-flow.ts";
 import { createSearchPlugins } from "./search.ts";
@@ -209,6 +210,12 @@ const NODE_PLUGIN_INFO_READER: PluginInfoReader = {
  * the value runs no work of its own -- only invoking it does.
  */
 export const getPluginInfo = createGetPluginInfo(NODE_PLUGIN_INFO_READER);
+
+/** The picker shares info's file reader and the offline clone probe. */
+export const loadPluginDetails = createLoadPluginDetails({
+  ...NODE_PLUGIN_INFO_READER,
+  makePresenceProbe,
+});
 
 /**
  * Searches by scanning the consulted catalogs, and writes nothing but the
