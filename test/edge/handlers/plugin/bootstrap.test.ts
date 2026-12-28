@@ -279,10 +279,15 @@ test("clones through the injected git port into the user scope at the accepted a
   const git = createGitPort(sourceTree);
   const bootstrapHandler = makeBootstrapHandler(createBootstrapDeps(git.gitOps));
 
+  const outcomes: unknown[] = [];
+
   // act
-  await bootstrapHandler("", ctx, runWithNothingLoaded());
+  await bootstrapHandler("", ctx, runWithNothingLoaded(), undefined, (fact) => {
+    outcomes.push(fact);
+  });
 
   // assert
+  assert.deepStrictEqual(outcomes, [{ name: BOOTSTRAP_MARKETPLACE_NAME, kind: "added" }]);
   assert.deepStrictEqual(describeClones(git.clones, userStagingRoot(cwd)), [BOOTSTRAP_CLONE]);
   assert.strictEqual(gitProcessRuns(), 0);
   verifyBoundary();

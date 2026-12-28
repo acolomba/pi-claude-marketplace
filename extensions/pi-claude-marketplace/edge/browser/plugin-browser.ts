@@ -291,6 +291,8 @@ export interface MarketplaceEntry {
   readonly plugins: readonly PluginEntry[];
 }
 export interface BrowserResult {
+  /** The records an Add read for its result, also used to renew the browser. */
+  readonly refreshed?: readonly MarketplaceEntry[] | undefined;
   readonly text: string;
   readonly info: PluginInfoRow | undefined;
   /** The plugins that need the one that was read. */
@@ -3007,6 +3009,10 @@ export class PluginBrowser {
       await this.present(ended);
     }
   }
+  /** An Add already read both scopes for its result. Other commands read them here. */
+  private async afterCommand(outcome: Outcome): Promise<readonly MarketplaceEntry[] | undefined> {
+    return outcome.refreshed ?? (await this.options.refresh().catch(() => undefined));
+  }
   /**
    * Shows the result of an operation, also of one that an earlier browser started.
    * Only a user who still stands where the operation started gets the page of the
@@ -3016,7 +3022,7 @@ export class PluginBrowser {
     const [result = "", ...causes] = message.lines;
     this.redraw();
     const { details } = outcome;
-    const markets = details ? this.markets : await this.options.refresh().catch(() => undefined);
+    const markets = details ? this.markets : await this.afterCommand(outcome);
     if (!this.isOpen()) {
       return false;
     }

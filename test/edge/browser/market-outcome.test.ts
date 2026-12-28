@@ -229,9 +229,9 @@ describe("PBM-03: the end of a Bootstrap", () => {
 });
 
 describe("PBM-01: the end of an Add", () => {
-  const command = { source: "../m/tools", scope: "user" } as const;
+  const command = { local: false, source: "../m/tools", scope: "user" } as const;
   const tools = { ...official, name: "tools" } as const;
-  const elsewhere = { name: "tools", scope: "project" } as const;
+  const elsewhere = { source: "../other/tools", name: "tools", scope: "project" } as const;
 
   for (const { title, markets, block, text } of [
     {
@@ -259,6 +259,69 @@ describe("PBM-01: the end of an Add", () => {
 
       // act
       const result = addEnd(items, command, markets);
+
+      // assert
+      assert.deepStrictEqual(result, {
+        text,
+        causes: [],
+        isError: false,
+        mayRetry: false,
+        added: "tools",
+      });
+    });
+  }
+
+  test("reports a declaration even though the command prints added", async () => {
+    // arrange
+    const items = await saying([{ ...tools, status: "added" }]);
+
+    // act
+    const result = addEnd(items, { ...command, local: true }, [], {
+      kind: "declared",
+      name: "tools",
+    });
+
+    // assert
+    assert.deepStrictEqual(result, {
+      text: "Declared marketplace tools in Local.",
+      causes: [],
+      isError: false,
+      mayRetry: false,
+      added: "tools",
+    });
+  });
+
+  for (const { markets, text } of [
+    { markets: [elsewhere], text: "Another marketplace named tools is declared in User scope." },
+    {
+      markets: [{ ...elsewhere, scope: "user", source: "https://a:secret@example.test/tools" }],
+      text: "Another marketplace named tools is added in User scope, from https://***@example.test/tools.",
+    },
+  ] as const) {
+    test("names only the recorded source when " + text, async () => {
+      // arrange
+      const items = await saying([
+        { ...failed, name: "tools", reasons: ["duplicate name"] as const },
+      ]);
+
+      // act
+      const result = addEnd(items, command, markets);
+
+      // assert
+      assert.deepStrictEqual(result, { text, causes: [], isError: true, mayRetry: false });
+    });
+  }
+
+  for (const { kind, text } of [
+    { kind: "declared", text: "Declared marketplace tools in Base of User scope." },
+    { kind: "repaired", text: "Marketplace tools was already added. Downloaded it again." },
+  ] as const) {
+    test("distinguishes " + kind + " from a new marketplace", async () => {
+      // arrange
+      const items = await saying([{ ...tools, status: "added" }]);
+
+      // act
+      const result = addEnd(items, command, [elsewhere], { kind, name: "tools" });
 
       // assert
       assert.deepStrictEqual(result, {

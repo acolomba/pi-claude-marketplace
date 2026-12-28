@@ -12032,7 +12032,16 @@ describe("Every end of a change has a message", () => {
       line: "Added marketplace tools in User scope.",
     },
     { end: "finds it", isDone: true, line: "Marketplace tools is already added in User scope." },
-    { end: "finds its name taken", line: "Add marketplace failed: duplicate name." },
+    { end: "declares it", isDone: true, line: "Declared marketplace tools in Base." },
+    {
+      end: "repairs it",
+      isDone: true,
+      line: "Marketplace tools was already added. Downloaded it again.",
+    },
+    {
+      end: "finds its name taken",
+      line: "Another marketplace named tools is declared in User scope.",
+    },
     { end: "cannot use its source", line: "Add marketplace failed: unsupported source." },
     {
       end: "fails otherwise",
@@ -12055,12 +12064,13 @@ describe("Every end of a change has a message", () => {
               reload: isDone,
               text: line,
               info: undefined,
+              refreshed: isDone ? [other, added] : undefined,
               ...(isDone
                 ? { market: { ...facts, added: "tools" }, ran: { ...add, marketplace: "tools" } }
                 : { market: facts }),
             }),
           ),
-        refresh: () => Promise.resolve(isDone ? [other, added] : [other]),
+        refresh: () => Promise.resolve([other]),
       });
 
       // act

@@ -6,6 +6,7 @@ import { caption } from "./browser-text.ts";
 import { failureOf } from "./change-outcome.ts";
 import { shownSource, shownText } from "./shown-command.ts";
 
+import type { AddFact } from "../../orchestrators/marketplace/add.ts";
 import type { TuiPresentation } from "../../shared/notification-dispatch.ts";
 import type { ResolvedMarketplace } from "../../shared/notification-resolve.ts";
 import type { Scope } from "../../shared/types.ts";
@@ -91,15 +92,35 @@ function endOf(
   return { text, causes, isError: true, mayRetry: true };
 }
 
+/** The status alone cannot distinguish a new marketplace from a declaration or a repair. */
+function savedText(fact: AddFact, scope?: Scope, local = false, twin = false): string {
+  const name = shownText(fact.name);
+  const where = scope ? caption(scope) + " scope" : "";
+  switch (fact.kind) {
+    case "unchanged":
+      return "Marketplace " + name + " is already added" + (where ? " in " + where : "") + ".";
+    case "declared":
+      return (
+        "Declared marketplace " +
+        name +
+        " in " +
+        (local ? "Local" : "Base") +
+        (twin ? " of " + where : "") +
+        "."
+      );
+    case "repaired":
+      return "Marketplace " + name + " was already added. Downloaded it again.";
+    case "added":
+      return "Added marketplace " + name + (twin ? " in " + where : "") + ".";
+  }
+}
+
 /** The end of a Bootstrap. */
-export function bootstrapEnd(items: readonly TuiPresentation[]): MarketEnd {
+export function bootstrapEnd(items: readonly TuiPresentation[], fact?: AddFact): MarketEnd {
   const name = BOOTSTRAP_MARKETPLACE_NAME;
   return endOf(items, "Bootstrap", ({ status }) => ({
     name,
-    text:
-      status === "added"
-        ? "Added marketplace " + name + "."
-        : "Marketplace " + name + " is already added.",
+    text: savedText(fact ?? { name, kind: status === "added" ? "added" : "unchanged" }),
   }));
 }
 
@@ -109,17 +130,31 @@ export function bootstrapEnd(items: readonly TuiPresentation[]): MarketEnd {
  */
 export function addEnd(
   items: readonly TuiPresentation[],
-  { source, scope }: Pick<AddCommand, "source" | "scope">,
-  markets: readonly { readonly name: string; readonly scope: Scope }[],
+  { source, scope, local }: Pick<AddCommand, "source" | "scope" | "local">,
+  markets: readonly { readonly name: string; readonly scope: Scope; readonly source: string }[],
+  fact?: AddFact,
 ): MarketEnd {
-  const done = ({ name, status }: ResolvedMarketplace): Done => {
-    const where = " in " + caption(scope) + " scope.";
-    if (status === "skipped") {
-      return { name, text: "Marketplace " + shownText(name) + " is already added" + where };
-    }
+  const duplicate = blocksOf(items).find(
+    (row) => row.status === "failed" && row.reasons?.includes("duplicate name"),
+  );
+  if (duplicate) {
+    const record = markets.find((m) => m.name === duplicate.name && m.scope === scope);
+    const where = " in " + caption(scope) + " scope";
+    const end = record
+      ? "added" + where + ", from " + shownSource(record.source)
+      : "declared" + where;
+    return {
+      text: "Another marketplace named " + shownText(duplicate.name) + " is " + end + ".",
+      causes: [],
+      isError: true,
+      mayRetry: false,
+    };
+  }
 
-    const isTwin = markets.some((m) => m.name === name && m.scope !== scope);
-    return { name, text: "Added marketplace " + shownText(name) + (isTwin ? where : ".") };
+  const done = ({ name, status }: ResolvedMarketplace): Done => {
+    const twin = markets.some((m) => m.name === name && m.scope !== scope);
+    const saved = fact ?? { name, kind: status === "skipped" ? "unchanged" : "added" };
+    return { name, text: savedText(saved, scope, local, twin) };
   };
 
   return endOf(items, "Add marketplace", done, (line) =>

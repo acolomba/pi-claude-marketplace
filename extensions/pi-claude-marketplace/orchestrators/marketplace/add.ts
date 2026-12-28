@@ -230,6 +230,12 @@ export type AddMarketplaceOutcome =
       readonly clone?: CloneTransportNote;
     };
 
+/** What the add committed, or found already in its target configuration. */
+export interface AddFact {
+  readonly kind: "added" | "declared" | "repaired" | "unchanged";
+  readonly name: string;
+}
+
 /** Inputs to `addMarketplace`: the notification context, scope, source, and injected ports. */
 export interface AddMarketplaceOptions {
   readonly ctx: NotificationContext;
@@ -317,6 +323,8 @@ export interface AddMarketplaceOptions {
    * other caller omits it: the add keeps its note in its own collector.
    */
   readonly cloneNotes?: AddCloneNotes;
+  /** Reports the saved result before installing missing dependencies. */
+  readonly onOutcome?: (fact: AddFact) => void;
 }
 
 /**
@@ -673,7 +681,7 @@ async function recordedSourceAction(
   await writeMarketplaceConfigEntry(current, args.targetConfigPath, locations.scopeRoot, name, {
     source: rawSource,
   });
-  return { kind: "reuse", added: { status: "added", name } };
+  return { kind: "reuse", added: { status: "added", name, kind: "declared" } };
 }
 
 /** The inputs of the standalone step that matches the typed source to a record. */
@@ -704,7 +712,7 @@ type MarketplaceRecord = ExtensionState["marketplaces"][string];
  * declares the marketplace in the target layer only when that layer lacks it.
  */
 type RecordedSourceAction<U> =
-  | { readonly kind: "reuse"; readonly added: U | AddedMarketplace }
+  | { readonly kind: "reuse"; readonly added: U | SavedAdd }
   | {
       readonly kind: "repair";
       readonly record: MarketplaceRecord;
@@ -742,6 +750,7 @@ async function repairableSource(
 }
 
 /** The marketplace an add recorded, or declared in the target layer. */
+type SavedAdd = AddedMarketplace & { readonly kind: "added" | "declared" | "repaired" };
 type AddedMarketplace = Extract<AddMarketplaceOutcome, { readonly status: "added" }>;
 
 /** An add that failed with a typed reason. */
@@ -1208,7 +1217,7 @@ async function runAddInGuard<U>(args: {
   locations: ScopedLocations;
   recordedSource: RecordedSourceStep<U> | undefined;
   cloneNotes: GitHubCloneNotes;
-}): Promise<U | AddedMarketplace> {
+}): Promise<U | SavedAdd> {
   const { opts, locations, recordedSource, removalOps, cloneNotes } = args;
   const source = parseAddableSource(opts.rawSource, addSourceForm(opts));
 
@@ -1273,7 +1282,7 @@ async function runAddInGuard<U>(args: {
       added,
       removalOps,
     });
-    return { status: "added", name: added.name };
+    return { status: "added", name: added.name, kind: action ? "repaired" : "added" };
   });
 }
 
@@ -1754,7 +1763,7 @@ async function runAddOutcome<U extends UnchangedAdd>(
   // closed-set add preconditions are caught here. The github guard's own catch
   // (cleanupStaging + appendLeakToError) runs FIRST and re-throws; this catch
   // sees the already-cleaned error, so no staging dir leaks.
-  let recorded: U | AddedMarketplace;
+  let recorded: U | SavedAdd;
   try {
     recorded = await runAddInGuard({
       opts,
@@ -1778,6 +1787,10 @@ async function runAddOutcome<U extends UnchangedAdd>(
   }
 
   const recordedName = recorded.name;
+  opts.onOutcome?.({
+    name: recordedName,
+    kind: recorded.status === "unchanged" ? "unchanged" : recorded.kind,
+  });
   if (recorded.status === "unchanged") {
     // MPA-01 / D-PL5-19: standalone reports the no-op exactly as before;
     // orchestrated callers consume the typed arm. Nothing changed, so there is

@@ -494,6 +494,8 @@ test("PBM-01: adds exactly the source that it gets as a value, with the options 
   await mkdir(source);
   await rename(path.join(sourceTree, ".claude-plugin"), path.join(source, ".claude-plugin"));
 
+  const outcomes: unknown[] = [];
+
   // act
   await addHandler(
     "--scope project --local",
@@ -501,9 +503,13 @@ test("PBM-01: adds exactly the source that it gets as a value, with the options 
     runWithNothingLoaded(),
     { scope: "user" },
     source,
+    (fact) => {
+      outcomes.push(fact);
+    },
   );
 
   // assert
+  assert.deepStrictEqual(outcomes, [{ name: "seeded", kind: "added" }]);
   const config = await readFile(locationsFor("project", cwd).localConfigJsonPath, "utf8");
   assert.deepStrictEqual(notifications, [{ message: PROJECT_ADDED_ROW }]);
   assert.deepStrictEqual(await readAddFootprint(cwd), {

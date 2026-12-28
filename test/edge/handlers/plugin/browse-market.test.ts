@@ -49,12 +49,13 @@ function marketHandlers(changes: Partial<MarketActionHandlers> = {}): MarketActi
 test("PBM-03: Bootstrap runs its typed handler without arguments and gives its rows", async (t) => {
   // arrange
   const { ctx } = await arrange(t);
-  const calls: Parameters<SubcommandHandler>[] = [];
+  const calls: Parameters<MarketActionHandlers["bootstrap"]>[] = [];
   const handlers = marketHandlers({
     bootstrap: async (...call) => {
       await Promise.resolve();
       calls.push(call);
-      const [, context, run] = call;
+      const [, context, run, , report] = call;
+      report?.({ name: "claude-plugins-official", kind: "declared" });
       notify(context, run, {
         marketplaces: [
           {
@@ -70,13 +71,14 @@ test("PBM-03: Bootstrap runs its typed handler without arguments and gives its r
   });
 
   // act
-  const items = await runMarketCommand(handlers, bootstrap, ctx, runWithNothingLoaded());
+  const { items, fact } = await runMarketCommand(handlers, bootstrap, ctx, runWithNothingLoaded());
 
   // assert
   assert.deepStrictEqual(
     calls.map(([args, context, , view]) => [args, context === ctx, view]),
     [["", true, undefined]],
   );
+  assert.deepStrictEqual(fact, { name: "claude-plugins-official", kind: "declared" });
   assert.deepStrictEqual(
     items.map(({ presentation }) => presentation.kind),
     ["cascade"],
@@ -91,6 +93,7 @@ test("PBM-01: an Add gives its handler the options as text and the source as a v
     marketplaceAdd: async (...call) => {
       await Promise.resolve();
       calls.push(call);
+      call[5]?.({ name: "tools", kind: "added" });
     },
   });
   const source = '--local "it\'s"';
@@ -104,7 +107,7 @@ test("PBM-01: an Add gives its handler the options as text and the source as a v
     calls.map(([args, context, , view, value]) => [args, context === ctx, view, value]),
     [["--scope project --local", true, undefined, source]],
   );
-  assert.deepStrictEqual(items, []);
+  assert.deepStrictEqual(items, { items: [], fact: { name: "tools", kind: "added" } });
 });
 
 for (const { title, prepare, expected } of [
@@ -130,7 +133,12 @@ for (const { title, prepare, expected } of [
     await prepare(cwd, agentDir);
 
     // act
-    const items = await runMarketCommand(marketHandlers(), bootstrap, ctx, runWithNothingLoaded());
+    const { items } = await runMarketCommand(
+      marketHandlers(),
+      bootstrap,
+      ctx,
+      runWithNothingLoaded(),
+    );
 
     // assert
     assert.ok(items.length);

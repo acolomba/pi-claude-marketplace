@@ -92,6 +92,7 @@ export interface BootstrapOptions {
    * dependencies. Its rows render under the add's `(added)` row.
    */
   readonly installMissingDependencies: ScopeDependencyInstallFn;
+  readonly onOutcome?: AddMarketplaceOptions["onOutcome"];
 }
 
 /**
@@ -133,6 +134,7 @@ export async function bootstrapClaudePlugin(opts: BootstrapOptions): Promise<voi
     // `(failed)` row, so the catch below renders it.
     rethrowPreconditionErrors: true,
     cloneNotes,
+    ...(opts.onOutcome && { onOutcome: opts.onOutcome }),
   };
   try {
     await addMarketplace(addOptions);

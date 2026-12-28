@@ -802,14 +802,14 @@ function needsReload(items: readonly TuiPresentation[]): boolean {
   );
 }
 
-/** Reads how a command about marketplaces ended. `markets` are those from before it. */
+/** Reads how a command about marketplaces ended, with the records after the command. */
 function marketResult(
   command: MarketCommand,
-  items: readonly TuiPresentation[],
+  { items, fact }: Awaited<ReturnType<typeof runMarketCommand>>,
   markets: readonly MarketplaceEntry[],
 ): BrowserResult {
   const isAdd = command.action === "marketplace add";
-  const market = isAdd ? addEnd(items, command, markets) : bootstrapEnd(items);
+  const market = isAdd ? addEnd(items, command, markets, fact) : bootstrapEnd(items, fact);
   const { text, isError, added } = market;
   // The name of a new marketplace is known only now. The message and the list need it.
   const ran = isAdd && added !== undefined ? { ...command, marketplace: added } : undefined;
@@ -1291,8 +1291,10 @@ export function makeBrowseHandler(
             },
             async perform(selection, check, control) {
               if (isMarketCommand(selection)) {
-                const items = await runMarketCommand(handlers, selection, ctx, run);
-                return marketResult(selection, items, marketplaces);
+                const result = await runMarketCommand(handlers, selection, ctx, run);
+                const refreshed = await refresh().catch(() => undefined);
+                marketplaces = refreshed ?? marketplaces;
+                return { ...marketResult(selection, result, marketplaces), refreshed };
               }
 
               if (control) {

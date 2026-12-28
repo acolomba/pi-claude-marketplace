@@ -3680,6 +3680,8 @@ test("MPA-01 (path source): a same-source add in the same scope is skipped as al
       await cp(fixtureMarketplaceDir("valid-marketplace"), localMpDir, { recursive: true });
 
       const { gitOps: gitOps1 } = createGitOps();
+      const outcomes: unknown[] = [];
+
       // act
       await addMarketplace({
         ctx: ctx1,
@@ -3699,9 +3701,13 @@ test("MPA-01 (path source): a same-source add in the same scope is skipped as al
         cwd,
         rawSource: localMpDir,
         gitOps: gitOps2,
+        onOutcome: (fact) => {
+          outcomes.push(fact);
+        },
       });
 
       // assert
+      assert.deepStrictEqual(outcomes, [{ name: "valid-marketplace", kind: "unchanged" }]);
       assert.deepStrictEqual(n2, [
         { message: "● valid-marketplace [project] (skipped) {already added}" },
       ]);
@@ -4504,8 +4510,12 @@ for (const { declaredLayer, targetLayer, firstLocal, secondLocal } of [
       // arrange
       const marketplaceRoot = await writeNamedPathMarketplace(cwd, "tools");
       const { gitOps, state: gitState } = createGitOps();
+      const outcomes: unknown[] = [];
       const first = makeCtx();
       await addMarketplace({
+        onOutcome: (fact) => {
+          outcomes.push(fact);
+        },
         ctx: first.ctx,
         run: first.run,
         scope: "project",
@@ -4519,6 +4529,9 @@ for (const { declaredLayer, targetLayer, firstLocal, secondLocal } of [
 
       // act
       await addMarketplace({
+        onOutcome: (fact) => {
+          outcomes.push(fact);
+        },
         ctx,
         run,
         scope: "project",
@@ -4529,6 +4542,10 @@ for (const { declaredLayer, targetLayer, firstLocal, secondLocal } of [
       });
 
       // assert
+      assert.deepStrictEqual(outcomes, [
+        { name: "tools", kind: "added" },
+        { name: "tools", kind: "declared" },
+      ]);
       assert.deepStrictEqual(notifications, [{ message: "● tools [project] (added)" }]);
       assert.strictEqual(
         await readFile(locations.baseConfigJsonPath, "utf8"),
@@ -4828,8 +4845,13 @@ test("D-PL5-17: a repair into a layer that does not declare the marketplace decl
       fixtureSourceDir: fixtureMarketplaceDir("valid-marketplace"),
     });
 
+    const outcomes: unknown[] = [];
+
     // act
     await addMarketplace({
+      onOutcome: (fact) => {
+        outcomes.push(fact);
+      },
       ctx,
       run,
       scope: "project",
@@ -4840,6 +4862,7 @@ test("D-PL5-17: a repair into a layer that does not declare the marketplace decl
     });
 
     // assert
+    assert.deepStrictEqual(outcomes, [{ name: "valid-marketplace", kind: "repaired" }]);
     assert.deepStrictEqual(notifications, [
       { message: `● valid-marketplace [project] (added)\n${OFFICIAL_NOTE}` },
     ]);
@@ -4899,10 +4922,23 @@ test("D-PL5-17 / WR-07: a repair whose state save fails removes the new checkout
       },
     });
 
+    const outcomes: unknown[] = [];
+
     // act
-    await addMarketplace({ ctx, run, scope: "project", cwd, rawSource: GITHUB_SOURCE, gitOps });
+    await addMarketplace({
+      onOutcome: (fact) => {
+        outcomes.push(fact);
+      },
+      ctx,
+      run,
+      scope: "project",
+      cwd,
+      rawSource: GITHUB_SOURCE,
+      gitOps,
+    });
 
     // assert
+    assert.deepStrictEqual(outcomes, []);
     assert.deepStrictEqual(notifications, [
       {
         message: `A marketplace operation has failed.\n\n⊘ ${GITHUB_SOURCE} [project] (failed) {unreadable}\n${OFFICIAL_NOTE}`,
@@ -7820,8 +7856,12 @@ test("D-PL5-10 / ADD-10: a hosted download answering HTTP 500 renders {network e
 test("D-PL5-17: re-adding a hosted marketplace whose download is gone downloads it again and keeps its plugins", async () => {
   await withTmpScope(async ({ cwd, locations }) => {
     // arrange
+    const outcomes: unknown[] = [];
     const first = makeCtx();
     await addMarketplace({
+      onOutcome: (fact) => {
+        outcomes.push(fact);
+      },
       ctx: first.ctx,
       run: first.run,
       scope: "project",
@@ -7844,6 +7884,9 @@ test("D-PL5-17: re-adding a hosted marketplace whose download is gone downloads 
 
     // act
     await addMarketplace({
+      onOutcome: (fact) => {
+        outcomes.push(fact);
+      },
       ctx,
       run,
       scope: "project",
@@ -7853,6 +7896,10 @@ test("D-PL5-17: re-adding a hosted marketplace whose download is gone downloads 
     });
 
     // assert
+    assert.deepStrictEqual(outcomes, [
+      { name: "valid-marketplace", kind: "added" },
+      { name: "valid-marketplace", kind: "repaired" },
+    ]);
     assert.deepStrictEqual(notifications, [{ message: "● valid-marketplace [project] (added)" }]);
     assert.deepStrictEqual(urls, [HOSTED_URL]);
     const repaired = (await loadState(locations.extensionRoot)).marketplaces["valid-marketplace"];

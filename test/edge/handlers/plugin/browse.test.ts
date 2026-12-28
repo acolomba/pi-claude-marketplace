@@ -866,6 +866,30 @@ for (const { title, block, error, leave, line, menu } of [
   });
 }
 
+test("a failed refresh after Bootstrap keeps the outcome and warns the user", async (t) => {
+  // arrange
+  const { cwd } = await createHermeticScope(t, "bootstrap-refresh");
+  const config = locationsFor("project", cwd).localConfigJsonPath;
+  const browser = await mount(cwd, {
+    async bootstrap(_args, ctx, run) {
+      await mkdir(path.dirname(config), { recursive: true });
+      await writeFile(config, "{");
+      notify(ctx, run, { marketplaces: [{ ...official, status: "added", severity: "info" }] });
+    },
+  });
+  browser.press(enter);
+
+  // act
+  const result = await browser.choose();
+
+  // assert
+  assert.match(
+    result.join(" "),
+    /Added marketplace claude-plugins-official\. Could not refresh the browser/u,
+  );
+  await browser.close();
+});
+
 test("PBM-01: a second Add names its scope, and each message has its own command", async (t) => {
   // arrange
   const { cwd } = await createHermeticScope(t, "add");

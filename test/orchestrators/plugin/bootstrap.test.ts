@@ -442,8 +442,13 @@ test("MPA-01: reports an already added marketplace when already bootstrapped", a
   const { gitOps, clonedUrls } = createBootstrapGitOps();
   const completionCache = createCompletionCache();
 
+  const outcomes: unknown[] = [];
+
   // act
   await bootstrapClaudePlugin({
+    onOutcome: (fact) => {
+      outcomes.push(fact);
+    },
     completionCache,
     ctx,
     run: runWithNothingLoaded(),
@@ -453,6 +458,7 @@ test("MPA-01: reports an already added marketplace when already bootstrapped", a
   });
 
   // assert
+  assert.deepStrictEqual(outcomes, [{ name: "claude-plugins-official", kind: "unchanged" }]);
   assert.deepStrictEqual(notifications, [
     { message: "● claude-plugins-official [user] (skipped) {already added}" },
   ]);
@@ -504,8 +510,13 @@ test("LAYER-01: declares a marketplace only the local layer holds in the base la
   const { gitOps, clonedUrls } = createBootstrapGitOps();
   const completionCache = createCompletionCache();
 
+  const outcomes: unknown[] = [];
+
   // act
   await bootstrapClaudePlugin({
+    onOutcome: (fact) => {
+      outcomes.push(fact);
+    },
     completionCache,
     ctx,
     run: runWithNothingLoaded(),
@@ -515,6 +526,7 @@ test("LAYER-01: declares a marketplace only the local layer holds in the base la
   });
 
   // assert
+  assert.deepStrictEqual(outcomes, [{ name: "claude-plugins-official", kind: "declared" }]);
   // D-PL8-07: the base layer gets the declaration only, and the local
   // layer's autoupdate value stays as it is.
   assert.deepStrictEqual(notifications, [{ message: "● claude-plugins-official [user] (added)" }]);

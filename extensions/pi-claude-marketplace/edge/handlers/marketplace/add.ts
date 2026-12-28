@@ -17,7 +17,7 @@
 // emission today; future revisions could promote them to
 // `EntityErrorRow` compact lines per CMC-34.
 
-import { addMarketplace } from "../../../orchestrators/marketplace/add.ts";
+import { type AddFact, addMarketplace } from "../../../orchestrators/marketplace/add.ts";
 import { notifyUsageError } from "../../../shared/notification-dispatch.ts";
 import { parseCommandArgs } from "../../args-schema.ts";
 import { marketplaceUsage } from "../../router.ts";
@@ -35,7 +35,11 @@ const USAGE = marketplaceUsage("add");
  * options, because a text can neither hold every source nor one that starts with `--`.
  */
 export type AddHandler = (
-  ...params: [...Parameters<SubcommandHandler>, source?: string]
+  ...params: [
+    ...Parameters<SubcommandHandler>,
+    source?: string,
+    onOutcome?: (fact: AddFact) => void,
+  ]
 ) => Promise<void>;
 
 /** Reads the options of a command whose source is a value. */
@@ -55,7 +59,7 @@ function openWithSource(
 export function makeAddHandler(
   deps: Pick<EdgeDeps, "completionCache" | "gitOps" | "installMissingDependencies">,
 ): AddHandler {
-  return async (args, ctx, run, view, source): Promise<void> => {
+  return async (args, ctx, run, view, source, onOutcome): Promise<void> => {
     const opened =
       source === undefined
         ? openMarketplaceCommand(args, ctx, run, {
@@ -71,6 +75,7 @@ export function makeAddHandler(
     await addMarketplace({
       ctx,
       run,
+      ...(onOutcome && { onOutcome }),
       scope: opened.scope ?? "user",
       cwd: ctx.cwd,
       rawSource: opened.source,
