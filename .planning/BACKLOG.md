@@ -6317,6 +6317,8 @@ First, measure in Pi with pi-mcp-adapter when it gives the folded name. Then giv
 
 ## HOOKODDNAME-01: a hook with the full name misses a plugin's MCP tool whose own name has unusual characters
 
+Closed 2026-12-28 (plugin-options): a full name with a `_` for each such character now matches, a hook sees that name, and `test/integration/adapter-tool-name-conformance.test.ts` compares it with the naming functions of pi-mcp-adapter. `features/hook/mcp-reached-tools.feature` shows it in real Pi. One case stays: when the name is over 64 characters, the adapter's hash covers the tool's own name, and Claude Code's name with the `_` does not hold that name. So a full name misses such a tool, and a server prefix finds it. "Calls that a hook can miss" in `docs/hooks-compatibility.md` says so. For a server without an entry, the check just before the call closes this case too (D-PO5-04).
+
 Noted 2026-12-28 (plugin-options, planning of the documents). Under pi-mcp-adapter, a server of a plugin can have a tool whose own name holds a character such as `/`, a blank, or `:`, for example `get/it`. For a server with an entry in `mcp-adapter.json`, a hook whose `matcher` holds the full name does not match the name that such a tool gets in Pi, a short name too. A server prefix and a hook for every tool still match. "Tool name mapping" in `docs/hooks-compatibility.md` says that the full name matches. For a server without an entry, AR-05-13 case 3 of the milestone covers the same characters.
 
 This comes from the naming functions of pi-mcp-adapter 7.0.1 and `toolLiteralNames`, not from a run in Pi. Measure it in Pi first. Then compare the names after the change that the adapter makes to them, or correct the sentence.

@@ -4,6 +4,7 @@ import { hookDebugLog } from "../../shared/debug-log.ts";
 
 import { createCallRuns } from "./call-runs.ts";
 import { findMcpServer, hookMcpServerKey } from "./mcp-server-table.ts";
+import { createOpenCalls } from "./open-calls.ts";
 
 import type { BucketAEvent } from "../../domain/components/hook-events.ts";
 import type { McpToolIdentity } from "../../domain/components/hooks/builtin-mcp-tool-names.ts";
@@ -21,6 +22,7 @@ import type { CallRuns } from "./call-runs.ts";
 import type { ChildRootSession } from "./child-root-session.ts";
 import type { ChildLike, TimerLadder } from "./exec-timer.ts";
 import type { McpServerEntry } from "./mcp-server-table.ts";
+import type { OpenCalls } from "./open-calls.ts";
 import type { HookMcpServer } from "./payloads/tool-event-facts.ts";
 import type {
   CacheEntry,
@@ -407,10 +409,12 @@ export interface HooksRuntime {
   readonly recordNestedCall: (toolCallId: string) => void;
   /** D-PO5-04: what `recordProxiedCall` kept for the call `toolCallId`. */
   readonly proxiedCall: (toolCallId: string) => ProxiedCall | undefined;
+  /** D-PO5-04: the MCP tool calls that have not ended, and the hooks that ran for them. */
+  readonly openCalls: OpenCalls;
   /**
    * D-PG6-06: drops the mark of every call and the last top-level mark, so a
    * call that never ends keeps none. It drops the tools of `recordProxiedCall`
-   * too.
+   * and the calls of `openCalls` too.
    */
   readonly clearToolCallMarks: () => void;
   readonly recordUserInput: () => void;
@@ -597,6 +601,7 @@ export function createHooksRuntime({
   const shownStartFailures = new Set<string>();
   const toolCallMarks = new Map<string, number>();
   const proxiedCalls = new Map<string, ProxiedCall>();
+  const openCalls = createOpenCalls();
   let lastTopLevelMark = Number.NEGATIVE_INFINITY;
   let childIdentity: ChildIdentity = { kind: "unavailable" };
   let childIdentitySessionId: string | undefined;
@@ -632,6 +637,7 @@ export function createHooksRuntime({
   function clearToolCallMarks(): void {
     toolCallMarks.clear();
     proxiedCalls.clear();
+    openCalls.clear();
     lastTopLevelMark = Number.NEGATIVE_INFINITY;
   }
 
@@ -657,6 +663,7 @@ export function createHooksRuntime({
     childReports,
     startSignal: foreground?.ended,
     childSession,
+    openCalls,
     isOpen(): boolean {
       return foreground?.isOpen() ?? true;
     },

@@ -14,6 +14,7 @@ import {
   memoryToolExcludes,
   proxiedIdentity,
   proxiedToolOf,
+  reachedToolIdentity,
   readProxiedTools,
   recoverAdapterToolName,
   serverPrefixNames,
@@ -196,6 +197,26 @@ describe("proxiedIdentity", () => {
       proxied,
     });
   });
+});
+
+describe("reachedToolIdentity", () => {
+  for (const { tool, name } of [
+    { tool: "get-it", name: "mcp__plugin_my-demo_srv__get-it" },
+    { tool: "get.it/now", name: "mcp__plugin_my-demo_srv__get_it_now" },
+    { tool: "x".repeat(70), name: `mcp__plugin_my-demo_srv__${"x".repeat(70)}` },
+  ]) {
+    test(`gives Claude Code's name of the tool ${tool}, whole (D-PO5-04)`, () => {
+      // act
+      const identity = reachedToolIdentity("plugin_my-demo_srv_", tool);
+
+      // assert
+      assert.deepStrictEqual(identity, {
+        piName: name,
+        claudeName: name,
+        builtinServer: undefined,
+      });
+    });
+  }
 });
 
 describe("isProxiedTool", () => {
@@ -755,6 +776,101 @@ describe("toolLiteralNames", () => {
     // assert
     assert.strictEqual(named, true);
   });
+});
+
+describe("a tool of a memory server whose result gives its own name", () => {
+  const tool = {
+    piName: "mcp__plugin_my_demo_srv___get_it_0a1b2c3d",
+    builtinServer: undefined,
+    memoryServer: "plugin_my-demo_srv_",
+    ownName: "mcp__plugin_my-demo_srv__get_it",
+  };
+
+  for (const { literal, fires } of [
+    { literal: "mcp__plugin_my-demo_srv__get_it", fires: true },
+    { literal: "mcp__plugin_my-demo_srv__get-it", fires: false },
+  ]) {
+    test(`${literal} names it: ${fires} (D-PO5-04)`, () => {
+      // act
+      const named = toolLiteralNames(literal, tool);
+
+      // assert
+      assert.strictEqual(named, fires);
+    });
+  }
+
+  test("a pattern is tested against its own name after the names that Pi's name can stand for (D-PO5-04)", () => {
+    // act
+    const names = hookPatternNames(
+      { ...tool, ownName: "mcp__plugin_my-demo_srv__get-it" },
+      "(?!get_).*",
+    );
+
+    // assert
+    assert.deepStrictEqual(names, [
+      "mcp__plugin_my-demo_srv__get_it_0a1b2c3d",
+      "mcp__plugin_my-demo_srv__get_it",
+      "mcp__plugin_my-demo_srv__get-it",
+    ]);
+  });
+
+  test("a pattern is tested against its own name when Pi cut the server's part (D-PO5-04)", () => {
+    // arrange
+    const server = `plugin_${"p".repeat(60)}`;
+    const piName = `mcp__plugin_${"p".repeat(43)}_0a1b2c3d`;
+    const ownName = `mcp__${server}__echo`;
+
+    // act
+    const names = hookPatternNames(
+      { piName, builtinServer: undefined, memoryServer: `${server}_`, ownName },
+      ".*",
+    );
+
+    // assert
+    assert.deepStrictEqual(names, [piName, ownName]);
+  });
+});
+
+describe("a tool of a server from the adapter's file whose own name holds other characters", () => {
+  const tool = { piName: "mcp__plugin_my-demo_srv__get/it", builtinServer: undefined };
+
+  for (const { literal, fires } of [
+    { literal: "mcp__plugin_my-demo_srv__get_it", fires: true },
+    { literal: "mcp__plugin_my-demo_srv__get/it", fires: true },
+    { literal: "mcp__plugin_my-demo_srv__get-it", fires: false },
+  ]) {
+    test(`${literal} names it: ${fires} (D-PG1-08)`, () => {
+      // act
+      const named = toolLiteralNames(literal, tool);
+
+      // assert
+      assert.strictEqual(named, fires);
+    });
+  }
+
+  test("a pattern is tested against Claude Code's name and the adapter's (D-PG1-08)", () => {
+    // act
+    const names = hookPatternNames(tool, ".*");
+
+    // assert
+    assert.deepStrictEqual(names, [
+      "mcp__plugin_my-demo_srv__get_it",
+      "mcp__plugin_my-demo_srv__get/it",
+    ]);
+  });
+
+  for (const { piName, seen } of [
+    { piName: tool.piName, seen: "mcp__plugin_my-demo_srv__get_it" },
+    { piName: "demo/run", seen: "demo/run" },
+  ]) {
+    test(`a hook sees the tool ${piName} as ${seen} (D-PG1-08)`, () => {
+      // act
+      const name = claudeFormToolName({ piName, builtinServer: undefined });
+
+      // assert
+      assert.strictEqual(name, seen);
+    });
+  }
 });
 
 describe("cutNameMayBe", () => {

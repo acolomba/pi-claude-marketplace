@@ -5,7 +5,7 @@
  * that rewords its own output breaks no scenario.
  */
 
-import { projectMcpResult } from "./mcp.ts";
+import { projectMcpResult, projectRefusedMcpCall } from "./mcp.ts";
 import { projectArgumentValidationFailure, projectReadResult } from "./pi.ts";
 import { projectChildTask, projectSubagentResult } from "./subagents.ts";
 import { projectWorkflowResult } from "./workflows.ts";
@@ -27,6 +27,10 @@ export function projectToolResult(tool: string, failed: boolean, text: string): 
   const refused = failed ? projectArgumentValidationFailure(tool, text) : undefined;
   if (refused !== undefined) {
     return refused;
+  }
+
+  if (tool.startsWith("mcp__")) {
+    return projectRefusedMcpCall(text);
   }
 
   const projector = RESULT_PROJECTORS.get(tool);

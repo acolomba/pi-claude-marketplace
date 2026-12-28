@@ -19,7 +19,10 @@ import assert from "node:assert/strict";
 import test from "node:test";
 
 import { createHookToolView } from "../../extensions/pi-claude-marketplace/bridges/hooks/mcp-tool-view.ts";
-import { memoryToolExcludes } from "../../extensions/pi-claude-marketplace/domain/components/hooks/builtin-mcp-tool-names.ts";
+import {
+  memoryToolExcludes,
+  toolLiteralNames,
+} from "../../extensions/pi-claude-marketplace/domain/components/hooks/builtin-mcp-tool-names.ts";
 import {
   adapterProxyName,
   profileFor,
@@ -131,6 +134,32 @@ for (const { words, plugin, server, serverKey, tool } of TOOL_NAME_CASES) {
 
     // assert
     assert.strictEqual(actual, expected);
+  });
+}
+
+for (const tool of [
+  "delete/repo",
+  "delete repo",
+  "delete:repo",
+  "delete\u00e4repo",
+  "delete.repo",
+]) {
+  test(`D-PG1-08: Claude Code's full name of the tool "${tool}" names the tool that pi-mcp-adapter gives Pi`, async () => {
+    // arrange
+    const adapter = await loadPiMcpAdapterModule<PiMcpAdapterTypes>(
+      await findPiMcpAdapterPackage(),
+      "types",
+    );
+    const piName = adapter.formatToolName(tool, "plugin_demo_stub_", "mcp");
+
+    // act
+    const named = toolLiteralNames("mcp__plugin_demo_stub__delete_repo", {
+      piName,
+      builtinServer: undefined,
+    });
+
+    // assert
+    assert.strictEqual(named, true);
   });
 }
 

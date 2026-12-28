@@ -72,6 +72,7 @@ import {
   type ExtensionState,
   type PluginInstallRecord,
 } from "../../persistence/state-io.ts";
+import { onMcpToolReached } from "../../platform/mcp-approval.ts";
 import { subagentParentSessionId } from "../../platform/subagent-child.ts";
 import { compareByNameThenScope } from "../../shared/compare-name-scope.ts";
 import { hookDebugLog } from "../../shared/debug-log.ts";
@@ -89,6 +90,7 @@ import {
 import { resolveChildRootSession } from "./child-root-session.ts";
 import {
   compositeHandlerFor,
+  reachedToolCheckFor,
   TOOL_CONTEXT_CUSTOM_TYPE,
   toolResultCompositeHandler,
 } from "./dispatch.ts";
@@ -152,6 +154,7 @@ import type { ResolvedOptions } from "../../domain/user-config.ts";
 import type { MarketplaceOrigin } from "../../persistence/option-owner.ts";
 import type { SavedOptions } from "../../persistence/saved-options.ts";
 import type { ScopeRootsRelation } from "../../persistence/scope-roots.ts";
+import type { McpReachedCall } from "../../platform/mcp-approval.ts";
 import type {
   AgentEndEvent,
   AgentMessage,
@@ -2066,6 +2069,10 @@ async function registerHooksBridgeWith(
     await cleanUpAfterEarlierLoad(runtime, loc);
   }
 
+  // D-PO5-04: pi-mcp-adapter's request names no context, so the last check of a
+  // call takes the context that this session gave last.
+  let lastContext: ExtensionContext | undefined;
+
   // SessionStart dispatch with lazy project-scope hydrate. Pi fires
   // session_start BEFORE resources_discover (pi docs: resources_discover is
   // "Fired after session_start so extensions can contribute additional
@@ -2101,6 +2108,7 @@ async function registerHooksBridgeWith(
           runtime.startSession(ctx.sessionManager, event.reason);
 
           requireNotificationMode(ctx.mode);
+          lastContext = ctx;
           try {
             // ISO-04: a shared store is hydrated once, as the user scope, so
             // its project orphans are not reaped under the project label.
@@ -2269,11 +2277,23 @@ async function registerHooksBridgeWith(
         tools,
       );
       return (event: ToolCallEvent, ctx: ExtensionContext) => {
+        lastContext = ctx;
         const ends = subagents.beforeLaunch(event);
         return ends === undefined ? handler(event, ctx) : ends.then(() => handler(event, ctx));
       };
     }),
   );
+  if (opts.memoryServers !== undefined) {
+    onMcpToolReached(
+      pi.events,
+      bind((generation) => {
+        const checkFor = reachedToolCheckFor(runtime, generation, pi, opts.executor, tools);
+        return (call: McpReachedCall) =>
+          lastContext === undefined ? undefined : checkFor(call, lastContext);
+      }),
+    );
+  }
+
   pi.on(
     "tool_execution_update",
     bindWithMode(() => (event, ctx) => subagents.onUpdate(event, ctx)),
@@ -2305,6 +2325,7 @@ async function registerHooksBridgeWith(
     "turn_start",
     bindWithMode(() => () => {
       runPhase.turnStarted();
+      runtime.openCalls.clear();
       runtime.recordSubagentEnd(false);
       return undefined;
     }),
