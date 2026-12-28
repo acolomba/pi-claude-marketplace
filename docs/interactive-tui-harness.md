@@ -212,7 +212,36 @@ Review the changed rows and the failures before you copy the candidate into the 
 
 ### Repeat the full comparison
 
-The full comparison has 7,306 folders for 456 cases, 16 for nearly every case. Allow about 30 GB of free disk space. As one run it takes about two hours, so start it in the background and keep its output. To finish sooner, split the folder names over several runs with `--case` and start them at the same time. `K10-refuse` folders bring their `K10-refuse-restored` folder with them, so leave the restored names out of the lists. Then the `matrix.json` files of all parts together must name each folder of `--all` once. Before handoff, keep the code, fixtures and tests fixed. Run the full shared scenarios, probe, self-tests and `node scripts/tui-compare.mjs --all` from the comparison section. Check every planned transition in `matrix.json`. Repeat the production checks below in a new directory without a name filter. Never combine selected runs or reuse old reports. A matching fingerprint can still point to an old assertion line. Review the full candidate and audit the updated ledger against all four fresh reports.
+The current 469 cases generate 7,498 primary folders and 16 restored siblings, for 7,514 folders in total. Allow about 30 GB of free disk space. A single run takes about two hours. Start it in the background and keep its output. To split it, divide the primary folder names among concurrent runs with `--case`. Each `K10-refuse` folder automatically brings its `K10-refuse-restored` sibling. Leave those restored names out of your selections.
+
+Run this from the repository root with all the parts of one comparison. It derives the expected folders from the current journeys and checks that each appears exactly once and passed every planned transition. Omit the file arguments to print just the inventory.
+
+```sh
+node --input-type=module -e '
+import assert from "node:assert/strict";
+import { readFileSync } from "node:fs";
+import { cases, journeys } from "./scripts/tui-browser-cases.mjs";
+
+const expected = [];
+for (const scenario of cases) {
+  for (const { id, columns, rows, theme, noColor } of journeys(scenario, true)) {
+    const suffix = [columns + "x" + rows, theme, noColor ? "no-color" : "color"].join("-");
+    expected.push(id + "-" + suffix);
+    if (scenario.restored) expected.push(scenario.restored.id + "-" + suffix);
+  }
+}
+assert.equal(new Set(expected).size, expected.length);
+console.log(cases.length, "cases,", expected.length, "folders");
+const paths = process.argv.slice(1);
+if (paths.length) {
+  const actual = paths.flatMap(path => JSON.parse(readFileSync(path, "utf8")).results);
+  assert.deepEqual(actual.map(row => row.folder).sort(), expected.sort());
+  assert.ok(actual.every(row => row.status === "passed" && row.matched === row.planned));
+}
+' part-*/matrix.json
+```
+
+Before handoff, keep the code, fixtures and tests fixed. Run the full shared scenarios, probe, self-tests and `node scripts/tui-compare.mjs --all` from the comparison section. Check every planned transition in `matrix.json`. Repeat the production checks below in a new directory without a name filter. Never combine selected runs or reuse old reports. A matching fingerprint can still point to an old assertion line. Review the full candidate and audit the updated ledger against all four fresh reports.
 
 ## Write a browser scenario
 
