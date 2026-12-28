@@ -1994,7 +1994,52 @@ Feature: MCP server secrets
       | command                 |
       | reinstall demo@fixtures |
       | update demo@fixtures    |
+      | apply                   |
       | reset                   |
+
+  @adapter-only
+  Scenario: A background update leaves a server that runs without an entry with no entry, and only the secrets file holds its secret (D-PO5-01, D-PO5-03)
+    Given the published plugin "demo" of the marketplace "fixtures" has the file ".claude-plugin/plugin.json" with this text:
+      """
+      {
+        "name": "demo",
+        "version": "1.0.0",
+        "userConfig": {
+          "token": { "type": "string", "title": "Token", "description": "The token.", "required": true, "sensitive": true }
+        }
+      }
+      """
+    Given the published plugin "demo" of the marketplace "fixtures" has the file ".mcp.json" with these stub mcp servers:
+      """
+      {"mcpServers": {"tagged": {"stub": {"plugin": "${user_config.token}/demo"}}}}
+      """
+    Given the marketplace "fixtures" is added to the user scope
+    Given pi runs with the background update delay "0"
+    Given the user has run "/claude:plugin install demo@fixtures --scope user --config token=dummy-value-7", which did not fail
+    Given the user has run "/claude:plugin marketplace autoupdate fixtures --scope user"
+    Given the marketplace "fixtures" offers these plugins:
+      | name | version |
+      | demo | 1.1.0   |
+    Given the published plugin "demo" of the marketplace "fixtures" has the file ".claude-plugin/plugin.json" with this text:
+      """
+      {
+        "name": "demo",
+        "version": "1.1.0",
+        "userConfig": {
+          "token": { "type": "string", "title": "Token", "description": "The token.", "required": true, "sensitive": true }
+        }
+      }
+      """
+    Given the published plugin "demo" of the marketplace "fixtures" has the file ".mcp.json" with these stub mcp servers:
+      """
+      {"mcpServers": {"tagged": {"stub": {"plugin": "${user_config.token}/v2/demo"}}}}
+      """
+    When the user sends the message "hello" in the tui session
+    Then the tui session reports the notice "Plugin updated: demo · Run /reload to apply"
+    Then the mcp-adapter.json file of the user scope names no mcp server
+    Then of all files below the home, the agent folder, and the project, these hold "dummy-value-7":
+      | file                                    |
+      | {agent dir}/claude-plugins.secrets.json |
 
   @adapter-only
   Scenario Outline: A server that ran without an entry is gone after the user has run <command> and reloaded pi (OPTSEC-04, D-PO5-03)
