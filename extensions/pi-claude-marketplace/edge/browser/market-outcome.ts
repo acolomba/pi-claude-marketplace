@@ -393,26 +393,32 @@ export function updateEnd(
       row.plugins.map((plugin) => ({ row: plugin, scope, marketplace })),
     );
     const twin = after.some((m) => m.name === marketplace && m.scope !== scope);
-    return withPlugins(
-      {
-        text:
-          "Updated marketplace " + name + (twin ? " in " + caption(scope) + " scope" : "") + ".",
-        causes: [],
-        isError: false,
-        mayRetry: false,
-      },
-      members,
-      true,
+    return completedUpdate(
+      withPlugins(
+        {
+          text:
+            "Updated marketplace " + name + (twin ? " in " + caption(scope) + " scope" : "") + ".",
+          causes: [],
+          isError: false,
+          mayRetry: false,
+        },
+        members,
+        true,
+      ),
+      items,
     );
   }
 
   if (row?.status === "skipped" && row.reasons?.includes("up-to-date")) {
-    return {
-      text: "Marketplace " + name + " is already up to date.",
-      causes: [],
-      isError: false,
-      mayRetry: false,
-    };
+    return completedUpdate(
+      {
+        text: "Marketplace " + name + " is already up to date.",
+        causes: [],
+        isError: false,
+        mayRetry: false,
+      },
+      items,
+    );
   }
 
   if (!row) {
@@ -421,6 +427,20 @@ export function updateEnd(
   }
 
   return refreshFailure(row, name);
+}
+
+// Dependency installation can throw after the marketplace has reported its refresh.
+function completedUpdate(end: MarketEnd, items: readonly MarketItem[]): MarketEnd {
+  const [failure, ...causes] = linesOf(dispatchErrors(items));
+  return failure
+    ? {
+        ...end,
+        text: end.text + " " + failure,
+        causes: [...end.causes, ...causes],
+        isError: true,
+        mayRetry: true,
+      }
+    : end;
 }
 
 function refreshFailure(row: ResolvedMarketplace, name: string): MarketEnd {
@@ -446,6 +466,7 @@ interface Refresh {
   readonly lines: readonly string[];
   readonly reason?: string;
   readonly retry?: MarketTarget;
+  readonly interrupted?: true;
 }
 
 function reasonOf(row: ResolvedMarketplace) {
@@ -498,13 +519,20 @@ function refreshOf(
       name,
       kind: "updated",
       members,
-      lines: [id + ": updated."],
-      ...(members.some((m) => m.kind === "failed") && { retry }),
+      lines: [id + ": updated.", ...linesOf(thrown)],
+      ...(thrown.length > 0 && { interrupted: true }),
+      ...((thrown.length || members.some((m) => m.kind === "failed")) && { retry }),
     };
   }
 
   if (row?.status === "skipped" && row.reasons?.includes("up-to-date")) {
-    return { name, kind: "current", members: [], lines: [] };
+    return {
+      name,
+      kind: "current",
+      members: [],
+      lines: linesOf(thrown),
+      ...(thrown.length > 0 && { retry, interrupted: true }),
+    };
   }
 
   const { reason, causes } = row ? reasonOf(row) : dispatchFailure(thrown);
@@ -583,9 +611,13 @@ function setEnd(
   const error = dispatchErrors(items).filter((item) => !item.target);
   const changed = results.filter((result) => result.kind === "updated");
   const already = changed.length ? " Already updated: " + listOf(changed) + "." : "";
+  const failedAfter = results.filter((r) => r.interrupted);
+  const later = failedAfter.length
+    ? " Command failed unexpectedly for " + listOf(failedAfter) + "."
+    : "";
   const text = error.length
     ? dispatchFailure(error).reason + "." + already
-    : setText(results, command.scope);
+    : setText(results, command.scope) + later;
   const causes = [...results.flatMap((result) => result.lines), ...linesOf(error).slice(1)];
   const members = results.flatMap((result) => result.members);
   const named = members.map((member) => {

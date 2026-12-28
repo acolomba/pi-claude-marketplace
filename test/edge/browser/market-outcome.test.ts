@@ -629,6 +629,7 @@ describe("PBM-04: a named marketplace update", () => {
       },
     ] as const;
     const items = await saying([{ ...updated, plugins }]);
+    const partial = await saying([{ ...updated, plugins }], new Error("Missing dependency."));
 
     // act
     const result = updateEnd(items, command, [record], [record]);
@@ -639,6 +640,12 @@ describe("PBM-04: a named marketplace update", () => {
       "Updated marketplace tools. Plugins updated: app 1.0.0 → 2.0.0.",
     );
     assert.deepStrictEqual(result.causes, ["app@tools [user]: 1.0.0 → 2.0.0."]);
+    assert.deepEqual(updateEnd(partial, command, [record], [record]), {
+      text: result.text + " Command failed unexpectedly.",
+      causes: [...result.causes, "Missing dependency."],
+      isError: true,
+      mayRetry: true,
+    });
   });
 
   test("shortens a list of names but keeps a line for every plugin", async () => {
@@ -786,6 +793,45 @@ describe("PBM-04: updating a set of marketplaces", () => {
     assert.deepEqual(end.retry, [{ ...target, marketplace: "later" }]);
     assert.equal(end.text, "Command failed unexpectedly. Already updated: tools.");
   });
+
+  for (const row of [changed, current]) {
+    test(
+      "a dependency error after " + row.status + " survives named and tagged updates",
+      async () => {
+        // arrange
+        const items = await saying([row], new Error("Dependency failed."));
+
+        // act
+        const named = updateEnd(items, { action, ...target }, [record], [record]);
+        const tagged = updateEnd(
+          items.map((item) => ({ ...item, target })),
+          { action, only: [target] },
+          [record],
+          [record],
+        );
+
+        // assert
+        const completed =
+          row.status === "updated"
+            ? "Updated marketplace tools."
+            : "Marketplace tools is already up to date.";
+        assert.deepEqual(named, {
+          text: completed + " Command failed unexpectedly.",
+          causes: ["Dependency failed."],
+          isError: true,
+          mayRetry: true,
+        });
+        assert.equal(tagged.isError, true);
+        assert.equal(tagged.mayRetry, true);
+        assert.deepEqual(tagged.retry, [target]);
+        assert.match(tagged.text, /Command failed unexpectedly for tools\./u);
+        assert.deepEqual(tagged.causes.slice(-2), [
+          "Command failed unexpectedly.",
+          "Dependency failed.",
+        ]);
+      },
+    );
+  }
 
   test("a marketplace that disappears leaves no retry", async () => {
     // arrange

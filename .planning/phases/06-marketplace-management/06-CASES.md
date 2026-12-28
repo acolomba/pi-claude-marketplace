@@ -489,3 +489,4 @@ The following cases have an injected assertion failure and a clean rerun. They l
 - AD11 now includes a second question mark in the token. Retry must still reach the exact mapped address, and raw terminal events must hide the suffix everywhere outside the Source field.
 - MU5-replaced runs only in Pi. Only Pi can replace a failed target in another terminal before Retry reads its source again.
 - MU5-refused runs only in Pi. Only Pi checks the state generation again when the user submits a bulk update.
+- The dependency installer throwing after an update is an internal fault. The marketplace result tests use the captured command error after both kinds of successful row, with and without a retry target. The typed update tests cover the throw itself.
