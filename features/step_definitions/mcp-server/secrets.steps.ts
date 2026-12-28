@@ -1,11 +1,12 @@
 /**
  * @fileoverview Steps about the secrets of a plugin's MCP servers: the command
  * in an mcp-adapter.json entry that prints a secret, the state of an entry
- * after the user's Node moved (D-PO5-02), what other processes hold while a
- * server uses a secret (OPTSEC-02), an entry of the user that has the name of a
- * server without an entry, pi-mcp-adapter's own command that turns a server off
- * and on, every start of a stub server (D-PO5-03), and Pi's own tool search,
- * which gives the model such a server's tools (D-PO5-04).
+ * after the user's Node moved (D-PO5-02), the servers that the file names, what
+ * other processes hold while a server uses a secret (OPTSEC-02), an entry of
+ * the user that has the name of a server without an entry, pi-mcp-adapter's own
+ * command that turns a server off and on, every start of a stub server
+ * (D-PO5-03), and Pi's own tool search, which gives the model such a server's
+ * tools (D-PO5-04).
  */
 
 import assert from "node:assert/strict";
@@ -72,6 +73,29 @@ async function adapterEntry(
   const entry = mcpServers[name];
   return entry ?? assert.fail(`${file} holds no entry "${name}"`);
 }
+
+// D-PO5-01: which servers have an entry. An entry can hold a value, so a
+// failure shows the keys only.
+async function adapterServerNames(world: ScenarioWorld, scope: string): Promise<string[]> {
+  const text = await readTextIfPresent(path.join(world.scopeRoot(scope), "mcp-adapter.json"));
+  const { mcpServers } = JSON.parse(text ?? '{"mcpServers":{}}') as { mcpServers: object };
+  return Object.keys(mcpServers);
+}
+
+Then(
+  "the mcp-adapter.json file of the {word} scope names these mcp servers:",
+  async function (this: ScenarioWorld, scope: string, table: DataTable) {
+    const names = await adapterServerNames(this, scope);
+    assert.deepStrictEqual([["name"], ...names.map((name) => [name])], table.raw());
+  },
+);
+
+Then(
+  "the mcp-adapter.json file of the {word} scope names no mcp server",
+  async function (this: ScenarioWorld, scope: string) {
+    assert.deepStrictEqual(await adapterServerNames(this, scope), []);
+  },
+);
 
 // D-PO5-02: an update of Node can move its executable, so an entry from before
 // the update names a file that is gone. Every other byte of the file stays.
