@@ -1631,6 +1631,16 @@ If a `plugin.json` is present and the entry sets `strict: false`, the entry must
 
 Install, update, reinstall, and enable stage the composed value, and `plugin info` lists the events of the same value. So every command reports the same hooks for a plugin. After a command, the bridge routes the hooks from the staged copy, as a load does. The evidence for each case is in [`docs/research/claude-hook-sources.md`](research/claude-hook-sources.md).
 
+### Two plugins with one name
+
+When enabled plugins share a name, only one runs its plugin hooks, for every event. The name comes from `plugin.json` or, if that file is absent, the marketplace entry. Letter case matters. A plugin without plugin hooks holds no name. Hooks in skill frontmatter still run for each plugin.
+
+The user scope comes first, even when you installed the same plugin in the project first. Within a scope, the earliest installation wins. If two installs have the same time, the first `plugin@marketplace` key in text order wins. Pi ignores hooks from projects it does not trust. This order applies to hooks. A project MCP server can still override a user server.
+
+Disable or uninstall the plugin that holds the name and the next copy runs its hooks at the next event. The same happens when an update changes the holder's name. Claude Code needs `/reload-plugins`. Enabling a copy again keeps its install time, but a fresh install after uninstall or a `reset` gives it a new time and can change which copy runs.
+
+The command that installs, updates or enables a plugin warns if its hooks do not run or if another plugin's hooks stop. The `cause:` line names the other plugin and its scope. A background update and the first load after upgrading this extension show no such row. Run `/claude:plugin info <plugin>@<marketplace>` on the waiting copy to see which plugin runs its hooks instead and how to switch.
+
 ### Skill hooks
 
 A plugin skill can declare a `hooks` map in the frontmatter of `SKILL.md`. Its hooks can keep running after the turn that started it. See the [Claude Code 2.1.348 evidence](research/claude-skill-hooks.md).

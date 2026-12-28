@@ -148,6 +148,7 @@ import {
 import { createSubagentLifecycle } from "./subagent-lifecycle.ts";
 import { runSubagentStart } from "./subagent-start.ts";
 
+import type { HookNameClaim } from "../../domain/components/hooks/name-holder.ts";
 import type { ResolvedOptions } from "../../domain/user-config.ts";
 import type { ScopeRootsRelation } from "../../persistence/scope-roots.ts";
 import type {
@@ -670,7 +671,10 @@ function rebuildRoutingTablesWith(routingState: EventRouterRoutingState): void {
 
   // Collect every cache entry across both scopes in cross-plugin sort
   // order; declarationIndex is assigned during flatten.
-  const claims = collectAllCachedPlugins(routingState).map(hookClaim);
+  const claims = collectAllCachedPlugins(routingState).map((entry) => ({
+    ...hookClaim(entry),
+    entry,
+  }));
   const holders = hookNameHolders(claims);
 
   for (const claim of claims) {
@@ -694,6 +698,7 @@ function rebuildRoutingTablesWith(routingState: EventRouterRoutingState): void {
 
 /** Route mutation operations bound to one extension-lifecycle runtime. */
 export interface HooksRouting {
+  readonly hookNameClaims: () => readonly HookNameClaim[];
   readonly readAndCachePluginHooks: (opts: ReadAndCachePluginHooksOptions) => Promise<void>;
   readonly removePluginConfigFromCache: (
     scope: Scope,
@@ -727,6 +732,7 @@ export interface HooksRouting {
 export function createHooksRouting(runtime: HooksRuntime, reader: HooksFileReader): HooksRouting {
   const routingState = createRoutingStateOperations(runtime);
   return {
+    hookNameClaims: () => Array.from(routingState.parsedConfigEntries().values(), hookClaim),
     async readAndCachePluginHooks(opts: ReadAndCachePluginHooksOptions): Promise<void> {
       await readAndCachePluginHooksWith(reader, routingState, opts);
     },
@@ -755,9 +761,9 @@ export function createHooksRouting(runtime: HooksRuntime, reader: HooksFileReade
   };
 }
 
-function hookClaim(entry: CacheEntry) {
+function hookClaim(entry: CacheEntry): HookNameClaim {
   const { scope, marketplace, pluginId, prefix, installedAt } = entry;
-  return { scope, prefix, installedAt, key: `${pluginId}@${marketplace}`, entry };
+  return { scope, prefix, installedAt, key: `${pluginId}@${marketplace}` };
 }
 
 /**

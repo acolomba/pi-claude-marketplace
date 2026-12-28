@@ -3416,6 +3416,7 @@ test("a session selects one plugin for every event and keeps both plugins and th
   }
 
   const before = routes();
+  const claims = routing.hookNameClaims();
   const cached = Array.from(
     runtime.parsedConfigEntries().values(),
     ({ scope, prefix, installedAt }) => [scope, prefix, installedAt],
@@ -3424,6 +3425,23 @@ test("a session selects one plugin for every event and keeps both plugins and th
   routing.rebuildRoutingTables();
 
   // assert
+  assert.deepStrictEqual(
+    new Set(claims),
+    new Set([
+      {
+        scope: "user",
+        key: "session-user@catalog",
+        prefix: "session-project",
+        installedAt: "2026-10-01T00:00:00.000Z",
+      },
+      {
+        scope: "project",
+        key: "session-project@catalog",
+        prefix: "session-project",
+        installedAt: "2026-08-31T10:00:00.000Z",
+      },
+    ]),
+  );
   assert.deepStrictEqual(cached, [
     ["project", "session-project", "2026-08-31T10:00:00.000Z"],
     ["user", "session-project", "2026-10-01T00:00:00.000Z"],

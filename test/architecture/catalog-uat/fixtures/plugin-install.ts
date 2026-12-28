@@ -233,6 +233,32 @@ export const PLUGIN_INSTALL_FIXTURES: FixtureMap = {
       },
     },
 
+    "success-hooks-held-by-another-plugin": {
+      pi: piWithBothLoaded(),
+      expectedSeverity: "warning",
+      message: {
+        marketplaces: [
+          {
+            name: "acme",
+            scope: "project",
+            plugins: [
+              {
+                name: "acme-tools",
+                severity: "warning",
+                needsReload: true,
+                dependencies: [],
+                status: "installed",
+                version: "1.0.0",
+                cause: new Error(
+                  'the hooks do not run: "tools" is also the name of core@other [user], and one plugin per name runs its hooks',
+                ),
+              },
+            ],
+          },
+        ],
+      },
+    },
+
     // WR-03: a `--partial` install succeeds with one or more components dropped
     // (the resolver's `partially-available` arm) -- the success row is
     // `(partially-installed)`. The partially-available arm still stages the SUPPORTED

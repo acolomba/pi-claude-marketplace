@@ -6,8 +6,16 @@ import { forMessage } from "../../domain/workflow-script.ts";
 import { isRecordedButDisabled } from "../../persistence/state-io.ts";
 import { ownValue } from "../../shared/own-key.ts";
 
+import { appendCause } from "./update-row.ts";
+
+import type { HooksRouting } from "../../bridges/hooks/index.ts";
 import type { HookNameClaim } from "../../domain/components/hooks/name-holder.ts";
 import type { ExtensionState, PluginInstallRecord } from "../../persistence/state-io.ts";
+import type { RowNotes } from "../../shared/notification-run.ts";
+import type {
+  MarketplaceNotificationMessage,
+  PluginNotificationMessage,
+} from "../../shared/notification-types.ts";
 import type { Scope } from "../../shared/types.ts";
 
 /** Uses the original install time even after an update or re-enable. */
@@ -70,4 +78,80 @@ export function otherHolderOf(
 /** Explains why a plugin's hooks do not run. */
 export function hooksDoNotRun(holder: HookNameClaim): string {
   return `the hooks do not run: "${forMessage(holder.prefix)}" is also the name of ${forMessage(holder.key)} [${holder.scope}], and one plugin per name runs its hooks`;
+}
+
+/** The cache view needed to compare the effects of consecutive command results. */
+export type HookNameReader = Pick<HooksRouting, "hookNameClaims">;
+
+function hookChange(
+  claim: HookNameClaim,
+  claims: readonly HookNameClaim[],
+  holders: ReadonlyMap<string, HookNameClaim>,
+  previous: ReadonlyMap<string, HookNameClaim>,
+): string | undefined {
+  const holder = holders.get(claim.prefix);
+  if (holder !== undefined && holder !== claim) {
+    return hooksDoNotRun(holder);
+  }
+
+  const former = previous.get(claim.prefix);
+  if (former === undefined || (former.key === claim.key && former.scope === claim.scope)) {
+    return undefined;
+  }
+
+  if (
+    !claims.some(
+      (item) =>
+        item.key === former.key && item.scope === former.scope && item.prefix === former.prefix,
+    )
+  ) {
+    return undefined;
+  }
+
+  return `the hooks of ${forMessage(former.key)} [${former.scope}] no longer run: "${forMessage(claim.prefix)}" is also the name of this plugin, and one plugin per name runs its hooks`;
+}
+
+/** Compares holders at command start and after each marketplace cascade. */
+export function watchHookNames(routing: HookNameReader): RowNotes {
+  let previous = hookNameHolders(routing.hookNameClaims());
+  return (marketplaces) => {
+    const claims = routing.hookNameClaims();
+    const holders = hookNameHolders(claims);
+
+    function annotate(
+      block: MarketplaceNotificationMessage,
+      row: PluginNotificationMessage,
+    ): PluginNotificationMessage {
+      if (
+        !row.needsReload ||
+        (row.status !== "installed" &&
+          row.status !== "partially-installed" &&
+          row.status !== "reinstalled" &&
+          row.status !== "updated")
+      ) {
+        return row;
+      }
+
+      const key = row.name.includes("@") ? row.name : `${row.name}@${block.name}`;
+      const scope = row.scope ?? block.scope;
+      const claim = claims.find((item) => item.key === key && item.scope === scope);
+      const note = claim && hookChange(claim, claims, holders, previous);
+      if (note === undefined) {
+        return row;
+      }
+
+      return {
+        ...row,
+        cause: appendCause(row.cause, note),
+        severity: row.severity === "error" ? "error" : "warning",
+      };
+    }
+
+    const noted = marketplaces.map((block) => ({
+      ...block,
+      plugins: block.plugins.map((row) => annotate(block, row)),
+    }));
+    previous = holders;
+    return noted;
+  };
 }

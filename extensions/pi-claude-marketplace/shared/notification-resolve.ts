@@ -595,17 +595,13 @@ function resolveRow(row: PluginNotificationMessage, compose: ReasonComposer): Re
   }
 
   if (
+    row.status === "installed" ||
     row.status === "updated" ||
     row.status === "reinstalled" ||
     row.status === "partially-installed"
   ) {
     const { reasons, dependencies, cause, ...rest } = row;
     return { ...rest, reasons: compose(reasons, dependencies), ...remedyFailure(cause) };
-  }
-
-  if ("dependencies" in row) {
-    const { reasons, dependencies, ...rest } = row;
-    return { ...rest, reasons: compose(reasons, dependencies) };
   }
 
   if ("reasons" in row) {

@@ -175,6 +175,7 @@ Each producer stamps a severity on its rows, and `notify()` takes the highest st
 | A plugin row with `status === "manual recovery"`                                                                           | `"warning"`    | Manual-recovery anchor (always actionable).                                                                                                                        |
 | A `skipped` row (plugin or mp) whose reasons are **not** all idempotent                                                    | `"warning"`    | An actionable skip (e.g. `{not in manifest}`, D-28-03), OR a skip with missing/empty reasons (D-28-08 safe default).                                               |
 | A successful install, update, reinstall, or enable row whose declared companion is not loaded, or that shows an MCP marker | `"warning"`    | `companionSeverity` in `shared/notify-reasons.ts`.                                                                                                                 |
+| A plugin whose hooks do not run or whose hooks replace another plugin's hooks                                              | `"warning"`    | `orchestrators/plugin/hook-names.ts`.                                                                                                                              |
 | Every other row (incl. an **all-idempotent** skip)                                                                         | (omit 2nd arg) | Success / info path. A cascade whose only non-success rows are idempotent no-op skips (such as `up-to-date` and `already installed`) is info per UXG-02 / D-28-06. |
 
 `notifyUsageError(ctx, run, UsageErrorMessage)` is structurally `"error"` severity (always). The on-the-wire string is `${message}\n\n${usage}`.
@@ -1007,6 +1008,20 @@ A hook in `helper`'s hooks file names a handler type that Claude Code does not r
 ```
 
 A `PostModelSwitch` hook in `helper`'s hooks file sits under a matcher that matches no Claude Code model name, such as `opus`. The hook is staged, and the plugin installs without `--partial`. The hook runs only for a model that Claude Code has no name for. A `PostModelSwitch` hook in the frontmatter of a skill gives the same reason. The row carries one `{hook matcher mismatch}` reason, however many hooks are affected, and `info` names each matcher. Severity `info`: like `{hook type mismatch}`, the reason moves no severity channel. A `Notification` hook under a matcher that cannot match `idle_prompt`, such as `permission_prompt`, gives the same reason (D-RG9-03). That hook is staged too, and it never runs, because `idle_prompt` is the one notification type that Pi raises.
+
+### Another plugin runs its hooks
+
+<!-- catalog-state: success-hooks-held-by-another-plugin -->
+
+```text
+A plugin operation needs attention.
+
+● acme [project]
+  ● acme-tools v1.0.0 (installed)
+    cause: the hooks do not run: "tools" is also the name of core@other [user], and one plugin per name runs its hooks
+
+/reload to pick up changes
+```
 
 ### Partial-install success with a soft-dep marker (WR-03)
 
@@ -2835,6 +2850,21 @@ The new version of the plugin has a `plugin.json` that is not valid JSON. The in
 
 `formatter` is a constrained PATH-source dependency whose marketplace clone carries no release tag satisfying its dependents' combined range (UPDT-01). Rather than holding the update, `preparePluginUpdate` falls back to the marketplace's CURRENT copy and lets stage two decide (D-10-14) -- the arm that makes stage two earn its place: the install-side arm that always accepts is deliberately NOT ported here, because knowingly moving an in-range plugin to an out-of-range version is exactly what UPDT-01 forbids. Here the fallback landed IN range, so the update proceeds and the success row reuses the existing `{dependency current copy}` token (D-10-15) -- no catalog amendment, same fact, same phrase. The token is FIRST in the brace, ahead of orphan-rewake and malformed-kind tokens, and it moves no severity channel: the update was carried out in full. The range that admitted the copy and the dependents that declared it ride the cause line, composed by the same `describeConstraint` composer as on the ceiling and held rows (D-10-13); Claude Code's update message discloses the range too. An unconstrained `(updated)` row has no cause line. Single cardinality, so no trailing tally. Reload-hint fires because a resource transition landed.
 
+### A new component name stops another plugin's hooks
+
+<!-- catalog-state: update-takes-hook-name -->
+
+```text
+A plugin operation needs attention.
+
+● acme [user]
+  ● acme-tools v1.0.0 → v1.1.0 (updated)
+    component names: acme-tools: → tools:
+    cause: the hooks of core@other [project] no longer run: "tools" is also the name of this plugin, and one plugin per name runs its hooks
+
+/reload to pick up changes
+```
+
 ### A partial update a dependent's range admitted (D-10-13)
 
 <!-- catalog-state: update-partial-current-copy -->
@@ -4021,6 +4051,18 @@ The hook entries come from the record's `hookEntries` key, in the order that the
       Stop
       PreToolUse(Bash)
     skills: alpha-skill
+```
+
+### The plugin whose hooks run instead
+
+<!-- catalog-state: installed-hooks-held-by-another-plugin -->
+
+```text
+● acme [project] <no autoupdate>
+  ● acme-tools v1.0.0 (installed)
+    hooks:
+      PreToolUse(Bash)
+    note: the hooks do not run: "tools" is also the name of core@other [user], and one plugin per name runs its hooks. Disable or uninstall the copy that you do not need.
 ```
 
 ### Warning -- the requested fetch was skipped (D-96-04)
@@ -5851,6 +5893,20 @@ A plugin operation needs attention.
 ```
 
 The re-enable's ledger staged at least one agent or a hook that only pi-subagents can run (a hook on `SubagentStart` or `SubagentStop`, a tool hook whose exact-list matcher names only `Agent` and `Task`, or an `agent` hook, HMAT-01, D-RG13-04), so the row DECLARES the `pi-subagents` companion; `dependencies` is derived from what the ledger staged (agents or such a hook -> `pi-subagents`, MCP servers -> `pi-mcp-adapter`), never from a hard-coded empty list. The soft-dep marker rides the same brace as any typed reasons, typed reasons first (MSG-GR-4): a re-enable that also degraded a skill renders `{malformed skill, requires pi-subagents}`. Severity `warning` per SEV-01 -- a declared companion that is not loaded silently degrades an otherwise clean re-enable, the same raise the install row takes for the same ledger run. The two raises COMPOSE: a malformed degrade is `warning` whatever the probe reports, and an unloaded companion is `warning` whatever degraded. A loaded companion -- or a plugin that stages no agent, no such hook, and no MCP server -- renders the `enable-fresh` row above unchanged.
+
+### Enabling the earlier copy stops another plugin's hooks
+
+<!-- catalog-state: enable-takes-hook-name -->
+
+```text
+A plugin operation needs attention.
+
+● acme [user]
+  ● acme-tools v1.0.0 (installed)
+    cause: the hooks of core@other [project] no longer run: "tools" is also the name of this plugin, and one plugin per name runs its hooks
+
+/reload to pick up changes
+```
 
 ### Idempotent enable
 
