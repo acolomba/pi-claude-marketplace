@@ -767,17 +767,18 @@ pi-mcp-adapter tells other extensions which server and which tool a call reaches
 - A call that pi-mcp-adapter makes inside its proxy tool, with no nested Pi call.
 - A call that another extension sends to pi-mcp-adapter, and a call from the page of an MCP app. In place of the id of a tool call, such a hook gets an id that pi-mcp-adapter made.
 
-The calls of `mcp_tool` hooks run no hook, so that no hook starts itself. The same holds when another extension sends a call to pi-mcp-adapter from inside such a call, and no message says so. A hook runs a second time when another extension changed the arguments after it, or when they hold more than 10,000 values or 256 levels.
+The calls of `mcp_tool` hooks run no hook, so that no hook starts itself. The same holds when another extension sends a call to pi-mcp-adapter from inside such a call, and no message says so. A hook runs a second time when another extension changed the arguments after it.
 
 A hook can deny the call at this time, and the model reads the reason. For a call from another extension or from a page, you see the reason as a message of the hook. The other extension gets only an error, and the page reads only that the call was blocked, because a reason can hold private text. `continue: false` stops the call but not the turn. The approval that pi-mcp-adapter asks you for, with `approveTools`, comes after the hooks.
 
-At this time, a hook cannot change the input anymore, so a changed input stops the call. What helps depends on the call, and the message says it to the model:
+At this time, a hook cannot change the input anymore, so a changed input stops the call. There is one exception. When a hook runs a second time because another extension changed the arguments, its denial counts, but its changed input does not count and does not stop the call. The server then gets the arguments of the other extension. What helps after a stopped call depends on the call, and the message says it to the model:
 
 - For a server without an entry, the model calls the tool through `mcp` with `server` and `tool`. That call runs the hook before it starts.
-- For a direct call to a server with an entry, the model calls the tool again in the same way. The extension knows the tool from the first call on, so the hook runs before the next call starts, and the server gets the changed input. This knowledge lasts until the next `/reload`.
+- For the first direct call of a tool that Pi lists under another name, on a server with an entry, the model calls the tool again in the same way. The extension knows the tool from the first call on, so the hook runs before the next call starts, and the server gets the changed input. This knowledge lasts until the next `/reload`.
 - For a call inside the proxy tool to a server with an entry, no hook can change the input. Leave `MCP_DIRECT_TOOLS=__none__` and `freezeDirectTools` out, so that pi-mcp-adapter makes a nested call.
+- For any other call, nothing can change the input after pi-mcp-adapter has it, and the message says only that.
 
-The `PostToolUse` and `PostToolUseFailure` hooks after a call of the model also use the tool that pi-mcp-adapter named. So a pattern such as `mcp__.*__(?!get_).*` runs after a failed call of `get-issue` too, although a failed result does not name the tool. Each hook runs once, also when both forms of the name select it. A hook that only Claude Code's name selects gets that name, and every other hook gets the name that Pi has. If the call was refused before the server got it, no hook runs after it.
+The `PostToolUse` and `PostToolUseFailure` hooks after a call of the model also use the tool that pi-mcp-adapter named. So a pattern such as `mcp__.*__(?!get_).*` runs after a failed call of `get-issue` too, although a failed result does not name the tool. Each hook runs once, also when both forms of the name select it. A hook that only Claude Code's name selects gets that name, and every other hook gets the name that Pi has. If the call was refused before the server got it, no hook runs after it. The same holds for a call inside the proxy tool whose arguments pi-mcp-adapter refuses itself, as in Claude Code.
 
 #### Calls that a hook can miss
 

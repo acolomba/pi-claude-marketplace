@@ -32,24 +32,52 @@ function answeredNotice(server: string): string {
   );
 }
 
-// Claude Code's names of its own tools. The last ones have no tool in Pi.
+// Claude Code's names of its own tools, and names that hooks for it use for the same tools.
+// Most of them have no tool in Pi. A name such as `ListAgents`, `SendMessage`, or
+// `ToolSearch` is left out, because MCP tools often start with the same word, and so are
+// the names of the tools about MCP servers.
 const CLAUDE_TOOL_NAMES = [
   ...Object.keys(CLAUDE_TO_PI_TOOL_NAMES),
   ...AGENT_MATCHER_NAMES,
+  "ApplyPatch",
+  "AskUserQuestion",
+  "BashOutput",
+  "CronCreate",
+  "CronDelete",
+  "CronList",
+  "EnterPlanMode",
+  "EnterWorktree",
+  "ExitPlanMode",
+  "ExitWorktree",
+  "KillShell",
+  "LSP",
+  "Monitor",
   "MultiEdit",
   "NotebookEdit",
+  "REPL",
+  "Skill",
+  "SlashCommand",
+  "TaskCreate",
+  "TaskGet",
+  "TaskList",
+  "TaskOutput",
+  "TaskStop",
+  "TaskUpdate",
+  "TodoWrite",
   "WebFetch",
   "WebSearch",
-  "TodoWrite",
-  "KillShell",
-  "BashOutput",
+  "Workflow",
 ];
 
 // Whether each word that the pattern `source` writes is a part of the name of a tool of
-// Claude Code itself. A set of characters and an escape are no word.
+// Claude Code itself, and one of them starts such a name. A word such as `Create` alone
+// can be for an MCP tool too. A set of characters and an escape are no word.
 function writesOwnToolsOnly(source: string): boolean {
   const words = source.replaceAll(/\\.|\[[^[\]]*\]/g, " ").match(/[a-z]+/gi) ?? [];
-  return words.every((word) => CLAUDE_TOOL_NAMES.some((name) => name.includes(word)));
+  return (
+    words.every((word) => CLAUDE_TOOL_NAMES.some((name) => name.includes(word))) &&
+    words.some((word) => CLAUDE_TOOL_NAMES.some((name) => name.startsWith(word)))
+  );
 }
 
 // Whether `matcher` can name an MCP tool whose name starts with `prefix`. Nothing tells

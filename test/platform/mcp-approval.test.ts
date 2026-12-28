@@ -84,6 +84,7 @@ for (const { origin, isToolCall } of [
         tool: "get-it",
         shownName: "mcp__plugin_demo_srv__get-it",
         args: { text: "hello" },
+        origin,
         isToolCall,
       },
     ]);
@@ -110,6 +111,7 @@ test("gives the check a call whose request shows no name of the tool (D-PO5-04)"
       server: "plugin_demo_srv_",
       tool: "get-it",
       args: { text: "hello" },
+      origin: "proxy",
       isToolCall: true,
     },
   ]);

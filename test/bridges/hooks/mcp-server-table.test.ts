@@ -312,6 +312,27 @@ describe("findMcpServer", () => {
     assert.strictEqual(server, undefined);
   });
 
+  for (const { reachedServer, expected } of [
+    {
+      reachedServer: "plugin_demo_stub_",
+      expected: { name: "plugin:demo:stub", source: "plugin" },
+    },
+    { reachedServer: "plugin_demo_stub", expected: undefined },
+    { reachedServer: "plugin_demo_stub2", expected: undefined },
+  ]) {
+    test(`finds ${expected === undefined ? "nothing" : "the server"} for a tool that was reached on ${reachedServer} (D-PO5-04)`, () => {
+      // act
+      const server = findMcpServer([demoStubEntry()], {
+        piName: "mcp__plugin_demo_stub__echo",
+        builtinServer: undefined,
+        reachedServer,
+      });
+
+      // assert
+      assert.deepStrictEqual(server, expected);
+    });
+  }
+
   test("finds nothing when two different servers claim the tool's key", () => {
     // arrange
     const other = {

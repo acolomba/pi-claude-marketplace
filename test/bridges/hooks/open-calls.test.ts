@@ -3,7 +3,11 @@ import { test } from "node:test";
 
 import { createOpenCalls } from "../../../extensions/pi-claude-marketplace/bridges/hooks/open-calls.ts";
 
-import type { OpenCalls } from "../../../extensions/pi-claude-marketplace/bridges/hooks/open-calls.ts";
+import type {
+  OpenCalls,
+  ReachedTool,
+  ReachingCall,
+} from "../../../extensions/pi-claude-marketplace/bridges/hooks/open-calls.ts";
 import type { McpToolIdentity } from "../../../extensions/pi-claude-marketplace/domain/components/hooks/builtin-mcp-tool-names.ts";
 import type { ToolCallEvent } from "../../../extensions/pi-claude-marketplace/platform/pi-api.ts";
 
@@ -50,50 +54,73 @@ function judgedCall(
   openCalls.pass(event.toolCallId, () => event.input);
 }
 
-const REACHED = { server: SERVER, tool: "get-it", args: {} };
+// The origin `resource` can belong to any call, so it leaves none out.
+const REACHED = {
+  server: SERVER,
+  tool: "get-it",
+  args: {},
+  claudeName: "mcp__plugin_demo_srv__get-it",
+  origin: "resource",
+};
+const NOTHING = {
+  toolCallIds: [],
+  ran: new Set(),
+  ranBefore: new Set(),
+  caller: "other",
+} satisfies ReachingCall;
 
-for (const { title, tool, toolCallIds, ran } of [
+/** What `reach` gives when no open call asks for a tool under its own name. */
+function reachUnasked(openCalls: OpenCalls, reached: ReachedTool = REACHED): ReachingCall {
+  return openCalls.reach(reached, () => []);
+}
+
+for (const { title, tool, toolCallIds, ran, caller } of [
   {
     title: "a direct call of the tool",
     tool: directTool(),
     toolCallIds: ["call-1"],
     ran: ["hook-1"],
+    caller: "other",
   },
   {
     title: "a direct call of another tool",
     tool: directTool("mcp__plugin_demo_srv___put_it"),
     toolCallIds: [],
     ran: [],
+    caller: "other",
   },
   {
     title: "a proxy's call of the tool",
     tool: proxiedTool(SERVER, "get_it"),
     toolCallIds: ["call-1"],
     ran: ["hook-1"],
+    caller: "inside-proxy",
   },
   {
     title: "a proxy's call of another tool",
     tool: proxiedTool(SERVER, "put_it"),
     toolCallIds: ["call-1"],
     ran: [],
+    caller: "inside-proxy",
   },
   {
     title: "a gateway's call of a tool of another server",
     tool: proxiedTool("plugin_demo_other_", "get_it"),
     toolCallIds: ["call-1"],
     ran: [],
+    caller: "inside-proxy",
   },
-]) {
+] as const) {
   test(`gives ${String(ran.length)} hook and ${String(toolCallIds.length)} id for ${title} (D-PO5-04)`, () => {
     // arrange
     const openCalls = createOpenCalls();
     judgedCall(openCalls, toolCall("call-1", tool.piName), tool);
 
     // act
-    const reaching = openCalls.reaching(REACHED);
+    const reaching = reachUnasked(openCalls);
 
     // assert
-    assert.deepStrictEqual(reaching, { toolCallIds, ran: new Set(ran) });
+    assert.deepStrictEqual(reaching, { ...NOTHING, toolCallIds, ran: new Set(ran), caller });
   });
 }
 
@@ -117,10 +144,14 @@ for (const { title, other, otherTool } of [
     judgedCall(openCalls, other, otherTool, "hook-2");
 
     // act
-    const reaching = openCalls.reaching(REACHED);
+    const reaching = reachUnasked(openCalls);
 
     // assert
-    assert.deepStrictEqual(reaching, { toolCallIds: ["call-1"], ran: new Set(["hook-1"]) });
+    assert.deepStrictEqual(reaching, {
+      ...NOTHING,
+      toolCallIds: ["call-1"],
+      ran: new Set(["hook-1"]),
+    });
   });
 }
 
@@ -138,10 +169,14 @@ test("gives the id of the call of the server's own proxy under a name that does 
   });
 
   // act
-  const reaching = openCalls.reaching(REACHED);
+  const reaching = reachUnasked(openCalls);
 
   // assert
-  assert.deepStrictEqual(reaching, { toolCallIds: ["call-1"], ran: new Set() });
+  assert.deepStrictEqual(reaching, {
+    ...NOTHING,
+    toolCallIds: ["call-1"],
+    caller: "inside-proxy",
+  });
 });
 
 test("gives the ids of a proxy's call and of the call that it issued (D-PO5-04)", () => {
@@ -152,10 +187,11 @@ test("gives the ids of a proxy's call and of the call that it issued (D-PO5-04)"
   judgedCall(openCalls, toolCall("call-3", DIRECT_NAME, "call-0"), undefined);
 
   // act
-  const reaching = openCalls.reaching(REACHED);
+  const reaching = reachUnasked(openCalls);
 
   // assert
   assert.deepStrictEqual(reaching, {
+    ...NOTHING,
     toolCallIds: ["call-1", "call-2"],
     ran: new Set(["hook-1"]),
   });
@@ -168,21 +204,18 @@ test("counts no hook of a call while its hooks run (D-PO5-04)", () => {
   openCalls.judgedAs("call-1", directTool())?.add("hook-1");
 
   // act
-  const before = openCalls.reaching(REACHED);
+  const before = reachUnasked(openCalls);
   openCalls.pass("call-1", () => ({}));
-  const after = openCalls.reaching(REACHED);
+  const after = reachUnasked(openCalls);
 
   // assert
   assert.deepStrictEqual(
     [before, after],
-    [
-      { toolCallIds: [], ran: new Set() },
-      { toolCallIds: ["call-1"], ran: new Set(["hook-1"]) },
-    ],
+    [NOTHING, { ...NOTHING, toolCallIds: ["call-1"], ran: new Set(["hook-1"]) }],
   );
 });
 
-test("counts a hook for the arguments that it let pass, and not for changed ones (D-PO5-04)", () => {
+test("tells a hook that ran for the arguments from one that ran before they changed (D-PO5-04)", () => {
   // arrange
   const openCalls = createOpenCalls();
   const input = { list: [{ text: "one" }], empty: null };
@@ -193,51 +226,215 @@ test("counts a hook for the arguments that it let pass, and not for changed ones
 
   // act
   const reaching = ["one", "two"].map((text) =>
-    openCalls.reaching({ ...REACHED, args: { list: [{ text }], empty: null } }),
+    reachUnasked(openCalls, { ...REACHED, args: { list: [{ text }], empty: null } }),
   );
 
   // assert
   assert.deepStrictEqual(reaching, [
-    { toolCallIds: ["call-1"], ran: new Set(["hook-1"]) },
-    { toolCallIds: [], ran: new Set() },
+    { ...NOTHING, toolCallIds: ["call-1"], ran: new Set(["hook-1"]) },
+    { ...NOTHING, toolCallIds: ["call-1"], ranBefore: new Set(["hook-1"]) },
   ]);
 });
 
-function nested(levels: number): Record<string, unknown> {
-  let value: Record<string, unknown> = {};
-  for (let level = 1; level < levels; level++) {
-    value = { value };
-  }
+test("knows a call with a very long list by its arguments (D-PO5-04)", () => {
+  // arrange
+  const openCalls = createOpenCalls();
+  const args = { list: Array.from({ length: 100_000 }, () => 1) };
+  judgedCall(openCalls, { ...toolCall("call-1", DIRECT_NAME), input: args }, directTool());
 
-  return value;
-}
+  // act
+  const reaching = reachUnasked(openCalls, { ...REACHED, args });
 
-for (const { title, args, toolCallIds } of [
-  {
-    title: "keeps a call with 10,000 values",
-    args: { list: Array.from({ length: 9_999 }, () => 1) },
+  // assert
+  assert.deepStrictEqual(reaching.ran, new Set(["hook-1"]));
+});
+
+test("counts no hook as run for arguments without a JSON text (D-PO5-04)", () => {
+  // arrange
+  const openCalls = createOpenCalls();
+  const args = { count: 1n };
+  judgedCall(openCalls, { ...toolCall("call-1", DIRECT_NAME), input: args }, directTool());
+
+  // act
+  const reaching = reachUnasked(openCalls, { ...REACHED, args });
+
+  // assert
+  assert.deepStrictEqual(reaching, {
+    ...NOTHING,
     toolCallIds: ["call-1"],
+    ranBefore: new Set(["hook-1"]),
+  });
+});
+
+test("counts no hook as run for arguments that the proxy refuses (D-PO5-04)", () => {
+  // arrange
+  const openCalls = createOpenCalls();
+  openCalls.begin(toolCall("call-1", "mcp"));
+  openCalls.judgedAs("call-1", proxiedTool(SERVER, "get-it"))?.add("hook-1");
+  openCalls.pass("call-1", () => undefined);
+
+  // act
+  const reaching = reachUnasked(openCalls);
+
+  // assert
+  assert.deepStrictEqual(reaching.ran, new Set());
+});
+
+for (const { title, calls, reaching } of [
+  {
+    title: "only the hook that ran for each call, and no id, for two calls",
+    calls: [
+      { event: toolCall("call-1", DIRECT_NAME), tool: directTool(), hooks: ["hook-1", "hook-2"] },
+      { event: toolCall("call-2", DIRECT_NAME), tool: directTool(), hooks: ["hook-2", "hook-3"] },
+    ],
+    reaching: { ...NOTHING, ranBefore: new Set(["hook-2"]) },
   },
   {
-    title: "does not know a call with 10,001 values",
-    args: { list: Array.from({ length: 10_000 }, () => 1) },
-    toolCallIds: [],
+    title: "the hooks and the ids of a proxy's call and of its nested call",
+    calls: [
+      {
+        event: toolCall("call-1", "mcp"),
+        tool: proxiedTool(SERVER, "get-it"),
+        hooks: ["hook-1"],
+      },
+      { event: toolCall("call-2", DIRECT_NAME, "call-1"), tool: undefined, hooks: [] },
+    ],
+    reaching: {
+      ...NOTHING,
+      toolCallIds: ["call-1", "call-2"],
+      ranBefore: new Set(["hook-1"]),
+    },
   },
-  { title: "keeps a call with 256 levels", args: nested(256), toolCallIds: ["call-1"] },
-  { title: "does not know a call with 257 levels", args: nested(257), toolCallIds: [] },
-]) {
-  test(`${title} (D-PO5-04)`, () => {
+  {
+    title: "nothing for a call whose hooks run",
+    calls: [],
+    reaching: NOTHING,
+  },
+] satisfies readonly {
+  readonly title: string;
+  readonly calls: readonly {
+    readonly event: ToolCallEvent;
+    readonly tool: McpToolIdentity | undefined;
+    readonly hooks: readonly string[];
+  }[];
+  readonly reaching: ReachingCall;
+}[]) {
+  test(`gives ${title} when another extension changed the arguments (D-PO5-04)`, () => {
     // arrange
     const openCalls = createOpenCalls();
-    judgedCall(openCalls, { ...toolCall("call-1", DIRECT_NAME), input: args }, directTool());
+    for (const { event, tool, hooks } of calls) {
+      openCalls.begin(event);
+      const ran = tool === undefined ? undefined : openCalls.judgedAs(event.toolCallId, tool);
+      for (const hook of hooks) {
+        ran?.add(hook);
+      }
+
+      openCalls.pass(event.toolCallId, () => event.input);
+    }
+
+    openCalls.begin(toolCall("call-9", DIRECT_NAME));
+    openCalls.judgedAs("call-9", directTool())?.add("hook-9");
 
     // act
-    const reaching = openCalls.reaching({ ...REACHED, args });
+    const given = reachUnasked(openCalls, { ...REACHED, args: { it: 1 } });
 
     // assert
-    assert.deepStrictEqual(reaching.toolCallIds, toolCallIds);
+    assert.deepStrictEqual(given, reaching);
   });
 }
+
+for (const { origin, ids } of [
+  { origin: "direct", ids: { direct: ["call-1"], proxy: [], nested: ["call-1"] } },
+  { origin: "proxy", ids: { direct: [], proxy: ["call-1"], nested: ["call-1"] } },
+  { origin: "resource", ids: { direct: ["call-1"], proxy: ["call-1"], nested: ["call-1"] } },
+]) {
+  test(`gives the calls that the origin ${origin} can belong to (D-PO5-04)`, () => {
+    // act
+    const given = Object.fromEntries(
+      [
+        { kind: "direct", event: toolCall("call-1", DIRECT_NAME), tool: directTool() },
+        { kind: "proxy", event: toolCall("call-1", "mcp"), tool: proxiedTool(SERVER, "get-it") },
+        { kind: "nested", event: toolCall("call-1", DIRECT_NAME, "call-0"), tool: directTool() },
+      ].map(({ kind, event, tool }) => {
+        const openCalls = createOpenCalls();
+        judgedCall(openCalls, event, tool);
+        return [kind, reachUnasked(openCalls, { ...REACHED, origin }).toolCallIds];
+      }),
+    );
+
+    // assert
+    assert.deepStrictEqual(given, ids);
+  });
+}
+
+test("keeps no tool with a direct call of another extension's tool for a call of a proxy (D-PO5-04)", () => {
+  // arrange
+  const openCalls = createOpenCalls();
+  const foreign = { piName: "github_get-it", builtinServer: undefined };
+  const reached = { ...REACHED, server: "github", shownName: "github_get-it" };
+  judgedCall(openCalls, toolCall("call-1", "github_get-it"), foreign);
+
+  // act
+  openCalls.reach({ ...reached, origin: "proxy" }, () => [foreign]);
+
+  // assert
+  assert.strictEqual(openCalls.knownTool("github_get-it"), undefined);
+  assert.strictEqual(openCalls.reachedBy("call-1"), undefined);
+});
+
+test("gives the id of a call of the server's own proxy that no hook judged, and keeps that the adapter asked about it (D-PO5-04)", () => {
+  // arrange
+  const openCalls = createOpenCalls();
+  judgedCall(openCalls, toolCall("call-1", "mcp__github"), undefined);
+  judgedCall(openCalls, toolCall("call-2", "mcp__gitlab"), undefined);
+
+  // act
+  const reaching = reachUnasked(openCalls, { ...REACHED, server: "github", origin: "proxy" });
+
+  // assert
+  assert.deepStrictEqual(reaching, {
+    ...NOTHING,
+    toolCallIds: ["call-1"],
+    caller: "inside-proxy",
+  });
+  assert.deepStrictEqual(
+    ["call-1", "call-2", "call-3"].map((id) => openCalls.wasAsked(id)),
+    [true, false, false],
+  );
+});
+
+test("gives other for a direct call under Claude Code's name of the tool (D-PO5-04)", () => {
+  // arrange
+  const openCalls = createOpenCalls();
+  const tool = { piName: "mcp__github__list", builtinServer: undefined };
+  judgedCall(openCalls, toolCall("call-1", tool.piName), tool);
+
+  // act
+  const { caller } = openCalls.reach(
+    { ...REACHED, server: "github", tool: "list", claudeName: tool.piName },
+    () => [tool],
+  );
+
+  // assert
+  assert.strictEqual(caller, "other");
+});
+
+test("gives new-direct only for a call that began before its tool was known (D-PO5-04)", () => {
+  // arrange
+  const openCalls = createOpenCalls();
+  const callerOf = (toolCallId: string): ReachingCall["caller"] => {
+    judgedCall(openCalls, toolCall(toolCallId, DIRECT_NAME), directTool());
+    const { caller } = openCalls.reach(REACHED, () => [directTool()]);
+    openCalls.end(toolCallId);
+    return caller;
+  };
+
+  // act
+  const callers = ["call-1", "call-2"].map(callerOf);
+
+  // assert
+  assert.deepStrictEqual(callers, ["new-direct", "other"]);
+});
 
 test("joins the hooks of the calls that can be the one, and gives the last id (D-PO5-04)", () => {
   // arrange
@@ -246,10 +443,11 @@ test("joins the hooks of the calls that can be the one, and gives the last id (D
   judgedCall(openCalls, toolCall("call-2", DIRECT_NAME), directTool(), "hook-2");
 
   // act
-  const reaching = openCalls.reaching(REACHED);
+  const reaching = reachUnasked(openCalls);
 
   // assert
   assert.deepStrictEqual(reaching, {
+    ...NOTHING,
     toolCallIds: ["call-2"],
     ran: new Set(["hook-1", "hook-2"]),
   });
@@ -341,7 +539,7 @@ for (const { title, calls, kept } of [
     }
 
     // act
-    openCalls.keepReached(REACHED, (toolCallId) => asked.get(toolCallId) ?? []);
+    openCalls.reach(REACHED, (toolCallId) => asked.get(toolCallId) ?? []);
 
     // assert
     assert.deepStrictEqual(
@@ -378,7 +576,7 @@ for (const { title, args, tools, kept } of [
 
     // act
     for (const tool of tools) {
-      openCalls.keepReached({ server: SERVER, tool, args }, () => DIRECT_CALL.asked);
+      openCalls.reach({ ...REACHED, tool, args }, () => DIRECT_CALL.asked);
     }
 
     // assert
@@ -407,8 +605,16 @@ for (const { title, calls, kept } of [
     kept: [undefined, GET_IT],
   },
   {
-    title: "neither of two equal calls",
+    title: "each of two direct calls of the same Pi tool",
     calls: [DIRECT_CALL, { ...DIRECT_CALL, event: toolCall("call-2", DIRECT_NAME) }],
+    kept: [GET_IT, GET_IT],
+  },
+  {
+    title: "neither of two direct calls under two names",
+    calls: [
+      DIRECT_CALL,
+      { event: toolCall("call-2", HASHED_NAME), asked: [directTool(HASHED_NAME)] },
+    ],
     kept: [undefined, undefined],
   },
   {
@@ -438,10 +644,7 @@ for (const { title, calls, kept } of [
     }
 
     // act
-    openCalls.keepReached(
-      { ...REACHED, args: { it: 1 } },
-      (toolCallId) => asked.get(toolCallId) ?? [],
-    );
+    openCalls.reach({ ...REACHED, args: { it: 1 } }, (toolCallId) => asked.get(toolCallId) ?? []);
 
     // assert
     assert.deepStrictEqual(
@@ -458,7 +661,7 @@ test("a call with the arguments gets the tool, and one whose arguments changed d
   judgedCall(openCalls, { ...toolCall("call-2", DIRECT_NAME), input: { it: 1 } }, undefined);
 
   // act
-  openCalls.keepReached({ ...REACHED, args: { it: 1 } }, () => DIRECT_CALL.asked);
+  openCalls.reach({ ...REACHED, args: { it: 1 } }, () => DIRECT_CALL.asked);
 
   // assert
   assert.deepStrictEqual(
@@ -467,28 +670,11 @@ test("a call with the arguments gets the tool, and one whose arguments changed d
   );
 });
 
-test("keeps the tool of the one open call over the copy limits, and no hook counts as run for it (D-PO5-04)", () => {
-  // arrange
-  const openCalls = createOpenCalls();
-  const args = { list: Array.from({ length: 10_000 }, () => 1) };
-  judgedCall(openCalls, { ...DIRECT_CALL.event, input: args }, directTool());
-
-  // act
-  openCalls.keepReached({ ...REACHED, args }, () => DIRECT_CALL.asked);
-
-  // assert
-  assert.deepStrictEqual(openCalls.reachedBy("call-1"), GET_IT);
-  assert.deepStrictEqual(openCalls.reaching({ ...REACHED, args }), {
-    toolCallIds: [],
-    ran: new Set(),
-  });
-});
-
 test("keeps a reached tool only while the call is open (D-PO5-04)", () => {
   // arrange
   const openCalls = createOpenCalls();
   judgedCall(openCalls, DIRECT_CALL.event, undefined);
-  openCalls.keepReached(REACHED, () => DIRECT_CALL.asked);
+  openCalls.reach(REACHED, () => DIRECT_CALL.asked);
 
   // act
   openCalls.end("call-1");
@@ -508,7 +694,7 @@ for (const { title, call, reached, tools, known } of [
   {
     title: "a direct call under a name without mcp__",
     call: toolCall("call-1", "github_get-it"),
-    reached: { server: "github", tool: "get-it", shownName: "github_get-it", args: {} },
+    reached: { ...REACHED, server: "github", shownName: "github_get-it" },
     tools: [{ piName: "github_get-it", builtinServer: undefined }],
     known: { server: "github", tool: "get-it" },
   },
@@ -523,18 +709,14 @@ for (const { title, call, reached, tools, known } of [
   test(`knows ${known === undefined ? "no tool" : "the tool"} for the later calls after ${title} (D-PO5-04)`, () => {
     // arrange
     const openCalls = createOpenCalls();
-    const { server, tool } = reached;
     judgedCall(openCalls, call, undefined);
 
     // act
-    openCalls.keepReached(reached, () => tools);
+    openCalls.reach(reached, () => tools);
     openCalls.clear();
 
     // assert
     assert.deepStrictEqual(openCalls.knownTool(call.toolName), known);
-    assert.strictEqual(openCalls.knows({ server, tool }), known !== undefined);
-    assert.strictEqual(openCalls.knows({ server, tool: "put-it" }), false);
-    assert.strictEqual(openCalls.knows({ server: "other", tool }), false);
   });
 }
 
@@ -549,7 +731,7 @@ test("keeps no call of one of Pi's own tools (D-PO5-04)", () => {
 
   // assert
   assert.strictEqual(ran, undefined);
-  assert.deepStrictEqual(openCalls.reaching(REACHED).toolCallIds, []);
+  assert.deepStrictEqual(reachUnasked(openCalls).toolCallIds, []);
 });
 
 for (const { title, parentToolCallId, nested } of [
@@ -568,7 +750,7 @@ for (const { title, parentToolCallId, nested } of [
 
     // assert
     assert.deepStrictEqual(ended, [nested, false]);
-    assert.deepStrictEqual(openCalls.reaching(REACHED).toolCallIds, []);
+    assert.deepStrictEqual(reachUnasked(openCalls).toolCallIds, []);
   });
 }
 
@@ -581,5 +763,5 @@ test("clear drops every call (D-PO5-04)", () => {
   openCalls.clear();
 
   // assert
-  assert.deepStrictEqual(openCalls.reaching(REACHED), { toolCallIds: [], ran: new Set() });
+  assert.deepStrictEqual(reachUnasked(openCalls), NOTHING);
 });

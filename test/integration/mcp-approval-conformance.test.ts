@@ -46,7 +46,7 @@ test("D-PO5-04: the installed pi-mcp-adapter asks about a call of another extens
   // assert
   assert.deepStrictEqual(extensionErrors, []);
   const report: ApprovalProbeReport = {
-    checked: [{ ...PROBED_CALL, shownName: "plain_echo", isToolCall: false }],
+    checked: [{ ...PROBED_CALL, shownName: "plain_echo", origin: "script", isToolCall: false }],
     haveIds: [true],
     own: "result",
     otherOk: false,

@@ -437,6 +437,12 @@ describe("sentArguments", () => {
       expected: {},
     },
     {
+      title: "the args of the own proxy of a server with an entry",
+      toolName: "mcp__github",
+      input: { tool: "get-it", args: { text: "one" } },
+      expected: { text: "one" },
+    },
+    {
       title: "the whole input of a direct call",
       toolName: `${PROXY}__get_it`,
       input: { args: "one" },

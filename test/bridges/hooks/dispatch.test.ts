@@ -12620,9 +12620,17 @@ function reachedCall(tool: string, call: Partial<McpReachedCall> = {}): McpReach
     server: SECOND_KEY,
     tool,
     args: { text: "ping" },
+    origin: "direct",
     isToolCall: true,
     ...call,
   };
+}
+
+// The origin that pi-mcp-adapter gives a call that the tool call `call` of Pi makes.
+function originOf({ toolName }: ToolCallEvent): string {
+  return ["mcp", "mcp__plugin_demo_second_", "mcp__my_server"].includes(toolName)
+    ? "proxy"
+    : "direct";
 }
 
 /**
@@ -12793,12 +12801,208 @@ describe("calls that reach a tool of a server with an entry (D-PO5-04)", () => {
     await session.judge(PROXIED);
 
     // act
-    const refusal = await session.checkFor(reachedUserTool())?.();
+    const refusal = await session.checkFor(reachedUserTool({ origin: "proxy" }))?.();
 
     // assert
     assert.deepStrictEqual(refusal, {
-      reason: `PreToolUse:${OWN_NAME} hook error: it changes the input of this call, and nothing can change the input of a call that pi-mcp-adapter makes inside its \`mcp\` tool.`,
+      reason: `PreToolUse:${OWN_NAME} hook error: it changes the input of this call, and nothing can change the input of a call that pi-mcp-adapter makes inside a proxy tool.`,
     });
+  });
+
+  test("a call inside the proxy does not say to call the tool again after a direct call made the tool known", async () => {
+    // arrange
+    const session = createReachedSession([OWN_NAME], {
+      kind: "mutate",
+      updatedInput: { text: "from-hook" },
+    });
+    await session.judge(DIRECT);
+    await session.checkFor(reachedUserTool())?.();
+    session.runtime.openCalls.end(DIRECT.toolCallId);
+    await session.judge(PROXIED);
+
+    // act
+    const refusal = await session.checkFor(reachedUserTool({ origin: "proxy" }))?.();
+
+    // assert
+    assert.deepStrictEqual(refusal, {
+      reason: `PreToolUse:${OWN_NAME} hook error: it changes the input of this call, and nothing can change the input of a call that pi-mcp-adapter makes inside a proxy tool.`,
+    });
+  });
+
+  /** A session with one hook that puts `timeout 9 ` before the text each time it runs. */
+  function createRewritingSession(): ReturnType<typeof createReachedSession> {
+    return createReachedSession([FOLDED_NAME], undefined, {
+      executor: (_entry, event) => {
+        const { input } = event as { readonly input: { readonly text: string } };
+        return Promise.resolve({
+          kind: "mutate",
+          updatedInput: { text: `timeout 9 ${input.text}` },
+        });
+      },
+    });
+  }
+
+  test("a hook that changes the input again after another extension changed it does not stop the call", async () => {
+    // arrange
+    const session = createRewritingSession();
+    const call = createToolCallEvent(FOLDED_NAME, { ...PING });
+    await session.judge(call);
+    const server = "my_server";
+
+    // act
+    const refusal = await session.checkFor(
+      reachedCall("get_it", { server, args: { ...call.input, extra: 1 } }),
+    )?.();
+
+    // assert
+    assert.deepStrictEqual(call.input, { text: "timeout 9 ping" });
+    assert.strictEqual(refusal, undefined);
+  });
+
+  test("a hook that did not run for the call before stops it when it changes the input", async () => {
+    // arrange
+    const session = createRewritingSession();
+    const hooks = session.runtime.getRoutingBucket("PreToolUse");
+    session.runtime.setRoutingBucket("PreToolUse", []);
+    await session.judge(createToolCallEvent(FOLDED_NAME, { ...PING }));
+    session.runtime.setRoutingBucket("PreToolUse", hooks);
+
+    // act
+    const refusal = await session.checkFor(
+      reachedCall("get_it", { server: "my_server", args: { text: "changed" } }),
+    )?.();
+
+    // assert
+    assert.deepStrictEqual(refusal, {
+      reason: `PreToolUse:${FOLDED_NAME} hook error: it changes the input of this call, and nothing can change the input once pi-mcp-adapter has it.`,
+    });
+  });
+
+  test("a hook that ran for a call stops it for arguments that another extension changed", async () => {
+    // arrange
+    const session = createReachedSession([FOLDED_NAME], undefined, {
+      executor: (_entry, event) => {
+        const { input } = event as { readonly input: { readonly text: string } };
+        return Promise.resolve(
+          input.text === "ping" ? { kind: "noop" } : { kind: "block", reason: "not here" },
+        );
+      },
+    });
+    await session.judge(createToolCallEvent(FOLDED_NAME, { ...PING }));
+
+    // act
+    const refusal = await session.checkFor(
+      reachedCall("get_it", { server: "my_server", args: { text: "changed" } }),
+    )?.();
+
+    // assert
+    assert.deepStrictEqual(refusal, {
+      reason: `PreToolUse:${FOLDED_NAME} hook error: not here`,
+    });
+  });
+
+  for (const { title, server, matcher, hookMcpServer } of [
+    {
+      title: "whose name is that of a plugin's server and one more character",
+      server: "plugin_demo_entry2",
+      matcher: "mcp__plugin_demo_entry2__get_it",
+    },
+    {
+      title: "whose name is that of a plugin's server in Claude Code",
+      server: "plugin_demo_entry",
+      matcher: "mcp__plugin_demo_entry__get_it",
+    },
+    {
+      title: "that a plugin declares",
+      server: PLUGIN_KEY,
+      matcher: "mcp__plugin_demo_entry__get_it",
+      hookMcpServer: { name: "plugin:demo:entry", source: "plugin" },
+    },
+  ] as const) {
+    test(`the hooks before and after a call of a server ${title} read the right server`, async () => {
+      // arrange
+      const seen: unknown[] = [];
+      const session = createReachedSession([matcher], undefined, {
+        executor: (_entry, event) => {
+          const { toolName, hookMcpServer: given } = event as {
+            readonly toolName: string;
+            readonly hookMcpServer?: unknown;
+          };
+          seen.push([toolName, given]);
+          return Promise.resolve({ kind: "noop" });
+        },
+      });
+      session.runtime.setMcpServers("user", [
+        {
+          builtinServer: "plugin_demo_entry",
+          adapterKey: PLUGIN_KEY,
+          server: { name: "plugin:demo:entry", source: "plugin" },
+        },
+      ]);
+      const call = createToolCallEvent("mcp", { tool: "get_it", server, args: PING });
+      await session.judge(call);
+
+      // act
+      await session.checkFor(reachedCall("get_it", { server, origin: "proxy" }))?.();
+      await session.finish(
+        resultOf(call, { isError: false, details: { mode: "call", server, tool: "get_it" } }),
+      );
+
+      // assert
+      assert.deepStrictEqual(seen, [
+        [matcher, hookMcpServer],
+        [matcher, hookMcpServer],
+      ]);
+    });
+  }
+
+  test("the hooks after a direct call of a user's server with the name of a plugin's server read no plugin server", async () => {
+    // arrange
+    const facts: unknown[] = [];
+    const session = createReachedSession([], undefined, {
+      executor: (_entry, event) => {
+        facts.push((event as { readonly hookMcpServer?: unknown }).hookMcpServer);
+        return Promise.resolve({ kind: "noop" });
+      },
+    });
+    session.runtime.setMcpServers("user", [
+      {
+        builtinServer: "plugin_demo_entry",
+        adapterKey: PLUGIN_KEY,
+        server: { name: "plugin:demo:entry", source: "plugin" },
+      },
+    ]);
+    const call = createToolCallEvent("mcp__plugin_demo_entry__get_it", PING);
+    await session.judge(call);
+    session.checkFor(reachedCall("get_it", { server: "plugin_demo_entry" }));
+
+    // act
+    await session.finish(resultOf(call, { isError: false, details: {} }));
+
+    // assert
+    assert.deepStrictEqual(facts, [undefined]);
+  });
+
+  test("the hooks before and after a call inside the server's own proxy get one id", async () => {
+    // arrange
+    const session = createReachedSession([OWN_NAME]);
+    const call = createToolCallEvent("mcp__my_server", { tool: "get-it", args: PING });
+    await session.judge(call);
+
+    // act
+    await session.checkFor(reachedUserTool({ origin: "proxy" }))?.();
+    await session.finish(
+      resultOf(call, {
+        isError: false,
+        details: { mode: "call", server: USER_SERVER, tool: "get-it" },
+      }),
+    );
+
+    // assert
+    assert.deepStrictEqual(
+      session.received.map(({ event }) => (event as ToolCallEvent).toolCallId),
+      [call.toolCallId, call.toolCallId],
+    );
   });
 
   /** The PostToolUse and PostToolUseFailure hooks that run for a result of `call`. */
@@ -12820,7 +13024,7 @@ describe("calls that reach a tool of a server with an entry (D-PO5-04)", () => {
 
     await session.judge(call);
     if (isChecked) {
-      session.checkFor(reachedUserTool());
+      session.checkFor(reachedUserTool({ origin: originOf(call) }));
     }
 
     await session.finish(resultOf(call, result));
@@ -12883,6 +13087,28 @@ describe("calls that reach a tool of a server with an entry (D-PO5-04)", () => {
         ["every", OWN_NAME],
         ["own", OWN_NAME],
       ],
+    },
+    {
+      title: "a call inside the proxy whose connection to the server ended",
+      call: PROXIED,
+      result: {
+        isError: true,
+        details: { mode: "call", error: "call_failed", server: USER_SERVER, tool: "get-it" },
+      },
+      names: [
+        ["every", OWN_NAME],
+        ["own", OWN_NAME],
+      ],
+    },
+    {
+      title: "a call inside the proxy whose arguments pi-mcp-adapter refused itself",
+      call: PROXIED,
+      result: {
+        isError: true,
+        details: { mode: "call", error: "call_failed", server: USER_SERVER, tool: "get-it" },
+      },
+      isChecked: false,
+      names: [],
     },
     {
       title: "a call inside the proxy that did not reach the server",
@@ -13009,7 +13235,8 @@ describe("calls that reach a tool of a memory server (D-PO5-04)", () => {
       const name = `mcp__plugin_demo_second__${reached.replace(".", "_")}`;
 
       // act
-      const refusal = await session.checkFor(reachedCall(reached))?.();
+      const origin = originOf(call);
+      const refusal = await session.checkFor(reachedCall(reached, { origin }))?.();
 
       // assert
       assert.deepStrictEqual(receivedBefore, []);
@@ -13105,7 +13332,7 @@ describe("calls that reach a tool of a memory server (D-PO5-04)", () => {
       await session.judge(call);
 
       // act
-      const check = session.checkFor(reachedCall("get-it"));
+      const check = session.checkFor(reachedCall("get-it", { origin: originOf(call) }));
 
       // assert
       assert.strictEqual(check, undefined);
@@ -13196,7 +13423,7 @@ describe("calls that reach a tool of a memory server (D-PO5-04)", () => {
 
     // act
     const refusal = await session.checkFor(
-      reachedCall("get-it", { args: { text: "changed" } }),
+      reachedCall("get-it", { args: { text: "changed" }, origin: "proxy" }),
     )?.();
 
     // assert
@@ -13550,7 +13777,7 @@ describe("calls that reach a tool of a memory server (D-PO5-04)", () => {
 
     await session.judge(call);
     if (tool !== undefined) {
-      const check = session.checkFor(reachedCall(tool));
+      const check = session.checkFor(reachedCall(tool, { origin: originOf(call) }));
       assert.strictEqual(check, undefined);
     }
 
