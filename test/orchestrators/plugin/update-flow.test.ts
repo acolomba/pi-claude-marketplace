@@ -5038,18 +5038,8 @@ for (const { title, makeFailure } of [
   });
 }
 
-// ─── invalid manifest -> loadMarketplaceManifest throws (covers preflightUpdate
-//     path where manifest load fails; the PLUGIN_ENTRY_VALIDATOR.Check
-//     is structurally unreachable because MARKETPLACE_VALIDATOR embeds the same
-//     PLUGIN_ENTRY_SCHEMA -- the outer check always catches it first) ───────────
-
-test("manifest-load-fail: manifest with invalid entry name type -> notifyError on direct path", async () => {
-  // When loadMarketplaceManifest throws (MARKETPLACE_VALIDATOR rejects an
-  // entry with name=number), the error propagates out of preflightUpdate
-  // and is caught by the direct path's catch -> notifyError.
-  // The PLUGIN_ENTRY_VALIDATOR.Check is structurally
-  // unreachable: MARKETPLACE_VALIDATOR uses the same PLUGIN_ENTRY_SCHEMA, so
-  // any entry that passes MARKETPLACE_VALIDATOR also passes PLUGIN_ENTRY_VALIDATOR.
+test("manifest-load-fail: manifest with invalid owner name type -> notifyError on direct path", async () => {
+  // A numeric owner name makes preflightUpdate reject the whole catalog.
   await withHermeticHome(async () => {
     // arrange
     const cwd = await createCaseDir("update-manifest-fail-");
@@ -5062,16 +5052,12 @@ test("manifest-load-fail: manifest with invalid entry name type -> notifyError o
         installedVersions: { hello: "1.0.0" },
       });
 
-      // Overwrite the manifest with an entry where `name` is a number.
-      // MARKETPLACE_VALIDATOR.Check fails -> loadMarketplaceManifest throws.
-      // This propagates through preflightUpdate -> runThreePhaseUpdate -> direct
-      // path catch -> notifyError.
       await writeFile(
         seeded.manifestPath,
         JSON.stringify({
           name: "mp",
-          owner: { name: "fixtures" },
-          plugins: [{ name: 42, source: "./plugins/hello", version: "1.0.1" }],
+          owner: { name: 42 },
+          plugins: [{ name: "hello", source: "./plugins/hello", version: "1.0.1" }],
         }),
       );
 

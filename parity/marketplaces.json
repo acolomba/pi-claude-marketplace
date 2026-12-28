@@ -299,17 +299,12 @@
     {
       "id": "marketplace.entry.name",
       "capability": "Gives the plugin the name that users type before the `@` when they install it, whatever `name` its `plugin.json` holds.",
-      "state": "shipped-with-limit",
+      "state": "shipped",
       "scenarios": [
         "features/plugin/install.feature :: Installing a plugin whose name breaks the plugin id rule fails as an invalid manifest",
         "features/plugin/search.feature :: A term matches the name or the description, with case ignored",
-        "features/plugin/install.feature :: A plugin whose plugin.json holds another name keeps the name of its entry"
-      ],
-      "limits": [
-        {
-          "text": "An entry whose name holds a space is not valid in Claude Code. Here `list` shows such a plugin as available, and only the install refuses it.",
-          "requirement": "PLDG-07"
-        }
+        "features/plugin/install.feature :: A plugin whose plugin.json holds another name keeps the name of its entry",
+        "features/plugin/list.feature :: An entry with no usable name is left out, and the other plugins stay"
       ],
       "claudeCode": "2.1.358",
       "source": "https://code.claude.com/docs/en/plugins/marketplace-reference#plugin-entries"
@@ -470,9 +465,11 @@
     {
       "id": "marketplace.field.metadata.pluginRoot",
       "capability": "Names the folder under which a plugin source of one bare word is looked up, so that `\"formatter\"` can stand for `./plugins/formatter`.",
-      "state": "open",
-      "requirement": "PMNF-04",
-      "note": "Today a source of one bare word makes the plugin unavailable as an unsupported source.",
+      "state": "shipped",
+      "scenarios": [
+        "features/plugin/install.feature :: A source of one bare word installs from the folder that pluginRoot names",
+        "features/marketplace/submodules.feature :: Adding a marketplace fetches the submodule of a plugin that pluginRoot places"
+      ],
       "claudeCode": "2.1.358",
       "source": "https://code.claude.com/docs/en/plugins/marketplace-reference#bare-names-under-pluginroot"
     },
@@ -513,9 +510,11 @@
     {
       "id": "marketplace.field.plugins",
       "capability": "Lists the plugins of the marketplace. Each entry is checked on its own, so one bad entry does not stop the others.",
-      "state": "open",
-      "requirement": "PMNF-04",
-      "note": "The list itself works. One item that is no object, or that has no `name` or a `name` that is no text, still refuses the whole catalog.",
+      "state": "shipped",
+      "scenarios": [
+        "features/plugin/list.feature :: An entry with a wrong field is unavailable as an invalid manifest, and the other plugins still install",
+        "features/plugin/list.feature :: An entry with no usable name is left out, and the other plugins stay"
+      ],
       "claudeCode": "2.1.358",
       "source": "https://code.claude.com/docs/en/plugins/marketplace-reference#top-level-fields"
     },

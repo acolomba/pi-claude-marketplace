@@ -222,6 +222,36 @@ Feature: Plugin install
       | id            | version | enabled |
       | demo@fixtures | 1.0.0   | true    |
 
+  Scenario Outline: A source of one bare word installs from the folder that pluginRoot names
+    Given the marketplace "tools" is published as a dir source
+    Given the marketplace "tools" offers these plugins:
+      | name | version |
+      | demo | 1.0.0   |
+    Given the marketplace "tools" publishes this manifest:
+      """
+      {
+        "name": "tools",
+        "owner": { "name": "features" },
+        "metadata": { "pluginRoot": "<plugin root>" },
+        "plugins": [{ "name": "demo", "source": "demo", "version": "1.0.0" }]
+      }
+      """
+    Given the marketplace "tools" is added to the project scope
+    When the user runs "/claude:plugin install demo@tools --scope project"
+    Then the result lists these plugins:
+      | marketplace name | marketplace scope | id         | name | status    | reasons | scope   | version |
+      | tools            | project           | demo@tools | demo | installed |         | project | 1.0.0   |
+    When the user reloads pi
+    Then the session offers these skills:
+      | command           | description            |
+      | /skill:demo-skill | A skill of demo 1.0.0. |
+
+    Examples:
+      | plugin root |
+      | plugins     |
+      | ./plugins   |
+      | ./plugins/  |
+
   Scenario: A plugin whose plugin.json holds another name keeps the name of its entry
     Given the published plugin "demo" of the marketplace "fixtures" has the file ".claude-plugin/plugin.json" with this text:
       """

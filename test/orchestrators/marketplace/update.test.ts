@@ -2736,7 +2736,8 @@ for (const { invalidBody, problem, failure } of [
   },
   {
     problem: "an invalid schema",
-    invalidBody: '{"name":"valid-marketplace","plugins":"not-an-array"}',
+    invalidBody:
+      '{"name":"valid-marketplace","owner":{"name":"fixtures"},"plugins":"not-an-array"}',
     failure:
       'Some operations have failed.\n\n⊘ an-invalid-schema [project] (failed)\n  ⊘ an-invalid-schema (failed) {invalid manifest}\n    cause: Failed to update marketplace "an-invalid-schema". -> marketplace.json schema invalid: /plugins: must be array',
   },

@@ -154,6 +154,41 @@ async function selectForRoot(
   return { selected, readFiles, searches };
 }
 
+for (const { metadata, source, selection } of [
+  { metadata: { pluginRoot: "./plugins/" }, source: "a", selection: ["plugins/a"] },
+  { metadata: undefined, source: "a", selection: [] },
+  { metadata: { pluginRoot: "../plugins" }, source: "a", selection: [] },
+  { metadata: { pluginRoot: "." }, source: "plugins", selection: ["plugins/a"] },
+  { metadata: { pluginRoot: "plugins" }, source: "./vendor/big", selection: ["vendor/big"] },
+  { metadata: [], source: "a", selection: [] },
+  { metadata: { pluginRoot: 42 }, source: "a", selection: [] },
+]) {
+  test(`selects submodules for ${source} with metadata ${JSON.stringify(metadata)}`, async () => {
+    // arrange
+    const manifest = JSON.stringify({ metadata, plugins: [{ source }] });
+
+    // act
+    const selected = await selectWithoutRoot(CANDIDATES, manifest);
+
+    // assert
+    assert.deepStrictEqual(selected, selection);
+  });
+}
+
+test("a dot source still selects every submodule for a root skill under metadata.pluginRoot", async () => {
+  // arrange
+  const manifest = JSON.stringify({
+    metadata: { pluginRoot: "plugins" },
+    plugins: [{ source: "." }],
+  });
+
+  // act
+  const { selected } = await selectForRoot({ manifest, skill: true });
+
+  // assert
+  assert.strictEqual(selected, "all");
+});
+
 for (const { label, source, selection } of [
   {
     label: "a source normalized from backslashes, case, and outer slashes",

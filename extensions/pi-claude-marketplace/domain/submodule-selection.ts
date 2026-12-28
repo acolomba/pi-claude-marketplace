@@ -43,9 +43,9 @@
 // fetched, and when none does, none is. A failed search, or patterns and
 // files that join to more than 24,000 characters, fetch every submodule.
 //
-// Claude Code also applies a manifest's `metadata.pluginRoot` to its plugin
-// sources first. Pi's manifest has no such field, so the rule reads each
-// source as written.
+// A source of one bare word is first placed under the manifest's
+// `metadata.pluginRoot`, by the two functions that the catalog reader uses
+// (D-CPL5-08). Every other source is read as written.
 //
 // The module is pure: the caller reads the manifest text and the submodule
 // paths and passes them in, with the tracked links, the reads of a root
@@ -53,6 +53,8 @@
 // once the manifest reads, and the rest only for a root plugin.
 
 import path from "node:path";
+
+import { declaredPluginRoot, entrySourceUnderRoot } from "./manifest.ts";
 
 /** Every submodule, or the paths of the selected ones, in their recorded order. */
 export type SubmoduleSelection = readonly string[] | "all";
@@ -215,8 +217,12 @@ function parsedJson(text: string): unknown {
 }
 
 /** The plugin path a manifest entry names, or undefined when it names none. */
-function entryPluginPath(entry: Readonly<Record<string, unknown>>): string | undefined {
-  return typeof entry.source === "string" ? pluginPathOf(entry.source) : undefined;
+function entryPluginPath(
+  entry: Readonly<Record<string, unknown>>,
+  pluginRoot: string | undefined,
+): string | undefined {
+  const source = entrySourceUnderRoot(entry.source, pluginRoot);
+  return typeof source === "string" ? pluginPathOf(source) : undefined;
 }
 
 /** The values of the fields of the manifest entry `entry` other than `source`. */
@@ -235,12 +241,13 @@ function manifestPlugins(text: string): ManifestPlugins | undefined {
     return undefined;
   }
 
+  const pluginRoot = declaredPluginRoot(document);
   const paths = new Set<string>();
   const rootEntries: (readonly unknown[])[] = [];
   for (const entry of (document.plugins as readonly unknown[]).filter((entry) =>
     isJsonObject(entry),
   )) {
-    const pluginPath = entryPluginPath(entry);
+    const pluginPath = entryPluginPath(entry, pluginRoot);
     if (pluginPath === "") {
       rootEntries.push(entryValues(entry));
     } else if (pluginPath !== undefined) {
