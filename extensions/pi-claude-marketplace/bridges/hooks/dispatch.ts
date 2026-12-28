@@ -185,7 +185,9 @@ export type HookExecutor = (
 
 // Whether a regex matcher fires on a name of `tool` that is known.
 function patternNamesTool(pattern: RegExp, tool: McpToolIdentity): boolean {
-  return hookPatternNames(tool).some((name) => pattern.test(mapPiToClaudeToolName(name)));
+  return hookPatternNames(tool, pattern.source).some((name) =>
+    pattern.test(mapPiToClaudeToolName(name)),
+  );
 }
 
 /**

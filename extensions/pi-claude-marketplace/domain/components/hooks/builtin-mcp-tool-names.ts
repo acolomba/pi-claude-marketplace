@@ -372,14 +372,27 @@ export function cutNameFitsPattern(source: string, { proxied }: McpToolIdentity)
 }
 
 /**
- * The names of `tool` that a hook's pattern is tested against: the name that the
- * hooks see first. For a tool of Pi's built-in MCP or of a server in memory, a `_`
+ * Whether the hook pattern `source` leaves tools out with `(?!` or `(?<!` and writes no
+ * `-` for a tool. Each `mcp__<server>__` is skipped, because a server's name can hold
+ * a `-` too.
+ */
+function leavesOutFoldedNames(source: string): boolean {
+  return /\(\?<?!/.test(source) && !source.replaceAll(/mcp__[^|]*?__/g, "").includes("-");
+}
+
+/**
+ * The names of `tool` that the hook pattern `source` is tested against: the name that
+ * the hooks see first. For a tool of Pi's built-in MCP or of a server in memory, a `_`
  * in the tool's part can stand for a `-`, so each name that the part can stand for
  * follows. When another tool has the same name and Pi adds a hash, the name without
  * the hash counts too. A cut name shows only the start of the tool. A call of a proxy
  * tool gives each name that its spelling can stand for (D-PO5-04).
+ *
+ * A pattern such as `(?!get_).*` leaves tools out by a `_`. A name with a `-` that nobody
+ * wrote would make it run for `get_issue`, so such a pattern gets none. Every other
+ * pattern gets them all: `delete[^_]repo` asks for a `-` without writing one.
  */
-export function hookPatternNames(tool: McpToolIdentity): readonly string[] {
+export function hookPatternNames(tool: McpToolIdentity, source: string): readonly string[] {
   const server = toolServerOf(tool);
   const seen = claudeFormToolName(tool);
   if (server === undefined) {
@@ -388,7 +401,10 @@ export function hookPatternNames(tool: McpToolIdentity): readonly string[] {
 
   const prefix = claudeServerPrefix(server);
   if (tool.proxied !== undefined) {
-    return proxiedPatternNames(tool.proxied).map((name) => `${prefix}${name}`);
+    const asked = proxiedToolName(tool.proxied);
+    return proxiedPatternNames(tool.proxied)
+      .filter((name) => name === asked || !name.includes("-") || !leavesOutFoldedNames(source))
+      .map((name) => `${prefix}${name}`);
   }
 
   if (!seen.startsWith(prefix)) {
@@ -399,9 +415,9 @@ export function hookPatternNames(tool: McpToolIdentity): readonly string[] {
   const unhashed = looksLikeCutAdapterToolName(tool.piName)
     ? name
     : name.replace(NAME_HASH_SUFFIX, "");
-  return [...new Set([name, unhashed].flatMap(separatorSpellings))].map(
-    (spelled) => `${prefix}${spelled}`,
-  );
+  const names = [name, unhashed];
+  const spellings = leavesOutFoldedNames(source) ? names : names.flatMap(separatorSpellings);
+  return [...new Set(spellings)].map((spelled) => `${prefix}${spelled}`);
 }
 
 /**

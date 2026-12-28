@@ -5843,6 +5843,8 @@ Install no longer fails on such a pattern (T-03-27), so a plugin can bring one i
 
 Noted again 2026-12-16 (runtime-gaps, Phase 4, D-RG4-01, D-RG4-05). An `Agent` call now tests each regular-expression tool matcher against two names, `Agent` and `Task`, and the two subagent events test theirs against the agent name. So the unbounded test also runs at each subagent start and stop, and the fix covers those paths too.
 
+Noted again 2026-12-28 (plugin-options, Phase 5, security audit T-05-72). A pattern is now tested against each `-` and `_` spelling of the name of an MCP tool that Pi's built-in MCP or a server in memory gives, up to about 96 names. That multiplies the time of a slow pattern.
+
 ## SAGAP-01: a capability ceiling keeps the hooks out of a foreground child, and the registry key is undocumented
 
 Noted 2026-12-16 (runtime-gaps, Phase 4, D-RG4-02, D-RG4-04). A foreground child runs in the parent Pi process and loads no ambient extension, this one included. Until 2026-12-24, no plugin hook ran in it, and the main session only observed its `SubagentStart` and `SubagentStop`.
@@ -6306,3 +6308,9 @@ Proposals from an autonomous discussion on 2026-12-27. The user has confirmed no
 - The view follows the focus when the options do not fit on the screen. Claude Code's view does not.
 - After a save from `configure` or from the browser, Pi reloads its resources by itself, as in Claude Code.
 - `Configure options` stands after `Uninstall` in the browser's actions, and it is missing when the plugin declares no option.
+
+## HOOKDASHKEY-01: a hook misses the tools of the user's own MCP server when its name holds a `-`
+
+Noted 2026-12-28 (plugin-options, Phase 5, code review and security audit). Older than that milestone. For a server that the user configures for pi-mcp-adapter, not a plugin's server, Pi can name a tool with `_` for each `-`: `mcp__my_server__create_issue` for the tool `create-issue` of `my-server`. A hook with Claude Code's full name, `mcp__my-server__create-issue`, does not match that name, so a hook that denies the tool does not run. A probe of the matching function confirms it. No run in a real Pi has. The documents do not say it.
+
+First, measure in Pi with pi-mcp-adapter when it gives the folded name. Then give the hooks the server's own key, as for a plugin's server, or say in `docs/hooks-compatibility.md` which name to write.

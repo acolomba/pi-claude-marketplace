@@ -380,12 +380,59 @@ describe("hookPatternNames", () => {
   ]) {
     test(`gives ${title} (D-PO5-04)`, () => {
       // act
-      const patternNames = hookPatternNames(tool);
+      const patternNames = hookPatternNames(tool, ".*");
 
       // assert
       assert.deepStrictEqual(patternNames, names);
     });
   }
+
+  for (const { source, hyphens } of [
+    { source: "mcp__plugin_my-demo_srv__(?!get_).*", hyphens: false },
+    { source: "mcp__plugin_my-demo_srv__.*(?<!_it)$", hyphens: false },
+    { source: "mcp__plugin_my-demo_srv__get-.*", hyphens: true },
+    { source: "mcp__plugin_my-demo_srv__get-.*|mcp__github__.*", hyphens: true },
+    { source: "mcp__plugin.*get-it|mcp__github__.*", hyphens: true },
+    { source: "mcp__.*__get[^_]it", hyphens: true },
+    { source: "mcp__plugin_my-demo_srv__(?!get-).*", hyphens: true },
+    { source: "get-it$", hyphens: true },
+  ]) {
+    test(`gives the names with a - ${hyphens ? "" : "not "}to the pattern ${source} (D-PO5-04)`, () => {
+      // arrange
+      const direct = memoryTool("mcp__plugin_my_demo_srv___get_it");
+      const proxied = proxiedIdentity("mcp__plugin_my_demo_srv_", {
+        serverKey: "plugin_my-demo_srv_",
+        spelling: "get_it",
+      });
+      const names = ["mcp__plugin_my-demo_srv__get_it", "mcp__plugin_my-demo_srv__get-it"];
+      const expected = hyphens ? names : names.slice(0, 1);
+
+      // act
+      const directNames = hookPatternNames(direct, source);
+      const proxiedNames = hookPatternNames(proxied, source);
+
+      // assert
+      assert.deepStrictEqual(directNames, expected);
+      assert.deepStrictEqual(proxiedNames, expected);
+    });
+  }
+
+  test("gives a - that the call of a proxy spells to a pattern without one (D-PO5-04)", () => {
+    // arrange
+    const tool = proxiedIdentity("mcp__plugin_my_demo_srv_", {
+      serverKey: "plugin_my-demo_srv_",
+      spelling: "get-it",
+    });
+
+    // act
+    const patternNames = hookPatternNames(tool, "mcp__.*__(?!list_).*");
+
+    // assert
+    assert.deepStrictEqual(patternNames, [
+      "mcp__plugin_my-demo_srv__get_it",
+      "mcp__plugin_my-demo_srv__get-it",
+    ]);
+  });
 });
 
 describe("isMcpProxyCall", () => {

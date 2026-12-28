@@ -966,3 +966,27 @@ Feature: Hook MCP tool names
       | user        | call the echo tool                                                                                                                     |
       | assistant   | tool call mcp__echo_server__echo_text {"text":"ping"}                                                                                  |
       | tool result | mcp__echo_server__echo_text failed: PreToolUse:mcp__echo-server__echo_text hook error: [${CLAUDE_PLUGIN_ROOT}/hooks/guard.sh]: no echo |
+
+  @builtin-only
+  Scenario: A hook whose pattern leaves out the built-in tools that start with get_ lets such a tool run (MHK-01, D-P5-05)
+    Given the marketplace "fixtures" is published as a dir source
+    Given the marketplace "fixtures" offers these plugins:
+      | name      | version |
+      | hook-demo | 1.0.0   |
+    Given the published plugin "hook-demo" of the marketplace "fixtures" has these hooks, each recording its runs:
+      | name  | event      | matcher                      | form   | exit code | stderr    |
+      | guard | PreToolUse | mcp__reader__(?!get_).* | script | 2         | read only |
+    Given the marketplace "fixtures" is added to the user scope
+    Given the user has run "/claude:plugin install hook-demo@fixtures --scope user"
+    Given pi's mcp.json configures the server "reader" with the hooks' stub mcp tool "get_text"
+    Given pi runs with the scripted model and the mcp implementation
+    Given the scripted model plays these steps:
+      | reply | tool                  | arguments        |
+      |       | mcp__reader__get_text | {"text": "ping"} |
+      | Done. |                       |                  |
+    When the user prompts "call the read tool"
+    Then the model call 2 receives these messages:
+      | role        | text                                            |
+      | user        | call the read tool                              |
+      | assistant   | tool call mcp__reader__get_text {"text":"ping"} |
+      | tool result | mcp__reader__get_text returned: get_text:ping   |
