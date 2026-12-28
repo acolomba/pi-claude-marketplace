@@ -16,29 +16,34 @@ import { InvalidMarketplaceManifestError } from "../shared/errors.ts";
 
 import { entryFault, PLUGIN_ENTRY_SCHEMA, type PluginEntry } from "./components/plugin.ts";
 import { createManifestCache } from "./manifest-cache.ts";
+import { refusedNameCharacter } from "./name.ts";
 
 /**
- * MM-1: `marketplace.json` shape. Required: string `name`, array `plugins`.
- * Optional: boolean `strict` (default true per MM-5), `owner.name`. The loader
- * also refuses a plugin name that repeats (D-PS-16).
- *
- * The schema only validates the top-level `strict` field's presence and type,
- * and no consumer reads it. The resolver reads an entry's own `strict`: with
- * `strict: false` beside a `plugin.json`, an entry that declares a component
- * key makes the plugin unavailable (D-RG2-03). Otherwise the resolver takes
- * the MM-5 union. The type of each field of an entry is checked by
- * `entryFault`, which refuses the entry and not the catalog (D-CPL5-08).
+ * MM-1 / D-CPL5-08: the shape of `marketplace.json`. Claude Code refuses the same catalogs: one with
+ * no `owner` or no `plugins` list, and one whose own field has another type. A field that this
+ * schema does not name, `renames` included, never refuses a catalog. The loader also refuses a
+ * plugin name that repeats (D-PS-16).
  */
 const MARKETPLACE_SCHEMA = Type.Object({
   name: Type.String(),
   plugins: Type.Array(PLUGIN_ENTRY_SCHEMA),
-  strict: Type.Optional(Type.Boolean()),
-  allowCrossMarketplaceDependenciesOn: Type.Optional(Type.Array(Type.String())),
-  owner: Type.Optional(
+  owner: Type.Object({
+    name: Type.String({ minLength: 1 }),
+    email: Type.Optional(Type.String()),
+    url: Type.Optional(Type.String()),
+  }),
+  $schema: Type.Optional(Type.String()),
+  description: Type.Optional(Type.String()),
+  version: Type.Optional(Type.String()),
+  metadata: Type.Optional(
     Type.Object({
-      name: Type.String(),
+      description: Type.Optional(Type.String()),
+      version: Type.Optional(Type.String()),
+      pluginRoot: Type.Optional(Type.String()),
     }),
   ),
+  forceRemoveDeletedPlugins: Type.Optional(Type.Boolean()),
+  allowCrossMarketplaceDependenciesOn: Type.Optional(Type.Array(Type.String())),
 });
 
 export type MarketplaceManifest = Type.Static<typeof MARKETPLACE_SCHEMA>;
@@ -48,6 +53,8 @@ export interface MarketplaceManifestDocument {
   readonly manifest: Readonly<MarketplaceManifest>;
   /** Complete parsed JSON, with each refused entry as its author wrote it. */
   readonly comparisonJson: string;
+  /** Items with no usable name. No command shows these entries. */
+  readonly leftOutEntries: number;
 }
 
 /** JIT-compiled validator (D-07). Call its `Check` (or coercing `Parse`) method. */
@@ -106,68 +113,93 @@ function entrySourceUnderRoot(source: unknown, pluginRoot: string | undefined): 
   return pluginRoot === "." ? `./${source}` : `./${pluginRoot}/${source}`;
 }
 
-function underRoot(item: unknown, pluginRoot: string | undefined): unknown {
-  if (!isObject(item)) {
-    return item;
-  }
-
+function underRoot(item: NamedEntry, pluginRoot: string | undefined): NamedEntry {
   const source = entrySourceUnderRoot(item.source, pluginRoot);
   return source === item.source ? item : { ...item, source };
 }
 
-/**
- * D-CPL5-08: puts a stub in the place of each entry that has a fault, so one bad
- * entry does not refuse the catalog. The stub's `source` is the shape that
- * `test/architecture/partial-vocabulary-guard.test.ts` counts. The stub keeps
- * the author's `dependencies`, because prune must not read a refused entry as
- * one that needs nothing.
- */
-function refuseFaultyEntries(raw: unknown): unknown {
+type NamedEntry = Readonly<Record<string, unknown>> & { readonly name: string };
+
+/** Whether an item of `plugins` is an entry that a command can name (D-CPL5-08). */
+function hasUsableName(entry: unknown): entry is NamedEntry {
+  return (
+    isObject(entry) &&
+    typeof entry.name === "string" &&
+    entry.name !== "" &&
+    refusedNameCharacter(entry.name) === undefined
+  );
+}
+
+function checkEntries(raw: unknown): {
+  readonly catalog: unknown;
+  readonly items: readonly unknown[];
+  readonly leftOutEntries: number;
+} {
   if (!isObject(raw) || !Array.isArray(raw.plugins)) {
-    return raw;
+    return { catalog: raw, items: [], leftOutEntries: 0 };
   }
 
+  const items = raw.plugins as readonly unknown[];
   const pluginRoot = declaredPluginRoot(raw);
   const plugins: unknown[] = [];
   let refused = 0;
-  for (const item of raw.plugins as readonly unknown[]) {
+  for (const item of items) {
+    if (!hasUsableName(item)) {
+      continue;
+    }
+
     const entry = underRoot(item, pluginRoot);
-    const fault = isObject(entry) ? entryFault(entry) : undefined;
-    if (!isObject(entry) || fault === undefined) {
+    const fault = entryFault(entry);
+    if (fault === undefined) {
       plugins.push(entry);
       continue;
     }
 
+    // Prune still needs the dependencies of a refused entry.
     refused += 1;
-    if (typeof entry.name === "string" && entry.name.length > 0) {
-      plugins.push({
-        name: entry.name,
-        source: { source: "unsupported" },
-        ...("dependencies" in entry && { dependencies: entry.dependencies }),
-        [ENTRY_FAULT]: fault,
-      });
-    }
+    plugins.push({
+      name: entry.name,
+      source: { source: "unsupported" },
+      ...("dependencies" in entry && { dependencies: entry.dependencies }),
+      [ENTRY_FAULT]: fault,
+    });
+  }
+
+  const leftOutEntries = items.length - plugins.length;
+  if (leftOutEntries > 0) {
+    hookDebugLog(
+      `Left out ${leftOutEntries} entries of a marketplace.json with no usable name.`,
+      "plugins",
+    );
   }
 
   if (refused > 0) {
     hookDebugLog(`Refused ${refused} invalid entries of a marketplace.json.`, "plugins");
   }
 
-  return { ...raw, plugins };
+  return { catalog: { ...raw, plugins }, items, leftOutEntries };
 }
 
 /**
- * D-PS-16: the position of the first entry whose name an earlier entry has, or
- * -1. A name finds one plugin in every command, so a catalog that repeats one
- * is malformed.
+ * D-PS-16: the first entry whose name an earlier entry has, by its position in the file. A name
+ * finds one plugin in every command, so a catalog that repeats one is malformed, also when a
+ * field of one of the two entries is refused.
  */
-function repeatedNameIndex(plugins: MarketplaceManifest["plugins"]): number {
+function repeatedNameFault(items: readonly unknown[]): string | undefined {
   const names = new Set<string>();
-  return plugins.findIndex(({ name }) => {
-    const repeated = names.has(name);
-    names.add(name);
-    return repeated;
-  });
+  for (const [index, item] of items.entries()) {
+    if (!hasUsableName(item)) {
+      continue;
+    }
+
+    if (names.has(item.name)) {
+      return `/plugins/${index}/name: duplicate plugin name "${item.name}"`;
+    }
+
+    names.add(item.name);
+  }
+
+  return undefined;
 }
 
 /**
@@ -202,7 +234,8 @@ async function loadMarketplaceManifestUncached(
   }
 
   const comparisonJson = JSON.stringify(parsed);
-  parsed = refuseFaultyEntries(parsed);
+  const { catalog, items, leftOutEntries } = checkEntries(parsed);
+  parsed = catalog;
   if (!MARKETPLACE_VALIDATOR.Check(parsed)) {
     const validationErrors = MARKETPLACE_VALIDATOR.Errors(parsed);
     const detail = validationErrors
@@ -212,14 +245,12 @@ async function loadMarketplaceManifestUncached(
     throw new InvalidMarketplaceManifestError(`marketplace.json schema invalid: ${detail}`);
   }
 
-  const repeated = repeatedNameIndex(parsed.plugins);
-  if (repeated !== -1) {
-    throw new InvalidMarketplaceManifestError(
-      `marketplace.json schema invalid: /plugins/${repeated}/name: duplicate plugin name "${parsed.plugins[repeated]?.name}"`,
-    );
+  const repeated = repeatedNameFault(items);
+  if (repeated !== undefined) {
+    throw new InvalidMarketplaceManifestError(`marketplace.json schema invalid: ${repeated}`);
   }
 
-  return { manifest: parsed, comparisonJson };
+  return { manifest: parsed, comparisonJson, leftOutEntries };
 }
 
 /**

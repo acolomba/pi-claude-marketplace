@@ -83,7 +83,6 @@ export function isReservedRecordKey(name: string): boolean {
 const REFUSED_NAME_CHARACTER = /[ \p{Cc}\u200e\u200f\u202a-\u202e\u2066-\u2069]/u;
 
 /** D-CPL5-02: the code point of the first refused character of `name`, such as `U+202E`. */
-// fallow-ignore-next-line unused-export -- outside this module, only its own test calls it
 export function refusedNameCharacter(name: string): string | undefined {
   const found = REFUSED_NAME_CHARACTER.exec(name)?.[0].codePointAt(0);
   return found === undefined ? undefined : `U+${found.toString(16).toUpperCase().padStart(4, "0")}`;

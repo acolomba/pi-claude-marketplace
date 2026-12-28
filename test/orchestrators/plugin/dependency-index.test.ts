@@ -882,6 +882,7 @@ test("DLS-01: a record its marketplace no longer lists keeps the dependencies of
 function refusedManifest(plugin: string, dependencies?: unknown): MarketplaceManifest {
   return {
     name: "mp",
+    owner: { name: "fixtures" },
     plugins: [
       {
         name: plugin,
