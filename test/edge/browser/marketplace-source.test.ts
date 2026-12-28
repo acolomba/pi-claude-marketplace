@@ -84,6 +84,9 @@ for (const [source, expected] of [
   ["git@example.test:org/repo.git?token=x", "git@example.test:org/repo.git?token=***"],
   ["alice@example.test:org/repo.git", "***@example.test:org/repo.git"],
   ["https://alice:demo/x?y@host/m", "https://***@host/m"],
+  ["https:///alice:demo@example.test/catalog.json", "[redacted source]"],
+  ["https:////alice:demo@example.test/catalog.json", "[redacted source]"],
+  ["/local/alice:demo@host", "/local/alice:demo@host"],
   ["../local?token=mine", "../local?token=mine"],
 ] as const) {
   test("masks a submitted source as " + expected, () => {

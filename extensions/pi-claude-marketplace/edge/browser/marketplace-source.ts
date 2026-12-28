@@ -50,6 +50,10 @@ export function typedAddress(source: string): string {
   const remote = /^[a-z][a-z\d+.-]*:\/\//iu.test(source);
   const head = remote && fields >= 0 ? source.slice(0, fields) : source;
   const masked = head.replace(password, "$1***@");
+  if (remote && safe === undefined && masked === head && head.includes("@")) {
+    return hidden;
+  }
+
   if (safe !== undefined && masked === head) {
     return safe + ref;
   }

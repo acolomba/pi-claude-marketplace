@@ -516,3 +516,4 @@ The fault runs for the new review cases replace the decisive message with a fals
 ## Third review
 
 - AD11 covers terminal output. The hosted-source-update feature checks both HTTP 503 lines against the loopback host. The captured Add test uses a fragment and a quoted path. Named and bulk refresh tests check the same query in both lines.
+- AD11-slash runs only in Pi. A refused Add with an empty authority must mask the command in Messages. The `leaked source` fault inserts the user name and password outside the field. Progress and saved command tests include both three and four slashes.

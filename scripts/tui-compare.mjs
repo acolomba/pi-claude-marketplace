@@ -1312,6 +1312,7 @@ const lengths = {
   "MU5-held": 8,
   MU6: 8,
   AD11: 8,
+  "AD11-slash": 7,
   "AD12-blank": 7,
   "AD12-quote": 7,
   "AD12-home": 7,

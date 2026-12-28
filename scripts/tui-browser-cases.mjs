@@ -1393,6 +1393,12 @@ cases.push(
     "Retry against a git host and whole-session credential checks",
   ),
   route(
+    "AD11-slash",
+    empty,
+    ["X Right Right Enter", pasted("https:///alice:demo@example.test/catalog.json"), "Back Exit"],
+    "Pi rejects a malformed address and masks the command",
+  ),
+  route(
     "AD12-blank",
     empty,
     ["X Right Right Enter", typed("  ../home/marketplaces/my tools "), "Back Exit"],
@@ -3861,6 +3867,11 @@ const branches = [
     "add-marketplace",
     "A credential in a source stays in its field",
     [["AD11", [], 24, "leaked source"]],
+  ],
+  [
+    "add-marketplace",
+    "A malformed address keeps the password inside the source field",
+    [["AD11-slash", [], 11, "leaked source"]],
   ],
   [
     "add-marketplace",

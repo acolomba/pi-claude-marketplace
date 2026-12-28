@@ -609,6 +609,33 @@ Feature: Plugin TUI add marketplace
     Then only the source field has shown "DEMO42"
     Then only the source field has shown "private"
 
+  Scenario: A malformed address keeps the password inside the source field
+    Given the marketplace "tools" is published as a dir source
+    When the user opens the plugin picker with "/claude:plugin browse" in pi's terminal
+    When the user presses "Right Right Enter" in the plugin browser
+    When the user pastes "https:///alice:demo@example.test/catalog.json" in the plugin browser
+    When the user presses "Enter" in the plugin browser
+    Then the plugin browser shows these rows:
+      """
+      ‹ Add marketplace
+      ❯ Source: https:///alice:demo@example.test/catalog.json
+      Scope: ( ) Project (this repository)  (x) User (all projects)
+      Configuration: (x) Base  ( ) Local
+      Add marketplace
+      ⊘ Add marketplace failed: unsupported source.
+      """
+    When the user presses "Escape Right" in the plugin browser
+    Then the plugin browser shows these rows:
+      """
+      ❯ ⊘ Add marketplace failed: unsupported source.  [user]
+      /claude:plugin marketplace add "[redacted source]" --scope user
+      1\u20131 of 1
+      """
+    When the user presses "Escape" in the plugin browser
+    Then the plugin picker is closed without a duplicate notice
+    Then only the source field has shown "alice"
+    Then only the source field has shown "demo"
+
   Scenario Outline: A source reaches the command as it was typed
     Given the marketplace "tools" is published as a dir source
     Given a second marketplace declaring the name "tools" is ready to add from "my tools"

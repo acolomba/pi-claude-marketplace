@@ -11951,6 +11951,8 @@ describe("PBM-01: Add marketplace in the browser", () => {
   }
 
   for (const [source, visible, quoted] of [
+    ["https:///alice:demo@example.test/catalog.json", "[redacted source]", true],
+    ["https:////alice:demo@example.test/catalog.json", "[redacted source]", true],
     [
       "https://example.test:8443/catalog.json?user=a@b&token=DEMO42",
       "https://example.test:8443/catalog.json?user=***&token=***",
