@@ -776,6 +776,19 @@ function small(columns, rows, close) {
 // Each production-only note identifies the part that needs the matching
 // public scenario. The shared prefix is still subject to full cell equality.
 cases.push(
+  route(
+    "MJ1",
+    { ...toolsBeside(), isOfficialPublished: true, failure: { ...mistyped, afterBootstrap: true } },
+    [
+      "X Enter Enter Right Right Ctrl+N",
+      typed("../home/marketplaces/tols"),
+      fails,
+      "Alt+Backspace",
+      typed("tools"),
+      "Enter Left Left Enter Enter Enter Back Exit",
+    ],
+    "Only Pi can update the plugin, reload, call its MCP server and remove it.",
+  ),
   route("BS1", empty, "X IgnoreDown Right Right Ctrl+B Back Exit"),
   route(
     "BS2-browse",
@@ -3643,6 +3656,11 @@ const branches = [
     "A marketplace that another terminal removes during an update is named",
     [["MU7", [], 19, "wrong reason"]],
   ],
+  [
+    "marketplace",
+    "One session fills an empty browser and empties it again",
+    [["MJ1", [], 45, "lost row"]],
+  ],
   ["update-marketplace", "Updating a marketplace from its page", [["MU1", [], 9, "lost row"]]],
   [
     "update-marketplace",
@@ -5899,6 +5917,7 @@ const branches = [
 
 // The scenarios that name an MCP server run under both implementations.
 const builtinToo = new Set([
+  "MJ1",
   "R6",
   "I10",
   "D6",

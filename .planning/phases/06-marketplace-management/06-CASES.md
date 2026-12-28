@@ -10,7 +10,7 @@ The letters are those of the inventory: BS for Bootstrap, AD for Add, MU for Upd
 | --- | --- |
 | [bootstrap.feature](../../../features/plugin/tui/bootstrap.feature) | BS1, BS2-browse, BS2-markets, BS2-failed, BS2-left, BS2-closed, BS3, BS3-project, BS4-action, BS4-retry |
 | [add-marketplace.feature](../../../features/plugin/tui/add-marketplace.feature) | AD1, AD2-cut, AD2-long, AD3, AD4-paste, AD4-text, AD5, AD6, AD6-retry, AD7-scope, AD7-search, AD8-same, AD8-local, AD9, AD10, AD11, AD12-blank, AD12-quote, AD12-home, AD12-dash, AD12-needed, AD12-closed, AD12-left |
-| [marketplace.feature](../../../features/plugin/tui/marketplace.feature) | MV1-value, MV1, MV1-none, MV3 |
+| [marketplace.feature](../../../features/plugin/tui/marketplace.feature) | MV1-value, MV1, MV1-none, MV3, MJ1 |
 | [remove-marketplace.feature](../../../features/plugin/tui/remove-marketplace.feature) | RM1, RM2, RM5-warns, RM5-refused, RM6, RM9 |
 | [marketplace-autoupdate.feature](../../../features/plugin/tui/marketplace-autoupdate.feature) | AU1, AU1-left, AU2, AU3-now, AU3-already, AU4-scope, AU4-local, AU5, AU6 |
 | [browse.feature](../../../features/plugin/tui/browse.feature) | E1, changed twice: Bootstrap, then the sentence that names both commands |
@@ -18,6 +18,8 @@ The letters are those of the inventory: BS for Bootstrap, AD for Add, MU for Upd
 | bootstrap, browse, filters, [fetch](../../../features/plugin/tui/fetch.feature) and [install-results](../../../features/plugin/tui/install-results.feature) | Changed by `Add marketplace ^N`: BS1, BS2-markets, BS3, BS3-project, E1, F1, F21, R15-gone, X16-gone. Marketplaces has the new control before Bootstrap, and an empty browser names it |
 | [update-marketplace.feature](../../../features/plugin/tui/update-marketplace.feature) | MU1, MU2, MU3-all, MU3-user, MU4, MU4-kept, MU4-closed, MU5-moved, MU5-held, MU5-closed, MU6, MU7 |
 | Marketplace pages and controls | The page gains Update marketplace after Browse plugins or Info. The tab gains Actions between Add marketplace and Bootstrap while it has records. Empty catalogs and Browse explain how to update |
+
+MJ1 starts with neither scope configured. Its comparison covers Bootstrap, correcting a missing folder, and installation. The fixture arms the missing-folder failure after Bootstrap succeeds. In Pi the same terminal then updates the plugin, reloads, calls its echo tool, removes both marketplaces and reloads again. The live registry and the adapter's list prove the server is gone. The project configuration and installation record stay untouched.
 
 ## Rules of the comparison
 

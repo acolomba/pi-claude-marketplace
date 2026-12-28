@@ -1349,6 +1349,7 @@ const lengths = {
   "AU3-now": 12,
   "AU3-already": 12,
   MV3: 6,
+  MJ1: 18,
   "MV1-none": 6,
   MV1: 9,
   "MV1-value": 6,
@@ -3063,6 +3064,7 @@ if (mode === "--negative") {
       ...["R31", "R32", "R33", "R34"],
       ...["E32", "E33", "E34", "E35", "E36"],
       ...[
+        "MJ1",
         "BS1",
         "BS2",
         "BS3",

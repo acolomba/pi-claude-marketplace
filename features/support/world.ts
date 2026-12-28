@@ -611,7 +611,12 @@ export class ScenarioWorld extends World {
 
   /** Loads the worker's verified MCP peer and the public registry probe in a browser terminal. */
   async prepareBrowserTerminal(server: boolean): Promise<void> {
-    const options = await this.browserTerminalOptions(currentRun().sandbox, server);
+    const { sandbox } = currentRun();
+    if (server) {
+      await mkdir(harnessDirectory(sandbox.home), { recursive: true });
+    }
+
+    const options = await this.browserTerminalOptions(sandbox, server);
     this.tuiExtensions = options.extensions ?? [];
     Object.assign(this.tuiVariables, options.variables);
     this.browserArguments = options.arguments;

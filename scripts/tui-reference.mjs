@@ -941,7 +941,7 @@ function pointToMessages(app) {
 }
 
 /**
- * Makes the first operation of the pin fail as it fails in Pi. The pin has one reason for
+ * Makes the chosen operation of the pin fail as it fails in Pi. The pin has one reason for
  * every failure and no causes, so its open message gets those of the fixture. That of a
  * batch has them for each plugin.
  */
@@ -952,8 +952,12 @@ export function seedFailure(app, failure) {
 
   const { operation, reason, causes } = failure;
   const notify = app.notify.bind(app);
-  app.failNext = true;
+  app.failNext = !failure.afterBootstrap;
   app.notify = (text, ...args) => {
+    if (failure.afterBootstrap && text === "Added marketplace " + officialName + ".") {
+      app.failNext = true;
+    }
+
     const generic = ": source unreachable.";
     if (!text.endsWith(generic)) {
       notify(text, ...args);

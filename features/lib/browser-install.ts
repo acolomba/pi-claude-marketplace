@@ -9,7 +9,12 @@ import { setTimeout as delay } from "node:timers/promises";
 import { listedTools, readStubRequests } from "./mcp-stub-server.ts";
 import { REGISTRY_PROBE_COMMAND } from "./pi-registry-probe/snapshot.ts";
 import { PiTuiSession } from "./pi-tui.ts";
-import { callMessageRows, modelCallsOf, writeModelScript } from "./scripted-model/script.ts";
+import {
+  callMessageRows,
+  modelCallsOf,
+  readModelScript,
+  writeModelScript,
+} from "./scripted-model/script.ts";
 import { sendTerminalTurn } from "./scripted-model/terminal-turn.ts";
 import { harnessDirectory, readLogLengths } from "./turn-records.ts";
 
@@ -124,7 +129,12 @@ export async function checkRegistry(
   );
 }
 
-async function callStub(tui: PiTuiSession, profile: McpProfile, home: string) {
+/** Calls app's echo tool through the MCP implementation of the running terminal. */
+export async function callStub(
+  tui: PiTuiSession,
+  profile: McpProfile,
+  home: string,
+): Promise<void> {
   const harness = harnessDirectory(home);
   const deadline = Date.now() + 15000;
   while (!listedTools(await readStubRequests(harness), "app", "stub").includes("echo")) {
@@ -161,6 +171,32 @@ async function callStub(tui: PiTuiSession, profile: McpProfile, home: string) {
   );
 }
 
+/** Checks the live server list after a second reload in the same terminal. */
+export async function checkNoServers(world: ScenarioWorld): Promise<void> {
+  const tui = world.requireTuiSession();
+  if (world.mcpProfile === "builtin") {
+    const mark = tui.markOutput();
+    tui.sendLine("/" + REGISTRY_PROBE_COMMAND + " servers");
+    await tui.waitForTextAfter("Browser MCP servers 0", mark, 12000);
+    return;
+  }
+
+  const harness = harnessDirectory(world.tokens.home);
+  const reply = "Browser server list complete.";
+  await writeModelScript(harness, [
+    ...(await readModelScript(harness)),
+    { tool: "mcp", arguments: {} },
+    { reply },
+  ]);
+  const logs = await sendTerminalTurn(tui, "List the servers", {
+    harness,
+    reply,
+    lengths: await readLogLengths(harness),
+    timeoutMs: 20000,
+  });
+  assert.equal(callMessageRows(modelCallsOf(logs)).at(-1)?.[2], "mcp returned: no servers");
+}
+
 function normalized(data: Files, source: RpcSandbox, target: RpcSandbox): Files {
   const result: Files = new Map();
   for (const [file, text] of data) {
@@ -194,10 +230,6 @@ export async function typedInstallation(
   const [name = "", market = ""] = id.split("@");
   assert.ok(name && market);
   const { sandbox } = await world.oneShotPiLaunch();
-  if (server) {
-    await mkdir(harnessDirectory(sandbox.home), { recursive: true });
-  }
-
   const before = await savedFiles(sandbox);
   const other = scope === "user" ? "project" : "user";
   const target = await counterpart(world, sandbox, before);

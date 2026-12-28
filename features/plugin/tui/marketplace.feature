@@ -182,3 +182,89 @@ Feature: Plugin TUI marketplace
       """
     When the user presses "Escape Escape Escape" in the plugin browser
     Then the plugin picker is closed without a duplicate notice
+
+  @mcp
+  Scenario: One session fills an empty browser and empties it again
+    Given the marketplace "claude-plugins-official" is published as the official marketplace
+    Given the marketplace "claude-plugins-official" offers these plugins with descriptions:
+      | name            | version | description                      |
+      | frontend-design | 1.0.0   | Design and implement interfaces. |
+    Given the marketplace "tools" is published as a dir source
+    Given the marketplace "tools" offers these plugins:
+      | name | version |
+      | app  | 1.0.0   |
+    Given the published plugin "app" of the marketplace "tools" has the stub mcp server "stub"
+    Given the browser terminal uses the active mcp implementation
+    When the user opens the plugin picker with "/claude:plugin browse" in pi's terminal
+    Then the plugin browser has no search field
+    When the user presses "Enter Enter" in the plugin browser
+    Then the browser reports "✓ Added marketplace claude-plugins-official." and "❯ ○ frontend-design (available)" without reload
+    When the user presses "Right Right Ctrl+N" in the plugin browser
+    When the user types "../home/marketplaces/tols" in the plugin browser
+    When the user presses "Enter" in the plugin browser
+    Then the browser reports "⊘ Add marketplace failed: source missing. See Messages." and "❯ Source: ../home/marketplaces/tols" without reload
+    When the user presses "Alt+Backspace" in the source field
+    When the user types "tools" in the plugin browser
+    When the user presses "Enter" in the plugin browser
+    Then the browser reports "✓ Added marketplace tools." and "❯ tools [user]" without reload
+    When the user presses "Left Left Enter Enter Enter" in the plugin browser
+    Then the browser reports "✓ Installed app." and "Components: Skills, MCP servers" with reload
+    When the marketplace "tools" offers these plugins:
+      | name | version |
+      | app  | 2.0.0   |
+    When the published plugin "app" of the marketplace "tools" has the skill "extra" described as "Another skill" with this body:
+      """
+      New in 2.0.0.
+      """
+    When the user presses "Escape Right Right End Enter End Up Enter" in the plugin browser
+    Then the browser reports "✓ Enabled autoupdate for tools." and "❯ Disable autoupdate" with reload
+    When the user presses "Home Down Enter" in the plugin browser
+    Then the browser reports "✓ Updated marketplace tools. Plugins updated: app 1.0.0 → 2.0.0." and "❯ Update marketplace" with reload
+    When the user presses "Ctrl+R" in the plugin browser, which reloads pi
+    Then the plugin picker is closed without a duplicate notice
+    Then the running pi has the skill "app-extra"
+    Then the running pi can call the stub mcp server of app
+    When the user opens the plugin picker with "/claude:plugin browse" in pi's terminal
+    When the user presses "Right Right" in the plugin browser
+    When the user types "tools" in the plugin browser
+    When the user presses "Enter" in the plugin browser
+    Then the plugin browser shows these rows:
+      """
+      ❯ tools [user]
+      1 available • 1 installed -- ../home/marketplaces/tools
+      1\u20131 of 1
+      """
+    When the user presses "Enter End Enter" in the plugin browser
+    Then the removal question highlights "Cancel"
+    When the user presses "Right Enter" in the plugin browser
+    Then the plugin browser shows these rows:
+      """
+      No marketplaces match \u201ctools\u201d. Esc clears the search.
+      ✓ Removed marketplace tools and uninstalled app.
+      Changes applied. Reload now ^R
+      """
+    When the user presses "Escape Enter End Enter" in the plugin browser
+    Then the removal question highlights "Cancel"
+    When the user presses "Right Enter" in the plugin browser
+    Then the plugin browser has no search field
+    Then the plugin browser shows these controls:
+      """
+      ❯ Add marketplace ^N   Bootstrap ^B
+      """
+    Then the plugin browser shows these rows:
+      """
+      No marketplaces. Add one or run Bootstrap.
+      ✓ Removed marketplace claude-plugins-official.
+      Changes applied. Reload now ^R
+      """
+    When the user presses "Ctrl+R" in the plugin browser, which reloads pi
+    Then the plugin picker is closed without a duplicate notice
+    Then the running pi has no skill "app-extra"
+    Then the running pi has no skill "app-skill"
+    Then the running pi offers no mcp servers
+    Then the user scope holds no marketplace record
+    Then the user scope has no installed plugins
+    Then the project scope holds no marketplace record
+    Then the project scope has no browser installation record
+    Then the "claude-plugins.json" file of the project scope does not exist
+    Then the "claude-plugins.local.json" file of the project scope does not exist

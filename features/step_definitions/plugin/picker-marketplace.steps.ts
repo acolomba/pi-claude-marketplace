@@ -7,6 +7,7 @@ import path from "node:path";
 
 import { Given, Then, When } from "@cucumber/cucumber";
 
+import { callStub, checkNoServers } from "../../lib/browser-install.ts";
 import {
   currentPickerScreen,
   holdPickerRead,
@@ -114,3 +115,24 @@ Then(
     assert.equal(existsSync(path.join(root, name)), false);
   },
 );
+
+Then(
+  "the running pi can call the stub mcp server of app",
+  { timeout: 60000 },
+  async function (this: ScenarioWorld) {
+    await callStub(this.requireTuiSession(), this.mcpProfile, this.tokens.home);
+  },
+);
+
+Then(
+  "the running pi offers no mcp servers",
+  { timeout: 30000 },
+  async function (this: ScenarioWorld) {
+    await checkNoServers(this);
+  },
+);
+
+Then("the project scope has no browser installation record", function (this: ScenarioWorld) {
+  const file = path.join(this.scopeRoot("project"), "pi-claude-marketplace", "state.json");
+  assert.equal(existsSync(file), false);
+});

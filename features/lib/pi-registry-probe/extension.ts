@@ -39,6 +39,10 @@ export default function registryProbe(pi: ExtensionAPI): void {
     description: "Report Pi's tools, slash commands, and MCP servers for the behavioral tests.",
     handler: (args, ctx) => {
       const snapshot = snapshotOf(pi);
+      if (args === "servers") {
+        ctx.ui.notify(`Browser MCP servers ${snapshot.mcpServers.length}`, "info");
+      }
+
       if (args.startsWith("browser ")) {
         const commands = snapshot.commands.filter(({ source }) => source === "extension");
         const adapter = commands.some(({ name }) => name === "mcp-adapter");
