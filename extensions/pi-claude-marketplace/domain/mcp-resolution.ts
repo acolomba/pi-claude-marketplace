@@ -19,7 +19,7 @@ import path from "node:path";
 import { hookDebugLog } from "../shared/debug-log.ts";
 import { errorMessage, isErrnoException } from "../shared/errors.ts";
 
-import { MCP_SERVER_MAP_VALIDATOR } from "./components/mcp.ts";
+import { isMcpBundle, MCP_SERVER_MAP_VALIDATOR } from "./components/mcp.ts";
 import { copyManifestBoundary, locateManifestCandidate } from "./manifest-containment.ts";
 import { profileFor } from "./mcp-implementation.ts";
 import { classifyMcpServer } from "./mcp-server-features.ts";
@@ -70,13 +70,6 @@ interface McpMerge {
 
 function isPlainObject(value: unknown): value is Readonly<Record<string, unknown>> {
   return typeof value === "object" && value !== null && !Array.isArray(value);
-}
-
-// D-CF6-01: Claude Code unpacks an `.mcpb` (or legacy `.dxt`) archive and
-// reads a normal server config from it. This extension has no unpack step and
-// no manifest translation, so it does not read a bundle.
-function isMcpBundle(reference: string): boolean {
-  return reference.endsWith(".mcpb") || reference.endsWith(".dxt");
 }
 
 function addDefect(merge: McpMerge, note: string): void {

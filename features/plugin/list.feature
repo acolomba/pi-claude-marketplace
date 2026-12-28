@@ -427,6 +427,7 @@ Feature: Plugin list
       | "tags": "review"          | tags: must be an array of strings     |
       | "settings": "dark"        | settings: must be object              |
       | "skills": 5               | skills: Invalid input                 |
+      | "skills": ["../b"]        | skills: must start with "./"          |
 
   Scenario: A plugin with a refused plugin.json name is listed as unavailable
     Given the marketplace "tools" is published as a dir source

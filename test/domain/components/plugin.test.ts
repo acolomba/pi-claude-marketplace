@@ -282,10 +282,16 @@ const FIELD_CASES: readonly FieldCase[] = [
       "license",
       "repository",
       "$schema",
-      "types",
+
       "headersHelper",
     ],
     passes: ["", "text"],
+    refused: [5, ["text"], null],
+    rule: "must be string",
+  },
+  {
+    fields: ["types"],
+    passes: ["./a.d.ts"],
     refused: [5, ["text"], null],
     rule: "must be string",
   },
@@ -372,7 +378,73 @@ function fieldsWith(field: string, value: unknown): Record<string, unknown> {
   return { [outer]: inner === undefined ? value : { [inner]: value } };
 }
 
+function checkPaths(check: typeof entryFault): void {
+  for (const field of [
+    "skills",
+    "commands",
+    "agents",
+    "workflows",
+    "outputStyles",
+    "themes",
+    "hooks",
+    "mcpServers",
+    "lspServers",
+    "monitors",
+    "types",
+    "experimental.themes",
+    "experimental.outputStyles",
+    "experimental.monitors",
+  ]) {
+    for (const path of ["b", "../b", "/etc/b", "~/b", " ./b", "", "secret\n\x1b[31m"]) {
+      test(`${field} refuses ${JSON.stringify(path)} without repeating it`, () => {
+        // act
+        const fault = check({ source: "./p", ...fieldsWith(field, path) });
+
+        // assert
+        assert.strictEqual(fault, `${field}: must start with "./"`);
+      });
+    }
+
+    for (const path of ["./b", "./../b", "./a\nb"]) {
+      test(`${field} accepts ${JSON.stringify(path)}`, () => {
+        // act
+        const fault = check({ source: "./p", ...fieldsWith(field, path) });
+
+        // assert
+        assert.strictEqual(fault, undefined);
+      });
+    }
+  }
+
+  for (const [fields, expected] of [
+    [{ skills: "." }, undefined],
+    [{ skills: ["./a", "."] }, undefined],
+    [{ skills: ["./a", "b"] }, 'skills: must start with "./"'],
+    [{ commands: "." }, 'commands: must start with "./"'],
+    [{ commands: { a: { source: "b" } } }, 'commands: must start with "./"'],
+    [{ commands: { a: { content: "text" } } }, undefined],
+    [{ mcpServers: "./x.mcpb" }, undefined],
+    [{ mcpServers: "https://example.com/x.mcpb" }, undefined],
+    [{ mcpServers: " https://example.com/x.dxt " }, undefined],
+    [{ mcpServers: "x.mcpb" }, 'mcpServers: must start with "./"'],
+    [{ mcpServers: "https://example.com/x.zip" }, 'mcpServers: must start with "./"'],
+    [{ mcpServers: ["./a.json", { local: { command: "node" } }] }, undefined],
+    [{ experimental: { evals: "b" } }, undefined],
+    [{ skills: "b", experimental: { themes: 5 } }, "experimental.themes: Invalid input"],
+  ] as const) {
+    test(`checks paths in ${JSON.stringify(fields)}`, () => {
+      // act
+      const fault = check({ source: "./p", ...fields });
+
+      // assert
+      assert.strictEqual(fault, expected);
+    });
+  }
+}
+
 describe("entryFault", () => {
+  checkPaths(entryFault);
+
   for (const { fields, passes, refused, rule } of FIELD_CASES) {
     for (const field of fields) {
       test(`${field}: every right value passes`, () => {

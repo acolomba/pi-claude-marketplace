@@ -248,8 +248,8 @@ async function seedMarketplace(opts: {
   readonly resources?: ResourceSet;
   readonly install?: boolean;
   readonly scope?: "user" | "project";
-  /** Declared agent directories; the conventional agents/ directory remains additive. */
-  readonly agentDirectories?: readonly string[];
+  /** Agent files in declaration order. */
+  readonly agentPaths?: readonly string[];
   /**
    * DFEN-01: stamp `defaultEnabled` on the MARKETPLACE ENTRY -- the side that
    * WINS the precedence rule. A knob on the plugin's own plugin.json would
@@ -278,7 +278,7 @@ async function seedMarketplace(opts: {
     pluginName,
     version,
     opts.entryDefaultEnabled,
-    opts.agentDirectories,
+    opts.agentPaths,
   );
 
   const locations = locationsFor(scope, opts.cwd);
@@ -436,7 +436,7 @@ async function mergeManifestEntry(
   version: string,
   /** DFEN-01: stamped on this plugin's entry; absent leaves the field off. */
   defaultEnabled?: boolean,
-  agentDirectories?: readonly string[],
+  agentPaths?: readonly string[],
 ): Promise<string> {
   const manifestPath = path.join(marketplaceRoot, ".claude-plugin", "marketplace.json");
   const plugins: Record<string, string> = {};
@@ -460,8 +460,8 @@ async function mergeManifestEntry(
     declarations[pluginName] = defaultEnabled;
   }
 
-  if (agentDirectories !== undefined) {
-    agentsByPlugin[pluginName] = agentDirectories;
+  if (agentPaths !== undefined) {
+    agentsByPlugin[pluginName] = agentPaths;
   }
 
   return writeManifest(marketplaceRoot, marketplaceName, plugins, declarations, agentsByPlugin);
@@ -1115,7 +1115,7 @@ test("D-PG3-03 / NFR-3: a reinstall whose state save fails restores an earlier o
   });
 });
 
-test("PDEF-01: reinstall preview detects an agent conflict from a later resolved directory", async () => {
+test("PDEF-01: reinstall preview detects an agent conflict from a later declared path", async () => {
   await withHermeticHome(async () => {
     const cwd = await mkdtemp(path.join(tmpdir(), "reinstall-agent-dir-preview-"));
     try {
@@ -1124,7 +1124,7 @@ test("PDEF-01: reinstall preview detects an agent conflict from a later resolved
       await seedMarketplace({
         cwd,
         marketplaceRoot: path.join(cwd, "mp-src"),
-        agentDirectories: ["declared-agents", "agents"],
+        agentPaths: ["./declared-agents/first.md", "./agents/later.md"],
         resources: {
           agents: [
             { directory: "declared-agents", sourceName: "first", body: "First agent.\n" },
@@ -1178,7 +1178,7 @@ test("PDEF-01: reinstall preview detects an agent conflict from a later resolved
   });
 });
 
-test("PDEF-01: reinstall stages every agent directory", async () => {
+test("PDEF-01: reinstall stages every declared agent file", async () => {
   await withHermeticHome(async () => {
     const cwd = await mkdtemp(path.join(tmpdir(), "reinstall-agent-dirs-"));
     try {
@@ -1187,7 +1187,11 @@ test("PDEF-01: reinstall stages every agent directory", async () => {
       await seedMarketplace({
         cwd,
         marketplaceRoot: path.join(cwd, "mp-src"),
-        agentDirectories: ["declared-agents", "agents"],
+        agentPaths: [
+          "./declared-agents/shared-first.md",
+          "./agents/later.md",
+          "./agents/shared-later.md",
+        ],
         resources: {
           agents: [
             {

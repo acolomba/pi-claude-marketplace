@@ -3872,7 +3872,7 @@ test("D-PG4-01: an escaping listed skills path of a root-source entry joins the 
     JSON.stringify({
       name: "marketplace",
       owner: { name: "fixtures" },
-      plugins: [{ name: "empty", source: "./", skills: ["./skills/a", "../outside"] }],
+      plugins: [{ name: "empty", source: "./", skills: ["./skills/a", "./../outside"] }],
     }),
   );
   await mkdir(path.join(marketplaceRoot, "skills", "a"), { recursive: true });
@@ -3904,7 +3904,7 @@ test("D-PG4-01: an escaping listed skills path of a root-source entry joins the 
     },
     {
       discoveryWarnings: [
-        { kind: "discovery", message: "skills path escapes plugin directory: ../outside" },
+        { kind: "discovery", message: "skills path escapes plugin directory: ./../outside" },
       ],
       stagedSkillNames: ["empty-a"],
     },

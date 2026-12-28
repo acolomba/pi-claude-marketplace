@@ -337,7 +337,7 @@ test("D-CF6-01: refuses an array holding an element that is neither a reference 
   );
 });
 
-for (const bundle of ["server.mcpb", "./server.dxt"] as const) {
+for (const bundle of ["server.mcpb", "./server.dxt", " https://example.com/x.mcpb "] as const) {
   test(`D-CF6-01: marks the bundle reference ${bundle} unsupported without reading it`, async () => {
     // arrange
     const resolution = emptyResolution();

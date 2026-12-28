@@ -3233,7 +3233,7 @@ test("D-RG2-01: a plugin whose entry declares hooks in the array form buckets as
       mpName: "mp1",
       manifest: {
         name: "mp1",
-        plugins: [{ name: "hooks-plugin", source: "./hooks-plugin", hooks: ["hooks.json"] }],
+        plugins: [{ name: "hooks-plugin", source: "./hooks-plugin", hooks: ["./hooks.json"] }],
       },
       installablePluginDirs: ["hooks-plugin/skills"],
     });

@@ -2069,7 +2069,7 @@ test("D-PG4-01: a swap to a root-source version that lists an escaping skills pa
       name: "mp",
       owner: { name: "fixtures" },
       plugins: [
-        { name: "hello", source: "./", version: "2.0.0", skills: ["./skills/a", "../outside"] },
+        { name: "hello", source: "./", version: "2.0.0", skills: ["./skills/a", "./../outside"] },
       ],
     }),
   );
@@ -2087,7 +2087,7 @@ test("D-PG4-01: a swap to a root-source version that lists an escaping skills pa
   // assert
   assert.ok(outcome.partition === "updated");
   assert.deepStrictEqual(outcome.stagingWarnings, [
-    { kind: "discovery", message: "skills path escapes plugin directory: ../outside" },
+    { kind: "discovery", message: "skills path escapes plugin directory: ./../outside" },
   ]);
 });
 

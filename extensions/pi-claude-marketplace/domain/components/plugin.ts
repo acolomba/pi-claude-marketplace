@@ -17,7 +17,7 @@ import { Compile } from "typebox/compile";
 import { parseDeclaredDependencies } from "../dependencies.ts";
 import { parseUserConfig } from "../user-config.ts";
 
-import { MCP_SERVERS_SCHEMA } from "./mcp.ts";
+import { isMcpBundle, MCP_SERVERS_SCHEMA } from "./mcp.ts";
 
 const PLUGIN_METADATA_FIELDS = {
   description: Type.Optional(Type.String()),
@@ -194,6 +194,66 @@ const ENTRY_RULES: FieldRules = [
   ["author", rule(isAuthor, "must be an object with a name")],
 ];
 
+/** The rule a path breaks, or undefined if it passes. */
+type PathText = (text: string) => string | undefined;
+
+const PATH_START = 'must start with "./"';
+
+const pathStart: PathText = (text) => (text.startsWith("./") ? undefined : PATH_START);
+
+/** `.` names the plugin's own folder, and only `skills` takes it. */
+const skillsFolder: PathText = (text) => (text === "." ? undefined : pathStart(text));
+
+/** A bundle stands behind a `./` path or an address of any protocol. */
+const mcpSource: PathText = (text) =>
+  isMcpBundle(text) && (text.startsWith("./") || URL.canParse(text.trim()))
+    ? undefined
+    : pathStart(text);
+
+/** The rule of a field whose value is a path, a list of them, or something else. */
+function paths(rule: PathText): FieldRule {
+  return (value) => {
+    for (const item of [value].flat()) {
+      const broken = typeof item === "string" ? rule(item) : undefined;
+      if (broken !== undefined) {
+        return broken;
+      }
+    }
+
+    return undefined;
+  };
+}
+
+/** Only the source of each command names a path. */
+function commandPaths(value: unknown): unknown {
+  return isMap(value)
+    ? Object.values(value)
+        .filter(isMap)
+        .map((command) => command.source)
+    : value;
+}
+
+/** D-CPL5-08: the resolver still checks containment. Even `./../b` passes the prefix check. */
+const PATH_RULES: FieldRules = [
+  ["skills", paths(skillsFolder)],
+  ["commands", (value) => paths(pathStart)(commandPaths(value))],
+  ["agents", paths(pathStart)],
+  ["workflows", paths(pathStart)],
+  ["outputStyles", paths(pathStart)],
+  ["themes", paths(pathStart)],
+  ["hooks", paths(pathStart)],
+  ["mcpServers", paths(mcpSource)],
+  ["lspServers", paths(pathStart)],
+  ["monitors", paths(pathStart)],
+  ["types", paths(pathStart)],
+];
+
+const EXPERIMENTAL_PATH_RULES: FieldRules = [
+  ["themes", paths(pathStart)],
+  ["outputStyles", paths(pathStart)],
+  ["monitors", paths(pathStart)],
+];
+
 const AUTHOR_RULES: FieldRules = [
   ["email", TEXT],
   ["url", TEXT],
@@ -231,6 +291,8 @@ export function entryFault(entry: Readonly<Record<string, unknown>>): string | u
   return isText(entry.source) || isMap(entry.source)
     ? (firstFault(entry, ENTRY_RULES) ??
         firstFault(entry.author, AUTHOR_RULES, "author.") ??
-        manifestFault(entry))
+        manifestFault(entry) ??
+        firstFault(entry, PATH_RULES) ??
+        firstFault(entry.experimental, EXPERIMENTAL_PATH_RULES, "experimental."))
     : `source: ${INVALID_INPUT}`;
 }

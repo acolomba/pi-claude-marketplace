@@ -651,8 +651,8 @@ export async function seedPathMarketplace(opts: {
       hasSkill?: boolean;
       hasCommand?: boolean;
       hasAgent?: boolean;
-      /** Declared agent directories; the conventional agents/ directory remains additive. */
-      agentDirectories?: readonly string[];
+      /** Agent files in declaration order. */
+      agentPaths?: readonly string[];
       /** Agent files to distribute across declared and conventional directories. */
       agents?: readonly SeededUpdateAgent[];
       hasMcp?: boolean;
@@ -746,7 +746,7 @@ export async function seedPathMarketplace(opts: {
     name,
     source: spec.rawSourceOverride ?? `./plugins/${name}`,
     version: spec.version,
-    ...(spec.agentDirectories !== undefined && { agents: [...spec.agentDirectories] }),
+    ...(spec.agentPaths !== undefined && { agents: [...spec.agentPaths] }),
     ...(spec.entryDefaultEnabled !== undefined && { defaultEnabled: spec.entryDefaultEnabled }),
   }));
   const manifest = { name: marketplaceName, owner: { name: "fixtures" }, plugins: entries };
@@ -1339,7 +1339,7 @@ test("PROV-02/PROV-03: update never promotes a dependency record's provenance", 
   });
 });
 
-test("PDEF-01: update preview detects an agent conflict from a later resolved directory", async () => {
+test("PDEF-01: update preview detects an agent conflict from a later declared path", async () => {
   await withHermeticHome(async () => {
     const cwd = await createCaseDir("update-agent-dir-preview-");
     try {
@@ -1353,7 +1353,7 @@ test("PDEF-01: update preview detects an agent conflict from a later resolved di
           hello: {
             version: "1.0.1",
             hasSkill: false,
-            agentDirectories: ["declared-agents", "agents"],
+            agentPaths: ["./declared-agents/first.md", "./agents/later.md"],
             agents: [
               { directory: "declared-agents", sourceName: "first" },
               { sourceName: "later" },
@@ -1420,7 +1420,7 @@ test("PDEF-01: update preview detects an agent conflict from a later resolved di
   });
 });
 
-test("PDEF-01: update stages every agent directory and warns on a later duplicate", async (t) => {
+test("PDEF-01: update stages every declared agent file and warns on a later duplicate", async (t) => {
   await withHermeticHome(async () => {
     // arrange
     const cwd = await createCaseDir("update-agent-dirs-");
@@ -1438,7 +1438,11 @@ test("PDEF-01: update stages every agent directory and warns on a later duplicat
         hello: {
           version: "1.0.1",
           hasSkill: false,
-          agentDirectories: ["declared-agents", "agents"],
+          agentPaths: [
+            "./declared-agents/shared-first.md",
+            "./agents/later.md",
+            "./agents/shared-later.md",
+          ],
           agents: [
             {
               directory: "declared-agents",
