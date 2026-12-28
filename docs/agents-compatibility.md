@@ -107,6 +107,16 @@ The commands that name [fields with no effect](#fields-that-have-no-effect) in a
 
 An agent with no `tools` list also keeps an MCP server that it denies by name, such as `mcp__srv` (AGTSERVERDENY-01, an open item of this project). It keeps a single tool that it denies too, such as `mcp__srv__echo`, when the server is your own and not one of the plugin's. The generated file then holds a warning that the entry is ignored.
 
+A deny of a single tool leaves the `mcp` tool of pi-mcp-adapter. An agent with no `tools` list can call every tool of every server through it, also the denied one. Only `mcp__*` takes the `mcp` tool away.
+
+Under pi-mcp-adapter, a plugin server can lose its entry in `mcp-adapter.json` when you save a [secret](mcp-compatibility.md#servers-that-use-a-secret). Its tools then have other names. So when an agent denies a single tool of a server that names an option, the generated file excludes the tool under each name that pi-mcp-adapter can give it, together with the server's own proxy tool (D-PO5-04, `features/mcp-server/agent-grants.feature`). These limits remain:
+
+- For a tool with a long name, `excludeTools` holds a pattern on the first 55 characters of the name. The pattern can take away a second tool of the same server that starts in the same way.
+- When a server has two tools such as `get.it` and `get-it`, deny each one with the name that the server gives it. A deny of `get_it` misses both.
+- An agent that grants a whole server and denies one of its tools loses the grant while the server has no entry. The commands say so in the notice `MCP tools of an agent left out.`
+
+See [Customizing generated agents](mcp-compatibility.md#customizing-generated-agents) for the rules of the grants.
+
 If a deny list takes away every tool of the agent's `tools` list, the install refuses the agent (AG-11). Claude Code runs such an agent with no tools.
 
 The [evidence page](research/claude-agent-tool-lists.md) has the runs. The scenarios are in [`features/agent/invocation.feature`](../features/agent/invocation.feature), [`features/mcp-server/agent-grants.feature`](../features/mcp-server/agent-grants.feature) and [`features/plugin/subagent-child.feature`](../features/plugin/subagent-child.feature).

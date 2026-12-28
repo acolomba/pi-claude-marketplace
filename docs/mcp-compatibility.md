@@ -680,7 +680,7 @@ For a secret in `env` or `headers`, the entry holds this text under pi-mcp-adapt
 "env": { "TOKEN": "!'<path of node>' '<path of print-option>' <argument>" }
 ```
 
-The command starts `print-option`, a small program of this extension, with the Node that runs Pi. The argument names the plugin with the source of its marketplace, your two files with saved values, and the parts of the field. It is encoded, and it holds no value. The program reads the secret from the file and prints the text of the field. If the program cannot give the text, it prints nothing, and the server does not connect.
+The command starts `print-option`, a small program of this extension, with the Node that runs Pi. The argument names the plugin with the source of its marketplace, your two files with saved values, and the parts of the field. It never holds a secret. It is encoded and not encrypted, so everyone who can read the entry can read these names and paths, which show your home folder. Look at this before you share the `.pi/mcp-adapter.json` of a project. The program reads the secret from the file and prints the text of the field. If the program cannot give the text, it prints nothing, and the server does not connect.
 
 A new secret reaches the server at the next `/reload`. The entry does not change, so pi-mcp-adapter asks for no new approval of a project server.
 
@@ -714,7 +714,7 @@ Evidence: `features/hook/mcp-tool-names.feature`, `features/skill/run-tool-limit
 
 Such a server has no direct tools, because pi-mcp-adapter gives none to a server in its memory. So `alwaysLoad: true` of a plugin has no effect. The model calls a tool through `mcp` or through the server's own tool. It gets the tool under its name in Pi only through Pi's `tool_search`.
 
-In a project, Pi's trust is the only gate. pi-mcp-adapter does not ask whether to allow the server, and Claude Code does not ask for any plugin server. In a project that Pi does not trust, this extension does not register the server (`features/mcp-server/secrets.feature`).
+In a project, Pi's trust is the only gate. pi-mcp-adapter does not ask whether to allow the server, and it reads no earlier answer. So a server that waited for your approval, or that you did not approve, starts after a secret gets a value in its `command`, `args`, or `url`. `/mcp-adapter disable` turns it off. Claude Code does not ask for any plugin server. In a project that Pi does not trust, this extension does not register the server (`features/mcp-server/secrets.feature`).
 
 An agent that grants tools of such a server gets another `tools:` list. See [Customizing generated agents](#customizing-generated-agents).
 
@@ -764,13 +764,21 @@ A secret must reach the server as plain text, so these places can show it (D-PO4
 - The file `mcp.log` of pi-mcp-adapter in your Pi agent folder, when the server sends the secret as a log message.
 - The debug log of npm, when `npx` starts a package that npm cannot keep in its cache, and the secret is in `args`.
 - The temporary file that pi-mcp-adapter writes for a large result. Its mode is 0600, so only your user can read it (read in source).
+- The error output of Pi, when pi-mcp-adapter logs an error of the server or its address there (read in source).
 - The screen: the text of `/mcp-adapter status`, and the partial output of a call that still runs. Pi saves neither.
-- The store of pi-mcp-adapter for sign-ins, which keeps the address of a server (read in source).
+- The store of pi-mcp-adapter for sign-ins, which keeps the address of a server, and so a secret in `url` (read in source).
 - Another Pi extension, because it can ask pi-mcp-adapter or Pi for the definition of a server.
 - The answer of a server to an `mcp_tool` hook. See [MCP tool hooks](hooks-compatibility.md#mcp-tool-hooks).
 - A command of the bash tool, or any other program that runs as you, when it reads `claude-plugins.secrets.json`.
 
-In the result of an MCP tool, this extension replaces each saved secret of 8 or more characters with `[secret]` before the model, the hooks, and the session file get it. It does so under both implementations, also for the error text of a server that fails (D-PO5-06, `features/mcp-server/tool-results.feature`, `features/mcp-server/secrets.feature`). A shorter secret stays as it is, because such a text also stands in normal text. A secret that the server changed, for example into base64, stays too.
+In the result of an MCP tool, this extension replaces each saved secret of 8 or more characters with `[secret]` before the model, the hooks, and the session file get it. It does so under both implementations, also for the error text of a server that fails (D-PO5-06, `features/mcp-server/tool-results.feature`, `features/mcp-server/secrets.feature`). The replacement also finds a secret in the common forms that it has in JSON text and in an address. These texts stay as they are:
+
+- a secret of fewer than 8 characters, because such a text also stands in normal text
+- a secret in another form, for example in base64 or split into parts
+- the data of an image
+- the result of any other tool, such as `bash` or `read`
+
+If the replacement itself fails, the result stays as the server gave it, and only the debug log has a line about it.
 
 ##### What does not work for a secret
 
