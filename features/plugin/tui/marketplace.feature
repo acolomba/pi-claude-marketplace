@@ -268,3 +268,73 @@ Feature: Plugin TUI marketplace
     Then the project scope has no browser installation record
     Then the "claude-plugins.json" file of the project scope does not exist
     Then the "claude-plugins.local.json" file of the project scope does not exist
+
+  Scenario: A resize keeps the marked action of a marketplace
+    Given the git repository "zed" holds these plugins:
+      | name | version | path |
+      | zed  | 1.0.0   |      |
+    Given the marketplace "tools" is published as a dir source
+    Given the marketplace "tools" offers these plugins:
+      | name | version |
+      | app  | 1.0.0   |
+    Given the marketplace "tools" offers these plugins from git repositories:
+      | name | source kind | repository | pinned |
+      | zed  | github      | zed        | false  |
+    Given the marketplace "tools" is added to the project scope
+    Given the user has run "/claude:plugin install app@tools --scope project"
+    Given the marketplace "tools" has the stored url source "https://example.test/teams/marketplaces/development-tools/marketplace.json" in the project scope
+    When the user opens the plugin picker with "/claude:plugin browse" in pi's terminal
+    When the user resizes pi's terminal to 60 columns and 20 rows
+    When the user presses "Right Right Enter End Up" in the plugin browser
+    Then the plugin browser shows these rows:
+      """
+      ‹ tools [project]
+      Source: https://example.test/teams/marketplaces/developm…
+      Available: 2 plugins · Installed: app · Autoupdate: off
+      Browse plugins (2)
+      Info
+      Update marketplace
+      Update plugins
+      Fetch plugins
+      Reinstall plugins
+      ❯ Enable autoupdate
+      Remove marketplace
+      """
+    When the user resizes pi's terminal to 100 columns and 32 rows
+    Then the plugin browser shows these rows:
+      """
+      ‹ tools [project]
+      Source:      https://example.test/teams/marketplaces/development-tools/marketplace.json
+      Available:   2 plugins
+      Installed:   app
+      Autoupdate:  off
+      Browse plugins (2)
+      Update marketplace
+      Update plugins
+      Fetch plugins
+      Reinstall plugins
+      ❯ Enable autoupdate
+      Remove marketplace
+      """
+    When the user resizes pi's terminal to 59 columns and 20 rows
+    Then the browser shows the resize message for 59 columns and 20 rows
+    When the user resizes pi's terminal to 60 columns and 20 rows
+    Then the plugin browser marks the row "Enable autoupdate"
+    When the user presses "Enter" in the plugin browser
+    Then the plugin browser shows these rows:
+      """
+      ‹ tools [project]
+      Source: https://example.test/teams/marketplaces/developm…
+      Available: 2 plugins · Installed: app · Autoupdate: on
+      Browse plugins (2)
+      Info
+      Update marketplace
+      Update plugins
+      Fetch plugins
+      Reinstall plugins
+      ❯ Disable autoupdate
+      Remove marketplace
+      ✓ Enabled autoupdate for tools.
+      """
+    When the user presses "Escape Escape" in the plugin browser
+    Then the plugin picker is closed without a duplicate notice

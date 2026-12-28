@@ -987,8 +987,9 @@ async function runLive(root, source, scenario) {
     ["C8-long", "C8-apostrophe-info", "C8-question-info"].includes(scenario.id) &&
     scenario.columns >= 79
   ) {
-    const events = scenario.events.map((step) =>
-      step.name === "End" ? { ...step, unchanged: true } : step,
+    const lastEnd = scenario.events.findLastIndex((step) => step.name === "End");
+    const events = scenario.events.map((step, index) =>
+      index === lastEnd ? { ...step, unchanged: true } : step,
     );
     scenario = { ...scenario, events };
   }
@@ -1061,11 +1062,11 @@ const lengths = {
   "C7-controls": 4,
   "C7-wide": 4,
   "C8-short": 6,
-  "C8-long": 10,
+  "C8-long": 13,
   "C8-apostrophe": 6,
   "C8-question": 6,
-  "C8-apostrophe-info": 10,
-  "C8-question-info": 10,
+  "C8-apostrophe-info": 13,
+  "C8-question-info": 13,
   "C8-stale": 3,
   "C9-join-start": 9,
   "C9-join-wrap": 9,
@@ -1220,11 +1221,11 @@ const lengths = {
   P5: 17,
   P6: 14,
   P7: 36,
-  P8: 12,
+  P8: 16,
   "P7-notice": 8,
-  P9: 24,
-  P15: 15,
-  "P15-mixed": 11,
+  P9: 40,
+  P15: 22,
+  "P15-mixed": 14,
   P18: 21,
   S1: 7,
   S2: 10,
@@ -1350,6 +1351,7 @@ const lengths = {
   "AU3-already": 12,
   MV3: 6,
   MJ1: 18,
+  MV4: 13,
   "MV1-none": 6,
   MV1: 9,
   "MV1-value": 6,
@@ -1363,7 +1365,7 @@ const lengths = {
   "W8-gone": 13,
   "W9-reopen": 5,
   "W10-below": 6,
-  "Q1-box": 12,
+  "Q1-box": 20,
   "Q2-click": 17,
   "Q3-keep": 22,
   "Q4-none": 12,
@@ -1761,7 +1763,9 @@ const shrinks = ({ id }) => id === "L6" || id.startsWith("K4-");
 
 // A resize inside a route stays at 120 by 40 only.
 function droppedResizes({ id, columns }) {
-  return columns === 120 ? 0 : ({ E5: 1, I1: 1, N14: 2, "U5-list": 1, "U10-names": 1 }[id] ?? 0);
+  return columns === 120
+    ? 0
+    : ({ E5: 1, I1: 1, MV4: 4, N14: 2, "U5-list": 1, "U10-names": 1 }[id] ?? 0);
 }
 
 function checkMatrix(inventory, matrix) {
@@ -2581,7 +2585,10 @@ if (mode === "--negative") {
           "\x1b[C",
           "\x1b[C",
           "\r",
-          "\x1b[B",
+          "\x1b[F",
+          "\x1b[A",
+          "\x1b[A",
+          "\x1b[A",
           "\r",
           "\x1b[F",
           "\x1b",
@@ -2589,7 +2596,7 @@ if (mode === "--negative") {
           "\x1b",
         ]);
         assert.throws(
-          () => checkRoute({ ...route, events: route.events.toSpliced(5, 1) }),
+          () => checkRoute({ ...route, events: route.events.toSpliced(8, 1) }),
           /missing transition/u,
         );
       } else if (route.id === "C8-stale") {
@@ -3065,6 +3072,7 @@ if (mode === "--negative") {
       ...["E32", "E33", "E34", "E35", "E36"],
       ...[
         "MJ1",
+        "MV4",
         "BS1",
         "BS2",
         "BS3",

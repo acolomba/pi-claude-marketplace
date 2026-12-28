@@ -85,7 +85,11 @@ Feature: Plugin TUI catalog text
       Enable autoupdate
       Remove marketplace
       """
-    When the user presses "Down Enter" in the plugin browser
+    When the user presses "End" in the plugin browser
+    Then the plugin browser marks the row "Remove marketplace"
+    When the user presses "Up Up Up" in the plugin browser
+    Then the plugin browser marks the row "Info"
+    When the user presses "Enter" in the plugin browser
     Then the terminal has exposed no source credentials
     Then the plugin browser shows these rows:
       """

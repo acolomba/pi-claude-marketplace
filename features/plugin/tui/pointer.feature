@@ -49,7 +49,25 @@ Feature: Plugin TUI pointer
       """
     When the user presses "PgDn" in the plugin browser
     Then the plugin browser marks the row "○ lib-19 (available)  @tools  [project]"
-    When the user presses "Escape Escape" in the plugin browser
+    When the user presses "Escape Right Right Enter Enter" in the plugin browser
+    Then the list shows the range "1\u201313 of 40"
+    When the user presses "PgDn" in the plugin browser
+    Then the list shows the range "14\u201326 of 40"
+    Then the plugin browser marks the row "○ lib-14 (available)  [project]"
+    When the user presses "PgDn" in the plugin browser
+    Then the list shows the range "27\u201339 of 40"
+    Then the plugin browser marks the row "○ lib-27 (available)  [project]"
+    When the user presses "PgUp" in the plugin browser
+    Then the list shows the range "14\u201326 of 40"
+    When the user presses "PgUp" in the plugin browser
+    Then the list shows the range "1\u201313 of 40"
+    When the user presses "End" in the plugin browser
+    Then the plugin browser marks the row "○ lib-40 (available)  [project]"
+    When the user presses "PgUp" in the plugin browser
+    Then the plugin browser marks the row "○ lib-27 (available)  [project]"
+    When the user presses "Home" in the plugin browser
+    Then the plugin browser marks the row "○ lib-01 (available)  [project]"
+    When the user presses "Escape Escape Escape" in the plugin browser
     Then the plugin picker is closed without a duplicate notice
 
   Scenario: Page keys leave out no plugin where only some have a description
@@ -85,7 +103,15 @@ Feature: Plugin TUI pointer
     Then the list shows the range "11\u201322 of 60"
     When the user presses "PgUp" in the plugin browser
     Then the list shows the range "1\u201314 of 60"
-    When the user presses "Escape" in the plugin browser
+    When the user presses "Right Right Enter Enter" in the plugin browser
+    Then the list shows the range "1\u201313 of 60"
+    When the user presses "PgDn" in the plugin browser
+    Then the list shows the range "14\u201323 of 60"
+    When the user presses "PgDn" in the plugin browser
+    Then the list shows the range "24\u201329 of 60"
+    When the user presses "Home" in the plugin browser
+    Then the list shows the range "1\u201313 of 60"
+    When the user presses "Escape Escape Escape" in the plugin browser
     Then the plugin picker is closed without a duplicate notice
 
   Scenario: A click focuses a plugin and a second click opens it
@@ -336,6 +362,29 @@ Feature: Plugin TUI pointer
     Given the marketplace "tools" is added to the project scope
     When the user opens the plugin picker with "/claude:plugin browse" in pi's terminal
     When the user resizes pi's terminal to 80 columns and 24 rows
+    Then the list shows the range "1\u201314 of 40"
+    When the user turns the wheel up over the plugin browser, which changes nothing
+    When the user presses the scrollbar ↓
+    Then the list shows the range "2\u201315 of 40"
+    Then the plugin browser marks the row "○ lib-02 (available)  @tools  [project]"
+    When the user turns the wheel down over the plugin browser
+    Then the list shows the range "3\u201316 of 40"
+    Then the plugin browser marks the row "○ lib-03 (available)  @tools  [project]"
+    When the user turns the wheel up over the plugin browser
+    Then the list shows the range "2\u201315 of 40"
+    Then the plugin browser marks the row "○ lib-03 (available)  @tools  [project]"
+    When the user presses the scrollbar ↑
+    Then the list shows the range "1\u201314 of 40"
+    When the user drags the scrollbar thumb to the end
+    Then the list shows the range "27\u201340 of 40"
+    Then the plugin browser marks the row "○ lib-27 (available)  @tools  [project]"
+    When the user turns the wheel down over the plugin browser, which changes nothing
+    When the user drags the scrollbar thumb to the start
+    Then the list shows the range "1\u201314 of 40"
+    Then the plugin browser marks the row "○ lib-14 (available)  @tools  [project]"
+    When the user presses the scrollbar middle
+    Then the list shows the range "21\u201334 of 40"
+    Then the plugin browser marks the row "○ lib-21 (available)  @tools  [project]"
     When the user presses "Right Right Enter Enter" in the plugin browser
     Then the list shows the range "1\u201313 of 40"
     When the user turns the wheel up over the plugin browser, which changes nothing

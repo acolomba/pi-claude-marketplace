@@ -58,7 +58,25 @@ Feature: Plugin TUI selection
       ↑ ↓ navigate · i install 1 · Enter details · type to search
       ← → tabs · Esc close
       """
-    When the user presses "Right Right Enter Enter" in the plugin browser
+    When the user presses "Right Right Enter End" in the plugin browser
+    Then the plugin browser shows these rows:
+      """
+      ‹ tools [project]
+      Source:      {home}/marketplaces/tools
+      Available:   5 plugins
+      Installed:   app
+      Autoupdate:  off
+      Browse plugins (5)
+      Update marketplace
+      Update plugins
+      Fetch plugins
+      Reinstall plugins
+      Enable autoupdate
+      ❯ Remove marketplace
+      """
+    When the user presses "Home" in the plugin browser
+    Then the plugin browser marks the row "Browse plugins (5)"
+    When the user presses "Enter" in the plugin browser
     Then the plugin browser shows these boxes:
       """
       ❯     ● app (installed)  [project]

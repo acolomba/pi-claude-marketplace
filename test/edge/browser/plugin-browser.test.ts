@@ -12431,6 +12431,22 @@ describe("Every end of a change has a message", () => {
     assert.deepStrictEqual(view.session.messages[0]?.lines, [text]);
   });
 
+  test("PBM-01: the marked action survives a resize below the minimum width", async () => {
+    // arrange
+    const view = setup([market([], { source: "/tools/" + "a".repeat(48) })]);
+    await view.press(...toMarket, end, up);
+
+    // act
+    view.terminal.columns = 59;
+    const small = view.screen();
+    view.terminal.columns = 60;
+    const recovered = view.screen();
+
+    // assert
+    assert.match(small, /Resize to at least 60 columns/u);
+    assert.match(recovered, /Info\nUpdate marketplace\n❯ Enable autoupdate\nRemove marketplace/u);
+  });
+
   test("PBM-04: a failed marketplace update retries that scope and keeps its marker across resizes", async () => {
     // arrange
     const place = market([], { source: "/tools/" + "a".repeat(48) });

@@ -150,6 +150,11 @@ function described(description) {
 }
 
 const toolsFolder = "../home/marketplaces/tools";
+const marketUrl = "https://example.test/teams/marketplaces/development-tools/marketplace.json";
+const storedTools = {
+  ...tools(project),
+  stored: { kind: "url", raw: marketUrl, display: marketUrl },
+};
 const longSource = "/home/日本語/プラグイン/市場/very/long/path/to/marketplaces/日本/tools";
 const addressWithPassword = "https://alice:demo@example.test/acme/tools.git?token=DEMO42";
 /** The folder of `tools` holds a marketplace that no scope has yet. */
@@ -404,22 +409,14 @@ const installedRepository = catalog([tools(project)], undefined, installedApp);
 const searchable = catalog([tools(project)], pair);
 const searchableInstalled = catalog([tools(project)], pair, installedApp);
 
-// Browse must fit on both sides at 60 and 61 columns, where Bootstrap ^B gives the
-// prototype one more row of controls. So only eight plugins can be installed, and the
-// catalog lists the other 32 as unavailable.
 const missing = { blocked: true, components: [], reasons: ["source missing"] };
-const longCatalog = catalog(
-  [tools(project)],
-  numberedLibraries(40).map((p, i) => (i < 7 || i === 39 ? p : { ...p, ...missing })),
-);
+const longCatalog = catalog([tools(project)], numberedLibraries(40));
 
 // The first page mixes plugins with and without a description, and every later page has
 // only plugins without one. There the prototype leaves out no plugin.
 const mixedCatalog = catalog(
   [tools(project)],
-  numberedLibraries(40).map((p, i) =>
-    i < 4 ? { ...p, description: "Checks the code." } : { ...p, ...missing },
-  ),
+  numberedLibraries(40).map((p, i) => (i < 4 ? { ...p, description: "Checks the code." } : p)),
 );
 
 // Both scopes offer app and lint, so each record of the marketplace has its own entry.
@@ -773,6 +770,19 @@ function small(columns, rows, close) {
   return scenario;
 }
 
+const scrollCatalog = [
+  pointer("wheel up", undefined, true),
+  ...arrowCell("↓"),
+  pointer("wheel down"),
+  pointer("wheel up"),
+  ...arrowCell("↑"),
+  ...drag("end"),
+  pointer("wheel down", undefined, true),
+  ...drag("start"),
+  pointer("press", bar("end")),
+  pointer("release", bar("end"), true),
+];
+
 // Each production-only note identifies the part that needs the matching
 // public scenario. The shared prefix is still subject to full cell equality.
 cases.push(
@@ -789,6 +799,14 @@ cases.push(
     ],
     "Only Pi can update the plugin, reload, call its MCP server and remove it.",
   ),
+  route("MV4", catalog([storedTools], [app, zed], installedApp), [
+    "X Right Right Enter End Up",
+    { name: "Compact page", columns: 60, rows: 20 },
+    { name: "Wide page", columns: 100, rows: 32 },
+    { name: "Below minimum width", columns: 59, rows: 20 },
+    { name: "Recover page", columns: 60, rows: 20 },
+    "Enter Back Exit",
+  ]),
   route("BS1", empty, "X IgnoreDown Right Right Ctrl+B Back Exit"),
   route(
     "BS2-browse",
@@ -1116,16 +1134,7 @@ cases.push(
   route(
     "RM9",
     catalog(
-      [
-        {
-          ...tools(project),
-          stored: {
-            kind: "url",
-            raw: "https://example.test/teams/marketplaces/development-tools/marketplace.json",
-            display: "https://example.test/teams/marketplaces/development-tools/marketplace.json",
-          },
-        },
-      ],
+      [storedTools],
       [...numberedLibraries(12), zed],
       numberedLibraries(12).map((p) => held(project, false, p)),
     ),
@@ -1375,11 +1384,10 @@ cases.push(
     "X Right Right Enter Back Exit",
     privateSource,
   ),
-  // Down reaches Source Info on both sides while Phase 6 actions follow it on the pin.
   route(
     "C8-long",
     catalog([{ ...tools(project), stored: catalogSource(true) }]),
-    "X Right Right Enter Down Enter End Back Back Exit",
+    "X Right Right Enter End Up Up Up Enter End Back Back Exit",
     privateSource,
   ),
   route("C9-start", described("❯ Install"), inspectProse, quoted),
@@ -1401,13 +1409,13 @@ cases.push(
   route(
     "C8-apostrophe-info",
     wrappedSource("org's/catalog.json?token=demo", "org's/catalog.json?token=***"),
-    "X Right Right Enter Down Enter End Back Back Exit",
+    "X Right Right Enter End Up Up Up Enter End Back Back Exit",
     privateSource,
   ),
   route(
     "C8-question-info",
     wrappedSource("m?token=demo?private", "m?token=***"),
-    "X Right Right Enter Down Enter End Back Back Exit",
+    "X Right Right Enter End Up Up Up Enter End Back Back Exit",
     privateSource,
   ),
   route(
@@ -2223,7 +2231,7 @@ cases.push(
   route(
     "Q1-box",
     everyStatus,
-    "X Ctrl+F Space Down Down Space Back Space Down Down IgnoreSpace Exit",
+    "X Ctrl+F Space Down Down Space Back Space Down Down IgnoreSpace Right Right Enter End Home Enter Back Back Exit",
   ),
   route("Q2-click", searchable, [
     "X Space",
@@ -3162,7 +3170,9 @@ cases.push(
     "A question mark on a list opens Help in the prototype, so only Pi checks that key.",
   ),
   route("P8", longCatalog, [
-    "X Right Right Enter Enter End",
+    "X End",
+    typed("lib-40"),
+    "Back Back Right Right Enter Enter End",
     typed("lib-40"),
     "Back Back Back Back Exit",
   ]),
@@ -3257,26 +3267,19 @@ cases.push(
     "The prototype has no companion probe, so only Pi shows a notice of two rows.",
   ),
   route("P9", longCatalog, [
-    "X Right Right Enter Enter",
-    pointer("wheel up", undefined, true),
-    ...arrowCell("↓"),
-    pointer("wheel down"),
-    pointer("wheel up"),
-    ...arrowCell("↑"),
-    ...drag("end"),
-    pointer("wheel down", undefined, true),
-    ...drag("start"),
-    pointer("press", bar("end")),
-    pointer("release", bar("end"), true),
+    "X",
+    ...scrollCatalog,
+    "Right Right Enter Enter",
+    ...scrollCatalog,
     "Back Back Exit",
   ]),
   route("P15", longCatalog, [
-    "X Right Right Enter Enter PgDn PgDn PgUp PgUp End PgUp Home Back Back Exit",
+    "X PgDn PgDn PgUp PgUp End PgUp Home Right Right Enter Enter PgDn PgDn PgUp PgUp End PgUp Home Back Back Exit",
   ]),
   route(
     "P15-mixed",
     mixedCatalog,
-    "X Right Right Enter Enter PgDn PgDn Home Back Back Exit",
+    "X PgDn PgDn Home Right Right Enter Enter PgDn PgDn Home Back Back Exit",
     "The prototype skips plugins where the next page has room for fewer, so only Pi pages through such a list.",
   ),
   route("P18", described(numberedWords(500)), [
@@ -3660,6 +3663,11 @@ const branches = [
     "marketplace",
     "One session fills an empty browser and empties it again",
     [["MJ1", [], 45, "lost row"]],
+  ],
+  [
+    "marketplace",
+    "A resize keeps the marked action of a marketplace",
+    [["MV4", [], 13, "lost focus"]],
   ],
   ["update-marketplace", "Updating a marketplace from its page", [["MU1", [], 9, "lost row"]]],
   [
@@ -4051,7 +4059,7 @@ const branches = [
           "anifest/catalog-23/regional/2026/manifest/end?token ┃",
           "=***&key=***#ref=***".padEnd(52) + "┃",
         ],
-        19,
+        23,
         "wrapped source leak",
       ],
       [
@@ -4061,7 +4069,7 @@ const branches = [
           "anifest/catalog-23/regional/2026/manifest/org's/cat ┃",
           "alog.json?token=***&token=***#ref=***".padEnd(52) + "┃",
         ],
-        19,
+        23,
         "wrapped token leak",
       ],
       [
@@ -4071,7 +4079,7 @@ const branches = [
           "anifest/catalog-23/regional/2026/manifest/m?token=* ┃",
           "**&token=***#ref=***".padEnd(52) + "┃",
         ],
-        19,
+        23,
         "wrapped query leak",
       ],
     ],
@@ -4870,7 +4878,7 @@ const branches = [
   [
     "search",
     "A long catalog shows a scrollbar and reaches its last plugin",
-    [["P8", [], 9, "lost focus"]],
+    [["P8", [], 14, "lost focus"]],
   ],
   ["pointer", "Page keys reach the first and the last plugin", [["P15", [], 12, "wrong range"]]],
   [
@@ -4892,7 +4900,7 @@ const branches = [
     "A click works while an install notice of two rows shows",
     [["P7-notice", [], 12, "lost focus"]],
   ],
-  ["pointer", "The scrollbar and the wheel move a long catalog", [["P9", [], 21, "wrong range"]]],
+  ["pointer", "The scrollbar and the wheel move a long catalog", [["P9", [], 44, "wrong range"]]],
   ["pointer", "Long Info scrolls by wheel, scrollbar and keys", [["P18", [], 14, "wrong range"]]],
   ["text-editing", "A cut is restored in another search field", [["T10", [], 15, "lost cut"]]],
   ["text-editing", "Word cuts join in reading order", [["T6", [], 16, "lost cut"]]],

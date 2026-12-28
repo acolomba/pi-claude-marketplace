@@ -568,7 +568,16 @@ Feature: Plugin TUI search
     Given the marketplace "tools" offers 40 numbered plugins
     Given the marketplace "tools" is added to the project scope
     When the user opens the plugin picker with "/claude:plugin browse" in pi's terminal
-    When the user presses "Right Right Enter Enter" in the plugin browser
+    When the user presses "End" in the plugin browser
+    Then the plugin browser marks the row "○ lib-40 (available)  @tools  [project]"
+    When the user types "lib-40" in the plugin browser
+    Then the plugin browser has no scrollbar
+    Then the plugin browser shows these rows:
+      """
+      ○ lib-40 (available)  @tools  [project]
+      1\u20131 of 1
+      """
+    When the user presses "Escape Escape Right Right Enter Enter" in the plugin browser
     Then the plugin browser marks the row "○ lib-01 (available)  [project]"
     Then the scrollbar shows "↑┃┃┃┃┃┃┃┃┃┃┃┃┃┃┃┃┃┃┃││││││││↓"
     When the user presses "End" in the plugin browser

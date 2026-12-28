@@ -5092,9 +5092,10 @@ export class PluginBrowser {
       this.pointer.cancel();
     }
 
+    // A frame below the minimum size remaps the cursor but draws no items.
     const marketMark =
       width !== this.width && this.page.kind === "market"
-        ? idOf(this.items[this.position.cursor])
+        ? idOf(this.actions(this.page)[this.position.cursor])
         : undefined;
     this.width = width;
     if (marketMark) {
