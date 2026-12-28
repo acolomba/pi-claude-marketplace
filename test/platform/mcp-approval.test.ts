@@ -10,7 +10,10 @@ import { callMcpTool } from "../../extensions/pi-claude-marketplace/platform/mcp
 
 import { captureDebugLog } from "./debug-log-capture.ts";
 
-import type { McpReachedCall } from "../../extensions/pi-claude-marketplace/platform/mcp-approval.ts";
+import type {
+  McpReachedCall,
+  McpUncheckedCall,
+} from "../../extensions/pi-claude-marketplace/platform/mcp-approval.ts";
 import type { PiEventBus } from "../../extensions/pi-claude-marketplace/platform/pi-api.ts";
 
 const CHANNEL = "pi-mcp-adapter:tool-approval-request";
@@ -481,3 +484,125 @@ for (const { title, request } of [
     ]);
   });
 }
+
+for (const { title, request, unchecked } of [
+  {
+    title: "another extension answered the request of a call with a check",
+    request: approvalRequest(),
+    unchecked: [{ cause: "answered", server: "plugin_demo_srv_" }],
+  },
+  {
+    title: "a request has no tool",
+    request: { ...approvalRequest(), originalToolName: undefined },
+    unchecked: [{ cause: "unreadable", server: "plugin_demo_srv_" }],
+  },
+  {
+    title: "a request has no readable server and no origin",
+    request: { ...approvalRequest(), serverName: 1, origin: undefined },
+    unchecked: [{ cause: "unreadable", server: undefined }],
+  },
+] satisfies readonly {
+  readonly title: string;
+  readonly request: Readonly<Record<string, unknown>>;
+  readonly unchecked: readonly McpUncheckedCall[];
+}[]) {
+  test(`reports a call when ${title} (D-PO5-04)`, async () => {
+    // arrange
+    const bus = createEventBus();
+    const reported: McpUncheckedCall[] = [];
+    bus.on(CHANNEL, (asked) => {
+      (asked as { readonly claim: Claim }).claim(() => "abstain");
+    });
+    onMcpToolReached(
+      bus,
+      () => () => Promise.resolve({}),
+      (call) => {
+        reported.push(call);
+      },
+    );
+
+    // act
+    const decision = await askForApproval(bus, request);
+
+    // assert
+    assert.strictEqual(decision, "abstain");
+    assert.deepStrictEqual(reported, unchecked);
+  });
+}
+
+for (const request of [undefined, null, "request"]) {
+  test(`reports the request ${String(request)} as unreadable (D-PO5-04)`, () => {
+    // arrange
+    const bus = createEventBus();
+    const reported: McpUncheckedCall[] = [];
+    onMcpToolReached(
+      bus,
+      () => undefined,
+      (call) => {
+        reported.push(call);
+      },
+    );
+
+    // act
+    bus.emit(CHANNEL, request);
+
+    // assert
+    assert.deepStrictEqual(reported, [{ cause: "unreadable", server: undefined }]);
+  });
+}
+
+for (const { title, isClaimed, checkFor } of [
+  { title: "a claimed request without a check", isClaimed: true, checkFor: () => undefined },
+  {
+    title: "a request that its check answers",
+    isClaimed: false,
+    checkFor: () => () => Promise.resolve(undefined),
+  },
+]) {
+  test(`reports nothing for ${title} (D-PO5-04)`, async () => {
+    // arrange
+    const bus = createEventBus();
+    const reported: McpUncheckedCall[] = [];
+    bus.on(CHANNEL, (request) => {
+      if (isClaimed) {
+        (request as { readonly claim: Claim }).claim(() => "abstain");
+      }
+    });
+    onMcpToolReached(bus, checkFor, (call) => {
+      reported.push(call);
+    });
+
+    // act
+    const decision = await askForApproval(bus);
+
+    // assert
+    assert.strictEqual(decision, "abstain");
+    assert.deepStrictEqual(reported, []);
+  });
+}
+
+test("reports no unreadable request of a call of this extension (D-PO5-04)", async () => {
+  // arrange
+  const bus = createEventBus();
+  const reported: McpUncheckedCall[] = [];
+  onMcpToolReached(
+    bus,
+    () => undefined,
+    (call) => {
+      reported.push(call);
+    },
+  );
+  bus.on(TOOL_CALL_CHANNEL, (request) => {
+    bus.emit(CHANNEL, { origin: "script" });
+    (request as { result?: unknown }).result = Promise.resolve({
+      ok: true,
+      result: { content: [] },
+    });
+  });
+
+  // act
+  await callMcpTool(bus, { server: "plugin_demo_srv_", tool: "get-it", args: {} });
+
+  // assert
+  assert.deepStrictEqual(reported, []);
+});

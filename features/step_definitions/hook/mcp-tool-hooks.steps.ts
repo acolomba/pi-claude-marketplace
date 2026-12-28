@@ -3,7 +3,8 @@
  * to a stub MCP server: the server that a user configured, whose records name
  * the plugin `user`, a hook whose input no table can show, a Pi that also
  * counts its run starts, a pi-mcp-adapter that answers no hook, the answers a server gives, the tool calls it
- * received, and the calls of another extension over the event of pi-mcp-adapter.
+ * received, the calls of another extension over the event of pi-mcp-adapter, and
+ * another extension that hears the approval requests of pi-mcp-adapter first.
  */
 
 import assert from "node:assert/strict";
@@ -24,6 +25,10 @@ import {
   MCP_EVENT_CALLER_EXTENSION,
 } from "../../lib/mcp-event-caller.ts";
 import { mcpImplementationLaunch } from "../../lib/mcp-implementation.ts";
+import {
+  MCP_REQUEST_ANSWERER_EXTENSION,
+  MCP_REQUEST_FORM_COMMAND,
+} from "../../lib/mcp-request-answerer.ts";
 import { writeMcpAdapterOverride } from "../../lib/mcp-server-files.ts";
 import { readStubRequests } from "../../lib/mcp-stub-server.ts";
 import { writePublishedPluginFiles } from "../../lib/published-marketplace.ts";
@@ -186,6 +191,29 @@ Given(
       ...launch,
       extraExtensions: [...launch.extraExtensions, MCP_EVENT_CALLER_EXTENSION],
     });
+  },
+);
+
+Given(
+  "pi runs with the scripted model, the mcp implementation, the tool allowlist {string}, and another extension that answers the mcp requests first",
+  { timeout: PROFILE_PI_START_TIMEOUT_MS },
+  async function (this: ScenarioWorld, allowlist: string) {
+    await this.usePiWithProfile({
+      ...mcpImplementationLaunch(this.mcpProfile),
+      leadingExtensions: [MCP_REQUEST_ANSWERER_EXTENSION],
+      toolAllowlist: allowlist.split(","),
+    });
+  },
+);
+
+Given(
+  "the other extension changes the form of the mcp requests",
+  async function (this: ScenarioWorld) {
+    const { response, extensionErrors } = await this.pi.request({
+      type: "prompt",
+      message: `/${MCP_REQUEST_FORM_COMMAND}`,
+    });
+    assert.deepStrictEqual([response.data, extensionErrors], [{ disposition: "handled" }, []]);
   },
 );
 

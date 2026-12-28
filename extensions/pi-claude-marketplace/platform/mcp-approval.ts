@@ -78,6 +78,16 @@ export interface McpCallRefusal {
 /** Judges one call. It gives nothing for a call that may go on. */
 export type McpCallCheck = () => Promise<McpCallRefusal | undefined>;
 
+/** A call that no check judged, because the request could not be used. */
+export type McpUncheckedCall =
+  /** Another extension answered the request first or locked it, and the call has a check. */
+  | { readonly cause: "answered"; readonly server: string }
+  /**
+   * The request has an unknown shape, so nothing tells whether the call has a check.
+   * `server` is there when the request gives it.
+   */
+  | { readonly cause: "unreadable"; readonly server: string | undefined };
+
 const FAILED_CHECK: McpCallRefusal = { reason: "The hooks for this call could not be checked." };
 
 // A call whose check fails is refused, as Pi refuses a call whose `tool_call`
@@ -178,20 +188,40 @@ function claimWithNext(
   return false;
 }
 
+// Reports the request `request` of an unknown shape. A call of this extension itself
+// never has a check.
+function reportUnreadable(
+  request: unknown,
+  onUnchecked: ((call: McpUncheckedCall) => void) | undefined,
+): void {
+  const { serverName, origin } = (
+    typeof request === "object" && request !== null ? request : {}
+  ) as { readonly serverName?: unknown; readonly origin?: unknown };
+  if (typeof origin !== "string" || !isOwnMcpCall(origin)) {
+    onUnchecked?.({
+      cause: "unreadable",
+      server: typeof serverName === "string" ? serverName : undefined,
+    });
+  }
+}
+
 /**
  * D-PO5-04: asks `checkFor` about every call that pi-mcp-adapter is about to
  * make, except the calls of this extension itself (`callMcpTool`), and refuses
  * a call that its check refuses. A call with no check, and one that its check
  * lets go on, follows the adapter's own rules and the answer of the next
- * extension that claims the request.
+ * extension that claims the request. `onUnchecked` hears of a call whose request
+ * could not be used. Such a call goes on.
  */
 export function onMcpToolReached(
   events: PiEventSource,
   checkFor: (call: McpReachedCall) => McpCallCheck | undefined,
+  onUnchecked?: (call: McpUncheckedCall) => void,
 ): void {
   events.on(APPROVAL_CHANNEL, (request) => {
     if (!REQUEST_VALIDATOR.Check(request)) {
       hookDebugLog("mcp-approval: a request of an unknown shape is not checked", "mcp");
+      reportUnreadable(request, onUnchecked);
       return;
     }
 
@@ -220,6 +250,7 @@ export function onMcpToolReached(
         `mcp-approval: no hook judges a call to ${server}, because another extension answers its request or locked it`,
         "mcp",
       );
+      onUnchecked?.({ cause: "answered", server });
     }
   });
 }

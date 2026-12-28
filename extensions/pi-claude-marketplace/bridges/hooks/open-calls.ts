@@ -6,11 +6,13 @@
 // call reaches only just before it asks the server. Its request holds no id of
 // Pi's call, so the server, the tool, and the arguments tell which call it is
 // for. With that, a hook that already ran for the call does not run for it
-// again.
+// again. An open call also keeps the tool that it reached, because the result of
+// a failed call does not name its tool.
 
 import { isDeepStrictEqual } from "node:util";
 
 import {
+  asksForMemoryTool,
   isProxiedTool,
   MCP_PROXY_TOOL,
   MCP_TOOL_PREFIX,
@@ -30,18 +32,24 @@ interface OpenCall {
   readonly parentToolCallId: string | undefined;
   readonly judged: { readonly tool: McpToolIdentity; readonly ran: Set<string> }[];
   nested: boolean;
+  // The different tools that the adapter named for the call.
+  readonly reached: ReachedToolName[];
   // The arguments that the hooks let pass. There are none while the hooks run.
   passed?: unknown;
 }
 
 type OpenCallEntry = readonly [string, OpenCall];
 
-/** A tool of a server in memory that a call reaches. */
-export interface ReachedTool {
+/** The name of a tool of a server in memory. */
+export interface ReachedToolName {
   /** The key of the server. */
   readonly server: string;
   /** The tool's own name, as the server gives it. */
   readonly tool: string;
+}
+
+/** A tool of a server in memory that a call reaches. */
+export interface ReachedTool extends ReachedToolName {
   readonly args: Readonly<Record<string, unknown>>;
 }
 
@@ -61,6 +69,20 @@ export interface OpenCalls {
    * extension can change the arguments later, and no hook has judged the changed ones.
    */
   readonly pass: (toolCallId: string, sentArguments: () => unknown) => void;
+  /**
+   * Keeps `reached` with the open call that reaches it. `toolsOf` gives the tools that
+   * an open call asks for. A call keeps the tool only when its name or its input asks
+   * for that tool and no call that asks for another tool can be the one that reaches it.
+   */
+  readonly keepReached: (
+    reached: ReachedTool,
+    toolsOf: (toolCallId: string, toolName: string) => readonly McpToolIdentity[],
+  ) => void;
+  /**
+   * The tool that the open call `toolCallId` reached. There is none when that is not
+   * known for certain.
+   */
+  readonly reachedBy: (toolCallId: string) => ReachedToolName | undefined;
   /** Drops the call `toolCallId`, and says whether it issued a nested call. */
   readonly end: (toolCallId: string) => boolean;
   readonly clear: () => void;
@@ -99,6 +121,41 @@ function lastReaching(sent: readonly OpenCallEntry[], reached: ReachedTool): str
   return id;
 }
 
+interface AskingCall {
+  readonly id: string;
+  readonly call: OpenCall;
+  readonly tools: readonly McpToolIdentity[];
+}
+
+/**
+ * The calls among `sent` that reach `reached` for certain. All of them ask for the same
+ * tool, so it does not matter which one the request is for. A proxy hands its call over
+ * to a nested call, and then only the nested one counts. Pi's name of a tool belongs to
+ * one tool, so a direct call decides. The gateway can pass a call on under another name,
+ * so one that asks for another tool leaves the call of a proxy uncertain.
+ */
+function certainlyReaching(
+  sent: readonly AskingCall[],
+  { server, tool: ownName }: ReachedToolName,
+): readonly AskingCall[] {
+  const asking = sent.filter(({ tools }) =>
+    tools.some((tool) => asksForMemoryTool(tool, server, ownName)),
+  );
+  const last = asking.filter(({ id }) => !asking.some(({ call }) => call.parentToolCallId === id));
+  const direct = last.filter(({ tools }) => tools.some(({ proxied }) => proxied === undefined));
+  const able = direct.length > 0 ? direct : last;
+  const isUncertain =
+    able.some(({ tools }) => !isDeepStrictEqual(tools, able[0]?.tools)) ||
+    (direct.length === 0 &&
+      sent.some(
+        (other) =>
+          !asking.includes(other) &&
+          other.call.toolName === MCP_PROXY_TOOL &&
+          other.tools.some(({ proxied }) => proxied !== undefined),
+      ));
+  return isUncertain ? [] : able;
+}
+
 // A copy of the JSON value `value`, which shares its texts. A copy that goes over a
 // limit leaves `room.values` below 0.
 function copyWithin(value: unknown, room: { values: number }, levels: number): unknown {
@@ -135,7 +192,13 @@ export function createOpenCalls(): OpenCalls {
       }
 
       if (toolName === MCP_PROXY_TOOL || toolName.startsWith(MCP_TOOL_PREFIX)) {
-        calls.set(toolCallId, { toolName, parentToolCallId, judged: [], nested: false });
+        calls.set(toolCallId, {
+          toolName,
+          parentToolCallId,
+          judged: [],
+          nested: false,
+          reached: [],
+        });
       }
     },
     judgedAs(toolCallId, tool) {
@@ -149,6 +212,20 @@ export function createOpenCalls(): OpenCalls {
       if (call !== undefined) {
         call.passed = copiedArguments(sentArguments());
       }
+    },
+    keepReached({ server, tool, args }, toolsOf) {
+      const sent = [...calls]
+        .filter(([, { passed }]) => isDeepStrictEqual(passed, args))
+        .map(([id, call]) => ({ id, call, tools: toolsOf(id, call.toolName) }));
+      for (const { call } of certainlyReaching(sent, { server, tool })) {
+        if (!call.reached.some((known) => known.server === server && known.tool === tool)) {
+          call.reached.push({ server, tool });
+        }
+      }
+    },
+    reachedBy(toolCallId) {
+      const [only, second] = calls.get(toolCallId)?.reached ?? [];
+      return second === undefined ? only : undefined;
     },
     end(toolCallId) {
       const nested = calls.get(toolCallId)?.nested === true;

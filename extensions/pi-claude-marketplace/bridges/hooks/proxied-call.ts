@@ -30,6 +30,7 @@ import { proxiedToolIs, spellsPiName } from "../../domain/components/hooks/proxi
 import type { ProxiedTool } from "../../domain/components/hooks/proxied-tool-names.ts";
 import type { ToolCallEvent, ToolResultEvent } from "../../platform/pi-api.ts";
 import type { HookToolView } from "./mcp-tool-view.ts";
+import type { ReachedToolName } from "./open-calls.ts";
 import type { HooksRuntime, ProxiedCall } from "./runtime.ts";
 
 export type ToolCallOrResult = ToolCallEvent | ToolResultEvent;
@@ -148,19 +149,27 @@ export function asksForTool({ tools }: ProxiedCall, toolName: string): boolean {
 }
 
 /**
- * `proxied` with the tool's own name when the details of the result `event` give it.
- * The adapter puts it there, with each `-` and whole, for a call that reached the
- * server. For a tool that reads a resource it puts the resource's address there,
- * which is no name of the tool.
+ * `proxied` with the tool's own name when the details of the result `event` give it, or
+ * else `reached`, the tool that the call reached before. The adapter puts the name
+ * there, with each `-` and whole, for a call that reached the server. For a tool that
+ * reads a resource it puts the resource's address there, which is no name of the tool.
  */
-export function namedByResult(proxied: ProxiedTool, { details }: ToolResultEvent): ProxiedTool {
+export function namedByResult(
+  proxied: ProxiedTool,
+  { details }: ToolResultEvent,
+  reached?: ReachedToolName,
+): ProxiedTool {
   const { serverKey } = proxied;
-  return isRecord(details) &&
+  if (
+    isRecord(details) &&
     details.server === serverKey &&
     typeof details.tool === "string" &&
     proxiedToolIs(proxied, details.tool)
-    ? { serverKey, spelling: details.tool }
-    : proxied;
+  ) {
+    return { serverKey, spelling: details.tool };
+  }
+
+  return reached?.server === serverKey ? { serverKey, spelling: reached.tool } : proxied;
 }
 
 // The tool of a server in memory that the details of the gateway's result name. The

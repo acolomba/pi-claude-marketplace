@@ -9,6 +9,8 @@ import type { ToolCallEvent } from "../../../extensions/pi-claude-marketplace/pl
 
 const SERVER = "plugin_demo_srv_";
 const DIRECT_NAME = "mcp__plugin_demo_srv___get_it";
+// Pi's name of the tool get-it when another tool of the server has the folded name too.
+const HASHED_NAME = "mcp__plugin_demo_srv___get_it_8747b671";
 
 function toolCall(toolCallId: string, toolName: string, parentToolCallId?: string): ToolCallEvent {
   return {
@@ -251,6 +253,140 @@ test("joins the hooks of the calls that can be the one, and gives the last id (D
     toolCallIds: ["call-2"],
     ran: new Set(["hook-1", "hook-2"]),
   });
+});
+
+const GET_IT = { server: SERVER, tool: "get-it" };
+
+/** A call that is open when a call reaches a tool. */
+interface AskingCall {
+  readonly event: ToolCallEvent;
+  readonly asked: readonly McpToolIdentity[];
+}
+
+const DIRECT_CALL = { event: toolCall("call-1", DIRECT_NAME), asked: [directTool()] };
+const GATEWAY_CALL = {
+  event: toolCall("call-1", "mcp"),
+  asked: [proxiedTool("plugin_demo_other_", "get_it"), proxiedTool(SERVER, "get_it")],
+};
+
+for (const { title, calls, kept } of [
+  { title: "a direct call", calls: [DIRECT_CALL], kept: [GET_IT] },
+  { title: "a call of the gateway", calls: [GATEWAY_CALL], kept: [GET_IT] },
+  {
+    title: "each of two equal calls",
+    calls: [DIRECT_CALL, { ...DIRECT_CALL, event: toolCall("call-2", DIRECT_NAME) }],
+    kept: [GET_IT, GET_IT],
+  },
+  {
+    title: "the nested call, and not the proxy's call around it",
+    calls: [
+      GATEWAY_CALL,
+      { event: toolCall("call-2", DIRECT_NAME, "call-1"), asked: [directTool()] },
+    ],
+    kept: [undefined, GET_IT],
+  },
+  {
+    title: "a direct call beside a call of the gateway for another tool",
+    calls: [
+      DIRECT_CALL,
+      { event: toolCall("call-2", "mcp"), asked: [proxiedTool(SERVER, "put_it")] },
+    ],
+    kept: [GET_IT, undefined],
+  },
+  {
+    title: "a call of the gateway beside a search through it and another server's proxy",
+    calls: [
+      GATEWAY_CALL,
+      { event: toolCall("call-2", "mcp"), asked: [{ piName: "mcp", builtinServer: undefined }] },
+      {
+        event: toolCall("call-3", "mcp__plugin_demo_other_"),
+        asked: [proxiedTool("plugin_demo_other_", "put_it")],
+      },
+    ],
+    kept: [GET_IT, undefined, undefined],
+  },
+  {
+    title: "no direct call of another tool",
+    calls: [{ event: toolCall("call-1", DIRECT_NAME), asked: [directTool("mcp__x__put_it")] }],
+    kept: [undefined],
+  },
+  {
+    title: "no direct call when two names can be the tool's",
+    calls: [
+      DIRECT_CALL,
+      { event: toolCall("call-2", HASHED_NAME), asked: [directTool(HASHED_NAME)] },
+    ],
+    kept: [undefined, undefined],
+  },
+  {
+    title: "no call of the gateway beside its call for another tool",
+    calls: [
+      GATEWAY_CALL,
+      { event: toolCall("call-2", "mcp"), asked: [proxiedTool(SERVER, "put_it")] },
+    ],
+    kept: [undefined, undefined],
+  },
+] satisfies readonly {
+  readonly title: string;
+  readonly calls: readonly AskingCall[];
+  readonly kept: readonly unknown[];
+}[]) {
+  test(`keeps the reached tool with ${title} (D-PO5-04)`, () => {
+    // arrange
+    const openCalls = createOpenCalls();
+    const asked = new Map<string, readonly McpToolIdentity[]>();
+    for (const call of calls) {
+      judgedCall(openCalls, call.event, undefined);
+      asked.set(call.event.toolCallId, call.asked);
+    }
+
+    // act
+    openCalls.keepReached(REACHED, (toolCallId) => asked.get(toolCallId) ?? []);
+
+    // assert
+    assert.deepStrictEqual(
+      calls.map(({ event }) => openCalls.reachedBy(event.toolCallId)),
+      kept,
+    );
+  });
+}
+
+for (const { title, args, tools, kept } of [
+  { title: "keeps no tool of a call with other arguments", args: { it: 1 }, tools: ["get-it"] },
+  {
+    title: "keeps a tool that is reached twice",
+    args: {},
+    tools: ["get-it", "get-it"],
+    kept: GET_IT,
+  },
+  { title: "gives no tool of a call that reached two", args: {}, tools: ["get-it", "get.it"] },
+]) {
+  test(`${title} (D-PO5-04)`, () => {
+    // arrange
+    const openCalls = createOpenCalls();
+    judgedCall(openCalls, DIRECT_CALL.event, undefined);
+
+    // act
+    for (const tool of tools) {
+      openCalls.keepReached({ server: SERVER, tool, args }, () => DIRECT_CALL.asked);
+    }
+
+    // assert
+    assert.deepStrictEqual(openCalls.reachedBy("call-1"), kept);
+  });
+}
+
+test("keeps a reached tool only while the call is open (D-PO5-04)", () => {
+  // arrange
+  const openCalls = createOpenCalls();
+  judgedCall(openCalls, DIRECT_CALL.event, undefined);
+  openCalls.keepReached(REACHED, () => DIRECT_CALL.asked);
+
+  // act
+  openCalls.end("call-1");
+
+  // assert
+  assert.strictEqual(openCalls.reachedBy("call-1"), undefined);
 });
 
 test("keeps no call of a tool that is no MCP tool (D-PO5-04)", () => {

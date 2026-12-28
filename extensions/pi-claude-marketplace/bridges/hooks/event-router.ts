@@ -93,6 +93,7 @@ import {
   reachedToolCheckFor,
   TOOL_CONTEXT_CUSTOM_TYPE,
   toolResultCompositeHandler,
+  uncheckedCallReporterFor,
 } from "./dispatch.ts";
 import {
   endsTheWork,
@@ -154,7 +155,7 @@ import type { ResolvedOptions } from "../../domain/user-config.ts";
 import type { MarketplaceOrigin } from "../../persistence/option-owner.ts";
 import type { SavedOptions } from "../../persistence/saved-options.ts";
 import type { ScopeRootsRelation } from "../../persistence/scope-roots.ts";
-import type { McpReachedCall } from "../../platform/mcp-approval.ts";
+import type { McpReachedCall, McpUncheckedCall } from "../../platform/mcp-approval.ts";
 import type {
   AgentEndEvent,
   AgentMessage,
@@ -2290,6 +2291,14 @@ async function registerHooksBridgeWith(
         const checkFor = reachedToolCheckFor(runtime, generation, pi, opts.executor, tools);
         return (call: McpReachedCall) =>
           lastContext === undefined ? undefined : checkFor(call, lastContext);
+      }),
+      bind((generation) => {
+        const report = uncheckedCallReporterFor(runtime, generation, pi, tools);
+        return (call: McpUncheckedCall) => {
+          if (lastContext !== undefined) {
+            report(call, lastContext);
+          }
+        };
       }),
     );
   }

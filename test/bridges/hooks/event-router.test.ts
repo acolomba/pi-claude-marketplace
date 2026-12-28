@@ -5319,6 +5319,55 @@ for (const { title, memoryServers, opening, expected } of [
   });
 }
 
+for (const { title, opening, notices } of [
+  {
+    title: "the user reads that a hook did not run for a call that another extension answered",
+    opening: "tool_call",
+    notices: [
+      'A PreToolUse hook did not run for a call to the MCP server "plugin_my-demo_srv_", because another Pi extension answered or locked the approval request of pi-mcp-adapter. The hook did not stop the call. Remove that extension, or load it after pi-claude-marketplace, then run /reload.',
+      "pi-mcp-adapter announced an MCP call in a form that pi-claude-marketplace cannot read, so a PreToolUse hook for MCP tools may not have run for it. The call was not stopped. Update pi-claude-marketplace and pi-mcp-adapter, then run /reload.",
+    ],
+  },
+  {
+    title: "the user reads nothing about a call before the session gave a context",
+    opening: "turn_start",
+    notices: [],
+  },
+]) {
+  test(`D-PO5-04: ${title}`, async (t) => {
+    // arrange
+    const { root } = await createHermeticEnvironment(t, "hooks-router-unchecked-call-");
+    const cwd = path.join(root, "project");
+    const runtime = createHooksRuntime();
+    const { pi, registrations } = makeInventoryPi([adapterCommand()]);
+    await createHooksHydration(runtime, EMPTY_STATE_READER).registerHooksBridge(pi, {
+      cwd,
+      memoryServers: new Set(["plugin_my-demo_srv_"]),
+      executor: () => Promise.resolve({ kind: "noop" }),
+    });
+    setMatchAllToolBuckets(runtime, cwd);
+    const shown: string[] = [];
+    await registeredHandler(registrations, opening)(
+      { ...PROXY_TOOL_CALL, toolName: "bash" },
+      makeContext(cwd, root, true, shown),
+    );
+
+    // act
+    pi.events.emit("pi-mcp-adapter:tool-approval-request", {
+      requestId: "request-1",
+      serverName: "plugin_my-demo_srv_",
+      originalToolName: "get-it",
+      args: {},
+      origin: "direct",
+      claim: () => false,
+    });
+    pi.events.emit("pi-mcp-adapter:tool-approval-request", undefined);
+
+    // assert
+    assert.deepStrictEqual(shown, notices);
+  });
+}
+
 // A foreground pi-subagents call, its one update, and its result, whose child
 // has the session file `sessionFile`.
 function foregroundChildEvents(sessionFile: string): {
