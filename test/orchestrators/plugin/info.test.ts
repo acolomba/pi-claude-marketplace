@@ -77,6 +77,7 @@ import {
   InvalidGitHubBaseUrlError,
   StateLockCompromisedError,
 } from "../../../extensions/pi-claude-marketplace/shared/errors.ts";
+import { memoryRow } from "../../bridges/agents/agent-grant-seeds.ts";
 import {
   buildInstalledPluginRecord,
   materializeMarketplaceTree,
@@ -10027,6 +10028,192 @@ for (const { title, scope, record, row } of [
     });
   });
 }
+
+/** What the memory form of an agents-index row says that its agent does not get. */
+interface SeededLeftOutGrants {
+  readonly plugin?: string;
+  readonly marketplace?: string;
+  /** The agent's name in its file; without `leftOut`, the row stores no memory form. */
+  readonly agent: string;
+  readonly leftOut?: readonly { readonly server: string; readonly tools: readonly string[] }[];
+  readonly starts?: boolean;
+}
+
+/** Writes the agents index of `locations` with one row for each of `grants`. */
+async function seedAgentGrants(
+  locations: ScopedLocations,
+  grants: readonly SeededLeftOutGrants[],
+): Promise<void> {
+  const agents = grants.map(
+    ({ plugin = "p", marketplace = "mp", agent, leftOut, starts = true }) => {
+      const { memoryForm, ...row } = memoryRow(path.join(locations.agentsDir, "agent.md"));
+      return {
+        ...row,
+        plugin,
+        marketplace,
+        ...(leftOut !== undefined && { memoryForm: { ...memoryForm, agent, leftOut, starts } }),
+      };
+    },
+  );
+  await mkdir(path.dirname(locations.agentsIndexPath), { recursive: true });
+  await writeFile(locations.agentsIndexPath, JSON.stringify({ schemaVersion: 1, agents }));
+}
+
+const LEFT_OUT_REASON =
+  "The command, arguments, or address of the server hold a secret, so the server runs without an entry, " +
+  "and pi-subagents can give an agent only all tools of such a server. ";
+const LEFT_OUT_DB_WAY_OUT =
+  "To give the agent all of them, name mcp__plugin_p_db_ in the tools of a pi-subagents agent override.";
+
+test("D-PO5-04: an installed row names each grant that its agents do not get, before the workflow folder note", async () => {
+  await withHermeticHome(async ({ home, cwd }) => {
+    // arrange
+    await seedWorkflowRecord(home, cwd, { scope: "project", workflows: ["p:hello"] });
+    await seedAgentGrants(locationsFor("project", cwd), [
+      { agent: "p:reader", leftOut: [{ server: "plugin_p_db_", tools: ["query", "list"] }] },
+      { agent: "p:plain" },
+      {
+        agent: "p:bell\u0007",
+        leftOut: [{ server: "plugin_p_db_", tools: [] }],
+        starts: false,
+      },
+    ]);
+    const relate = mock<RelateWorkflowDirs>({ exactParams: true, name: "relate" });
+    when(() => relate(cwd)).thenResolve({ kind: "shared" });
+    const { ctx, run, notifications } = makeCtx();
+
+    // act
+    await infoRelatingWorkflowDirs(relate)({
+      ctx,
+      run,
+      marketplace: "mp",
+      plugin: "p",
+      scope: "project",
+      cwd,
+    });
+
+    // assert
+    assert.deepStrictEqual(notifications, [
+      {
+        message: [
+          "● mp [project] <no autoupdate>",
+          "  ● p v1.0.0 (installed)",
+          "    skills: p-skill",
+          "    workflows: p:hello",
+          "    requires: pi-dynamic-workflows (missing)",
+          `    note: agent "p:reader" does not get these tools of the server "plugin_p_db_": query, list. ${LEFT_OUT_REASON}${LEFT_OUT_DB_WAY_OUT}`,
+          `    note: agent "p:bell\\u0007" does not get the server "plugin_p_db_", because the agent denies one or more of its tools. No tool of the agent's list is left, so pi-subagents does not start the agent. ${LEFT_OUT_REASON}${LEFT_OUT_DB_WAY_OUT}`,
+          "    note: workflows show in every project: this project's .pi/workflows folder is your user workflow folder. To fix it, uninstall the plugin at project scope and install it at user scope.",
+        ].join("\n"),
+      },
+    ]);
+    verify(relate);
+  });
+});
+
+for (const { title, disabled, grants, indexScope } of [
+  {
+    title: "a plugin whose agents get what they ask for",
+    disabled: false,
+    grants: [{ agent: "p:reader" }],
+    indexScope: "project",
+  },
+  {
+    title: "a plugin beside another one of its marketplace that loses a grant",
+    disabled: false,
+    grants: [{ plugin: "q", agent: "q:reader", leftOut: [{ server: "s_", tools: [] }] }],
+    indexScope: "project",
+  },
+  {
+    title: "a plugin whose namesake of another marketplace loses a grant",
+    disabled: false,
+    grants: [{ marketplace: "mq", agent: "p:reader", leftOut: [{ server: "s_", tools: [] }] }],
+    indexScope: "project",
+  },
+  {
+    title: "a plugin whose namesake of the other scope loses a grant",
+    disabled: false,
+    grants: [{ agent: "p:reader", leftOut: [{ server: "s_", tools: [] }] }],
+    indexScope: "user",
+  },
+  {
+    title: "a disabled plugin",
+    disabled: true,
+    grants: [{ agent: "p:reader", leftOut: [{ server: "s_", tools: [] }] }],
+    indexScope: "project",
+  },
+] satisfies ReadonlyArray<{
+  readonly title: string;
+  readonly disabled: boolean;
+  readonly grants: readonly SeededLeftOutGrants[];
+  readonly indexScope: Scope;
+}>) {
+  test(`D-PO5-04: ${title} has no note on a left-out grant`, async () => {
+    await withHermeticHome(async ({ home, cwd }) => {
+      // arrange
+      await seedWorkflowRecord(home, cwd, { scope: "project", workflows: [], disabled });
+      await seedAgentGrants(locationsFor(indexScope, cwd), grants);
+      const { ctx, run, notifications } = makeCtx();
+
+      // act
+      await getPluginInfo({ ctx, run, marketplace: "mp", plugin: "p", scope: "project", cwd });
+
+      // assert
+      assert.deepStrictEqual(notifications, [
+        {
+          message: [
+            "● mp [project] <no autoupdate>",
+            `  ${disabled ? "◍ p v1.0.0 (disabled)" : "● p v1.0.0 (installed)"}`,
+            "    skills: p-skill",
+          ].join("\n"),
+        },
+      ]);
+    });
+  });
+}
+
+test("D-PO5-04: an agents index that cannot be read gives no note and one more debug line", async (t) => {
+  await withHermeticHome(async ({ home, cwd }) => {
+    // arrange
+    await seedWorkflowRecord(home, cwd, { scope: "project", workflows: [] });
+    const { agentsIndexPath } = locationsFor("project", cwd);
+    await writeFile(agentsIndexPath, JSON.stringify({ schemaVersion: 1 }));
+    const formerDebug = process.env.PI_CLAUDE_MARKETPLACE_DEBUG;
+    process.env.PI_CLAUDE_MARKETPLACE_DEBUG = "1";
+    t.after(() => {
+      if (formerDebug === undefined) {
+        delete process.env.PI_CLAUDE_MARKETPLACE_DEBUG;
+      } else {
+        process.env.PI_CLAUDE_MARKETPLACE_DEBUG = formerDebug;
+      }
+    });
+    const debugLog = t.mock.method(console, "error", () => undefined);
+    const { ctx, run, notifications } = makeCtx();
+
+    // act
+    await getPluginInfo({ ctx, run, marketplace: "mp", plugin: "p", scope: "project", cwd });
+
+    // assert
+    assert.deepStrictEqual(notifications, [
+      {
+        message: [
+          "● mp [project] <no autoupdate>",
+          "  ● p v1.0.0 (installed)",
+          "    skills: p-skill",
+        ].join("\n"),
+      },
+    ]);
+    assert.deepStrictEqual(
+      debugLog.mock.calls.map((call) => call.arguments),
+      [
+        ["[mcp] recorded MCP servers unreadable: cannot read the MCP servers of p@mp: uncontained"],
+        [
+          `[mcp] info: notes on the MCP grants of "p" skipped: Invalid agents-index at agents-index.json: 'agents' field must be an array.`,
+        ],
+      ],
+    );
+  });
+});
 
 test("WISO-06: a project row with workflows has no note while its workflow folder is not the user's", async () => {
   await withHermeticHome(async ({ home, cwd }) => {

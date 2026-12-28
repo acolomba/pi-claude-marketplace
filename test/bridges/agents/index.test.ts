@@ -14,11 +14,13 @@ import {
   commitPreparedAgents,
   discoverPluginAgents,
   listedToolNames,
+  leftOutNotices,
   needsAgentRewrite,
   prepareStagePluginAgents,
   rewriteAgents,
   unstagePluginAgents,
 } from "../../../extensions/pi-claude-marketplace/bridges/agents/index.ts";
+import { leftOutNotices as definingLeftOutNotices } from "../../../extensions/pi-claude-marketplace/bridges/agents/memory-grants.ts";
 import {
   abortPreparedAgents as definingAbortPreparedAgents,
   assertAgentCommitTargets as definingAssertAgentCommitTargets,
@@ -46,7 +48,7 @@ void (true satisfies Same<PreparedAgentsNoop["kind"], "noop">);
 void (true satisfies Same<PreparedAgentsStaged["kind"], "staged">);
 void ({
   kind: "noop",
-  result: { stagedNames: [], recorded: [], warnings: [], failed: [] },
+  result: { stagedNames: [], recorded: [], warnings: [], failed: [], notices: [] },
 } satisfies BarrelPreparedAgentsStaging);
 
 // @ts-expect-error staging internals require narrowing to the staged handle
@@ -122,6 +124,19 @@ describe("discoverPluginAgents", () => {
 
     // assert
     assert.strictEqual(agentsDiscoverPluginAgents, expectedDiscoverPluginAgents);
+  });
+});
+
+describe("leftOutNotices", () => {
+  test("re-exports the defining binding", () => {
+    // arrange
+    const expectedLeftOutNotices = definingLeftOutNotices;
+
+    // act
+    const agentsLeftOutNotices = leftOutNotices;
+
+    // assert
+    assert.strictEqual(agentsLeftOutNotices, expectedLeftOutNotices);
   });
 });
 

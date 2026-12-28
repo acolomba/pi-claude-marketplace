@@ -130,6 +130,18 @@ const stageAgentsCommitResult: StageAgentsCommitResult = {
   recorded: [stagedAgentRecord],
   warnings: [{ kind: "hygiene", message: "dropped unsupported tool WebFetch" }],
   failed: [unstageAgentFailure],
+  notices: [
+    {
+      kind: "agent-grant-left-out",
+      scope: "user",
+      plugin: "acme",
+      agent: "acme:reviewer",
+      server: "plugin_acme_db_",
+      serverTool: "mcp__plugin_acme_db_",
+      tools: ["query"],
+      starts: true,
+    },
+  ],
 } satisfies StageAgentsCommitResult;
 void stageAgentsCommitResult;
 
@@ -140,6 +152,7 @@ const preparedAgentsNoop: PreparedAgentsNoop = {
     recorded: [],
     warnings: [],
     failed: [],
+    notices: [],
   },
 } satisfies PreparedAgentsNoop;
 void preparedAgentsNoop;

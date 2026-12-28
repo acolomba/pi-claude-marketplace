@@ -1600,6 +1600,9 @@ async function runInstallLedgerBody(
       for (const f of prep.result.failed) {
         installCtx.agentForeignFailures.push({ generatedName: f.generatedName, reason: f.reason });
       }
+
+      // D-PO5-04: the grants that the written agents do not get.
+      installCtx.mcpConfigNotices.push(...prep.result.notices);
     },
     undo: async (installCtx) => {
       if (installCtx.agentsPrep === undefined) {

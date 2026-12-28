@@ -29,7 +29,7 @@
 //      comes from the stored adapter form (`memory-grants.ts`), and the row
 //      records it beside the two forms.
 
-import { serverOptionKeys } from "../../domain/claude-mcp-variables.ts";
+import { directOptionKeys } from "../../domain/claude-mcp-variables.ts";
 import { profileFor } from "../../domain/mcp-implementation.ts";
 import { storedGrantForms } from "../../persistence/agents-index-io.ts";
 
@@ -101,13 +101,17 @@ function serverNamesFor(
     .map(([name]) => name);
 }
 
-/** D-PO5-04: the declared servers whose text names an option. */
+/**
+ * D-PO5-04: the declared servers whose command, arguments, or address name an
+ * option. Only such a server can lose its entry, so only its denied tools need
+ * the names that they have in memory.
+ */
 function optionServerNamesOf(
   declaredMcpServers: Readonly<Record<string, unknown>>,
 ): ReadonlySet<string> {
   return new Set(
     Object.entries(declaredMcpServers)
-      .filter(([, config]) => serverOptionKeys(config).length > 0)
+      .filter(([, config]) => directOptionKeys(config).length > 0)
       .map(([name]) => name),
   );
 }

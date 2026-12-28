@@ -617,10 +617,18 @@ for (const { title, server, adapterExcludes } of [
       "mcp__plugin_acme_db__query,mcp__plugin_acme_db___query,mcp__plugin_acme_db___query_bcdc154d,mcp__plugin_acme_db_",
   },
   {
-    title: "whose env names an option",
+    title: "whose env alone names an option",
     server: { command: "node", env: { TEAM: "${user_config.team}" } },
-    adapterExcludes:
-      "mcp__plugin_acme_db__query,mcp__plugin_acme_db___query,mcp__plugin_acme_db___query_bcdc154d,mcp__plugin_acme_db_",
+    adapterExcludes: "mcp__plugin_acme_db__query",
+  },
+  {
+    title: "whose headers alone name an option",
+    server: {
+      type: "http",
+      url: "https://db.example/mcp",
+      headers: { "X-Team": "${user_config.team}" },
+    },
+    adapterExcludes: "mcp__plugin_acme_db__query",
   },
   {
     title: "that names no option",
@@ -628,7 +636,7 @@ for (const { title, server, adapterExcludes } of [
     adapterExcludes: "mcp__plugin_acme_db__query",
   },
 ]) {
-  test(`D-PO5-04: the adapter form excludes a denied tool of a server ${title} under ${adapterExcludes.split(",").length} of its names, and the built-in form under one`, () => {
+  test(`D-PO5-04: the adapter form excludes a denied tool of a server ${title} under ${adapterExcludes.split(",").length} of its names, and the built-in form under one name`, () => {
     // arrange
     const adapterFrontmatter = expectedFrontmatter({
       toolsLine: `tools: mcp:plugin_acme_db_\nexcludeTools: ${adapterExcludes}`,

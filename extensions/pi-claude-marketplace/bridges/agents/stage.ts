@@ -39,6 +39,7 @@ import { discoverPluginAgents } from "./discover.ts";
 import { convertAgentGrantForms } from "./grant-forms.ts";
 import { assertAgentNamesUnclaimed, partitionByOwner } from "./index-mutation.ts";
 import { isOwnedAgentFile } from "./marker.ts";
+import { leftOutNotices } from "./memory-grants.ts";
 import { readSkillPreloads } from "./skill-preload.ts";
 
 import type { AgentsIndexRow } from "../../persistence/agents-index-io.ts";
@@ -188,6 +189,7 @@ export async function prepareStagePluginAgents(
         recorded: Object.freeze([]),
         warnings: Object.freeze(aggregatedWarnings),
         failed: Object.freeze([]),
+        notices: Object.freeze([]),
       },
     };
   }
@@ -276,6 +278,13 @@ export async function prepareStagePluginAgents(
     recorded: Object.freeze(recorded),
     warnings: Object.freeze(aggregatedWarnings),
     failed: Object.freeze(ag5Failures),
+    notices: Object.freeze(
+      conversions.flatMap(({ memoryForm }) =>
+        memoryForm === undefined
+          ? []
+          : leftOutNotices({ scope: locations.scope, plugin: pluginName }, memoryForm),
+      ),
+    ),
   };
 
   return {

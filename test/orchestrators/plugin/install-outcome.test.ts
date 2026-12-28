@@ -3918,6 +3918,89 @@ for (const { label, server, grant } of [
   });
 }
 
+/**
+ * D-PO5-04: seeds `empty`, whose server `db` names a saved secret in an argument
+ * and whose agent `bot` is granted one tool of that server.
+ */
+async function seedLeftOutGrant(t: TestContext, prefix: string, workflows: readonly string[]) {
+  const environment = await createHermeticEnvironment(t, prefix);
+  const key = savedKey("empty@marketplace", path.join(environment.cwd, "marketplace"));
+  await writeFile(
+    locationsFor("user", environment.cwd).secretsJsonPath,
+    JSON.stringify({ pluginSecrets: { [key]: { options: { token: "core-7" } } } }),
+    { mode: 0o600 },
+  );
+  const seeded = await seedPlugin(environment.cwd, {
+    components: { workflows },
+    pluginJson: {
+      userConfig: {
+        token: { type: "string", title: "Token", description: "The token.", sensitive: true },
+      },
+    },
+    mcpServers: { db: { command: "node", args: ["${user_config.token}"] } },
+  });
+  await writeAgent(seeded.pluginRoot, "bot", "Read, mcp__plugin_empty_db__query");
+  return {
+    locations: locationsFor("project", environment.cwd),
+    install: (locations: ScopedLocations) =>
+      runInstallLedger(seeded.state, locations, {
+        ctx: notificationContext(),
+        run: runWithNothingLoaded(),
+        cwd: environment.cwd,
+        marketplace: "marketplace",
+        plugin: "empty",
+        scope: "project",
+        consentView: "none",
+        removalOps: createRemovalOps(),
+        env: {},
+      }),
+  };
+}
+
+test("D-PO5-04: an install gives one notice for the grant that an agent does not get", async (t) => {
+  // arrange
+  const { locations, install } = await seedLeftOutGrant(t, "install-outcome-left-out-", []);
+
+  // act
+  const ledgerOutcome = await install(locations);
+
+  // assert
+  assert.ok(ledgerOutcome.kind === "installed");
+  assert.deepStrictEqual(await generatedAgentToolLines(locations, "bot"), ["tools: read"]);
+  assert.deepStrictEqual(ledgerOutcome.summary.mcpConfigNotices, [
+    {
+      kind: "agent-grant-left-out",
+      scope: "project",
+      plugin: "empty",
+      agent: "empty:bot",
+      server: "plugin_empty_db_",
+      serverTool: "mcp__plugin_empty_db_",
+      tools: ["query"],
+      starts: true,
+    },
+  ]);
+});
+
+test("D-PO5-04: an install that fails after its agents phase leaves no agent file and gives no notice", async (t) => {
+  // arrange
+  const { locations, install } = await seedLeftOutGrant(t, "install-outcome-left-out-failed-", [
+    "delta",
+  ]);
+  await mkdir(locations.workflowsSavedDir, { recursive: true });
+  await symlink("/nonexistent-decoy", path.join(locations.workflowsSavedDir, "empty:delta.json"));
+
+  // act
+  const operation = install(locations);
+
+  // assert
+  await assert.rejects(operation, (error: unknown) => {
+    assert.ok(error instanceof PathContainmentError);
+    assert.strictEqual(Object.hasOwn(error, "mcpConfigNotices"), false);
+    return true;
+  });
+  await assert.rejects(generatedAgentToolLines(locations, "bot"), { code: "ENOENT" });
+});
+
 test("D-PL1-03: an agents duplicate joins the discovery warnings and a conversion note the hygiene warnings", async (t) => {
   // arrange
   const environment = await createHermeticEnvironment(t, "install-outcome-tagged-warnings-");

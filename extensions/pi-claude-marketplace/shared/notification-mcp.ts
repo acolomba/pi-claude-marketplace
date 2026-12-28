@@ -159,9 +159,10 @@ function mcpServerNameTakenLine(notice: McpServerNameTakenNotice): string {
 /**
  * D-PO5-04: what an agent does not get of a server that runs from memory, why,
  * and how the user gives the agent all tools of the server. It is the part of
- * the line after its subject.
+ * the line after its subject. The warning in the agent's file and the note of
+ * `info` use it too, each after a subject of its own.
  */
-function agentGrantLeftOut(
+export function agentGrantLeftOut(
   notice: Pick<McpAgentGrantLeftOutNotice, "server" | "serverTool" | "tools" | "starts">,
 ): string {
   const server = `the server "${printable(notice.server)}"`;

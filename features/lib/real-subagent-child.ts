@@ -198,6 +198,8 @@ const HOOKS = [
 export interface ScriptedToolCall {
   readonly tool: string;
   readonly arguments: Readonly<Record<string, unknown>>;
+  /** Present when the child must not be offered the tool, so Pi refuses the call. */
+  readonly unoffered?: true;
 }
 
 /**
@@ -1219,7 +1221,7 @@ async function detachedChild(agent: string, asyncDir: string): Promise<DetachedC
 }
 
 // Fails unless each request of the child of `agent` offered every tool of
-// `calls`, and the child sent the provider the results of all of them. Pi
+// `calls` but those that the child must not be offered, and the child sent the provider the results of all of them. Pi
 // answers a call to a tool that the session does not offer with an error
 // result and no tool event, so no hook would show such a call.
 function assertCallsAnswered(
@@ -1228,12 +1230,13 @@ function assertCallsAnswered(
   calls: readonly ScriptedToolCall[],
 ): void {
   const requests = run.provider.requests.filter(({ marker }) => marker === taskMarker(agent));
+  const unoffered = calls.filter((call) => call.unoffered === true).map(({ tool }) => tool);
   assert.deepStrictEqual(
     requests.map(({ tools }) =>
       calls.map(({ tool }) => tool).filter((tool) => !tools.includes(tool)),
     ),
-    requests.map(() => []),
-    `the child of ${agent} was offered every tool it calls`,
+    requests.map(() => unoffered),
+    `the child of ${agent} was offered the tools it calls`,
   );
   assert.ok(
     requests.some(({ toolResults }) => toolResults === calls.length),
@@ -1650,14 +1653,16 @@ export async function runConcurrentRealSubagentChildren(
 }
 
 // The tool calls a table cell names, by the name a step uses for each.
+const SERVER_TOOL_CALL: ScriptedToolCall = {
+  tool: MCP_SERVER_TOOL,
+  arguments: { tool: STUB_TOOL, args: { text: "pg3" } },
+};
 const NAMED_CALLS: Readonly<Record<string, ScriptedToolCall>> = {
   bash: { tool: "bash", arguments: { command: "echo from-child" } },
   "failing read": { tool: "read", arguments: { path: "missing.txt" } },
   "stub mcp tool": { tool: MCP_TOOL, arguments: { text: "pg3" } },
-  "stub mcp server tool": {
-    tool: MCP_SERVER_TOOL,
-    arguments: { tool: STUB_TOOL, args: { text: "pg3" } },
-  },
+  "stub mcp server tool": SERVER_TOOL_CALL,
+  "unoffered stub mcp server tool": { ...SERVER_TOOL_CALL, unoffered: true },
 };
 
 // A `write <file>` call writes the line `from-child` to the project file `file`.

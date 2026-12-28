@@ -1070,7 +1070,21 @@ Feature: Plugin subagent child
       | agent        | mode       | state    | runner process | session |
       | demo:granted | background | complete | recorded       | first   |
     Then each real child's last request holds these tool results:
-      | session | result    |
+      | session | result   |
       | first   | echo:pg3 |
+    Then the real children's hooks record these runs in any order, and no main-session run names a child:
+      | session | event | tool name | agent type | agent id | transcript path | CLAUDE_CODE_SESSION_ID |
+
+  @adapter-only
+  Scenario: A background child of an agent without a tools list does not get the tool it disallows of a server that runs without an entry (D-PO5-04, D-PG7-12)
+    When pi-subagents, with its async-by-default setting false, launches from a main pi session a real child of each of these agents of a plugin with a stub mcp server whose argument names the saved secret "core-7", whose hooks record every event and whose stop hook would send a main session back:
+      | name   | background | tools | disallowed tools            | tool calls                     |
+      | denied | true       |       | mcp__plugin_demo_stub__echo | unoffered stub mcp server tool |
+    Then pi-subagents ran the real children like this:
+      | agent       | mode       | state    | runner process | session |
+      | demo:denied | background | complete | recorded       | first   |
+    Then each real child's last request holds these tool results:
+      | session | result                                |
+      | first   | Tool mcp__plugin_demo_stub_ not found |
     Then the real children's hooks record these runs in any order, and no main-session run names a child:
       | session | event | tool name | agent type | agent id | transcript path | CLAUDE_CODE_SESSION_ID |

@@ -1499,8 +1499,12 @@ async function commitUpdatePhase3a(
     failures.push({ phase: "commands", msg: errorMessage(err), cause: err as Error });
   }
 
+  // AFILE-04 / D-PO5-04: a notice describes a write, so each commit adds its
+  // notices only once it has returned.
+  const mcpConfigNotices: McpConfigNotice[] = [];
   try {
     const leak = await commitPreparedAgents(ops, handles.agents, { force: overwrite });
+    mcpConfigNotices.push(...handles.agents.result.notices);
     if (leak !== undefined) {
       const cleanupFailure = commitCleanupFailure(
         "agents",
@@ -1525,12 +1529,9 @@ async function commitUpdatePhase3a(
     failures.push({ phase: "hooks", msg: errorMessage(err), cause: err as Error });
   }
 
-  // AFILE-04: the notices describe a write, so they are taken only once the
-  // commit that performs it has returned.
-  let mcpConfigNotices: readonly McpConfigNotice[] = [];
   try {
     await commitPreparedMcp(handles.mcp);
-    mcpConfigNotices = handles.mcp.result.notices;
+    mcpConfigNotices.push(...handles.mcp.result.notices);
   } catch (err) {
     failures.push({ phase: "mcp", msg: errorMessage(err), cause: err as Error });
   }

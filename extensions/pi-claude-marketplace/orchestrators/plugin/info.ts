@@ -27,7 +27,7 @@
 
 import path from "node:path";
 
-import { discoverPluginAgents } from "../../bridges/agents/index.ts";
+import { discoverPluginAgents, leftOutNotices } from "../../bridges/agents/index.ts";
 import { discoverPluginWorkflows } from "../../bridges/workflows/index.ts";
 import {
   scanClaudeServerVariables,
@@ -83,6 +83,7 @@ import {
 } from "../../domain/user-config.ts";
 import { declaredVersionWithPin, shaVersion } from "../../domain/version.ts";
 import { forMessage } from "../../domain/workflow-script.ts";
+import { loadAgentsIndex } from "../../persistence/agents-index-io.ts";
 import { locationsFor, type ScopedLocations } from "../../persistence/locations.ts";
 import { optionOwnerOf } from "../../persistence/option-owner.ts";
 import { readSavedOptions, type SavedOptions } from "../../persistence/saved-options.ts";
@@ -107,6 +108,7 @@ import {
 } from "../../shared/errors.ts";
 import { classifyGitFailure } from "../../shared/git-failure-classifiers.ts";
 import { notify } from "../../shared/notification-dispatch.ts";
+import { agentGrantLeftOut, printable } from "../../shared/notification-mcp.ts";
 import { type ContentReason } from "../../shared/notification-types.ts";
 import {
   type MarketplaceDetails,
@@ -1807,8 +1809,55 @@ async function readInstalledRecord(args: {
   const options = recordedOptionsOf(record, args.saved);
   const view = { record, verdict, mcpImplementation, options };
   const inventory = composeRecordComponents(args, view);
+  const grantNotes = await agentGrantNotes(args, record);
   const folderNotes = await workflowFolderNotes(args, record);
-  return { ...view, inventory: { ...inventory, notes: [...inventory.notes, ...folderNotes] } };
+  return {
+    ...view,
+    inventory: { ...inventory, notes: [...inventory.notes, ...grantNotes, ...folderNotes] },
+  };
+}
+
+/**
+ * D-PO5-04: one line for each grant that a generated agent of the plugin does not
+ * get, because its server runs without an entry. The agents index says what the
+ * files hold. An index that cannot be read gives no line, because the rest of the
+ * block is still right.
+ */
+async function agentGrantNotes(
+  {
+    locations,
+    mpRecord,
+    pluginName,
+  }: {
+    readonly locations: ScopedLocations;
+    readonly mpRecord: MarketplaceRecord;
+    readonly pluginName: string;
+  },
+  record: PluginInstallRecord,
+): Promise<readonly string[]> {
+  if (isRecordedButDisabled(record)) {
+    return [];
+  }
+
+  try {
+    const { agents } = await loadAgentsIndex(locations);
+    return agents
+      .filter((row) => row.plugin === pluginName && row.marketplace === mpRecord.name)
+      .flatMap(({ memoryForm }) =>
+        memoryForm === undefined
+          ? []
+          : leftOutNotices({ scope: locations.scope, plugin: pluginName }, memoryForm),
+      )
+      .map((notice) =>
+        redactAbsolutePaths(`agent "${printable(notice.agent)}" ${agentGrantLeftOut(notice)}`),
+      );
+  } catch (err) {
+    hookDebugLog(
+      `info: notes on the MCP grants of "${pluginName}" skipped: ${errorMessage(err)}`,
+      "mcp",
+    );
+    return [];
+  }
 }
 
 /**

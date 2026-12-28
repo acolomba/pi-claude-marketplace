@@ -168,6 +168,7 @@ describe("prepareStagePluginAgents", () => {
         },
       ],
       failed: [],
+      notices: [],
     });
     assert.strictEqual(await readFile(targetPath, "utf8"), `${frontmatter}\nFirst body.\n`);
     assert.deepStrictEqual(JSON.parse(await readFile(locations.agentsIndexPath, "utf8")), {
@@ -365,7 +366,7 @@ describe("prepareStagePluginAgents", () => {
     // assert
     assert.deepStrictEqual(prepared, {
       kind: "noop",
-      result: { stagedNames: [], recorded: [], warnings: [], failed: [] },
+      result: { stagedNames: [], recorded: [], warnings: [], failed: [], notices: [] },
     });
     assert.strictEqual(await exists(locations.agentsStagingDir), false);
     assert.strictEqual(await exists(locations.agentsIndexPath), false);
@@ -394,7 +395,7 @@ describe("prepareStagePluginAgents", () => {
     // assert
     assert.deepStrictEqual(prepared, {
       kind: "noop",
-      result: { stagedNames: [], recorded: [], warnings: [], failed: [] },
+      result: { stagedNames: [], recorded: [], warnings: [], failed: [], notices: [] },
     });
     assert.strictEqual(Object.isFrozen(prepared.result.stagedNames), true);
     assert.strictEqual(Object.isFrozen(prepared.result.recorded), true);
@@ -428,7 +429,7 @@ describe("prepareStagePluginAgents", () => {
     // assert
     assert.deepStrictEqual(prepared, {
       kind: "noop",
-      result: { stagedNames: [], recorded: [], warnings: [], failed: [] },
+      result: { stagedNames: [], recorded: [], warnings: [], failed: [], notices: [] },
     });
     assert.strictEqual(cleanupLeak, undefined);
     assert.strictEqual(await exists(locations.agentsDir), false);
@@ -495,6 +496,7 @@ describe("prepareStagePluginAgents", () => {
         },
       ],
       failed: [],
+      notices: [],
     });
     assert.strictEqual(await exists(duplicateSharedPath), true);
   });
@@ -609,6 +611,7 @@ You are a bot. Read from ${pluginRoot}/data and ${locations.scopeRoot}.
       ],
       warnings: [],
       failed: [],
+      notices: [],
     });
     assert.deepStrictEqual(await readdir(prepared.stagingDir), [
       "pi-claude-marketplace-acme-acme-helper.md",
@@ -917,6 +920,76 @@ Work in /work/app; see /skill:acme-rules.
     });
   }
 
+  for (const { active, notices } of [
+    {
+      active: "adapter",
+      notices: [
+        {
+          kind: "agent-grant-left-out",
+          scope: "project",
+          plugin: "acme",
+          agent: "acme:denier",
+          server: "plugin_acme_db_",
+          serverTool: "mcp__plugin_acme_db_",
+          tools: [],
+          starts: false,
+        },
+        {
+          kind: "agent-grant-left-out",
+          scope: "project",
+          plugin: "acme",
+          agent: "acme:reader",
+          server: "plugin_acme_db_",
+          serverTool: "mcp__plugin_acme_db_",
+          tools: ["query"],
+          starts: true,
+        },
+      ],
+    },
+    { active: "builtin", notices: [] },
+  ] as const) {
+    test(`D-PO5-04: a stage under ${active} gives ${notices.length} notices on left-out grants, and no warning for them`, async (t) => {
+      // arrange
+      const tree = await createStageTree(t, "agents-stage-left-out-");
+      const agentSources = {
+        denier: "tools: mcp__plugin_acme_db\ndisallowedTools: mcp__plugin_acme_db__drop",
+        reader: "tools: Read, mcp__plugin_acme_db__query",
+        writer: "tools: Write, mcp__plugin_acme_db",
+      };
+      for (const [name, grantLines] of Object.entries(agentSources)) {
+        await writeFile(
+          path.join(tree.agentsSourceDir, `${name}.md`),
+          `---\nname: ${name}\ndescription: Works.\n${grantLines}\n---\nWork.\n`,
+        );
+      }
+
+      // act
+      const { result: staged } = await prepareStagePluginAgents(createRemovalOps(), {
+        locations: tree.locations,
+        cwd: tree.locations.scopeRoot,
+        options: resolveOptions({}),
+        marketplaceName: "catalog",
+        pluginName: "acme",
+        pluginRoot: tree.pluginRoot,
+        pluginDataDir: tree.pluginDataDir,
+        agentsDirs: [tree.agentsSourceDir],
+        knownSkills: [],
+        mcpGrantForms: {
+          active,
+          declaredMcpServers: { db: { command: "node" } },
+          memoryServers: new Set(["plugin_acme_db_"]),
+        },
+      });
+
+      // assert
+      assert.deepStrictEqual(staged.notices, notices);
+      assert.deepStrictEqual(
+        staged.warnings.filter(({ message }) => message.includes("does not get")),
+        [],
+      );
+    });
+  }
+
   test("D-CF4-04: stages without reading a skill source when no agent declares skills", async (t) => {
     // arrange
     const { pluginRoot, agentsSourceDir, locations, pluginDataDir } = await createStageTree(
@@ -1153,6 +1226,7 @@ Duplicate body.
       ],
       warnings: expectedWarnings,
       failed: [],
+      notices: [],
     });
   });
 
@@ -1309,6 +1383,7 @@ Review files.
           reason: `target ${missingMarkerTarget} is missing the generated marker`,
         },
       ],
+      notices: [],
     });
   });
 
@@ -1597,6 +1672,7 @@ describe("commitPreparedAgents", () => {
         })),
         warnings: [],
         failed: [],
+        notices: [],
       });
       assert.deepStrictEqual((await readdir(locations.agentsDir)).sort(), expectedFileNames.sort());
       assert.strictEqual(await readFile(newTarget, "utf8"), `${frontmatter}\nPrefixed body.\n`);

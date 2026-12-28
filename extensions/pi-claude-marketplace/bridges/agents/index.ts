@@ -19,6 +19,7 @@ export { discoverPluginAgents } from "./discover.ts";
 export { assertAgentTargetsFree } from "./target-check.ts";
 export { listedToolNames } from "./convert.ts";
 export { needsAgentRewrite, rewriteAgents } from "./grant-rewrite.ts";
+export { leftOutNotices } from "./memory-grants.ts";
 
 export type { AgentOptionsLookup } from "./grant-rewrite.ts";
 export type { PreparedAgentsStaging } from "./types.ts";
