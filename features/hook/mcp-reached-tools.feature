@@ -225,6 +225,47 @@ Feature: Hook MCP reached tools
     Then the hooks' stub mcp server "stub-server" of the plugin "core-7/hook-demo" has received no tool call
 
   @adapter-only
+  Scenario: A hook stops a call that another extension makes after a hook's own call to a server without an entry, and the user reads why (D-PO5-04)
+    Given the marketplace "fixtures" is published as a dir source
+    Given the marketplace "fixtures" offers these plugins:
+      | name      | version |
+      | hook-demo | 1.0.0   |
+    Given the published plugin "hook-demo" of the marketplace "fixtures" has the file ".claude-plugin/plugin.json" with this text:
+      """
+      {
+        "name": "hook-demo",
+        "version": "1.0.0",
+        "userConfig": {
+          "token": { "type": "string", "title": "Token", "description": "The token.", "required": true, "sensitive": true }
+        }
+      }
+      """
+    Given the published plugin "hook-demo" of the marketplace "fixtures" has the file ".mcp.json" with these stub mcp servers:
+      """
+      {"mcpServers": {"stub-server": {"stub": {"plugin": "${user_config.token}/hook-demo", "tool": "echo"}}}}
+      """
+    Given the published plugin "hook-demo" of the marketplace "fixtures" has these hooks, each recording its runs:
+      | name  | event            | matcher                                 | type     | server                       | tool | input           | form   | exit code | stderr       |
+      | first | UserPromptSubmit |                                         | mcp_tool | plugin:hook-demo:stub-server | echo | {"text":"zero"} |        |           |              |
+      | guard | PreToolUse       | mcp__plugin_hook-demo_stub-server__echo |          |                              |      |                 | script | 2         | no such call |
+    Given the marketplace "fixtures" is added to the user scope
+    Given the user has run "/claude:plugin install hook-demo@fixtures --scope user --config token=core-7", which did not fail
+    Given pi runs with the mcp implementation and another extension that calls mcp tools
+    Given the mcp implementation has listed the tools of the stub mcp server "stub-server" of the plugin "core-7/hook-demo"
+    Given the other extension calls the tool "echo" of the mcp server "plugin_hook-demo_stub-server_" with '{"text":"one"}' when the next call over the event has its answer
+    Given the scripted model plays these steps:
+      | reply |
+      | Done. |
+    When the user prompts "hello"
+    Then the other extension gets an error
+    Then the hooks' stub mcp server "stub-server" of the plugin "core-7/hook-demo" has received these tool calls:
+      | tool | arguments       |
+      | echo | {"text":"zero"} |
+    Then the hooks show the user these messages:
+      | severity | text                                                                                                                |
+      | info     | PreToolUse:mcp__plugin_hook-demo_stub-server__echo hook error: [${CLAUDE_PLUGIN_ROOT}/hooks/guard.sh]: no such call |
+
+  @adapter-only
   Scenario: A hook whose pattern leaves out the tools that start with get_ stops a direct call of a tool that is named with a - on a server without an entry (D-PO5-04)
     Given the marketplace "fixtures" is published as a dir source
     Given the marketplace "fixtures" offers these plugins:

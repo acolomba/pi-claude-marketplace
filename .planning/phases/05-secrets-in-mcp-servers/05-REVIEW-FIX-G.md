@@ -90,3 +90,61 @@ Each of the 7 scenarios failed without the change, because the guarded call reac
 | Flag | File | Description |
 | --- | --- | --- |
 | threat_flag: event listener | `extensions/pi-claude-marketplace/platform/mcp-approval.ts` | The extension reads and can answer pi-mcp-adapter's approval requests. The request is checked against a schema, a check that throws denies the call, and the extension never approves a call itself |
+
+## After the review
+
+A code review and a security audit of `ccc2a5b1` found twelve points. All are fixed in `c607b119` (code, tests, and one scenario) and in the commit of documents that holds this section.
+
+| Point | What changed | Evidence |
+| --- | --- | --- |
+| 1. The mark of an own call lived too long | The mark holds `{ live }` and ends when `callMcpTool` settles. A call is own only while it is live and has the origin `script` | New scenario in `mcp-reached-tools.feature`, 8 unit cases, a conformance test, and the auditor's page probe |
+| 2. A claim after an `await` was accepted | A claim counts only while the event runs, also for an extension that loaded first | 2 unit cases. In the probe, the adapter now asks its `approveTools` question |
+| 3. A hook counted before it answered | A call counts only after its hooks let it pass | Unit cases in `open-calls.test.ts` and `dispatch.test.ts`, and the race probe |
+| 4. The denial of a later extension was lost | The wrapper goes onto the request before the claim. If that fails, nothing is claimed. A stopped call asks no further extension | 4 unit cases and the probe: the denial stays |
+| 5. The id could be that of another tool's call | A call that shows the tool comes first, then a call of a proxy that can reach it, then the request's id | 6 unit cases |
+| 6. Arguments were read late | A copy is taken when the hooks let the call pass. Over 10,000 values or 256 levels there is no copy, and the hooks run again | 6 unit cases |
+| 7. A page got the reason of a denial | A page and another extension get a plain denial. The user reads the reason as a hook notice | 2 unit cases for the denial, 4 for the notice, and the new scenario |
+| 8. An unknown request left no trace | One debug line, and `test/integration/mcp-approval-conformance.test.ts` | 3 unit cases and the conformance test |
+| 9. `duration_ms` held the hooks at the check | The time of the check moves the start mark of the call and of the call that it issued | 2 unit cases |
+| 10. The line in the changelog | It names the `_` in `tool_name` and the limit of 64 characters | `CHANGELOG.md` |
+| 11. The document | The spellings of `tool_name`, the limits of `*`, the calls of `mcp_tool` hooks, and what a page sees | `docs/hooks-compatibility.md` |
+| 12. The codebase documents and D-PO5-04 | Both new modules are named, and the changed rules stand in the row | `ARCHITECTURE.md`, `STRUCTURE.md`, `PROJECT.md` |
+
+Each new test case for a changed rule failed on the old code, and so did the scenario: the late call reached the stub server. The cases that only pin what already held, such as the order of several checks, passed before too. The cases in `open-calls.test.ts` use a new interface, so they cannot run on the old code. The cases in `dispatch.test.ts` show the same rules there.
+
+The origin of an own call was read in the source of pi-mcp-adapter 7.0.1. The handler of `pi-mcp-adapter:runtime-tool-call:v1` in `index.ts` is the only code that gives `script`, and it gives it for each call, also for a tool that reads a resource. The conformance test holds this: a call through `callMcpTool` is not checked, and the same call from another extension is.
+
+### A red test that the first commit left
+
+`test/index.test.ts` failed on the base with 86 of 117 cases, because its strict event bus did not know the new subscription. The hook of `ccc2a5b1` ran only the staged pairs, so it did not show this. The bus now states the subscription, and all pairs passed in the hook of `c607b119`.
+
+### Runs
+
+| Check | Result |
+| --- | --- |
+| `features/hook/*.feature`, profile `adapter`, in 12 parts of under a minute each | 835 scenarios passed |
+| `features/hook/*.feature`, profile `builtin` | 27 scenarios passed |
+| `npm run check:commit` in the hook, with every source-test pair | Passed |
+| `npm run test:integration` | Passed |
+
+The other feature files were not run. The end of the phase runs them.
+
+### What stays
+
+- Another extension that answers the request first ends the check, and so does one that freezes the request. One debug line tells it.
+- The result of a call that another extension or a page makes reaches no `PostToolUse` hook.
+- When two calls with equal arguments have both passed their hooks, the hooks of either one count for both.
+- A page still reads that the call was blocked, with the names of the server and the tool. These are the adapter's own words.
+- No scenario opens a page of an MCP app, because the stub servers have none. The scenario for point 1 starts late work from an own call. A page is covered by the unit cases and by the auditor's probe against the real adapter.
+
+### Questionable decisions after the review
+
+1. A call of another extension gets no reason, as a page gets none. pi-mcp-adapter does not pass the reason on to it, so nothing is lost today, and a later release cannot start to show it. To give it back, let `TOOL_CALL_ORIGINS` hold `script`.
+2. With a request that cannot be changed, no hook judges the call. A claim with no wrapper would keep the hook's denial and lose the denial of the next extension. The task asked for this choice.
+3. To refuse a late claim of an extension that loaded first, the listener marks its asynchronous context with `AsyncLocalStorage.enterWith`. A microtask alone comes too late for it. The mark holds only the id of the request.
+4. The limit of 10,000 values is a guess and not a measurement. Over it, a hook runs twice for one call, which is the safe side.
+5. The user reads a reason for each refused call of another extension. An extension that repeats a refused call repeats the notice.
+
+### Threat Flags after the review
+
+None -- the fixes add no surface. The user now reads the reason of a denied call from another extension or a page, through the hook notice that other hooks use.

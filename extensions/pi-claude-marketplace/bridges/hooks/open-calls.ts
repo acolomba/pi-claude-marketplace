@@ -20,12 +20,21 @@ import { proxiedToolIs } from "../../domain/components/hooks/proxied-tool-names.
 import type { McpToolIdentity } from "../../domain/components/hooks/builtin-mcp-tool-names.ts";
 import type { ToolCallEvent } from "../../platform/pi-api.ts";
 
+// A copy of the arguments of a call takes time for each value in them. A call over one
+// of these limits has no copy.
+const MAX_COPIED_VALUES = 10_000;
+const MAX_COPIED_LEVELS = 256;
+
 interface OpenCall {
-  // Read late: a handler of another extension can change the input after this one.
-  readonly sentArguments: () => unknown;
+  readonly toolName: string;
+  readonly parentToolCallId: string | undefined;
   readonly judged: { readonly tool: McpToolIdentity; readonly ran: Set<string> }[];
   nested: boolean;
+  // The arguments that the hooks let pass. There are none while the hooks run.
+  passed?: unknown;
 }
+
+type OpenCallEntry = readonly [string, OpenCall];
 
 /** A tool of a server in memory that a call reaches. */
 export interface ReachedTool {
@@ -38,25 +47,30 @@ export interface ReachedTool {
 
 /** The MCP tool calls that have not ended (D-PO5-04). */
 export interface OpenCalls {
-  /**
-   * Keeps `event`, when it is a call of an MCP tool. `sentArguments` reads the
-   * arguments that the adapter gets from it.
-   */
-  readonly begin: (event: ToolCallEvent, sentArguments: () => unknown) => void;
+  /** Keeps `event`, when it is a call of an MCP tool. */
+  readonly begin: (event: ToolCallEvent) => void;
   /**
    * The keys of the hooks that ran for the call `toolCallId` as a call of
    * `tool`. The dispatch adds them. There are none for a call that is not kept.
    */
   readonly judgedAs: (toolCallId: string, tool: McpToolIdentity) => Set<string> | undefined;
+  /**
+   * Keeps a copy of the arguments that `sentArguments` gives for the call `toolCallId`,
+   * when its hooks let it go on. Only then can the call reach a server, and only then
+   * do its hooks count: a hook that still runs can stop it. A handler of another
+   * extension can change the arguments later, and no hook has judged the changed ones.
+   */
+  readonly pass: (toolCallId: string, sentArguments: () => unknown) => void;
   /** Drops the call `toolCallId`, and says whether it issued a nested call. */
   readonly end: (toolCallId: string) => boolean;
   readonly clear: () => void;
   /**
    * The keys of the hooks that ran for the open calls that can be the one that
-   * reaches `reached`, and the id of the last open call with its arguments.
+   * reaches `reached`. `toolCallIds` holds the id of the last such call, and then
+   * the ids of the calls that it issued for it.
    */
   readonly reaching: (reached: ReachedTool) => {
-    readonly toolCallId?: string;
+    readonly toolCallIds: readonly string[];
     readonly ran: ReadonlySet<string>;
   };
 }
@@ -68,18 +82,60 @@ function canReach(judged: McpToolIdentity, { server, tool }: ReachedTool): boole
     : judged.proxied.serverKey === server && proxiedToolIs(judged.proxied, tool);
 }
 
+// Whether `call` asks a proxy that reaches tools of `server`, under any name. The
+// gateway can reach another server than the one that the text of its call shows.
+function asksProxyOf(server: string, { toolName, judged }: OpenCall): boolean {
+  return (
+    toolName === MCP_PROXY_TOOL || judged.some(({ tool }) => tool.proxied?.serverKey === server)
+  );
+}
+
+// The last of the calls `sent` that can be the one that reaches `reached`: a call of the
+// tool itself, or else a call that a proxy can have passed on under another name.
+function lastReaching(sent: readonly OpenCallEntry[], reached: ReachedTool): string | undefined {
+  const named = sent.filter(([, { judged }]) => judged.some(({ tool }) => canReach(tool, reached)));
+  const [id] =
+    named.at(-1) ?? sent.filter(([, call]) => asksProxyOf(reached.server, call)).at(-1) ?? [];
+  return id;
+}
+
+// A copy of the JSON value `value`, which shares its texts. A copy that goes over a
+// limit leaves `room.values` below 0.
+function copyWithin(value: unknown, room: { values: number }, levels: number): unknown {
+  if (typeof value !== "object" || value === null || room.values < 0) {
+    return value;
+  }
+
+  const entries = Object.entries(value);
+  room.values = levels === 0 ? -1 : room.values - entries.length;
+  if (room.values < 0) {
+    return undefined;
+  }
+
+  const copies = entries.map(
+    ([key, member]) => [key, copyWithin(member, room, levels - 1)] as const,
+  );
+  return Array.isArray(value) ? copies.map(([, copy]) => copy) : Object.fromEntries(copies);
+}
+
+function copiedArguments(sent: unknown): unknown {
+  const room = { values: MAX_COPIED_VALUES };
+  const copy = copyWithin(sent, room, MAX_COPIED_LEVELS);
+  return room.values < 0 ? undefined : copy;
+}
+
 /** Creates the record of the open calls of one hooks runtime. */
 export function createOpenCalls(): OpenCalls {
   const calls = new Map<string, OpenCall>();
   return {
-    begin({ toolName, toolCallId, parentToolCallId }, sentArguments) {
+    begin({ toolName, toolCallId, parentToolCallId }) {
       const parent = parentToolCallId === undefined ? undefined : calls.get(parentToolCallId);
       if (parent !== undefined) {
         parent.nested = true;
       }
 
       if (toolName === MCP_PROXY_TOOL || toolName.startsWith(MCP_TOOL_PREFIX)) {
-        calls.set(toolCallId, { sentArguments, judged: [], nested: false });
+        calls.set(toolCallId, { toolName, parentToolCallId, judged: [], nested: false });
       }
     },
     judgedAs(toolCallId, tool) {
@@ -87,6 +143,12 @@ export function createOpenCalls(): OpenCalls {
       const call = calls.get(toolCallId);
       call?.judged.push({ tool, ran });
       return call === undefined ? undefined : ran;
+    },
+    pass(toolCallId, sentArguments) {
+      const call = calls.get(toolCallId);
+      if (call !== undefined) {
+        call.passed = copiedArguments(sentArguments());
+      }
     },
     end(toolCallId) {
       const nested = calls.get(toolCallId)?.nested === true;
@@ -97,12 +159,12 @@ export function createOpenCalls(): OpenCalls {
       calls.clear();
     },
     reaching(reached) {
-      const sent = [...calls].filter(([, { sentArguments }]) =>
-        isDeepStrictEqual(sentArguments(), reached.args),
-      );
-      const last = sent.at(-1);
+      const sent = [...calls].filter(([, { passed }]) => isDeepStrictEqual(passed, reached.args));
+      const last = lastReaching(sent, reached);
+      const ofCall = ([id, { parentToolCallId }]: OpenCallEntry): boolean =>
+        last !== undefined && (id === last || parentToolCallId === last);
       return {
-        ...(last !== undefined && { toolCallId: last[0] }),
+        toolCallIds: sent.filter(ofCall).map(([id]) => id),
         ran: new Set(
           sent.flatMap(([, { judged }]) =>
             judged.filter(({ tool }) => canReach(tool, reached)).flatMap(({ ran }) => [...ran]),

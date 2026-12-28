@@ -19,6 +19,7 @@ import {
 } from "../../lib/hook-mcp-tool-server.ts";
 import {
   MCP_EVENT_ANSWER,
+  MCP_EVENT_CALL_AFTER_COMMAND,
   MCP_EVENT_CALL_COMMAND,
   MCP_EVENT_CALLER_EXTENSION,
 } from "../../lib/mcp-event-caller.ts";
@@ -188,15 +189,31 @@ Given(
   },
 );
 
+// Gives the other extension's `command` the call of `tool` with the JSON text `args`.
+async function commandCall(
+  world: ScenarioWorld,
+  command: string,
+  { server, tool, args }: Readonly<Record<"server" | "tool" | "args", string>>,
+): Promise<void> {
+  const request = JSON.stringify({ server, tool, args: JSON.parse(args) as unknown });
+  const { response, extensionErrors } = await world.pi.request({
+    type: "prompt",
+    message: `/${command} ${request}`,
+  });
+  assert.deepStrictEqual([response.data, extensionErrors], [{ disposition: "handled" }, []]);
+}
+
 When(
   "the other extension calls the tool {string} of the mcp server {string} with {string}",
   async function (this: ScenarioWorld, tool: string, server: string, args: string) {
-    const request = JSON.stringify({ server, tool, args: JSON.parse(args) as unknown });
-    const { response, extensionErrors } = await this.pi.request({
-      type: "prompt",
-      message: `/${MCP_EVENT_CALL_COMMAND} ${request}`,
-    });
-    assert.deepStrictEqual([response.data, extensionErrors], [{ disposition: "handled" }, []]);
+    await commandCall(this, MCP_EVENT_CALL_COMMAND, { server, tool, args });
+  },
+);
+
+Given(
+  "the other extension calls the tool {string} of the mcp server {string} with {string} when the next call over the event has its answer",
+  async function (this: ScenarioWorld, tool: string, server: string, args: string) {
+    await commandCall(this, MCP_EVENT_CALL_AFTER_COMMAND, { server, tool, args });
   },
 );
 

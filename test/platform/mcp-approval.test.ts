@@ -1,5 +1,6 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
+import { setImmediate } from "node:timers/promises";
 
 import { createEventBus } from "@earendil-works/pi-coding-agent";
 
@@ -28,17 +29,18 @@ function approvalRequest(): Readonly<Record<string, unknown>> {
   };
 }
 
-// The adapter's side of one request: the first claim made during the emit answers, and
-// a request that nobody claims gives "unclaimed".
+// The adapter's side of one request: the first claim made during the emit answers after
+// it, and a request that nobody claims gives "unclaimed".
 function askForApproval(
   bus: PiEventBus,
   request: Readonly<Record<string, unknown>> = approvalRequest(),
 ): Promise<unknown> {
+  let isEmitting = true;
   let answer: (() => unknown) | undefined;
   bus.emit(CHANNEL, {
     ...request,
     claim: (handler: () => unknown) => {
-      if (answer !== undefined) {
+      if (!isEmitting || answer !== undefined) {
         return false;
       }
 
@@ -46,7 +48,8 @@ function askForApproval(
       return true;
     },
   });
-  return Promise.resolve(answer === undefined ? "unclaimed" : answer());
+  isEmitting = false;
+  return Promise.resolve().then(answer ?? ((): unknown => "unclaimed"));
 }
 
 for (const { origin, isToolCall } of [
@@ -101,6 +104,20 @@ for (const { title, refusal, expected } of [
 
     // assert
     assert.deepStrictEqual(decision, expected);
+  });
+}
+
+for (const origin of ["script", "iframe"]) {
+  test(`refuses a call from "${origin}" with no reason (D-PO5-04)`, async () => {
+    // arrange
+    const bus = createEventBus();
+    onMcpToolReached(bus, () => () => Promise.resolve({ reason: "not here" }));
+
+    // act
+    const decision = await askForApproval(bus, { ...approvalRequest(), origin });
+
+    // assert
+    assert.strictEqual(decision, "deny");
   });
 }
 
@@ -183,6 +200,130 @@ test("takes no claim once the check has started (D-PO5-04)", async () => {
   assert.deepStrictEqual([decision, isTaken], ["abstain", false]);
 });
 
+for (const { title, isLoadedFirst } of [
+  { title: "loaded later", isLoadedFirst: false },
+  { title: "loaded first", isLoadedFirst: true },
+]) {
+  test(`takes no late claim from an extension that was ${title}, as the adapter does (D-PO5-04)`, async () => {
+    // arrange
+    const bus = createEventBus();
+    const claims: boolean[] = [];
+    const claimLate = (request: unknown): void => {
+      void Promise.resolve().then(() => {
+        claims.push((request as { readonly claim: Claim }).claim(() => "allow_once"));
+      });
+    };
+
+    if (isLoadedFirst) {
+      bus.on(CHANNEL, claimLate);
+    }
+
+    onMcpToolReached(bus, () => () => Promise.resolve(undefined));
+    if (!isLoadedFirst) {
+      bus.on(CHANNEL, claimLate);
+    }
+
+    // act
+    const decision = await askForApproval(bus);
+
+    // assert
+    assert.deepStrictEqual([decision, claims], ["abstain", [false]]);
+  });
+}
+
+test("asks every check of a call, one after the other (D-PO5-04)", async () => {
+  // arrange
+  const bus = createEventBus();
+  const asked: string[] = [];
+  for (const [name, refusal] of [
+    ["first", undefined],
+    ["second", undefined],
+    ["third", { reason: "not here" }],
+  ] as const) {
+    onMcpToolReached(bus, () => () => {
+      asked.push(name);
+      return Promise.resolve(refusal);
+    });
+  }
+
+  // act
+  const decision = await askForApproval(bus);
+
+  // assert
+  assert.deepStrictEqual(
+    [decision, asked],
+    [{ decision: "deny", reason: "not here" }, ["first", "second", "third"]],
+  );
+});
+
+for (const { title, isAborted, expected } of [
+  { title: "does not ask the next extension once the user stopped", isAborted: true, expected: [] },
+  {
+    title: "asks the next extension while the user did not stop",
+    isAborted: false,
+    expected: ["next"],
+  },
+]) {
+  test(`${title} the call (D-PO5-04)`, async () => {
+    // arrange
+    const bus = createEventBus();
+    const stop = new AbortController();
+    const asked: string[] = [];
+    onMcpToolReached(bus, () => () => {
+      if (isAborted) {
+        stop.abort();
+      }
+
+      return Promise.resolve(undefined);
+    });
+    bus.on(CHANNEL, (request) => {
+      (request as { readonly claim: Claim }).claim(() => {
+        asked.push("next");
+        return "deny";
+      });
+    });
+
+    // act
+    const decision = await askForApproval(bus, { ...approvalRequest(), signal: stop.signal });
+
+    // assert
+    assert.deepStrictEqual([decision, asked], ["deny", expected]);
+  });
+}
+
+for (const { title, hold } of [
+  { title: "froze it", hold: (request: object) => Object.freeze(request) },
+  {
+    title: "keeps its claim",
+    hold: (request: object) => {
+      const { claim } = request as { readonly claim: Claim };
+      Object.defineProperty(request, "claim", { get: () => claim, set: () => undefined });
+    },
+  },
+]) {
+  test(`leaves a request to the next extension when another one ${title} (D-PO5-04)`, async (t) => {
+    // arrange
+    const logged = captureDebugLog(t);
+    const bus = createEventBus();
+    bus.on(CHANNEL, (request) => {
+      hold(request as object);
+    });
+    onMcpToolReached(bus, () => () => Promise.resolve(undefined));
+    bus.on(CHANNEL, (request) => {
+      (request as { readonly claim: Claim }).claim(() => "deny");
+    });
+
+    // act
+    const decision = await askForApproval(bus);
+
+    // assert
+    assert.strictEqual(decision, "deny");
+    assert.deepStrictEqual(logged, [
+      "[mcp] mcp-approval: no hook judges a call to plugin_demo_srv_, because another extension holds its request",
+    ]);
+  });
+}
+
 test("leaves a call to the extension that claimed it first (D-PO5-04)", async (t) => {
   // arrange
   const logged = captureDebugLog(t);
@@ -198,7 +339,7 @@ test("leaves a call to the extension that claimed it first (D-PO5-04)", async (t
   // assert
   assert.strictEqual(decision, "allow_once");
   assert.deepStrictEqual(logged, [
-    "[mcp] mcp-approval: another extension judges a call to plugin_demo_srv_",
+    "[mcp] mcp-approval: no hook judges a call to plugin_demo_srv_, because another extension holds its request",
   ]);
 });
 
@@ -208,7 +349,7 @@ test("checks no call of this extension itself (D-PO5-04)", async () => {
   onMcpToolReached(bus, () => () => Promise.resolve({ reason: "not here" }));
   bus.on(TOOL_CALL_CHANNEL, (request) => {
     (request as { result?: unknown }).result = Promise.resolve()
-      .then(() => askForApproval(bus))
+      .then(() => askForApproval(bus, { ...approvalRequest(), origin: "script" }))
       .then((decision) => ({
         ok: true,
         result: { content: [{ type: "text", text: decision }] },
@@ -225,6 +366,29 @@ test("checks no call of this extension itself (D-PO5-04)", async () => {
   });
 });
 
+test("checks a call that an extension makes after a call of this extension that started it (D-PO5-04)", async () => {
+  // arrange
+  const bus = createEventBus();
+  let later: Promise<unknown> | undefined;
+  onMcpToolReached(bus, () => () => Promise.resolve({}));
+  bus.on(TOOL_CALL_CHANNEL, (request) => {
+    later = setImmediate().then(() =>
+      askForApproval(bus, { ...approvalRequest(), origin: "script" }),
+    );
+    (request as { result?: unknown }).result = Promise.resolve({
+      ok: true,
+      result: { content: [] },
+    });
+  });
+
+  // act
+  await callMcpTool(bus, { server: "plugin_demo_srv_", tool: "open", args: {} });
+  const decision = await later;
+
+  // assert
+  assert.strictEqual(decision, "deny");
+});
+
 for (const { title, request } of [
   { title: "nothing", request: undefined },
   {
@@ -233,8 +397,9 @@ for (const { title, request } of [
   },
   { title: "no claim", request: approvalRequest() },
 ]) {
-  test(`checks nothing for a request that holds ${title} (D-PO5-04)`, () => {
+  test(`checks nothing for a request that holds ${title}, and logs it (D-PO5-04)`, (t) => {
     // arrange
+    const logged = captureDebugLog(t);
     const bus = createEventBus();
     const calls: McpReachedCall[] = [];
     onMcpToolReached(bus, (call) => {
@@ -247,5 +412,8 @@ for (const { title, request } of [
 
     // assert
     assert.deepStrictEqual(calls, []);
+    assert.deepStrictEqual(logged, [
+      "[mcp] mcp-approval: a request of an unknown shape is not checked",
+    ]);
   });
 }

@@ -5262,7 +5262,7 @@ function askForApproval(pi: ExtensionAPI): Promise<unknown> {
     serverName: "plugin_my-demo_srv_",
     originalToolName: "get-it",
     args: {},
-    origin: "script",
+    origin: "direct",
     claim: (handler: () => unknown) => {
       answer = handler;
       return true;

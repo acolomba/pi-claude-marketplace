@@ -12,10 +12,12 @@
 // stderr (IL-2).
 //
 // The adapter lets one extension answer a request: the first that claims it.
-// This one claims a request only when it has something to judge, and it passes
-// a later claim on to the adapter's rules, so the user's permission extension
-// is still asked. When another extension claims first, the adapter asks only
-// that one.
+// This one claims a request only when it has something to judge. It then takes
+// the claim of the next extension in the adapter's place and by the adapter's
+// rule, so the user's permission extension is still asked. When another
+// extension claims first, the adapter asks only that one.
+
+import { AsyncLocalStorage } from "node:async_hooks";
 
 import Type from "typebox";
 import { Compile } from "typebox/compile";
@@ -37,6 +39,7 @@ const REQUEST_VALIDATOR = Compile(
     origin: Type.String(),
     args: Type.Record(Type.String(), Type.Unknown()),
     claim: Type.Function([Type.Unknown()], Type.Boolean()),
+    signal: Type.Optional(Type.Unknown()),
   }),
 );
 
@@ -45,6 +48,7 @@ const REQUEST_VALIDATOR = Compile(
 const TOOL_CALL_ORIGINS: ReadonlySet<string> = new Set(["direct", "proxy", "resource"]);
 
 type ApprovalHandler = () => unknown;
+type Claim = (handler: ApprovalHandler) => boolean;
 
 /** A call that pi-mcp-adapter is about to make. */
 export interface McpReachedCall {
@@ -55,11 +59,18 @@ export interface McpReachedCall {
   /** The tool's own name, as the server gives it. */
   readonly tool: string;
   readonly args: Record<string, unknown>;
-  /** Whether a tool call of Pi makes the call. */
+  /**
+   * Whether a tool call of Pi makes the call, so that the model reads why it is
+   * refused.
+   */
   readonly isToolCall: boolean;
 }
 
-/** Why a call is refused. Without a reason, the adapter says only that it is. */
+/**
+ * Why a call is refused. The model reads the reason in the result of its tool call.
+ * Another extension and the page of an MCP app get none, because a reason can quote a
+ * hook, and nothing takes a saved secret out of what a page gets (D-PO5-06).
+ */
 export interface McpCallRefusal {
   readonly reason?: string;
 }
@@ -91,6 +102,62 @@ function checkOrFailure(
   }
 }
 
+// The id of the request whose emit this extension last heard.
+const heardRequest = new AsyncLocalStorage<string>();
+
+/**
+ * Gives a function that says whether the emit of the request `requestId` still runs,
+ * because the adapter takes a claim only then. A microtask ends it. An earlier listener
+ * can have a microtask before that one, but its code after an `await` keeps the context
+ * from before this listener, so it does not find the id.
+ */
+function emitOf(requestId: string): () => boolean {
+  let running = true;
+  heardRequest.enterWith(requestId);
+  queueMicrotask(() => {
+    running = false;
+  });
+  return () => running && heardRequest.getStore() === requestId;
+}
+
+// Whether the user stopped the call. The adapter then waits for no answer anymore.
+function isStopped({ signal }: { readonly signal?: unknown }): boolean {
+  return signal instanceof AbortSignal && signal.aborted;
+}
+
+/**
+ * Claims `request` for `answer`, and gives `answer` the handler of the next extension
+ * that claims it. The next claim must reach this extension, so a request whose `claim`
+ * cannot be replaced is not claimed at all: a denial of that extension would be lost.
+ */
+function claimWithNext(
+  request: { readonly requestId: string; claim: Claim },
+  answer: (next: ApprovalHandler) => Promise<unknown>,
+): boolean {
+  const { claim } = request;
+  const isEmitting = emitOf(request.requestId);
+  let next: ApprovalHandler | undefined;
+  const claimNext: Claim = (handler) => {
+    if (next !== undefined || !isEmitting()) {
+      return false;
+    }
+
+    next = handler;
+    return true;
+  };
+
+  if (!Reflect.set(request, "claim", claimNext) || request.claim !== claimNext) {
+    return false;
+  }
+
+  if (claim.call(request, () => answer(() => (next === undefined ? "abstain" : next())))) {
+    return true;
+  }
+
+  request.claim = claim;
+  return false;
+}
+
 /**
  * D-PO5-04: asks `checkFor` about every call that pi-mcp-adapter is about to
  * make, except the calls of this extension itself (`callMcpTool`), and refuses
@@ -103,40 +170,36 @@ export function onMcpToolReached(
   checkFor: (call: McpReachedCall) => McpCallCheck | undefined,
 ): void {
   events.on(APPROVAL_CHANNEL, (request) => {
-    if (isOwnMcpCall() || !REQUEST_VALIDATOR.Check(request)) {
+    if (!REQUEST_VALIDATOR.Check(request)) {
+      hookDebugLog("mcp-approval: a request of an unknown shape is not checked", "mcp");
       return;
     }
 
     const { requestId, serverName: server, originalToolName: tool, args, origin } = request;
+    if (isOwnMcpCall(origin)) {
+      return;
+    }
+
     const isToolCall = TOOL_CALL_ORIGINS.has(origin);
     const check = checkOrFailure(checkFor, { requestId, server, tool, args, isToolCall });
     if (check === undefined) {
       return;
     }
 
-    let accepting = true;
-    let next: ApprovalHandler | undefined;
-    const claimed = request.claim(async () => {
-      accepting = false;
+    const claimed = claimWithNext(request, async (next) => {
       const refusal = await refusalOf(check);
       if (refusal === undefined) {
-        return next === undefined ? "abstain" : next();
+        return isStopped(request) ? "deny" : next();
       }
 
-      return refusal.reason === undefined ? "deny" : { decision: "deny", reason: refusal.reason };
+      const { reason } = refusal;
+      return reason === undefined || !isToolCall ? "deny" : { decision: "deny", reason };
     });
     if (!claimed) {
-      hookDebugLog(`mcp-approval: another extension judges a call to ${server}`, "mcp");
-      return;
+      hookDebugLog(
+        `mcp-approval: no hook judges a call to ${server}, because another extension holds its request`,
+        "mcp",
+      );
     }
-
-    (request as { claim: (handler: ApprovalHandler) => boolean }).claim = (handler) => {
-      if (!accepting || next !== undefined) {
-        return false;
-      }
-
-      next = handler;
-      return true;
-    };
   });
 }
