@@ -1,7 +1,8 @@
 // domain/components/hooks/proxied-tool-names.ts
 //
-// How a call of a server's own proxy tool names the tool that it asks for
-// (D-PO5-04). The proxy takes the tool's name as a text of its input, and
+// How a call of a proxy tool of pi-mcp-adapter names the tool that it asks for
+// (D-PO5-04): a call of a server's own proxy, or of the gateway `mcp`. A proxy
+// takes the tool's name as a text of its input, and
 // pi-mcp-adapter 7.0.1 accepts many spellings of one tool there
 // (`getToolNameCandidates`): the tool's own name, that name with the server's
 // key before it, the same with `mcp__` before the key, each of these with `-`
@@ -29,15 +30,16 @@ const NAME_HASH_SUFFIX = /_[0-9a-f]{8}$/;
 // this number names.
 const MOST_SEPARATORS = 6;
 
-/** The tool that a call of a server's own proxy asks for (D-PO5-04). */
+/** The tool of a server in memory that a call of a proxy asks for (D-PO5-04). */
 export interface ProxiedTool {
-  /** The key of the server that the proxy belongs to. */
+  /** The key of the server that the call reaches. */
   readonly serverKey: string;
   /** The tool's name as the call spells it. */
   readonly spelling: string;
 }
 
-function folded(name: string): string {
+/** `name` with each character outside `[A-Za-z0-9_]` as `_`, as Pi's names have it. */
+export function foldedToolText(name: string): string {
   return name.replaceAll(FOLDED_CHARACTER, "_");
 }
 
@@ -55,7 +57,21 @@ function serverPrefixes(serverKey: string): readonly string[] {
     OLDER_KEY_CHARACTER,
     (character) => `_${character.charCodeAt(0).toString(16)}_`,
   );
-  return [folded(serverKey), older].flatMap((key) => [`mcp__${key}_`, `${key}_`]);
+  return [foldedToolText(serverKey), older].flatMap((key) => [`mcp__${key}_`, `${key}_`]);
+}
+
+/**
+ * Whether `spelling` starts with a text that names the server with the key
+ * `serverKey`, and goes on with a tool. A name that is cut inside that text shows
+ * only the start of it, and counts.
+ */
+export function spellingNamesServer(serverKey: string, spelling: string): boolean {
+  const name = foldedToolText(spelling);
+  return serverPrefixes(serverKey).some(
+    (prefix) =>
+      (name.startsWith(prefix) && name.length > prefix.length) ||
+      (isCut(name) && prefix.startsWith(withoutHash(name))),
+  );
 }
 
 /**
@@ -68,7 +84,7 @@ export function proxiedToolNames({
   serverKey,
   spelling,
 }: ProxiedTool): readonly [...string[], string] {
-  const name = folded(spelling);
+  const name = foldedToolText(spelling);
   const stripped = serverPrefixes(serverKey)
     .filter((prefix) => name.startsWith(prefix) && name.length > prefix.length)
     .map((prefix) => name.slice(prefix.length));
@@ -82,12 +98,12 @@ export function proxiedToolNames({
  * of the tool.
  */
 export function proxiedToolIs(proxied: ProxiedTool, toolName: string): boolean {
-  const wanted = folded(toolName);
+  const wanted = foldedToolText(toolName);
   if (proxiedToolNames(proxied).includes(wanted)) {
     return true;
   }
 
-  const name = folded(proxied.spelling);
+  const name = foldedToolText(proxied.spelling);
   return (
     isCut(name) &&
     ["", ...serverPrefixes(proxied.serverKey)].some((prefix) => {
@@ -135,7 +151,7 @@ export function nestedToolIsProxied(proxied: ProxiedTool, nestedTool: string): b
   const kept = withoutHash(nestedTool);
   return (
     (kept !== nestedTool && names.some((name) => name.startsWith(kept))) ||
-    (isCut(folded(proxied.spelling)) &&
+    (isCut(foldedToolText(proxied.spelling)) &&
       names.some((name) => nestedTool.startsWith(withoutHash(name))))
   );
 }

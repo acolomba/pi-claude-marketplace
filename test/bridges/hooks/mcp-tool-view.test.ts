@@ -292,6 +292,59 @@ for (const { description, listed, keys } of [
   });
 }
 
+for (const { description, keys, reads, servers } of [
+  {
+    description: "the servers that Pi's tool list leaves",
+    keys: [MEMORY_KEY, "plugin_demo_other_"],
+    reads: 1,
+    servers: ["plugin_demo_other_"],
+  },
+  { description: "none and reads nothing with no registered key", keys: [], reads: 0, servers: [] },
+]) {
+  test(`gives ${description} for a tool that a gateway call names (D-PO5-04)`, () => {
+    // arrange
+    const pi = mock<ToolSource>({ exactParams: true, name: "extension api" });
+    when(() => pi.getAllTools())
+      .thenReturn([deferredTool("mcp__plugin_demo_srv___echo", "mcp__plugin_demo_srv_")])
+      .times(reads);
+    const hookToolView = createHookToolView(pi, { memoryServers: new Set(keys) });
+
+    // act
+    const reached = hookToolView.gatewayServers("get-it");
+
+    // assert
+    assert.deepStrictEqual(reached, servers);
+    verify(pi);
+  });
+}
+
+test("gives each registered key for a gateway call without an extension API (D-PO5-04)", () => {
+  // arrange
+  const hookToolView = createHookToolView(undefined, { memoryServers: new Set([MEMORY_KEY]) });
+
+  // act
+  const reached = hookToolView.gatewayServers("get-it");
+
+  // assert
+  assert.deepStrictEqual(reached, [MEMORY_KEY]);
+});
+
+test("gives each registered key with one debug line when the tool read throws (D-PO5-04, HOOKTOOLREAD-01)", (t) => {
+  // arrange
+  const logged = captureDebugLog(t);
+  const pi = mock<ToolSource>({ exactParams: true, name: "extension api" });
+  when(() => pi.getAllTools()).thenThrow(new Error("no session"));
+  const hookToolView = createHookToolView(pi, { memoryServers: new Set([MEMORY_KEY]) });
+
+  // act
+  const reached = hookToolView.gatewayServers("get-it");
+
+  // assert
+  assert.deepStrictEqual(reached, [MEMORY_KEY]);
+  assert.deepStrictEqual(logged, [READ_FAILURE_LINE]);
+  verify(pi);
+});
+
 test("keeps the server of a built-in MCP tool beside a registered key (D-PO5-04)", () => {
   // arrange
   const pi = mock<ToolSource>({ exactParams: true, name: "extension api" });

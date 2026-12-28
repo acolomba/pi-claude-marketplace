@@ -147,6 +147,14 @@ export interface HooksRuntimePidEntry {
   readonly spawnedAt: string;
 }
 
+/** A call that asks a proxy of pi-mcp-adapter for a tool of a server in memory (D-PO5-04). */
+export interface ProxiedCall {
+  /** The tools that the call can ask for, one for each server that it can reach. */
+  readonly tools: readonly ProxiedTool[];
+  /** Whether the call issued a nested call. */
+  readonly nested: boolean;
+}
+
 /** Result of advancing the shared Stop re-entry counter. */
 export interface StopReentryTransition {
   readonly reenter: boolean;
@@ -383,13 +391,15 @@ export interface HooksRuntime {
    */
   readonly takeToolDuration: (toolCallId: string, now: number) => number | undefined;
   /**
-   * D-PO5-04: keeps the tool that the call `toolCallId` asks a server's own
-   * proxy for. Its hooks are the hooks of that tool, so a nested call of the same
-   * tool runs none.
+   * D-PO5-04: keeps the tools that the call `toolCallId` can ask a proxy for,
+   * one for each server in memory that it can reach. The `PreToolUse` hooks judge
+   * that call as a call of each of them.
    */
-  readonly recordProxiedCall: (toolCallId: string, proxied: ProxiedTool) => void;
-  /** D-PO5-04: the tool that the call `toolCallId` asked a server's own proxy for. */
-  readonly proxiedCall: (toolCallId: string) => ProxiedTool | undefined;
+  readonly recordProxiedCall: (toolCallId: string, tools: readonly ProxiedTool[]) => void;
+  /** D-PO5-04: notes that the call `toolCallId`, when it is a kept one, issued a nested call. */
+  readonly recordNestedCall: (toolCallId: string) => void;
+  /** D-PO5-04: what `recordProxiedCall` kept for the call `toolCallId`. */
+  readonly proxiedCall: (toolCallId: string) => ProxiedCall | undefined;
   /**
    * D-PG6-06: drops the mark of every call and the last top-level mark, so a
    * call that never ends keeps none. It drops the tools of `recordProxiedCall`
@@ -579,7 +589,7 @@ export function createHooksRuntime({
   let capNotifiedThisSession = false;
   const shownStartFailures = new Set<string>();
   const toolCallMarks = new Map<string, number>();
-  const proxiedCalls = new Map<string, ProxiedTool>();
+  const proxiedCalls = new Map<string, ProxiedCall>();
   let lastTopLevelMark = Number.NEGATIVE_INFINITY;
   let childIdentity: ChildIdentity = { kind: "unavailable" };
   let childIdentitySessionId: string | undefined;
@@ -888,11 +898,18 @@ export function createHooksRuntime({
       return Math.max(0, Math.round(now - Math.max(mark, lastTopLevelMark)));
     },
 
-    recordProxiedCall(toolCallId: string, proxied: ProxiedTool): void {
-      proxiedCalls.set(toolCallId, proxied);
+    recordProxiedCall(toolCallId: string, tools: readonly ProxiedTool[]): void {
+      proxiedCalls.set(toolCallId, { tools, nested: false });
     },
 
-    proxiedCall(toolCallId: string): ProxiedTool | undefined {
+    recordNestedCall(toolCallId: string): void {
+      const call = proxiedCalls.get(toolCallId);
+      if (call !== undefined) {
+        proxiedCalls.set(toolCallId, { ...call, nested: true });
+      }
+    },
+
+    proxiedCall(toolCallId: string): ProxiedCall | undefined {
       return proxiedCalls.get(toolCallId);
     },
 

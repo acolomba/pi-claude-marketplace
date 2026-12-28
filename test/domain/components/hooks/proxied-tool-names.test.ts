@@ -6,6 +6,7 @@ import {
   proxiedPatternNames,
   proxiedToolIs,
   proxiedToolNames,
+  spellingNamesServer,
 } from "../../../../extensions/pi-claude-marketplace/domain/components/hooks/proxied-tool-names.ts";
 
 const SERVER_KEY = "plugin_my-demo_srv_";
@@ -14,6 +15,45 @@ const LONG_TOOL = "long_tool_name_".repeat(5);
 const CUT_SPELLING = "mcp__plugin_my_demo_srv__long_tool_name_long_tool_name__0a1b2c3d";
 // The kept part of `LONG_TOOL` alone, and a hash.
 const CUT_BARE_SPELLING = `${LONG_TOOL.slice(0, 55)}_0a1b2c3d`;
+
+describe("spellingNamesServer", () => {
+  const longKey = `plugin_${"long-name-".repeat(5)}srv_`;
+  for (const { title, serverKey, spelling, named } of [
+    {
+      title: "the server's name before a tool",
+      serverKey: SERVER_KEY,
+      spelling: "plugin_my-demo_srv__get-it",
+      named: true,
+    },
+    {
+      title: "the server's name with no tool after it",
+      serverKey: SERVER_KEY,
+      spelling: "mcp__plugin_my-demo_srv__",
+      named: false,
+    },
+    { title: "a tool's own name", serverKey: SERVER_KEY, spelling: "get-it", named: false },
+    {
+      title: "a cut name that ends inside the server's name",
+      serverKey: longKey,
+      spelling: `mcp__${longKey}`.slice(0, 55) + "_0a1b2c3d",
+      named: true,
+    },
+    {
+      title: "a cut name of another server",
+      serverKey: longKey,
+      spelling: `${LONG_TOOL.slice(0, 55)}_0a1b2c3d`,
+      named: false,
+    },
+  ]) {
+    test(`says of ${title} whether it names the server: ${named} (D-PO5-04)`, () => {
+      // act
+      const namesServer = spellingNamesServer(serverKey, spelling);
+
+      // assert
+      assert.strictEqual(namesServer, named);
+    });
+  }
+});
 
 describe("proxiedToolNames", () => {
   for (const { title, spelling, names } of [

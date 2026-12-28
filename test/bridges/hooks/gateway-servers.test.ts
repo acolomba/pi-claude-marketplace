@@ -1,0 +1,98 @@
+import assert from "node:assert/strict";
+import test from "node:test";
+
+import { gatewayServers } from "../../../extensions/pi-claude-marketplace/bridges/hooks/gateway-servers.ts";
+import { adapterProxyTool, toolInfo } from "../../platform/pi-inventory-seed.ts";
+
+import type { ToolInfo } from "@earendil-works/pi-coding-agent";
+
+const FIRST = "plugin_my-demo_srv_";
+const SECOND = "plugin_my-demo_other_";
+const LONG = `plugin_${"long-name-".repeat(5)}srv_`;
+
+// A tool that pi-mcp-adapter lists as `name` in `namespace`.
+function adapterTool(name: string, namespace?: string): ToolInfo {
+  return {
+    ...adapterProxyTool(),
+    name,
+    ...(namespace !== undefined && { namespace: { name: namespace } }),
+  } satisfies ToolInfo;
+}
+
+const FIRST_GET = adapterTool("mcp__plugin_my_demo_srv___get_it", "mcp__plugin_my_demo_srv_");
+const FILE_ECHO = adapterTool("mcp__plugin_my-demo_file__echo", "mcp__plugin_my_demo_file_");
+const FILE_FOLDED_ECHO = adapterTool("mcp__github__echo", "mcp__github");
+
+for (const { title, spelling, listed, servers } of [
+  {
+    title: "every server for a tool's own name, when Pi lists no tool of them",
+    spelling: "get-it",
+    listed: [],
+    servers: [FIRST, SECOND, LONG],
+  },
+  {
+    title: "the server that the spelling names before the tool",
+    spelling: "mcp__plugin_my-demo_other__get-it",
+    listed: [],
+    servers: [SECOND],
+  },
+  {
+    title: "the server whose name fills a cut spelling",
+    spelling: `mcp__${LONG}`.slice(0, 55) + "_0a1b2c3d",
+    listed: [],
+    servers: [LONG],
+  },
+  {
+    title: "no server without the tool, when Pi lists that server's tools",
+    spelling: "echo",
+    listed: [FIRST_GET],
+    servers: [SECOND, LONG],
+  },
+  {
+    title: "the server for which Pi lists the tool",
+    spelling: "get-it",
+    listed: [FIRST_GET],
+    servers: [FIRST, SECOND, LONG],
+  },
+  {
+    title: "every server for a name that a tool from the adapter's file has too",
+    spelling: "echo",
+    listed: [FILE_FOLDED_ECHO],
+    servers: [FIRST, SECOND, LONG],
+  },
+  {
+    title: "no server for Pi's name of a tool from the adapter's file",
+    spelling: "mcp__plugin_my-demo_file__echo",
+    listed: [FILE_ECHO],
+    servers: [],
+  },
+  {
+    title: "no server for the name that the adapter shows of a tool from its file",
+    spelling: "github_echo",
+    listed: [FILE_FOLDED_ECHO],
+    servers: [],
+  },
+  {
+    title: "no server for a tool from the adapter's file that has no namespace",
+    spelling: "echo",
+    listed: [adapterTool("echo")],
+    servers: [],
+  },
+  {
+    title: "every server for the name of a tool that another extension registered",
+    spelling: "echo",
+    listed: [toolInfo("echo")],
+    servers: [FIRST, SECOND, LONG],
+  },
+]) {
+  test(`gives ${title} (D-PO5-04)`, () => {
+    // arrange
+    const piTools = [adapterProxyTool(), ...listed];
+
+    // act
+    const reached = gatewayServers(spelling, [FIRST, SECOND, LONG], piTools);
+
+    // assert
+    assert.deepStrictEqual(reached, servers);
+  });
+}
