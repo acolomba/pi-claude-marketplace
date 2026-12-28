@@ -479,7 +479,7 @@ async function seedPathMarketplace(opts: SeedPathMarketplaceOpts): Promise<strin
   await mkdir(path.join(mpRoot, ".claude-plugin"), { recursive: true });
 
   const manifestPath = path.join(mpRoot, ".claude-plugin", "marketplace.json");
-  const manifestText = JSON.stringify(manifest);
+  const manifestText = JSON.stringify({ owner: { name: "fixtures" }, ...manifest });
   await writeFile(manifestPath, manifestText, "utf8");
 
   await materializeMarketplaceTree(mpRoot, opts);
@@ -1810,7 +1810,11 @@ test("WR-03: marketplace.json missing on disk surfaces `{source missing}` failur
           addedFromCwd: cwd,
           manifestPath,
           marketplaceRoot: mpRoot,
-          lastSuccessfulManifest: JSON.stringify({ name: "mp", plugins: [] }),
+          lastSuccessfulManifest: JSON.stringify({
+            name: "mp",
+            owner: { name: "fixtures" },
+            plugins: [],
+          }),
           plugins: {},
         },
       },
@@ -1860,7 +1864,11 @@ test("BOUND-01: a manifest READ FAILURE with an installed record present still r
           addedFromCwd: cwd,
           manifestPath,
           marketplaceRoot: mpRoot,
-          lastSuccessfulManifest: JSON.stringify({ name: "mp", plugins: [] }),
+          lastSuccessfulManifest: JSON.stringify({
+            name: "mp",
+            owner: { name: "fixtures" },
+            plugins: [],
+          }),
           plugins: {
             alpha: {
               version: "1.0.0",
@@ -2920,6 +2928,7 @@ test("NFR-5 end-to-end: github-source marketplace record resolves plugin info fr
     const manifestPath = path.join(mpRoot, ".claude-plugin", "marketplace.json");
     const manifestText = JSON.stringify({
       name: "gh-mp",
+      owner: { name: "fixtures" },
       plugins: [
         {
           name: "local-plug",
@@ -10498,6 +10507,7 @@ test("component discovery ignores wrong entry kinds and accepts an absolute in-r
       path.join(mpRoot, ".claude-plugin", "marketplace.json"),
       JSON.stringify({
         name: "mp",
+        owner: { name: "fixtures" },
         plugins: [
           {
             name: "alpha",
@@ -11389,8 +11399,8 @@ test("invalid own dependencies are reported without the entry or bare fallback",
   // arrange
   const manifests = {
     entryDependencies: ["entry"],
-    wrapped: '{"dependencies":["foo@~1.0.0"]}',
-    bare: '{"dependencies":["fallback"]}',
+    wrapped: '{"name":"host","dependencies":["foo@~1.0.0"]}',
+    bare: '{"name":"host","dependencies":["fallback"]}',
   };
 
   // act
@@ -11457,7 +11467,7 @@ for (const { label, installed, entryVersion, description, dependencies, expected
         installablePluginDirs: ["host"],
       });
       await plantOwnManifest(path.join(marketplaceRoot, "host"), {
-        bare: '{"dependencies":["foo@~1.0.0"]}',
+        bare: '{"name":"host","dependencies":["foo@~1.0.0"]}',
       });
       const statePath = path.join(locationsFor("user", cwd).extensionRoot, "state.json");
       const stateBefore = await readFile(statePath, "utf8");
@@ -11619,7 +11629,7 @@ test("D-01-07: an unparseable first candidate ends the walk; the bare sibling ne
 
 test("a non-object own manifest stops before the bare sibling", async () => {
   // arrange
-  const manifests = { wrapped: "[]", bare: '{"dependencies":[42]}' };
+  const manifests = { wrapped: "[]", bare: '{"name":"host","dependencies":[42]}' };
 
   // act
   const notifications = await renderOwnManifestCase(manifests);
@@ -11653,8 +11663,8 @@ for (const { label, error, reason } of [
         installablePluginDirs: ["host"],
       });
       await plantOwnManifest(path.join(root, "host"), {
-        wrapped: '{"dependencies":["original"]}',
-        bare: '{"dependencies":["fallback"]}',
+        wrapped: '{"name":"host","dependencies":["original"]}',
+        bare: '{"name":"host","dependencies":["fallback"]}',
       });
       const manifestPath = path.join(root, "host", ".claude-plugin", "plugin.json");
       const { ctx, run, notifications } = makeCtx();
@@ -11701,8 +11711,8 @@ for (const error of [
         installablePluginDirs: ["host"],
       });
       await plantOwnManifest(path.join(root, "host"), {
-        wrapped: '{"dependencies":["original"]}',
-        bare: '{"dependencies":[42]}',
+        wrapped: '{"name":"host","dependencies":["original"]}',
+        bare: '{"name":"host","dependencies":[42]}',
       });
       const manifestPath = path.join(root, "host", ".claude-plugin", "plugin.json");
       const { ctx, run, notifications } = makeCtx();
@@ -11766,7 +11776,7 @@ for (const { label, createObstacle, expected } of [
       });
       const pluginRoot = path.join(root, "host");
       await createObstacle(pluginRoot);
-      await plantOwnManifest(pluginRoot, { bare: '{"dependencies":["bare-dep"]}' });
+      await plantOwnManifest(pluginRoot, { bare: '{"name":"host","dependencies":["bare-dep"]}' });
       const { ctx, run, notifications } = makeCtx();
 
       // act

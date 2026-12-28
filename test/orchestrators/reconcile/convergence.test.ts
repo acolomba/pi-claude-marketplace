@@ -79,17 +79,19 @@ function marketplaceRootOf(fixture: Fixture, marketplace: string): string {
 }
 
 /**
- * A plugin directory with its own manifest, which declares `version` and
- * `dependencies` when given.
+ * A plugin directory with its own manifest, which names the plugin and declares
+ * `version` and `dependencies` when given.
  */
 async function stagePlugin(
   root: string,
+  name: string,
   version?: string,
   dependencies?: readonly Record<string, string>[],
 ): Promise<void> {
   await writeUnder(
     path.join(root, ".claude-plugin", "plugin.json"),
     JSON.stringify({
+      name,
       ...(version !== undefined && { version }),
       ...(dependencies !== undefined && { dependencies }),
     }),
@@ -104,7 +106,11 @@ async function stageMarketplace(
 ): Promise<Omit<MarketplaceRecord, "plugins">> {
   const marketplaceRoot = marketplaceRootOf(fixture, marketplace);
   const manifestPath = path.join(marketplaceRoot, ".claude-plugin", "marketplace.json");
-  const catalog = JSON.stringify({ name: marketplace, plugins: entries });
+  const catalog = JSON.stringify({
+    name: marketplace,
+    owner: { name: "fixtures" },
+    plugins: entries,
+  });
   await writeUnder(manifestPath, catalog);
   return {
     name: marketplace,
@@ -154,7 +160,7 @@ async function stageDemo(
 ): Promise<ExtensionState> {
   const mp = await stageMarketplace(fixture, "tools", [{ name: "demo", source: "./demo" }]);
   const root = path.join(mp.marketplaceRoot, "demo");
-  await stagePlugin(root, offered);
+  await stagePlugin(root, "demo", offered);
   return stateOf({ ...mp, plugins: { demo: pluginRecord(root, record) } });
 }
 
@@ -259,7 +265,7 @@ test("D-10: a move from a recorded commit carries it as the from side", async (t
   const fixture = await createFixture(t, "commit");
   const fromCommit = "a".repeat(40);
   const copy = path.join(fixture.locations.pluginClonesDir, "demo-copy");
-  await stagePlugin(copy, "1.0.0");
+  await stagePlugin(copy, "demo", "1.0.0");
   const state = await stageDemo(fixture, "1.1.0", {
     resolvedSha: fromCommit,
     resolvedSource: copy,
@@ -381,7 +387,7 @@ test("DLS-D1: a record its marketplace no longer lists is not a move", async (t)
   const fixture = await createFixture(t, "delisted");
   const mp = await stageMarketplace(fixture, "tools", []);
   const root = path.join(mp.marketplaceRoot, "demo");
-  await stagePlugin(root, "1.1.0");
+  await stagePlugin(root, "demo", "1.1.0");
   const state = stateOf({ ...mp, plugins: { demo: pluginRecord(root) } });
 
   // act
@@ -403,7 +409,7 @@ test("D-10: an entry that fails the entry schema is not a move", async (t) => {
     { name: "demo", source: "./demo", description: 5 },
   ]);
   const root = path.join(mp.marketplaceRoot, "demo");
-  await stagePlugin(root, "1.1.0");
+  await stagePlugin(root, "demo", "1.1.0");
   const state = stateOf({ ...mp, plugins: { demo: pluginRecord(root) } });
 
   // act
@@ -446,7 +452,7 @@ test("D-PL5-32: a hosted catalog's relative entry is not a move", async (t) => {
   const mp = await stageMarketplace(fixture, "tools", [
     { name: "demo", source: "./", version: "1.1.0" },
   ]);
-  await stagePlugin(mp.marketplaceRoot, "1.1.0");
+  await stagePlugin(mp.marketplaceRoot, "demo", "1.1.0");
   const state = stateOf({
     ...mp,
     source: { kind: "hosted", raw: catalogUrl, url: catalogUrl },
@@ -494,7 +500,10 @@ async function stageGitDemo(
 test("D-10 / GIT-01: a fetched mirror at a new commit and version is a move naming both commits", async (t) => {
   // arrange
   const fixture = await createFixture(t, "git-warm-move");
-  const { head } = await seedWarmMirror(fixture.locations, DEMO_URL, { version: "2.0.0" });
+  const { head } = await seedWarmMirror(fixture.locations, DEMO_URL, {
+    name: "demo",
+    version: "2.0.0",
+  });
   const state = await stageGitDemo(fixture, { source: { source: "url", url: DEMO_URL } });
 
   // act
@@ -516,7 +525,7 @@ test("D-10 / GIT-01: a fetched mirror at a new commit and version is a move nami
 test("D-10: a cached copy at the recorded commit and version is not a move", async (t) => {
   // arrange
   const fixture = await createFixture(t, "git-warm-same");
-  await stagePlugin(await demoCopy(fixture, RECORDED_COMMIT), "1.0.0");
+  await stagePlugin(await demoCopy(fixture, RECORDED_COMMIT), "demo", "1.0.0");
   const state = await stageGitDemo(fixture, {
     source: { source: "url", url: DEMO_URL, sha: RECORDED_COMMIT },
   });
@@ -536,7 +545,10 @@ test("D-10: a cached copy at the recorded commit and version is not a move", asy
 test("GIT-01: an unpinned mirror at the recorded commit is not a move although its root differs", async (t) => {
   // arrange
   const fixture = await createFixture(t, "git-warm-mirror-root");
-  const { head } = await seedWarmMirror(fixture.locations, DEMO_URL, { version: "1.0.0" });
+  const { head } = await seedWarmMirror(fixture.locations, DEMO_URL, {
+    name: "demo",
+    version: "1.0.0",
+  });
   const state = await stageGitDemo(fixture, { source: { source: "url", url: DEMO_URL } }, head);
 
   // act
@@ -554,7 +566,7 @@ test("GIT-01: an unpinned mirror at the recorded commit is not a move although i
 test("D-10: a cached git tree that resolves unavailable is not a move", async (t) => {
   // arrange: a component path that is not a string makes the candidate unavailable
   const fixture = await createFixture(t, "git-warm-unavailable");
-  await seedWarmMirror(fixture.locations, DEMO_URL, { version: "2.0.0" });
+  await seedWarmMirror(fixture.locations, DEMO_URL, { name: "demo", version: "2.0.0" });
   const state = await stageGitDemo(fixture, {
     source: { source: "url", url: DEMO_URL },
     skills: 5,
@@ -740,7 +752,7 @@ test("D-05-07: a scope whose declaration walk cannot be read previews no move at
   const fixture = await createFixture(t, "unreadable-walk");
   const mp = await stageMarketplace(fixture, "tools", [{ name: "demo", source: "./demo" }]);
   const root = path.join(mp.marketplaceRoot, "demo");
-  await stagePlugin(root, "1.1.0");
+  await stagePlugin(root, "demo", "1.1.0");
   const state = stateOf({
     ...mp,
     plugins: {
@@ -767,7 +779,7 @@ test("T-29-22: a candidate whose version cannot be read is skipped and traced", 
   const logged = captureDebugLog(t);
   const mp = await stageMarketplace(fixture, "tools", [{ name: "demo", source: "./demo" }]);
   const root = path.join(mp.marketplaceRoot, "demo");
-  await stagePlugin(root);
+  await stagePlugin(root, "demo");
   const locked = path.join(root, "locked");
   await mkdir(locked);
   await chmod(locked, 0o000);
@@ -804,7 +816,7 @@ test("D-10: moves are ordered by marketplace, then plugin", async (t) => {
     beta: path.join(later.marketplaceRoot, "beta"),
     gamma: path.join(earlier.marketplaceRoot, "gamma"),
   };
-  await Promise.all(Object.values(roots).map((root) => stagePlugin(root, "2.0.0")));
+  await Promise.all(Object.entries(roots).map(([name, root]) => stagePlugin(root, name, "2.0.0")));
   const state = stateOf(
     { ...later, plugins: { beta: pluginRecord(roots.beta), alpha: pluginRecord(roots.alpha) } },
     { ...earlier, plugins: { gamma: pluginRecord(roots.gamma) } },
@@ -855,12 +867,12 @@ async function stageTools(
   for (const plugin of plugins) {
     const catalogRoot = path.join(mp.marketplaceRoot, plugin.name);
 
-    await stagePlugin(catalogRoot, plugin.offered, plugin.declares);
+    await stagePlugin(catalogRoot, plugin.name, plugin.offered, plugin.declares);
     let recordedRoot = catalogRoot;
     if (plugin.installed !== undefined) {
       recordedRoot = path.join(mp.marketplaceRoot, plugin.installed.dir);
       if (plugin.installed.declares !== undefined) {
-        await stagePlugin(recordedRoot, "1.0.0", plugin.installed.declares);
+        await stagePlugin(recordedRoot, plugin.name, "1.0.0", plugin.installed.declares);
       }
     }
 
@@ -1347,7 +1359,7 @@ test("D-PL2-12 / D-PL2-25: a dependent whose copy sits under neither clone root 
   // marketplace clone
   const fixture = await createFixture(t, "foreign-root-copy");
   const foreignCopy = path.join(fixture.cwd, "elsewhere", "widget");
-  await stagePlugin(foreignCopy, "1.0.0", [{ name: "core", version: "^1.0.0" }]);
+  await stagePlugin(foreignCopy, "widget", "1.0.0", [{ name: "core", version: "^1.0.0" }]);
   const chain = heldDependentChain("widget-installed").map((plugin) =>
     plugin.installed === undefined
       ? plugin
@@ -2105,7 +2117,7 @@ test("GV-01: with no cached tree, a plugin directory entry pinned at the commit 
 test("GV-01: a cached copy of a plugin directory entry pinned at the commit its record holds is not a move", async (t) => {
   // arrange
   const fixture = await createFixture(t, "directory-warm-held");
-  await stagePlugin(await demoCopy(fixture, RECORDED_COMMIT), "1.0.0");
+  await stagePlugin(await demoCopy(fixture, RECORDED_COMMIT), "demo", "1.0.0");
   const state = await stageDirectoryDemoAtRecordedPin(fixture);
 
   // act
@@ -2124,7 +2136,7 @@ test("GV-01 / BFILL-01: a grown plugin directory copy at the commit its record h
   // arrange
   const fixture = await createFixture(t, "directory-warm-grown");
   const copy = await demoCopy(fixture, RECORDED_COMMIT);
-  await stagePlugin(copy, "1.0.0");
+  await stagePlugin(copy, "demo", "1.0.0");
   await stageComponents(copy, ["skills"]);
   const state = await stageDirectoryDemoAtRecordedPin(fixture);
 
@@ -2191,9 +2203,9 @@ test("DLS-01: a delisted record whose installed copy reads does not stop another
   const mp = await stageMarketplace(fixture, "tools", [{ name: "demo", source: "./demo" }]);
   const demoRoot = path.join(mp.marketplaceRoot, "demo");
   const goneRoot = path.join(mp.marketplaceRoot, "gone");
-  await stagePlugin(demoRoot, "1.0.0");
+  await stagePlugin(demoRoot, "demo", "1.0.0");
   await stageComponents(demoRoot, ["skills"]);
-  await stagePlugin(goneRoot, "1.0.0", [{ name: "demo", version: "^1.0.0" }]);
+  await stagePlugin(goneRoot, "gone", "1.0.0", [{ name: "demo", version: "^1.0.0" }]);
   const state = stateOf({
     ...mp,
     plugins: { demo: pluginRecord(demoRoot), gone: pluginRecord(goneRoot) },
@@ -2444,7 +2456,7 @@ test("APPLY1-01: the installed-copy reader reads a pinned copy and leaves a path
   // arrange
   const fixture = await createFixture(t, "copy-reader");
   const pinned = path.join(fixture.locations.pluginClonesDir, "widget-copy");
-  await stagePlugin(pinned, "1.0.0", [{ name: "zcore", version: "^1.0.0" }]);
+  await stagePlugin(pinned, "widget", "1.0.0", [{ name: "zcore", version: "^1.0.0" }]);
   const mp = await stageMarketplace(fixture, "tools", []);
   const read = installedCopyReader(fixture.locations);
   const marketplace = { ...mp, plugins: {} };
@@ -2473,7 +2485,7 @@ test("D-PL2-12 / D-PL2-25: the installed-copy reader fails closed on a copy unde
   // arrange
   const fixture = await createFixture(t, "copy-reader-unowned");
   const copy = path.join(fixture.locations.pluginClonesDir, "widget-copy");
-  await stagePlugin(copy, "1.0.0", [{ name: "zcore", version: "^1.0.0" }]);
+  await stagePlugin(copy, "widget", "1.0.0", [{ name: "zcore", version: "^1.0.0" }]);
   const mp = await stageMarketplace(fixture, "tools", []);
 
   // act
@@ -2764,7 +2776,11 @@ function appAndCore(core: Partial<PluginRecord> = {}): ExtensionState {
     addedFromCwd: "/work",
     manifestPath: "/work/tools/.claude-plugin/marketplace.json",
     marketplaceRoot: "/work/tools",
-    lastSuccessfulManifest: JSON.stringify({ name: "tools", plugins: [] }),
+    lastSuccessfulManifest: JSON.stringify({
+      name: "tools",
+      owner: { name: "fixtures" },
+      plugins: [],
+    }),
     plugins: {
       app: pluginRecord("/work/tools/app"),
       core: pluginRecord("/work/tools/core", core),

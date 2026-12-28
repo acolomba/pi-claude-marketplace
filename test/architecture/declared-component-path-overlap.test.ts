@@ -44,7 +44,10 @@ test("a declared command root inside the conventional folder replaces it and ins
   t.after(() => rm(marketplaceRoot, { recursive: true, force: true }));
   const pluginRoot = path.join(marketplaceRoot, "acme");
   await mkdir(path.join(pluginRoot, "commands", "git"), { recursive: true });
-  await writeFile(path.join(pluginRoot, "plugin.json"), '{"commands":["./commands/git"]}');
+  await writeFile(
+    path.join(pluginRoot, "plugin.json"),
+    '{"name":"acme","commands":["./commands/git"]}',
+  );
   await writeFile(path.join(pluginRoot, "commands", "git", "commit.md"), "commit\n");
   await writeFile(path.join(pluginRoot, "commands", "top.md"), "top\n");
 

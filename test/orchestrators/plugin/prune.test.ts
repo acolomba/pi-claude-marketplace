@@ -120,7 +120,11 @@ async function seedScope(
     }
 
     await mkdir(path.dirname(manifestPath), { recursive: true });
-    const catalog = JSON.stringify({ name: marketplace, plugins: entries });
+    const catalog = JSON.stringify({
+      name: marketplace,
+      owner: { name: "fixtures" },
+      plugins: entries,
+    });
     await writeFile(manifestPath, catalog);
     state.marketplaces[marketplace] = {
       name: marketplace,
@@ -175,7 +179,11 @@ async function seedRecord(scope: Scope, cwd: string, manifestText: string): Prom
         source: pathSource("./mp"),
         addedFromCwd: cwd,
         manifestPath,
-        lastSuccessfulManifest: JSON.stringify({ name: "mp", plugins: [] }),
+        lastSuccessfulManifest: JSON.stringify({
+          name: "mp",
+          owner: { name: "fixtures" },
+          plugins: [],
+        }),
         marketplaceRoot,
         plugins: {
           orphan: {
@@ -219,7 +227,11 @@ async function seedOrphanLayers(
   await seedRecord(
     "project",
     cwd,
-    JSON.stringify({ name: "mp", plugins: [{ name: "orphan", source: "./orphan" }] }),
+    JSON.stringify({
+      name: "mp",
+      owner: { name: "fixtures" },
+      plugins: [{ name: "orphan", source: "./orphan" }],
+    }),
   );
   const locations = locationsFor("project", cwd);
   if (layers.base !== undefined) {
@@ -251,7 +263,11 @@ test("removes an orphan from the default user scope and reports it", async () =>
     await seedRecord(
       "user",
       cwd,
-      JSON.stringify({ name: "mp", plugins: [{ name: "orphan", source: "./orphan" }] }),
+      JSON.stringify({
+        name: "mp",
+        owner: { name: "fixtures" },
+        plugins: [{ name: "orphan", source: "./orphan" }],
+      }),
     );
     const { ctx, notifications } = makeCtx(cwd);
     const locations = locationsFor("user", cwd);
@@ -276,7 +292,11 @@ test("previews an orphan without writing state or taking a lock", async () => {
     await seedRecord(
       "user",
       cwd,
-      JSON.stringify({ name: "mp", plugins: [{ name: "orphan", source: "./orphan" }] }),
+      JSON.stringify({
+        name: "mp",
+        owner: { name: "fixtures" },
+        plugins: [{ name: "orphan", source: "./orphan" }],
+      }),
     );
     const locations = locationsFor("user", cwd);
     const before = await readFile(locations.stateJsonPath);
@@ -763,7 +783,11 @@ test("a failed save without directory artifacts completes rollback", async () =>
     await seedRecord(
       "project",
       cwd,
-      JSON.stringify({ name: "mp", plugins: [{ name: "orphan", source: "./orphan" }] }),
+      JSON.stringify({
+        name: "mp",
+        owner: { name: "fixtures" },
+        plugins: [{ name: "orphan", source: "./orphan" }],
+      }),
     );
     const originalState = await readFile(locations.stateJsonPath);
     const transaction: UninstallTransaction = {

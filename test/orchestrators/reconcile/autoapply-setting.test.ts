@@ -276,7 +276,11 @@ async function seedProjectMarketplace(tree: AutoapplyTree): Promise<string> {
         manifestPath: path.join(marketplaceRoot, ".claude-plugin", "marketplace.json"),
         marketplaceRoot,
         plugins: {},
-        lastSuccessfulManifest: JSON.stringify({ name: "mp", plugins: [] }),
+        lastSuccessfulManifest: JSON.stringify({
+          name: "mp",
+          owner: { name: "fixtures" },
+          plugins: [],
+        }),
       },
     },
   });

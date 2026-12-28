@@ -378,9 +378,12 @@ describe("resolveStrict", () => {
     await mkdir(path.join(pluginRoot, ".claude-plugin"), { recursive: true });
     await writeFile(
       path.join(pluginRoot, ".claude-plugin", "plugin.json"),
-      '{"dependencies":["keeper","foo@~1.0.0"]}',
+      '{"name":"host","dependencies":["keeper","foo@~1.0.0"]}',
     );
-    await writeFile(path.join(pluginRoot, "plugin.json"), '{"dependencies":["fallback"]}');
+    await writeFile(
+      path.join(pluginRoot, "plugin.json"),
+      '{"name":"host","dependencies":["fallback"]}',
+    );
 
     // act
     const resolved = await resolveStrict(
@@ -4651,7 +4654,7 @@ describe("resolveStrict", () => {
     const localRoot = path.join(temporaryMarketplace, "local");
     await mkdir(localRoot, { recursive: true });
     await writeFile(path.join(localRoot, ".claude-plugin"), "not a directory", "utf8");
-    await writeFile(path.join(localRoot, "plugin.json"), '{"defaultEnabled":false}');
+    await writeFile(path.join(localRoot, "plugin.json"), '{"name":"p1","defaultEnabled":false}');
     testContext.after(() => rm(temporaryMarketplace, { recursive: true, force: true }));
 
     // act
@@ -4696,7 +4699,7 @@ describe("resolveStrict", () => {
             filePath === localRoot ? "dir" : filePath === bareManifest ? "file" : null,
           );
         },
-        readFileText: () => Promise.resolve('{"defaultEnabled":false}'),
+        readFileText: () => Promise.resolve('{"name":"p1","defaultEnabled":false}'),
       };
 
       // act & assert: the stat failure reaches the caller's probe classifier
@@ -4882,7 +4885,7 @@ describe("resolveStrict", () => {
     const localRoot = pathUnderMarketplace("./bare-manifest-only");
     const context = resolveContext(marketplaceRoot, {
       [localRoot]: "dir",
-      [path.join(localRoot, "plugin.json")]: { contents: '{"defaultEnabled":false}' },
+      [path.join(localRoot, "plugin.json")]: { contents: '{"name":"p1","defaultEnabled":false}' },
     });
 
     // act
@@ -4907,9 +4910,9 @@ describe("resolveStrict", () => {
     const context = resolveContext(marketplaceRoot, {
       [localRoot]: "dir",
       [path.join(localRoot, ".claude-plugin", "plugin.json")]: {
-        contents: '{"defaultEnabled":false}',
+        contents: '{"name":"p1","defaultEnabled":false}',
       },
-      [path.join(localRoot, "plugin.json")]: { contents: '{"defaultEnabled":true}' },
+      [path.join(localRoot, "plugin.json")]: { contents: '{"name":"p1","defaultEnabled":true}' },
     });
 
     // act
@@ -4931,7 +4934,7 @@ describe("resolveStrict", () => {
     const context = resolveContext(marketplaceRoot, {
       [localRoot]: "dir",
       [path.join(localRoot, ".claude-plugin", "plugin.json")]: { contents: "{ not json" },
-      [path.join(localRoot, "plugin.json")]: { contents: '{"defaultEnabled":true}' },
+      [path.join(localRoot, "plugin.json")]: { contents: '{"name":"p1","defaultEnabled":true}' },
     });
 
     // act

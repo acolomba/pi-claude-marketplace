@@ -189,6 +189,7 @@ async function seedHooksDeclaringPlugin(opts: {
   const manifestPath = path.join(marketplaceRoot, ".claude-plugin", "marketplace.json");
   const catalog = JSON.stringify({
     name: marketplace,
+    owner: { name: "fixtures" },
     plugins: [{ name: plugin, source: `./plugins/${plugin}` }],
   });
   await writeFile(manifestPath, catalog);
@@ -225,6 +226,7 @@ async function seedWarmPinnedPlugin(opts: {
   const manifestPath = path.join(marketplaceRoot, ".claude-plugin", "marketplace.json");
   const catalog = JSON.stringify({
     name: marketplace,
+    owner: { name: "fixtures" },
     plugins: [{ name: plugin, source: { source: "url", url: cloneUrl, sha } }],
   });
   await writeFile(manifestPath, catalog);
@@ -252,6 +254,7 @@ async function seedOrphanForPrune(scope: Scope, cwd: string): Promise<ExtensionS
   await mkdir(path.dirname(manifestPath), { recursive: true });
   const catalog = JSON.stringify({
     name: "mp",
+    owner: { name: "fixtures" },
     plugins: [{ name: "orphan", source: "./plugins/orphan" }],
   });
   await writeFile(manifestPath, catalog);

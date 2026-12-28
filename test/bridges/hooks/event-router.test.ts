@@ -254,7 +254,11 @@ test(
           addedFromCwd: projectRoot,
           manifestPath: path.join(userMarketplaceRoot, ".claude-plugin", "marketplace.json"),
           marketplaceRoot: userMarketplaceRoot,
-          lastSuccessfulManifest: JSON.stringify({ name: "user-catalog", plugins: [] }),
+          lastSuccessfulManifest: JSON.stringify({
+            name: "user-catalog",
+            owner: { name: "fixtures" },
+            plugins: [],
+          }),
           plugins: {
             "user-plugin": {
               version: "1.0.0",
@@ -297,7 +301,11 @@ test(
           addedFromCwd: projectRoot,
           manifestPath: path.join(projectMarketplaceRoot, ".claude-plugin", "marketplace.json"),
           marketplaceRoot: projectMarketplaceRoot,
-          lastSuccessfulManifest: JSON.stringify({ name: "project-catalog", plugins: [] }),
+          lastSuccessfulManifest: JSON.stringify({
+            name: "project-catalog",
+            owner: { name: "fixtures" },
+            plugins: [],
+          }),
           plugins: {
             "project-plugin": {
               version: "1.0.0",
@@ -822,7 +830,11 @@ function makeScopeState(input: {
         addedFromCwd: input.cwd,
         manifestPath: path.join(marketplaceRoot, ".claude-plugin", "marketplace.json"),
         marketplaceRoot,
-        lastSuccessfulManifest: JSON.stringify({ name: marketplace, plugins: [] }),
+        lastSuccessfulManifest: JSON.stringify({
+          name: marketplace,
+          owner: { name: "fixtures" },
+          plugins: [],
+        }),
         plugins: input.plugins,
       },
     },
@@ -4273,7 +4285,11 @@ test(
           addedFromCwd: projectRoot,
           manifestPath: path.join(root, "marketplace", ".claude-plugin", "marketplace.json"),
           marketplaceRoot: path.join(root, "marketplace"),
-          lastSuccessfulManifest: JSON.stringify({ name: "stale", plugins: [] }),
+          lastSuccessfulManifest: JSON.stringify({
+            name: "stale",
+            owner: { name: "fixtures" },
+            plugins: [],
+          }),
           plugins: {
             "stale-owner": {
               version: "1.0.0",

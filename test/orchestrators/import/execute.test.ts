@@ -321,7 +321,11 @@ function recordedMarketplace(recorded: {
     addedFromCwd: "/work",
     manifestPath: `/marketplaces/${recorded.name}/.claude-plugin/marketplace.json`,
     marketplaceRoot: `/marketplaces/${recorded.name}`,
-    lastSuccessfulManifest: JSON.stringify({ name: recorded.name, plugins: [] }),
+    lastSuccessfulManifest: JSON.stringify({
+      name: recorded.name,
+      owner: { name: "fixtures" },
+      plugins: [],
+    }),
     name: recorded.name,
     plugins: Object.fromEntries(
       (recorded.plugins ?? []).map((plugin) => [plugin, recordedPlugin(plugin)]),
@@ -3620,6 +3624,7 @@ async function seedVariableNoticePlugin(t: TestContext): Promise<{ cwd: string }
     path.join(marketplaceRoot, ".claude-plugin", "marketplace.json"),
     JSON.stringify({
       name: "fixture-mp",
+      owner: { name: "fixtures" },
       plugins: [{ name: "hello", source: "./plugins/hello", version: "1.0.0" }],
     }),
   );
@@ -3744,6 +3749,7 @@ async function seedSsePlugin(t: TestContext): Promise<{ cwd: string }> {
     path.join(marketplaceRoot, ".claude-plugin", "marketplace.json"),
     JSON.stringify({
       name: "fixture-mp",
+      owner: { name: "fixtures" },
       plugins: [{ name: "hello", source: "./plugins/hello", version: "1.0.0" }],
     }),
   );

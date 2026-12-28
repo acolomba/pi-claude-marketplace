@@ -65,7 +65,11 @@ function buildStateWithHooksPlugin(scope: "user" | "project", pluginId: string):
         addedFromCwd: "/tmp",
         manifestPath: "/tmp/test-source/.claude-plugin/marketplace.json",
         marketplaceRoot: "/tmp/test-source",
-        lastSuccessfulManifest: JSON.stringify({ name: "claude-plugins-official", plugins: [] }),
+        lastSuccessfulManifest: JSON.stringify({
+          name: "claude-plugins-official",
+          owner: { name: "fixtures" },
+          plugins: [],
+        }),
         plugins: {
           [pluginId]: {
             version: "1.0.0",

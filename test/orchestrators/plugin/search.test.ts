@@ -57,6 +57,7 @@ function catalog(
 ): MarketplaceManifest {
   return {
     name: mpName,
+    owner: { name: "fixtures" },
     plugins: entries.map((entry) => ({ ...entry, source: `./${entry.name}` })),
   };
 }
@@ -1295,6 +1296,7 @@ async function seedProjectTools(
   const manifestPath = path.join(marketplaceRoot, ".claude-plugin", "marketplace.json");
   const manifest = JSON.stringify({
     name: "tools",
+    owner: { name: "fixtures" },
     plugins: [
       { name: "code-review", description: "Reviews code", source: "./plugins/code-review" },
       { name: "reviewer", description: "Second opinion", source: "./plugins/reviewer" },

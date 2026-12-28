@@ -99,6 +99,7 @@ async function seedMarketplace(
   const locations = locationsFor("project", cwd);
   const manifest = {
     name: marketplaceName,
+    owner: { name: "fixtures" },
     plugins: Object.entries(plugins).map(([name, plugin]) => ({
       name,
       source: `./plugins/${name}`,
@@ -271,6 +272,7 @@ test("TUI mode lists plugin rows as the run's MCP implementation sees them (MREC
     path.join(marketplaceRoot, ".claude-plugin", "marketplace.json"),
     JSON.stringify({
       name: "official",
+      owner: { name: "fixtures" },
       plugins: [{ name: "events-plugin", source: "./plugins/events-plugin", version: "1.0.0" }],
     }),
     "utf8",
@@ -341,6 +343,7 @@ async function writeCatalog(cwd: string, text: string): Promise<void> {
 function twoEntryCatalog(name: string): string {
   return JSON.stringify({
     name,
+    owner: { name: "fixtures" },
     plugins: [
       { name: "alpha", source: "./plugins/alpha", version: "1.0.0" },
       { name: "beta", source: "./plugins/beta", version: "1.0.0" },
@@ -551,6 +554,7 @@ test("browse fixtures write a loadable manifest before their state record", asyn
   // assert
   assert.deepStrictEqual(manifestAtPersist, {
     name: "official",
+    owner: { name: "fixtures" },
     plugins: [{ name: "test-plugin", source: "./plugins/test-plugin", version: "1.0.0" }],
   });
 });

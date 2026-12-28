@@ -68,7 +68,11 @@ async function createExtensionRoot(t: TestContext, prefix: string): Promise<stri
 }
 
 /** The saved baseline of a record whose case writes no catalog (RMV-06). */
-const EMPTY_CATALOG_BASELINE = JSON.stringify({ name: "catalog", plugins: [] });
+const EMPTY_CATALOG_BASELINE = JSON.stringify({
+  name: "catalog",
+  owner: { name: "fixtures" },
+  plugins: [],
+});
 
 test("publishes the exact frozen default state", () => {
   // arrange
@@ -277,7 +281,8 @@ test("round-trips a marketplace with a complete comparison baseline", async (t) 
         manifestPath: "/work/catalog/.claude-plugin/marketplace.json",
         marketplaceRoot: "/work/catalog",
         plugins: {},
-        lastSuccessfulManifest: '{"name":"catalog","plugins":[],"vendor":{"enabled":true}}',
+        lastSuccessfulManifest:
+          '{"owner":{"name":"fixtures"},"name":"catalog","plugins":[],"vendor":{"enabled":true}}',
       },
     },
   };

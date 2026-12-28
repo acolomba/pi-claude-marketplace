@@ -44,7 +44,7 @@ async function directReads(source: PluginFactSource): Promise<CatalogFacts["fact
   const { name, marketplaceRoot } = source.marketplace;
   const manifestPath = path.join(marketplaceRoot, ".claude-plugin", "marketplace.json");
   await mkdir(path.dirname(manifestPath), { recursive: true });
-  await writeFile(manifestPath, JSON.stringify({ name, plugins: [] }));
+  await writeFile(manifestPath, JSON.stringify({ name, owner: { name: "fixtures" }, plugins: [] }));
   const { factOf } = await readCatalogFacts({
     ...source,
     completionCache: undefined,
@@ -563,7 +563,10 @@ async function writeCatalog(
 ): Promise<void> {
   await mkdir(path.dirname(manifestPath), { recursive: true });
   const stagedPath = `${manifestPath}.staged`;
-  await writeFile(stagedPath, JSON.stringify({ name: "tools", plugins }));
+  await writeFile(
+    stagedPath,
+    JSON.stringify({ name: "tools", owner: { name: "fixtures" }, plugins }),
+  );
   await rename(stagedPath, manifestPath);
 }
 

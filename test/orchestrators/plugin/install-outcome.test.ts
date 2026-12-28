@@ -195,6 +195,7 @@ async function seedPlugin(
   );
   const manifestText = JSON.stringify({
     name: marketplaceName,
+    owner: { name: "fixtures" },
     plugins: [{ name: pluginName, source: options.gitSource ?? "./plugins/empty" }],
   });
   await writeFile(manifestPath, manifestText);
@@ -1852,7 +1853,11 @@ test("CMP-3 / LAYER-07: an add that records another marketplace name fails befor
           addedFromCwd: environment.cwd,
           manifestPath: path.join(cloneDir, ".claude-plugin", "marketplace.json"),
           marketplaceRoot: cloneDir,
-          lastSuccessfulManifest: JSON.stringify({ name: "renamed", plugins: [] }),
+          lastSuccessfulManifest: JSON.stringify({
+            name: "renamed",
+            owner: { name: "fixtures" },
+            plugins: [],
+          }),
           plugins: {},
         };
         return Promise.resolve({ name: "renamed", cloneDir });
@@ -3866,6 +3871,7 @@ test("D-PG4-01: an escaping listed skills path of a root-source entry joins the 
     path.join(marketplaceRoot, ".claude-plugin", "marketplace.json"),
     JSON.stringify({
       name: "marketplace",
+      owner: { name: "fixtures" },
       plugins: [{ name: "empty", source: "./", skills: ["./skills/a", "../outside"] }],
     }),
   );

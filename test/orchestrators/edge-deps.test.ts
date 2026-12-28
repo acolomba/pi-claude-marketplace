@@ -187,7 +187,11 @@ function marketplaceRecord(
     addedFromCwd: cwd,
     manifestPath: manifestPathIn(cwd, marketplaceName),
     marketplaceRoot,
-    lastSuccessfulManifest: JSON.stringify({ name: marketplaceName, plugins: [] }),
+    lastSuccessfulManifest: JSON.stringify({
+      name: marketplaceName,
+      owner: { name: "fixtures" },
+      plugins: [],
+    }),
     plugins,
   };
 }
@@ -257,7 +261,11 @@ async function layoutMarketplace(
     }));
   await writeFile(
     manifestPath,
-    JSON.stringify({ name: marketplaceName, plugins: manifestEntries }),
+    JSON.stringify({
+      name: marketplaceName,
+      owner: { name: "fixtures" },
+      plugins: manifestEntries,
+    }),
     "utf8",
   );
 

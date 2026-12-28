@@ -147,6 +147,7 @@ async function seedUpdate(options: SeedOptions = {}): Promise<{
   await mkdir(path.dirname(manifestPath), { recursive: true });
   const catalog = JSON.stringify({
     name: marketplaceName,
+    owner: { name: "fixtures" },
     plugins:
       options.declared === false
         ? []

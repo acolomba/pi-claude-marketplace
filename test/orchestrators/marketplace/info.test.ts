@@ -48,7 +48,11 @@ function marketplaceRecord(
     Partial<Pick<MarketplaceRecord, "lastSuccessfulManifest" | "lastUpdatedAt">>,
 ): MarketplaceRecord {
   return {
-    lastSuccessfulManifest: JSON.stringify({ name: values.name, plugins: [] }),
+    lastSuccessfulManifest: JSON.stringify({
+      name: values.name,
+      owner: { name: "fixtures" },
+      plugins: [],
+    }),
     ...values,
     plugins: {},
   };
@@ -194,7 +198,7 @@ async function writeMarketplaceJson(
   allowedMarketplaces?: readonly string[],
 ): Promise<void> {
   await mkdir(path.dirname(manifestPath), { recursive: true });
-  const manifest: Record<string, unknown> = { name, plugins: [] };
+  const manifest: Record<string, unknown> = { name, owner: { name: "fixtures" }, plugins: [] };
   if (description !== undefined) {
     manifest.description = description;
   }
@@ -330,6 +334,7 @@ test("malformed present allowlist follows the invalid manifest info failure", as
       manifestPath,
       JSON.stringify({
         name: "bad-policy",
+        owner: { name: "fixtures" },
         plugins: [],
         allowCrossMarketplaceDependenciesOn: "tools",
       }),
@@ -753,7 +758,8 @@ for (const { title, source, marketplaceRoot, manifestPath, expectedPath } of [
         locations,
         marketplaceRecord({
           addedFromCwd: cwd,
-          lastSuccessfulManifest: '{"name":"source-identity","plugins":[]}',
+          lastSuccessfulManifest:
+            '{"owner":{"name":"fixtures"},"name":"source-identity","plugins":[]}',
           manifestPath: manifestPath(cwd),
           marketplaceRoot: marketplaceRoot(cwd),
           name: "source-identity",
@@ -1178,14 +1184,14 @@ for (const { title, name, manifest, autoupdate } of [
   {
     title: "schema-invalid manifest JSON renders the catalog invalid-manifest envelope",
     name: "bad-mp",
-    manifest: { name: "bad-mp", plugins: "not-an-array" },
+    manifest: { name: "bad-mp", owner: { name: "fixtures" }, plugins: "not-an-array" },
     autoupdate: "no autoupdate",
   },
   {
     title:
       "D-PL5-28: a marketplace recorded under a reserved name from a path source renders the invalid-manifest envelope",
     name: "claude-plugins-official",
-    manifest: { name: "claude-plugins-official", plugins: [] },
+    manifest: { name: "claude-plugins-official", owner: { name: "fixtures" }, plugins: [] },
     // D-PL8-07: an official name autoupdates unless a config file says otherwise.
     autoupdate: "autoupdate",
   },

@@ -89,6 +89,7 @@ async function writeFixtureMarketplace(
     path.join(fixture, ".claude-plugin", "marketplace.json"),
     JSON.stringify({
       name,
+      owner: { name: "fixtures" },
       allowCrossMarketplaceDependenciesOn: [],
       plugins: plugins.map((plugin) => ({
         name: plugin.name,

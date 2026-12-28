@@ -106,7 +106,7 @@ function pathMarketplaceRecord(name: string, cwd: string): ExtensionState["marke
     addedFromCwd: cwd,
     manifestPath: path.join(cwd, `${name}-src`, ".claude-plugin", "marketplace.json"),
     marketplaceRoot: path.join(cwd, `${name}-src`),
-    lastSuccessfulManifest: JSON.stringify({ name, plugins: [] }),
+    lastSuccessfulManifest: JSON.stringify({ name, owner: { name: "fixtures" }, plugins: [] }),
     plugins: {},
   };
 }
@@ -374,6 +374,7 @@ test("WB-01 SC#4 (cross-scope CMP-3 install): project-scope install via user-sco
   const manifestPath = path.join(marketplaceRoot, ".claude-plugin", "marketplace.json");
   const catalog = JSON.stringify({
     name: "mp",
+    owner: { name: "fixtures" },
     plugins: [{ name: "tool", source: "./plugins/tool" }],
   });
   await writeFile(manifestPath, catalog);
