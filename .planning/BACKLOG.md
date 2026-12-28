@@ -6328,3 +6328,7 @@ This comes from the naming functions of pi-mcp-adapter 7.0.1 and `toolLiteralNam
 Noted 2026-12-28 (plugin-options, planning of the documents). When the variable `MCP_DIRECT_TOOLS` of pi-mcp-adapter names other servers or tools, the adapter registers a plugin's tool under another name. For a server with an entry in `mcp-adapter.json`, a hook with the full name then does not match. This is older than the milestone. A server without an entry is not concerned, because the check just before each call uses the tool's own name.
 
 This comes from the naming functions of both packages and not from a run in Pi. Measure it in Pi first.
+
+## HOOKNOTICEMIX-01: no notice for a mixed matcher when an MCP request cannot be read
+
+Noted 2026-12-28 (plugin-options, verification). When pi-mcp-adapter sends an approval request of an unknown form, the user reads a notice that hooks may not have run. `canNameTool` in `bridges/hooks/unchecked-calls.ts` leaves the notice out for a matcher that also matches a native tool, such as `Write|.*delete.*`. No request of pi-mcp-adapter 7.0.1 has such a form, so today no user meets this.
