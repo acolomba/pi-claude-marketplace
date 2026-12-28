@@ -1392,19 +1392,21 @@ Code seams: `orchestrators/plugin/info.ts` (`normalizeDependencies`),
 `orchestrators/plugin/list.ts` (`sharedNarrowResolverNotes` scoping, if
 list-time surfacing is later decided).
 
-## USRCFG-01: `userConfig` values that a user sets (declared defaults shipped)
+## ~~USRCFG-01: `userConfig` values that a user sets (declared defaults shipped)~~ -- CLOSED
 
-Amended 2026-12-27 (plugin-options, D-PO-08). The dialog is no longer part of this entry. It stands in OPTFORM-01. The milestone plugin-options builds the rest.
+**CLOSED 2026-12-28** by the milestone plugin-options (D-PO-01 to D-PO-08, D-PO1-01 to D-PO5-07). A user saves the values of a plugin's options with `/claude:plugin configure <plugin>@<marketplace> KEY=VALUE` or with `install --config KEY=VALUE`, and `configure` with only the plugin lists the options. The values stand in the user scope: a secret in `claude-plugins.secrets.json`, every other value in `claude-plugins.json`. They belong to the plugin and the source of its marketplace (D-PO-06), and no command deletes them (D-PO-05). Hooks, MCP servers, skills, commands, and agents get them, and a secret reaches only the plugin's own command hooks and its MCP servers (D-PO4-04, D-PO5-01). See `docs/env-vars.md`, "Plugin options".
 
-**Reviewed 2026-12-13** (backlog review). Step 1 shipped in 0.24.0 (`domain/user-config.ts`), so the old title, "no equivalent", and the "zero hits" text below are out of date. Open: values that a user sets, the dialog, and a `configure` command. Claude Code has a dialog at install and enable, `/plugin configure`, and `install --config KEY=VALUE` (docs read 2026-12-13, `claude plugin --help` on 2.1.346). In the field, `@nklisch/pi-plugins` removed its implementation in v0.5.0, and `@anthara/pi-claude` ships option values.
+The points that step 2 had to settle:
 
-Amended 2026-11-15 (parity-gaps, Phase 10, D-PG10-04). Step 1 shipped: each declared `default` reaches hooks (as `CLAUDE_PLUGIN_OPTION_<KEY>` and in exec-form `${user_config.KEY}`), MCP servers, and skill, command, and agent content, and `userConfig` is no longer an unsupported component. Hooks and content get a default as if the user had saved it, which is more than Claude Code 2.1.323 does (D-PG10-19). Steps 2 and 3, values that a user sets and the dialog, stay open behind PRD decision 30. Correction: the text below says that sensitive values need OS secret custody. That is wrong. Claude Code keeps them in `~/.claude/.credentials.json` where there is no keychain (`docs/research/parity-gaps/core.md` W4).
+- Content expands nothing in a value. Each start of a skill or command puts a mark in the place of a value, and the value goes in after the last step that reads the text (D-PO2-01, D-PO2-02).
+- An MCP field that names `PI_CLAUDE_MARKETPLACE_OPTION_*` stays as written, so a server cannot read an option of another plugin there (D-PO1-05). Bash and hooks still inherit these variables (D-PG10-11), and none of them holds a secret (D-PO4-04).
+- An option that is not set no longer makes a plugin partial. A record that release 0.24.0 left with only that reason reads as fully installed (D-PO3-01). `apply` still does not restage such a plugin. Skills, commands, and agents that hold a default as text, and a server that the release left out, need one `reinstall` (D-PO1-05, D-PO2-08), and `docs/env-vars.md` names the step.
 
-Step 2 must settle these points first:
+What is left has entries of its own: the form in the terminal (OPTFORM-01), a command that deletes saved values (SECRETSCMD-01), and the gaps OPTENABLE-01, MCPOPTFALLBACK-01, and HOOKOPTFAIL-01. Out of scope: the options of a bundled `.mcpb` server (D-CF6-01) and of a channel, and the values that a user saved in Claude Code. PC-16 in `docs/competitive-analysis/pi-code.md` keeps the idea of copying those values with `import`.
 
-- Content is filled at staging, and the invocation passes run later. A value that a user sets can hold `$ARGUMENTS`, `$1`, or `` !`cmd` ``, and the invocation then expands it. Move the fill to invocation, or guard the value against the argument passes.
-- The option variables `PI_CLAUDE_MARKETPLACE_OPTION_*` are visible to every hook, to the bash tool, and to another plugin's MCP entry that names one. Decide whether to withhold a reference that another plugin's entry makes.
-- `apply` does not restage a record installed with `--partial` because of `userConfig` (D-PG10-24).
+The report below is wrong or out of date in these points. Secrets need no keychain: where there is none, Claude Code itself keeps them in `~/.claude/.credentials.json` (`docs/research/parity-gaps/core.md` W4). The values stand in the config files of the user and not in `state.json`. `sensitive` options are built. `userConfig` no longer makes a plugin partial. `@nklisch/pi-plugins` removed its implementation in v0.5.0, and `@anthara/pi-claude` has one (backlog review of 2026-12-13). The named code seams have moved.
+
+Original report follows.
 
 Surfaced 2026-08-13 reviewing `docs/competitive-analysis/` against
 `.planning/BACKLOG.md` for coverage gaps, then researching Claude Code's
@@ -6315,7 +6317,7 @@ Noted 2026-12-28 (plugin-options, Phase 5, code review and security audit). Olde
 
 First, measure in Pi with pi-mcp-adapter when it gives the folded name. Then give the hooks the server's own key, as for a plugin's server, or say in `docs/hooks-compatibility.md` which name to write.
 
-## HOOKODDNAME-01: a hook with the full name misses a plugin's MCP tool whose own name has unusual characters
+## ~~HOOKODDNAME-01: a hook with the full name misses a plugin's MCP tool whose own name has unusual characters~~ -- CLOSED
 
 Closed 2026-12-28 (plugin-options): a full name with a `_` for each such character now matches, a hook sees that name, and `test/integration/adapter-tool-name-conformance.test.ts` compares it with the naming functions of pi-mcp-adapter. `features/hook/mcp-reached-tools.feature` shows it in real Pi. One case stays: when the name is over 64 characters, the adapter's hash covers the tool's own name, and Claude Code's name with the `_` does not hold that name. So a full name misses such a tool, and a server prefix finds it. "Calls that a hook can miss" in `docs/hooks-compatibility.md` says so. For a server without an entry, the check just before the call closes this case too (D-PO5-04).
 
