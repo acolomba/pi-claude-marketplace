@@ -26,6 +26,7 @@
   - Skills that a waiting subagent reads now have their variables and option values filled in.
   - Security fix: values that stand side by side in a field of an MCP server no longer make the server get another environment variable.
   - Security fix: a plugin's MCP server fields and HTTP hook headers no longer read the options of another plugin.
+  - With Pi's built-in MCP, a hook whose `matcher` is a pattern now also runs for a tool with a `-` in its name, such as `mcp__github__(delete-repo|drop-repo)`.
   - Plugins installed by 0.24.0 need one reinstall for the security fixes, left-out MCP servers, saved values in content, and the tools an agent denies. Run `/claude:plugin reinstall --keep-data` once, then `/reload`. An `update` without a new version is not enough.
 
 - With pi-mcp-adapter, a hook now runs once for a call to an MCP server whose name has more than 59 characters. A skill's `disallowed-tools` rules now also cover the proxy tool of such a server.

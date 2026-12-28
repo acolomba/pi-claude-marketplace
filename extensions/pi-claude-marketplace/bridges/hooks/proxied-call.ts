@@ -24,12 +24,12 @@ import {
   proxiedToolOf,
   readProxiedTools,
 } from "../../domain/components/hooks/builtin-mcp-tool-names.ts";
-import { proxiedToolIs } from "../../domain/components/hooks/proxied-tool-names.ts";
+import { proxiedToolIs, spellsPiName } from "../../domain/components/hooks/proxied-tool-names.ts";
 
 import type { ProxiedTool } from "../../domain/components/hooks/proxied-tool-names.ts";
 import type { ToolCallEvent, ToolResultEvent } from "../../platform/pi-api.ts";
 import type { HookToolView } from "./mcp-tool-view.ts";
-import type { HooksRuntime } from "./runtime.ts";
+import type { HooksRuntime, ProxiedCall } from "./runtime.ts";
 
 export type ToolCallOrResult = ToolCallEvent | ToolResultEvent;
 
@@ -136,6 +136,14 @@ export function judgedNestedTool(
 
   const nested = tools.identify(event.toolName);
   return call.tools.find((proxied) => isProxiedTool(nested, proxied));
+}
+
+/**
+ * Whether the call `call` of a proxy asks for the tool that Pi has as `toolName`, of
+ * any server.
+ */
+export function asksForTool({ tools }: ProxiedCall, toolName: string): boolean {
+  return tools.some(({ spelling }) => spellsPiName(spelling, toolName));
 }
 
 /**

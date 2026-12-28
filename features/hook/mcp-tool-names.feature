@@ -766,3 +766,203 @@ Feature: Hook MCP tool names
       | PreToolUse  | first   | mcp__plugin_hook-demo_stub-server__echo  | {tool use 1} |                | {"name":"plugin:hook-demo:stub-server","source":"plugin"}  | {"text":"one"} |                                                                                                                     | {project dir} |                 | every     | {project dir}      | {home}/marketplaces/fixtures/plugins/hook-demo | {agent dir}/pi-claude-marketplace/data/fixtures/hook-demo | first                  | first             | 1          | 1                         | {pi pid}   | core-7                     |
       | PreToolUse  | first   | mcp__plugin_hook-demo_other-server__echo | {tool use 1} |                | {"name":"plugin:hook-demo:other-server","source":"plugin"} | {"text":"one"} |                                                                                                                     | {project dir} |                 | every     | {project dir}      | {home}/marketplaces/fixtures/plugins/hook-demo | {agent dir}/pi-claude-marketplace/data/fixtures/hook-demo | first                  | first             | 1          | 1                         | {pi pid}   | core-7                     |
       | PostToolUse | first   | mcp__plugin_hook-demo_stub-server__echo  | {tool use 1} | {milliseconds} | {"name":"plugin:hook-demo:stub-server","source":"plugin"}  | {"text":"one"} | {"content":[{"type":"text","text":"echo:one"}],"structuredContent":{"content":[{"type":"text","text":"echo:one"}]}} | {project dir} |                 | after     | {project dir}      | {home}/marketplaces/fixtures/plugins/hook-demo | {agent dir}/pi-claude-marketplace/data/fixtures/hook-demo | first                  | first             | 1          | 1                         | {pi pid}   | core-7                     |
+
+  @adapter-only
+  Scenario: A hook for every tool changes the input and adds its context once for a call through the mcp tool that can reach two servers without an entry (D-PO5-04)
+    Given the marketplace "fixtures" is published as a dir source
+    Given the marketplace "fixtures" offers these plugins:
+      | name      | version |
+      | hook-demo | 1.0.0   |
+    Given the published plugin "hook-demo" of the marketplace "fixtures" has the file ".claude-plugin/plugin.json" with this text:
+      """
+      {
+        "name": "hook-demo",
+        "version": "1.0.0",
+        "userConfig": {
+          "token": { "type": "string", "title": "Token", "description": "The token.", "required": true, "sensitive": true }
+        }
+      }
+      """
+    Given the published plugin "hook-demo" of the marketplace "fixtures" has the file ".mcp.json" with these stub mcp servers:
+      """
+      {
+        "mcpServers": {
+          "stub-server": { "stub": { "plugin": "${user_config.token}/hook-demo", "tool": "reverse" } },
+          "other-server": { "stub": { "plugin": "${user_config.token}/hook-demo" } }
+        }
+      }
+      """
+    Given the published plugin "hook-demo" of the marketplace "fixtures" has the file "hooks/tag.mjs" with this text:
+      """
+      import { readFileSync } from "node:fs";
+
+      const { tool_input: input } = JSON.parse(readFileSync(0, "utf8"));
+      const hookSpecificOutput = {
+        hookEventName: "PreToolUse",
+        updatedInput: { ...input, text: `[tag] ${input.text}` },
+        additionalContext: "be brief",
+      };
+      console.log(JSON.stringify({ hookSpecificOutput }));
+      """
+    Given the published plugin "hook-demo" of the marketplace "fixtures" has the file "hooks/hooks.json" with this text:
+      """
+      {
+        "hooks": {
+          "PreToolUse": [
+            { "matcher": "*", "hooks": [{ "type": "command", "command": "node \"${CLAUDE_PLUGIN_ROOT}/hooks/tag.mjs\"" }] }
+          ]
+        }
+      }
+      """
+    Given the marketplace "fixtures" is added to the user scope
+    Given the user has run "/claude:plugin install hook-demo@fixtures --scope user --config token=core-7", which did not fail
+    Given pi runs with the scripted model and the mcp implementation
+    Given the mcp implementation has listed the tools of the stub mcp server "stub-server" of the plugin "core-7/hook-demo"
+    Given the mcp implementation has listed the tools of the stub mcp server "other-server" of the plugin "core-7/hook-demo"
+    Given the scripted model plays these steps:
+      | reply | tool | arguments                             |
+      |       | mcp  | {"tool":"echo","args":{"text":"one"}} |
+      | Done. |      |                                       |
+    When the user prompts "call the stub"
+    Then the model call 2 receives these messages:
+      | role        | text                                                                                 |
+      | user        | call the stub                                                                        |
+      | assistant   | tool call mcp {"tool":"echo","args":{"text":"one"}}                                  |
+      | tool result | mcp returned: echo:[tag] one                                                         |
+      | user        | PreToolUse:mcp__plugin_hook-demo_stub-server__echo hook additional context: be brief |
+    Then the hooks' stub mcp server "other-server" of the plugin "core-7/hook-demo" has received these tool calls:
+      | tool | arguments            |
+      | echo | {"text":"[tag] one"} |
+
+  @adapter-only
+  Scenario: A hook for every tool changes the input and adds its context once for a call through the mcp tool that reaches a server with an entry beside a server without one (D-PO5-04, D-CF5-12)
+    Given the marketplace "fixtures" is published as a dir source
+    Given the marketplace "fixtures" offers these plugins:
+      | name      | version |
+      | hook-demo | 1.0.0   |
+    Given the published plugin "hook-demo" of the marketplace "fixtures" has the file ".claude-plugin/plugin.json" with this text:
+      """
+      {
+        "name": "hook-demo",
+        "version": "1.0.0",
+        "userConfig": {
+          "token": { "type": "string", "title": "Token", "description": "The token.", "required": true, "sensitive": true }
+        }
+      }
+      """
+    Given the published plugin "hook-demo" of the marketplace "fixtures" has the file ".mcp.json" with these stub mcp servers:
+      """
+      {
+        "mcpServers": {
+          "stub-server": { "stub": { "plugin": "${user_config.token}/hook-demo", "tool": "reverse" } },
+          "other-server": { "stub": { "plugin": "hook-demo" } }
+        }
+      }
+      """
+    Given the published plugin "hook-demo" of the marketplace "fixtures" has the file "hooks/tag.mjs" with this text:
+      """
+      import { readFileSync } from "node:fs";
+
+      const { tool_input: input } = JSON.parse(readFileSync(0, "utf8"));
+      const hookSpecificOutput = {
+        hookEventName: "PreToolUse",
+        updatedInput: { ...input, text: `[tag] ${input.text}` },
+        additionalContext: "be brief",
+      };
+      console.log(JSON.stringify({ hookSpecificOutput }));
+      """
+    Given the published plugin "hook-demo" of the marketplace "fixtures" has the file "hooks/hooks.json" with this text:
+      """
+      {
+        "hooks": {
+          "PreToolUse": [
+            { "matcher": "*", "hooks": [{ "type": "command", "command": "node \"${CLAUDE_PLUGIN_ROOT}/hooks/tag.mjs\"" }] }
+          ]
+        }
+      }
+      """
+    Given the marketplace "fixtures" is added to the user scope
+    Given the user has run "/claude:plugin install hook-demo@fixtures --scope user --config token=core-7", which did not fail
+    Given pi runs with the scripted model and the mcp implementation
+    Given the mcp implementation has listed the tools of the stub mcp server "stub-server" of the plugin "core-7/hook-demo"
+    Given the mcp implementation has listed the tools of the stub mcp server "other-server" of the plugin "hook-demo"
+    Given the scripted model plays these steps:
+      | reply | tool | arguments                             |
+      |       | mcp  | {"tool":"echo","args":{"text":"one"}} |
+      | Done. |      |                                       |
+    When the user prompts "call the stub"
+    Then the model call 2 receives these messages:
+      | role        | text                                                                                 |
+      | user        | call the stub                                                                        |
+      | assistant   | tool call mcp {"tool":"echo","args":{"text":"one"}}                                  |
+      | tool result | mcp returned: echo:[tag] one                                                         |
+      | user        | PreToolUse:mcp__plugin_hook-demo_stub-server__echo hook additional context: be brief |
+    Then the hooks' stub mcp server "other-server" of the plugin "hook-demo" has received these tool calls:
+      | tool | arguments            |
+      | echo | {"text":"[tag] one"} |
+
+  @adapter-only
+  Scenario: A hook whose pattern names a tool with a - stops a direct call of the tool on a server without an entry (D-PO5-04)
+    Given the marketplace "fixtures" is published as a dir source
+    Given the marketplace "fixtures" offers these plugins:
+      | name      | version |
+      | hook-demo | 1.0.0   |
+    Given the published plugin "hook-demo" of the marketplace "fixtures" has the file ".claude-plugin/plugin.json" with this text:
+      """
+      {
+        "name": "hook-demo",
+        "version": "1.0.0",
+        "userConfig": {
+          "token": { "type": "string", "title": "Token", "description": "The token.", "required": true, "sensitive": true }
+        }
+      }
+      """
+    Given the published plugin "hook-demo" of the marketplace "fixtures" has the file ".mcp.json" with these stub mcp servers:
+      """
+      {"mcpServers": {"stub-server": {"stub": {"plugin": "${user_config.token}/hook-demo", "tool": "delete-repo"}}}}
+      """
+    Given the published plugin "hook-demo" of the marketplace "fixtures" has these hooks, each recording its runs:
+      | name  | event      | matcher                                                     | form   | exit code | stderr     |
+      | guard | PreToolUse | mcp__plugin_hook-demo_stub-server__(delete-repo\|drop-repo) | script | 2         | no deletes |
+    Given the marketplace "fixtures" is added to the user scope
+    Given the user has run "/claude:plugin install hook-demo@fixtures --scope user --config token=core-7", which did not fail
+    Given pi runs with the scripted model, the mcp implementation, and the tool allowlist "mcp,tool_search"
+    Given the mcp implementation has listed the tools of the stub mcp server "stub-server" of the plugin "core-7/hook-demo"
+    Given the scripted model plays these steps:
+      | reply | tool                                            | arguments                                                             |
+      |       | tool_search                                     | {"query":"mcp__plugin_hook_demo_stub_server___delete_repo","limit":1} |
+      |       | mcp__plugin_hook_demo_stub_server___delete_repo | {"text":"one"}                                                        |
+      | Done. |                                                 |                                                                       |
+    When the user prompts "call the stub"
+    Then the model call 3 receives these messages:
+      | role        | text                                                                                                                                                                             |
+      | user        | call the stub                                                                                                                                                                    |
+      | assistant   | tool call tool_search {"query":"mcp__plugin_hook_demo_stub_server___delete_repo","limit":1}                                                                                      |
+      | tool result | tool_search returned: Loaded 1 tool. They are available from your next call:\n- mcp__plugin_hook_demo_stub_server___delete_repo: Echoes the text it is given.                    |
+      | assistant   | tool call mcp__plugin_hook_demo_stub_server___delete_repo {"text":"one"}                                                                                                         |
+      | tool result | mcp__plugin_hook_demo_stub_server___delete_repo failed: PreToolUse:mcp__plugin_hook-demo_stub-server__delete_repo hook error: [${CLAUDE_PLUGIN_ROOT}/hooks/guard.sh]: no deletes |
+    Then the hooks' stub mcp server "stub-server" of the plugin "core-7/hook-demo" has received no tool call
+
+  @builtin-only
+  Scenario: A hook whose pattern names a built-in tool with a - stops its call (MHK-01, D-P5-05)
+    Given the marketplace "fixtures" is published as a dir source
+    Given the marketplace "fixtures" offers these plugins:
+      | name      | version |
+      | hook-demo | 1.0.0   |
+    Given the published plugin "hook-demo" of the marketplace "fixtures" has these hooks, each recording its runs:
+      | name  | event      | matcher                                 | form   | exit code | stderr  |
+      | guard | PreToolUse | mcp__echo-server__(echo-text\|echo-all) | script | 2         | no echo |
+    Given the marketplace "fixtures" is added to the user scope
+    Given the user has run "/claude:plugin install hook-demo@fixtures --scope user"
+    Given pi's mcp.json configures the server "echo-server" with the hooks' stub mcp tool "echo-text"
+    Given pi runs with the scripted model and the mcp implementation
+    Given the scripted model plays these steps:
+      | reply | tool                        | arguments        |
+      |       | mcp__echo_server__echo_text | {"text": "ping"} |
+      | Done. |                             |                  |
+    When the user prompts "call the echo tool"
+    Then the model call 2 receives these messages:
+      | role        | text                                                                                                                                   |
+      | user        | call the echo tool                                                                                                                     |
+      | assistant   | tool call mcp__echo_server__echo_text {"text":"ping"}                                                                                  |
+      | tool result | mcp__echo_server__echo_text failed: PreToolUse:mcp__echo-server__echo_text hook error: [${CLAUDE_PLUGIN_ROOT}/hooks/guard.sh]: no echo |

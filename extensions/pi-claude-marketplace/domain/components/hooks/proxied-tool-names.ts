@@ -184,30 +184,47 @@ export function cutPatternMayName(proxied: ProxiedTool, source: string): boolean
 }
 
 /**
- * The names that a hook's pattern is tested against. The adapter and Pi read `-`
- * as `_`, and Claude Code keeps it, so a `_` of the spelling can stand for a `-`
- * of the tool. A name with more than `MOST_SEPARATORS` of them is tried as it is
- * spelled, with every one as `_`, and with every one as `-`. A cut spelling has
- * only the name that the hooks see.
+ * The names that `name`, a folded name of a tool, can stand for: Pi and the adapter
+ * read `-` as `_`, and Claude Code keeps it. A name with more than `MOST_SEPARATORS`
+ * of them is given as it is and with every one as `-`.
+ */
+export function separatorSpellings(name: string): readonly [string, ...string[]] {
+  const parts = name.split("_");
+  if (parts.length - 1 > MOST_SEPARATORS) {
+    return [name, parts.join("-")];
+  }
+
+  const [first = "", ...rest] = parts;
+  return rest.reduce<[string, ...string[]]>(
+    ([start, ...starts], part) => [
+      `${start}_${part}`,
+      `${start}-${part}`,
+      ...starts.flatMap((next) => [`${next}_${part}`, `${next}-${part}`]),
+    ],
+    [first],
+  );
+}
+
+/**
+ * The names that a hook's pattern is tested against: each name that the spelling
+ * can stand for, and the name as it is spelled. A cut spelling has only the name
+ * that the hooks see.
  */
 export function proxiedPatternNames(proxied: ProxiedTool): readonly string[] {
   if (isCutSpelling(proxied)) {
     return [proxiedToolName(proxied)];
   }
 
-  const names = proxiedToolNames(proxied).flatMap((name) => {
-    const parts = name.split("_");
-    if (parts.length - 1 > MOST_SEPARATORS) {
-      return [name, asSpelled(proxied.spelling, name), parts.join("-")];
-    }
-
-    const [first = "", ...rest] = parts;
-    return rest.reduce<string[]>(
-      (starts, part) => starts.flatMap((start) => [`${start}_${part}`, `${start}-${part}`]),
-      [first],
-    );
-  });
+  const names = proxiedToolNames(proxied).flatMap((name) => [
+    ...separatorSpellings(name),
+    asSpelled(proxied.spelling, name),
+  ]);
   return [...new Set(names)];
+}
+
+/** Whether `spelling`, with or without its server, is the tool that Pi has as `piName`. */
+export function spellsPiName(spelling: string, piName: string): boolean {
+  return `_${piName}`.endsWith(`_${foldedToolText(spelling)}`);
 }
 
 /**
