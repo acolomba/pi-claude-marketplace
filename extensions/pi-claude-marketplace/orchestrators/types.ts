@@ -38,6 +38,7 @@ export interface ReinstallOutcomeBase {
 
 export interface ReinstallReinstalledOutcome extends ReinstallOutcomeBase {
   readonly partition: "reinstalled";
+  readonly componentNames?: ComponentNames;
   readonly version: string;
   /**
    * UPR-03: the version the record held before the reinstall. The row shows
@@ -852,6 +853,7 @@ export type PluginConvergeFn = (target: PluginConvergeTarget) => Promise<PluginU
 export type InstallPluginOutcome =
   | ({
       readonly status: "installed";
+      readonly componentNames?: ComponentNames;
       readonly resourcesChanged: boolean;
       readonly declaresAgents: boolean;
       readonly declaresMcp: McpDependency | false;

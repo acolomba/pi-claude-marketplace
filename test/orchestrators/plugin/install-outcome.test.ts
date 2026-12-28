@@ -362,6 +362,7 @@ test("projects the complete empty-plugin summary and preserves a caller pin", as
   assert.equal(seeded.state.marketplaces.marketplace?.plugins.empty?.version, "pinned-by-caller");
 
   assert.equal(ledgerOutcome.kind, "installed");
+  assert.strictEqual(Object.hasOwn(ledgerOutcome.summary, "componentNames"), false);
   assert.deepStrictEqual(ledgerDegradationSignals(ledgerOutcome.summary), {});
   assert.deepStrictEqual(installedPluginOutcome(ledgerOutcome.summary, [], false), {
     declaresAgents: false,
@@ -560,6 +561,9 @@ test("preserves installedAt while replacing an existing disabled record", async 
   // arrange
   const environment = await createHermeticEnvironment(t, "install-outcome-existing-");
   const seeded = await seedPlugin(environment.cwd, { preinstalled: true });
+  const existing = seeded.state.marketplaces.marketplace?.plugins.empty;
+  assert.ok(existing);
+  existing.manifestName = "old";
   const locations = locationsFor("project", environment.cwd);
 
   // act
@@ -578,6 +582,7 @@ test("preserves installedAt while replacing an existing disabled record", async 
 
   // assert
   assert.equal(ledgerOutcome.kind, "installed");
+  assert.deepStrictEqual(ledgerOutcome.summary.componentNames, { from: "old", to: "empty" });
   assert.deepStrictEqual(seeded.state.marketplaces.marketplace?.plugins.empty, {
     compatibility: { installable: true, notes: [], supported: [], unsupported: [] },
     compatibilityBasis: "neutral",

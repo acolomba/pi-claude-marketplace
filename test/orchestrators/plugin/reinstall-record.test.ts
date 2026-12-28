@@ -488,6 +488,7 @@ describe("reinstallOutcomeFromRun", () => {
     // arrange
     const run: UpdateRunOutcome = {
       partition: "updated",
+      componentNames: { from: "hello", to: "tools" },
       resourcesChanged: true,
       name: "hello",
       fromVersion: "1.0.0",
@@ -507,6 +508,7 @@ describe("reinstallOutcomeFromRun", () => {
     // assert
     assert.deepStrictEqual(outcome, {
       partition: "reinstalled",
+      componentNames: { from: "hello", to: "tools" },
       resourcesChanged: true,
       name: "hello",
       marketplace: "mp",

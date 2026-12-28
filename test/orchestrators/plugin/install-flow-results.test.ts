@@ -416,6 +416,7 @@ describe("row outcomes", () => {
           declaresMcp: false,
           declaresWorkflows: true,
           materialized,
+          ...(resourcesChanged && { componentNames: { from: "old", to: "app" } }),
           mcpConfigNotices: [],
         },
         orchestrated,
@@ -426,12 +427,19 @@ describe("row outcomes", () => {
         status: "installed",
         version: "1.2.3",
         resourcesChanged,
+        ...(resourcesChanged && { componentNames: { from: "old", to: "app" } }),
         declaresAgents: true,
         declaresMcp: false,
         declaresWorkflows: true,
         promoted: true,
       });
       assert.strictEqual(notifications.length, orchestrated ? 0 : 1);
+      if (resourcesChanged) {
+        assert.strictEqual(
+          notifications[0]?.message.split("\n")[2],
+          "    component names: old: → app:",
+        );
+      }
     });
   }
 
@@ -792,6 +800,7 @@ describe("promotion", () => {
       enabled: false,
       resolvedVersion: "1.2.3",
     });
+    record.manifestName = "old";
     const marketplaceRoot = path.join(cwd, "market");
     record.resolvedSource = path.join(marketplaceRoot, "plugins", "app");
     const marketplace = await seedMarketplaceRecord({
@@ -849,6 +858,7 @@ describe("promotion", () => {
       [{ key: "app@mp", options: resolveOptions(userConfig), hasStagedHooks: false }],
     );
     assert.strictEqual(promotion?.version, "1.2.3");
+    assert.deepStrictEqual(promotion?.componentNames, { from: "old", to: "app" });
     assert.deepStrictEqual(sink.mcpConfigNotices, []);
   });
 

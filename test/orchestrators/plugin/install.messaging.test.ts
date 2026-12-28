@@ -1086,6 +1086,7 @@ describe("composePromotedRow", () => {
       version: "3.0.0",
       scope: "user",
       needsReload: true,
+      componentNames: { from: "old", to: "linter" },
       clone: { note: "via-https", url: "https://github.com/acme/linter.git" },
     } satisfies Parameters<typeof composePromotedRow>[0];
 
@@ -1093,6 +1094,7 @@ describe("composePromotedRow", () => {
     const row = composePromotedRow(promotion);
 
     // assert
+    assert.deepStrictEqual(row.componentNames, { from: "old", to: "linter" });
     assert.deepStrictEqual(row.clone, {
       note: "via-https",
       url: "https://github.com/acme/linter.git",

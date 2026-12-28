@@ -11,6 +11,26 @@ Feature: Plugin enable
       | demo | 1.0.0   |
     Given the marketplace "fixtures" is added to the project scope
 
+  Scenario: Enabling a plugin moves its components to a new plugin.json name
+    Given the user has run "/claude:plugin install demo@fixtures --scope project"
+    Given the user has run "/claude:plugin disable demo@fixtures --scope project"
+    Given the published plugin "demo" of the marketplace "fixtures" has the file ".claude-plugin/plugin.json" with this text:
+      """
+      { "name": "tools", "version": "1.0.0" }
+      """
+    When the user runs "/claude:plugin enable demo@fixtures --scope project"
+    Then the result has these fields:
+      | kind         | cascade |
+      | severity     | info    |
+      | needs reload | true    |
+    Then the result lists these plugins:
+      | marketplace name | marketplace scope | id            | name | status    | reasons | scope   | version | component names from | component names to |
+      | fixtures         | project           | demo@fixtures | demo | installed |         | project | 1.0.0   | demo                 | tools              |
+    When the user reloads pi
+    Then the session offers these skills:
+      | command                 | description            |
+      | /skill:tools-demo-skill | A skill of demo 1.0.0. |
+
   Scenario: Enabling without --local a plugin disabled with --local fails as plugin in local layer only
     Given the user has run "/claude:plugin install demo@fixtures --scope project --local"
     Given the user has run "/claude:plugin disable demo@fixtures --scope project --local"

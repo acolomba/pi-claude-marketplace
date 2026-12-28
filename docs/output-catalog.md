@@ -40,7 +40,7 @@ On THIS list surface (mp.status === undefined) the marker token `<autoupdate>` a
 - `<icon>` -- one of `●` / `○` / `⊘` / `⊖` / `◉` / `◌` / `◍` per the effective-state rule above. The seven characters are the seven `ICON_*` constants `shared/notification-grammar.ts` exports; the COMPAT-01 gate pins each code point and the export count.
 - `<name>` -- the plugin name from `p.name`. The `@<marketplace>` suffix is NEVER emitted on a plugin row; the marketplace is already in the header above. A `search` row is the exception: it has no header, so it names its marketplace as `<name>@<marketplace>` (see [Search row shape](#search-row-shape)).
 - `[<scope>]` -- emitted ONLY in the orphan-fold case (plugin's `scope` field is explicitly set AND differs from the marketplace's scope). Same-scope rows omit the bracket because the header carries it. The `available`, `partially-available`, and `unavailable` variants have no `scope` field at all (SNM-11 carve-out) and never emit the bracket. A `search` row is the exception: every search row emits the bracket, `available` rows included (see [Search row shape](#search-row-shape)).
-- `<version-token>` -- `v<version>` on most variants when `version` is set; `v<from> → v<to>` on the `updated` variant (required from-/to-fields per D-15-04), and on the pending-tense `will update` row (D-14); on a `reinstalled`, `partially-installed`, or `failed` row whose producer knows a move (UPR-03); on a same-version move to a new commit each side is followed by its short commit in parentheses, `v1.0.0 (a1b2c3d) → v1.0.0 (2222333)` (UPR-02). A persisted PI-7 hash-version (`hash-<12hex>`) renders as a git-style short SHA `v#<7hex>` -- the `hash-` prefix is stripped and only the first 7 of the 12 hex chars are shown (matching git `--short=7`); e.g. `hash-2ea95f85703d` renders `v#2ea95f8`. Persistence is unchanged (`state.json` keeps the full `hash-<12hex>`, PI-7 intact, no migration); the short form exists only at render time (SNM-35, D-23-04 / D-23-05).
+- `<version-token>` -- `v<version>` on most variants when `version` is set; `v<from> → v<to>` on the `updated` variant (required from-/to-fields per D-15-04), and on the pending-tense `will update` row (D-14); on a `reinstalled`, `partially-installed`, or `failed` row whose producer knows a move (UPR-03); on a same-version move to a new commit each side is followed by its short commit in parentheses, `v1.0.0 (a1b2c3d) → v1.0.0 (2222333)` (UPR-02). An `updated` row that changed only the component names shows a single version. A persisted PI-7 hash-version (`hash-<12hex>`) renders as a git-style short SHA `v#<7hex>` -- the `hash-` prefix is stripped and only the first 7 of the 12 hex chars are shown (matching git `--short=7`); e.g. `hash-2ea95f85703d` renders `v#2ea95f8`. Persistence is unchanged (`state.json` keeps the full `hash-<12hex>`, PI-7 intact, no migration); the short form exists only at render time (SNM-35, D-23-04 / D-23-05).
 - `(<status>)` -- the discriminator literal. `(manual recovery)` includes the space verbatim.
 - `{<reasons>}` -- single brace block, comma-space separated, emitted only on the 17 reason-bearing variants and only when the composed reasons list is non-empty. A variant is reason-bearing when its message interface in `shared/notification-types.ts` declares a `reasons` field; that set is `installed | updated | reinstalled | uninstalled | available | unavailable | upgradable | failed | skipped | manual recovery | will uninstall | will update | disabled | partially-installed | partially-upgradable | partially-available | remote`, listed in `PluginStatus` order. The remaining 3 of the 20 plugin statuses (`will install`, `will enable`, `will disable`) have no `reasons` field and therefore cannot carry a brace. On `installed`, `updated`, `reinstalled`, `uninstalled`, `available`, `will uninstall`, `will update`, `disabled` and `remote` the `reasons` field is OPTIONAL, and a producer with nothing to state omits it: for example, the list inventory row stamps `installed` for the durable absence fact (INV-01) and the install cascade stamps it for `orphan rewake` (SURF-05). When the composed list is empty -- no typed reasons and no soft-dependency marker -- `composeReasons` returns the empty string and NO brace is emitted, so the row renders with the status token as its last token.
 
@@ -107,6 +107,16 @@ SSH not configured, cloning via HTTPS: <url>
 ```
 
 `<T1>` is the transport of the attempt before it, and `<T2>` and `<url>` are those of the retry. A failed block or row keeps the lines of every attempt it made, and a clone that failed over both transports shows both attempts in its cause. The lines sit 2 spaces under a marketplace header, and 4 spaces under a plugin row, after its description and before its hint and cause lines. JSON carries the same note as `clone.note`, `clone.url`, and `clone.retries` (`docs/json-output.md`). A line that names another plugin's clone starts with that plugin's `<plugin>@<marketplace>` and a colon, such as `dep@gits: Cloning via SSH: <url>`, and JSON carries that name as `clone.plugin`. Only the failed row of an enable shows such a line. A command that cloned nothing (a warm or current clone, a path source, a hosted catalog, a host that is not GitHub) shows no such line.
+
+### Component names line
+
+When a command changes the prefix of an installed plugin's components, the row shows both prefixes after any clone lines and before the hint or cause.
+
+```text
+    component names: acme-tools: → tools:
+```
+
+An `updated`, `reinstalled`, `installed` or `partially-installed` row can show this line. A failed operation and a fresh install never show it. `reset` installs the plugin from scratch, so it has no previous prefix to report. The [JSON row](json-output.md#component-names) carries the prefixes as `componentNames.from` and `componentNames.to` without the trailing colons.
 
 ### Reasons rendering
 
@@ -2255,6 +2265,20 @@ REI-04: a reinstall installs the version the marketplace offers now, which can d
 
 UPR-02: `fetch` moved an unpinned git source to a new commit while its declared version stayed `1.0.0`, and the reinstall installed that commit. As on the `update-same-version-new-commit` row, the row names the record's commit and the candidate's, each shortened to its first 7 hex characters. The JSON row carries the full commits as `fromCommit` and `toCommit`. Severity: info.
 
+### Reinstall with new component names
+
+<!-- catalog-state: reinstall-component-names -->
+
+```text
+● official [user]
+  ● acme-tools v1.0.0 (reinstalled)
+    component names: acme-tools: → tools:
+
+/reload to pick up changes
+```
+
+The reinstall replaced the files at the same version under the new prefix.
+
 ### Reinstall over an already-disabled record inside a cascade (ENBL-05 / ENBL-18 / DFEN-07)
 
 <!-- catalog-state: reinstall-disabled-record-cascade -->
@@ -2614,6 +2638,24 @@ Plugin update: 1 updated
 ```
 
 UPR-02: the repository moved to a new commit while its declared version stayed `1.0.0`, so the plain arrow would read `v1.0.0 → v1.0.0`, as if nothing moved. The row names the record's commit on the left and the candidate's on the right, each shortened to its first 7 hex characters. It names them only when the versions are equal and both sides carry a different commit. A path source, a commit on one side only, or a moved version renders the plain arrow. The JSON row carries the full commits as `fromCommit` and `toCommit`. Severity: info. Reload-hint fires because `git-plugin` was updated.
+
+### Update with new component names
+
+<!-- catalog-state: update-component-names -->
+
+```text
+● official [user]
+  ● acme-tools v1.0.0 (updated)
+    component names: acme-tools: → tools:
+  ● demo v1.0.0 → v2.0.0 (updated)
+    component names: demo: → kit:
+
+Plugin update: 2 updated
+
+/reload to pick up changes
+```
+
+Only the prefix changed for `acme-tools`. The version changed too for `demo`.
 
 ### Update with a degraded component (WARN-01 / D-86-03 / WR-12)
 
@@ -5671,6 +5713,20 @@ D-54-01 / ENBL-01 / ENBL-03. Re-materializes a previously-disabled plugin from t
 Fresh enable -- a previously-disabled plugin is re-materialized. The marketplace header is the bare always-marketplace-header form (`mp.status === undefined`, no details -- byte-identical to the install command's header; the former `(added)` token leaked from reusing the install-cascade header shape and was dropped per UAT-04); plugin row = `PluginInstalledMessage` (status: `"installed"`, the existing state-change token). Severity `info`; reload-hint fires per SNM-33 (the plugin row is a state-change transition).
 
 When the enabled plugin's MCP servers reference variables that are not set, or credentials that this extension withholds, this row keeps its own severity, `info`, and each MCP notice follows as its own `warning`: [MCP server variables not set](#mcp-server-variables-not-set-avar-04) and [MCP server credentials withheld](#mcp-server-credentials-withheld-avar-05) (D-08-03). An import that installs such a plugin renders its row the same way. With pi-mcp-adapter not loaded, the row carries `{requires pi-mcp-adapter}` and the SEV-01 raise to `warning`, as install does; see [Enable of a plugin whose companion extension is unloaded](#enable-of-a-plugin-whose-companion-extension-is-unloaded-sev-01--wr-06). The adapter-loaded shapes are pinned in `test/orchestrators/plugin/enable-disable.test.ts` and `test/orchestrators/import/execute.test.ts`.
+
+### Enable with new component names
+
+<!-- catalog-state: enable-component-names -->
+
+```text
+● official [user]
+  ● acme-tools v1.0.0 (installed)
+    component names: acme-tools: → tools:
+
+/reload to pick up changes
+```
+
+The disabled plugin kept its previous prefix until enable wrote its files.
 
 ### Enable cascade -- a declared dependency is re-enabled through its own record (EDEP-01 / EDEP-03)
 

@@ -9,6 +9,7 @@ import {
 import { classifyGitHostFailure } from "../../shared/git-failure-classifiers.ts";
 import {
   type CloneTransportNote,
+  type ComponentNames,
   type ContentReason,
   type PluginDisabledMessage,
   type PluginFailedMessage,
@@ -344,6 +345,7 @@ export const PROMOTED_ROW_REASONS = [
  * throws; a promotion is neither.
  */
 export function composePromotedRow(args: {
+  readonly componentNames?: ComponentNames;
   readonly plugin: string;
   readonly version: string;
   readonly scope: Scope;
@@ -360,6 +362,7 @@ export function composePromotedRow(args: {
   return {
     status: "installed",
     name: args.plugin,
+    ...(args.componentNames !== undefined && { componentNames: args.componentNames }),
     ...(args.clone !== undefined && { clone: args.clone }),
     version: args.version,
     scope: args.scope,

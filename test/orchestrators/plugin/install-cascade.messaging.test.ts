@@ -293,7 +293,14 @@ describe("composeCascadeMemberRows", () => {
       scope: "user",
       rootKey: ROOT_KEY,
       rootRow: ROOT_ROW,
-      installed: [member({ key: "linter@tools", version: "3.0.0", reEnabledFromRecord: true })],
+      installed: [
+        member({
+          key: "linter@tools",
+          version: "3.0.0",
+          reEnabledFromRecord: true,
+          componentNames: { from: "old", to: "linter" },
+        }),
+      ],
       alreadyInstalled: [],
       probe: PROBE_BOTH_LOADED,
     });
@@ -308,6 +315,7 @@ describe("composeCascadeMemberRows", () => {
         "● official [user]",
         "  ● helper v1.0.0 (installed)",
         "  ● linter@tools v3.0.0 (installed) {already installed, dependency enabled}",
+        "    component names: old: → linter:",
         "",
         "/reload to pick up changes",
       ].join("\n"),

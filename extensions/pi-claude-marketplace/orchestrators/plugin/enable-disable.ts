@@ -143,7 +143,7 @@ import type { ScopedLocations } from "../../persistence/locations.ts";
 import type { DisabledPluginRecord, ExtensionState } from "../../persistence/state-io.ts";
 import type { NotificationContext, SoftDepStatus } from "../../platform/pi-api.ts";
 import type { NotificationRun } from "../../shared/notification-run.ts";
-import type { McpConfigNotice } from "../../shared/notification-types.ts";
+import type { ComponentNames, McpConfigNotice } from "../../shared/notification-types.ts";
 import type { StagingWarning } from "../../shared/staging-warnings.ts";
 import type { Scope } from "../../shared/types.ts";
 import type { Phase, RollbackPartial, RunPhasesResult } from "../../transaction/phase-ledger.ts";
@@ -218,6 +218,7 @@ export type EnableDegradationSignals = LedgerDegradationSignals;
 export type EnableDisablePluginOutcome =
   | ({
       readonly status: "enabled";
+      readonly componentNames?: ComponentNames;
       readonly version?: string;
       /**
        * D-PL1-12: both halves of the enable root's staging warnings, for an
@@ -366,6 +367,7 @@ type SetEnabledOutcome =
   | { kind: "idempotent" }
   | ({
       kind: "fresh";
+      readonly componentNames?: ComponentNames;
       addRoutesAfterSave?: EnableRouteEffect;
       version?: string;
       /**
@@ -541,6 +543,7 @@ async function materializeEnableRoot(
       },
     }),
     version: recordedVersion,
+    ...(summary.componentNames !== undefined && { componentNames: summary.componentNames }),
     ...(resolved.state === "partially-available" && {
       unsupported: [...resolved.unsupported],
     }),
@@ -1155,6 +1158,7 @@ function buildEnableCascadeMemberPhase(
         status: "installed",
         name: member.key,
         version: summary.version,
+        ...(summary.componentNames !== undefined && { componentNames: summary.componentNames }),
         dependencies: enableRowDependencies({
           stagedAgents: needsPiSubagents(
             summary.stagedAgentNames.length,
@@ -3046,6 +3050,7 @@ function freshOutcomeToTypedResult(
     status: "enabled",
     name: plugin,
     ...version,
+    ...(outcome.componentNames !== undefined && { componentNames: outcome.componentNames }),
     ...(outcome.unsupported !== undefined &&
       outcome.unsupported.length > 0 && { unsupported: outcome.unsupported }),
     ...(outcome.orphanRewake === true && { orphanRewake: true }),
@@ -3336,7 +3341,7 @@ function dispatchOutcome(args: {
  */
 function freshEnableRow(
   plugin: string,
-  outcome: EnableDegradationSignals & { version?: string; staleWorkflowCommand?: boolean },
+  outcome: Extract<SetEnabledOutcome, { kind: "fresh" }>,
   probe: SoftDepStatus,
 ): EnableMsg {
   const unsupported = outcome.unsupported ?? [];
@@ -3369,6 +3374,7 @@ function freshEnableRow(
     return {
       status: "partially-installed",
       name: plugin,
+      ...(outcome.componentNames !== undefined && { componentNames: outcome.componentNames }),
       dependencies,
       ...(outcome.version !== undefined && { version: outcome.version }),
       reasons: [...reasons, ...narrowUnsupportedKinds(unsupported), ...stale],
@@ -3382,6 +3388,7 @@ function freshEnableRow(
     status: "installed",
     name: plugin,
     dependencies,
+    ...(outcome.componentNames !== undefined && { componentNames: outcome.componentNames }),
     ...(outcome.version !== undefined && { version: outcome.version }),
     ...(cleanFormReasons.length > 0 && { reasons: cleanFormReasons }),
     // D-03/D-06: a realized re-enable re-materializes artifacts -> reloads Pi

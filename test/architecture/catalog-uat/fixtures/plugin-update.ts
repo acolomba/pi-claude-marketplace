@@ -357,6 +357,43 @@ export const PLUGIN_UPDATE_FIXTURES: FixtureMap = {
       },
     },
 
+    "update-component-names": {
+      pi: piWithBothLoaded(),
+      message: {
+        label: "Plugin update",
+        cardinality: "plural",
+        tally: { verb: "updated", count: 2 },
+        marketplaces: [
+          {
+            name: "official",
+            scope: "user",
+            plugins: [
+              {
+                status: "updated",
+                severity: "info",
+                needsReload: true,
+                name: "acme-tools",
+                from: "1.0.0",
+                to: "1.0.0",
+                componentNames: { from: "acme-tools", to: "tools" },
+                dependencies: [],
+              },
+              {
+                status: "updated",
+                severity: "info",
+                needsReload: true,
+                name: "demo",
+                from: "1.0.0",
+                to: "2.0.0",
+                componentNames: { from: "demo", to: "kit" },
+                dependencies: [],
+              },
+            ],
+          },
+        ],
+      },
+    },
+
     // WARN-01 / WR-12 / D-99-03: a component the update's own ledger degraded
     // names its kind on the `(updated)` row and takes the info -> warning raise,
     // matching the install / enable / reinstall arms. Distinct from the

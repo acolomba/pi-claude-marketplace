@@ -369,6 +369,7 @@ test("REI-01: a reinstall at the recorded revision composes the single version",
   // arrange
   const outcome: ReinstallReinstalledOutcome = {
     partition: "reinstalled",
+    componentNames: { from: "alpha", to: "tools" },
     resourcesChanged: true,
     name: "alpha",
     marketplace: "official",
@@ -390,6 +391,7 @@ test("REI-01: a reinstall at the recorded revision composes the single version",
   // assert
   assert.deepStrictEqual(row, {
     status: "reinstalled",
+    componentNames: { from: "alpha", to: "tools" },
     name: "alpha",
     dependencies: [],
     version: "1.0.0",

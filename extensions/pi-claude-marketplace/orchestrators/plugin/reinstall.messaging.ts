@@ -242,6 +242,7 @@ export function reinstalledRowFromOutcome(
   return {
     status: "reinstalled",
     name: outcome.name,
+    ...(outcome.componentNames !== undefined && { componentNames: outcome.componentNames }),
     // WDEP-04: the soft-dep markers come from this list. SEV-01 / COMPSEV-01:
     // the same declared companions decide the severity below.
     dependencies: declaredDependencies(outcome),

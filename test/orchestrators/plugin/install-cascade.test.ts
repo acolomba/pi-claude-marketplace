@@ -3694,10 +3694,13 @@ test("EDEP-03 a re-enabled dependency keeps its provenance at dependency", async
   // arrange
   const environment = await createHermeticEnvironment(t, "install-cascade-reenable-provenance-");
   const { state } = await seedOneDisabledDependency(environment.cwd);
+  const bar = state.marketplaces[MARKETPLACE]?.plugins.bar;
+  assert.ok(bar);
+  bar.manifestName = "old";
   const locations = locationsFor("project", environment.cwd);
 
   // act
-  await runInstallCascade({
+  const cascade = await runInstallCascade({
     state,
     locations,
     rootKey: `foo@${MARKETPLACE}`,
@@ -3709,6 +3712,11 @@ test("EDEP-03 a re-enabled dependency keeps its provenance at dependency", async
   });
 
   // assert: D-04-02 -- only a by-name install promotes; this is not one.
+  assert.strictEqual(cascade.kind, "installed");
+  assert.deepStrictEqual(cascade.members.find((member) => member.name === "bar")?.componentNames, {
+    from: "old",
+    to: "bar",
+  });
   assert.strictEqual(state.marketplaces[MARKETPLACE]?.plugins.bar?.provenance, "dependency");
 });
 

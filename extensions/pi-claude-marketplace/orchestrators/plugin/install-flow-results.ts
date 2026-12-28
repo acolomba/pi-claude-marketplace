@@ -59,6 +59,7 @@ import type { RemovalOps } from "../../shared/fs-utils.ts";
 import type { NotificationRun } from "../../shared/notification-run.ts";
 import type {
   CloneTransportNote,
+  ComponentNames,
   ContentReason,
   McpConfigNotice,
 } from "../../shared/notification-types.ts";
@@ -306,6 +307,7 @@ export function failedRowOutcome(args: {
  * because the state phase replaces the record object when it re-materializes.
  */
 export interface PromotionOutcome {
+  readonly componentNames?: ComponentNames;
   readonly version: string;
   readonly declaresAgents: boolean;
   /** D-P3-10: the promoted plugin's MCP dependency, or `false`. */
@@ -399,6 +401,7 @@ export async function promoteDependencyRecord(
   await declarePromotedPlugin(args, { enabled: true });
   return {
     version: summary.version,
+    ...(summary.componentNames !== undefined && { componentNames: summary.componentNames }),
     declaresAgents: needsPiSubagents(
       summary.stagedAgentNames.length,
       summary.hookEntries,
@@ -580,6 +583,7 @@ export function promotedRowOutcome(args: {
   const outcome: InstallPluginOutcome = {
     status: "installed",
     version: promotion.version,
+    ...(promotion.componentNames !== undefined && { componentNames: promotion.componentNames }),
     resourcesChanged: enabled,
     declaresAgents: promotion.declaresAgents,
     declaresMcp: promotion.declaresMcp,
@@ -600,6 +604,9 @@ export function promotedRowOutcome(args: {
             composePromotedRow({
               plugin,
               version: promotion.version,
+              ...(promotion.componentNames !== undefined && {
+                componentNames: promotion.componentNames,
+              }),
               scope,
               needsReload: enabled,
               clone: args.notes?.noteFor(`${plugin}@${marketplace}`),

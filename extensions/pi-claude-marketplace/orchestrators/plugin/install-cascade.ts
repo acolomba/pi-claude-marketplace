@@ -135,7 +135,7 @@ import type { ScopedLocations } from "../../persistence/locations.ts";
 import type { ExtensionState, PluginInstallRecord } from "../../persistence/state-io.ts";
 import type { RemoteTag } from "../../platform/git.ts";
 import type { McpDependency } from "../../shared/concerns/soft-dep.ts";
-import type { McpConfigNotice } from "../../shared/notification-types.ts";
+import type { ComponentNames, McpConfigNotice } from "../../shared/notification-types.ts";
 import type { DiscoveryWarning } from "../../shared/staging-warnings.ts";
 import type { Phase, RollbackPartial, RunPhasesResult } from "../../transaction/phase-ledger.ts";
 import type {
@@ -433,6 +433,7 @@ export interface CascadeMemberOutcome extends Pick<
   LedgerDegradationSignals,
   "orphanRewake" | "hookTypeMismatch" | "hookMatcherMismatch" | "degradedKinds"
 > {
+  readonly componentNames?: ComponentNames;
   readonly key: string;
   readonly name: string;
   readonly marketplace: string;
@@ -1264,6 +1265,7 @@ function recordMaterializedMember(
     marketplace: member.marketplace,
     requiredBy: member.requiredBy,
     version: summary.version,
+    ...(summary.componentNames !== undefined && { componentNames: summary.componentNames }),
     ...(summary.resolved.state === "partially-available" && {
       unsupported: [...summary.resolved.unsupported],
     }),
