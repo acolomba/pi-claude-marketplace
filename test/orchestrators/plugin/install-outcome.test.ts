@@ -4499,6 +4499,39 @@ test("ANAME-03: an install whose two servers share one key refuses before any wr
 /** A full 40-hex commit id, so the 12-hex commit version (GV-01) has real bytes to cut. */
 const RESOLVED_SHA = "0123456789abcdef0123456789abcdef01234567";
 
+for (const sameCommit of [true, false]) {
+  test(`enable ${sameCommit ? "keeps a judged pin at the installed commit" : "drops a judged pin at another commit"}`, async (t) => {
+    // arrange
+    const { cwd } = await createHermeticEnvironment(t, "enable-pin-");
+    const { state, pluginRoot } = await seedPlugin(cwd, {
+      preinstalled: true,
+      gitSource: { source: "url", url: "https://example.com/org/repo", sha: RESOLVED_SHA },
+    });
+    const existing = state.marketplaces.marketplace?.plugins.empty;
+    assert.ok(existing);
+    existing.enabled = false;
+    existing.resolvedSha = sameCommit ? RESOLVED_SHA : "b".repeat(40);
+    existing.heldSha = "c".repeat(40);
+
+    // act
+    const outcome = await runInstallLedger(state, locationsFor("project", cwd), {
+      ...projectInstallOptions(cwd),
+      allowExistingRecord: true,
+      cloneProbe: () =>
+        Promise.resolve({
+          result: { kind: "materialized", pluginRoot, resolvedSha: RESOLVED_SHA },
+          resolvedSha: RESOLVED_SHA,
+        }),
+    });
+
+    // assert
+    assert.equal(outcome.kind, "installed");
+    const record = state.marketplaces.marketplace?.plugins.empty;
+    assert.equal(record?.resolvedSha, RESOLVED_SHA);
+    assert.equal(record?.heldSha, sameCommit ? "c".repeat(40) : undefined);
+  });
+}
+
 test("PURL-09 / VER-01 / D-77-02: a git-source install takes its root from the clone probe and its declared version", async (t) => {
   // arrange
   const environment = await createHermeticEnvironment(t, "install-outcome-git-");

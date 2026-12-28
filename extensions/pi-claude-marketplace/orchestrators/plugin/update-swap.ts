@@ -802,7 +802,7 @@ async function markUpdateInProgress(
       }
 
       // ST-9: stale-version check. Two git revisions can share a declared
-      // version (D-16-09), so the recorded commit must not have moved either.
+      // version on reinstall (D-16-09, D-CPL5-12), so check the commit too.
       // A same-revision run (every reinstall, D-18-04) moves neither, so the
       // write stamp must not have moved too: the stamp below is what a second
       // process that read the record before this mark then fails on.
@@ -1028,6 +1028,7 @@ function applyPerBridgeResources(
  */
 function applyAllSuccessRecordFields(sRecord: PluginStateRecord, preflight: PluginPreflight): void {
   const { installable, toVersion, resolvedSha } = preflight;
+  delete sRecord.heldSha;
   sRecord.version = toVersion;
   // MREC-01 / D-P3-02: the swap records the neutral verdict for `toVersion`.
   replaceCompatibility(sRecord, {

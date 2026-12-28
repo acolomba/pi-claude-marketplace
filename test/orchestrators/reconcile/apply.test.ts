@@ -65,6 +65,7 @@ import {
   createHooksRuntime,
   readHooksJson,
 } from "../../../extensions/pi-claude-marketplace/bridges/hooks/index.ts";
+import { pluginCloneKey } from "../../../extensions/pi-claude-marketplace/domain/clone-key.ts";
 import { asAbsolutePluginRoot } from "../../../extensions/pi-claude-marketplace/domain/plugin-root.ts";
 import { pathSource } from "../../../extensions/pi-claude-marketplace/domain/source.ts";
 import { resolveOptions } from "../../../extensions/pi-claude-marketplace/domain/user-config.ts";
@@ -5154,10 +5155,13 @@ describe("applyReconcile", () => {
           manifestPath,
           marketplaceRoot,
           plugins: {
-            "deploy-kit": pluginRecord({
-              pluginRoot: path.join(marketplaceRoot, "plugins", "deploy-kit"),
-              skills: ["deploy-kit-tool"],
-            }),
+            "deploy-kit": {
+              ...pluginRecord({
+                pluginRoot: path.join(marketplaceRoot, "plugins", "deploy-kit"),
+                skills: ["deploy-kit-tool"],
+              }),
+              heldSha: "a".repeat(40),
+            },
           },
         }),
       },
@@ -5192,6 +5196,7 @@ describe("applyReconcile", () => {
     const record = await recordFor(project, "mp", "deploy-kit");
     assert.equal(record?.enabled, false);
     assert.equal(record?.dependencyDisabled, true);
+    assert.equal(record?.heldSha, "a".repeat(40));
     assert.equal(await pathExists(path.join(project.skillsTargetDir, "deploy-kit-tool")), false);
     assert.equal(await readFile(project.baseConfigJsonPath, "utf8"), declaration);
     assert.deepStrictEqual(clonedUrls(), []);
@@ -10282,6 +10287,69 @@ describe("applyReconcile catalog convergence", () => {
     verifyBoundary();
   });
 
+  for (const fails of [true, false]) {
+    test(`a held-down plugin at a judged pin reports only its ${fails ? "failed" : "successful"} enable`, async (t) => {
+      // arrange
+      const { cwd, project } = await seedConvergenceScope(
+        t,
+        "deferred-pin",
+        coShippedSeed({ enabled: false, dependencyDisabled: true }),
+      );
+      await declareEnabled(project, cwd, ["widget", "zcore"]);
+      const sha = await routeGitHubToLocalHost(t, "acme/widget");
+      const state = await loadState(project.extensionRoot);
+      const mp = state.marketplaces.mp;
+      const widget = mp?.plugins.widget;
+      assert.ok(mp && widget);
+      const manifest = JSON.parse(await readFile(mp.manifestPath, "utf8")) as {
+        plugins: { name: string; source: unknown }[];
+      };
+      const entry = manifest.plugins.find((plugin) => plugin.name === "widget");
+      assert.ok(entry);
+      entry.source = { source: "github", repo: "acme/widget", sha };
+      await writeFile(mp.manifestPath, JSON.stringify(manifest));
+      widget.resolvedSha = "a".repeat(40);
+      widget.resolvedSource = await project.pluginCloneDir(
+        pluginCloneKey("https://github.com/acme/widget", widget.resolvedSha),
+      );
+      await writeUnder(
+        path.join(widget.resolvedSource, ".claude-plugin", "plugin.json"),
+        JSON.stringify({ name: "widget", version: "1.0.0" }),
+      );
+      await writeUnder(
+        path.join(widget.resolvedSource, "skills/tool/SKILL.md"),
+        "---\nname: tool\n---\n\nbody\n",
+      );
+      if (fails) {
+        await writeFile(path.join(widget.resolvedSource, "skills/tool/notes.md"), "x", {
+          mode: 0o000,
+        });
+      }
+
+      await saveState(project.extensionRoot, state);
+      const apply = applyWithTransport(() =>
+        countingTransportContext({ count: 0 }, () => Promise.resolve("not-configured")),
+      );
+      const { ctx, notifications, verifyBoundary } = createNotificationBoundary(1);
+
+      // act
+      await apply({ ctx, run: runWithNothingLoaded(), cwd, scope: "project" });
+
+      // assert
+      const rows = notifications[0]?.message
+        .split("\n")
+        .filter((line) => line.includes(" widget "));
+      assert.deepStrictEqual(rows, [
+        fails ? "  ⊘ widget (failed) {unreadable}" : "  ● widget v1.0.0 (installed)",
+      ]);
+      const after = await recordFor(project, "mp", "widget");
+      assert.equal(after?.heldSha, sha);
+      assert.equal(after?.resolvedSha, widget.resolvedSha);
+      assert.equal(after?.enabled, !fails);
+      verifyBoundary();
+    });
+  }
+
   test("APPLY1-01 / WR-3: a held-down record whose enable fails keeps the copy its restored pin names", async (t) => {
     // arrange -- `widget` runs a per-commit copy under the plugin clones; its
     // pin refresh moves it to the marketplace's files, and its enable fails.
@@ -12172,9 +12240,9 @@ async function seedGitHubPluginScope(
  * through the user git configuration Pi keeps (`url.<base>.insteadOf`), so the
  * clone succeeds with no request leaving the machine.
  */
-async function routeGitHubToLocalHost(t: TestContext, repo: string): Promise<void> {
+async function routeGitHubToLocalHost(t: TestContext, repo: string): Promise<string> {
   const source = await createGitTestRepository(t, { boundary: "local" });
-  await source.commit(
+  const pin = await source.commit(
     [
       {
         filepath: ".claude-plugin/plugin.json",
@@ -12202,6 +12270,8 @@ async function routeGitHubToLocalHost(t: TestContext, repo: string): Promise<voi
     });
     process.env[name] = value;
   }
+
+  return pin;
 }
 
 describe("D-SG-18 / D-SG-22: apply's plugin transport context", () => {

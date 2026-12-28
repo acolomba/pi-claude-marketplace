@@ -168,6 +168,7 @@ export const PLUGIN_PENDING_FIXTURES: FixtureMap = {
                 name: "demo",
                 from: "1.0.0",
                 to: "1.0.0",
+                componentNames: { from: "demo", to: "tools" },
                 commits: {
                   from: "a1b2c3d4e5f6a7b8c9d0a1b2c3d4e5f6a7b8c9d0",
                   to: "2222333344445555666677778888999900001111",

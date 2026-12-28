@@ -307,12 +307,24 @@ async function withPlannedInstalls(
  * re-materializes (and churns state.json) for a plugin whose boundary did not
  * move.
  */
-function supportedSetGrew(recorded: readonly string[], resolved: readonly string[]): boolean {
+function supportedSetGrew(record: PluginRecord, offer: Offer): boolean {
+  const recorded = record.compatibility.supported;
+  const resolved = offer.resolved?.supported ?? [];
   if (resolved.length <= recorded.length) {
     return false;
   }
 
+  // At another commit of the installed version, only a kind we learned
+  // since installation counts. An author's additions wait for a new version.
   const resolvedSet = new Set(resolved);
+  if (
+    !offer.revisionChanged &&
+    offer.toCommit !== record.resolvedSha &&
+    !record.compatibility.unsupported.some((kind) => resolvedSet.has(kind))
+  ) {
+    return false;
+  }
+
   return recorded.every((kind) => resolvedSet.has(kind));
 }
 
@@ -369,10 +381,9 @@ async function pathOffer(
 }
 
 /**
- * D-11: a git target with no cached tree. Offline, only the catalog can show a
- * different target: a commit pin other than the recorded one, else a declared
- * version other than the recorded one. Without a tree we cannot
- * compare component names or detect growth.
+ * D-CPL5-12: offline, list an unknown pin once. At the recorded pin the
+ * entry version still counts. At a judged pin even a different entry
+ * version can be masked by plugin.json, so wait for update to read it again.
  */
 function coldGitOffer(
   source: GitBackedSource,
@@ -380,6 +391,10 @@ function coldGitOffer(
   record: PluginRecord,
   marketplaceName: string,
 ): Offer | undefined {
+  if (source.sha !== undefined && source.sha === record.heldSha) {
+    return undefined;
+  }
+
   const declared =
     entry.version === undefined
       ? undefined
@@ -400,7 +415,7 @@ function coldGitOffer(
 }
 
 /**
- * D-10 / GIT-01: a cached git tree moves when its version or commit differs.
+ * D-CPL5-12: a cached git tree moves when its effective version differs.
  * The plugin root is not compared: an unpinned source answers with the
  * mirror, while the record names its per-commit copy. A plugin directory
  * plugin that the catalog lists at the commit its record holds keeps its
@@ -509,8 +524,7 @@ async function recordMove(
   }
 
   const resolved = offer.resolved;
-  const grew =
-    resolved !== undefined && supportedSetGrew(record.compatibility.supported, resolved.supported);
+  const grew = supportedSetGrew(record, offer);
   if (!offer.revisionChanged && !grew && offer.componentNames === undefined) {
     return undefined;
   }

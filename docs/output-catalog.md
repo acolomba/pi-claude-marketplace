@@ -40,7 +40,7 @@ On THIS list surface (mp.status === undefined) the marker token `<autoupdate>` a
 - `<icon>` -- one of `●` / `○` / `⊘` / `⊖` / `◉` / `◌` / `◍` per the effective-state rule above. The seven characters are the seven `ICON_*` constants `shared/notification-grammar.ts` exports; the COMPAT-01 gate pins each code point and the export count.
 - `<name>` -- the plugin name from `p.name`. The `@<marketplace>` suffix is NEVER emitted on a plugin row; the marketplace is already in the header above. A `search` row is the exception: it has no header, so it names its marketplace as `<name>@<marketplace>` (see [Search row shape](#search-row-shape)).
 - `[<scope>]` -- emitted ONLY in the orphan-fold case (plugin's `scope` field is explicitly set AND differs from the marketplace's scope). Same-scope rows omit the bracket because the header carries it. The `available`, `partially-available`, and `unavailable` variants have no `scope` field at all (SNM-11 carve-out) and never emit the bracket. A `search` row is the exception: every search row emits the bracket, `available` rows included (see [Search row shape](#search-row-shape)).
-- `<version-token>` -- `v<version>` on most variants when `version` is set; `v<from> → v<to>` on the `updated` variant (required from-/to-fields per D-15-04), and on the pending-tense `will update` row (D-14); on a `reinstalled`, `partially-installed`, or `failed` row whose producer knows a move (UPR-03); on a same-version move to a new commit each side is followed by its short commit in parentheses, `v1.0.0 (a1b2c3d) → v1.0.0 (2222333)` (UPR-02). An `updated` or `will update` row with only a change of component names shows a single version. A persisted PI-7 hash-version (`hash-<12hex>`) renders as a git-style short SHA `v#<7hex>` -- the `hash-` prefix is stripped and only the first 7 of the 12 hex chars are shown (matching git `--short=7`); e.g. `hash-2ea95f85703d` renders `v#2ea95f8`. Persistence is unchanged (`state.json` keeps the full `hash-<12hex>`, PI-7 intact, no migration); the short form exists only at render time (SNM-35, D-23-04 / D-23-05).
+- `<version-token>` -- `v<version>` on most variants when `version` is set; `v<from> → v<to>` on the `updated` variant (required from-/to-fields per D-15-04), and on the pending-tense `will update` row (D-14); on a `reinstalled`, `partially-installed`, or `failed` row whose producer knows a move (UPR-03); on a same-version move to a new commit each side is followed by its short commit in parentheses, `v1.0.0 (a1b2c3d) → v1.0.0 (2222333)` (UPR-02). A reinstall, a change of component names or support for a previously unsupported component kind can cause such a move. An `updated` or `will update` row with only a change of component names shows a single version. A persisted PI-7 hash-version (`hash-<12hex>`) renders as a git-style short SHA `v#<7hex>` -- the `hash-` prefix is stripped and only the first 7 of the 12 hex chars are shown (matching git `--short=7`); e.g. `hash-2ea95f85703d` renders `v#2ea95f8`. Persistence is unchanged (`state.json` keeps the full `hash-<12hex>`, PI-7 intact, no migration); the short form exists only at render time (SNM-35, D-23-04 / D-23-05).
 - `(<status>)` -- the discriminator literal. `(manual recovery)` includes the space verbatim.
 - `{<reasons>}` -- single brace block, comma-space separated, emitted only on the 17 reason-bearing variants and only when the composed reasons list is non-empty. A variant is reason-bearing when its message interface in `shared/notification-types.ts` declares a `reasons` field; that set is `installed | updated | reinstalled | uninstalled | available | unavailable | upgradable | failed | skipped | manual recovery | will uninstall | will update | disabled | partially-installed | partially-upgradable | partially-available | remote`, listed in `PluginStatus` order. The remaining 3 of the 20 plugin statuses (`will install`, `will enable`, `will disable`) have no `reasons` field and therefore cannot carry a brace. On `installed`, `updated`, `reinstalled`, `uninstalled`, `available`, `will uninstall`, `will update`, `disabled` and `remote` the `reasons` field is OPTIONAL, and a producer with nothing to state omits it: for example, the list inventory row stamps `installed` for the durable absence fact (INV-01) and the install cascade stamps it for `orphan rewake` (SURF-05). When the composed list is empty -- no typed reasons and no soft-dependency marker -- `composeReasons` returns the empty string and NO brace is emitted, so the row renders with the status token as its last token.
 
@@ -2631,13 +2631,14 @@ D-78-06 / PURL-06: a git-source update swaps the recorded commit, so both `from`
 ```text
 ● official [user]
   ● git-plugin v1.0.0 (a1b2c3d) → v1.0.0 (2222333) (updated)
+    component names: git-plugin: → tools:
 
 Plugin update: 1 updated
 
 /reload to pick up changes
 ```
 
-UPR-02: the repository moved to a new commit while its declared version stayed `1.0.0`, so the plain arrow would read `v1.0.0 → v1.0.0`, as if nothing moved. The row names the record's commit on the left and the candidate's on the right, each shortened to its first 7 hex characters. It names them only when the versions are equal and both sides carry a different commit. A path source, a commit on one side only, or a moved version renders the plain arrow. The JSON row carries the full commits as `fromCommit` and `toCommit`. Severity: info. Reload-hint fires because `git-plugin` was updated.
+A declared version holds a git plugin at its installed commit (D-CPL5-12). Here `update` takes a different commit at version `1.0.0` because the component names changed too. Only that change lets `update` show two commits at one version (UPR-02). The row names the record's commit on the left and the candidate's on the right, each shortened to its first 7 hex characters. It names them only when the versions are equal and both sides carry a different commit. A path source, a commit on one side only, or a moved version renders the plain arrow. The JSON row carries the full commits as `fromCommit` and `toCommit`. Severity: info. Reload-hint fires because `git-plugin` was updated.
 
 ### Update with new component names
 
@@ -4479,7 +4480,9 @@ A marketplace with two plugin children: one newly enabled in config (`will enabl
 
 ### Plugin pending update (APL-02 / D-10 / D-14)
 
-For an enabled plugin that the marketplace still lists, `pending` and a load compare the revision, supported components and component names. A path source changes revision when its version or plugin root changes (D-10, D-18-11). A git source is judged from the clone cache, offline (D-11, NFR-5). A cached tree, the fetched mirror of an unpinned source or the clone of a pinned commit, moves when its version or its commit differs; its plugin root is not compared, because the record names its per-commit copy (GIT-01). A git source with no cached tree moves only when the catalog itself shows a different target: a commit pin other than the recorded commit, which moves to the entry's version or else to the pin's commit version (GV-01), or else a declared version other than the recorded one. Otherwise it is not previewed. `apply` moves it to the candidate, so `pending` and the load's block list it as `(will update)` with the `updated` row's `v<from> → v<to>` arrow. Disabled and delisted plugins, plugins the same plan uninstalls or disables, and candidates that cannot be read are never moves. A scope whose dependency declarations cannot be read previews no move at all (D-05-07). Severity `info`; no reload-hint; the apply trailer.
+For an enabled plugin that the marketplace still lists, `pending` and a load compare the revision, supported components and component names. A path source changes revision when its version or plugin root changes (D-10, D-18-11). A git source is judged from the clone cache, offline (D-11, NFR-5). For a cached tree, the version in `plugin.json` takes precedence over the entry version. If neither names a version, the commit supplies it. A different version means a new revision. The mirror and the installed copy have different roots by design (GIT-01).
+
+Without a cached tree, the planner lists a new pin as `(will update)` with the entry version or the short commit as the target. It skips a pin that a previous run already judged equal in version, even if the entry version later changes. At the recorded pin or without a pin, a different entry version still counts. When `apply` clones a new pin and finds the installed version and component names, it keeps the installed copy and remembers the pin. Later blocks omit that pin (D-CPL5-12). Disabled and delisted plugins, plugins the same plan uninstalls or disables, and candidates that cannot be read are never moves. A scope whose dependency declarations cannot be read previews no move at all (D-05-07). Severity `info`; no reload-hint; the apply trailer.
 
 <!-- catalog-state: plugin-pending-update -->
 
@@ -4492,20 +4495,21 @@ For an enabled plugin that the marketplace still lists, `pending` and a load com
 
 ### Plugin pending update at the same version (UPR-02)
 
-A move to a new commit at the same version names each side's short commit, as the `updated` row does (UPR-02). Severity `info`; no reload-hint; the apply trailer.
+At the same version, new component names or support for a previously unsupported kind can move the plugin to another commit. The row shows both short commits (UPR-02). Severity `info`; no reload-hint; the apply trailer.
 
 <!-- catalog-state: plugin-pending-update-same-version-commits -->
 
 ```text
 ● mp [user]
   ● demo v1.0.0 (a1b2c3d) → v1.0.0 (2222333) (will update)
+    component names: demo: → tools:
 
 /claude:plugin apply to make these changes
 ```
 
 ### Plugin pending update for a grown supported set (APL-02 / D-10 / WCONV-03)
 
-A recorded plugin whose candidate supports a strictly larger set of component kinds than its record, with every recorded kind still in it (BFILL-01). D-10 weighs this growth test on every pass, with no extension-version gate, so `pending` and the load's block list it as a move. With no version, commit or root change the arrow shows the same version on both sides. The row carries `{components now supported}`, the marker a backfilled row carries (WCONV-03). A git source with no cached tree is never a growth move, because its tree is unknown offline (D-11). Growth goes through the same range hold and consent decline as any move: a clean record whose grown candidate would drop components is declined. Severity `info`; no reload-hint; the apply trailer.
+A recorded plugin whose candidate supports a strictly larger set of component kinds than its record, with every recorded kind still in it (BFILL-01). At a new commit with the same version, growth counts only if the extension now supports a kind the record lists as unsupported. A kind the author added waits for the next version. D-10 weighs this growth test on every pass, with no extension-version gate, so `pending` and the load's block list it as a move. With no version, commit or root change the arrow shows the same version on both sides. The row carries `{components now supported}`, the marker a backfilled row carries (WCONV-03). A git source with no cached tree is never a growth move, because its tree is unknown offline (D-11). Growth goes through the same range hold and consent decline as any move: a clean record whose grown candidate would drop components is declined. Severity `info`; no reload-hint; the apply trailer.
 
 <!-- catalog-state: plugin-pending-update-growth -->
 
@@ -5021,7 +5025,7 @@ Reconcile: 1 failure, 1 warning
 
 ### Apply moved a plugin to the version its catalog offers (APL-02 / D-08 / D-26)
 
-After its plan, `apply` runs the planner `pending` uses over each scope it changed and moves every enabled record whose catalog candidate has another version, commit or plugin root. The move runs the runner `update` uses, not reinstall: the plugin data directory and the agent files a user edited are kept, a present git mirror is read without a fetch, and only a cache miss clones (D-11, D-26). The catalog chooses the version and no release tag is searched (D-23), so the row carries no range disclosure. A record already installed partial moves with `--partial`'s consent and reports `(partially-installed)` when a kind drops. Severity `info`; the reload trailer, because the running session has not loaded the new version (D-08).
+After its plan, `apply` runs the planner `pending` uses over each scope it changed and checks each enabled plugin for a new version, a new path source root, new component names or a larger supported set under the rules above. The move runs the runner `update` uses, not reinstall: the plugin data directory and the agent files a user edited are kept, a present git mirror is read without a fetch, and only a cache miss clones (D-11, D-26). The catalog chooses the version and no release tag is searched (D-23), so the row carries no range disclosure. A record already installed partial moves with `--partial`'s consent and reports `(partially-installed)` when a kind drops. Severity `info`; the reload trailer, because the running session has not loaded the new version (D-08).
 
 <!-- catalog-state: apply-updated -->
 

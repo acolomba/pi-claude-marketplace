@@ -1961,24 +1961,12 @@ async function runStep(
   const landed = await enableStep(opts, enable, enabled);
   // The step's rows are recorded before the tail that can throw, so a fault in
   // the restore or the collection cannot lose them or the failed key.
-  if (landed) {
-    run.reports.push({
-      key: step.key,
-      rows: withMoveClone(landedStepRows(step, move, enabled), clone),
-    });
-  } else {
-    const failures = enabled.filter(
-      (outcome): outcome is PluginEnableFailedOutcome => outcome.kind === "plugin-enable-failed",
-    );
+  if (!landed) {
     run.failed.all.add(step.key);
-    run.reports.push({
-      key: step.key,
-      rows: withMoveClone(
-        failures.flatMap((failure) => failedMoveRows(move, failure)),
-        clone,
-      ),
-    });
   }
+
+  const rows = deferredStepRows(step, move, result, enabled, landed);
+  run.reports.push({ key: step.key, rows: withMoveClone(rows, clone) });
 
   await runScopeIsolated(run.scope, run.sink, async () => {
     if (!landed) {
@@ -1989,6 +1977,28 @@ async function runStep(
       await collectClones(locationsFor(run.scope, opts.cwd));
     }
   });
+}
+
+function deferredStepRows(
+  step: CascadeStep,
+  move: PlannedMove,
+  result: PluginUpdateOutcome,
+  enabled: readonly PerEntryOutcome[],
+  landed: boolean,
+): readonly PerEntryOutcome[] {
+  if (result.partition === "unchanged" && move.toCommit !== move.fromCommit) {
+    // The pin did not move. Only the enable has a result to report.
+    return enabled;
+  }
+
+  if (landed) {
+    return landedStepRows(step, move, enabled);
+  }
+
+  const failures = enabled.filter(
+    (outcome): outcome is PluginEnableFailedOutcome => outcome.kind === "plugin-enable-failed",
+  );
+  return failures.flatMap((failure) => failedMoveRows(move, failure));
 }
 
 /**

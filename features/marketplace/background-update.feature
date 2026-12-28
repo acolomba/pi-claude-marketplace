@@ -8,6 +8,35 @@ Feature: Marketplace background update
     When the user starts a tui session
     Then the tui session has an interactive terminal and is ready
 
+  Scenario: The background update leaves a git-source plugin alone while its version stays the same
+    Given pi runs with the background update delay "0"
+    Given the git repository "ghp" holds these plugins:
+      | name | version | path |
+      | ghp  | 1.0.0   |      |
+    Given the marketplace "tools" is published as a dir source
+    Given the marketplace "tools" offers these plugins:
+      | name | version |
+      | app  | 1.0.0   |
+    Given the marketplace "tools" offers these plugins from git repositories:
+      | name | source kind | repository | pinned |
+      | ghp  | github      | ghp        | false  |
+    Given the marketplace "tools" is added to the project scope
+    Given the user has run "/claude:plugin install app@tools --scope project"
+    Given the user has run "/claude:plugin install ghp@tools --scope project"
+    Given the user has run "/claude:plugin marketplace autoupdate tools --scope project"
+    Given the marketplace "tools" offers these plugins:
+      | name | version |
+      | app  | 1.1.0   |
+    Given the marketplace "tools" offers these plugins from git repositories:
+      | name | source kind | repository | pinned |
+      | ghp  | github      | ghp        | false  |
+    Given the git repository "ghp" holds these plugins:
+      | name | version | path |
+      | ghp  | 1.0.0   |      |
+    When the user sends the message "hello" in the tui session
+    Then the tui session reports the notice "Plugin updated: app · Run /reload to apply"
+    Then the git-source plugin "ghp" installed in the project scope runs revision 1 of its repository
+
   Scenario: The TUI background update moves the components of a plugin to a new plugin.json name
     Given pi runs with the background update delay "0"
     Given the marketplace "tools" is published as a dir source

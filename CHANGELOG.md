@@ -8,6 +8,7 @@
   - An installed plugin keeps running if its entry or its `plugin.json` turns invalid. `update` skips it and names the field.
   - Skills, commands and workflows now use the name in `plugin.json`. Replace old names such as `/acme-tools:deploy` with `/tools:deploy` because the old names stop working.
   - `update`, `reinstall` and `enable` show the old and new prefixes. Run `/claude:plugin update` to switch an installed plugin to its new names, even at the same version.
+  - As in Claude Code, `update` now waits for a new version when a git plugin declares one. Run `/claude:plugin reinstall` to take a newer commit at the same version.
   - At startup and on `/reload`, Pi lists plugins that need new component names. `/claude:plugin pending` shows the same list. Run `/claude:plugin apply` to change the names.
   - Agents now use the name in `plugin.json` too. In settings such as `subagents.agentOverrides`, use `tools:helper` in place of `acme-tools:helper`.
   - An agent with `memory` starts with no notes after a name change, and the old folder stays in place. To keep the notes, rename that folder.

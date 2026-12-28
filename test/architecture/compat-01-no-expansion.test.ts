@@ -681,6 +681,7 @@ type IsExact<Actual, Expected> = [Actual] extends [Expected]
 // D-PG10-23 adds the optional `userConfig` the same way, and D-RG6-07 the
 // optional `forkCount`. D-RG13-04 adds the optional `agentHook` and `skillAgentHook`,
 // and D-RG14-04 the optional `mcpToolHook` and `skillMcpToolHook`.
+// D-CPL5-12 adds the optional `heldSha`.
 void (true satisfies IsExact<
   keyof PluginInstallRecord,
   | "agentHook"
@@ -689,6 +690,7 @@ void (true satisfies IsExact<
   | "dependencyDisabled"
   | "enabled"
   | "forkCount"
+  | "heldSha"
   | "hookEntries"
   | "installedAt"
   | "mcpBundle"

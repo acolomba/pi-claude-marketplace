@@ -9268,9 +9268,8 @@ test("UGRM-02 / FSTAT-07: bulk @mp --partial counts a partially-installed degrad
 // it into plugin-clones/<key>/ and the resolver reads it exactly as a path source.
 //
 // The MARKETPLACE source stays path (so syncCloneOnce is a NFR-5 no-op); only the
-// PLUGIN entry is git-source. The recorded resolvedSha drives the swap-or-not
-// decision: manifest sha (pinned) or re-resolved HEAD (unpinned) != recorded ->
-// swap; equal -> (unchanged). The old clone is GC'd after the swap iff no
+// PLUGIN entry is git-source. The declared version decides whether to swap.
+// The old clone is GC'd after the swap iff no
 // surviving record references it (D-78-01 derive-not-persist).
 // ───────────────────────────────────────────────────────────────────────────
 
@@ -9304,6 +9303,7 @@ async function seedGitPluginMarketplace(opts: {
   cloneUrl: string;
   fixtureRepoDir: string;
   versionTag: string;
+  recordedVersion?: string;
   /** Manifest entry source (pinned carries `sha`; unpinned omits it). */
   entrySource: unknown;
   /** When set, seed an installed record pinned at this sha (git-source). */
@@ -9356,9 +9356,7 @@ async function seedGitPluginMarketplace(opts: {
     // Copy the fixture tree into the clone root directly (warm cache seed).
     await mkdir(path.dirname(cloneRoot), { recursive: true });
     await cp(opts.fixtureRepoDir, cloneRoot, { recursive: true });
-    // VER-01: a record made by an install of the fixture tree, which
-    // declares `versionTag`.
-    const record = makePluginRecord(opts.versionTag);
+    const record = makePluginRecord(opts.recordedVersion ?? opts.versionTag);
     plugins[name] = {
       ...record,
       resolvedSource: cloneRoot,
@@ -9397,7 +9395,7 @@ async function seedGitPluginMarketplace(opts: {
     : { marketplaceRoot, manifestPath, oldCloneRoot };
 }
 
-test("PURL-06 / D-78-05 pinned sha-change: manifest sha differs from recorded -> swap; resolvedSha updated at the same declared version, old clone GC'd, new clone present", async () => {
+test("PURL-06 / D-78-05 pinned sha-change: manifest sha differs from recorded -> swap; resolvedSha updated with the version, old clone GC'd, new clone present", async () => {
   await withHermeticHome(async () => {
     // arrange
     const cwd = await createCaseDir("update-git-pinned-swap-");
@@ -9414,6 +9412,7 @@ test("PURL-06 / D-78-05 pinned sha-change: manifest sha differs from recorded ->
         cloneUrl,
         fixtureRepoDir,
         versionTag: "9.9.9",
+        recordedVersion: "8.0.0",
         entrySource: { source: "url", url: rawUrl, sha: SHA_NEW },
         recordedSha: SHA_OLD,
       });
@@ -9437,7 +9436,6 @@ test("PURL-06 / D-78-05 pinned sha-change: manifest sha differs from recorded ->
       const record = after.marketplaces["mp"]?.plugins["gp"];
       assert.ok(record !== undefined, "a state record must survive the swap");
       assert.equal(record.resolvedSha, SHA_NEW, "resolvedSha swaps to the new manifest sha");
-      // D-16-09: the commit moved, so it is an update at the same declared version.
       assert.equal(record.version, "9.9.9", "VER-01: version is the declared version");
 
       const newCloneRoot = await locations.pluginCloneDir(pluginCloneKey(cloneUrl, SHA_NEW));
@@ -9457,6 +9455,51 @@ test("PURL-06 / D-78-05 pinned sha-change: manifest sha differs from recorded ->
         gitState.cloneCalls[0]?.url,
         rawUrl,
         "the wire url preserves the manifest's .git decision (source.raw)",
+      );
+    } finally {
+      await rm(cwd, { recursive: true, force: true });
+    }
+  });
+});
+
+test("a pinned update at the installed version keeps the old clone and collects the comparison copy", async () => {
+  await withHermeticHome(async () => {
+    // arrange
+    const cwd = await createCaseDir("update-git-held-");
+    try {
+      const cloneUrl = "https://example.com/org/repo";
+      const fixtureRepoDir = path.join(cwd, "repo");
+      const seeded = await seedGitPluginMarketplace({
+        cwd,
+        cloneUrl,
+        fixtureRepoDir,
+        versionTag: "9.9.9",
+        entrySource: { source: "url", url: cloneUrl, sha: SHA_NEW },
+        recordedSha: SHA_OLD,
+      });
+      const { gitOps, state } = createGitOps({ fixtureSourceDir: fixtureRepoDir });
+      const { ctx, run } = makeCtx();
+      const locations = locationsFor("project", cwd);
+
+      // act
+      await updatePlugins({
+        ctx,
+        run,
+        scope: "project",
+        cwd,
+        target: { kind: "plugin", plugin: "gp", marketplace: "mp" },
+        cloneCacheSeam: seamWith(gitOps),
+      });
+
+      // assert
+      const record = (await loadState(locations.extensionRoot)).marketplaces.mp?.plugins.gp;
+      assert.equal(record?.resolvedSha, SHA_OLD);
+      assert.equal(record?.resolvedSource, seeded.oldCloneRoot);
+      assert.equal(state.cloneCalls.length, 1);
+      assert.equal(await pathExists(seeded.oldCloneRoot ?? ""), true);
+      assert.equal(
+        await pathExists(await locations.pluginCloneDir(pluginCloneKey(cloneUrl, SHA_NEW))),
+        false,
       );
     } finally {
       await rm(cwd, { recursive: true, force: true });
@@ -9547,6 +9590,7 @@ test("a post-commit clone cleanup failure preserves the successful update", asyn
         cloneUrl,
         fixtureRepoDir: path.join(cwd, "repo-fixture"),
         versionTag: "9.9.9",
+        recordedVersion: "8.0.0",
         entrySource: { source: "url", url: cloneUrl, sha: SHA_NEW },
         recordedSha: SHA_OLD,
       });
@@ -9662,6 +9706,7 @@ test("ENBL-09 / PURL-09: refreshing a DISABLED git-source record moves resolvedS
         cloneUrl,
         fixtureRepoDir,
         versionTag: "9.9.9",
+        recordedVersion: "8.0.0",
         // Recorded at SHA_OLD; the manifest now pins SHA_NEW.
         entrySource: { source: "url", url: cloneUrl, sha: SHA_NEW },
         recordedSha: SHA_OLD,
@@ -9704,7 +9749,6 @@ test("ENBL-09 / PURL-09: refreshing a DISABLED git-source record moves resolvedS
       const after = await loadState(locations.extensionRoot);
       const record = after.marketplaces["mp"]?.plugins["gp"];
       assert.ok(record !== undefined);
-      // D-16-09: the commit moved, so it is an update at the same declared version.
       assert.equal(record.version, "9.9.9", "VER-01: version is the declared version");
       assert.equal(record.resolvedSha, SHA_NEW, "the pin moves with the sha-derived version");
       assert.deepEqual(
@@ -10255,6 +10299,7 @@ test("a disabled pin refresh swallows post-commit clone cleanup failure", async 
         cloneUrl,
         fixtureRepoDir,
         versionTag: "9.9.9",
+        recordedVersion: "8.0.0",
         entrySource: { source: "url", url: cloneUrl, sha: SHA_NEW },
         recordedSha: SHA_OLD,
       });
@@ -10309,6 +10354,7 @@ test("GIT-01 unpinned update: refreshes the mirror in place and re-anchors the r
         cloneUrl,
         fixtureRepoDir,
         versionTag: "9.9.9",
+        recordedVersion: "8.0.0",
         // Unpinned entry: no sha, no ref -> the probe routes to the mirror seam.
         entrySource: { source: "url", url: cloneUrl },
         recordedSha: SHA_OLD,
@@ -10449,6 +10495,7 @@ test("PURL-06 / D-78-01 shared clone NOT GC'd: two git plugins share the old url
         cloneUrl,
         fixtureRepoDir,
         versionTag: "9.9.9",
+        recordedVersion: "8.0.0",
         entrySource: { source: "url", url: cloneUrl, sha: SHA_NEW },
         recordedSha: SHA_OLD,
         extraPlugins: {
@@ -10668,7 +10715,6 @@ test("PURL-03 pinned git-subdir update: the new clone's subdir anchors the plugi
       const record = after.marketplaces["mp"]?.plugins["gp"];
       assert.ok(record !== undefined, "a state record survives the swap");
       assert.equal(record.resolvedSha, SHA_NEW, "resolvedSha swaps to the new manifest sha");
-      // D-16-09: the commit moved, so it is an update at the same declared version.
       assert.equal(record.version, "9.9.9", "VER-01: version is the declared version");
 
       const newCloneRoot = await locations.pluginCloneDir(pluginCloneKey(cloneUrl, SHA_NEW));
@@ -11850,6 +11896,7 @@ test("ST-9: a version that advanced under an in-flight update aborts on the inte
         cloneUrl,
         fixtureRepoDir: path.join(cwd, "repo-fixture-new"),
         versionTag: "9.9.9",
+        recordedVersion: "8.0.0",
         entrySource: { source: "url", url: cloneUrl, sha: SHA_NEW },
         recordedSha: SHA_OLD,
       });
@@ -11879,7 +11926,7 @@ test("ST-9: a version that advanced under an in-flight update aborts on the inte
       const body = notifications.map((n) => n.message).join("\n");
       assert.match(
         body,
-        /⊘ gp v9\.9\.9 \(1111111\) → v9\.9\.9 \(2222222\) \(failed\) \{concurrently updated\}/,
+        /⊘ gp v8\.0\.0 → v9\.9\.9 \(failed\) \{concurrently updated\}/,
         `the version drift must reach the closed-set reason in:\n${body}`,
       );
       assert.match(body, /was concurrently updated; expected version/, `no cause in:\n${body}`);
@@ -11914,6 +11961,7 @@ test("ST-9: a record uninstalled under an in-flight update aborts instead of res
         cloneUrl,
         fixtureRepoDir: path.join(cwd, "repo-fixture-new"),
         versionTag: "9.9.9",
+        recordedVersion: "8.0.0",
         entrySource: { source: "url", url: cloneUrl, sha: SHA_NEW },
         recordedSha: SHA_OLD,
       });
@@ -11941,7 +11989,7 @@ test("ST-9: a record uninstalled under an in-flight update aborts instead of res
       const body = notifications.map((n) => n.message).join("\n");
       assert.match(
         body,
-        /⊘ gp v9\.9\.9 \(1111111\) → v9\.9\.9 \(2222222\) \(failed\) \{concurrently uninstalled\}/,
+        /⊘ gp v8\.0\.0 → v9\.9\.9 \(failed\) \{concurrently uninstalled\}/,
         `the vanished record must reach the closed-set reason in:\n${body}`,
       );
       assert.match(body, /was concurrently uninstalled/, `no cause in:\n${body}`);
@@ -11972,6 +12020,7 @@ test("a marketplace removed under an in-flight update is not resurrected", async
         cloneUrl,
         fixtureRepoDir: path.join(cwd, "repo-fixture-new"),
         versionTag: "9.9.9",
+        recordedVersion: "8.0.0",
         entrySource: { source: "url", url: cloneUrl, sha: SHA_NEW },
         recordedSha: SHA_OLD,
       });
@@ -12017,6 +12066,7 @@ test("a disabled update does not recreate a concurrently removed marketplace", a
         cloneUrl,
         fixtureRepoDir: path.join(cwd, "repo-fixture-new"),
         versionTag: "9.9.9",
+        recordedVersion: "8.0.0",
         entrySource: { source: "url", url: cloneUrl, sha: SHA_NEW },
         recordedSha: SHA_OLD,
       });
@@ -12062,6 +12112,7 @@ test("a disabled update does not recreate a concurrently removed plugin", async 
         cloneUrl,
         fixtureRepoDir: path.join(cwd, "repo-fixture-new"),
         versionTag: "9.9.9",
+        recordedVersion: "8.0.0",
         entrySource: { source: "url", url: cloneUrl, sha: SHA_NEW },
         recordedSha: SHA_OLD,
       });
@@ -16197,6 +16248,7 @@ test("D-SG-22: an update that clones a github.com plugin names the transport und
       cloneUrl: "https://github.com/org/repo",
       fixtureRepoDir,
       versionTag: "9.9.9",
+      recordedVersion: "8.0.0",
       entrySource: { source: "url", url: "https://github.com/org/repo.git", sha: SHA_NEW },
       recordedSha: SHA_OLD,
     });
@@ -16219,7 +16271,7 @@ test("D-SG-22: an update that clones a github.com plugin names the transport und
       [
         [
           "● mp [project]",
-          "  ● gp v9.9.9 (1111111) → v9.9.9 (2222222) (updated)",
+          "  ● gp v8.0.0 → v9.9.9 (updated)",
           "    Cloning via HTTPS: https://github.com/org/repo.git",
           "",
           "/reload to pick up changes",
@@ -16286,6 +16338,7 @@ test("D-SG-22: a bare update of a plugin in both scopes names each scope's clone
         cloneUrl,
         fixtureRepoDir,
         versionTag: "9.9.9",
+        recordedVersion: "8.0.0",
         entrySource: { source: "url", url: `${cloneUrl}.git`, sha: SHA_NEW },
         recordedSha: SHA_OLD,
         scope,
@@ -16316,11 +16369,11 @@ test("D-SG-22: a bare update of a plugin in both scopes names each scope's clone
       [
         [
           "● mp [project]",
-          "  ● gp v9.9.9 (1111111) → v9.9.9 (2222222) (updated)",
+          "  ● gp v8.0.0 → v9.9.9 (updated)",
           "    Cloning via HTTPS: https://github.com/org/repo.git",
           "",
           "● mp [user]",
-          "  ● gp v9.9.9 (1111111) → v9.9.9 (2222222) (updated)",
+          "  ● gp v8.0.0 → v9.9.9 (updated)",
           "",
           "Plugin update: 2 updated",
           "",
@@ -16526,6 +16579,7 @@ test("D-SG-22: an autoupdate target whose mirror is warm names no clone, after t
         cloneUrl,
         fixtureRepoDir,
         versionTag: "9.9.9",
+        recordedVersion: "8.0.0",
         entrySource: { source: "url", url: `${cloneUrl}.git`, sha: SHA_NEW },
         recordedSha: SHA_OLD,
         scope,

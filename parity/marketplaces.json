@@ -392,15 +392,12 @@
       "capability": "Says which version of the plugin the catalog offers, for a plugin whose `plugin.json` names none; users keep the version that they have until this one changes.",
       "state": "shipped-with-limit",
       "scenarios": [
+        "features/plugin/git-source-update.feature :: The version in the marketplace entry holds a git-source plugin whose plugin.json names none",
         "features/plugin/install.feature :: Installing a path-source plugin records the version its plugin.json declares over its entry's",
         "features/skill/root-source-entries.feature :: An update that drops a listed skill removes its staged folder and its record",
         "features/skill/root-source-entries.feature :: An update keeps a skill that the entry stopped listing under the same version"
       ],
       "limits": [
-        {
-          "text": "The version does not hold a plugin from git: `update` also installs a new commit with the same version, and Claude Code waits for a new version.",
-          "requirement": "PMNF-07"
-        },
         {
           "text": "Claude Code does not look at the version of a plugin in a marketplace from a local folder, and takes each edit at the next reload. Here `update` and a reload pass over an edited skill, command, agent, or hook list until the version changes. `/claude:plugin reinstall` takes the edit.",
           "requirement": "PLDG-07"
