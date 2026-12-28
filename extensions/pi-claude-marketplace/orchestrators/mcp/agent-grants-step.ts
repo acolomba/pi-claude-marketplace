@@ -1,9 +1,13 @@
 /**
- * The step that brings the generated agent files in line at a session start.
+ * The step that brings the generated agent files in line with a session.
  *
  * `session-materialize.ts` runs it at every `session_start`, after the two
- * registration steps and before pi-subagents reads an agent file. Three changes
- * reach an agent file in no other way:
+ * registration steps. The load runs it again at its end (`agentGrantsAfterLoad`),
+ * because the load can take the entry of a server away itself: it does so for an
+ * entry with fields of the user and for a file with comments, whose changes need
+ * a notice (D-PO5-03, AFILE-04), and for a scope whose lock was held before.
+ * pi-subagents reads an agent file when it starts the agent, so both runs come
+ * before that. Three changes reach an agent file in no other way:
  *
  * - A switch between MCP implementations is installing or removing
  *   pi-mcp-adapter, which runs no plugin command. The step swaps each file
@@ -38,12 +42,14 @@
  *   texts as they are and blocks no grant swap. An option with no usable value
  *   gets its reference back (D-PO2-07); the load itself tells the user
  *   (D-PO1-08).
- * - It reports nothing to the user (RECON-05). A held lock skips the scope
- *   until the next load, any other failure, a context that throws included,
- *   is debug-logged on the `mcp` channel, and the step never rejects (NFR-2).
+ * - A run that finds nothing to change writes nothing and reports nothing
+ *   (RECON-05). A held lock skips the scope. The run at the end of the load then
+ *   names each agent whose file stays as it is, because only another load can
+ *   bring it in line. Any other failure, a context that throws included, is
+ *   debug-logged on the `mcp` channel, and no run rejects (NFR-2).
  */
 
-import { needsAgentRewrite, rewriteAgents } from "../../bridges/agents/index.ts";
+import { needsAgentRewrite, outdatedAgents, rewriteAgents } from "../../bridges/agents/index.ts";
 import { locationsFor } from "../../persistence/locations.ts";
 import { optionOwnerOf } from "../../persistence/option-owner.ts";
 import { readSavedOptions } from "../../persistence/saved-options.ts";
@@ -58,17 +64,23 @@ import { isSubagentChild } from "../../platform/subagent-child.ts";
 import { hookDebugLog } from "../../shared/debug-log.ts";
 import { errorMessage, StateLockHeldError } from "../../shared/errors.ts";
 import { createRemovalOps } from "../../shared/fs-utils.ts";
+import { notifyMcpConfigNotices } from "../../shared/notification-dispatch.ts";
 import { withExistingScopeLock } from "../../transaction/with-state-guard.ts";
 import { scopeRootsDistinct } from "../scope-roots.ts";
 import { recordedPlugins } from "../skill-hooks.ts";
 import { otherGenerationScopes } from "../state-generation.ts";
 
-import type { AgentOptionsLookup, MemoryServersLookup } from "../../bridges/agents/index.ts";
+import type {
+  AgentOptionsLookup,
+  AgentRewriteInput,
+  MemoryServersLookup,
+} from "../../bridges/agents/index.ts";
 import type { McpImplementationId } from "../../domain/mcp-implementation.ts";
 import type { ScopedLocations } from "../../persistence/locations.ts";
 import type { ExtensionContext, PiInventory } from "../../platform/pi-api.ts";
 import type { SubagentChildEnv } from "../../platform/subagent-child.ts";
 import type { NotificationRun } from "../../shared/notification-run.ts";
+import type { McpAgentNotUpdatedNotice } from "../../shared/notification-types.ts";
 import type { Scope } from "../../shared/types.ts";
 
 /** What the agent grants step receives. */
@@ -145,12 +157,40 @@ interface RewriteFacts extends Pick<AgentGrantsStepOptions, "memoryServersOf"> {
   readonly active: McpImplementationId | undefined;
 }
 
-/** Brings one scope's agent files in line; never rejects. */
+/**
+ * Rewrites the files under the scope's state lock alone, and returns false when
+ * another process or command holds the lock. The index that the unlocked read
+ * found lies in the extension root, so the lock-only primitive, which creates no
+ * directory, can take the lock.
+ */
+async function rewriteUnderLock(
+  locations: ScopedLocations,
+  input: AgentRewriteInput,
+): Promise<boolean> {
+  try {
+    await withExistingScopeLock(locations, async (assertLockHeld) => {
+      await rewriteAgents(locations, input, createRemovalOps(), assertLockHeld);
+    });
+    return true;
+  } catch (error: unknown) {
+    if (error instanceof StateLockHeldError) {
+      return false;
+    }
+
+    throw error;
+  }
+}
+
+/**
+ * Brings one scope's agent files in line; never rejects. It returns one notice
+ * for each agent whose file a held lock leaves as it is. The files are read
+ * again for that, because the holder of the lock can have written them.
+ */
 async function rewriteScope(
   scope: Scope,
   cwd: string,
   { active, memoryServersOf }: RewriteFacts,
-): Promise<void> {
+): Promise<readonly McpAgentNotUpdatedNotice[]> {
   try {
     const locations = locationsFor(scope, cwd);
     const input = {
@@ -159,7 +199,7 @@ async function rewriteScope(
       loadOptions: optionsLoader(locations, cwd),
     };
     if (!(await needsAgentRewrite(locations, input))) {
-      return;
+      return [];
     }
 
     // GEN-02: a scope of another generation keeps its files. Asked only once
@@ -169,32 +209,29 @@ async function rewriteScope(
         `agent grants of the ${scope} scope skipped: its state.json is of another generation`,
         "mcp",
       );
-      return;
+      return [];
     }
 
-    // The index the unlocked read found lies in the extension root, so the
-    // lock-only primitive, which creates no directory, can take the lock.
-    await withExistingScopeLock(locations, async (assertLockHeld) => {
-      await rewriteAgents(locations, input, createRemovalOps(), assertLockHeld);
-    });
+    if (await rewriteUnderLock(locations, input)) {
+      return [];
+    }
+
+    hookDebugLog(`agent grants of the ${scope} scope skipped: its state lock is held`, "mcp");
+    const agents = await outdatedAgents(locations, input);
+    return agents.map((agent) => ({ kind: "agent-not-updated", scope, ...agent }));
   } catch (error: unknown) {
-    const reason =
-      error instanceof StateLockHeldError ? "its state lock is held" : errorMessage(error);
-    hookDebugLog(`agent grants of the ${scope} scope skipped: ${reason}`, "mcp");
+    hookDebugLog(`agent grants of the ${scope} scope skipped: ${errorMessage(error)}`, "mcp");
+    return [];
   }
 }
 
-/**
- * MGRT-01 / D-MB-03 / D-PO2-05 / D-PO5-04: brings the generated agent files in
- * line with the active MCP implementation, the servers without an entry, and the
- * option values of this load.
- */
-export async function agentGrantsStep(
+/** One run of the step over both scopes, with the notices about held locks; never rejects. */
+async function rewriteScopes(
   input: AgentGrantsStepInput,
   { env, memoryServersOf, relate = scopeRootsRelation }: AgentGrantsStepOptions,
-): Promise<void> {
+): Promise<readonly McpAgentNotUpdatedNotice[]> {
   if (isSubagentChild(env)) {
-    return;
+    return [];
   }
 
   try {
@@ -209,14 +246,46 @@ export async function agentGrantsStep(
         "agent grants skipped: this project's .pi folder is, or may be, the Pi agent folder",
         "mcp",
       );
-      return;
+      return [];
     }
 
-    await rewriteScope("user", cwd, facts);
-    if (input.ctx.isProjectTrusted()) {
-      await rewriteScope("project", cwd, facts);
-    }
+    const user = await rewriteScope("user", cwd, facts);
+    return input.ctx.isProjectTrusted()
+      ? [...user, ...(await rewriteScope("project", cwd, facts))]
+      : user;
   } catch (error: unknown) {
     hookDebugLog(`agent grants skipped: ${errorMessage(error)}`, "mcp");
+    return [];
+  }
+}
+
+/**
+ * MGRT-01 / D-MB-03 / D-PO2-05 / D-PO5-04: brings the generated agent files in
+ * line with the active MCP implementation, the servers without an entry, and the
+ * option values of this load. The load that follows runs the step again, so this
+ * run tells the user nothing.
+ */
+export async function agentGrantsStep(
+  input: AgentGrantsStepInput,
+  options: AgentGrantsStepOptions,
+): Promise<void> {
+  await rewriteScopes(input, options);
+}
+
+/**
+ * D-PO5-04: the same step at the end of a load, after the load settled which
+ * servers have an entry. It names each agent whose file a held lock leaves as it
+ * is.
+ */
+export async function agentGrantsAfterLoad(
+  input: AgentGrantsStepInput,
+  options: AgentGrantsStepOptions,
+): Promise<void> {
+  const notices = await rewriteScopes(input, options);
+  try {
+    notifyMcpConfigNotices(input.ctx, input.snapshot, notices);
+  } catch (error: unknown) {
+    // NFR-2: the session can be gone, and then the load goes on.
+    hookDebugLog(`notice about agents not updated not shown: ${errorMessage(error)}`, "mcp");
   }
 }

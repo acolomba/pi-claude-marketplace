@@ -1643,6 +1643,20 @@ export interface McpAgentGrantLeftOutNotice {
 }
 
 /**
+ * D-PO5-04: a load could not bring the file of an agent in line, because another
+ * process or command held the lock of the scope. The file can still name an MCP
+ * server by an entry that is gone, so pi-subagents can refuse the agent, and it
+ * can hold an earlier option value. `agent` is the agent's name, such as
+ * `demo:runner`.
+ */
+export interface McpAgentNotUpdatedNotice {
+  readonly kind: "agent-not-updated";
+  readonly scope: Scope;
+  readonly plugin: string;
+  readonly agent: string;
+}
+
+/**
  * D-PG10-21 / D-PO1-05: why a stage held back the entry of a plugin server in
  * `mcp-adapter.json`. `unreadable`: a field names a plugin option while a file
  * with saved option values cannot be read. `refused`: a field names a plugin
@@ -1694,6 +1708,7 @@ export type McpConfigNotice =
   | McpEntryFieldsDroppedNotice
   | McpServerNameTakenNotice
   | McpAgentGrantLeftOutNotice
+  | McpAgentNotUpdatedNotice
   | McpOptionBlockedNotice;
 
 /**

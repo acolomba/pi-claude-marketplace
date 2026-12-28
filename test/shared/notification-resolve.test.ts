@@ -2592,6 +2592,15 @@ describe("resolveRawSurface", () => {
       },
     },
     {
+      requirement: "D-PO5-04",
+      notice: {
+        kind: "agent-not-updated",
+        scope: "project",
+        plugin: "demo",
+        agent: "demo:runner",
+      },
+    },
+    {
       requirement: "D-PG10-21",
       notice: {
         kind: "option-blocked",
@@ -2775,6 +2784,20 @@ describe("resolveRawSurface", () => {
         serverTool: "https://***@h/st",
         tools: ["https://***@h/t"],
         starts: true,
+      },
+    },
+    {
+      notice: {
+        kind: "agent-not-updated",
+        scope: "user",
+        plugin: "https://u:tok@h/p",
+        agent: "https://u:tok@h/a",
+      },
+      redacted: {
+        kind: "agent-not-updated",
+        scope: "user",
+        plugin: "https://***@h/p",
+        agent: "https://***@h/a",
       },
     },
   ] as const) {
@@ -3203,6 +3226,12 @@ describe("mcpConfigNoticeSurfaces", () => {
       tools: ["echo"],
       starts: true,
     } as const;
+    const agentNotUpdated = {
+      kind: "agent-not-updated",
+      scope: "user",
+      plugin: "acme",
+      agent: "acme:runner",
+    } as const;
     const nameTaken = {
       kind: "server-name-taken",
       scope: "user",
@@ -3216,6 +3245,7 @@ describe("mcpConfigNoticeSurfaces", () => {
     // act
     const surfaces = mcpConfigNoticeSurfaces([
       blocked,
+      agentNotUpdated,
       agentGrant,
       nameTaken,
       fieldsDropped,
@@ -3228,6 +3258,7 @@ describe("mcpConfigNoticeSurfaces", () => {
       { kind: "mcp-config-notices", section: "entry-fields-dropped", notices: [fieldsDropped] },
       { kind: "mcp-config-notices", section: "server-name-taken", notices: [nameTaken] },
       { kind: "mcp-config-notices", section: "agent-grant-left-out", notices: [agentGrant] },
+      { kind: "mcp-config-notices", section: "agent-not-updated", notices: [agentNotUpdated] },
       { kind: "mcp-config-notices", section: "option-blocked", notices: [blocked] },
     ]);
   });

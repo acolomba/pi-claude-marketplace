@@ -471,6 +471,7 @@ function describesUnstaged(
     case "left-unchanged":
     case "override-kept":
     case "override-restored":
+    case "agent-not-updated":
       return false;
   }
 }

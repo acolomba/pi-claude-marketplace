@@ -58,7 +58,7 @@
 
 import assert from "node:assert/strict";
 import { createHash } from "node:crypto";
-import { existsSync } from "node:fs";
+import { existsSync, readFileSync } from "node:fs";
 import { mkdir, mkdtemp, readdir, readFile, rm, symlink, writeFile } from "node:fs/promises";
 import https from "node:https";
 import { tmpdir } from "node:os";
@@ -78,6 +78,7 @@ import {
   readForkLaunch,
   setForkLaunch,
 } from "../extensions/pi-claude-marketplace/orchestrators/fork/fork-launch.ts";
+import { locationsFor } from "../extensions/pi-claude-marketplace/persistence/locations.ts";
 import {
   loadState,
   STATE_SCHEMA_VERSION,
@@ -85,6 +86,15 @@ import {
 import { publishChildHooks } from "../extensions/pi-claude-marketplace/shared/child-hooks-slot.ts";
 import { scopeRootsSharedText } from "../extensions/pi-claude-marketplace/shared/notification-grammar.ts";
 
+import {
+  adapterBlock,
+  agentPath,
+  BODY,
+  builtinBlock,
+  storedRow,
+  writeAgent,
+  writeIndex,
+} from "./bridges/agents/agent-grant-seeds.ts";
 import {
   buildInstalledPluginRecord,
   mergeMarketplaceIntoState,
@@ -3428,10 +3438,10 @@ test("D-PO5-03: a load looks for the servers in the adapter's memory after its o
   const { discover, ctx, verifyBoundary } = await loadExtension(
     0,
     PROBES_PER_DISCOVER,
-    { value: scope.cwd, reads: 1 },
+    { value: scope.cwd, reads: 2 },
     undefined,
     undefined,
-    TRUST_READS_PER_DISCOVER + 1,
+    TRUST_READS_PER_DISCOVER + 2,
     runtimeLoggingSessionStart(logged),
     ADAPTER_TOOLS,
   );
@@ -3481,8 +3491,48 @@ test("NFR-2: a load whose look for the servers in the adapter's memory fails sti
   assert.deepStrictEqual(discovered, EMPTY_DISCOVERY);
   assert.deepStrictEqual(linesUntilSessionStart(logged), [
     "[mcp] MCP registration in memory after the load skipped: no working directory",
+    "[mcp] agent grants skipped: no working directory",
     SESSION_START_BUCKET_LINE,
   ]);
+  verifyBoundary();
+});
+
+test("D-PO5-04: a load brings a generated agent file in line before the late SessionStart hooks", async (t) => {
+  // arrange
+  const scope = await createHermeticScope(t, "agents-after-load");
+  const user = locationsFor("user", scope.cwd);
+  const target = agentPath(user);
+  await writeAgent(target, builtinBlock() + BODY);
+  await writeIndex(user, [storedRow(target, "builtin")]);
+  const textsAtSessionStart: string[] = [];
+  const { discover, ctx, verifyBoundary } = await loadExtension(
+    0,
+    PROBES_PER_DISCOVER,
+    { value: scope.cwd, reads: 2 },
+    undefined,
+    undefined,
+    TRUST_READS_PER_DISCOVER + 2,
+    (...args) => {
+      const runtime = createHooksRuntime(...args);
+      return {
+        ...runtime,
+        getRoutingBucket: (event) => {
+          if (event === "SessionStart") {
+            textsAtSessionStart.push(readFileSync(target, "utf8"));
+          }
+
+          return runtime.getRoutingBucket(event);
+        },
+      };
+    },
+    ADAPTER_TOOLS,
+  );
+
+  // act
+  await discover(discoverEvent(scope.cwd), ctx);
+
+  // assert
+  assert.strictEqual(textsAtSessionStart[0], adapterBlock() + BODY);
   verifyBoundary();
 });
 

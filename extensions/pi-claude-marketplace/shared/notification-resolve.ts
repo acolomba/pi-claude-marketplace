@@ -814,6 +814,7 @@ const MCP_CONFIG_NOTICE_SECTIONS: readonly McpConfigNoticeSection[] = [
   "entry-fields-dropped",
   "server-name-taken",
   "agent-grant-left-out",
+  "agent-not-updated",
   "option-blocked",
 ];
 
@@ -928,6 +929,12 @@ function redactNotice(notice: RenderedMcpConfigNotice): RenderedMcpConfigNotice 
         agent: redactCredentials(notice.agent),
         serverTool: redactCredentials(notice.serverTool),
         tools: redactedAll(notice.tools),
+      };
+    case "agent-not-updated":
+      return {
+        ...notice,
+        plugin: redactCredentials(notice.plugin),
+        agent: redactCredentials(notice.agent),
       };
   }
 }

@@ -3412,6 +3412,17 @@
               },
               {
                 "type": "object",
+                "required": ["kind", "scope", "plugin", "agent"],
+                "properties": {
+                  "kind": { "type": "string", "const": "agent-not-updated" },
+                  "scope": { "enum": ["user", "project"] },
+                  "plugin": { "type": "string" },
+                  "agent": { "type": "string" }
+                },
+                "additionalProperties": false
+              },
+              {
+                "type": "object",
                 "required": ["kind", "scope", "plugin", "server", "marketplace", "names", "reason"],
                 "properties": {
                   "kind": { "type": "string", "const": "option-blocked" },

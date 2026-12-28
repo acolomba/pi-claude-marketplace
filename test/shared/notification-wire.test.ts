@@ -1347,6 +1347,21 @@ for (const { title, notices, expectedValid } of [
     expectedValid: false,
   },
   {
+    title: "accepts an agent-not-updated notice (D-PO5-04)",
+    notices: [{ kind: "agent-not-updated", scope: "user", plugin: "p", agent: "p:a" }],
+    expectedValid: true,
+  },
+  {
+    title: "rejects an agent-not-updated notice without the agent (D-PO5-04)",
+    notices: [{ kind: "agent-not-updated", scope: "user", plugin: "p" }],
+    expectedValid: false,
+  },
+  {
+    title: "rejects an agent-not-updated notice with a server (D-PO5-04)",
+    notices: [{ kind: "agent-not-updated", scope: "user", plugin: "p", agent: "p:a", server: "s" }],
+    expectedValid: false,
+  },
+  {
     title: "accepts a variables-missing notice with a file",
     notices: [
       {

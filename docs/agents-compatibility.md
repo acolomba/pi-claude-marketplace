@@ -66,7 +66,7 @@ The agent reads the letters that you saved. Nothing in them expands, no command 
 
 ### When the file changes
 
-pi-subagents reads an agent from a file, so the value stands in that file as text. The extension writes it when you install, update, reinstall, or enable the plugin, with the values of that moment. When you save another value, run `/reload`. The extension then writes the file again before pi-subagents reads it (D-PO2-05, `features/agent/options.feature`). When another Pi process or command is changing the same scope at that moment, the file keeps the old value until the next `/reload`.
+pi-subagents reads an agent from a file, so the value stands in that file as text. The extension writes it when you install, update, reinstall, or enable the plugin, with the values of that moment. When you save another value, run `/reload`. The extension then writes the file again before pi-subagents reads it (D-PO2-05, `features/agent/options.feature`). When another Pi process or command is changing the same scope at that moment, the load tries once more at its end. If the scope is still locked then, the file keeps the old value, and the notice [`Agent not updated.`](output-catalog.md#agent-not-updated-d-po5-04) names the agent. Run `/reload` again.
 
 - If you edited the agent file yourself, your text stays, and it keeps the old value (`features/agent/options.feature`). No message tells you. To get the plugin's text with the new value, run `/claude:plugin reinstall <plugin>@<marketplace> --keep-data`, or `update` when the plugin has a new version. Both replace your edit.
 - If Pi does not trust the project, the files of the project's agents stay as they are.

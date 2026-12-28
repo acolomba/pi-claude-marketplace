@@ -97,6 +97,18 @@ Given(
   },
 );
 
+// AFILE-04: a comment that the user keeps in a file which holds the entries of
+// installed plugins. The next rewrite of the file drops it, with a notice.
+Given(
+  "the user has added a comment to the mcp-adapter.json file of the {word} scope",
+  async function (this: ScenarioWorld, scope: string) {
+    const file = path.join(this.scopeRoot(scope), "mcp-adapter.json");
+    const text = `// my servers\n${await readFile(file, "utf8")}`;
+    await writeFile(file, text);
+    assert.strictEqual(await readFile(file, "utf8"), text);
+  },
+);
+
 // The whole file as the user keeps it, such as a choice another plugin
 // stored (D-08-02). The file must not exist yet.
 Given(

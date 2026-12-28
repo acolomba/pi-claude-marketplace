@@ -7,6 +7,7 @@ import {
 
 import type {
   McpAgentGrantLeftOutNotice,
+  McpAgentNotUpdatedNotice,
   McpCaFileRemovedNotice,
   McpConfigFileNotice,
   McpConfigNoticeSection,
@@ -47,6 +48,7 @@ const MCP_CONFIG_NOTICE_SUMMARIES = {
   "entry-fields-dropped": "MCP server fields dropped.",
   "server-name-taken": "MCP server name taken.",
   "agent-grant-left-out": "MCP tools of an agent left out.",
+  "agent-not-updated": "Agent not updated.",
   "option-blocked": "MCP server left out.",
 } as const satisfies Record<McpConfigNoticeSection, string>;
 
@@ -184,6 +186,10 @@ function mcpAgentGrantLeftOutLine(notice: McpAgentGrantLeftOutNotice): string {
   return `Agent "${printable(notice.agent)}" from ${printable(notice.plugin)} ${serverPlace(notice)} ${agentGrantLeftOut(notice)}`;
 }
 
+function mcpAgentNotUpdatedLine(notice: McpAgentNotUpdatedNotice): string {
+  return `Agent "${printable(notice.agent)}" from ${printable(notice.plugin)} ${serverPlace(notice)} was not brought up to date, because another Pi process or command was changing the same scope. Until then, pi-subagents can refuse to start it, or it can use an earlier option value. Run /reload.`;
+}
+
 // D-PO1-05 / D-PG10-11: why the line says that the server is held back, for
 // each reason but `unreadable`, whose text names the files (D-PO4-02).
 const OPTION_BLOCKED_CAUSES = {
@@ -267,6 +273,8 @@ export function mcpConfigNoticeLine(notice: RenderedMcpConfigNotice): string {
       return mcpServerNameTakenLine(notice);
     case "agent-grant-left-out":
       return mcpAgentGrantLeftOutLine(notice);
+    case "agent-not-updated":
+      return mcpAgentNotUpdatedLine(notice);
     case "option-blocked":
       return mcpOptionBlockedLine(notice);
   }

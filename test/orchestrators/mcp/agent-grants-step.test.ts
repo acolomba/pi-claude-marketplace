@@ -1,11 +1,14 @@
 import assert from "node:assert/strict";
 import { mkdir, readFile, stat, writeFile } from "node:fs/promises";
 import path from "node:path";
-import test from "node:test";
+import { describe, test } from "node:test";
 
 import { mock, verify, when } from "strong-mock";
 
-import { agentGrantsStep } from "../../../extensions/pi-claude-marketplace/orchestrators/mcp/agent-grants-step.ts";
+import {
+  agentGrantsAfterLoad,
+  agentGrantsStep,
+} from "../../../extensions/pi-claude-marketplace/orchestrators/mcp/agent-grants-step.ts";
 import { locationsFor } from "../../../extensions/pi-claude-marketplace/persistence/locations.ts";
 import { STATE_SCHEMA_VERSION } from "../../../extensions/pi-claude-marketplace/persistence/state-io.ts";
 import { withLockedStateTransaction } from "../../../extensions/pi-claude-marketplace/transaction/with-state-guard.ts";
@@ -17,6 +20,7 @@ import {
   indexPath,
   memoryBlock,
   memoryRow,
+  NAME,
   optionText,
   readIndexRows,
   storedRow,
@@ -143,6 +147,44 @@ function contextFor(cwd: string, trusted: boolean): ExtensionContext {
   when(() => ctx.cwd).thenReturn(cwd);
   when(() => ctx.isProjectTrusted()).thenReturn(trusted);
   return ctx;
+}
+
+/** Records what a load in JSON mode shows, and the run that lets it show something. */
+function loadRecorder(cwd: string, trusted: boolean) {
+  const shown: { readonly customType: string; readonly payload: unknown }[] = [];
+  return {
+    shown,
+    ctx: { cwd, isProjectTrusted: () => trusted, mode: "json" } as ExtensionContext,
+    snapshot: {
+      ...runFor("builtin"),
+      origin: { kind: "load" },
+      entrySink: {
+        appendEntry: (customType: string, payload: unknown) => {
+          shown.push({ customType, payload });
+        },
+      },
+    } satisfies NotificationRun,
+  };
+}
+
+/** The message of a load about the agent of the seeds in each of `held`. */
+function notUpdatedMessage(...held: readonly ("user" | "project")[]): object {
+  return {
+    customType: "claude-plugin",
+    payload: {
+      schemaVersion: 1,
+      origin: { kind: "load" },
+      severity: "warning",
+      needsReload: false,
+      kind: "mcp-config-notices",
+      notices: held.map((scope) => ({
+        kind: "agent-not-updated",
+        scope,
+        plugin: "demo",
+        agent: NAME,
+      })),
+    },
+  };
 }
 
 function inventory(): PiInventory {
@@ -806,4 +848,168 @@ test("D-PO5-04: asks for the servers without an entry in each scope, and a secon
   assert.strictEqual(await readFile(agentPath(project), "utf8"), wholeGrantBlock() + BODY);
   assert.deepStrictEqual(await filesOf(user), afterFirst);
   verify(pi);
+});
+
+describe("agentGrantsAfterLoad", () => {
+  test("D-PO5-04: gives an agent its new grant when the load took the entry of the server away, and shows nothing", async (t) => {
+    // arrange
+    const { cwd, user } = await scopes(t);
+    const { memoryForm: _none, ...row } = memoryRow(agentPath(user));
+    await writeAgent(agentPath(user), wholeGrantBlock() + BODY);
+    await writeIndex(user, [row]);
+    const { shown, ctx, snapshot } = loadRecorder(cwd, false);
+    const input = {
+      pi: inventory(),
+      ctx,
+      snapshot: { ...snapshot, softDeps: runFor("adapter").softDeps },
+    };
+    const inMemory = new Set<string>();
+    const options = stepOptions({ memoryServersOf: () => () => inMemory });
+
+    // act
+    await agentGrantsStep(input, options);
+    inMemory.add("plugin_demo_stub_");
+    await agentGrantsAfterLoad(input, options);
+
+    // assert
+    assert.strictEqual(await readFile(agentPath(user), "utf8"), memoryBlock() + BODY);
+    assert.deepStrictEqual(await readIndexRows(user), [memoryRow(agentPath(user))]);
+    assert.deepStrictEqual(shown, []);
+  });
+
+  test("NFR-3: writes nothing, asks for no lock, and shows nothing when each file is in line", async (t) => {
+    // arrange
+    const { cwd, user } = await scopes(t);
+    await seedAgent(user, "builtin");
+    const before = await filesOf(user);
+    const debugLines = captureDebugLog(t);
+    const { shown, ctx, snapshot } = loadRecorder(cwd, false);
+
+    // act: a step that asked for the held lock would log that it is held
+    await withLockedStateTransaction(user, () =>
+      agentGrantsAfterLoad({ pi: inventory(), ctx, snapshot }, stepOptions()),
+    );
+
+    // assert
+    assert.deepStrictEqual(await filesOf(user), before);
+    assert.deepStrictEqual([debugLines, shown], [[], []]);
+  });
+
+  test("D-PO5-04: names the agent of each scope whose lock is held, in one message, and the next load brings both in line", async (t) => {
+    // arrange
+    const { cwd, user, project } = await scopes(t);
+    const userRow = await seedAgent(user, "adapter");
+    const projectRow = await seedAgent(project, "adapter");
+    const before = [await filesOf(user), await filesOf(project)];
+    const { shown, ctx, snapshot } = loadRecorder(cwd, true);
+    const load = (): Promise<void> =>
+      agentGrantsAfterLoad({ pi: inventory(), ctx, snapshot }, stepOptions());
+
+    // act
+    await withLockedStateTransaction(user, () => withLockedStateTransaction(project, load));
+    const afterHeld = [await filesOf(user), await filesOf(project)];
+    await load();
+
+    // assert
+    assert.deepStrictEqual(afterHeld, before);
+    assert.deepStrictEqual(shown, [notUpdatedMessage("user", "project")]);
+    assert.deepStrictEqual(await readIndexRows(user), [swappedRow(userRow, "builtin")]);
+    assert.deepStrictEqual(await readIndexRows(project), [swappedRow(projectRow, "builtin")]);
+  });
+
+  test("RECON-05: the run at the session start names no agent while the lock is held", async (t) => {
+    // arrange
+    const { cwd, user } = await scopes(t);
+    await seedAgent(user, "adapter");
+    const { shown, ctx, snapshot } = loadRecorder(cwd, false);
+
+    // act
+    await withLockedStateTransaction(user, () =>
+      agentGrantsStep({ pi: inventory(), ctx, snapshot }, stepOptions()),
+    );
+
+    // assert
+    assert.deepStrictEqual(shown, []);
+  });
+
+  test("D-MB-12: in a pi-subagents background child, reads nothing from the context and shows nothing", async (t) => {
+    // arrange
+    const { cwd, user } = await scopes(t);
+    await seedAgent(user, "adapter");
+    const before = await filesOf(user);
+    const { shown, snapshot } = loadRecorder(cwd, false);
+    const ctx = mock<ExtensionContext>({ exactParams: true, name: "extension context" });
+
+    // act
+    await agentGrantsAfterLoad(
+      { pi: inventory(), ctx, snapshot },
+      stepOptions({ env: { PI_SUBAGENT_CHILD: "1" }, memoryServersOf: neverAsked }),
+    );
+
+    // assert
+    assert.deepStrictEqual(await filesOf(user), before);
+    assert.deepStrictEqual(shown, []);
+    verify(ctx);
+  });
+
+  test("NFR-2: a failure under the lock leaves one debug line, changes no file, and names no agent", async (t) => {
+    // arrange
+    const { cwd, user } = await scopes(t);
+    const { memoryForm: _none, ...row } = memoryRow(agentPath(user));
+    await writeAgent(agentPath(user), wholeGrantBlock() + BODY);
+    await writeIndex(user, [row]);
+    const before = await filesOf(user);
+    const { shown, ctx, snapshot } = loadRecorder(cwd, false);
+    const softDeps = runFor("adapter").softDeps;
+    const debugLines = captureDebugLog(t);
+    let lookups = 0;
+    const failsUnderLock = (): ReadonlySet<string> => {
+      lookups += 1;
+      if (lookups > 1) {
+        throw new Error("the servers are unknown");
+      }
+
+      return new Set(["plugin_demo_stub_"]);
+    };
+
+    // act
+    await agentGrantsAfterLoad(
+      { pi: inventory(), ctx, snapshot: { ...snapshot, softDeps } },
+      stepOptions({ memoryServersOf: () => failsUnderLock }),
+    );
+
+    // assert
+    assert.deepStrictEqual(await filesOf(user), before);
+    assert.deepStrictEqual(debugLines, [
+      "[mcp] agent grants of the user scope skipped: the servers are unknown",
+    ]);
+    assert.deepStrictEqual(shown, []);
+  });
+
+  test("NFR-2: a notice that cannot be shown leaves one debug line and the load goes on", async (t) => {
+    // arrange
+    const { cwd, user } = await scopes(t);
+    await seedAgent(user, "adapter");
+    const { ctx, snapshot } = loadRecorder(cwd, false);
+    const entrySink = {
+      appendEntry: () => {
+        throw new Error("the session is gone");
+      },
+    };
+    const debugLines = captureDebugLog(t);
+
+    // act
+    await withLockedStateTransaction(user, () =>
+      agentGrantsAfterLoad(
+        { pi: inventory(), ctx, snapshot: { ...snapshot, entrySink } },
+        stepOptions(),
+      ),
+    );
+
+    // assert
+    assert.deepStrictEqual(debugLines, [
+      "[mcp] agent grants of the user scope skipped: its state lock is held",
+      "[mcp] notice about agents not updated not shown: the session is gone",
+    ]);
+  });
 });

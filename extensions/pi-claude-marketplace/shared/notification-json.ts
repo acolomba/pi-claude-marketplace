@@ -347,6 +347,13 @@ function wireNotice(notice: RenderedMcpConfigNotice) {
         tools: [...notice.tools],
         starts: notice.starts,
       };
+    case "agent-not-updated":
+      return {
+        kind: notice.kind,
+        scope: notice.scope,
+        plugin: notice.plugin,
+        agent: notice.agent,
+      };
     case "option-blocked":
       return {
         kind: notice.kind,
@@ -359,7 +366,7 @@ function wireNotice(notice: RenderedMcpConfigNotice) {
   }
 }
 
-type McpServerNotice = Extract<RenderedMcpConfigNotice, { readonly plugin: string }>;
+type McpServerNotice = Extract<RenderedMcpConfigNotice, { readonly server: string }>;
 
 function wireEntrySubject(notice: Extract<McpServerNotice, { readonly file: string }>) {
   return { scope: notice.scope, file: notice.file, plugin: notice.plugin, server: notice.server };

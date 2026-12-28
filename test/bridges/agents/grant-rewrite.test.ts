@@ -6,6 +6,7 @@ import { describe, test } from "node:test";
 
 import {
   needsAgentRewrite,
+  outdatedAgents,
   rewriteAgents,
 } from "../../../extensions/pi-claude-marketplace/bridges/agents/grant-rewrite.ts";
 import { resolveOptions } from "../../../extensions/pi-claude-marketplace/domain/user-config.ts";
@@ -351,6 +352,49 @@ describe("needsAgentRewrite", () => {
 
     // assert
     assert.strictEqual(needed, false);
+  });
+});
+
+describe("outdatedAgents", () => {
+  test("D-PO5-04: names each agent whose file a rewrite would change, and no other", async (t) => {
+    // arrange
+    const locations = await userScope(t);
+    const target = agentPath(locations);
+    const other = agentPath(locations, OTHER_NAME);
+    const current = agentPath(locations, "pi-claude-marketplace-demo-current");
+    await writeAgent(target, adapterBlock() + BODY);
+    await writeAgent(other, adapterBlock(OTHER_NAME) + BODY);
+    await writeAgent(current, builtinBlock("pi-claude-marketplace-demo-current") + BODY);
+    await writeIndex(locations, [
+      storedRow(target, "adapter"),
+      storedRow(current, "builtin", "pi-claude-marketplace-demo-current"),
+      storedRow(other, "adapter", OTHER_NAME),
+    ]);
+    const before = await filesOf(locations, target);
+
+    // act
+    const agents = await outdatedAgents(locations, grantsOnly("builtin"));
+
+    // assert
+    assert.deepStrictEqual(agents, [
+      { plugin: "demo", agent: NAME },
+      { plugin: "demo", agent: OTHER_NAME },
+    ]);
+    assert.deepStrictEqual(await filesOf(locations, target), before);
+  });
+
+  test("AG-5: names no agent whose file the user edited", async (t) => {
+    // arrange
+    const locations = await userScope(t);
+    const edited = adapterBlock().replace("Helps with", "Edited by hand,") + BODY;
+    await writeAgent(agentPath(locations), edited);
+    await writeIndex(locations, [storedRow(agentPath(locations), "adapter")]);
+
+    // act
+    const agents = await outdatedAgents(locations, grantsOnly("builtin"));
+
+    // assert
+    assert.deepStrictEqual(agents, []);
   });
 });
 

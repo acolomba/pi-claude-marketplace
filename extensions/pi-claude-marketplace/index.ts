@@ -49,7 +49,7 @@ import {
   runWithGitAbortSignal,
 } from "./orchestrators/marketplace/shared.ts";
 import { updateMarketplace } from "./orchestrators/marketplace/update.ts";
-import { agentGrantsStep } from "./orchestrators/mcp/agent-grants-step.ts";
+import { agentGrantsAfterLoad, agentGrantsStep } from "./orchestrators/mcp/agent-grants-step.ts";
 import {
   builtinRegistrationStep,
   resyncBuiltinRegistrations,
@@ -492,16 +492,17 @@ export default async function claudeMarketplaceExtension(
     { loadState },
     { hooksRouting, completionCache },
   );
+  // D-PO5-04: what both runs of the agent grants step ask beside their input.
+  const agentGrantsOptions = {
+    env: process.env,
+    memoryServersOf: runtimeServers.memoryServersOf,
+  };
   // D-MB-10: the MCP session steps that `session_start` runs, in this order.
   // Building it reads nothing from Pi (MSEL-01).
   const materializeMcpSession = createMcpSessionMaterializer({
     builtinRegistrationStep,
     runtimeRegistrationStep: runtimeServers.atSessionStart,
-    agentGrantsStep: (input) =>
-      agentGrantsStep(input, {
-        env: process.env,
-        memoryServersOf: runtimeServers.memoryServersOf,
-      }),
+    agentGrantsStep: (input) => agentGrantsStep(input, agentGrantsOptions),
   });
 
   // DISP-01 / DISP-02 / D-59-02 / D-59-03: register the hooks bridge at
@@ -647,6 +648,11 @@ export default async function claudeMarketplaceExtension(
         "mcp",
       );
     }
+
+    // D-PO5-04: the load can take the entry of a server away after the agent
+    // files were brought in line at `session_start`, so they follow once more,
+    // before the first agent can start. It catches its own failures (NFR-2).
+    await agentGrantsAfterLoad({ pi, ctx, snapshot: run }, agentGrantsOptions);
 
     // HOOKLATESS-D1: the plugins that this load's autoapply activated run their
     // SessionStart hooks in print, json, and rpc mode, as Claude Code's headless
