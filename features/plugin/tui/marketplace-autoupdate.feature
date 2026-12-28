@@ -446,3 +446,18 @@ Feature: Plugin TUI marketplace autoupdate
     Then the browser reports "Autoupdate:  on" and "❯ Disable autoupdate" without reload
     When the user presses "Escape Escape" in the plugin browser
     Then the plugin picker is closed without a duplicate notice
+
+  Scenario: Local only succeeds without Retry when the last declaration disappears
+    Given the marketplace "tools" is published as a dir source
+    Given the marketplace "tools" is added to the user scope
+    Given the user has run "/claude:plugin marketplace add {home}/marketplaces/tools --scope user --local"
+    When the user opens the plugin picker with "/claude:plugin browse" in pi's terminal
+    When the user presses "Right Right Ctrl+A Down Enter Down Enter Down" in the plugin browser
+    When the user has run "/claude:plugin marketplace remove tools --scope user --local"
+    When the user presses "Enter" in the plugin browser
+    Then the browser reports "✓ No marketplace declarations to change in both scopes (Local)." and "❯ Autoupdate" without reload
+    When the user presses "Escape Right Enter" in the plugin browser
+    Then the message offers these actions:
+      """
+      ❯ Dismiss message
+      """

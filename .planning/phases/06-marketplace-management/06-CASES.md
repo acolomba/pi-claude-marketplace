@@ -11,12 +11,12 @@ The letters are those of the inventory: BS for Bootstrap, AD for Add, MU for Upd
 | [bootstrap.feature](../../../features/plugin/tui/bootstrap.feature) | BS1, BS2-browse, BS2-markets, BS2-failed, BS2-left, BS2-closed, BS3, BS3-project, BS4-action, BS4-retry |
 | [add-marketplace.feature](../../../features/plugin/tui/add-marketplace.feature) | AD1, AD2-cut, AD2-long, AD3, AD4-paste, AD4-text, AD5, AD6, AD6-retry, AD7-scope, AD7-search, AD8-same, AD8-local, AD9, AD10, AD11, AD12-blank, AD12-quote, AD12-home, AD12-dash, AD12-needed, AD12-closed, AD12-left |
 | [marketplace.feature](../../../features/plugin/tui/marketplace.feature) | MV1-value, MV1, MV1-none, MV3, MV4, MJ1 |
-| [remove-marketplace.feature](../../../features/plugin/tui/remove-marketplace.feature) | RM1, RM2, RM3, RM4, RM5-warns, RM5-refused, RM6, RM7-refused, RM7-goes, RM8, RM8-twin, RM8-left, RM9, RM10, RM10-closed, RM10-part |
-| [marketplace-autoupdate.feature](../../../features/plugin/tui/marketplace-autoupdate.feature) | AU1, AU1-left, AU2, AU3-now, AU3-already, AU4-scope, AU4-local, AU5, AU6 |
+| [remove-marketplace.feature](../../../features/plugin/tui/remove-marketplace.feature) | RM1, RM1-data, RM2, RM3, RM4, RM5-warns, RM5-refused, RM6, RM6-config, RM7-refused, RM7-goes, RM8, RM8-twin, RM8-left, RM9, RM10, RM10-closed, RM10-part |
+| [marketplace-autoupdate.feature](../../../features/plugin/tui/marketplace-autoupdate.feature) | AU1, AU1-left, AU2, AU3-now, AU3-already, AU4-scope, AU4-local, AU5, AU5-empty, AU6 |
 | [browse.feature](../../../features/plugin/tui/browse.feature) | E1, changed twice: Bootstrap, then the sentence that names both commands |
 | [filters.feature](../../../features/plugin/tui/filters.feature), [pointer.feature](../../../features/plugin/tui/pointer.feature), [terminal.feature](../../../features/plugin/tui/terminal.feature) | 18 changed steps: the controls end with `Bootstrap ^B` |
 | bootstrap, browse, filters, [fetch](../../../features/plugin/tui/fetch.feature) and [install-results](../../../features/plugin/tui/install-results.feature) | Changed by `Add marketplace ^N`: BS1, BS2-markets, BS3, BS3-project, E1, F1, F21, R15-gone, X16-gone. Marketplaces has the new control before Bootstrap, and an empty browser names it |
-| [update-marketplace.feature](../../../features/plugin/tui/update-marketplace.feature) | MU1, MU2, MU3-all, MU3-user, MU4, MU4-kept, MU4-closed, MU5-moved, MU5-held, MU5-closed, MU6, MU7 |
+| [update-marketplace.feature](../../../features/plugin/tui/update-marketplace.feature) | MU1, MU2, MU3-all, MU3-user, MU4, MU4-kept, MU4-closed, MU5-moved, MU5-held, MU5-closed, MU5-replaced, MU5-refused, MU6, MU7 |
 | Marketplace pages and controls | The page gains Update marketplace after Browse plugins or Info. The tab gains Actions between Add marketplace and Bootstrap while it has records. Empty catalogs and Browse explain how to update |
 
 MJ1 starts with neither scope configured. Its comparison covers Bootstrap, correcting a missing folder, and installation. The fixture arms the missing-folder failure after Bootstrap succeeds. In Pi the same terminal then updates the plugin, reloads, calls its echo tool, removes both marketplaces and reloads again. The live registry and the adapter's list prove the server is gone. The project configuration and installation record stay untouched.
@@ -487,6 +487,7 @@ The following cases have an injected assertion failure and a clean rerun. They l
 - RM1-data runs only in Pi. It cancels, checks the file saved by an earlier uninstall with `--keep-data`, then removes the marketplace and checks that its data directory is gone. For full removals the reference supplies the warning about all saved data because the prototype has no such directory.
 - RM6-config runs only in Pi. Another terminal declares the marketplace and then adds an unapplied Local plugin key while the question is open.
 - AD11 now includes a second question mark in the token. Retry must still reach the exact mapped address, and raw terminal events must hide the suffix everywhere outside the Source field.
-- MU5-replaced runs only in Pi. Only Pi can replace a failed target in another terminal before Retry reads its source again.
-- MU5-refused runs only in Pi. Only Pi checks the state generation again when the user submits a bulk update.
+- MU5-replaced compares a named update after publication. In Pi a second terminal replaces the failed target before Retry reads its source again.
+- MU5-refused runs only in Pi. It checks the state generation again when the user submits a bulk update.
 - The dependency installer throwing after an update is an internal fault. The marketplace result tests use the captured command error after both kinds of successful row, with and without a retry target. The typed update tests cover the throw itself.
+- AU5-empty runs only in Pi. The fixture removes the last Local declaration while the bulk autoupdate form is open.

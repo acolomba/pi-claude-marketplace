@@ -259,6 +259,15 @@ export function flipEnd(
   const rows = blocksOf(items);
   const name = shownText(marketplace ?? "");
   const row = rows[0];
+  if (!marketplace && !row && items.length === 1 && items[0]?.presentation.kind === "cascade") {
+    return {
+      text: "No marketplace declarations to change in " + flipPlace(command) + ".",
+      causes: [],
+      isError: false,
+      mayRetry: false,
+    };
+  }
+
   if (items.some(({ presentation }) => presentation.kind === "marketplace-not-added")) {
     return {
       text: "Marketplace " + name + " is no longer added.",

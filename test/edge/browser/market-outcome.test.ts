@@ -1050,6 +1050,31 @@ describe("PBM-05: changing all marketplaces", () => {
   const project = { ...official, scope: "project", status: "autoupdate enabled" } as const;
   const busy = { ...failedWith(["lock held"], new Error("Busy.")), name: "(unknown)" };
 
+  test("an explicit empty bulk cascade is a success but a missing response is an error", async () => {
+    // arrange
+    const items = await captured((ctx, run) => {
+      notify(ctx, run, { marketplaces: [] });
+    });
+
+    // act
+    const empty = flipEnd(items, { ...command, local: true }, []);
+    const silent = flipEnd([], command, []);
+
+    // assert
+    assert.deepEqual(empty, {
+      text: "No marketplace declarations to change in both scopes (Local).",
+      causes: [],
+      isError: false,
+      mayRetry: false,
+    });
+    assert.deepEqual(silent, {
+      text: "The command reported no outcome.",
+      causes: [],
+      isError: true,
+      mayRetry: true,
+    });
+  });
+
   test("preserves a gate error before the first marketplace row", async () => {
     // arrange
     const error = await saying([], new Error("Blocked."));

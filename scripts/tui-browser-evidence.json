@@ -226,6 +226,7 @@
   ["AU5","adapter","2ccc98ec5193bfc39ab1144aab8b90a051fe66f6eccadf0638ed0f5e95a6ba9b",19,"the plugin browser shows these rows:","lost result","plugin/picker.steps.ts:352",25],
   ["AU6","adapter","a5026bc910efe0260291422f6aca6817e6eb9018380dbfd6ced8dbe26e0e0798",10,"the browser reports \"⊘ Enabled autoupdate in Project scope. Failed in User scope: lock held. See Messages.\" and \"‹ Autoupdate\" without reload","lost result","plugin/picker.steps.ts:681",19],
   ["AU1-left","adapter","a4314baee659b84e895da31d14d1fc01afb021ce7063bfe3cff9dd1fbf06fe5d",16,"the plugin browser shows these rows:","lost focus","plugin/picker.steps.ts:352",21],
+  ["AU5-empty","adapter","86edc8e2e382517fe7ea7c9f4328be655b3135eff327bdd88d772ce496673856",8,"the browser reports \"✓ No marketplace declarations to change in both scopes (Local).\" and \"❯ Autoupdate\" without reload","stale acceptance","plugin/picker.steps.ts:681",10],
   ["MV1-value","adapter","36e715014b020ca8721b0ab0616a2a9508b39a9b0ed3913396a26db281287612",8,"the plugin browser shows these rows:","wrong value","plugin/picker.steps.ts:352",12],
   ["MV1","adapter","91f617258e375cb7c586da38e0b73cd4c5e96409590707f5159c641b7e375fc7",11,"the plugin browser shows these rows:","lost row","plugin/picker.steps.ts:352",13],
   ["MV3","adapter","69ca50848d3674e5ac5be8cbe580a4f064d645d5e874a06c535441d8bd633ed3",8,"the plugin browser shows these rows:","lost marketplace warning","plugin/picker.steps.ts:352",16],

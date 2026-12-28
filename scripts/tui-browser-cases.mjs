@@ -1018,8 +1018,15 @@ cases.push(
   ),
   route(
     "MU5-replaced",
-    catalog([tools(user)], [app]),
-    "X Right Right Enter Down Enter Back Back Exit",
+    catalog([{ ...tools(user), next: [app, { ...app, name: "new" }] }], [app]),
+    [
+      "X Right Right Enter",
+      ...click("Update marketplace").map((step) => ({
+        ...step,
+        publish: step.pointer === "press",
+      })),
+      "Up Back Exit",
+    ],
     "Only Pi can replace a failed target in another terminal before Retry reads its source again.",
   ),
   route(
@@ -1027,6 +1034,12 @@ cases.push(
     catalog([tools(project)], [app]),
     "X Right Right Ctrl+A Enter Back Back Exit",
     "Only Pi checks the state generation again when the user submits a bulk update.",
+  ),
+  route(
+    "AU5-empty",
+    catalog([{ ...tools(user), layers: twoLayers, autoLayers: {} }], [app]),
+    "X Right Right Ctrl+A Down Enter Down Enter Back Back Exit",
+    "Only Pi can lose the last Local declaration while the bulk autoupdate form is open.",
   ),
   route(
     "RM3",
@@ -3944,6 +3957,11 @@ const branches = [
     "update-marketplace",
     "A refused update of all marketplaces names the reset and the untouched record",
     [["MU5-refused", [], 9, "stale acceptance"]],
+  ],
+  [
+    "marketplace-autoupdate",
+    "Local only succeeds without Retry when the last declaration disappears",
+    [["AU5-empty", [], 8, "stale acceptance"]],
   ],
   [
     "remove-marketplace",
