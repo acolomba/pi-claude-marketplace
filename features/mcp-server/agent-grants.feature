@@ -1211,3 +1211,104 @@ Feature: MCP server agent grants
     When the user restarts pi with pi-mcp-adapter
     Then the session reports no results
     Then the installed mcp agent names these tools: "mcp__plugin_demo_tagged_"
+
+  @adapter-only
+  Scenario: A first install with a secret names the agent that loses its single tool, once (D-PO5-04, D-PO3-03)
+    Given the marketplace "fixtures" is published as a dir source
+    Given the marketplace "fixtures" offers these plugins:
+      | name | version |
+      | demo | 1.0.0   |
+    Given the published plugin "demo" of the marketplace "fixtures" has the file ".claude-plugin/plugin.json" with this text:
+      """
+      {
+        "name": "demo",
+        "version": "1.0.0",
+        "userConfig": {
+          "token": { "type": "string", "title": "Token", "description": "The token.", "sensitive": true, "required": true }
+        }
+      }
+      """
+    Given the published plugin "demo" of the marketplace "fixtures" has the file ".mcp.json" with these stub mcp servers:
+      """
+      {"mcpServers": {"tagged": {"stub": {"plugin": "${user_config.token}/demo"}}}}
+      """
+    Given the published plugin "demo" of the marketplace "fixtures" has these agents:
+      | file      | name   | description     | tools                               | body                           |
+      | runner.md | runner | Calls the echo. | Read, mcp__plugin_demo_tagged__echo | Call the tools the task names. |
+    Given the marketplace "fixtures" is added to the user scope
+    Given pi runs with the scripted model, pi-subagents, and the mcp implementation
+    When the user runs "/claude:plugin install demo@fixtures --config token=core-7"
+    Then the command reports these results:
+      | kind               | severity | needs reload | notices                                                                                                                                                                                      | advisories           |
+      | cascade            | info     | true         |                                                                                                                                                                                              | Configuration saved. |
+      | mcp-config-notices | warning  | false        | [{"kind":"agent-grant-left-out","scope":"user","plugin":"demo","server":"plugin_demo_tagged_","agent":"demo:runner","serverTool":"mcp__plugin_demo_tagged_","tools":["echo"],"starts":true}] |                      |
+    Then the results list these marketplaces and plugins:
+      | marketplace name | marketplace scope | id            | name | status    | reasons | scope | version |
+      | fixtures         | user              | demo@fixtures | demo | installed |         | user  | 1.0.0   |
+    When the user reloads pi
+    Then the session reports no results
+    Then the mcp implementation has listed the tools of the stub mcp server "tagged" of the plugin "core-7/demo"
+    Then the installed mcp agent names these tools: "read"
+    When the user runs "/claude:plugin info demo@fixtures --scope user"
+    Then the result has these fields:
+      | kind                           | plugin-info                                                                                                                                                                                                                                                                                                                                                                  |
+      | marketplace details autoupdate | false                                                                                                                                                                                                                                                                                                                                                                        |
+      | marketplace name               | fixtures                                                                                                                                                                                                                                                                                                                                                                     |
+      | marketplace scope              | user                                                                                                                                                                                                                                                                                                                                                                         |
+      | needs reload                   | false                                                                                                                                                                                                                                                                                                                                                                        |
+      | plugin components agents       | pi-claude-marketplace-demo-runner                                                                                                                                                                                                                                                                                                                                            |
+      | plugin components mcp          | [{"name":"plugin:demo:tagged","registeredName":"plugin_demo_tagged_","status":"connected"}]                                                                                                                                                                                                                                                                                  |
+      | plugin components resolved     | true                                                                                                                                                                                                                                                                                                                                                                         |
+      | plugin components skills       | demo-skill                                                                                                                                                                                                                                                                                                                                                                   |
+      | plugin id                      | demo@fixtures                                                                                                                                                                                                                                                                                                                                                                |
+      | plugin name                    | demo                                                                                                                                                                                                                                                                                                                                                                         |
+      | plugin notes                   | agent "demo:runner" does not get these tools of the server "plugin_demo_tagged_": echo. The command, arguments, or address of the server hold a secret, so the server runs without an entry, and pi-subagents can give an agent only all tools of such a server. To give the agent all of them, name mcp__plugin_demo_tagged_ in the tools of a pi-subagents agent override. |
+      | plugin options                 | [{"key":"token","title":"Token","required":true,"sensitive":true,"state":"set"}]                                                                                                                                                                                                                                                                                             |
+      | plugin reasons                 |                                                                                                                                                                                                                                                                                                                                                                              |
+      | plugin requires                | [{"companion":"mcp","missing":false},{"companion":"pi-subagents","missing":false}]                                                                                                                                                                                                                                                                                           |
+      | plugin scope                   | user                                                                                                                                                                                                                                                                                                                                                                         |
+      | plugin status                  | installed                                                                                                                                                                                                                                                                                                                                                                    |
+      | plugin version                 | 1.0.0                                                                                                                                                                                                                                                                                                                                                                        |
+      | severity                       | info                                                                                                                                                                                                                                                                                                                                                                         |
+    When the user runs "/claude:plugin configure demo@fixtures token=blue-7"
+    Then the command reports these results:
+      | kind    | severity | needs reload |
+      | cascade | info     | true         |
+    Then the results list these marketplaces and plugins:
+      | marketplace name | marketplace scope | id            | name | status     | reasons | scope | version |
+      | fixtures         | user              | demo@fixtures | demo | configured |         | user  | 1.0.0   |
+
+  @adapter-only
+  Scenario: Saving a secret names the agent that loses its single tool (D-PO5-04, D-PO1-07)
+    Given the marketplace "fixtures" is published as a dir source
+    Given the marketplace "fixtures" offers these plugins:
+      | name | version |
+      | demo | 1.0.0   |
+    Given the published plugin "demo" of the marketplace "fixtures" has the file ".claude-plugin/plugin.json" with this text:
+      """
+      {
+        "name": "demo",
+        "version": "1.0.0",
+        "userConfig": {
+          "token": { "type": "string", "title": "Token", "description": "The token.", "sensitive": true, "required": true }
+        }
+      }
+      """
+    Given the published plugin "demo" of the marketplace "fixtures" has the file ".mcp.json" with these stub mcp servers:
+      """
+      {"mcpServers": {"tagged": {"stub": {"plugin": "${user_config.token}/demo"}}}}
+      """
+    Given the published plugin "demo" of the marketplace "fixtures" has these agents:
+      | file      | name   | description     | tools                               | body                           |
+      | runner.md | runner | Calls the echo. | Read, mcp__plugin_demo_tagged__echo | Call the tools the task names. |
+    Given the marketplace "fixtures" is added to the user scope
+    Given pi runs with the scripted model, pi-subagents, and the mcp implementation
+    Given the user has run "/claude:plugin install demo@fixtures --scope user", which did not fail
+    When the user runs "/claude:plugin configure demo@fixtures token=core-7"
+    Then the command reports these results:
+      | kind               | severity | needs reload | notices                                                                                                                                                                                      |
+      | cascade            | info     | true         |                                                                                                                                                                                              |
+      | mcp-config-notices | warning  | false        | [{"kind":"agent-grant-left-out","scope":"user","plugin":"demo","server":"plugin_demo_tagged_","agent":"demo:runner","serverTool":"mcp__plugin_demo_tagged_","tools":["echo"],"starts":true}] |
+    Then the results list these marketplaces and plugins:
+      | marketplace name | marketplace scope | id            | name | status     | reasons | scope | version |
+      | fixtures         | user              | demo@fixtures | demo | configured |         | user  | 1.0.0   |

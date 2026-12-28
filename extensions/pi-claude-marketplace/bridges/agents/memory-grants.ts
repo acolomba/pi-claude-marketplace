@@ -15,7 +15,11 @@ import { agentGrantLeftOut } from "../../shared/notification-mcp.ts";
 
 import { readGeneratedAgentGrants, withGeneratedAgentGrants } from "./frontmatter.ts";
 
-import type { AgentGrantForm, AgentMemoryForm } from "../../persistence/agents-index-io.ts";
+import type {
+  AgentGrantForm,
+  AgentMemoryForm,
+  AgentsIndexRow,
+} from "../../persistence/agents-index-io.ts";
 import type { McpAgentGrantLeftOutNotice } from "../../shared/notification-types.ts";
 import type { Scope } from "../../shared/types.ts";
 
@@ -155,4 +159,35 @@ export function leftOutNotices(
     ...grant,
     ...grantStart(grant.server, form.starts),
   }));
+}
+
+/**
+ * D-PO5-04: the notices on the agents of `owner` that lose tools by a save,
+ * because the servers with the keys `servers` now run without an entry. The
+ * file of such an agent follows at the next start or `/reload`. A row that
+ * records its form already gives nothing: the command that wrote that form told
+ * the user, and `info` still does. Nor does a row of the built-in form, because
+ * Pi's built-in MCP has no server without an entry.
+ */
+export function grantNoticesAfterSave(
+  owner: { readonly scope: Scope; readonly plugin: string; readonly marketplace: string },
+  rows: readonly AgentsIndexRow[],
+  servers: ReadonlySet<string>,
+): readonly McpAgentGrantLeftOutNotice[] {
+  return rows.flatMap((row) => {
+    if (
+      row.plugin !== owner.plugin ||
+      row.marketplace !== owner.marketplace ||
+      row.mcpImplementation !== "adapter"
+    ) {
+      return [];
+    }
+
+    const base = row.mcpForms.adapter;
+    const recorded = row.memoryForm ?? base;
+    const form = memoryGrantForm(base, servers);
+    return form === undefined || form.frontmatter === recorded.frontmatter
+      ? []
+      : leftOutNotices(owner, form);
+  });
 }

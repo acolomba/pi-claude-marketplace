@@ -2,12 +2,17 @@ import assert from "node:assert/strict";
 import { describe, test } from "node:test";
 
 import {
+  grantNoticesAfterSave,
   leftOutNotices,
   memoryGrantForm,
 } from "../../../extensions/pi-claude-marketplace/bridges/agents/memory-grants.ts";
 import { profileFor } from "../../../extensions/pi-claude-marketplace/domain/mcp-implementation.ts";
 
-import type { AgentGrantForm } from "../../../extensions/pi-claude-marketplace/persistence/agents-index-io.ts";
+import type {
+  AgentGrantForm,
+  AgentsIndexRow,
+} from "../../../extensions/pi-claude-marketplace/persistence/agents-index-io.ts";
+import type { McpAgentGrantLeftOutNotice } from "../../../extensions/pi-claude-marketplace/shared/notification-types.ts";
 
 const STUB = "plugin_demo_stub_";
 const STUB_EXCLUDES = "mcp__plugin_demo_stub__echo,mcp__plugin_demo_stub_";
@@ -322,6 +327,102 @@ describe("leftOutNotices", () => {
           starts,
         },
       ]);
+    });
+  }
+});
+
+describe("grantNoticesAfterSave", () => {
+  const OWNER = { scope: "project", plugin: "demo", marketplace: "mp" } as const;
+  const SERVERS = new Set([STUB]);
+
+  /** The row of the agent `name`, whose tools list is `tools` and whose file holds the stored form. */
+  function rowOf(name: string, tools: string): AgentsIndexRow {
+    const stored = adapterForm(`tools: ${tools}`);
+    const adapter = {
+      ...stored,
+      frontmatter: stored.frontmatter.replace("name: demo:runner", `name: demo:${name}`),
+    };
+    return {
+      plugin: "demo",
+      marketplace: "mp",
+      sourceAgent: name,
+      generatedName: `pi-claude-marketplace-demo-${name}`,
+      sourcePath: `/plugins/demo/agents/${name}.md`,
+      targetPath: `/agents/pi-claude-marketplace-demo-${name}.md`,
+      sourceHash: `sha256:${name}`,
+      droppedFields: [],
+      droppedTools: [...adapter.droppedTools],
+      warnings: [...adapter.warnings],
+      mcpImplementation: "adapter",
+      mcpForms: { adapter, builtin: adapter },
+    };
+  }
+
+  /** `row` once its file holds the memory form for `SERVERS`. */
+  function inMemory(row: AgentsIndexRow): AgentsIndexRow {
+    assert.ok(row.mcpImplementation === "adapter");
+    const memoryForm = memoryGrantForm(row.mcpForms.adapter, SERVERS);
+    assert.ok(memoryForm !== undefined);
+    return { ...row, memoryForm };
+  }
+
+  /** The notice on an agent that does not get the single tools `tools`. */
+  function noticeOf(name: string, tools: readonly string[]): McpAgentGrantLeftOutNotice {
+    return {
+      kind: "agent-grant-left-out",
+      scope: "project",
+      plugin: "demo",
+      agent: `demo:${name}`,
+      server: STUB,
+      serverTool: "mcp__plugin_demo_stub_",
+      tools,
+      starts: true,
+    };
+  }
+
+  const RUNNER = rowOf("runner", `read,mcp:${STUB}/echo`);
+
+  test("D-PO5-04: names each agent that loses a tool, in the order of the index", () => {
+    // arrange
+    const rows = [RUNNER, rowOf("tester", `read,mcp:${STUB}/ping,mcp:${STUB}/echo`)];
+
+    // act
+    const notices = grantNoticesAfterSave(OWNER, rows, SERVERS);
+
+    // assert
+    assert.deepStrictEqual(notices, [
+      noticeOf("runner", ["echo"]),
+      noticeOf("tester", ["ping", "echo"]),
+    ]);
+  });
+
+  for (const { label, row } of [
+    { label: "an agent whose row records the shorter list already", row: inMemory(RUNNER) },
+    {
+      label: "an agent that gets the server's own tool for its whole grant",
+      row: rowOf("runner", `read,mcp:${STUB}`),
+    },
+    { label: "an agent that grants no tool of the server", row: rowOf("runner", "read") },
+    {
+      label: "an agent whose file holds the built-in form",
+      row: {
+        ...RUNNER,
+        mcpImplementation: "builtin",
+        mcpForms: {
+          ...RUNNER.mcpForms,
+          builtin: adapterForm("tools: read,mcp:plugin_demo_stub/echo"),
+        },
+      },
+    },
+    { label: "an agent of another plugin", row: { ...RUNNER, plugin: "other" } },
+    { label: "an agent of another marketplace", row: { ...RUNNER, marketplace: "second" } },
+  ] satisfies readonly { readonly label: string; readonly row: AgentsIndexRow }[]) {
+    test(`D-PO5-04: gives nothing for ${label}`, () => {
+      // act
+      const notices = grantNoticesAfterSave(OWNER, [row], SERVERS);
+
+      // assert
+      assert.deepStrictEqual(notices, []);
     });
   }
 });

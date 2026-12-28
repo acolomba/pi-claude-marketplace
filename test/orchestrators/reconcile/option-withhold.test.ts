@@ -1,5 +1,5 @@
 import assert from "node:assert/strict";
-import { mkdir, readdir, readFile, symlink, writeFile } from "node:fs/promises";
+import { mkdir, readdir, readFile, rm, symlink, writeFile } from "node:fs/promises";
 import path from "node:path";
 import test, { describe, type TestContext } from "node:test";
 
@@ -14,10 +14,20 @@ import {
   saveState,
   STATE_SCHEMA_VERSION,
 } from "../../../extensions/pi-claude-marketplace/persistence/state-io.ts";
+import {
+  adapterBlock,
+  agentPath,
+  BODY,
+  NAME,
+  storedRow,
+  writeAgent,
+  writeIndex,
+} from "../../bridges/agents/agent-grant-seeds.ts";
 import { captureDebugLog } from "../../platform/debug-log-capture.ts";
 import { createHermeticEnvironment } from "../../platform/hermetic-environment.ts";
 import { savedKey } from "../scope-state-seeds.ts";
 
+import type { ScopedLocations } from "../../../extensions/pi-claude-marketplace/persistence/locations.ts";
 import type {
   ExtensionState,
   PluginInstallRecord,
@@ -689,5 +699,127 @@ describe("syncPluginOptionServers", () => {
 
     // assert
     assert.deepStrictEqual(notices, []);
+  });
+
+  /** The project scope with a server in memory, one that waits, and the agent `helper` of `demo`. */
+  async function scopeWithAgent(t: TestContext): Promise<{
+    readonly cwd: string;
+    readonly adapterPath: string;
+    readonly locations: ScopedLocations;
+  }> {
+    const { cwd, adapterPath, extensionRoot } = await projectScope(t);
+    const locations = locationsFor("project", cwd);
+    const record = pluginRecord(cwd, TOKEN);
+    await saveState(
+      extensionRoot,
+      stateWith(cwd, {
+        demo: {
+          ...record,
+          mcpServerConfigs: [
+            { name: "stub", config: { command: "srv", args: ["${user_config.token}"] } },
+            { name: "homed", config: { command: "srv", args: ["${user_config.missing}"] } },
+          ],
+        },
+      }),
+    );
+    await writeFile(
+      locationsFor("user", cwd).secretsJsonPath,
+      JSON.stringify({
+        pluginSecrets: {
+          [savedKey("demo@mp", path.join(cwd, "mp"))]: { options: { token: "dummy-value-7" } },
+        },
+      }),
+      { mode: 0o600 },
+    );
+    const target = agentPath(locations);
+    await writeAgent(target, adapterBlock() + BODY);
+    await writeIndex(locations, [storedRow(target, "adapter")]);
+    return { cwd, adapterPath, locations };
+  }
+
+  const WAITS = {
+    kind: "option-blocked",
+    ...TARGET,
+    server: "homed",
+    names: ["missing"],
+    undeclared: ["missing"],
+    reason: "unset",
+  } as const;
+  const LOSES_ECHO = {
+    kind: "agent-grant-left-out",
+    scope: "project",
+    plugin: "demo",
+    agent: NAME,
+    server: "plugin_demo_stub_",
+    serverTool: "mcp__plugin_demo_stub_",
+    tools: ["echo"],
+    starts: true,
+  } as const;
+
+  test("D-PO5-04: names an agent of the scope that loses a tool, after the servers, and writes neither its file nor the index", async (t) => {
+    // arrange
+    const { cwd, adapterPath, locations } = await scopeWithAgent(t);
+    const keyed = entry();
+    await writeFile(
+      adapterPath,
+      configText({
+        plugin_demo_stub_: {
+          ...keyed,
+          _piClaudeMarketplace: {
+            plugin: "demo",
+            marketplace: "mp",
+            keptOverride: { directTools: true },
+          },
+        },
+      }),
+    );
+    const files = [agentPath(locations), locations.agentsIndexPath];
+    const before = await Promise.all(files.map((file) => readFile(file, "utf8")));
+
+    // act
+    const notices = await syncPluginOptionServers({ ...TARGET, cwd });
+
+    // assert
+    const dropped = {
+      kind: "entry-fields-dropped",
+      scope: "project",
+      file: "mcp-adapter.json",
+      plugin: "demo",
+      server: "plugin_demo_stub_",
+      fields: ["directTools"],
+    };
+    assert.deepStrictEqual(notices, [dropped, WAITS, LOSES_ECHO]);
+    assert.deepStrictEqual(await Promise.all(files.map((file) => readFile(file, "utf8"))), before);
+  });
+
+  test("AFILE-02 / D-PO5-04: names no agent while pi-mcp-adapter cannot read its file", async (t) => {
+    // arrange
+    const { cwd, adapterPath } = await scopeWithAgent(t);
+    await writeFile(adapterPath, "{ not json");
+
+    // act
+    const notices = await syncPluginOptionServers({ ...TARGET, cwd });
+
+    // assert
+    assert.deepStrictEqual(notices, [
+      { kind: "left-unchanged", scope: "project", file: "mcp-adapter.json" },
+    ]);
+  });
+
+  test("D-PO5-04: an agents index that cannot be read gives one debug line, and the other notices stay", async (t) => {
+    // arrange
+    const { cwd, locations } = await scopeWithAgent(t);
+    await rm(locations.agentsIndexPath);
+    await mkdir(locations.agentsIndexPath);
+    const debugLines = captureDebugLog(t);
+
+    // act
+    const notices = await syncPluginOptionServers({ ...TARGET, cwd });
+
+    // assert
+    assert.deepStrictEqual(notices, [WAITS]);
+    assert.deepStrictEqual(debugLines, [
+      "[mcp] agents of demo@mp that lose MCP tools not named: EISDIR: illegal operation on a directory, read",
+    ]);
   });
 });
