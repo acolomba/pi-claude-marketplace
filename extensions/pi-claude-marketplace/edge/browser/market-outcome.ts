@@ -441,7 +441,7 @@ type MarketRecord = Pick<MarketplaceEntry, "name" | "scope" | "sourceKey">;
 
 interface Refresh {
   readonly name: string;
-  readonly kind: "updated" | "current" | "kept" | "failed" | "gone";
+  readonly kind: "updated" | "current" | "kept" | "failed" | "gone" | "pending";
   readonly members: readonly BulkMember[];
   readonly lines: readonly string[];
   readonly reason?: string;
@@ -455,7 +455,14 @@ function reasonOf(row: ResolvedMarketplace) {
   return { reason, causes };
 }
 
-/** An absent result for a record that the command set out to update means it disappeared. */
+function dispatchErrors(items: readonly MarketItem[]): readonly MarketItem[] {
+  return items.filter(
+    ({ isOutcome, severity, presentation }) =>
+      isOutcome && severity === "error" && presentation.kind !== "cascade",
+  );
+}
+
+/** A missing row can mean the command stopped before this record. */
 function refreshOf(
   record: MarketRecord,
   after: readonly MarketRecord[],
@@ -470,17 +477,19 @@ function refreshOf(
     ? id
     : shownText(marketplace);
   const row = rows.find(same);
-  const thrown = items.filter(
-    ({ target, presentation }) =>
-      target?.marketplace === marketplace &&
-      target.scope === scope &&
-      presentation.kind === "internal-error",
+  const thrown = dispatchErrors(items).filter(
+    ({ target }) => target?.marketplace === marketplace && target.scope === scope,
   );
-  if ((!row && !thrown.length) || after.find(same)?.sourceKey !== sourceKey) {
+  if (after.find(same)?.sourceKey !== sourceKey) {
     return { name, kind: "gone", members: [], lines: [id + ": no longer added."] };
   }
 
   const retry = { marketplace, scope, sourceKey };
+
+  if (!row && !thrown.length) {
+    return { name, kind: "pending", members: [], lines: [id + ": not started."], retry };
+  }
+
   if (row?.status === "updated") {
     const members = marketMembers(
       row.plugins.map((plugin) => ({ marketplace, scope, row: plugin })),
@@ -498,12 +507,15 @@ function refreshOf(
     return { name, kind: "current", members: [], lines: [] };
   }
 
-  const { reason, causes } = row
-    ? reasonOf(row)
-    : { reason: "Command failed unexpectedly", causes: linesOf(thrown).slice(1) };
+  const { reason, causes } = row ? reasonOf(row) : dispatchFailure(thrown);
   const kind = row?.status === "skipped" ? "kept" : "failed";
   const why = reason || "update failed";
   return { name, kind, reason: why, lines: [id + ": " + why + ".", ...causes], members: [], retry };
+}
+
+function dispatchFailure(items: readonly MarketItem[]) {
+  const [summary = "Command failed unexpectedly", ...causes] = linesOf(items);
+  return { reason: summary.replace(/\.$/u, ""), causes };
 }
 
 function setText(results: readonly Refresh[], scope: Scope | undefined): string {
@@ -536,6 +548,7 @@ function setText(results: readonly Refresh[], scope: Scope | undefined): string 
     ["Not updated", of("kept")],
     ["Failed", of("failed")],
     ["No longer added", of("gone")],
+    ["Not started", of("pending")],
   ] as const;
   return [
     first,
@@ -567,11 +580,11 @@ function setEnd(
 
   const results = records.map((record) => refreshOf(record, after, items, rows));
   const retry = results.flatMap((result) => (result.retry ? [result.retry] : []));
-  const error = items.filter((item) => !item.target && item.presentation.kind === "internal-error");
+  const error = dispatchErrors(items).filter((item) => !item.target);
   const changed = results.filter((result) => result.kind === "updated");
   const already = changed.length ? " Already updated: " + listOf(changed) + "." : "";
   const text = error.length
-    ? "Command failed unexpectedly." + already
+    ? dispatchFailure(error).reason + "." + already
     : setText(results, command.scope);
   const causes = [...results.flatMap((result) => result.lines), ...linesOf(error).slice(1)];
   const members = results.flatMap((result) => result.members);

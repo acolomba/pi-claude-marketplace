@@ -488,3 +488,4 @@ The following cases have an injected assertion failure and a clean rerun. They l
 - RM6-config runs only in Pi. Another terminal declares the marketplace and then adds an unapplied Local plugin key while the question is open.
 - AD11 now includes a second question mark in the token. Retry must still reach the exact mapped address, and raw terminal events must hide the suffix everywhere outside the Source field.
 - MU5-replaced runs only in Pi. Only Pi can replace a failed target in another terminal before Retry reads its source again.
+- MU5-refused runs only in Pi. Only Pi checks the state generation again when the user submits a bulk update.

@@ -515,3 +515,14 @@ Feature: Plugin TUI update marketplace
     When the user has run "/claude:plugin marketplace add {home}/marketplaces/other/tools --scope user"
     When the user presses "Enter" in the plugin browser
     Then the browser reports "✓ Nothing left to retry." and "Update marketplace failed for tools" without reload
+
+  Scenario: A refused update of all marketplaces names the reset and the untouched record
+    Given the marketplace "tools" is published as a dir source
+    Given the marketplace "tools" is added to the project scope
+    When the user opens the plugin picker with "/claude:plugin browse" in pi's terminal
+    When the user presses "Right Right Ctrl+A Enter" in the plugin browser
+    When the installation record of the project scope is rewritten as release "0.23.0" wrote it
+    When the user presses "Enter" in the plugin browser
+    Then the browser reports "⊘ See Messages. project scope refused:" and "❯ Update marketplaces" without reload
+    When the user presses "Escape Right Enter" in the plugin browser
+    Then the browser reports "/claude:plugin reset --scope project --keep-data" and "tools [project]: not started." without reload

@@ -1023,6 +1023,12 @@ cases.push(
     "Only Pi can replace a failed target in another terminal before Retry reads its source again.",
   ),
   route(
+    "MU5-refused",
+    catalog([tools(project)], [app]),
+    "X Right Right Ctrl+A Enter Back Back Exit",
+    "Only Pi checks the state generation again when the user submits a bulk update.",
+  ),
+  route(
     "RM3",
     needed([
       ["app", ["lib"]],
@@ -3933,6 +3939,11 @@ const branches = [
     "update-marketplace",
     "Retry leaves a replacement marketplace alone",
     [["MU5-replaced", [], 15, "stale acceptance"]],
+  ],
+  [
+    "update-marketplace",
+    "A refused update of all marketplaces names the reset and the untouched record",
+    [["MU5-refused", [], 9, "stale acceptance"]],
   ],
   [
     "remove-marketplace",

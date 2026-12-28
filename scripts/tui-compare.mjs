@@ -1327,6 +1327,7 @@ const lengths = {
   "RM1-data": 11,
   "RM6-config": 9,
   "MU5-replaced": 9,
+  "MU5-refused": 8,
   RM3: 9,
   RM4: 9,
   "RM7-refused": 9,

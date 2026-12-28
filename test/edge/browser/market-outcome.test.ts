@@ -13,6 +13,8 @@ import {
 import {
   captureTuiPresentations,
   notify,
+  notifyScopeRootsRefused,
+  notifyStateGenerationRefused,
   notifyUsageError,
 } from "../../../extensions/pi-claude-marketplace/shared/notification-dispatch.ts";
 import { runWithNothingLoaded } from "../../shared/notification-run-seeds.ts";
@@ -742,6 +744,48 @@ describe("PBM-04: updating a set of marketplaces", () => {
       assert.equal(end.text, text);
     });
   }
+
+  for (const gate of ["roots", "generation"] as const) {
+    test("shows the refusal and recovery when the " + gate + " gate stops dispatch", async () => {
+      // arrange
+      const items = await captured((ctx, run) => {
+        if (gate === "roots") {
+          notifyScopeRootsRefused(ctx, run, "shared");
+        } else {
+          notifyStateGenerationRefused(ctx, run, { scope: "user", found: "3" });
+        }
+      });
+
+      // act
+      const end = updateEnd(items, { action }, [record], [record]);
+
+      // assert
+      assert.equal(end.isError, true);
+      assert.equal(end.text, items[0]?.text);
+      assert.deepEqual(end.causes, ["tools [user]: not started."]);
+      assert.deepEqual(end.retry, [target]);
+    });
+  }
+
+  test("a stopped batch separates completed work from a pending update and a removal", async () => {
+    // arrange
+    const pending = { ...record, name: "later" };
+    const gone = { ...record, name: "gone" };
+    const items = await saying([changed], new Error("Stopped."));
+
+    // act
+    const end = updateEnd(items, { action }, [record, pending, gone], [record, pending]);
+
+    // assert
+    assert.deepEqual(end.causes, [
+      "tools [user]: updated.",
+      "later [user]: not started.",
+      "gone [user]: no longer added.",
+      "Stopped.",
+    ]);
+    assert.deepEqual(end.retry, [{ ...target, marketplace: "later" }]);
+    assert.equal(end.text, "Command failed unexpectedly. Already updated: tools.");
+  });
 
   test("a marketplace that disappears leaves no retry", async () => {
     // arrange
