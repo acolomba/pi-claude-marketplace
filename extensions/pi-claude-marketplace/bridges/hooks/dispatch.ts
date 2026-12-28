@@ -115,6 +115,7 @@ import { compactTrigger } from "./payloads/compact-trigger.ts";
 import { withToolFacts } from "./payloads/tool-event-facts.ts";
 import { expansionPrompt } from "./payloads/user-prompt-expansion.ts";
 import {
+  asksForTool,
   judgedNestedTool,
   namedByResult,
   proxiedArguments,
@@ -140,6 +141,7 @@ import type {
   ToolResultEvent,
   ToolResultEventResult,
 } from "../../platform/pi-api.ts";
+import type { CallRuns } from "./call-runs.ts";
 import type { CompactionCancel, HookAdapterContext } from "./event-adapters.ts";
 import type { HookExecResult, HookFailure } from "./exec-result.ts";
 import type { HookBlock } from "./hook-labels.ts";
@@ -149,7 +151,7 @@ import type { ClaudeSessionStartEvent } from "./payloads/session-start.ts";
 import type { HookToolFacts } from "./payloads/tool-event-facts.ts";
 import type { UserPromptExpansionEvent } from "./payloads/user-prompt-expansion.ts";
 import type { RoutingEntry } from "./routing-state.ts";
-import type { HooksRuntime } from "./runtime.ts";
+import type { HooksRuntime, ProxiedCall } from "./runtime.ts";
 import type { DedupedRoutingEntry } from "./skill-hook-overlay.ts";
 
 /**
@@ -800,6 +802,25 @@ function withoutUnsureInput(
   return reason === undefined ? result : { kind: "block", reason };
 }
 
+// D-PO5-04: what `result` gives in this run of the hook `entry` for the view's call.
+// A run of a call that no other run can follow gives all of it.
+function givenByRun(
+  result: HookExecResult,
+  entry: DedupedRoutingEntry,
+  view: HookEventView,
+): HookExecResult {
+  const given = withoutUnsureInput(result, entry, view);
+  if (view.runs === undefined) {
+    return given;
+  }
+
+  if ("succeeded" in given && onceCopiesOf(entry).length > 0) {
+    view.runs.keepUsedUp(entry);
+  }
+
+  return view.runs.firstGiven(hookDedupeKey(entry), given, (view.event as ToolCallEvent).input);
+}
+
 // Run the matching hooks of `bucket` for the view's event and fold their
 // outcomes.
 async function runAndFold(
@@ -815,7 +836,7 @@ async function runAndFold(
   const hooks = matchingHooks(bucket, event, ctx, matcherFires, view.tool);
   const execute = eventExecutor(executor, runtime, ctx, pi);
   const outcomes = await runHooks(runtime, hooks, async (entry) =>
-    withoutUnsureInput(await execute(entry, event), entry, view),
+    givenByRun(await execute(entry, event), entry, view),
   );
   return outcomes === undefined ? NOOP_FOLD : foldOutcomes(outcomes);
 }
@@ -1465,7 +1486,14 @@ export function compositeHandlerFor<E extends CompositeDispatchEvent>(
       showHookNotices(runtime, ctx, pi, postCompactNotices(trigger, folded.outcomes));
     }
 
-    const context = { runtime, ctx, pi, attributedTo: folded.attributedTo, tools };
+    const context = {
+      runtime,
+      ctx,
+      pi,
+      attributedTo: folded.attributedTo,
+      tools,
+      otherServers: view.tool?.proxied?.otherServers === true,
+    };
     return (await adaptForEvent(claudeEvent, folded, view.event, context)) as CompositeReturnFor<E>;
   };
 
@@ -1488,7 +1516,10 @@ export function compositeHandlerFor<E extends CompositeDispatchEvent>(
       dropStalePromptContext(runtime, event as InputEvent);
     }
 
-    const bucket = runtime.getRoutingBucket(claudeEvent);
+    const bucket = [
+      ...runtime.getRoutingBucket(claudeEvent),
+      ...(claudeEvent === "PreToolUse" ? usedUpAround(runtime, event as ToolCallEvent) : []),
+    ];
     if (bucket.length === 0) {
       return undefined as CompositeReturnFor<E>;
     }
@@ -1502,11 +1533,13 @@ export function compositeHandlerFor<E extends CompositeDispatchEvent>(
       agentCheck === undefined ? false : await agentCheck,
     );
     for (const view of views) {
-      // eslint-disable-next-line no-await-in-loop -- D-PO5-04: the hooks of a view see the input that the hooks of the views before it left, and none starts after a block
+      // eslint-disable-next-line no-await-in-loop -- D-PO5-04: a view gives only what the views before it did not give, and no hook starts after a block
       const answer: unknown = await judge(view, bucket, event, ctx);
       if (answer !== undefined) {
         return answer as CompositeReturnFor<E>;
       }
+
+      passChangedArguments(view, event);
     }
 
     return undefined as CompositeReturnFor<E>;
@@ -2008,6 +2041,13 @@ function matchValue(claudeEvent: CompositeDispatchEvent, event: unknown): string
 interface HookEventView {
   readonly event: unknown;
   readonly tool: McpToolIdentity | undefined;
+  /** D-PO5-04: the runs of the hooks for the call, when it can run a hook again. */
+  readonly runs?: CallRuns;
+  /**
+   * D-PO5-04: the arguments that a proxy's call gives the tool. The event holds a
+   * copy of them, which the hooks can change.
+   */
+  readonly given?: Record<string, unknown>;
 }
 
 function toolEventMcpLiterals(runtime: HooksRuntime): string[] {
@@ -2043,7 +2083,7 @@ function adapterResultToolName(details: unknown): string | undefined {
 }
 
 /** A tool event as the hooks see it, and its tool. */
-interface ToolEventView<T extends ToolCallEvent | ToolResultEvent> {
+interface ToolEventView<T extends ToolCallEvent | ToolResultEvent> extends HookEventView {
   readonly event: T;
   readonly tool: McpToolIdentity;
 }
@@ -2114,9 +2154,11 @@ function isSkippedProxyCall(event: ToolCallEvent | ToolResultEvent, tools: HookT
 /**
  * The views of a call before it runs, one for each tool that its hooks judge it
  * as. A call that asks a proxy for a tool of a server in memory is a call of that
- * tool, once for each server that it can reach when it names none. The nested call
- * that the adapter can make for it has no view, and so no hook (D-PO5-04). Any
- * other call of a proxy has none either (D-CF5-12), and it reads no tool.
+ * tool, once for each server that it can reach when it names none, and each view has
+ * the arguments as the call gives them. The nested call that the adapter can make for
+ * it has no view, and so no hook. A nested call of another tool has one, and it gets
+ * back the arguments that the hooks changed for a server in memory (D-PO5-04). Any
+ * other call of a proxy has no view (D-CF5-12), and it reads no tool.
  */
 function toolCallViews(
   runtime: HooksRuntime,
@@ -2126,13 +2168,58 @@ function toolCallViews(
 ): readonly ToolEventView<ToolCallEvent>[] {
   const call = runtime.proxiedCall(event.toolCallId);
   if (call !== undefined) {
-    const input = proxiedArguments(event);
-    return call.tools.map((proxied) => proxiedToolView(event, proxied, input));
+    const { runs } = call;
+    const given = proxiedArguments(event);
+    runs?.keepChange(given, given);
+    return call.tools.map((proxied) => ({
+      ...proxiedToolView(event, proxied, { ...given }),
+      ...(runs !== undefined && { runs }),
+      given,
+    }));
   }
 
-  return judgedNestedTool(runtime, event, tools) !== undefined || isSkippedProxyCall(event, tools)
-    ? []
-    : [directToolView(runtime, event, tools, agentCall)];
+  if (judgedNestedTool(runtime, event, tools) !== undefined || isSkippedProxyCall(event, tools)) {
+    return [];
+  }
+
+  const around = proxiedCallAround(runtime, event);
+  const given = around?.runs?.takeGiven(event.input);
+  if (given !== undefined) {
+    replaceToolCallInput(event, given);
+  }
+
+  // Another tool can be nested here: a script that the proxy runs. Its call is no
+  // repetition, so all that its hooks give counts.
+  const isSameCall = given !== undefined || (around && asksForTool(around, event.toolName));
+  const view = directToolView(runtime, event, tools, agentCall);
+  return [isSameCall && around?.runs !== undefined ? { ...view, runs: around.runs } : view];
+}
+
+// D-PO5-04: the proxy's call that issued the nested call `event`.
+function proxiedCallAround(
+  runtime: HooksRuntime,
+  { parentToolCallId }: ToolCallEvent,
+): ProxiedCall | undefined {
+  return parentToolCallId === undefined ? undefined : runtime.proxiedCall(parentToolCallId);
+}
+
+// D-PO5-04: the `once` hooks that the runs for the proxy's call around `event` used up.
+// They judged that call as one of a server in memory, so they still judge this one.
+function usedUpAround(runtime: HooksRuntime, event: ToolCallEvent): readonly RoutingEntry[] {
+  return proxiedCallAround(runtime, event)?.runs?.usedUp ?? [];
+}
+
+// D-PO5-04: gives the proxy the arguments that the hooks of `view` changed.
+function passChangedArguments({ event: seen, runs, given }: HookEventView, event: unknown): void {
+  if (runs === undefined || given === undefined) {
+    return;
+  }
+
+  const { input } = seen as ToolCallEvent;
+  if (!isDeepStrictEqual(input, given)) {
+    (event as { readonly input: Record<string, unknown> }).input.args = input;
+    runs.keepChange(given, input);
+  }
 }
 
 /**
@@ -2198,8 +2285,8 @@ function hookEventViews(
 ): readonly HookEventView[] {
   return claudeEvent === "PreToolUse"
     ? toolCallViews(runtime, event as ToolCallEvent, tools, agentCall).map((seen) => ({
+        ...seen,
         event: withToolFacts(seen.event, mcpServerFacts(runtime, seen.tool)),
-        tool: seen.tool,
       }))
     : [{ event, tool: undefined }];
 }

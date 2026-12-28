@@ -2,6 +2,7 @@ import assert from "node:assert/strict";
 import { describe, test } from "node:test";
 
 import {
+  asksForTool,
   judgedNestedTool,
   namedByResult,
   proxiedArguments,
@@ -188,10 +189,9 @@ describe("recordProxiedCall", () => {
     recordProxiedCall(runtime, call, memoryView(), () => [`mcp__plugin_my-demo_srv__${tool}`]);
 
     // assert
-    assert.deepStrictEqual(runtime.proxiedCall("outer"), {
-      tools: [{ serverKey: SERVER_KEY, spelling: tool }],
-      nested: false,
-    });
+    assert.deepStrictEqual(runtime.proxiedCall("outer")?.tools, [
+      { serverKey: SERVER_KEY, spelling: tool },
+    ]);
   });
 
   test("notes the nested call of a call that asked a proxy for a tool (D-PO5-04)", () => {
@@ -209,10 +209,7 @@ describe("recordProxiedCall", () => {
     );
 
     // assert
-    assert.deepStrictEqual(runtime.proxiedCall("outer"), {
-      tools: [{ serverKey: SERVER_KEY, spelling: "get-it" }],
-      nested: true,
-    });
+    assert.strictEqual(runtime.proxiedCall("outer")?.nested, true);
   });
 });
 
@@ -418,4 +415,22 @@ describe("proxiedArguments", () => {
     toolInput.text = "from-hook";
     assert.deepStrictEqual(event.input, { tool: "get-it", args: { text: "from-hook" } });
   });
+});
+
+describe("asksForTool", () => {
+  for (const { toolName, asked } of [
+    { toolName: "mcp__github__get_it", asked: true },
+    { toolName: "codemode", asked: false },
+  ]) {
+    test(`says that a call for get-it ${asked ? "asks" : "does not ask"} for ${toolName} (D-PO5-04)`, () => {
+      // arrange
+      const call = { tools: [{ serverKey: SERVER_KEY, spelling: "get-it" }], nested: true };
+
+      // act
+      const asks = asksForTool(call, toolName);
+
+      // assert
+      assert.strictEqual(asks, asked);
+    });
+  }
 });

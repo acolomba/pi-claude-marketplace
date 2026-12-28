@@ -1003,15 +1003,12 @@ test("keeps the tools that a call can ask a proxy for until the run's calls are 
   runtime.recordProxiedCall("a", proxied);
 
   // act
-  const during = [runtime.proxiedCall("a"), runtime.proxiedCall("b")];
+  const during = [runtime.proxiedCall("a")?.tools, runtime.proxiedCall("b")];
   runtime.clearToolCallMarks();
   const cleared = runtime.proxiedCall("a");
 
   // assert
-  assert.deepStrictEqual(
-    [during, cleared],
-    [[{ tools: proxied, nested: false }, undefined], undefined],
-  );
+  assert.deepStrictEqual([during, cleared], [[proxied, undefined], undefined]);
 });
 
 test("notes a nested call only for the call that asked a proxy for a tool (D-PO5-04)", () => {
@@ -1027,9 +1024,26 @@ test("notes a nested call only for the call that asked a proxy for a tool (D-PO5
 
   // assert
   assert.deepStrictEqual(
-    [runtime.proxiedCall("a"), runtime.proxiedCall("b"), runtime.proxiedCall("c")],
-    [{ tools: proxied, nested: true }, { tools: proxied, nested: false }, undefined],
+    ["a", "b", "c"].map((id) => runtime.proxiedCall(id)?.nested),
+    [true, false, undefined],
   );
+});
+
+test("keeps what the hooks gave for a proxy's call until its second nested call (D-PO5-04)", () => {
+  // arrange
+  const runtime = createHooksRuntime();
+  runtime.recordProxiedCall("a", [{ serverKey: "plugin_demo_srv_", spelling: "echo" }]);
+  const recorded = runtime.proxiedCall("a")?.runs;
+
+  // act
+  const kept = [1, 2, 3].map(() => {
+    runtime.recordNestedCall("a");
+    return runtime.proxiedCall("a")?.runs;
+  });
+
+  // assert
+  assert.deepStrictEqual(recorded?.usedUp, []);
+  assert.deepStrictEqual(kept, [recorded, undefined, undefined]);
 });
 
 test("counts each call of a parallel batch from the batch's last top-level mark (D-PG6-06)", () => {

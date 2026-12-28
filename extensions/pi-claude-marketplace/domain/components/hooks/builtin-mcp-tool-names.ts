@@ -33,6 +33,7 @@ import {
   proxiedPatternNames,
   proxiedToolIs,
   proxiedToolName,
+  separatorSpellings,
 } from "./proxied-tool-names.ts";
 
 import type { ProxiedTool } from "./proxied-tool-names.ts";
@@ -371,18 +372,36 @@ export function cutNameFitsPattern(source: string, { proxied }: McpToolIdentity)
 }
 
 /**
- * The names of `tool` that a hook's pattern is tested against: the name that
- * the hooks see, and for a call of a proxy tool each name that its spelling can
- * stand for (D-PO5-04).
+ * The names of `tool` that a hook's pattern is tested against: the name that the
+ * hooks see first. For a tool of Pi's built-in MCP or of a server in memory, a `_`
+ * in the tool's part can stand for a `-`, so each name that the part can stand for
+ * follows. When another tool has the same name and Pi adds a hash, the name without
+ * the hash counts too. A cut name shows only the start of the tool. A call of a proxy
+ * tool gives each name that its spelling can stand for (D-PO5-04).
  */
 export function hookPatternNames(tool: McpToolIdentity): readonly string[] {
-  const { memoryServer, proxied } = tool;
-  if (memoryServer === undefined || proxied === undefined) {
-    return [claudeFormToolName(tool)];
+  const server = toolServerOf(tool);
+  const seen = claudeFormToolName(tool);
+  if (server === undefined) {
+    return [seen];
   }
 
-  const prefix = claudeServerPrefix(memoryServerNames(memoryServer));
-  return proxiedPatternNames(proxied).map((name) => `${prefix}${name}`);
+  const prefix = claudeServerPrefix(server);
+  if (tool.proxied !== undefined) {
+    return proxiedPatternNames(tool.proxied).map((name) => `${prefix}${name}`);
+  }
+
+  if (!seen.startsWith(prefix)) {
+    return [seen];
+  }
+
+  const name = seen.slice(prefix.length);
+  const unhashed = looksLikeCutAdapterToolName(tool.piName)
+    ? name
+    : name.replace(NAME_HASH_SUFFIX, "");
+  return [...new Set([name, unhashed].flatMap(separatorSpellings))].map(
+    (spelled) => `${prefix}${spelled}`,
+  );
 }
 
 /**

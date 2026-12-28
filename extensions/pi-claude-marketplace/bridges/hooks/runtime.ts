@@ -2,6 +2,7 @@ import { usesNetwork } from "../../domain/components/hooks/handler-types.ts";
 import { activeAgentName, isSubagentChild } from "../../platform/subagent-child.ts";
 import { hookDebugLog } from "../../shared/debug-log.ts";
 
+import { createCallRuns } from "./call-runs.ts";
 import { findMcpServer, hookMcpServerKey } from "./mcp-server-table.ts";
 
 import type { BucketAEvent } from "../../domain/components/hook-events.ts";
@@ -16,6 +17,7 @@ import type {
   SessionStartEvent,
 } from "../../platform/pi-api.ts";
 import type { Scope } from "../../shared/types.ts";
+import type { CallRuns } from "./call-runs.ts";
 import type { ChildRootSession } from "./child-root-session.ts";
 import type { ChildLike, TimerLadder } from "./exec-timer.ts";
 import type { McpServerEntry } from "./mcp-server-table.ts";
@@ -153,6 +155,11 @@ export interface ProxiedCall {
   readonly tools: readonly ProxiedTool[];
   /** Whether the call issued a nested call. */
   readonly nested: boolean;
+  /**
+   * What the hooks gave for the call. A second nested call is a call of its own, such
+   * as one that a script makes, so there is no record for it.
+   */
+  readonly runs?: CallRuns;
 }
 
 /** Result of advancing the shared Stop re-entry counter. */
@@ -899,13 +906,18 @@ export function createHooksRuntime({
     },
 
     recordProxiedCall(toolCallId: string, tools: readonly ProxiedTool[]): void {
-      proxiedCalls.set(toolCallId, { tools, nested: false });
+      proxiedCalls.set(toolCallId, { tools, nested: false, runs: createCallRuns() });
     },
 
     recordNestedCall(toolCallId: string): void {
       const call = proxiedCalls.get(toolCallId);
       if (call !== undefined) {
-        proxiedCalls.set(toolCallId, { ...call, nested: true });
+        const { runs, ...kept } = call;
+        proxiedCalls.set(toolCallId, {
+          ...kept,
+          nested: true,
+          ...(!call.nested && runs !== undefined && { runs }),
+        });
       }
     },
 

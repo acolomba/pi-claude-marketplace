@@ -60,6 +60,19 @@ Given(
   },
 );
 
+// D-PO5-04: Pi declares a deferred tool, such as one of a server in memory, only
+// once its `tool_search` loads it, and Pi has that tool only when it is named.
+Given(
+  "pi runs with the scripted model, the mcp implementation, and the tool allowlist {string}",
+  { timeout: PROFILE_PI_START_TIMEOUT_MS },
+  async function (this: ScenarioWorld, allowlist: string) {
+    await this.usePiWithProfile({
+      ...mcpImplementationLaunch(this.mcpProfile),
+      toolAllowlist: allowlist.split(","),
+    });
+  },
+);
+
 // A profile Pi's environment is fixed when it starts, so a command that reads
 // a variable, such as an install that withholds a credential (AVAR-05), runs
 // in a Pi started with it. The extension that sets the variable loads first,

@@ -10422,6 +10422,63 @@ function proxiedToolResult(isError: boolean, details?: unknown): ToolResultEvent
   };
 }
 
+describe("patterns with a - on a direct call of a tool whose name Pi folds (D-PO5-04, D-P5-05)", () => {
+  for (const { server, piName, toolView } of [
+    {
+      server: "plugin_my-demo_srv",
+      piName: "mcp__plugin_my_demo_srv___delete_repo",
+      toolView: createMemoryToolView(
+        "plugin_my-demo_srv_",
+        "mcp__plugin_my_demo_srv___delete_repo",
+        "mcp__plugin_my_demo_srv_",
+      ),
+    },
+    {
+      server: "issue-tracker",
+      piName: "mcp__issue_tracker__delete_repo",
+      toolView: {
+        ...createBuiltinToolView([]),
+        identify: (name: string) => ({ piName: name, builtinServer: "issue-tracker" }),
+      },
+    },
+  ]) {
+    for (const { rawMatcher, denied } of [
+      { rawMatcher: `mcp__${server}__(delete-repo|drop-repo)`, denied: true },
+      { rawMatcher: "mcp__.*__delete-.*", denied: true },
+      { rawMatcher: `^mcp__${server}__delete-repo$`, denied: true },
+      { rawMatcher: `^mcp__${server}__delete_repo$`, denied: true },
+      { rawMatcher: `mcp__${server}__(drop-repo|list-repo)`, denied: false },
+    ]) {
+      test(`a denying hook for ${rawMatcher} ${denied ? "stops" : "lets pass"} the tool delete-repo of ${server}`, async () => {
+        // arrange
+        const runtime = createHooksRuntime();
+        runtime.advanceGeneration();
+        runtime.setRoutingBucket(
+          "PreToolUse",
+          builtinToolEntries("PreToolUse", [{ pluginId: "guard", rawMatcher }]),
+        );
+        const handler = compositeHandlerFor(
+          runtime,
+          "PreToolUse",
+          runtime.currentGeneration(),
+          undefined,
+          createEventKeepingExecutor({ guard: { kind: "block", reason: "no" } }, []),
+          toolView,
+        );
+
+        // act
+        const answer = await handler(
+          createToolCallEvent(piName, {}),
+          createExtensionContext("/workspace/memory"),
+        );
+
+        // assert
+        assert.strictEqual(answer?.block === true, denied);
+      });
+    }
+  }
+});
+
 describe("calls that ask a memory server's own proxy for a tool (D-PO5-04)", () => {
   test("the PreToolUse hooks that name the tool in any form run once and see its Claude name and its arguments", async () => {
     // arrange
@@ -10923,6 +10980,318 @@ describe("calls that ask the mcp proxy for a tool of a memory server (D-PO5-04)"
 
     // assert
     assert.deepStrictEqual(received, []);
+  });
+});
+
+/** Gives a hook's result from the event that the hook sees. */
+type HookScript = (event: ToolCallEvent) => HookExecResult;
+
+/**
+ * The PreToolUse handler of a session with the servers `a` and `b` in memory, whose
+ * only hook runs for every tool and gives what `script` says.
+ */
+function createEveryToolHandler(
+  script: HookScript,
+  options: { readonly pi?: ExtensionAPI; readonly entry?: Partial<RoutingEntry> } = {},
+): {
+  readonly runtime: HooksRuntime;
+  readonly handle: ReturnType<typeof compositeHandlerFor<"PreToolUse">>;
+  readonly seen: [string, unknown][];
+} {
+  const runtime = createHooksRuntime();
+  runtime.advanceGeneration();
+  const seen: [string, unknown][] = [];
+  runtime.setRoutingBucket(
+    "PreToolUse",
+    builtinToolEntries("PreToolUse", [{ pluginId: "every", rawMatcher: "*" }]).map((entry) => ({
+      ...entry,
+      ...options.entry,
+    })),
+  );
+  const handle = compositeHandlerFor(
+    runtime,
+    "PreToolUse",
+    runtime.currentGeneration(),
+    options.pi,
+    (_entry, event) => {
+      const call = event as ToolCallEvent;
+      seen.push([call.toolName, structuredClone(call.input)]);
+      return Promise.resolve(script(call));
+    },
+    createFrozenToolView("plugin_demo_a_", "plugin_demo_b_"),
+  );
+  return { runtime, handle, seen };
+}
+
+/** The call of a tool of a server with an entry that the adapter makes for the call of `mcp`. */
+function nestedFileCall(input: Record<string, unknown>): ToolCallEvent {
+  return {
+    ...createToolCallEvent("mcp__plugin_demo_github__echo", input),
+    toolCallId: "dispatch-call/1",
+    parentToolCallId: "dispatch-call",
+  };
+}
+
+/** A terminal whose user allows each call that a hook asks about, with the dialogs' titles. */
+function createAllowingTerminal(titles: string[]): ExtensionContext {
+  return Object.defineProperties(createExtensionContext("/workspace/runs"), {
+    mode: { value: "tui" },
+    ui: {
+      get: () => ({
+        confirm: (title: string): Promise<boolean> => {
+          titles.push(title);
+          return Promise.resolve(true);
+        },
+      }),
+    },
+  });
+}
+
+/** Puts `[t] ` before the text of a call, as a hook that is not idempotent. */
+function prefixText(event: ToolCallEvent): HookExecResult {
+  const input = event.input as { readonly text: string };
+  return { kind: "mutate", updatedInput: { ...input, text: `[t] ${input.text}` } };
+}
+
+describe("a hook that runs more than once for one call through the mcp proxy (D-PO5-04)", () => {
+  test("changes the input once, from the arguments of the call, for each server that the call can reach", async () => {
+    // arrange
+    const { handle, seen } = createEveryToolHandler(prefixText);
+    const call = createToolCallEvent("mcp", { tool: "echo", args: '{"text":"one"}' });
+
+    // act
+    const answer = await handle(call, createExtensionContext("/workspace/runs"));
+
+    // assert
+    assert.strictEqual(answer, undefined);
+    assert.deepStrictEqual(seen, [
+      ["mcp__plugin_demo_a__echo", { text: "one" }],
+      ["mcp__plugin_demo_b__echo", { text: "one" }],
+    ]);
+    assert.deepStrictEqual(call.input, { tool: "echo", args: { text: "[t] one" } });
+  });
+
+  for (const { title, nestedInput, seenInput, changed } of [
+    {
+      title: "sees the arguments of the call and changes them once on the nested call",
+      nestedInput: { text: "[t] one" },
+      seenInput: { text: "one" },
+      changed: { text: "[t] one" },
+    },
+    {
+      title: "changes nothing on a nested call whose input another program changed too",
+      nestedInput: { text: "[t] one", page: 2 },
+      seenInput: { text: "[t] one", page: 2 },
+      changed: { text: "[t] one", page: 2 },
+    },
+  ]) {
+    test(`${title} of a server with an entry`, async () => {
+      // arrange
+      const { handle, seen } = createEveryToolHandler(prefixText);
+      const ctx = createExtensionContext("/workspace/runs");
+      await handle(createToolCallEvent("mcp", { tool: "echo", args: { text: "one" } }), ctx);
+      const nested = nestedFileCall(nestedInput);
+
+      // act
+      const answer = await handle(nested, ctx);
+
+      // assert
+      assert.strictEqual(answer, undefined);
+      assert.deepStrictEqual(seen.at(-1), ["mcp__plugin_demo_github__echo", seenInput]);
+      assert.deepStrictEqual(nested.input, changed);
+    });
+  }
+
+  for (const { title, reasonOf, asked } of [
+    {
+      title: "asks the user once with one reason",
+      reasonOf: () => "sure?",
+      asked: ["mcp__plugin_demo_a__echo"],
+    },
+    {
+      title: "asks the user again with another reason",
+      reasonOf: (toolName: string) => toolName,
+      asked: [
+        "mcp__plugin_demo_a__echo",
+        "mcp__plugin_demo_b__echo",
+        "mcp__plugin_demo_github__echo",
+      ],
+    },
+  ]) {
+    test(title, async () => {
+      // arrange
+      const { handle } = createEveryToolHandler(({ toolName }) => ({
+        kind: "mutate",
+        permissionDecision: "ask",
+        permissionDecisionReason: reasonOf(toolName),
+      }));
+      const titles: string[] = [];
+      const ctx = createAllowingTerminal(titles);
+
+      // act
+      await handle(createToolCallEvent("mcp", { tool: "echo" }), ctx);
+      const answer = await handle(nestedFileCall({}), ctx);
+
+      // assert
+      assert.strictEqual(answer, undefined);
+      assert.deepStrictEqual(
+        titles,
+        asked.map((toolName) => `PreToolUse:${toolName} hook asks to allow this call`),
+      );
+    });
+  }
+
+  for (const { title, nestedCalls, asked } of [
+    {
+      title: "asks the user again for the call of another tool under the call",
+      nestedCalls: [{ toolName: "codemode", input: { code: "run()" } }],
+      asked: ["mcp__plugin_demo_a__echo", "codemode"],
+    },
+    {
+      title: "asks the user again for a second nested call",
+      nestedCalls: [
+        { toolName: "mcp__plugin_demo_github__echo", input: { text: "one" } },
+        { toolName: "mcp__plugin_demo_github__echo", input: { text: "one" } },
+      ],
+      asked: ["mcp__plugin_demo_a__echo", "mcp__plugin_demo_github__echo"],
+    },
+    {
+      title: "does not ask again for the nested call with other arguments and the name of the tool",
+      nestedCalls: [{ toolName: "mcp__plugin_demo_github__echo", input: { text: "two" } }],
+      asked: ["mcp__plugin_demo_a__echo"],
+    },
+    {
+      title: "does not ask again for the nested call with the arguments and a cut name",
+      nestedCalls: [{ toolName: "mcp__plugin_demo_github__e_0a1b2c3d", input: { text: "one" } }],
+      asked: ["mcp__plugin_demo_a__echo"],
+    },
+  ]) {
+    test(title, async () => {
+      // arrange
+      const { handle } = createEveryToolHandler(() => ({
+        kind: "mutate",
+        permissionDecision: "ask",
+        permissionDecisionReason: "sure?",
+      }));
+      const titles: string[] = [];
+      const ctx = createAllowingTerminal(titles);
+      const call = createToolCallEvent("mcp", { tool: "echo", args: { text: "one" } });
+      await handle(call, ctx);
+
+      // act
+      for (const [index, nested] of nestedCalls.entries()) {
+        await handle(
+          { ...nestedFileCall(nested.input), ...nested, toolCallId: `nested-${String(index)}` },
+          ctx,
+        );
+      }
+
+      // assert
+      assert.deepStrictEqual(
+        titles,
+        asked.map((toolName) => `PreToolUse:${toolName} hook asks to allow this call`),
+      );
+    });
+  }
+
+  test("changes the input of the call of another tool under the call", async () => {
+    // arrange
+    const { handle } = createEveryToolHandler(prefixText);
+    const ctx = createExtensionContext("/workspace/runs");
+    await handle(createToolCallEvent("mcp", { tool: "echo", args: { text: "one" } }), ctx);
+    const nested = {
+      ...nestedFileCall({ text: "two" }),
+      toolName: "mcp__plugin_demo_github__send",
+    };
+
+    // act
+    await handle(nested, ctx);
+
+    // assert
+    assert.deepStrictEqual(nested.input, { text: "[t] two" });
+  });
+
+  test("gives the model its context once", async () => {
+    // arrange
+    const sent: SentMessage[] = [];
+    const { handle } = createEveryToolHandler(
+      () => ({ kind: "noop", additionalContext: "be brief" }),
+      { pi: createMessagePi(sent) },
+    );
+    const ctx = createExtensionContext("/workspace/runs");
+
+    // act
+    await handle(createToolCallEvent("mcp", { tool: "echo" }), ctx);
+    await handle(nestedFileCall({}), ctx);
+
+    // assert
+    assert.deepStrictEqual(sent, [
+      toolContextMessage("PreToolUse:mcp__plugin_demo_a__echo hook additional context: be brief"),
+    ]);
+  });
+
+  test("still denies the nested call of a server with an entry after the runs before it", async () => {
+    // arrange
+    const { handle } = createEveryToolHandler(({ toolName }) =>
+      toolName === "mcp__plugin_demo_github__echo"
+        ? { kind: "block", reason: "no" }
+        : { kind: "noop" },
+    );
+    const ctx = createExtensionContext("/workspace/runs");
+    const answerBefore = await handle(createToolCallEvent("mcp", { tool: "echo" }), ctx);
+
+    // act
+    const answer = await handle(nestedFileCall({}), ctx);
+
+    // assert
+    assert.strictEqual(answerBefore, undefined);
+    assert.deepStrictEqual(answer, {
+      block: true,
+      reason: "PreToolUse:mcp__plugin_demo_github__echo hook error: no",
+    });
+  });
+
+  test("a skill's once hook is used up by the call and still denies its nested call", async () => {
+    // arrange
+    const origin = { kind: "skill", skill: "review", start: 1, group: 0, handler: 0 } as const;
+    const { runtime, handle, seen } = createEveryToolHandler(
+      ({ toolName }) =>
+        toolName === "mcp__plugin_demo_github__echo"
+          ? { kind: "block", reason: "no" }
+          : { kind: "noop", succeeded: true },
+      {
+        entry: { origin, handlerDecl: { type: "command", command: "guard", once: true } },
+      },
+    );
+    runtime.skillHookShares.set("review", {
+      counts: { hooks: 1, matcherCharacters: 1 },
+      scope: "user",
+      marketplace: "dispatch-catalog",
+      pluginId: "every",
+      resolvedSource: asAbsolutePluginRoot("/plugins/every"),
+      config: {},
+      ifPredicates: new Map(),
+      options: resolveOptions(undefined),
+      skill: "review",
+      start: 1,
+      spent: new Set(),
+    });
+    const ctx = createExtensionContext("/workspace/runs");
+    await handle(createToolCallEvent("mcp", { tool: "echo" }), ctx);
+
+    // act
+    const answer = await handle(nestedFileCall({}), ctx);
+    await handle({ ...createToolCallEvent("mcp", { tool: "echo" }), toolCallId: "next" }, ctx);
+
+    // assert
+    assert.deepStrictEqual(answer, {
+      block: true,
+      reason: "PreToolUse:mcp__plugin_demo_github__echo hook error: no",
+    });
+    assert.deepStrictEqual(
+      seen.map(([toolName]) => toolName),
+      ["mcp__plugin_demo_a__echo", "mcp__plugin_demo_b__echo", "mcp__plugin_demo_github__echo"],
+    );
   });
 });
 

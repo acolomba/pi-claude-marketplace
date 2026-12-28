@@ -8,7 +8,9 @@ import {
   proxiedPatternNames,
   proxiedToolIs,
   proxiedToolName,
+  separatorSpellings,
   spellingNamesServer,
+  spellsPiName,
 } from "../../../../extensions/pi-claude-marketplace/domain/components/hooks/proxied-tool-names.ts";
 
 const SERVER_KEY = "plugin_my-demo_srv_";
@@ -264,7 +266,7 @@ describe("proxiedPatternNames", () => {
     {
       title: "three spellings of a name with more separators than the limit",
       spelling: "a-b_c_d_e_f_g_h",
-      names: ["a_b_c_d_e_f_g_h", "a-b_c_d_e_f_g_h", "a-b-c-d-e-f-g-h"],
+      names: ["a_b_c_d_e_f_g_h", "a-b-c-d-e-f-g-h", "a-b_c_d_e_f_g_h"],
     },
     {
       title: "the one name that the hooks see of a cut name",
@@ -278,6 +280,48 @@ describe("proxiedPatternNames", () => {
 
       // assert
       assert.deepStrictEqual(patternNames, names);
+    });
+  }
+});
+
+describe("separatorSpellings", () => {
+  for (const { title, name, spellings } of [
+    { title: "a name with no separator", name: "echo", spellings: ["echo"] },
+    {
+      title: "each - that a _ can stand for",
+      name: "get_it_now",
+      spellings: ["get_it_now", "get_it-now", "get-it_now", "get-it-now"],
+    },
+    {
+      title: "only the name and every _ as - over the limit",
+      name: "a_b_c_d_e_f_g_h",
+      spellings: ["a_b_c_d_e_f_g_h", "a-b-c-d-e-f-g-h"],
+    },
+  ]) {
+    test(`gives ${title} (D-PO5-04)`, () => {
+      // act
+      const names = separatorSpellings(name);
+
+      // assert
+      assert.deepStrictEqual(names, spellings);
+    });
+  }
+});
+
+describe("spellsPiName", () => {
+  for (const { spelling, piName, spelled } of [
+    { spelling: "get-it", piName: "mcp__github__get_it", spelled: true },
+    { spelling: "mcp__github__get-it", piName: "mcp__github__get_it", spelled: true },
+    { spelling: "echo", piName: "echo", spelled: true },
+    { spelling: "get-it", piName: "mcp__github__drop_it", spelled: false },
+    { spelling: "e", piName: "codemode", spelled: false },
+  ]) {
+    test(`reads ${spelling} ${spelled ? "as" : "not as"} the tool ${piName} (D-PO5-04)`, () => {
+      // act
+      const matches = spellsPiName(spelling, piName);
+
+      // assert
+      assert.strictEqual(matches, spelled);
     });
   }
 });

@@ -327,9 +327,47 @@ describe("hookPatternNames", () => {
       names: ["mcp__plugin_hook-demo_stub-server__echo"],
     },
     {
-      title: "one name for a tool of a server in memory",
+      title: "each name that a _ of a tool of Pi's built-in MCP can stand for",
+      tool: hookDemoTool("mcp__plugin_hook_demo_stub_server__get_it"),
+      names: [
+        "mcp__plugin_hook-demo_stub-server__get_it",
+        "mcp__plugin_hook-demo_stub-server__get-it",
+      ],
+    },
+    {
+      title: "each name that a _ of a tool of a server in memory can stand for",
       tool: memoryTool("mcp__plugin_my_demo_srv___get_it"),
-      names: ["mcp__plugin_my-demo_srv__get_it"],
+      names: ["mcp__plugin_my-demo_srv__get_it", "mcp__plugin_my-demo_srv__get-it"],
+    },
+    {
+      title: "the names without the hash that Pi adds to a name that another tool has",
+      tool: memoryTool("mcp__plugin_my_demo_srv___get_it_0a1b2c3d"),
+      names: [
+        "mcp__plugin_my-demo_srv__get_it_0a1b2c3d",
+        "mcp__plugin_my-demo_srv__get_it-0a1b2c3d",
+        "mcp__plugin_my-demo_srv__get-it_0a1b2c3d",
+        "mcp__plugin_my-demo_srv__get-it-0a1b2c3d",
+        "mcp__plugin_my-demo_srv__get_it",
+        "mcp__plugin_my-demo_srv__get-it",
+      ],
+    },
+    {
+      title: "only names with the hash for a cut name",
+      tool: memoryTool(`mcp__plugin_my_demo_srv___${"a".repeat(29)}_0a1b2c3d`),
+      names: [
+        `mcp__plugin_my-demo_srv__${"a".repeat(29)}_0a1b2c3d`,
+        `mcp__plugin_my-demo_srv__${"a".repeat(29)}-0a1b2c3d`,
+      ],
+    },
+    {
+      title: "Pi's name of a tool whose name is cut inside the server's part",
+      tool: { piName: LONG_PI_NAME, builtinServer: LONG_SERVER },
+      names: [LONG_PI_NAME],
+    },
+    {
+      title: "Pi's name of a tool of the adapter's file",
+      tool: { piName: "mcp__github__get_it", builtinServer: undefined },
+      names: ["mcp__github__get_it"],
     },
     {
       title: "each spelling of the tool that a server's own proxy is asked for",
