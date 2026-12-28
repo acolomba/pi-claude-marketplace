@@ -1,8 +1,8 @@
 ---
 phase: "06"
 slug: marketplace-management
-status: draft
-nyquist_compliant: false
+status: validated
+nyquist_compliant: true
 wave_0_complete: true
 created: "2026-12-27"
 ---
@@ -34,23 +34,23 @@ Set `TMPDIR=/var/tmp/pbt` before a heavy command.
 
 | Requirement | Risk to detect | Test | Status |
 | --- | --- | --- | --- |
-| PBM-01 | The page shows another autoupdate value than the one that the command uses | `browse.test.ts`, MV1-value | Pending |
-| PBM-02, PBN-07 | A source is split, read as an option, or submitted by a paste | `plugin-browser.test.ts`, AD4-paste, AD12-blank, AD12-dash | Pending |
-| PBM-02 | A credential inside a source shows in a result, Messages or Info | `shown-command.test.ts`, `plugin-picker.test.ts`, AD11 (Pi only) | Pending |
-| PBM-02 | A refused source is lost, or the same source under another state reads as a failure | AD6, AD8-same, AD8-local, MJ1 | Pending |
-| PBM-04 | An unreachable marketplace stops the others, or has no line in the result | MU4, MU4-closed (Pi only) | Pending |
-| PBM-04 | An update moves plugins and does not say what they lost | MU5-moved, MU5-held (Pi only) | Pending |
-| PBM-04 | A marketplace that goes during its own update reads as updated or as a failure to retry | MU7 with another terminal, while the host holds the first answer (Pi only) | Pending |
-| PBM-04 | A checkout that was kept because its host does not answer reads as up to date | MU4-kept with the keep variable set (Pi only) | Pending |
-| PBM-05 | A bulk action counts or changes records that it does not name | `market-autoupdate.test.ts`, AU4-scope, AU4-local, AU5 | Pending |
-| PBM-06 | The removal takes more than the question named | `removal-plan.test.ts`, RM6 (Pi only) | Pending |
-| PBM-06 | A failed read looks like "nothing needs it", or the question offers a Remove that the command refuses | `removal-plan.test.ts`, RM5-refused, RM7-refused, RM7-goes | Pending |
-| PBM-06 | The result leaves out a plugin that needs a removed one since after the question | RM5-warns with another terminal, `removal-plan.test.ts`, `browse-market.test.ts` (Pi only) | Pending |
-| PBM-06 | Checks, filters or Retry keep a marketplace that is gone, or lose one that the other scope still has | `plugin-browser.test.ts`, RM8, RM8-twin | Pending |
-| PBM-03 | Bootstrap shows although a scope has the official marketplace, or adds it twice | BS3-project, BS4-action, BS4-retry | Pending |
-| PBM-02, PBM-03, PBM-04, PBM-06 | A command ends with its browser, or its result and its reload get lost | BS2-closed, AD12-closed, MU4-closed (a Retry of two), MU5-closed, RM10-closed: close, let it end, open again (Pi only) | Pending |
-| PBM-02 to PBM-06 | A late result takes the page, the form, the tab, the marker or the search of a user who went on | BS2-left, AD12-left, MU7, AU1-left, RM8-left (Pi only) | Pending |
-| PBM-01 to PBM-06 | At 60×20 a long source or question pushes Cancel or the names out of reach | AD2-long, C8-long, RM9, Q1-box, MV4 at the sizes above | Pending |
+| PBM-01 | The page shows another autoupdate value than the one that the command uses | `browse.test.ts`, MV1-value | Passed |
+| PBM-02, PBN-07 | A source is split, read as an option, or submitted by a paste | `plugin-browser.test.ts`, AD4-paste, AD12-blank, AD12-dash | Passed |
+| PBM-02 | A credential inside a source shows in a result, Messages or Info | `shown-command.test.ts`, `plugin-picker.test.ts`, AD11 (Pi only) | Passed |
+| PBM-02 | A refused source is lost, or the same source under another state reads as a failure | AD6, AD8-same, AD8-local, MJ1 | Passed |
+| PBM-04 | An unreachable marketplace stops the others, or has no line in the result | MU4, MU4-closed (Pi only) | Passed |
+| PBM-04 | An update moves plugins and does not say what they lost | MU5-moved, MU5-held (Pi only) | Passed |
+| PBM-04 | A marketplace that goes during its own update reads as updated or as a failure to retry | MU7 with another terminal, while the host holds the first answer (Pi only) | Passed |
+| PBM-04 | A checkout that was kept because its host does not answer reads as up to date | MU4-kept with the keep variable set (Pi only) | Passed |
+| PBM-05 | A bulk action counts or changes records that it does not name | `market-autoupdate.test.ts`, AU4-scope, AU4-local, AU5 | Passed |
+| PBM-06 | The removal takes more than the question named | `removal-plan.test.ts`, RM6 (Pi only) | Passed |
+| PBM-06 | A failed read looks like "nothing needs it", or the question offers a Remove that the command refuses | `removal-plan.test.ts`, RM5-refused, RM7-refused, RM7-goes | Passed |
+| PBM-06 | The result leaves out a plugin that needs a removed one since after the question | RM5-warns with another terminal, `removal-plan.test.ts`, `browse-market.test.ts` (Pi only) | Passed |
+| PBM-06 | Checks, filters or Retry keep a marketplace that is gone, or lose one that the other scope still has | `plugin-browser.test.ts`, RM8, RM8-twin | Passed |
+| PBM-03 | Bootstrap shows although a scope has the official marketplace, or adds it twice | BS3-project, BS4-action, BS4-retry | Passed |
+| PBM-02, PBM-03, PBM-04, PBM-06 | A command ends with its browser, or its result and its reload get lost | BS2-closed, AD12-closed, MU4-closed (a Retry of two), MU5-closed, RM10-closed: close, let it end, open again (Pi only) | Passed |
+| PBM-02 to PBM-06 | A late result takes the page, the form, the tab, the marker or the search of a user who went on | BS2-left, AD12-left, MU7, AU1-left, RM8-left (Pi only) | Passed |
+| PBM-01 to PBM-06 | At 60×20 a long source or question pushes Cancel or the names out of reach | AD2-long, C8-long, RM9, Q1-box, MV4 at the sizes above | Passed |
 
 Five paths share tested code. They cover late retries of Bootstrap, a removal or one marketplace update, a switch after close and an update while another page is open. `06-CASES.md` names each with that case and the reason, under `Paths without a scenario of their own`.
 
@@ -68,3 +68,34 @@ The first scenario for each item used the following support. The marketplace ent
 ## Manual-Only Verifications
 
 None planned. A person must still judge the prohibitions that the plans mark so.
+
+## Final evidence
+
+On 2026-12-28, Node v26.15.1 at `1f8b4c88ef73e33f1e265f2c4b3bf93d6e2fb30a`, all build inputs clean. Each of the 24 tasks has automated verification. The table above records the tests as run. It does not resolve human judgments or the two medium items in 06-SECURITY.md.
+
+| Plans | Requirements | Evidence in task order |
+| --- | --- | --- |
+| 06-01 | PBM-01, PBM-03 | BS1 and BS2, BS3 and BS4, MV1 |
+| 06-02 | PBM-02, PBN-07 | AD1, AD2 through AD4, AD5 through AD7 |
+| 06-03 | PBM-02, PBM-03 | AD8 and AD9, AD11, AD12 and BS4 |
+| 06-04 | PBM-01, PBM-04 | MU1 and MU2, MU5, MU3 and MU4 |
+| 06-05 | PBM-01, PBM-05 | AU1, AU3 and MV3, AU4 through AU6 |
+| 06-06 | PBM-06 | RM1, RM5 and RM6, RM2 and RM9 |
+| 06-07 | PBM-06 | RM3 and RM4, RM7 and RM8, RM10 |
+| 06-08 | PBM-01 through PBM-06, PBN-07 | MJ1 in both profiles, MV4 and extended routes, document and inventory checks |
+
+Reports are local under `/var/tmp/pbt/p6-1f8b4c88e/`. The streams are under `/var/tmp/pbt/browser-cases.70KCQa`.
+
+- `npm run check` exited 0, including the full merge gate, direct coverage of 535 pairs, 3,999 adapter and 295 builtin scenarios. See check.log.
+- The probe (3), shared scenarios (277), comparison self-tests (39), test:tui (2), audit self-tests (6) and typed-feature diff against c58db3405 all exited 0.
+- Both clean browser streams exited 0. Both injected streams exited 1 as expected. The replay and stored audits exited 0, with 486 adapter and 23 builtin failures at their intended assertions and clean reruns. No ledger difference.
+- The full comparison ran in four parts by selector. All four exited 0. The union check from docs/interactive-tui-harness.md found exactly 474 cases, 7,578 primary and 16 restored folders. All 95,728 planned transitions matched. The matrix.json files are in pi-tui-compare-{YZWHjr,75txVm,bmDO2F,cKPeWA} under /var/tmp/pbt.
+- The first run exposed six stale assertion locations and six wrong scroll expectations. Commit cdedb2c4b corrected both. The next clean browser run reproduced J7-moved. Commit 1f8b4c88e fixed the race and added a deterministic test. All results above come from the subsequent full run.
+
+## Validation Audit 2026-12-28
+
+| Metric | Count |
+|---|---|
+| Gaps found | 0 |
+| Resolved | 0 |
+| Escalated | 0 |
