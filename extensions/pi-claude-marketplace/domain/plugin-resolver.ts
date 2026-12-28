@@ -71,6 +71,7 @@ import {
   manifestNameRefusal,
 } from "./name.ts";
 import { pluginDisplay, type PluginDisplay } from "./plugin-display.ts";
+import { readPluginSettings } from "./plugin-settings.ts";
 import { resolveSkillHooks } from "./skill-hooks-resolution.ts";
 import {
   parseEntrySource,
@@ -655,7 +656,7 @@ async function preflightStages(
 ): Promise<
   | {
       kind: "ok";
-      pluginRoot: string;
+      boundary: ManifestBoundary;
       manifest: Record<string, unknown> | null;
       partial: PartialResolution;
       // DFEN-03 / ANAME-06: resolved here, in the preflight stage before
@@ -743,7 +744,7 @@ async function preflightStages(
 
   return {
     kind: "ok",
-    pluginRoot,
+    boundary,
     manifest: manifestResult.manifest,
     partial,
     metadata: {
@@ -784,16 +785,24 @@ function strictConflictNote(
 async function addUnsupportedKindNotes(
   entry: PluginEntry,
   manifest: Record<string, unknown> | null,
-  pluginRoot: string,
+  boundary: ManifestBoundary,
   ctx: ResolveContext,
   partial: PartialResolution,
 ): Promise<boolean> {
+  const settings = await readPluginSettings(boundary, manifest, async (candidate) => {
+    if (!(await manifestCandidateIsFile(ctx, candidate))) {
+      throw Object.assign(new Error("No regular settings file"), { code: "ENOENT" });
+    }
+
+    return readFileTextOf(ctx)(candidate);
+  });
   let dirty = false;
   const kinds = await collectUnsupportedKinds(
     {
       entry,
       manifest,
-      pluginRoot,
+      pluginRoot: boundary.pluginRoot,
+      declaresHonoredSettings: settings !== undefined,
       declaresHookModule: partial.declaresHookModule === true,
       marketplaceName: ctx.marketplaceName,
     },
@@ -856,19 +865,21 @@ export async function resolveStrict(
     return pre.result;
   }
 
-  const { pluginRoot, manifest, partial, metadata } = pre;
+  const { boundary, manifest, partial, metadata } = pre;
+  const { pluginRoot } = boundary;
   const prefix = componentPrefix(entry.name, metadata.ownName);
   const dirty = await runStructuralStages({ prefix, entry, ctx, pluginRoot, manifest, partial });
   const optionsDirty = resolveUserConfig(entry, manifest, partial);
 
   // Step 9 (PR-3 / PR-4): unsupported components declared explicitly or via
   // Claude Code default locations (.lsp.json, monitors/monitors.json, etc.).
+  // `settings` comes from the honored keys in settings.json or plugin.json.
   // `mod` comes from the hooks stage's `declaresHookModule` fact.
   // `hooks` is not in UNSUPPORTED_COMPONENT_KINDS -- HOOK-01 admission is
   // owned by step 8b. D-64-07: this signal does NOT feed `dirty` (it is
   // not a structural defect); it is read separately via `partial.unsupported`
   // in the decision below.
-  await addUnsupportedKindNotes(entry, manifest, pluginRoot, ctx, partial);
+  await addUnsupportedKindNotes(entry, manifest, boundary, ctx, partial);
 
   return decideResolution(entry.name, pluginRoot, partial, dirty || optionsDirty, metadata);
 }

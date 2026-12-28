@@ -4,6 +4,85 @@ Feature: Plugin partial install
   --partial, and --partial installs only the supported parts. A plugin with no supported part is
   unavailable, and --partial does not install it. The scenarios use a headless Pi and a local marketplace.
 
+  Scenario: A plugin with a settings.json that holds no honored key installs without --partial
+    Given the marketplace "fixtures" is published as a dir source
+    Given the marketplace "fixtures" offers these plugins:
+      | name | version |
+      | demo | 1.0.0   |
+    Given the published plugin "demo" of the marketplace "fixtures" has the file "settings.json" with this text:
+      """
+      { "model": "opus", "permissions": { "allow": ["Bash(ls)"] } }
+      """
+    Given the marketplace "fixtures" is added to the project scope
+    When the user runs "/claude:plugin install demo@fixtures --scope project"
+    Then the result has these fields:
+      | kind         | cascade |
+      | severity     | info    |
+      | needs reload | true    |
+    Then the result lists these plugins:
+      | marketplace name | marketplace scope | id            | name | status    | reasons | scope   | version |
+      | fixtures         | project           | demo@fixtures | demo | installed |         | project | 1.0.0   |
+    Then the project scope stages these skills and prompts:
+      | kind  | name       |
+      | skill | demo-skill |
+
+  Scenario: A plugin whose settings name an agent still needs --partial
+    Given the marketplace "fixtures" is published as a dir source
+    Given the marketplace "fixtures" offers these plugins:
+      | name  | version |
+      | alpha | 1.0.0   |
+      | beta  | 1.0.0   |
+    Given the published plugin "alpha" of the marketplace "fixtures" has the file "settings.json" with this text:
+      """
+      { "agent": "reviewer", "model": "opus" }
+      """
+    Given the published plugin "beta" of the marketplace "fixtures" has the file "settings.json" with this text:
+      """
+      { "model": "opus" }
+      """
+    Given the published plugin "beta" of the marketplace "fixtures" has the file ".claude-plugin/plugin.json" with this text:
+      """
+      { "name": "beta", "settings": { "agent": "reviewer" } }
+      """
+    Given the marketplace "fixtures" is added to the project scope
+    When the user runs "/claude:plugin install alpha@fixtures --scope project"
+    Then the result lists these plugins:
+      | marketplace name | marketplace scope | id             | name  | status              | reasons               | hint            |
+      | fixtures         | project           | alpha@fixtures | alpha | partially-available | unsupported component | partial-install |
+    When the user runs "/claude:plugin install beta@fixtures --scope project"
+    Then the result lists these plugins:
+      | marketplace name | marketplace scope | id            | name | status              | reasons               | hint            |
+      | fixtures         | project           | beta@fixtures | beta | partially-available | unsupported component | partial-install |
+    Then the project scope has no installed plugins
+
+  Scenario: A reinstall takes the partial mark away when settings.json no longer holds an honored key
+    Given the marketplace "fixtures" is published as a dir source
+    Given the marketplace "fixtures" offers these plugins:
+      | name | version |
+      | demo | 1.0.0   |
+    Given the published plugin "demo" of the marketplace "fixtures" has the file "settings.json" with this text:
+      """
+      { "agent": "reviewer" }
+      """
+    Given the marketplace "fixtures" is added to the project scope
+    Given the user has run "/claude:plugin install demo@fixtures --scope project --partial"
+    Given the published plugin "demo" of the marketplace "fixtures" has the file "settings.json" with this text:
+      """
+      { "model": "opus" }
+      """
+    When the user runs "/claude:plugin list --installed"
+    Then the result lists these plugins:
+      | marketplace name | marketplace scope | id            | name | status              | reasons               | scope   | version |
+      | fixtures         | project           | demo@fixtures | demo | partially-installed | unsupported component | project | 1.0.0   |
+    When the user runs "/claude:plugin reinstall demo@fixtures --scope project"
+    Then the result lists these plugins:
+      | marketplace name | marketplace scope | id            | name | status      | reasons | scope   | version |
+      | fixtures         | project           | demo@fixtures | demo | reinstalled |         | project | 1.0.0   |
+    When the user runs "/claude:plugin list --installed"
+    Then the result lists these plugins:
+      | marketplace name | marketplace scope | id            | name | status    | reasons | scope   | version |
+      | fixtures         | project           | demo@fixtures | demo | installed |         | project | 1.0.0   |
+
   Scenario: Installing a partially available plugin without --partial fails as partially available
     Given the marketplace "fixtures" is published as a dir source
     Given the marketplace "fixtures" offers these plugins:
