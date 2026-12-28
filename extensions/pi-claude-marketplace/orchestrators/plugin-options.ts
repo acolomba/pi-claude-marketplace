@@ -169,7 +169,9 @@ async function stateVariables(
   );
   const found = await Promise.all(
     enabled.map(async ({ marketplace, mp, plugin, record }): Promise<StateVariables> => {
-      const address = { scope: locations.scope, marketplace, plugin };
+      // D-SI-01: the install named the variables by the scope of the record, and
+      // the user's store can hold a record of the project scope.
+      const address = { scope: mp.scope, marketplace, plugin };
       const options = withAdapterOptionValues(
         recordedOptionsOf(record, saved.of(optionOwnerOf(plugin, mp))),
         env,

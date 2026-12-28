@@ -604,7 +604,7 @@ export default async function claudeMarketplaceExtension(
     // MCP servers to the hooks in this session. NFR-2: a failure here skips
     // only this stage.
     try {
-      await hooksHydration.refreshMcpServers(event.cwd, projectLoads);
+      await hooksHydration.refreshMcpServers(event.cwd, projectLoads, scopeRoots);
     } catch (err) {
       hookDebugLog(`MCP server refresh skipped: ${errorMessage(err)}`, "hydrate");
     }

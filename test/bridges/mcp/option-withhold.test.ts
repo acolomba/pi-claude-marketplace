@@ -38,8 +38,8 @@ const OPTION = "${PI_CLAUDE_MARKETPLACE_OPTION_ba42b922c8bbcda5}";
 const NOTE = "${PI_CLAUDE_MARKETPLACE_OPTION_d8247000dddc38d2}";
 const MARKER = { plugin: "demo", marketplace: "mp" };
 
-/** The two folders of `demo` that a stage gets beside its options. */
-const FOLDERS = { pluginRoot: "/plugin", pluginData: "/data" } as const;
+/** The scope and the two folders of `demo` that a stage gets beside its options. */
+const PLACE = { scope: "user", pluginRoot: "/plugin", pluginData: "/data" } as const;
 
 const TOKEN = {
   type: "string",
@@ -98,7 +98,7 @@ function factsWith(options: OwnedOptions): OwnerServerFacts {
       bundle: false,
     },
     options,
-    ...FOLDERS,
+    ...PLACE,
   };
 }
 
@@ -151,7 +151,7 @@ function webFacts(options: OwnedOptions): OwnerServerFacts {
   return {
     servers: { kind: "recorded", servers: [{ name: "web", config }], bundle: false },
     options,
-    ...FOLDERS,
+    ...PLACE,
   };
 }
 
@@ -730,6 +730,23 @@ describe("syncWithheldOptionServers", () => {
       heldAfter: false,
     },
     {
+      title:
+        "keeps back an entry whose argument starts with a path under the user's home (D-PG10-11)",
+      key: "plugin_demo_keyed_",
+      facts: { servers: UNREADABLE_SERVERS, options: tokenOptions("~/tool") },
+      arg: OPTION,
+      heldBefore: true,
+      heldAfter: true,
+    },
+    {
+      title: "releases an entry with such a path inside its argument (D-PG10-11)",
+      key: "plugin_demo_keyed_",
+      facts: { servers: UNREADABLE_SERVERS, options: tokenOptions("~/tool") },
+      arg: `--at=${OPTION}`,
+      heldBefore: true,
+      heldAfter: false,
+    },
+    {
       title: "holds back an entry of a server that the record does not name",
       key: "plugin_demo_other_",
       facts: factsWith(tokenOptions()),
@@ -743,7 +760,7 @@ describe("syncWithheldOptionServers", () => {
       const filePath = await adapterFile(t, configText({ [key]: entry(arg, heldBefore) }));
 
       // act
-      await syncWithheldOptionServers(userScope(filePath, { ...facts, ...FOLDERS }));
+      await syncWithheldOptionServers(userScope(filePath, { ...facts, ...PLACE }));
 
       // assert
       assert.strictEqual(
@@ -963,7 +980,7 @@ describe("syncWithheldOptionServers", () => {
     const facts = (token?: string): OwnerServerFacts => ({
       servers: { kind: "recorded", servers: [{ name: "web", config }], bundle: false },
       options: tokenOptions(token),
-      ...FOLDERS,
+      ...PLACE,
     });
     const text = configText({
       plugin_demo_web_: {
@@ -1031,7 +1048,7 @@ describe("syncWithheldOptionServers", () => {
           bundle: false,
         },
         options,
-        ...FOLDERS,
+        ...PLACE,
       };
       await syncWithheldOptionServers(userScope(locations.mcpAdapterJsonPath, facts));
       return readFile(locations.mcpAdapterJsonPath, "utf8");
@@ -1228,7 +1245,7 @@ function taggedFacts(options: OwnedOptions): OwnerServerFacts {
   return {
     servers: { kind: "recorded", servers: [{ name: "tagged", config: TAGGED }], bundle: false },
     options,
-    ...FOLDERS,
+    ...PLACE,
   };
 }
 
@@ -1253,7 +1270,7 @@ function tokenHeaderFacts(options: OwnedOptions): OwnerServerFacts {
   return {
     servers: { kind: "recorded", servers: [{ name: "web", config }], bundle: false },
     options,
-    ...FOLDERS,
+    ...PLACE,
   };
 }
 
@@ -1585,6 +1602,7 @@ describe("syncWithheldOptionServers: the command of a secret", () => {
         const facts: OwnerServerFacts = {
           servers: { kind: "recorded", servers: [{ name: "tagged", config }], bundle: false },
           options,
+          scope: "project",
           ...folders,
         };
         await syncWithheldOptionServers({

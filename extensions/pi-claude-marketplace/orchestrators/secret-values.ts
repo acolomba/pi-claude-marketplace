@@ -16,7 +16,10 @@
 // plugin gets is the rule of `optionOwnerOf` (D-PO-06). When the records of a scope
 // cannot be read, or one of them is broken, pi-mcp-adapter still starts the entries
 // of its file. The command in such an entry names the secret that the server gets
-// (D-PO5-02), so these commands count beside the records.
+// (D-PO5-02), so these commands count beside the records. A command also names the
+// two files that it reads. They are other files than the user's of now when the
+// user's folder moved to a project's `.pi` folder, because a load changes no entry
+// there (D-SI-01).
 //
 // While the secrets file cannot be read, nobody knows what a server got from it
 // before, so the answer says that. A user without the file has no secret in it.
@@ -28,10 +31,12 @@
 // NFR-2: nothing here rejects because of a file. No debug line holds a value or a
 // path (D-PO1-09).
 
+import { readFile } from "node:fs/promises";
+
 import { ADAPTER_SERVER_KEYS, readMcpConfigDoc } from "../bridges/mcp/adapter-doc.ts";
 import { secretFieldOf } from "../bridges/mcp/secret-command.ts";
 import { fillOptionValue, isServerSecret } from "../domain/claude-mcp-variables.ts";
-import { isJsonObject, secretTextsIn } from "../domain/option-stores.ts";
+import { isJsonObject, savedSecretIn, secretTextsIn } from "../domain/option-stores.ts";
 import { resolveOptions } from "../domain/user-config.ts";
 import { locationsFor } from "../persistence/locations.ts";
 import { optionOwnerOf } from "../persistence/option-owner.ts";
@@ -43,6 +48,8 @@ import { recordedPlugins } from "./skill-hooks.ts";
 
 import type { McpConfigDoc } from "../bridges/mcp/adapter-doc.ts";
 import type { ClaudeEnv } from "../domain/claude-mcp-variables.ts";
+import type { SecretField } from "../domain/secret-field.ts";
+import type { ScopedLocations } from "../persistence/locations.ts";
 import type { readSavedOptions, SavedOptions } from "../persistence/saved-options.ts";
 import type { loadSecretsFile } from "../persistence/secrets-io.ts";
 import type { ExtensionState, loadState, PluginInstallRecord } from "../persistence/state-io.ts";
@@ -87,18 +94,38 @@ function secretsOfRecords(state: ExtensionState, saved: SavedOptions): readonly 
   });
 }
 
-/** The secrets that the commands of the entries in `file` print. */
-function secretsOfEntries(file: McpConfigDoc, saved: SavedOptions): readonly string[] {
+/** The commands that print a secret in the entries of `file`. */
+function secretFieldsIn(file: McpConfigDoc): readonly SecretField[] {
   return [...file.serverMaps.values()]
     .flatMap((servers) => Object.values(servers))
     .flatMap((entry) => (isJsonObject(entry) ? [entry.env, entry.headers] : []))
     .flatMap((values) => (isJsonObject(values) ? Object.values(values) : []))
-    .flatMap((value) => secretFieldOf(value) ?? [])
-    .flatMap(({ plugin, parts }) => {
-      const owner = { id: plugin, key: plugin, marketplace: "" };
-      const { values } = resolveOptions(undefined, saved.of(owner));
-      return parts.flatMap((part) => (part.kind === "secret" ? (values.get(part.key) ?? []) : []));
-    });
+    .flatMap((value) => secretFieldOf(value) ?? []);
+}
+
+/** The text of `file`, or nothing. The error goes nowhere, because it can end up in a log. */
+async function storeText(file: string): Promise<string | undefined> {
+  return readFile(file, "utf8").catch(() => undefined);
+}
+
+/** The secrets that the command of `field` prints. */
+async function secretsOfField(
+  field: SecretField,
+  user: ScopedLocations,
+  saved: SavedOptions,
+): Promise<readonly string[]> {
+  const { plugin, secretsFile, configFile } = field;
+  const keys = field.parts.flatMap((part) => (part.kind === "secret" ? [part.key] : []));
+  if (secretsFile === user.secretsJsonPath && configFile === user.baseConfigJsonPath) {
+    const { values } = resolveOptions(
+      undefined,
+      saved.of({ id: plugin, key: plugin, marketplace: "" }),
+    );
+    return keys.flatMap((key) => values.get(key) ?? []);
+  }
+
+  const [secrets, config] = await Promise.all([storeText(secretsFile), storeText(configFile)]);
+  return keys.flatMap((key) => savedSecretIn({ secrets, config }, plugin, key) ?? []);
 }
 
 function logUnread(what: string, error: unknown): void {
@@ -136,6 +163,7 @@ export function createSecretValues(deps: SecretValuesDependencies): SecretValues
   async function secretsOfScope(
     scope: Scope,
     cwd: string,
+    user: ScopedLocations,
     saved: SavedOptions,
   ): Promise<readonly string[]> {
     const { extensionRoot, mcpAdapterJsonPath } = locationsFor(scope, cwd);
@@ -144,9 +172,11 @@ export function createSecretValues(deps: SecretValuesDependencies): SecretValues
         secretsOfRecords(await deps.loadState(extensionRoot), saved),
       ),
       // pi-mcp-adapter cannot start a server from a file that fails here either.
-      readable(`the mcp-adapter.json of the ${scope} scope`, async () =>
-        secretsOfEntries(await readMcpConfigDoc(mcpAdapterJsonPath, ADAPTER_SERVER_KEYS), saved),
-      ),
+      readable(`the mcp-adapter.json of the ${scope} scope`, async () => {
+        const file = await readMcpConfigDoc(mcpAdapterJsonPath, ADAPTER_SERVER_KEYS);
+        const secrets = secretFieldsIn(file).map((field) => secretsOfField(field, user, saved));
+        return (await Promise.all(secrets)).flat();
+      }),
     ]);
     return sources.flat();
   }
@@ -159,7 +189,9 @@ export function createSecretValues(deps: SecretValuesDependencies): SecretValues
         deps.readSavedOptions(user),
         deps.loadSecretsFile(user),
       ]);
-      const ofScopes = await Promise.all(scopes.map((scope) => secretsOfScope(scope, cwd, saved)));
+      const ofScopes = await Promise.all(
+        scopes.map((scope) => secretsOfScope(scope, cwd, user, saved)),
+      );
       const ofFile = secretTextsIn(secretsFile);
       for (const secret of [...ofScopes.flat(), ...(ofFile ?? [])]) {
         seen.add(secret);

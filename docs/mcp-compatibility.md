@@ -832,6 +832,8 @@ Release 0.24.0 left such a server out and wrote no entry for it. So a new value 
 
 #### When a changed value arrives
 
+If this project's `.pi` folder is also your Pi agent folder, a load changes no entry (D-SI-01). A changed value of an option that is not a secret still reaches the server. But if such an option loses its value there, its server is not held back and starts with an empty text (read in the code, not verified).
+
 A new value reaches a server at the latest at the next `/reload`, as in Claude Code (D-PO1-06). Under Pi's built-in MCP, this is the whole rule, and a fresh start of Pi also gives the new value. Under pi-mcp-adapter, the order in which Pi loads the two extensions counts at a fresh start of Pi:
 
 | Plugin scope | After `configure` or a hand edit, then `/reload` | Fresh start, this extension loads first | Fresh start, pi-mcp-adapter loads first     |

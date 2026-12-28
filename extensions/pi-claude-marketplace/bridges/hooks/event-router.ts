@@ -1138,10 +1138,15 @@ export interface HooksHydration {
    * D-PG6-07: re-reads both scopes' plugin MCP servers from their state, so a
    * plugin that a load's autoapply installed or enabled after the hydrates
    * names its servers in the same session. `projectTrusted` is Pi's answer for
-   * the project at `cwd`; an untrusted project names no server. It writes no
+   * the project at `cwd`; an untrusted project names no server. `scopeRoots`
+   * says whether the user's store is this project's too (D-SI-01). It writes no
    * state and reaches no network.
    */
-  readonly refreshMcpServers: (cwd: string, projectTrusted: boolean) => Promise<void>;
+  readonly refreshMcpServers: (
+    cwd: string,
+    projectTrusted: boolean,
+    scopeRoots: ScopeRootsRelation,
+  ) => Promise<void>;
   /** Registers the bridge and resolves to what it gives the extension's load (HOOKLATESS-D1). */
   readonly registerHooksBridge: (
     pi: ExtensionAPI,
@@ -1238,9 +1243,13 @@ async function hydrateCacheFromDisk(
     try {
       // eslint-disable-next-line no-await-in-loop -- each scope's hydrate writes the shared routing table
       state = await reader.loadState(loc.extensionRoot);
-      // The project of this read is a guess until the session starts.
+      // The project of this read is a guess until the session starts, and so is
+      // whether the store is the project's too. The records of the project scope
+      // are listed, so a read at the session's start that fails does not make
+      // them look removed (D-FCH-04).
       if (scope === "user") {
-        routingState.setListedHooks(scope, listedHookKeys({ state, loc, cwd: opts.cwd }));
+        const store = { state, loc, cwd: opts.cwd, isShared: true };
+        routingState.setListedHooks(scope, listedHookKeys(store));
       }
     } catch (err) {
       // A corrupt state.json should not block the bridge from coming up;
@@ -1627,49 +1636,37 @@ async function scopeMcpServers(
   return storeMcpServers({ state, loc, isShared }, reader);
 }
 
+/** The session that a refresh of the server tables serves. */
+interface McpServerRefresh {
+  readonly cwd: string;
+  readonly projectTrusted: boolean;
+  readonly scopeRoots: ScopeRootsRelation;
+}
+
 /**
  * D-PG6-07: replaces both scopes' server tables with the servers their state
- * names now. Nothing changes when the generation goes stale during the reads.
+ * names now. A project Pi does not trust names none (D-LOC-01). The user scope of
+ * a store that this project shares names the servers of every record there
+ * (D-SI-01). Nothing changes when the generation goes stale during the reads.
  */
 async function refreshMcpServersWith(
   reader: HooksHydrationDeps,
-  cwd: string,
-  projectTrusted: boolean,
+  { cwd, projectTrusted, scopeRoots }: McpServerRefresh,
   routingState: EventRouterRoutingState,
   generationIsCurrent: GenerationGuard,
 ): Promise<void> {
-  const tables = await Promise.all(
-    SCOPES.map(async (scope) => ({
-      scope,
-      servers: await refreshedMcpServers(reader, scope, cwd, projectTrusted),
-    })),
-  );
+  const user = locationsFor("user", cwd);
+  const project = locationsFor("project", cwd);
+  const [userServers, projectServers] = await Promise.all([
+    scopeMcpServers(reader, user, scopeRoots.kind === "shared"),
+    projectTrusted ? scopeMcpServers(reader, project, false) : [],
+  ]);
   if (!generationIsCurrent()) {
     return;
   }
 
-  for (const { scope, servers } of tables) {
-    routingState.setMcpServers(scope, servers);
-  }
-}
-
-/**
- * The servers `scope` names now; a project Pi does not trust names none
- * (D-LOC-01). The user scope of a store that this project shares names the
- * servers of every record there (D-SI-01).
- */
-async function refreshedMcpServers(
-  reader: HooksHydrationDeps,
-  scope: Scope,
-  cwd: string,
-  projectTrusted: boolean,
-): Promise<McpServerEntry[]> {
-  const loc = locationsFor(scope, cwd);
-  if (scope === "user") {
-    return scopeMcpServers(reader, loc, (await scopeRootsRelation(cwd)).kind === "shared");
-  }
-
-  return projectTrusted ? scopeMcpServers(reader, loc, false) : [];
+  routingState.setMcpServers("user", userServers);
+  routingState.setMcpServers("project", projectServers);
 }
 
 /**
@@ -2552,10 +2549,19 @@ export function createHooksHydration(
         return;
       }
     },
-    async refreshMcpServers(cwd: string, projectTrusted: boolean): Promise<void> {
+    async refreshMcpServers(
+      cwd: string,
+      projectTrusted: boolean,
+      scopeRoots: ScopeRootsRelation,
+    ): Promise<void> {
       const capturedGeneration = runtime.currentGeneration();
       const generationIsCurrent = (): boolean => runtime.currentGeneration() === capturedGeneration;
-      await refreshMcpServersWith(reader, cwd, projectTrusted, routingState, generationIsCurrent);
+      await refreshMcpServersWith(
+        reader,
+        { cwd, projectTrusted, scopeRoots },
+        routingState,
+        generationIsCurrent,
+      );
     },
     registerHooksBridge(pi: ExtensionAPI, opts: RegisterHooksBridgeOptions): Promise<HooksBridge> {
       return registerHooksBridgeWith(runtime, reader, pi, opts);

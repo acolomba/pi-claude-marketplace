@@ -1998,7 +1998,7 @@ Feature: MCP server secrets
       | reset                   |
 
   @adapter-only
-  Scenario: A background update leaves a server that runs without an entry with no entry, and only the secrets file holds its secret (D-PO5-01, D-PO5-03)
+  Scenario: After a background update, a server that runs without an entry starts in its new version and has no entry, and only the secrets file holds its secret (D-PO5-01, D-PO5-03)
     Given the published plugin "demo" of the marketplace "fixtures" has the file ".claude-plugin/plugin.json" with this text:
       """
       {
@@ -2040,6 +2040,9 @@ Feature: MCP server secrets
     Then of all files below the home, the agent folder, and the project, these hold "dummy-value-7":
       | file                                    |
       | {agent dir}/claude-plugins.secrets.json |
+    When pi runs with the scripted model and the mcp implementation
+    Then the mcp implementation has listed the tools of the stub mcp server "tagged" of the plugin "dummy-value-7/v2/demo"
+    Then the mcp-adapter.json file of the user scope names no mcp server
 
   @adapter-only
   Scenario Outline: A server that ran without an entry is gone after the user has run <command> and reloaded pi (OPTSEC-04, D-PO5-03)
