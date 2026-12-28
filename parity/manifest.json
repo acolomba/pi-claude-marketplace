@@ -112,10 +112,12 @@
     {
       "id": "manifest.plugin.author",
       "capability": "Says who made the plugin, with a name and, if the author wants, an email address and a link.",
-      "state": "open",
-      "requirement": "PMNF-01",
+      "state": "shipped",
       "claudeCode": "2.1.358",
-      "source": "https://code.claude.com/docs/en/plugins/manifest-reference#fields"
+      "source": "https://code.claude.com/docs/en/plugins/manifest-reference#fields",
+      "scenarios": [
+        "features/plugin/info.feature :: Info shows the display name, author, links, license, keywords, category, and tags of a plugin"
+      ]
     },
     {
       "id": "manifest.plugin.binaries",
@@ -204,23 +206,19 @@
     {
       "id": "manifest.plugin.description",
       "capability": "Says in one or two sentences what a plugin provides, for the lists and the details that a user sees.",
-      "state": "shipped-with-limit",
+      "state": "shipped",
       "scenarios": [
-        "features/mcp-server/builtin-values.feature :: A server's description is the plugin's description (BLT-02, ANAME-06)"
+        "features/mcp-server/builtin-values.feature :: A server's description is the plugin's description (BLT-02, ANAME-06)",
+        "features/plugin/info.feature :: Info shows the display name, author, links, license, keywords, category, and tags of a plugin",
+        "features/plugin/list.feature :: List shows the display name and the description of plugin.json when the entry has none"
       ],
-      "limits": [
-        {
-          "text": "`info` shows only the description of the marketplace entry, so a description that stands only in `plugin.json` is not shown there.",
-          "requirement": "PMNF-01"
-        }
-      ],
-      "note": "The scenario runs with Pi's built-in MCP only: there the description tells the model what the servers of the plugin are for.",
+      "note": "The scenario for MCP servers runs with Pi's built-in MCP only. There the description also tells the model what the servers of the plugin are for.",
       "claudeCode": "2.1.358",
       "source": "https://code.claude.com/docs/en/plugins/manifest-reference#fields"
     },
     {
       "id": "manifest.plugin.displayName",
-      "note": "A part works today: `list` and `search` show it when the catalog entry has none. `info` and `browse` do not show it.",
+      "note": "A part works today: `list`, `search`, and `info` show it when the catalog entry has none. `browse` does not show it.",
       "capability": "Gives the plugin a name for people, which the lists and dialogs show in place of `name`.",
       "state": "open",
       "requirement": "PMNF-01",
@@ -282,10 +280,13 @@
     {
       "id": "manifest.plugin.homepage",
       "capability": "Links to the plugin's web page from its details.",
-      "state": "open",
-      "requirement": "PMNF-01",
+      "state": "shipped",
       "claudeCode": "2.1.358",
-      "source": "https://code.claude.com/docs/en/plugins/manifest-reference#fields"
+      "source": "https://code.claude.com/docs/en/plugins/manifest-reference#fields",
+      "scenarios": [
+        "features/plugin/info.feature :: Info shows the display name, author, links, license, keywords, category, and tags of a plugin"
+      ],
+      "note": "Only an `http` or `https` address with no user name and no password is shown."
     },
     {
       "id": "manifest.plugin.hooks",
@@ -341,18 +342,23 @@
     {
       "id": "manifest.plugin.keywords",
       "capability": "Lists words that help people find the plugin.",
-      "state": "open",
-      "requirement": "PMNF-01",
+      "state": "shipped",
       "claudeCode": "2.1.358",
-      "source": "https://code.claude.com/docs/en/plugins/manifest-reference#fields"
+      "source": "https://code.claude.com/docs/en/plugins/manifest-reference#fields",
+      "scenarios": [
+        "features/plugin/info.feature :: Info shows the display name, author, links, license, keywords, category, and tags of a plugin"
+      ],
+      "note": "`info` shows them. `search` does not look at them, as in Claude Code 2.1.358."
     },
     {
       "id": "manifest.plugin.license",
       "capability": "Says under which license the plugin may be used, such as `MIT`.",
-      "state": "open",
-      "requirement": "PMNF-01",
+      "state": "shipped",
       "claudeCode": "2.1.358",
-      "source": "https://code.claude.com/docs/en/plugins/manifest-reference#fields"
+      "source": "https://code.claude.com/docs/en/plugins/manifest-reference#fields",
+      "scenarios": [
+        "features/plugin/info.feature :: Info shows the display name, author, links, license, keywords, category, and tags of a plugin"
+      ]
     },
     {
       "id": "manifest.plugin.lspServers",
@@ -441,10 +447,13 @@
     {
       "id": "manifest.plugin.repository",
       "capability": "Links to the source code of the plugin from its details.",
-      "state": "open",
-      "requirement": "PMNF-01",
+      "state": "shipped",
       "claudeCode": "2.1.358",
-      "source": "https://code.claude.com/docs/en/plugins/manifest-reference#fields"
+      "source": "https://code.claude.com/docs/en/plugins/manifest-reference#fields",
+      "scenarios": [
+        "features/plugin/info.feature :: Info shows the display name, author, links, license, keywords, category, and tags of a plugin"
+      ],
+      "note": "Only an `http` or `https` address with no user name and no password is shown."
     },
     {
       "id": "manifest.plugin.settings",

@@ -7,7 +7,7 @@
       "capability": "Shows the display fields that the marketplace entry sets, such as its description, author, links, and license, over the ones in `plugin.json`, and takes `plugin.json` for each field that the entry leaves out.",
       "state": "open",
       "requirement": "PMNF-01",
-      "note": "A part works today: `list` and `search` take the display name and the description from the entry, and from `plugin.json` when the entry has none. `info` shows only the description of the entry, and no command shows the other fields.",
+      "note": "A part works today: `list`, `search`, and `info` take each field from the entry, and from `plugin.json` when the entry has none. `browse` shows none of them.",
       "claudeCode": "2.1.358",
       "source": "https://code.claude.com/docs/en/plugins/marketplace-reference#display-fields"
     },
@@ -185,10 +185,13 @@
     {
       "id": "marketplace.entry.category",
       "capability": "Puts the plugin in a group of the catalog, with any word that the author picks.",
-      "state": "open",
-      "requirement": "PMNF-01",
+      "state": "shipped",
       "claudeCode": "2.1.358",
-      "source": "https://code.claude.com/docs/en/plugins/marketplace-reference#plugin-entries"
+      "source": "https://code.claude.com/docs/en/plugins/marketplace-reference#plugin-entries",
+      "scenarios": [
+        "features/plugin/info.feature :: Info shows the display name, author, links, license, keywords, category, and tags of a plugin"
+      ],
+      "note": "`info` shows it. Claude Code 2.1.358 shows it on no screen."
     },
     {
       "id": "marketplace.entry.defaultEnabled",
@@ -228,7 +231,7 @@
       "capability": "Gives the name that the user sees in place of the plugin's `name`, with spaces and capitals if the author likes.",
       "state": "open",
       "requirement": "PMNF-01",
-      "note": "A part works today: `list` and `search` show this name under the plugin's name, and `search` finds a plugin by it. `info` and `browse` do not show it.",
+      "note": "A part works today: `list`, `search`, and `info` show this name, and `search` finds a plugin by it. `browse` does not show it.",
       "claudeCode": "2.1.358",
       "source": "https://code.claude.com/docs/en/plugins/marketplace-reference#plugin-entries"
     },
@@ -382,10 +385,13 @@
     {
       "id": "marketplace.entry.tags",
       "capability": "Gives words by which a user can find the plugin in the catalog.",
-      "state": "open",
-      "requirement": "PMNF-01",
+      "state": "shipped",
       "claudeCode": "2.1.358",
-      "source": "https://code.claude.com/docs/en/plugins/marketplace-reference#plugin-entries"
+      "source": "https://code.claude.com/docs/en/plugins/marketplace-reference#plugin-entries",
+      "scenarios": [
+        "features/plugin/info.feature :: Info shows the display name, author, links, license, keywords, category, and tags of a plugin"
+      ],
+      "note": "`info` shows them. `search` does not look at them, as in Claude Code 2.1.358."
     },
     {
       "id": "marketplace.entry.version",

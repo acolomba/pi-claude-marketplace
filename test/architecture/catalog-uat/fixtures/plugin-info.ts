@@ -28,6 +28,24 @@ export const PLUGIN_INFO_FIXTURES: FixtureMap = {
       },
     },
 
+    "installed-with-component-prefix": {
+      pi: piWithBothLoaded(),
+      message: {
+        kind: "plugin-info",
+        marketplaceName: "tools",
+        marketplaceScope: "user",
+        marketplaceDetails: { autoupdate: false },
+        plugin: {
+          status: "installed",
+          name: "alpha",
+          version: "1.0.0",
+          componentPrefix: "kit",
+          componentsResolved: true,
+          components: { skills: ["kit-alpha-skill"] },
+        },
+      },
+    },
+
     "installed-single-scope-with-dependencies": {
       pi: piWithBothLoaded(),
       message: {
@@ -723,6 +741,32 @@ export const PLUGIN_INFO_FIXTURES: FixtureMap = {
             commands: ["chat"],
             skills: ["chat-init"],
           },
+        },
+      },
+    },
+
+    "available-with-display-values": {
+      pi: piWithBothLoaded(),
+      message: {
+        kind: "plugin-info",
+        marketplaceName: "tools",
+        marketplaceScope: "user",
+        marketplaceDetails: { autoupdate: false },
+        plugin: {
+          status: "available",
+          name: "alpha",
+          version: "1.0.0",
+          description: "Formats code on every save.",
+          displayName: "Alpha Tools",
+          author: { name: "Ann Author", email: "ann@example.com", url: "https://ann.example/" },
+          homepage: "https://example.com/alpha",
+          repository: "https://github.com/acme/alpha",
+          license: "MIT",
+          keywords: ["format", "style"],
+          category: "development",
+          tags: ["beta", "tools"],
+          componentsResolved: true,
+          components: { skills: ["alpha-skill"] },
         },
       },
     },
