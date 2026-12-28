@@ -4184,6 +4184,7 @@ const toMarket = [right, right, enter];
 const toSelected = [" ", down, " ", "i", up, enter];
 const actionsKey = "\x01";
 const toActions = [right, actionsKey];
+const toFlips = [right, right, actionsKey, down, enter];
 const toUpdate = [...toActions, enter];
 const toScopes = [...toActions, down, enter];
 const toPrune = [...toActions, end, enter];
@@ -4221,6 +4222,33 @@ const pointerTargets = [
     text: "Actions ^A",
     route: [right, right, "t"],
     keys: [actionsKey],
+  },
+  {
+    title: "marked Autoupdate action",
+    text: "❯ Autoupdate",
+    route: [right, right, actionsKey, down],
+    keys: [enter],
+  },
+  {
+    title: "All scopes option",
+    text: "( ) All",
+    route: [...toFlips, enter],
+    keys: [enter, enter],
+    columns: 60,
+  },
+  { title: "Project scope option", text: "Project", route: toFlips, keys: [enter], columns: 60 },
+  { title: "User scope option", text: "User", route: toFlips, keys: [enter, enter], columns: 60 },
+  {
+    title: "Local only option for marketplace declarations",
+    text: "Local only",
+    route: toFlips,
+    keys: [down, enter],
+  },
+  {
+    title: "marked bulk switch",
+    text: "❯ Enable autoupdate (1)",
+    route: [...toFlips, end],
+    keys: [enter],
   },
   {
     title: "the update scopes",
@@ -12036,7 +12064,7 @@ describe("Every end of a change has a message", () => {
     assert.match(back, /‹ Marketplace actions\n❯ Update marketplaces/u);
     assert.match(
       result,
-      /❯ Update marketplaces\n⊘ Updated 1 marketplace: other. Failed: tools. See Messages./u,
+      /❯ Update marketplaces\nAutoupdate\n⊘ Updated 1 marketplace: other. Failed: tools. See Messages./u,
     );
     assert.deepStrictEqual(view.calls, [
       { action: "marketplace update" },
@@ -16797,5 +16825,108 @@ for (const reason of [
     assert.ok(page.includes(lines), page);
     assert.ok(info.includes("‹ Info"), info);
     assert.ok(info.includes(lines), info);
+  });
+}
+
+test("PBM-05: marketplace actions open a bulk autoupdate form", async () => {
+  // arrange
+  const view = setup([market()]);
+
+  // act
+  const page = await view.press(right, right, actionsKey, down, enter);
+
+  // assert
+  assert.match(page, /‹ Autoupdate\n❯ Scope: \(x\) All {2}\( \) Project {2}\( \) User/u);
+  assert.match(page, /Enable autoupdate \(1\)/u);
+  assert.doesNotMatch(page, /Disable autoupdate/u);
+});
+
+test("PBM-05: an empty choice explains why neither direction is available", async () => {
+  // arrange
+  const view = setup([market()]);
+
+  // act
+  const user = await view.press(...toFlips, " ", " ");
+  const local = await view.press(enter, down, " ");
+
+  // assert
+  assert.match(user, /No marketplaces in this scope/u);
+  assert.match(local, /No marketplace declarations in Local configuration/u);
+  assert.doesNotMatch(local, /Enable autoupdate/u);
+});
+
+test("PBM-05: a pending update keeps the scope and configurations fixed until the new count arrives", async () => {
+  // arrange
+  const go = delayedCommand();
+  const view = setup([market()], { perform: () => go.promise });
+  view.terminal.columns = 60;
+  await view.press(...toMarket, down, enter, escape, actionsKey, down, enter);
+  click(view, "User");
+  const before = await view.press(down, enter, down, enter);
+
+  // act
+  go.resolve(outcome({ reload: false, refreshed: [market([], { autoupdateIn: { base: true } })] }));
+  await setImmediate();
+  const after = view.screen();
+
+  // assert
+  assert.match(before, /Scope: \(x\) All/u);
+  assert.match(before, /Configurations: \(x\) All/u);
+  assert.match(before, /❯ Enable autoupdate \(1\)/u);
+  assert.match(after, /❯ Configurations: \(x\) All/u);
+  assert.match(after, /Disable autoupdate \(1\)/u);
+  assert.equal(view.calls.length, 1);
+});
+
+for (const success of [true, false]) {
+  test("PBM-05: a closed browser saves a bulk switch with success " + String(success), async () => {
+    // arrange
+    const go = delayedCommand();
+    const view = setup([market([], { layer: "local" })], { perform: () => go.promise });
+    const text = success
+      ? "Enabled autoupdate in both scopes."
+      : "Enable autoupdate failed in Project scope.";
+    const work = await view.press(...toFlips, end, enter);
+    await view.press(closeInput);
+
+    // act
+    go.resolve(outcome({ reload: false, text, success }));
+    await setImmediate();
+
+    // assert
+    assert.match(work, /Enabling autoupdate in both scopes…/u);
+    assert.equal(view.exits(), 1);
+    assert.deepStrictEqual(view.session.messages[0]?.lines, [text]);
+    assert.equal(view.session.messages[0].isError, !success);
+  });
+}
+
+for (const [where, keys, row] of [
+  ["list", [escape], "❯ tools [project]"],
+  ["another page", [escape, down, enter, end], "❯ Enable autoupdate"],
+  ["another form", [escape, down, enter, end, enter], "‹ Enable autoupdate · work"],
+  ["another tab", [escape, right], "Messages (1)"],
+] as const) {
+  test("PBM-05: a late switch leaves the user on " + where, async () => {
+    // arrange
+    const go = delayedCommand();
+    const work = market([], { name: "work", layer: "both" });
+    const view = setup([market(), work], { perform: () => go.promise });
+    await view.press(...toMarket, end, enter, ...keys);
+    const text = "Enabled autoupdate for tools.";
+
+    // act
+    go.resolve(
+      outcome({
+        reload: false,
+        text,
+        refreshed: [market([], { autoupdateIn: { base: true } }), work],
+      }),
+    );
+    await setImmediate();
+
+    // assert
+    assert.ok(view.screen().includes(row), view.screen());
+    assert.deepStrictEqual(view.session.messages[0]?.lines, [text]);
   });
 }

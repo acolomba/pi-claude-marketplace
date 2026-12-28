@@ -43,6 +43,7 @@ interface OtherPage {
     | "document"
     | "market-actions"
     | "market-scopes"
+    | "market-flips"
     | "actions"
     | "scopes"
     | "prune"

@@ -247,11 +247,9 @@ export function nearestAction(
 
 /** The page of a marketplace. */
 export function marketPage(market: MarketplaceEntry): MarketPage {
-  const installed = market.plugins
-    .filter((p) => p.installed)
-    .map((p) => p.name)
-    .sort(compareNames);
-  return { kind: "market", market, installed };
+  const names =
+    market.installedNames ?? market.plugins.filter((p) => p.installed).map((p) => p.name);
+  return { kind: "market", market, installed: [...names].sort(compareNames) };
 }
 
 function marketEntries(

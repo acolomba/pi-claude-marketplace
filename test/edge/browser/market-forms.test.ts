@@ -6,6 +6,7 @@ import {
   addFormOf,
   flipForm,
   flipCommand,
+  flipButtons,
   newAddForm,
   scopeForm,
 } from "../../../extensions/pi-claude-marketplace/edge/browser/market-forms.ts";
@@ -112,3 +113,48 @@ for (const [layer, autoupdateIn, local] of [
     },
   );
 }
+
+test("PBM-05: each direction has its count, explanation and command", () => {
+  // arrange
+  const market = {
+    name: "tools",
+    scope: "project",
+    layer: "both",
+    plugins: [],
+    source: "/tools",
+    sourceKey: "/tools",
+    installedCount: 0,
+    pluginCount: 0,
+  } as const;
+  const on = { ...market, name: "beta", autoupdateIn: { local: true } };
+  const off = { ...market, name: "spare" };
+  const page = { kind: "market-flips", scope: "all", local: false } as const;
+
+  // act
+  const all = flipButtons([market, on, off], page);
+  const local = flipButtons([on], { ...page, scope: "project", local: true });
+  const empty = flipButtons([], page);
+  const none = flipButtons([{ ...market, layer: "none" }], page);
+  const base = flipButtons([{ ...market, layer: "base" }], { ...page, local: true });
+
+  // assert
+  assert.deepStrictEqual(all.buttons, [
+    {
+      label: "Enable autoupdate (2)",
+      note: "2 marketplaces currently off; set them on.",
+      command: { action: "marketplace autoupdate" },
+    },
+    {
+      label: "Disable autoupdate (1)",
+      note: "1 marketplace currently on; set it off.",
+      command: { action: "marketplace noautoupdate" },
+    },
+  ]);
+  assert.deepStrictEqual(
+    local.buttons.map(({ command }) => command),
+    [{ action: "marketplace noautoupdate", scope: "project", local: true }],
+  );
+  assert.equal(empty.empty, "No marketplaces in this scope");
+  assert.equal(none.empty, "No marketplace declarations in this scope");
+  assert.equal(base.empty, "No marketplace declarations in Local configuration");
+});

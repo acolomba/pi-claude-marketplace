@@ -393,7 +393,7 @@ Feature: Plugin TUI marketplace autoupdate
     Then the browser reports "/claude:plugin marketplace autoupdate" and "❯ Retry" without reload
     When the other process releases the state lock of the user scope
     When the user presses "Enter" in the plugin browser
-    Then the browser reports "✓ Enabled autoupdate in both scopes." and "Failed in User scope:" without reload
+    Then the browser reports "❯ ✓ Enabled autoupdate in both scopes.  [project] [user]" and "Failed in User scope: lock held." without reload
     When the user presses "Escape" in the plugin browser
     Then the plugin picker is closed without a duplicate notice
     Then the "claude-plugins.json" file of the project scope declares these marketplaces:

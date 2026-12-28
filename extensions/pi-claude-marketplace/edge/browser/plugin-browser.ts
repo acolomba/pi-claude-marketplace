@@ -64,14 +64,16 @@ import {
   selectedRows,
 } from "./install-form.ts";
 import { type InstallOutcome, unavailableText } from "./install-outcome.ts";
-import { autoupdateText, flipLabel } from "./market-autoupdate.ts";
+import { autoupdateText, flipLabel, flipPlace } from "./market-autoupdate.ts";
 import { bootstrap, isMarketCommand, type MarketCommand } from "./market-command.ts";
 import {
   addCommand,
   type AddForm,
   addFormOf,
+  flipButtons,
   flipCommand,
   flipForm,
+  type FlipForm,
   type MarketForm,
   newAddForm,
   scopeForm,
@@ -300,6 +302,8 @@ export interface MarketplaceEntry {
   readonly pluginCount: number | undefined;
   readonly unreadable?: ReturnType<typeof narrowProbeError>;
   readonly installedCount: number;
+  /** Installed names for the marketplace page when its catalog supplied no plugin list. */
+  readonly installedNames?: readonly string[];
   readonly autoupdateIn?: {
     readonly base?: boolean | undefined;
     readonly local?: boolean | undefined;
@@ -504,6 +508,7 @@ type Page =
   | { kind: "filters" }
   | MarketPage
   | MarketForm
+  | FlipForm
   | { readonly kind: "catalog"; readonly market: MarketplaceEntry; query: string }
   | Detail
   | Form
@@ -522,6 +527,7 @@ type Page =
 /** The pages that run a command from their items. None of these does anything while one runs. */
 const formKinds = [
   "market-form",
+  "market-flips",
   "change",
   "prune",
   "bootstrap",
@@ -547,7 +553,7 @@ interface Item {
   /** Finds the item again when its label counts something. */
   readonly id?: string;
   /** Does what Enter does. With two options, it takes the other one. */
-  readonly run: () => void;
+  readonly run: (choiceIndex?: number) => void;
   readonly options?: readonly { readonly name: string; readonly selected: boolean }[];
   /** Whether the box before the label has its mark. Without one, the item has no box. */
   readonly checked?: boolean;
@@ -592,14 +598,15 @@ const resultLabels = new Map<Command["action"], string>([
   ["reinstall", "Reinstall"],
 ]);
 const scopeChoices = ["all", "project", "user"] as const;
-const bulkTitles: Record<BulkPage["kind"], string> = {
+const bulkTitles: Record<BulkPage["kind"] | FlipForm["kind"], string> = {
+  "market-flips": "Autoupdate",
   actions: "Plugin actions",
   scopes: "Fetch plugins",
   "market-actions": "Marketplace actions",
   "market-scopes": "Update marketplaces",
 };
 
-function isBulkPage(page: Page): page is BulkPage {
+function isBulkPage(page: Page): page is BulkPage | FlipForm {
   return Object.hasOwn(bulkTitles, page.kind);
 }
 
@@ -1625,7 +1632,7 @@ export class PluginBrowser {
       },
     });
 
-    const hasInstalled = market.plugins.some((p) => p.installed);
+    const hasInstalled = page.installed.length > 0;
     if (hasInstalled) {
       items.push(this.changeItem("update", market));
     }
@@ -2554,6 +2561,12 @@ export class PluginBrowser {
               this.push({ kind: "market-scopes" });
             },
           },
+          {
+            label: "Autoupdate",
+            run: () => {
+              this.push({ kind: "market-flips", scope: "all", local: false });
+            },
+          },
         ];
       case "market-scopes":
         return this.heldItems(
@@ -2592,6 +2605,8 @@ export class PluginBrowser {
         return [{ label: "Bootstrap", run }];
       }
 
+      case "market-flips":
+        return this.flipItems(page);
       case "market-form":
         return [
           this.layerItem(page),
@@ -2727,7 +2742,7 @@ export class PluginBrowser {
   }
   /** Without a marketplace, each scope runs the command, so no action follows the choices. */
   private changeItems(page: ChangePage): Item[] {
-    const { market, operation, local } = page;
+    const { market, operation } = page;
     const actions = market
       ? [{ scope: market.scope, label: caption(operation) }]
       : scopeChoices.map((name) => ({
@@ -2742,21 +2757,51 @@ export class PluginBrowser {
       },
     }));
     const choices = [
-      {
-        label: "Configurations",
-        options: [
-          { name: "All", selected: !local },
-          { name: "Local only", selected: local },
-        ],
-        run: () => {
-          page.local = !page.local;
-        },
-      },
+      this.configurations(page),
       ...(operation === "reinstall"
         ? boxItems(["keepData"], removalLabels, page)
         : boxItems(["partial", "mapModel"], optionLabels, page)),
     ];
     return market ? [...choices, ...items] : [...items, ...choices];
+  }
+  private configurations(page: ChangePage | FlipForm): Item {
+    return {
+      label: "Configurations",
+      options: [
+        { name: "All", selected: !page.local },
+        { name: "Local only", selected: page.local },
+      ],
+      run: () => {
+        page.local = !page.local;
+        if (page.kind === "market-flips") {
+          this.dropFrame();
+          this.items = this.actions(page);
+        }
+      },
+    };
+  }
+  private flipItems(page: FlipForm): Item[] {
+    const scope: Item = {
+      label: "Scope",
+      options: scopeChoices.map((name) => ({ name: caption(name), selected: page.scope === name })),
+      run: (index) => {
+        page.scope = at(
+          scopeChoices,
+          index ?? (scopeChoices.indexOf(page.scope) + 1) % scopeChoices.length,
+        );
+        this.dropFrame();
+        this.items = this.actions(page);
+      },
+    };
+    const directions = flipButtons(this.markets, page).buttons.map(({ command, label, note }) => ({
+      id: command.action,
+      label,
+      note,
+      run: () => {
+        this.runMarket(command);
+      },
+    }));
+    return [scope, this.configurations(page), ...directions];
   }
   private changeSeveral(
     { operation: action, market, local, keepData, ...options }: ChangePage,
@@ -2786,8 +2831,9 @@ export class PluginBrowser {
     const target = command.action === "marketplace add" ? shownSource(command.source) : name;
     const isFlip =
       command.action === "marketplace autoupdate" || command.action === "marketplace noautoupdate";
+    const place = isFlip && !command.marketplace ? "in " + flipPlace(command) : "for " + name;
     const subject = {
-      target: isFlip ? "autoupdate for " + name : target,
+      target: isFlip ? "autoupdate " + place : target,
       place: "",
       from: undefined,
     };
@@ -2814,9 +2860,9 @@ export class PluginBrowser {
   private heldItems(items: readonly Item[]): Item[] {
     return items.map((item) => ({
       ...item,
-      run: () => {
+      run: (index) => {
         if (!this.refuses()) {
-          item.run();
+          item.run(index);
         }
       },
     }));
@@ -3269,7 +3315,7 @@ export class PluginBrowser {
   private keepsForm(outcome: Outcome): boolean {
     const { page } = this;
     return (
-      (page.kind === "market-form" && !outcome.success) ||
+      ((page.kind === "market-form" || page.kind === "market-flips") && !outcome.success) ||
       (page.kind === "batch" && outcome.installed?.length === 0) ||
       (page.kind === "form" && asksForChoice(outcome)) ||
       ((page.kind === "bootstrap" || page.kind === "add") && outcome.market?.added === undefined) ||
@@ -3396,7 +3442,8 @@ export class PluginBrowser {
     const items = this.actions(page);
     const last = items.length - 1;
     const index = items.findIndex((item) => idOf(item) === mark);
-    const fallback = page.kind === "market" ? 0 : Math.max(0, Math.min(cursor, last));
+    const neighbor = page.kind === "market-flips" ? cursor - 1 : cursor;
+    const fallback = page.kind === "market" ? 0 : Math.max(0, Math.min(neighbor, last));
     const nearest = page.kind === "detail" ? last : fallback;
     position.cursor = index < 0 ? nearest : index;
   }
@@ -4240,28 +4287,30 @@ export class PluginBrowser {
       return rows.map((text) => this.listRow(text, label, click));
     }
 
-    const [first, second] = options.map(({ name, selected }) => ({
+    const buttons = options.map(({ name, selected }, option) => ({
       text: choice(name, selected),
       run: () => {
         pos.cursor = index;
         if (!selected) {
-          run();
+          run(option);
         }
       },
     }));
-    assert.ok(first && second, "a choice has two options");
     const title = label + ": ";
-    const painted = { ...first, text: paint(first.text) };
-    if (visibleWidth(title + first.text + "  " + second.text) > this.width - 9) {
-      return [
-        rowOf(lead + paint(title), painted),
-        rowOf("    " + " ".repeat(title.length), second),
-      ];
+    const width = visibleWidth(title + buttons.map(({ text }) => text).join("  "));
+    if (width > this.width - 9) {
+      return buttons.map((button, i) =>
+        i === 0
+          ? rowOf(lead + paint(title), { ...button, text: paint(button.text) })
+          : rowOf("    " + " ".repeat(title.length), button),
+      );
     }
 
-    return [
-      rowOf(lead + paint(title), painted, paint("  "), { ...second, text: paint(second.text) }),
-    ];
+    const pieces = buttons.flatMap((button) => [
+      paint("  "),
+      { ...button, text: paint(button.text) },
+    ]);
+    return [rowOf(lead + paint(title), ...pieces.slice(1))];
   }
   /** The scopes of a fetch. One without a source says why it cannot be chosen (PBC-05). */
   private scopeRows(): Line[] {
@@ -4393,6 +4442,15 @@ export class PluginBrowser {
           "      Download the official catalog.",
           ...this.buttons(),
         ];
+      case "market-flips": {
+        const rows: Line[] = this.buttons();
+        if (rows.length === 2) {
+          rows.push("    " + flipButtons(this.markets, page).empty);
+        }
+
+        return rows;
+      }
+
       case "market-form":
         return ["    Scope: " + scopeNames[page.market.scope], ...this.buttons()];
       case "add":

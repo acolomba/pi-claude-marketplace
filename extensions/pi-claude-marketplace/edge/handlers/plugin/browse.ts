@@ -175,17 +175,7 @@ async function readScope(
       const catalog = await offeredPlugins(name, source, recordedManifestPath(record));
       const scoped = blocks.filter((b) => b.name === name && b.scope === scope);
       const rows = scoped.flatMap((b) => b.plugins);
-      // A broken catalog can leave the list without a block for this scope.
-      const installed = Object.keys(record.plugins);
-      const plugins =
-        catalog.pluginCount === undefined && !rows.length
-          ? installed.map((name) => ({
-              name,
-              status: "unavailable" as const,
-              version: undefined,
-              description: undefined,
-            }))
-          : rows;
+      const installedNames = Object.keys(record.plugins);
       const entry: MarketplaceEntry = {
         name,
         scope,
@@ -196,9 +186,10 @@ async function readScope(
         },
         source: marketplaceSource(source),
         sourceKey: sourceKey(source),
-        installedCount: installed.length,
+        installedCount: installedNames.length,
+        ...(catalog.pluginCount === undefined && { installedNames }),
         layer: layer(layers.current.marketplaces, layers.other.marketplaces, name),
-        plugins: plugins.map((row) => {
+        plugins: rows.map((row) => {
           const offer = offers.get(JSON.stringify([scope, name, row.name]));
           return {
             name: row.name,

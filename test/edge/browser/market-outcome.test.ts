@@ -953,3 +953,73 @@ describe("PBM-05: changing one marketplace", () => {
     assert.deepStrictEqual(missing, { ...failure, text: "The command reported no outcome." });
   });
 });
+
+describe("PBM-05: changing all marketplaces", () => {
+  const command = { action: "marketplace autoupdate" } as const;
+  const project = { ...official, scope: "project", status: "autoupdate enabled" } as const;
+  const busy = { ...failedWith(["lock held"], new Error("Busy.")), name: "(unknown)" };
+
+  test("preserves a gate error before the first marketplace row", async () => {
+    // arrange
+    const error = await saying([], new Error("Blocked."));
+
+    // act
+    const result = flipEnd(error, command, []);
+
+    // assert
+    assert.equal(result.isError, true);
+    assert.equal(result.text, "Command failed unexpectedly.");
+  });
+
+  test("reports completed, failed and untouched scopes by scope alone", async () => {
+    // arrange
+    const first = await saying([{ ...busy, scope: "project" }]);
+    const second = await saying([project, busy]);
+    const user = await saying([busy]);
+    const partial = await saying([{ ...project, scope: "user" }, failed]);
+
+    // act
+    const stopped = flipEnd(first, command, []);
+    const done = flipEnd(second, command, []);
+    const one = flipEnd(user, { ...command, scope: "user" }, []);
+    const unknown = flipEnd(partial, command, []);
+
+    // assert
+    assert.deepStrictEqual(stopped, {
+      text: "Enable autoupdate failed in Project scope: lock held. Not started: User scope.",
+      causes: ["Busy."],
+      isError: true,
+      mayRetry: true,
+    });
+    assert.equal(
+      done.text,
+      "Enabled autoupdate in Project scope. Failed in User scope: lock held.",
+    );
+    assert.equal(one.text, "Enable autoupdate failed in User scope: lock held.");
+    assert.equal(unknown.text, "Enable autoupdate failed in User scope.");
+  });
+
+  for (const [action, status, past, value] of [
+    ["marketplace autoupdate", "autoupdate enabled", "Enabled", "on"],
+    ["marketplace noautoupdate", "autoupdate disabled", "Disabled", "off"],
+  ] as const) {
+    test("reports a change or an idempotent " + action, async () => {
+      // arrange
+      const changed = await saying([skipped, { ...official, status }]);
+      const unchanged = await saying([skipped]);
+
+      // act
+      const done = flipEnd(changed, { action, local: true }, []);
+      const same = flipEnd(unchanged, { action }, []);
+
+      // assert
+      assert.equal(done.text, past + " autoupdate in both scopes (Local).");
+      assert.deepStrictEqual(same, {
+        text: "Autoupdate is already " + value + " in both scopes.",
+        causes: [],
+        isError: false,
+        mayRetry: false,
+      });
+    });
+  }
+});

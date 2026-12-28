@@ -1115,3 +1115,28 @@ test("PBM-05: Retry only changes the configuration that still needs the value", 
   assert.equal(other, undefined);
   assert.equal(absent, undefined);
 });
+
+test("PBM-05: Retry of a bulk switch checks each declaration the command can write", () => {
+  // arrange
+  const command = { action: "marketplace autoupdate" } as const;
+  const both = failed(command);
+  const local = failed({ ...command, local: true });
+  const user = failed({ ...command, scope: "user" });
+  const done = market([], { layer: "both", autoupdateIn: { base: true, local: true } });
+  const baseLeft = market([], { layer: "both", autoupdateIn: { local: true } });
+  const localLeft = market([], { layer: "local" });
+
+  // act
+  const hidden = retrySelection(both, [baseLeft]);
+  const skipped = retrySelection(local, [baseLeft]);
+  const pending = retrySelection(both, [localLeft]);
+  const elsewhere = retrySelection(user, [localLeft]);
+  const finished = retrySelection(both, [done, market([], { layer: "none" })]);
+
+  // assert
+  assert.deepStrictEqual(hidden, command);
+  assert.equal(skipped, undefined);
+  assert.deepStrictEqual(pending, command);
+  assert.equal(elsewhere, undefined);
+  assert.equal(finished, undefined);
+});

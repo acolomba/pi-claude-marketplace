@@ -1717,6 +1717,9 @@ async function replayEntry(Browser, fixture, size, steps, setup, palette) {
 // These scenarios need Pi's own modes, files, processes or errors. The
 // prototype models none of them.
 const onlyInPi = new Set([
+  "A switch of all marketplaces writes only what changes a value",
+  "A scope that fails is named beside the one that is done",
+  "A switch of autoupdate that ends late leaves the page of another marketplace alone",
   "A marketplace that cannot be read keeps its page",
   "A record that no configuration declares offers no autoupdate",
   "One marketplace that cannot be reached does not stop the others",

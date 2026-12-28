@@ -7,6 +7,8 @@ import {
   decidedBy,
   flipAction,
   flipLabel,
+  flipCounts,
+  flipPlace,
 } from "../../../extensions/pi-claude-marketplace/edge/browser/market-autoupdate.ts";
 
 for (const [base, local, applies, origin] of [
@@ -64,3 +66,41 @@ for (const layer of ["base", "local", "none"] as const) {
     assert.equal(decidedBy(market), layer === "local" ? "Local" : "Base");
   });
 }
+
+for (const [scope, local, on, off] of [
+  ["all", false, 2, 2],
+  ["project", false, 1, 1],
+  ["user", false, 1, 1],
+  ["all", true, 1, 1],
+  ["project", true, 1, 0],
+  ["user", true, 0, 1],
+] as const) {
+  test("PBM-05: counts " + scope + (local ? " Local declarations" : " declarations"), () => {
+    // arrange
+    const rows = [
+      { name: "tools", scope: "project", layer: "both", autoupdateIn: { base: true } },
+      { name: "tools", scope: "user", layer: "local" },
+      { name: "extra", scope: "project", layer: "base" },
+      { name: "claude-plugins-official", scope: "user", layer: "base" },
+      { name: "stale", scope: "user", layer: "none" },
+    ] as const;
+
+    // act
+    const result = flipCounts(rows, { scope, local });
+
+    // assert
+    assert.deepStrictEqual(result, { on, off, hasRecords: true });
+  });
+}
+
+test("PBM-05: a scope without records has no directions", () => {
+  // act
+  const result = flipCounts([], { scope: "project", local: false });
+  const all = flipPlace({ action: "marketplace autoupdate", local: true });
+  const one = flipPlace({ action: "marketplace noautoupdate", scope: "user" });
+
+  // assert
+  assert.deepStrictEqual(result, { on: 0, off: 0, hasRecords: false });
+  assert.equal(all, "both scopes (Local)");
+  assert.equal(one, "User scope");
+});

@@ -366,8 +366,18 @@ function retryMarket(
   }
 
   const { marketplace, scope, local, action } = selection;
-  const market = markets.find((m) => m.name === marketplace && m.scope === scope);
   const on = action === "marketplace autoupdate";
+  if (!marketplace) {
+    const pending = markets.some(
+      (m) =>
+        (!scope || m.scope === scope) &&
+        ((!local && isDeclared(m, false) && autoupdateOf(m, true) !== on) ||
+          (isDeclared(m, true) && autoupdateOf(m) !== on)),
+    );
+    return pending ? selection : undefined;
+  }
+
+  const market = markets.find((m) => m.name === marketplace && m.scope === scope);
   return market && isDeclared(market, local) && autoupdateOf(market, !local) !== on
     ? selection
     : undefined;

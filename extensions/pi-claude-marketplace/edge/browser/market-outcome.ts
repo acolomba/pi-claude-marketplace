@@ -7,7 +7,7 @@ import { caption } from "./browser-text.ts";
 import { marketMembers } from "./bulk-outcome.ts";
 import { failureOf } from "./change-outcome.ts";
 import { omissionNotes } from "./install-outcome.ts";
-import { autoupdateOf, flipLabel } from "./market-autoupdate.ts";
+import { autoupdateOf, flipLabel, flipPlace } from "./market-autoupdate.ts";
 import { shownSource, shownText } from "./shown-command.ts";
 
 import type { AddFact } from "../../orchestrators/marketplace/add.ts";
@@ -244,9 +244,10 @@ export function flipEnd(
   command: MarketFlip,
   markets: readonly Pick<MarketplaceEntry, "name" | "scope" | "layer" | "autoupdateIn">[],
 ): MarketEnd {
-  const { action, marketplace } = command;
-  const name = shownText(marketplace);
-  const row = blocksOf(items)[0];
+  const { action, marketplace, scope } = command;
+  const rows = blocksOf(items);
+  const name = shownText(marketplace ?? "");
+  const row = rows[0];
   if (items.some(({ presentation }) => presentation.kind === "marketplace-not-added")) {
     return {
       text: "Marketplace " + name + " is no longer added.",
@@ -259,6 +260,10 @@ export function flipEnd(
   if (!row) {
     const [text = "The command reported no outcome.", ...causes] = linesOf(items);
     return { text, causes, isError: true, mayRetry: true };
+  }
+
+  if (!marketplace || !scope) {
+    return bulkFlip(rows, command);
   }
 
   if (row.status === "failed") {
@@ -280,12 +285,43 @@ export function flipEnd(
     return { text, causes, isError: true, mayRetry: true };
   }
 
-  return namedFlip(row, command, markets);
+  return namedFlip(row, { ...command, marketplace, scope }, markets);
+}
+
+function bulkFlip(rows: readonly ResolvedMarketplace[], command: MarketFlip): MarketEnd {
+  const failed = rows.find((row) => row.status === "failed");
+  if (!failed) {
+    const text = bulkFlipText(rows, command);
+    return { text, causes: [], isError: false, mayRetry: false };
+  }
+
+  // A lock error can have the name (unknown). The scope on the row is authoritative.
+  const { reason, causes } = reasonOf(failed);
+  const { scope } = failed;
+  const both = !command.scope;
+  const project = rows.filter((row) => row.scope === "project");
+  const done =
+    both && scope === "user" && project.length > 0
+      ? bulkFlipText(project, { ...command, scope: "project" }) + " "
+      : "";
+  const start = done ? "Failed" : flipLabel(command.action) + " failed";
+  const rest = both && scope === "project" ? " Not started: User scope." : "";
+  const text =
+    done + start + " in " + caption(scope) + " scope" + (reason && ": " + reason) + "." + rest;
+  return { text, causes, isError: true, mayRetry: true };
+}
+
+function bulkFlipText(rows: readonly ResolvedMarketplace[], command: MarketFlip): string {
+  const enable = command.action === "marketplace autoupdate";
+  const already = "Autoupdate is already " + (enable ? "on" : "off");
+  const changed = (enable ? "Enabled" : "Disabled") + " autoupdate";
+  const words = rows.every((row) => row.status === "skipped") ? already : changed;
+  return words + " in " + flipPlace(command) + ".";
 }
 
 function namedFlip(
   row: ResolvedMarketplace,
-  command: MarketFlip,
+  command: MarketFlip & { marketplace: string; scope: Scope },
   markets: readonly Pick<MarketplaceEntry, "name" | "scope" | "layer" | "autoupdateIn">[],
 ): MarketEnd {
   const { action, marketplace, scope } = command;

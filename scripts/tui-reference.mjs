@@ -754,7 +754,7 @@ function recordedComponents(components) {
 // Only the command outcome is a fixture. The pin owns the operation, focus,
 // installed detail, Info, document layout and every subsequent key.
 export function seedResult(app, { markets, plugins, installations, missingSource, duplicate }) {
-  if (markets.some((market) => market.next)) {
+  if (plugins.every((p) => p.scope)) {
     // The prototype stores one catalog per name. Fixture catalogs belong to each
     // record, so give its counter the offers of the record that it is counting.
     const counts = app.marketCounts;
@@ -766,6 +766,9 @@ export function seedResult(app, { markets, plugins, installations, missingSource
         },
         m,
       );
+  }
+
+  if (markets.some((market) => market.next)) {
     const result = app.resultText.bind(app);
     app.resultText = (op, subject, targets, t, ...rest) => {
       if (op !== "marketplace update") {

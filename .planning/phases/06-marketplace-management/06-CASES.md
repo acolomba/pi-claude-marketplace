@@ -10,9 +10,8 @@ The letters are those of the inventory: BS for Bootstrap, AD for Add, MU for Upd
 | --- | --- |
 | [bootstrap.feature](../../../features/plugin/tui/bootstrap.feature) | BS1, BS2-browse, BS2-markets, BS2-failed, BS2-left, BS2-closed, BS3, BS3-project, BS4-action, BS4-retry |
 | [add-marketplace.feature](../../../features/plugin/tui/add-marketplace.feature) | AD1, AD2-cut, AD2-long, AD3, AD4-paste, AD4-text, AD5, AD6, AD6-retry, AD7-scope, AD7-search, AD8-same, AD8-local, AD9, AD10, AD11, AD12-blank, AD12-quote, AD12-home, AD12-dash, AD12-needed, AD12-closed, AD12-left |
-| [marketplace.feature](../../../features/plugin/tui/marketplace.feature) | BS4-action (only Pi) | A second terminal adds the official marketplace while Bootstrap is open. Enter says it is already added. No further request or configuration change | `lost result` |
-| BS4-retry (only Pi) | A second terminal adds it while Retry is open. Retry reports the same result without another command. No further request or configuration change | `lost result` |
-| MV1-value |
+| [marketplace.feature](../../../features/plugin/tui/marketplace.feature) | MV1-value, MV1, MV1-none, MV3 |
+| [marketplace-autoupdate.feature](../../../features/plugin/tui/marketplace-autoupdate.feature) | AU1, AU1-left, AU2, AU3-now, AU3-already, AU4-scope, AU4-local, AU5, AU6 |
 | [browse.feature](../../../features/plugin/tui/browse.feature) | E1, changed twice: Bootstrap, then the sentence that names both commands |
 | [filters.feature](../../../features/plugin/tui/filters.feature), [pointer.feature](../../../features/plugin/tui/pointer.feature), [terminal.feature](../../../features/plugin/tui/terminal.feature) | 18 changed steps: the controls end with `Bootstrap ^B` |
 | bootstrap, browse, filters, [fetch](../../../features/plugin/tui/fetch.feature) and [install-results](../../../features/plugin/tui/install-results.feature) | Changed by `Add marketplace ^N`: BS1, BS2-markets, BS3, BS3-project, E1, F1, F21, R15-gone, X16-gone. Marketplaces has the new control before Bootstrap, and an empty browser names it |
@@ -27,7 +26,7 @@ The letters are those of the inventory: BS for Bootstrap, AD for Add, MU for Upd
 | --- | --- | --- |
 | `bootstrap` | `Bootstrap ^B` with its key on Browse and Marketplaces | 06-01. The entry has ended |
 | `add marketplace` | `Add marketplace ^N` with its key on Marketplaces, and the guidance of an empty browser that names it | 06-02. The entry has ended |
-| `marketplace actions` | Enable autoupdate, Disable autoupdate, Remove marketplace and the action Autoupdate | Autoupdate and Remove |
+| `marketplace actions` | Remove marketplace | Remove |
 
 The last hidden key was Actions on Marketplaces. All controls above lists now use the pin's own keys, and empty lists show its guidance.
 
@@ -38,9 +37,9 @@ The last hidden key was Actions on Marketplaces. All controls above lists now us
 | Words | What the tool does | Reason |
 | --- | --- | --- |
 | A later catalog and its update result | `publishNext` publishes the fixture's `next` catalog. `seedResult` gives those offers to the pin on update and supplies changed and current groups | The pin reads no catalog and assumes every update changes something |
-| Counts for a name in both scopes | For fixtures with a later catalog, the original pin counter receives the offers in the scope it counts | Browse needs separate offers for each record. The prototype groups all offers by name |
+| Counts for a name in both scopes | When each offer has a scope, the pin counter receives only offers in the scope it counts | Browse needs separate offers for each record. The prototype groups all offers by name |
 | `https://github.com/anthropics/claude-plugins-official` as the source of the official marketplace | `addressOfficial` wraps `notify`, and `sourceOf` gives it to a fixture. The pin shows the short name `anthropics/claude-plugins-official` | Pi shows the address of a source everywhere, and the typed `marketplace list` does too |
-| `Autoupdate:  on` for a marketplace whose Base says on and whose Local says nothing | A market of a fixture has the field `autoLayers`. `seed` computes the value from it, and `setup` runs the typed commands. `setup` gives Base its value before it adds the marketplace to Local, because Pi replaces its last status row and two equal results cannot be told apart | The value is a fact of the fixture, not a word of Pi. The pin has one value for a record |
+| Autoupdate in Info and the deciding configuration on both pages | `seed` reads `autoLayers`. `nameAutoupdate` adds the field to Info and appends `(set in Base)`, `(set in Local)` or `(default)` when both files declare the record. The pin still computes the action, result and layout | The prototype shows the value only on the marketplace page and omits its origin. Pi shows which configuration decides the value |
 | No message for `Enter a marketplace source.` | `askForSource` wraps `notify` and takes the message away again. The pin counts the question as a result, so its tab says `Messages (1)` | The question belongs to no operation. Pi says it as it says `Nothing left to retry.`, which is no message either |
 | The plugins of a marketplace that Add declares | The field `published` of a fixture names folders with a marketplace that no scope has. `offerPublished` gives the pin their plugins when it adds the record, and `setup` writes the folders | The pin knows no plugin of a new marketplace. What a folder offers is a fact of the fixture |
 | `source missing` for a folder that does not exist | The failure of a fixture has the field `isMistyped`. The pin fails as told, and `obstruct` does nothing in Pi | The typed folder alone makes the command fail |
@@ -76,7 +75,9 @@ After a success that started on Marketplaces the new record has the marker (TUI-
 | BS2-closed (only Pi) | The browser closes while the host holds its answer. Nothing is written until then. The next browser has the plugins and one message, and shows no notice | `lost result` |
 | BS3 | `tools` is in User. The control is the last one on Browse and Marketplaces, and absent on Installed and Messages. Its key works in the open search field, and the search stays. No request | `lost control` |
 | BS3-project | Project has the official marketplace. Neither tab has the control, and the key does nothing | `needless control` |
-| MV1-value | `tools` is in Base and Local of User, and only Base says on. The page says `Autoupdate:  on`. It said `off` before | `wrong value` |
+| BS4-action (only Pi) | Another terminal adds the official marketplace during Bootstrap. Enter finds it and makes no further request or change | `lost result` |
+| BS4-retry (only Pi) | Another terminal adds it while Retry is open. Retry finds it without another command | `lost result` |
+| MV1-value | `tools` is in Base and Local of User, and only Base says on. The page says `Autoupdate:  on (set in Base)` | `wrong value` |
 | E1 | The empty browser has the control above its two rows of text | `lost row` |
 
 BS2-left and BS2-closed run only in Pi, because an operation of the pin ends at once. Their routes go on after the end of the operation, and there both sides are compared. BS4 needs a second terminal writing the same scope. The pin has no shared store.
@@ -152,7 +153,7 @@ The pin cannot hold a git response, fail a request, act from another terminal or
 
 ## Narrow screens
 
-All 426 cases match at 60×20. The run has 427 matching folders because K10-refuse also reopens at the restored size. On Marketplaces, `Actions ^A` fits between `Add marketplace ^N` and `Bootstrap ^B` on the line below Scope. The control costs no extra list row. The page of a marketplace gains one action row. The last run at 61×21 had the 389 cases before Add. The controls took these places there.
+All 438 cases match at 60×20. The run has 439 matching folders because K10-refuse also reopens at the restored size. On Marketplaces, `Actions ^A` fits between `Add marketplace ^N` and `Bootstrap ^B` on the line below Scope. The control costs no extra list row. A declared marketplace has its switch below the other actions. At 60 columns a long source adds Info before Update marketplace. The three scope choices and both configuration choices on Autoupdate each fit on one line. The last run at 61×21 had the 389 cases before Add. The controls took these places there.
 
 | Page | Place of `Bootstrap ^B` | Effect |
 | --- | --- | --- |
@@ -164,7 +165,26 @@ All 426 cases match at 60×20. The run has 427 matching folders because K10-refu
 
 A field of Local wins over the same field of Base (LAYER-09). So the page takes the own value of Local, then that of Base, then the default for the name. An entry of Local without a value hides nothing. `browse.test.ts` has all 16 pairs of a file that has no entry, an entry without a value, on, and off, for `tools` and for the official name.
 
-`MarketplaceEntry.layer` is one of `none`, `base`, `local` and `both`. The page of a record that no configuration declares still looks like that of a record in Base. 06-05 gives it a row of its own.
+`MarketplaceEntry.layer` is one of `none`, `base`, `local` and `both`. The page and Info show the same name, scope, configurations, source and autoupdate value. Info keeps the full source. A missing declaration gets its own warning. A failed read gives only one of the five reasons from `narrowProbeError`. Available reads `unknown` while the installed names still come from that scope. A broken catalog keeps its actions.
+
+The form for two declarations opens on the configuration that decides the current value, or Base for the default. The verb stays when the choice changes. A missing declaration closes the form. In the bulk form, each scope counts once per declared marketplace, by its effective value. Local only counts records with a Local declaration. The typed command for All also brings a differing Base into line when Local already has the requested value. That write leaves the effective count unchanged.
+
+The result names the file for a choice and the scope for a twin with one declaration. When Local overrides a Base change or skip, the result ends with `Local keeps it off.` or `Local keeps it on.` A bulk change names one scope or both, with `(Local)` for Local only. An idempotent result says `already on` or `already off`. A failed Project stops User. A failed User follows the Project result. Retry repeats the command while a target still needs the requested value. A missing record or declaration has no Retry. No switch requires a reload.
+
+| Case | What the user sees and what changes | Fault |
+| --- | --- | --- |
+| AU1 | One action changes the value immediately and keeps the marker on its opposite. Messages names the command | `lost row` |
+| AU2 | With two declarations and no value, Base has the marker. Switching to Local writes only Local. The next form opens on Local | `lost result` |
+| AU3-now | Base takes on. The result explains why Local keeps the marketplace off | `lost result` |
+| AU3-already | Base was already on. The result explains the override. Both files keep their bytes | `lost result` |
+| AU4-scope | All has three off and one on. Project has one off. User has two off and one on. The User result returns to Autoupdate | `lost result` |
+| AU4-local | Project has no Local declaration. All has one. The command has `--local`, and only Local of User changes | `lost result` |
+| AU1-left (only Pi) | A held read under the Project lock lets the user visit another marketplace. Its marker stays when the switch ends. The pin finishes immediately | `lost focus` |
+| AU5 (only Pi) | Project changes both files and User changes Local only. The pin has no files to inspect | `lost result` |
+| AU6 (only Pi) | The Project change succeeds before the User lock stops the command. Retry succeeds after the lock is free. The pin has no locks | `lost result` |
+| MV1 | Twins have separate installed names, counts and actions | `lost row` |
+| MV1-none (only Pi) | Removing a declaration by hand leaves the record visible with its default value. Neither page nor bulk form offers a switch. The pin has no undeclared record | `lost marketplace warning` |
+| MV3 (only Pi) | After installation the catalog breaks. The page names the reason. A switch works, a repair restores the count, and the git host receives no request. The pin has no broken catalog | `lost marketplace warning` |
 
 ## Paths without a scenario of their own
 
@@ -172,6 +192,7 @@ A field of Local wins over the same field of Base (LAYER-09). So the page takes 
 | --- | --- | --- |
 | A Retry of Bootstrap ends after its message or its browser closed | BS2-left and BS2-closed | It starts the same command in the same session. `finish` gives the result to the session and moves no page, wherever the command started |
 | A retry of a single marketplace ends after close | MU5-closed and MU4-closed | The last target uses the same named handler and the session receives one result |
+| A switch ends after the browser closes | BS2-closed, MU5-closed and the two closed-browser switch tests | `finish` gives success or failure to the session. A switch has no loop or reload of its own |
 | An update ends while a different page is open | MU7 and the browser tests for renewal | The browser refreshes the records of open pages and only leaves the form that started the operation |
 
 ## Inventory rows
@@ -203,12 +224,12 @@ The rows are those of [06-RESEARCH.md](06-RESEARCH.md), "Inventory of prototype 
 | MU5 | Plugins of the update: versions, lost, held, failed, new dependency | 06-04 | MU5-moved, MU5-held, MU5-closed |
 | MU6 | Nothing new: `already up to date`, no reload | 06-04 | MU6 |
 | MU7 | The record goes during the update | 06-04 | MU7 |
-| AU1 | One configuration: runs at once, and the row changes its verb | 06-05 | |
-| AU2 | Two: a form on the deciding one | 06-05 | |
-| AU3 | Local overrides: the result names it | 06-05 | |
-| AU4 | Bulk form: scope, `All` / `Local only`, counts | 06-05 | |
-| AU5 | What is written to the four files | 06-05 | |
-| AU6 | One scope fails, the other is done | 06-05 | |
+| AU1 | One configuration: runs at once, and the row changes its verb | 06-05 | AU1, AU1-left |
+| AU2 | Two: a form on the deciding one | 06-05 | AU2 |
+| AU3 | Local overrides: the result names it | 06-05 | AU3-now, AU3-already |
+| AU4 | Bulk form: scope, `All` / `Local only`, counts | 06-05 | AU4-scope, AU4-local |
+| AU5 | What is written to the four files | 06-05 | AU5 |
+| AU6 | One scope fails, the other is done | 06-05 | AU6 |
 | RM1 | The question, Cancel selected, names plugins and data | 06-06 | |
 | RM2 | Two configurations: form, question, `Local still declares it.` | 06-06 | |
 | RM3 | Unused dependencies go and are named | 06-07 | |
@@ -219,7 +240,7 @@ The rows are those of [06-RESEARCH.md](06-RESEARCH.md), "Inventory of prototype 
 | RM8 | After it: the next row, and name, checks and Retry go. The other scope stays | 06-07 | |
 | RM9 | A long question at 60×20 keeps Cancel in view | 06-06 | |
 | RM10 | Retry of a failed removal asks again | 06-07 | |
-| MV1 | Page: source, counts, autoupdate, configuration, who decides | 06-05. 06-01 delivered the value of autoupdate | |
+| MV1 | Page: source, counts, autoupdate, configuration, who decides | 06-05. 06-01 delivered the value of autoupdate | MV1, MV1-value, MV1-none |
 | MV2 | All actions of the page, packed at 60×20 | 06-06 the packed page, 06-08 the route Q1-box | |
-| MV3 | The page of an unreadable catalog | 06-05 | |
+| MV3 | The page of an unreadable catalog | 06-05 | MV3 |
 | MV4 | A resize keeps the marked action | 06-08 | |

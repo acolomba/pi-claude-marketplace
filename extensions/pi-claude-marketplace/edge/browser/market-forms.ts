@@ -1,6 +1,6 @@
 /** @fileoverview The choices of the forms about marketplaces, and the commands that they make. */
 
-import { decidedBy, flipAction } from "./market-autoupdate.ts";
+import { decidedBy, flipAction, flipCounts, flipLabel } from "./market-autoupdate.ts";
 
 import type { Scope } from "../../shared/types.ts";
 import type { AddCommand, MarketFlip, MarketUpdate } from "./market-command.ts";
@@ -56,4 +56,51 @@ export function flipForm(market: MarketplaceEntry): MarketForm {
 /** Only the selected declaration changes. */
 export function flipCommand({ action, market, local }: MarketForm): MarketFlip {
   return { action, marketplace: market.name, scope: market.scope, local };
+}
+
+/** The two choices on the bulk autoupdate page. */
+export interface FlipForm {
+  readonly kind: "market-flips";
+  scope: "all" | Scope;
+  local: boolean;
+}
+
+/** Directions without a change have no button. */
+export function flipButtons(
+  markets: readonly MarketplaceEntry[],
+  form: FlipForm,
+): {
+  buttons: readonly { command: MarketFlip; label: string; note: string }[];
+  empty: string;
+} {
+  const { scope, local } = form;
+  const { on, off, hasRecords } = flipCounts(markets, form);
+  const buttons = [false, true].flatMap((enabled) => {
+    const count = enabled ? on : off;
+    if (!count) {
+      return [];
+    }
+
+    const action = enabled ? "marketplace noautoupdate" : "marketplace autoupdate";
+    const command: MarketFlip = {
+      action,
+      ...(scope !== "all" && { scope }),
+      ...(local && { local }),
+    };
+    const plural = count !== 1;
+    const note =
+      String(count) +
+      (plural ? " marketplaces" : " marketplace") +
+      " currently " +
+      (enabled ? "on" : "off") +
+      "; set " +
+      (plural ? "them" : "it") +
+      (enabled ? " off." : " on.");
+    return [{ command, label: flipLabel(action) + " (" + String(count) + ")", note }];
+  });
+  const where = local ? "Local configuration" : "this scope";
+  const empty = hasRecords
+    ? "No marketplace declarations in " + where
+    : "No marketplaces in this scope";
+  return { buttons, empty };
 }

@@ -194,6 +194,7 @@ function wrappedSource(raw, display) {
 }
 
 const both = [tools(project), tools(user)];
+const scopedApps = both.map(({ scope }) => ({ ...app, scope }));
 const laterCatalog = catalog(
   [
     { ...tools(user), name: "beta" },
@@ -202,7 +203,7 @@ const laterCatalog = catalog(
       next: [{ ...app, version: "2.0.0" }],
     })),
   ],
-  both.map(({ scope }) => ({ ...app, scope })),
+  scopedApps,
 );
 const held = (scope, local = false, plugin = app, enabled = true) => ({
   scope,
@@ -908,6 +909,42 @@ cases.push(
       isOfficialPublished: true,
     },
     ["X", ignored("Ctrl+B"), "Right Right", ignored("Ctrl+B"), "Exit"],
+  ),
+  route(
+    "AU4-scope",
+    catalog(
+      [
+        tools(project),
+        { ...tools(user), autoLayers: { base: true } },
+        { name: "beta", scope: user },
+        { name: "spare", scope: user },
+      ],
+      scopedApps,
+    ),
+    "X Right Right Ctrl+A Down Enter Enter Enter Down Down Enter Back Exit",
+  ),
+  route(
+    "AU4-local",
+    catalog([tools(project), { ...tools(user), layers: twoLayers, autoLayers: {} }], scopedApps),
+    "X Right Right Ctrl+A Down Enter Enter Down Enter Up Enter Enter Down Down Enter Back Right Enter Back Exit",
+  ),
+  route(
+    "AU5",
+    catalog(both, scopedApps),
+    "X Right Right Ctrl+A Down Enter Down Down Enter Back Exit",
+    "The bytes of four configuration files after a bulk switch",
+  ),
+  route(
+    "AU6",
+    catalog(both, scopedApps),
+    "X Right Right Ctrl+A Down Enter Down Down Enter Back Exit",
+    "A lock held by a second process during the switch",
+  ),
+  route(
+    "AU1-left",
+    catalog([tools(project), { name: "extras", scope: project }]),
+    ["X Right Right Down Enter", ...click("Enable autoupdate"), "Enter Back Up Enter Back Exit"],
+    "A switch that waits under the lock while another page opens",
   ),
   route("AU2", catalog([{ ...tools(user), layers: twoLayers, autoLayers: {} }]), [
     "X Right Right Enter",
@@ -3637,6 +3674,31 @@ const branches = [
     "bootstrap",
     "Bootstrap does not show while Project has the official marketplace",
     [["BS3-project", [], 8, "needless control"]],
+  ],
+  [
+    "marketplace-autoupdate",
+    "Autoupdate of several marketplaces counts what would change",
+    [["AU4-scope", [], 20, "lost result"]],
+  ],
+  [
+    "marketplace-autoupdate",
+    "Autoupdate of the Local configurations leaves Base alone",
+    [["AU4-local", [], 16, "lost result"]],
+  ],
+  [
+    "marketplace-autoupdate",
+    "A switch of all marketplaces writes only what changes a value",
+    [["AU5", [], 19, "lost result"]],
+  ],
+  [
+    "marketplace-autoupdate",
+    "A scope that fails is named beside the one that is done",
+    [["AU6", [], 10, "lost result"]],
+  ],
+  [
+    "marketplace-autoupdate",
+    "A switch of autoupdate that ends late leaves the page of another marketplace alone",
+    [["AU1-left", [], 15, "lost focus"]],
   ],
   [
     "marketplace-autoupdate",

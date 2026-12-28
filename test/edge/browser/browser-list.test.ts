@@ -310,6 +310,25 @@ describe("marketplaces", () => {
   });
 });
 
+test("PBM-01: a broken catalog keeps installed names on its page without adding plugin rows", () => {
+  // arrange
+  const broken = market([], {
+    pluginCount: undefined,
+    unreadable: "unparseable",
+    installedCount: 2,
+    installedNames: ["lib", "app"],
+  });
+  const lists = createBrowserList([broken]);
+
+  // act
+  const page = lists.marketplaces("", "all")[0]?.record;
+  const rows = lists.plugins(installedOnly);
+
+  // assert
+  assert.deepStrictEqual(page?.installed, ["app", "lib"]);
+  assert.deepStrictEqual(rows, []);
+});
+
 describe("scope", () => {
   const rows = (entries: readonly { readonly record: PluginEntry }[]) =>
     entries.map(({ record }) => record.name + " " + record.scope + " " + record.status);
