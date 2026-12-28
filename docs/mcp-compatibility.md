@@ -771,10 +771,10 @@ A secret must reach the server as plain text, so these places can show it (D-PO4
 - The answer of a server to an `mcp_tool` hook. See [MCP tool hooks](hooks-compatibility.md#mcp-tool-hooks).
 - A command of the bash tool, or any other program that runs as you, when it reads `claude-plugins.secrets.json`.
 
-In the result of an MCP tool, this extension replaces each saved secret of 8 or more characters with `[secret]` before the model, the hooks, and the session file get it. It does so under both implementations, also for the error text of a server that fails (D-PO5-06, `features/mcp-server/tool-results.feature`, `features/mcp-server/secrets.feature`). The replacement also finds a secret in the common forms that it has in JSON text and in an address. These texts stay as they are:
+In the result of an MCP tool, this extension replaces each saved secret of 8 or more characters with `[secret]` before the model, the hooks, and the session file get it. It does so under both implementations, also for the error text of a server that fails (D-PO5-06, `features/mcp-server/tool-results.feature`, `features/mcp-server/secrets.feature`). The replacement also finds a secret as JSON text shows it and as the common encoders write it into an address or a form, for example `%2F` or `%2f` for `/`, and `+` for a space (`test/shared/redact-secrets.test.ts`). These texts stay as they are:
 
 - a secret of fewer than 8 characters, because such a text also stands in normal text
-- a secret in another form, for example in base64 or split into parts
+- a secret in another form, for example split into parts, or in base64, as the header `Authorization: Basic` holds a user name and a password together
 - the data of an image
 - the result of any other tool, such as `bash` or `read`
 
