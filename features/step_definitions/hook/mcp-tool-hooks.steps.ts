@@ -5,7 +5,8 @@
  * counts its run starts, a pi-mcp-adapter that answers no hook, the answers a server gives, the tool calls it
  * received, the calls of another extension over the event of pi-mcp-adapter,
  * another extension that hears the approval requests of pi-mcp-adapter first, and
- * one that changes the arguments of an MCP call after the hooks.
+ * one that changes the arguments of an MCP call after the hooks. Two steps give
+ * and compare arguments with a list that is too long for a table.
  */
 
 import assert from "node:assert/strict";
@@ -35,6 +36,7 @@ import { writeMcpAdapterOverride } from "../../lib/mcp-server-files.ts";
 import { readStubRequests } from "../../lib/mcp-stub-server.ts";
 import { writePublishedPluginFiles } from "../../lib/published-marketplace.ts";
 import { RUN_START_PROBE_EXTENSION } from "../../lib/run-start-probe.ts";
+import { readModelScript, writeModelScript } from "../../lib/scripted-model/script.ts";
 import { SILENT_MCP_ADAPTER_EXTENSION } from "../../lib/silent-mcp-adapter.ts";
 import { PROFILE_PI_START_TIMEOUT_MS } from "../../support/world.ts";
 
@@ -58,6 +60,11 @@ function textBesideResource(text: string, characters: string): StubAnswer {
       ],
     },
   };
+}
+
+// The arguments of a call: a text, and a list of `count` numbers.
+function textAndNumbers(text: string, count: number): { text: string; numbers: number[] } {
+  return { text, numbers: Array.from({ length: count }, (_, index) => index) };
 }
 
 function stubAnswer([text = "", characters = "", error = "", delay = ""]: string[]): StubAnswer {
@@ -166,6 +173,39 @@ Given(
       textBesideResource(text, characters),
     );
     await writeStubAnswers(this.profileHarness(), plugin, server, answers);
+  },
+);
+
+Given(
+  "the scripted model calls the tool {string} of the mcp server {string} with the text {string} and a list of {int} numbers, and then replies {string}",
+  async function (
+    this: ScenarioWorld,
+    tool: string,
+    server: string,
+    text: string,
+    count: number,
+    reply: string,
+  ) {
+    const args = textAndNumbers(text, count);
+    const steps = [{ tool: "mcp", arguments: { tool, server, args } }, { reply }];
+    const harness = this.profileHarness();
+    await writeModelScript(harness, steps);
+    assert.deepStrictEqual(await readModelScript(harness), steps);
+  },
+);
+
+Then(
+  "the hooks' stub mcp server {string} of the plugin {string} has received one call of {string} with the text {string} and a list of {int} numbers",
+  async function (
+    this: ScenarioWorld,
+    server: string,
+    plugin: string,
+    tool: string,
+    text: string,
+    count: number,
+  ) {
+    const calls = await toolCalls(this, plugin, server);
+    assert.deepStrictEqual(calls, [[tool, JSON.stringify(textAndNumbers(text, count))]]);
   },
 );
 

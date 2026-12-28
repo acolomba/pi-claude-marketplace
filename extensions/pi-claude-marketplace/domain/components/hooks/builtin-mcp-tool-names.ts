@@ -92,6 +92,8 @@ export interface McpToolIdentity {
    * beside the name that Pi has.
    */
   readonly ownName?: string;
+  /** D-PO5-04: the key of the server that pi-mcp-adapter told for the tool. */
+  readonly reachedServer?: string;
   /**
    * D-RG4-01, D-RG4-02: set when the event is a call of pi-subagents' own
    * `subagent` tool that starts one child, which the hooks see as `Agent`.
@@ -232,10 +234,11 @@ export function claudeToolName(server: string, tool: string): string {
 
 /**
  * D-PO5-04: the identity of a call that reaches a tool whose Claude Code name is
- * `name`. The name is known, so the hooks compare it and no other.
+ * `name` on the server with the key `reachedServer`. The name is known, so the hooks
+ * compare it and no other.
  */
-export function reachedToolIdentity(name: string): McpToolIdentity {
-  return { piName: name, claudeName: name, builtinServer: undefined };
+export function reachedToolIdentity(name: string, reachedServer: string): McpToolIdentity {
+  return { piName: name, claudeName: name, builtinServer: undefined, reachedServer };
 }
 
 /**

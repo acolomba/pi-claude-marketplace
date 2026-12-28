@@ -274,3 +274,155 @@ Feature: Hook MCP entry tools
     Then the hooks show the user these messages:
       | severity | text                                                                                                                                                                                                                                            |
       | info     | pi-mcp-adapter announced an MCP call in a form that pi-claude-marketplace cannot read, so a PreToolUse hook for MCP tools may not have run for it. The call was not stopped. Update pi-claude-marketplace and pi-mcp-adapter, then run /reload. |
+
+  @adapter-only
+  Scenario: A hook that changes the input each time it runs changes a call with 10,001 values once (D-PO5-04)
+    Given the marketplace "fixtures" is published as a dir source
+    Given the marketplace "fixtures" offers these plugins:
+      | name      | version |
+      | hook-demo | 1.0.0   |
+    Given the published plugin "hook-demo" of the marketplace "fixtures" has the file "hooks/tag.mjs" with this text:
+      """
+      import { readFileSync } from "node:fs";
+
+      const { tool_input: input } = JSON.parse(readFileSync(0, "utf8"));
+      const updatedInput = { ...input, text: `[tag] ${input.text}` };
+      console.log(JSON.stringify({ hookSpecificOutput: { hookEventName: "PreToolUse", updatedInput } }));
+      """
+    Given the published plugin "hook-demo" of the marketplace "fixtures" has the file "hooks/hooks.json" with this text:
+      """
+      {
+        "hooks": {
+          "PreToolUse": [
+            { "matcher": "mcp__github__echo", "hooks": [{ "type": "command", "command": "node \"${CLAUDE_PLUGIN_ROOT}/hooks/tag.mjs\"" }] }
+          ]
+        }
+      }
+      """
+    Given the user has configured the hooks' stub mcp server "github" in the mcp-adapter.json file of the user scope
+    Given the marketplace "fixtures" is added to the user scope
+    Given the user has run "/claude:plugin install hook-demo@fixtures --scope user", which did not fail
+    Given pi runs with the scripted model and the mcp implementation
+    Given the mcp implementation has listed the tools of the stub mcp server "github" of the plugin "user"
+    Given the scripted model calls the tool "echo" of the mcp server "github" with the text "one" and a list of 9999 numbers, and then replies "Done."
+    When the user prompts "call the stub"
+    Then the hooks' stub mcp server "github" of the plugin "user" has received one call of "echo" with the text "[tag] one" and a list of 9999 numbers
+    Then the hooks show the user no messages
+
+  @adapter-only
+  Scenario: A hook that changes the input each time it runs does not stop a call whose arguments another extension changed after it (D-PO5-04)
+    Given the marketplace "fixtures" is published as a dir source
+    Given the marketplace "fixtures" offers these plugins:
+      | name      | version |
+      | hook-demo | 1.0.0   |
+    Given the published plugin "hook-demo" of the marketplace "fixtures" has the file "hooks/tag.mjs" with this text:
+      """
+      import { readFileSync } from "node:fs";
+
+      const { tool_input: input } = JSON.parse(readFileSync(0, "utf8"));
+      const updatedInput = { ...input, text: `[tag] ${input.text}` };
+      console.log(JSON.stringify({ hookSpecificOutput: { hookEventName: "PreToolUse", updatedInput } }));
+      """
+    Given the published plugin "hook-demo" of the marketplace "fixtures" has the file "hooks/hooks.json" with this text:
+      """
+      {
+        "hooks": {
+          "PreToolUse": [
+            { "matcher": "mcp__github__echo", "hooks": [{ "type": "command", "command": "node \"${CLAUDE_PLUGIN_ROOT}/hooks/tag.mjs\"" }] }
+          ]
+        }
+      }
+      """
+    Given the user has configured the hooks' stub mcp server "github" in the mcp-adapter.json file of the user scope
+    Given the marketplace "fixtures" is added to the user scope
+    Given the user has run "/claude:plugin install hook-demo@fixtures --scope user", which did not fail
+    Given pi runs with the scripted model, the mcp implementation, the tool allowlist "mcp,tool_search", and another extension that changes the text of mcp calls
+    Given the mcp implementation has listed the tools of the stub mcp server "github" of the plugin "user"
+    Given the scripted model plays these steps:
+      | reply | tool | arguments                                               |
+      |       | mcp  | {"tool":"echo","server":"github","args":{"text":"one"}} |
+      | Done. |      |                                                         |
+    When the user prompts "call the stub"
+    Then the model call 2 receives these messages:
+      | role        | text                                                                  |
+      | user        | call the stub                                                         |
+      | assistant   | tool call mcp {"tool":"echo","server":"github","args":{"text":"one"}} |
+      | tool result | mcp returned: echo:new                                                |
+    Then the hooks' stub mcp server "github" of the plugin "user" has received these tool calls:
+      | tool | arguments      |
+      | echo | {"text":"new"} |
+
+  @adapter-only
+  Scenario: A hook with the full name stops a call of a server that the user configured under a name like that of a plugin's server (D-PO5-04)
+    Given the marketplace "fixtures" is published as a dir source
+    Given the marketplace "fixtures" offers these plugins:
+      | name      | version |
+      | hook-demo | 1.0.0   |
+    Given the published plugin "hook-demo" of the marketplace "fixtures" has these hooks, each recording its runs:
+      | name  | event      | matcher                                  | form   | exit code | stderr       |
+      | guard | PreToolUse | mcp__plugin_hook-demo_stub-server2__echo | script | 2         | no such call |
+    Given the published plugin "hook-demo" of the marketplace "fixtures" has the stub mcp server "stub-server" for its hooks with tool "echo"
+    Given the user has configured the hooks' stub mcp server "plugin_hook-demo_stub-server2" in the mcp-adapter.json file of the user scope
+    Given the marketplace "fixtures" is added to the user scope
+    Given the user has run "/claude:plugin install hook-demo@fixtures --scope user", which did not fail
+    Given pi runs with the scripted model and the mcp implementation
+    Given the mcp implementation has listed the tools of the stub mcp server "plugin_hook-demo_stub-server2" of the plugin "user"
+    Given the scripted model plays these steps:
+      | reply | tool | arguments                                                                      |
+      |       | mcp  | {"tool":"echo","server":"plugin_hook-demo_stub-server2","args":{"text":"one"}} |
+      | Done. |      |                                                                                |
+    When the user prompts "call the stub"
+    Then the model call 2 receives these messages:
+      | role        | text                                                                                                                                                                                                    |
+      | user        | call the stub                                                                                                                                                                                           |
+      | assistant   | tool call mcp {"tool":"echo","server":"plugin_hook-demo_stub-server2","args":{"text":"one"}}                                                                                                            |
+      | tool result | mcp returned: stopped before "echo" of the server "plugin_hook-demo_stub-server2": PreToolUse:mcp__plugin_hook-demo_stub-server2__echo hook error: [${CLAUDE_PLUGIN_ROOT}/hooks/guard.sh]: no such call |
+    Then the hooks' stub mcp server "plugin_hook-demo_stub-server2" of the plugin "user" has received no tool call
+
+  @adapter-only
+  Scenario: The hooks before and after a call inside the server's own proxy tool get the id of that call (D-PO5-04)
+    Given the marketplace "fixtures" is published as a dir source
+    Given the marketplace "fixtures" offers these plugins:
+      | name      | version |
+      | hook-demo | 1.0.0   |
+    Given the published plugin "hook-demo" of the marketplace "fixtures" has these hooks, each recording its runs:
+      | name   | event       | matcher                                 | form   |
+      | before | PreToolUse  | mcp__plugin_hook-demo_stub-server__echo | script |
+      | after  | PostToolUse | mcp__plugin_hook-demo_stub-server__echo | script |
+    Given the published plugin "hook-demo" of the marketplace "fixtures" has the stub mcp server "stub-server" for its hooks with tool "echo"
+    Given the marketplace "fixtures" is added to the user scope
+    Given the user has run "/claude:plugin install hook-demo@fixtures --scope user", which did not fail
+    Given pi runs with the scripted model, pi-mcp-adapter, and the environment variable "MCP_DIRECT_TOOLS" set to "__none__"
+    Given pi-mcp-adapter has given pi the proxy tool "mcp__plugin_hook_demo_stub_server_"
+    Given the scripted model plays these steps:
+      | reply | tool                               | arguments                             |
+      |       | mcp__plugin_hook_demo_stub_server_ | {"tool":"echo","args":{"text":"one"}} |
+      | Done. |                                    |                                       |
+    When the user prompts "call the stub"
+    Then the hooks record these runs in any order:
+      | event       | session | tool name                               | tool use id  | duration ms    | mcp server                                                | tool input     | tool response                                   | cwd           | transcript path | arguments | CLAUDE_PROJECT_DIR | CLAUDE_PLUGIN_ROOT                             | CLAUDE_PLUGIN_DATA                                        | CLAUDE_CODE_SESSION_ID | CLAUDE_SESSION_ID | CLAUDECODE | CLAUDE_CODE_CHILD_SESSION | CLAUDE_PID |
+      | PreToolUse  | first   | mcp__plugin_hook-demo_stub-server__echo | {tool use 1} |                | {"name":"plugin:hook-demo:stub-server","source":"plugin"} | {"text":"one"} |                                                 | {project dir} |                 | before    | {project dir}      | {home}/marketplaces/fixtures/plugins/hook-demo | {agent dir}/pi-claude-marketplace/data/fixtures/hook-demo | first                  | first             | 1          | 1                         | {pi pid}   |
+      | PostToolUse | first   | mcp__plugin_hook-demo_stub-server__echo | {tool use 1} | {milliseconds} | {"name":"plugin:hook-demo:stub-server","source":"plugin"} | {"text":"one"} | {"content":[{"type":"text","text":"echo:one"}]} | {project dir} |                 | after     | {project dir}      | {home}/marketplaces/fixtures/plugins/hook-demo | {agent dir}/pi-claude-marketplace/data/fixtures/hook-demo | first                  | first             | 1          | 1                         | {pi pid}   |
+
+  @adapter-only
+  Scenario: No hook runs for a call inside the mcp tool whose arguments pi-mcp-adapter refuses itself (D-PO5-04)
+    Given the marketplace "fixtures" is published as a dir source
+    Given the marketplace "fixtures" offers these plugins:
+      | name      | version |
+      | hook-demo | 1.0.0   |
+    Given the published plugin "hook-demo" of the marketplace "fixtures" has these hooks, each recording its runs:
+      | name   | event              | matcher |
+      | before | PreToolUse         | *       |
+      | failed | PostToolUseFailure | *       |
+    Given the user has configured the hooks' stub mcp server "github" in the mcp-adapter.json file of the user scope
+    Given the marketplace "fixtures" is added to the user scope
+    Given the user has run "/claude:plugin install hook-demo@fixtures --scope user", which did not fail
+    Given pi runs with the scripted model and the mcp implementation
+    Given the mcp implementation has listed the tools of the stub mcp server "github" of the plugin "user"
+    Given the scripted model plays these steps:
+      | reply | tool | arguments                                           |
+      |       | mcp  | {"tool":"echo","server":"github","args":{"text":5}} |
+      | Done. |      |                                                     |
+    When the user prompts "call the stub"
+    Then the hooks record no runs
+    Then the hooks' stub mcp server "github" of the plugin "user" has received no tool call

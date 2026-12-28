@@ -221,13 +221,14 @@ describe("claudeToolName", () => {
 describe("reachedToolIdentity", () => {
   test("compares the one name that is known (D-PO5-04)", () => {
     // act
-    const identity = reachedToolIdentity("mcp__my-server__get-it");
+    const identity = reachedToolIdentity("mcp__my-server__get-it", "my-server");
 
     // assert
     assert.deepStrictEqual(identity, {
       piName: "mcp__my-server__get-it",
       claudeName: "mcp__my-server__get-it",
       builtinServer: undefined,
+      reachedServer: "my-server",
     });
   });
 });

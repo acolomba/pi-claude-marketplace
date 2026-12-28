@@ -4,12 +4,13 @@
 // each of them (D-PO5-04). Before a call, its hooks judge the tool that the
 // call's name or input shows. pi-mcp-adapter says which tool of which server a
 // call reaches only just before it asks the server. Its request holds no id of
-// Pi's call, so the server, the tool, and the arguments tell which call it is
-// for. With that, a hook that already ran for the call does not run for it
+// Pi's call, so the origin, the server, the tool, and the arguments tell which call it
+// is for. With that, a hook that already ran for the call does not run for it
 // again. An open call also keeps the tool that it reached, because the result of
 // a failed call does not name its tool. The tool of a direct call stays known for the
 // later calls of the same Pi tool, whose hooks can then judge it before the call.
 
+import { createHash } from "node:crypto";
 import { isDeepStrictEqual } from "node:util";
 
 import { mapPiToClaudeToolName } from "../../domain/components/hook-tool-names.ts";
@@ -18,6 +19,7 @@ import {
   mayReachTool,
   MCP_PROXY_TOOL,
 } from "../../domain/components/hooks/builtin-mcp-tool-names.ts";
+import { adapterProxyName } from "../../domain/mcp-implementation.ts";
 
 import type {
   AdapterTool,
@@ -25,23 +27,20 @@ import type {
 } from "../../domain/components/hooks/builtin-mcp-tool-names.ts";
 import type { ToolCallEvent } from "../../platform/pi-api.ts";
 
-// A copy of the arguments of a call takes time for each value in them. A call over one
-// of these limits has no copy.
-const MAX_COPIED_VALUES = 10_000;
-const MAX_COPIED_LEVELS = 256;
-
 interface OpenCall {
   readonly toolName: string;
   readonly parentToolCallId: string | undefined;
   readonly judged: { readonly tool: McpToolIdentity; readonly ran: Set<string> }[];
+  // The tool of this Pi tool that was known when the call began, so its hooks judged it.
+  readonly known: ReachedToolName | undefined;
   nested: boolean;
+  // Whether the adapter asked about a call that can be this one.
+  asked: boolean;
   // The different tools that the adapter named for the call.
   readonly reached: ReachedToolName[];
-  // The arguments that the hooks let pass. There are none while the hooks run.
-  passed?: unknown;
+  // The arguments that the hooks let pass. There is none while the hooks run.
+  passed?: { readonly digest: string | undefined };
 }
-
-type OpenCallEntry = readonly [string, OpenCall];
 
 /** The key of a server of pi-mcp-adapter, and the own name of a tool of it. */
 export type ReachedToolName = Pick<AdapterTool, "server" | "tool">;
@@ -49,6 +48,37 @@ export type ReachedToolName = Pick<AdapterTool, "server" | "tool">;
 /** A tool that a call reaches. */
 export interface ReachedTool extends AdapterTool {
   readonly args: Readonly<Record<string, unknown>>;
+  /** Claude Code's name of the tool. */
+  readonly claudeName: string;
+  /**
+   * What the adapter says about who makes the call: `direct` for a direct tool, `proxy`
+   * for a proxy tool and for the nested call that it hands its call over to, and
+   * `resource` for a tool that reads a resource, whoever calls it.
+   */
+  readonly origin: string;
+}
+
+/** What the open calls show about a call that is about to reach a tool. */
+export interface ReachingCall {
+  /**
+   * The id of the call, and then the ids of the calls that it issued for it. There is
+   * none when that is not known.
+   */
+  readonly toolCallIds: readonly string[];
+  /** The keys of the hooks that ran for the call with the arguments that it has now. */
+  readonly ran: ReadonlySet<string>;
+  /**
+   * The keys of the hooks that ran for the call before another extension changed its
+   * arguments.
+   */
+  readonly ranBefore: ReadonlySet<string>;
+  /**
+   * `new-direct` for a direct call under a Pi name that is not Claude Code's name of the
+   * tool, when nothing told its tool before the call. The hooks can judge the next one
+   * before it starts. `inside-proxy` for a call that a
+   * proxy makes itself.
+   */
+  readonly caller: "new-direct" | "inside-proxy" | "other";
 }
 
 /** The MCP tool calls that have not ended (D-PO5-04). */
@@ -64,73 +94,89 @@ export interface OpenCalls {
    */
   readonly judgedAs: (toolCallId: string, tool: McpToolIdentity) => Set<string> | undefined;
   /**
-   * Keeps a copy of the arguments that `sentArguments` gives for the call `toolCallId`,
+   * Keeps a digest of the arguments that `sentArguments` gives for the call `toolCallId`,
    * when its hooks let it go on. Only then can the call reach a server, and only then
    * do its hooks count: a hook that still runs can stop it. A handler of another
    * extension can change the arguments later, and no hook has judged the changed ones.
    */
   readonly pass: (toolCallId: string, sentArguments: () => unknown) => void;
   /**
-   * Keeps `reached` with the open call that reaches it. `toolsOf` gives the tools that
-   * an open call asks for. A call keeps the tool only when its name or its input asks
-   * for that tool and no call that asks for another tool can be the one that reaches it.
-   * When no open call has the arguments of `reached`, another extension changed them
-   * after the hooks, or they have no copy. Then only the one open call that asks for the
-   * tool can keep it.
+   * What the open calls show about the call that reaches `reached`. `toolsOf` gives the
+   * tools that an open call asks for.
+   *
+   * A call that has the arguments of `reached` and can reach the tool is the one. When
+   * there is none, another extension changed the arguments after the hooks, and any call
+   * that can reach the tool can be the one.
+   *
+   * An open call also keeps `reached` when that is certain: its name or its input asks
+   * for the tool, and no call that asks for another tool can be the one.
    */
-  readonly keepReached: (
+  readonly reach: (
     reached: ReachedTool,
     toolsOf: (toolCallId: string, toolName: string) => readonly McpToolIdentity[],
-  ) => void;
+  ) => ReachingCall;
   /**
    * The tool that the open call `toolCallId` reached. There is none when that is not
    * known for certain.
    */
   readonly reachedBy: (toolCallId: string) => ReachedToolName | undefined;
+  /** Whether the adapter asked about a call that can be the open call `toolCallId`. */
+  readonly wasAsked: (toolCallId: string) => boolean;
   /**
    * The tool that an earlier call of Pi's tool `toolName` reached for certain. It stays
    * known after the call, also after `clear`.
    */
   readonly knownTool: (toolName: string) => ReachedToolName | undefined;
-  /** Whether a direct call reached the tool `reached` for certain. */
-  readonly knows: (reached: ReachedToolName) => boolean;
   /** Drops the call `toolCallId`, and says whether it issued a nested call. */
   readonly end: (toolCallId: string) => boolean;
   readonly clear: () => void;
-  /**
-   * The keys of the hooks that ran for the open calls that can be the one that
-   * reaches `reached`. `toolCallIds` holds the id of the last such call, and then
-   * the ids of the calls that it issued for it.
-   */
-  readonly reaching: (reached: ReachedTool) => {
-    readonly toolCallIds: readonly string[];
-    readonly ran: ReadonlySet<string>;
-  };
-}
-
-// Whether `call` asks a proxy that reaches tools of `server`, under any name. The
-// gateway can reach another server than the one that the text of its call shows.
-function asksProxyOf(server: string, { toolName, judged }: OpenCall): boolean {
-  return (
-    toolName === MCP_PROXY_TOOL || judged.some(({ tool }) => tool.proxied?.serverKey === server)
-  );
-}
-
-// The last of the calls `sent` that can be the one that reaches `reached`: a call of the
-// tool itself, or else a call that a proxy can have passed on under another name.
-function lastReaching(sent: readonly OpenCallEntry[], reached: ReachedTool): string | undefined {
-  const named = sent.filter(([, { judged }]) =>
-    judged.some(({ tool }) => mayReachTool(tool, reached)),
-  );
-  const [id] =
-    named.at(-1) ?? sent.filter(([, call]) => asksProxyOf(reached.server, call)).at(-1) ?? [];
-  return id;
 }
 
 interface AskingCall {
   readonly id: string;
   readonly call: OpenCall;
   readonly tools: readonly McpToolIdentity[];
+}
+
+// Whether `call` asks a proxy that reaches tools of `server`, under any name. The
+// gateway can reach another server than the one that the text of its call shows.
+function asksProxyOf(server: string, { toolName, judged }: OpenCall): boolean {
+  return (
+    toolName === MCP_PROXY_TOOL ||
+    toolName === adapterProxyName(server) ||
+    judged.some(({ tool }) => tool.proxied?.serverKey === server)
+  );
+}
+
+// Whether a call of its origin can be `call`. A nested call of a direct tool has the
+// origin of the proxy that handed its call over.
+function hasOrigin({ call }: AskingCall, { origin, server }: ReachedTool): boolean {
+  switch (origin) {
+    case "direct":
+      return !asksProxyOf(server, call);
+    case "proxy":
+      return call.parentToolCallId !== undefined || asksProxyOf(server, call);
+    default:
+      return true;
+  }
+}
+
+function isJudgedAs({ call }: AskingCall, reached: AdapterTool): boolean {
+  return call.judged.some(({ tool }) => mayReachTool(tool, reached));
+}
+
+// The calls among `calls` that can be the one that reaches `reached`: the calls of the
+// tool itself, or else the calls that a proxy can have passed on under another name.
+function ableCalls(calls: readonly AskingCall[], reached: ReachedTool): readonly AskingCall[] {
+  const named = calls.filter((asking) => isJudgedAs(asking, reached));
+  return named.length > 0 ? named : calls.filter(({ call }) => asksProxyOf(reached.server, call));
+}
+
+// The keys of the hooks that ran for `call` as a call of `reached`.
+function hooksOf({ call }: AskingCall, reached: AdapterTool): ReadonlySet<string> {
+  return new Set(
+    call.judged.filter(({ tool }) => mayReachTool(tool, reached)).flatMap(({ ran }) => [...ran]),
+  );
 }
 
 // Whether the name or the input of a call asks for the tool `reached`.
@@ -174,35 +220,102 @@ function certainlyReaching(
   return isUncertain ? [] : able;
 }
 
-// A copy of the JSON value `value`, which shares its texts. A copy that goes over a
-// limit leaves `room.values` below 0.
-function copyWithin(value: unknown, room: { values: number }, levels: number): unknown {
-  if (typeof value !== "object" || value === null || room.values < 0) {
-    return value;
-  }
-
-  const entries = Object.entries(value);
-  room.values = levels === 0 ? -1 : room.values - entries.length;
-  if (room.values < 0) {
+// A digest of the JSON text of `sent`. It tells equal arguments of any size without a copy
+// of them, which another extension could not change. There is none for a value without
+// such a text, and then no call counts as one with the same arguments.
+function digestOf(sent: unknown): string | undefined {
+  try {
+    const text = JSON.stringify(sent) as string | undefined;
+    return text === undefined ? undefined : createHash("sha256").update(text).digest("base64");
+  } catch {
     return undefined;
   }
-
-  const copies = entries.map(
-    ([key, member]) => [key, copyWithin(member, room, levels - 1)] as const,
-  );
-  return Array.isArray(value) ? copies.map(([, copy]) => copy) : Object.fromEntries(copies);
 }
 
-function copiedArguments(sent: unknown): unknown {
-  const room = { values: MAX_COPIED_VALUES };
-  const copy = copyWithin(sent, room, MAX_COPIED_LEVELS);
-  return room.values < 0 ? undefined : copy;
+function isSameTool(one: ReachedToolName | undefined, { server, tool }: ReachedToolName): boolean {
+  return one?.server === server && one.tool === tool;
+}
+
+// The calls among `calls` that reach `reached` for certain. When none of them has its
+// arguments (`isExact`), two calls can be the one only when they are direct calls of the
+// same Pi tool.
+function boundAmong(
+  calls: readonly AskingCall[],
+  reached: ReachedTool,
+  isExact: boolean,
+): readonly AskingCall[] {
+  const [first, ...others] = lastAsking(calls, reached);
+  const isAmbiguous =
+    first !== undefined &&
+    others.some((other) => !isDirect(other) || other.call.toolName !== first.call.toolName);
+  return !isExact && isAmbiguous ? [] : certainlyReaching(calls, reached);
+}
+
+// The calls among `passed` that reach `reached` for certain. The ones with its arguments
+// (`sent`) decide, when one of them can be the one.
+function boundCalls(
+  passed: readonly AskingCall[],
+  sent: readonly AskingCall[],
+  reached: ReachedTool,
+): readonly AskingCall[] {
+  const isExact = sent.some(
+    (asking) => asksFor(asking, reached) || asksProxyOf(reached.server, asking.call),
+  );
+  return boundAmong(isExact ? sent : passed, reached, isExact);
+}
+
+function callerOf(
+  able: readonly AskingCall[],
+  bound: readonly AskingCall[],
+  reached: ReachedTool,
+): ReachingCall["caller"] {
+  const isNewDirect = (asking: AskingCall): boolean =>
+    isDirect(asking) &&
+    asking.call.toolName !== reached.claudeName &&
+    !isSameTool(asking.call.known, reached);
+  if (bound.some(isNewDirect)) {
+    return "new-direct";
+  }
+
+  const isInside = ({ call }: AskingCall): boolean =>
+    asksProxyOf(reached.server, call) && !call.nested;
+  return able.length > 0 && able.every(isInside) ? "inside-proxy" : "other";
+}
+
+// The hooks that ran for the calls `able`, which can be the one that reaches `reached`. With
+// changed arguments, only a hook that ran for each of them ran for the call for certain.
+function hooksThatRan(
+  able: readonly AskingCall[],
+  isExact: boolean,
+  reached: AdapterTool,
+): Pick<ReachingCall, "ran" | "ranBefore"> {
+  const [first = new Set<string>(), ...others] = able.map((asking) => hooksOf(asking, reached));
+  return isExact
+    ? { ran: new Set([first, ...others].flatMap((keys) => [...keys])), ranBefore: new Set() }
+    : {
+        ran: new Set(),
+        ranBefore: new Set([...first].filter((key) => others.every((keys) => keys.has(key)))),
+      };
 }
 
 /** Creates the record of the open calls of one hooks runtime. */
 export function createOpenCalls(): OpenCalls {
   const calls = new Map<string, OpenCall>();
   const knownTools = new Map<string, ReachedToolName>();
+  const keepTool = (bound: readonly AskingCall[], { server, tool }: ReachedTool): void => {
+    const reached = { server, tool };
+    for (const asking of bound) {
+      const { call } = asking;
+      if (isDirect(asking)) {
+        knownTools.set(call.toolName, reached);
+      }
+
+      if (!call.reached.some((known) => isSameTool(known, reached))) {
+        call.reached.push(reached);
+      }
+    }
+  };
+
   return {
     begin({ toolName, toolCallId, parentToolCallId }) {
       const parent = parentToolCallId === undefined ? undefined : calls.get(parentToolCallId);
@@ -215,7 +328,9 @@ export function createOpenCalls(): OpenCalls {
           toolName,
           parentToolCallId,
           judged: [],
+          known: knownTools.get(toolName),
           nested: false,
+          asked: false,
           reached: [],
         });
       }
@@ -229,31 +344,34 @@ export function createOpenCalls(): OpenCalls {
     pass(toolCallId, sentArguments) {
       const call = calls.get(toolCallId);
       if (call !== undefined) {
-        call.passed = copiedArguments(sentArguments());
+        call.passed = { digest: digestOf(sentArguments()) };
       }
     },
-    keepReached(target, toolsOf) {
-      const { server, tool, args } = target;
-      const sent = [...calls].filter(([, { passed }]) => isDeepStrictEqual(passed, args));
-      const asked = (sent.length > 0 ? sent : [...calls]).map(([id, call]) => ({
-        id,
-        call,
-        tools: toolsOf(id, call.toolName),
-      }));
-      if (sent.length === 0 && lastAsking(asked, target).length > 1) {
-        return;
+    reach(reached, toolsOf) {
+      const digest = digestOf(reached.args);
+      const passed = [...calls]
+        .filter(([, call]) => call.passed !== undefined)
+        .map(([id, call]) => ({ id, call, tools: toolsOf(id, call.toolName) }))
+        .filter((asking) => hasOrigin(asking, reached));
+      const sent = passed.filter(
+        ({ call }) => digest !== undefined && call.passed?.digest === digest,
+      );
+      const bound = boundCalls(passed, sent, reached);
+      const exact = ableCalls(sent, reached);
+      const able = exact.length > 0 ? exact : ableCalls(passed, reached);
+      const shown = {
+        ...hooksThatRan(able, exact.length > 0, reached),
+        caller: callerOf(able, bound, reached),
+      };
+      keepTool(bound, reached);
+      for (const { call } of able) {
+        call.asked = true;
       }
 
-      for (const asking of certainlyReaching(asked, target)) {
-        const { call } = asking;
-        if (isDirect(asking)) {
-          knownTools.set(call.toolName, { server, tool });
-        }
-
-        if (!call.reached.some((known) => known.server === server && known.tool === tool)) {
-          call.reached.push({ server, tool });
-        }
-      }
+      const last = exact.at(-1) ?? (able.length === 1 ? able[0] : undefined);
+      const isOfLast = ({ id, call }: AskingCall): boolean =>
+        last !== undefined && (id === last.id || call.parentToolCallId === last.id);
+      return { ...shown, toolCallIds: passed.filter(isOfLast).map(({ id }) => id) };
     },
     reachedBy(toolCallId) {
       const [only, second] = calls.get(toolCallId)?.reached ?? [];
@@ -262,10 +380,8 @@ export function createOpenCalls(): OpenCalls {
     knownTool(toolName) {
       return knownTools.get(toolName);
     },
-    knows({ server, tool }) {
-      return [...knownTools.values()].some(
-        (known) => known.server === server && known.tool === tool,
-      );
+    wasAsked(toolCallId) {
+      return calls.get(toolCallId)?.asked === true;
     },
     end(toolCallId) {
       const nested = calls.get(toolCallId)?.nested === true;
@@ -274,20 +390,6 @@ export function createOpenCalls(): OpenCalls {
     },
     clear() {
       calls.clear();
-    },
-    reaching(reached) {
-      const sent = [...calls].filter(([, { passed }]) => isDeepStrictEqual(passed, reached.args));
-      const last = lastReaching(sent, reached);
-      const ofCall = ([id, { parentToolCallId }]: OpenCallEntry): boolean =>
-        last !== undefined && (id === last || parentToolCallId === last);
-      return {
-        toolCallIds: sent.filter(ofCall).map(([id]) => id),
-        ran: new Set(
-          sent.flatMap(([, { judged }]) =>
-            judged.filter(({ tool }) => mayReachTool(tool, reached)).flatMap(({ ran }) => [...ran]),
-          ),
-        ),
-      };
     },
   };
 }

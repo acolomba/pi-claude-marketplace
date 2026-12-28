@@ -483,12 +483,17 @@ export async function settledRegistry(pi: PiProcess): Promise<RegistrySnapshot> 
 // pi-mcp-adapter keeps this many characters of a tool name that is too long.
 const ADAPTER_KEPT_NAME_LENGTH = 55;
 
+// The plugin that a stub names when a user configured its server.
+const USER_STUB_PLUGIN = "user";
+
 // D-PO5-04: whether pi-mcp-adapter gave `toolName` to a tool of the stub
-// `server` of `plugin` that this extension registered in memory. Such a name
-// starts with the name of the server's own proxy tool and two underscores, cut
-// like the name itself. The proxy tool stands for no listed tool.
-function isMemoryServerTool(toolName: string, plugin: string, server: string): boolean {
-  const proxy = adapterProxyName(generatedMcpServerKey(plugin, server));
+// `server` of `plugin` that this extension registered in memory, or that a user
+// configured under the key `server`. Such a name starts with the name of the
+// server's own proxy tool and two underscores, cut like the name itself. The
+// proxy tool stands for no listed tool.
+function isNamedAfterProxy(toolName: string, plugin: string, server: string): boolean {
+  const key = plugin === USER_STUB_PLUGIN ? server : generatedMcpServerKey(plugin, server);
+  const proxy = adapterProxyName(key);
   const start = `${proxy}__`.slice(0, ADAPTER_KEPT_NAME_LENGTH);
   return toolName !== proxy && toolName.startsWith(start);
 }
@@ -497,7 +502,8 @@ function isMemoryServerTool(toolName: string, plugin: string, server: string): b
 // for the stub `server` of `plugin`: one that starts with the server's tool
 // prefix, or, when the implementation cannot promise a prefix, the full name
 // it gives one of `tools`, the tools the stub logged. Under pi-mcp-adapter, a
-// server that runs without an entry has another prefix, which counts too. A
+// server that runs without an entry, or that a user configured, has another
+// prefix, which counts too. A
 // stub logs the plugin argument it started with, and the last segment of that
 // argument is the plugin's name.
 function hasStubTool(
@@ -517,7 +523,7 @@ function hasStubTool(
   return snapshot.allTools.some(
     (entry) =>
       isListed(entry.name) ||
-      (implementation === "adapter" && isMemoryServerTool(entry.name, name, server)),
+      (implementation === "adapter" && isNamedAfterProxy(entry.name, name, server)),
   );
 }
 

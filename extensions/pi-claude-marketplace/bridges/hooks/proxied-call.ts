@@ -19,9 +19,9 @@
 // them.
 
 import {
+  isMcpProxyCall,
   isProxiedTool,
   MCP_PROXY_TOOL,
-  memoryProxyKey,
   proxiedToolOf,
   readProxiedTools,
 } from "../../domain/components/hooks/builtin-mcp-tool-names.ts";
@@ -231,9 +231,7 @@ export function sentArguments(event: ToolCallEvent, tools: HookToolView): unknow
     return gatewayArguments(args);
   }
 
-  return memoryProxyKey(event.toolName, tools.memoryServers) === undefined
-    ? event.input
-    : (args ?? {});
+  return isMcpProxyCall(event, tools.memoryServers) ? (args ?? {}) : event.input;
 }
 
 /**

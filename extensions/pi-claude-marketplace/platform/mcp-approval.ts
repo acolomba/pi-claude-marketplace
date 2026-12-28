@@ -62,6 +62,8 @@ export interface McpReachedCall {
   /** The name that the adapter shows of the tool, which a direct tool has in Pi. */
   readonly shownName?: string;
   readonly args: Record<string, unknown>;
+  /** What the adapter says about who makes the call, such as `direct` or `proxy`. */
+  readonly origin: string;
   /**
    * Whether a tool call of Pi makes the call, so that the model reads why it is
    * refused.
@@ -241,6 +243,7 @@ export function onMcpToolReached(
       tool,
       ...(shownName !== undefined && { shownName }),
       args,
+      origin,
       isToolCall,
     });
     if (check === undefined) {

@@ -76,6 +76,14 @@ describe("uncheckedCallNotice", () => {
     { matcher: "^(Bash|Edit)$", notice: undefined },
     { matcher: "Edit|Write|Notebook.*", notice: undefined },
     { matcher: "^Web(Fetch|Search)$|^Task$", notice: undefined },
+    { matcher: "^(Edit|Write|ApplyPatch)$", notice: undefined },
+    { matcher: "Task(Create|Update).*", notice: undefined },
+    { matcher: "Skill.*", notice: undefined },
+    { matcher: "Exit.*", notice: undefined },
+    { matcher: "Ask.*", notice: undefined },
+    { matcher: "LSP.*", notice: undefined },
+    { matcher: ".*Create.*", notice: UNREADABLE_NOTICE },
+    { matcher: "List.*", notice: UNREADABLE_NOTICE },
     { matcher: "(", notice: undefined },
   ]) {
     test(`gives ${notice === undefined ? "no" : "a"} notice about an unreadable request for the matcher ${matcher} (D-PO5-04)`, () => {
