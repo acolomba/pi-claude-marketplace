@@ -1770,3 +1770,35 @@ Feature: Plugin options
       | needs reload | false |
       | plugin       | demo@tools |
       | lists        | [{"scopes":["user"],"options":[{"key":"mode","title":"Mode","required":false,"sensitive":false,"state":"set"}]}] |
+
+  Scenario: A repository of a GitHub owner with an underscore keeps its saved values under each spelling (D-PO5-07)
+    Given the marketplace "tools" is published as a github source of the owner "acme_corp"
+    Given the marketplace "tools" offers these plugins:
+      | name | version |
+      | demo | 1.0.0   |
+    Given the published plugin "demo" of the marketplace "tools" has the file ".claude-plugin/plugin.json" with this text:
+      """
+      {
+        "name": "demo",
+        "version": "1.0.0",
+        "userConfig": {
+          "mode": { "type": "string", "title": "Mode", "description": "The mode.", "default": "fast" }
+        }
+      }
+      """
+    Given a config in scope user and layer base, with this text:
+      """
+      {
+        "pluginConfigs": { "demo@github.com/acme_corp/tools": { "options": { "mode": "slow" } } }
+      }
+      """
+    Given the user's ssh authenticates to "github.com" as "acme"
+    Given the user has run "/claude:plugin marketplace add git@github.com:acme_corp/tools.git --scope user"
+    Given the user has run "/claude:plugin install demo@tools --scope user"
+    When the user runs "/claude:plugin configure demo@tools"
+    Then the result has these fields:
+      | kind         | plugin-options |
+      | severity     | info |
+      | needs reload | false |
+      | plugin       | demo@tools |
+      | lists        | [{"scopes":["user"],"options":[{"key":"mode","title":"Mode","required":false,"sensitive":false,"state":"set"}]}] |

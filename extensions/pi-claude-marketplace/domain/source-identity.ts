@@ -4,8 +4,8 @@
 // to a plugin and the source of its marketplace, so each spelling of one source
 // must give one text, and two sources must never give the same text.
 //
-// Only the spellings of a GitHub repository fold, by the rule of D-SG-23 in
-// `shared/github-base-url.ts`. For every other host, an SSH and an HTTPS address
+// Only the spellings of a GitHub repository fold (`gitHubRepositoryNameOf` in
+// `shared/github-base-url.ts`). For every other host, an SSH and an HTTPS address
 // are two sources: a user who gets no value saves it again, and a wrong fold
 // would hand the values to another plugin.
 //
@@ -16,10 +16,9 @@
 
 import { createHash } from "node:crypto";
 
-import { GITHUB_HOST } from "../shared/github-base-url.ts";
+import { GITHUB_HOST, GITHUB_ORIGIN, gitHubRepositoryNameOf } from "../shared/github-base-url.ts";
 
 import { isScpGitAddress } from "./git-url.ts";
-import { gitHubRepositoryOf } from "./source.ts";
 
 import type { ParsedSource } from "./source.ts";
 
@@ -76,23 +75,33 @@ function urlIdentity(address: string): string {
   return `${protocol}//${host.toLowerCase()}${pathname}${hiddenSuffix({ login, query: search })}`;
 }
 
+/** The identity of a git address on another host than GitHub. */
+function gitUrlIdentity(address: string): string {
+  return isScpGitAddress(address) ? scpIdentity(address) : urlIdentity(address);
+}
+
+/** The identity of the GitHub repository that `address` names, or nothing for another address. */
+function gitHubIdentity(address: string): string | undefined {
+  const repository = gitHubRepositoryNameOf(address);
+  return repository === undefined ? undefined : `${GITHUB_HOST}/${repository}`;
+}
+
 /**
  * Gives the identity of a source. `place` is the real path of a `path` source,
  * which only the file system knows.
  */
 export function sourceIdentityOf(source: ParsedSource, place: string): string {
-  const repository = gitHubRepositoryOf(source);
-  if (repository !== undefined) {
-    return `${GITHUB_HOST}/${repository}`;
-  }
-
   switch (source.kind) {
-    case "github":
-      return `${GITHUB_HOST}/${source.owner}/${source.repo}`;
+    case "github": {
+      const name = `${source.owner}/${source.repo}`;
+      // A name that no repository of GitHub can have stays as it is.
+      return gitHubIdentity(`${GITHUB_ORIGIN}/${name}`) ?? `${GITHUB_HOST}/${name}`;
+    }
+
     case "path":
       return place;
     case "url":
-      return isScpGitAddress(source.url) ? scpIdentity(source.url) : urlIdentity(source.url);
+      return gitHubIdentity(source.url) ?? gitUrlIdentity(source.url);
     case "hosted":
       return urlIdentity(source.url);
     case "git-subdir":

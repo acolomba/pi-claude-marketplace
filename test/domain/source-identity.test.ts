@@ -30,6 +30,47 @@ describe("sourceIdentityOf", () => {
     });
   }
 
+  for (const { owner, addresses } of [
+    {
+      owner: "acme_corp",
+      addresses: [
+        "acme_corp/tools",
+        "Acme_Corp/Tools",
+        "acme_corp/tools.git",
+        "acme_corp/tools@main",
+        "https://github.com/Acme_corp/Tools.git",
+        "https://github.com/acme_corp/tools",
+        "https://www.GitHub.com/acme_corp/tools/",
+        "http://github.com/acme_corp/tools.git",
+        "git@github.com:acme_corp/tools.git",
+        "git@GitHub.com:Acme_corp/Tools",
+        "ssh://git@github.com/acme_corp/tools.git",
+        "ssh://git@GitHub.com/ACME_corp/tools",
+        "git+ssh://git@github.com/acme_corp/tools",
+        "ssh+git://git@github.com/acme_corp/tools.git",
+      ],
+    },
+    {
+      owner: "acme-",
+      addresses: [
+        "Acme-/tools.git",
+        "https://github.com/acme-/Tools",
+        "git@github.com:acme-/tools.git",
+        "ssh://git@github.com/acme-/tools",
+      ],
+    },
+  ]) {
+    for (const address of addresses) {
+      test(`D-PO5-07: gives one identity to the spelling ${address} of a repository of ${owner}`, () => {
+        // act
+        const identity = sourceIdentityOf(parsePluginSource(address), "");
+
+        // assert
+        assert.strictEqual(identity, `github.com/${owner}/tools`);
+      });
+    }
+  }
+
   test("D-PO-06: gives two refs of one repository one identity", () => {
     // act
     const identities = ["acme/tools@main", "acme/tools@v2"].map((address) =>
