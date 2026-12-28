@@ -12,8 +12,8 @@
 // other hooks wait is in "Loading and stopping a child leaves parent and
 // sibling hooks running" (`features/plugin/subagent-child.feature`).
 //
-// Every stage waits at most `STAGE_TIMEOUT_MS` and each case at most
-// `CASE_TIMEOUT_MS`. Each case's release stops every Pi it started and kills
+// After cold startup each stage waits at most `STAGE_TIMEOUT_MS`. The whole
+// case has `CASE_TIMEOUT_MS`. Its release stops every Pi it started and kills
 // the process group of every hook script of its sandbox, also after a failed
 // assertion.
 
