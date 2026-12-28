@@ -94,6 +94,12 @@ Feature: Plugin update
       | fixtures         | project           | demo@fixtures | demo | failed | unreadable manifest | project | 1.0.0   | Cross-plugin name conflict:\n  - skill "tools-deploy" already owned by plugin "tools" | false           |       |                  |
     Then the files of the project scope are unchanged
     When the user reloads pi
+    Then the session reports these results:
+      | kind    | severity | needs reload | needs apply | tally label       | tally failures | tally warnings | tally success count |
+      | cascade | info     | false        | true        | Reconcile pending | 0              | 0              | 1                   |
+    Then the results list these marketplaces and plugins:
+      | marketplace name | marketplace scope | id            | name | status      | reasons | scope   | from  | to    | component names from | component names to |
+      | fixtures         | project           | demo@fixtures | demo | will update |         | project | 1.0.0 | 1.0.0 | demo                 | tools              |
     Then the session offers these skills:
       | command             | description             |
       | /skill:demo-skill   | A skill of demo 1.0.0.  |
