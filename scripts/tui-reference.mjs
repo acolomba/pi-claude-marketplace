@@ -449,11 +449,16 @@ function wordRemoval(app) {
       const other = app.target.local ? "Base" : "Local";
       const lines = plan.lines
         .filter((line) => !/^(Dependency installations|Plugins that lose)/u.test(line))
-        .map((line) =>
-          plan.retained.some((p) => line === "  " + app.pluginId(p))
-            ? line + " (declared in " + other + ")"
-            : line,
-        );
+        .map((line) => {
+          const names = (p) => line === "  " + app.pluginId(p);
+          if (plan.retained.some(names)) {
+            return line + " (declared in " + other + ")";
+          }
+
+          return plan.removed.some((p) => p.autoInstalled && names(p))
+            ? line + " (unused dependency)"
+            : line;
+        });
       return { ...plan, lines };
     }
 

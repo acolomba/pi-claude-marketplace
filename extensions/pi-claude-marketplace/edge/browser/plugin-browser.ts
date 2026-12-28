@@ -1736,7 +1736,14 @@ export class PluginBrowser {
           : undefined;
       const page: RemoveQuestion = {
         kind: "market-remove",
-        command: expected ? { ...command, expected } : command,
+        command: {
+          action: command.action,
+          marketplace: command.marketplace,
+          scope: command.scope,
+          local: command.local,
+          ...(expected && { expected }),
+          ...(preview.kind === "known" && preview.undeclared && { undeclared: true }),
+        },
         preview,
       };
       if (this.page.kind === "market-remove") {
@@ -2300,7 +2307,10 @@ export class PluginBrowser {
 
     const { marketplace, scope, ...selection } = message.selection;
     // A failed Bootstrap added nothing, so a marketplace that is there now is not of it.
-    const isApart = message.isError && isMarketCommand(message.selection);
+    const isApart =
+      message.isError &&
+      isMarketCommand(message.selection) &&
+      selection.action !== "marketplace remove";
     const market =
       selection.plugin === undefined &&
       !isApart &&
@@ -2394,6 +2404,11 @@ export class PluginBrowser {
   /** Starts an operation from the list of messages, on the plugin that the lists have now. */
   private startAgain(selection: Selection, message: Message): void {
     const { confirmed, shownOffer, needing = [] } = message;
+    if (selection.action === "marketplace remove") {
+      void this.askMarket(selection);
+      return;
+    }
+
     if (isMarketCommand(selection)) {
       // A failure stays on the form, as it does for the first attempt.
       if (selection.action === "bootstrap") {

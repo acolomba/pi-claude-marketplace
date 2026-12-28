@@ -191,6 +191,15 @@ async function changeRecord(root, fault) {
 const boxRow = /^( {2}[❯ ] )\[([ x])\]/u;
 
 const rowFaults = {
+  "missing unused dependency": (lines) =>
+    lines.filter((line) => !line.includes("lib@tools (unused dependency)")),
+  "missing retention reason": (lines) =>
+    lines.filter((line) => !line.includes("needed by top@spare")),
+  "missing dependency error": (lines) =>
+    lines.filter((line) => !line.includes("dependencies of lib@tools")),
+  "missing holder warning": (lines) =>
+    lines.filter((line) => !line.includes("dependencies of one@spare")),
+  "missing failed plugin": (lines) => lines.map((line) => line.replace(" Failed: lib.", "")),
   "missing retained declaration": (lines) =>
     lines.filter((line) => !line.includes("lib@tools (declared in Base)")),
   "missing reload warning": (lines) =>

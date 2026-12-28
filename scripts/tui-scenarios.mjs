@@ -813,6 +813,7 @@ async function replay(Browser, scenario, ansiPalette) {
 // From these steps on, only Pi can run the scenario. The pin has a Help page and
 // no typed command.
 const firstOnlyInPi = new Map([
+  ["Retry of a failed removal asks again", "the project scope holds no marketplace record"],
   [
     "Two configurations ask which declaration goes",
     "the base config bytes of the user scope are unchanged",
@@ -1739,6 +1740,13 @@ async function replayEntry(Browser, fixture, size, steps, setup, palette) {
 // These scenarios need Pi's own modes, files, processes or errors. The
 // prototype models none of them.
 const onlyInPi = new Set([
+  "A removal takes the dependencies that nothing needs any more",
+  "A dependency that another plugin needs keeps its marketplace",
+  "A removal that cannot tell who needs what is not offered",
+  "A marketplace whose catalog is broken can still go",
+  "A removal that ends late closes the page of a plugin that went with it",
+  "A removal ends by itself after the browser closes",
+  "A removal that stops halfway says what went",
   "The question names a plugin of another marketplace that still needs one",
   "A declaration whose plugin is still needed cannot be removed",
   "A plugin that another terminal installs meanwhile is not removed unasked",

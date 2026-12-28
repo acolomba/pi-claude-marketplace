@@ -842,7 +842,7 @@ const failureRule = "03-CASES.md#a-failure-on-both-sides";
 // the pages of Bootstrap and Add marketplace, and the form of an installation or a change of
 // several plugins.
 const isForm = ({ rows }) =>
-  /^ {2}‹ (?!Install · \d+ plugins?$)(?:(?:Install|Fetch(?: plugins)?|Uninstall|Enable|Disable|Update|Reinstall) · .+|Uninstall .+\?)$/u.test(
+  /^ {2}‹ (?!Install · \d+ plugins?$)(?:(?:Install|Fetch(?: plugins)?|Uninstall|Enable|Disable|Update|Reinstall|Remove marketplace) · .+|(?:Uninstall|Remove marketplace) .+\?)$/u.test(
     rowText(rows[3]),
   );
 
@@ -1323,6 +1323,14 @@ const lengths = {
   "BS2-closed": 4,
   BS3: 12,
   "BS3-project": 6,
+  RM3: 9,
+  RM4: 9,
+  "RM7-refused": 9,
+  "RM7-goes": 10,
+  "RM8-left": 12,
+  RM10: 23,
+  "RM10-closed": 10,
+  "RM10-part": 9,
   RM8: 22,
   "RM8-twin": 26,
   "RM5-warns": 10,
@@ -3071,7 +3079,11 @@ if (mode === "--negative") {
         "AD9",
         "AD10",
         "AD11",
+        "RM3",
+        "RM4",
+        "RM7",
         "RM8",
+        "RM10",
         "RM5",
         "RM6",
         "RM2",
@@ -3174,7 +3186,14 @@ if (mode === "--negative") {
       assert.ok(!isForm(await draw(60, 20, form.with(2, "  ‹ " + title))), title);
     }
 
-    assert.ok(isForm(await draw(60, 20, form.with(2, "  ‹ Install · plugins"))));
+    for (const title of [
+      "Install · plugins",
+      "Remove marketplace · tools",
+      "Remove marketplace tools?",
+    ]) {
+      assert.ok(isForm(await draw(60, 20, form.with(2, "  ‹ " + title))), title);
+    }
+
     const changes = [];
     keepFailure(from, frame, { index: 2 }, changes);
     assert.deepEqual(frame.rows.slice(15, 17), from.rows.slice(15, 17));

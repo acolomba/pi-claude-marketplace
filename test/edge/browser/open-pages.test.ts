@@ -380,22 +380,54 @@ describe("withoutMarket", () => {
     { page: { kind: "batch", market: old } },
   ] as const;
 
-  for (const markets of [[], [user]]) {
-    test(
-      "closes the removed record and its lost plugins with " +
-        String(markets.length) +
-        " other records",
-      () => {
-        // arrange
-        const positions = [root, ...related];
+  test("closes the removed record and every page of a lost plugin", () => {
+    // arrange
+    const positions = [root, ...related];
 
-        // act
-        const kept = withoutMarket(positions, removed, records(...markets));
+    // act
+    const kept = withoutMarket(positions, removed, records());
 
-        // assert
-        assert.deepEqual(kept, [root]);
-      },
-    );
+    // assert
+    assert.deepStrictEqual(kept, [root]);
+  });
+
+  test("a surviving offer renews the plugin and Info but never inherits a form", () => {
+    // arrange
+    const positions = [root, ...related];
+    const twin = { ...detail, plugin: plugin({ scope: "user" }) };
+
+    // act
+    const kept = withoutMarket(positions, removed, records(user));
+
+    // assert
+    assert.deepStrictEqual(kept, [
+      root,
+      { page: twin, cursor: 3 },
+      { page: { kind: "info", of: twin } },
+    ]);
+  });
+
+  for (const [status, expected] of [
+    ["upgradable", "installed"],
+    ["partially-upgradable", "partially-installed"],
+  ] as const) {
+    test("a twin marked " + status + " waits for its own inspection", () => {
+      // arrange
+      const twin = plugin({ scope: "project", status });
+      const position = { page: { ...detail, plugin: plugin({ scope: "user" }), offer: info } };
+
+      // act
+      const kept = withoutMarket(
+        [position],
+        { ...removed, scope: "user" },
+        records(market([twin])),
+      );
+
+      // assert
+      assert.deepStrictEqual(kept, [
+        { page: { kind: "detail", plugin: twin, info: { ...info, status: expected } } },
+      ]);
+    });
   }
 
   test("keeps a plugin still listed and pages outside the removed scope", () => {
@@ -403,6 +435,7 @@ describe("withoutMarket", () => {
     const positions = [
       root,
       { page: detail },
+      { page: { kind: "info", of: detail } },
       { page: { kind: "batch", market: undefined } },
       { page: { kind: "market", market: user, installed: [] } },
       { page: { ...detail, plugin: plugin({ scope: "user" }) } },

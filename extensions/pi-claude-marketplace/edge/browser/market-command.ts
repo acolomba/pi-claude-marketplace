@@ -61,6 +61,8 @@ export interface MarketFlip extends Omit<MarketUpdate, "action" | "only" | "loca
 /** The chosen record and configuration for a marketplace removal. */
 export interface MarketRemove extends Omit<AddCommand, "action" | "source" | "marketplace"> {
   readonly action: "marketplace remove";
+  /** The question was for a record that no configuration declared. */
+  readonly undeclared?: true;
   readonly expected?: Pick<RemoveFact, "layerOnly" | "removed">;
   readonly marketplace: string;
 }

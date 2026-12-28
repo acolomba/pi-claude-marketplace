@@ -82,6 +82,30 @@ function holdsRecord(page: OpenPage["page"]): page is RecordPage {
   );
 }
 
+/** A twin needs its own inspection. No offer or confirmation belongs to both scopes. */
+function followTwin(position: OpenPage, plugin: PluginEntry, records: Records): boolean {
+  const scope = plugin.scope === "project" ? "user" : "project";
+  const twin = records.plugin({ ...plugin, scope });
+  if (!twin) {
+    return false;
+  }
+
+  let status = twin.status;
+  if (status === "upgradable") {
+    status = "installed";
+  } else if (status === "partially-upgradable") {
+    status = "partially-installed";
+  }
+
+  const detail: DetailPage = {
+    kind: "detail",
+    plugin: twin,
+    info: { name: twin.name, status, componentsResolved: false },
+  };
+  position.page = position.page.kind === "info" ? { kind: "info", of: detail } : detail;
+  return true;
+}
+
 /** A removal here closes only the selected record and plugin pages it orphaned. */
 // fallow-ignore-next-line private-type-leak -- The browser owns the page union used by renewPages.
 export function withoutMarket<T extends OpenPage>(
@@ -92,7 +116,8 @@ export function withoutMarket<T extends OpenPage>(
   const gone = (name: string, scope: Scope) =>
     name === removed.marketplace && scope === removed.scope;
   const keep = (p: PluginEntry) => !gone(p.marketplace, p.scope) || records.plugin(p) !== undefined;
-  return positions.filter(({ page }) => {
+  return positions.filter((position) => {
+    const { page } = position;
     if (!holdsRecord(page)) {
       return true;
     }
@@ -108,10 +133,10 @@ export function withoutMarket<T extends OpenPage>(
       case "batch":
         return !page.market || !gone(page.market.name, page.market.scope);
       case "detail":
-        return keep(page.plugin);
+        return keep(page.plugin) || followTwin(position, page.plugin, records);
       case "info":
         return page.of.kind === "detail"
-          ? keep(page.of.plugin)
+          ? keep(page.of.plugin) || followTwin(position, page.of.plugin, records)
           : !gone(page.of.market.name, page.of.market.scope);
       case "form":
       case "remove":

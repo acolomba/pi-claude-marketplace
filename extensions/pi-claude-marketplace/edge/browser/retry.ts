@@ -10,6 +10,7 @@ import { autoupdateOf } from "./market-autoupdate.ts";
 import {
   isMarketCommand,
   type MarketCommand,
+  type MarketRemove,
   type MarketUpdate,
   sourceKey,
 } from "./market-command.ts";
@@ -400,7 +401,7 @@ export function retrySelection(
   }
 
   if (selection.action === "marketplace remove") {
-    return undefined;
+    return removeAgain(selection, markets);
   }
 
   if (selection.action === "marketplace update") {
@@ -428,6 +429,17 @@ export function retrySelection(
   return action === "prune" || !unfinished
     ? selection
     : remainingChanges({ ...selection, action }, unfinished, markets);
+}
+
+/** A new question needs its target, never the answer to the previous question. */
+function removeAgain(
+  { action, marketplace, scope, local, undeclared }: MarketRemove,
+  markets: readonly MarketplaceEntry[],
+): MarketRemove | undefined {
+  const market = marketIn(markets, marketplace, scope);
+  return market && (undeclared || isDeclared(market, local))
+    ? { action, marketplace, scope, local }
+    : undefined;
 }
 
 /** A replacement with the old name is a different target. */

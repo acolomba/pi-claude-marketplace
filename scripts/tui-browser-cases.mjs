@@ -974,6 +974,69 @@ cases.push(
     "A configuration emptied by hand after adding a marketplace",
   ),
   route(
+    "RM3",
+    needed([
+      ["app", ["lib"]],
+      ["lib", [], unasked],
+    ]),
+    "X Right Right Enter End Enter Right Enter Exit",
+    "Only Pi knows that a dependency is unused and removes its saved data.",
+  ),
+  route(
+    "RM4",
+    needed([
+      ["app", ["lib"]],
+      ["lib", [], unasked],
+    ]),
+    "X Right Right Enter End Enter Back Back Exit",
+    "A plugin of another marketplace keeps the dependency and its record in Pi.",
+  ),
+  route(
+    "RM7-refused",
+    needed([
+      ["app", ["lib"]],
+      ["lib", [], unasked],
+    ]),
+    "X Right Right Enter End Enter Back Back Exit",
+    "Pi has to read the catalog to decide whether a dependency goes.",
+  ),
+  route(
+    "RM7-goes",
+    catalog([{ name: "spare", scope: project }, tools(project)], [app], [held(project)]),
+    "X Right Right Down Enter End Enter Right Enter Exit",
+    "Only Pi can fail to inspect holders outside the marketplace.",
+  ),
+  route(
+    "RM8-left",
+    catalog([{ name: "spare", scope: project }, tools(project)], [app], [held(project)]),
+    "X Right Right Down Enter End Enter Right Enter Left Right Exit",
+    "The removal in Pi finishes on the page of the plugin it uninstalled.",
+  ),
+  route(
+    "RM10",
+    {
+      ...catalog([tools(project)], [app], [held(project)]),
+      failure: lockHeld("Remove marketplace", project),
+    },
+    [
+      "X Right Right Enter End Enter Right",
+      fails,
+      "Back Right Enter Down Enter Back Enter Down Enter Right Enter Down Enter Back Exit",
+    ],
+  ),
+  route(
+    "RM10-closed",
+    catalog([{ name: "spare", scope: project }, tools(project)], [app], [held(project)]),
+    "X Right Right Down Enter End Enter Right Enter Exit",
+    "The command in Pi can finish after the user closes the terminal browser.",
+  ),
+  route(
+    "RM10-part",
+    catalog([tools(project)], [app, lib], [held(project), held(project, false, lib)]),
+    "X Right Right Enter End Enter Back Back Exit",
+    "Only Pi can uninstall one plugin before another fails.",
+  ),
+  route(
     "RM8",
     {
       ...catalog(
@@ -3811,6 +3874,42 @@ const branches = [
     "marketplace",
     "A record that no configuration declares offers no autoupdate",
     [["MV1-none", [], 7, "lost marketplace warning"]],
+  ],
+  [
+    "remove-marketplace",
+    "A removal takes the dependencies that nothing needs any more",
+    [["RM3", [], 9, "missing unused dependency"]],
+  ],
+  [
+    "remove-marketplace",
+    "A dependency that another plugin needs keeps its marketplace",
+    [["RM4", [], 13, "missing retention reason"]],
+  ],
+  [
+    "remove-marketplace",
+    "A removal that cannot tell who needs what is not offered",
+    [["RM7-refused", [], 9, "missing dependency error"]],
+  ],
+  [
+    "remove-marketplace",
+    "A marketplace whose catalog is broken can still go",
+    [["RM7-goes", [], 13, "missing holder warning"]],
+  ],
+  [
+    "remove-marketplace",
+    "A removal that ends late closes the page of a plugin that went with it",
+    [["RM8-left", [], 19, "lost focus"]],
+  ],
+  ["remove-marketplace", "Retry of a failed removal asks again", [["RM10", [], 10, "lost retry"]]],
+  [
+    "remove-marketplace",
+    "A removal ends by itself after the browser closes",
+    [["RM10-closed", [], 26, "lost notice"]],
+  ],
+  [
+    "remove-marketplace",
+    "A removal that stops halfway says what went",
+    [["RM10-part", [], 13, "missing failed plugin"]],
   ],
   [
     "remove-marketplace",

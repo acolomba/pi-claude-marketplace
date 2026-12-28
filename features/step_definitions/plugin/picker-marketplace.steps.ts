@@ -106,3 +106,11 @@ When(
     );
   },
 );
+
+Then(
+  "the {word} scope holds no data directory for the marketplace {string}",
+  function (this: ScenarioWorld, scope: string, name: string) {
+    const root = path.join(this.scopeRoot(scope), "pi-claude-marketplace", "data");
+    assert.equal(existsSync(path.join(root, name)), false);
+  },
+);

@@ -191,24 +191,38 @@ The result names the file for a choice and the scope for a twin with one declara
 
 The last action opens the question with Cancel selected. When Base and Local both declare the marketplace, a form starts on Base. Back from the question keeps the choice. RM1 cancels and then confirms, RM2 removes Local and confirms that Base keeps its bytes, and RM9 scrolls the question at 60×20. The eight actions on that page fit below two lines of marketplace details. Page Down moves ten rows. End reaches the last of the 21 rows. The buttons stay in place. From 61×21, End after Page Down leaves every cell unchanged. At 100×32 and 120×40 the whole question fits and Page Down also leaves every cell unchanged.
 
-The question gives the scope, configuration and effect of removing the declaration. It lists every plugin to uninstall including unused dependencies, every retained plugin and its reason, and the other plugins that need one that goes. Disabled holders are marked. When plugins go, the question warns that their saved data goes and that a reload is needed. If an enabled holder stays, the question says when apply will disable it. A refusal or an unreadable dependency list gives its reason and only Cancel.
+The question gives the scope, configuration and effect of removing the declaration. It lists every plugin to uninstall including unused dependencies, every retained plugin and its reason, and the other plugins that need one that goes. Disabled holders are marked. When plugins go, the question warns that their saved data goes and that a reload is needed. If an enabled holder stays, the question says when apply will disable it. When a refusal or a missing dependency list prevents a decision, the question explains why and offers only Cancel. A failed check for other holders gives a warning when the command can still decide.
 
 | Case | Fault that the scenario detects |
 | --- | --- |
 | RM1 | `lost row` |
 | RM2 | `missing retained declaration` |
+| RM3 | `missing unused dependency` |
+| RM4 | `missing retention reason` |
 | RM5-warns | `missing needer` |
 | RM5-refused | `missing refusal` |
 | RM6 | `missing extra` |
+| RM7-refused | `missing dependency error` |
+| RM7-goes | `missing holder warning` |
+| RM8, RM8-twin, RM8-left | `lost focus` |
 | RM9 | `missing reload warning` |
+| RM10 | `lost retry` |
+| RM10-closed | `lost notice` |
+| RM10-part | `missing failed plugin` |
 
 The changed routes that show marketplace actions also check the new last row. End then Up reaches Update marketplace in MV1-none and the autoupdate switch in MV3.
 
 | Case | Pi evidence beyond the common route | Why Pi supplies it |
 | --- | --- | --- |
+| RM3 | An unused dependency goes with its only holder, including both data folders. | The pin has no test for unused dependencies in marketplace removal |
+| RM4 | A dependency keeps its record without a declaration, remains loaded and prevents a second removal. | The pin has no reason for retention outside the marketplace |
 | RM5-warns | The result names both holders including the one installed after the question. Both load after Reload. Apply disables them and reports the missing dependency. | The pin has no cross-marketplace dependency or second writer |
 | RM5-refused | A plugin in another marketplace blocks the Local removal. Cancel is the only choice. | The pin has no cross-marketplace dependency |
 | RM6 | Another terminal installs a plugin. Both scopes keep their bytes. The browser presents both names and selects Cancel again. | The pin has no second writer |
+| RM7-refused, RM7-goes | A required read blocks removal. An optional read gives a warning. A catalog that goes whole needs no read of its own. | The pin reads no damaged files |
+| RM8-left | The user opens the installed plugin before the command finishes. The result closes the obsolete page on that tab. | The pin finishes at once |
+| RM10-closed | The command holds its lock after close. A new browser has the result and reload notice. | The pin finishes at once |
+| RM10-part | The changed agent file prevents one uninstall. The other succeeds. Retry asks about the remaining plugin. | The pin performs all removals together |
 
 ### What the command compares
 
@@ -220,10 +234,21 @@ A saved full removal returns to the list and marks the successor, even if anothe
 
 The pin keeps its own command and layout. `wordRemoval` names the retaining configuration and adds the uninstalled keys to the message. It drops the pin's blanket dependency-retention and load-time disabling sentences. The browser names the actual retained plugins and explains that apply disables the affected ones. No comparison rule hides the Remove action.
 
+### What stays and what Retry asks
+
+RM3, RM4 and RM7 have no counterpart for these dependency and catalog decisions in the prototype. Their common routes compare the shared controls. For an automatically installed plugin that goes with its marketplace, `wordRemoval` supplies the unused dependency label from the fixture. On RM8 the reference offers the folder's catalog again on add. On RM8-twin it presents the single shared catalog of both records. On RM10 the reference fails once with the lock holder's explanation. The comparison recognizes both the removal form and its question when moving that failure to the marketplace page.
+
+The saved result names the plugin that keeps the record and the holder that needs it. When no configuration declares the marketplace, the question explains that it removes what remains. If only needed dependencies remain, it names their holders and offers Cancel alone. A partial failure keeps the page, marks an error and names the uninstalled and failed plugins. Messages includes each failure and its causes. If some plugins went and the marketplace is still declared, it explains that apply installs them again. A successful uninstall sets the reload notice even when another uninstall failed.
+
+A failure offers Open marketplace while the record exists in that scope. Retry also requires its original declaration if there was one. It reads the present record even when the source changed, asks with Cancel selected and takes a new answer. When the locked command finds a wider removal, new dependents or an unreadable index, the browser immediately reads the question again. The user can also reopen it from Messages.
+
+A saved removal drops the record's pages, forms, Info and catalog as well as plugin pages with no remaining offer. A surviving offer renews the page. The current tab stays selected. Checks and excluded filters leave with the last record of the name. The marketplace search clears with the last record. An outside removal leaves the page text in place and its next action reports the missing marketplace.
+
 ## Paths without a scenario of their own
 
 | Path | Case that proves the same code | Why that is enough |
 | --- | --- | --- |
+| A removal started by Retry ends after navigation or close | RM8-left and RM10-closed | The new question sends the same command through the same session as a first attempt |
 | A Retry of Bootstrap ends after its message or its browser closed | BS2-left and BS2-closed | It starts the same command in the same session. `finish` gives the result to the session and moves no page, wherever the command started |
 | A retry of a single marketplace ends after close | MU5-closed and MU4-closed | The last target uses the same named handler and the session receives one result |
 | A switch ends after the browser closes | BS2-closed, MU5-closed and the two closed-browser switch tests | `finish` gives success or failure to the session. A switch has no loop or reload of its own |
@@ -266,14 +291,14 @@ The rows are those of [06-RESEARCH.md](06-RESEARCH.md), "Inventory of prototype 
 | AU6 | One scope fails, the other is done | 06-05 | AU6 |
 | RM1 | The question, Cancel selected, names plugins and data | 06-06 | RM1 |
 | RM2 | Two configurations: form, question, `Base still declares it.` | 06-06 | RM2 |
-| RM3 | Unused dependencies go and are named | 06-07 | |
-| RM4 | A needed dependency and its record stay | 06-07 | |
+| RM3 | Unused dependencies go and are named | 06-07 | RM3 |
+| RM4 | A needed dependency and its record stay | 06-07 | RM4 |
 | RM5 | A plugin elsewhere needs one: a warning, or a refusal for one of two files | 06-06 | RM5-warns, RM5-refused |
 | RM6 | Another Pi installed a plugin: nothing goes, a fresh question | 06-06 | RM6 |
-| RM7 | A catalog that cannot be read: reason, no Remove. Without a dependency it can go | 06-07 | |
-| RM8 | After it: the next row, and name, checks and Retry go. The other scope stays | 06-07 | |
+| RM7 | A catalog that cannot be read: reason, no Remove. Without a dependency it can go | 06-07 | RM7-refused, RM7-goes |
+| RM8 | After it: the next row, and name, checks and Retry go. The other scope stays | 06-07 | RM8, RM8-twin, RM8-left |
 | RM9 | A long question at 60×20 keeps Cancel in view | 06-06 | RM9 |
-| RM10 | Retry of a failed removal asks again | 06-07 | |
+| RM10 | Retry of a failed removal asks again | 06-07 | RM10, RM10-closed, RM10-part |
 | MV1 | Page: source, counts, autoupdate, configuration, who decides | 06-05. 06-01 delivered the value of autoupdate | MV1, MV1-value, MV1-none |
 | MV2 | All actions of the page, packed at 60×20 | 06-06 the packed page, 06-08 the route Q1-box | RM9 |
 | MV3 | The page of an unreadable catalog | 06-05 | MV3 |

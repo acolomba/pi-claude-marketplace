@@ -12133,6 +12133,124 @@ describe("Every end of a change has a message", () => {
     assert.equal(view.calls.length, 1);
     assert.deepEqual(view.session.messages[0]?.lines, [text]);
   });
+  for (const text of [
+    "Removed marketplace tools and uninstalled 2 plugins.",
+    "Removed the declaration of tools and uninstalled app. It stays listed while top@spare needs lib@tools.",
+    "Removed marketplace tools from Base. Local still declares it.",
+    "Marketplace tools is no longer added.",
+    "Remove marketplace failed for tools: lock held.",
+    "Remove marketplace failed for tools. Uninstalled: app. Failed: lib.",
+    "Remove marketplace failed for tools. Failed: lib.",
+    "Remove marketplace failed for tools: dependents remain.",
+    "Remove marketplace failed for tools: unreadable.",
+    "Removal preview changed. Review it again.",
+  ]) {
+    test("the session records one removal result for " + text, async () => {
+      // arrange
+      const isError = text.startsWith("Remove ") || text.startsWith("Removal ");
+      const view = setup([market([])], {
+        perform: () =>
+          Promise.resolve(
+            outcome({
+              text,
+              success: !isError,
+              market: { text, isError, mayRetry: isError, causes: [] },
+            }),
+          ),
+      });
+
+      // act
+      await view.press(...toMarket, end, enter, right, enter);
+
+      // assert
+      assert.equal(view.session.messages.length, 1);
+      const [message] = view.session.messages;
+      assert.deepStrictEqual(message?.lines, [text]);
+      assert.equal(message?.isError, isError);
+      assert.equal(message?.mayRetry, isError);
+    });
+  }
+
+  test("two presses on Retry read one fresh removal question and never confirm it", async () => {
+    // arrange
+    const text = "Remove marketplace failed for tools: lock held.";
+    let reads = 0;
+    const view = setup([market([], { layer: "none" })], {
+      previewRemoval: () =>
+        Promise.resolve({
+          kind: "known",
+          removed: [++reads === 1 ? "app@tools" : "lib@tools"],
+          undeclared: true,
+          kept: [],
+          held: [],
+          unused: [],
+          layerOnly: false,
+        }),
+      perform: () =>
+        Promise.resolve(
+          outcome({
+            text,
+            success: false,
+            reload: false,
+            market: { text, isError: true, mayRetry: true, causes: [] },
+          }),
+        ),
+    });
+    await view.press(...toMarket, end, enter, right, enter, escape, right, enter, down);
+
+    // act
+    view.browser.handleInput(enter);
+    view.browser.handleInput(enter);
+    await setImmediate();
+
+    // assert
+    assert.match(view.screen(), /lib@tools/u);
+    assert.doesNotMatch(view.screen(), /app@tools/u);
+    assert.equal(reads, 2);
+    assert.match(await view.press(enter), /❯ ⊘ Remove marketplace failed/u);
+    assert.equal(view.calls.length, 1);
+  });
+
+  test("a refused removal reads once more and explains an unreadable catalog", async () => {
+    // arrange
+    const text = "Remove marketplace failed for tools: dependents remain.";
+    let reads = 0;
+    const view = setup([market([])], {
+      previewRemoval: async () => {
+        await setImmediate();
+        return ++reads === 1
+          ? {
+              kind: "known",
+              removed: ["lib@tools"],
+              kept: [],
+              held: [],
+              unused: [],
+              layerOnly: true,
+            }
+          : { kind: "blocked", declarer: "lib@tools" };
+      },
+      perform: () =>
+        Promise.resolve(
+          outcome({
+            text,
+            success: false,
+            reload: false,
+            market: { text, isError: true, mayRetry: true, causes: [], changedPreview: true },
+          }),
+        ),
+    });
+
+    // act
+    await view.press(...toMarket, end, enter, right, enter);
+    await setImmediate();
+
+    // assert
+    assert.match(view.screen(), /dependencies of lib@tools cannot be read/u);
+    assert.doesNotMatch(view.screen(), /Cancel +Remove/u);
+    assert.equal(reads, 2);
+    assert.equal(view.calls.length, 1);
+  });
+
   test("a second confirmation cannot run while a changed preview reopens", async () => {
     // arrange
     const pending = delayedCommand();
@@ -12148,7 +12266,7 @@ describe("Every end of a change has a message", () => {
         success: false,
         reload: false,
         text,
-        market: { text, causes: [], isError: true, mayRetry: false, changedPreview: true },
+        market: { text, causes: [], isError: true, mayRetry: true, changedPreview: true },
       }),
     );
     await setImmediate();

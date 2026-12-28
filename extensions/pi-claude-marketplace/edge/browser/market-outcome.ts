@@ -606,7 +606,7 @@ export function removeEnd(
   const row = blocksOf(items)[0];
   const done = { isError: false, mayRetry: false, causes: [] };
   if (!fact) {
-    return noRemoval(items, name);
+    return noRemoval(items, name, command);
   }
 
   const text = removedText(command, markets, fact);
@@ -664,7 +664,38 @@ function removedText(
     : "Removed marketplace " + name + place + gone + "." + stays;
 }
 
-function noRemoval(items: readonly MarketItem[], name: string): MarketEnd {
+function failedRemoval(
+  plugins: ResolvedMarketplace["plugins"],
+  name: string,
+  command: MarketRemove,
+): MarketEnd | undefined {
+  const failed = plugins.filter((p) => p.status === "failed" && !("marketplaceSubject" in p));
+  if (!failed.length) {
+    return undefined;
+  }
+
+  const causes = failed.flatMap((plugin) => {
+    const detail = failureOf(plugin);
+    return [shownText(plugin.name) + ": " + detail.reason + ".", ...detail.causes.map(shownText)];
+  });
+  const text = "Remove marketplace failed for " + name;
+  const error = { causes, mayRetry: true, isError: true };
+  if (failed.some((plugin) => plugin.reasons.includes("dependents remain"))) {
+    return { ...error, text: text + ": dependents remain.", changedPreview: true };
+  }
+
+  const gone = plugins.filter((p) => p.status === "uninstalled");
+  const removed = gone.length ? " Uninstalled: " + listOf(gone) + "." : "";
+  if (gone.length && !command.undeclared) {
+    causes.push(
+      "The configuration still declares the marketplace. The next /claude:plugin apply installs again what is gone.",
+    );
+  }
+
+  return { ...error, text: text + "." + removed + " Failed: " + listOf(failed) + "." };
+}
+
+function noRemoval(items: readonly MarketItem[], name: string, command: MarketRemove): MarketEnd {
   const row = blocksOf(items)[0];
   if (
     row?.status === "removed" ||
@@ -679,11 +710,16 @@ function noRemoval(items: readonly MarketItem[], name: string): MarketEnd {
   }
 
   if (row?.status === "failed") {
+    const members = failedRemoval(row.plugins, name, command);
+    if (members) {
+      return members;
+    }
+
     const { reason, causes } = reasonOf(row);
     if (reason === "concurrently updated") {
       return {
         isError: true,
-        mayRetry: false,
+        mayRetry: true,
         changedPreview: true,
         causes,
         text: "Removal preview changed. Review it again.",
@@ -694,10 +730,11 @@ function noRemoval(items: readonly MarketItem[], name: string): MarketEnd {
       text: "Remove marketplace failed for " + name + (reason ? ": " + reason : "") + ".",
       causes,
       isError: true,
-      mayRetry: false,
+      mayRetry: true,
+      ...(reason === "unreadable" && { changedPreview: true }),
     };
   }
 
   const [text = "The command reported no outcome.", ...causes] = linesOf(items);
-  return { text, causes, isError: true, mayRetry: false };
+  return { text, causes, isError: true, mayRetry: true };
 }

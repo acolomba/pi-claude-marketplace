@@ -1141,12 +1141,29 @@ test("PBM-05: Retry of a bulk switch checks each declaration the command can wri
   assert.equal(finished, undefined);
 });
 
-test("a marketplace removal never repeats without another confirmation", () => {
-  const message = failed({
-    action: "marketplace remove",
-    marketplace: "tools",
-    scope: "project",
-    local: false,
+for (const local of [true, false]) {
+  test("a removal asks about the present record with local = " + String(local), () => {
+    // arrange
+    const command = {
+      action: "marketplace remove",
+      marketplace: "tools",
+      scope: "project",
+      local,
+    } as const;
+    const message = failed({ ...command, expected: { layerOnly: false, removed: ["app@tools"] } });
+    const replacement = market([], { sourceKey: "replacement", layer: local ? "local" : "base" });
+    const other = market([], { layer: local ? "base" : "local" });
+    const orphan = market([], { layer: "none" });
+
+    // act & assert
+    assert.deepStrictEqual(retrySelection(message, [replacement]), command);
+    assert.deepStrictEqual(retrySelection(message, [market([], { layer: "both" })]), command);
+    assert.equal(retrySelection(message, [other]), undefined);
+    assert.equal(retrySelection(message, [inUser([])]), undefined);
+    assert.equal(retrySelection(message, [orphan]), undefined);
+    assert.deepStrictEqual(
+      retrySelection(failed({ ...command, undeclared: true as const }), [orphan]),
+      command,
+    );
   });
-  assert.equal(retrySelection(message, [market([])]), undefined);
-});
+}

@@ -1115,6 +1115,98 @@ describe("removeEnd", () => {
     });
   }
 
+  test("a dependency read that fails under the lock reopens the question", async () => {
+    // arrange
+    const items = await saying([failedWith(["unreadable"], new Error("bad catalog"))]);
+
+    // act & assert
+    assert.deepStrictEqual(removeEnd(items, command, []), {
+      text: "Remove marketplace failed for tools: unreadable.",
+      causes: ["bad catalog"],
+      isError: true,
+      mayRetry: true,
+      changedPreview: true,
+    });
+  });
+
+  test("a dependent found under the lock blocks the removal and reopens the question", async () => {
+    // arrange
+    const items = await saying([
+      {
+        ...failed,
+        plugins: [
+          {
+            name: "lib",
+            status: "failed",
+            reasons: ["dependents remain"],
+            cause: new Error("app needs lib"),
+            severity: "error",
+            needsReload: false,
+          },
+        ],
+      },
+    ]);
+
+    // act & assert
+    assert.deepStrictEqual(removeEnd(items, command, []), {
+      text: "Remove marketplace failed for tools: dependents remain.",
+      causes: ["lib: dependents remain.", "app needs lib"],
+      isError: true,
+      mayRetry: true,
+      changedPreview: true,
+    });
+  });
+
+  for (const count of [1, 5]) {
+    test("a removal keeps every reason and cause for " + String(count) + " failures", async () => {
+      // arrange
+      const names = ["lib", "two", "three", "four", "five"].slice(0, count);
+      const errors = names.map(
+        (name) =>
+          ({
+            name,
+            status: "failed",
+            reasons: ["source mismatch"],
+            cause: new Error("changed\u0007file"),
+            severity: "error",
+            needsReload: false,
+          }) as const,
+      );
+      const gone = {
+        name: "app",
+        status: "uninstalled",
+        severity: "info",
+        needsReload: true,
+      } as const;
+      const partial = await saying([{ ...failed, plugins: [gone, ...errors] }]);
+      const none = await saying([{ ...failed, plugins: errors }]);
+      const causes = names.flatMap((name) => [name + ": source mismatch.", "changed file"]);
+      const text = "Remove marketplace failed for tools.";
+      const tail = count === 1 ? " Failed: lib." : " Failed: lib, two, three and 2 more.";
+
+      // act & assert
+      assert.deepStrictEqual(removeEnd(none, command, []), {
+        text: text + tail,
+        isError: true,
+        mayRetry: true,
+        causes,
+      });
+      assert.deepStrictEqual(removeEnd(partial, command, []), {
+        text: text + " Uninstalled: app." + tail,
+        isError: true,
+        mayRetry: true,
+        causes: [
+          ...causes,
+          "The configuration still declares the marketplace. The next /claude:plugin apply installs again what is gone.",
+        ],
+      });
+      assert.deepStrictEqual(
+        removeEnd(partial, { ...command, undeclared: true }, []).causes,
+        causes,
+      );
+    });
+  }
+
   test("a changed preview must be read again before another removal", async () => {
     // arrange
     const items = await saying([failedWith(["concurrently updated"], new Error("changed"))]);
@@ -1123,7 +1215,7 @@ describe("removeEnd", () => {
     // assert
     assert.deepStrictEqual(result, {
       isError: true,
-      mayRetry: false,
+      mayRetry: true,
       text: "Removal preview changed. Review it again.",
       changedPreview: true,
       causes: ["changed"],

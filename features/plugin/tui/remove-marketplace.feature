@@ -227,7 +227,7 @@ Feature: Plugin TUI remove marketplace
       Delete saved data for uninstalled plugins. Marketplace removal has no Keep data option.
       Reload after removal to update the active session.
       Cancel    Remove
-      ⊘ Removal preview changed. Review it again.
+      ⊘ Removal preview changed. Review it again. See Messages.
       """
     Then the removal question highlights "Cancel"
     When the user presses "Right Enter" in the plugin browser
@@ -767,3 +767,205 @@ Feature: Plugin TUI remove marketplace
     Then the installation record of the project scope holds these plugins:
       | id        | version | enabled |
       | one@spare | 1.0.0   | true    |
+
+  Scenario: Retry of a failed removal asks again
+    Given the marketplace "tools" is published as a dir source
+    Given the marketplace "tools" offers these plugins:
+      | name | version |
+      | app  | 1.0.0   |
+    Given the marketplace "tools" is added to the project scope
+    Given the user has run "/claude:plugin install app@tools --scope project"
+    Given another process holds the state lock of the project scope
+    When the user opens the plugin picker with "/claude:plugin browse" in pi's terminal
+    When the user presses "Right Right Enter End Enter Right Enter" in the plugin browser
+    Then the plugin browser shows these rows:
+      """
+      ‹ tools [project]
+      Source:      {home}/marketplaces/tools
+      Available:   1 plugin
+      Installed:   app
+      Autoupdate:  off
+      Browse plugins (1)
+      Update marketplace
+      Update plugins
+      Reinstall plugins
+      Enable autoupdate
+      ❯ Remove marketplace
+      ⊘ Remove marketplace failed for tools: lock held. See Messages.
+      """
+    When the user presses "Escape Right Enter" in the plugin browser
+    Then the plugin browser shows these rows:
+      """
+      ‹ Message
+      Remove marketplace failed for tools: lock held.
+      Another pi-claude-marketplace operation is in progress for project scope (.state-lock). Retry after it
+      completes.
+      Lock file is already being held
+      Scope: [project]
+      /claude:plugin marketplace remove tools --scope project
+      ❯ Open marketplace
+      Retry
+      Dismiss message
+      """
+    When the user presses "Down Enter" in the plugin browser
+    Then the plugin browser shows these rows:
+      """
+      ‹ Remove marketplace tools?
+      Project / Base · tools
+      Applies to this repository. User installations are unchanged.
+      Remove the final marketplace declaration and its plugin declarations from both Base and Local.
+      Will uninstall:
+      app@tools
+      Delete saved data for uninstalled plugins. Marketplace removal has no Keep data option.
+      Reload after removal to update the active session.
+      Cancel    Remove
+      """
+    Then the removal question highlights "Cancel"
+    When the user presses "Escape" in the plugin browser
+    When the other process releases the state lock of the project scope
+    When the user presses "Enter Down Enter" in the plugin browser
+    Then the removal question highlights "Cancel"
+    When the user presses "Right Enter" in the plugin browser
+    Then the plugin browser shows these rows:
+      """
+      ❯ ✓ Removed marketplace tools and uninstalled app.  [project]
+      /claude:plugin marketplace remove tools --scope project
+      ⊘ Remove marketplace failed for tools: lock held.  [project]
+      /claude:plugin marketplace remove tools --scope project
+      ✓ Removed marketplace tools and uninstalled app.
+      1\u20132 of 2   Changes applied. Reload now ^R
+      """
+    When the user presses "Down Enter" in the plugin browser
+    Then the plugin browser shows these rows:
+      """
+      ‹ Message
+      Remove marketplace failed for tools: lock held.
+      Another pi-claude-marketplace operation is in progress for project scope (.state-lock). Retry after it
+      completes.
+      Lock file is already being held
+      Scope: [project]
+      /claude:plugin marketplace remove tools --scope project
+      ❯ Dismiss message
+      Changes applied. Reload now ^R
+      """
+    When the user presses "Escape Escape" in the plugin browser
+    Then the plugin picker is closed without a duplicate notice
+    Then the project scope holds no marketplace record
+    Then the project scope holds no plugin data
+
+  Scenario: A removal ends by itself after the browser closes
+    Given the marketplace "tools" is published as a dir source
+    Given the marketplace "tools" offers these plugins:
+      | name | version |
+      | app  | 1.0.0   |
+    Given the marketplace "tools" is added to the project scope
+    Given the marketplace "spare" is published as a dir source
+    Given the marketplace "spare" offers these plugins:
+      | name | version |
+      | one  | 1.0.0   |
+    Given the marketplace "spare" is added to the project scope
+    Given the user has run "/claude:plugin install app@tools --scope project"
+    Given the user has run "/claude:plugin install one@spare --scope project"
+    Given the data directory of "app@tools" in the project scope holds the file "notes.txt" with the text "App data"
+    When the user opens the plugin picker with "/claude:plugin browse" in pi's terminal
+    When the user presses "Right Right Down Enter End Enter Right" in the plugin browser
+    Then the removal question highlights "Remove"
+    When the user starts the marketplace command while its first read is pending
+    Then the browser says "Removing marketplace tools…" above its hints
+    When the user presses "Ctrl+C" in the plugin browser
+    Then the plugin picker is closed without a duplicate notice
+    Then the installation record of the project scope holds these plugins:
+      | id        | version | enabled |
+      | app@tools | 1.0.0   | true    |
+      | one@spare | 1.0.0   | true    |
+    Then the data directory of "app@tools" in the project scope holds these files:
+      | file      | text     |
+      | notes.txt | App data |
+    When the pending browser read finishes
+    When the user runs "/claude:plugin list --installed" in the same terminal after closing the plugin picker
+    Then the project scope holds no data directory for the marketplace "tools"
+    Then the installation record of the project scope holds these plugins:
+      | id        | version | enabled |
+      | one@spare | 1.0.0   | true    |
+    Then the "claude-plugins.json" file of the project scope declares these marketplaces:
+      | name  | source                    |
+      | spare | {home}/marketplaces/spare |
+    When the user opens the plugin picker with "/claude:plugin browse" in pi's terminal
+    When the user presses "Right Right Right" in the plugin browser
+    Then the plugin browser shows these rows:
+      """
+      ❯ ✓ Removed marketplace tools and uninstalled app.  [project]
+      /claude:plugin marketplace remove tools --scope project
+      1\u20131 of 1   Changes applied. Reload now ^R
+      """
+
+  Scenario: A removal that stops halfway says what went
+    Given pi runs with the scripted model and these companions:
+      | companion    |
+      | pi-subagents |
+    Given the marketplace "tools" is published as a dir source
+    Given the marketplace "tools" offers these plugins:
+      | name | version |
+      | app  | 1.0.0   |
+      | lib  | 1.0.0   |
+    Given the published plugin "lib" of the marketplace "tools" has these agents:
+      | file        | name     | description        | tools | body              |
+      | reviewer.md | reviewer | Reviews the notes. | Read  | Review the notes. |
+    Given the marketplace "tools" is added to the project scope
+    Given the user has run "/claude:plugin install app@tools --scope project"
+    Given the user has run "/claude:plugin install lib@tools --scope project"
+    Given the agents folder of the project scope holds the file "pi-claude-marketplace-lib-reviewer.md" damaged, with this text:
+      """
+      ---
+      name: [
+      ---
+
+      Review the notes.
+      """
+    Given the data directory of "app@tools" in the project scope holds the file "notes.txt" with the text "App data"
+    Given the data directory of "lib@tools" in the project scope holds the file "notes.txt" with the text "Lib data"
+    When the user opens the plugin picker with "/claude:plugin browse" in pi's terminal
+    When the user presses "Right Right Enter End Enter Right Enter" in the plugin browser
+    Then the browser reports "⊘ Remove marketplace failed for tools. Uninstalled: app. Failed: lib. See Messages." and "Installed:   lib" with reload
+    Then the uninstall has removed the data directory of "app@tools" from the project scope
+    Then the data directory of "lib@tools" in the project scope holds these files:
+      | file      | text     |
+      | notes.txt | Lib data |
+    Then the agents folder of the project scope holds the file "pi-claude-marketplace-lib-reviewer.md" with this text:
+      """
+      ---
+      name: [
+      ---
+
+      Review the notes.
+      """
+    Then the installation record of the project scope holds these plugins:
+      | id        | version | enabled |
+      | lib@tools | 1.0.0   | true    |
+    Then the "claude-plugins.json" file of the project scope declares these marketplaces:
+      | name  | source                    |
+      | tools | {home}/marketplaces/tools |
+    When the user presses "Escape Right Enter" in the plugin browser
+    Then the browser reports "Failed to remove 1 agent(s)" and "pi-claude-marketplace-lib-reviewer" with reload
+    Then the browser reports "lib: source mismatch" and "The configuration still declares the marketplace." with reload
+    When the user presses "Down Enter" in the plugin browser
+    Then the plugin browser shows these rows:
+      """
+      ‹ Remove marketplace tools?
+      Project / Base · tools
+      Applies to this repository. User installations are unchanged.
+      Remove the final marketplace declaration and its plugin declarations from both Base and Local.
+      Will uninstall:
+      lib@tools
+      Delete saved data for uninstalled plugins. Marketplace removal has no Keep data option.
+      Reload after removal to update the active session.
+      Cancel    Remove
+      Changes applied. Reload now ^R
+      """
+    Then the removal question highlights "Cancel"
+    When the user has deleted the agent file "pi-claude-marketplace-lib-reviewer.md" in the project scope
+    When the user presses "Right Enter" in the plugin browser
+    Then the browser reports "❯ ✓ Removed marketplace tools and uninstalled lib.  [project]" and "⊘ Remove marketplace failed for tools. Uninstalled: app. Failed: lib." with reload
+    Then the project scope holds no marketplace record
+    Then the project scope holds no plugin data
+    Then the agents directory of the project scope holds no files
