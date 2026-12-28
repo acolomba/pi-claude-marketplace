@@ -3,9 +3,9 @@ import { describe, test } from "node:test";
 
 import {
   entryFault,
+  manifestFault,
   PLUGIN_ENTRY_SCHEMA,
   PLUGIN_ENTRY_VALIDATOR,
-  PLUGIN_MANIFEST_VALIDATOR,
   type PluginEntry,
 } from "../../../extensions/pi-claude-marketplace/domain/components/plugin.ts";
 
@@ -256,119 +256,6 @@ describe("PLUGIN_ENTRY_VALIDATOR", () => {
   }
 });
 
-describe("PLUGIN_MANIFEST_VALIDATOR", () => {
-  for (const { manifestShape, pluginManifest } of [
-    {
-      manifestShape: "an empty standalone manifest without entry fields",
-      pluginManifest: {},
-    },
-    {
-      manifestShape: "an optional name without an entry source",
-      pluginManifest: { name: "plugin" },
-    },
-    {
-      manifestShape: "opaque component payloads",
-      pluginManifest: {
-        skills: ["./skills"],
-        commands: "./commands",
-        agents: { directory: "./agents" },
-        hooks: { PreToolUse: [] },
-        lspServers: ["typescript"],
-        monitors: null,
-        themes: ["dark"],
-        outputStyles: { concise: true },
-        channels: 2,
-        userConfig: false,
-        bin: ["plugin"],
-        settings: { feature: true },
-        workflows: ["./workflows"],
-      },
-    },
-    {
-      manifestShape: "metadata, dependencies, and an unknown vendor field",
-      pluginManifest: {
-        description: "Description",
-        version: "1.2.3",
-        defaultEnabled: false,
-        dependencies: { other: "1.0.0" },
-        vendorField: { enabled: true },
-      },
-    },
-    {
-      manifestShape: "an inline MCP server map",
-      pluginManifest: { mcpServers: { local: { command: "node" } } },
-    },
-    {
-      manifestShape: "an MCP file reference",
-      pluginManifest: { mcpServers: "./plugin.mcp.json" },
-    },
-    {
-      manifestShape: "an array of MCP file references and server maps",
-      pluginManifest: { mcpServers: ["./plugin.mcp.json", { local: { command: "node" } }] },
-    },
-    {
-      manifestShape: "enabled-by-default declarations",
-      pluginManifest: { defaultEnabled: true },
-    },
-  ]) {
-    test(`accepts ${manifestShape}`, () => {
-      // arrange
-      const acceptedPluginManifest = pluginManifest;
-
-      // act
-      const isValid = PLUGIN_MANIFEST_VALIDATOR.Check(acceptedPluginManifest);
-
-      // assert
-      assert.strictEqual(isValid, true);
-    });
-  }
-
-  for (const pluginManifest of [null, [], undefined, "plugin", 42, true]) {
-    test(`rejects the non-record value ${JSON.stringify(pluginManifest)}`, () => {
-      // arrange
-      const nonRecordPluginManifest = pluginManifest;
-
-      // act
-      const isValid = PLUGIN_MANIFEST_VALIDATOR.Check(nonRecordPluginManifest);
-
-      // assert
-      assert.strictEqual(isValid, false);
-    });
-  }
-
-  for (const pluginManifest of [
-    { name: 42 },
-    { description: 42 },
-    { version: 42 },
-    { defaultEnabled: "false" },
-    { defaultEnabled: null },
-  ]) {
-    test(`rejects ${JSON.stringify(pluginManifest)}`, () => {
-      // arrange
-      const invalidPluginManifest = pluginManifest;
-
-      // act
-      const isValid = PLUGIN_MANIFEST_VALIDATOR.Check(invalidPluginManifest);
-
-      // assert
-      assert.strictEqual(isValid, false);
-    });
-  }
-
-  for (const mcpServers of [null, [1], 1, true]) {
-    test(`rejects the MCP declaration ${JSON.stringify(mcpServers)}`, () => {
-      // arrange
-      const pluginManifest = { mcpServers };
-
-      // act
-      const isValid = PLUGIN_MANIFEST_VALIDATOR.Check(pluginManifest);
-
-      // assert
-      assert.strictEqual(isValid, false);
-    });
-  }
-});
-
 /** One kind of field: values that pass, values that are refused, and the text of the rule. */
 interface FieldCase {
   readonly fields: readonly string[];
@@ -576,4 +463,63 @@ describe("entryFault", () => {
       assert.strictEqual(entryFault({ name: "p", ...entry }), fault);
     });
   }
+});
+
+/** The fields that refuse an entry and that a plugin.json may hold with any value. */
+const ENTRY_ONLY_FIELDS: ReadonlySet<string> = new Set([
+  "strict",
+  "description",
+  "displayName",
+  "category",
+  "license",
+  "repository",
+  "$schema",
+  "headersHelper",
+  "headers",
+  "tags",
+  "keywords",
+  "homepage",
+  "author",
+]);
+
+describe("manifestFault", () => {
+  for (const { fields, passes, refused, rule } of FIELD_CASES) {
+    for (const field of fields) {
+      const answer = ENTRY_ONLY_FIELDS.has(field) ? undefined : `${field}: ${rule}`;
+
+      test(`${field}: every right value passes`, () => {
+        // act
+        const faults = passes.map((value) =>
+          manifestFault({ name: "p", ...fieldsWith(field, value) }),
+        );
+
+        // assert
+        assert.deepStrictEqual(
+          faults,
+          passes.map(() => undefined),
+        );
+      });
+
+      test(`${field}: every wrong value ${answer === undefined ? "is ignored" : `says "${rule}"`}`, () => {
+        // act
+        const faults = refused.map((value) =>
+          manifestFault({ name: "p", ...fieldsWith(field, value) }),
+        );
+
+        // assert
+        assert.deepStrictEqual(
+          faults,
+          refused.map(() => answer),
+        );
+      });
+    }
+  }
+
+  test("identifies an invalid dependency by its index", () => {
+    // act
+    const fault = manifestFault({ name: "p", dependencies: ["lib", 5] });
+
+    // assert
+    assert.strictEqual(fault, "dependencies.1: Invalid input");
+  });
 });

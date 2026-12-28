@@ -230,6 +230,20 @@ describe("narrowResolverNotes", () => {
     });
   }
 
+  for (const { note, reason } of [
+    { note: "malformed plugin.json: lspServers: Invalid input", reason: "invalid manifest" },
+    { note: "refused plugin.json name: must be string", reason: "invalid manifest" },
+    { note: "plugin.json is not valid JSON", reason: "unparseable" },
+  ]) {
+    test(`D-CPL5-08: classifies the note "${note}" as ${reason}`, () => {
+      // act
+      const reasons = narrowResolverNotes([note]);
+
+      // assert
+      assert.deepStrictEqual(reasons, [reason]);
+    });
+  }
+
   test("D-RG2-03: does not read a note that starts with Plugin and lacks the conflict sentence as invalid manifest", () => {
     // arrange
     const notes = ["Plugin lspServers-kit has conflicting manifests"];

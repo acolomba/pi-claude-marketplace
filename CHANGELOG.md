@@ -5,7 +5,10 @@
 - The fields of `marketplace.json` and `plugin.json` now follow Claude Code's rules, and a plugin that breaks one shows the field and the rule.
 
   - One bad entry no longer stops a whole marketplace. Its plugin reads `(unavailable) {invalid manifest}`, `info` and `install` name the field, and the other plugins install.
-  - An installed plugin keeps running if its entry turns invalid. `update` skips it and names the field.
+  - An installed plugin keeps running if its entry or its `plugin.json` turns invalid. `update` skips it and names the field.
+  - A `plugin.json` now needs a `name` without spaces, slashes, backslashes, control characters, or direction marks. The names `.` and `..` also prevent installation.
+  - A `plugin.json` with a syntax error now reads `{unparseable}` in `list`, `search`, `info`, `install`, and `update`.
+  - A non-string `description` in `plugin.json` no longer prevents installation.
 
 - Claude model names, path rules, and plugin sources now work as in Claude Code, and an agent runs on its own model. After you upgrade, run `/claude:plugin reinstall --keep-data` once, then `/reload`. (#398)
 

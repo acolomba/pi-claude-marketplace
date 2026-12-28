@@ -6559,10 +6559,11 @@ test("INFO-05: info reads hooks/hooks.json leniently for a plugin that a malform
       {
         message: [
           "● mp [user] <no autoupdate>",
-          "  ⊘ broken v1.0.0 (unavailable) {unsupported source}",
+          "  ⊘ broken v1.0.0 (unavailable) {unparseable}",
           "    hooks:",
           "      PreToolUse",
           "      PermissionRequest (unsupported)",
+          "    note: plugin.json is not valid JSON",
         ].join("\n"),
       },
     ]);
@@ -11069,7 +11070,7 @@ for (const { shape, hooksFile } of [
       assert.deepStrictEqual(notifications, [
         {
           message:
-            "● mp [user] <no autoupdate>\n  ⊘ alpha v1.0.0 (unavailable) {unsupported source}",
+            "● mp [user] <no autoupdate>\n  ⊘ alpha v1.0.0 (unavailable) {unparseable}\n    note: plugin.json is not valid JSON",
         },
       ]);
     });
@@ -11138,7 +11139,7 @@ test("INFO-05: a lenient hooks read of a directory folds the read failure exactl
       {
         message:
           "● mp [user] <no autoupdate>\n" +
-          "  ⊘ alpha v1.0.0 (unavailable) {unsupported source, unreadable}\n" +
+          "  ⊘ alpha v1.0.0 (unavailable) {unparseable, unreadable}\n" +
           "    components: not resolved",
       },
     ]);
@@ -11414,7 +11415,7 @@ test("invalid own dependencies are reported without the entry or bare fallback",
   assert.deepStrictEqual(notifications, [
     {
       message:
-        "● mp [user] <no autoupdate>\n  ⊘ host v1.0.0 (unavailable) {invalid manifest}\n    components: not resolved",
+        "● mp [user] <no autoupdate>\n  ⊘ host v1.0.0 (unavailable) {invalid manifest}\n    components: not resolved\n    note: malformed plugin.json: dependencies.0: Invalid input",
     },
   ]);
 });
@@ -11427,7 +11428,7 @@ for (const { label, installed, entryVersion, description, dependencies, expected
     description: "Host plugin.",
     dependencies: undefined,
     expected:
-      "  ● host v2.0.0 (installed) {invalid manifest}\n    Host plugin.\n    skills: host-skill",
+      "  ● host v2.0.0 (installed) {invalid manifest}\n    Host plugin.\n    skills: host-skill\n    note: malformed plugin.json: dependencies.0: Invalid input",
   },
   {
     label: "an unversioned plugin with an invalid own manifest",
@@ -11436,7 +11437,7 @@ for (const { label, installed, entryVersion, description, dependencies, expected
     description: "Host plugin.",
     dependencies: undefined,
     expected:
-      "  ⊘ host (unavailable) {invalid manifest}\n    Host plugin.\n    components: not resolved",
+      "  ⊘ host (unavailable) {invalid manifest}\n    Host plugin.\n    components: not resolved\n    note: malformed plugin.json: dependencies.0: Invalid input",
   },
   {
     label: "an installed plugin with invalid marketplace dependencies",
@@ -11628,7 +11629,10 @@ test("D-01-07: an unparseable first candidate ends the walk; the bare sibling ne
 
   // assert
   assert.deepStrictEqual(notifications, [
-    { message: "● mp [user] <no autoupdate>\n  ⊘ host v1.0.0 (unavailable) {unsupported source}" },
+    {
+      message:
+        "● mp [user] <no autoupdate>\n  ⊘ host v1.0.0 (unavailable) {unparseable}\n    note: plugin.json is not valid JSON",
+    },
   ]);
 });
 
@@ -11641,7 +11645,10 @@ test("a non-object own manifest stops before the bare sibling", async () => {
 
   // assert
   assert.deepStrictEqual(notifications, [
-    { message: "● mp [user] <no autoupdate>\n  ⊘ host v1.0.0 (unavailable) {unsupported source}" },
+    {
+      message:
+        "● mp [user] <no autoupdate>\n  ⊘ host v1.0.0 (unavailable) {invalid manifest}\n    note: malformed plugin.json: must be object",
+    },
   ]);
 });
 

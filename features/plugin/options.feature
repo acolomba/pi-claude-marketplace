@@ -49,8 +49,8 @@ Feature: Plugin options
       | needs reload | false                          |
       | summary      | A plugin operation has failed. |
     Then the result lists these plugins:
-      | marketplace name | marketplace scope | id            | name | status      | reasons          |
-      | fixtures         | project           | demo@fixtures | demo | unavailable | invalid manifest |
+      | marketplace name | marketplace scope | id            | name | status      | reasons          | cause chain                                      | cause truncated | leaks | rollback partial |
+      | fixtures         | project           | demo@fixtures | demo | unavailable | invalid manifest | malformed plugin.json: userConfig: Invalid input | false           |       |                  |
     Then the project scope has no installed plugins
 
   Scenario: Installing a plugin with a malformed option with --partial is refused too (D-PG10-05)
@@ -66,8 +66,8 @@ Feature: Plugin options
       | needs reload | false                          |
       | summary      | A plugin operation has failed. |
     Then the result lists these plugins:
-      | marketplace name | marketplace scope | id            | name | status      | reasons          |
-      | fixtures         | project           | demo@fixtures | demo | unavailable | invalid manifest |
+      | marketplace name | marketplace scope | id            | name | status      | reasons          | cause chain                                      | cause truncated | leaks | rollback partial |
+      | fixtures         | project           | demo@fixtures | demo | unavailable | invalid manifest | malformed plugin.json: userConfig: Invalid input | false           |       |                  |
     Then the project scope has no installed plugins
 
   Scenario: A plugin with a required option that has no default is refused without --partial (PG-CORE-03)
@@ -417,19 +417,20 @@ Feature: Plugin options
     Given the marketplace "fixtures" is added to the project scope
     When the user runs "/claude:plugin info demo@fixtures"
     Then the result has these fields:
-      | kind                           | plugin-info      |
-      | marketplace details autoupdate | false            |
-      | marketplace name               | fixtures         |
-      | marketplace scope              | project          |
-      | needs reload                   | false            |
-      | plugin components resolved     | true             |
-      | plugin components skills       | demo-skill       |
-      | plugin id                      | demo@fixtures    |
-      | plugin name                    | demo             |
-      | plugin reasons                 | invalid manifest |
-      | plugin status                  | unavailable      |
-      | plugin version                 | 1.0.0            |
-      | severity                       | info             |
+      | kind                           | plugin-info                                      |
+      | marketplace details autoupdate | false                                            |
+      | marketplace name               | fixtures                                         |
+      | marketplace scope              | project                                          |
+      | needs reload                   | false                                            |
+      | plugin components resolved     | true                                             |
+      | plugin components skills       | demo-skill                                       |
+      | plugin id                      | demo@fixtures                                    |
+      | plugin name                    | demo                                             |
+      | plugin notes                   | malformed plugin.json: userConfig: Invalid input |
+      | plugin reasons                 | invalid manifest                                 |
+      | plugin status                  | unavailable                                      |
+      | plugin version                 | 1.0.0                                            |
+      | severity                       | info                                             |
 
     Examples:
       | fault                                         | fields                                                                                                          |

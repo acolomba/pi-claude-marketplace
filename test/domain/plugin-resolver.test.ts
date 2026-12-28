@@ -142,9 +142,9 @@ function installableLocal(localRoot: string, description?: string): ResolvedPlug
 }
 
 // D-101-13 / D-09 -- that adding a named optional property did not narrow the
-// lenient unknown-key posture is pinned in `test/domain/manifest.test.ts`,
-// which runs PLUGIN_ENTRY_VALIDATOR / PLUGIN_MANIFEST_VALIDATOR directly. The
-// resolver never calls either validator on the entry (it reads named fields and
+// lenient unknown-key posture is pinned in `test/domain/components/plugin.test.ts`,
+// which runs PLUGIN_ENTRY_VALIDATOR and `entryFault` directly. The
+// resolver never calls either on the entry (it reads named fields and
 // casts the rest to `Record<string, unknown>`), so a resolver-level test cannot
 // observe schema leniency and would pass even under `additionalProperties: false`.
 
@@ -402,6 +402,7 @@ describe("resolveStrict", () => {
       installable: false,
       name: "host",
       notes: ["malformed plugin.json: dependencies.1: Invalid input"],
+      refusal: "malformed plugin.json: dependencies.1: Invalid input",
     });
   });
 
@@ -570,6 +571,30 @@ describe("resolveStrict", () => {
     ]);
   });
 
+  test("D-CPL5-02: a refused plugin.json name makes the plugin unavailable, and the note names the rule", async () => {
+    // arrange
+    const context = resolveContext(marketplaceRoot, {
+      [pathUnderMarketplace("./local")]: "dir",
+      [path.join(pathUnderMarketplace("./local"), ".claude-plugin", "plugin.json")]: {
+        contents: JSON.stringify({ name: "my plugin" }),
+      },
+    });
+
+    // act
+    const resolvedPlugin = await resolveStrict(pluginEntry({ source: "./local" }), context);
+
+    // assert
+    const note =
+      "refused plugin.json name: must not contain a space, a control character, or a direction character (U+0020)";
+    assert.deepStrictEqual(resolvedPlugin, {
+      state: "unavailable",
+      installable: false,
+      name: "p1",
+      notes: [note],
+      refusal: note,
+    });
+  });
+
   test("PR-2(4) malformed plugin.json -> notInstallable", async () => {
     // arrange
     const context = resolveContext(marketplaceRoot, {
@@ -584,11 +609,7 @@ describe("resolveStrict", () => {
 
     // assert
     assert.strictEqual(resolvedPlugin.state, "unavailable");
-    assert.strictEqual(resolvedPlugin.notes.length, 1);
-    assert.ok(
-      resolvedPlugin.notes[0]?.startsWith("malformed plugin.json: "),
-      `notes: ${resolvedPlugin.notes.join(" / ")}`,
-    );
+    assert.deepStrictEqual(resolvedPlugin.notes, ["plugin.json is not valid JSON"]);
   });
 
   // HSRC-04 / D-RG2-01: with no plugin.json, the entry is the manifest, so its
@@ -2355,10 +2376,8 @@ describe("resolveStrict", () => {
     assert.strictEqual(resolvedPlugin.defaultEnabled, false);
   });
 
-  // D-101-10: a non-boolean is an ordinary schema violation caught by
-  // PLUGIN_MANIFEST_VALIDATOR inside readManifest -- no bespoke error class, no
-  // coercion, and precedence is never consulted. Assert only the note PREFIX:
-  // the trailing detail is validator-generated and would make this brittle.
+  // D-101-10: `manifestFault` refuses a value that is no boolean -- no bespoke
+  // error class, no coercion, and precedence is never consulted.
   test("DFEN-01 non-boolean defaultEnabled in plugin.json -> unavailable + malformed plugin.json", async () => {
     // arrange
     const context = resolveContext(marketplaceRoot, {
@@ -2374,7 +2393,7 @@ describe("resolveStrict", () => {
     // assert
     assert.strictEqual(resolvedPlugin.state, "unavailable");
     assert.deepStrictEqual(resolvedPlugin.notes, [
-      "malformed plugin.json: /defaultEnabled: must be boolean",
+      "malformed plugin.json: defaultEnabled: must be boolean",
     ]);
   });
 
@@ -3706,11 +3725,7 @@ describe("resolveStrict", () => {
 
     // assert
     assert.strictEqual(resolvedPlugin.state, "unavailable");
-    assert.strictEqual(resolvedPlugin.notes.length, 1);
-    assert.ok(
-      resolvedPlugin.notes[0]?.startsWith("malformed plugin.json: "),
-      `notes: ${resolvedPlugin.notes.join(" / ")}`,
-    );
+    assert.deepStrictEqual(resolvedPlugin.notes, ["plugin.json is not valid JSON"]);
   });
 
   // PURL-01: a materialized clone whose directory does not exist on disk still
@@ -4770,7 +4785,7 @@ describe("resolveStrict", () => {
 
     // assert
     assert.strictEqual(resolvedPlugin.state, "unavailable");
-    assert.deepStrictEqual(resolvedPlugin.notes, ["malformed plugin.json: (root): must be object"]);
+    assert.deepStrictEqual(resolvedPlugin.notes, ["malformed plugin.json: must be object"]);
   });
 
   test("resolveStrict propagates a non-Error manifest read rejection (not wrapped as malformed)", async () => {
@@ -4944,11 +4959,7 @@ describe("resolveStrict", () => {
 
     // assert
     assert.strictEqual(resolvedPlugin.state, "unavailable");
-    assert.strictEqual(resolvedPlugin.notes.length, 1);
-    assert.ok(
-      resolvedPlugin.notes[0]?.startsWith("malformed plugin.json: "),
-      `notes: ${resolvedPlugin.notes.join(" / ")}`,
-    );
+    assert.deepStrictEqual(resolvedPlugin.notes, ["plugin.json is not valid JSON"]);
   });
 
   test("MANF-04 a malformed bare plugin.json is reported rather than skipped", async () => {
@@ -4967,11 +4978,7 @@ describe("resolveStrict", () => {
 
     // assert
     assert.strictEqual(resolvedPlugin.state, "unavailable");
-    assert.strictEqual(resolvedPlugin.notes.length, 1);
-    assert.ok(
-      resolvedPlugin.notes[0]?.startsWith("malformed plugin.json: "),
-      `notes: ${resolvedPlugin.notes.join(" / ")}`,
-    );
+    assert.deepStrictEqual(resolvedPlugin.notes, ["plugin.json is not valid JSON"]);
   });
 
   // D-01-09: a bare `"file"` map value exists for statKind but rejects for
@@ -6200,19 +6207,16 @@ describe("resolveStrict userConfig", () => {
     assert.deepStrictEqual(resolved.unsupported, ["themes"]);
   });
 
-  for (const { shape, userConfig, detail } of [
+  const malformedUserConfig = "malformed plugin.json: userConfig: Invalid input";
+
+  for (const { shape, userConfig } of [
     {
       shape: "the abbreviated option shape",
       userConfig: { mode: { type: "string", default: "fast" } },
-      detail: 'userConfig option "mode": field "title" is missing, field "description" is missing',
     },
-    { shape: "null", userConfig: null, detail: "userConfig is not an object" },
-    { shape: "false", userConfig: false, detail: "userConfig is not an object" },
-    {
-      shape: "an unknown option field",
-      userConfig: { mode: { ...modeOption, colour: "red" } },
-      detail: 'userConfig option "mode": field "colour" is not a known field',
-    },
+    { shape: "null", userConfig: null },
+    { shape: "false", userConfig: false },
+    { shape: "an unknown option field", userConfig: { mode: { ...modeOption, colour: "red" } } },
   ]) {
     test(`D-PG10-05 / D-PG10-20: ${shape} makes the plugin unavailable`, async () => {
       // arrange
@@ -6226,7 +6230,8 @@ describe("resolveStrict userConfig", () => {
         state: "unavailable",
         installable: false,
         name: "p1",
-        notes: [`malformed userConfig: ${detail}`],
+        notes: [malformedUserConfig],
+        refusal: malformedUserConfig,
       });
     });
   }
@@ -6242,9 +6247,7 @@ describe("resolveStrict userConfig", () => {
 
     // assert
     assert.strictEqual(resolved.state, "unavailable");
-    assert.deepStrictEqual(resolved.notes, [
-      'malformed userConfig: userConfig option "mode": field "title" is missing, field "description" is missing',
-    ]);
+    assert.deepStrictEqual(resolved.notes, [malformedUserConfig]);
     assert.throws(() => {
       requirePartialInstallable(resolved);
     }, PluginShapeError);
@@ -6259,6 +6262,22 @@ describe("resolveStrict userConfig", () => {
 
     // assert
     assert.strictEqual(resolved.state, "installable", resolved.notes.join(" / "));
+  });
+
+  test("D-PG10-05: without a plugin.json a malformed entry userConfig makes the plugin unavailable", async () => {
+    // arrange
+    const context = resolveContext(marketplaceRoot, { [localRoot]: "dir" });
+
+    // act
+    const resolved = await resolveStrict(pluginEntry({ userConfig: null }), context);
+
+    // assert
+    assert.deepStrictEqual(resolved, {
+      state: "unavailable",
+      installable: false,
+      name: "p1",
+      notes: ["malformed userConfig: userConfig is not an object"],
+    });
   });
 
   test("D-PG10-05: with a plugin.json the entry's userConfig is ignored", async () => {

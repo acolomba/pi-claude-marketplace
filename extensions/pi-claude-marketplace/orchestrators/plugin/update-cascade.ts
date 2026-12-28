@@ -66,7 +66,7 @@ function cascadeSkipSeverity(
   reasons: readonly ContentReason[],
   cardinality: "single" | "plural",
 ): "info" | "warning" | "error" {
-  if (reasons.includes("no longer installable")) {
+  if (reasons.includes("no longer installable") || reasons.includes("unparseable")) {
     return cardinality === "single" ? "warning" : "info";
   }
 

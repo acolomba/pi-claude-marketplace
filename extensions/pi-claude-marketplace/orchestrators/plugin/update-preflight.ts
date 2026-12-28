@@ -658,10 +658,12 @@ function candidateFailure(
   if (error instanceof PluginShapeError && error.shape.kind === "no-longer-installable") {
     // The reason carries a missing directory; the note embeds the absolute
     // path, so no cause rides along.
-    return narrowResolverNotes(error.shape.reasons).includes("source missing")
+    const reasons = narrowResolverNotes(error.shape.reasons);
+    const reason = reasons.includes("unparseable") ? "unparseable" : "no longer installable";
+    return reasons.includes("source missing")
       ? failedCandidate(options, notes, ["source missing"])
       : {
-          ...skippedCandidate(options, notes, ["no longer installable"]),
+          ...skippedCandidate(options, notes, [reason]),
           ...(error.shape.refusal !== undefined && {
             refusal: redactAbsolutePaths(error.shape.refusal),
           }),

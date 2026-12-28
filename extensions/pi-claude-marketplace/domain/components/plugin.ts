@@ -1,7 +1,7 @@
 // domain/components/plugin.ts
 //
-// TypeBox schemas for plugin entries (inside `marketplace.json` `plugins[]`)
-// and standalone plugin.json files. Per MM-2, declarations for unsupported
+// TypeBox schema for marketplace entries and field rules for both entries
+// and plugin.json files. Per MM-2, declarations for unsupported
 // kinds remain opaque `Type.Unknown()` values. The resolver classifies each
 // declaration into the partial arm. A normal install rejects that arm;
 // `--partial` admits only its supported components. Per MM-3 the resolver also
@@ -22,8 +22,7 @@ import { MCP_SERVERS_SCHEMA } from "./mcp.ts";
 const PLUGIN_METADATA_FIELDS = {
   description: Type.Optional(Type.String()),
   version: Type.Optional(Type.String()),
-  // DFEN-01: declared install-time enablement, accepted on BOTH declaration
-  // sites because this bag is spread into the entry and the manifest schema.
+  // DFEN-01: manifestFault checks this flag in both entries and plugin.json.
   // Optional here (absence is a legal declaration); the resolver turns absence
   // into the `true` default exactly once (DFEN-03).
   defaultEnabled: Type.Optional(Type.Boolean()),
@@ -103,27 +102,6 @@ export type PluginEntry = Type.Static<typeof PLUGIN_ENTRY_SCHEMA>;
 
 /** JIT-compiled validator (D-07). */
 export const PLUGIN_ENTRY_VALIDATOR = Compile(PLUGIN_ENTRY_SCHEMA);
-
-/**
- * Standalone plugin.json shape. Same as PLUGIN_ENTRY_SCHEMA but `name` is
- * optional (manifest may omit it; the entry name from marketplace.json
- * wins) and `source` is absent (a plugin.json describes itself).
- */
-const PLUGIN_MANIFEST_SCHEMA = Type.Object({
-  name: Type.Optional(Type.String()),
-
-  ...PLUGIN_METADATA_FIELDS,
-  ...SUPPORTED_COMPONENT_PATH_FIELDS,
-  ...UNSUPPORTED_COMPONENT_FIELDS,
-  ...USER_CONFIG_FIELD,
-
-  // MCPR-02 / D-CF6-01: string reference OR inline map OR an array of both
-  mcpServers: Type.Optional(McpServersField),
-  dependencies: Type.Optional(Type.Unknown()),
-});
-
-/** JIT-compiled validator (D-07). */
-export const PLUGIN_MANIFEST_VALIDATOR = Compile(PLUGIN_MANIFEST_SCHEMA);
 
 /** A rule of one field: what the value must be, or undefined when it is that. */
 type FieldRule = (value: unknown) => string | undefined;
@@ -234,23 +212,25 @@ function firstFault(fields: unknown, rules: FieldRules, prefix = ""): string | u
   return undefined;
 }
 
-function sharedFault(fields: Readonly<Record<string, unknown>>): string | undefined {
-  const dependencies = parseDeclaredDependencies(fields.dependencies);
+/**
+ * D-CPL5-08: the first field of a plugin.json whose value has a wrong type, as `<field>: <rule>`,
+ * or undefined. It never holds a value of the author. A field that only describes the plugin
+ * refuses nothing here, as in Claude Code.
+ */
+export function manifestFault(manifest: Readonly<Record<string, unknown>>): string | undefined {
+  const dependencies = parseDeclaredDependencies(manifest.dependencies);
   return (
-    firstFault(fields, SHARED_RULES) ??
+    firstFault(manifest, SHARED_RULES) ??
     (dependencies.ok ? undefined : dependencies.reason) ??
-    firstFault(fields.experimental, EXPERIMENTAL_RULES, "experimental.")
+    firstFault(manifest.experimental, EXPERIMENTAL_RULES, "experimental.")
   );
 }
 
-/**
- * D-CPL5-08: the first field of a marketplace.json entry whose value has a wrong type, as
- * `<field>: <rule>`, or undefined. It never holds a value of the author.
- */
+/** D-CPL5-08: the same for an entry of marketplace.json, whose display fields count too. */
 export function entryFault(entry: Readonly<Record<string, unknown>>): string | undefined {
   return isText(entry.source) || isMap(entry.source)
     ? (firstFault(entry, ENTRY_RULES) ??
         firstFault(entry.author, AUTHOR_RULES, "author.") ??
-        sharedFault(entry))
+        manifestFault(entry))
     : `source: ${INVALID_INPUT}`;
 }

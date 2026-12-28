@@ -239,6 +239,72 @@ Feature: Plugin install
       | command           | description            |
       | /skill:demo-skill | A skill of demo 1.0.0. |
 
+  Scenario Outline: A plugin whose plugin.json name <rule> is refused
+    Given the published plugin "demo" of the marketplace "fixtures" has the file ".claude-plugin/plugin.json" with this text:
+      """
+      <plugin.json>
+      """
+    When the user runs "/claude:plugin install demo@fixtures --scope project"
+    Then the result has these fields:
+      | kind         | cascade                        |
+      | severity     | error                          |
+      | needs reload | false                          |
+      | summary      | A plugin operation has failed. |
+    Then the result lists these plugins:
+      | marketplace name | marketplace scope | id            | name | status      | reasons          | cause chain                        | cause truncated | leaks | rollback partial |
+      | fixtures         | project           | demo@fixtures | demo | unavailable | invalid manifest | refused plugin.json name: <broken> | false           |       |                  |
+    Then the project scope has no installed plugins
+
+    Examples:
+      | rule                        | plugin.json                | broken                                                                           |
+      | is missing                  | { "version": "1.0.0" }     | must not be missing                                                              |
+      | is no text                  | { "name": 5 }              | must be string                                                                   |
+      | is empty                    | { "name": "" }             | must not be empty                                                                |
+      | holds a space               | { "name": "lint tools" }   | must not contain a space, a control character, or a direction character (U+0020) |
+      | holds a control character   | { "name": "lint\u0085" }   | must not contain a space, a control character, or a direction character (U+0085) |
+      | holds a direction character | { "name": "lint\u202e" }   | must not contain a space, a control character, or a direction character (U+202E) |
+      | is a dot                    | { "name": "." }            | must not be "." or ".."                                                          |
+      | is two dots                 | { "name": ".." }           | must not be "." or ".."                                                          |
+      | holds a slash               | { "name": "acme/lint" }    | must not contain a slash or a backslash                                          |
+      | holds a backslash           | { "name": "acme\\\\lint" } | must not contain a slash or a backslash                                          |
+
+  Scenario Outline: A plugin whose plugin.json has a wrong <field> is refused, and the cause names the field
+    Given the published plugin "demo" of the marketplace "fixtures" has the file ".claude-plugin/plugin.json" with this text:
+      """
+      { "name": "demo", <wrong value> }
+      """
+    When the user runs "/claude:plugin install demo@fixtures --scope project"
+    Then the result lists these plugins:
+      | marketplace name | marketplace scope | id            | name | status      | reasons          | cause chain                    | cause truncated | leaks | rollback partial |
+      | fixtures         | project           | demo@fixtures | demo | unavailable | invalid manifest | malformed plugin.json: <fault> | false           |       |                  |
+    Then the project scope has no installed plugins
+
+    Examples:
+      | field              | wrong value                     | fault                              |
+      | version            | "version": 5                    | version: must be string            |
+      | settings           | "settings": "dark"              | settings: must be object           |
+      | skills             | "skills": 5                     | skills: Invalid input              |
+      | experimental theme | "experimental": { "themes": 5 } | experimental.themes: Invalid input |
+
+  Scenario: A plugin whose plugin.json has wrong display fields installs as if they were absent
+    Given the published plugin "demo" of the marketplace "fixtures" has the file ".claude-plugin/plugin.json" with this text:
+      """
+      {
+        "name": "demo",
+        "version": "1.0.0",
+        "displayName": 5,
+        "description": 5,
+        "author": "Ada",
+        "homepage": "example.com",
+        "keywords": "lint",
+        "optionalDependencies": 5
+      }
+      """
+    When the user runs "/claude:plugin install demo@fixtures --scope project"
+    Then the result lists these plugins:
+      | marketplace name | marketplace scope | id            | name | status    | reasons | scope   | version |
+      | fixtures         | project           | demo@fixtures | demo | installed |         | project | 1.0.0   |
+
   Scenario: Installing a path-source plugin whose directory is missing names it unavailable as source missing
     Given the marketplace "fixtures" publishes this manifest:
       """

@@ -238,7 +238,7 @@ for (const { label, prepare, resolution, notification } of [
     // The parse failure is the resolver's own `unavailable` verdict.
     resolution: { state: "unavailable" },
     notification:
-      "● mp [user] <no autoupdate>\n  ⊘ alpha v1.0.0 (unavailable) {unsupported source}",
+      "● mp [user] <no autoupdate>\n  ⊘ alpha v1.0.0 (unavailable) {unparseable}\n    note: plugin.json is not valid JSON",
   },
   {
     label: "a link to a device outside the plugin and its marketplace",
@@ -252,7 +252,7 @@ for (const { label, prepare, resolution, notification } of [
     // device to the bare sibling and names that file's invalid list.
     resolution: { state: "unavailable" },
     notification:
-      "● mp [user] <no autoupdate>\n  ⊘ alpha v1.0.0 (unavailable) {invalid manifest}\n    components: not resolved",
+      "● mp [user] <no autoupdate>\n  ⊘ alpha v1.0.0 (unavailable) {invalid manifest}\n    components: not resolved\n    note: malformed plugin.json: dependencies.0: Invalid input",
   },
   {
     label: "a symlink loop preventing stat and read",

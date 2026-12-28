@@ -365,6 +365,52 @@ Feature: Plugin info
       | plugin version                 | 2.0.0         |
       | severity                       | info          |
 
+  Scenario: Info names the rule that a plugin.json name breaks
+    Given the marketplace "fixtures" is published as a dir source
+    Given the marketplace "fixtures" offers these plugins:
+      | name | version |
+      | demo | 1.0.0   |
+    Given the published plugin "demo" of the marketplace "fixtures" has the file ".claude-plugin/plugin.json" with this text:
+      """
+      { "name": "demo\u202e", "version": "1.0.0" }
+      """
+    Given the marketplace "fixtures" is added to the project scope
+    When the user runs "/claude:plugin info demo@fixtures" in pi's terminal
+    Then pi's terminal shows this result of the command:
+      """
+      ● fixtures [project] <no autoupdate>
+        ⊘ demo v1.0.0 (unavailable) {invalid manifest}
+          skills: demo-skill
+          note: refused plugin.json name: must not contain a space, a control character, or a direction character (U+202E)
+      """
+
+  Scenario: A plugin whose plugin.json has a syntax error reads as unparseable
+    Given the marketplace "fixtures" is published as a dir source
+    Given the marketplace "fixtures" offers these plugins:
+      | name | version |
+      | demo | 1.0.0   |
+    Given the published plugin "demo" of the marketplace "fixtures" has the file ".claude-plugin/plugin.json" with this text:
+      """
+      { "name": "demo",
+      """
+    Given the marketplace "fixtures" is added to the project scope
+    When the user runs "/claude:plugin list --scope project"
+    Then the result lists these plugins:
+      | marketplace name | marketplace scope | id            | name | status      | reasons     | version |
+      | fixtures         | project           | demo@fixtures | demo | unavailable | unparseable | 1.0.0   |
+    When the user runs "/claude:plugin info demo@fixtures" in pi's terminal
+    Then pi's terminal shows this result of the command:
+      """
+      ● fixtures [project] <no autoupdate>
+        ⊘ demo v1.0.0 (unavailable) {unparseable}
+          skills: demo-skill
+          note: plugin.json is not valid JSON
+      """
+    When the user runs "/claude:plugin install demo@fixtures --scope project"
+    Then the result lists these plugins:
+      | marketplace name | marketplace scope | id            | name | status      | reasons     | cause chain                   | cause truncated | leaks | rollback partial |
+      | fixtures         | project           | demo@fixtures | demo | unavailable | unparseable | plugin.json is not valid JSON | false           |       |                  |
+
   Scenario: Info on a path-source plugin whose directory is missing names it unavailable as source missing
     Given the marketplace "fixtures" is published as a dir source
     Given the marketplace "fixtures" publishes this manifest:

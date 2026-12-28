@@ -117,6 +117,7 @@ import {
 import { ownValue } from "../../shared/own-key.ts";
 import { assertPathInside } from "../../shared/path-safety.ts";
 import {
+  MANIFEST_MALFORMED_NOTE,
   narrowProbeError,
   narrowResolverNotes,
   narrowUnsupportedKinds,
@@ -1659,10 +1660,8 @@ async function buildBlock(args: {
     ownPluginRoot === undefined
       ? OWN_MANIFEST_NOT_READABLE
       : await readOwnManifestDependencies(reader, ownPluginRoot);
-  const dependencyList = renderDependencyList(
-    ownManifest.kind === "readable" ? ownManifest.dependencies : entry.dependencies,
-    marketplace,
-  );
+  const declared = ownManifest.kind === "readable" ? ownManifest.dependencies : entry.dependencies;
+  const dependencyList = renderDependencyList(declared, marketplace);
   if (dependencyList === undefined) {
     return invalidManifestBlock({
       marketplace,
@@ -1670,7 +1669,7 @@ async function buildBlock(args: {
       marketplaceDetails,
       entry,
       installed,
-      notes: [],
+      notes: malformedDependencyNotes(declared),
     });
   }
 
@@ -1813,6 +1812,12 @@ async function workflowFolderNotes(
   return [
     `${problem} To fix it, uninstall the plugin at project scope and install it at user scope.`,
   ];
+}
+
+/** D-CPL5-08: the note of a plugin.json whose `dependencies` cannot be read, or none. */
+function malformedDependencyNotes(declared: unknown): readonly string[] {
+  const declaration = parseDeclaredDependencies(declared);
+  return declaration.ok ? [] : [`${MANIFEST_MALFORMED_NOTE}: ${declaration.reason}`];
 }
 
 /**

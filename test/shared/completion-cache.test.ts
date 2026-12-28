@@ -40,7 +40,7 @@ const UNAVAILABLE: PluginFact = {
   kind: "resolved",
   state: "unavailable",
   unsupported: [],
-  reasons: ["invalid manifest", "source missing"],
+  reasons: ["invalid manifest", "source missing", "unparseable"],
 };
 const CHECKED_AT = Date.parse("2026-08-29T12:00:00.000Z");
 const TEN_MINUTES_MS = 600_000;

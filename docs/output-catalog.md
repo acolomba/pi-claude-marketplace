@@ -196,7 +196,7 @@ A `search` row can carry every token that a `list` plugin row can carry except `
 | `(available)`            | ○    | Plugin row -- `marketplace list` / plugin-list surface (no scope bracket per MSG-PL-6 / SNM-11). It admits exactly one entry-derived token, the author-declared `{installs disabled}` install-time-state marker, answered from the marketplace entry in the cached manifest and never from the plugin's own `plugin.json`, which this path declines to fetch (OUT-02 / OUT-05).                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                             |
 | `(remote)`               | ◌    | Plugin row -- list / info / install-completion surfaces for a not-installed git-source plugin whose clone/mirror is not yet materialized locally (RSTA-01 / D-80-03). No scope bracket (SNM-11), and no probe-derived or soft-dependency-derived reason brace -- no materialized tree exists to derive one from. It admits exactly one entry-derived token, the author-declared `{installs disabled}` install-time-state marker, which needs no tree because the marketplace entry is readable from the cached manifest (OUT-05 / RSTA-01).                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                 |
 | `(partially-available)`  | ⊖    | Plugin row -- list / info surfaces AND the install-failure surface (XSURF-01) for a partially-available plugin (resolver `partially-available`: LSP / hooks / unsupported component / an MCP server feature the active MCP implementation cannot run / an `mcp_tool` hook while Pi's built-in MCP is active (D-RG14-04) / a required option with no default, beside at least one supported component, D-NSC-01); carries `{unsupported hooks}` / `{lsp}` / `{unsupported component}` / `{unsupported mcp}` / `{options not set}`. A normal install rejects this arm. With `--partial`, the install materializes its supported subset (USTAT-01 / D-64-01); the install-failure row carries the `--partial` hint trailer.                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                    |
-| `(unavailable)`          | ⊘    | Plugin row -- install / reinstall / import / list / info surfaces for a plugin that cannot be installed, for one of two causes. A structural defect (malformed manifest / hooks.json, a marketplace entry with a field of a wrong type -> `{invalid manifest}` (D-CPL5-08), unreadable source, an `mcpServers` path that is absolute or leaves the plugin root, also through a symbolic link, or a server config written inline in `plugin.json` or the marketplace entry that Claude Code's schema rejects -> `{malformed mcp}`. A missing, unreadable, or unparseable MCP file, and a rejected server inside a file, are skipped silently (D-CF6-02)) carries the structural reasons. Unsupported components with no supported component (D-NSC-01) carry each kind's own reason: `{lsp}`, `{unsupported hooks}`, `{unsupported mcp}`, `{options not set}`, or `{unsupported component}`. `--partial` installs neither.                                                                                                                                                                                                                                                                                                                                                                                                                                   |
+| `(unavailable)`          | ⊘    | Plugin row -- install / reinstall / import / list / info surfaces for a plugin that cannot be installed, for one of two causes. A structural defect (a malformed hooks.json, a marketplace entry with a field of a wrong type or a `plugin.json` with a refused `name` or a field of a wrong type -> `{invalid manifest}`, a `plugin.json` with a syntax error -> `{unparseable}` (D-CPL5-02 / D-CPL5-08), unreadable source, an `mcpServers` path that is absolute or leaves the plugin root, also through a symbolic link, or a server config written inline in `plugin.json` or the marketplace entry that Claude Code's schema rejects -> `{malformed mcp}`. A missing, unreadable, or unparseable MCP file, and a rejected server inside a file, are skipped silently (D-CF6-02)) carries the structural reasons. Unsupported components with no supported component (D-NSC-01) carry each kind's own reason: `{lsp}`, `{unsupported hooks}`, `{unsupported mcp}`, `{options not set}`, or `{unsupported component}`. `--partial` installs neither.                                                                                                                                                                                                                                                                                                    |
 | `(upgradable)`           | ●    | Plugin row -- plugin-list surface only (advisory).                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                          |
 | `(partially-upgradable)` | ●    | Plugin row -- list inventory surface AND the manual update-decline surface (XSURF-03) for a currently-clean installed plugin whose newer no-network cache candidate would NEWLY degrade it (FSTAT-04 / D-66-02). REUSES `●` rather than `◉` because the row is clean today -- only its candidate would degrade. The decline row carries the update-worded `--partial` hint trailer; the inventory row renders byte-frozen. `pending`, the load's block and `apply` show the same decline for a catalog move that needs consent (D-12), with the catalog hint naming `update --partial` (D-24).                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                              |
 | `(failed)`               | ⊘    | Plugin row -- any failure variant; carries `reasons`, optional `cause:` trailer, optional `rollbackPartial` children. Install, import, enable, update, marketplace update, reinstall, apply, and reset rows admit `{workflow folder shared}` and `{workflow name taken}`, and `{unreadable}` when the records of the other scope, or of the project in the home folder, cannot be read (D-SI-02). Uninstall, prune, disable, marketplace remove, and apply rows admit that `{unreadable}` too, for an enabled plugin that has workflows; nothing of that plugin changes. An update or reinstall row with `{workflow name taken}` also means that nothing of the plugin changed, unless its `cause:` line starts with `Plugin "<name>" failed during physical replace.`: another process then took the name during the update, and the line names the `reinstall` that repairs the plugin.                                                                                                                                                                                                                                                                                                                                                                                                                                                                   |
@@ -1134,6 +1134,20 @@ A plugin operation has failed.
 ```
 
 A field of the plugin's entry in `marketplace.json` has a wrong type, here `strict`. Claude Code refuses such a plugin and keeps the other plugins of the catalog, and so does this extension (D-CPL5-08). The `cause:` line names the field and the rule, and never the value. The row has no version, because of a refused entry only the name and the `dependencies` are read. The row of a plugin that is refused for a `hooks` source or for conflicting manifests has a `cause:` line too, with the sentence that `info` shows as its note. The severity is `error`. There is no reload hint, and `--partial` cannot help.
+
+### Failure -- the name in plugin.json is refused (D-CPL5-02)
+
+<!-- catalog-state: failure-refused-plugin-json-name -->
+
+```text
+A plugin operation has failed.
+
+● official [user]
+  ⊘ helper (unavailable) {invalid manifest}
+    cause: refused plugin.json name: must not contain a space, a control character, or a direction character (U+202E)
+```
+
+The plugin name contains a character that changes the direction of the text. Installation stops. To keep the line readable, `cause:` gives the rule and the code point without printing the name. A field of a wrong type gives the same row with a cause such as `malformed plugin.json: version: must be string` (D-CPL5-08). A `plugin.json` with a syntax error gives the reason `{unparseable}` and the cause `plugin.json is not valid JSON`. The severity is `error`. There is no reload hint, and `--partial` cannot help.
 
 ### Failure -- runtime error with cause chain
 
@@ -2373,7 +2387,7 @@ Some plugin operations need attention.
 Plugin reinstall: 2 warnings
 ```
 
-The reinstall resolves the entry the marketplace offers now, through the same candidate resolution `update` uses. `{no longer installable}` means only that the resolver refuses the entry: a field of a wrong type (D-CPL5-08), an unsupported source, a git path the clone does not hold, a partial candidate without `--partial`, or an entry with no supported component (D-NSC-01). A missing source directory, or a fetch the git host refuses on a cache miss, fails the reinstall instead, with the rows of the `update-source-missing` and `update-host-failure` states under `/claude:plugin update`. `{not in manifest}` means the cached marketplace manifest no longer declares the plugin. Either way nothing is staged and the record is unchanged. Severity `warning` per row; no reload-hint.
+The reinstall resolves the entry the marketplace offers now, through the same candidate resolution `update` uses. `{no longer installable}` means only that the resolver refuses the entry: a field of a wrong type (D-CPL5-08), an unsupported source, a git path the clone does not hold, a partial candidate without `--partial`, an entry with no supported component (D-NSC-01), or a refused `plugin.json` (D-CPL5-02 / D-CPL5-08). A `plugin.json` with a syntax error gives `{unparseable}`. A missing source directory, or a fetch the git host refuses on a cache miss, fails the reinstall instead, with the rows of the `update-source-missing` and `update-host-failure` states under `/claude:plugin update`. `{not in manifest}` means the cached marketplace manifest no longer declares the plugin. Either way nothing is staged and the record is unchanged. Severity `warning` per row; no reload-hint.
 
 ### Reinstall whose dependency walk cannot read a record (D-18-17)
 
@@ -2745,6 +2759,20 @@ A plugin operation needs attention.
 ```
 
 The plugin was installed before its entry broke. It keeps running with the files that it has, `list` shows it as `(installed)`, and `pending` and `apply` find nothing to do. An update cannot use the entry, so the row is `(skipped) {no longer installable}`, and its `cause:` line names the field and the rule. An update of more than one plugin gives this row the severity `info`. The same line stands there when the resolver refuses a `hooks` source or finds conflicting manifests.
+
+### The plugin.json of an installed plugin has a syntax error (D-CPL5-08)
+
+<!-- catalog-state: update-unparseable-plugin-json -->
+
+```text
+A plugin operation needs attention.
+
+● mp [user]
+  ⊘ shared-lib v1.0.0 (skipped) {unparseable}
+    cause: plugin.json is not valid JSON
+```
+
+The new version of the plugin has a `plugin.json` that is not valid JSON. The installed version keeps running. The row is `(skipped) {unparseable}`, and its `cause:` line holds no text of the file. A refused name or a field of a wrong type gives `(skipped) {no longer installable}` with a cause of its own. An update of more than one plugin gives this row the severity `info`.
 
 ### A path-source update falls back to the marketplace's current copy (D-10-14 / D-10-15)
 
@@ -3783,6 +3811,34 @@ A field of the plugin's entry has a wrong type. Of such an entry only the name c
     note: malformed marketplace entry: strict: must be boolean
 ```
 
+### Info -- a plugin.json with a refused name (D-CPL5-02)
+
+The plugin is not installed, and the `name` in its `plugin.json` breaks a rule of Claude Code. The `note:` line names the rule and the code point of the character, and never the name. The name, the version, and the description of the row come from the catalog entry, and the components are those that the plugin's folder holds. An installed plugin whose new `plugin.json` has a refused name keeps its installed row, with the same note and no reason.
+
+<!-- catalog-state: unavailable-with-refused-plugin-json-name-note -->
+
+```text
+● community-mp [user] <no autoupdate>
+  ⊘ hook-kit v1.0.0 (unavailable) {invalid manifest}
+    Adds a guard to each prompt.
+    skills: guard
+    note: refused plugin.json name: must not contain a space, a control character, or a direction character (U+202E)
+```
+
+### Info -- a plugin.json with a syntax error (D-CPL5-08)
+
+The plugin is not installed, and its `plugin.json` is not valid JSON. The reason is `{unparseable}`. The `note:` line holds no text of the file.
+
+<!-- catalog-state: unavailable-with-unparseable-plugin-json-note -->
+
+```text
+● community-mp [user] <no autoupdate>
+  ⊘ hook-kit v1.0.0 (unavailable) {unparseable}
+    Adds a guard to each prompt.
+    skills: guard
+    note: plugin.json is not valid JSON
+```
+
 ### Success -- installed single scope with dependency constraints
 
 Same as above, but each dependency carries the constraint its manifest declared, in one parenthetical after the address (D-01-30). A version range renders bare, because a range is self-evidently a version. A sha renders labelled and short-formed to seven characters, because a 40-hex string is not. When an element declares both, the version comes first and a comma separates them inside the one parenthetical. An element that declares neither renders the bare address, as the state above shows. The line is ordered by dependency name, not by the rendered string (D-01-04). Severity `info`.
@@ -4030,7 +4086,7 @@ A structurally malformed plugin resolves to `unavailable`. Structural errors inc
 
 A partially available plugin has typed unsupported kinds and at least one supported component. These kinds include `lspServers`, other unsupported components, supported subsets of `hooks.json`, and `mcpServers` when a server uses a Claude Code MCP feature that the active MCP implementation cannot run (with none active, a feature that neither implementation runs). The row uses the `⊖` glyph and the `(partially-available)` status (D-71-03 / PHOOK-03). After installation, the inventory row renders `(partially-installed)`.
 
-Each row has one closed-set reason block. An unavailable row uses `narrowResolverNotes`. It gives `{unsupported source}`, `{invalid manifest}`, or `{malformed mcp}` for a structural defect, and the kinds' own reasons when every note names an unsupported kind (D-NSC-01). The partial arm uses `narrowUnsupportedKinds` for `{unsupported hooks}`, `{lsp}`, `{unsupported mcp}`, `{options not set}`, or `{unsupported component}`.
+Each row has one closed-set reason block. An unavailable row uses `narrowResolverNotes`. It gives `{unsupported source}`, `{invalid manifest}`, `{unparseable}`, or `{malformed mcp}` for a structural defect, and the kinds' own reasons when every note names an unsupported kind (D-NSC-01). The partial arm uses `narrowUnsupportedKinds` for `{unsupported hooks}`, `{lsp}`, `{unsupported mcp}`, `{options not set}`, or `{unsupported component}`.
 
 The example shows malformed `hooks.json`, so the row remains `⊘ (unavailable)`. Sources without a readable materialized tree use `componentsResolved: false`. Component-read failures also use that value. Then the renderer writes `components: not resolved` instead of the component list. For a path source or warm git source, the renderer tries to enumerate components for both non-installable states. It sets `componentsResolved` to `true` when that read succeeds.
 
