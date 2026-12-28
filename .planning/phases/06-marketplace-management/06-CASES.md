@@ -8,7 +8,7 @@ The letters are those of the inventory: BS for Bootstrap, AD for Add, MU for Upd
 
 | Feature | Cases |
 | --- | --- |
-| [bootstrap.feature](../../../features/plugin/tui/bootstrap.feature) | BS1, BS2-browse, BS2-markets, BS2-failed, BS2-left, BS2-closed, BS3, BS3-project, BS4-action, BS4-retry |
+| [bootstrap.feature](../../../features/plugin/tui/bootstrap.feature) | BS1, BS2-browse, BS2-markets, BS2-failed, BS2-left, BS2-closed, BS3, BS3-project, BS4-action, BS4-retry, BS4-local |
 | [add-marketplace.feature](../../../features/plugin/tui/add-marketplace.feature) | AD1, AD2-cut, AD2-long, AD3, AD4-paste, AD4-text, AD5, AD6, AD6-retry, AD7-scope, AD7-search, AD8-same, AD8-local, AD9, AD10, AD11, AD12-blank, AD12-quote, AD12-home, AD12-dash, AD12-needed, AD12-closed, AD12-left, AD8-repair, AD8-folder |
 | [marketplace.feature](../../../features/plugin/tui/marketplace.feature) | MV1-value, MV1, MV1-none, MV3, MV4, MV4-hidden, MJ1 |
 | [remove-marketplace.feature](../../../features/plugin/tui/remove-marketplace.feature) | RM1, RM1-data, RM2, RM3, RM4, RM5-warns, RM5-refused, RM6, RM6-config, RM7-refused, RM7-goes, RM8, RM8-twin, RM8-left, RM9, RM10, RM10-closed, RM10-part, RM4-neither |
@@ -86,10 +86,13 @@ After a success that started on Marketplaces the new record has the marker (TUI-
 | BS3-project | Project has the official marketplace. Neither tab has the control, and the key does nothing | `needless control` |
 | BS4-action (only Pi) | Another terminal adds the official marketplace during Bootstrap. Enter finds it and makes no further request or change | `lost result` |
 | BS4-retry (only Pi) | Another terminal adds it while Retry is open. Retry finds it without another command | `lost result` |
+| BS4-local (only Pi) | Bootstrap leaves a marketplace added in User Local alone. Enter must leave Base absent, keep both scopes unchanged and show the already-added notice without a request or reload | `lost result` |
 | MV1-value | `tools` is in Base and Local of User, and only Base says on. The page says `Autoupdate:  on (set in Base)` | `wrong value` |
 | E1 | The empty browser has the control above its two rows of text | `lost row` |
 
 BS2-left and BS2-closed run only in Pi, because an operation of the pin ends at once. Their routes go on after the end of the operation, and there both sides are compared. BS4 needs a second terminal writing the same scope. The pin has no shared store.
+
+Before the fix, BS4-local found a new 142-byte User Base file after Enter. The owner test saw `declared` instead of `unchanged`. The browser now asks Add to check the official name under the User lock. Typed Bootstrap can still declare it in Base (LAYER-01). The fault removes the already-added notice at step 15. The clean scenario checks the notice and confirms that Bootstrap disappears.
 
 ## The ends of Add
 
@@ -295,14 +298,14 @@ Each row links an obligation to a route, a unit test file or a review below. A c
 | Source | ID | Check | Evidence |
 | --- | --- | --- | --- |
 | Roadmap | 1 | Find a marketplace and open the right catalog | AD7-search, MV1, MV1-value |
-| Roadmap | 2 | Edit, correct and reveal a source, or bootstrap once | AD2-long, AD3, AD4-paste, AD6, AD7-scope, BS4-retry, MJ1 |
+| Roadmap | 2 | Edit, correct and reveal a source, or bootstrap once | AD2-long, AD3, AD4-paste, AD6, AD7-scope, BS4-retry, BS4-local, MJ1 |
 | Roadmap | 3 | Refresh one or several and separate the results | MU1, MU3-all, MU4, MU5-moved |
 | Roadmap | 4 | Switch, count and write only the chosen declarations | AU2, AU4-scope, AU4-local, AU5 |
 | Roadmap | 5 | Review before removing and retire only obsolete offers | RM1, RM2, RM4, RM6, RM8-twin |
 | Roadmap | 6 | Keep the selected boxes through the complete marketplace page | Q1-box |
 | Requirement | PBM-01 | Search, source, scope, configuration, counts, effective value and catalog | AD7-search, MV1, MV1-value, MV3, C8-long |
 | Requirement | PBM-02 | Add a source, preserve refused input and reveal the result | AD1, AD6, AD7-scope, AD7-search, AD10, AD11 |
-| Requirement | PBM-03 | Add the official marketplace once in User | BS2-browse, BS3-project, BS4-action, BS4-retry |
+| Requirement | PBM-03 | Add the official marketplace once in User | BS2-browse, BS3-project, BS4-action, BS4-retry, BS4-local |
 | Requirement | PBM-04 | Named and scoped refresh with separate plugin outcomes | MU1, MU3-user, MU4, MU5-held, MU5-moved |
 | Requirement | PBM-05 | Effective values, counts and writes | MV1-value, AU1, AU2, AU4-scope, AU4-local, AU5 |
 | Requirement | PBM-06 | Preview deletions and retention, preserve other scopes, clean up | RM1, RM2, RM3, RM4, RM6, RM8, RM8-twin |
@@ -323,7 +326,7 @@ Each row links an obligation to a route, a unit test file or a review below. A c
 | Decision | D-14 | Hide credentials, retain original for Retry | AD11, `market-command.test.ts`, `shown-command.test.ts` |
 | Decision | D-15 | Name a dependency installed by Add and signal reload | AD12-needed, AD12-closed |
 | Decision | D-16 | Offer Bootstrap on both tabs only when absent | BS1, BS3, BS3-project, BS2-browse |
-| Decision | D-17 | Check again on Enter and Retry | BS4-action, BS4-retry |
+| Decision | D-17 | Check again on Enter and Retry | BS4-action, BS4-retry, BS4-local |
 | Decision | D-18 | Named refresh from page, scoped form starts on All | MU1, MU3-all, MU3-user |
 | Decision | D-19 | Current, changed, failed, and retry only failures | MU3-all, MU4, MU4-kept, MU4-closed, MU7 |
 | Decision | D-20 | Name versions, omissions, holds and failures, reload for plugin changes | MU5-moved, MU5-held, MU5-closed, MU6, MJ1 |
@@ -354,7 +357,7 @@ Each row links an obligation to a route, a unit test file or a review below. A c
 | Edge | PBM-02, duplicate | Repeat one declaration without writing again | AD8-same |
 | Edge | PBM-03, idempotency | Hide both controls when either scope has it | BS2-browse, BS3-project |
 | Edge | PBM-03, concurrency | Complete once across navigation or close | BS2-left, BS2-closed, `plugin-browser.test.ts` |
-| Edge | PBM-03, race | Another terminal adds first | BS4-action, BS4-retry |
+| Edge | PBM-03, race | Another terminal adds first | BS4-action, BS4-retry, BS4-local |
 | Edge | PBM-04, repeat | Report no change | MU1, MU6 |
 | Edge | PBM-04, concurrent change | Lock refusal, stale target and late result | MU7, `market-outcome.test.ts`, `plugin-browser.test.ts` |
 | Edge | PBM-05, concurrent change | Recheck under lock after the count | AU6 for lock failure, assumption below |
@@ -374,7 +377,7 @@ The rows are those of [06-RESEARCH.md](06-RESEARCH.md), "Inventory of prototype 
 | BS1 | An empty Browse starts on `Bootstrap ^B`. Enter opens its page | 06-01 | BS1, and E1 for both commands that open the browser |
 | BS2 | The page says what it downloads. It adds, returns, and Browse shows the offers | 06-01 | BS2-browse, BS2-markets, BS2-failed, BS2-left, BS2-closed |
 | BS3 | It shows on both tabs while no scope has the marketplace, and not when only Project has it | 06-01 | BS3, BS3-project |
-| BS4 | It arrived meanwhile: action and Retry say so and add nothing | 06-03 | BS4-action, BS4-retry |
+| BS4 | It arrived meanwhile: action and Retry say so and add nothing | 06-03, 06-09 | BS4-action, BS4-retry, BS4-local |
 | AD1 | `Add marketplace ^N` opens with the caret in Source, User, Base | 06-02 | AD1. The search field takes the key too: `plugin-browser.test.ts` |
 | AD2 | Words, cuts, Ctrl+Y and Alt+Y over both fields, wide characters, a text wider than the field | 06-02 | AD2-cut, AD2-long |
 | AD3 | Alt+Delete, Home and End in Source | 06-02 | AD3. All sequences of each key in both fields: `text-editor.test.ts` |
@@ -420,7 +423,7 @@ The rows are those of [06-RESEARCH.md](06-RESEARCH.md), "Inventory of prototype 
 | Plan | What must not happen | How to check |
 | --- | --- | --- |
 | 06-01 | Display a shadowed value | MV1-value and the full layer table in `browse.test.ts` |
-| 06-01 | Claim Bootstrap added an existing record | BS4-action, BS4-retry |
+| 06-01 | Claim Bootstrap added an existing record | BS4-action, BS4-retry, BS4-local |
 | 06-01 | Substitute a different source, scope or configuration | BS2-browse inspects the declaration and host |
 | 06-02 | Add special handling for other drives, devices or pipes | Flagged assumptions |
 | 06-02 | Submit a paste | AD4-paste and the input tests |
@@ -458,7 +461,7 @@ The following edges have no assigned class. Each has a limit to its proof.
 
 | Cases | Why the shared route is insufficient |
 | --- | --- |
-| BS2-left, BS2-closed, BS4-action, BS4-retry | Delayed effects and a second writer |
+| BS2-left, BS2-closed, BS4-action, BS4-retry, BS4-local | Delayed effects and a second writer |
 | AD11, AD12-blank, AD12-quote, AD12-home, AD12-dash | Live credentials, typed parser, file bytes and a real refusal |
 | AD12-needed, AD12-closed, AD12-left | Dependency installation and late results |
 | MV1-none, MV3 | Undeclared state and a broken catalog |

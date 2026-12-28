@@ -500,6 +500,40 @@ test("keeps autoupdate off when the marketplace is added with autoupdate off", a
   verifyBoundary();
 });
 
+test("PBM-03: browser Bootstrap leaves a Local declaration out of Base", async (t) => {
+  // arrange
+  const { cwd, locations } = await createHermeticUserScope(t, "browser-local");
+  await seedAddedMarketplace(locations, cwd, false, locations.localConfigJsonPath);
+  const { ctx, notifications, verifyBoundary } = createNotificationBoundary(1);
+  const { gitOps, clonedUrls } = createBootstrapGitOps();
+  const dependencies = recordingDependencyInstall({ rows: [], mcpConfigNotices: [] });
+  const outcomes: unknown[] = [];
+
+  // act
+  await bootstrapClaudePlugin({
+    onlyIfAbsent: true,
+    onOutcome(fact) {
+      outcomes.push(fact);
+    },
+    completionCache: createCompletionCache(),
+    ctx,
+    run: runWithNothingLoaded(),
+    cwd,
+    gitOps,
+    installMissingDependencies: dependencies.installMissingDependencies,
+  });
+
+  // assert
+  assert.deepStrictEqual(outcomes, [{ name: "claude-plugins-official", kind: "unchanged" }]);
+  assert.deepStrictEqual(notifications, [
+    { message: "● claude-plugins-official [user] (skipped) {already added}" },
+  ]);
+  await assert.rejects(readFile(locations.baseConfigJsonPath), { code: "ENOENT" });
+  assert.deepStrictEqual(clonedUrls(), []);
+  assert.deepStrictEqual(dependencies.calls, []);
+  verifyBoundary();
+});
+
 test("LAYER-01: declares a marketplace only the local layer holds in the base layer without a clone", async (t) => {
   // arrange
   const { cwd, locations } = await createHermeticUserScope(t, "local-only");

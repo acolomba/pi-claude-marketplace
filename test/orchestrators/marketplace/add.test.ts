@@ -64,6 +64,7 @@ import { initGitTestCheckout } from "../../platform/git-test-repository.ts";
 import { createHermeticEnvironment } from "../../platform/hermetic-environment.ts";
 import { setGitHubBaseUrl } from "../../shared/github-base-url-environment.ts";
 import { runWithNothingLoaded } from "../../shared/notification-run-seeds.ts";
+import { marketplaceRecord } from "../scope-state-seeds.ts";
 import {
   stateLockHeldCause as lockHeldCause,
   whileStateLockHeld as whileLockHeld,
@@ -4799,6 +4800,48 @@ async function arrangeLostCheckout(
   await rm(record.marketplaceRoot, { recursive: true });
   return record;
 }
+
+test("PBM-03: a recorded name prevents a repair even when the clone is missing", async (t) => {
+  // arrange
+  const { cwd } = await createHermeticEnvironment(t, "mp-add-existing-");
+  const locations = locationsFor("user", cwd);
+  const { ctx, run, notifications } = makeCtx();
+  const name = "claude-plugins-official";
+  await saveState(locations.extensionRoot, {
+    schemaVersion: STATE_SCHEMA_VERSION,
+    marketplaces: {
+      [name]: {
+        ...marketplaceRecord(name, "user", await locations.sourceCloneDir(name), {}),
+        source: { kind: "github", raw: GITHUB_SOURCE, owner: "anthropics", repo: name },
+        addedFromCwd: cwd,
+      },
+    },
+  });
+  const { gitOps, state } = createGitOps();
+  const outcomes: unknown[] = [];
+
+  // act
+  await addMarketplace({
+    ctx,
+    run,
+    scope: "user",
+    cwd,
+    rawSource: GITHUB_SOURCE,
+    gitOps,
+    skipIfRecorded: name,
+    onOutcome(fact) {
+      outcomes.push(fact);
+    },
+  });
+
+  // assert
+  assert.deepStrictEqual(outcomes, [{ name, kind: "unchanged" }]);
+  assert.deepStrictEqual(notifications, [
+    { message: "● claude-plugins-official [user] (skipped) {already added}" },
+  ]);
+  assert.deepStrictEqual(state.cloneCalls, []);
+  assert.equal(await pathExists(locations.baseConfigJsonPath), false);
+});
 
 test("D-PL5-17: re-adding a github marketplace whose checkout is gone re-clones it and keeps its plugins", async () => {
   await withTmpScope(async ({ cwd, locations }) => {

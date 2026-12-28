@@ -139,7 +139,7 @@ export async function runMarketCommand(
     }
 
     return command.action === "bootstrap"
-      ? handlers.bootstrap(args, context, derived, view, onOutcome)
+      ? handlers.bootstrap(args, context, derived, view, { onlyIfAbsent: true, onOutcome })
       : handlers.marketplaceAdd(args, context, derived, view, command.source, onOutcome);
   };
 

@@ -324,6 +324,8 @@ export interface AddMarketplaceOptions {
    * other caller omits it: the add keeps its note in its own collector.
    */
   readonly cloneNotes?: AddCloneNotes;
+  /** Browser Bootstrap must leave a record with this name in its own layer. */
+  readonly skipIfRecorded?: string;
   /** Reports the saved result before installing missing dependencies. */
   readonly onOutcome?: (fact: AddFact) => void;
 }
@@ -634,14 +636,14 @@ export function resolvesToRecord(
  */
 async function redeclareRecordedSource(
   args: RecordedSourceArgs,
-): Promise<RecordedSourceAction<UnchangedAdd> | undefined> {
+): Promise<RecordedSourceAction | undefined> {
   return recordedSourceAction(args, true);
 }
 
 /** Match an orchestrated add to an intact record without writing its source config. */
 async function reuseRecordedSource(
   args: RecordedSourceArgs,
-): Promise<RecordedSourceAction<UnchangedAdd> | undefined> {
+): Promise<RecordedSourceAction | undefined> {
   return recordedSourceAction(args, false);
 }
 
@@ -649,7 +651,7 @@ async function reuseRecordedSource(
 async function recordedSourceAction(
   args: RecordedSourceArgs,
   declareMissing: boolean,
-): Promise<RecordedSourceAction<UnchangedAdd> | undefined> {
+): Promise<RecordedSourceAction | undefined> {
   const { current, locations, rawSource } = args;
   const [match, ...others] = Object.entries(args.marketplaces).filter(
     ([, record]) =>
@@ -695,14 +697,8 @@ interface RecordedSourceArgs {
   readonly cwd: string;
 }
 
-/**
- * D-PL5-19: the step a standalone add passes to its guard body, and that an
- * orchestrated add omits. `U` is the no-op it can report, so an add without
- * the step cannot report one by construction.
- */
-type RecordedSourceStep<U> = (
-  args: RecordedSourceArgs,
-) => Promise<RecordedSourceAction<U> | undefined>;
+/** Standalone adds may declare or repair a record. Orchestrated adds only read it. */
+type RecordedSourceStep = (args: RecordedSourceArgs) => Promise<RecordedSourceAction | undefined>;
 
 /** A recorded marketplace. */
 type MarketplaceRecord = ExtensionState["marketplaces"][string];
@@ -712,8 +708,8 @@ type MarketplaceRecord = ExtensionState["marketplaces"][string];
  * it (MPA-01, LAYER-01) or re-materialize its checkout (D-PL5-17). A repair
  * declares the marketplace in the target layer only when that layer lacks it.
  */
-type RecordedSourceAction<U> =
-  | { readonly kind: "reuse"; readonly added: U | SavedAdd }
+type RecordedSourceAction =
+  | { readonly kind: "reuse"; readonly added: UnchangedAdd | SavedAdd }
   | {
       readonly kind: "repair";
       readonly record: MarketplaceRecord;
@@ -1220,13 +1216,13 @@ function addSourceForm(opts: AddMarketplaceOptions): "command-line" | undefined 
  * (orchestrated/reconcile-driven calls derive desired state FROM the merged
  * config; writing back would clobber a per-machine override).
  */
-async function runAddInGuard<U>(args: {
+async function runAddInGuard(args: {
   opts: AddMarketplaceOptions;
   removalOps: RemovalOps;
   locations: ScopedLocations;
-  recordedSource: RecordedSourceStep<U> | undefined;
+  recordedSource: RecordedSourceStep;
   cloneNotes: GitHubCloneNotes;
-}): Promise<U | SavedAdd> {
+}): Promise<UnchangedAdd | SavedAdd> {
   const { opts, locations, recordedSource, removalOps, cloneNotes } = args;
   const source = parseAddableSource(opts.rawSource, addSourceForm(opts));
 
@@ -1239,6 +1235,11 @@ async function runAddInGuard<U>(args: {
   return withLockedStateTransaction(locations, async (tx) => {
     const state = tx.state;
 
+    const name = opts.skipIfRecorded;
+    if (name !== undefined && ownValue(state.marketplaces, name) !== undefined) {
+      return { status: "unchanged", name };
+    }
+
     // CFG-03 (T-56-02-05): abort BEFORE any state mutation. The
     // basename-only error message prevents an absolute-path information leak.
     const cfg = await loadConfig(targetConfigPath);
@@ -1247,7 +1248,7 @@ async function runAddInGuard<U>(args: {
     }
 
     const current: ScopeConfig = cfg.status === "valid" ? cfg.config : { schemaVersion: 1 };
-    const action = await recordedSource?.({
+    const action = await recordedSource({
       marketplaces: state.marketplaces,
       current,
       targetConfigPath,
@@ -1752,10 +1753,10 @@ function runOrchestratedAdd(opts: AddMarketplaceOptions): Promise<AddMarketplace
  * its result. The orchestrated step can reuse an intact existing record but
  * never writes the source config or repairs a missing clone.
  */
-async function runAddOutcome<U extends UnchangedAdd>(
+async function runAddOutcome(
   opts: AddMarketplaceOptions,
-  recordedSource: RecordedSourceStep<U> | undefined,
-): Promise<AddMarketplaceOutcome | U> {
+  recordedSource: RecordedSourceStep,
+): Promise<AddMarketplaceOutcome> {
   const orchestrated = opts.notifications?.mode === "orchestrated";
   // D-08-12: this verb owns a staging lifecycle, so it is the composition root
   // that constructs the removal operations its in-guard helpers perform their
@@ -1772,7 +1773,7 @@ async function runAddOutcome<U extends UnchangedAdd>(
   // closed-set add preconditions are caught here. The github guard's own catch
   // (cleanupStaging + appendLeakToError) runs FIRST and re-throws; this catch
   // sees the already-cleaned error, so no staging dir leaks.
-  let recorded: U | SavedAdd;
+  let recorded: UnchangedAdd | SavedAdd;
   try {
     recorded = await runAddInGuard({
       opts,

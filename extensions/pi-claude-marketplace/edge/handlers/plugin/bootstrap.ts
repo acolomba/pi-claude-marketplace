@@ -25,6 +25,7 @@
 import {
   bootstrapClaudePlugin,
   BOOTSTRAP_MARKETPLACE_NAME,
+  type BootstrapOptions,
   BootstrapStepError,
 } from "../../../orchestrators/plugin/bootstrap.ts";
 import { errorMessage, rethrowInvalidGitHubBaseUrl } from "../../../shared/errors.ts";
@@ -33,7 +34,6 @@ import { parseArgs } from "../../args.ts";
 
 import { rejectUnknownFlag } from "./shared.ts";
 
-import type { AddFact } from "../../../orchestrators/marketplace/add.ts";
 import type { SubcommandHandler } from "../../router.ts";
 import type { EdgeDeps } from "../../types.ts";
 
@@ -41,13 +41,16 @@ const USAGE = "Usage: /claude:plugin bootstrap";
 
 /** Bootstrap also reports what its nested marketplace add saved. */
 export type BootstrapHandler = (
-  ...params: [...Parameters<SubcommandHandler>, onOutcome?: (fact: AddFact) => void]
+  ...params: [
+    ...Parameters<SubcommandHandler>,
+    request?: Pick<BootstrapOptions, "onlyIfAbsent" | "onOutcome">,
+  ]
 ) => Promise<void>;
 
 export function makeBootstrapHandler(
   deps: Pick<EdgeDeps, "completionCache" | "gitOps" | "installMissingDependencies">,
 ): BootstrapHandler {
-  return async (args, ctx, run, _view, onOutcome): Promise<void> => {
+  return async (args, ctx, run, _view, request): Promise<void> => {
     let parsed;
     // fallow-ignore-next-line code-duplication -- reviewed: bootstrap and import share the same parse-then-reject-positionals prologue on purpose, so each handler reads top to bottom
     try {
@@ -80,7 +83,7 @@ export function makeBootstrapHandler(
         ctx,
         run,
         cwd: ctx.cwd,
-        ...(onOutcome && { onOutcome }),
+        ...request,
         completionCache: deps.completionCache,
         gitOps: deps.gitOps,
         installMissingDependencies: deps.installMissingDependencies,

@@ -92,6 +92,8 @@ export interface BootstrapOptions {
    * dependencies. Its rows render under the add's `(added)` row.
    */
   readonly installMissingDependencies: ScopeDependencyInstallFn;
+  /** The browser offers Bootstrap only while both scopes lack the official name. */
+  readonly onlyIfAbsent?: true;
   readonly onOutcome?: AddMarketplaceOptions["onOutcome"];
 }
 
@@ -134,6 +136,7 @@ export async function bootstrapClaudePlugin(opts: BootstrapOptions): Promise<voi
     // `(failed)` row, so the catch below renders it.
     rethrowPreconditionErrors: true,
     cloneNotes,
+    ...(opts.onlyIfAbsent && { skipIfRecorded: BOOTSTRAP_MARKETPLACE_NAME }),
     ...(opts.onOutcome && { onOutcome: opts.onOutcome }),
   };
   try {

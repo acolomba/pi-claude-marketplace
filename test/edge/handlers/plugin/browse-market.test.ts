@@ -64,14 +64,15 @@ test("PBM-03: Bootstrap runs its typed handler without arguments and gives its r
     bootstrap: async (...call) => {
       await Promise.resolve();
       calls.push(call);
-      const [, context, run, , report] = call;
-      report?.({ name: "claude-plugins-official", kind: "declared" });
+      const [, context, run, , request] = call;
+      request?.onOutcome?.({ name: "claude-plugins-official", kind: "unchanged" });
       notify(context, run, {
         marketplaces: [
           {
             name: "claude-plugins-official",
             scope: "user",
-            status: "added",
+            status: "skipped",
+            reasons: ["already added"],
             severity: "info",
             plugins: [],
           },
@@ -85,10 +86,15 @@ test("PBM-03: Bootstrap runs its typed handler without arguments and gives its r
 
   // assert
   assert.deepStrictEqual(
-    calls.map(([args, context, , view]) => [args, context === ctx, view]),
-    [["", true, undefined]],
+    calls.map(([args, context, , view, request]) => [
+      args,
+      context === ctx,
+      view,
+      request?.onlyIfAbsent,
+    ]),
+    [["", true, undefined, true]],
   );
-  assert.deepStrictEqual(fact, { name: "claude-plugins-official", kind: "declared" });
+  assert.deepStrictEqual(fact, { name: "claude-plugins-official", kind: "unchanged" });
   assert.deepStrictEqual(
     items.map(({ presentation }) => presentation.kind),
     ["cascade"],
