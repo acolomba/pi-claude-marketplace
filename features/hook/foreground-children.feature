@@ -478,3 +478,50 @@ Feature: Hook foreground children
       | PreToolUse    | first   | demo:reviewer | third    | Bash      | {tool use 1} |                | {"command":"echo from-model"} |                                                                                    |                  |                             | {project dir} |                 |                       | before    | {project dir}      | {home}/marketplaces/fixtures/plugins/demo | {agent dir}/pi-claude-marketplace/data/fixtures/demo | first                  | first             | 1          | 1                         | {pi pid}   |
       | PostToolUse   | first   | demo:reviewer | third    | Bash      | {tool use 1} | {milliseconds} | {"command":"echo from-model"} | {"interrupted":false,"structuredContent":[{"type":"text","text":"from-model\\n"}]} |                  |                             | {project dir} |                 |                       | after     | {project dir}      | {home}/marketplaces/fixtures/plugins/demo | {agent dir}/pi-claude-marketplace/data/fixtures/demo | first                  | first             | 1          | 1                         | {pi pid}   |
       | SubagentStop  | first   | demo:reviewer | third    |           |              |                |                               |                                                                                    | false            | The notes have no problems. | {project dir} |                 | {child session file}  | stop      | {project dir}      | {home}/marketplaces/fixtures/plugins/demo | {agent dir}/pi-claude-marketplace/data/fixtures/demo | first                  | first             | 1          | 1                         | {pi pid}   |
+
+  Scenario: A waiting subagent's hook gets the secret that the main session holds until the next reload
+    Given pi runs with the scripted model and these companions:
+      | companion    |
+      | pi-subagents |
+    Given the marketplace "fixtures" is published as a dir source
+    Given the marketplace "fixtures" offers these plugins:
+      | name | version |
+      | demo | 1.0.0   |
+    Given the published plugin "demo" of the marketplace "fixtures" has the file ".claude-plugin/plugin.json" with this text:
+      """
+      {
+        "name": "demo",
+        "version": "1.0.0",
+        "userConfig": {
+          "token": { "type": "string", "title": "Token", "description": "The token.", "required": true, "sensitive": true }
+        }
+      }
+      """
+    Given the published plugin "demo" of the marketplace "fixtures" has these hooks, each recording its runs:
+      | name  | event      | matcher | form | arguments                |
+      | guard | PreToolUse | Bash    | exec | ["${user_config.token}"] |
+    Given the marketplace "fixtures" is added to the user scope
+    Given the user has run "/claude:plugin install demo@fixtures --scope user --config token=dummy-value-7", which did not fail
+    Given the user has reloaded pi
+    Given the user has run "/claude:plugin configure demo@fixtures token=dummy-value-8", which did not fail
+    Given the scripted model plays these steps:
+      | reply                   | tool     | arguments                                                    |
+      |                         | bash     | {"command":"echo from-main"}                                 |
+      |                         | subagent | {"agent":"delegate","task":"Write the notes.","async":false} |
+      |                         | bash     | {"command":"echo from-child"}                                |
+      | The notes are written.  |          |                                                              |
+      | The subagent has ended. |          |                                                              |
+      |                         | subagent | {"agent":"delegate","task":"Write the notes.","async":false} |
+      |                         | bash     | {"command":"echo from-child"}                                |
+      | The notes are written.  |          |                                                              |
+      | The subagent has ended. |          |                                                              |
+    When the user prompts "Have the notes written."
+    Then the hooks record these runs:
+      | event      | session | agent type | agent id | tool name | tool use id  | tool input                    | cwd           | transcript path | arguments           | CLAUDE_PROJECT_DIR | CLAUDE_PLUGIN_ROOT                        | CLAUDE_PLUGIN_DATA                                   | CLAUDE_PLUGIN_OPTION_TOKEN | CLAUDE_CODE_SESSION_ID | CLAUDE_SESSION_ID | CLAUDECODE | CLAUDE_CODE_CHILD_SESSION | CLAUDE_PID |
+      | PreToolUse | first   |            |          | Bash      | {tool use 1} | {"command":"echo from-main"}  | {project dir} |                 | guard dummy-value-7 | {project dir}      | {home}/marketplaces/fixtures/plugins/demo | {agent dir}/pi-claude-marketplace/data/fixtures/demo | dummy-value-7              | first                  | first             | 1          | 1                         | {pi pid}   |
+      | PreToolUse | first   | delegate   | second   | Bash      | {tool use 2} | {"command":"echo from-child"} | {project dir} |                 | guard dummy-value-7 | {project dir}      | {home}/marketplaces/fixtures/plugins/demo | {agent dir}/pi-claude-marketplace/data/fixtures/demo | dummy-value-7              | first                  | first             | 1          | 1                         | {pi pid}   |
+    When the user reloads pi
+    When the user prompts "Have the notes written again."
+    Then the hooks record these runs:
+      | event      | session | agent type | agent id | tool name | tool use id  | tool input                    | cwd           | transcript path | arguments           | CLAUDE_PROJECT_DIR | CLAUDE_PLUGIN_ROOT                        | CLAUDE_PLUGIN_DATA                                   | CLAUDE_PLUGIN_OPTION_TOKEN | CLAUDE_CODE_SESSION_ID | CLAUDE_SESSION_ID | CLAUDECODE | CLAUDE_CODE_CHILD_SESSION | CLAUDE_PID |
+      | PreToolUse | first   | delegate   | second   | Bash      | {tool use 1} | {"command":"echo from-child"} | {project dir} |                 | guard dummy-value-8 | {project dir}      | {home}/marketplaces/fixtures/plugins/demo | {agent dir}/pi-claude-marketplace/data/fixtures/demo | dummy-value-8              | first                  | first             | 1          | 1                         | {pi pid}   |
