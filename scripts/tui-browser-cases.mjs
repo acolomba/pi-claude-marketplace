@@ -1477,6 +1477,12 @@ cases.push(
     "Another terminal adds the official marketplace first",
   ),
   route(
+    "BS4-project",
+    { ...empty, isOfficialPublished: true },
+    "X Enter Enter Exit",
+    "Another terminal adds the official marketplace in Project before confirmation",
+  ),
+  route(
     "BS4-local",
     { ...empty, isOfficialPublished: true },
     "X Enter Enter Exit",
@@ -1487,6 +1493,12 @@ cases.push(
     { ...empty, isOfficialPublished: true, failure: lockHeld("Bootstrap", user) },
     ["X Enter", fails, "Back Right Right Right Enter Enter Exit"],
     "Another terminal adds the official marketplace before Retry",
+  ),
+  route(
+    "BS4-retry-project",
+    { ...empty, isOfficialPublished: true, failure: lockHeld("Bootstrap", user) },
+    ["X Enter", fails, "Back Right Right Right Enter Enter Exit"],
+    "Another terminal adds the official marketplace in Project before Retry",
   ),
   route("E3", catalog([tools(user)], []), "X Ignore I Exit"),
   route("E4", half, "B Enter Back I Exit", "Unreadable file and diagnostic"),
@@ -3974,6 +3986,16 @@ const branches = [
     "bootstrap",
     "Bootstrap leaves a marketplace added in User Local alone",
     [["BS4-local", [], 15, "lost result"]],
+  ],
+  [
+    "bootstrap",
+    "Bootstrap leaves a marketplace added in Project alone",
+    [["BS4-project", [], 15, "lost result"]],
+  ],
+  [
+    "bootstrap",
+    "Retry of Bootstrap leaves a marketplace added in Project alone",
+    [["BS4-retry-project", [], 18, "lost result"]],
   ],
   ["browse", "Both commands keep an empty browser open", [["E1", [], 11, "lost row"]]],
   [

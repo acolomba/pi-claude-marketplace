@@ -317,6 +317,82 @@ Feature: Plugin TUI bootstrap
     When the user presses "Escape" in the plugin browser
     Then the plugin picker is closed without a duplicate notice
 
+  Scenario: Retry of Bootstrap leaves a marketplace added in Project alone
+    Given the marketplace "claude-plugins-official" is published as the official marketplace
+    Given the marketplace "claude-plugins-official" offers these plugins with descriptions:
+      | name            | version | description                      |
+      | frontend-design | 1.0.0   | Design and implement interfaces. |
+    Given another process holds the state lock of the user scope
+    When the user opens the plugin picker with "/claude:plugin browse" in pi's terminal
+    When the user presses "Enter Enter Escape Right Right Right Enter" in the plugin browser
+    Then the message offers these actions:
+      """
+      ❯ Retry
+      Dismiss message
+      """
+    When the other process releases the state lock of the user scope
+    When the user has run "/claude:plugin marketplace add anthropics/claude-plugins-official --scope project"
+    When the config bytes of the user scope are remembered
+    When the config bytes of the project scope are remembered
+    When the installation record bytes of the project scope are remembered
+    When the user presses "Enter" in the plugin browser
+    Then the git host receives no request
+    Then the config bytes of the user scope are unchanged
+    Then the user scope has no browser installation record
+    Then the config bytes of the project scope are unchanged
+    Then the installation record bytes of the project scope are unchanged
+    Then the browser says "✓ Marketplace claude-plugins-official is already added." above its hints
+    When the user presses "Enter" in the plugin browser
+    Then the message offers these actions:
+      """
+      ❯ Dismiss message
+      """
+    When the user presses "Escape Left Left Left" in the plugin browser
+    Then the plugin browser shows these controls:
+      """
+      Scope ^S: (x) All  ( ) Project  ( ) User   Filters ^F
+      """
+    Then the plugin browser shows these rows:
+      """
+      ❯ ○ frontend-design (available)  @claude-plugins-official  [project]
+      Design and implement interfaces.
+      1\u20131 of 1
+      """
+    When the user presses "Escape" in the plugin browser
+    Then the plugin picker is closed without a duplicate notice
+
+  Scenario: Bootstrap leaves a marketplace added in Project alone
+    Given the marketplace "claude-plugins-official" is published as the official marketplace
+    Given the marketplace "claude-plugins-official" offers these plugins with descriptions:
+      | name            | version | description                      |
+      | frontend-design | 1.0.0   | Design and implement interfaces. |
+    When the user opens the plugin picker with "/claude:plugin browse" in pi's terminal
+    When the user presses "Enter" in the plugin browser
+    When the user has run "/claude:plugin marketplace add anthropics/claude-plugins-official --scope project"
+    When the config bytes of the user scope are remembered
+    When the config bytes of the project scope are remembered
+    When the installation record bytes of the project scope are remembered
+    When the user presses "Enter" in the plugin browser
+    Then the git host receives no request
+    Then the config bytes of the user scope are unchanged
+    Then the user scope has no browser installation record
+    Then the config bytes of the project scope are unchanged
+    Then the installation record bytes of the project scope are unchanged
+    Then the browser says "✓ Marketplace claude-plugins-official is already added." above its hints
+    Then the plugin browser shows these controls:
+      """
+      Scope ^S: (x) All  ( ) Project  ( ) User   Filters ^F
+      """
+    Then the plugin browser shows these rows:
+      """
+      ❯ ○ frontend-design (available)  @claude-plugins-official  [project]
+      Design and implement interfaces.
+      ✓ Marketplace claude-plugins-official is already added.
+      1\u20131 of 1
+      """
+    When the user presses "Escape" in the plugin browser
+    Then the plugin picker is closed without a duplicate notice
+
   Scenario: Bootstrap leaves a marketplace added in User Local alone
     Given the marketplace "claude-plugins-official" is published as the official marketplace
     Given the marketplace "claude-plugins-official" offers these plugins with descriptions:
@@ -338,6 +414,13 @@ Feature: Plugin TUI bootstrap
     Then the plugin browser shows these controls:
       """
       Scope ^S: (x) All  ( ) Project  ( ) User   Filters ^F
+      """
+    Then the plugin browser shows these rows:
+      """
+      ❯ ○ frontend-design (available)  @claude-plugins-official  [user]
+      Design and implement interfaces.
+      ✓ Marketplace claude-plugins-official is already added.
+      1\u20131 of 1
       """
     When the user presses "Escape" in the plugin browser
     Then the plugin picker is closed without a duplicate notice

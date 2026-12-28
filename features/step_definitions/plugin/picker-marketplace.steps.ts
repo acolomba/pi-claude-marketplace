@@ -143,7 +143,10 @@ Then(
   },
 );
 
-Then("the project scope has no browser installation record", function (this: ScenarioWorld) {
-  const file = path.join(this.scopeRoot("project"), "pi-claude-marketplace", "state.json");
-  assert.equal(existsSync(file), false);
-});
+Then(
+  "the {word} scope has no browser installation record",
+  function (this: ScenarioWorld, scope: string) {
+    const file = path.join(this.scopeRoot(scope), "pi-claude-marketplace", "state.json");
+    assert.equal(existsSync(file), false);
+  },
+);
