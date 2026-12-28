@@ -1,6 +1,6 @@
 import { appendHooksBlock } from "./concerns/hooks.ts";
 import { formatCauseChain } from "./errors.ts";
-import { composeMcpConfigNoticesText } from "./notification-mcp.ts";
+import { composeMcpConfigNoticesText, printable } from "./notification-mcp.ts";
 import { RAW_SURFACE_SEVERITY } from "./notification-resolve.ts";
 import { tallyCategory } from "./notification-summary.ts";
 import { stateGenerationRemedy } from "./state-generation-remedy.ts";
@@ -23,6 +23,7 @@ import type {
   BackgroundUpdatePlugin,
   CloneNoteKind,
   CloneTransportNote,
+  ComponentNames,
   InfoPerson,
   MarketplaceDetails,
   MarketplaceInfoCascadeMessage,
@@ -504,6 +505,14 @@ function renderVersionSlot(row: ResolvedRow, mode: PluginRowLayout["version"]): 
     case "arrow": {
       // Only the updated and will-update layouts select the from/to version slot.
       const updated = row as ResolvedRow<PluginUpdatedMessage | PluginWillUpdateMessage>;
+      if (
+        updated.from === updated.to &&
+        updated.commits === undefined &&
+        rowComponentNames(updated) !== undefined
+      ) {
+        return renderVersion(updated.to);
+      }
+
       return composeVersionArrow(updated.from, updated.to, updated.commits);
     }
 
@@ -1244,13 +1253,17 @@ export function composeMarketplaceCloneLines(mp: ResolvedMarketplace): string[] 
   return composeCloneNoteLines(mp.clone, "  ");
 }
 
+function rowComponentNames(row: ResolvedRow): ComponentNames | undefined {
+  return "componentNames" in row ? row.componentNames : undefined;
+}
+
 /** The clone note of a row whose status can carry one. */
 function rowCloneNote(row: ResolvedRow): CloneTransportNote | undefined {
   return "clone" in row ? row.clone : undefined;
 }
 
 /**
- * Composes a resolved row, then its description, clone note, hint, and
+ * Composes a resolved row, then its description, clone note, component names, hint, and
  * failure trailers.
  *
  * D-13: the argument's type must not contain a producer row that declares
@@ -1267,7 +1280,7 @@ export function composePluginLines<R extends ResolvedRow>(
   return [`  ${formatPluginRow(p, mpScope)}`, ...composeRowTailLines(p)];
 }
 
-/** The 4-space lines under a plugin row: description, clone note, hint, and failure. */
+/** The 4-space lines under a plugin row: description, clone note, component names, hint, and failure. */
 function composeRowTailLines(p: ResolvedRow): string[] {
   const lines: string[] = [];
   if (isDescriptionBearingRow(p) && p.description !== undefined && p.description.length > 0) {
@@ -1275,6 +1288,10 @@ function composeRowTailLines(p: ResolvedRow): string[] {
   }
 
   lines.push(...composeCloneNoteLines(rowCloneNote(p), "    "));
+  const names = rowComponentNames(p);
+  if (names !== undefined) {
+    lines.push(`    component names: ${printable(names.from)}: → ${printable(names.to)}:`);
+  }
 
   // D-10: the resolved hint id selects its frozen 4-space-indented trailer.
   // The literals interpolate nothing (T-69-01).

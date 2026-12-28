@@ -217,6 +217,7 @@ test("keeps an empty partial degradation on the updated row", () => {
     declaresMcp: NO_MCP,
     fromVersion: "5.0.0",
     name: "epsilon",
+    componentNames: { from: "old", to: "tools" },
     partialDegrade: { kinds: [], newlyDegraded: true },
     declaresWorkflows: false,
     partition: "updated" as const,
@@ -235,6 +236,7 @@ test("keeps an empty partial degradation on the updated row", () => {
     dependencies: [],
     from: "5.0.0",
     name: "epsilon",
+    componentNames: { from: "old", to: "tools" },
     needsReload: true,
     scope: "user",
     severity: "info",
@@ -252,6 +254,7 @@ test("preserves orphan, malformed, and dropped reason order on a partial row", (
     degradedKinds: ["command", "skill", "command"] as const,
     fromVersion: "6.0.0",
     name: "zeta",
+    componentNames: { from: "old", to: "tools" },
     orphanRewake: true,
     partialDegrade: {
       kinds: ["hooks", "lspServers", "commands", "hooks"],
@@ -274,6 +277,7 @@ test("preserves orphan, malformed, and dropped reason order on a partial row", (
   assert.deepStrictEqual(row, {
     dependencies: ["agents", { kind: "mcp", runEvery: "adapter" }],
     name: "zeta",
+    componentNames: { from: "old", to: "tools" },
     needsReload: true,
     reasons: [
       "orphan rewake",

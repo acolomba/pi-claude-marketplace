@@ -252,6 +252,12 @@
                         "plugin": { "type": "string" }
                       },
                       "additionalProperties": false
+                    },
+                    "componentNames": {
+                      "type": "object",
+                      "required": ["from", "to"],
+                      "properties": { "from": { "type": "string" }, "to": { "type": "string" } },
+                      "additionalProperties": false
                     }
                   },
                   "additionalProperties": false
@@ -650,6 +656,12 @@
                         "retries": { "type": "array", "items": { "type": "string" } },
                         "plugin": { "type": "string" }
                       },
+                      "additionalProperties": false
+                    },
+                    "componentNames": {
+                      "type": "object",
+                      "required": ["from", "to"],
+                      "properties": { "from": { "type": "string" }, "to": { "type": "string" } },
                       "additionalProperties": false
                     }
                   },
@@ -2372,6 +2384,12 @@
                 },
                 "additionalProperties": false
               },
+              "componentNames": {
+                "type": "object",
+                "required": ["from", "to"],
+                "properties": { "from": { "type": "string" }, "to": { "type": "string" } },
+                "additionalProperties": false
+              },
               "marketplace": { "type": "string" }
             },
             "additionalProperties": false
@@ -2569,6 +2587,12 @@
                         "retries": { "type": "array", "items": { "type": "string" } },
                         "plugin": { "type": "string" }
                       },
+                      "additionalProperties": false
+                    },
+                    "componentNames": {
+                      "type": "object",
+                      "required": ["from", "to"],
+                      "properties": { "from": { "type": "string" }, "to": { "type": "string" } },
                       "additionalProperties": false
                     }
                   },

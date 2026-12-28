@@ -7,7 +7,7 @@
 // D-01's escalation note about a future BridgeOps<Prep, Target>
 // belonging at this same path.
 
-import { type ContentReason } from "../shared/notification-types.ts";
+import { type ComponentNames, type ContentReason } from "../shared/notification-types.ts";
 
 import type { ScopedLocations } from "../persistence/locations.ts";
 import type { ActiveMcpImplementation, NotificationContext } from "../platform/pi-api.ts";
@@ -314,6 +314,7 @@ export interface UpdatePhaseFailure {
  * none, and a switch between source kinds has one on one side only.
  */
 export interface RevisionMove {
+  readonly componentNames?: ComponentNames;
   readonly fromVersion: string;
   readonly toVersion: string;
   readonly fromCommit?: string;
@@ -402,6 +403,7 @@ export type UpdateDependencyRow =
  */
 export interface PluginUpdateUpdatedOutcome extends PluginUpdateBase, LedgerDegradationSignals {
   readonly partition: "updated";
+  readonly componentNames?: ComponentNames;
   readonly fromVersion: string;
   readonly toVersion: string;
   /**

@@ -142,6 +142,7 @@ import { readRecordMcpVerdict } from "./mcp-verdict-read.ts";
 import { degradeBaselineOf, mcpDependencyOf, newlyDroppedKinds } from "./mcp-verdict.ts";
 import {
   assertNoCrossPluginConflicts,
+  componentNamesMove,
   logHookMatcherMismatches,
   logHookTypeMismatches,
   removePluginRecord,
@@ -1995,10 +1996,16 @@ export async function swapPluginUpdate(
  */
 export function preflightMove(preflight: PreparedPluginUpdate): RevisionMove {
   const fromCommit = preflight.record.resolvedSha;
+  const componentNames = componentNamesMove(
+    preflight.record,
+    preflight.entry.name,
+    preflight.installable,
+  );
   const toCommit = preflight.resolvedSha;
   return {
     fromVersion: preflight.fromVersion,
     toVersion: preflight.toVersion,
+    ...(componentNames !== undefined && { componentNames }),
     ...(fromCommit !== undefined && { fromCommit }),
     ...(toCommit !== undefined && { toCommit }),
   };

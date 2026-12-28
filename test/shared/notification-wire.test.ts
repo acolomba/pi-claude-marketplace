@@ -208,6 +208,13 @@ const ROW = "/marketplaces/0/plugins/0";
 
 for (const { title, mutate, expectedErrors } of [
   {
+    title: "rejects a component move without a destination",
+    mutate: (row: Record<string, unknown>): void => {
+      row.componentNames = { from: "old" };
+    },
+    expectedErrors: [{ keyword: "required", instancePath: `${ROW}/componentNames` }],
+  },
+  {
     title: "rejects an unknown plugin status",
     mutate: (row: Record<string, unknown>, _payload: Record<string, unknown>): void => {
       row.status = "nope";

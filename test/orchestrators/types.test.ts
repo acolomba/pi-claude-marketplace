@@ -525,6 +525,7 @@ void ({
   fromVersion: "1.0.0",
   toVersion: "1.0.0",
   toCommit: "b".repeat(40),
+  componentNames: { from: "old", to: "new" },
 } satisfies RevisionMove);
 // UPR-03: a failure after the candidate names the move it attempted.
 void ({

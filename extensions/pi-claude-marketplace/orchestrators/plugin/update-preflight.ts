@@ -52,6 +52,7 @@ import { admitResolvedVersion, evaluateCatalogConstraint } from "./constraint-fo
 import { newlyDroppedKinds } from "./mcp-verdict.ts";
 import { DEFAULT_PACKAGE_INSTALL_OPS, removeInstalledPackages } from "./package-install.ts";
 import {
+  carriesPrefix,
   isRecordedCandidate,
   isSameRevision,
   resolvePluginVersion,
@@ -1204,6 +1205,20 @@ function selectConstraintGate(
   return options.policy.searchReleaseTags ? evaluateUpdateConstraint : evaluateCatalogConstraint;
 }
 
+function canSkipCandidate(
+  options: PreparePluginUpdateOptions,
+  record: PluginStateRecord,
+  candidate: MaterializablePlugin,
+  revision: Parameters<typeof isRecordedCandidate>[1],
+): boolean {
+  return (
+    options.policy.skipSameRevision &&
+    !isRecordedButDisabled(record) &&
+    isRecordedCandidate(record, revision) &&
+    carriesPrefix(record, options.plugin, candidate)
+  );
+}
+
 /** Resolves, validates, and classifies one plugin before any staged replacement. */
 export async function preparePluginUpdate(
   options: PreparePluginUpdateOptions,
@@ -1310,9 +1325,7 @@ export async function preparePluginUpdate(
   }
 
   if (
-    options.policy.skipSameRevision &&
-    !isRecordedButDisabled(triaged.record) &&
-    isRecordedCandidate(triaged.record, {
+    canSkipCandidate(options, triaged.record, candidate, {
       toVersion,
       resolvedSha,
       pluginRoot: candidate.pluginRoot,

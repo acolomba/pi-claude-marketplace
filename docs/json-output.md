@@ -741,6 +741,7 @@ An unexpected command failure or a final outcome when ordinary delivery failed. 
 | `cause`           | [Cause](#cause)                     | optional | Serialized cause line: a failure, a remedy, why a plugin cannot be installed, or the constraint disclosure of an updated, reinstalled, or partially installed row.                                                                                                                                                                                                                                  |
 | `leaks`           | string[]                            | optional | Paths left behind by failed cleanup, after redaction.                                                                                                                                                                                                                                                                                                                                               |
 | `rollbackPartial` | [Rollback phase](#rollback-phase)[] | optional | Rollback phases that did not finish.                                                                                                                                                                                                                                                                                                                                                                |
+| `componentNames`  | [Component names](#component-names) | optional | Old and new prefixes when a command changed the component names.                                                                                                                                                                                                                                                                                                                                    |
 | `clone`           | [Clone note](#clone-note)           | optional | Transport of the GitHub clone that produced this row.                                                                                                                                                                                                                                                                                                                                               |
 
 <!-- /fields -->
@@ -1017,6 +1018,19 @@ A GitHub clone names the transport it used first. `retries` names each later att
 | `url`      | string        | required | URL of the first attempt, in github.com terms.                                              |
 | `retries`  | string[]      | optional | URL of each later attempt, in order. Absent when one attempt ran.                           |
 | `plugin`   | string        | optional | `<plugin>@<marketplace>` whose clone the note reports, when the row reports another plugin. |
+
+<!-- /fields -->
+
+### Component names
+
+An `updated`, `reinstalled`, `installed` or `partially-installed` row includes this object only when the prefix changed. An update that changed only the prefix has equal `from` and `to` versions.
+
+<!-- fields: component-names -->
+
+| Field path | Type   | Presence | Meaning                                               |
+| ---------- | ------ | -------- | ----------------------------------------------------- |
+| `from`     | string | required | Previous component prefix without the trailing colon. |
+| `to`       | string | required | New component prefix without the trailing colon.      |
 
 <!-- /fields -->
 

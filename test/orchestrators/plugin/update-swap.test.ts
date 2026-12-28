@@ -4693,6 +4693,71 @@ test("D-SI-02: an update whose new workflow name is taken after its intent mark 
   );
 });
 
+test("an agent name held by a disabled plugin stops a prefix change before the intent mark", async (t) => {
+  // arrange
+  const { options, pluginRoot, locations } = await seedLegacyAgentUpdate(t, false);
+  const state = await loadState(locations.extensionRoot);
+  const plugins = state.marketplaces.mp?.plugins;
+  assert.ok(plugins?.hello);
+  plugins.owner = {
+    ...plugins.hello,
+    enabled: false,
+    resources: {
+      ...plugins.hello.resources,
+      agents: ["pi-claude-marketplace-tools-hello-reviewer"],
+    },
+  };
+  await saveState(locations.extensionRoot, state);
+  await writeFile(
+    path.join(pluginRoot, ".claude-plugin", "plugin.json"),
+    JSON.stringify({ name: "tools", version: "2.0.0" }),
+  );
+  const before = await readFile(locations.stateJsonPath);
+  const prepared = await preparePluginUpdate({ ...options, policy: UPDATE_POLICY });
+  assert.ok(!("partition" in prepared));
+
+  // act
+  const swap = swapPluginUpdate(options, prepared, UPDATE_POLICY);
+
+  // assert
+  await assert.rejects(
+    swap,
+    /agent "pi-claude-marketplace-tools-hello-reviewer" already owned by disabled plugin "owner"/,
+  );
+  assert.deepStrictEqual(await readFile(locations.stateJsonPath), before);
+});
+
+test("a server name held by another plugin stops a prefix change before the intent mark", async (t) => {
+  // arrange
+  const { cwd } = await createHermeticEnvironment(t, "swap-name-conflict-");
+  const args = await seedMcpRecordUpdate(cwd, {}, { mcpJson: { srv: { command: "node" } } });
+  await writeFile(
+    path.join(cwd, "mp-src", "plugins", "hello", ".claude-plugin", "plugin.json"),
+    JSON.stringify({ name: "tools", version: "2.0.0" }),
+  );
+  const adapter = JSON.stringify({
+    mcpServers: {
+      plugin_tools_srv_: {
+        command: "node",
+        _piClaudeMarketplace: { plugin: "owner", marketplace: "mp" },
+      },
+    },
+  });
+  await mkdir(path.dirname(args.locations.mcpAdapterJsonPath), { recursive: true });
+  await writeFile(args.locations.mcpAdapterJsonPath, adapter);
+  const before = await readFile(args.locations.stateJsonPath);
+  const prepared = await preparePluginUpdate({ ...args, policy: UPDATE_POLICY, partial: true });
+  assert.ok(!("partition" in prepared));
+
+  // act
+  const swap = swapPluginUpdate(args, prepared, UPDATE_POLICY);
+
+  // assert
+  await assert.rejects(swap, /Refusing to stage MCP server "plugin_tools_srv_"/);
+  assert.deepStrictEqual(await readFile(args.locations.stateJsonPath), before);
+  assert.strictEqual(await readFile(args.locations.mcpAdapterJsonPath, "utf8"), adapter);
+});
+
 for (const [previous, name, blocked, expected] of [
   [undefined, "tools", false, "tools"],
   ["old", "tools", false, "tools"],
@@ -4738,6 +4803,10 @@ for (const [previous, name, blocked, expected] of [
 
       // assert
       assert.strictEqual(outcome.partition, blocked ? "failed" : "updated");
+      if (outcome.partition === "updated") {
+        assert.deepStrictEqual(outcome.componentNames, { from: previous ?? "hello", to: name });
+      }
+
       const updated = (await loadState(args.locations.extensionRoot)).marketplaces.mp?.plugins
         .hello;
       assert.ok(updated);

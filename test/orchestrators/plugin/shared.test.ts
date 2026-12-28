@@ -23,6 +23,8 @@ import {
   emitMarketplaceNotAddedSignal,
   degradationFromEnable,
   enableRowDependencies,
+  carriesPrefix,
+  componentNamesMove,
   isRecordedCandidate,
   isSameRevision,
   keepLocalLayerTargets,
@@ -3180,6 +3182,32 @@ describe("isSameRevision", () => {
     });
   }
 });
+
+for (const [previous, next, expected] of [
+  [undefined, undefined, undefined],
+  [undefined, "tools", { from: "alpha", to: "tools" }],
+  ["tools", undefined, { from: "tools", to: "alpha" }],
+  ["tools", "tools", undefined],
+  ["Tools", "tools", { from: "Tools", to: "tools" }],
+] as const) {
+  test(`compares component prefixes from ${previous ?? "alpha"} to ${next ?? "alpha"}`, () => {
+    // arrange
+    const record = makePluginRecord({});
+    if (previous !== undefined) {
+      record.manifestName = previous;
+    }
+
+    const candidate = { manifestName: next };
+
+    // act
+    const move = componentNamesMove(record, "alpha", candidate);
+    const matches = carriesPrefix(record, "alpha", candidate);
+
+    // assert
+    assert.deepStrictEqual(move, expected);
+    assert.strictEqual(matches, expected === undefined);
+  });
+}
 
 describe("isRecordedCandidate", () => {
   test("D-18-11: the recorded version at the recorded root is the recorded candidate", () => {

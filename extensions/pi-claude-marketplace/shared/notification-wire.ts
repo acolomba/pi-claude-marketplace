@@ -266,6 +266,11 @@ const CAUSE = Type.Object(
   { additionalProperties: false },
 );
 
+const COMPONENT_NAMES = Type.Object(
+  { from: Type.String(), to: Type.String() },
+  { additionalProperties: false },
+);
+
 /**
  * D-SG-22: the transport note of a GitHub clone. `url` is the first attempt's
  * URL in github.com terms (GHB-04); `retries` lists the URL of each later
@@ -313,6 +318,7 @@ const PLUGIN_ROW = Type.Object(
     leaks: Type.Optional(Type.Array(Type.String())),
     rollbackPartial: Type.Optional(Type.Array(ROLLBACK_PHASE)),
     clone: Type.Optional(CLONE),
+    componentNames: Type.Optional(COMPONENT_NAMES),
   },
   { additionalProperties: false },
 );

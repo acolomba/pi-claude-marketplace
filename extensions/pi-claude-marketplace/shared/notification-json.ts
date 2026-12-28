@@ -18,6 +18,7 @@ import type { NotificationOrigin } from "./notification-run.ts";
 import type {
   BackgroundUpdatePlugin,
   CloneTransportNote,
+  ComponentNames,
   MarketplaceDetails,
   MarketplaceInfoMessage,
   McpServerSummaryEntry,
@@ -460,7 +461,12 @@ function wireRow(row: ResolvedRow, mp: ResolvedMarketplace) {
     ...(row.hint === undefined ? {} : { hint: row.hint }),
     ...(row.failure === undefined ? {} : wireFailure(row.failure)),
     ...wireClone("clone" in row ? row.clone : undefined),
+    ...wireComponentNames("componentNames" in row ? row.componentNames : undefined),
   };
+}
+
+function wireComponentNames(names: ComponentNames | undefined) {
+  return names === undefined ? {} : { componentNames: { from: names.from, to: names.to } };
 }
 
 /** D-SG-22: the `clone` member of a block or row whose producer set a clone note, or no member. */

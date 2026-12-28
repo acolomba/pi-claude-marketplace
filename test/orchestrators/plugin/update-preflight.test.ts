@@ -327,6 +327,26 @@ test("retains the recorded version when the refreshed manifest drops the plugin"
   });
 });
 
+test("prepares a new prefix at the installed version and root", async (t) => {
+  // arrange
+  const seed = await seedUpdate({
+    installed: (pluginRoot) => ({
+      ...installedRecord("2.0.0"),
+      manifestName: "old",
+      resolvedSource: pluginRoot,
+    }),
+  });
+  t.after(() => rm(seed.cwd, { force: true, recursive: true }));
+
+  // act
+  const outcome = await prepare(seed);
+
+  // assert
+  assert.ok(!("partition" in outcome));
+  assert.strictEqual(outcome.record.manifestName, "old");
+  assert.strictEqual(outcome.installable.manifestName, undefined);
+});
+
 test("returns an exact unchanged outcome for an enabled current plugin", async (t) => {
   // arrange
   const seed = await seedUpdate({
@@ -786,7 +806,7 @@ test("SRC-01: fails an unclassified resolve failure with no reason and the raw e
 
 test("refreshes a disabled pin without materializing its recorded resources", async (t) => {
   // arrange
-  const record = installedRecord("1.0.0", false);
+  const record = { ...installedRecord("1.0.0", false), manifestName: "old" };
   const seed = await seedUpdate({ installed: record });
   t.after(() => rm(seed.cwd, { force: true, recursive: true }));
 
@@ -807,6 +827,7 @@ test("refreshes a disabled pin without materializing its recorded resources", as
   assert.strictEqual(refreshed?.version, "2.0.0");
   assert.strictEqual(refreshed?.resolvedSource, seed.pluginRoot);
   assert.deepStrictEqual(refreshed?.resources, record.resources);
+  assert.strictEqual(refreshed?.manifestName, "old");
   assert.strictEqual(refreshed?.enabled, false);
 });
 
