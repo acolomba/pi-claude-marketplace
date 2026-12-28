@@ -60,6 +60,7 @@ import {
   copyManifestBoundary,
   inPlaceManifestBoundary,
 } from "../../domain/manifest-containment.ts";
+import { noEffectFieldsNote } from "../../domain/manifest-fields.ts";
 import { lookupDeclaredPlugin } from "../../domain/manifest-lookup.ts";
 import { loadMarketplaceManifest, type MarketplaceManifest } from "../../domain/manifest.ts";
 import { hasMcpToolHook, profileFor } from "../../domain/mcp-implementation.ts";
@@ -1002,7 +1003,8 @@ const ENTRY_HOOKS_FORM_NOTE =
  * HTYP-01 / D-RG1-02: one note per hook whose type Claude Code does not run on
  * its event comes after them, in declaration order. Only the materializable
  * arms carry the list, so an unavailable plugin gets no such note. The HEVT-02
- * matcher notes and the HTTP hook hosts follow.
+ * matcher notes and the HTTP hook hosts follow. The final note names fields
+ * of plugin.json that have no effect (D-CPL5-10).
  *
  * HSRC-02 / D-RG2-02: the reason that a hooks source is refused comes first.
  * It holds a path as the manifest writes it, and an absolute path is reduced,
@@ -1326,6 +1328,11 @@ function probeErrorRow(err: unknown, pluginName: string, version: string | undef
   });
 }
 
+interface InfoDisplay {
+  readonly fields?: PluginDisplay;
+  readonly note?: string | undefined;
+}
+
 /**
  * Build a `PluginInfoMessage` for ONE scope-record pair. Branches:
  *   (a) Manifest read failure -> `(failed) {<reason>}` row, reason
@@ -1448,6 +1455,16 @@ async function buildBlock(args: {
           marketplaceRoot: mpRecord.marketplaceRoot,
           pluginClonesDir: locations.pluginClonesDir,
         });
+  function shownDisplay(
+    source: Readonly<Record<string, unknown>> | undefined,
+    shown: Readonly<Record<string, unknown>> | undefined,
+  ): InfoDisplay {
+    return {
+      fields: pluginDisplay(source, shown),
+      note: shown === undefined ? undefined : noEffectFieldsNote(shown, marketplace),
+    };
+  }
+
   const lookup = lookupDeclaredPlugin(manifest, pluginName);
   if (lookup.kind === "absent") {
     if (installed !== undefined) {
@@ -1457,7 +1474,7 @@ async function buildBlock(args: {
         scope,
         marketplaceDetails,
         applyRecordRowShape(stateOnly.row, installed.record),
-        pluginDisplay(undefined, await readShownManifest(manifestReader, undefined, installedCopy)),
+        shownDisplay(undefined, await readShownManifest(manifestReader, undefined, installedCopy)),
         stateOnly,
         skipReasonFor(installed.record, true),
       );
@@ -1497,7 +1514,7 @@ async function buildBlock(args: {
       marketplaceDetails,
       entry,
       installed,
-      display: pluginDisplay(
+      display: shownDisplay(
         entry,
         await readShownManifest(manifestReader, undefined, installedCopy),
       ),
@@ -1523,9 +1540,9 @@ async function buildBlock(args: {
   }
 
   const ownManifest = await offeredCopy();
-  async function displayAfter(context?: InfoFetchContext): Promise<PluginDisplay> {
+  async function displayAfter(context?: InfoFetchContext): Promise<InfoDisplay> {
     const offered = context === undefined ? ownManifest : await offeredCopy();
-    return pluginDisplay(entry, await readShownManifest(manifestReader, offered, installedCopy));
+    return shownDisplay(entry, await readShownManifest(manifestReader, offered, installedCopy));
   }
 
   const declared =
@@ -1733,7 +1750,7 @@ function malformedDependencyNotes(declared: unknown): readonly string[] {
  * Reports a rejected manifest while preserving the recorded install state.
  */
 function invalidManifestBlock(args: {
-  display: PluginDisplay;
+  display: InfoDisplay;
   marketplace: string;
   scope: Scope;
   marketplaceDetails: { readonly autoupdate: boolean };
@@ -1792,7 +1809,7 @@ function wrapBlock(
   scope: Scope,
   marketplaceDetails: { readonly autoupdate: boolean },
   plugin: PluginInfoRow,
-  display: PluginDisplay,
+  display: InfoDisplay,
   needs: CompanionNeeds,
   skipReason?: ContentReason,
 ): InfoBlock {
@@ -1802,7 +1819,14 @@ function wrapBlock(
       marketplaceName: marketplace,
       marketplaceScope: scope,
       marketplaceDetails,
-      plugin: plugin.status === "failed" ? plugin : { ...plugin, ...display },
+      plugin:
+        plugin.status === "failed"
+          ? plugin
+          : {
+              ...plugin,
+              ...display.fields,
+              ...(display.note !== undefined && { notes: [...(plugin.notes ?? []), display.note] }),
+            },
     },
     mcpDependency: needs.mcpDependency,
     forkCount: needs.forkCount,

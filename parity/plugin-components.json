@@ -585,9 +585,11 @@
     {
       "id": "plugin.behavior.unknown-component-kind",
       "capability": "Loads a plugin whose `plugin.json` has a top-level field that Claude Code does not know, and names the field in a warning of `claude plugin validate`.",
-      "state": "open",
-      "requirement": "PMNF-05",
-      "note": "A part works today: such a plugin installs. Nothing names the field.",
+      "state": "shipped",
+      "scenarios": [
+        "features/plugin/info.feature :: Info names the plugin.json fields that have no effect"
+      ],
+      "note": "Claude Code names the field in `claude plugin validate`, and here `info` does.",
       "claudeCode": "2.1.358",
       "source": "https://code.claude.com/docs/en/plugins/manifest-reference#unrecognized-fields"
     },

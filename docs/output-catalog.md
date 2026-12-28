@@ -3721,6 +3721,8 @@ Pi strips escape sequences, flattens controls and line breaks, and limits each t
 
 Shared workflow folder note (WISO-05, D-SI-02, closed-catalog amendment): the block of an enabled project plugin that has workflows ends its record notes with one `note:` line while this project's `.pi/workflows` folder is your user workflow folder. The line reads `workflows show in every project: this project's .pi/workflows folder is your user workflow folder. To fix it, uninstall the plugin at project scope and install it at user scope.` When the extension cannot tell whether the two are one folder, the line starts with `workflows may show in every project: it is not clear whether this project's .pi/workflows folder is your user workflow folder.` and gives the same fix. The line comes from the installation record, after the note about unset required options, so it also shows for a plugin that the marketplace no longer lists. A user-scope, disabled, or not installed plugin never shows it. It does not change the severity.
 
+Fields with no effect (D-CPL5-10, closed-catalog amendment): the last note of `info` names unused top-level fields of the same `plugin.json` that supplies the display fields. The offered copy takes precedence, including after `--fetch`. When no offered copy is present, the installed copy counts. A failed row or a row without a readable manifest has no such note. The note skips fields the plugin uses, fields another line explains, and fields Claude Code accepts silently, including directory metadata. It names `settings` when the object has no usable `agent` or `subagentStatusLine`, and `binaries` outside Anthropic's marketplaces. It shows up to ten names in file order, each on one line with at most 40 characters. Empty names do not count. Extra names appear as `, and 2 more` for two more fields. For one field the note reads `plugin.json has a field that has no effect here: logo`. Reasons and severity stay the same.
+
 Companion line (ADET-01, closed-catalog amendment): a resolved row whose components need a companion shows a `requires: <list>` line at 4-space indent. Agents need `pi-subagents`, MCP servers need the implementation that runs every server (`mcp` for either, `pi-mcp-adapter`, or `builtin mcp`), and workflows need `pi-dynamic-workflows`. These names are the same names that the `{requires <name>}` markers on `install` and `list` use. The line sits after the per-kind component lines and before the `dependencies:` line, so `dependencies:` stays the last data line and every `note:` line still follows it. The companions are sorted by name (so `builtin mcp` and `mcp` come before the `pi-` names), and each one shows at most once. A companion that the soft-dependency probe does not find loaded carries a `(missing)` tag after its name. The MCP entry carries the tag exactly when the row's D-MB-07 marker would show. A plugin whose every server both implementations block gets no MCP entry. The line does not show when no component needs a companion, and it never shows on a `components: not resolved` row. It still shows on a `(disabled)` row, because a disabled record keeps its component inventory (ENBL-18): the line states what the plugin needs, and not whether its runtime is running. The plugin row carries no `{requires ...}` brace, and the `(missing)` tag does not change the severity of any state. The info command takes the probe and stamps the entries on the row; the renderer only formats them.
 
 MCP server name (ANAME-01, D-MSN-01, closed-catalog amendment): the `mcp:` line shows each server under the name that the active MCP implementation registers it under. Under pi-mcp-adapter, that name is the server's key in `mcp-adapter.json`, `plugin_<plugin>_<server>_`. Under Pi's built-in MCP, it is the registered name, `plugin_<plugin>_<server>`, with no `_` at the end. In both names, each character of the plugin name and of the server name that is not a letter, a digit, `_`, or `-` becomes `_`. With no MCP implementation active, the line shows the name Claude Code gives the server, `plugin:<plugin>:<server>`. Every server on the line uses the same form: a written server, a server that a partial install leaves out, and a server of a plugin that is not installed. The servers stay in the order of their Claude Code names under every implementation. In the JSON output, `name` always holds the Claude Code name, and `registeredName` holds the implementation's name (`docs/json-output.md`).
@@ -3885,7 +3887,7 @@ The plugin is not installed, and its hooks file declares a hook whose handler ty
 
 While Pi's built-in MCP is active, a plugin with an `mcp_tool` hook, in its own hooks or in a skill, gets one more line, however many such hooks it has: `note: mcp_tool hooks do not run: Pi's built-in MCP has no call for an extension`. It shows for a plugin that is not installed and for an installed one, but not for a disabled one. Under pi-mcp-adapter and with no MCP implementation, the line does not show (D-RG14-04).
 
-A plugin with an `http` hook, in its own hooks or in a skill, shows `note: HTTP hook hosts: <host>, …` as its last note, with each host once and in alphabetical order (`extensions/pi-claude-marketplace/orchestrators/plugin/info.ts`, locked by `test/orchestrators/plugin/info.test.ts` and `features/hook/http-info.feature`).
+A plugin with an `http` hook, in its own hooks or in a skill, shows `note: HTTP hook hosts: <host>, …` as the last of its notes about hooks, with each host once and in alphabetical order (`extensions/pi-claude-marketplace/orchestrators/plugin/info.ts`, locked by `test/orchestrators/plugin/info.test.ts` and `features/hook/http-info.feature`).
 
 ### Info -- a PostModelSwitch matcher that matches no Claude Code model name (D-RG3-02)
 
@@ -3955,6 +3957,18 @@ The plugin is not installed. Its marketplace entry sets `strict: false` and hold
     Adds a guard to each prompt.
     skills: guard
     note: Plugin hook-kit has conflicting manifests: both plugin.json and marketplace entry specify components. Set strict: true in marketplace entry or remove component specs from one location.
+```
+
+### Info -- fields of plugin.json that have no effect (D-CPL5-10)
+
+<!-- catalog-state: available-with-no-effect-fields-note -->
+
+```text
+● community-mp [user] <no autoupdate>
+  ○ lint-kit v0.5.0 (available)
+    Checks the style of each file.
+    skills: lint
+    note: plugin.json has fields that have no effect here: category, logo, scripts
 ```
 
 ### Info -- a marketplace entry that is refused (D-CPL5-08)

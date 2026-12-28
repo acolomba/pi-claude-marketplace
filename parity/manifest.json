@@ -122,9 +122,10 @@
     {
       "id": "manifest.plugin.binaries",
       "capability": "Lists programs by name and checksum, which Claude Code downloads into the plugin's `bin/` folder at the install.",
-      "state": "open",
-      "requirement": "PMNF-06",
-      "note": "Today a plugin of one of Anthropic's marketplaces that has the field is partial, and in any other marketplace the field is ignored.",
+      "state": "not-applicable",
+      "decision": "D-CPL-07",
+      "why": "The files need an account that the user signs in to with Claude Code, and no document names a way for another program to fetch them.",
+      "note": "A plugin of one of Anthropic's marketplaces that has the field is partial, so the user learns before the install that the files are missing. In any other marketplace the field is ignored, as in Claude Code.",
       "claudeCode": "2.1.358",
       "source": "binary:'binaries' must be an object mapping basenames to { sha256 }"
     },
@@ -462,8 +463,8 @@
       "id": "manifest.plugin.settings",
       "capability": "Gives default settings with a plugin, in the field or in a `settings.json` at its root; a key that Claude Code does not honor there is ignored.",
       "state": "open",
-      "requirement": "PMNF-05",
-      "note": "Today any such file makes the plugin partial, also when no key of it would have an effect.",
+      "requirement": "PAGT-07",
+      "note": "A `settings.json` with no honored key has no effect and needs no `--partial`.",
       "claudeCode": "2.1.358",
       "source": "binary:Loaded settings from manifest for plugin"
     },

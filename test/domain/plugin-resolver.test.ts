@@ -121,7 +121,7 @@ const unsupportedConventionScenarios = [
   },
   { kind: "themes", relativePath: "themes", stat: "dir" },
   { kind: "outputStyles", relativePath: "output-styles", stat: "dir" },
-  { kind: "settings", relativePath: "settings.json", stat: { contents: "{}" } },
+  { kind: "settings", relativePath: "settings.json", stat: { contents: '{"agent":"reviewer"}' } },
 ] as const;
 
 function installableLocal(localRoot: string, description?: string): ResolvedPlugin {
@@ -245,6 +245,79 @@ const LINKED_HOST_MANIFEST = '{"name":"host","defaultEnabled":false}';
 /** The materializable verdict's `defaultEnabled`, or the verdict itself when it is not one. */
 function defaultEnabledOf(resolved: ResolvedPlugin): boolean | ResolvedPlugin {
   return resolved.state === "unavailable" ? resolved : resolved.defaultEnabled;
+}
+
+function settingsCases(): void {
+  for (const { withSkills, expectedState } of [
+    { withSkills: true, expectedState: "partially-available" },
+    { withSkills: false, expectedState: "unavailable" },
+  ]) {
+    test(`a manifest agent setting makes the plugin ${expectedState}`, async () => {
+      // arrange
+      const root = pathUnderMarketplace("./local");
+      const context = resolveContext(marketplaceRoot, {
+        [root]: "dir",
+        ...(withSkills && { [path.join(root, "skills")]: "dir" }),
+        [path.join(root, ".claude-plugin", "plugin.json")]: {
+          contents: '{"name":"p1","settings":{"agent":"reviewer"}}',
+        },
+      });
+
+      // act
+      const plugin = await resolveStrict(pluginEntry(), context);
+
+      // assert
+      assert.strictEqual(plugin.state, expectedState);
+      assert.deepStrictEqual(plugin.notes, ["contains settings"]);
+    });
+
+    test(`an empty settings file and an entry agent leave a plugin with skills=${withSkills} unchanged`, async () => {
+      // arrange
+      const root = pathUnderMarketplace("./local");
+      const context = resolveContext(marketplaceRoot, {
+        [root]: "dir",
+        ...(withSkills && { [path.join(root, "skills")]: "dir" }),
+        [path.join(root, "settings.json")]: { contents: "{}" },
+      });
+
+      // act
+      const plugin = await resolveStrict(pluginEntry({ settings: { agent: "reviewer" } }), context);
+
+      // assert
+      assert.strictEqual(plugin.state, "installable");
+      assert.ok(!plugin.notes.includes("contains settings"));
+    });
+  }
+
+  for (const kind of ["dir", null, "error"] as const) {
+    test(`does not open settings.json when its stat gives ${kind}`, async (t) => {
+      // arrange
+      const root = pathUnderMarketplace("./local");
+      const context = strictConflictContext(false);
+      const readFileText = t.mock.fn(() => Promise.resolve('{"agent":"reviewer"}'));
+
+      // act
+      const plugin = await resolveStrict(pluginEntry(), {
+        ...context,
+        readFileText,
+        statKind: async (candidate) => {
+          if (candidate !== path.join(root, "settings.json")) {
+            return context.statKind?.(candidate) ?? null;
+          }
+
+          if (kind === "error") {
+            throw new Error("stat failed");
+          }
+
+          return kind;
+        },
+      });
+
+      // assert
+      assert.strictEqual(plugin.state, "installable");
+      assert.strictEqual(readFileText.mock.callCount(), 0);
+    });
+  }
 }
 
 describe("resolveStrict", () => {
@@ -1906,6 +1979,8 @@ describe("resolveStrict", () => {
       assert.ok(!resolvedPlugin.supported.includes("hooks"));
     }
   });
+
+  settingsCases();
 
   for (const scenario of unsupportedConventionScenarios) {
     test(`PR-4 discovers the unsupported ${scenario.kind} default location`, async () => {

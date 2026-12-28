@@ -6,7 +6,7 @@ Each row is a field of a plugin's plugin.json or settings.json, or a variable th
 
 This page is generated from the ledger files under `parity/`. To change it, edit the ledger and run `npm run parity:render`.
 
-## Open (15)
+## Open (14)
 
 This is not built, or nothing proves it, or it waits for a decision. The row names the requirement that will close it.
 
@@ -15,7 +15,6 @@ This is not built, or nothing proves it, or it waits for a decision. The row nam
 | `manifest.channels.displayName` | Names a channel in the dialog that asks the user for its options. | PKND-04 | [2.1.358](https://code.claude.com/docs/en/plugins/manifest-reference#channels) |
 | `manifest.channels.server` | Names the MCP server of the plugin whose messages arrive in the session through the channel. | PKND-04 | [2.1.358](https://code.claude.com/docs/en/plugins/manifest-reference#channels) |
 | `manifest.channels.userConfig` | Declares the options that a channel asks the user for, such as the token of a chat bot, and hands the values to the environment of its server. | PKND-04 | [2.1.358](https://code.claude.com/docs/en/plugins/manifest-reference#channels) |
-| `manifest.plugin.binaries` | Lists programs by name and checksum, which Claude Code downloads into the plugin's `bin/` folder at the install. Today a plugin of one of Anthropic's marketplaces that has the field is partial, and in any other marketplace the field is ignored. | PMNF-06 | 2.1.358 (`binary:'binaries' must be an object mapping basenames to { sha256 }`) |
 | `manifest.plugin.channels` | Declares the channels of a plugin, through which a chat app or another service can send a message into a running session. | PKND-04 | [2.1.358](https://code.claude.com/docs/en/plugins/manifest-reference#channels) |
 | `manifest.plugin.dependencies.marketplace` | Names the marketplace of a dependency that stands in another marketplace than the plugin. This works, and no scenario proves it: a dependency written as an object with `name` and `marketplace` is installed from that marketplace. The row `plugin.behavior.dependency-in-another-marketplace` says when such a dependency is allowed. | PLDG-10 | [2.1.358](https://code.claude.com/docs/en/plugins/dependencies#declare-a-dependency-with-a-version-constraint) |
 | `manifest.plugin.engines` | Says which versions of Claude Code a plugin works with; on any other version it is not installed, updated, or loaded. Today the field is ignored, so a plugin installs whatever range it names. | PMNF-03 | [2.1.358](https://code.claude.com/docs/en/plugins/manifest-reference#fields) |
@@ -23,7 +22,7 @@ This is not built, or nothing proves it, or it waits for a decision. The row nam
 | `manifest.plugin.experimental.monitors` | Declares shell commands that run in the background of a session, and each line that one prints reaches the model. | PKND-03 | [2.1.358](https://code.claude.com/docs/en/plugins/manifest-reference#monitors) |
 | `manifest.plugin.optionalDependencies` | Lists plugins that are installed with this one, and that the user can turn off or remove alone. Today the field is ignored, so the listed plugins are not installed. | PMNF-03 | [2.1.358](https://code.claude.com/docs/en/changelog#2-1-331) |
 | `manifest.plugin.outputStyles` | Names the output styles of a plugin, which change how the model writes its answers, in place of its `output-styles/` folder. | PKND-01 | [2.1.358](https://code.claude.com/docs/en/plugins/manifest-reference#path-only-fields) |
-| `manifest.plugin.settings` | Gives default settings with a plugin, in the field or in a `settings.json` at its root; a key that Claude Code does not honor there is ignored. Today any such file makes the plugin partial, also when no key of it would have an effect. | PMNF-05 | 2.1.358 (`binary:Loaded settings from manifest for plugin`) |
+| `manifest.plugin.settings` | Gives default settings with a plugin, in the field or in a `settings.json` at its root; a key that Claude Code does not honor there is ignored. A `settings.json` with no honored key has no effect and needs no `--partial`. | PAGT-07 | 2.1.358 (`binary:Loaded settings from manifest for plugin`) |
 | `manifest.plugin.syntaxHighlighting` | Adds the colors of one more programming language to the code that Claude Code shows. Proposed: declined. Claude Code does not document the field and keeps it behind a flag, and Pi 1.12.0 exports nothing that adds a language to its highlighter. | PLDG-09 | 2.1.358 (`binary:has both plugin.json and marketplace manifest entries for commands/agents/skills/hooks/outputStyles/themes/syntaxHighlighting`) |
 | `manifest.settings.agent` | Runs the main session as an agent of the plugin, with the agent's prompt, tools, and model. Claude Code calls the setting deprecated and still applies it. | PAGT-07 | [2.1.358](https://code.claude.com/docs/en/changelog#2-1-323) |
 | `manifest.settings.subagentStatusLine` | Runs a command of the plugin that writes the line of each subagent in the list of running subagents. Proposed: declined. Claude Code has deprecated the setting. The lines that pi-subagents draws itself would also stay beside ours. | PLDG-09 | 2.1.358 (`binary:subagentStatusLine is deprecated in favor of mods and will stop working in a future release`) |
@@ -48,7 +47,7 @@ The maintainer decided against this.
 | `manifest.plugin.experimental.themes` | Names the color themes of a plugin, which the user can then pick with `/theme`. | D-CPL-02 | [2.1.358](https://code.claude.com/docs/en/plugins/components#themes-and-output-styles) |
 | `manifest.plugin.lspServers` | Declares language servers, which report errors after each edit and answer questions about the code. | D-CPL-02 | [2.1.358](https://code.claude.com/docs/en/plugins/manifest-reference#lspservers) |
 
-## Not applicable (11)
+## Not applicable (12)
 
 This has no meaning for a plugin on Pi, and the maintainer approved that answer.
 
@@ -56,6 +55,7 @@ This has no meaning for a plugin on Pi, and the maintainer approved that answer.
 | --- | --- | --- | --- |
 | `manifest.command.allowedTools` | Names the tools that a command of a map entry may use without a question to the user. | Pi never asks before a tool runs, so there is no question to skip. The value is checked and then has no effect.<br>D-CPL-07 | [2.1.358](https://code.claude.com/docs/en/plugins/manifest-reference#commands) |
 | `manifest.plugin.$schema` | Names the JSON schema with which the author's editor completes and checks `plugin.json`. | Claude Code itself ignores the field when it loads a plugin, and so does the extension.<br>D-CPL-07 | [2.1.358](https://code.claude.com/docs/en/plugins/manifest-reference#fields) |
+| `manifest.plugin.binaries` | Lists programs by name and checksum, which Claude Code downloads into the plugin's `bin/` folder at the install. A plugin of one of Anthropic's marketplaces that has the field is partial, so the user learns before the install that the files are missing. In any other marketplace the field is ignored, as in Claude Code. | The files need an account that the user signs in to with Claude Code, and no document names a way for another program to fetch them.<br>D-CPL-07 | 2.1.358 (`binary:'binaries' must be an object mapping basenames to { sha256 }`) |
 | `manifest.plugin.documentationUrl` | Links to the plugin's documentation from its page in Anthropic's web directory. | Only the web directory reads the link. A session of Claude Code never shows it.<br>D-CPL-07 | [2.1.358](https://code.claude.com/docs/en/plugins/manifest-reference#directory-listing-fields) |
 | `manifest.plugin.experimental.evals` | Names the folder with the test cases that `claude plugin eval` runs against the plugin. | The test cases are for the author of a plugin and change nothing in the session of a user.<br>D-CPL-07 | [2.1.358](https://code.claude.com/docs/en/plugin-evals#use-a-different-eval-directory) |
 | `manifest.plugin.icon` | Gives the plugin's page in Anthropic's web directory a picture. | Only the web directory shows the picture. Claude Code ignores the field when it loads a plugin.<br>D-CPL-07 | [2.1.358](https://code.claude.com/docs/en/plugins/manifest-reference#directory-listing-fields) |

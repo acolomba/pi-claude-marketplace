@@ -2390,11 +2390,16 @@ function stringOption(title: string, extra: Record<string, unknown>): Record<str
 test("D-PG10-06: info names each unset required option in declaration order", async () => {
   await withHermeticHome(async ({ home, cwd }) => {
     // arrange
-    await seedOptionsPlugin(home, cwd, {
+    const userConfig = {
       token: stringOption("Token", { required: true }),
       mode: stringOption("Mode", { default: "fast" }),
       region: stringOption("Region", { required: true }),
-    });
+    };
+    await seedOptionsPlugin(home, cwd, userConfig);
+    await writeFile(
+      path.join(home, ".pi", "agent", "marketplaces", "mp", "p", "plugin.json"),
+      JSON.stringify({ name: "p", logo: true, userConfig }),
+    );
     const { ctx, run, notifications } = makeCtx();
 
     // act
@@ -2408,6 +2413,7 @@ test("D-PG10-06: info names each unset required option in declaration order", as
           "  ⊖ p v1.0.0 (partially-available) {options not set}",
           "    skills: a",
           '    note: required options "token", "region" have no default, so they are not set',
+          "    note: plugin.json has a field that has no effect here: logo",
         ].join("\n"),
       },
     ]);
@@ -6070,6 +6076,7 @@ test("info lists the skill host and keeps only dropped skill hooks in the breakd
     // arrange
     const file = "skills/guard/SKILL.md";
     const root = await seedRootSourceEntry(home, cwd, ["./skills/guard"], [file]);
+    await writeFile(path.join(root, "plugin.json"), JSON.stringify({ name: "root", logo: true }));
     await writeFile(
       path.join(root, file),
       [
@@ -6098,6 +6105,7 @@ test("info lists the skill host and keeps only dropped skill hooks in the breakd
           "      PreSkillShellCommand (unsupported)",
           "    skills: guard",
           "    note: HTTP hook hosts: localhost:8081",
+          "    note: plugin.json has a field that has no effect here: logo",
         ].join("\n"),
       },
     ]);
@@ -7063,7 +7071,7 @@ test("RSTA-04: uninstalled git source with a WARM clone declaring an unsupported
       scope: "user",
       cwd,
       cloneUrl,
-      pluginJson: { name: "badplug", lspServers: { foo: {} } },
+      pluginJson: { name: "badplug", logo: true, lspServers: { foo: {} } },
     });
 
     const { ctx, run, notifications } = makeCtx();
@@ -7075,6 +7083,7 @@ test("RSTA-04: uninstalled git source with a WARM clone declaring an unsupported
     // Non-installable warm resolution routes through the SAME reason-brace arm a
     // path source uses -- NOT `(remote)` and NOT a bare `components: not resolved`.
     assert.match(msg, /\((unavailable|partially-available)\) \{/, msg);
+    assert.match(msg, /note: plugin.json has a field that has no effect here: logo$/);
     assert.doesNotMatch(msg, /\(remote\)/, msg);
   });
 });
@@ -7433,7 +7442,7 @@ test("FTCH-03: info --fetch on a COLD pinned git plugin materializes the clone t
     await mkdir(path.join(fixtureRepoDir, ".claude-plugin"), { recursive: true });
     await writeFile(
       path.join(fixtureRepoDir, ".claude-plugin", "plugin.json"),
-      JSON.stringify({ name: "gplug", license: "MIT", dependencies: ["new@mp"] }),
+      JSON.stringify({ name: "gplug", license: "MIT", logo: true, dependencies: ["new@mp"] }),
     );
     await mkdir(path.join(fixtureRepoDir, "skills", "fetched-skill"), { recursive: true });
     await writeFile(
@@ -7489,6 +7498,7 @@ test("FTCH-03: info --fetch on a COLD pinned git plugin materializes the clone t
     assert.equal(notifications.length, 1);
     const msg = notifications[0]!.message;
     assert.match(msg, /license: MIT/);
+    assert.match(msg, /note: plugin.json has a field that has no effect here: logo$/);
     assert.match(msg, /dependencies: old@mp/);
     assert.match(msg, /○ gplug v1\.0\.0 \(available\)/, msg);
     assert.match(msg, /skills: fetched-skill/, msg);
@@ -9633,6 +9643,13 @@ for (const { relation, note } of [
           workflows: ["p:hello"],
           declared,
         });
+        if (declared) {
+          await writeFile(
+            path.join(cwd, ".pi", "marketplaces", "mp", "p", "plugin.json"),
+            JSON.stringify({ name: "p", logo: true }),
+          );
+        }
+
         const relate = mock<RelateWorkflowDirs>({ exactParams: true, name: "relate" });
         when(() => relate(cwd)).thenResolve(relation);
         const { ctx, run, notifications } = makeCtx();
@@ -9657,6 +9674,9 @@ for (const { relation, note } of [
               "    workflows: p:hello",
               "    requires: pi-dynamic-workflows (missing)",
               `    note: ${note}`,
+              ...(declared
+                ? ["    note: plugin.json has a field that has no effect here: logo"]
+                : []),
             ].join("\n"),
           },
         ]);
@@ -15412,6 +15432,7 @@ for (const { label, plugins, record } of [
       const text = notifications[0]?.message ?? "";
       assert.match(text, /license: MIT/);
       assert.doesNotMatch(text, /hidden/);
+      assert.match(text, /note: plugin.json has a field that has no effect here: category$/);
       assert.equal(text.includes("category: tools"), label === "uncached new commit");
     });
   });
