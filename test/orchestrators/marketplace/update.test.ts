@@ -102,6 +102,34 @@ const VALID_MANIFEST_JSON = JSON.stringify({
   ],
 });
 
+test("a bulk update identifies the record before its dependency step throws", async () => {
+  await withHermeticHome(async ({ cwd }) => {
+    // arrange
+    await seedDependencyStepMarketplace(cwd, true);
+    const { ctx, run, notifications } = makeCtx();
+    const events: string[] = [];
+    const error = new Error("Dependency step failed.");
+
+    // act & assert
+    await assert.rejects(
+      updateAllMarketplaces({
+        completionCache: createCompletionCache(),
+        ctx,
+        run,
+        cwd,
+        onStart(name, scope) {
+          events.push(scope + "/" + name);
+        },
+        pluginUpdate: recordingPluginUpdate("updated", events),
+        installMissingDependencies: () => Promise.reject(error),
+      }),
+      error,
+    );
+    assert.deepStrictEqual(events, ["project/deps-mp", "update:alpha", "update:beta"]);
+    assert.match(notifications[0]?.message ?? "", /deps-mp \[project\] \(updated\)/u);
+  });
+});
+
 /** The autoupdate run of the command whose notification is `notification`, as the handler binds it. */
 function createUpdateSinglePlugin(notification: UpdateNotification): PluginUpdateFn {
   return createPluginUpdateOperations(

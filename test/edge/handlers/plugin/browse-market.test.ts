@@ -218,6 +218,36 @@ for (const marketplace of ["two words", "--scope"]) {
   });
 }
 
+test("an initial bulk update tags an interrupted dependency step with its active record", async (t) => {
+  // arrange
+  const { ctx } = await arrange(t);
+  const handlers = marketHandlers({
+    marketplaceUpdate: async (_args, context, run, _view, request) => {
+      await Promise.resolve();
+      request?.onStart?.("tools", "project");
+      request?.onStart?.("tools", "user");
+      notify(context, run, {
+        marketplaces: [{ name: "tools", scope: "user", status: "updated", plugins: [] }],
+      });
+      throw new Error("Dependency failed.");
+    },
+  });
+
+  // act
+  const { items } = await runMarketCommand(
+    handlers,
+    { action: "marketplace update" },
+    ctx,
+    runWithNothingLoaded(),
+  );
+
+  // assert
+  assert.deepStrictEqual(
+    items.map((item) => item.target),
+    [undefined, { marketplace: "tools", scope: "user" }],
+  );
+});
+
 test("a failed marketplace handler does not stop the next retry", async (t) => {
   // arrange
   const { ctx } = await arrange(t);

@@ -262,6 +262,8 @@ export interface UpdateMarketplaceOptions {
 }
 
 export interface UpdateAllMarketplacesOptions {
+  /** Identifies the interrupted marketplace if its dependency step throws after the catalog report. */
+  readonly onStart?: (marketplace: string, scope: Scope) => void;
   readonly completionCache: CompletionCache;
   readonly ctx: NotificationContext;
   readonly scope?: Scope;
@@ -359,6 +361,7 @@ export async function updateAllMarketplaces(opts: UpdateAllMarketplacesOptions):
   const reportedDependencies = new Set<string>();
   // Process sequentially.
   for (const t of targets) {
+    opts.onStart?.(t.name, t.scope);
     // eslint-disable-next-line no-await-in-loop -- each refresh locks the scope and notifies in order
     await refreshOneMarketplace({
       completionCache: opts.completionCache,

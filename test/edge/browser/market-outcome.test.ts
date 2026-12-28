@@ -809,6 +809,36 @@ describe("PBM-04: updating a set of marketplaces", () => {
     });
   }
 
+  for (const several of [true, false]) {
+    test(
+      "an initial bulk update retries the interrupted dependency and pending work with several = " +
+        String(several),
+      async () => {
+        // arrange
+        const earlier = { ...record, name: "first" };
+        const later = { ...record, name: "last" };
+        const records = several ? [earlier, record, later] : [record];
+        const rows = several ? [{ ...changed, name: "first" }, current] : [changed];
+        const capturedItems = await saying(rows, new Error("Dependency failed."));
+        const items = capturedItems.map((item) =>
+          item.presentation.kind === "internal-error" ? { ...item, target } : item,
+        );
+
+        // act
+        const end = updateEnd(items, { action }, records, records);
+
+        // assert
+        assert.deepEqual(
+          end.retry,
+          several ? [target, { ...target, marketplace: "last" }] : [target],
+        );
+        assert.equal(end.mayRetry, true);
+        assert.match(end.text, /Command failed unexpectedly for tools/u);
+        assert.ok(end.causes.includes("Dependency failed."));
+      },
+    );
+  }
+
   test("a stopped batch separates completed work from a pending update and a removal", async () => {
     // arrange
     const pending = { ...record, name: "later" };

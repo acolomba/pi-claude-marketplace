@@ -22,6 +22,7 @@ import type { MarketItem } from "../../browser/market-outcome.ts";
 import type { SelectedCommandRoute, SubcommandHandler } from "../../router.ts";
 import type { AddHandler } from "../marketplace/add.ts";
 import type { RemoveHandler } from "../marketplace/remove.ts";
+import type { MarketplaceUpdateHandler } from "../marketplace/update.ts";
 import type { BootstrapHandler } from "./bootstrap.ts";
 
 /** The typed handlers of the commands about marketplaces, by their keys in the router. */
@@ -29,7 +30,7 @@ export interface MarketActionHandlers {
   readonly bootstrap: BootstrapHandler;
   readonly marketplaceAdd: AddHandler;
   readonly marketplaceRemove: RemoveHandler;
-  readonly marketplaceUpdate: SubcommandHandler;
+  readonly marketplaceUpdate: MarketplaceUpdateHandler;
   readonly marketplaceAutoupdate: SubcommandHandler;
   readonly marketplaceNoautoupdate: SubcommandHandler;
 }
@@ -67,6 +68,7 @@ export async function runMarketCommand(
     return { items: await updateRest(handlers, command.only, ctx, run), fact: undefined };
   }
 
+  let active: MarketItem["target"];
   let fact: AddFact | undefined;
   let removed: RemoveFact | undefined;
   const onOutcome = (saved: AddFact) => {
@@ -98,8 +100,15 @@ export async function runMarketCommand(
         });
       }
 
+      if (command.action === "marketplace update") {
+        return handlers.marketplaceUpdate(args, context, derived, view, {
+          onStart(marketplace, scope) {
+            active = { marketplace, scope };
+          },
+        });
+      }
+
       const actions = {
-        "marketplace update": handlers.marketplaceUpdate,
         "marketplace autoupdate": handlers.marketplaceAutoupdate,
         "marketplace noautoupdate": handlers.marketplaceNoautoupdate,
       };
@@ -123,6 +132,16 @@ export async function runMarketCommand(
       names: removed.removed,
     });
     return { items, fact, removed, needers };
+  }
+
+  const target = active;
+  if (target) {
+    return {
+      items: items.map((item) =>
+        item.presentation.kind === "internal-error" ? { ...item, target } : item,
+      ),
+      fact,
+    };
   }
 
   return { items, fact };

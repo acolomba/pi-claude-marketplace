@@ -490,7 +490,7 @@ function refreshFailure(row: ResolvedMarketplace, name: string): MarketEnd {
 
 /** A command that failed before producing a marketplace row still belongs to its target. */
 export interface MarketItem extends TuiPresentation {
-  readonly target?: MarketTarget;
+  readonly target?: Pick<MarketTarget, "marketplace" | "scope">;
 }
 
 type MarketRecord = Pick<MarketplaceEntry, "name" | "scope" | "sourceKey">;
