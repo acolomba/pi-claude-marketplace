@@ -162,6 +162,32 @@ describe("GUIDED_DROPPED_FIELDS", () => {
 });
 
 describe("convertAgent", () => {
+  for (const [prefix, namespace, folder] of [
+    ["tools", [], "tools-helper"],
+    ["team:demo", [], "team-demo-helper-0ea12a00"],
+    ["tools", ["review"], "tools-review-helper"],
+  ] as const) {
+    test(`keeps the agent's project memory in ${folder}`, () => {
+      // arrange
+      const input = mcpAgentInput({ memory: "project" }, undefined);
+
+      // act
+      const agent = convertAgent({
+        ...input,
+        prefix,
+        discovered: {
+          ...input.discovered,
+          sourceName: "helper",
+          namespace,
+          generatedName: ["pi-claude-marketplace", prefix, ...namespace, "helper"].join("-"),
+        },
+      });
+
+      // assert
+      assert.ok(agent.frontmatter.includes(memoryLines({ scope: "project", path: folder })));
+    });
+  }
+
   test("a comma in the file name gives the agent no aliases", () => {
     // arrange
     const input = mcpAgentInput({ description: "Checks files." }, undefined);

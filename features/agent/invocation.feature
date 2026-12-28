@@ -479,6 +479,39 @@ Feature: Agent invocation
       | 4    | assistant   | tool call subagent {"agent":"demo:lead","task":"Review the README.","async":false}   |
       | 4    | tool result | subagent returned: The README has no problems.                                       |
 
+  Scenario: An agent keeps its memory in the folder of its plugin.json name
+    Given pi runs with the scripted model and these companions:
+      | companion    |
+      | pi-subagents |
+    Given the marketplace "fixtures" is published as a dir source
+    Given the marketplace "fixtures" offers these plugins:
+      | name | version |
+      | demo | 1.0.0   |
+    Given the published plugin "demo" of the marketplace "fixtures" has the file ".claude-plugin/plugin.json" with this text:
+      """
+      {"name":"tools","version":"1.0.0"}
+      """
+    Given the published plugin "demo" of the marketplace "fixtures" has these agents:
+      | file      | name   | description            | memory  | body                          |
+      | keeper.md | keeper | Keeps the build notes. | project | Keep notes about the project. |
+    Given the marketplace "fixtures" is added to the project scope
+    Given the user has run "/claude:plugin install demo@fixtures --scope project"
+    Given the user has reloaded pi
+    Given the scripted model plays these steps:
+      | reply                | tool     | arguments                                                                                        |
+      |                      | subagent | {"agent":"tools:keeper","task":"Save a note.","async":false}                                     |
+      |                      | write    | {"path":"{project dir}/.pi/agent-memory/tools-keeper/MEMORY.md","content":"The build uses npm."} |
+      | The note is saved.   |          |                                                                                                  |
+      | The keeper answered. |          |                                                                                                  |
+    When the user prompts "Ask the keeper to save a note."
+    Then the agent's model call 2 names the agent memory file "{project dir}/.pi/agent-memory/tools-keeper/MEMORY.md"
+    Then the project directory holds the file ".pi/agent-memory/tools-keeper/MEMORY.md" with the text "The build uses npm."
+    Then the model call 4 receives these messages:
+      | role        | text                                                                            |
+      | user        | Ask the keeper to save a note.                                                  |
+      | assistant   | tool call subagent {"agent":"tools:keeper","task":"Save a note.","async":false} |
+      | tool result | subagent returned: The note is saved.                                           |
+
   Scenario: An agent with project memory saves a note and starts its next run with it
     Given pi runs with the scripted model and these companions:
       | companion    |

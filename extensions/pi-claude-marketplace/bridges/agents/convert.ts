@@ -900,7 +900,7 @@ function convertAgentOrEmpty(input: ConvertAgentInput): AgentConversion {
   const modelResult = modelMappingOf(raw.model);
 
   // 3. Tools mapping
-  const memory = agentMemory(pluginName, discovered);
+  const memory = agentMemory(prefix, discovered);
   const toolsResult = mapTools(
     raw.tools,
     raw.disallowedTools,
@@ -1020,10 +1020,11 @@ function convertAgentOrEmpty(input: ConvertAgentInput): AgentConversion {
  * D-RG15-01 / D-RG15-02: the memory field of an agent whose `memory` is
  * exactly `project` or `user`. pi-subagents has no `local` scope, and a value
  * that is not one of the two, in its letter case and spaces too, gives no
- * field and stays a dropped field.
+ * field and stays a dropped field. The folder follows the agent name.
+ * A new name starts without the old notes (D-CPL5-01, D-RG15-01).
  */
 function agentMemory(
-  pluginName: string,
+  prefix: string,
   discovered: DiscoveredAgent,
 ): GeneratedMemoryField | undefined {
   const scope = discovered.raw.memory;
@@ -1033,7 +1034,7 @@ function agentMemory(
 
   return {
     scope,
-    path: agentMemoryPath(pluginName, discovered.sourceName, discovered.namespace),
+    path: agentMemoryPath(prefix, discovered.sourceName, discovered.namespace),
   };
 }
 
