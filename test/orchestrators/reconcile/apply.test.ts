@@ -9333,6 +9333,40 @@ async function seedConvergenceScope(
   return { cwd, project, marketplaceRoot };
 }
 
+async function stageGitPin(
+  t: TestContext,
+  project: ScopedLocations,
+  name: string,
+  incompatible: boolean,
+) {
+  const sha = await routeGitHubToLocalHost(t, `acme/${name}`, incompatible);
+  const state = await loadState(project.extensionRoot);
+  const mp = state.marketplaces.mp;
+  const record = mp?.plugins[name];
+  assert.ok(mp && record);
+  const manifest = JSON.parse(await readFile(mp.manifestPath, "utf8")) as {
+    plugins: { name: string; source: unknown }[];
+  };
+  const entry = manifest.plugins.find((plugin) => plugin.name === name);
+  assert.ok(entry);
+  entry.source = { source: "github", repo: `acme/${name}`, sha };
+  await writeFile(mp.manifestPath, JSON.stringify(manifest));
+  record.resolvedSha = "a".repeat(40);
+  record.resolvedSource = await project.pluginCloneDir(
+    pluginCloneKey(`https://github.com/acme/${name}`, record.resolvedSha),
+  );
+  await writeUnder(
+    path.join(record.resolvedSource, ".claude-plugin", "plugin.json"),
+    JSON.stringify({ name, version: "1.0.0" }),
+  );
+  await writeUnder(
+    path.join(record.resolvedSource, "skills/tool/SKILL.md"),
+    "---\nname: tool\n---\n\nbody\n",
+  );
+  await saveState(project.extensionRoot, state);
+  return { sha, record };
+}
+
 /**
  * APPLY1-01: `widget` 1.1.0 needs zcore ^2.0.0 and ships with `zcore` 2.0.0;
  * both are recorded at 1.0.0. `widget`'s seeded record fields go in `widget`.
@@ -10289,8 +10323,13 @@ describe("applyReconcile catalog convergence", () => {
     verifyBoundary();
   });
 
-  for (const fails of [true, false]) {
-    test(`a held-down plugin at a judged pin reports only its ${fails ? "failed" : "successful"} enable`, async (t) => {
+  for (const [fails, incompatible] of [
+    [true, false],
+    [false, false],
+    [true, true],
+    [false, true],
+  ] as const) {
+    test(`a held-down plugin reports its ${fails ? "failed" : "successful"} enable after a pin with ${incompatible ? "incompatible engines" : "the installed version"}`, async (t) => {
       // arrange
       const { cwd, project } = await seedConvergenceScope(
         t,
@@ -10298,37 +10337,13 @@ describe("applyReconcile catalog convergence", () => {
         coShippedSeed({ enabled: false, dependencyDisabled: true }),
       );
       await declareEnabled(project, cwd, ["widget", "zcore"]);
-      const sha = await routeGitHubToLocalHost(t, "acme/widget");
-      const state = await loadState(project.extensionRoot);
-      const mp = state.marketplaces.mp;
-      const widget = mp?.plugins.widget;
-      assert.ok(mp && widget);
-      const manifest = JSON.parse(await readFile(mp.manifestPath, "utf8")) as {
-        plugins: { name: string; source: unknown }[];
-      };
-      const entry = manifest.plugins.find((plugin) => plugin.name === "widget");
-      assert.ok(entry);
-      entry.source = { source: "github", repo: "acme/widget", sha };
-      await writeFile(mp.manifestPath, JSON.stringify(manifest));
-      widget.resolvedSha = "a".repeat(40);
-      widget.resolvedSource = await project.pluginCloneDir(
-        pluginCloneKey("https://github.com/acme/widget", widget.resolvedSha),
-      );
-      await writeUnder(
-        path.join(widget.resolvedSource, ".claude-plugin", "plugin.json"),
-        JSON.stringify({ name: "widget", version: "1.0.0" }),
-      );
-      await writeUnder(
-        path.join(widget.resolvedSource, "skills/tool/SKILL.md"),
-        "---\nname: tool\n---\n\nbody\n",
-      );
+      const { sha, record: widget } = await stageGitPin(t, project, "widget", incompatible);
       if (fails) {
         await writeFile(path.join(widget.resolvedSource, "skills/tool/notes.md"), "x", {
           mode: 0o000,
         });
       }
 
-      await saveState(project.extensionRoot, state);
       const apply = applyWithTransport(() =>
         countingTransportContext({ count: 0 }, () => Promise.resolve("not-configured")),
       );
@@ -10342,6 +10357,7 @@ describe("applyReconcile catalog convergence", () => {
         .split("\n")
         .filter((line) => line.includes(" widget "));
       assert.deepStrictEqual(rows, [
+        ...(incompatible ? ["  ⊘ widget v1.0.0 (skipped) {engines mismatch}"] : []),
         fails ? "  ⊘ widget (failed) {unreadable}" : "  ● widget v1.0.0 (installed)",
       ]);
       const after = await recordFor(project, "mp", "widget");
@@ -10351,6 +10367,36 @@ describe("applyReconcile catalog convergence", () => {
       verifyBoundary();
     });
   }
+
+  test("a dependent waits for the next apply after its dependency refuses a pin", async (t) => {
+    // arrange
+    const { cwd, project } = await seedConvergenceScope(t, "engine-dependency", {
+      ...coShippedSeed(),
+      dependencies: { widget: [{ name: "zcore", version: "*" }] },
+    });
+    await stageGitPin(t, project, "zcore", true);
+    const apply = applyWithTransport(() =>
+      countingTransportContext({ count: 0 }, () => Promise.resolve("not-configured")),
+    );
+    const { ctx, notifications, verifyBoundary } = createNotificationBoundary(2);
+
+    // act
+    await apply({ ctx, run: runWithNothingLoaded(), cwd, scope: "project" });
+    const first = await recordFor(project, "mp", "widget");
+    await apply({ ctx, run: runWithNothingLoaded(), cwd, scope: "project" });
+
+    // assert
+    assert.equal(first?.version, "1.0.0");
+    assert.match(notifications[0]?.message ?? "", /zcore v1.0.0 \(skipped\) \{engines mismatch\}/);
+    assert.match(
+      notifications[0]?.message ?? "",
+      /widget v1.0.0 \(skipped\) \{dependency failed\}/,
+    );
+    assert.match(notifications[1]?.message ?? "", /widget v1.0.0 → v1.1.0/);
+    assert.equal((await recordFor(project, "mp", "widget"))?.version, "1.1.0");
+    assert.equal((await recordFor(project, "mp", "zcore"))?.version, "1.0.0");
+    verifyBoundary();
+  });
 
   test("APPLY1-01 / WR-3: a held-down record whose enable fails keeps the copy its restored pin names", async (t) => {
     // arrange -- `widget` runs a per-commit copy under the plugin clones; its
@@ -12242,13 +12288,21 @@ async function seedGitHubPluginScope(
  * through the user git configuration Pi keeps (`url.<base>.insteadOf`), so the
  * clone succeeds with no request leaving the machine.
  */
-async function routeGitHubToLocalHost(t: TestContext, repo: string): Promise<string> {
+async function routeGitHubToLocalHost(
+  t: TestContext,
+  repo: string,
+  incompatible = false,
+): Promise<string> {
   const source = await createGitTestRepository(t, { boundary: "local" });
   const pin = await source.commit(
     [
       {
         filepath: ".claude-plugin/plugin.json",
-        contents: JSON.stringify({ name: path.basename(repo), version: "1.0.0" }),
+        contents: JSON.stringify({
+          name: path.basename(repo),
+          version: incompatible ? "2.0.0" : "1.0.0",
+          ...(incompatible && { engines: { "claude-code": ">=99.0.0" } }),
+        }),
       },
       { filepath: "skills/tool/SKILL.md", contents: "---\nname: tool\n---\n\nbody\n" },
     ],

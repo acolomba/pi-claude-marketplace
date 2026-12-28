@@ -203,9 +203,13 @@ This extension follows Claude Code 2.1.358. A new version of the extension can r
 
 `install`, `import`, and `apply` check each new plugin and its dependencies. If a range excludes the release above, Pi refuses the install and shows `{engines mismatch}`. Update pi-claude-marketplace if the plugin needs a later release. If the range ends below the release above, a newer version of the plugin may fit. No flag overrides the check.
 
-When you add a marketplace from a local folder, its relative paths can point to plugins you are developing. Pi installs those plugins with a note about the range. Git sources in the same marketplace still have to fit.
+When you add a marketplace from a local folder, its relative paths can point to plugins you are developing. Pi installs, updates or reinstalls those plugins with a note about the range. Git sources in the same marketplace still have to fit.
 
-An installed plugin keeps running. Startup and `/reload` do not check the range. You can disable and enable the recorded release even after you downgrade the extension. If the marketplace supplies a different release on enable, Pi checks that release. `reset` installs every plugin again, so a plugin that no longer fits can stay out after a reset. `info` shows incompatible ranges for the available and installed copies. `list` shows no engine warning.
+If the offered release does not fit, `update`, `marketplace update` and `reinstall` skip it and explain why. This also protects disabled plugins during an update. The background update skips the release silently. You can always reinstall the recorded release. If an install or update needs an installed dependency to move, an incompatible release blocks that operation. The dependency row names the range.
+
+`pending`, startup and `apply` ignore incompatible releases they can identify offline. For a pinned commit outside the cache, only the marketplace entry is available. If only `plugin.json` excludes the release, the commit can appear once. After `apply` or an update reads and refuses it, previews omit that commit until this extension follows another Claude Code release.
+
+An installed plugin keeps running. Startup and `/reload` leave it in place. You can disable and enable the recorded release even after you downgrade the extension. If the marketplace supplies a different release on enable, Pi checks that release. `reset` installs every plugin again, so a plugin that no longer fits can stay out after a reset. `info` shows incompatible ranges for the available and installed copies. `list` does not check the range, so it can still show `(upgradable)`.
 
 ## Removing a plugin other plugins need
 

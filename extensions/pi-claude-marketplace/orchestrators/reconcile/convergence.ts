@@ -21,6 +21,7 @@
 // resolves through `resolveListCandidate`, whose git path uses the fs-only
 // presence probe. Never writes a file.
 
+import { CLAUDE_CODE_VERSION } from "../../domain/claude-code-version.ts";
 import { PLUGIN_ENTRY_VALIDATOR } from "../../domain/components/plugin.ts";
 import { engineMisfit } from "../../domain/engine-range.ts";
 import { lookupDeclaredPlugin } from "../../domain/manifest-lookup.ts";
@@ -385,7 +386,8 @@ async function pathOffer(
 /**
  * D-CPL5-12: offline, list an unknown pin once. At the recorded pin the
  * entry version still counts. At a judged pin even a different entry
- * version can be masked by plugin.json, so wait for update to read it again.
+ * version can be masked by plugin.json. An engine refusal expires when the
+ * extension follows another Claude Code release.
  */
 function coldGitOffer(
   source: GitBackedSource,
@@ -393,7 +395,11 @@ function coldGitOffer(
   record: PluginRecord,
   marketplaceName: string,
 ): Offer | undefined {
-  if (source.sha !== undefined && source.sha === record.heldSha) {
+  if (
+    source.sha !== undefined &&
+    source.sha === record.heldSha &&
+    (record.heldFor === undefined || record.heldFor === CLAUDE_CODE_VERSION)
+  ) {
     return undefined;
   }
 

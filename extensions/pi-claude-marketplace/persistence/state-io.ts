@@ -112,6 +112,9 @@ const PLUGIN_INSTALL_RECORD_SCHEMA = Type.Object({
   // clears it. Like resolvedSha this is additive, with no schemaVersion bump
   // (GEN-01).
   heldSha: Type.Optional(Type.String()),
+  // D-CPL5-06: the Claude Code release for which heldSha did not fit. Absent
+  // for a pin at the installed version. Additive under GEN-01.
+  heldFor: Type.Optional(Type.String()),
   // The installed plugin.json name when it differs from the record key.
   // Absence means the key. Like resolvedSha, this optional field needs
   // no schemaVersion bump (GEN-01, D-CPL5-01).

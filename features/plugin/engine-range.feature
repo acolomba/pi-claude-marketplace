@@ -502,3 +502,57 @@ Feature: Plugin engine range
       | tools            | project           | kit@tools | kit  | updated |         | project | 1.0.0 | 1.1.0 |
     When the user reloads pi
     Then the session reports no results
+
+  Scenario: Apply that judged a pinned commit whose engines do not fit lists it no more
+    Given the git repository "ghp" holds these plugins:
+      | name | version | path |
+      | ghp  | 1.0.0   |      |
+    Given the marketplace "gits" is published as a dir source
+    Given the marketplace "gits" offers these plugins from git repositories:
+      | name | source kind | repository | pinned |
+      | ghp  | github      | ghp        | true   |
+    Given the marketplace "gits" is added to the project scope
+    Given the user has run "/claude:plugin install ghp@gits --scope project"
+    Given the git repository "ghp" holds these plugins:
+      | name | version | path |
+      | ghp  | 2.0.0   |      |
+    Given the git-source plugin "ghp" of the git repository "ghp" declares the claude code range ">=99.0.0"
+    Given the marketplace "gits" offers these plugins from git repositories:
+      | name | source kind | repository | pinned |
+      | ghp  | github      | ghp        | true   |
+    When the user runs "/claude:plugin pending --scope project"
+    Then the result has these fields:
+      | kind                | cascade           |
+      | severity            | info              |
+      | needs reload        | false             |
+      | needs apply         | true              |
+      | tally label         | Reconcile pending |
+      | tally failures      | 0                 |
+      | tally warnings      | 0                 |
+      | tally success count | 1                 |
+    Then the result lists these plugins:
+      | marketplace name | marketplace scope | id       | name | status      | reasons | scope   | from  | to               |
+      | gits             | project           | ghp@gits | ghp  | will update |         | project | 1.0.0 | {ghp revision 3} |
+    Then the git host receives no request
+    When the user runs "/claude:plugin apply --scope project"
+    Then the result has these fields:
+      | kind           | reconcile-applied-cascade           |
+      | severity       | warning                             |
+      | needs reload   | false                               |
+      | summary        | A plugin operation needs attention. |
+      | tally label    | Reconcile                           |
+      | tally failures | 0                                   |
+      | tally warnings | 1                                   |
+    Then the result lists these plugins:
+      | marketplace name | marketplace scope | id       | name | status  | reasons          | scope   | version | cause chain                                                                                                                     | cause truncated | leaks | rollback partial |
+      | gits             | project           | ghp@gits | ghp  | skipped | engines mismatch | project | 1.0.0   | "ghp" 2.0.0 needs Claude Code >=99.0.0. This extension follows Claude Code {claude code release}. Update pi-claude-marketplace. | false           |       |                  |
+    Then the project scope holds these git clones:
+      | clone  | origin                          | revision         |
+      | plugin | https://github.com/acme/ghp.git | {ghp revision 1} |
+    When the user runs "/claude:plugin pending --scope project"
+    Then the result has these fields:
+      | kind         | reconcile-pending-empty |
+      | severity     | info                    |
+      | needs reload | false                   |
+    Then the git host receives no request
+    Then the git-source plugin "ghp" installed in the project scope runs revision 1 of its repository

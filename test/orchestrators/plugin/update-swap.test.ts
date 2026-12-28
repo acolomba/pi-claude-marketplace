@@ -4792,6 +4792,7 @@ for (const [previous, name, blocked, expected] of [
       const record = state.marketplaces.mp?.plugins.hello;
       assert.ok(record);
       record.heldSha = "a".repeat(40);
+      record.heldFor = "2.1.0";
       if (previous !== undefined) {
         record.manifestName = previous;
       }
@@ -4824,6 +4825,7 @@ for (const [previous, name, blocked, expected] of [
       const updated = (await loadState(args.locations.extensionRoot)).marketplaces.mp?.plugins
         .hello;
       assert.ok(updated);
+      assert.equal(updated.heldFor, blocked ? "2.1.0" : undefined);
       assert.strictEqual(updated.heldSha, blocked ? "a".repeat(40) : undefined);
       assert.strictEqual(updated.manifestName, expected);
       assert.strictEqual(Object.hasOwn(updated, "manifestName"), expected !== undefined);

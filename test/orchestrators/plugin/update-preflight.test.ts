@@ -7,6 +7,7 @@ import test from "node:test";
 
 import lockfile from "proper-lockfile";
 
+import { CLAUDE_CODE_VERSION } from "../../../extensions/pi-claude-marketplace/domain/claude-code-version.ts";
 import { pathSource } from "../../../extensions/pi-claude-marketplace/domain/source.ts";
 import { createPluginTransportContext } from "../../../extensions/pi-claude-marketplace/orchestrators/github-transport.ts";
 import {
@@ -2808,6 +2809,7 @@ test("swallows disabled clone cleanup failure after persisting the new pin", asy
   const sha = "3333333333333333333333333333333333333333";
   const record = {
     heldSha: "a".repeat(40),
+    heldFor: "2.1.0",
     ...installedRecord("000000000000", false),
     resolvedSha: "0".repeat(40),
   };
@@ -2836,6 +2838,7 @@ test("swallows disabled clone cleanup failure after persisting the new pin", asy
   const refreshed = (await loadState(seed.locations.extensionRoot)).marketplaces.mp?.plugins.hello;
   assert.strictEqual(refreshed?.resolvedSha, sha);
   assert.equal(refreshed?.heldSha, undefined);
+  assert.equal(refreshed?.heldFor, undefined);
   assert.strictEqual(refreshed?.version, "2.0.0");
 });
 
@@ -3677,41 +3680,82 @@ for (const range of [">=99.0.0", ">=1.0.0"]) {
   });
 }
 
-for (const judgeOnly of [true, false]) {
-  test(`refuses an incompatible git plugin in a local marketplace (judge only ${judgeOnly})`, async (t) => {
+for (const situation of [
+  "new pin",
+  "unpinned",
+  "dependency preview",
+  "lock held",
+  "previous release",
+  "already judged",
+  "same version",
+] as const) {
+  test(`settles a git offer with incompatible engines in a local marketplace (${situation})`, async (t) => {
     // arrange
     const sha = "1".repeat(40);
     const url = "https://example.com/hello";
+    const pinned = situation !== "unpinned";
+    const same = situation === "same version";
+    const previous = same || situation === "previous release";
+    const preview = situation === "dependency preview";
     const seed = await seedUpdate({
-      installed: { ...installedRecord("1.0.0"), resolvedSha: "0".repeat(40) },
-      source: { source: "url", url, sha },
+      installed: {
+        ...installedRecord(same ? "2.0.0" : "1.0.0"),
+        resolvedSha: "0".repeat(40),
+        ...(previous && { heldSha: sha, heldFor: "1.0.0" }),
+        ...(situation === "already judged" && { heldSha: sha, heldFor: CLAUDE_CODE_VERSION }),
+      },
+      source: { source: "url", url, ...(pinned && { sha }) },
       pluginJson: NEWER_ENGINE,
     });
     t.after(() => rm(seed.cwd, { recursive: true, force: true }));
-    const before = await readFile(seed.locations.stateJsonPath, "utf8");
+    const before = await loadState(seed.locations.extensionRoot);
+    const bytes = JSON.stringify(before);
+    await writeFile(seed.locations.stateJsonPath, bytes);
+    if (situation === "lock held") {
+      const unlock = await lockfile.lock(seed.locations.extensionRoot, {
+        lockfilePath: seed.locations.stateLockFile,
+        realpath: false,
+      });
+      t.after(() => unlock());
+    }
+
     const cloneCacheSeam: UpdateCloneCacheSeam = {
       resolvePluginPin: () => Promise.resolve({ cloneUrl: url, pin: sha }),
       materializePluginClone: () => Promise.resolve(seed.pluginRoot),
-      materializeOrRefreshPluginMirror: () => assert.fail("unexpected mirror"),
-      materializePluginCommitCopy: () => assert.fail("unexpected copy"),
+      materializeOrRefreshPluginMirror: () =>
+        Promise.resolve({ pluginRoot: seed.pluginRoot, resolvedSha: sha }),
+      materializePluginCommitCopy: () => Promise.resolve(seed.pluginRoot),
     };
-    let sweeps = 0;
 
     // act
     const outcome = await prepare(seed, {
       constraintGate: ADMITTING_GATE,
       cloneCacheSeam,
-      ...(judgeOnly && { judgeOnly: true }),
-      cleanupClones: () => {
-        sweeps++;
-        return Promise.resolve();
-      },
+      ...(preview && { judgeOnly: true }),
+      cleanupClones: () => rm(seed.pluginRoot, { recursive: true }),
     });
 
     // assert
-    assert.ok("partition" in outcome && outcome.partition === "skipped");
-    assert.deepEqual(outcome.reasons, ["engines mismatch"]);
-    assert.equal(sweeps, judgeOnly ? 0 : 1);
-    assert.equal(await readFile(seed.locations.stateJsonPath, "utf8"), before);
+    assert.ok("partition" in outcome);
+    assert.equal(outcome.partition, same ? "unchanged" : "skipped");
+    if (outcome.partition === "skipped") {
+      assert.deepEqual(outcome.reasons, ["engines mismatch"]);
+    }
+
+    assert.equal(fs.existsSync(seed.pluginRoot), preview);
+    if (!pinned || preview || situation === "lock held" || situation === "already judged") {
+      assert.equal(await readFile(seed.locations.stateJsonPath, "utf8"), bytes);
+    } else {
+      const record = before.marketplaces.mp?.plugins.hello;
+      assert.ok(record);
+      record.heldSha = sha;
+      if (same) {
+        delete record.heldFor;
+      } else {
+        record.heldFor = CLAUDE_CODE_VERSION;
+      }
+
+      assert.deepEqual(await loadState(seed.locations.extensionRoot), before);
+    }
   });
 }

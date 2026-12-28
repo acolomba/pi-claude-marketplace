@@ -243,9 +243,17 @@
     {
       "id": "marketplace.entry.engines",
       "capability": "Says which versions of Claude Code the plugin works with; on any other version it is not installed, updated, or loaded.",
-      "state": "open",
-      "requirement": "PMNF-03",
-      "note": "Today the field is ignored, so a plugin installs whatever range it names.",
+      "state": "shipped-with-limit",
+      "scenarios": [
+        "features/plugin/engine-range.feature :: Installing a plugin takes the range of its plugin.json over the range of its entry",
+        "features/plugin/engine-range.feature :: Installing a plugin whose engines ask for a newer Claude Code release is refused and names the range and the way out"
+      ],
+      "limits": [
+        {
+          "text": "An installed plugin whose range no longer fits keeps running, and `info` says so. Claude Code does not load it.",
+          "requirement": "PLDG-09"
+        }
+      ],
       "claudeCode": "2.1.358",
       "source": "https://code.claude.com/docs/en/plugins/marketplace-reference#plugin-entries"
     },

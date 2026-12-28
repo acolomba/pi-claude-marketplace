@@ -1,3 +1,4 @@
+import { engineRangeError } from "../../../../extensions/pi-claude-marketplace/domain/engine-range.ts";
 import { narrowUnsupportedKinds } from "../../../../extensions/pi-claude-marketplace/shared/probe-classifiers.ts";
 import {
   piWithAllLoaded,
@@ -852,6 +853,33 @@ export const RECONCILE_APPLIED_FIXTURES: FixtureMap = {
                 cause: new Error(
                   'version 2.0.0 falls outside what the combined range admits (^1.0.0) -- required by "app@mp"',
                 ),
+                severity: "warning",
+                needsReload: false,
+              },
+            ],
+          },
+        ],
+      },
+    },
+
+    "apply-update-held-by-engines": {
+      pi: piWithBothLoaded(),
+      expectedSeverity: "warning",
+      message: {
+        kind: "reconcile-applied-cascade",
+        label: "Reconcile",
+        cardinality: "plural",
+        marketplaces: [
+          {
+            name: "tools",
+            scope: "project",
+            plugins: [
+              {
+                status: "skipped",
+                name: "tool",
+                version: "1.0.0",
+                reasons: ["engines mismatch"],
+                cause: engineRangeError("tool", "2.0.0", { range: ">=2.1.400", needsNewer: true }),
                 severity: "warning",
                 needsReload: false,
               },

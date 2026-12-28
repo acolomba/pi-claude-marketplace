@@ -1031,6 +1031,7 @@ function applyPerBridgeResources(
 function applyAllSuccessRecordFields(sRecord: PluginStateRecord, preflight: PluginPreflight): void {
   const { installable, toVersion, resolvedSha } = preflight;
   delete sRecord.heldSha;
+  delete sRecord.heldFor;
   sRecord.version = toVersion;
   // MREC-01 / D-P3-02: the swap records the neutral verdict for `toVersion`.
   replaceCompatibility(sRecord, {

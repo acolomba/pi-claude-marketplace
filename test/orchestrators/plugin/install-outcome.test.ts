@@ -4501,8 +4501,12 @@ test("ANAME-03: an install whose two servers share one key refuses before any wr
 /** A full 40-hex commit id, so the 12-hex commit version (GV-01) has real bytes to cut. */
 const RESOLVED_SHA = "0123456789abcdef0123456789abcdef01234567";
 
-for (const sameCommit of [true, false]) {
-  test(`enable ${sameCommit ? "keeps a judged pin at the installed commit" : "drops a judged pin at another commit"}`, async (t) => {
+for (const [sameCommit, heldFor] of [
+  [true, undefined],
+  [true, "2.1.0"],
+  [false, "2.1.0"],
+] as const) {
+  test(`enable with heldFor ${heldFor} ${sameCommit ? "keeps a judged pin at the installed commit" : "drops a judged pin at another commit"}`, async (t) => {
     // arrange
     const { cwd } = await createHermeticEnvironment(t, "enable-pin-");
     const { state, pluginRoot } = await seedPlugin(cwd, {
@@ -4514,6 +4518,9 @@ for (const sameCommit of [true, false]) {
     existing.enabled = false;
     existing.resolvedSha = sameCommit ? RESOLVED_SHA : "b".repeat(40);
     existing.heldSha = "c".repeat(40);
+    if (heldFor !== undefined) {
+      existing.heldFor = heldFor;
+    }
 
     // act
     const outcome = await runInstallLedger(state, locationsFor("project", cwd), {
@@ -4530,6 +4537,7 @@ for (const sameCommit of [true, false]) {
     assert.equal(outcome.kind, "installed");
     const record = state.marketplaces.marketplace?.plugins.empty;
     assert.equal(record?.resolvedSha, RESOLVED_SHA);
+    assert.equal(record?.heldFor, sameCommit ? heldFor : undefined);
     assert.equal(record?.heldSha, sameCommit ? "c".repeat(40) : undefined);
   });
 }

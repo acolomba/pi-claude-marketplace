@@ -1947,7 +1947,7 @@ async function runStep(
   });
   const clone = cloneNoteOf(transportContext.notes, pluginKey(move));
   const enable = step.enable;
-  if (!moveLanded(result, enable !== undefined) || enable === undefined) {
+  if (enable === undefined || (!moveLanded(result, true) && !engineRefusal(result))) {
     const landed = moveLanded(result, false);
     if (!landed) {
       run.failed.all.add(step.key);
@@ -1986,6 +1986,10 @@ async function runStep(
   });
 }
 
+function engineRefusal(outcome: PluginUpdateOutcome): boolean {
+  return outcome.partition === "skipped" && outcome.reasons.includes("engines mismatch");
+}
+
 function deferredStepRows(
   step: CascadeStep,
   move: PlannedMove,
@@ -1993,6 +1997,10 @@ function deferredStepRows(
   enabled: readonly PerEntryOutcome[],
   landed: boolean,
 ): readonly PerEntryOutcome[] {
+  if (engineRefusal(result)) {
+    return [...convergedMoveOutcomes(move, result), ...enabled];
+  }
+
   if (result.partition === "unchanged" && move.toCommit !== move.fromCommit) {
     // The pin did not move. Only the enable has a result to report.
     return enabled;

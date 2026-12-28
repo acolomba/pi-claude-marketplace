@@ -10,6 +10,7 @@ import { chmod, mkdir, rm, symlink, writeFile } from "node:fs/promises";
 import path from "node:path";
 import { test } from "node:test";
 
+import { CLAUDE_CODE_VERSION } from "../../../extensions/pi-claude-marketplace/domain/claude-code-version.ts";
 import { pluginCloneKey } from "../../../extensions/pi-claude-marketplace/domain/clone-key.ts";
 import {
   installedCopyReader,
@@ -774,11 +775,46 @@ for (const { title, entry, move } of COLD_MOVES) {
   });
 }
 
+test("offers a pin refused for an earlier Claude Code release again", async (t) => {
+  // arrange
+  const fixture = await createFixture(t, "new-engine");
+  const state = await stageGitDemo(
+    fixture,
+    { source: { source: "url", url: DEMO_URL, sha: PINNED_COMMIT } },
+    RECORDED_COMMIT,
+    { heldSha: PINNED_COMMIT, heldFor: "1.0.0" },
+  );
+
+  // act
+  const plan = await plannedMoves({
+    scope: "project",
+    state,
+    locations: fixture.locations,
+    mcpImplementation: "adapter",
+  });
+
+  // assert
+  assert.deepEqual(plan, {
+    moves: [
+      demoMove({ fromCommit: RECORDED_COMMIT, toCommit: PINNED_COMMIT, toVersion: "bbbbbbbbbbbb" }),
+    ],
+    holds: [],
+    declines: [],
+  });
+});
+
 const COLD_STAYS: readonly {
   readonly title: string;
   readonly entry: Record<string, unknown>;
   readonly heldSha?: string;
+  readonly heldFor?: string;
 }[] = [
+  {
+    title: "a pin refused for the followed release",
+    entry: { source: { source: "url", url: DEMO_URL, sha: PINNED_COMMIT } },
+    heldSha: PINNED_COMMIT,
+    heldFor: CLAUDE_CODE_VERSION,
+  },
   ...[undefined, "1.0.0", "2.0.0"].map((version) => ({
     title: `a judged pin with ${version ?? "no entry version"}`,
     entry: { source: { source: "url", url: DEMO_URL, sha: PINNED_COMMIT }, version },
@@ -801,12 +837,13 @@ const COLD_STAYS: readonly {
   },
 ];
 
-for (const { title, entry, heldSha } of COLD_STAYS) {
+for (const { title, entry, heldSha, heldFor } of COLD_STAYS) {
   test(`D-11: with no cached tree, an entry naming ${title} is not a move`, async (t) => {
     // arrange
     const fixture = await createFixture(t, "git-cold-stay");
     const state = await stageGitDemo(fixture, entry, RECORDED_COMMIT, {
       ...(heldSha !== undefined && { heldSha }),
+      ...(heldFor !== undefined && { heldFor }),
     });
 
     // act

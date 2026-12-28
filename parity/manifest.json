@@ -241,9 +241,18 @@
     {
       "id": "manifest.plugin.engines",
       "capability": "Says which versions of Claude Code a plugin works with; on any other version it is not installed, updated, or loaded.",
-      "state": "open",
-      "requirement": "PMNF-03",
-      "note": "Today the field is ignored, so a plugin installs whatever range it names.",
+      "state": "shipped-with-limit",
+      "scenarios": [
+        "features/plugin/engine-range.feature :: Installing a plugin whose engines ask for a newer Claude Code release is refused and names the range and the way out",
+        "features/plugin/engine-range.feature :: Updating a plugin whose newest release does not fit leaves it in place and says why",
+        "features/plugin/engine-range.feature :: Info on an installed plugin whose engines no longer fit says so, and the plugin keeps working after a reload"
+      ],
+      "limits": [
+        {
+          "text": "An installed plugin whose range no longer fits keeps running, and `info` says so. Claude Code does not load it.",
+          "requirement": "PLDG-09"
+        }
+      ],
       "claudeCode": "2.1.358",
       "source": "https://code.claude.com/docs/en/plugins/manifest-reference#fields"
     },

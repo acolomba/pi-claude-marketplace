@@ -1,3 +1,4 @@
+import { CLAUDE_CODE_VERSION } from "../../domain/claude-code-version.ts";
 import { lookupDeclaredPlugin } from "../../domain/manifest-lookup.ts";
 import { loadMarketplaceManifest } from "../../domain/manifest.ts";
 import {
@@ -935,6 +936,7 @@ async function refreshDisabledRecord(
       }
 
       delete record.heldSha;
+      delete record.heldFor;
       record.version = preflight.toVersion;
       record.resolvedSource = preflight.installable.pluginRoot;
       // WR-01: a re-resolution that produced no pin (a `path` source with no
@@ -1247,14 +1249,18 @@ async function settleHeldCommit(
   compared: PluginStateRecord,
   entry: PluginEntry,
   heldSha: string,
-  collectOnly = false,
+  heldFor?: string,
 ): Promise<void> {
   if (options.judgeOnly === true) {
     return;
   }
 
   const source = parseEntrySource(entry.source);
-  if (!collectOnly && "sha" in source && isPinnedSource(source) && compared.heldSha !== heldSha) {
+  if (
+    "sha" in source &&
+    isPinnedSource(source) &&
+    (compared.heldSha !== heldSha || compared.heldFor !== heldFor)
+  ) {
     try {
       await withLockedStateTransaction(
         options.locations,
@@ -1266,9 +1272,15 @@ async function settleHeldCommit(
           if (
             record?.version === compared.version &&
             record.resolvedSha === compared.resolvedSha &&
-            record.heldSha !== heldSha
+            (record.heldSha !== heldSha || record.heldFor !== heldFor)
           ) {
             record.heldSha = heldSha;
+            if (heldFor === undefined) {
+              delete record.heldFor;
+            } else {
+              record.heldFor = heldFor;
+            }
+
             await transaction.save();
           }
         },
@@ -1321,7 +1333,7 @@ async function judgeOfferedRelease(
     });
     if (answer?.kind === "refused") {
       if (revision.resolvedSha !== undefined) {
-        await settleHeldCommit(options, record, entry, revision.resolvedSha, true);
+        await settleHeldCommit(options, record, entry, revision.resolvedSha, CLAUDE_CODE_VERSION);
       }
 
       return skippedCandidate(

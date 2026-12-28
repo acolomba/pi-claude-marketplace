@@ -35,7 +35,7 @@
   - `marketplace info` shows the catalog version, who maintains it and how many entries Pi left out.
   - Descriptions and versions with escape sequences or line breaks now appear on one plain line in the terminal and JSON output.
   - A `settings.json` without a usable `agent` or `subagentStatusLine` no longer requires `--partial`. If that file was the only reason for a partial install, `reinstall` or the next version removes the partial mark.
-  - Install now checks which Claude Code releases a plugin supports. If the check fails, `info` shows the range and suggests what to update.
+  - Install and update now check which Claude Code releases a plugin supports. If the check fails, use `info` to see what to update.
   - `info` now names fields in `plugin.json` that have no effect, such as a misspelled field.
 
 - Claude model names, path rules, and plugin sources now work as in Claude Code, and an agent runs on its own model. After you upgrade, run `/claude:plugin reinstall --keep-data` once, then `/reload`. (#398)
