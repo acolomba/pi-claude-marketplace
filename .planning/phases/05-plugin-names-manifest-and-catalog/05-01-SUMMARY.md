@@ -184,3 +184,7 @@ None.
 ## Next Phase Readiness
 
 The fixtures are ready for a required owner and a required name. `requirements.ready-ids` returned no ID: PMNF-02 and PMNF-04 wait for the other plans that name them.
+
+## Self-Check: PASSED
+
+The commits `d0bc895` and `d415e61` are ancestors of the branch head, and the changed files are the 111 of the plan.
