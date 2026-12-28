@@ -541,16 +541,16 @@ Feature: Plugin TUI add marketplace
     Given the marketplace "tools" offers these plugins:
       | name | version |
       | app  | 1.0.0   |
-    Given git maps the address "https://alice:demo@{git host}/acme/tools.git?token=DEMO42" to the marketplace "tools"
+    Given git maps the address "https://alice:demo@{git host}/acme/tools.git?token=DEMO42?private" to the marketplace "tools"
     Given the git host answers 404 for the marketplace "tools"
     When the user opens the plugin picker with "/claude:plugin browse" in pi's terminal
     When the user presses "Right Right Enter" in the plugin browser
-    When the user pastes "https://alice:demo@{git host}/acme/tools.git?token=DEMO42" in the plugin browser
+    When the user pastes "https://alice:demo@{git host}/acme/tools.git?token=DEMO42?private" in the plugin browser
     When the user presses "Enter" in the plugin browser
     Then the plugin browser shows these rows:
       """
       ‹ Add marketplace
-      ❯ Source: https://alice:demo@{git host}/acme/tools.git?token=DEMO42
+      ❯ Source: https://alice:demo@{git host}/acme/tools.git?token=DEMO42?private
       Scope: ( ) Project (this repository)  (x) User (all projects)
       Configuration: (x) Base  ( ) Local
       Add marketplace
@@ -607,6 +607,7 @@ Feature: Plugin TUI add marketplace
     Then only the source field has shown "alice"
     Then only the source field has shown "demo"
     Then only the source field has shown "DEMO42"
+    Then only the source field has shown "private"
 
   Scenario Outline: A source reaches the command as it was typed
     Given the marketplace "tools" is published as a dir source

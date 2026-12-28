@@ -7,7 +7,7 @@ import { redactCredentials } from "../../shared/redact-credentials.ts";
 const hidden = "[redacted source]";
 
 // A second question mark and any additional equals signs belong to the value.
-function maskFields(fields: string): string {
+export function maskFields(fields: string): string {
   return fields.replace(/=[^&]*/gu, "=***");
 }
 

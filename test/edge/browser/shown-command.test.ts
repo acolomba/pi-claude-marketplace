@@ -192,6 +192,15 @@ for (const { text, expected } of [
 
 for (const { source, expected } of [
   { source: "../a/b", expected: "../a/b" },
+  { source: "../a'b?key=value", expected: "../a'b?key=value" },
+  {
+    source: "https://example.test/path'o/catalog.json?token=DEMO42",
+    expected: "https://example.test/path'o/catalog.json?token=***",
+  },
+  {
+    source: "https://example.test/catalog.json?token=demo?private",
+    expected: "https://example.test/catalog.json?token=***",
+  },
   { source: "/m/tools", expected: "/m/tools" },
   { source: "~/m/tools", expected: "~/m/tools" },
   { source: "C:\\m", expected: "C:\\m" },

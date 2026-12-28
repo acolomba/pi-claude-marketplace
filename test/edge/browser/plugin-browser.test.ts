@@ -11950,6 +11950,45 @@ describe("PBM-01: Add marketplace in the browser", () => {
     });
   }
 
+  for (const [source, visible, quoted] of [
+    [
+      "https://example.test/path'o/catalog.json?token=DEMO42",
+      "https://example.test/path'o/catalog.json?token=***",
+      true,
+    ],
+    [
+      "https://example.test/catalog.json?token=demo?private",
+      "https://example.test/catalog.json?token=***",
+      false,
+    ],
+  ] as const) {
+    test("Add masks a complete address in progress and Messages for " + visible, async () => {
+      // arrange
+      const running = delayedCommand();
+      const view = setup([own], { theme, perform: () => running.promise });
+      await view.press(...toMarkets, addKey, ...letters(source));
+
+      // act
+      const working = await view.press(enter);
+      running.resolve(failure);
+      await setImmediate();
+
+      // assert
+      assert.ok(working.includes("Adding " + visible + "…"));
+      assert.deepStrictEqual(view.session.messages[0]?.commands, [
+        "/claude:plugin marketplace add " +
+          (quoted ? JSON.stringify(visible) : visible) +
+          " --scope user",
+      ]);
+      assert.deepStrictEqual(view.session.messages[0]?.selection, {
+        action: "marketplace add",
+        source,
+        scope: "user",
+        local: false,
+      });
+    });
+  }
+
   test("the running command names its source without a password, and the source takes no key", async () => {
     // arrange
     const running = delayedCommand();

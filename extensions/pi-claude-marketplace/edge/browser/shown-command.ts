@@ -5,6 +5,7 @@ import { redactCredentials } from "../../shared/redact-credentials.ts";
 
 import { clean } from "./browser-text.ts";
 import { isMarketCommand, marketArgs, type MarketCommand } from "./market-command.ts";
+import { maskFields } from "./marketplace-source.ts";
 
 import type { BulkInstall, PickerResult } from "./plugin-browser.ts";
 
@@ -80,7 +81,11 @@ function quoted(text: string): string {
  */
 export function shownSource(source: string): string {
   const password = /^(?:([a-z][a-z\d+.-]*:\/\/)[^\s/?#@:]*:|[^\s/?#@:]*:(?![/\\])).*@/iu;
-  return clean(redactCredentials(source.replace(password, "$1***@")));
+  const address = source.replace(password, "$1***@");
+  // Scan fields before the free-text redactor can split a URL at a quote.
+  const fields = /^[a-z][a-z\d+.-]*:\/\//iu.test(address) ? address.search(/[?#]/u) : -1;
+  const safe = fields < 0 ? address : address.slice(0, fields) + maskFields(address.slice(fields));
+  return clean(redactCredentials(safe));
 }
 
 /** What a user types for the same result. The browser only shows it and never runs it. */
