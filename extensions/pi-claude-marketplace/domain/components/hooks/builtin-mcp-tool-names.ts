@@ -87,8 +87,9 @@ export interface McpToolIdentity {
   /** D-PG1-08: the full adapter name recovered for this tool. */
   readonly claudeName?: string;
   /**
-   * D-PO5-04: Claude Code's name of a tool of a server in memory, when a result gives
-   * the tool's own name. A hook runs for it beside the name that Pi has.
+   * D-PO5-04: Claude Code's name of the tool, when pi-mcp-adapter told the server and the
+   * tool's own name and the name that Pi has shows another one. A hook runs for it
+   * beside the name that Pi has.
    */
   readonly ownName?: string;
   /**
@@ -208,13 +209,32 @@ export function proxiedIdentity(piName: string, proxied: ProxiedTool): McpToolId
   return { piName, builtinServer: undefined, memoryServer: proxied.serverKey, proxied };
 }
 
+/** A tool as pi-mcp-adapter names it when it is about to call the tool's server (D-PO5-04). */
+export interface AdapterTool {
+  /** The key of the server. */
+  readonly server: string;
+  /** The tool's own name, as the server gives it. */
+  readonly tool: string;
+  /** The name that the adapter shows of the tool, which a direct tool has in Pi. */
+  readonly shownName?: string;
+}
+
 /**
- * D-PO5-04: the identity of a call that reaches the tool `tool` of the memory
- * server with the key `key`, where `tool` is the tool's own name. The name is
- * known, so the hooks compare Claude Code's name of the tool and no other.
+ * D-PO5-04: Claude Code's name of the tool `tool`, by its own name, of the server that
+ * Claude Code knows as `server`.
  */
-export function reachedToolIdentity(key: string, tool: string): McpToolIdentity {
-  const name = `${memoryServerPrefix(key)}${tool}`.replaceAll(CLAUDE_FOLDED_CHARACTER, "_");
+export function claudeToolName(server: string, tool: string): string {
+  return `${MCP_TOOL_PREFIX}${server}${SEGMENT_SEPARATOR}${tool}`.replaceAll(
+    CLAUDE_FOLDED_CHARACTER,
+    "_",
+  );
+}
+
+/**
+ * D-PO5-04: the identity of a call that reaches a tool whose Claude Code name is
+ * `name`. The name is known, so the hooks compare it and no other.
+ */
+export function reachedToolIdentity(name: string): McpToolIdentity {
   return { piName: name, claudeName: name, builtinServer: undefined };
 }
 
@@ -236,16 +256,43 @@ export function isProxiedTool(tool: McpToolIdentity, proxied: ProxiedTool): bool
 }
 
 /**
- * D-PO5-04: whether the call of `tool` asks for the tool `ownName` of the memory
- * server with the key `key`, where `ownName` is the tool's own name. The hash of a
- * name that Pi cut is compared, so unlike `isProxiedTool`, no other tool counts.
+ * D-PO5-04: whether the call of `tool` asks for the tool `reached`. The hash of a name
+ * that Pi cut is compared, so unlike `mayReachTool`, no other tool counts.
  */
-export function asksForMemoryTool(tool: McpToolIdentity, key: string, ownName: string): boolean {
+export function asksForReachedTool(tool: McpToolIdentity, reached: AdapterTool): boolean {
+  const { server, tool: ownName, shownName } = reached;
+  if (tool.memoryServer === undefined) {
+    return tool.piName === shownName || deferredNames(server, ownName).includes(tool.piName);
+  }
+
   return (
-    tool.memoryServer === key &&
+    tool.memoryServer === server &&
     (tool.proxied === undefined
-      ? piToolNames(memoryServerNames(key), ownName).includes(tool.piName)
+      ? deferredNames(server, ownName).includes(tool.piName)
       : proxiedToolIs(tool.proxied, ownName))
+  );
+}
+
+/**
+ * D-PO5-04: whether a call that the hooks judged as one of `judged` can be the call
+ * that reaches `reached`. A name with a hash shows only the start of the tool, because
+ * the hash of a tool that reads a resource covers the resource's address too.
+ */
+export function mayReachTool(judged: McpToolIdentity, reached: AdapterTool): boolean {
+  const { server, tool: ownName } = reached;
+  if (judged.proxied !== undefined) {
+    return judged.proxied.serverKey === server && proxiedToolIs(judged.proxied, ownName);
+  }
+
+  if (judged.memoryServer !== undefined) {
+    return isProxiedTool(judged, { serverKey: server, spelling: ownName });
+  }
+
+  return (
+    asksForReachedTool(judged, reached) ||
+    (NAME_HASH_SUFFIX.test(judged.piName) &&
+      judged.piName.replace(NAME_HASH_SUFFIX, "") ===
+        foldedToolName(memoryServerNames(server), ownName).slice(0, PI_KEPT_NAME_LENGTH))
   );
 }
 
@@ -283,6 +330,12 @@ interface FoldedServer {
   readonly hashedName: string;
   /** The text that starts Pi's names of the server's tools, before the `__`. */
   readonly namespace: string;
+}
+
+// The names that Pi can have for the tool `tool` of the server with the key `key` when
+// pi-mcp-adapter does not register the tool directly.
+function deferredNames(key: string, tool: string): readonly string[] {
+  return piToolNames(memoryServerNames(key), tool);
 }
 
 // D-PO5-04: a key is Claude Code's name of the server and one more `_`.
@@ -330,14 +383,6 @@ function claudeServerPrefix({ claudeName }: FoldedServer): string {
   return `${MCP_TOOL_PREFIX}${claudeName}${SEGMENT_SEPARATOR}`;
 }
 
-/**
- * D-PO5-04: the `mcp__<server>__` text that starts Claude Code's names of the tools of
- * the memory server with the key `key`.
- */
-export function memoryServerPrefix(key: string): string {
-  return claudeServerPrefix(memoryServerNames(key));
-}
-
 // The tool that `literal` names on `server`, or `undefined` for the name of a
 // tool of another server.
 function literalToolOf(literal: string, server: FoldedServer): string | undefined {
@@ -360,9 +405,14 @@ function literalToolOf(literal: string, server: FoldedServer): string | undefine
  * Claude Code's name with a `_` there names the tool too. A tool of a server in
  * memory follows the rule of Pi's built-in MCP, with the server's key in place
  * of the registered name (D-PO5-04). A call of a proxy tool is named by the tool
- * that it asks for, in each spelling the adapter accepts.
+ * that it asks for, in each spelling the adapter accepts. When the adapter told the
+ * tool's own name, Claude Code's name of the tool names it too.
  */
 export function toolLiteralNames(literal: string, tool: McpToolIdentity): boolean {
+  if (literal === tool.ownName) {
+    return true;
+  }
+
   const server = toolServerOf(tool);
   if (server === undefined) {
     return (
@@ -370,10 +420,6 @@ export function toolLiteralNames(literal: string, tool: McpToolIdentity): boolea
       literal === claudeFormToolName(tool) ||
       fittedAdapterToolName(literal) === tool.piName
     );
-  }
-
-  if (literal === tool.ownName) {
-    return true;
   }
 
   const named = literalToolOf(literal, server);
@@ -446,13 +492,15 @@ function leavesOutFoldedNames(source: string): boolean {
  * pattern gets them all: `delete[^_]repo` asks for a `-` without writing one.
  *
  * For a tool of a server from the adapter's file, the adapter's name follows when a
- * character such as `/` makes it differ from Claude Code's.
+ * character such as `/` makes it differ from Claude Code's. When the adapter told the
+ * tool's own name, Claude Code's name of the tool comes last.
  */
 export function hookPatternNames(tool: McpToolIdentity, source: string): readonly string[] {
   const server = toolServerOf(tool);
   const seen = claudeFormToolName(tool);
+  const own = tool.ownName === undefined ? [] : [tool.ownName];
   if (server === undefined) {
-    return [...new Set([seen, tool.claudeName ?? tool.piName])];
+    return [...new Set([seen, tool.claudeName ?? tool.piName, ...own])];
   }
 
   const prefix = claudeServerPrefix(server);
@@ -463,7 +511,6 @@ export function hookPatternNames(tool: McpToolIdentity, source: string): readonl
       .map((name) => `${prefix}${name}`);
   }
 
-  const own = tool.ownName === undefined ? [] : [tool.ownName];
   if (!seen.startsWith(prefix)) {
     return [seen, ...own];
   }
@@ -536,12 +583,17 @@ export function memoryToolExcludes(key: string, tool: string): readonly string[]
  * recovered full name is compared instead. Without one, a prefix longer than
  * the kept part cannot name the tool: a sibling server can share those
  * characters, and a hook running for the wrong server is worse than one that
- * does not run.
+ * does not run. When the adapter told the tool's own name, the prefix of Claude Code's
+ * name of the tool names the server too.
  */
 export function serverPrefixNames(prefix: string, tool: McpToolIdentity): boolean {
   const server = toolServerOf(tool);
   if (server !== undefined) {
     return prefix === claudeServerPrefix(server);
+  }
+
+  if (tool.ownName?.startsWith(prefix) === true) {
+    return true;
   }
 
   if (tool.claudeName !== undefined) {

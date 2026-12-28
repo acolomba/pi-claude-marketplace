@@ -7,19 +7,22 @@
 // Pi's call, so the server, the tool, and the arguments tell which call it is
 // for. With that, a hook that already ran for the call does not run for it
 // again. An open call also keeps the tool that it reached, because the result of
-// a failed call does not name its tool.
+// a failed call does not name its tool. The tool of a direct call stays known for the
+// later calls of the same Pi tool, whose hooks can then judge it before the call.
 
 import { isDeepStrictEqual } from "node:util";
 
+import { mapPiToClaudeToolName } from "../../domain/components/hook-tool-names.ts";
 import {
-  asksForMemoryTool,
-  isProxiedTool,
+  asksForReachedTool,
+  mayReachTool,
   MCP_PROXY_TOOL,
-  MCP_TOOL_PREFIX,
 } from "../../domain/components/hooks/builtin-mcp-tool-names.ts";
-import { proxiedToolIs } from "../../domain/components/hooks/proxied-tool-names.ts";
 
-import type { McpToolIdentity } from "../../domain/components/hooks/builtin-mcp-tool-names.ts";
+import type {
+  AdapterTool,
+  McpToolIdentity,
+} from "../../domain/components/hooks/builtin-mcp-tool-names.ts";
 import type { ToolCallEvent } from "../../platform/pi-api.ts";
 
 // A copy of the arguments of a call takes time for each value in them. A call over one
@@ -40,22 +43,20 @@ interface OpenCall {
 
 type OpenCallEntry = readonly [string, OpenCall];
 
-/** The name of a tool of a server in memory. */
-export interface ReachedToolName {
-  /** The key of the server. */
-  readonly server: string;
-  /** The tool's own name, as the server gives it. */
-  readonly tool: string;
-}
+/** The key of a server of pi-mcp-adapter, and the own name of a tool of it. */
+export type ReachedToolName = Pick<AdapterTool, "server" | "tool">;
 
-/** A tool of a server in memory that a call reaches. */
-export interface ReachedTool extends ReachedToolName {
+/** A tool that a call reaches. */
+export interface ReachedTool extends AdapterTool {
   readonly args: Readonly<Record<string, unknown>>;
 }
 
 /** The MCP tool calls that have not ended (D-PO5-04). */
 export interface OpenCalls {
-  /** Keeps `event`, when it is a call of an MCP tool. */
+  /**
+   * Keeps `event`, when it can be a call of an MCP tool. pi-mcp-adapter can give a tool
+   * a name without `mcp__`, so that is each call but one of Pi's own tools.
+   */
   readonly begin: (event: ToolCallEvent) => void;
   /**
    * The keys of the hooks that ran for the call `toolCallId` as a call of
@@ -86,6 +87,13 @@ export interface OpenCalls {
    * known for certain.
    */
   readonly reachedBy: (toolCallId: string) => ReachedToolName | undefined;
+  /**
+   * The tool that an earlier call of Pi's tool `toolName` reached for certain. It stays
+   * known after the call, also after `clear`.
+   */
+  readonly knownTool: (toolName: string) => ReachedToolName | undefined;
+  /** Whether a direct call reached the tool `reached` for certain. */
+  readonly knows: (reached: ReachedToolName) => boolean;
   /** Drops the call `toolCallId`, and says whether it issued a nested call. */
   readonly end: (toolCallId: string) => boolean;
   readonly clear: () => void;
@@ -100,13 +108,6 @@ export interface OpenCalls {
   };
 }
 
-// Whether a call that the hooks judged as `judged` can reach `tool` of `server`.
-function canReach(judged: McpToolIdentity, { server, tool }: ReachedTool): boolean {
-  return judged.proxied === undefined
-    ? isProxiedTool(judged, { serverKey: server, spelling: tool })
-    : judged.proxied.serverKey === server && proxiedToolIs(judged.proxied, tool);
-}
-
 // Whether `call` asks a proxy that reaches tools of `server`, under any name. The
 // gateway can reach another server than the one that the text of its call shows.
 function asksProxyOf(server: string, { toolName, judged }: OpenCall): boolean {
@@ -118,7 +119,9 @@ function asksProxyOf(server: string, { toolName, judged }: OpenCall): boolean {
 // The last of the calls `sent` that can be the one that reaches `reached`: a call of the
 // tool itself, or else a call that a proxy can have passed on under another name.
 function lastReaching(sent: readonly OpenCallEntry[], reached: ReachedTool): string | undefined {
-  const named = sent.filter(([, { judged }]) => judged.some(({ tool }) => canReach(tool, reached)));
+  const named = sent.filter(([, { judged }]) =>
+    judged.some(({ tool }) => mayReachTool(tool, reached)),
+  );
   const [id] =
     named.at(-1) ?? sent.filter(([, call]) => asksProxyOf(reached.server, call)).at(-1) ?? [];
   return id;
@@ -131,13 +134,17 @@ interface AskingCall {
 }
 
 // Whether the name or the input of a call asks for the tool `reached`.
-function asksFor({ tools }: AskingCall, { server, tool: ownName }: ReachedToolName): boolean {
-  return tools.some((tool) => asksForMemoryTool(tool, server, ownName));
+function asksFor({ tools }: AskingCall, reached: AdapterTool): boolean {
+  return tools.some((tool) => asksForReachedTool(tool, reached));
+}
+
+function isDirect({ tools }: AskingCall): boolean {
+  return tools.some(({ proxied }) => proxied === undefined);
 }
 
 // The calls among `calls` that ask for `reached`. A proxy hands its call over to a
 // nested call, and then only the nested one counts.
-function lastAsking(calls: readonly AskingCall[], reached: ReachedToolName): readonly AskingCall[] {
+function lastAsking(calls: readonly AskingCall[], reached: AdapterTool): readonly AskingCall[] {
   const asking = calls.filter((call) => asksFor(call, reached));
   return asking.filter(({ id }) => !asking.some(({ call }) => call.parentToolCallId === id));
 }
@@ -150,10 +157,10 @@ function lastAsking(calls: readonly AskingCall[], reached: ReachedToolName): rea
  */
 function certainlyReaching(
   calls: readonly AskingCall[],
-  reached: ReachedToolName,
+  reached: AdapterTool,
 ): readonly AskingCall[] {
   const last = lastAsking(calls, reached);
-  const direct = last.filter(({ tools }) => tools.some(({ proxied }) => proxied === undefined));
+  const direct = last.filter(isDirect);
   const able = direct.length > 0 ? direct : last;
   const isUncertain =
     able.some(({ tools }) => !isDeepStrictEqual(tools, able[0]?.tools)) ||
@@ -195,6 +202,7 @@ function copiedArguments(sent: unknown): unknown {
 /** Creates the record of the open calls of one hooks runtime. */
 export function createOpenCalls(): OpenCalls {
   const calls = new Map<string, OpenCall>();
+  const knownTools = new Map<string, ReachedToolName>();
   return {
     begin({ toolName, toolCallId, parentToolCallId }) {
       const parent = parentToolCallId === undefined ? undefined : calls.get(parentToolCallId);
@@ -202,7 +210,7 @@ export function createOpenCalls(): OpenCalls {
         parent.nested = true;
       }
 
-      if (toolName === MCP_PROXY_TOOL || toolName.startsWith(MCP_TOOL_PREFIX)) {
+      if (mapPiToClaudeToolName(toolName) === toolName) {
         calls.set(toolCallId, {
           toolName,
           parentToolCallId,
@@ -224,18 +232,24 @@ export function createOpenCalls(): OpenCalls {
         call.passed = copiedArguments(sentArguments());
       }
     },
-    keepReached({ server, tool, args }, toolsOf) {
+    keepReached(target, toolsOf) {
+      const { server, tool, args } = target;
       const sent = [...calls].filter(([, { passed }]) => isDeepStrictEqual(passed, args));
       const asked = (sent.length > 0 ? sent : [...calls]).map(([id, call]) => ({
         id,
         call,
         tools: toolsOf(id, call.toolName),
       }));
-      if (sent.length === 0 && lastAsking(asked, { server, tool }).length > 1) {
+      if (sent.length === 0 && lastAsking(asked, target).length > 1) {
         return;
       }
 
-      for (const { call } of certainlyReaching(asked, { server, tool })) {
+      for (const asking of certainlyReaching(asked, target)) {
+        const { call } = asking;
+        if (isDirect(asking)) {
+          knownTools.set(call.toolName, { server, tool });
+        }
+
         if (!call.reached.some((known) => known.server === server && known.tool === tool)) {
           call.reached.push({ server, tool });
         }
@@ -244,6 +258,14 @@ export function createOpenCalls(): OpenCalls {
     reachedBy(toolCallId) {
       const [only, second] = calls.get(toolCallId)?.reached ?? [];
       return second === undefined ? only : undefined;
+    },
+    knownTool(toolName) {
+      return knownTools.get(toolName);
+    },
+    knows({ server, tool }) {
+      return [...knownTools.values()].some(
+        (known) => known.server === server && known.tool === tool,
+      );
     },
     end(toolCallId) {
       const nested = calls.get(toolCallId)?.nested === true;
@@ -262,7 +284,7 @@ export function createOpenCalls(): OpenCalls {
         toolCallIds: sent.filter(ofCall).map(([id]) => id),
         ran: new Set(
           sent.flatMap(([, { judged }]) =>
-            judged.filter(({ tool }) => canReach(tool, reached)).flatMap(({ ran }) => [...ran]),
+            judged.filter(({ tool }) => mayReachTool(tool, reached)).flatMap(({ ran }) => [...ran]),
           ),
         ),
       };

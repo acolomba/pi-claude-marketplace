@@ -55,7 +55,8 @@ const KEPT_TOOL_NAME_LENGTH = MAX_TOOL_NAME_LENGTH - TOOL_NAME_HASH_LENGTH - 1;
 // namespace too, and cuts a longer namespace to a marker, a part of the
 // server's key, and a hash.
 const MAX_NAMESPACE_LENGTH = MAX_TOOL_NAME_LENGTH - "mcp__".length;
-const HASHED_NAMESPACE_MARKER = "_mcpns__h_";
+const ENCODED_NAMESPACE_MARKER = "_mcpns_";
+const HASHED_NAMESPACE_MARKER = `${ENCODED_NAMESPACE_MARKER}_h_`;
 const NAMESPACE_HASH_LENGTH = 16;
 const KEPT_NAMESPACE_LENGTH =
   MAX_NAMESPACE_LENGTH - HASHED_NAMESPACE_MARKER.length - NAMESPACE_HASH_LENGTH - 1;
@@ -99,24 +100,42 @@ export function joinedAdapterToolName(serverKey: string, tool: string): string {
   return `${prefix}${sanitized}`;
 }
 
+// The adapter's encoding of a server's key that holds a character other than a letter,
+// a digit, `_`, and `-`, or that starts with the adapter's marker. Only a server that the
+// user configures can have such a key.
+function encodedNamespaceBody(folded: string): string {
+  return Array.from(folded, (character) => {
+    if (character === "_") {
+      return "__";
+    }
+
+    return /^\w$/.test(character) ? character : `_${character.codePointAt(0)?.toString(16)}_`;
+  }).join("");
+}
+
 /**
  * D-PO5-04: the name of the own proxy tool that pi-mcp-adapter gives the server
  * with the key `key`: `mcp__` and the adapter's `formatServerNamespace`. The
  * adapter lists each other tool of a server that an extension registered in
- * memory with this text as its namespace, and starts the tool's name with it.
+ * memory with this text as its namespace, and starts the tool's name with it. It
+ * does the same for a tool of a server from its file that it does not register
+ * directly.
  *
- * `key` comes from `generatedMcpServerKey`, so it holds only letters, digits,
- * `_`, and `-`, and the adapter encodes no character of it. A namespace over
- * its limit is a marker, the start of the key, and a hash.
+ * A key that `generatedMcpServerKey` gives holds only letters, digits, `_`, and `-`,
+ * and the adapter encodes no character of it. A namespace over its limit is a
+ * marker, the start of the key, and a hash.
  */
 export function adapterProxyName(key: string): string {
-  const namespace = foldedMcpServerKey(key);
+  const folded = foldedMcpServerKey(key);
+  const isPlain = /^\w*$/.test(folded) && !folded.startsWith(ENCODED_NAMESPACE_MARKER);
+  const body = isPlain ? folded : encodedNamespaceBody(folded);
+  const namespace = isPlain ? body : `${ENCODED_NAMESPACE_MARKER}${body}`;
   if (namespace.length <= MAX_NAMESPACE_LENGTH) {
     return `mcp__${namespace}`;
   }
 
   const hash = createHash("sha256").update(namespace).digest("hex").slice(0, NAMESPACE_HASH_LENGTH);
-  return `mcp__${HASHED_NAMESPACE_MARKER}${namespace.slice(0, KEPT_NAMESPACE_LENGTH)}_${hash}`;
+  return `mcp__${HASHED_NAMESPACE_MARKER}${body.slice(0, KEPT_NAMESPACE_LENGTH)}_${hash}`;
 }
 
 function adapterToolName(plugin: string, server: string, tool: string): string {

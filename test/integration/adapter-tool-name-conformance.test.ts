@@ -345,3 +345,24 @@ for (const memoryCase of MEMORY_TOOL_CASES) {
     assert.strictEqual(proxyName, `mcp__${adapter.formatServerNamespace(serverKey)}`);
   });
 }
+
+for (const serverKey of [
+  "my-server",
+  "my api.v1",
+  "_mcpns_a",
+  "caf\u00e9",
+  `team.${"s".repeat(60)}`,
+]) {
+  test(`D-PO5-04: names the namespace of the user's server ${serverKey} as pi-mcp-adapter does`, async (t) => {
+    // arrange
+    const peer = await findPiMcpAdapterPackage();
+    t.diagnostic(`pi-mcp-adapter ${peer.version} at ${peer.root}`);
+    const adapter = await loadPiMcpAdapterModule<PiMcpAdapterTypes>(peer, "types");
+
+    // act
+    const proxyName = adapterProxyName(serverKey);
+
+    // assert
+    assert.strictEqual(proxyName, `mcp__${adapter.formatServerNamespace(serverKey)}`);
+  });
+}

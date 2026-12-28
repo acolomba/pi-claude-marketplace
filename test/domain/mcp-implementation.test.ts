@@ -90,6 +90,12 @@ describe("adapterProxyName", () => {
       key: `plugin_demo-x_${"s".repeat(47)}_`,
       proxyName: `mcp___mcpns__h_plugin_demo_x_${"s".repeat(18)}_3488d144df73cfa8`,
     },
+    { title: "a key with a dot", key: "my_api.v1", proxyName: "mcp___mcpns_my__api_2e_v1" },
+    {
+      title: "a key that starts with the adapter's marker",
+      key: "_mcpns_a",
+      proxyName: "mcp___mcpns___mcpns__a",
+    },
   ]) {
     test(`names the server's own proxy tool for ${title} (D-PO5-04)`, () => {
       // act

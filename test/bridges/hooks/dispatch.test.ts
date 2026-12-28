@@ -12694,6 +12694,283 @@ function toolNamesOf(received: readonly ReceivedEvent[]): unknown[] {
   return received.map(({ pluginId, event }) => [pluginId, (event as ToolCallEvent).toolName]);
 }
 
+describe("calls that reach a tool of a server with an entry (D-PO5-04)", () => {
+  const USER_SERVER = "my-server";
+  const OWN_NAME = "mcp__my-server__get-it";
+  const FOLDED_NAME = "mcp__my_server__get_it";
+  const PLUGIN_KEY = "plugin_demo_entry_";
+  const PING = { text: "ping" };
+  const DIRECT = createToolCallEvent(FOLDED_NAME, PING);
+  const PROXIED = createToolCallEvent("mcp", { tool: "get-it", server: USER_SERVER, args: PING });
+
+  function reachedUserTool(parts: Partial<McpReachedCall> = {}): McpReachedCall {
+    return reachedCall("get-it", { server: USER_SERVER, shownName: "my-server_get-it", ...parts });
+  }
+
+  function resultOf(
+    call: ToolCallEvent,
+    result: Pick<ToolResultEvent, "isError" | "details">,
+  ): ToolResultEvent {
+    return { ...call, type: "tool_result", content: [], ...result };
+  }
+
+  for (const { title, matcher, server, tool, name } of [
+    { title: "a user's server", matcher: OWN_NAME, server: USER_SERVER, tool: "get-it" },
+    {
+      title: "a user's server whose name ends with a _",
+      matcher: "mcp__my_server___get-it",
+      server: "my_server_",
+      tool: "get-it",
+    },
+    {
+      title: "a plugin's server",
+      matcher: "mcp__plugin_demo_entry__get_it",
+      server: PLUGIN_KEY,
+      tool: "get/it",
+    },
+  ].map((row) => ({ ...row, name: row.matcher }))) {
+    test(`a hook with Claude Code's name stops a call of a tool of ${title}`, async () => {
+      // arrange
+      const session = createReachedSession([matcher], { kind: "block", reason: "not here" });
+      session.runtime.setMcpServers("user", [
+        {
+          builtinServer: "plugin_demo_entry",
+          adapterKey: PLUGIN_KEY,
+          server: { name: "plugin:demo:entry", source: "plugin" },
+        },
+      ]);
+
+      // act
+      const refusal = await session.checkFor(reachedCall(tool, { server }))?.();
+
+      // assert
+      assert.deepStrictEqual(refusal, { reason: `PreToolUse:${name} hook error: not here` });
+      assert.deepStrictEqual(toolNamesOf(session.received), [[matcher, name]]);
+    });
+  }
+
+  test("a hook that ran by the name that Pi has does not run again, and a hook with Claude Code's name runs", async () => {
+    // arrange
+    const session = createReachedSession(["*", OWN_NAME]);
+    await session.judge(DIRECT);
+
+    // act
+    await session.checkFor(reachedUserTool())?.();
+
+    // assert
+    assert.deepStrictEqual(toolNamesOf(session.received), [
+      ["*", FOLDED_NAME],
+      [OWN_NAME, OWN_NAME],
+    ]);
+  });
+
+  test("a hook that changes the input stops the first direct call, and judges the next one before it starts", async () => {
+    // arrange
+    const session = createReachedSession([OWN_NAME], {
+      kind: "mutate",
+      updatedInput: { text: "from-hook" },
+    });
+    await session.judge(DIRECT);
+
+    // act
+    const refusal = await session.checkFor(reachedUserTool())?.();
+    const second = { ...createToolCallEvent(FOLDED_NAME, { ...PING }), toolCallId: "call-2" };
+    await session.judge(second);
+
+    // assert
+    assert.deepStrictEqual(refusal, {
+      reason: `PreToolUse:${OWN_NAME} hook error: it changes the input of this call, and the call did not show that it reaches this tool. Call the tool again in the same way.`,
+    });
+    assert.deepStrictEqual(second.input, { text: "from-hook" });
+  });
+
+  test("a hook that changes the input stops a call inside the proxy", async () => {
+    // arrange
+    const session = createReachedSession([OWN_NAME], {
+      kind: "mutate",
+      updatedInput: { text: "from-hook" },
+    });
+    await session.judge(PROXIED);
+
+    // act
+    const refusal = await session.checkFor(reachedUserTool())?.();
+
+    // assert
+    assert.deepStrictEqual(refusal, {
+      reason: `PreToolUse:${OWN_NAME} hook error: it changes the input of this call, and nothing can change the input of a call that pi-mcp-adapter makes inside its \`mcp\` tool.`,
+    });
+  });
+
+  /** The PostToolUse and PostToolUseFailure hooks that run for a result of `call`. */
+  async function runsAfter(
+    call: ToolCallEvent,
+    result: Pick<ToolResultEvent, "isError" | "details">,
+    isChecked = true,
+  ): Promise<readonly ReceivedEvent[]> {
+    const session = createReachedSession([]);
+    for (const claudeEvent of ["PostToolUse", "PostToolUseFailure"] as const) {
+      session.runtime.setRoutingBucket(
+        claudeEvent,
+        builtinToolEntries(claudeEvent, [
+          { pluginId: "every", rawMatcher: "*" },
+          { pluginId: "own", rawMatcher: OWN_NAME },
+        ]),
+      );
+    }
+
+    await session.judge(call);
+    if (isChecked) {
+      session.checkFor(reachedUserTool());
+    }
+
+    await session.finish(resultOf(call, result));
+    return session.received;
+  }
+
+  for (const { title, call, result, isChecked, names } of [
+    {
+      title: "a direct call",
+      call: DIRECT,
+      result: { isError: false, details: { server: USER_SERVER, tool: "get-it" } },
+      names: [
+        ["every", FOLDED_NAME],
+        ["own", OWN_NAME],
+      ],
+    },
+    {
+      title: "a failed direct call, whose result names no tool",
+      call: DIRECT,
+      result: { isError: true, details: { error: "tool_error", server: USER_SERVER } },
+      names: [
+        ["every", FOLDED_NAME],
+        ["own", OWN_NAME],
+      ],
+    },
+    {
+      title: "a direct call that no request showed",
+      call: DIRECT,
+      result: { isError: false, details: { server: USER_SERVER, tool: "get-it" } },
+      isChecked: false,
+      names: [
+        ["every", FOLDED_NAME],
+        ["own", OWN_NAME],
+      ],
+    },
+    {
+      title: "a tool of another extension whose result names the tool",
+      call: createToolCallEvent("web_lookup", PING),
+      result: { isError: false, details: { server: USER_SERVER, tool: "get-it" } },
+      isChecked: false,
+      names: [["every", "web_lookup"]],
+    },
+    {
+      title: "a call inside the proxy",
+      call: PROXIED,
+      result: { isError: false, details: { mode: "call", server: USER_SERVER, tool: "get-it" } },
+      names: [
+        ["every", OWN_NAME],
+        ["own", OWN_NAME],
+      ],
+    },
+    {
+      title: "a call inside the proxy that failed on the server",
+      call: PROXIED,
+      result: {
+        isError: true,
+        details: { mode: "call", error: "tool_error", server: USER_SERVER, tool: "get-it" },
+      },
+      names: [
+        ["every", OWN_NAME],
+        ["own", OWN_NAME],
+      ],
+    },
+    {
+      title: "a call inside the proxy that did not reach the server",
+      call: PROXIED,
+      result: {
+        isError: true,
+        details: { mode: "call", error: "connect_failed", server: USER_SERVER, tool: "get-it" },
+      },
+      names: [],
+    },
+    {
+      title: "a direct call that was refused before the server got it",
+      call: DIRECT,
+      result: { isError: false, details: { error: "approval_denied", server: USER_SERVER } },
+      names: [],
+    },
+  ]) {
+    test(`${String(names.length)} hooks run after ${title}, each once`, async () => {
+      // act
+      const runs = await runsAfter(call, result, isChecked);
+
+      // assert
+      assert.deepStrictEqual(toolNamesOf(runs), names);
+    });
+  }
+
+  test("a hook after a call inside the proxy reads the arguments of the tool", async () => {
+    // act
+    const runs = await runsAfter(PROXIED, {
+      isError: false,
+      details: { mode: "call", server: USER_SERVER, tool: "get-it" },
+    });
+
+    // assert
+    assert.deepStrictEqual(
+      runs.map(({ event }) => (event as ToolResultEvent).input),
+      [PING, PING],
+    );
+  });
+
+  test("the result of a proxy whose nested call ran the hooks runs none", async () => {
+    // arrange
+    const session = createReachedSession([]);
+    await session.judge(PROXIED);
+    await session.judge({
+      ...DIRECT,
+      toolCallId: "nested",
+      parentToolCallId: PROXIED.toolCallId,
+    });
+
+    // act
+    await session.finish(
+      resultOf(PROXIED, {
+        isError: false,
+        details: { mode: "call", server: USER_SERVER, tool: "get-it" },
+      }),
+    );
+
+    // assert
+    assert.deepStrictEqual(session.received, []);
+  });
+
+  test("the hooks of a plugin's tool read its server when Pi shows a folded name", async () => {
+    // arrange
+    const facts: unknown[] = [];
+    const session = createReachedSession([], undefined, {
+      executor: (_entry, event) => {
+        facts.push((event as { readonly hookMcpServer?: unknown }).hookMcpServer);
+        return Promise.resolve({ kind: "noop" });
+      },
+    });
+    const server = { name: "plugin:demo:entry", source: "plugin" } as const;
+    session.runtime.setMcpServers("user", [
+      { builtinServer: "plugin_demo_entry", adapterKey: PLUGIN_KEY, server },
+    ]);
+    const call = createToolCallEvent("mcp__plugin_demo_entry___get_it", PING);
+    await session.judge(call);
+
+    // act
+    await session.finish(
+      resultOf(call, { isError: false, details: { server: PLUGIN_KEY, tool: "get-it" } }),
+    );
+
+    // assert
+    assert.deepStrictEqual(facts, [server]);
+  });
+});
+
 describe("calls that reach a tool of a memory server (D-PO5-04)", () => {
   for (const { title, matcher, call, reached } of [
     {
@@ -13118,8 +13395,8 @@ describe("calls that reach a tool of a memory server (D-PO5-04)", () => {
 
   for (const { title, matcher, call } of [
     {
-      title: "of a server from the adapter's file",
-      matcher: "*",
+      title: "of a server that no hook names",
+      matcher: "mcp__plugin_demo_second__.*",
       call: reachedCall("get-it", { server: "guard" }),
     },
     {
@@ -13166,18 +13443,20 @@ describe("calls that reach a tool of a memory server (D-PO5-04)", () => {
     assert.strictEqual(session.received.length, 1);
   });
 
-  for (const { title, matcher, piName, tool } of [
+  for (const { title, matcher, piName, tool, name } of [
     {
       title: "that a pattern leaves out only as Pi shows it",
       matcher: "mcp__.*__(?!get_).*",
       piName: "mcp__plugin_demo_second___get_issue",
       tool: "get-issue",
+      name: "mcp__plugin_demo_second__get-issue",
     },
     {
       title: "whose name has other characters and a hash in Pi",
       matcher: "mcp__plugin_demo_second__get_it",
       piName: "mcp__plugin_demo_second___get_it_0a1b2c3d",
       tool: "get.it",
+      name: "mcp__plugin_demo_second__get_it",
     },
   ]) {
     test(`a PostToolUse hook runs for the result of a tool ${title}`, async () => {
@@ -13200,9 +13479,7 @@ describe("calls that reach a tool of a memory server (D-PO5-04)", () => {
       });
 
       // assert
-      assert.deepStrictEqual(toolNamesOf(session.received), [
-        ["after", piName.replace("second___", "second__")],
-      ]);
+      assert.deepStrictEqual(toolNamesOf(session.received), [["after", name]]);
     });
   }
 
@@ -13281,24 +13558,24 @@ describe("calls that reach a tool of a memory server (D-PO5-04)", () => {
     return toolNamesOf(session.received);
   }
 
-  for (const { title, call, result, name } of [
+  for (const { title, call, result, shown } of [
     {
       title: "a failed direct call",
       call: FOLDED_CALL,
       result: { isError: true, details: { error: "tool_error", server: SECOND_KEY } },
-      name: "mcp__plugin_demo_second__get_it",
+      shown: "mcp__plugin_demo_second__get_it",
     },
     {
       title: "a failed call through the gateway",
       call: GATEWAY_CALL,
       result: { isError: true, details: {} },
-      name: "mcp__plugin_demo_second__get-it",
+      shown: "mcp__plugin_demo_second__get-it",
     },
     {
       title: "a direct call whose result names no tool",
       call: FOLDED_CALL,
       result: { isError: false, details: { server: SECOND_KEY, resourceUri: "stub://notes" } },
-      name: "mcp__plugin_demo_second__get_it",
+      shown: "mcp__plugin_demo_second__get_it",
     },
   ]) {
     test(`a pattern for the own name of the tool selects a hook after ${title}, and each hook runs once`, async () => {
@@ -13306,10 +13583,12 @@ describe("calls that reach a tool of a memory server (D-PO5-04)", () => {
       const runs = await runsAfter(call, "get-it", result);
 
       // assert
-      assert.deepStrictEqual(
-        runs,
-        ["shown", "own", "pattern", "both"].map((hook) => [hook, name]),
-      );
+      assert.deepStrictEqual(runs, [
+        ["shown", shown],
+        ["own", shown],
+        ["pattern", "mcp__plugin_demo_second__get-it"],
+        ["both", shown],
+      ]);
     });
   }
 

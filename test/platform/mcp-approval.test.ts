@@ -82,12 +82,38 @@ for (const { origin, isToolCall } of [
         requestId: "request-1",
         server: "plugin_demo_srv_",
         tool: "get-it",
+        shownName: "mcp__plugin_demo_srv__get-it",
         args: { text: "hello" },
         isToolCall,
       },
     ]);
   });
 }
+
+test("gives the check a call whose request shows no name of the tool (D-PO5-04)", async () => {
+  // arrange
+  const bus = createEventBus();
+  const calls: McpReachedCall[] = [];
+  onMcpToolReached(bus, (call) => {
+    calls.push(call);
+    return undefined;
+  });
+  const { prefixedToolName: _, ...request } = approvalRequest();
+
+  // act
+  await askForApproval(bus, request);
+
+  // assert
+  assert.deepStrictEqual(calls, [
+    {
+      requestId: "request-1",
+      server: "plugin_demo_srv_",
+      tool: "get-it",
+      args: { text: "hello" },
+      isToolCall: true,
+    },
+  ]);
+});
 
 for (const { title, refusal, expected } of [
   { title: "lets a call go on", refusal: undefined, expected: "abstain" },
