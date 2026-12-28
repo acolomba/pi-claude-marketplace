@@ -678,6 +678,30 @@ test("D-PL5-32: skips a relative entry of a hosted marketplace as no longer inst
   });
 });
 
+test("D-CPL5-08: skips a plugin whose marketplace entry is refused, and names the field and the rule", async (t) => {
+  // arrange
+  const seed = await seedUpdate({ installed: installedRecord("1.0.0"), source: 5 });
+  t.after(() => rm(seed.cwd, { force: true, recursive: true }));
+
+  // act
+  const outcome = await prepare(seed);
+
+  // assert
+  assert.deepStrictEqual(outcome, {
+    partition: "skipped",
+    name: "hello",
+    fromVersion: "1.0.0",
+    notes: [
+      'Plugin "hello" is no longer installable: malformed marketplace entry: source: Invalid input',
+    ],
+    reasons: ["no longer installable"],
+    refusal: "malformed marketplace entry: source: Invalid input",
+    declaresAgents: false,
+    declaresMcp: false,
+    declaresWorkflows: false,
+  });
+});
+
 test("SRC-01: fails a path source whose directory is missing as source missing at the installed version", async (t) => {
   // arrange
   const seed = await seedUpdate({ installed: installedRecord("1.0.0"), source: "./plugins/ghost" });

@@ -121,10 +121,6 @@ describe("marketplace manifest schema", () => {
     [{ name: "marketplace", plugins: null }, "/plugins: must be array"],
     [{ name: "marketplace", plugins: {} }, "/plugins: must be array"],
     [
-      { name: "marketplace", plugins: [{ name: "plugin" }] },
-      "/plugins/0: must have required properties source",
-    ],
-    [
       {
         name: "marketplace",
         plugins: [
@@ -284,7 +280,7 @@ describe("loadMarketplaceManifest", () => {
   test("D-CPL5-08: puts a stub in the place of each entry with a wrong field and keeps its siblings", async (t) => {
     // arrange
     const raw =
-      '{"name":"marketplace","plugins":[{"name":"flag","source":"./flag","strict":"yes","description":"kept out"},{"source":"./unnamed","strict":"yes"},{"name":"healthy","source":"./healthy","vendor":5}]}';
+      '{"name":"marketplace","plugins":[{"name":"flag","source":"./flag","strict":"yes","description":"kept out"},{"name":"no-source","version":"1.0.0"},{"source":"./unnamed","strict":"yes"},{"name":"healthy","source":"./healthy","vendor":5}]}';
     const manifestPath = await manifestFileWith(t, raw);
 
     // act
@@ -296,6 +292,7 @@ describe("loadMarketplaceManifest", () => {
         name: "marketplace",
         plugins: [
           refusedEntry("flag", "strict: must be boolean"),
+          refusedEntry("no-source", "source: Invalid input"),
           { name: "healthy", source: "./healthy", vendor: 5 },
         ],
       },
@@ -425,7 +422,7 @@ describe("loadMarketplaceManifest", () => {
     // arrange
     const manifestPath = await manifestFileWith(
       t,
-      '{"name":"marketplace","plugins":[{"name":"plugin","source":"./plugin","defaultEnabled":"false"}]}',
+      '{"name":"marketplace","plugins":[{"name":5,"source":"./plugin"}]}',
     );
 
     // act & assert
@@ -436,7 +433,7 @@ describe("loadMarketplaceManifest", () => {
         assert.strictEqual(error.name, "InvalidMarketplaceManifestError");
         assert.strictEqual(
           error.message,
-          "marketplace.json schema invalid: /plugins/0/defaultEnabled: must be boolean",
+          "marketplace.json schema invalid: /plugins/0/name: must be string",
         );
         assert.strictEqual(error.cause, undefined);
         return true;

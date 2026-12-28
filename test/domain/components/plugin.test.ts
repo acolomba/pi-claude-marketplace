@@ -377,12 +377,105 @@ interface FieldCase {
   readonly rule: string;
 }
 
+const OPTION = { type: "string", title: "Greeting", description: "What to say" };
+
 const FIELD_CASES: readonly FieldCase[] = [
   {
-    fields: ["strict"],
+    fields: ["strict", "defaultEnabled"],
     passes: [true, false],
     refused: ["yes", 0, null],
     rule: "must be boolean",
+  },
+  {
+    fields: [
+      "description",
+      "version",
+      "displayName",
+      "category",
+      "license",
+      "repository",
+      "$schema",
+      "types",
+      "headersHelper",
+    ],
+    passes: ["", "text"],
+    refused: [5, ["text"], null],
+    rule: "must be string",
+  },
+  {
+    fields: ["tags", "keywords"],
+    passes: [[], ["text"]],
+    refused: ["text", ["text", 5], {}, null],
+    rule: "must be an array of strings",
+  },
+  {
+    fields: ["homepage"],
+    passes: ["https://example.com/a", "mailto:ada@example.com"],
+    refused: ["", "example.com", 5, null],
+    rule: "must be a URL",
+  },
+  {
+    fields: ["author"],
+    passes: [{ name: "Ada" }, { name: "Ada", email: "a", url: "b", more: 5 }],
+    refused: ["Ada", {}, { name: "" }, { name: 5 }, null],
+    rule: "must be an object with a name",
+  },
+  {
+    fields: ["settings", "experimental.syntaxHighlighting"],
+    passes: [{}, { more: 5 }],
+    refused: ["text", [], null],
+    rule: "must be object",
+  },
+  {
+    fields: ["headers"],
+    passes: [{}, { "x-a": "text" }],
+    refused: ["text", { "x-a": 5 }, [], null],
+    rule: "must be an object of strings",
+  },
+  {
+    fields: ["userConfig"],
+    passes: [{}, { greeting: OPTION }],
+    refused: ["text", { greeting: 5 }, { greeting: { type: "string" } }, null],
+    rule: "Invalid input",
+  },
+  {
+    fields: ["commands"],
+    passes: ["./a", ["./a"], [], {}, { a: { source: "./a.md" } }],
+    refused: [5, [5], { a: 5 }, null],
+    rule: "Invalid input",
+  },
+  {
+    fields: [
+      "agents",
+      "skills",
+      "outputStyles",
+      "workflows",
+      "themes",
+      "experimental.themes",
+      "experimental.outputStyles",
+      "experimental.evals",
+    ],
+    passes: ["./a", ["./a"], []],
+    refused: [5, [5], {}, null],
+    rule: "Invalid input",
+  },
+  {
+    fields: ["monitors", "experimental.monitors"],
+    passes: ["./a", ["./a", {}], []],
+    refused: [5, [5], {}, null],
+    rule: "Invalid input",
+  },
+  {
+    fields: ["hooks", "mcpServers", "lspServers"],
+    passes: ["./a", {}, ["./a", {}], []],
+    refused: [5, [5], null],
+    rule: "Invalid input",
+  },
+  {
+    fields: ["channels"],
+    passes: [[], [{ server: "chat" }]],
+    refused: ["text", {}, [5], [{}], [{ server: 5 }], null],
+    rule: "Invalid input",
   },
 ];
 
@@ -424,6 +517,20 @@ describe("entryFault", () => {
   }
 
   const otherCases: readonly { label: string; entry: object; fault: string | undefined }[] = [
+    { label: "an entry without a source", entry: {}, fault: "source: Invalid input" },
+    { label: "a source that is null", entry: { source: null }, fault: "source: Invalid input" },
+    { label: "a source that is a list", entry: { source: [] }, fault: "source: Invalid input" },
+    { label: "an unknown source object", entry: { source: { source: "x" } }, fault: undefined },
+    {
+      label: "an author whose email is no text",
+      entry: { source: "./p", author: { name: "Ada", email: 5 } },
+      fault: "author.email: must be string",
+    },
+    {
+      label: "an author whose url is no text",
+      entry: { source: "./p", author: { name: "Ada", url: null } },
+      fault: "author.url: must be string",
+    },
     {
       label: "dependencies that are no list",
       entry: { source: "./p", dependencies: "lib" },
@@ -435,8 +542,31 @@ describe("entryFault", () => {
       fault: "dependencies.1: Invalid input",
     },
     {
-      label: "two wrong fields, of which it names the first of its own order",
-      entry: { source: "./p", dependencies: 5, strict: 5 },
+      label: "wrong values in the fields that refuse nothing",
+      entry: {
+        source: "./p",
+        engines: 5,
+        optionalDependencies: 5,
+        metadata: 5,
+        experimental: 5,
+        network: 5,
+        binaries: 5,
+        bin: 5,
+        relevance: 5,
+        icon: 5,
+        supportUrl: 5,
+        capabilities: 5,
+        subagentStatusLine: 5,
+        evals: 5,
+        syntaxHighlighting: 5,
+        Strict: 5,
+        "my-own-key": 5,
+      },
+      fault: undefined,
+    },
+    {
+      label: "several wrong fields, of which it names the first of its own order",
+      entry: { source: "./p", dependencies: 5, skills: 5, version: 5, strict: 5 },
       fault: "strict: must be boolean",
     },
   ];

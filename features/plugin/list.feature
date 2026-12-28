@@ -418,10 +418,15 @@ Feature: Plugin list
       | tools            | project           | code-review@tools | code-review | installed |         | project | 1.0.0   |
 
     Examples:
-      | wrong field     | fault                   |
-      | "strict": "yes" | strict: must be boolean |
-      | "strict": null  | strict: must be boolean |
-      | "strict": 0     | strict: must be boolean |
+      | wrong field               | fault                                 |
+      | "strict": "yes"           | strict: must be boolean               |
+      | "defaultEnabled": null    | defaultEnabled: must be boolean       |
+      | "description": 5          | description: must be string           |
+      | "author": "Ada"           | author: must be an object with a name |
+      | "homepage": "example.com" | homepage: must be a URL               |
+      | "tags": "review"          | tags: must be an array of strings     |
+      | "settings": "dark"        | settings: must be object              |
+      | "skills": 5               | skills: Invalid input                 |
 
   Scenario: The list shows the plugin.json version of a fetched git-source plugin whose entry declares none
     Given the git repository "ghp" holds these plugins:

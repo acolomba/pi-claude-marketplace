@@ -648,6 +648,21 @@ test("UPDT-02: constraintCauseFor composes an Error from a held outcome's joined
   );
 });
 
+test("D-CPL5-08: constraintCauseFor composes an Error from the refusal of a skipped outcome", () => {
+  // arrange
+  const outcome = skippedOutcome({
+    reasons: ["no longer installable"],
+    notes: ['Plugin "hello" is no longer installable: malformed marketplace entry'],
+    refusal: "malformed marketplace entry: strict: must be boolean",
+  });
+
+  // act
+  const cause = constraintCauseFor(outcome);
+
+  // assert
+  assert.deepStrictEqual(cause, new Error("malformed marketplace entry: strict: must be boolean"));
+});
+
 test("constraintCauseFor returns undefined for an outcome not held by the constraint gate", () => {
   // arrange
   const outcome = skippedOutcome({ reasons: ["up-to-date"], notes: [] });

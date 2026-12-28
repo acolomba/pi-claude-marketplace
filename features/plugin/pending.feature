@@ -102,6 +102,34 @@ Feature: Plugin pending
       | marketplace name | marketplace scope | id            | name | status      | reasons | scope   | from  | to    |
       | fixtures         | project           | demo@fixtures | demo | will update |         | project | 1.0.0 | 1.1.0 |
 
+  Scenario: An installed plugin whose entry turns invalid keeps running and is no pending change
+    Given the marketplace "fixtures" is added to the project scope
+    Given the user has run "/claude:plugin install demo@fixtures --scope project"
+    Given the marketplace "fixtures" offers these plugins:
+      | name | version |
+      | demo | 1.1.0   |
+    Given the marketplace "fixtures" publishes this manifest:
+      """
+      {
+        "name": "fixtures",
+        "owner": { "name": "features" },
+        "plugins": [{ "name": "demo", "source": "./plugins/demo", "version": "1.1.0", "strict": "yes" }]
+      }
+      """
+    When the user runs "/claude:plugin pending --scope project"
+    Then the result has these fields:
+      | kind         | reconcile-pending-empty |
+      | severity     | info                    |
+      | needs reload | false                   |
+    When the user reloads pi
+    Then the session offers these skills:
+      | command           | description            |
+      | /skill:demo-skill | A skill of demo 1.0.0. |
+    When the user runs "/claude:plugin update demo@fixtures --scope project"
+    Then the result lists these plugins:
+      | marketplace name | marketplace scope | id            | name | status  | reasons               | scope   | version | cause chain                                          | cause truncated | leaks | rollback partial |
+      | fixtures         | project           | demo@fixtures | demo | skipped | no longer installable | project | 1.0.0   | malformed marketplace entry: strict: must be boolean | false           |       |                  |
+
   Scenario: Pending lists a move a dependent's range blocks as held
     Given the marketplace "tools" is published as a dir source
     Given the marketplace "tools" offers these plugins with dependencies:

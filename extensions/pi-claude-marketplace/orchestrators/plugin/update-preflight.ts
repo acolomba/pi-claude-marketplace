@@ -26,6 +26,7 @@ import {
 import { classifyGitFailure } from "../../shared/git-failure-classifiers.ts";
 import { ownValue } from "../../shared/own-key.ts";
 import { narrowResolverNotes, narrowUnsupportedKinds } from "../../shared/probe-classifiers.ts";
+import { redactAbsolutePaths } from "../../shared/redact-absolute-paths.ts";
 import {
   withExistingScopeLock,
   withLockedStateTransaction,
@@ -659,7 +660,12 @@ function candidateFailure(
     // path, so no cause rides along.
     return narrowResolverNotes(error.shape.reasons).includes("source missing")
       ? failedCandidate(options, notes, ["source missing"])
-      : skippedCandidate(options, notes, ["no longer installable"]);
+      : {
+          ...skippedCandidate(options, notes, ["no longer installable"]),
+          ...(error.shape.refusal !== undefined && {
+            refusal: redactAbsolutePaths(error.shape.refusal),
+          }),
+        };
   }
 
   return failedCandidate(options, notes, [], cause);

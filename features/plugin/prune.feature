@@ -174,6 +174,36 @@ Feature: Plugin prune
       | app@tools | 1.0.0   | true    |
       | lib@tools | 1.2.0   | true    |
 
+  Scenario: Pruning keeps the dependency of an installed plugin whose marketplace entry turned invalid
+    Given the marketplace "tools" is published as a dir source
+    Given the marketplace "tools" offers these plugins with dependencies:
+      | name | version | dependencies |
+      | app  | 1.0.0   | lib          |
+      | lib  | 1.2.0   |              |
+    Given the marketplace "tools" is added to the project scope
+    Given the user has run "/claude:plugin install app@tools --scope project"
+    Given the marketplace "tools" publishes this manifest:
+      """
+      {
+        "name": "tools",
+        "owner": { "name": "features" },
+        "plugins": [
+          { "name": "app", "source": "./plugins/app", "version": "1.0.0", "description": 5 },
+          { "name": "lib", "source": "./plugins/lib", "version": "1.2.0" }
+        ]
+      }
+      """
+    When the user runs "/claude:plugin prune --scope project"
+    Then the result has these fields:
+      | kind         | prune-empty |
+      | severity     | info        |
+      | needs reload | false       |
+      | scope        | project     |
+    Then the installation record of the project scope holds these plugins:
+      | id        | version | enabled |
+      | app@tools | 1.0.0   | true    |
+      | lib@tools | 1.2.0   | true    |
+
   Scenario: Pruning keeps a plugin the user installed by name
     Given the marketplace "tools" is published as a dir source
     Given the marketplace "tools" offers these plugins with dependencies:

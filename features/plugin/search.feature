@@ -276,7 +276,7 @@ Feature: Plugin search
       Plugin search: 2 matched
       """
 
-  Scenario: An entry whose display name is not text still matches by its name, and its catalog still loads (SMF-01)
+  Scenario: An entry whose display name is not text matches by its name as unavailable, and its catalog still loads (SMF-01)
     Given the marketplace "tools" is published as a dir source
     Given the marketplace "tools" offers these plugins:
       | name        | version |
@@ -298,7 +298,7 @@ Feature: Plugin search
     Then pi's terminal shows this result of the command:
       """
       ○ code-review@tools [user] v1.0.0 (available)
-      ○ review-bot@tools [user] v1.0.0 (available)
+      ⊘ review-bot@tools [user] (unavailable) {invalid manifest}
 
       Plugin search: 2 matched
       """

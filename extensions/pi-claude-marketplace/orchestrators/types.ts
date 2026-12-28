@@ -589,6 +589,8 @@ export interface PluginUpdateSkippedOutcome extends PluginUpdateBase {
   readonly notes: readonly string[];
   readonly reasons: readonly ContentReason[];
   readonly partialUpgradable?: boolean;
+  /** D-CPL5-08: why the plugin can no longer be installed. */
+  readonly refusal?: string;
 }
 
 /**

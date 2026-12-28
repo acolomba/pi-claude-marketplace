@@ -4,6 +4,7 @@ import { tmpdir } from "node:os";
 import path from "node:path";
 import test, { type TestContext } from "node:test";
 
+import { ENTRY_FAULT } from "../../../extensions/pi-claude-marketplace/domain/manifest.ts";
 import { pathSource } from "../../../extensions/pi-claude-marketplace/domain/source.ts";
 import {
   buildInstalledScopeDeclarationDetail,
@@ -875,6 +876,65 @@ test("DLS-01: a record its marketplace no longer lists keeps the dependencies of
     "lib@mp": [],
   });
   assert.deepStrictEqual(indexEntries(index), { "app@mp": ["lib@mp"] });
+});
+
+/** The stub that the reader of `marketplace.json` puts in the place of a refused entry. */
+function refusedManifest(plugin: string, dependencies?: unknown): MarketplaceManifest {
+  return {
+    name: "mp",
+    plugins: [
+      {
+        name: plugin,
+        source: {},
+        ...(dependencies !== undefined && { dependencies }),
+        [ENTRY_FAULT]: "strict: must be boolean",
+      } as MarketplaceManifest["plugins"][number],
+    ],
+  };
+}
+
+test("D-CPL5-08: a record whose marketplace entry is refused keeps the dependencies of its installed copy", async () => {
+  // arrange
+  const mp = marketplaceRecord("mp", { app: { resolvedSource: copyRoot("app") } });
+  const loadManifest = manifestLoader({ [mp.manifestPath]: refusedManifest("app") });
+  const reader = ownManifests({
+    [path.join(copyRoot("app"), ".claude-plugin", "plugin.json")]: JSON.stringify({
+      name: "app",
+      dependencies: ["lib@^1.0.0"],
+    }),
+  });
+
+  // act
+  const detail = await buildScopeDeclarationDetail({
+    state: stateOf(mp),
+    locations: LOCATIONS,
+    reader,
+    loadManifest,
+  });
+
+  // assert
+  assert.deepStrictEqual(detailEntries(detail), {
+    "app@mp": [{ name: "lib", version: "^1.0.0", marketplace: "mp" }],
+  });
+});
+
+test("D-CPL5-08: a record with a refused marketplace entry and no manifest of its own keeps the dependencies of the entry", async () => {
+  // arrange
+  const mp = marketplaceRecord("mp", { app: { resolvedSource: copyRoot("app") } });
+  const loadManifest = manifestLoader({ [mp.manifestPath]: refusedManifest("app", ["lib"]) });
+
+  // act
+  const detail = await buildScopeDeclarationDetail({
+    state: stateOf(mp),
+    locations: LOCATIONS,
+    reader: ownManifests(),
+    loadManifest,
+  });
+
+  // assert
+  assert.deepStrictEqual(detailEntries(detail), {
+    "app@mp": [{ name: "lib", marketplace: "mp" }],
+  });
 });
 
 test("D-05-07: a delisted record whose installed copy is unusable ends the walk as unreadable manifest", async () => {

@@ -2795,17 +2795,20 @@ test("D-PG4-01: the lenient listing of a root-source entry lists no skill when n
 test("D-PG4-01: the lenient listing of a root-source entry that lists no string starts from the skills folder", async () => {
   await withHermeticHome(async ({ home, cwd }) => {
     // arrange
-    const mpRoot = await seedRootSourceEntry(home, cwd, [42], ROOT_SKILL_FILES);
+    const mpRoot = await seedRootSourceEntry(
+      home,
+      cwd,
+      [],
+      [...ROOT_SKILL_FILES, "hooks/hooks.json"],
+    );
+    await writeFile(path.join(mpRoot, "hooks", "hooks.json"), "{ not valid json", "utf8");
 
     // act
     const { calls, messages } = await lenientRootSourceInfo(home, cwd, mpRoot);
 
     // assert
     assert.deepStrictEqual(calls, ["agents", "commands", "skills"]);
-    assert.deepStrictEqual(
-      messages,
-      unavailableRootInfo("unsupported source", ["    skills: a, b, c"]),
-    );
+    assert.deepStrictEqual(messages, brokenHooksRootInfo(["    skills: a, b, c"]));
   });
 });
 
