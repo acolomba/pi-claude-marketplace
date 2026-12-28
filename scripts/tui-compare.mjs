@@ -22,14 +22,7 @@ import {
 } from "../features/lib/plugin-picker.ts";
 
 import { cases, journeys } from "./tui-browser-cases.mjs";
-import {
-  leaveOut,
-  obstruct,
-  publishNext,
-  seed,
-  withPair,
-  withReference,
-} from "./tui-reference.mjs";
+import { obstruct, publishNext, seed, withPair, withReference } from "./tui-reference.mjs";
 import { lacks, pinTabs, unshipped, unshippedControls, unshippedRows } from "./tui-unshipped.mjs";
 
 const deadline = 15_000;
@@ -1296,6 +1289,12 @@ const lengths = {
   "BS4-retry": 10,
   MU1: 13,
   MU2: 14,
+  "MU3-all": 8,
+  "MU3-user": 10,
+  MU4: 8,
+  "MU4-kept": 8,
+  "MU4-closed": 8,
+  MU7: 8,
   "MU5-moved": 8,
   "MU5-closed": 8,
   "MU5-held": 8,
@@ -1927,7 +1926,7 @@ function withPin(check) {
     const { BrowserPrototype } = await import(pathToFileURL(source.renderer).href);
     const opened = [];
     try {
-      await check((fixture, names) => {
+      await check((fixture) => {
         const app = new BrowserPrototype(
           undefined,
           () => {},
@@ -1936,7 +1935,6 @@ function withPin(check) {
         );
         opened.push(app);
         seed(app, { ...fixture, marketRoot: "/markets" });
-        leaveOut(app, names);
         return app;
       });
     } finally {
@@ -2640,10 +2638,10 @@ if (mode === "--negative") {
       }
     }
 
-    // One rule takes out the keys of every entry, and one the rows. Tests below draw each of them.
+    // One rule takes out the rows of every entry. Tests below draw each of them.
     const ruled = everyName.filter((name) => {
-      const { keys, rows } = unshipped[name];
-      return named.has(name) || keys || rows?.length;
+      const { rows } = unshipped[name];
+      return named.has(name) || rows?.length;
     });
     assert.deepEqual(ruled, everyName);
     assert.deepEqual(
@@ -2674,58 +2672,32 @@ if (mode === "--negative") {
       }
     }
   });
-  test("each key that Pi lacks leaves its tabs with its entry, and stays without it", async () => {
-    const letters = {
-      "ctrl+a": "Actions ^A",
-    };
-    const keyed = Object.entries(unshipped).flatMap(([name, { keys = {} }]) =>
-      Object.entries(keys).flatMap(([key, tabs]) => tabs.map((tab) => ({ name, key, tab }))),
-    );
-    assert.ok(keyed.length);
-    await withPin(async (open) => {
-      for (const { name, key, tab } of keyed) {
-        const press = (names) => {
-          const app = open(listed, names);
-          app.tab = pinTabs.indexOf(tab);
-          const drawn = plainRows(app).join("\n").includes(letters[key]);
-          app.handleInput(String.fromCharCode(key.charCodeAt(5) - 96));
-          return [drawn, app.page];
-        };
-
-        assert.deepEqual(press(everyName), [false, "root"], key + " on " + tab);
-        const [drawn, page] = press(without(name));
-        assert.equal(drawn, true, key + " on " + tab);
-        assert.notEqual(page, "root", key + " on " + tab);
+  test("Actions opens the page of its tab", async () => {
+    await withPin((open) => {
+      for (const [tab, page] of [
+        ["Marketplaces", "market-bulk"],
+        ["Installed", "bulk"],
+      ]) {
+        const app = open(listed);
+        app.tab = pinTabs.indexOf(tab);
+        assert.ok(plainRows(app).some((row) => row.includes("Actions ^A")));
+        app.handleInput(String.fromCharCode(1));
+        assert.equal(app.page, page);
       }
-
-      const app = open(listed, everyName);
-      app.tab = pinTabs.indexOf("Installed");
-      assert.ok(plainRows(app).some((row) => row.endsWith("   Actions ^A")));
     });
   });
-  test("a sentence of an empty list names no control that Pi lacks", async () => {
+  test("an empty list points to updating a marketplace", async () => {
     const { fixture } = cases.find(({ id }) => id === "E3");
     await withPin((open) => {
-      const sentence = (page, names) => {
-        const app = open(fixture, names);
-        if (page) {
-          app.go(page, { market: app.markets[0] });
-        }
-
-        return app.emptyText();
-      };
-
-      const lead = "No plugins in your marketplaces. ";
-      assert.equal(sentence(undefined, everyName), lead + "See Installed.");
-      assert.equal(sentence("market-plugins", everyName), "No plugins in this marketplace.");
-      const names = without("marketplace actions");
+      const app = open(fixture);
       assert.equal(
-        sentence(undefined, names),
-        lead + "Add a marketplace, or update the ones you have.",
+        app.emptyText(),
+        "No plugins in your marketplaces. Add a marketplace, or update the ones you have.",
       );
-      assert.match(
-        sentence("market-plugins", names),
-        / Update marketplace refreshes its catalog\.$/u,
+      app.go("market-plugins", { market: app.markets[0] });
+      assert.equal(
+        app.emptyText(),
+        "No plugins in this marketplace. Update marketplace refreshes its catalog.",
       );
     });
   });
@@ -3069,6 +3041,9 @@ if (mode === "--negative") {
         "AD11",
         "MU1",
         "MU2",
+        "MU3",
+        "MU4",
+        "MU7",
         "MU5",
         "MU6",
         "AD12",

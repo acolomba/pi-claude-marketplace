@@ -38,7 +38,7 @@ Feature: Plugin TUI add marketplace
     When the user presses "Down Down Down Enter" in the plugin browser
     Then the plugin browser shows these controls:
       """
-      Scope ^S: (x) All  ( ) Project  ( ) User   Add marketplace ^N   Bootstrap ^B
+      Scope ^S: (x) All  ( ) Project  ( ) User   Add marketplace ^N   Actions ^A   Bootstrap ^B
       """
     Then the plugin browser shows these rows:
       """
@@ -330,7 +330,7 @@ Feature: Plugin TUI add marketplace
     When the user presses "Enter" in the plugin browser
     Then the plugin browser shows these controls:
       """
-      Scope ^S: (x) All  ( ) Project  ( ) User   Add marketplace ^N   Bootstrap ^B
+      Scope ^S: (x) All  ( ) Project  ( ) User   Add marketplace ^N   Actions ^A   Bootstrap ^B
       """
     Then the plugin browser shows these rows:
       """

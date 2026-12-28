@@ -191,7 +191,7 @@ function createMockActionHandlers(): {
 }
 
 const scopeChoices = "Scope ^S: (x) All  ( ) Project  ( ) User";
-const scopeControl = scopeChoices + "   Add marketplace ^N   Bootstrap ^B";
+const scopeControl = scopeChoices + "   Add marketplace ^N   Actions ^A   Bootstrap ^B";
 const browseControls = scopeChoices + "   Filters ^F   Bootstrap ^B";
 
 test("browse rejects non-empty arguments with usage error", async () => {

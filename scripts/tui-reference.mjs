@@ -33,7 +33,7 @@ import { publishOutputStyle } from "../features/lib/published-marketplace.ts";
 import { holdStateLock } from "../features/lib/state-lock-holder.ts";
 
 import { cases, referenceDescription } from "./tui-browser-cases.mjs";
-import { lacks, pinTabs, unshipped, unshippedControls } from "./tui-unshipped.mjs";
+import { unshippedControls } from "./tui-unshipped.mjs";
 
 const pin = "a0b0e3cbfb846f1d7d836abd227ca34d931dd849";
 const repo = path.resolve(import.meta.dirname, "..");
@@ -125,35 +125,6 @@ function currentOffer(plugin, installations) {
 export const officialName = "claude-plugins-official";
 const officialSource = "anthropics/" + officialName;
 const officialAddress = "https://github.com/" + officialSource;
-
-/** The sentence of Pi for one of the pin that names a control of `names`. */
-function emptyTextWithout(names, text) {
-  if (!lacks(names, "marketplace actions")) {
-    return text;
-  }
-
-  return text
-    .replace("Add a marketplace, or update the ones you have.", "See Installed.")
-    .replace(" Update marketplace refreshes its catalog.", "");
-}
-
-/**
- * Takes out of the pin what the entries `names` of `tui-unshipped.mjs` say that Pi lacks: the
- * controls above a list with their keys, and the sentences that name one. The pin then lays
- * out, marks and runs the controls that are left.
- */
-export function leaveOut(app, names) {
-  const controls = app.controls.bind(app);
-  app.controls = () => {
-    const tab = pinTabs[app.tab];
-    return controls().filter(
-      ({ key }) => !names.some((name) => unshipped[name].keys?.[key]?.includes(tab)),
-    );
-  };
-
-  const emptyText = app.emptyText.bind(app);
-  app.emptyText = () => emptyTextWithout(names, emptyText());
-}
 
 function sourceOf(name, stored, root) {
   return name === officialName ? officialAddress : (stored?.display ?? path.join(root, name));
@@ -745,6 +716,17 @@ function recordedComponents(components) {
 // installed detail, Info, document layout and every subsequent key.
 export function seedResult(app, { markets, plugins, installations, missingSource, duplicate }) {
   if (markets.some((market) => market.next)) {
+    // The prototype stores one catalog per name. Fixture catalogs belong to each
+    // record, so give its counter the offers of the record that it is counting.
+    const counts = app.marketCounts;
+    app.marketCounts = (m) =>
+      counts.call(
+        {
+          plugins: app.plugins.filter((p) => p.scope === m.scope),
+          installations: app.installations,
+        },
+        m,
+      );
     const result = app.resultText.bind(app);
     app.resultText = (op, subject, targets, t, ...rest) => {
       if (op !== "marketplace update") {
@@ -755,6 +737,7 @@ export function seedResult(app, { markets, plugins, installations, missingSource
         (m) => (!subject || subject.name === m.name) && (!t.scope || t.scope === m.scope),
       );
       const changed = selected.filter((m) => m.next);
+      const current = selected.filter((m) => !m.next);
       for (const m of changed) {
         app.plugins = app.plugins.filter((p) => p.market !== m.name || p.scope !== m.scope);
         app.plugins.push(
@@ -767,6 +750,25 @@ export function seedResult(app, { markets, plugins, installations, missingSource
       }
 
       sortOffers(app.plugins);
+      if (!subject) {
+        const label = (m) =>
+          app.markets.some((other) => other.name === m.name && other.scope !== m.scope)
+            ? m.name + " [" + m.scope + "]"
+            : m.name;
+        const names = changed.sort((a, b) => a.scope.localeCompare(b.scope)).map(label);
+        return (
+          "Updated " +
+          names.length +
+          " marketplace" +
+          (names.length === 1 ? "" : "s") +
+          ": " +
+          names.join(", ") +
+          ". Already up to date: " +
+          current.map(label).join(", ") +
+          "."
+        );
+      }
+
       if (!changed.length) {
         return "Marketplace " + subject.name + " is already up to date.";
       }
@@ -910,7 +912,6 @@ export default async function registerReference(pi) {
             themePalette(theme),
           );
           seed(app, fixture);
-          leaveOut(app, fixture.unshipped);
           seedResult(app, fixture);
           seedFailure(app, fixture.failure);
           return app;

@@ -90,7 +90,7 @@ Feature: Plugin TUI browse
     When the user presses "Enter" in the plugin browser
     Then the plugin browser shows these rows:
       """
-      No plugins in your marketplaces. See Installed.
+      No plugins in your marketplaces. Add a marketplace, or update the ones you have.
       """
     When the user presses "Right" in the plugin browser
     Then the plugin browser shows these rows:

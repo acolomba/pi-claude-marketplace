@@ -726,7 +726,10 @@ describe("emptyText", () => {
       { place: "messages", query: "", scope: "user" },
       "No messages in User scope. Operation results appear here.",
     ],
-    [{ place: "catalog", query: "" }, "No plugins in this marketplace."],
+    [
+      { place: "catalog", query: "" },
+      "No plugins in this marketplace. Update marketplace refreshes its catalog.",
+    ],
     [{ place: "catalog", query: "x" }, "No plugins match " + search + ". Esc clears the search."],
   ] as const satisfies readonly (readonly [EmptyList, string])[]) {
     test("TUI-S27: names the cause for " + JSON.stringify(list), () => {

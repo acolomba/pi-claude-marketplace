@@ -36,11 +36,19 @@ export interface BootstrapCommand extends Omit<
   readonly local?: undefined;
 }
 
-/** Refreshes the catalog of one marketplace. */
-export interface MarketUpdate extends Omit<BootstrapCommand, "action" | "marketplace" | "scope"> {
-  readonly action: "marketplace update";
+/** A Retry names the source as well as the record that failed. */
+export interface MarketTarget {
   readonly marketplace: string;
   readonly scope: Scope;
+  readonly sourceKey: string;
+}
+
+/** Refreshes the named marketplace or all those in the chosen scopes. */
+export interface MarketUpdate extends Omit<BootstrapCommand, "action" | "marketplace" | "scope"> {
+  readonly action: "marketplace update";
+  readonly marketplace?: string;
+  readonly scope?: Scope;
+  readonly only?: readonly MarketTarget[];
 }
 
 /** A command about a marketplace. Its action is what a user types. */
@@ -69,7 +77,12 @@ export function marketArgs(command: MarketCommand): string {
     return "";
   }
 
-  const target = command.action === "marketplace update" ? command.marketplace + " " : "";
+  if (!command.scope) {
+    return "";
+  }
+
+  const target =
+    command.action === "marketplace update" && command.marketplace ? command.marketplace + " " : "";
   return target + "--scope " + command.scope + (command.local ? " --local" : "");
 }
 

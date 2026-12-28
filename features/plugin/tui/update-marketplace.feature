@@ -233,6 +233,252 @@ Feature: Plugin TUI update marketplace
     When the user opens the plugin picker with "/claude:plugin browse" in pi's terminal
     When the user presses "Right Right Enter Down Enter" in the plugin browser
     Then the browser reports "✓ Marketplace tools is already up to date." and "❯ Update marketplace" without reload
+    When the user presses "Escape Ctrl+A Enter Enter" in the plugin browser
+    Then the browser reports "✓ The marketplaces of both scopes are already up to date." and "❯ Update marketplaces" without reload
     Then the installation record of the user scope holds these plugins:
       | id        | version | enabled |
       | app@tools | 1.0.0   | true    |
+
+
+  Scenario: Updating the marketplaces of both scopes
+    Given the marketplace "beta" is published as a dir source
+    Given the marketplace "beta" is added to the user scope
+    Given the marketplace "tools" is published as a dir source
+    Given the marketplace "tools" offers these plugins:
+      | name | version |
+      | app  | 1.0.0   |
+    Given the marketplace "tools" is added to the user scope
+    Given the marketplace "tools" is added to the project scope
+    Given the config and installation record bytes of the project scope are remembered
+    When the user opens the plugin picker with "/claude:plugin browse" in pi's terminal
+    When the user presses "Right Right Ctrl+A" in the plugin browser
+    Then the plugin browser shows these rows:
+      """
+      ‹ Marketplace actions
+      ❯ Update marketplaces
+      """
+    When the user presses "Enter" in the plugin browser
+    Then the plugin browser shows these rows:
+      """
+      ‹ Update marketplaces
+      Scope
+      ❯ All
+      Project
+      User
+      """
+    Then the plugin browser shows these hints:
+      """
+      ↑ ↓ navigate · Enter update
+      Esc back
+      """
+    When the marketplace "tools" offers these plugins:
+      | name | version |
+      | app  | 2.0.0   |
+    When the user presses "Enter" in the plugin browser
+    Then the plugin browser shows these rows:
+      """
+      ‹ Marketplace actions
+      ❯ Update marketplaces
+      ✓ Updated 2 marketplaces: tools [project], tools [user]. Already up to date: beta.
+      """
+    When the user presses "Escape Escape" in the plugin browser
+    Then the plugin picker is closed without a duplicate notice
+
+  Scenario: Updating the marketplaces of one scope leaves the other alone
+    Given the marketplace "beta" is published as a dir source
+    Given the marketplace "beta" is added to the user scope
+    Given the marketplace "tools" is published as a dir source
+    Given the marketplace "tools" offers these plugins:
+      | name | version |
+      | app  | 1.0.0   |
+    Given the marketplace "tools" is added to the user scope
+    Given the marketplace "tools" is added to the project scope
+    Given the config and installation record bytes of the project scope are remembered
+    When the user opens the plugin picker with "/claude:plugin browse" in pi's terminal
+    When the user presses "Right Right Ctrl+A" in the plugin browser
+    Then the plugin browser shows these rows:
+      """
+      ‹ Marketplace actions
+      ❯ Update marketplaces
+      """
+    When the user presses "Enter" in the plugin browser
+    Then the plugin browser shows these rows:
+      """
+      ‹ Update marketplaces
+      Scope
+      ❯ All
+      Project
+      User
+      """
+    Then the plugin browser shows these hints:
+      """
+      ↑ ↓ navigate · Enter update
+      Esc back
+      """
+    When the marketplace "tools" offers these plugins:
+      | name | version |
+      | app  | 2.0.0   |
+    When the user presses "Down Down Enter" in the plugin browser
+    Then the plugin browser shows these rows:
+      """
+      ‹ Marketplace actions
+      ❯ Update marketplaces
+      ✓ Updated 1 marketplace: tools [user]. Already up to date: beta.
+      """
+    When the user presses "Escape Right Enter" in the plugin browser
+    Then the browser reports "/claude:plugin marketplace update --scope user" and "tools [user]: updated." without reload
+    Then the config and installation record bytes of the project scope are unchanged
+    When the user presses "Escape Escape" in the plugin browser
+    Then the plugin picker is closed without a duplicate notice
+
+
+  Scenario: One marketplace that cannot be reached does not stop the others
+    Given the marketplace "tools" is published as a dir source
+    Given the marketplace "tools" offers these plugins:
+      | name | version |
+      | app  | 1.0.0   |
+    Given the marketplace "tools" is added to the user scope
+    Given the marketplace "ghm" is published as a url source
+    Given the marketplace "ghm" offers these plugins:
+      | name | version |
+      | one  | 1.0.0   |
+    Given the marketplace "ghm" is added to the user scope
+    Given the marketplace "tools" offers these plugins:
+      | name | version |
+      | app  | 2.0.0   |
+    Given the marketplace "ghm" offers these plugins:
+      | name | version |
+      | one  | 2.0.0   |
+    Given the git host answers 500 for the marketplace "ghm"
+    When the user opens the plugin picker with "/claude:plugin browse" in pi's terminal
+    When the user presses "Right Right Enter Down Enter" in the plugin browser
+    Then the browser reports "⊘ Update marketplace failed for ghm: network error. See Messages." and "❯ Update marketplace" without reload
+    When the user presses "Escape Ctrl+A Enter Enter" in the plugin browser
+    Then the browser reports "⊘ Updated 1 marketplace: tools. Failed: ghm. See Messages." and "❯ Update marketplaces" without reload
+    When the user presses "Escape Right Enter" in the plugin browser
+    Then the browser reports "ghm [user]: network error." and "500 on https://" without reload
+    When the git host serves the marketplace "ghm" again
+    When the user presses "Enter" in the plugin browser
+    Then the browser reports "❯ ✓ Updated marketplace ghm." and "Updated 1 marketplace: tools." without reload
+    When the user presses "Enter" in the plugin browser
+    Then the browser reports "/claude:plugin marketplace update ghm --scope user" and "❯ Open marketplace" without reload
+
+  Scenario: A kept download says that the marketplace was not updated
+    Given pi runs with the environment variable "CLAUDE_CODE_PLUGIN_KEEP_MARKETPLACE_ON_FAILURE" set to "1"
+    Given the marketplace "tools" is published as a url source
+    Given the marketplace "tools" offers these plugins:
+      | name | version |
+      | app  | 1.0.0   |
+    Given the marketplace "tools" is added to the user scope
+    Given the marketplace "tools" offers these plugins:
+      | name | version |
+      | app  | 2.0.0   |
+      | new  | 1.0.0   |
+    Given the git host drops the connection for the marketplace "tools"
+    When the user opens the plugin picker with "/claude:plugin browse" in pi's terminal
+    When the user presses "Right Right Enter Down Enter" in the plugin browser
+    Then the browser reports "⊘ Marketplace tools was not updated: network unreachable. See Messages." and "Browse plugins (1)" without reload
+    When the user presses "Escape Right Enter" in the plugin browser
+    Then the browser reports "Marketplace remote unreachable, keeping existing clone" and "❯ Retry" without reload
+    When the git host serves the marketplace "tools" again
+    When the user presses "Enter Enter" in the plugin browser
+    Then the browser reports "Updated marketplace tools." and "❯ Open marketplace" without reload
+    When the user presses "Enter" in the plugin browser
+    Then the browser reports "Available:   2 plugins" and "❯ Browse plugins (2)" without reload
+
+  Scenario: Retry of several marketplaces goes on after the browser closes
+    Given the marketplace "tools" is published as a dir source
+    Given the marketplace "tools" offers these plugins:
+      | name | version |
+      | app  | 1.0.0   |
+    Given the marketplace "tools" is added to the user scope
+    Given the marketplace "ghm" is published as a url source
+    Given the marketplace "ghm" offers these plugins:
+      | name | version |
+      | one  | 1.0.0   |
+    Given the marketplace "ghm" is added to the user scope
+    Given the marketplace "tools" offers these plugins:
+      | name | version |
+      | app  | 2.0.0   |
+    Given the marketplace "ghm" offers these plugins:
+      | name | version |
+      | one  | 2.0.0   |
+      | two  | 1.0.0   |
+    Given the marketplace "ghn" is published as a url source
+    Given the marketplace "ghn" offers these plugins:
+      | name | version |
+      | six  | 1.0.0   |
+    Given the marketplace "ghn" is added to the user scope
+    Given the marketplace "ghn" offers these plugins:
+      | name | version |
+      | six  | 2.0.0   |
+      | new  | 1.0.0   |
+    Given the git host answers 500 for the marketplace "ghm"
+    Given the git host answers 500 for the marketplace "ghn"
+    When the user opens the plugin picker with "/claude:plugin browse" in pi's terminal
+    When the user presses "Right Right Ctrl+A Enter Enter" in the plugin browser
+    Then the plugin browser waits until it says "⊘ Updated 1 marketplace: tools. Failed: ghm, ghn. See Messages."
+    When the git host serves the marketplace "ghm" again
+    When the git host serves the marketplace "ghn" again
+    When the git host holds its answer for the marketplace "ghm"
+    When the user presses "Escape Right Enter" in the plugin browser
+    When the user presses "Enter", which reads the lists and then says "Updating marketplaces…"
+    Then the git host is holding a request for "ghm"
+    When the user presses "Ctrl+C" in the plugin browser
+    Then the plugin picker is closed without a duplicate notice
+    When the git host gives its answer for the marketplace "ghm"
+    When the user runs "/claude:plugin list --installed" in the same terminal after closing the plugin picker
+    When the user opens the plugin picker with "/claude:plugin browse" in pi's terminal
+    Then the browser reports "new (available)  @ghn" and "two (available)  @ghm" without reload
+    When the user presses "Left Left" in the plugin browser
+    Then the plugin browser shows these rows:
+      """
+      ❯ ✓ Updated 2 marketplaces: ghm, ghn.  [user]
+      /claude:plugin marketplace update ghm --scope user  +1 more
+      ⊘ Updated 1 marketplace: tools. Failed: ghm, ghn.  [project] [user]
+      /claude:plugin marketplace update
+      1\u20132 of 2
+      """
+
+  Scenario: A marketplace that another terminal removes during an update is named
+    Given the marketplace "tools" is published as a url source
+    Given the marketplace "tools" offers these plugins:
+      | name | version |
+      | app  | 1.0.0   |
+    Given the marketplace "tools" is added to the project scope
+    Given the marketplace "gone" is published as a dir source
+    Given the marketplace "gone" is added to the user scope
+    Given the marketplace "tools" offers these plugins:
+      | name | version |
+      | app  | 2.0.0   |
+    Given the git host holds its answer for the marketplace "tools"
+    When the user opens the plugin picker with "/claude:plugin browse" in pi's terminal
+    When the user presses "Right Right Ctrl+A Enter" in the plugin browser
+    When the user presses "Enter" while the browser works and sees "Updating marketplaces…"
+    Then the git host is holding a request for "tools"
+    When the user presses "Escape" while the browser works and sees "Updating marketplaces…"
+    When the user presses "Escape" while the browser works and sees "Updating marketplaces…"
+    When the user presses "Left" while the browser works and sees "Updating marketplaces…"
+    When the user presses "Left" while the browser works and sees "Updating marketplaces…"
+    When the user has run "/claude:plugin marketplace remove gone --scope user"
+    When the git host gives its answer for the marketplace "tools"
+    Then the plugin browser waits until it says "✓ Updated 1 marketplace: tools. No longer added: gone."
+    Then the plugin browser shows these rows:
+      """
+      ❯ ○ app (available)  @tools  [project]
+      ✓ Updated 1 marketplace: tools. No longer added: gone.
+      1\u20131 of 1
+      """
+    When the user presses "Right Right Enter" in the plugin browser
+    When the user has run "/claude:plugin marketplace remove tools --scope project"
+    When the user presses "Down Enter" in the plugin browser
+    Then the browser reports "⊘ Marketplace tools is no longer added." and "No marketplaces." without reload
+    When the user presses "Right Enter" in the plugin browser
+    Then the plugin browser shows these rows:
+      """
+      ‹ Message
+      Marketplace tools is no longer added.
+      Scope: [project]
+      /claude:plugin marketplace update tools --scope project
+      ❯ Dismiss message
+      """

@@ -65,7 +65,7 @@ import {
 } from "./install-form.ts";
 import { type InstallOutcome, unavailableText } from "./install-outcome.ts";
 import { bootstrap, isMarketCommand, type MarketCommand } from "./market-command.ts";
-import { addCommand, type AddForm, addFormOf, newAddForm } from "./market-forms.ts";
+import { addCommand, type AddForm, addFormOf, newAddForm, scopeForm } from "./market-forms.ts";
 import { clearQuestion, messagePage, messageRows, messagesIn, perWidth } from "./message-rows.ts";
 import { noticeRows } from "./notice-rows.ts";
 import { renewInspection, renewPages, withMembers } from "./open-pages.ts";
@@ -448,7 +448,7 @@ interface Choices {
 }
 /** The actions of Installed for several plugins, and the scopes that a fetch of them can take. */
 interface BulkPage {
-  readonly kind: "actions" | "scopes";
+  readonly kind: "actions" | "scopes" | "market-actions" | "market-scopes";
 }
 /** The form of a command on several plugins: those of a marketplace, or those of the scope that runs it. */
 interface ChangePage extends InstallOptions {
@@ -564,6 +564,17 @@ const resultLabels = new Map<Command["action"], string>([
   ["reinstall", "Reinstall"],
 ]);
 const scopeChoices = ["all", "project", "user"] as const;
+const bulkTitles: Record<BulkPage["kind"], string> = {
+  actions: "Plugin actions",
+  scopes: "Fetch plugins",
+  "market-actions": "Marketplace actions",
+  "market-scopes": "Update marketplaces",
+};
+
+function isBulkPage(page: Page): page is BulkPage {
+  return Object.hasOwn(bulkTitles, page.kind);
+}
+
 const pageSteps: Record<string, 1 | -1> = { pageDown: 1, pageUp: -1 };
 const tabSteps: Record<string, 1 | -1> = { right: 1, tab: 1, left: -1, "shift+tab": -1 };
 const sourceExamples = "owner/repo, Git URL, catalog URL or local path";
@@ -758,7 +769,8 @@ function scopesOf(command: Command): readonly Scope[] {
   }
 
   const both = ["project", "user"] as const;
-  const only = isBulkChange(command) ? command.only : undefined;
+  const only =
+    isBulkChange(command) || command.action === "marketplace update" ? command.only : undefined;
   return only ? both.filter((scope) => only.some((change) => change.scope === scope)) : both;
 }
 
@@ -1418,6 +1430,14 @@ export class PluginBrowser {
           this.openAdd();
         }),
       );
+      if (this.markets.length) {
+        controls.push(
+          this.control("Actions", "a", () => {
+            this.editing = false;
+            this.push({ kind: "market-actions" });
+          }),
+        );
+      }
     }
 
     if ((tab === "Browse" || tab === "Marketplaces") && !isAdded(this.markets, bootstrap)) {
@@ -2469,6 +2489,25 @@ export class PluginBrowser {
       case "document":
       case "info":
         return [];
+      case "market-actions":
+        return [
+          {
+            label: "Update marketplaces",
+            run: () => {
+              this.push({ kind: "market-scopes" });
+            },
+          },
+        ];
+      case "market-scopes":
+        return this.heldItems(
+          scopeChoices.map((scope) => ({
+            label: caption(scope),
+            use: "update",
+            run: () => {
+              this.runMarket(scopeForm(scope));
+            },
+          })),
+        );
       case "actions":
         return this.bulkItems();
       case "scopes":
@@ -2676,10 +2715,8 @@ export class PluginBrowser {
   }
   private runMarket(command: MarketCommand): void {
     const prefix = command.action === "marketplace update" ? "marketplace " : "";
-    const target =
-      command.action === "marketplace add"
-        ? shownSource(command.source)
-        : prefix + command.marketplace;
+    const name = command.marketplace ? prefix + command.marketplace : "marketplaces";
+    const target = command.action === "marketplace add" ? shownSource(command.source) : name;
     const subject = { target, place: "", from: undefined };
     this.begin(command, subject, (work) => this.execute(command, work));
   }
@@ -3172,7 +3209,7 @@ export class PluginBrowser {
   }
   /** Goes back from the form that led to the operation. */
   private leaveForm(): void {
-    while (isForm(this.page) || this.page.kind === "scopes") {
+    while (isForm(this.page) || this.page.kind === "scopes" || this.page.kind === "market-scopes") {
       this.back();
     }
   }
@@ -3206,7 +3243,9 @@ export class PluginBrowser {
       isError,
       scopes: scopesOf(command),
       commands: shownCommands(command),
-      selection: selectionOf(command),
+      selection: outcome.market?.retry
+        ? { action: "marketplace update", only: outcome.market.retry }
+        : selectionOf(command),
       from,
       mayRetry: isError && isRepeatable(command, outcome),
       unfinished: outcome.unfinished,
@@ -3875,13 +3914,13 @@ export class PluginBrowser {
     return { text, targets: [{ x: 2, width: this.width - 6, part, run }] };
   }
   private title(page: Exclude<Page, { kind: "root" }>): string {
+    if (isBulkPage(page)) {
+      return bulkTitles[page.kind];
+    }
+
     switch (page.kind) {
       case "filters":
         return "Filters";
-      case "actions":
-        return "Plugin actions";
-      case "scopes":
-        return "Fetch plugins";
       case "change": {
         const name = page.market ? " · " + clean(page.market.name) : "";
         return caption(page.operation) + " plugins" + name;
@@ -4235,8 +4274,10 @@ export class PluginBrowser {
       case "catalog":
       case "members":
         return this.list(space);
+      case "market-actions":
       case "actions":
         return this.buttons();
+      case "market-scopes":
       case "scopes":
         return this.scopeRows();
       case "message":
@@ -4311,7 +4352,7 @@ export class PluginBrowser {
 
     return this.hasField()
       ? emptyText({ place: "browse", query, scope, unrecorded, filtered: this.isFiltered() })
-      : "No plugins in your marketplaces. See Installed.";
+      : "No plugins in your marketplaces. Add a marketplace, or update the ones you have.";
   }
   /** Whether the filters hide every plugin of Browse, also without the search. */
   private isFiltered(): boolean {

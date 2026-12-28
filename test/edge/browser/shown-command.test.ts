@@ -275,3 +275,20 @@ for (const { title, line, expected } of [
     assert.equal(text, expected);
   });
 }
+
+test("a retry shows each named marketplace command in order", () => {
+  // act
+  const commands = shownCommands({
+    action: "marketplace update",
+    only: [
+      { marketplace: "tools", scope: "user", sourceKey: "first" },
+      { marketplace: "dev", scope: "project", sourceKey: "second" },
+    ],
+  });
+
+  // assert
+  assert.deepStrictEqual(commands, [
+    "/claude:plugin marketplace update tools --scope user",
+    "/claude:plugin marketplace update dev --scope project",
+  ]);
+});

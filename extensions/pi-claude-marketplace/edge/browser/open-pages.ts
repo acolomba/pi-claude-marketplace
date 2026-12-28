@@ -41,6 +41,8 @@ interface OtherPage {
     | "message"
     | "clear"
     | "document"
+    | "market-actions"
+    | "market-scopes"
     | "actions"
     | "scopes"
     | "prune"

@@ -192,6 +192,28 @@ describe("isSameOffer", () => {
   }
 });
 
+test("PBM-04: a retry names only the sources that remain", () => {
+  // arrange
+  const project = market([], { sourceKey: "first" });
+  const user = inUser([], { sourceKey: "second" });
+  const only = [
+    { marketplace: "tools", scope: "project", sourceKey: "first" },
+    { marketplace: "tools", scope: "user", sourceKey: "second" },
+  ] as const;
+  const action = "marketplace update";
+  const message = failed({ action, only });
+
+  // act
+  const both = retrySelection(message, [project, user]);
+  const one = retrySelection(message, [user]);
+  const none = retrySelection(message, [{ ...project, sourceKey: "replacement" }]);
+
+  // assert
+  assert.deepStrictEqual(both, { action, only });
+  assert.deepStrictEqual(one, { action, ...only[1] });
+  assert.equal(none, undefined);
+});
+
 test("PBM-04: Retry leaves a marketplace of the other scope alone", () => {
   // arrange
   const selection = {

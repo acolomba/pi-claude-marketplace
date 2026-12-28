@@ -1328,7 +1328,7 @@ Feature: Plugin TUI install results
     When the user presses "Enter" in the plugin browser
     Then the plugin browser shows these rows:
       """
-      No plugins in your marketplaces. See Installed.
+      No plugins in your marketplaces. Add a marketplace, or update the ones you have.
       ⊘ Install failed for app: not in manifest.
       """
     When the user presses "Escape" in the plugin browser

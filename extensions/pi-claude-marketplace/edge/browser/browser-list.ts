@@ -368,7 +368,7 @@ export function emptyText(list: EmptyList): string {
   }
 
   if (place === "catalog") {
-    return "No plugins in this marketplace.";
+    return "No plugins in this marketplace. Update marketplace refreshes its catalog.";
   }
 
   if (place === "installed") {

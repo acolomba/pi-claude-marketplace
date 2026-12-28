@@ -71,3 +71,11 @@ test("PBM-04: an update names the marketplace before its scope", () => {
   // assert
   assert.equal(args, "tools --scope project");
 });
+
+test("an update of both scopes passes no arguments", () => {
+  // act
+  const args = marketArgs({ action: "marketplace update" });
+
+  // assert
+  assert.equal(args, "");
+});

@@ -291,7 +291,6 @@ describe("PBM-01: the end of an Add", () => {
       added: "tools",
     });
   });
-
   for (const { markets, text } of [
     { markets: [elsewhere], text: "Another marketplace named tools is declared in User scope." },
     {
@@ -485,6 +484,27 @@ describe("PBM-04: a named marketplace update", () => {
   const record = { name: "tools", scope: "user", sourceKey: "folder" } as const;
   const command = { action: "marketplace update", marketplace: "tools", scope: "user" } as const;
   const updated = { ...official, name: "tools", status: "updated" } as const;
+  test("reports the marketplaces of both scopes", async () => {
+    // arrange
+    const project = { ...record, scope: "project" } as const;
+    const stale = { ...record, name: "beta" };
+    const records = [project, record, stale];
+    const items = await saying([
+      { ...updated, scope: "project" },
+      updated,
+      { ...skipped, name: "beta", reasons: ["up-to-date"] as const },
+    ]);
+
+    // act
+    const result = updateEnd(items, { action: "marketplace update" }, records, records);
+
+    // assert
+    assert.equal(
+      result.text,
+      "Updated 2 marketplaces: tools [project], tools [user]. Already up to date: beta.",
+    );
+    assert.deepStrictEqual(result.causes, ["tools [project]: updated.", "tools [user]: updated."]);
+  });
 
   for (const scope of ["user", "project"] as const) {
     const other = scope === "user" ? "project" : "user";
@@ -665,5 +685,148 @@ describe("PBM-04: a named marketplace update", () => {
       isError: true,
       mayRetry: false,
     });
+  });
+});
+
+describe("PBM-04: updating a set of marketplaces", () => {
+  const record = { name: "tools", scope: "user", sourceKey: "folder" } as const;
+  const target = { marketplace: record.name, scope: record.scope, sourceKey: record.sourceKey };
+  const action = "marketplace update";
+  const changed = { ...official, name: "tools", status: "updated" } as const;
+  const current = { ...skipped, name: "tools", reasons: ["up-to-date"] as const };
+
+  for (const { title, rows, text, scope } of [
+    { title: "none left", rows: [], text: "Nothing to update: no marketplaces.", scope: undefined },
+    {
+      title: "no record in Project",
+      rows: [],
+      text: "Nothing to update: no marketplaces in Project scope.",
+      scope: "project",
+    },
+    {
+      title: "all current",
+      rows: [current],
+      text: "The marketplaces of both scopes are already up to date.",
+      scope: undefined,
+    },
+    {
+      title: "one kept checkout",
+      rows: [{ ...skipped, name: "tools", reasons: ["network unreachable"] as const }],
+      text: "Nothing updated. Not updated: tools.",
+      scope: "user",
+    },
+    {
+      title: "a failed command without a reason",
+      rows: [{ ...failed, name: "tools" }],
+      text: "Update marketplaces failed: tools (update failed).",
+      scope: "user",
+    },
+    {
+      title: "all failed",
+      rows: [{ ...failedWith(["lock held"], new Error("busy")), name: "tools" }],
+      text: "Update marketplaces failed: tools (lock held).",
+      scope: "user",
+    },
+  ] as const) {
+    test("reports " + title, async () => {
+      // arrange
+      const records = rows.length ? [record] : [];
+      const items = await saying(rows);
+
+      // act
+      const end = updateEnd(items, { action, ...(scope && { scope }) }, records, records);
+
+      // assert
+      assert.equal(end.text, text);
+    });
+  }
+
+  test("a marketplace that disappears leaves no retry", async () => {
+    // arrange
+    const items = await saying([changed]);
+    const old = { ...record, name: "old" };
+
+    // act
+    const result = updateEnd(items, { action }, [old], [record]);
+
+    // assert
+    assert.equal(result.text, "Updated 1 marketplace: tools. No longer added: old.");
+    assert.equal(result.isError, false);
+    assert.equal(result.mayRetry, false);
+  });
+
+  test("a retry masks a secret in the cause and names a thrown error", async () => {
+    // arrange
+    const items = (await saying([], new Error("https://alice:secret@example.org/m"))).map(
+      (item) => ({ ...item, target }),
+    );
+    const other = { ...record, name: "beta" };
+    const records = [record, other];
+
+    // act
+    const result = updateEnd(items, { action, only: [target] }, records, records);
+
+    // assert
+    assert.equal(result.text, "Update marketplaces failed: tools (Command failed unexpectedly).");
+    assert.doesNotMatch(result.causes.join(" "), /secret/u);
+    assert.deepStrictEqual(result.retry, [target]);
+  });
+
+  for (const moved of [false, true]) {
+    test(
+      "reports a thrown error " + (moved ? "after an update" : "before any update"),
+      async () => {
+        // arrange
+        const items = await saying(moved ? [changed] : [], new Error("error"));
+
+        // act
+        const result = updateEnd(items, { action }, [record], [record]);
+
+        // assert
+        assert.equal(
+          result.text,
+          "Command failed unexpectedly." + (moved ? " Already updated: tools." : ""),
+        );
+        assert.equal(result.isError, true);
+      },
+    );
+  }
+
+  test("a failed plugin retries only its own marketplace and names the scope of each twin", async () => {
+    // arrange
+    const first = { ...record, scope: "project" } as const;
+    const plugins = [
+      {
+        name: "app",
+        status: "updated",
+        from: "1.0.0",
+        to: "2.0.0",
+        dependencies: [],
+        severity: "info",
+        needsReload: true,
+      },
+    ] as const;
+    const missed = {
+      name: "lib",
+      status: "failed",
+      severity: "error",
+      needsReload: false,
+      reasons: ["source missing"],
+    } as const;
+    const items = await saying([
+      { ...changed, scope: "project", plugins },
+      { ...changed, plugins: [...plugins, missed] },
+    ]);
+    const records = [first, record];
+
+    // act
+    const result = updateEnd(items, { action }, records, records);
+
+    // assert
+    assert.equal(
+      result.text,
+      "Updated 2 marketplaces: tools [project], tools [user]. Plugins updated: app [project], app [user]. Plugins failed: lib.",
+    );
+    assert.deepStrictEqual(result.retry, [target]);
   });
 });

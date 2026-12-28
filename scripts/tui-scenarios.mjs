@@ -36,14 +36,7 @@ import {
 
 import { catalogSource, referenceDescription } from "./tui-browser-cases.mjs";
 import { scenarios } from "./tui-gherkin.mjs";
-import {
-  leaveOut,
-  officialName,
-  seed,
-  seedFailure,
-  seedResult,
-  withReference,
-} from "./tui-reference.mjs";
+import { officialName, seed, seedFailure, seedResult, withReference } from "./tui-reference.mjs";
 import { lacks, pinTabs, unshipped, unshippedControls, unshippedRows } from "./tui-unshipped.mjs";
 
 const absent = await unshippedControls();
@@ -716,7 +709,6 @@ async function replayChoice(Browser, fixture, size, steps, palette, confirm) {
   let first;
   try {
     seed(app, fixture);
-    leaveOut(app, absent);
     record("Open");
     const expected = structuredClone([app.installations, app.declarations]);
     for (const { text, argument } of steps) {
@@ -809,6 +801,10 @@ async function replay(Browser, scenario, ansiPalette) {
 // From these steps on, only Pi can run the scenario. The pin has a Help page and
 // no typed command.
 const firstOnlyInPi = new Map([
+  [
+    "Updating the marketplaces of one scope leaves the other alone",
+    'the user presses "Escape Right Enter" in the plugin browser',
+  ],
   ["A refreshed catalog renews the counts and the offers", "the plugin browser shows these boxes:"],
   // The pin has no other Pi, so nothing there settles the second failure.
   [
@@ -1659,7 +1655,6 @@ async function replayEntry(Browser, fixture, size, steps, setup, palette) {
   );
   try {
     seed(app, fixture);
-    leaveOut(app, absent);
     seedNotes(app, fixture);
     app.render();
     const checkEffect = effectCheck(app, fixture, steps);
@@ -1722,6 +1717,10 @@ async function replayEntry(Browser, fixture, size, steps, setup, palette) {
 // These scenarios need Pi's own modes, files, processes or errors. The
 // prototype models none of them.
 const onlyInPi = new Set([
+  "One marketplace that cannot be reached does not stop the others",
+  "A kept download says that the marketplace was not updated",
+  "Retry of several marketplaces goes on after the browser closes",
+  "A marketplace that another terminal removes during an update is named",
   "A marketplace update names what happened to its plugins",
   "A marketplace update ends by itself after the browser closes",
   "A marketplace update names the plugins that stayed behind",

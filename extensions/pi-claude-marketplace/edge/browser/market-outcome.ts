@@ -14,7 +14,7 @@ import type { TuiPresentation } from "../../shared/notification-dispatch.ts";
 import type { ResolvedMarketplace } from "../../shared/notification-resolve.ts";
 import type { Scope } from "../../shared/types.ts";
 import type { BulkMember } from "./bulk-outcome.ts";
-import type { AddCommand, MarketUpdate } from "./market-command.ts";
+import type { AddCommand, MarketTarget, MarketUpdate } from "./market-command.ts";
 import type { FetchEnd } from "./operation.ts";
 import type { MarketplaceEntry } from "./plugin-browser.ts";
 
@@ -22,6 +22,8 @@ import type { MarketplaceEntry } from "./plugin-browser.ts";
 export interface MarketEnd extends FetchEnd {
   /** Whether the same command can still do what it did not do (PBO-05). */
   readonly mayRetry: boolean;
+  /** Only the records this operation could not refresh. */
+  readonly retry?: readonly MarketTarget[];
   /** The name of the marketplace that the scope has now. Without one, its form stays. */
   readonly added?: string;
 }
@@ -237,12 +239,16 @@ function withPlugins(end: MarketEnd, members: readonly BulkMember[], named: bool
 
 /** A record replaced under the same name no longer owns the result. */
 export function updateEnd(
-  items: readonly TuiPresentation[],
+  items: readonly MarketItem[],
   command: MarketUpdate,
   before: readonly Pick<MarketplaceEntry, "name" | "scope" | "sourceKey">[],
   after: readonly Pick<MarketplaceEntry, "name" | "scope" | "sourceKey">[],
 ): MarketEnd {
   const { marketplace, scope } = command;
+  if (!marketplace || !scope) {
+    return setEnd(items, command, before, after);
+  }
+
   const name = shownText(marketplace);
   const matches = (m: Pick<MarketplaceEntry, "name" | "scope">) =>
     m.name === marketplace && m.scope === scope;
@@ -297,12 +303,171 @@ export function updateEnd(
 }
 
 function refreshFailure(row: ResolvedMarketplace, name: string): MarketEnd {
-  const child = row.plugins.find((p) => "marketplaceSubject" in p && p.marketplaceSubject);
-  const reason = (child?.reasons ?? ("reasons" in row ? row.reasons : undefined) ?? []).join(", ");
+  const { reason, causes } = reasonOf(row);
   const label =
     row.status === "skipped"
       ? "Marketplace " + name + " was not updated"
       : "Update marketplace failed for " + name;
-  const causes = (child?.failure?.cause?.causeChain ?? []).map(shownText);
   return { text: label + (reason && ": " + reason) + ".", causes, isError: true, mayRetry: true };
+}
+
+/** A command that failed before producing a marketplace row still belongs to its target. */
+export interface MarketItem extends TuiPresentation {
+  readonly target?: MarketTarget;
+}
+
+type MarketRecord = Pick<MarketplaceEntry, "name" | "scope" | "sourceKey">;
+
+interface Refresh {
+  readonly name: string;
+  readonly kind: "updated" | "current" | "kept" | "failed" | "gone";
+  readonly members: readonly BulkMember[];
+  readonly lines: readonly string[];
+  readonly reason?: string;
+  readonly retry?: MarketTarget;
+}
+
+function reasonOf(row: ResolvedMarketplace) {
+  const child = row.plugins.find((p) => "marketplaceSubject" in p);
+  const reason = (child?.reasons ?? ("reasons" in row ? row.reasons : undefined) ?? []).join(", ");
+  const causes = (child?.failure?.cause?.causeChain ?? []).map(shownText);
+  return { reason, causes };
+}
+
+/** An absent result for a record that the command set out to update means it disappeared. */
+function refreshOf(
+  record: MarketRecord,
+  after: readonly MarketRecord[],
+  items: readonly MarketItem[],
+  rows: readonly ResolvedMarketplace[],
+): Refresh {
+  const { name: marketplace, scope, sourceKey } = record;
+  const same = (m: Pick<MarketRecord, "name" | "scope">) =>
+    m.name === marketplace && m.scope === scope;
+  const id = shownText(marketplace) + " [" + scope + "]";
+  const name = after.some((m) => m.name === marketplace && m.scope !== scope)
+    ? id
+    : shownText(marketplace);
+  const row = rows.find(same);
+  const thrown = items.filter(
+    ({ target, presentation }) =>
+      target?.marketplace === marketplace &&
+      target.scope === scope &&
+      presentation.kind === "internal-error",
+  );
+  if ((!row && !thrown.length) || after.find(same)?.sourceKey !== sourceKey) {
+    return { name, kind: "gone", members: [], lines: [id + ": no longer added."] };
+  }
+
+  const retry = { marketplace, scope, sourceKey };
+  if (row?.status === "updated") {
+    const members = marketMembers(
+      row.plugins.map((plugin) => ({ marketplace, scope, row: plugin })),
+    );
+    return {
+      name,
+      kind: "updated",
+      members,
+      lines: [id + ": updated."],
+      ...(members.some((m) => m.kind === "failed") && { retry }),
+    };
+  }
+
+  if (row?.status === "skipped" && row.reasons?.includes("up-to-date")) {
+    return { name, kind: "current", members: [], lines: [] };
+  }
+
+  const { reason, causes } = row
+    ? reasonOf(row)
+    : { reason: "Command failed unexpectedly", causes: linesOf(thrown).slice(1) };
+  const kind = row?.status === "skipped" ? "kept" : "failed";
+  const why = reason || "update failed";
+  return { name, kind, reason: why, lines: [id + ": " + why + ".", ...causes], members: [], retry };
+}
+
+function setText(results: readonly Refresh[], scope: Scope | undefined): string {
+  const where = scope ? caption(scope) + " scope" : "both scopes";
+  if (!results.length) {
+    return "Nothing to update: no marketplaces" + (scope ? " in " + where : "") + ".";
+  }
+
+  const of = (kind: Refresh["kind"]) => results.filter((result) => result.kind === kind);
+  const updated = of("updated");
+  const current = of("current");
+  if (current.length === results.length) {
+    return "The marketplaces of " + where + " are already up to date.";
+  }
+
+  if (of("failed").length === results.length) {
+    return (
+      "Update marketplaces failed: " +
+      listOf(results.map(({ name, reason }) => ({ name: name + " (" + String(reason) + ")" }))) +
+      "."
+    );
+  }
+
+  const plural = updated.length === 1 ? "" : "s";
+  const first = updated.length
+    ? "Updated " + String(updated.length) + " marketplace" + plural + ": " + listOf(updated) + "."
+    : "Nothing updated.";
+  const groups = [
+    ["Already up to date", current],
+    ["Not updated", of("kept")],
+    ["Failed", of("failed")],
+    ["No longer added", of("gone")],
+  ] as const;
+  return [
+    first,
+    ...groups
+      .filter(([, records]) => records.length)
+      .map(([label, records]) => label + ": " + listOf(records) + "."),
+  ].join(" ");
+}
+
+function setEnd(
+  items: readonly MarketItem[],
+  command: MarketUpdate,
+  before: readonly MarketRecord[],
+  after: readonly MarketRecord[],
+): MarketEnd {
+  const rows = blocksOf(items);
+  const records = before.filter(({ scope, name }) =>
+    command.only
+      ? command.only.some((target) => target.marketplace === name && target.scope === scope)
+      : !command.scope || command.scope === scope,
+  );
+  for (const { name, scope } of rows) {
+    const same = (m: MarketRecord) => m.name === name && m.scope === scope;
+    const added = after.find(same);
+    if (added && !records.some(same)) {
+      records.push(added);
+    }
+  }
+
+  const results = records.map((record) => refreshOf(record, after, items, rows));
+  const retry = results.flatMap((result) => (result.retry ? [result.retry] : []));
+  const error = items.filter((item) => !item.target && item.presentation.kind === "internal-error");
+  const changed = results.filter((result) => result.kind === "updated");
+  const already = changed.length ? " Already updated: " + listOf(changed) + "." : "";
+  const text = error.length
+    ? "Command failed unexpectedly." + already
+    : setText(results, command.scope);
+  const causes = [...results.flatMap((result) => result.lines), ...linesOf(error).slice(1)];
+  const members = results.flatMap((result) => result.members);
+  const named = members.map((member) => {
+    const scope = member.target?.scope;
+    const twin = scope && members.some((m) => m.name === member.name && m.target?.scope !== scope);
+    return twin ? { ...member, name: member.name + " [" + scope + "]" } : member;
+  });
+  return withPlugins(
+    {
+      text,
+      causes,
+      isError: !!error.length || !!retry.length,
+      mayRetry: !!retry.length,
+      ...(retry.length && { retry }),
+    },
+    named,
+    false,
+  );
 }

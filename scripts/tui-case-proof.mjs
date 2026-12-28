@@ -315,6 +315,8 @@ const rowFaults = {
       [" Already updated: app@tools.", ""],
       ["\u2713 Reinstalled 1 plugin.", "\u2713 Reinstalled 1 plugin. Content left out: opt."],
       ["Pruned 1 unused dependency: fresh@tools", "Pruned 1 unused dependency: old@tools"],
+      ["No longer added: gone.", "Already up to date: gone."],
+      ["Updated 2 marketplaces: ghm, ghn.", "Updated 1 marketplace: ghm."],
     ];
     const reason = reasons.find(([text]) => lines.some((line) => line.includes(text)));
     assert.ok(reason, "no failure");

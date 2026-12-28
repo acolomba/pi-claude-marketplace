@@ -4,7 +4,7 @@ import {
   captureTuiPresentations,
   notifyUsageError,
 } from "../../../shared/notification-dispatch.ts";
-import { marketArgs, type MarketCommand } from "../../browser/market-command.ts";
+import { marketArgs, type MarketCommand, type MarketTarget } from "../../browser/market-command.ts";
 import { isTypable } from "../../browser/shown-command.ts";
 import { marketplaceUsage } from "../../router.ts";
 import { generationProbeFor, runThroughScopeRootsGate } from "../../scope-roots-gate.ts";
@@ -12,8 +12,8 @@ import { runThroughStateGenerationGate } from "../../state-generation-gate.ts";
 
 import type { AddFact } from "../../../orchestrators/marketplace/add.ts";
 import type { ExtensionCommandContext } from "../../../platform/pi-api.ts";
-import type { TuiPresentation } from "../../../shared/notification-dispatch.ts";
 import type { NotificationRun } from "../../../shared/notification-run.ts";
+import type { MarketItem } from "../../browser/market-outcome.ts";
 import type { SelectedCommandRoute, SubcommandHandler } from "../../router.ts";
 import type { AddHandler } from "../marketplace/add.ts";
 import type { BootstrapHandler } from "./bootstrap.ts";
@@ -51,7 +51,11 @@ export async function runMarketCommand(
   command: MarketCommand,
   ctx: ExtensionCommandContext,
   run: NotificationRun,
-): Promise<{ items: readonly TuiPresentation[]; fact: AddFact | undefined }> {
+): Promise<{ items: readonly MarketItem[]; fact: AddFact | undefined }> {
+  if (command.action === "marketplace update" && command.only) {
+    return { items: await updateRest(handlers, command.only, ctx, run), fact: undefined };
+  }
+
   let fact: AddFact | undefined;
   const onOutcome = (saved: AddFact) => {
     fact = saved;
@@ -59,7 +63,7 @@ export async function runMarketCommand(
 
   const handler: SubcommandHandler = (args, context, derived, view) => {
     if (command.action === "marketplace update") {
-      if (!isTypable(command) || command.marketplace.startsWith("-")) {
+      if (!isTypable(command) || command.marketplace?.startsWith("-")) {
         notifyUsageError(context, derived, {
           message: "Invalid marketplace name.",
           usage: marketplaceUsage("update"),
@@ -81,4 +85,26 @@ export async function runMarketCommand(
     runThroughGates(route, ctx, derived),
   );
   return { items, fact };
+}
+
+/** A retry holds the lock of one scope at a time and outlives the browser that started it. */
+async function updateRest(
+  handlers: MarketActionHandlers,
+  only: readonly MarketTarget[],
+  ctx: ExtensionCommandContext,
+  run: NotificationRun,
+): Promise<MarketItem[]> {
+  const results: MarketItem[] = [];
+  for (const target of only) {
+    // eslint-disable-next-line no-await-in-loop -- Each named update takes its own scope lock.
+    const { items } = await runMarketCommand(
+      handlers,
+      { action: "marketplace update", ...target },
+      ctx,
+      run,
+    );
+    results.push(...items.map((item) => ({ ...item, target })));
+  }
+
+  return results;
 }

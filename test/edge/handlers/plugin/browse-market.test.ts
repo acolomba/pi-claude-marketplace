@@ -212,3 +212,35 @@ for (const marketplace of ["two words", "--scope"]) {
     assert.match(items[0]?.text ?? "", /Invalid marketplace name/u);
   });
 }
+
+test("a failed marketplace handler does not stop the next retry", async (t) => {
+  // arrange
+  const { ctx } = await arrange(t);
+  const calls: string[] = [];
+  const handlers = marketHandlers({
+    marketplaceUpdate: async (args) => {
+      calls.push(args);
+      await Promise.resolve();
+      if (calls.length === 1) {
+        throw new Error("Unavailable.");
+      }
+    },
+  });
+  const only = [
+    { marketplace: "tools", scope: "user", sourceKey: "first" },
+    { marketplace: "dev", scope: "project", sourceKey: "second" },
+  ] as const;
+
+  // act
+  const { items } = await runMarketCommand(
+    handlers,
+    { action: "marketplace update", only },
+    ctx,
+    runWithNothingLoaded(),
+  );
+
+  // assert
+  assert.deepStrictEqual(calls, ["tools --scope user", "dev --scope project"]);
+  assert.equal(items[0]?.presentation.kind, "internal-error");
+  assert.equal(items[0]?.target, only[0]);
+});

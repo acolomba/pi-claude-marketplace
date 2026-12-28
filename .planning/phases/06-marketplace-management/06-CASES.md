@@ -16,6 +16,8 @@ The letters are those of the inventory: BS for Bootstrap, AD for Add, MU for Upd
 | [browse.feature](../../../features/plugin/tui/browse.feature) | E1, changed twice: Bootstrap, then the sentence that names both commands |
 | [filters.feature](../../../features/plugin/tui/filters.feature), [pointer.feature](../../../features/plugin/tui/pointer.feature), [terminal.feature](../../../features/plugin/tui/terminal.feature) | 18 changed steps: the controls end with `Bootstrap ^B` |
 | bootstrap, browse, filters, [fetch](../../../features/plugin/tui/fetch.feature) and [install-results](../../../features/plugin/tui/install-results.feature) | Changed by `Add marketplace ^N`: BS1, BS2-markets, BS3, BS3-project, E1, F1, F21, R15-gone, X16-gone. Marketplaces has the new control before Bootstrap, and an empty browser names it |
+| [update-marketplace.feature](../../../features/plugin/tui/update-marketplace.feature) | MU1, MU2, MU3-all, MU3-user, MU4, MU4-kept, MU4-closed, MU5-moved, MU5-held, MU5-closed, MU6, MU7 |
+| Marketplace pages and controls | The page gains Update marketplace after Browse plugins or Info. The tab gains Actions between Add marketplace and Bootstrap while it has records. Empty catalogs and Browse explain how to update |
 
 ## Rules of the comparison
 
@@ -25,16 +27,9 @@ The letters are those of the inventory: BS for Bootstrap, AD for Add, MU for Upd
 | --- | --- | --- |
 | `bootstrap` | `Bootstrap ^B` with its key on Browse and Marketplaces | 06-01. The entry has ended |
 | `add marketplace` | `Add marketplace ^N` with its key on Marketplaces, and the guidance of an empty browser that names it | 06-02. The entry has ended |
-| `marketplace actions` | `Actions ^A` with its key on Marketplaces, the rows `Update marketplace`, `Enable autoupdate`, `Disable autoupdate` and `Remove marketplace` of a marketplace, the row `Autoupdate` of the page of actions, and the parts of two sentences that name them | The last plan that ships one of them |
+| `marketplace actions` | Enable autoupdate, Disable autoupdate, Remove marketplace and the action Autoupdate | Autoupdate and Remove |
 
-`keys` of an entry names controls by their key, each with the tabs that lack it. `leaveOut(app, names)` in `scripts/tui-reference.mjs` drops these controls from the pin before it draws, so the pin itself places the others and ignores the missing key. The first control of an empty browser takes the marker on the pin too, so the rule that gave it one ended with `add marketplace`. Before that, the comparison cut the controls out of the finished frame, with one rule for each place. Those rules are deleted, and with them `stageEmpty`, `stageNoOffers` and `withoutMarketplaceActions`. No plan adds an entry or widens a rule.
-
-`leaveOut` also gives the pin two texts of Pi. Each goes with the entry that it names.
-
-| Text | Entry |
-| --- | --- |
-| `No plugins in your marketplaces. See Installed.` on Browse | `marketplace actions` |
-| `No plugins in this marketplace.` in a catalog | `marketplace actions` |
+The last hidden key was Actions on Marketplaces. All controls above lists now use the pin's own keys, and empty lists show its guidance.
 
 ## Reviewed differences
 
@@ -42,6 +37,8 @@ The letters are those of the inventory: BS for Bootstrap, AD for Add, MU for Upd
 
 | Words | What the tool does | Reason |
 | --- | --- | --- |
+| A later catalog and its update result | `publishNext` publishes the fixture's `next` catalog. `seedResult` gives those offers to the pin on update and supplies changed and current groups | The pin reads no catalog and assumes every update changes something |
+| Counts for a name in both scopes | For fixtures with a later catalog, the original pin counter receives the offers in the scope it counts | Browse needs separate offers for each record. The prototype groups all offers by name |
 | `https://github.com/anthropics/claude-plugins-official` as the source of the official marketplace | `addressOfficial` wraps `notify`, and `sourceOf` gives it to a fixture. The pin shows the short name `anthropics/claude-plugins-official` | Pi shows the address of a source everywhere, and the typed `marketplace list` does too |
 | `Autoupdate:  on` for a marketplace whose Base says on and whose Local says nothing | A market of a fixture has the field `autoLayers`. `seed` computes the value from it, and `setup` runs the typed commands. `setup` gives Base its value before it adds the marketplace to Local, because Pi replaces its last status row and two equal results cannot be told apart | The value is a fact of the fixture, not a word of Pi. The pin has one value for a record |
 | No message for `Enter a marketplace source.` | `askForSource` wraps `notify` and takes the message away again. The pin counts the question as a result, so its tab says `Messages (1)` | The question belongs to no operation. Pi says it as it says `Nothing left to retry.`, which is no message either |
@@ -132,9 +129,30 @@ Retry opens the form with the source and the choices of the first attempt and ru
 | AD12-closed (only Pi) | The next browser has the dependency in Messages and asks for reload. The pin cannot hold a git response across a close | `lost notice` |
 | AD12-left (only Pi) | The new form keeps its text, caret and choices when the answer arrives. The pin completes Add immediately | `lost focus` |
 
+## Marketplace updates
+
+The operation writes through the typed marketplace handler. An update of both scopes holds one scope lock at a time. A retry sends a named command to each remaining failed source in order. Closing the browser leaves the operation running. Only a plugin change can request a reload.
+
+| Case | What the scenario checks | Fault |
+| --- | --- | --- |
+| MU1 | Updating tools keeps the marker. The second update reports no change. The message opens the marketplace | `lost row` |
+| MU2 | A replacement catalog renews the count and offers. Pi also drops the check of a vanished plugin | `lost row` |
+| MU3-all | Actions opens on Update marketplaces. All updates both records named tools and leaves beta current | `lost result` |
+| MU3-user | User updates only that record. Pi also checks the message command and the bytes of Project | `lost result` |
+| MU4 (only Pi) | A git host returns 500. The other update succeeds. Retry names only the failed record and succeeds | `lost result` |
+| MU4-kept (only Pi) | A broken connection leaves the old download in place. The message names the cause and Retry renews the count | `lost retry` |
+| MU4-closed (only Pi) | Two named retries finish after closing the browser during the first request. The next browser shows both new offers and one result | `wrong reason` |
+| MU5-moved (only Pi) | Autoupdate names both version changes, an omitted language server and an installed dependency. Reload is due | `lost plugin line` |
+| MU5-held (only Pi) | A dependent holds lib. A missing repository fails far. Retry updates far after the host recovers, leaving lib in place | `lost retry` |
+| MU5-closed (only Pi) | The installed version stays put until the host answers. The next browser has the new version, one message and a reload notice | `lost notice` |
+| MU6 (only Pi) | With autoupdate on and one plugin installed, neither a named update nor an update of both scopes requests a reload when nothing changes | `lost result` |
+| MU7 (only Pi) | A second terminal removes one record during a refresh and another before a named update. Neither result offers Retry. The first keeps the current tab and marker | `wrong reason` |
+
+The pin cannot hold a git response, fail a request, act from another terminal or update installed plugins. The comparable part of each Pi-only route ends before the first such difference. For MU2, the pin retains a check for a vanished plugin. For MU3-user, it has no files and no detail rows for each marketplace.
+
 ## Narrow screens
 
-All 400 cases match at 60×20. The last run at 61×21 had the 389 cases before Add. The controls took these places there.
+All 426 cases match at 60×20. The run has 427 matching folders because K10-refuse also reopens at the restored size. On Marketplaces, `Actions ^A` fits between `Add marketplace ^N` and `Bootstrap ^B` on the line below Scope. The control costs no extra list row. The page of a marketplace gains one action row. The last run at 61×21 had the 389 cases before Add. The controls took these places there.
 
 | Page | Place of `Bootstrap ^B` | Effect |
 | --- | --- | --- |
@@ -153,6 +171,8 @@ A field of Local wins over the same field of Base (LAYER-09). So the page takes 
 | Path | Case that proves the same code | Why that is enough |
 | --- | --- | --- |
 | A Retry of Bootstrap ends after its message or its browser closed | BS2-left and BS2-closed | It starts the same command in the same session. `finish` gives the result to the session and moves no page, wherever the command started |
+| A retry of a single marketplace ends after close | MU5-closed and MU4-closed | The last target uses the same named handler and the session receives one result |
+| An update ends while a different page is open | MU7 and the browser tests for renewal | The browser refreshes the records of open pages and only leaves the form that started the operation |
 
 ## Inventory rows
 
@@ -176,13 +196,13 @@ The rows are those of [06-RESEARCH.md](06-RESEARCH.md), "Inventory of prototype 
 | AD10 | The name in the other scope: the result says the scope, the filter stays | 06-03 | AD10 |
 | AD11 | A credential shows in no place, and Retry works | 06-03 | AD11 |
 | AD12 | A waiting dependency is named, reload due. Blanks, quotes, `~`, `--` in a source | 06-03 | AD12-needed, AD12-closed, AD12-left, AD12-blank, AD12-quote, AD12-home, AD12-dash |
-| MU1 | `Update marketplace` runs from the page, and the marker stays | 06-04 | |
-| MU2 | A new catalog renews counts, offers, open pages and checks | 06-04 | |
-| MU3 | `Actions ^A`, `Update marketplaces` with All, Project, User | 06-04 | |
-| MU4 | One of several is unreachable: named, and Retry takes it alone | 06-04 | |
-| MU5 | Plugins of the update: versions, lost, held, failed, new dependency | 06-04 | |
-| MU6 | Nothing new: `already up to date`, no reload | 06-04 | |
-| MU7 | The record goes during the update | 06-04 | |
+| MU1 | `Update marketplace` runs from the page, and the marker stays | 06-04 | MU1 |
+| MU2 | A new catalog renews counts, offers, open pages and checks | 06-04 | MU2 |
+| MU3 | `Actions ^A`, `Update marketplaces` with All, Project, User | 06-04 | MU3-all, MU3-user |
+| MU4 | One of several is unreachable: named, and Retry takes it alone | 06-04 | MU4, MU4-kept, MU4-closed |
+| MU5 | Plugins of the update: versions, lost, held, failed, new dependency | 06-04 | MU5-moved, MU5-held, MU5-closed |
+| MU6 | Nothing new: `already up to date`, no reload | 06-04 | MU6 |
+| MU7 | The record goes during the update | 06-04 | MU7 |
 | AU1 | One configuration: runs at once, and the row changes its verb | 06-05 | |
 | AU2 | Two: a form on the deciding one | 06-05 | |
 | AU3 | Local overrides: the result names it | 06-05 | |

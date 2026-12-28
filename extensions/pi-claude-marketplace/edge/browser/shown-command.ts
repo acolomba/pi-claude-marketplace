@@ -101,6 +101,10 @@ function commandsOf(
   selection: PickerResult | BulkInstall | MarketCommand,
 ): readonly (PickerResult | MarketCommand)[] {
   if (isMarketCommand(selection)) {
+    if (selection.action === "marketplace update" && selection.only) {
+      return selection.only.map((target) => ({ action: selection.action, ...target }));
+    }
+
     return [selection];
   }
 

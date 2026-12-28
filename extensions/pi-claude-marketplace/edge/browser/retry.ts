@@ -6,7 +6,12 @@ import { parsePluginSource } from "../../domain/source.ts";
 
 import { caption } from "./browser-text.ts";
 import { isInstallable } from "./install-form.ts";
-import { isMarketCommand, type MarketCommand, sourceKey } from "./market-command.ts";
+import {
+  isMarketCommand,
+  type MarketCommand,
+  type MarketUpdate,
+  sourceKey,
+} from "./market-command.ts";
 import { isTypable, shownText } from "./shown-command.ts";
 
 import type { PluginInfoRow, Reason } from "../../shared/notification-types.ts";
@@ -368,7 +373,7 @@ export function retrySelection(
   }
 
   if (selection.action === "marketplace update") {
-    return marketIn(markets, selection.marketplace, selection.scope) ? selection : undefined;
+    return updateAgain(selection, markets);
   }
 
   if (isMarketCommand(selection)) {
@@ -392,4 +397,25 @@ export function retrySelection(
   return action === "prune" || !unfinished
     ? selection
     : remainingChanges({ ...selection, action }, unfinished, markets);
+}
+
+/** A replacement with the old name is a different target. */
+function updateAgain(
+  command: MarketUpdate,
+  markets: readonly MarketplaceEntry[],
+): MarketUpdate | undefined {
+  if (command.marketplace && command.scope) {
+    return marketIn(markets, command.marketplace, command.scope) ? command : undefined;
+  }
+
+  const only = command.only?.filter(
+    ({ marketplace, scope, sourceKey: key }) =>
+      marketIn(markets, marketplace, scope)?.sourceKey === key,
+  );
+  if (!only?.length) {
+    return undefined;
+  }
+
+  const [first, ...rest] = only;
+  return rest.length ? { action: command.action, only } : { action: command.action, ...first };
 }

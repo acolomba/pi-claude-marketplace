@@ -152,12 +152,12 @@ Feature: Plugin TUI bootstrap
     When the user presses "Enter Ctrl+S" in the plugin browser
     Then the plugin browser shows these controls:
       """
-      Scope ^S: ( ) All  (x) Project  ( ) User   Add marketplace ^N   Bootstrap ^B
+      Scope ^S: ( ) All  (x) Project  ( ) User   Add marketplace ^N   Actions ^A   Bootstrap ^B
       """
     When the user presses "Ctrl+B Enter" in the plugin browser
     Then the plugin browser shows these controls:
       """
-      Scope ^S: (x) All  ( ) Project  ( ) User   Add marketplace ^N
+      Scope ^S: (x) All  ( ) Project  ( ) User   Add marketplace ^N   Actions ^A
       """
     Then the search field keeps "Search marketplaces\u2026"
     Then the plugin browser shows these rows:
@@ -188,7 +188,7 @@ Feature: Plugin TUI bootstrap
     When the user presses "Right" in the plugin browser
     Then the plugin browser shows these controls:
       """
-      Scope ^S: (x) All  ( ) Project  ( ) User   Add marketplace ^N   Bootstrap ^B
+      Scope ^S: (x) All  ( ) Project  ( ) User   Add marketplace ^N   Actions ^A   Bootstrap ^B
       """
     When the user presses "Right" in the plugin browser
     Then the plugin browser shows no control
@@ -227,7 +227,7 @@ Feature: Plugin TUI bootstrap
     When the user presses "Right Right" in the plugin browser
     Then the plugin browser shows these controls:
       """
-      Scope ^S: (x) All  ( ) Project  ( ) User   Add marketplace ^N
+      Scope ^S: (x) All  ( ) Project  ( ) User   Add marketplace ^N   Actions ^A
       """
     When the user presses "Ctrl+B" in the plugin browser, which changes nothing
     When the user presses "Escape" in the plugin browser

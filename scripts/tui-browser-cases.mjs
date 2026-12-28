@@ -194,6 +194,16 @@ function wrappedSource(raw, display) {
 }
 
 const both = [tools(project), tools(user)];
+const laterCatalog = catalog(
+  [
+    { ...tools(user), name: "beta" },
+    ...[project, user].map((scope) => ({
+      ...tools(scope),
+      next: [{ ...app, version: "2.0.0" }],
+    })),
+  ],
+  both.map(({ scope }) => ({ ...app, scope })),
+);
 const held = (scope, local = false, plugin = app, enabled = true) => ({
   scope,
   local,
@@ -841,6 +851,40 @@ cases.push(
     catalog([tools(user)]),
     ["X Right Right Enter", ...click("Update marketplace"), "Back Exit"],
     "A no-op with autoupdate on and an installed plugin",
+  ),
+  route("MU3-all", laterCatalog, [
+    "X Right Right Ctrl+A Enter",
+    { ...keys.Enter, publish: true },
+    "Back Exit",
+  ]),
+  route("MU3-user", laterCatalog, [
+    "X Right Right Ctrl+A Enter Down Down",
+    { ...keys.Enter, publish: true },
+    "Back Exit",
+  ]),
+  route(
+    "MU4",
+    catalog([tools(user)]),
+    "X Right Right Ctrl+A Enter Back Back Exit",
+    "An unavailable git host",
+  ),
+  route(
+    "MU4-kept",
+    catalog([tools(user)]),
+    ["X Right Right Enter", ...click("Update marketplace"), "Back Exit"],
+    "Keeping the checkout after a lost connection",
+  ),
+  route(
+    "MU4-closed",
+    catalog([tools(user)]),
+    "X Right Right Ctrl+A Enter Back Back Exit",
+    "A retry after closing the browser",
+  ),
+  route(
+    "MU7",
+    catalog([tools(user)]),
+    "X Right Right Ctrl+A Enter Back Back Exit",
+    "Removal by another Pi session",
   ),
   route("BS3", catalog([tools(user)]), [
     "X Right Right Right Left Left Left",
@@ -3344,6 +3388,36 @@ const branches = [
     "update-marketplace",
     "An update that finds nothing new asks for no reload",
     [["MU6", [], 8, "lost result"]],
+  ],
+  [
+    "update-marketplace",
+    "Updating the marketplaces of both scopes",
+    [["MU3-all", [], 16, "lost result"]],
+  ],
+  [
+    "update-marketplace",
+    "Updating the marketplaces of one scope leaves the other alone",
+    [["MU3-user", [], 16, "lost result"]],
+  ],
+  [
+    "update-marketplace",
+    "One marketplace that cannot be reached does not stop the others",
+    [["MU4", [], 14, "lost result"]],
+  ],
+  [
+    "update-marketplace",
+    "A kept download says that the marketplace was not updated",
+    [["MU4-kept", [], 11, "lost retry"]],
+  ],
+  [
+    "update-marketplace",
+    "Retry of several marketplaces goes on after the browser closes",
+    [["MU4-closed", [], 31, "wrong reason"]],
+  ],
+  [
+    "update-marketplace",
+    "A marketplace that another terminal removes during an update is named",
+    [["MU7", [], 19, "wrong reason"]],
   ],
   ["update-marketplace", "Updating a marketplace from its page", [["MU1", [], 9, "lost row"]]],
   [

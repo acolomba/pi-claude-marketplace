@@ -5,6 +5,7 @@ import {
   addCommand,
   addFormOf,
   newAddForm,
+  scopeForm,
 } from "../../../extensions/pi-claude-marketplace/edge/browser/market-forms.ts";
 
 test("PBM-01: a new form chooses Base of User", () => {
@@ -56,3 +57,14 @@ for (const text of ["", " \t"]) {
     assert.equal(command, undefined);
   });
 }
+
+test("the scope choices name one scope or both", () => {
+  // act
+  const commands = (["all", "project", "user"] as const).map(scopeForm);
+  // assert
+  assert.deepStrictEqual(commands, [
+    { action: "marketplace update" },
+    { action: "marketplace update", scope: "project" },
+    { action: "marketplace update", scope: "user" },
+  ]);
+});

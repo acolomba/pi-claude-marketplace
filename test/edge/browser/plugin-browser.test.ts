@@ -1186,7 +1186,7 @@ for (const { title, before, after, selected } of [
     title: "keeps Back available in an emptied catalog",
     before: [],
     after: [],
-    selected: "No plugins in this marketplace.",
+    selected: "No plugins in this marketplace. Update marketplace refreshes its catalog.",
   },
 ]) {
   test(title, async () => {
@@ -3734,7 +3734,7 @@ test("TUI-S40: a tab without records and a nested page have no controls and igno
   // assert
   assert.deepStrictEqual(pages.map(scopeRow), [
     undefined,
-    "Scope ^S: (x) All  ( ) Project  ( ) User   Add marketplace ^N   Bootstrap ^B",
+    "Scope ^S: (x) All  ( ) Project  ( ) User   Add marketplace ^N   Actions ^A   Bootstrap ^B",
     undefined,
     undefined,
   ]);
@@ -4210,6 +4210,24 @@ const pointerTargets = [
     keys: [bootstrapKey],
   },
   { title: "marked Bootstrap row", text: "❯ Bootstrap", route: [bootstrapKey], keys: [enter] },
+  {
+    title: "Actions on the Marketplaces tab",
+    text: "Actions ^A",
+    route: [right, right],
+    keys: [actionsKey],
+  },
+  {
+    title: "Actions beside the marketplace search",
+    text: "Actions ^A",
+    route: [right, right, "t"],
+    keys: [actionsKey],
+  },
+  {
+    title: "the update scopes",
+    text: "Update marketplaces",
+    route: [right, right, actionsKey],
+    keys: [enter],
+  },
   {
     title: "Add marketplace control",
     text: "Add marketplace ^N",
@@ -11459,7 +11477,11 @@ describe("PBM-01: Add marketplace in the browser", () => {
 
   for (const { state, markets, controls } of [
     { state: "an empty browser", markets: [], controls: "\u276f |Add marketplace ^N   Bootstrap" },
-    { state: "other marketplaces", markets: [own], controls: "User   Add marketplace ^N   Boot" },
+    {
+      state: "other marketplaces",
+      markets: [own],
+      controls: "User   Add marketplace ^N   Actions ^A   Boot",
+    },
   ]) {
     for (const { name, route, open } of [
       { name: "Ctrl+N", route: [], open: (view: View) => view.press(addKey) },
@@ -11985,6 +12007,37 @@ describe("PBM-01: Add marketplace in the browser", () => {
 });
 
 describe("Every end of a change has a message", () => {
+  test("PBM-04: the update form returns to Marketplace actions and retries only failed records", async () => {
+    // arrange
+    const place = market([], { sourceKey: "first" });
+    const text = "Updated 1 marketplace: other. Failed: tools.";
+    const target = { marketplace: "tools", scope: "project", sourceKey: "first" } as const;
+    const facts = { text, causes: [], retry: [target], isError: true, mayRetry: true };
+    const view = setup([place], {
+      perform: () =>
+        Promise.resolve(outcome({ text, market: facts, success: false, reload: false })),
+      refresh: () => Promise.resolve([place]),
+    });
+
+    // act
+    const form = await view.press(right, right, actionsKey, enter);
+    const back = await view.press(escape);
+    const result = await view.press(enter, enter);
+    await view.press(escape, right, enter, enter);
+
+    // assert
+    assert.match(form, /‹ Update marketplaces\nScope\n❯ All\nProject\nUser/u);
+    assert.match(back, /‹ Marketplace actions\n❯ Update marketplaces/u);
+    assert.match(
+      result,
+      /❯ Update marketplaces\n⊘ Updated 1 marketplace: other. Failed: tools. See Messages./u,
+    );
+    assert.deepStrictEqual(view.calls, [
+      { action: "marketplace update" },
+      { action: "marketplace update", ...target },
+    ]);
+  });
+
   test("PBM-04: a failed marketplace update retries that scope and keeps its marker across resizes", async () => {
     // arrange
     const place = market([], { source: "/tools/" + "a".repeat(48) });

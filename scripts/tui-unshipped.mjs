@@ -10,14 +10,12 @@ import { readFile } from "node:fs/promises";
 export const pinTabs = ["Browse", "Installed", "Marketplaces", "Pending", "Messages", "Settings"];
 
 /**
- * `keys` are the controls above a list by their key, each with the tabs that lack it.
  * `rows` are whole rows of a page, without the marker, and `on` is the tab that
  * the page must belong to before they count.
  * `tab` is a tab of the strip, and `hint` a part of the footer.
  */
 export const unshipped = {
   "marketplace actions": {
-    keys: { "ctrl+a": ["Marketplaces"] },
     rows: [
       "    Enable autoupdate",
       "    Disable autoupdate",
