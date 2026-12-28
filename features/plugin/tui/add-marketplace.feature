@@ -382,3 +382,153 @@ Feature: Plugin TUI add marketplace
       """
     When the user presses "Escape Escape" in the plugin browser
     Then the plugin picker is closed without a duplicate notice
+
+  Scenario: Adding the same source again says that it is there
+    Given the marketplace "tools" is published as a dir source
+    Given the marketplace "tools" offers these plugins:
+      | name | version |
+      | app  | 1.0.0   |
+    When the user opens the plugin picker with "/claude:plugin browse" in pi's terminal
+    When the user presses "Right Right Enter" in the plugin browser
+    When the user types "../home/marketplaces/tools" in the plugin browser
+    When the user presses "Enter" in the plugin browser
+    Then the plugin browser shows these rows:
+      """
+      ❯ tools [user]
+      1 available -- ../home/marketplaces/tools
+      ✓ Added marketplace tools.
+      1\u20131 of 1
+      """
+    When the config bytes of the user scope are remembered
+    When the user presses "Ctrl+N" in the plugin browser
+    When the user types "../home/marketplaces/tools" in the plugin browser
+    When the user presses "Enter" in the plugin browser
+    Then the plugin browser shows these rows:
+      """
+      ❯ tools [user]
+      1 available -- ../home/marketplaces/tools
+      ✓ Marketplace tools is already added in User scope.
+      1\u20131 of 1
+      """
+    When the user presses "Escape" in the plugin browser
+    Then the plugin picker is closed without a duplicate notice
+    Then the config bytes of the user scope are unchanged
+
+  Scenario: Adding the same source to Local declares it there
+    Given the marketplace "tools" is published as a dir source
+    Given the marketplace "tools" offers these plugins:
+      | name | version |
+      | app  | 1.0.0   |
+    When the user opens the plugin picker with "/claude:plugin browse" in pi's terminal
+    When the user presses "Right Right Enter" in the plugin browser
+    When the user types "../home/marketplaces/tools" in the plugin browser
+    When the user presses "Enter" in the plugin browser
+    Then the plugin browser shows these rows:
+      """
+      ❯ tools [user]
+      1 available -- ../home/marketplaces/tools
+      ✓ Added marketplace tools.
+      1\u20131 of 1
+      """
+    When the config bytes of the user scope are remembered
+    When the user presses "Ctrl+N" in the plugin browser
+    When the user types "../home/marketplaces/tools" in the plugin browser
+    When the user presses "Down Down Right Down Enter" in the plugin browser
+    Then the plugin browser shows these rows:
+      """
+      ❯ tools [user]
+      1 available -- ../home/marketplaces/tools
+      ✓ Declared marketplace tools in Local.
+      1\u20131 of 1
+      """
+    When the user presses "Enter" in the plugin browser
+    Then the plugin browser shows these rows:
+      """
+      ‹ tools [user] (Base, Local)
+      Source:      ../home/marketplaces/tools
+      Available:   1 plugin
+      Installed:   none
+      Autoupdate:  off
+      ❯ Browse plugins (1)
+      """
+    When the user presses "Escape Escape" in the plugin browser
+    Then the plugin picker is closed without a duplicate notice
+    Then the base config bytes of the user scope are unchanged
+    Then the "claude-plugins.local.json" file of the user scope declares these marketplaces:
+      | name  | source                     |
+      | tools | ../home/marketplaces/tools |
+
+  Scenario: Another source under a recorded name is refused with the recorded one
+    Given the marketplace "tools" is published as a dir source
+    Given the marketplace "tools" offers these plugins:
+      | name | version |
+      | app  | 1.0.0   |
+    Given a second marketplace declaring the name "tools" is ready to add from "other/tools"
+    When the user opens the plugin picker with "/claude:plugin browse" in pi's terminal
+    When the user presses "Right Right Enter" in the plugin browser
+    When the user types "../home/marketplaces/tools" in the plugin browser
+    When the user presses "Enter" in the plugin browser
+    Then the plugin browser shows these rows:
+      """
+      ❯ tools [user]
+      1 available -- ../home/marketplaces/tools
+      ✓ Added marketplace tools.
+      1\u20131 of 1
+      """
+    When the user presses "Ctrl+N" in the plugin browser
+    When the user types "../home/marketplaces/other/tools" in the plugin browser
+    When the user presses "Enter" in the plugin browser
+    Then the plugin browser shows these rows:
+      """
+      ‹ Add marketplace
+      ❯ Source: ../home/marketplaces/other/tools
+      Scope: ( ) Project (this repository)  (x) User (all projects)
+      Configuration: (x) Base  ( ) Local
+      Add marketplace
+      ⊘ Another marketplace named tools is added in User scope, from ../home/marketplaces/tools.
+      """
+    Then the source field shows "../home/marketplaces/other/tools|"
+    When the user types "x" in the plugin browser
+    Then the plugin browser shows these rows:
+      """
+      ‹ Add marketplace
+      ❯ Source: ../home/marketplaces/other/toolsx
+      Scope: ( ) Project (this repository)  (x) User (all projects)
+      Configuration: (x) Base  ( ) Local
+      Add marketplace
+      ⊘ Another marketplace named tools is added in User scope, from ../home/marketplaces/tools.
+      """
+    When the user presses "Escape Right Enter" in the plugin browser
+    Then the message offers these actions:
+      """
+      ❯ Dismiss message
+      """
+    When the user presses "Escape Escape" in the plugin browser
+    Then the plugin picker is closed without a duplicate notice
+
+  Scenario: Adding a name that the other scope has keeps the choices about it
+    Given the marketplace "tools" is published as a dir source
+    Given the marketplace "tools" offers these plugins:
+      | name | version |
+      | app  | 1.0.0   |
+    Given the marketplace "tools" is added to the project scope
+    When the user opens the plugin picker with "/claude:plugin browse" in pi's terminal
+    When the user presses "Ctrl+F End Up Enter Escape Right Right Ctrl+N" in the plugin browser
+    When the user types "../home/marketplaces/tools" in the plugin browser
+    When the user presses "Enter" in the plugin browser
+    Then the plugin browser shows these rows:
+      """
+      tools [project]
+      1 available -- {home}/marketplaces/tools
+      ❯ tools [user]
+      1 available -- ../home/marketplaces/tools
+      ✓ Added marketplace tools in User scope.
+      1\u20132 of 2
+      """
+    When the user presses "Left Left" in the plugin browser
+    Then the plugin browser shows these rows:
+      """
+      No plugins match the filters. Ctrl+F changes them.
+      """
+    When the user presses "Escape" in the plugin browser
+    Then the plugin picker is closed without a duplicate notice

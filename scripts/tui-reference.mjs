@@ -743,7 +743,18 @@ function recordedComponents(components) {
 
 // Only the command outcome is a fixture. The pin owns the operation, focus,
 // installed detail, Info, document layout and every subsequent key.
-export function seedResult(app, { plugins, installations, missingSource }) {
+export function seedResult(app, { plugins, installations, missingSource, duplicate }) {
+  if (duplicate) {
+    const notify = app.notify.bind(app);
+    app.notify = (text, ...args) => {
+      if (text === "Another marketplace named tools is added in User scope.") {
+        text = text.slice(0, -1) + ", from " + app.markets[0].source + ".";
+      }
+
+      notify(text, ...args);
+    };
+  }
+
   if (missingSource) {
     // Preserve the available detail and its Back target. Only the inspection
     // receives the new data. The archived browser builds the document.
@@ -1207,6 +1218,15 @@ async function setup({ tui, sandbox }, fixture) {
       sandbox.home,
       name,
       plugins,
+    );
+  }
+
+  if (fixture.duplicate) {
+    await publishMarketplace(
+      path.join(sandbox.home, "marketplaces/other/tools"),
+      sandbox.home,
+      "tools",
+      [],
     );
   }
 

@@ -471,6 +471,7 @@ function fixtureFor(steps, title) {
     declarations: [],
     marketRoot: "{home}/marketplaces",
   };
+  fixture.duplicate = steps.some(({ text }) => text.startsWith("a second marketplace declaring"));
   const offers = new Map();
   const offered = new Map();
   for (const step of steps) {
@@ -1528,7 +1529,7 @@ function effectCheck(app, fixture, steps) {
     } else {
       assert.match(
         text,
-        /^(the user starts tracing the confirmation|the terminal has exposed no source credentials|the installation record of |the project scope stages |the agents folder of the project scope holds the file |the config and installation record bytes of |the git host receives (?:no request|these requests:)|the git host serves the plugin |the staged skills directory|the reinstall has (?:kept the file|removed the data directory) |the staged project skill of "lib(?:-\d\d)?" is unchanged|the "claude-plugins|the browser and typed installations match before and after reload|the user runs "\/claude:plugin list --installed"|the result lists these plugins:|pi's terminal shows this result of the command:|the browser saves the stub server|the running pi has |both scopes' declarations and staged files are unchanged|the user notes both scopes')/,
+        /^(the user starts tracing the confirmation|the terminal has exposed no source credentials|the installation record of |the project scope stages |the agents folder of the project scope holds the file |the (?:base )?config bytes of |the config and installation record bytes of |the git host receives (?:no request|these requests:)|the git host serves the plugin |the staged skills directory|the reinstall has (?:kept the file|removed the data directory) |the staged project skill of "lib(?:-\d\d)?" is unchanged|the "claude-plugins|the browser and typed installations match before and after reload|the user runs "\/claude:plugin list --installed"|the result lists these plugins:|pi's terminal shows this result of the command:|the browser saves the stub server|the running pi has |both scopes' declarations and staged files are unchanged|the user notes both scopes')/,
       );
     }
   };
@@ -1537,7 +1538,7 @@ function effectCheck(app, fixture, steps) {
 /** The pin installs without a word about a companion, about omissions or what else Pi reports. */
 function seedNotes(app, fixture) {
   const [target] = fixture.plugins;
-  if (target?.agents || target?.partial || target?.fetchedSupport?.partial) {
+  if (fixture.duplicate || target?.agents || target?.partial || target?.fetchedSupport?.partial) {
     seedResult(app, fixture);
   }
 

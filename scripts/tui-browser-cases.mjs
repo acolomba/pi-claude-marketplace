@@ -889,6 +889,34 @@ cases.push(
     typed("../home/marketplaces/tooling"),
     "Enter Back Exit",
   ]),
+  route("AD8-same", toolsBeside(), [
+    "X Right Right Enter",
+    typed(toolsFolder),
+    "Enter Ctrl+N",
+    typed(toolsFolder),
+    "Enter Exit",
+  ]),
+  route("AD8-local", toolsBeside(), [
+    "X Right Right Enter",
+    typed(toolsFolder),
+    "Enter Ctrl+N",
+    typed(toolsFolder),
+    "Down Down Right Down Enter Enter Back Exit",
+  ]),
+  route("AD9", { ...toolsBeside(), duplicate: true }, [
+    "X Right Right Enter",
+    typed(toolsFolder),
+    "Enter Ctrl+N",
+    typed("../home/marketplaces/other/tools"),
+    "Enter",
+    typed("x"),
+    "Back Right Enter Back Exit",
+  ]),
+  route("AD10", repository, [
+    "X Ctrl+F End Up Enter Back Right Right Ctrl+N",
+    typed(toolsFolder),
+    "Enter Left Left Exit",
+  ]),
   route("E3", catalog([tools(user)], []), "X Ignore I Exit"),
   route("E4", half, "B Enter Back I Exit", "Unreadable file and diagnostic"),
   route(
@@ -3212,6 +3240,26 @@ const branches = [
     "add-marketplace",
     "Adding a marketplace clears only a search that hides it",
     [["AD7-search", [], 17, "lost row"]],
+  ],
+  [
+    "add-marketplace",
+    "Adding the same source again says that it is there",
+    [["AD8-same", [], 12, "lost result"]],
+  ],
+  [
+    "add-marketplace",
+    "Adding the same source to Local declares it there",
+    [["AD8-local", [], 12, "lost result"]],
+  ],
+  [
+    "add-marketplace",
+    "Another source under a recorded name is refused with the recorded one",
+    [["AD9", [], 12, "lost result"]],
+  ],
+  [
+    "add-marketplace",
+    "Adding a name that the other scope has keeps the choices about it",
+    [["AD10", [], 8, "lost focus"]],
   ],
   ["browse", "Both commands keep an empty browser open", [["E1", [], 11, "lost row"]]],
   [
