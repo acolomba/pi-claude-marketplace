@@ -3125,3 +3125,51 @@ test("empty plugin collections keep their header and singletons keep complete gr
     "● official [project]\n  ● alpha [user] v1.2.3 (installed) {lsp, requires pi-mcp-adapter}\n    One plugin",
   );
 });
+
+for (const [fields, lines] of [
+  [{ version: "1" }, ["version: 1"]],
+  [{ owner: { name: "Team" } }, ["owner: Team"]],
+  [{ owner: { name: "Team", email: "a@example.org" } }, ["owner: Team <a@example.org>"]],
+  [
+    { owner: { name: "Team", url: "https://example.org/" } },
+    ["owner: Team (https://example.org/)"],
+  ],
+  [
+    { leftOutEntries: 1 },
+    ["left_out_entries: 1 (an entry needs a name with no spaces or control characters)"],
+  ],
+  [
+    {
+      description: "Tools",
+      version: "1",
+      owner: { name: "Team", email: "a@example.org", url: "https://example.org/" },
+      allowedMarketplaces: ["team"],
+      leftOutEntries: 2,
+    },
+    [
+      "description: Tools",
+      "version: 1",
+      "owner: Team <a@example.org> (https://example.org/)",
+      'allowed_marketplaces: ["team"]',
+      "left_out_entries: 2 (an entry needs a name with no spaces or control characters)",
+    ],
+  ],
+] as const) {
+  test("marketplace info prints " + lines.join(" then "), () => {
+    // arrange
+    const message = {
+      kind: "marketplace-info",
+      name: "tools",
+      scope: "user",
+      details: { autoupdate: false },
+      source: { sourceKind: "path", absPath: "/tools" },
+      ...fields,
+    } as const;
+
+    // act
+    const result = renderMarketplaceInfo(message);
+
+    // assert
+    assert.equal(result, ["● tools [user] <no autoupdate>", "path: /tools", ...lines].join("\n"));
+  });
+}

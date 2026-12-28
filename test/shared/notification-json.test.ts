@@ -2250,6 +2250,9 @@ test("converts a marketplace-info presentation with every optional field", () =>
       details: { autoupdate: true, lastUpdatedAt: "2026-01-02T03:04:05.000Z" },
       source: { sourceKind: "path", absPath: "/srv/mp" },
       description: "Tools",
+      version: "1.2.0",
+      owner: { name: "Team", email: "a@example.org", url: "https://example.org/" },
+      leftOutEntries: 2,
       allowedMarketplaces: ["other", "third"],
     },
   } satisfies NotificationPresentation;
@@ -2273,6 +2276,9 @@ test("converts a marketplace-info presentation with every optional field", () =>
     details: { autoupdate: true, lastUpdatedAt: "2026-01-02T03:04:05.000Z" },
     source: { sourceKind: "path", absPath: "/srv/mp" },
     description: "Tools",
+    version: "1.2.0",
+    owner: { name: "Team", email: "a@example.org", url: "https://example.org/" },
+    leftOutEntries: 2,
     allowedMarketplaces: ["other", "third"],
   });
 });

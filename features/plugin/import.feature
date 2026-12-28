@@ -1393,6 +1393,7 @@ Feature: Plugin import
       | source repo             | <source repo>    |
       | source ref              | <ref>            |
       | description             | Pinned tools     |
+      | owner name              | features         |
       | severity                | info             |
       | needs reload            | false            |
 

@@ -1,7 +1,38 @@
 import assert from "node:assert/strict";
 import { describe, test } from "node:test";
 
-import { displayText } from "../../extensions/pi-claude-marketplace/shared/display-text.ts";
+import {
+  displayLink,
+  displayText,
+} from "../../extensions/pi-claude-marketplace/shared/display-text.ts";
+
+describe("displayLink", () => {
+  for (const [text, expected] of [
+    ["https://example.org", "https://example.org/"],
+    ["HTTP://EXAMPLE.ORG:8080/a", "http://example.org:8080/a"],
+    ["https://а.com/\u202e", "https://xn--80a.com/%E2%80%AE"],
+    ["https://user@example.org", undefined],
+    ["https://:pass@example.org", undefined],
+    ["javascript:alert(1)", undefined],
+    ["ftp://example.org", undefined],
+    ["mailto:a@example.org", undefined],
+    ["file:///path", undefined],
+    ["example.org", undefined],
+    ["https://", undefined],
+    ["", undefined],
+  ] as const) {
+    test("checks the web address " + JSON.stringify(text), () => {
+      // arrange
+      const address = text;
+
+      // act
+      const link = displayLink(address);
+
+      // assert
+      assert.equal(link, expected);
+    });
+  }
+});
 
 describe("displayText", () => {
   for (const [input, expected] of [

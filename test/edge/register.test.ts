@@ -777,6 +777,7 @@ for (const mode of ["json", "rpc"]) {
                   name: "demo",
                   scope: "project",
                   details: { autoupdate: false },
+                  owner: { name: "fixtures" },
                   source: { sourceKind: "path", absPath: records[0]!.marketplaceRoot },
                 },
               },

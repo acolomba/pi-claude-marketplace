@@ -23,6 +23,7 @@ import type {
   BackgroundUpdatePlugin,
   CloneNoteKind,
   CloneTransportNote,
+  InfoPerson,
   MarketplaceDetails,
   MarketplaceInfoCascadeMessage,
   MarketplaceInfoMessage,
@@ -611,6 +612,13 @@ function composeMpInfoHeader(name: string, scope: Scope, details: MarketplaceDet
   return `${ICON_INSTALLED} ${name} [${scope}] ${marker}`;
 }
 
+/** A person on one line: `Acme Inc <tools@acme.example> (https://acme.example/)`. */
+function renderPerson(person: InfoPerson): string {
+  const email = person.email === undefined ? "" : ` <${person.email}>`;
+  const url = person.url === undefined ? "" : ` (${person.url})`;
+  return `${person.name}${email}${url}`;
+}
+
 /** Encode an info-only view; never alter the parsed policy used for matching. */
 function renderAllowedMarketplaces(names: readonly string[]): string {
   return JSON.stringify(names).replace(
@@ -629,8 +637,10 @@ function renderAllowedMarketplaces(names: readonly string[]): string {
  *     never path per D-76-10),
  *   - optional `description: <text>` (single attribute line, NOT wrapped
  *     -- description wrapping is `plugin info`-only per INFO-02),
+ *   - optional version and owner lines,
  *   - `allowed_marketplaces:` for a nonempty parsed policy, escaped as one
- *     compact JSON array without changing the parsed strings.
+ *     compact JSON array,
+ *   - the count of entries left out when positive.
  *
  * Joins all lines with `\n`. Info messages do not emit soft-dep markers.
  */
@@ -670,8 +680,22 @@ export function renderMarketplaceInfo(message: MarketplaceInfoMessage): string {
     lines.push(`description: ${message.description}`);
   }
 
+  if (message.version !== undefined) {
+    lines.push(`version: ${message.version}`);
+  }
+
+  if (message.owner !== undefined) {
+    lines.push(`owner: ${renderPerson(message.owner)}`);
+  }
+
   if (message.allowedMarketplaces !== undefined && message.allowedMarketplaces.length > 0) {
     lines.push(`allowed_marketplaces: ${renderAllowedMarketplaces(message.allowedMarketplaces)}`);
+  }
+
+  if (message.leftOutEntries !== undefined) {
+    lines.push(
+      `left_out_entries: ${message.leftOutEntries} (an entry needs a name with no spaces or control characters)`,
+    );
   }
 
   return lines.join("\n");

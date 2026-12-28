@@ -44,6 +44,10 @@ On THIS list surface (mp.status === undefined) the marker token `<autoupdate>` a
 - `(<status>)` -- the discriminator literal. `(manual recovery)` includes the space verbatim.
 - `{<reasons>}` -- single brace block, comma-space separated, emitted only on the 17 reason-bearing variants and only when the composed reasons list is non-empty. A variant is reason-bearing when its message interface in `shared/notification-types.ts` declares a `reasons` field; that set is `installed | updated | reinstalled | uninstalled | available | unavailable | upgradable | failed | skipped | manual recovery | will uninstall | will update | disabled | partially-installed | partially-upgradable | partially-available | remote`, listed in `PluginStatus` order. The remaining 3 of the 20 plugin statuses (`will install`, `will enable`, `will disable`) have no `reasons` field and therefore cannot carry a brace. On `installed`, `updated`, `reinstalled`, `uninstalled`, `available`, `will uninstall`, `will update`, `disabled` and `remote` the `reasons` field is OPTIONAL, and a producer with nothing to state omits it: for example, the list inventory row stamps `installed` for the durable absence fact (INV-01) and the install cascade stamps it for `orphan rewake` (SURF-05). When the composed list is empty -- no typed reasons and no soft-dependency marker -- `composeReasons` returns the empty string and NO brace is emitted, so the row renders with the status token as its last token.
 
+### Text of an author
+
+A description, a version, an owner, a note, and the name of a component come from the author of a plugin or a marketplace. Each shows as one plain line (D-CPL5-05). Escape sequences disappear. Line breaks, controls and direction controls become spaces. Runs of whitespace collapse to one space. Each info field ends after at most 4,096 code points. A cause shows hidden characters as code points and preserves line breaks supplied by the extension. Owner links use the canonical HTTP or HTTPS address with an ASCII host. Links with credentials or over 4,096 characters are omitted.
+
 ### Conditional plugin-row scope bracket
 
 The plugin-row `[<scope>]` bracket is emitted ONLY when the plugin's `scope` field is set and differs from the parent marketplace's scope (the orphan-fold case per D-16-17). Same-scope rows inherit the marketplace's scope from the header and omit the bracket. The `available` and `unavailable` variants have no `scope` field by construction (SNM-11) and never carry the bracket regardless of context. The result of `search` is the exception: every search row carries the bracket, because no header carries the scope (see [Search row shape](#search-row-shape)).
@@ -3421,13 +3425,13 @@ ______________________________________________________________________
 
 ## `/claude:plugin marketplace info <name>`
 
-Read-only detail surface. Renders the marketplace header at column 0 carrying the `<autoupdate>` or `<no autoupdate>` marker, followed by per-attribute lines (`github:`, `url:`, or `path:`; optional `last_updated:` for git-backed sources github + url per D-76-10; optional `description:` when `marketplace.json` carries one; `allowed_marketplaces:` for a nonempty parsed allowlist). INFO-01 + INFO-03 + INFO-04 + INFO-07 + MURL-05 lock the full state set below.
+The marketplace header and source come first. Git-backed sources can include `last_updated:`. The optional lines that follow are `description:`, `version:`, `owner:`, `allowed_marketplaces:`, `left_out_entries:`, in that order. Description and version each fall back to the corresponding metadata field when the top-level text is absent or displays as blank. Only a positive count of omitted entries appears.
 
 Severity routing: every success state is `info` (no second arg to `ctx.ui.notify`); the two `{marketplace not added}` failure states and the `{invalid manifest}` manifest-failure state route to `error`. No reload-hint fires on any state (info surfaces are read-only per SNM-33).
 
-### Success -- github source with all optional fields
+### Success -- github source with ref, lastUpdatedAt, and description
 
-Triggered by `marketplace info <name> [--scope ...]` against a github-sourced marketplace present in the requested scope, with `autoupdate` enabled, a persisted `lastUpdatedAt` ISO timestamp, and a `marketplace.json` that carries a `description` field. Four-line body: the header (with `<autoupdate>` marker), the `github: <owner>/<repo>[#<ref>]` source line (with `#<ref>` suffix only when the ref was originally specified), the `last_updated:` line (github-only per INFO-01), and the single-attribute `description:` line. Severity `info`; no reload-hint.
+Triggered by `marketplace info <name> [--scope ...]` against a github-sourced marketplace present in the requested scope, with `autoupdate` enabled, a persisted `lastUpdatedAt` ISO timestamp, and a `marketplace.json` that carries a `description` field. The last line shows the owner. Severity `info`.
 
 <!-- catalog-state: github-single-scope-full -->
 
@@ -3436,11 +3440,12 @@ Triggered by `marketplace info <name> [--scope ...]` against a github-sourced ma
 github: anthropics/claude-plugins-official#main
 last_updated: 2026-06-03T00:00:00Z
 description: Official Claude plugin marketplace.
+owner: Anthropic
 ```
 
 ### Success -- nonempty allowed marketplaces
 
-Triggered when the parsed `allowCrossMarketplaceDependenciesOn` array is nonempty. The `allowed_marketplaces:` line follows `description:` when present, retains source order, and uses compact JSON array notation. A present empty array and an absent field both omit the line; duplicate and empty-string entries in a nonempty array remain visible. Control and bidirectional characters in entries are escaped for display only. Severity `info`.
+A nonempty `allowCrossMarketplaceDependenciesOn` array appears as compact JSON in source order. Each entry is one plain line. Duplicate and empty entries remain visible. Severity `info`.
 
 <!-- catalog-state: marketplace-info-allowed-marketplaces -->
 
@@ -3448,23 +3453,52 @@ Triggered when the parsed `allowCrossMarketplaceDependenciesOn` array is nonempt
 ● policy-mp [user] <no autoupdate>
 path: /home/user/marketplaces/policy-mp
 description: Policy marketplace.
+owner: Policy team
 allowed_marketplaces: ["tools","team"]
+```
+
+### Success -- version and owner of the catalog
+
+The `version:` line and the `owner:` line follow the `description:` line. Severity `info`.
+
+<!-- catalog-state: marketplace-info-catalog-fields -->
+
+```text
+● tools-mp [user] <no autoupdate>
+path: /home/user/marketplaces/tools-mp
+description: Tools for formatting.
+version: 1.2.0
+owner: Acme Inc <tools@acme.example> (https://acme.example/)
+```
+
+### Success -- entries left out
+
+The `left_out_entries:` line comes last. Severity `info`.
+
+<!-- catalog-state: marketplace-info-left-out-entries -->
+
+```text
+● tools-mp [user] <no autoupdate>
+path: /home/user/marketplaces/tools-mp
+owner: Acme Inc
+left_out_entries: 2 (an entry needs a name with no spaces or control characters)
 ```
 
 ### Success -- github source, minimal (no ref, no lastUpdatedAt, no description)
 
-Triggered by the same command against a github-sourced marketplace whose persisted record carries `autoupdate: false` (or omitted), no ref fragment in the source URL, no `lastUpdatedAt`, and a `marketplace.json` without a `description`. Two-line body: header with `<no autoupdate>` marker (INFO-01 emits BOTH `<autoupdate>` and `<no autoupdate>` markers, unlike the list surface's absence-conveys-off rule), and the `github:` line with NO `#<ref>` suffix. The `last_updated:` line is omitted (no source data); the `description:` line is omitted (no manifest data). Severity `info`.
+With no ref, update time or description, the three lines show the header, GitHub source and owner. Severity `info`.
 
 <!-- catalog-state: github-single-scope-minimal -->
 
 ```text
 ● community-mp [user] <no autoupdate>
 github: someuser/community-mp
+owner: Some User
 ```
 
 ### Success -- url source with ref, lastUpdatedAt, and description
 
-Triggered against a url-sourced marketplace (an arbitrary non-github HTTPS git host, e.g. GitLab) whose persisted record carries `autoupdate: true`, a `#<ref>` fragment, a `lastUpdatedAt` ISO timestamp, and a `marketplace.json` with a `description`. The `url: <url>[#<ref>]` line replaces the `github:`/`path:` line (kind-labeled per the label==kind convention, D-76-09). The `last_updated:` line renders because url is a git-backed kind (the gate widened from github-only to all non-path kinds per D-76-10). Four-line body: header with `<autoupdate>` marker, the `url:` line, the `last_updated:` line, and the `description:` line. Severity `info`; no reload-hint.
+For a git URL with a ref, the five lines show the header, URL with ref, last update, description and owner. Severity `info`.
 
 <!-- catalog-state: url-single-scope-full -->
 
@@ -3473,33 +3507,36 @@ Triggered against a url-sourced marketplace (an arbitrary non-github HTTPS git h
 url: https://gitlab.com/acme/mp#main
 last_updated: 2026-06-03T00:00:00Z
 description: An ACME marketplace hosted on GitLab.
+owner: Acme Inc
 ```
 
 ### Success -- url source, minimal (no ref, no lastUpdatedAt, no description)
 
-Triggered against the same url-sourced host whose record carries `autoupdate: false`, no `#<ref>` fragment, no `lastUpdatedAt`, and a `marketplace.json` without a `description`. Two-line body: header with `<no autoupdate>` marker and the `url:` line with NO `#<ref>` suffix. The `last_updated:` line is omitted (no source data) and the `description:` line is omitted (no manifest data). Severity `info`.
+Triggered against the same url-sourced host whose record carries `autoupdate: false`, no `#<ref>` fragment, no `lastUpdatedAt`, and a `marketplace.json` without a `description`. The last line shows the owner. Severity `info`.
 
 <!-- catalog-state: url-single-scope-minimal -->
 
 ```text
 ● acme-mp [user] <no autoupdate>
 url: https://gitlab.com/acme/mp
+owner: Acme Inc
 ```
 
 ### Success -- path source, minimal
 
-Triggered against a path-sourced marketplace with `autoupdate: false` and no `marketplace.json` description. Two-line body: header with `<no autoupdate>` marker, and the `path: <abs-path>` source line. Path sources NEVER emit a `last_updated:` line (the renderer gates that on `source.sourceKind !== "path"` per D-76-10, and path is excluded); without a description on the manifest the `description:` line is omitted too. Severity `info`.
+The three lines show the header, local path and owner. Path sources omit `last_updated:` (D-76-10). Severity `info`.
 
 <!-- catalog-state: path-single-scope -->
 
 ```text
 ● local-mp [project] <no autoupdate>
 path: /home/user/marketplaces/local-mp
+owner: Local team
 ```
 
 ### Success -- path source with description
 
-Triggered against a path-sourced marketplace whose `marketplace.json` carries a `description` field. The `description:` line is INDEPENDENT of source kind (it appears on both github and path arms when the manifest provides one); the `last_updated:` line still does NOT appear because it is gated on the github-source arm. Three-line body: header with `<autoupdate>` marker, `path:` source line, and the single-attribute `description:` line. Severity `info`.
+The four lines show the header, local path, description and owner. Severity `info`.
 
 <!-- catalog-state: path-single-scope-with-description -->
 
@@ -3507,6 +3544,7 @@ Triggered against a path-sourced marketplace whose `marketplace.json` carries a 
 ● dev-mp [user] <autoupdate>
 path: /home/user/src/dev-mp
 description: Local development marketplace; experimental plugins.
+owner: Dev team
 ```
 
 ### Multi-scope fan-out -- both scopes hold the marketplace name
@@ -3518,9 +3556,11 @@ Triggered by `marketplace info <name>` with NO `--scope` filter when the request
 ```text
 ● my-mp [project] <autoupdate>
 path: /repo/path/my-mp
+owner: My team
 
 ● my-mp [user] <no autoupdate>
 github: someuser/my-mp
+owner: My team
 ```
 
 ### Failure -- schema-invalid `marketplace.json` (`{invalid manifest}`)

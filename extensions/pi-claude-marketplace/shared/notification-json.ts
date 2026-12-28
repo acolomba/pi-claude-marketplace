@@ -516,9 +516,12 @@ function wireMarketplaceInfo(message: MarketplaceInfoMessage) {
     details: wireDetails(message.details),
     source: wireSource(message.source),
     ...(message.description === undefined ? {} : { description: message.description }),
+    ...(message.version === undefined ? {} : { version: message.version }),
+    ...(message.owner === undefined ? {} : { owner: { ...message.owner } }),
     ...(message.allowedMarketplaces === undefined
       ? {}
       : { allowedMarketplaces: [...message.allowedMarketplaces] }),
+    ...(message.leftOutEntries === undefined ? {} : { leftOutEntries: message.leftOutEntries }),
   };
 }
 

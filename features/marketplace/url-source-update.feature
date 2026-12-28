@@ -114,6 +114,7 @@ Feature: Marketplace url source update
       | source repo             |                               |
       | source ref              |                               |
       | description             | Tools after the update        |
+      | owner name              | features                      |
       | severity                | info                          |
       | needs reload            | false                         |
 

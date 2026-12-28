@@ -205,9 +205,9 @@ Feature: Plugin shared scope roots
     Given the files of the project scope are remembered
     When the user runs "/claude:plugin marketplace info fixtures --scope project"
     Then the command reports these results:
-      | kind               | severity | needs reload | relation | name     | scope | details autoupdate | details last updated at | source kind | source abs path              |
-      | scope-roots-shared | warning  | false        | shared   |          |       |                    |                         |             |                              |
-      | marketplace-info   | info     | false        |          | fixtures | user  | false              | {scenario time}         | path        | {home}/marketplaces/fixtures |
+      | kind               | severity | needs reload | relation | name     | scope | details autoupdate | details last updated at | source kind | source abs path              | owner name |
+      | scope-roots-shared | warning  | false        | shared   |          |       |                    |                         |             |                              |            |
+      | marketplace-info   | info     | false        |          | fixtures | user  | false              | {scenario time}         | path        | {home}/marketplaces/fixtures | features   |
     Then the files of the project scope are unchanged
 
   Scenario: A refused uninstall runs once pi restarts with its own agent folder (ISO-05, D-SI-01)

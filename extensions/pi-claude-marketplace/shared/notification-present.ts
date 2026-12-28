@@ -1,6 +1,6 @@
 import { isDeepStrictEqual } from "node:util";
 
-import { displayText } from "./display-text.ts";
+import { displayLink, displayText } from "./display-text.ts";
 import { serializeCauseChain } from "./errors.ts";
 import {
   CENTRAL_ROW_POLICY,
@@ -22,6 +22,7 @@ import type {
 import type { NotificationRun, NotificationSnapshot } from "./notification-run.ts";
 import type {
   CascadeNotificationMessage,
+  InfoPerson,
   MarketplaceInfoCascadeMessage,
   MarketplaceInfoMessage,
   MarketplaceNotAddedMessage,
@@ -229,6 +230,30 @@ function plain(value: unknown): unknown {
   return Array.isArray(value) ? after.map(([, item]) => item) : Object.fromEntries(after);
 }
 
+/** `person` as it is shown; nothing when no character of the name is left. */
+function shownPerson(person: InfoPerson): InfoPerson | undefined {
+  const name = displayText(person.name, INFO_TEXT_LIMIT);
+  if (name === "") {
+    return undefined;
+  }
+
+  const email = displayText(person.email ?? "", INFO_TEXT_LIMIT);
+  const link = displayLink(person.url ?? "");
+  // A cut address leads elsewhere, so a longer one is left out.
+  const url = link !== undefined && link.length <= INFO_TEXT_LIMIT ? link : undefined;
+  return { name, ...(email !== "" && { email }), ...(url !== undefined && { url }) };
+}
+
+/** `message` with its author texts as plain lines. Its source is shown exactly. */
+function plainMarketplaceInfo(message: MarketplaceInfoMessage): MarketplaceInfoMessage {
+  const { source, owner, ...rest } = message;
+  const texts = plain(rest) as typeof rest;
+  const person = owner === undefined ? undefined : shownPerson(owner);
+  return texts === rest && isDeepStrictEqual(person, owner)
+    ? message
+    : { ...texts, source, ...(person !== undefined && { owner: person }) };
+}
+
 function plainPluginInfo(message: PluginInfoMessage): PluginInfoMessage {
   const plugin = plain(message.plugin) as PluginInfoMessage["plugin"];
   return plugin === message.plugin ? message : { ...message, plugin };
@@ -240,9 +265,7 @@ function plainPluginInfo(message: PluginInfoMessage): PluginInfoMessage {
  * them. Keep the original message when neither field changes.
  */
 function redactMarketplaceInfo(written: MarketplaceInfoMessage): MarketplaceInfoMessage {
-  const { source, ...rest } = written;
-  const texts = plain(rest) as typeof rest;
-  const message = texts === rest ? written : { ...texts, source };
+  const message = plainMarketplaceInfo(written);
   const name = redactCredentials(message.name);
   if (message.source.sourceKind !== "url") {
     return name === message.name ? message : { ...message, name };

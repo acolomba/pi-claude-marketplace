@@ -881,7 +881,19 @@
           ]
         },
         "description": { "type": "string" },
-        "allowedMarketplaces": { "type": "array", "items": { "type": "string" } }
+        "version": { "type": "string" },
+        "owner": {
+          "type": "object",
+          "required": ["name"],
+          "properties": {
+            "name": { "type": "string" },
+            "email": { "type": "string" },
+            "url": { "type": "string" }
+          },
+          "additionalProperties": false
+        },
+        "allowedMarketplaces": { "type": "array", "items": { "type": "string" } },
+        "leftOutEntries": { "type": "integer", "minimum": 1 }
       },
       "additionalProperties": false
     },
@@ -1387,7 +1399,19 @@
                 ]
               },
               "description": { "type": "string" },
-              "allowedMarketplaces": { "type": "array", "items": { "type": "string" } }
+              "version": { "type": "string" },
+              "owner": {
+                "type": "object",
+                "required": ["name"],
+                "properties": {
+                  "name": { "type": "string" },
+                  "email": { "type": "string" },
+                  "url": { "type": "string" }
+                },
+                "additionalProperties": false
+              },
+              "allowedMarketplaces": { "type": "array", "items": { "type": "string" } },
+              "leftOutEntries": { "type": "integer", "minimum": 1 }
             },
             "additionalProperties": false
           },

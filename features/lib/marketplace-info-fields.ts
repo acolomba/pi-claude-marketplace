@@ -29,7 +29,12 @@ const INFO_FIELDS = new Set([
   "source kind",
   ...SOURCE_FIELDS,
   "description",
+  "version",
+  "owner name",
+  "owner email",
+  "owner url",
   "allowed marketplaces",
+  "left out entries",
   "severity",
   "needs reload",
 ]);

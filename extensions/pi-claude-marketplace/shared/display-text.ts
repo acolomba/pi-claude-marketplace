@@ -27,3 +27,14 @@ export function displayText(text: string, limit?: number): string {
     ? line
     : Array.from(line).slice(0, limit).join("").trimEnd();
 }
+
+/** The canonical address of a web page without credentials. */
+export function displayLink(text: string): string | undefined {
+  if (!URL.canParse(text)) {
+    return undefined;
+  }
+
+  const link = new URL(text);
+  const web = link.protocol === "https:" || link.protocol === "http:";
+  return web && link.username === "" && link.password === "" ? link.href : undefined;
+}

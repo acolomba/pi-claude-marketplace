@@ -467,6 +467,62 @@ function pluginInfo(): PluginInfoMessage {
 }
 
 describe("presentNotification", () => {
+  test("keeps a plain catalog owner by identity", () => {
+    // arrange
+    const message = { ...marketplaceInfo(), owner: { name: "Team" } };
+
+    // act
+    const result = presentNotification(runWithAllLoaded(), message);
+
+    // assert
+    assert.ok(result.kind === "marketplace-info");
+    assert.strictEqual(result.message, message);
+  });
+
+  test("keeps only visible owner fields across scopes and omits a blank owner", () => {
+    // arrange
+    const owner = {
+      name: "A\nB",
+      email: "\x1b[31ma@example.org",
+      url: "HTTPS://EXAMPLE.ORG",
+      other: "secret",
+    };
+    const block = { ...marketplaceInfo(), owner, version: "1\n2" };
+
+    // act
+    const result = presentNotification(runWithAllLoaded(), {
+      kind: "marketplace-info-cascade",
+      blocks: [
+        block,
+        { ...block, scope: "project", owner: { name: "  ", email: "b@example.org" } },
+      ],
+    });
+
+    // assert
+    assert.ok(result.kind === "marketplace-info-cascade");
+    assert.deepStrictEqual(result.message.blocks[0].owner, {
+      name: "A B",
+      email: "a@example.org",
+      url: "https://example.org/",
+    });
+    assert.equal(result.message.blocks[0].version, "1 2");
+    assert.ok(!Object.hasOwn(result.message.blocks[1]!, "owner"));
+  });
+
+  for (const url of ["https://user@example.org", "https://example.org/".padEnd(4097, "x")]) {
+    test("omits a blank email and a refused owner address of length " + String(url.length), () => {
+      // arrange
+      const message = { ...marketplaceInfo(), owner: { name: "Team", email: " ", url } };
+
+      // act
+      const result = presentNotification(runWithAllLoaded(), message);
+
+      // assert
+      assert.ok(result.kind === "marketplace-info");
+      assert.deepStrictEqual(result.message.owner, { name: "Team" });
+    });
+  }
+
   test("cleans nested plugin texts before redaction in both scopes", () => {
     // arrange
     const block = {
