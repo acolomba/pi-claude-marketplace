@@ -377,7 +377,7 @@ _Depth: standard_
 
 ## Later reviews
 
-The same two reviewers read each fix. Part A took six looks and part B three. The fixes and their evidence are in `05-REVIEW-FIX-A.md` to `05-REVIEW-FIX-H.md`.
+The same two reviewers read each fix. Part A took six looks and part B three. The fixes and their evidence are in `05-REVIEW-FIX-A.md` to `05-REVIEW-FIX-H.md` and in `05-REVIEW-FIX-K.md`.
 
 | Finding | Severity | About | End |
 |---|---|---|---|
@@ -421,3 +421,5 @@ The maintainer chose to fix the missed hook calls and the second `/reload` of an
 | G-IN-01 to G-IN-03 | info | changed arguments, `duration_ms`, a gap in the document | fixed, `c607b119`, `d67d5f1d` |
 
 The security auditor read `c607b119` and `d67d5f1d` again. `6e51d040` holds the change that the auditor tested, and no further look followed.
+
+The verification then found two more gaps: hooks after a failed call, and a check that does not run with no notice. `a572dc4b` closes both. The auditor read it as the code reviewer too and found two small cases and one point on error handling, K-WR-01 (an agent loses a tool with no notice), K-WR-02 (a failed call with changed arguments), and K-IN-01. `cb3b4545` closes the three. The orchestrator read that commit, and no other reviewer did.
