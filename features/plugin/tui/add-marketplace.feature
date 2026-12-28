@@ -692,6 +692,51 @@ Feature: Plugin TUI add marketplace
     Then the config bytes of the user scope are unchanged
     Then the "claude-plugins.local.json" file of the user scope does not exist
 
+  Scenario: Messages identifies an Add source that needs the form
+    Given the marketplace "tools" is published as a dir source
+    Given the config bytes of the user scope are remembered
+    When the user opens the plugin picker with "/claude:plugin browse" in pi's terminal
+    When the user presses "Right Right Enter" in the plugin browser
+    When the user types "--local" in the plugin browser
+    When the user presses "Enter" in the plugin browser
+    Then the plugin browser shows these rows:
+      """
+      ‹ Add marketplace
+      ❯ Source: --local
+      Scope: ( ) Project (this repository)  (x) User (all projects)
+      Configuration: (x) Base  ( ) Local
+      Add marketplace
+      ⊘ Add marketplace failed: unsupported source.
+      """
+    Then the source field shows "--local|"
+    When the user presses "Escape Right" in the plugin browser
+    Then the plugin browser shows these rows:
+      """
+      ❯ ⊘ Add marketplace failed: unsupported source.  [user]
+      Source starts with --. Use the Add marketplace form.
+      1\u20131 of 1
+      """
+    When the user presses "Enter" in the plugin browser
+    Then the plugin browser shows these rows:
+      """
+      ‹ Message
+      Add marketplace failed: unsupported source.
+      Scope: [user]
+      Source starts with --. Use the Add marketplace form.
+      ❯ Dismiss message
+      """
+    When the user presses "Escape Escape" in the plugin browser
+    Then the plugin picker is closed without a duplicate notice
+    When the user types "/claude:plugin marketplace add --local --scope user" in pi's terminal and presses "Enter"
+    Then pi's terminal shows this result of the command:
+      """
+      Error: Missing required argument.
+
+      Usage: /claude:plugin marketplace add <source> [--scope user|project] [--local]
+      """
+    Then the config bytes of the user scope are unchanged
+    Then the "claude-plugins.local.json" file of the user scope does not exist
+
   Scenario: Adding a marketplace installs the dependency that waited for it
     Given the marketplace "spare" is published as a dir source
     Given the marketplace "spare" offers these plugins:

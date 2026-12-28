@@ -1447,6 +1447,12 @@ cases.push(
     "A leading dash at the typed command boundary",
   ),
   route(
+    "AD12-message",
+    empty,
+    ["X Right Right Enter", typed("--local"), "Back Exit"],
+    "Only Pi parses the typed Add command after the form refuses the source",
+  ),
+  route(
     "AD12-needed",
     toolsBeside(),
     ["X Right Right Enter", typed(toolsFolder), "Enter Exit"],
@@ -3956,6 +3962,11 @@ const branches = [
     "add-marketplace",
     "A source that looks like an option is a source",
     [["AD12-dash", [], 7, "parsed option"]],
+  ],
+  [
+    "add-marketplace",
+    "Messages identifies an Add source that needs the form",
+    [["AD12-message", [], 10, "option as source"]],
   ],
   [
     "add-marketplace",
