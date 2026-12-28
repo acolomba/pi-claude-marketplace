@@ -2,20 +2,20 @@
 gsd_state_version: "1.0"
 milestone: plugin-options
 milestone_name: Plugin Options
-current_phase: 5
-current_phase_name: Secrets in MCP Servers
+current_phase: 6
+current_phase_name: Documents
 status: executing
-stopped_at: "Phase 5: the maintainer chose to fix the missed hook calls first; Phase 6 is planned"
-last_updated: "2026-12-28T09:13:07.131Z"
-last_activity: 2026-12-27
-last_activity_desc: Phase 5 execution started
-state_head: d49bf1cbd5e2dca849a1fc49c6296a41a091d8f1
+stopped_at: Phase 5 complete, ready to execute Phase 06
+last_updated: "2026-12-28T14:08:24.289Z"
+last_activity: 2026-12-28
+last_activity_desc: Phase 6 execution started
+state_head: 09a3ea265555b047013f9e2437ad1ec0985b4c89
 progress:
   total_phases: 6
-  completed_phases: 4
+  completed_phases: 5
   total_plans: 48
   completed_plans: 46
-  percent: 67
+  percent: 83
 ---
 
 # Project State
@@ -27,16 +27,16 @@ See: `.planning/PROJECT.md` (updated 2026-12-26 at the start of milestone plugin
 **Core value:** A Pi user can install a Claude plugin and load each supported
 component as a working Pi artifact.
 
-**Current focus:** Phase 5: Secrets in MCP Servers
+**Current focus:** Phase 6 — Documents
 
 ## Current Position
 
-Phase: 5 (Secrets in MCP Servers) — EXECUTING
-Plan: 1 of 13
-Status: Executing Phase 5
-Last activity: 2026-12-27 — Phase 5 execution started
+Phase: 6 (Documents) — EXECUTING
+Plan: 1 of 2
+Status: Executing Phase 6
+Last activity: 2026-12-28 — Phase 6 execution started
 
-Progress: [███████░░░] 67%
+Progress: [████████░░] 83%
 
 ## Known Snags for the Next Close
 
@@ -156,5 +156,5 @@ rows of plugin-options are in `.planning/PROJECT.md` under Key Decisions:
 ## Session Continuity
 
 Last session: 2026-12-28T09:13:01.580Z
-Stopped at: Phase 5: the maintainer chose to fix the missed hook calls first; Phase 6 is planned
+Stopped at: Phase 5 complete, ready to execute Phase 06
 Resume file: None

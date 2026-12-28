@@ -19,7 +19,7 @@ The form in the terminal is not part of it (D-PO-08).
 - [x] **OPTST-03**: Option values in a project's files are ignored. A plugin installed in project scope uses the values of the user scope.
 - [x] **OPTST-04**: No command output, notification, error, or debug line shows the value of a sensitive option.
 - [x] **OPTST-05**: When a store cannot be read or holds a value that the plugin's schema refuses, the parts of the plugin that name the option are refused with a reason, and the file is left as it was.
-- [ ] **OPTST-06**: Saved values and secrets are found by the plugin and the source of its marketplace, and the marketplace name is information only. A plugin from another source with the same plugin and marketplace names gets none of them, and one source written in two ways gives the same values (D-PO-06).
+- [x] **OPTST-06**: Saved values and secrets are found by the plugin and the source of its marketplace, and the marketplace name is information only. A plugin from another source with the same plugin and marketplace names gets none of them, and one source written in two ways gives the same values (D-PO-06).
 
 ### Use of the values
 
@@ -31,10 +31,10 @@ The form in the terminal is not part of it (D-PO-08).
 
 ### Secrets in MCP servers
 
-- [ ] **OPTSEC-01**: Under pi-mcp-adapter, a server that names a sensitive option connects with the saved secret, and the model can call its tools: as it calls the plugin's other tools when the secret stands in `env` or `headers`, and through the proxy tool when it stands in `command`, `args`, or `url` (D-PO-04).
-- [ ] **OPTSEC-02**: The secret of such a server is not in Pi's process environment, so the bash tool, another plugin's hook, and another MCP server cannot read it there.
-- [ ] **OPTSEC-03**: Under Pi's built-in MCP, a server that names a sensitive option connects with the saved secret.
-- [ ] **OPTSEC-04**: `list`, `info`, `disable`, `enable`, `update`, and `uninstall` treat a server registered in memory as they treat the plugin's other servers. An agent or a hook that names a tool of such a server either works or is reported.
+- [x] **OPTSEC-01**: Under pi-mcp-adapter, a server that names a sensitive option connects with the saved secret, and the model can call its tools: as it calls the plugin's other tools when the secret stands in `env` or `headers`, and through the proxy tool when it stands in `command`, `args`, or `url` (D-PO-04).
+- [x] **OPTSEC-02**: The secret of such a server is not in Pi's process environment, so the bash tool, another plugin's hook, and another MCP server cannot read it there.
+- [x] **OPTSEC-03**: Under Pi's built-in MCP, a server that names a sensitive option connects with the saved secret.
+- [x] **OPTSEC-04**: `list`, `info`, `disable`, `enable`, `update`, and `uninstall` treat a server registered in memory as they treat the plugin's other servers. An agent or a hook that names a tool of such a server either works or is reported.
 
 ### Commands
 
@@ -94,16 +94,16 @@ gate passes on the final tree.
 | OPTST-03    | Phase 1 | Complete |
 | OPTST-04    | Phase 4 | Complete |
 | OPTST-05    | Phase 1 | Complete |
-| OPTST-06    | Phase 5 | Pending  |
+| OPTST-06    | Phase 5 | Complete |
 | OPTUSE-01   | Phase 1 | Complete |
 | OPTUSE-02   | Phase 2 | Complete |
 | OPTUSE-03   | Phase 2 | Complete |
 | OPTUSE-04   | Phase 1 | Complete |
 | OPTUSE-05   | Phase 2 | Complete |
-| OPTSEC-01   | Phase 5 | Pending |
-| OPTSEC-02   | Phase 5 | Pending |
-| OPTSEC-03   | Phase 5 | Pending |
-| OPTSEC-04   | Phase 5 | Pending |
+| OPTSEC-01   | Phase 5 | Complete |
+| OPTSEC-02   | Phase 5 | Complete |
+| OPTSEC-03   | Phase 5 | Complete |
+| OPTSEC-04   | Phase 5 | Complete |
 | OPTCMD-01   | Phase 3 | Complete |
 | OPTCMD-02   | Phase 3 | Complete |
 | OPTCMD-03   | Phase 1 | Complete |

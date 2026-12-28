@@ -96,7 +96,7 @@ maintainer chose both routes on 2026-12-26 (D-PO-04).
 - [x] **Phase 2: Saved Values in Skills, Commands, and Agents** - The plugin's content shows a saved value as plain text, and every component follows a changed value after `/reload` (completed 2026-12-26)
 - [x] **Phase 3: Install Values and Unset Options** - `install --config` sets options, and a plugin with unset options installs and says what is missing (completed 2026-12-27)
 - [x] **Phase 4: Secrets File and Lifecycle** - Secrets sit in a file that only the user can read, and no uninstall deletes a saved value (D-PO-05) (completed 2026-12-27)
-- [ ] **Phase 5: Secrets in MCP Servers** - A server that needs a secret connects with it under both MCP implementations, and the secret stays out of Pi's environment
+- [x] **Phase 5: Secrets in MCP Servers** - A server that needs a secret connects with it under both MCP implementations, and the secret stays out of Pi's environment (completed 2026-12-28)
 - [ ] **Phase 6: Documents** - The documents describe how to set options, where the values are stored, and each difference from Claude Code
 
 #### Phase 1: Saved Values in Hooks and MCP Servers
@@ -275,7 +275,7 @@ Plans:
   5. Each of these behaviors has a cucumber scenario that fails without the change.
   6. A plugin whose marketplace has the same name but another source gets no saved value and no secret, in hooks, content, and MCP servers. One source written in two ways gives the same values (OPTST-06, D-PO-06). This is built before a server gets a secret.
 
-**Plans**: 13/13 plans executed
+**Plans**: 13/13 plans complete
 
 Plans:
 
@@ -496,7 +496,7 @@ Plans:
 | 2. Saved Values in Skills, Commands, and Agents | 5/5 | Complete    | 2026-12-26 |
 | 3. Install Values and Unset Options | 7/7 | Complete    | 2026-12-27 |
 | 4. Secrets File and Lifecycle | 9/9 | Complete    | 2026-12-27 |
-| 5. Secrets in MCP Servers | 13/13 | In Progress | - |
+| 5. Secrets in MCP Servers | 13/13 | Complete    | 2026-12-28 |
 | 6. Documents | 0/TBD | Not started | - |
 
 ## Carried Forward

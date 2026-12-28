@@ -133,7 +133,7 @@ Paths stand under `extensions/pi-claude-marketplace/`, except those that start w
 
 ## Accepted Risks Log
 
-The autonomous run accepted every row, on the plan's threat model and the named decision. The maintainer has not reviewed them yet, except where a row names a decision of the maintainer.
+The autonomous run accepted every row, on the plan's threat model and the named decision. On 2026-12-28 the maintainer accepted the phase with its decisions and known risks.
 
 | Risk ID | Threat Ref | Rationale | Documented for the user |
 |---------|------------|-----------|-------------------------|
