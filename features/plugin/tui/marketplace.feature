@@ -72,3 +72,91 @@ Feature: Plugin TUI marketplace
       """
     When the user presses "Escape Escape" in the plugin browser
     Then the plugin picker is closed without a duplicate notice
+
+  Scenario: A marketplace that cannot be read keeps its page
+    Given the marketplace "broken" is published as a dir source
+    Given the marketplace "broken" offers these plugins:
+      | name | version |
+      | app  | 1.0.0   |
+    Given the marketplace "broken" is added to the user scope
+    Given the user has run "/claude:plugin install app@broken --scope user"
+    Given the manifest of the marketplace "broken" is no longer valid json
+    When the user opens the plugin picker with "/claude:plugin browse" in pi's terminal
+    When the user presses "Right Right Enter" in the plugin browser
+    Then the plugin browser shows these rows:
+      """
+      ‹ broken [user]
+      Source:      {home}/marketplaces/broken
+      Available:   unknown
+      Installed:   app
+      Autoupdate:  off
+      ⊘ Catalog cannot be read: unparseable.
+      ❯ Browse plugins
+      Update marketplace
+      Update plugins
+      Reinstall plugins
+      Enable autoupdate
+      """
+    When the user presses "End Enter" in the plugin browser
+    Then the plugin browser shows these rows:
+      """
+      ‹ broken [user]
+      Source:      {home}/marketplaces/broken
+      Available:   unknown
+      Installed:   app
+      Autoupdate:  on
+      ⊘ Catalog cannot be read: unparseable.
+      Browse plugins
+      Update marketplace
+      Update plugins
+      Reinstall plugins
+      ❯ Disable autoupdate
+      ✓ Enabled autoupdate for broken.
+      """
+    When the marketplace "broken" offers these plugins:
+      | name | version |
+      | app  | 1.0.0   |
+    When the user presses "Home Down Enter" in the plugin browser
+    Then the plugin browser shows these rows:
+      """
+      ‹ broken [user]
+      Source:      {home}/marketplaces/broken
+      Available:   1 plugin
+      Installed:   app
+      Autoupdate:  on
+      Browse plugins (1)
+      ❯ Update marketplace
+      Update plugins
+      Reinstall plugins
+      Disable autoupdate
+      ✓ Updated marketplace broken.
+      """
+    When the user presses "Escape Escape" in the plugin browser
+    Then the plugin picker is closed without a duplicate notice
+    Then the git host receives no request
+
+  Scenario: A record that no configuration declares offers no autoupdate
+    Given the marketplace "tools" is published as a dir source
+    Given the marketplace "tools" offers these plugins:
+      | name | version |
+      | app  | 1.0.0   |
+    Given the marketplace "tools" is added to the project scope
+    Given a config in scope project and layer base, with this text:
+      """
+      {"schemaVersion":1,"marketplaces":{}}
+      """
+    When the user opens the plugin picker with "/claude:plugin browse" in pi's terminal
+    When the user presses "Right Right Enter End" in the plugin browser
+    Then the plugin browser shows these rows:
+      """
+      ‹ tools [project]
+      Source:      {home}/marketplaces/tools
+      Available:   1 plugin
+      Installed:   none
+      Autoupdate:  off
+      No configuration declares this marketplace.
+      Browse plugins (1)
+      ❯ Update marketplace
+      """
+    When the user presses "Escape Escape" in the plugin browser
+    Then the plugin picker is closed without a duplicate notice
