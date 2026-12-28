@@ -19,7 +19,7 @@ function isObject(value: unknown): value is Record<string, unknown> {
   return typeof value === "object" && value !== null && !Array.isArray(value);
 }
 
-function honoredSettings(value: unknown): HonoredSettings | undefined {
+export function honoredSettings(value: unknown): HonoredSettings | undefined {
   if (!isObject(value)) {
     return undefined;
   }

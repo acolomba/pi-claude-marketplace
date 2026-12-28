@@ -708,6 +708,33 @@ Feature: Plugin info
           skills: alpha-skill
       """
 
+  Scenario: Info names the plugin.json fields that have no effect
+    Given the marketplace "fixtures" is published as a dir source
+    Given the marketplace "fixtures" offers these plugins:
+      | name | version |
+      | demo | 1.0.0   |
+    Given the published plugin "demo" of the marketplace "fixtures" has the file ".claude-plugin/plugin.json" with this text:
+      """
+      {"name":"demo","version":"1.0.0","icon":"logo.svg","supportUrl":"https://example.com","settings":{"model":"opus"},"binaries":{"tool":{"sha256":"ab"}},"category":"tools","tags":[],"logo":"logo.svg","readme":"README.md","main":"index.js","files":[],"scripts":{},"bin":{},"capabilities":[],"id":"demo"}
+      """
+    Given the marketplace "fixtures" is added to the user scope
+    When the user runs "/claude:plugin info demo@fixtures"
+    Then the result has these fields:
+      | kind                           | plugin-info                                                                                                                              |
+      | marketplace details autoupdate | false                                                                                                                                    |
+      | marketplace name               | fixtures                                                                                                                                 |
+      | marketplace scope              | user                                                                                                                                     |
+      | needs reload                   | false                                                                                                                                    |
+      | plugin components resolved     | true                                                                                                                                     |
+      | plugin components skills       | demo-skill                                                                                                                               |
+      | plugin id                      | demo@fixtures                                                                                                                            |
+      | plugin name                    | demo                                                                                                                                     |
+      | plugin notes                   | plugin.json has fields that have no effect here: settings, binaries, category, tags, logo, readme, main, files, scripts, bin, and 2 more |
+      | plugin reasons                 |                                                                                                                                          |
+      | plugin status                  | available                                                                                                                                |
+      | plugin version                 | 1.0.0                                                                                                                                    |
+      | severity                       | info                                                                                                                                     |
+
   Scenario: The entry's display fields win over plugin.json one by one, before and after the install
     Given the marketplace "tools" is published as a dir source
     Given the marketplace "tools" offers these plugins:
@@ -724,53 +751,55 @@ Feature: Plugin info
     Given the marketplace "tools" is added to the user scope
     When the user runs "/claude:plugin info alpha@tools"
     Then the result has these fields:
-      | kind                           | plugin-info                      |
-      | marketplace details autoupdate | false                            |
-      | marketplace name               | tools                            |
-      | marketplace scope              | user                             |
-      | needs reload                   | false                            |
-      | plugin author name             | Ben Editor                       |
-      | plugin components resolved     | true                             |
-      | plugin components skills       | alpha-skill                      |
-      | plugin description             | Formats code on every save.      |
-      | plugin display name            | Name of the entry                |
-      | plugin homepage                | https://example.com/entry        |
-      | plugin id                      | alpha@tools                      |
-      | plugin keywords                | lint                             |
-      | plugin license                 | MIT                              |
-      | plugin name                    | alpha                            |
-      | plugin reasons                 |                                  |
-      | plugin repository              | https://github.com/acme/alpha    |
-      | plugin status                  | available                        |
-      | plugin version                 | 1.0.0                            |
-      | severity                       | info                             |
+      | kind                           | plugin-info                                                     |
+      | marketplace details autoupdate | false                                                           |
+      | marketplace name               | tools                                                           |
+      | marketplace scope              | user                                                            |
+      | needs reload                   | false                                                           |
+      | plugin author name             | Ben Editor                                                      |
+      | plugin components resolved     | true                                                            |
+      | plugin components skills       | alpha-skill                                                     |
+      | plugin description             | Formats code on every save.                                     |
+      | plugin display name            | Name of the entry                                               |
+      | plugin homepage                | https://example.com/entry                                       |
+      | plugin id                      | alpha@tools                                                     |
+      | plugin keywords                | lint                                                            |
+      | plugin license                 | MIT                                                             |
+      | plugin name                    | alpha                                                           |
+      | plugin notes                   | plugin.json has fields that have no effect here: category, tags |
+      | plugin reasons                 |                                                                 |
+      | plugin repository              | https://github.com/acme/alpha                                   |
+      | plugin status                  | available                                                       |
+      | plugin version                 | 1.0.0                                                           |
+      | severity                       | info                                                            |
     When the user runs "/claude:plugin install alpha@tools --scope user"
     Then the result lists these plugins:
       | marketplace name | marketplace scope | id          | name  | status    | reasons | scope | version |
       | tools            | user              | alpha@tools | alpha | installed |         | user  | 1.0.0   |
     When the user runs "/claude:plugin info alpha@tools"
     Then the result has these fields:
-      | kind                           | plugin-info                      |
-      | marketplace details autoupdate | false                            |
-      | marketplace name               | tools                            |
-      | marketplace scope              | user                             |
-      | needs reload                   | false                            |
-      | plugin author name             | Ben Editor                       |
-      | plugin components resolved     | true                             |
-      | plugin components skills       | alpha-skill                      |
-      | plugin description             | Formats code on every save.      |
-      | plugin display name            | Name of the entry                |
-      | plugin homepage                | https://example.com/entry        |
-      | plugin id                      | alpha@tools                      |
-      | plugin keywords                | lint                             |
-      | plugin license                 | MIT                              |
-      | plugin name                    | alpha                            |
-      | plugin reasons                 |                                  |
-      | plugin repository              | https://github.com/acme/alpha    |
-      | plugin scope                   | user                             |
-      | plugin status                  | installed                        |
-      | plugin version                 | 1.0.0                            |
-      | severity                       | info                             |
+      | kind                           | plugin-info                                                     |
+      | marketplace details autoupdate | false                                                           |
+      | marketplace name               | tools                                                           |
+      | marketplace scope              | user                                                            |
+      | needs reload                   | false                                                           |
+      | plugin author name             | Ben Editor                                                      |
+      | plugin components resolved     | true                                                            |
+      | plugin components skills       | alpha-skill                                                     |
+      | plugin description             | Formats code on every save.                                     |
+      | plugin display name            | Name of the entry                                               |
+      | plugin homepage                | https://example.com/entry                                       |
+      | plugin id                      | alpha@tools                                                     |
+      | plugin keywords                | lint                                                            |
+      | plugin license                 | MIT                                                             |
+      | plugin name                    | alpha                                                           |
+      | plugin notes                   | plugin.json has fields that have no effect here: category, tags |
+      | plugin reasons                 |                                                                 |
+      | plugin repository              | https://github.com/acme/alpha                                   |
+      | plugin scope                   | user                                                            |
+      | plugin status                  | installed                                                       |
+      | plugin version                 | 1.0.0                                                           |
+      | severity                       | info                                                            |
 
   Scenario: A display field of a wrong type in plugin.json is not shown, and the plugin stays available
     Given the marketplace "tools" is published as a dir source
