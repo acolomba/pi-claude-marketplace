@@ -16,6 +16,8 @@
   - Pi now follows Claude Code and rejects a marketplace whose `marketplace.json` lacks an `owner` with a `name`. Installed plugins keep running without updates. Pi warns at each start until the author adds the name.
   - Pi skips entries with no name or a space in the name. The other plugins still install.
   - If a plugin source is one bare word, Pi looks for it in the folder that `metadata.pluginRoot` names.
+  - `marketplace info` shows the catalog version, who maintains it and how many entries Pi left out.
+  - Descriptions and versions with escape sequences or line breaks now appear on one plain line in the terminal and JSON output.
 
 - Claude model names, path rules, and plugin sources now work as in Claude Code, and an agent runs on its own model. After you upgrade, run `/claude:plugin reinstall --keep-data` once, then `/reload`. (#398)
 
