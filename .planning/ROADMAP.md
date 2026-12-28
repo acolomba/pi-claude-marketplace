@@ -362,9 +362,15 @@ Plans:
   4. One bad entry leaves the rest of the catalog usable, a renamed plugin moves to its new name, and `marketplace info` shows the catalog's own description and version (PMNF-04).
   5. A plugin with an unrelated `settings.json` installs without `--partial`, `info` names each manifest field that nothing reads, and `binaries` has its effect or a decision ID (PMNF-05, PMNF-06).
   6. `update` leaves a git plugin alone while the version that it names stays the same, and moves one that names none (PMNF-07).
-**Plans**: 1/19 plans executed
+**Plans**: 2/25 plans executed
+- [ ] 05-22-PLAN.md
+- [ ] 05-23-PLAN.md
+- [ ] 05-24-PLAN.md
+- [ ] 05-25-PLAN.md
+- [ ] 05-26-PLAN.md
+- [ ] 05-27-PLAN.md
 - [x] 05-01-PLAN.md
-- [ ] 05-02-PLAN.md
+- [x] 05-02-PLAN.md
 - [ ] 05-03-PLAN.md
 - [ ] 05-04-PLAN.md
 - [ ] 05-05-PLAN.md
@@ -838,7 +844,7 @@ Plans:
 | 2. Every Row and the Corrected Documents | 22/22 | Complete    | 2026-12-26 |
 | 3. Release Check | 3/3 | Complete - Waits for the maintainer | 2026-12-27 |
 | 4. Current Models | 10/10 | Complete     | 2026-12-27 |
-| 5. Plugin Names, Manifest, and Catalog | 1/19 | In Progress | - |
+| 5. Plugin Names, Manifest, and Catalog | 2/25 | In Progress | - |
 | 6. Hook Matching and Sources | 0/TBD | Not started | - |
 | 7. Hook Process, Answers, and Notices | 0/TBD | Not started | - |
 | 8. Hook Input and Session Output | 0/TBD | Not started | - |
