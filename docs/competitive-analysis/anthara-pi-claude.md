@@ -1,5 +1,7 @@
 # Competitive analysis: @anthara/pi-claude
 
+This report is from 2026-12-13. The parity ledger under `docs/parity/` holds the current state.
+
 - **Analysis date:** 2026-12-13.
 - **Subject:** npm package `@anthara/pi-claude` v0.2.0 (first publish 2026-11-05, latest 2026-11-09), Apache-2.0, maintainer `sapanparikh18`. The package names no source repository. Its `NOTICE` says that parts are adapted from `pi-code` (MIT).
 - **Baseline:** `pi-claude-marketplace` v0.24.0, MIT.

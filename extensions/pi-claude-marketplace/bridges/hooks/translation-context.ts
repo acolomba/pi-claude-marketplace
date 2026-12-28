@@ -116,7 +116,7 @@ function dispatchEffort(ctx: ExtensionContext): TranslationContext["effort"] {
  * sends a path before the file exists. An in-memory session
  * (`--no-session`) has no transcript location, so
  * `ctx.sessionManager.getSessionFile()` returns `undefined` and
- * `transcriptPath` is the empty string (a Pi gap). An empty string is
+ * `transcriptPath` is the empty string. An empty string is
  * preferred over a synthesized fake path -- a hook reading
  * `transcript_path` can check for empty and skip the file open, whereas a
  * synthesized path would invite an `ENOENT`. An empty path seen on a first

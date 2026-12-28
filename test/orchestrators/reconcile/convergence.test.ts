@@ -647,6 +647,23 @@ for (const { title, entry } of COLD_STAYS) {
   });
 }
 
+test("D-CPL4-08: an entry whose source text does not start with ./ is not read as a GitHub move", async (t) => {
+  // arrange
+  const fixture = await createFixture(t, "bare-text");
+  const state = await stageGitDemo(fixture, { source: "acme/demo", version: "2.0.0" });
+
+  // act
+  const plan = await plannedMoves({
+    scope: "project",
+    state,
+    locations: fixture.locations,
+    mcpImplementation: "adapter",
+  });
+
+  // assert
+  assert.deepStrictEqual(plan, { moves: [], holds: [], declines: [] });
+});
+
 test("D-11 / GV-01: with no cached tree, a record at a release tag of the entry's declared version is not a move", async (t) => {
   // arrange
   const fixture = await createFixture(t, "git-cold-tag");

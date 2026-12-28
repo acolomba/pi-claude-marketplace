@@ -42,8 +42,9 @@ export function expansionPrompt(event: UserPromptExpansionEvent): string {
 }
 
 /**
- * Pi has no slash surface for MCP prompts, so `expansion_type` is always
- * `slash_command` (D-PG6-22).
+ * `expansion_type` is always `slash_command` (D-PG6-22). The bridge does not run
+ * the event for a command that pi-mcp-adapter registers for an MCP prompt, which
+ * Claude Code calls `mcp_prompt`.
  */
 export function translateUserPromptExpansion(
   event: UserPromptExpansionEvent,

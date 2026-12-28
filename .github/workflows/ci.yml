@@ -16,10 +16,13 @@ on:
       - "test/**"
       - "features/**"
       - "cucumber.json"
+      - "parity/**"
       - "rule-packs/**"
+      - "scripts/**/*.json"
       - "scripts/**/*.mjs"
       - "docs/output-catalog.md"
       - "docs/json-output.md"
+      - "docs/parity/**"
       - ".github/workflows/**"
       - ".editorconfig"
       - ".fallowrc.json"
@@ -86,7 +89,8 @@ jobs:
 
       - name: Run the static checks
         # NFR-6: type checking, ESLint, the workflow install-script check,
-        # Fallow, Prettier, and source/test pairing, in parallel.
+        # Fallow, Prettier, source/test pairing, the feature-file check, and the
+        # parity gate, in parallel.
         env:
           # A cold ESLint run exceeds the default 4 GiB heap on Node 24.
           NODE_OPTIONS: --max-old-space-size=6144
@@ -95,7 +99,7 @@ jobs:
   integration:
     name: integration tests (Node 24)
     runs-on: ubuntu-latest
-    timeout-minutes: 10
+    timeout-minutes: 15
     steps:
       - name: Checkout
         uses: actions/checkout@v7

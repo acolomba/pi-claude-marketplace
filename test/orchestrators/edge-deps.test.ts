@@ -83,8 +83,8 @@ interface InstalledFixture {
 
 interface FixturePlugin {
   readonly name: string;
-  /** Manifest `source` string. Defaults to the sibling `./plugins/<name>` tree. */
-  readonly source?: string;
+  /** Manifest `source`. Defaults to the sibling `./plugins/<name>` tree. */
+  readonly source?: unknown;
   /** Declare the plugin in `marketplace.json` (default true). */
   readonly inManifest?: boolean;
   readonly manifestVersion?: string;
@@ -375,7 +375,7 @@ const bucketizerCases = [
     plugins: () => [
       {
         name: "plug",
-        source: "https://example.com/plugin.git",
+        source: { source: "url", url: "https://example.com/plugin.git" },
         manifestVersion: "2.0.0",
         pluginTree: false,
         installed: { version: "1.0.0" },
@@ -521,19 +521,24 @@ const bucketizerCases = [
     plugins: () => [
       {
         name: "url-plug",
-        source: "https://example.com/plugin.git",
+        source: { source: "url", url: "https://example.com/plugin.git" },
         manifestVersion: "1.0.0",
         pluginTree: false,
       },
       {
         name: "subdir-plug",
-        source: "https://example.com/repo.git#main:packages/plug",
+        source: {
+          source: "git-subdir",
+          url: "https://example.com/repo.git",
+          path: "packages/plug",
+          ref: "main",
+        },
         manifestVersion: "1.0.0",
         pluginTree: false,
       },
       {
         name: "github-plug",
-        source: "owner/repo",
+        source: { source: "github", repo: "owner/repo" },
         manifestVersion: "1.0.0",
         pluginTree: false,
       },
@@ -702,7 +707,12 @@ describe("pluginRows", () => {
     // arrange
     const scope = await createHermeticScope(t, "new-clone");
     const cloneUrl = "https://example.com/plugin";
-    const plugin = { name: "plug", source: cloneUrl, manifestVersion: "1.0.0", pluginTree: false };
+    const plugin = {
+      name: "plug",
+      source: { source: "url", url: cloneUrl },
+      manifestVersion: "1.0.0",
+      pluginTree: false,
+    };
     await layoutMarketplace(scope.cwd, "team-mp", [plugin]);
     const resolver = makeLocationsResolver(scope.cwd, "adapter");
     const completionCache = createCompletionCache();

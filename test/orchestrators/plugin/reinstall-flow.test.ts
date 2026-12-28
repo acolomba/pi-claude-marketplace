@@ -676,7 +676,7 @@ for (const coexist of [false, true]) {
         const sourcePath = path.join(pluginRoot, "agents", agent.sourceName + ".md");
         const targetPath = path.join(locations.agentsDir, agent.generatedName + ".md");
         const sourceBytes = `---\nname: ${agent.sourceName}\ndescription: ${agent.description}\ntools: Read,Grep\n---\n\n${agent.body}`;
-        const frontmatter = `---\nname: hello:${agent.sourceName}\ndescription: ${agent.description}\naliases: ${agent.generatedName}\ntools: read,grep\nsystemPromptMode: replace\ninheritProjectContext: true\ninheritSkills: false\nadvertise: true\nprovenance:\n  generatedBy: pi-claude-marketplace\n  sourcePlugin: hello\n  sourceAgent: ${agent.sourceName}\n  sourcePath: ${sourcePath}\n  droppedFields: []\n  droppedTools: []\n  warnings: []\n---\n`;
+        const frontmatter = `---\nname: hello:${agent.sourceName}\ndescription: ${agent.description}\naliases: ${agent.generatedName}\ntools: read,grep\nsystemPromptMode: replace\ninheritProjectContext: true\ninheritSkills: false\nprovenance:\n  generatedBy: pi-claude-marketplace\n  sourcePlugin: hello\n  sourceAgent: ${agent.sourceName}\n  sourcePath: ${sourcePath}\n  droppedFields: []\n  droppedTools: []\n  warnings: []\n---\n`;
         expectedEntries.push({
           plugin: "hello",
           marketplace: "mp",
@@ -991,7 +991,7 @@ async function assertOrdinaryAgentReinstalled(
   fixture: Awaited<ReturnType<typeof seedEarlierOrdinaryAgentReinstall>>,
 ): Promise<void> {
   const { locations, sourcePath, target } = fixture;
-  const frontmatter = `---\nname: hello:bot\ndescription: Bot\naliases: pi-claude-marketplace-hello-bot\ntools: read,grep\nsystemPromptMode: replace\ninheritProjectContext: true\ninheritSkills: false\nadvertise: true\nprovenance:\n  generatedBy: pi-claude-marketplace\n  sourcePlugin: hello\n  sourceAgent: bot\n  sourcePath: ${sourcePath}\n  droppedFields: []\n  droppedTools: []\n  warnings: []\n---\n`;
+  const frontmatter = `---\nname: hello:bot\ndescription: Bot\naliases: pi-claude-marketplace-hello-bot\ntools: read,grep\nsystemPromptMode: replace\ninheritProjectContext: true\ninheritSkills: false\nprovenance:\n  generatedBy: pi-claude-marketplace\n  sourcePlugin: hello\n  sourceAgent: bot\n  sourcePath: ${sourcePath}\n  droppedFields: []\n  droppedTools: []\n  warnings: []\n---\n`;
   assert.strictEqual(await readFile(target, "utf8"), `${frontmatter}\nBody.\n`);
   assert.deepStrictEqual(JSON.parse(await readFile(locations.agentsIndexPath, "utf8")), {
     schemaVersion: 1,
@@ -7262,7 +7262,7 @@ async function writeUnreadableWorkflowScript(pluginRoot: string): Promise<void> 
 
 /** The rendered line each family earns, in directory-entry-name order. */
 const EXPECTED_FAMILY_LINES: readonly string[] = [
-  'workflow script "aa-gate.js" in "workflows" was installed but the engine will refuse to load it: the engine refuses at its check 9 -- `meta.description` must be a non-empty string, and `meta.model` (a string) and `meta.phases` (an array of objects each carrying a string `title`) must match those shapes wherever they are declared',
+  'workflow script "aa-gate.js" in "workflows" was installed but the engine will refuse to run it: the engine refuses at its check 9 -- `meta.description` must be a non-empty string, and `meta.model` (a string) and `meta.phases` (an array of objects each carrying a string `title`) must match those shapes wherever they are declared',
   'workflow script "bb-helper.js" in "workflows" was not installed: bb-helper.js declares no `meta`, so there is nothing to install',
   'workflow script "cc-roll.js" in "workflows" was refused: cc-roll.js calls `Math.random`, which the workflow engine refuses as nondeterministic',
   'workflow script "dd-nameless.js" in "workflows" was not installed: dd-nameless.js declares no string-literal `meta.name`, so there is no command to install',
@@ -7333,7 +7333,7 @@ test("WGATE-01 / D-115-05: a standalone reinstall renders every workflow discove
       //
       // The header counts the lines and claims no disposal, because one of the
       // six components below it WAS installed -- the one the host engine will
-      // refuse to load. It is shared by install, update and reinstall.
+      // refuse to run. It is shared by install, update and reinstall.
       assert.equal(
         diagnostic.message,
         `Plugin "hello" [project] reinstalled; 6 declared components have notes.\n\n${EXPECTED_FAMILY_LINES.join("\n")}`,

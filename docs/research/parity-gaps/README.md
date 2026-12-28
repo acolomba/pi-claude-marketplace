@@ -1,5 +1,7 @@
 # Parity gap analysis: evidence reports
 
+This report is from 2026-11-11. The parity ledger under `docs/parity/` holds the current state.
+
 These six reports are the evidence behind [`docs/prd/parity-gaps-prd.md`](../../prd/parity-gaps-prd.md). Read the PRD first. It ranks the gaps, merges the duplicates between reports, and corrects two errors that a second review found in them.
 
 Six research agents wrote the reports on 2026-11-11, one for each area. Each report has the same sections: the upstream contract, the capability of the latest Pi or extension, the current project behavior, the gaps that can be closed, the gaps that cannot be closed today, the divergences with no recorded reason, the wrong or stale project documentation, and the assumptions that were not verified.

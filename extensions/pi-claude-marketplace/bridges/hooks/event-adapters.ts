@@ -693,10 +693,10 @@ function sendHookContextMessage(
  * model reads it on the next model call. A steer is read on that call, so
  * its context goes out at once; a follow-up's waits for the turn before Pi
  * reads it (`sendDueFollowUpContext`). Pi queues the prompt itself only after
- * its `input` handlers return, so the context comes just before the prompt
- * (Pi gap: no carrier puts a message after a queued prompt). Pi's
- * `deliverAs` cannot carry it: Pi reads one queued message per model call by
- * default, so the context would get a model call of its own.
+ * its `input` handlers return, so the context comes just before the prompt.
+ * No call of Pi puts a message after a queued prompt. `deliverAs` cannot carry
+ * it: Pi reads one queued message per model call by default, so the context
+ * would get a model call of its own.
  */
 function sendQueuedPromptContext(
   pi: ExtensionAPI | undefined,

@@ -6,7 +6,7 @@ import {
   resolutionFor,
   resolveStrict,
 } from "../../domain/plugin-resolver.ts";
-import { parsePluginSource } from "../../domain/source.ts";
+import { parseEntrySource } from "../../domain/source.ts";
 import { holdsListedDirectoryPin, withoutTagCommit } from "../../domain/version.ts";
 import {
   isRecordedButDisabled,
@@ -118,7 +118,6 @@ export interface UpdatePluginsOptions {
   /** SG-SSH-02: the ssh probe the marketplace sync plans with; the user's own by default. */
   readonly gitHubSsh?: GitHubSshOps;
   readonly cloneCacheSeam?: UpdateCloneCacheSeam;
-  readonly mapModel?: boolean;
   readonly local?: boolean;
   readonly partial?: boolean;
   /**
@@ -454,7 +453,7 @@ async function deriveUpdateToVersion(
 
 /** Whether `entry` installs from a git source (url / git-subdir / github). */
 function isGitSourceEntry(entry: PluginEntry): boolean {
-  const kind = parsePluginSource(entry.source).kind;
+  const kind = parseEntrySource(entry.source).kind;
   return kind === "url" || kind === "git-subdir" || kind === "github";
 }
 
@@ -1112,7 +1111,7 @@ function unchangedDirectoryPin(
   if (
     !options.policy.skipSameRevision ||
     !holdsListedDirectoryPin(
-      parsePluginSource(triaged.entry.source),
+      parseEntrySource(triaged.entry.source),
       options.marketplace,
       record.resolvedSha,
     )

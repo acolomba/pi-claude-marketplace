@@ -101,7 +101,7 @@ import {
 } from "../../domain/dependency-range.ts";
 import { lookupDeclaredPlugin } from "../../domain/manifest-lookup.ts";
 import { loadMarketplaceManifest } from "../../domain/manifest.ts";
-import { parsePluginSource } from "../../domain/source.ts";
+import { parseEntrySource } from "../../domain/source.ts";
 import { isPluginDirectoryMarketplace } from "../../domain/version.ts";
 import {
   isRecordedButDisabled,
@@ -833,7 +833,7 @@ async function resolveMemberTagSource(
     return { kind: "absent" };
   }
 
-  const parsed = parsePluginSource(declared.entry.source);
+  const parsed = parseEntrySource(declared.entry.source);
   if (parsed.kind === "url" || parsed.kind === "git-subdir" || parsed.kind === "github") {
     return { kind: "git", source: parsed };
   }

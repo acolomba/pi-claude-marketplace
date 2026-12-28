@@ -992,3 +992,48 @@ Feature: Hook MCP tool names
       | user        | call the read tool                              |
       | assistant   | tool call mcp__reader__get_text {"text":"ping"} |
       | tool result | mcp__reader__get_text returned: get_text:ping   |
+
+  @mcp
+  Scenario: An if condition with the full name of a plugin MCP tool selects the calls of that tool only
+    Given the marketplace "fixtures" is published as a dir source
+    Given the marketplace "fixtures" offers these plugins:
+      | name      | version |
+      | hook-demo | 1.0.0   |
+    Given the published plugin "hook-demo" of the marketplace "fixtures" has these hooks, each recording its runs:
+      | name       | event      | matcher | if                                       |
+      | tool       | PreToolUse | *       | mcp__plugin_hook-demo_stub-server__echo  |
+      | other-tool | PreToolUse | *       | mcp__plugin_hook-demo_stub-server__greet |
+      | server-key | PreToolUse | *       | mcp__stub-server__echo                   |
+    Given the published plugin "hook-demo" of the marketplace "fixtures" has the stub mcp server "stub-server" for its hooks
+    Given the marketplace "fixtures" is added to the user scope
+    Given the user has run "/claude:plugin install hook-demo@fixtures --scope user", which did not fail
+    Given a stand-in registers the stub mcp server "stub-server" of the plugin "hook-demo" with pi's built-in mcp
+    Given pi runs with the scripted model and the mcp implementation
+    Given the mcp implementation has listed the tools of the stub mcp server "stub-server" of the plugin "hook-demo"
+    Given the scripted model calls the tool "echo" of the hooks' stub mcp server "stub-server" of the plugin "hook-demo" through the mcp implementation with '{"text": "ping"}', then replies "Done."
+    When the user prompts "call the stub"
+    Then the hooks record these runs:
+      | event      | session | tool name                               | tool use id  | mcp server                                                | tool input      | cwd           | transcript path | arguments | CLAUDE_PROJECT_DIR | CLAUDE_PLUGIN_ROOT                             | CLAUDE_PLUGIN_DATA                                        | CLAUDE_CODE_SESSION_ID | CLAUDE_SESSION_ID | CLAUDECODE | CLAUDE_CODE_CHILD_SESSION | CLAUDE_PID |
+      | PreToolUse | first   | mcp__plugin_hook-demo_stub-server__echo | {tool use 1} | {"name":"plugin:hook-demo:stub-server","source":"plugin"} | {"text":"ping"} | {project dir} |                 | tool      | {project dir}      | {home}/marketplaces/fixtures/plugins/hook-demo | {agent dir}/pi-claude-marketplace/data/fixtures/hook-demo | first                  | first             | 1          | 1                         | {pi pid}   |
+
+  @mcp
+  Scenario: A matcher that names only an MCP server selects none of the server's tools
+    Given the marketplace "fixtures" is published as a dir source
+    Given the marketplace "fixtures" offers these plugins:
+      | name      | version |
+      | hook-demo | 1.0.0   |
+    Given the published plugin "hook-demo" of the marketplace "fixtures" has these hooks, each recording its runs:
+      | name       | event      | matcher                               |
+      | server     | PreToolUse | mcp__plugin_hook-demo_stub-server     |
+      | every-tool | PreToolUse | mcp__plugin_hook-demo_stub-server__.* |
+    Given the published plugin "hook-demo" of the marketplace "fixtures" has the stub mcp server "stub-server" for its hooks
+    Given the marketplace "fixtures" is added to the user scope
+    Given the user has run "/claude:plugin install hook-demo@fixtures --scope user --partial", which did not fail
+    Given a stand-in registers the stub mcp server "stub-server" of the plugin "hook-demo" with pi's built-in mcp
+    Given pi runs with the scripted model and the mcp implementation
+    Given the mcp implementation has listed the tools of the stub mcp server "stub-server" of the plugin "hook-demo"
+    Given the scripted model calls the tool "echo" of the hooks' stub mcp server "stub-server" of the plugin "hook-demo" through the mcp implementation with '{"text": "ping"}', then replies "Done."
+    When the user prompts "call the stub"
+    Then the hooks record these runs:
+      | event      | session | tool name                               | tool use id  | mcp server                                                | tool input      | cwd           | transcript path | arguments  | CLAUDE_PROJECT_DIR | CLAUDE_PLUGIN_ROOT                             | CLAUDE_PLUGIN_DATA                                        | CLAUDE_CODE_SESSION_ID | CLAUDE_SESSION_ID | CLAUDECODE | CLAUDE_CODE_CHILD_SESSION | CLAUDE_PID |
+      | PreToolUse | first   | mcp__plugin_hook-demo_stub-server__echo | {tool use 1} | {"name":"plugin:hook-demo:stub-server","source":"plugin"} | {"text":"ping"} | {project dir} |                 | every-tool | {project dir}      | {home}/marketplaces/fixtures/plugins/hook-demo | {agent dir}/pi-claude-marketplace/data/fixtures/hook-demo | first                  | first             | 1          | 1                         | {pi pid}   |

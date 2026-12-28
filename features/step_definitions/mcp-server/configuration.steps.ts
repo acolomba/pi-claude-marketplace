@@ -1,10 +1,10 @@
 /**
  * @fileoverview Steps about the configuration a plugin gives its MCP servers
- * and what the servers receive: a loopback HTTP server with headers, a stub
- * server that echoes its environment, the saved option values that reach a
- * server, a Pi with built-in MCP started with a variable the user set, and an
- * install that warns of an unset variable (MCP-03, D-CF6-06, BLT-02, IN-02,
- * D-PO1-05).
+ * and what the servers receive: a loopback HTTP server with headers, one that
+ * speaks SSE, a stub server that echoes its environment and saved options, a Pi with built-in
+ * MCP started with a variable the user set, an install that warns of an unset
+ * variable, and a tool call that ends at its time limit
+ * (MCP-03, D-CF6-06, BLT-02, IN-02).
  *
  * pi-mcp-adapter's MCP client, like Pi's built-in one, sends its JSON-RPC
  * requests over HTTP one after another, and opens its optional event stream
@@ -35,6 +35,7 @@ import {
 } from "../../lib/pi-launch-environment.ts";
 import { savedOptionsKey, writePublishedPluginFile } from "../../lib/published-marketplace.ts";
 import { expandTokens, projectTokens } from "../../lib/run-tokens.ts";
+import { callMessageRows, modelCallsOf } from "../../lib/scripted-model/script.ts";
 import { PROFILE_PI_START_TIMEOUT_MS } from "../../support/world.ts";
 
 import type { McpHttpRequest } from "../../lib/mcp-server-http.ts";
@@ -201,6 +202,15 @@ Given(
     await publishMcpFile(this, plugin, name, {
       [server]: { type: "http", url: `${http.url}${end}` },
     });
+  },
+);
+
+Given(
+  "the published plugin {string} of the marketplace {string} has the sse mcp server {string}",
+  async function (this: ScenarioWorld, plugin: string, name: string, server: string) {
+    const sse = await McpHttpServer.start(this.tokens.home, server, "sse");
+    this.onRelease(() => sse.close());
+    await publishMcpFile(this, plugin, name, { [server]: { type: "sse", url: sse.url } });
   },
 );
 
@@ -377,6 +387,16 @@ Given(
       : waitForBuiltinHttpListing(this, server, plugin));
   },
 );
+
+// Each MCP client words the end of a call at its time limit itself, so the
+// step reads only that the last call failed because it timed out.
+Then("the model's last tool call fails as timed out", function (this: ScenarioWorld) {
+  const results = callMessageRows(modelCallsOf(this.requireTurn().logs)).filter(
+    ([, role]) => role === "tool result",
+  );
+  assert.match(results.at(-1)?.[2] ?? "", /^\S+ failed: .*\btimed out\b/u);
+  this.markTurnCompared();
+});
 
 // Every `POST` request the server received in the scenario, in arrival order.
 Then(

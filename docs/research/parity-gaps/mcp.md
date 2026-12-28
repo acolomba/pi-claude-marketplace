@@ -1,5 +1,7 @@
 # Parity gap analysis: MCP servers
 
+This report is from 2026-11-11. The parity ledger under `docs/parity/` holds the current state.
+
 Scope: the MCP servers of a Claude Code plugin, served on Pi through pi-mcp-adapter 7.0.x ("adapter") or Pi's built-in MCP 1.5.x ("built-in"). Analysis date 2026-11-11.
 
 ## Evidence key

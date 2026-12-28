@@ -214,6 +214,38 @@ Feature: Slash command run tool limits
       | assistant   | tool call write {"path":"notes.txt","content":"new"}     |
       | tool result | write returned: Successfully wrote to notes.txt          |
 
+  Scenario: A command whose Read rule names a file has a write of that file refused
+    Given pi runs with the scripted model
+    Given the marketplace "fixtures" is published as a dir source
+    Given the marketplace "fixtures" offers these plugins:
+      | name | version |
+      | demo | 1.0.0   |
+    Given the published plugin "demo" of the marketplace "fixtures" has the slash command "guard" with this command file:
+      """
+      ---
+      description: Guards a file.
+      disallowed-tools: Read(./a.txt)
+      ---
+
+      Leave a.txt alone.
+      """
+    Given the marketplace "fixtures" is added to the project scope
+    Given the user has run "/claude:plugin install demo@fixtures --scope project", which did not fail
+    Given the user has reloaded pi
+    Given the scripted model plays these steps:
+      | reply | tool  | arguments                            |
+      |       | write | {"path":"a.txt","content":"changed"} |
+      |       | write | {"path":"b.txt","content":"changed"} |
+      | Kept. |       |                                      |
+    When the user prompts "/demo:guard"
+    Then the model call 3 receives these messages:
+      | role        | text                                                                                                 |
+      | user        | Leave a.txt alone.                                                                                   |
+      | assistant   | tool call write {"path":"a.txt","content":"changed"}                                                 |
+      | tool result | write failed: File is covered by a Read deny rule in your permission settings and cannot be written. |
+      | assistant   | tool call write {"path":"b.txt","content":"changed"}                                                 |
+      | tool result | write returned: Successfully wrote to b.txt                                                          |
+
   Scenario: A command whose limit is a YAML alias of its argument hint refuses the plugin command that the hint names (D-RG17-09)
     Given pi runs with the scripted model
     Given the marketplace "fixtures" is published as a dir source

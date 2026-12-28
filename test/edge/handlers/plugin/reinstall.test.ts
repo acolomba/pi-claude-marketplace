@@ -683,7 +683,13 @@ test("D-18-04 / NFR-5 / SRC-01: a cold git source is a cache miss, so reinstall 
   const catalog = JSON.stringify({
     name: "mp",
     owner: { name: "seed-owner" },
-    plugins: [{ name: "far", source: "https://127.0.0.1:9/far.git", version: "1.0.0" }],
+    plugins: [
+      {
+        name: "far",
+        source: { source: "url", url: "https://127.0.0.1:9/far.git" },
+        version: "1.0.0",
+      },
+    ],
   });
   await writeUnder(path.join(marketplaceRoot, ".claude-plugin", "marketplace.json"), catalog);
   await mergeMarketplaceIntoState(path.join(workspace.projectRoot, "pi-claude-marketplace"), "mp", {

@@ -100,17 +100,6 @@ export interface StageAgentsInput {
   /** Generated skill names for this plugin (used to validate `skills:` refs). */
   readonly knownSkills?: readonly string[];
   /**
-   * AG-7 opt-in: when true, `convertAgent` runs the model-mapping table
-   * (sonnet/opus/haiku/unknown) and emits `model:` accordingly. When false
-   * (the default), the generated frontmatter omits `model:` and Pi picks
-   * its own default model, except that a source `inherit` is always
-   * written as `model: ""` (D-PG7-11, D-PG7-17, PG-AGENT-07a). Threaded only on
-   * the install/update direct paths -- the marketplace autoupdate cascade
-   * always leaves this unset, so cascade-driven re-installs write no other
-   * `model:`.
-   */
-  readonly mapModel?: boolean;
-  /**
    * MGRT-01 / ANAME-02: the run's active MCP implementation and every
    * non-malformed declared MCP server, keyed by declared name in declaration
    * order. The stage renders both grant forms of each agent, each over the

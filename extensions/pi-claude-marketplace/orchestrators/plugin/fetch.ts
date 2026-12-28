@@ -34,7 +34,7 @@
 
 import { loadMarketplaceManifest } from "../../domain/manifest.ts";
 import { resolutionFor } from "../../domain/plugin-resolver.ts";
-import { parsePluginSource } from "../../domain/source.ts";
+import { parseEntrySource } from "../../domain/source.ts";
 import { locationsFor } from "../../persistence/locations.ts";
 import { loadState } from "../../persistence/state-io.ts";
 import { compareByNameThenScope } from "../../shared/compare-name-scope.ts";
@@ -341,8 +341,10 @@ interface FetchOneDeps {
  * which this function rethrows to fail the command (GHB-03).
  *
  * Flow:
- *   (1) Non-git source (path / npm / unknown): a no-op -- render
- *       `(skipped) {up-to-date}` at info severity, no git seam call.
+ *   (1) Non-git source: no git seam call. A refused source (`unknown`) shows
+ *       the row that `list` gives it, `(unavailable) {unsupported source}`
+ *       (D-CPL4-08). A path or npm source is a no-op -> `(skipped) {up-to-date}`
+ *       at info severity.
  *   (2) Git source: run the fs-only presence probe FIRST. A PINNED source whose
  *       clone is already `materialized` is a no-op -> `(skipped) {up-to-date}`,
  *       no network. Otherwise (remote-cold OR any unpinned) run the materialize:
@@ -363,7 +365,7 @@ interface FetchOneDeps {
  */
 async function fetchOne(target: FetchTargetEntry, deps: FetchOneDeps): Promise<FetchMsg> {
   const { entry, locations } = target;
-  const source = parsePluginSource(entry.source);
+  const source = parseEntrySource(entry.source);
   const marketplaceContext = {
     marketplaceRoot: target.marketplaceRoot,
     marketplaceName: target.marketplace,
@@ -375,9 +377,12 @@ async function fetchOne(target: FetchTargetEntry, deps: FetchOneDeps): Promise<F
   const isGitSource =
     source.kind === "url" || source.kind === "git-subdir" || source.kind === "github";
 
-  // (1) Non-git source: nothing to fetch -> a no-op skipped row.
+  // (1) Non-git source: nothing to fetch.
   if (!isGitSource) {
-    return skippedUpToDate(entry, await readCandidate());
+    const candidate = await readCandidate();
+    return source.kind === "unknown"
+      ? freshRow(entry, candidate, deps.run.softDeps.mcpImplementation)
+      : skippedUpToDate(entry, candidate);
   }
 
   const gitSource: GitBackedSource = source;

@@ -40,7 +40,6 @@ Feature: Agent options
       systemPromptMode: replace
       inheritProjectContext: true
       inheritSkills: true
-      advertise: true
       provenance:
         generatedBy: pi-claude-marketplace
         sourcePlugin: demo

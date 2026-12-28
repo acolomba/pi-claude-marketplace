@@ -1261,7 +1261,7 @@ test("WGATE-01: warns once for a gate-tripping script and leaves its well-formed
   // wrong reason, so the whole array is compared and the two sibling names are
   // then checked against the joined text.
   assert.deepStrictEqual(discovery.warnings, [
-    `workflow script "gated.js" in "${workflowsDir}" was installed but the engine will refuse to load it: ${CHECK_3_REASON}`,
+    `workflow script "gated.js" in "${workflowsDir}" was installed but the engine will refuse to run it: ${CHECK_3_REASON}`,
   ]);
   assert.strictEqual(discovery.warnings.join("\n").includes("shout.js"), false);
   assert.strictEqual(discovery.warnings.join("\n").includes("wave.js"), false);
@@ -1320,10 +1320,10 @@ test("WGATE-01: states one gate line in both tenses, differing only in the outco
   // assert -- the opening phrase and the reason are shared bindings, so only
   // the outcome phrase may differ between the two expected strings.
   assert.deepStrictEqual(installed.warnings, [
-    `${openingPhrase} was installed but the engine will refuse to load it: ${CHECK_3_REASON}`,
+    `${openingPhrase} was installed but the engine will refuse to run it: ${CHECK_3_REASON}`,
   ]);
   assert.deepStrictEqual(previewed.warnings, [
-    `${openingPhrase} would be installed but the engine will refuse to load it: ${CHECK_3_REASON}`,
+    `${openingPhrase} would be installed but the engine will refuse to run it: ${CHECK_3_REASON}`,
   ]);
 });
 
@@ -1385,7 +1385,7 @@ test("WGATE-01: warns once per affected file in scan order across a mixed direct
   // assert -- one line per file, each naming its own file, in the entry order
   // the scan sorts by rather than the write order above.
   assert.deepStrictEqual(discovery.warnings, [
-    `workflow script "gated.js" in "${workflowsDir}" was installed but the engine will refuse to load it: ${CHECK_3_REASON}`,
+    `workflow script "gated.js" in "${workflowsDir}" was installed but the engine will refuse to run it: ${CHECK_3_REASON}`,
     `workflow script "helper.js" in "${workflowsDir}" was not installed: helper.js declares no \`meta\`, so there is nothing to install`,
     `workflow script "roll.js" in "${workflowsDir}" was refused: roll.js calls \`Math.random\`, which the workflow engine refuses as nondeterministic`,
   ]);

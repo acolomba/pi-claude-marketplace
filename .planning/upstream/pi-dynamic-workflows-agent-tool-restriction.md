@@ -1,5 +1,7 @@
 # pi-dynamic-workflows: an agent type's tool policy does not reach Pi's built-in tools
 
+Update 2026-12-26: from release 3.19.1 on, the engine keeps the `tools` list and the `disallowedTools` list of an agent type for Pi's built-in tools, with no setting. It reads no `excludeTools` key, which this extension writes in place of `disallowedTools` (`WFRESTRICTGATE-01` in `.planning/BACKLOG.md`).
+
 Patch: no patch exists; this report is not filed.
 Repository: https://github.com/QuintinShaw/pi-dynamic-workflows
 Package version: 3.15.0 installed and 3.15.2 read as source, 2026-11-13; 3.16.1 read as source, 2026-12-12; 3.15.1 measured by spike S4 with Pi 1.5.2, 2026-11-11.

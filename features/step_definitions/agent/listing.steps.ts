@@ -7,7 +7,7 @@
  */
 
 import assert from "node:assert/strict";
-import { readFile, rm, writeFile } from "node:fs/promises";
+import { chmod, mkdir, readFile, rm, writeFile } from "node:fs/promises";
 import path from "node:path";
 
 import { type DataTable, Given, Then } from "@cucumber/cucumber";
@@ -125,6 +125,28 @@ Given(
   },
 );
 
+// D-CPL4-04: the provider for a model that names none.
+Given(
+  "pi-subagents prefers the provider {string} for subagents",
+  async function (this: ScenarioWorld, provider: string) {
+    await mergeUserSetting(this, ["subagents", "defaultProvider"], provider);
+  },
+);
+
+// D-CPL4-09: a model that the user's list leaves out stops the start.
+Given(
+  "pi-subagents refuses to run subagents on any model but these:",
+  async function (this: ScenarioWorld, table: DataTable) {
+    assert.deepStrictEqual(table.raw()[0], ["model"]);
+    const allow = table.rows().flat();
+    await mergeUserSetting(this, ["subagents", "modelScope"], {
+      enforce: true,
+      strict: true,
+      allow,
+    });
+  },
+);
+
 // D-PG3-03: the text an earlier release generated for an installed agent,
 // such as the `async: false` line it once wrote for every ordinary agent. It
 // replaces the file the install wrote and keeps the agent's index row. The
@@ -147,6 +169,78 @@ Given(
     const edited = `${expandTokens(text, this.tokens)}\n`;
     await replaceStagedAgentFile(this.tokens, scope, fileName, edited);
     assert.strictEqual(await readStagedAgentFile(this.tokens, scope, fileName), edited);
+  },
+);
+
+const CLAUDE_STAND_IN = `#!${process.execPath}
+const args = process.argv.slice(2);
+if (args.includes("--version")) {
+  console.log("2.1.259 (Claude Code)");
+} else if (args.includes("--help")) {
+  console.log(
+    "Claude Code - starts an interactive session --print --input-format stream-json --verbose " +
+      "--permission-mode plan --tools --strict-mcp-config --mcp-config --setting-sources " +
+      "--no-session-persistence --disable-slash-commands --no-chrome",
+  );
+} else {
+  const result = "The model is " + args[args.indexOf("--model") + 1] + ".";
+  console.log(JSON.stringify({ type: "result", subtype: "success", is_error: false, result }));
+}
+`;
+
+// D-CPL4-07: the index row that an earlier release wrote for an agent whose
+// `model` it did not know, with the warning that only such a row holds.
+Given(
+  "an earlier release installed the agent {string} in the user scope and did not know its model {string}",
+  async function (this: ScenarioWorld, generatedName: string, model: string) {
+    const file = path.join(this.scopeRoot("user"), "pi-claude-marketplace", "agents-index.json");
+    const index = JSON.parse(await readFile(file, "utf8")) as { readonly agents: JsonObject[] };
+    const row = index.agents.find((agent) => agent.generatedName === generatedName);
+    assert.strictEqual(row?.originalModel, model);
+    row.warnings = [`unknown model "${model}" -- omitted from generated frontmatter`];
+    await writeFile(file, `${JSON.stringify(index, null, 2)}\n`);
+  },
+);
+
+// D-CPL4-05: a damaged row of the agents index. The load drops it and keeps the
+// others, so nothing says which agent it named.
+Given(
+  "the record of the installed agent {string} in the {word} scope is damaged",
+  async function (this: ScenarioWorld, generatedName: string, scope: string) {
+    const file = path.join(this.scopeRoot(scope), "pi-claude-marketplace", "agents-index.json");
+    const index = JSON.parse(await readFile(file, "utf8")) as { readonly agents: JsonObject[] };
+    const row = index.agents.find((agent) => agent.generatedName === generatedName);
+    assert.ok(row !== undefined);
+    row.sourceAgent = null;
+    await writeFile(file, `${JSON.stringify(index, null, 2)}\n`);
+  },
+);
+
+// D-CPL-08: an agent whose runner is a program outside pi. The program answers
+// the version and the help that pi-subagents asks for, and it answers a task
+// with the value of its `--model` option.
+Given(
+  "the user's own agent {string} runs in a stand-in for claude code that answers with the model that it gets",
+  async function (this: ScenarioWorld, name: string) {
+    const program = path.join(this.tokens.home, "claude-stand-in");
+    await writeFile(program, CLAUDE_STAND_IN);
+    await chmod(program, 0o755);
+    const agents = path.join(this.scopeRoot("user"), "agents");
+    await mkdir(agents, { recursive: true });
+    const lines = [
+      "---",
+      `name: ${name}`,
+      "description: Asks Claude Code.",
+      "runner:",
+      "  type: external-cli",
+      "  adapter: claude-code",
+      `  command: ${program}`,
+      "---",
+      "",
+      "Answer the task.",
+      "",
+    ];
+    await writeFile(path.join(agents, `${name}.md`), lines.join("\n"));
   },
 );
 

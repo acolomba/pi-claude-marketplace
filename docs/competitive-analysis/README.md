@@ -1,5 +1,7 @@
 # Competitive landscape: Claude plugins in Pi
 
+This report is from 2026-12-13, with an update of 2026-12-26. The parity ledger under `docs/parity/` holds the current state.
+
 - **Analysis date:** 2026-12-13.
 - **Baseline:** `pi-claude-marketplace` v0.24.0, MIT.
 - **Later update:** 2026-12-26. It added the fork `@magicyh/pi-code`, checked the npm releases of every subject, and brought the statements about this project up to date with `main` at `65620d6b`. Work after v0.24.0 is not in an npm release yet. Of the eleven first subjects, only `pi-code` had a new release (1.10.5), with no change to plugins.

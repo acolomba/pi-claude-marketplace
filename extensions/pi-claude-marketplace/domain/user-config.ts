@@ -16,8 +16,8 @@
 // hook gets its options as variables.
 //
 // D-PG10-19: the resolver keeps the values that hooks and content read apart
-// from the values that MCP fields read, because Claude Code applies a
-// default to MCP config only.
+// from the values that MCP fields read, because only an MCP field reads the
+// empty string for an optional option with no default.
 //
 // The module is in `domain/` because it is pure: no I/O, no clock, and no
 // `process.env`. Option keys can be `__proto__` or `constructor`, so input is

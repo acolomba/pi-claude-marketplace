@@ -426,8 +426,8 @@ export type McpUnenforcedToolRule = "tools[].permission_policy" | "toolPermissio
  * Lists the tool permission fields a valid remote server declares, in table
  * order: `tools[].permission_policy` when a `tools` element has a
  * `permission_policy`, then `toolPermissions` when it has a key (ANAME-07).
- * The server works under pi-mcp-adapter, which has no per-tool rule, so these
- * restrictions are not enforced. Whether Claude Code enforces them for a
+ * The server works under pi-mcp-adapter, which does not read these fields, so
+ * the restrictions are not enforced. Whether Claude Code enforces them for a
  * plugin server is not established. Any other input, including a stdio server
  * and a remote server its schema rejects, gives `[]`.
  */

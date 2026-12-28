@@ -1,5 +1,7 @@
 # Goldfish Review Report: Stage 5 (Initial Zoom Out)
 
+This report is from 2026-11-11. The parity ledger under `docs/parity/` holds the current state.
+
 **Target:** `docs/prd/parity-gaps-prd.md` (lines 1-855, full file)
 
 ## Reviewer Status

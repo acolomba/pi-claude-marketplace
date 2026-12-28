@@ -258,7 +258,7 @@ test("appends installs-disabled to the row of a plugin that is not downloaded", 
   // arrange
   const entry: ManifestPluginEntry = {
     name: "url-plugin",
-    source: "https://example.com/url-plugin.git",
+    source: { source: "url", url: "https://example.com/url-plugin.git" },
     version: "1.0.0",
     defaultEnabled: false,
   };

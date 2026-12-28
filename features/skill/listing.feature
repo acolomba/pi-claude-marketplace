@@ -91,3 +91,34 @@ Feature: Skill listing
       | command           | description                   |
       | /skill:demo-greet | Greets. Use it when greeting. |
       | /skill:demo-skill | A skill of demo 1.0.0.        |
+
+  Scenario: A skill two folders below skills/ is not found
+    Given the marketplace "fixtures" is published as a dir source
+    Given the marketplace "fixtures" offers these plugins:
+      | name | version |
+      | demo | 1.0.0   |
+    Given the published plugin "demo" of the marketplace "fixtures" has the file "skills/greet/SKILL.md" with this text:
+      """
+      ---
+      name: greet
+      description: Greets a person by name.
+      ---
+
+      Greet the person.
+      """
+    Given the published plugin "demo" of the marketplace "fixtures" has the file "skills/people/farewell/SKILL.md" with this text:
+      """
+      ---
+      name: farewell
+      description: Says goodbye to a person by name.
+      ---
+
+      Say goodbye to the person.
+      """
+    Given the marketplace "fixtures" is added to the project scope
+    Given the user has run "/claude:plugin install demo@fixtures --scope project"
+    When the user reloads pi
+    Then the session offers these skills:
+      | command           | description              |
+      | /skill:demo-greet | Greets a person by name. |
+      | /skill:demo-skill | A skill of demo 1.0.0.   |

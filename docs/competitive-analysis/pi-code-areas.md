@@ -1,5 +1,7 @@
 # Comparative analysis: pi-code, area by area
 
+This report is from 2026-12-13. The parity ledger under `docs/parity/` holds the current state.
+
 This document holds the detail tables of [pi-code.md](pi-code.md). Read that document first. It gives the subject, the baseline, the method, the evidence marks `[S]`, `[D]`, `[I]`, and `[N]`, the summary, and the candidate backlog items.
 
 Each table has the columns pi-code, this project, and which one covers more. The notes below each table hold what a discussion needs. The candidate items, with IDs such as `PC-03`, are collected in [Candidate backlog items](pi-code.md#candidate-backlog-items).

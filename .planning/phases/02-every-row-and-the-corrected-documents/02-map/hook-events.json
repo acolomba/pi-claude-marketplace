@@ -1,0 +1,268 @@
+{
+  "area": "hook-events",
+  "files": [
+    "parity/hook-events.json"
+  ],
+  "rows": {
+    "hook.event.ConfigChange": {
+      "research": [
+        "EV-25"
+      ]
+    },
+    "hook.event.CwdChanged": {
+      "research": [
+        "EV-26"
+      ]
+    },
+    "hook.event.DirectoryAdded": {
+      "research": [
+        "EV-27"
+      ]
+    },
+    "hook.event.Elicitation": {
+      "research": [
+        "EV-37"
+      ]
+    },
+    "hook.event.Elicitation.builtin-mcp": {
+      "research": [
+        "EV-38"
+      ]
+    },
+    "hook.event.ElicitationResult": {
+      "research": [
+        "EV-39"
+      ]
+    },
+    "hook.event.FileChanged": {
+      "research": [
+        "EV-28"
+      ]
+    },
+    "hook.event.InstructionsLoaded": {
+      "research": [
+        "EV-23"
+      ]
+    },
+    "hook.event.InstructionsLoaded.include": {
+      "research": [
+        "EV-24"
+      ]
+    },
+    "hook.event.InstructionsLoaded.nested_traversal": {
+      "research": [
+        "EV-24"
+      ]
+    },
+    "hook.event.InstructionsLoaded.path_glob_match": {
+      "research": [
+        "EV-24"
+      ]
+    },
+    "hook.event.Interrupt": {
+      "research": [
+        "EV-21"
+      ]
+    },
+    "hook.event.MessageDisplay": {
+      "research": [
+        "EV-13"
+      ]
+    },
+    "hook.event.Notification": {
+      "research": [
+        "EV-14"
+      ],
+      "seed": "shipped-with-limit PHEV-12 PHEV-14",
+      "now": "shipped-with-limit D-CPL-02 PHEV-12 PHEV-14 PHEV-16 PLDG-09",
+      "reason": "The seed names two reasons, but its own rows of the notification types have five: agent view and usage limits wait under PHEV-16, the sign-in types under PLDG-09, and the type of a mod is declined. With two limits the page would say that these types run a hook."
+    },
+    "hook.event.PermissionDenied": {
+      "research": [
+        "EV-09"
+      ]
+    },
+    "hook.event.PermissionDenied.main-session": {
+      "research": [
+        "EV-09"
+      ]
+    },
+    "hook.event.PermissionRequest": {
+      "research": [
+        "EV-08"
+      ]
+    },
+    "hook.event.PostCompact": {
+      "research": [
+        "EV-33"
+      ],
+      "seed": "shipped",
+      "now": "shipped-with-limit PLDG-07",
+      "reason": "The changelog of 2.1.323 says that Claude Code runs the hook in a subagent. Here a scenario shows that a compaction in a child runs none."
+    },
+    "hook.event.PostModelSwitch": {
+      "research": [
+        "EV-35"
+      ],
+      "seed": "shipped",
+      "now": "shipped-with-limit PLDG-09",
+      "reason": "The hooks page calls both cases a difference. The first one was a note of the row.",
+      "settled": "Read: the event model_select and the settings of Pi 1.11.0. Pi shows an extension neither the model that it picks without a default nor the flag."
+    },
+    "hook.event.PostToolBatch": {
+      "research": [
+        "EV-12"
+      ]
+    },
+    "hook.event.PostToolUse": {
+      "research": [
+        "EV-10"
+      ],
+      "seed": "shipped",
+      "now": "shipped-with-limit PHRN-13 PHRN-14 PLDG-07 PLDG-09 PWFL-02",
+      "reason": "The row of the field has the same limit. SubagentStart has a limit for the same case. workflow.behavior.plugin-hooks-in-agents is open. pi-mcp-adapter 7.0.1 keeps some calls in its proxy tool (createProxyHandOff in index.ts, executeCall in proxy-modes.ts), and the bridge runs no hook on the outer call. A background child offers its hooks to no child (index.ts, createChildHooksOffering). The hooks page names both kinds of subagents, and no limit held them. Both were read in the code and not run. PHRN-13 and PHRN-14 are new for these two, because a hook that guards tool calls misses them.",
+      "settled": "Read for the option `machine`: docs/tool-reference.md, docs/agents.md, and CHANGELOG.md of pi-subagents 0.91.0. A child on another machine skips the required child extensions of the session."
+    },
+    "hook.event.PostToolUseFailure": {
+      "research": [
+        "EV-11"
+      ],
+      "seed": "shipped",
+      "now": "shipped-with-limit PHRN-13 PHRN-14 PLDG-07 PLDG-09 PWFL-02",
+      "reason": "SubagentStart has a limit for the same case. workflow.behavior.plugin-hooks-in-agents is open. pi-mcp-adapter 7.0.1 keeps some calls in its proxy tool (createProxyHandOff in index.ts, executeCall in proxy-modes.ts), and the bridge runs no hook on the outer call. A background child offers its hooks to no child (index.ts, createChildHooksOffering). The hooks page names both kinds of subagents, and no limit held them. Both were read in the code and not run. Pi sends tool_execution_end for a refused call, so the hook can run. PHRN-13 and PHRN-14 are new for these two, because a hook that guards tool calls misses them.",
+      "settled": "Read for the option `machine`: docs/tool-reference.md, docs/agents.md, and CHANGELOG.md of pi-subagents 0.91.0. A child on another machine skips the required child extensions of the session."
+    },
+    "hook.event.PreCompact": {
+      "research": [
+        "EV-32"
+      ],
+      "seed": "shipped",
+      "now": "shipped-with-limit PHIO-10 PLDG-07",
+      "reason": "The changelog of 2.1.323 says that Claude Code runs the hook in a subagent. Here a scenario shows that a compaction in a child runs none. The row about the output of PreCompact is open.",
+      "thin": "The block is shown for a manual compaction only."
+    },
+    "hook.event.PreModelSwitch": {
+      "research": [
+        "EV-34"
+      ]
+    },
+    "hook.event.PreSkillShellCommand": {
+      "research": [
+        "EV-06",
+        "BD-15"
+      ]
+    },
+    "hook.event.PreToolUse": {
+      "research": [
+        "EV-07"
+      ],
+      "seed": "shipped",
+      "now": "shipped-with-limit PHRN-13 PHRN-14 PLDG-09 PWFL-02",
+      "reason": "The row of the field has the same limit. SubagentStart has a limit for the same case. workflow.behavior.plugin-hooks-in-agents is open. pi-mcp-adapter 7.0.1 keeps some calls in its proxy tool (createProxyHandOff in index.ts, executeCall in proxy-modes.ts), and the bridge runs no hook on the outer call. A background child offers its hooks to no child (index.ts, createChildHooksOffering). The hooks page names both kinds of subagents, and no limit held them. Both were read in the code and not run. PHRN-13 and PHRN-14 are new for these two, because a hook that guards tool calls misses them.",
+      "settled": "Read for the option `machine`: docs/tool-reference.md, docs/agents.md, and CHANGELOG.md of pi-subagents 0.91.0. A child on another machine skips the required child extensions of the session."
+    },
+    "hook.event.SessionEnd": {
+      "research": [
+        "EV-03"
+      ],
+      "seed": "shipped",
+      "now": "shipped-with-limit PLDG-09",
+      "reason": "The row of the field has the same limit."
+    },
+    "hook.event.SessionStart": {
+      "research": [
+        "EV-01"
+      ],
+      "seed": "shipped",
+      "now": "shipped-with-limit PLDG-07",
+      "reason": "The changelog of 2.1.323 says that Claude Code runs the hook in a subagent. Here a scenario shows that a compaction in a child runs none.",
+      "thin": "The added output is shown for a new session and for a compaction. The cited scenarios do not show it for a resumed, a cleared, or a forked session."
+    },
+    "hook.event.Setup": {
+      "research": [
+        "EV-02"
+      ]
+    },
+    "hook.event.Stop": {
+      "research": [
+        "EV-19"
+      ],
+      "seed": "shipped",
+      "now": "shipped-with-limit PLDG-07",
+      "reason": "The hooks page names this difference, and no limit held it. An extension can take the line through the event user_bash of Pi 1.11.0 and start a turn after it."
+    },
+    "hook.event.StopFailure": {
+      "research": [
+        "EV-20"
+      ],
+      "seed": "shipped",
+      "now": "shipped-with-limit PLDG-07",
+      "reason": "SAGAP-02 and SAGAP-06 of docs/hooks-compatibility.md: a subagent that only the main session observes can end with no end event."
+    },
+    "hook.event.SubagentStart": {
+      "research": [
+        "EV-15"
+      ],
+      "seed": "shipped",
+      "now": "shipped-with-limit PLDG-07 PLDG-09 PWFL-02",
+      "reason": "The same limit as in hook.output.SubagentStart.additionalContext: the scenario about a ceiling that denies extensions shows that the main session runs the hook. workflow.behavior.plugin-hooks-in-agents is open. SAGAP-04 of docs/hooks-compatibility.md gives the limit about another extension."
+    },
+    "hook.event.SubagentStop": {
+      "research": [
+        "EV-16"
+      ],
+      "seed": "shipped",
+      "now": "shipped-with-limit PLDG-07 PLDG-09 PWFL-02",
+      "reason": "The same two limits as in hook.output.SubagentStop.additionalContext and hook.exit.SubagentStop. workflow.behavior.plugin-hooks-in-agents is open. SAGAP-02, SAGAP-04, and SAGAP-06 of docs/hooks-compatibility.md give the limit about a missing end event."
+    },
+    "hook.event.TaskCompleted": {
+      "research": [
+        "EV-18"
+      ]
+    },
+    "hook.event.TaskCreated": {
+      "research": [
+        "EV-17"
+      ]
+    },
+    "hook.event.TeammateIdle": {
+      "research": [
+        "EV-22"
+      ]
+    },
+    "hook.event.UserPromptExpansion": {
+      "research": [
+        "EV-05"
+      ],
+      "seed": "shipped",
+      "now": "shipped-with-limit PLDG-07 PLDG-09",
+      "reason": "The row of the field has the same limit. The row of expansion_type has the same limit.",
+      "thin": "The block is shown for a command, and not for a skill."
+    },
+    "hook.event.UserPromptSubmit": {
+      "research": [
+        "EV-04"
+      ],
+      "seed": "shipped",
+      "now": "shipped-with-limit PLDG-07 PLDG-09",
+      "reason": "The row of the field has the same limit. The documentation names this start. pi-subagents posts the report without an input event. Read in the code and not run.",
+      "thin": "The added context is shown for a prompt that the user types while Pi is idle. The row of hook.output.UserPromptSubmit.additionalContext has limits for a queued prompt."
+    },
+    "hook.event.WorktreeCreate": {
+      "research": [
+        "EV-29"
+      ]
+    },
+    "hook.event.WorktreeCreate.workflow": {
+      "research": [
+        "EV-30"
+      ]
+    },
+    "hook.event.WorktreeRemove": {
+      "research": [
+        "EV-31"
+      ]
+    }
+  },
+  "noRow": {}
+}

@@ -88,9 +88,12 @@ function childFields(
  * and its auth-failure error strings; the target token is
  * always a member of the closed StopFailure vocabulary. Order matters: the
  * first entry whose any-substring matches wins, so the more specific
- * limit/billing forms precede the broad HTTP-status forms. `oauth_org_not_allowed`
- * is intentionally absent -- org-policy errors have no observed Pi substring and
- * fall through to `unknown`.
+ * limit/billing forms precede the broad HTTP-status forms. The table has no
+ * entry for `oauth_org_not_allowed`, `account_on_hold`,
+ * `verification_required`, and `cloud_credential_error`, so no error gets one of
+ * these types. A 403 answer about an organization reads as
+ * `authentication_failed`, and missing AWS or Google Cloud credentials read as
+ * `unknown`.
  */
 // A matcher is either a case-insensitive substring (named error forms) or a
 // RegExp for HTTP-status codes. Status codes are bounded with `\b` so a bare

@@ -43,7 +43,7 @@ jobs:
         env:
           # The CI workflow's static, integration, and direct-coverage jobs run
           # the npm checks. These hooks remain enabled for local commits.
-          SKIP: prettier,npm-check
+          SKIP: prettier,npm-check,parity
 
   fallow-audit:
     # The audit reports only the findings that a change adds against main, so

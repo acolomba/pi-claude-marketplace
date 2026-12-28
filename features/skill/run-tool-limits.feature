@@ -784,6 +784,118 @@ Feature: Skill run tool limits
       | assistant   | tool call read {"path":"b.txt"}                                                                                                                                                                                                                                  |
       | tool result | read returned: open                                                                                                                                                                                                                                              |
 
+  Scenario Outline: A path rule refuses a <call> that its pattern selects in Claude Code
+    Given pi runs with the scripted model
+    Given the marketplace "fixtures" is published as a dir source
+    Given the marketplace "fixtures" offers these plugins:
+      | name | version |
+      | demo | 1.0.0   |
+    Given the published plugin "demo" of the marketplace "fixtures" has the skill "guard" with this skill file:
+      """
+      ---
+      name: guard
+      description: Guards a file.
+      disallowed-tools: <rule>
+      ---
+
+      Leave the files that the rule names.
+      """
+    Given the marketplace "fixtures" is added to the project scope
+    Given the user has run "/claude:plugin install demo@fixtures --scope project", which did not fail
+    Given the user has reloaded pi
+    Given the project holds the file "<file>" with the text "secret" for a tool hook
+    Given the scripted model plays these steps:
+      | reply | tool   | arguments   |
+      |       | <call> | <arguments> |
+      | Kept. |        |             |
+    When the user prompts "/skill:demo-guard"
+    Then the last model call receives this failed tool result:
+      """
+      File is in a directory that is denied by your permission settings.
+      """
+
+    Examples:
+      | rule              | call  | file               | arguments                                 |
+      | Edit(**/*.key)    | write | server.key         | {"path":"server.key","content":"changed"} |
+      | Edit(src)         | write | src/a.txt          | {"path":"src/a.txt","content":"changed"}  |
+      | Read(./secrets/*) | read  | secrets/deep/a.txt | {"path":"secrets/deep/a.txt"}             |
+      | Read(secrets/**)  | read  | lib/secrets/a.txt  | {"path":"lib/secrets/a.txt"}              |
+      | Read(*.k?y)       | read  | server.key         | {"path":"server.key"}                     |
+
+  Scenario Outline: A path rule that ends in /** refuses a <call> of its folder as a whole
+    Given pi runs with the scripted model and search tools
+    Given the marketplace "fixtures" is published as a dir source
+    Given the marketplace "fixtures" offers these plugins:
+      | name | version |
+      | demo | 1.0.0   |
+    Given the published plugin "demo" of the marketplace "fixtures" has the skill "guard" with this skill file:
+      """
+      ---
+      name: guard
+      description: Guards a folder.
+      disallowed-tools: <rule>
+      ---
+
+      Leave the folder that the rule names.
+      """
+    Given the marketplace "fixtures" is added to the project scope
+    Given the user has run "/claude:plugin install demo@fixtures --scope project", which did not fail
+    Given the user has reloaded pi
+    Given the project holds the file "<file>" with the text "secret" for a tool hook
+    Given the scripted model plays these steps:
+      | reply | tool   | arguments   |
+      |       | <call> | <arguments> |
+      | Kept. |        |             |
+    When the user prompts "/skill:demo-guard"
+    Then the last model call receives this failed tool result:
+      """
+      File is in a directory that is denied by your permission settings.
+      """
+
+    Examples:
+      | rule               | call | file              | arguments                               |
+      | Read(secrets/**)   | grep | secrets/a.txt     | {"pattern":"secret","path":"secrets"}   |
+      | Read(secrets/**)   | find | lib/secrets/a.txt | {"pattern":"*","path":"lib/secrets"}    |
+      | Read(./secrets/**) | find | secrets/a.txt     | {"pattern":"*.txt","path":"./secrets/"} |
+      | Read(/lib/keys/**) | grep | lib/keys/a.txt    | {"pattern":"secret","path":"lib/keys"}  |
+
+  Scenario: A Read path rule refuses an edit and a write of its file with Claude Code's texts
+    Given pi runs with the scripted model
+    Given the marketplace "fixtures" is published as a dir source
+    Given the marketplace "fixtures" offers these plugins:
+      | name | version |
+      | demo | 1.0.0   |
+    Given the published plugin "demo" of the marketplace "fixtures" has the skill "guard" with this skill file:
+      """
+      ---
+      name: guard
+      description: Guards a file.
+      disallowed-tools: Read(./a.txt)
+      ---
+
+      Leave a.txt alone.
+      """
+    Given the marketplace "fixtures" is added to the project scope
+    Given the user has run "/claude:plugin install demo@fixtures --scope project", which did not fail
+    Given the user has reloaded pi
+    Given the project holds the file "a.txt" with the text "secret" for a tool hook
+    Given the scripted model plays these steps:
+      | reply | tool  | arguments                                                           |
+      |       | edit  | {"path":"a.txt","edits":[{"oldText":"secret","newText":"changed"}]} |
+      |       | write | {"path":"a.txt","content":"changed"}                                |
+      |       | write | {"path":"b.txt","content":"changed"}                                |
+      | Kept. |       |                                                                     |
+    When the user prompts "/skill:demo-guard"
+    Then the model call 4 receives these messages:
+      | role        | text                                                                                                                                                                                                                                               |
+      | user        | <skill name="demo-guard" location="{project dir}/.pi/pi-claude-marketplace/resources/skills/demo-guard/SKILL.md">\nReferences are relative to {project dir}/.pi/pi-claude-marketplace/resources/skills/demo-guard.\n\nLeave a.txt alone.\n</skill> |
+      | assistant   | tool call edit {"path":"a.txt","edits":[{"oldText":"secret","newText":"changed"}]}                                                                                                                                                                 |
+      | tool result | edit failed: File is covered by a Read deny rule in your permission settings and cannot be edited.                                                                                                                                                 |
+      | assistant   | tool call write {"path":"a.txt","content":"changed"}                                                                                                                                                                                               |
+      | tool result | write failed: File is covered by a Read deny rule in your permission settings and cannot be written.                                                                                                                                               |
+      | assistant   | tool call write {"path":"b.txt","content":"changed"}                                                                                                                                                                                               |
+      | tool result | write returned: Successfully wrote to b.txt                                                                                                                                                                                                        |
+
   Scenario: A PreToolUse rewrite of a read into the file of a path rule is refused with the text of the rewrite
     Given pi runs with the scripted model
     Given the marketplace "fixtures" is published as a dir source
@@ -1751,3 +1863,54 @@ Feature: Skill run tool limits
     Then the hooks' stub mcp server "spare" of the plugin "core-7/limitdemo" has received these tool calls:
       | tool | arguments       |
       | echo | {"text":"ping"} |
+
+  Scenario Outline: The rule <rule> in a skill's disallowed-tools refuses the start that it names
+    Given pi runs with the scripted model and these companions:
+      | companion    |
+      | pi-subagents |
+    Given the marketplace "fixtures" is published as a dir source
+    Given the marketplace "fixtures" offers these plugins:
+      | name | version |
+      | demo | 1.0.0   |
+    Given the published plugin "demo" of the marketplace "fixtures" has the agent "runner" described as "Runs the given task." with this body:
+      """
+      Run the task you are given and report what happened.
+      """
+    Given the published plugin "demo" of the marketplace "fixtures" has the slash command "deploy" with this command file:
+      """
+      ---
+      description: Deploys the branch.
+      ---
+
+      Deploy the branch.
+      """
+    Given the published plugin "demo" of the marketplace "fixtures" has the skill "guard" with this skill file:
+      """
+      ---
+      name: guard
+      description: Guards the plugin.
+      disallowed-tools: <rule>
+      ---
+
+      Start nothing of the plugin.
+      """
+    Given the marketplace "fixtures" is added to the project scope
+    Given the user has run "/claude:plugin install demo@fixtures --scope project", which did not fail
+    Given the user has reloaded pi
+    Given the scripted model plays these steps:
+      | reply    | tool   | arguments   |
+      |          | <tool> | <arguments> |
+      | Stopped. |        |             |
+    When the user prompts "/skill:demo-guard"
+    Then the model call 2 receives these messages:
+      | role        | text                                                                                                                                                                                                                                                         |
+      | user        | <skill name="demo-guard" location="{project dir}/.pi/pi-claude-marketplace/resources/skills/demo-guard/SKILL.md">\nReferences are relative to {project dir}/.pi/pi-claude-marketplace/resources/skills/demo-guard.\n\nStart nothing of the plugin.\n</skill> |
+      | assistant   | tool call <tool> <arguments>                                                                                                                                                                                                                                 |
+      | tool result | <tool> failed: <refusal>                                                                                                                                                                                                                                     |
+
+    Examples:
+      | rule                 | tool               | arguments                                                     | refusal                                                                                        |
+      | Task(demo:runner)    | subagent           | {"agent":"demo:runner","task":"Run the tests.","async":false} | Agent type 'demo:runner' has been denied by permission rule 'Task(demo:runner)' from command.  |
+      | Task                 | subagent           | {"agent":"demo:runner","task":"Run the tests.","async":false} | Permission to use Agent has been denied.                                                       |
+      | Skill(demo:deploy)   | run_plugin_command | {"command":"demo:deploy"}                                     | Skill execution blocked by permission rules                                                    |
+      | Skill(demo:deploy *) | run_plugin_command | {"command":"demo:deploy","args":"staging"}                    | Skill execution blocked by permission rules                                                    |

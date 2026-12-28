@@ -1063,7 +1063,7 @@ test("D-PL5-05: a hosted plugin source emits `    components: not resolved` like
         plugins: [
           {
             name: "remote",
-            source: "https://h.example/remote/marketplace.json",
+            source: { kind: "hosted", raw: "https://h.example/remote/marketplace.json" },
             version: "1.0.0",
             description: "Remote plugin sourced from a hosted catalog URL.",
           },
@@ -1087,6 +1087,49 @@ test("D-PL5-05: a hosted plugin source emits `    components: not resolved` like
         ].join("\n"),
       },
     ]);
+  });
+});
+
+test("BAREPLUGINSRC-01: info --fetch does not read a bare `owner/repo` entry text as a git source", async () => {
+  await withHermeticHome(async ({ home, cwd }) => {
+    // arrange
+    await seedPathMarketplace({
+      scope: "user",
+      scopeRoot: path.join(home, ".pi", "agent"),
+      cwd,
+      mpName: "mp",
+      manifest: {
+        name: "mp",
+        plugins: [{ name: "bare", source: "owner/repo", version: "1.0.0" }],
+      },
+    });
+    const { gitOps, state: gitState } = createGitOps({});
+    const { ctx, run, notifications } = makeCtx();
+
+    // act
+    await getPluginInfo({
+      ctx,
+      run,
+      marketplace: "mp",
+      plugin: "bare",
+      scope: "user",
+      cwd,
+      fetch: true,
+      cloneCacheSeam: fetchSeamWith(gitOps),
+    });
+
+    // assert
+    assert.deepStrictEqual(notifications, [
+      {
+        message: [
+          "● mp [user] <no autoupdate>",
+          "  ⊘ bare v1.0.0 (unavailable) {unsupported source}",
+          "    components: not resolved",
+        ].join("\n"),
+      },
+    ]);
+    assert.deepStrictEqual(gitState.cloneCalls, []);
+    assert.deepStrictEqual(gitState.resolveRemoteRefCalls, []);
   });
 });
 
@@ -1699,7 +1742,7 @@ test("refuses an outside path source as unavailable without inspecting its plugi
         plugins: [
           {
             name: "escape",
-            source: "../outside-plugin",
+            source: "./../outside-plugin",
             version: "1.0.0",
             description: "Outside plugin.",
           },
@@ -4644,7 +4687,13 @@ test("plugin info manifest absent: ENBL-17 / NFR-5: `info --fetch` on a DISABLED
       mpName: "mp",
       manifest: {
         name: "mp",
-        plugins: [{ name: "alpha", source: "https://example.com/alpha.git", version: "1.0.0" }],
+        plugins: [
+          {
+            name: "alpha",
+            source: { source: "url", url: "https://example.com/alpha.git" },
+            version: "1.0.0",
+          },
+        ],
       },
       installed: { alpha: { version: "1.0.0", disabled: true } },
     });
@@ -5635,7 +5684,7 @@ for (const { label, cached, partial, flags, lines } of [
     await withHermeticHome(async ({ home, cwd }) => {
       // arrange
       const cloneUrl = "https://example.com/watch";
-      const source = cached ? cloneUrl : "./watch";
+      const source = cached ? { source: "url", url: cloneUrl } : "./watch";
       const extra = partial ? { lspServers: { foo: {} } } : {};
       const files = ["skills/scan/SKILL.md"];
       await seedPathMarketplace({
@@ -5692,7 +5741,7 @@ for (const { label, source, flags, loaded, lines } of [
   },
   {
     label: "a stored skill check with no cached copy",
-    source: "https://example.com/watch",
+    source: { source: "url", url: "https://example.com/watch" },
     flags: { skillAgentHook: true },
     loaded: false,
     lines: ["    requires: pi-subagents (missing)"],
@@ -7200,7 +7249,7 @@ test("RSTA-01: uninstalled url-source plugin with a cold clone renders `(remote)
         plugins: [
           {
             name: "gplug",
-            source: "https://example.com/repo",
+            source: { source: "url", url: "https://example.com/repo" },
             version: "1.0.0",
             description: "Git-source plugin; not installed.",
             dependencies: ["dep@mp"],
@@ -7304,7 +7353,7 @@ test("RSTA-05: uninstalled url-source plugin with a WARM mirror resolves and lis
         plugins: [
           {
             name: "gplug",
-            source: cloneUrl,
+            source: { source: "url", url: cloneUrl },
             version: "1.0.0",
             dependencies: ["dep@mp"],
             description: "Warm git-source plugin.",
@@ -7404,7 +7453,7 @@ test("RSTA-04: uninstalled git source with a WARM clone declaring an unsupported
         plugins: [
           {
             name: "badplug",
-            source: cloneUrl,
+            source: { source: "url", url: cloneUrl },
             version: "1.0.0",
           },
         ],
@@ -7447,7 +7496,7 @@ test("PURL-08 / D-78-04: installed git-source plugin with a missing clone keeps 
         plugins: [
           {
             name: "gplug",
-            source: "https://example.com/repo",
+            source: { source: "url", url: "https://example.com/repo" },
             version: "1.0.0",
             description: "Installed git-source plugin.",
           },
@@ -7486,7 +7535,7 @@ test("RSTA-04 / RMV-04: installed git-source plugin with a WARM mirror reads `(i
         plugins: [
           {
             name: "gplug",
-            source: cloneUrl,
+            source: { source: "url", url: cloneUrl },
             version: "1.0.0",
             description: "Installed warm plugin.",
             dependencies: ["dep@mp"],
@@ -7639,7 +7688,7 @@ test("info flags binaries on an uninstalled warm git plugin of an official marke
         plugins: [
           {
             name: "bin",
-            source: cloneUrl,
+            source: { source: "url", url: cloneUrl },
             version: "1.0.0",
             binaries: { tool: "https://example.com/tool" },
           },
@@ -7691,7 +7740,7 @@ test("info keeps an installed warm git plugin with binaries at its recorded stat
         plugins: [
           {
             name: "bin",
-            source: cloneUrl,
+            source: { source: "url", url: cloneUrl },
             version: "1.0.0",
             binaries: { tool: "https://example.com/tool" },
           },
@@ -7731,7 +7780,13 @@ test("NFR-5: info renders an uninstalled git plugin `(remote)` with no plugin-cl
       mpName: "mp",
       manifest: {
         name: "mp",
-        plugins: [{ name: "gplug", source: "https://example.com/repo", version: "1.0.0" }],
+        plugins: [
+          {
+            name: "gplug",
+            source: { source: "url", url: "https://example.com/repo" },
+            version: "1.0.0",
+          },
+        ],
       },
     });
 
@@ -7854,7 +7909,7 @@ test("D-81-04: info --fetch degrades to `components: not resolved` + an existing
       mpName: "mp",
       manifest: {
         name: "mp",
-        plugins: [{ name: "gplug", source: cloneUrl, version: "1.0.0" }],
+        plugins: [{ name: "gplug", source: { source: "url", url: cloneUrl }, version: "1.0.0" }],
       },
     });
 
@@ -7898,7 +7953,7 @@ test("NFR-5: bare info (no --fetch) on a COLD git plugin makes ZERO git-seam cal
       mpName: "mp",
       manifest: {
         name: "mp",
-        plugins: [{ name: "gplug", source: cloneUrl, version: "1.0.0" }],
+        plugins: [{ name: "gplug", source: { source: "url", url: cloneUrl }, version: "1.0.0" }],
       },
     });
 
@@ -7941,7 +7996,14 @@ test("OUT-05 / NFR-5 / OUT-03: a COLD git plugin whose entry declares `defaultEn
       mpName: "mp",
       manifest: {
         name: "mp",
-        plugins: [{ name: "gplug", source: cloneUrl, version: "1.0.0", defaultEnabled: false }],
+        plugins: [
+          {
+            name: "gplug",
+            source: { source: "url", url: cloneUrl },
+            version: "1.0.0",
+            defaultEnabled: false,
+          },
+        ],
       },
     });
 
@@ -7997,7 +8059,7 @@ test("D-78-04 / D-81-04: info --fetch on an INSTALLED git plugin with a missing 
         plugins: [
           {
             name: "gplug",
-            source: "https://github.com/owner/gh-mp#main",
+            source: { source: "url", url: "https://github.com/owner/gh-mp", ref: "main" },
             version: "1.0.0",
           },
         ],
@@ -8096,7 +8158,11 @@ test("GHB-03: info --fetch on an installed GitHub plugin fails the command on an
       manifest: {
         name: "mp",
         plugins: [
-          { name: "gplug", source: "https://github.com/owner/gh-mp#main", version: "1.0.0" },
+          {
+            name: "gplug",
+            source: { source: "github", repo: "owner/gh-mp", ref: "main" },
+            version: "1.0.0",
+          },
         ],
       },
       installed: { gplug: { version: "1.0.0" } },
@@ -8341,7 +8407,13 @@ test("FTCH-03 / MIRR-02: info --fetch on an UNPINNED not-installed source clones
       mpName: "mp",
       manifest: {
         name: "mp",
-        plugins: [{ name: "gplug", source: "https://example.com/repo.git", version: "1.0.0" }],
+        plugins: [
+          {
+            name: "gplug",
+            source: { source: "url", url: "https://example.com/repo.git" },
+            version: "1.0.0",
+          },
+        ],
       },
     });
 
@@ -8397,7 +8469,13 @@ test("FTCH-06: info --fetch folds an https-auth seam throw to `{authentication r
       mpName: "mp",
       manifest: {
         name: "mp",
-        plugins: [{ name: "gplug", source: "https://example.com/repo", version: "1.0.0" }],
+        plugins: [
+          {
+            name: "gplug",
+            source: { source: "url", url: "https://example.com/repo" },
+            version: "1.0.0",
+          },
+        ],
       },
     });
 
@@ -8437,7 +8515,13 @@ test("FTCH-06: info --fetch folds a clone with no credential to `{authentication
       mpName: "mp",
       manifest: {
         name: "mp",
-        plugins: [{ name: "gplug", source: "https://example.com/repo", version: "1.0.0" }],
+        plugins: [
+          {
+            name: "gplug",
+            source: { source: "url", url: "https://example.com/repo" },
+            version: "1.0.0",
+          },
+        ],
       },
     });
 
@@ -8502,7 +8586,13 @@ for (const { title, failure, installed, expectedRow } of [
         mpName: "mp",
         manifest: {
           name: "mp",
-          plugins: [{ name: "gplug", source: "https://example.com/repo", version: "1.0.0" }],
+          plugins: [
+            {
+              name: "gplug",
+              source: { source: "url", url: "https://example.com/repo" },
+              version: "1.0.0",
+            },
+          ],
         },
         installed,
       });
@@ -8727,7 +8817,7 @@ test("OUT-03 / OUT-05 / RSTA-01: a COLD `(remote)` row whose entry declares `def
         plugins: [
           {
             name: "gplug",
-            source: "https://example.com/repo",
+            source: { source: "url", url: "https://example.com/repo" },
             version: "1.0.0",
             defaultEnabled: false,
           },
@@ -8770,7 +8860,7 @@ test("OUT-05 / DOC-02: a SILENT entry over a warm clone that declares `defaultEn
       // The ENTRY says nothing about the install-time default.
       manifest: {
         name: "mp",
-        plugins: [{ name: "warmdecl", source: cloneUrl, version: "1.0.0" }],
+        plugins: [{ name: "warmdecl", source: { source: "url", url: cloneUrl }, version: "1.0.0" }],
       },
     });
     // The warm clone's OWN manifest declares what the entry does not, and the
@@ -8837,7 +8927,7 @@ test("OUT-03: a `(partially-available)` row appends `installs disabled` at the t
         plugins: [
           {
             name: "lspplug",
-            source: cloneUrl,
+            source: { source: "url", url: cloneUrl },
             version: "1.0.0",
             defaultEnabled: false,
           },
@@ -8881,7 +8971,14 @@ test("OUT-05 / OUT-03: a degraded `(remote)` row reporting a read failure carrie
       mpName: "mp",
       manifest: {
         name: "mp",
-        plugins: [{ name: "gplug", source: cloneUrl, version: "1.0.0", defaultEnabled: false }],
+        plugins: [
+          {
+            name: "gplug",
+            source: { source: "url", url: cloneUrl },
+            version: "1.0.0",
+            defaultEnabled: false,
+          },
+        ],
       },
     });
 
@@ -11160,7 +11257,7 @@ test("a path source escaping the marketplace becomes an exact unavailable row", 
         plugins: [
           {
             name: "alpha",
-            source: "../outside",
+            source: "./../outside",
             version: "1.0.0",
             description: "Escaped plugin.",
           },
@@ -11199,7 +11296,7 @@ test("a generic explicit-fetch failure uses the probe fallback exactly", async (
         plugins: [
           {
             name: "alpha",
-            source: "https://example.com/repo",
+            source: { source: "url", url: "https://example.com/repo" },
             version: "1.0.0",
             description: "Alpha plugin",
           },
@@ -11249,7 +11346,7 @@ test("a warm unavailable git plugin lists conventional component directories exa
         plugins: [
           {
             name: "alpha",
-            source: cloneUrl,
+            source: { source: "url", url: cloneUrl },
             version: "1.0.0",
             description: "Unavailable warm plugin.",
           },
@@ -11297,7 +11394,7 @@ test("HSRC-02 / D-RG2-02: a warm unavailable git plugin shows Claude Code's reas
       mpName: "mp",
       manifest: {
         name: "mp",
-        plugins: [{ name: "alpha", source: cloneUrl, version: "1.0.0" }],
+        plugins: [{ name: "alpha", source: { source: "url", url: cloneUrl }, version: "1.0.0" }],
       },
     });
     await seedWarmMirror({
@@ -11340,7 +11437,7 @@ test("a warm partially available git plugin folds a component read failure exact
         plugins: [
           {
             name: "alpha",
-            source: cloneUrl,
+            source: { source: "url", url: cloneUrl },
             version: "1.0.0",
             description: "Partial warm plugin.",
           },
@@ -11393,7 +11490,7 @@ test("a warm installable git plugin folds a component read failure to remote exa
         plugins: [
           {
             name: "alpha",
-            source: cloneUrl,
+            source: { source: "url", url: cloneUrl },
             version: "1.0.0",
             description: "Alpha plugin",
           },
@@ -11446,7 +11543,7 @@ test("an explicit fetch whose fetched tree cannot be read folds the warm resolve
         plugins: [
           {
             name: "alpha",
-            source: cloneUrl,
+            source: { source: "url", url: cloneUrl },
             version: "1.0.0",
             description: "Alpha plugin",
           },
@@ -12314,7 +12411,10 @@ test("info reports a warm installed plugin's own dependencies", async () => {
       scopeRoot: path.join(home, ".pi", "agent"),
       cwd,
       mpName: "mp",
-      manifest: { name: "mp", plugins: [{ name: "gplug", source: cloneUrl }] },
+      manifest: {
+        name: "mp",
+        plugins: [{ name: "gplug", source: { source: "url", url: cloneUrl } }],
+      },
       installed: { gplug: { version: "2.0.0", resources: { skills: [] } } },
     });
     await seedWarmMirror({
@@ -12347,7 +12447,10 @@ test("info tolerates a corrupt cached mirror without fetching", async () => {
       scopeRoot: path.join(home, ".pi", "agent"),
       cwd,
       mpName: "mp",
-      manifest: { name: "mp", plugins: [{ name: "gplug", source: cloneUrl }] },
+      manifest: {
+        name: "mp",
+        plugins: [{ name: "gplug", source: { source: "url", url: cloneUrl } }],
+      },
     });
     await seedWarmMirror({ scope: "user", cwd, cloneUrl, pluginJson: { name: "gplug" } });
     const mirrorDir = await locationsFor("user", cwd).pluginCloneDir(pluginMirrorKey(cloneUrl));
@@ -12369,7 +12472,7 @@ test("info tolerates a corrupt cached mirror without fetching", async () => {
 
 test("D-01-32: a path source whose root fails containment falls back to the entry without throwing", async () => {
   await withHermeticHome(async ({ home, cwd }) => {
-    // arrange -- `../escape` resolves outside the marketplace root, so
+    // arrange -- `./../escape` resolves outside the marketplace root, so
     // `derivePluginRootForInfo`'s `assertPathInside` refuses it at block level.
     await seedPathMarketplace({
       scope: "user",
@@ -12381,7 +12484,7 @@ test("D-01-32: a path source whose root fails containment falls back to the entr
         plugins: [
           {
             name: "host",
-            source: "../escape",
+            source: "./../escape",
             version: "1.0.0",
             dependencies: ["from-entry@mp"],
           },
@@ -12420,7 +12523,12 @@ test("D-01-32: a WARM git clone's plugin.json supplies the dependency list, not 
       manifest: {
         name: "mp",
         plugins: [
-          { name: "gplug", source: cloneUrl, version: "1.0.0", dependencies: ["stale@mp"] },
+          {
+            name: "gplug",
+            source: { source: "url", url: cloneUrl },
+            version: "1.0.0",
+            dependencies: ["stale@mp"],
+          },
         ],
       },
     });
@@ -12458,7 +12566,10 @@ test("D-77-01: a WARM git clone whose entry declares no version shows the clone'
       scopeRoot: path.join(home, ".pi", "agent"),
       cwd,
       mpName: "mp",
-      manifest: { name: "mp", plugins: [{ name: "gplug", source: cloneUrl }] },
+      manifest: {
+        name: "mp",
+        plugins: [{ name: "gplug", source: { source: "url", url: cloneUrl } }],
+      },
     });
     await seedWarmMirror({
       scope: "user",
@@ -12500,7 +12611,7 @@ test("D-01-32 / NFR-5: a COLD git source renders the entry's list and creates no
         plugins: [
           {
             name: "gplug",
-            source: "https://example.com/repo",
+            source: { source: "url", url: "https://example.com/repo" },
             version: "1.0.0",
             dependencies: ["from-entry@mp"],
           },
@@ -13001,9 +13112,8 @@ const WORKFLOW_RUNS_FOO_A1 =
   'return await agent("Scan the files.", { agentType: "foo:a1" });\n';
 const FOO_A1_RESTRICTION_NOTE =
   '    note: workflow script "scan.js" in "workflows" runs agent type "foo:a1", which ' +
-  "restricts its tools; unless the workflow engine's providerMiddlewareExtensions setting lists " +
-  "builtin:codemode, the engine does not keep that restriction, so the agent may use bash, edit, " +
-  "and write";
+  "restricts its tools; the workflow engine may not keep that restriction, so the agent may use " +
+  "bash, edit, and write";
 
 async function seedPluginFile(
   mpRoot: string,
@@ -13732,7 +13842,12 @@ test("D-NSC-01 / D-CF5-20: info notes an entry hooks path of a warm git plugin w
       manifest: {
         name: "mp",
         plugins: [
-          { name: "alpha", source: cloneUrl, version: "1.0.0", hooks: "./extra/hooks.json" },
+          {
+            name: "alpha",
+            source: { source: "url", url: cloneUrl },
+            version: "1.0.0",
+            hooks: "./extra/hooks.json",
+          },
         ],
       },
     });
@@ -13882,7 +13997,7 @@ async function seedInstalledGitHooksPlugin(
     mpName: "mp",
     manifest: {
       name: "mp",
-      plugins: [{ name: "gplug", source: HOOKS_GIT_URL, version: "1.0.0" }],
+      plugins: [{ name: "gplug", source: { source: "url", url: HOOKS_GIT_URL }, version: "1.0.0" }],
     },
     installed: { gplug: { version: "1.0.0", unsupported } },
   });
@@ -14154,7 +14269,7 @@ const WORKFLOW_REFUSED_SEED =
  */
 const EXPECTED_GATE_NOTE_CHECK_9 =
   'workflow script "greet.js" in "workflows" would be installed but the engine will refuse to ' +
-  "load it: the engine refuses at its check 9 -- `meta.description` must be a non-empty string, " +
+  "run it: the engine refuses at its check 9 -- `meta.description` must be a non-empty string, " +
   "and `meta.model` (a string) and `meta.phases` (an array of objects each carrying a string " +
   "`title`) must match those shapes wherever they are declared";
 
@@ -14175,7 +14290,7 @@ test("WGATE-01: info names the engine check that will refuse an admitted script,
   await withHermeticHome(async ({ home, cwd }) => {
     // arrange -- `greet.js` declares a readable name and no description, so it
     // is admitted, it is listed on the `workflows:` line beside a well-formed
-    // sibling, and the engine will refuse to load it.
+    // sibling, and the engine will refuse to run it.
     const mpRoot = await seedFooInstalled(home, cwd, {}, { workflows: ["foo:greet", "foo:zeta"] });
     await seedWorkflowScripts(mpRoot, "foo", {
       "greet.js": WORKFLOW_GATE_NO_DESCRIPTION,
@@ -14297,7 +14412,13 @@ test("GIT-03: `info --fetch` of a not-installed git plugin under a held state lo
       mpName: "mp",
       manifest: {
         name: "mp",
-        plugins: [{ name: "gplug", source: "https://example.com/repo", version: "1.0.0" }],
+        plugins: [
+          {
+            name: "gplug",
+            source: { source: "url", url: "https://example.com/repo" },
+            version: "1.0.0",
+          },
+        ],
       },
     });
     const locations = locationsFor("user", cwd);
@@ -14348,7 +14469,13 @@ test("GIT-03: `info --fetch` of an installed git plugin under a held state lock 
       mpName: "mp",
       manifest: {
         name: "mp",
-        plugins: [{ name: "gplug", source: "https://example.com/repo", version: "1.0.0" }],
+        plugins: [
+          {
+            name: "gplug",
+            source: { source: "url", url: "https://example.com/repo" },
+            version: "1.0.0",
+          },
+        ],
       },
       installed: { gplug: { version: "1.0.0" } },
     });
@@ -14415,7 +14542,13 @@ for (const { title, installed, componentLines } of [
         mpName: "mp",
         manifest: {
           name: "mp",
-          plugins: [{ name: "gplug", source: "https://example.com/repo", version: "1.0.0" }],
+          plugins: [
+            {
+              name: "gplug",
+              source: { source: "url", url: "https://example.com/repo" },
+              version: "1.0.0",
+            },
+          ],
         },
         installed,
       });
@@ -14503,7 +14636,7 @@ for (const { title, source, installed, expectedRow, expectedLockObservations } o
   {
     title:
       "GLK-05: info --fetch of a not-installed unpinned plugin reads its row inside the scope lock",
-    source: "https://example.com/repo.git",
+    source: { source: "url", url: "https://example.com/repo.git" },
     installed: {},
     expectedRow: "  ○ gplug v1.0.0 (available)",
     expectedLockObservations: [true],
@@ -14511,7 +14644,7 @@ for (const { title, source, installed, expectedRow, expectedLockObservations } o
   {
     title:
       "GLK-05: info --fetch of an installed unpinned plugin reads its row inside the scope lock",
-    source: "https://example.com/repo.git",
+    source: { source: "url", url: "https://example.com/repo.git" },
     installed: { gplug: { version: "1.0.0", resources: { skills: ["fetched-skill"] } } },
     expectedRow: "  ● gplug v1.0.0 (installed)",
     expectedLockObservations: [true],
@@ -14592,7 +14725,13 @@ test("GLK-05: bare info of an installed unpinned plugin reads its warm row witho
       mpName: "mp",
       manifest: {
         name: "mp",
-        plugins: [{ name: "gplug", source: "https://example.com/repo.git", version: "1.0.0" }],
+        plugins: [
+          {
+            name: "gplug",
+            source: { source: "url", url: "https://example.com/repo.git" },
+            version: "1.0.0",
+          },
+        ],
       },
       installed: { gplug: { version: "1.0.0", resources: { skills: ["warm-skill"] } } },
     });
@@ -14640,7 +14779,10 @@ test("D-78-04: bare info of an installed git plugin whose warm manifest cannot b
       scopeRoot: path.join(home, ".pi", "agent"),
       cwd,
       mpName: "mp",
-      manifest: { name: "mp", plugins: [{ name: "gplug", source: cloneUrl, version: "1.0.0" }] },
+      manifest: {
+        name: "mp",
+        plugins: [{ name: "gplug", source: { source: "url", url: cloneUrl }, version: "1.0.0" }],
+      },
       installed: { gplug: { version: "1.0.0" } },
     });
     await seedWarmMirror({ scope: "user", cwd, cloneUrl, pluginJson: { name: "gplug" } });

@@ -70,7 +70,7 @@ import { optionStatesOf } from "../../domain/option-state.ts";
 import { resolutionFor, resolveStrict } from "../../domain/plugin-resolver.ts";
 import { parseSkillSourceFrontmatter } from "../../domain/skill-source-frontmatter.ts";
 import {
-  parsePluginSource,
+  parseEntrySource,
   type GitBackedSource,
   type ParsedSource,
   type PathSource,
@@ -1660,7 +1660,7 @@ async function buildBlock(args: {
   // is path-resolvable; a non-path source that is not installed still emits
   // `componentsResolved: false`. Computed BEFORE the dependency value
   // because the D-01-32 read below is source-kind-dependent.
-  const parsedSource = parsePluginSource((entry as Record<string, unknown>).source);
+  const parsedSource = parseEntrySource(entry.source);
 
   if (isUnsupportedEntrySource(entry.source)) {
     return invalidManifestBlock({

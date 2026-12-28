@@ -60,7 +60,6 @@ import type {
 export interface CascadeInstallOptions {
   readonly ctx: NotificationContext;
   readonly run: NotificationRun;
-  readonly mapModel?: boolean;
   readonly partial?: boolean;
   readonly cloneCacheSeam?: InstallCloneCacheSeam;
   /** D-SG-18: the command's GitHub transport context, shared by every member. */
@@ -83,13 +82,7 @@ export interface CascadeTransaction {
  */
 export type InstallLedgerCallerOptions = Pick<
   CascadeInstallOptions,
-  | "ctx"
-  | "run"
-  | "mapModel"
-  | "partial"
-  | "cloneCacheSeam"
-  | "transportContext"
-  | "readWorkflowClaims"
+  "ctx" | "run" | "partial" | "cloneCacheSeam" | "transportContext" | "readWorkflowClaims"
 >;
 
 /**
@@ -101,12 +94,11 @@ export type InstallLedgerCallerOptions = Pick<
  *
  * The entrypoint options divide in two, and the split is the contract.
  *
- * Cascade-wide, deliberately: `mapModel`, `partial`, `cloneCacheSeam` and the
- * transport context, and the reader of the other claimants' records (D-SI-02).
- * `--map-model` states how the user wants generated
- * agents written and `--partial` states which resolver gate the user accepts,
- * and a cascade that applied either to the plugin the user typed but not to
- * the plugins installed with it would produce one install under two policies.
+ * Cascade-wide, deliberately: `partial`, `cloneCacheSeam`, the transport
+ * context, and the reader of the other claimants' records (D-SI-02).
+ * `--partial` states which resolver gate the user accepts, and a cascade that
+ * applied it to the plugin the user typed but not to the plugins installed
+ * with it would produce one install under two policies.
  * The transport context is shared because one install command probes the
  * user's ssh once, and its dependencies clone by that answer (D-SG-18). No
  * credential collaborator is threaded: every member's clone and the tag query
@@ -165,7 +157,6 @@ export function buildInstallLedgerOptions(
     ...(core.resolvedVersion !== undefined && { resolvedVersion: core.resolvedVersion }),
     ...(core.directoryPin !== undefined && { directoryPin: core.directoryPin }),
     ...(core.provenance !== undefined && { provenance: core.provenance }),
-    ...(opts.mapModel !== undefined && { mapModel: opts.mapModel }),
     ...(opts.partial !== undefined && { partial: opts.partial }),
     // D-P3-11: a user-run install, its cascade members, and a fresh import or
     // apply install ask for `--partial` against the run's implementation.

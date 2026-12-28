@@ -2160,3 +2160,67 @@ Feature: Plugin install dependencies
     Then the installation record of the project scope holds these plugins:
       | id        | version | enabled |
       | lib@other | 1.0.0   | false   |
+
+  Scenario Outline: Installing a plugin with the dependency <dependency> takes the release <release>, because only a range that names a pre-release admits one
+    Given the git repository "lib" holds these plugins:
+      | name | version | path |
+      | lib  | 1.0.0   |      |
+    Given the git repository "lib" has a revision only the tag "lib--v1.2.0" reaches, holding these plugins:
+      | name | version | path |
+      | lib  | 1.2.0   |      |
+    Given the git repository "lib" has a revision only the tag "lib--v1.3.0-beta.1" reaches, holding these plugins:
+      | name | version      | path |
+      | lib  | 1.3.0-beta.1 |      |
+    Given the marketplace "tools" is published as a dir source
+    Given the marketplace "tools" offers these plugins with dependencies:
+      | name | version | dependencies |
+      | app  | 1.0.0   | <dependency> |
+    Given the marketplace "tools" offers these plugins from git repositories:
+      | name | source kind | repository | pinned |
+      | lib  | url         | lib        | false  |
+    Given the marketplace "tools" is added to the project scope
+    When the user runs "/claude:plugin install app@tools --scope project"
+    Then the result has these fields:
+      | kind         | cascade |
+      | severity     | info    |
+      | needs reload | true    |
+    Then the result lists these plugins:
+      | marketplace name | marketplace scope | id        | name      | status    | reasons | scope   | version   |
+      | tools            | project           | app@tools | app       | installed |         | project | 1.0.0     |
+      | tools            | project           | lib@tools | lib@tools | installed |         | project | <release> |
+
+    Examples:
+      | dependency          | release                       |
+      | lib@^1.0.0          | 1.2.0-{lib revision 2}        |
+      | lib@^1.3.0-0        | 1.3.0-beta.1-{lib revision 3} |
+      | lib (=1.3.0-beta.1) | 1.3.0-beta.1-{lib revision 3} |
+
+  Scenario: Installing a plugin starts its dependency enabled although the dependency sets defaultEnabled to false
+    Given the marketplace "tools" is published as a dir source
+    Given the marketplace "tools" offers these plugins with dependencies:
+      | name | version | dependencies |
+      | app  | 1.0.0   | lib          |
+      | lib  | 1.0.0   |              |
+    Given the published plugin "lib" of the marketplace "tools" has the file ".claude-plugin/plugin.json" with this text:
+      """
+      { "name": "lib", "version": "1.0.0", "defaultEnabled": false }
+      """
+    Given the marketplace "tools" is added to the project scope
+    When the user runs "/claude:plugin install app@tools --scope project"
+    Then the result has these fields:
+      | kind         | cascade |
+      | severity     | info    |
+      | needs reload | true    |
+    Then the result lists these plugins:
+      | marketplace name | marketplace scope | id        | name      | status    | reasons | scope   | version |
+      | tools            | project           | app@tools | app       | installed |         | project | 1.0.0   |
+      | tools            | project           | lib@tools | lib@tools | installed |         | project | 1.0.0   |
+    Then the installation record of the project scope holds these plugins:
+      | id        | version | enabled |
+      | app@tools | 1.0.0   | true    |
+      | lib@tools | 1.0.0   | true    |
+    When the user reloads pi
+    Then the session offers these skills:
+      | command          | description           |
+      | /skill:app-skill | A skill of app 1.0.0. |
+      | /skill:lib-skill | A skill of lib 1.0.0. |

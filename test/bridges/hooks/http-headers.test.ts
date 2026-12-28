@@ -48,6 +48,7 @@ for (const name of [
 for (const name of [
   "ANTHROPIC_API_KEY",
   "anthropic_api_key",
+  "ANTHROPIC_OAUTH_TOKEN",
   "AWS_SECRET_ACCESS_KEY",
   "INPUT_ANTHROPIC_API_KEY",
   "OTEL_EXPORTER_OTLP_HEADERS",

@@ -81,9 +81,10 @@ last_mapped_at: 2026-10-05
 - npm registry (`https://registry.npmjs.org`) -- package published as `pi-claude-marketplace`
 
 **CI Pipeline:**
-- GitHub Actions workflows (`ci.yml`, `lint.yml`, `sonarcloud.yml`, `canary-marketplace.yml`, `canary-pi.yml`, `publish.yml`) -- see STACK.md "CI Workflows" for the full breakdown
+- GitHub Actions workflows (`ci.yml`, `lint.yml`, `sonarcloud.yml`, `canary-marketplace.yml`, `canary-pi.yml`, `canary-claude-code.yml`, `publish.yml`) -- see STACK.md "CI Workflows" for the full breakdown
 - SonarCloud (`SonarSource/sonarqube-scan-action@v8`) -- static analysis + coverage gate, project key `acolomba_pi-claude-marketplace`, organization `acolomba`; secrets (`SONAR_TOKEN`, `GITHUB_TOKEN`) unavailable to Dependabot and fork-originated PRs, so `sonarcloud.yml` skips those
 - `fallow-rs/fallow@v3` GitHub Action (`lint.yml`'s `fallow-audit` job) -- runs `command: audit`, `format: github-annotations`, gating PRs on newly-introduced fallow findings only and failing on a `warn` verdict or degraded analysis (distinct from the full local `npm run fallow` gate)
+- `canary-claude-code.yml` and `npm run check:claude-code-release` read the npm registry, the documentation on `code.claude.com`, and the changelog of Claude Code on `raw.githubusercontent.com` (D-CPL3-03). They send no credentials and run nothing that they download (D-CPL3-08). The extension itself never reads these hosts to compare releases
 
 ## Environment Configuration
 

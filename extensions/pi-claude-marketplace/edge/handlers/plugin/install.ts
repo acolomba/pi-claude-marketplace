@@ -2,10 +2,8 @@
 //
 // Thin-shim handler factory for `/claude:plugin install <plugin>@<marketplace>`.
 //
-// To support the boolean `--map-model` opt-in (AG-7), the shim follows the
-// `list` handler's pattern: call `parseArgs` directly, then scan
-// `parsed.positional` for the boolean flag(s), then split the remaining
-// single non-flag positional via `parsePluginRef`.
+// The shim reads its boolean flags through `parseInstallOrUpdateArgs`, then
+// splits the remaining single non-flag positional via `parsePluginRef`.
 //
 // Argument-parsing failures
 // route through `notifyUsageError` per MSG-NC-2 / MSG-SR-7 (sentence form
@@ -26,7 +24,7 @@ import { passThroughFlagNames } from "../../flag-catalog.ts";
 import { extractLocalFlag } from "../shared.ts";
 
 import { takeConfigPairs, type InstallPairs } from "./option-pairs.ts";
-import { parseMapModelArgs, parsePluginRef } from "./shared.ts";
+import { parseInstallOrUpdateArgs, parsePluginRef } from "./shared.ts";
 
 import type { InstallHooksRouting } from "../../../orchestrators/plugin/install-disable-cascade.ts";
 import type { CompletionCache } from "../../../shared/completion-cache.ts";
@@ -35,9 +33,9 @@ import type { SubcommandHandler } from "../../router.ts";
 const USAGE =
   "Usage: /claude:plugin install <plugin>@<marketplace> [--scope user|project] [--map-model] [--partial] [--local] [--config KEY=VALUE ...]";
 
-// The downstream-consumed pass-through flags (`--map-model` / `--partial`,
-// D-65-05) derive from the catalog's install parse-set; `--local` is consumed
-// by extractLocalFlag itself.
+// The pass-through flags (D-65-05) derive from the catalog's install parse-set,
+// and `parseInstallOrUpdateArgs` consumes them; `--local` is consumed by
+// extractLocalFlag itself.
 const PASS_THROUGH_FLAGS = passThroughFlagNames("install");
 
 /**
@@ -80,21 +78,21 @@ export function makeInstallHandler(
     // Shared scanner; see edge/handlers/shared.ts. The catalog-derived
     // pass-through flags are downstream-consumed; pass through verbatim.
     const localFlag = extractLocalFlag(
+      // fallow-ignore-next-line code-duplication -- reviewed: install and update share the same --local and --partial argument prologue on purpose, so each handler reads top to bottom
       taken.kind === "read" ? taken.residualArgs : args,
       { ctx, run, usage: USAGE },
       PASS_THROUGH_FLAGS,
     );
-    // fallow-ignore-next-line code-duplication -- reviewed: install and update share the same --local and --map-model argument prologue on purpose, so each handler reads top to bottom
     if (localFlag === undefined) {
       return;
     }
 
-    const flagged = parseMapModelArgs(localFlag.residualArgs, ctx, run, USAGE);
+    const flagged = parseInstallOrUpdateArgs(localFlag.residualArgs, ctx, run, USAGE);
     if (flagged === undefined) {
       return;
     }
 
-    const { nonFlagPositionals, mapModel, partial } = flagged;
+    const { nonFlagPositionals, partial } = flagged;
 
     if (nonFlagPositionals.length > 1) {
       notifyUsageError(ctx, run, { message: "Too many arguments.", usage: USAGE });
@@ -127,7 +125,6 @@ export function makeInstallHandler(
       // and `import` reaches `installPlugin` through its own cascade, which
       // leaves this off.
       applyDefaultEnabled: true,
-      ...(mapModel && { mapModel: true }),
       ...(partial && { partial: true }),
       ...(localFlag.local && { local: true }),
       ...optionValuesMember(taken, ctx),

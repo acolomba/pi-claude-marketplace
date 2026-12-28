@@ -4,7 +4,8 @@
 // may not type, before every other `input` handler of the extension, so the
 // line reaches no hook, run setting, `!` command, fork, or model call. The
 // refusal is posted under the typed line, and the next model call reads it,
-// as Pi converts a custom message. Print mode shows nothing (a Pi gap).
+// as Pi converts a custom message. Print mode shows nothing, because Pi prints
+// only the text of the last assistant message there.
 // D-RG8-02: a line from another extension is not a typed call.
 //
 // IL-2: the refusal goes through Pi's message path. NFR-2: nothing here

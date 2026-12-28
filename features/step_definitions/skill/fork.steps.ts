@@ -343,6 +343,16 @@ Then("the turn reports this warning diagnostic:", function (this: ScenarioWorld,
   this.markTurnCompared();
 });
 
+// Every payload of the turn fails this step, whatever its kind, so a warning
+// about the model of a start cannot pass unseen.
+Then("the turn reports no diagnostic", function (this: ScenarioWorld) {
+  const entries = this.requireTurn().records.flatMap((record) =>
+    CUSTOM_ENTRY_RECORD.Check(record) ? [record.entry] : [],
+  );
+  assert.deepStrictEqual(claudePluginPayloads(entries), []);
+  this.markTurnCompared();
+});
+
 function realFork(world: ScenarioWorld): RealForkObservation {
   const [observed] = (world.requireTurn().logs.get(REAL_FORK_LOG) ?? []) as RealForkObservation[];
   assert.ok(observed !== undefined, "no real fork ran in this scenario");

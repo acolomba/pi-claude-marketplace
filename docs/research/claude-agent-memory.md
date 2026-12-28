@@ -1,5 +1,7 @@
 # Claude Code agent memory, turns, and worktrees
 
+This report is from 2026-12-16, with an update of 2026-12-23. The parity ledger under `docs/parity/` holds the current state.
+
 A plugin agent in Claude Code can keep notes between runs (`memory`), stop after a number of model turns (`maxTurns`), and work in a git worktree of its own (`isolation: worktree`). This page records what Claude Code does with each field, what pi-subagents 0.89.2 gives an agent in Pi, and what this extension decided. The guide for users is [Agent compatibility](../agents-compatibility.md).
 
 ## Evidence and method

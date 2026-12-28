@@ -1982,6 +1982,8 @@ Code seams: `bridges/hooks/process-group.ts` (the group signal),
 
 ## ~~HKTO-01: `SessionEnd` hooks do not share a timeout budget~~ -- CLOSED
 
+**Note 2026-12-26** (parity-ledger). Pi has two ways to run the event `MessageDisplay`, which the text below takes for impossible: `registerMarkdownTransformer`, and the awaited `message_update` event. The row is `hook.event.MessageDisplay`, and its requirement is PHEV-08.
+
 **CLOSED 2026-11-08** by behavioral-gaps Phase 6 (D-BG-604, commit `c5c5643b`). A turn-blocking SessionEnd hook's declared `timeout` is capped at the 1.5 s budget, because a plugin hook's `timeout` does not raise Claude Code's budget (hooks docs and the 2.1.319 budget function). The matching hooks of one event start together (D-CF5-09), so they share the 1.5 s. Still open (D-BG-605): no bounded wait like upstream's `boundMs`, so a hook that ignores SIGTERM holds the session for the 5 s SIGKILL grace, and a grandchild that keeps stdout open holds it until it exits (HKDR-01); and `CLAUDE_CODE_SESSIONEND_HOOKS_TIMEOUT_MS` is not read (SESSIONENDENV-01).
 
 Surfaced while landing PR #138 (2026-08-19). That change made the per-event
@@ -2013,8 +2015,7 @@ The defaults were a lookup table; this is a dispatch-shape change.
 computed once by the SessionEnd composite handler as
 `min(60, max(1.5, max(declared timeouts)))`, and have each executor call clamp
 its own timeout to the remaining budget. `MessageDisplay`'s 10 s reduction
-needs nothing -- Pi exposes no render-time hook on assistant messages, so the
-event is not bridged.
+needs nothing until the bridge runs that event.
 
 Code seams: `bridges/hooks/dispatch.ts` (`reduceBucket`,
 `compositeHandlerFor`), `bridges/hooks/timeout.ts` (`BLOCKING_EVENT_DEFAULT_SECONDS`),
@@ -2359,7 +2360,7 @@ with it, not worked around.
 
 ## ~~HKMS-01: the two new model-switch hook events (`PreModelSwitch`, `PostModelSwitch`)~~ -- CLOSED
 
-Closed 2026-12-15 by runtime-gaps Phase 3 (D-RG3-01 to D-RG3-05, HEVT-01 to HEVT-04). `PostModelSwitch` runs on Pi's `model_select` event and after the `SessionStart` hooks of a resumed session. Its matcher reads Claude Code 2.1.346's name of the new model, so the matcher question below is settled for parity (D-RG3-01), and a matcher that matches no name is reported at install (D-RG3-02). Its output reaches the next request, which corrects the claim below that the output is ignored: that was true of 2.1.251 only. `PreModelSwitch` stays a named Pi gap: Pi has no event before a model change that a handler can cancel. Under D-RG-02 the project drafts no request to Pi, so the paragraph below about an upstream request is out of date. The sources that Pi never reports (`picker` for the model selector, and `auto`) are Pi gaps too. The evidence is `docs/research/claude-model-switch-hooks.md`, and the table refresh is HKMS-02. The original note follows.
+Closed 2026-12-15 by runtime-gaps Phase 3 (D-RG3-01 to D-RG3-05, HEVT-01 to HEVT-04). `PostModelSwitch` runs on Pi's `model_select` event and after the `SessionStart` hooks of a resumed session. Its matcher reads Claude Code 2.1.346's name of the new model, so the matcher question below is settled for parity (D-RG3-01), and a matcher that matches no name is reported at install (D-RG3-02). Its output reaches the next request, which corrects the claim below that the output is ignored: that was true of 2.1.251 only. `PreModelSwitch` does not run yet: Pi has no event before a model change that a handler can cancel, but the extension can put the model back after `model_select` (corrected 2026-12-26, PHEV-06, row `hook.event.PreModelSwitch`). Under D-RG-02 the project drafts no request to Pi, so the paragraph below about an upstream request is out of date. A choice in the list of `/model` arrives as `command` and not as `picker`, and so does the model that Pi itself chooses after the first sign-in, which is `auto` in Claude Code (corrected 2026-12-26: the row `hook.input.PostModelSwitch.source` holds both as open points). The evidence is `docs/research/claude-model-switch-hooks.md`, and the table refresh is HKMS-02. The original note follows.
 
 **Reviewed 2026-12-13** (backlog review). Partly covered. The docs half is done: `docs/hooks-compatibility.md` has a row for both events ("not bridged yet (HKMS-01)"). Open: the `PostModelSwitch` admission. `docs/research/claude-hooks-vs-pi-events.md` still says that `model_select` has no analog, while `pi-code` and `@anthara/pi-claude` both run `PostModelSwitch` on Pi's `model_select` event (their READMEs, 2026-12-13).
 
@@ -2399,7 +2400,7 @@ Two gaps to decide, neither blocking:
   `⚠`. The alternative -- pass the matcher through as a regex against
   `model.id` -- buys partial fidelity at the price of a silent never-fire.
 
-**`PreModelSwitch` is blocked on upstream Pi.** `model_select` fires after the
+**`PreModelSwitch` is blocked on upstream Pi.** (Corrected 2026-12-26: it is not blocked, see the ledger row `hook.event.PreModelSwitch` and PHEV-06.) `model_select` fires after the
 change and cannot cancel, and Pi has no before-model-switch event. The
 cancelable shape already exists next door (`session_before_switch`,
 `session_before_fork`, and `session_before_compact` all take
@@ -2676,7 +2677,7 @@ Marked IMPORTANT for the same reason as [IDXDOC-01]: one sentence, and left
 alone it reads as a green light for a `SubagentStart` / `SubagentStop`
 admission the event surface does not actually support.
 
-`docs/research/claude-hooks-vs-pi-events.md:308` states that pi-subagents
+`docs/research/claude-hooks-vs-pi-events.md:458` states that pi-subagents
 "already publishes the events the bridge needs".
 `docs/hooks-compatibility.md:23` more cautiously says the pair is "blocked on
 pi-subagents wiring". The precise position, as of pi-subagents 0.56.0:
@@ -4641,15 +4642,19 @@ Deferred by component-features Phase 2 (D-CF2-02, DC-25). Upstream's order for a
 
 ## SKILLMODEL-01: arguments and context commands for model-invoked skills
 
+**Note 2026-12-26** (parity-ledger). No event of Pi is needed. A `Skill` tool that this extension registers with `pi.registerTool` can start a skill with arguments and run its `!` commands. D-CPL-03 leaves that tool for later. The row is `skill.behavior.start-by-the-model`.
+
 **Reviewed 2026-12-13** (backlog review). Partly covered. A skill file that the model reads itself gets its `${CLAUDE_*}` variables filled since 0.22.0 (D-CF1-03, `features/skill/model-reads.feature`). Open: arguments and `!` commands for such a skill.
 
-Deferred by component-features Phase 1 and Phase 2 (D-CF1-03). When the model loads a skill on its own, Pi gives it the raw file, so arguments, `${CLAUDE_*}` variables, and `!` commands stay literal. Trigger: Pi adds an extension hook on the model's skill path (the D-CF2-10 report asks for one).
+Deferred by component-features Phase 1 and Phase 2 (D-CF1-03). When the model loads a skill on its own, Pi gives it the raw file, so arguments, `${CLAUDE_*}` variables, and `!` commands stay literal. Trigger: the tools that D-CPL-03 leaves for later are taken up.
 
 **Note 2026-12-19** (runtime-gaps, D-RG7-01). Claude Code keeps the session's model when the model starts a skill with its `Skill` tool and ignores the skill's `model` (`docs/research/claude-skill-model.md`, section 1). So a skill tool on the model's path, such as the one this item may add, must not switch the model. Only a typed start switches it (D-RG7-01 to D-RG7-04).
 
-**Final note 2026-12-23** (runtime-gaps, D-RG17-02). When the model reads a skill file itself, the `${CLAUDE_*}` variables, `effort`, `disallowed-tools`, `hooks` and `context: fork` apply. Arguments and `!` commands do not. Pi has no event for a skill that starts this way, so these two are a Pi gap, and this entry keeps them. `model` is no gap, because Claude Code keeps the session's model too (D-RG7-01).
+**Final note 2026-12-23** (runtime-gaps, D-RG17-02). When the model reads a skill file itself, the `${CLAUDE_*}` variables, `effort`, `disallowed-tools`, `hooks` and `context: fork` apply. Arguments and `!` commands do not, and this entry keeps them. `model` is no difference, because Claude Code keeps the session's model too (D-RG7-01).
 
-## WFLNOTE-01: the workflow install note says the engine will refuse to load the script
+## ~~WFLNOTE-01: the workflow install note says the engine will refuse to load the script~~ -- CLOSED
+
+**CLOSED 2026-12-26** (parity-ledger). The two notes in `extensions/pi-claude-marketplace/bridges/workflows/discover.ts` now end in "the engine will refuse to run it". The engine loads the script and refuses it when it runs. The row is `workflow.behavior.meta-that-breaks-a-rule`, which the maintainer decides under PLDG-09. Original report follows.
 
 Reported by component-features Phase 7 (07-02, P7-DC-10). The workflow install note `workflow script "<file>" in "workflows" was installed but the engine will refuse to load it: ...` is inaccurate: the engine registers (loads) the command and refuses the script only when it runs. The text lives in `extensions/pi-claude-marketplace/bridges/workflows/discover.ts`; rewording it also touches `test/orchestrators/plugin/{install-flow-ledger,reinstall-flow,info}.test.ts`, `docs/output-catalog.md` (and its closed-set counters), and `features/workflow/refusals.feature` (the scenario "Installing a plugin installs a script the engine will refuse with a note, where Claude Code skips it at load").
 
@@ -4662,9 +4667,11 @@ Deferred by component-features Phase 7.
 
 ## WFLENGINE-01: workflow engine requests
 
+**Note 2026-12-26** (parity-ledger). The first request is not needed. The `tool_call` event comes before a run that the model starts, and a command of this extension can ask before a typed one. The rows are `workflow.behavior.approval-of-a-start-by-the-model` and `workflow.behavior.approval-of-a-typed-start`, and their requirement is PWFL-01.
+
 Deferred by component-features Phase 7. Trigger: `@quintinshaw/pi-dynamic-workflows` ships either feature.
 
-- Engine request for D-CF7-01: a pre-run hook (or approval option) in `@quintinshaw/pi-dynamic-workflows` so a host can ask before a saved workflow runs.
+- Engine request for D-CF7-01: a pre-run hook (or approval option) in `@quintinshaw/pi-dynamic-workflows`. A host can ask before a saved workflow runs without it, so this request is only a wish.
 - Engine request for D-CF7-02: a raw-string `args` mode for the slash path, so a script written for Claude Code receives the typed text as one string, or `undefined` when nothing is typed.
 - Engine requests that parity-gaps Phase 8 depends on and did not draft (PRD section 8.4, D-PG8-17): an `agent()` call whose `agentType` names no agent throws, as Claude Code 2.1.323 does (the scenario "A workflow step that names an agent type the plugin does not install still runs, where Claude Code stops the step" fails on that day); `parallel()` and `pipeline()` return `null` for a failed thunk and never reject; `builtin:mcp` in `providerMiddlewareExtensions` works in subagents.
 - [workflows] Ask the pi-dynamic-workflows engine to apply Pi project trust to `<project>/.pi/workflows/settings.json` (3.15.0 `src/workflow-settings.ts:122-134` reads it untrusted; a cloned repo can set `providerMiddlewareExtensions` and `inheritMainModel`). Source: 08-REVIEW.md CR-01, 08-SECURITY.md T-08-13 (closed: the maintainer accepted the risk 2026-11-16 and makes no engine request).
@@ -4748,6 +4755,8 @@ It would unblock `memory: local`.
 Drafted only; nothing sent (D-RG-02).
 
 **Final note 2026-12-23** (runtime-gaps, D-RG15-02). Only `memory: local` is open. It waits for the scope that the draft above asks of pi-subagents.
+
+**Corrected 2026-12-26:** it need not wait. A path of the scope `user` that holds a key for the project gives the same folder (row `frontmatter.agent.memory.local`, PAGT-03).
 
 ## AGTSKILL-01: the cross-plugin skill preload fallback
 
@@ -4887,11 +4896,13 @@ Deferred by component-features Phase 5 (D-CF5-08). An install made before the se
 
 ## HOOKENV-01: the remaining Claude Code hook variables
 
-**Final note 2026-12-23** (runtime-gaps, D-RG1-03). Hook commands get `CLAUDE_CODE_CHILD_SESSION`, `CLAUDE_PID` and `CLAUDE_EFFORT`. What is missing is the same three variables for a Bash tool command. Pi gives an extension no way to set a variable for one call of its bash tool, so this is a Pi gap. This project has nothing left to do here until a Pi release adds such a way.
+**Note 2026-12-26** (parity-ledger). Bash tool commands can get the three variables. An extension can change `event.input.command` at `tool_call`, and Pi's exported bash tool takes a `spawnHook` that sets them. The row is `hook.behavior.bash-tool-gets-the-session-variables`, and its requirement is PENF-02.
+
+**Final note 2026-12-23** (runtime-gaps, D-RG1-03). Hook commands get `CLAUDE_CODE_CHILD_SESSION`, `CLAUDE_PID` and `CLAUDE_EFFORT`. What is missing is the same three variables for a Bash tool command. No Pi release is needed for them.
 
 Update 2026-11-15 (parity-gaps, Phase 6, D-PG6-10): the stdin field `effort` is sent; the `CLAUDE_EFFORT` variable stays deferred.
 
-Update 2026-12-14 (runtime-gaps, Phase 1, D-RG1-01, D-RG1-03): hook commands now get `CLAUDE_CODE_CHILD_SESSION`, `CLAUDE_PID`, and `CLAUDE_EFFORT` on both lanes. `CLAUDE_CODE_SESSION_ATTENDED` stays unset by D-RG1-01, and an inherited value passes through. Still open: Bash tool commands get none of the three variables. This is a named Pi gap (D-RG1-03), so the entry stays open.
+Update 2026-12-14 (runtime-gaps, Phase 1, D-RG1-01, D-RG1-03): hook commands now get `CLAUDE_CODE_CHILD_SESSION`, `CLAUDE_PID`, and `CLAUDE_EFFORT` on both lanes. `CLAUDE_CODE_SESSION_ATTENDED` stays unset by D-RG1-01, and an inherited value passes through. Still open: Bash tool commands get none of the three variables.
 
 Deferred by component-features Phase 5 (D-CF5-16). Set `CLAUDE_CODE_CHILD_SESSION`, `CLAUDE_CODE_SESSION_ATTENDED`, `CLAUDE_PID`, and `CLAUDE_EFFORT` in the hook env as Claude Code does. `docs/env-vars.md` "Not delivered" lists two of them today.
 
@@ -5045,7 +5056,9 @@ Noted 2026-11-03 by the babysit-pr review of PR #295. When the hooks bridge cann
 
 ## MCPPROXYDENY-01: PreToolUse deny hooks skip MCP calls the adapter keeps in its proxy
 
-Noted 2026-11-03 by the babysit-pr review of PR #295. The hooks bridge skips the outer `mcp` proxy call and relies on the nested Pi call to fire hooks (D-CF5-12). pi-mcp-adapter keeps the call in the proxy, with no nested call, when `ctx.executeTool` is absent, the deferred registry is not live, the tool surface is frozen and the tool unregistered, the host deactivated the tool, or the tool's input schema is one the adapter cannot evaluate. A `PreToolUse` deny hook for that tool then never runs. D-CF5-12 records the Pi gap; say plainly in `docs/hooks-compatibility.md` that it can bypass a deny, and add a fallback that fires the hooks on the outer call when no nested call was seen.
+**Note 2026-12-26** (parity-ledger). `docs/hooks-compatibility.md` now says that such a call runs no hook, so a guard does not stop it. The fallback is not built. The row is `hook.event.PreToolUse`, and its limit waits under PLDG-07.
+
+Noted 2026-11-03 by the babysit-pr review of PR #295. The hooks bridge skips the outer `mcp` proxy call and relies on the nested Pi call to fire hooks (D-CF5-12). pi-mcp-adapter keeps the call in the proxy, with no nested call, when `ctx.executeTool` is absent, the deferred registry is not live, the tool surface is frozen and the tool unregistered, the host deactivated the tool, or the tool's input schema is one the adapter cannot evaluate. A `PreToolUse` deny hook for that tool then never runs. D-CF5-12 records this limit. Add a fallback that fires the hooks on the outer call when no nested call was seen.
 
 ## PROMPTSHELL-01: bound and cancel the `!` commands of skills and commands
 
@@ -5355,7 +5368,7 @@ Noted 2026-11-08 (behavioral-gaps Phase 2). two live Pi processes in one scope s
 
 ## ASYNCMIDTURN-01: Claude Code may attach a finished plain async hook's answer at a tool boundary of a running turn
 
-Noted 2026-11-08 (behavioral-gaps Phase 2). Claude Code may attach a finished plain async hook's answer at a tool boundary of a running turn; the bridge waits for the next prompt (Pi has no lane that does not continue the turn).
+Noted 2026-11-08 (behavioral-gaps Phase 2). Claude Code may attach a finished plain async hook's answer at a tool boundary of a running turn; the bridge waits for the next prompt (Pi has no lane that does not continue the turn). Corrected 2026-12-26: Pi can add the answer to a running turn, and PHIO-11 plans it (row `hook.handler.command.async`).
 
 ## ASYNCSANITIZE-01: Claude Code collapses whitespace and caps the length of the summary, redacts some keys, and escapes a trailing `<` in the body
 
@@ -5405,6 +5418,8 @@ naming defect.
 
 ## HOOKRESULT-01: investigate and implement execution wrappers for full Claude-shaped hook results
 
+**Note 2026-12-26** (parity-ledger). Claude Code joins stdout and stderr too: it puts both into `stdout`, and `stderr` holds at most a note of Claude Code itself. So the joined text of Pi is no loss, and the bridge can send it as `stdout`. The row is `hook.input.PostToolUse.tool_response`, and its requirement is PHIO-02.
+
 Update 2026-11-15 (parity-gaps, Phase 6, D-PG6-06): execution timing is no longer missing from the result hooks' stdin (`duration_ms`). The item's other facts stay open.
 
 **Status at 2026-11-13:** Open for the facts Phase 2 cannot observe during
@@ -5424,7 +5439,7 @@ facts needed for complete Claude-shaped results.
 **Evidence:** Claude Code 2.1.322's output schemas and the official
 [hooks reference](https://code.claude.com/docs/en/hooks.md#posttooluse-input),
 read 2026-11-12; Pi 1.5.0's installed tool implementations and extension event
-types. Pi combines shell stdout/stderr. Its Write result has no create/update
+types. Pi combines shell stdout/stderr, as Claude Code does. Its Write result has no create/update
 status or original content; Read and search events also omit some upstream
 metadata. Pi does expose `structuredContent` on result events, so use that where
 it contains the needed facts before adding instrumentation.
@@ -5433,13 +5448,13 @@ it contains the needed facts before adding instrumentation.
 upstream Pi extension seam; then capture facts during the actual operation and
 complete both result mappings. Preserve Pi's execution, cancellation, truncation,
 file-mutation locking, and custom/remote tool behavior. Do not infer original
-content by rereading a file after the operation, label merged shell output as
-separate streams, or report unmeasured duration/count values. Check tool override
+content by rereading a file after the operation, or report unmeasured
+duration/count values. Send the joined shell output as `stdout`. Check tool override
 compatibility before choosing a wrapper design.
 
 **Acceptance:** behavioral tests run real tools and real command hooks, covering
-new versus overwritten files, exact original content and edit patches, distinct
-stdout/stderr, and relevant truncation/image/search metadata. Hook replacements
+new versus overwritten files, exact original content and edit patches, the
+`stdout` of a shell command, and relevant truncation/image/search metadata. Hook replacements
 must change the model-visible result without leaving stale structured data.
 Run the complete `npm run check` gate. Update the documented limits only where
 the recorded result proves the corresponding field.
@@ -5524,7 +5539,9 @@ Noted 2026-11-14 (parity-gaps, Phase 4). The second `fallow-ignore-next-line cod
 
 ## WFRESTRICTGATE-01: version-gate the workflow agent restriction note once the engine keeps the restriction
 
-Noted 2026-11-14 (parity-gaps, Phase 4). When a pi-dynamic-workflows release applies the agent type's tool policy to Pi's built-in tools (draft request: `.planning/upstream/pi-dynamic-workflows-agent-tool-restriction.md`, not yet filed by the maintainer), version-gate or remove the PG-SEC-01 note.
+**Note 2026-12-26** (parity-ledger). From release 3.19.1 on, pi-dynamic-workflows keeps the `tools` list of an agent type for Pi's built-in tools, with no setting. It also keeps a `disallowedTools` list there. But this extension writes `excludeTools` in place of `disallowedTools`, and no release of the engine reads that key. The declared floor is 3.15.0, which needs the setting `builtin:codemode` to keep a list. What is left: write `disallowedTools` beside `excludeTools`, raise the floor to 3.19.1, and then remove the note. The row is `workflow.behavior.tool-list-of-the-agent-type`, and its requirement is PWFL-05.
+
+Noted 2026-11-14 (parity-gaps, Phase 4). The PG-SEC-01 note says that the workflow engine may not keep the tools of an agent type. Version-gate or remove it when the declared floor of pi-dynamic-workflows keeps them for Pi's built-in tools (draft request: `.planning/upstream/pi-dynamic-workflows-agent-tool-restriction.md`, not filed).
 
 ## INFOAGENTESCAPE-01: `info` on a refused plugin lists agent file names from a folder outside the plugin root
 
@@ -5618,7 +5635,9 @@ Noted 2026-11-15 (parity-gaps, Phase 6, 06-12). When the plugin name table canno
 
 ## EXPANSIONMCPPROMPT-01: `expansion_type` `mcp_prompt`
 
-Noted 2026-11-15 (parity-gaps, Phase 6, D-PG6-22). The bridge never sends `expansion_type` `mcp_prompt`, because Pi has no slash surface for MCP prompts. Revisit if Pi gets one.
+**Note 2026-12-26** (parity-ledger). pi-mcp-adapter registers a command for each prompt of a server, so there is a command to run the hook for. The rows are `hook.input.UserPromptExpansion.expansion_type`, whose limit waits for the maintainer under PLDG-09, and `mcp.behavior.prompts-as-commands` (PMCP-12).
+
+Noted 2026-11-15 (parity-gaps, Phase 6, D-PG6-22). The bridge never sends `expansion_type` `mcp_prompt`, because it does not run the event for the commands that pi-mcp-adapter registers for MCP prompts. Pi's built-in MCP registers none.
 
 ## EXPANSIONFOLLOWUPCTX-01: a queued follow-up's expansion context never reaches the model
 
@@ -5682,6 +5701,8 @@ Confirmed by the maintainer review 2026-11-16: D-PG9-07 is locked, and the defau
 
 Noted 2026-11-15 (parity-gaps, Phase 10, D-PG10-01). Trigger: a Pi release that by itself lets an extension register a trust-requiring path, or that emits `project_trust` for every project. The project proposes no change to Pi (D-RG-02), so the drafted request is withdrawn. It stays as a record in `.planning/milestones/withdrawn-pi-requests/pi-extension-trust-paths.md`. Under Pi 1.5.0 and 1.5.2, a project that holds only this extension's files is trusted without a prompt unless the user saved "Do not trust". The work it unlocks: register `.pi/claude-plugins.json`, `.pi/pi-claude-marketplace/`, and `.pi/mcp-adapter.json`, so that Pi asks before a project-scope plugin is used. That closes the gap D-PG10-01 accepts.
 
+Added 2026-12-27 (parity-ledger, the security audit of the models of agents): the same gap reaches a folder above. When Pi starts in a folder below a repository, it asks no question and answers "trusted", and the subagent settings of the repository above count. The folder that a call names in `cwd` also gets the answer of the session. Such settings can choose only among the models that the user has a key for, and pi-subagents applies the same settings by itself.
+
 ## HOOKOPTFAIL-01: an option failure before a hook starts shows `Failed to run:`
 
 Noted 2026-11-15 (parity-gaps, Phase 10, D-PG10-08). A hook that names an unset plugin option, or a shell-form hook that names `${user_config.`, fails before its process starts. The bridge records the `run` failure kind and shows `Failed to run: <message>` (D-PG5-11, `bridges/hooks/dispatch-exec.ts`, `hook-labels.ts`), and `features/hook/failures.feature` states that text. Claude Code 2.1.323, read in the binary on 2026-11-15 and not run: the hook runner's caller turns such a throw into status 1 with `spawnFailed` and the message as stderr (`BIN@312883290`). The result loop then shows `Failed with non-blocking status code: <message>` (`BIN@312955146`), and `H9n` decides whether a repeat start failure shows nothing (`BIN@312955093`). Confidence medium: a static read. Decide whether a failure before the start shows Claude Code's prefix and follows its repeat rule. Relates to HOOKERRNOTE-01.
@@ -5738,12 +5759,14 @@ Noted 2026-11-23 (integration-rescope, Phase 6.1, HKRL-02). An `async` SessionSt
 
 ## OUTSTYLE-01: plugin output styles
 
-Noted 2026-12-14 (pi-code comparison, candidate PC-19; left out of the runtime-gaps milestone by the maintainer). `outputStyles` is a Claude Code component kind: Markdown files in a plugin's `output-styles/` folder, or the paths the manifest field names, each of which changes the system prompt. This extension counts the kind as unsupported (`domain/unsupported-components.ts`), so a plugin that ships one is `partially-available`. `docs/prd/parity-gaps-prd.md` put the kind out of scope before any research, and nobody has read the upstream contract for it or checked Pi for a seam.
+**Note 2026-12-26** (parity-ledger). Pi has a documented way. A `before_agent_start` handler can change `systemPromptOptions`: `customPrompt` replaces Pi's coding instructions, and `sections` adds text beside them. So nothing has to search for a sentence of Pi. The rows are `manifest.plugin.outputStyles` and `frontmatter.style.keep-coding-instructions` (PKND-01), and `frontmatter.style.force-for-plugin` (PKND-02).
+
+Noted 2026-12-14 (pi-code comparison, candidate PC-19; left out of the runtime-gaps milestone by the maintainer). `outputStyles` is a Claude Code component kind: Markdown files in a plugin's `output-styles/` folder, or the paths the manifest field names, each of which changes the system prompt. This extension counts the kind as unsupported (`domain/unsupported-components.ts`), so a plugin that ships one is `partially-available`. `docs/prd/parity-gaps-prd.md` put the kind out of scope before any research. D-CPL-02 brought it into scope.
 
 What is known, read in source and not run:
 
 - Pi's `before_agent_start` event carries the current system prompt, and a handler can return a changed one (`dist/core/extensions/types.d.ts` of Pi 1.9.1).
-- `pi-code` runs output styles from that event. To replace Pi's coding instructions it searches the prompt for one fixed sentence of Pi's own text, so a Pi release that rewords the sentence turns a replace into an append with no error (`docs/competitive-analysis/pi-code-areas.md`, area 12). Read that as a caution.
+- `pi-code` runs output styles from that event. To replace Pi's coding instructions it searches the prompt for one fixed sentence of Pi's own text, so a Pi release that rewords the sentence turns a replace into an append with no error (`docs/competitive-analysis/pi-code-areas.md`, area 12). `systemPromptOptions.customPrompt` replaces the instructions without that search.
 - `@anthara/pi-claude` lists output styles in its README. Its source is not public.
 - In the 150 plugins of one Claude Code cache (2026-12-14), one plugin ships an output style.
 
@@ -5757,11 +5780,13 @@ Scope when picked up: research the upstream contract with `.agents/skills/claude
 
 ## CCTOOLS-01: Pi tools for the Claude Code tools that Pi lacks
 
+**Note 2026-12-26** (parity-ledger). `AskUserQuestion` is no loss for an agent, because Claude Code gives this tool to no subagent. The row is `agent.tool.AskUserQuestion`. It is proposed as not applicable, and the maintainer decides it under PLDG-09.
+
 Noted 2026-12-14 (pi-code comparison; left out of the runtime-gaps milestone by the maintainer, who may take it up later). Claude Code plugins name tools that Pi does not have. Today each such name is dropped or never matches. This item is the work to register tools of our own and to use them for the coverage they unlock. The parity rule is parity with what Claude Code can do, not only with what the official plugins use.
 
 What a missing tool costs today:
 
-- **Agent grants:** `WebFetch`, `WebSearch`, `TodoWrite`, `NotebookEdit`, and `AskUserQuestion` in an agent's `tools` are dropped, because Pi has no built-in tool for them (`docs/prd/parity-gaps-prd.md`, section 8.3).
+- **Agent grants:** `WebFetch`, `WebSearch`, `TodoWrite`, and `NotebookEdit` in an agent's `tools` are dropped, because Pi has no built-in tool for them (`docs/prd/parity-gaps-prd.md`, section 8.3). `AskUserQuestion` is dropped too, but no subagent of Claude Code gets it.
 - **Hook matchers:** the hook table maps eight built-in tools (`domain/components/hook-tool-names.ts`). A hook whose matcher names `WebFetch`, `WebSearch`, `TodoWrite`, `NotebookEdit`, `AskUserQuestion`, `Skill`, or `ToolSearch` installs and never runs.
 - **Skills on the model's path:** Claude Code's `Skill` tool expands a skill's arguments and context commands when the model starts it. Pi's skill path gives the model the raw file (SKILLMODEL-01). `pi-code` closes this with a `plugin_skill` tool (candidate PC-23).
 - **`allowed-tools`, `disallowed-tools`, and skill or command bodies** that name one of these tools refer to nothing.
@@ -5827,7 +5852,7 @@ Noted 2026-12-15 (runtime-gaps, Phase 2 security audit). `forMessage` in `domain
 
 ## HKMS-02: refresh the table of Claude Code model names when Claude Code adds a model
 
-Noted 2026-12-15 (runtime-gaps, Phase 3, D-RG3-01). The `PostModelSwitch` matcher reads Claude Code's name of the new model from a closed table of 28 names, pinned to Claude Code 2.1.346 (`CLAUDE_MODEL_NAMES` in `domain/components/hooks/claude-model-names.ts`). A Claude model that a later Claude Code adds has no name here, so a switch to it runs every `PostModelSwitch` hook, where Claude Code runs only the hooks whose matcher selects its name. The fold that derives a name from a Pi id comes from 289 probed ids, because the binary does not show the algorithm. When Claude Code adds a model name, probe the new ids as `docs/research/claude-model-switch-hooks.md` describes, add the names in their family order, and add each probed id to the appendix of that file and to the unit cases in `test/domain/components/hooks/claude-model-names.test.ts`.
+Noted 2026-12-15 (runtime-gaps, Phase 3, D-RG3-01). The `PostModelSwitch` matcher reads Claude Code's name of the new model from a closed table of 30 names, pinned to Claude Code 2.1.358 (D-CPL4-06; `CLAUDE_MODEL_NAMES` in `domain/components/hooks/claude-model-names.ts`). A Claude model that a later Claude Code adds has no name here, so a switch to it runs every `PostModelSwitch` hook, where Claude Code runs only the hooks whose matcher selects its name. The fold that derives a name from a Pi id comes from 289 probed ids, because the binary does not show the algorithm. When Claude Code adds a model name, probe the new ids as `docs/research/claude-model-switch-hooks.md` describes, add the names in their family order, and add each probed id to the appendix of that file and to the unit cases in `test/domain/components/hooks/claude-model-names.test.ts`.
 
 ## IMPORTHOOKREASON-01: import's install row carries no hook type or matcher mismatch
 
@@ -5908,13 +5933,15 @@ Drafted only; nothing sent (D-RG-02).
 
 ## SAGAP-05: a background launch names no child id
 
+**Note 2026-12-26** (parity-ledger). The request is not needed for the id. The `tool_call` handler can add an id of this extension to `extensionBindings` of the launch, and the child and the `PostToolUse` hook then use it. pi-subagents 0.91.0 also reports the usage of a finished child. The rows are `hook.input.PostToolUse.tool_response.Agent.agentId` and `hook.input.PostToolUse.tool_response.Agent.usage`, and their requirement is PHIO-02.
+
 Noted 2026-12-16 (runtime-gaps, Phase 4, D-RG4-02, D-RG4-04). The launch result and `subagent:async-started` carry the run id but not the child's session id, so the `tool_response` of a background `Agent` launch has no `agentId`, where Claude Code sends the id that its `SubagentStart` and `SubagentStop` also carry.
 
 Drafted request to pi-subagents ([draft](upstream/pi-subagents-child-lifecycle-events.md)):
 
 > `subagent:async-started` and the launch result carry the run id but not the child's session id. Could they carry it, so a launch result can name the child?
 
-It would unblock `agentId` in the response of a background launch.
+It would give the response of a background launch an `agentId` without an id of our own.
 
 Drafted only; nothing sent (D-RG-02).
 
@@ -5968,7 +5995,9 @@ Noted 2026-12-16 (runtime-gaps, Phase 4, D-RG4-04). A background workflow whose 
 
 ## SKEFFCHILD-01: a child started during a skill's run does not get the skill's effort
 
-Noted 2026-12-17 (runtime-gaps, Phase 5, ruling R11, D-RG5-07). This is our own open item, not a request to pi-subagents. In Claude Code 2.1.347, an `Agent` child that a skill starts runs at the skill's effort when the agent sets no effort of its own (probe run c7 in `docs/research/claude-skill-run-settings.md`). In Pi, no child gets the skill's effort: a background child, a foreground child, and a workflow child all run at their own level. The reason (R11): a child must take the skill's effort only when its agent sets none, and a child session does not show whether its thinking level came from its agent or from a default. So the extension cannot tell when to apply the skill's effort. The limits of `disallowed-tools` do reach a background child (D-RG5-07). Candidate direction: pass the run's effort beside the limits, and let the child apply it only when pi-subagents shows that the agent sets no thinking level.
+**Note 2026-12-26** (parity-ledger). The main session can tell whether an agent sets an effort, because this extension writes the agent file. So the effort can reach the child. The row is `skill.behavior.effort-reaches-a-child`, and its requirement is PSKL-02.
+
+Noted 2026-12-17 (runtime-gaps, Phase 5, ruling R11, D-RG5-07). This is our own open item, not a request to pi-subagents. In Claude Code 2.1.347, an `Agent` child that a skill starts runs at the skill's effort when the agent sets no effort of its own (probe run c7 in `docs/research/claude-skill-run-settings.md`). In Pi, no child gets the skill's effort: a background child, a foreground child, and a workflow child all run at their own level. The reason (R11): a child must take the skill's effort only when its agent sets none, and a child session does not show whether its thinking level came from its agent or from a default. The main session can answer that for each agent whose file this extension wrote. The limits of `disallowed-tools` do reach a background child (D-RG5-07). Candidate direction: pass the run's effort beside the limits, together with the fact that the agent sets no thinking level.
 
 ## FGCHILDHOOK-01: a child in Pi's own process has no plugin MCP tool
 
@@ -5992,6 +6021,8 @@ Noted 2026-12-24 (D-FCH-02). An agent file can name this package under `extensio
 - It removes `PI_CLAUDE_MARKETPLACE_RUN_SETTINGS`, the tool limits of the main session's open run, from the environment. A background child that starts later gets no limits.
 - It takes the running async hooks of the main session for orphans of an earlier load and stops them. It can do this on Linux only.
 - It can rewrite the MCP grants in the files of installed agents.
+
+The variable for the models of agents is no part of this harm: each main session keeps its own model (limit (g) of D-CPL4-09).
 
 D-FCH-02 only keeps the copy away from the hooks of other children, and the scenario "A subagent whose agent lists this extension leaves the hooks of the next subagent alone" in `features/hook/foreground-children.feature` proves it. The user's remedy is to take this extension out of the agent file, because the hooks run without it.
 
@@ -6152,6 +6183,8 @@ Noted 2026-12-22, when the parity-gaps records moved to `STATE-ARCHIVE.md`, whic
 
 Noted 2026-12-23 (runtime-gaps, Phase 14, D-RG14-02). pi-mcp-adapter's event `pi-mcp-adapter:runtime-tool-call:v1` takes no cancel signal, and its handler passes `undefined` where `executeCall` takes one (7.0.1 `index.ts:1339`). So when a hook's `timeout` ends or the user stops the action, the extension stops waiting and the server goes on. Claude Code 2.1.348 sent the server `notifications/cancelled`.
 
+**Corrected 2026-12-26:** no change of the adapter is needed. The relay of PHEV-14 stands between the extension and the server and can cancel the call (row `hook.behavior.mcp-tool-stops-at-the-timeout`).
+
 Drafted request to pi-mcp-adapter (`.planning/upstream/pi-mcp-adapter-call-cancel.md`):
 
 > A caller of `pi-mcp-adapter:runtime-tool-call:v1` cannot cancel its call. Could the request take an optional `signal` that the handler passes to `executeCall`?
@@ -6163,6 +6196,8 @@ Drafted only; nothing sent (D-RG-02).
 ## MCPTOOLHOOK-02: a failed MCP tool hook cannot show the server's error text
 
 Noted 2026-12-23 (runtime-gaps, Phase 14, D-RG14-03). When a tool answers with `isError`, pi-mcp-adapter gives the caller only `MCP tool call failed: tool_error` and drops the tool's content (7.0.1 `index.ts:1342-1343`). So the extension shows a fixed sentence where Claude Code 2.1.357 shows the server's text, as in `PostCompact [srv/act] failed: ERR`.
+
+**Corrected 2026-12-26:** no change of the adapter is needed. The relay of PHEV-14 gets the server's text itself (row `hook.behavior.mcp-tool-error-text`).
 
 Drafted request to pi-mcp-adapter (`.planning/upstream/pi-mcp-adapter-tool-error-text.md`):
 
@@ -6189,6 +6224,8 @@ Drafted only; nothing sent (D-RG-02).
 Noted 2026-12-23 (runtime-gaps, Phase 14, D-RG14-01). This is an open item of our own, and it has no request, because the project proposes no change to Pi (D-RG-02). Pi 1.9.1 gives an event handler no call that reaches an MCP tool. `executeTool` exists only in the context of a tool's own `execute`, `pi.getAllTools()` gives no function, and the built-in MCP has no event for a call (`docs/research/claude-mcp-tool-hooks.md`). So under the built-in MCP the extension reports an `mcp_tool` hook as unsupported, and a fresh install needs `--partial`. Under pi-mcp-adapter the same plugin supports the hook.
 
 **When to pick up:** when a Pi release gives an event handler a tool call with a result.
+
+**Corrected 2026-12-26:** it need not wait for Pi. The extension can send the call over a connection of its own (row `hook.type.mcp_tool.builtin-mcp`).
 
 ## MCPTOOLHOOK-05: the adapter key of a plugin server that cannot be read reaches the server
 
@@ -6264,7 +6301,9 @@ Noted 2026-12-26 (PR #393, D-BND-01, D-BND-02). The npm package now holds prebui
 
 **When to pick up:** at the next release. Watch the publish job, then install the released package on Windows, start Pi, and run one command.
 
-## AGTADVERT-01: generated agents still carry `advertise: true`, which pi-subagents no longer reads
+## ~~AGTADVERT-01: generated agents still carry `advertise: true`, which pi-subagents no longer reads~~ -- CLOSED
+
+**CLOSED 2026-12-27** by D-CPL4-01. `bridges/agents/frontmatter.ts` no longer writes the field, and D-CF4-14 says so. Agent files of an earlier release keep it until `/claude:plugin reinstall` or an update writes them again, and it has no effect there. The scenarios of `features/agent/` that compare a whole agent file pin it.
 
 Noted 2026-12-26 (D-CPR-03, moved here from the closed seed SEED-261212-hfz). pi-subagents 0.91 removed the prompt catalog of agents, so the `advertise: true` that `bridges/agents/frontmatter.ts` writes into each generated agent file (D-CF4-14) has no effect. The parent model finds a bridged agent only through `subagent_agents`. Open: drop the field and amend D-CF4-14, or keep it.
 
@@ -6376,3 +6415,72 @@ Noted 2026-12-28 (plugin-options, milestone audit). The test on T-05-25 in `test
 ## SHAREDROOTEMPTY-01: an enabled MCP server can start with an empty option in a shared store
 
 Noted 2026-12-28 (plugin-options, 05-GAP-D). When the user and project roots share a store, a load leaves the adapter file untouched (D-SI-01). If an option loses its value, an existing entry stays enabled and the server gets empty text. Confirm this in Pi and check how to prevent the start without a write.
+
+## ~~BAREPLUGINSRC-01: a catalog entry with a path that lacks `./` is cloned from GitHub~~ -- CLOSED
+
+**CLOSED 2026-12-27** by D-CPL4-08. `parseEntrySource` in `domain/source.ts` reads the source of a catalog entry in every reader: a text is `.` or starts with `./`, and any other text is refused as `{unsupported source}` with no request to a git host. The scenarios "Installing a plugin whose source is a text without a leading ./ is refused and asks no git host", "The plugin list shows a plugin whose source lacks its leading ./ as unavailable beside the other plugins of the catalog", and "Updating a plugin whose entry now has a source without a leading ./ clones nothing and keeps the installed version" in `features/plugin/git-source.feature` pin it, and "Installing an entry whose source is a single dot installs the plugin at the root of the marketplace" in `features/skill/root-source-entries.feature` pins the dot. A bare word under `metadata.pluginRoot` stays refused until PMNF-04. Original report follows.
+
+Noted 2026-12-26 (parity-ledger, Phase 2, second reading of the marketplace rows). The `source` of a plugin entry may be a text only when it is a relative path that starts with `./`. Claude Code refuses another text with `Invalid string: must start with "./"`. `parsePluginSource` in `domain/source.ts` reads `plugins/formatter` as the GitHub repository `plugins/formatter`, and `classifySourceSupport` in `domain/plugin-resolver.ts` accepts that kind. So an author who forgets the `./` makes the install clone a repository of somebody else. The parse was run, and such an install was not.
+
+The fix refuses a text source of a plugin entry that is not a relative path. An object source `{"source": "github", "repo": "owner/repo"}` stays as it is, and so does `marketplace add owner/repo`.
+
+**When to pick up:** before the next release, because it can bring in code that the author never chose.
+
+## CHILDCOMPACT-01: a compaction inside a subagent runs no `PreCompact`, `PostCompact`, or `SessionStart` hook
+
+Noted 2026-12-26 (parity-ledger, Phase 2, second reading of the hook events). Claude Code runs the three hooks when a subagent compacts its context, and since 2.1.323 it gives them `agent_id` and `agent_type`. Here `CHILD_EVENT_POLICY` in `bridges/hooks/event-router.ts` suppresses `PreCompact` and `PostCompact` in a child and turns `SessionStart` into `SubagentStart`, and the scenario "Child compaction runs no main-session hooks" of `features/plugin/subagent-child.feature` holds that. No recorded decision for it was found.
+
+**When to pick up:** with the next change to the hooks of a subagent.
+
+## ~~PATHRULE-01: a path rule misses files that the same rule of Claude Code matches~~ -- CLOSED
+
+**CLOSED 2026-12-27** by D-CPL4-09. The path rules of `if` and of `disallowed-tools` match the files that Claude Code 2.1.358 matches, for each point below. In `features/hook/configuration.feature`, three scenarios pin the hooks: "An if path condition fires only on the tool that its rule names", "An if path condition selects a file with no folder between, and every file below a folder that it names", and "An if path condition reads its signs and letter case as Claude Code does". In `features/skill/run-tool-limits.feature`, "A path rule refuses a <call> that its pattern selects in Claude Code" and "A Read path rule refuses an edit and a write of its file with Claude Code's texts" pin the limits of a skill, and "A command whose Read rule names a file has a write of that file refused" in `features/slash-command/run-tool-limits.feature` those of a command. `Write(<path>)` in `disallowed-tools` stays on purpose. Open: `**/src/**` does not select a folder `src` that is or holds the working directory (`hook.behavior.if-folder-globs`, PLDG-07). Original report follows.
+
+Noted 2026-12-26 (parity-ledger, Phase 2, second reading of the hook matchers). `bridges/hooks/if-field/glob.ts` serves the `if` rules of hooks and, through `compileIfPredicate` and `ifFires`, the path rules of `disallowed-tools`. A missed file fails open in both: the hook that guards it does not run, or the limited call runs. By the permissions page of Claude Code, the patterns follow gitignore.
+
+- `**` needs at least one folder. `Write(**/*.key)` misses `server.key` in the project folder, and `Read(**/.env)` misses `.env`. `Write(*.key)` matches at every depth.
+- A pattern that matches a folder does not hold for the files below it: `Edit(src)` misses `src/a.ts`, and `Read(./secrets/*)` misses `secrets/deep/a`.
+- `?` and `[...]` are read as plain letters.
+- In a `disallowed-tools` rule, `Read(secrets/**)` misses `a/secrets/b`. A deny rule of Claude Code matches that folder name at every depth.
+- A `Read(<path>)` rule of `disallowed-tools` does not refuse an edit or a write of the file. A deny rule of Claude Code does.
+- Claude Code matches no `Write(<path>)` rule. Here one works, which refuses more and not less.
+- Open: whether `disallowed-tools` follows two more rules that the page gives for deny rules in settings. `src/**` matches a `src` at any depth, and a `Read` rule also blocks Edit and Write.
+
+The judge of the limits was called with these paths. Claude Code was run for `**/src/**` only.
+
+**When to pick up:** before the next release, because a guard of a plugin lets calls through.
+
+## PIFEATURE-01: Claude Code features that Pi lacks
+
+Put off by the maintainer on 2026-12-27 (D-CPL-06), who may look at it again later. The extension could build each of these with Pi's public API, and the hook events that report it would then run. The ledger rows are `deferred`. `phases/01-the-ledger-and-its-gate/01-GAP-REVIEW.md` of the milestone `parity-ledger` holds the way for the events.
+
+| Feature | Events or fields that wait for it | Size |
+| --- | --- | --- |
+| A `cd` in a bash call that lasts for the next call | `CwdChanged` | small |
+| An `/add-dir` command | `DirectoryAdded` | small |
+| A reader for `@path` imports in instruction files | `InstructionsLoaded`, reason `include` | small |
+| A loader for nested instruction files and path rules | `InstructionsLoaded`, reasons `nested_traversal` and `path_glob_match` | medium |
+| An auto mode, where a model judges tool calls | `PermissionDenied` in the main session, `classifierContext` | medium |
+| Permission rules | `permission_suggestions`, `updatedPermissions` | medium |
+| Sessions that run in a worktree | `WorktreeRemove`, the tools `EnterWorktree` and `ExitWorktree` | medium |
+| Background sessions with a view of their own | `Notification`, types `agent_needs_input` and `agent_completed` | not estimated |
+| The wait for a usage limit to reset | `Notification`, types `quota_auto_resume_*` | not estimated |
+| Agent teams | `TeammateIdle` | large |
+
+## SLOTTRUST-01: with several open sessions in one process, a child can get the project trust of another session
+
+Noted 2026-12-27 (parity-ledger, Phase 4, review of the models of agents). Found by reading, and confirmed the same day by a probe with the real handlers and stand-ins for Pi. Each `session_start` writes the function of `registerAgentStarts` (`edge/agent-model.ts`) into the one slot of `shared/agent-model-slot.ts`, with the project trust of that session. When session A is open and session B starts, the next child of A that runs in Pi's own process gets the trust of B. So an agent that this child starts can follow the `agentOverrides` in the settings of a project that A does not trust, or miss those of a project that A trusts. Only the model of that agent is affected, and only in a program that keeps several Pi sessions open in one process.
+
+The rule of `shared/child-hooks-slot.ts`, where the first open session holds the slot, only turns the fault around: the children of B then get the trust of A. A full fix keeps one function for each open session and lets the child find the session that launched it. The entry `child-hooks.ts` registers its handlers while the child loads, before it has a session, so the choice must wait for the first call.
+
+**When to pick up:** with the next change to one of the two slots.
+
+## AGENTSTARTMODEL-01: give an agent its own model when a workflow, `/run`, or another extension starts it
+
+Noted 2026-12-27 (parity-ledger, Phase 4, D-CPL-10). Trigger: a pi-subagents release that documents a way for an extension to set the model of a child that `/run`, a pi-subagents workflow, or another extension starts, or a release of `@quintinshaw/pi-dynamic-workflows` that documents one for the agent of a step. Either release is enough for its own starts. The maintainer accepted the limit until then and chose to wait, so no request goes to either project.
+
+Today only a call of the tool `subagent` and a fork give a plugin's agent the model of its file. `/run`, a workflow of pi-subagents, and another extension use the model of the conversation or `subagents.defaultModel`. A step of the workflow engine uses the engine's `medium` model, else Pi's default model. Checked against pi-subagents 0.91.0 and pi-dynamic-workflows 3.15.0: `subagent_launch` takes no other model from a handler, and a listener on Pi's event bus can set the model of `/run` only when it is registered before pi-subagents, and nothing documents that event.
+
+The work then: set the model there with the rule of D-CPL-08, take the limit out of `frontmatter.agent.model`, `agent.behavior.model-by-family`, `workflow.agent.model`, and `env.var.CLAUDE_CODE_SUBAGENT_MODEL` in the ledger, raise the floor of the companion, and correct `docs/agents-compatibility.md`, `docs/env-vars.md`, and `docs/workflows-compatibility.md`.
+
+**When to pick up:** when the release notes of either companion name such a way. The skill `analyze-dependency-releases` reads them at each raise of a floor.

@@ -1,4 +1,5 @@
 import { showHiddenCharacters } from "../shared/hidden-characters.ts";
+import { redactCredentials } from "../shared/redact-credentials.ts";
 
 import { parseHooksValue } from "./components/hooks.ts";
 import { parseSkillEffort } from "./run-settings.ts";
@@ -25,16 +26,18 @@ const SHOWN_VALUE_CHARS = 64;
  * JSON-quoted, with every other control or format character and each line or
  * paragraph separator shown as its code point (T-03-25), and cut to
  * `SHOWN_VALUE_CHARS` characters with `...` inside the quotes; a list or a
- * mapping by its kind only.
+ * mapping by its kind only. A credential is replaced before the cut, because a
+ * part of one no longer has the form that a later redaction knows (D-SG-35).
  */
 export function shownValue(value: unknown): string {
   if (typeof value === "string") {
-    const chars = Array.from(value);
+    const shown = redactCredentials(value);
+    const chars = Array.from(shown);
     return showHiddenCharacters(
       JSON.stringify(
         chars.length > SHOWN_VALUE_CHARS
           ? `${chars.slice(0, SHOWN_VALUE_CHARS).join("")}...`
-          : value,
+          : shown,
       ),
     );
   }

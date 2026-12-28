@@ -24,7 +24,7 @@ import {
 } from "../../domain/manifest-containment.ts";
 import { MANIFEST_CANDIDATES } from "../../domain/manifest-path.ts";
 import { assertSafeName } from "../../domain/name.ts";
-import { parsePluginSource } from "../../domain/source.ts";
+import { parseEntrySource } from "../../domain/source.ts";
 import { resolveOptions } from "../../domain/user-config.ts";
 import {
   computeHashVersion,
@@ -1494,7 +1494,7 @@ export async function resolvePluginVersion(
   marketplace: Pick<ResolveContext, "marketplaceName" | "marketplaceRoot">,
   resolvedSha?: string,
 ): Promise<string> {
-  const source = parsePluginSource(entry.source);
+  const source = parseEntrySource(entry.source);
   const declared = await resolveDeclaredPluginVersion(
     entry,
     sourceManifestBoundary(
@@ -1528,7 +1528,7 @@ export async function resolveTagPinnedPluginVersion(
   marketplaceName: string,
   tagCommit: string,
 ): Promise<string> {
-  const source = parsePluginSource(entry.source);
+  const source = parseEntrySource(entry.source);
   const declared = await resolveDeclaredPluginVersion(
     entry,
     copyManifestBoundary(installable.pluginRoot),

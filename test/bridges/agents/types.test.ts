@@ -71,7 +71,6 @@ const stageAgentsInput: StageAgentsInput = {
   pluginDataDir: "/data/official/acme",
   agentsDirs: ["/plugin/agents"],
   knownSkills: ["pi-claude-marketplace-acme-testing"],
-  mapModel: true,
   cwd: "/project",
   options: undefined,
   mcpGrantForms: { active: "none", declaredMcpServers: {}, memoryServers: new Set<string>() },

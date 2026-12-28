@@ -450,7 +450,7 @@ for (const ending of [
   },
   { name: "plain stdout", code: 0, signal: null, stdout: "plain text", sent: [] },
 ] as const) {
-  test(`gives a plain async hook's answer to the next call after ${ending.name}`, async () => {
+  test(`gives a plain async hook's answer to the user's next prompt after ${ending.name}`, async () => {
     // arrange
     const runtime = createHooksRuntime();
     const root = await mkdtemp(path.join(tmpdir(), "async-registry-plain-"));
@@ -2921,6 +2921,10 @@ test(
   { concurrency: false },
   async (t) => {
     // arrange
+    useAllowlistedProcessEnvironment(t, ["HOME", "PI_CODING_AGENT_DIR"], {
+      CLAUDE_CODE_OAUTH_TOKEN: "login-of-the-user",
+      OTEL_EXPORTER_OTLP_HEADERS: "header-of-the-user",
+    });
     const runtime = createHooksRuntime();
     const root = await mkdtemp(path.join(tmpdir(), "async-registry-lifecycle-"));
     const fixedNow = Date.parse("2026-08-31T10:00:00.000Z");
@@ -2946,7 +2950,11 @@ test(
     const stdinEnd = child.stdin === null ? Promise.resolve([]) : once(child.stdin, "end");
     const stdoutEnd = once(child.stdout, "end");
     const stderrEnd = once(child.stderr, "end");
-    const { CLAUDE_EFFORT: _inheritedEffort, ...processEnvironment } = process.env;
+    const {
+      CLAUDE_CODE_OAUTH_TOKEN: _login,
+      OTEL_EXPORTER_OTLP_HEADERS: _telemetryHeader,
+      ...processEnvironment
+    } = process.env;
     const expectedEnvironment = {
       ...processEnvironment,
       CLAUDE_PROJECT_DIR: root,

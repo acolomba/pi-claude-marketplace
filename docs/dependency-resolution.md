@@ -149,7 +149,7 @@ A plugin you install by name is recorded as one you asked for, even if another p
 
 `install` takes no version, so a promotion never changes the dependency's version. To move a dependency to another version, run `update` or `reinstall`, within the ranges its dependents allow. A reinstall deletes the plugin's data unless you add `--keep-data`.
 
-A dependency that was installed partially, with some of its component kinds unsupported, needs `--partial` again. This is the same consent every partial install needs. Without the flag the command refuses with `{already installed}`. With it the record changes only its provenance and keeps its partial shape. On a fully supported dependency `--partial` changes nothing. `--map-model` has no effect on this command: it changes how generated agents are written, and this command generates none.
+A dependency that was installed partially, with some of its component kinds unsupported, needs `--partial` again. This is the same consent every partial install needs. Without the flag the command refuses with `{already installed}`. With it the record changes only its provenance and keeps its partial shape. On a fully supported dependency `--partial` changes nothing.
 
 ## What an update does to the dependencies of the new version
 
@@ -420,4 +420,4 @@ Nothing is left half-installed. After you fix the cause, run the same command ag
 
 - [`docs/plugin-enablement.md`](plugin-enablement.md) -- what decides whether an installed plugin is enabled, including how a plugin required by another one is turned on through its own record.
 - [`README.md` -- Plugin configuration files](../README.md#plugin-configuration-files) -- the user-facing introduction to the base config (`claude-plugins.json`) and the local config (`claude-plugins.local.json`), which name the plugins you asked for.
-- [Claude Code plugins reference](https://code.claude.com/docs/en/plugins-reference) -- the upstream field reference for `dependencies`.
+- [Claude Code plugins reference](https://code.claude.com/docs/en/plugins/manifest-reference) -- the upstream field reference for `dependencies`.

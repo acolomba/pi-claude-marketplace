@@ -1,39 +1,41 @@
 ---
 gsd_state_version: "1.0"
-milestone: plugin-options
-milestone_name: Plugin Options
-status: completed
-stopped_at: Phase 6 complete — all phases complete
-last_updated: "2026-12-28T18:19:14.514Z"
-last_activity: 2026-12-28
-last_activity_desc: Milestone plugin-options completed and archived
-state_head: 5894f9c69a3241bc12cbbc05ecd93481c2295d9a
+milestone: parity-ledger
+milestone_name: Claude Code Parity Ledger
+current_phase: 5
+current_phase_name: Plugin Names, Manifest, and Catalog
+status: planning
+stopped_at: Phase 04 complete, ready to plan Phase 5
+last_updated: "2026-12-27T17:48:56.121Z"
+last_activity: 2026-12-27
+last_activity_desc: Phase 04 complete, transitioned to Phase 5
+state_head: 047b525f1e07336fd331641b5250631132a121c0
 progress:
-  total_phases: 6
-  completed_phases: 6
-  total_plans: 48
-  completed_plans: 48
-  percent: 100
-current_phase: 6
+  total_phases: 24
+  completed_phases: 4
+  total_plans: 38
+  completed_plans: 38
+  percent: 17
 ---
 
 # Project State
 
 ## Project Reference
 
-See: `.planning/PROJECT.md` (updated 2026-12-26 at the start of milestone plugin-options)
+See: `.planning/PROJECT.md` (updated 2026-12-26 with the decisions of PRs #392 to #394)
 
 **Core value:** A Pi user can install a Claude plugin and load each supported
 component as a working Pi artifact.
 
-**Current focus:** Close milestone plugin-options
+**Current focus:** Phase 5 — Plugin Names, Manifest, and Catalog
 
 ## Current Position
 
-Phase: Milestone plugin-options complete
-Plan: —
-Status: Awaiting next milestone
-Last activity: 2026-12-28 — Milestone plugin-options completed and archived
+Phase: 5 — Plugin Names, Manifest, and Catalog
+Plan: Not started
+Status: Ready to plan
+Last activity: 2026-12-27 — Phase 04 complete, transitioned to Phase 5
+
 
 ## Known Snags for the Next Close
 
@@ -70,7 +72,6 @@ Last activity: 2026-12-28 — Milestone plugin-options completed and archived
 
 | Phase | State | Resume |
 |-------|-------|--------|
-| - | none | - |
 
 ## Known Risk Worth Revisiting
 
@@ -102,9 +103,14 @@ Earlier quick tasks are in [STATE-ARCHIVE.md](STATE-ARCHIVE.md).
 
 ## Operator Next Steps
 
-
-- Start the next milestone with $gsd-new-milestone
-
+- Review the decision rows of runtime-gaps and foreground-child-hooks that
+  still say "pending the maintainer's review" or "the maintainer has not
+  confirmed it". The merge of PR #391 did not change their status.
+- Check the published package at the next release (BACKLOG PKGWIN-01).
+- Before the first pull request of parity-ledger, review the questionable
+  decisions of Phases 1 to 4. They are in the untracked file
+  `tmp/parity-ledger-questionable-decisions.md` of the session that ran them,
+  and each one also stands in the CONTEXT.md of its phase.
 
 ## Performance Metrics
 
@@ -115,41 +121,30 @@ Entries of closed milestones are in [STATE-ARCHIVE.md](STATE-ARCHIVE.md).
 
 ## Decisions
 
-Entries of closed milestones are in [STATE-ARCHIVE.md](STATE-ARCHIVE.md). The
-rows of plugin-options are in `.planning/PROJECT.md` under Key Decisions:
-
-- D-PO-01: option values live in the user scope only.
-- D-PO-02: under pi-mcp-adapter, a server that names a sensitive option is
-  registered in memory. A spike must prove the event first.
-- D-PO-04: amends D-PO-02. A secret in `env` or `headers` goes through a
-  command in the entry, and only `args` and `url` need the registration in
-  memory.
-- D-PO-03: a plugin with an unset required option installs without
-  `--partial`.
+Entries of closed milestones are in [STATE-ARCHIVE.md](STATE-ARCHIVE.md).
 
 ## Accumulated Context
 
 ### Roadmap Evolution
 
-- 2026-12-26: roadmap of plugin-options created, 6 phases from 32
-  requirements.
+- 2026-12-26: the roadmap of parity-ledger has 24 phases and maps 103 of 103
+  requirements. Phases 1 to 3 build the ledger, Phase 4 fixes the model
+  names, Phases 5 to 23 close the gaps, and Phase 24 closes the milestone.
 
 ### Blockers/Concerns
 
+- [parity-ledger] The gate accepts an `open` row only while its requirement
+  stands in the active REQUIREMENTS.md, so no other milestone starts before
+  this one closes.
 - [runtime-gaps `01/`] Open for the maintainer: the reinstall row and
   import's install row carry no `{hook type mismatch}` (IN-01); no scenario
   pins `CLAUDE_PID` in a pi-subagents child (IN-06); threat T-01-22 (low) is
   open below the gate in `01-SECURITY.md`; the rows of D-RG1-01 to
   D-RG17-12 and D-FCH-01 to D-FCH-05 that PROJECT.md does not mark as
   confirmed wait for review.
-- [plugin-options `04/`] Checked on 2026-12-26 (spike 029): Pi 1.11.0 writes no
-  typed command line to disk in any mode, so OPTCMD-06 accepts typed secrets.
-  No message of the extension may repeat a typed value.
-- [plugin-options `05/`] The spike of the adapter's event is done (spike 030).
-  The maintainer chose both routes on 2026-12-26 (D-PO-04).
 
 ## Session Continuity
 
-Last session: 2026-12-28T09:13:01.580Z
-Stopped at: Phase 6 complete — all phases complete
+Last session: 2026-12-26T03:49:17.000Z
+Stopped at: Phase 04 complete, ready to plan Phase 5
 Resume file: None

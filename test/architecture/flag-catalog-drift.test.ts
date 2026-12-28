@@ -25,9 +25,9 @@
 //       fetch/pending/apply/import/bootstrap accept no extra flags) are pinned to
 //       the exact sets their handlers accept. install/update/uninstall DO
 //       consume the catalog for their long-flag gates, but install/update still
-//       name their flags literally where they map them to an option field
-//       (mapModel / partial in edge/handlers/plugin/shared.ts), so the pin makes
-//       a catalog rename or addition fail here first. Uninstall maps `keepData`
+//       name `--partial` literally where they map it to an option field
+//       (partial in edge/handlers/plugin/shared.ts), so the pin makes a
+//       catalog rename or addition fail here first. Uninstall maps `keepData`
 //       and `prune` off the exported `KEEP_DATA_FLAG` and `PRUNE_FLAG` constants
 //       instead (WR-01), which the compiler covers; the pin still holds its
 //       per-verb set. Each pin row is kept in canonical sorted order; only the

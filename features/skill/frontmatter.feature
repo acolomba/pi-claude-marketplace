@@ -73,6 +73,27 @@ Feature: Skill frontmatter
       | marketplace name | marketplace scope | id            | name | status    | reasons | scope   | version |
       | fixtures         | project           | demo@fixtures | demo | installed |         | project | 1.0.0   |
 
+  Scenario: Installing a skill whose effort holds an address with a long password shows no part of the password
+    Given the published plugin "demo" of the marketplace "fixtures" has the skill "review" with this skill file:
+      """
+      ---
+      name: review
+      description: Reviews a change.
+      effort: https://reader:fixture-fixture-fixture-fixture-fixture-fixture-fixture-fixture-end@host.example
+      ---
+
+      Review the change.
+      """
+    Given the marketplace "fixtures" is added to the project scope
+    When the user runs "/claude:plugin install demo@fixtures --scope project"
+    Then the command reports these results:
+      | kind       | severity | needs reload | header                                                              | lines                                                                                                 |
+      | cascade    | info     | true         |                                                                     |                                                                                                       |
+      | diagnostic | warning  | false        | Plugin "demo" [project] installed; 1 declared component has a note. | [review] unknown effort value "https://***@host.example" -- the session's thinking level applies |
+    Then the results list these marketplaces and plugins:
+      | marketplace name | marketplace scope | id            | name | status    | reasons | scope   | version |
+      | fixtures         | project           | demo@fixtures | demo | installed |         | project | 1.0.0   |
+
   Scenario: A skill that sets every field pi cannot honor reports them in its frontmatter order
     Given the published plugin "demo" of the marketplace "fixtures" has the skill "audit" with this skill file:
       """
@@ -306,7 +327,7 @@ Feature: Skill frontmatter
       | demo-greet | Greets a person by name. | {project dir}/.pi/pi-claude-marketplace/resources/skills/demo-greet/SKILL.md |
       | demo-skill | A skill of demo 1.0.0.   | {project dir}/.pi/pi-claude-marketplace/resources/skills/demo-skill/SKILL.md |
 
-  Scenario: A skill that is not user-invocable stays in pi's own list of skills, because pi cannot hide a skill's slash command
+  Scenario: A skill that is not user-invocable stays in pi's own list of skills
     Given the published plugin "demo" of the marketplace "fixtures" has the skill "quiet" with this skill file:
       """
       ---
@@ -510,3 +531,29 @@ Feature: Skill frontmatter
     Then the results list these marketplaces and plugins:
       | marketplace name | marketplace scope | id            | name | status    | reasons | scope   | version |
       | fixtures         | project           | demo@fixtures | demo | installed |         | project | 1.0.0   |
+
+  Scenario: A skill whose frontmatter does not parse sends its body when typed and is left out of the model's skill list
+    Given pi runs with the scripted model
+    Given the published plugin "demo" of the marketplace "fixtures" has the skill "repair" with this skill file:
+      """
+      ---
+      name: fix
+      description: 'one' two
+      disallowed-tools: Write
+      ---
+
+      Repair the build.
+      """
+    Given the marketplace "fixtures" is added to the project scope
+    Given the user has run "/claude:plugin install demo@fixtures --scope project", which warned
+    Given the user has reloaded pi
+    Given the scripted model plays these steps:
+      | reply     |
+      | Repaired. |
+    When the user prompts "/demo:repair"
+    Then the model receives these calls:
+      | call | role | text                                                                                                                                                                                                                                                 |
+      | 1    | user | <skill name="demo-repair" location="{project dir}/.pi/pi-claude-marketplace/resources/skills/demo-repair/SKILL.md">\nReferences are relative to {project dir}/.pi/pi-claude-marketplace/resources/skills/demo-repair.\n\nRepair the build.\n</skill> |
+    Then the model call 1 lists these skills in its system prompt:
+      | name       | description            | location                                                                     |
+      | demo-skill | A skill of demo 1.0.0. | {project dir}/.pi/pi-claude-marketplace/resources/skills/demo-skill/SKILL.md |

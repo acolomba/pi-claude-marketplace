@@ -6,11 +6,10 @@
 // `<plugin>:<agent>`. Any other value runs as `general-purpose`, with Claude
 // Code's debug line.
 //
-// A plugin agent is found in the agents index of the project scope, in a
-// trusted project only, then of the user scope. A row keeps no namespace
-// (D-CF4-01), so a row matches when both its declared name and its generated
-// name are those of the value's namespace. NFR-10: its generated file is read
-// only from inside the scope's agents directory.
+// A plugin agent is found in the agents index of the project scope, while that
+// scope loads, then of the user scope (`agent-models/installed-agent.ts`).
+// NFR-10: its generated file is read only from inside the scope's agents
+// directory.
 //
 // Corrupt data fails closed: when an index or the generated file cannot be
 // read, or an index with a dropped row has no matching row, the agent is
@@ -31,28 +30,31 @@ import {
   planAgent,
   pluginAgentCopy,
 } from "../../domain/fork-agent.ts";
-import { declaredAgentName, generatedAgentName } from "../../domain/name.ts";
-import { loadAgentsIndex } from "../../persistence/agents-index-io.ts";
-import { locationsFor } from "../../persistence/locations.ts";
 import { parseFrontmatter } from "../../platform/pi-api.ts";
 import { compactOutput } from "../../shared/child-output.ts";
 import { hookDebugLog } from "../../shared/debug-log.ts";
 import { assertPathInside } from "../../shared/path-safety.ts";
+import {
+  agentFileModel,
+  AgentsIndexUnreadError,
+  DroppedRowError,
+  findInstalledAgent,
+} from "../agent-models/installed-agent.ts";
 
 import type { ForkAgentDefinition } from "../../domain/fork-agent.ts";
-import type { AgentsIndexRow } from "../../persistence/agents-index-io.ts";
-import type { Scope } from "../../shared/types.ts";
+import type { AgentFileModel, AgentPlace } from "../agent-models/installed-agent.ts";
 
 /** The agent of one fork: its Claude Code name and the definition it runs. */
 export interface ResolvedForkAgent {
   readonly claudeName: string;
   readonly definition: ForkAgentDefinition;
-}
-
-/** Where a fork looks for a plugin agent. */
-export interface ForkAgentPlace {
-  readonly cwd: string;
-  readonly projectTrusted: boolean;
+  /** The model that a plugin gave its agent; absent for a built-in agent. */
+  readonly model?: AgentFileModel;
+  /**
+   * D-CPL4-04: set for an agent that names no model and takes the one of
+   * `CLAUDE_CODE_SUBAGENT_MODEL`, which `Explore` and `Plan` do not.
+   */
+  readonly takesVariable?: true;
 }
 
 /** How the resolution reads a generated agent file. */
@@ -63,7 +65,6 @@ export interface ForkAgentReads {
 const FILE_READS: ForkAgentReads = { readText: (file) => readFile(file, "utf8") };
 
 const BUILT_IN_AGENTS: ReadonlyMap<string, () => ForkAgentDefinition> = new Map([
-  [CLAUDE_GENERAL_PURPOSE, generalPurposeAgent],
   [CLAUDE_EXPLORE, exploreAgent],
   [CLAUDE_PLAN, planAgent],
 ]);
@@ -72,19 +73,15 @@ const BUILT_IN_AGENTS: ReadonlyMap<string, () => ForkAgentDefinition> = new Map(
 const MAX_SHOWN_AGENT_LENGTH = 128;
 
 function generalPurpose(): ResolvedForkAgent {
-  return { claudeName: CLAUDE_GENERAL_PURPOSE, definition: generalPurposeAgent() };
+  return {
+    claudeName: CLAUDE_GENERAL_PURPOSE,
+    definition: generalPurposeAgent(),
+    takesVariable: true,
+  };
 }
 
 function shownAgent(agent: string): string {
   return cutAtCodePoint(compactOutput(agent), MAX_SHOWN_AGENT_LENGTH);
-}
-
-/** A scope whose agents index dropped a row and names the agent in no other. */
-class DroppedRowError extends Error {
-  constructor(scope: Scope) {
-    super(`the ${scope} scope's agents index holds a dropped row`);
-    this.name = "DroppedRowError";
-  }
 }
 
 // OBS-01: a failure is named by its class, since its message may name a path.
@@ -94,56 +91,31 @@ function failureReason(error: unknown): string {
     return error.message;
   }
 
-  return error instanceof Error ? error.name : typeof error;
+  const cause = error instanceof AgentsIndexUnreadError ? error.cause : error;
+  return cause instanceof Error ? cause.name : typeof cause;
 }
 
-// Whether `row` is the plugin agent named `agent`, whose namespace is the
-// segments between its first and last `:`. A segment that no name may hold
-// matches no row.
-function rowNames(row: AgentsIndexRow, agent: string): boolean {
-  const namespace = agent.split(":").slice(1, -1);
-  try {
-    return (
-      declaredAgentName(row.plugin, row.sourceAgent, namespace) === agent &&
-      generatedAgentName(row.plugin, row.sourceAgent, namespace) === row.generatedName
-    );
-  } catch {
-    return false;
-  }
-}
-
-// The copy of the plugin agent named `agent` in `scope`, or undefined when the
-// scope's agents index has no such row.
-async function scopeAgent(
-  scope: Scope,
+// The copy of the plugin agent named `agent` and the model that its plugin gave
+// it, or undefined when no scope that loads has such a row.
+async function pluginAgent(
   agent: string,
-  cwd: string,
+  place: AgentPlace,
   reads: ForkAgentReads,
-): Promise<ForkAgentDefinition | undefined> {
-  const locations = locationsFor(scope, cwd);
-  const index = await loadAgentsIndex(locations);
-  const row = index.agents.find((candidate) => rowNames(candidate, agent));
-  if (row === undefined) {
-    // AG-4: a dropped row may be the one that names the agent.
-    if (index.corruptions.length > 0) {
-      throw new DroppedRowError(scope);
-    }
-
+): Promise<Omit<ResolvedForkAgent, "claudeName"> | undefined> {
+  const installed = await findInstalledAgent(agent, place);
+  if (installed === undefined) {
     return undefined;
   }
 
+  const { row, locations } = installed;
   await assertPathInside(locations.agentsDir, row.targetPath, "agent target path");
   const { frontmatter, body } = parseFrontmatter(await reads.readText(row.targetPath));
-  return pluginAgentCopy(frontmatter, body, path.dirname(row.targetPath));
-}
-
-async function pluginAgent(
-  agent: string,
-  { cwd, projectTrusted }: ForkAgentPlace,
-  reads: ForkAgentReads,
-): Promise<ForkAgentDefinition | undefined> {
-  const project = projectTrusted ? await scopeAgent("project", agent, cwd, reads) : undefined;
-  return project ?? (await scopeAgent("user", agent, cwd, reads));
+  const model = agentFileModel(row);
+  return {
+    definition: pluginAgentCopy(frontmatter, body, path.dirname(row.targetPath)),
+    model,
+    ...(model.kind === "none" && { takesVariable: true }),
+  };
 }
 
 /**
@@ -154,10 +126,10 @@ async function pluginAgent(
 export async function resolveForkAgent(
   skillName: string,
   agent: string | undefined,
-  place: ForkAgentPlace,
+  place: AgentPlace,
   reads: ForkAgentReads = FILE_READS,
 ): Promise<ResolvedForkAgent | "unreadable"> {
-  if (agent === undefined || agent === "") {
+  if (agent === undefined || agent === "" || agent === CLAUDE_GENERAL_PURPOSE) {
     return generalPurpose();
   }
 
@@ -166,9 +138,9 @@ export async function resolveForkAgent(
     return { claudeName: agent, definition: builtIn() };
   }
 
-  let definition: ForkAgentDefinition | undefined;
+  let installed: Awaited<ReturnType<typeof pluginAgent>>;
   try {
-    definition = agent.includes(":") ? await pluginAgent(agent, place, reads) : undefined;
+    installed = agent.includes(":") ? await pluginAgent(agent, place, reads) : undefined;
   } catch (error) {
     hookDebugLog(
       `Forked command ${skillName}: agent '${shownAgent(agent)}' did not read (${failureReason(error)}), so the fork failed`,
@@ -177,7 +149,7 @@ export async function resolveForkAgent(
     return "unreadable";
   }
 
-  if (definition === undefined) {
+  if (installed === undefined) {
     hookDebugLog(
       `Forked command ${skillName}: agent '${shownAgent(agent)}' is not available as a fork base, running on 'general-purpose'`,
       "fork",
@@ -185,5 +157,5 @@ export async function resolveForkAgent(
     return generalPurpose();
   }
 
-  return { claudeName: agent, definition };
+  return { claudeName: agent, ...installed };
 }

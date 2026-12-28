@@ -8,8 +8,8 @@
 // skipped, and so is a plugin skill with neither a `description` nor a
 // `when_to_use`. pi-subagents hands a child only a skill's name and path, so
 // the agents bridge writes the content into the agent itself; the converter
-// places it after the agent body (a Pi gap: pi-subagents has no hook on a
-// child's first message, where Claude Code puts it).
+// places it after the agent body. Claude Code puts it into the agent's first
+// message, and nothing here writes into the first message of a child.
 //
 // The text comes from the skill's plugin source, never from the staged copy:
 // an update or reinstall prepares every bridge before any commits, so the

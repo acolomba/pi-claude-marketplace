@@ -1,5 +1,5 @@
 import { needsPiSubagents } from "../../domain/components/hooks/pi-subagents-need.ts";
-import { parsePluginSource } from "../../domain/source.ts";
+import { parseEntrySource } from "../../domain/source.ts";
 import {
   declaredVersionWithPin,
   holdsListedDirectoryPin,
@@ -122,7 +122,7 @@ function disabledReasonsField(notInManifest: boolean): Pick<PluginDisabledMessag
 function catalogVersion(entry: ManifestPluginEntry, marketplaceName: string): string | undefined {
   return entry.version === undefined
     ? undefined
-    : declaredVersionWithPin(entry.version, parsePluginSource(entry.source), marketplaceName);
+    : declaredVersionWithPin(entry.version, parseEntrySource(entry.source), marketplaceName);
 }
 
 /**
@@ -143,7 +143,7 @@ async function upgradeCandidate(
   const { marketplace } = source;
   if (
     holdsListedDirectoryPin(
-      parsePluginSource(manifestEntry.source),
+      parseEntrySource(manifestEntry.source),
       marketplace.name,
       source.record.resolvedSha,
     )

@@ -120,7 +120,6 @@ test("D-P3-11, D-SG-18, D-SI-02: builds member ledger options from shared and me
     {
       ctx,
       run,
-      mapModel: true,
       partial: true,
       transportContext,
       cloneCacheSeam,
@@ -157,7 +156,6 @@ test("D-P3-11, D-SG-18, D-SI-02: builds member ledger options from shared and me
     resolvedVersion: "1.2.3",
     directoryPin,
     provenance: "dependency",
-    mapModel: true,
     partial: true,
     consentView: "builtin",
     pinVersionOverride: "1.2.3",

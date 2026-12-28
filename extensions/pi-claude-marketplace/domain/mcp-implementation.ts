@@ -168,8 +168,8 @@ function builtinToolNamePrefix(plugin: string, server: string): string | undefin
  * characters keeps its first 55, then `_` and the first 8 hex of the sha256 of
  * the registered server name (with `-` kept), NUL, and the original tool
  * name. Pi also hashes a short name when another tool already sanitizes to
- * it; which tools a server offers is not in the records, so that case cannot
- * be predicted and is a recorded gap.
+ * it. The records do not hold the tools that a server offers, so this function
+ * returns the unhashed name in that case.
  */
 function builtinToolName(plugin: string, server: string, tool: string): string {
   const serverName = builtinMcpServerName(plugin, server);

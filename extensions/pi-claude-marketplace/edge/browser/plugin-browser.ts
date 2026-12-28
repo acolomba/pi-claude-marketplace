@@ -1,9 +1,10 @@
 // edge/browser/plugin-browser.ts
 //
-// Interactive SelectList browser for `/claude:plugin browse`. Four screens:
+// Interactive SelectList browser for `/claude:plugin browse`, on top of pi-tui
+// `SelectList` + `DynamicBorder` (tui.md Pattern 1). It has four screens:
 //   marketplaces -> plugins -> actions -> install scope
-// mirrors Claude Code's `/plugin` picker UX on top of pi-tui `SelectList` +
-// `DynamicBorder` (tui.md Pattern 1).
+// Claude Code's `/plugin` panel has tabs instead, and opens on a list of the
+// plugins of all marketplaces.
 //
 // Pure UI: data loading is injected via `pluginLoader` so the component has
 // no dependency on `ctx` / `pi` / orchestrators. The browse handler supplies

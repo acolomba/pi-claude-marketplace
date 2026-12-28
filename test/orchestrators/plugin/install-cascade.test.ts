@@ -150,7 +150,9 @@ async function seedMarketplace(
       name,
       // The ENTRY decides where a constrained member's tags are read from; a
       // dependency declaration can name a version and never a source.
-      source: gitSourced.includes(name) ? GIT_SOURCE_URL : `./plugins/${name}`,
+      source: gitSourced.includes(name)
+        ? { source: "url", url: GIT_SOURCE_URL }
+        : `./plugins/${name}`,
     })),
   });
   await writeFile(manifestPath, manifestText);
@@ -2581,40 +2583,48 @@ test("TAGS-02 a cascade run's member outcomes carry fellBackToCurrentCopy per me
   );
 });
 
-test("RESV-03 a constrained dependency whose marketplace entry is npm-sourced reports no matching tag", async (t) => {
-  // arrange: neither git-backed nor path -- the fallthrough absent arm of
-  // resolveMemberTagSource.
-  const environment = await createHermeticEnvironment(t, "install-cascade-npm-source-");
-  const state = await seedMarketplace(environment.cwd, ["bar", "foo"]);
-  await overwriteManifestPluginSource(environment.cwd, "bar", { source: "npm", package: "bar" });
-  const locations = locationsFor("project", environment.cwd);
+for (const { label, source } of [
+  { label: "an npm source", source: { source: "npm", package: "bar" } },
+  { label: "a text source with no leading ./", source: "acme/bar" },
+]) {
+  test(`RESV-03 a constrained dependency whose marketplace entry has ${label} makes no tag query and reports no matching tag`, async (t) => {
+    // arrange: neither git-backed nor path -- the fallthrough absent arm of
+    // resolveMemberTagSource.
+    const environment = await createHermeticEnvironment(t, "install-cascade-untagged-source-");
+    const state = await seedMarketplace(environment.cwd, ["bar", "foo"]);
+    await overwriteManifestPluginSource(environment.cwd, "bar", source);
+    const locations = locationsFor("project", environment.cwd);
+    const seen: DependencyTagProbeOptions[] = [];
 
-  // act
-  const cascade = await runInstallCascade({
-    state,
-    locations,
-    rootKey: `foo@${MARKETPLACE}`,
-    lookup: catalog({
-      [`foo@${MARKETPLACE}`]: [{ name: "bar", version: "^1.0.0" }],
-      [`bar@${MARKETPLACE}`]: [],
-    }),
-    ledgerOptionsFor: ledgerOptionsFor(environment.cwd),
-    rootAllowedMarketplaces: new Set<string>(),
-    installedKeys: new Set(),
-    knownMarketplaces: new Set([MARKETPLACE]),
-  });
+    // act
+    const cascade = await runInstallCascade({
+      state,
+      locations,
+      rootKey: `foo@${MARKETPLACE}`,
+      lookup: catalog({
+        [`foo@${MARKETPLACE}`]: [{ name: "bar", version: "^1.0.0" }],
+        [`bar@${MARKETPLACE}`]: [],
+      }),
+      ledgerOptionsFor: ledgerOptionsFor(environment.cwd),
+      rootAllowedMarketplaces: new Set<string>(),
+      installedKeys: new Set(),
+      knownMarketplaces: new Set([MARKETPLACE]),
+      tagProbe: tagProbeAnswering({ kind: "no-matching-tag" }, seen),
+    });
 
-  // assert
-  assert.deepStrictEqual(cascade, {
-    kind: "constraint-failed",
-    failure: {
-      kind: "no-matching-tag",
-      key: `bar@${MARKETPLACE}`,
-      range: "^1.0.0",
-      unmaterialized: [],
-    },
+    // assert
+    assert.deepStrictEqual(cascade, {
+      kind: "constraint-failed",
+      failure: {
+        kind: "no-matching-tag",
+        key: `bar@${MARKETPLACE}`,
+        range: "^1.0.0",
+        unmaterialized: [],
+      },
+    });
+    assert.deepStrictEqual(seen, []);
   });
-});
+}
 
 test("TAGS-02 a path-source member's local tag-listing failure resolves anyway, not a cascade failure", async (t) => {
   // arrange: a local tag-listing read failure takes the SAME fallback arm the

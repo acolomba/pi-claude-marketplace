@@ -1,5 +1,7 @@
 # Claude Code skill run settings -- evidence
 
+This report is from 2026-12-16, with an update of 2026-12-23. The parity ledger under `docs/parity/` holds the current state.
+
 This file records what Claude Code does with the `effort` and `disallowed-tools` fields of a skill or command: which values and rules it reads, which texts the model reads for a refused call, which hooks run, and when the settings end. It also records what Pi 1.9.1 gives an extension for the same work. The extension follows it in `extensions/pi-claude-marketplace/orchestrators/run-settings/` and `extensions/pi-claude-marketplace/edge/run-settings.ts` (FMRUN-01, FMRUN-02, FMRUN-03, D-RG5-01 to D-RG5-07). The compatibility rules are in [`docs/skills-commands-compatibility.md`](../skills-commands-compatibility.md#effort-and-tool-limits).
 
 ## Source

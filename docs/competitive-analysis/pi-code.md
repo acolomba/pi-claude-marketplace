@@ -1,5 +1,7 @@
 # Comparative analysis: pi-code
 
+This report is from 2026-12-13, with an update of 2026-12-26. The parity ledger under `docs/parity/` holds the current state.
+
 - **Analysis date:** 2026-12-13.
 - **Subject:** repository `ilovepixelart/pi-code`, commit `cbc54b2e761d4ef1f568abe86a08ea560eb40bad` ("Release 1.10.3", 2026-12-12), npm package `pi-code` v1.10.3, MIT, one maintainer.
 - **Baseline:** `pi-claude-marketplace` v0.24.0, `main` at `85668d6b`.

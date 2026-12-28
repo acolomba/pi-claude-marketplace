@@ -628,8 +628,7 @@ export async function promoteDependencyRecord(
  * consent gate for a record that is only partially installed: promoting it by
  * name means accepting its degraded shape, as any other partial install does,
  * so without the flag the same refusal stands; on a fully-supported record the
- * flag changes nothing. `--map-model` states how generated agents are written
- * and a promotion generates none, so it has no bearing either way.
+ * flag changes nothing.
  */
 function refusesPromotion(opts: ResultInstallOptions, record: PluginInstallRecord): boolean {
   return (
@@ -710,8 +709,7 @@ function assertPromotedLedgerInstalled(
  * snapshot, pinned to the recorded version and allowed to keep the existing
  * record, with the gate picked by the record's own availability (ENBL-07): a
  * record disabled while partially installed re-materializes its degraded
- * shape. `--map-model` is not threaded, as the enable branch does not thread
- * it. The state phase replaces the record with `enabled: true` and carries
+ * shape. The state phase replaces the record with `enabled: true` and carries
  * the flipped provenance across.
  *
  * A ledger throw propagates out of the lock closure before its save, so the
