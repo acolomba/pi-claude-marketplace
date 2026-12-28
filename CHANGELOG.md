@@ -35,6 +35,7 @@
 
   - A matcher such as `mcp__my-server__echo` now selects a tool of your own MCP server with a `-` in its name. The hook also runs when `directTools` or `MCP_DIRECT_TOOLS` changes the tool's name.
   - Hooks now run for MCP calls inside the `mcp` tool of pi-mcp-adapter, and a `PreToolUse` hook also stops MCP calls of other extensions.
+  - If another extension changes the arguments after a `PreToolUse` hook runs, the hook checks them again. It can deny the call. If it allows the call, the server gets the other extension's arguments without the hook's second edit.
   - After an MCP call that was refused before the server got it, no `PostToolUse` hook runs.
 
 - With pi-mcp-adapter, a hook now runs once for a call to an MCP server whose name has more than 59 characters. A skill's `disallowed-tools` rules now also cover the proxy tool of such a server.

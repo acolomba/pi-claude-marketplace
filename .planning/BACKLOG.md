@@ -6311,7 +6311,9 @@ Proposals from an autonomous discussion on 2026-12-27. The user has confirmed no
 - After a save from `configure` or from the browser, Pi reloads its resources by itself, as in Claude Code.
 - `Configure options` stands after `Uninstall` in the browser's actions, and it is missing when the plugin declares no option.
 
-## HOOKDASHKEY-01: a hook misses the tools of the user's own MCP server when its name holds a `-`
+## ~~HOOKDASHKEY-01: a hook misses the tools of the user's own MCP server when its name holds a `-`~~ -- CLOSED
+
+Closed 2026-12-28 (plugin-options). The adapter supplies the full server key before the call.
 
 Noted 2026-12-28 (plugin-options, Phase 5, code review and security audit). Older than that milestone. For a server that the user configures for pi-mcp-adapter, not a plugin's server, Pi can name a tool with `_` for each `-`: `mcp__my_server__create_issue` for the tool `create-issue` of `my-server`. A hook with Claude Code's full name, `mcp__my-server__create-issue`, does not match that name, so a hook that denies the tool does not run. A probe of the matching function confirms it. No run in a real Pi has. "Calls that a hook can miss" in `docs/hooks-compatibility.md` tells the user which matcher to write.
 
@@ -6325,34 +6327,52 @@ Noted 2026-12-28 (plugin-options, planning of the documents). Under pi-mcp-adapt
 
 This comes from the naming functions of pi-mcp-adapter 7.0.1 and `toolLiteralNames`, not from a run in Pi. Measure it in Pi first. Then compare the names after the change that the adapter makes to them, or correct the sentence.
 
-## HOOKDIRECTENV-01: a hook with the full name misses a plugin's MCP tool while `MCP_DIRECT_TOOLS` names other tools
+## ~~HOOKDIRECTENV-01: a hook with the full name misses a plugin's MCP tool while `MCP_DIRECT_TOOLS` names other tools~~ -- CLOSED
+
+Closed 2026-12-28 (plugin-options). The check uses the reached tool even when MCP_DIRECT_TOOLS changes its name.
 
 Noted 2026-12-28 (plugin-options, planning of the documents). When the variable `MCP_DIRECT_TOOLS` of pi-mcp-adapter names other servers or tools, the adapter registers a plugin's tool under another name. For a server with an entry in `mcp-adapter.json`, a hook with the full name then does not match. This is older than the milestone. A server without an entry is not concerned, because the check just before each call uses the tool's own name.
 
 This comes from the naming functions of both packages and not from a run in Pi. Measure it in Pi first.
 
-## HOOKNOTICEMIX-01: no notice for a mixed matcher when an MCP request cannot be read
+## ~~HOOKNOTICEMIX-01: no notice for a mixed matcher when an MCP request cannot be read~~ -- CLOSED
+
+Closed 2026-12-28 (plugin-options). A mixed pattern now gets a notice if it can name an MCP tool. See AR-05-21 for the remaining limits.
 
 Noted 2026-12-28 (plugin-options, verification). When pi-mcp-adapter sends an approval request of an unknown form, the user reads a notice that hooks may not have run. `canNameTool` in `bridges/hooks/unchecked-calls.ts` leaves the notice out for a matcher that also matches a native tool, such as `Write|.*delete.*`. No request of pi-mcp-adapter 7.0.1 has such a form, so today no user meets this.
 
-## HOOKLONGNAME-01: a hook with the full name misses a plugin's MCP tool with a long name and unusual characters
+## ~~HOOKLONGNAME-01: a hook with the full name misses a plugin's MCP tool with a long name and unusual characters~~ -- CLOSED
+
+Closed 2026-12-28 (plugin-options). The check uses the original tool name before the adapter calls the server.
 
 Noted 2026-12-28 (plugin-options), as the rest of HOOKODDNAME-01. pi-mcp-adapter ends a name of more than 64 characters with a hash, and the hash covers the tool's own name. When the own name holds a character such as `/`, a blank, or `:`, Claude Code's name with the `_` does not hold the own name. For a server with an entry in `mcp-adapter.json`, a hook with the full name then misses the tool. A server prefix of at most 55 characters finds it. For a server without an entry, the check just before the call closes this case. "Calls that a hook can miss" in `docs/hooks-compatibility.md` tells the user.
 
-## OPTCHILD-01: a child in Pi's own process uses a new option value before `/reload`
+## ~~OPTCHILD-01: a child in Pi's own process uses a new option value before `/reload`~~ -- CLOSED
+
+Closed 2026-12-28 (plugin-options). A child reuses the parent's options for the same install. See 05-GAP-A and D.
 
 Noted 2026-12-28 (plugin-options, milestone audit). After `configure` and before `/reload`, the main session's hooks keep the old value, and the hooks of a child that starts in Pi's own process get the new one. `bridges/hooks/child-lane.ts` registers its own hooks bridge, which reads the saved values again. After a `/reload` both agree. A probe in Pi showed it. `docs/hooks-compatibility.md` says that a changed value reaches hooks at the next `/reload`.
 
 Give the child the values of the main session, or correct the document. Add a scenario either way.
 
-## OPTFLOWTEST-01: flows with saved options that no scenario covers
+## ~~OPTFLOWTEST-01: flows with saved options that no scenario covers~~ -- CLOSED
+
+Closed 2026-12-28 (plugin-options). Six flows now have scenarios. See 05-GAP-A and D.
 
 Noted 2026-12-28 (plugin-options, milestone audit). Probes in Pi gave the right result for each, but no scenario keeps it so: a hook of a child in Pi's own process gets a secret; a background update of a plugin whose server runs without an entry; `apply` moves such a plugin to a newer catalog version; a fresh `import` of a plugin with a saved secret; a project install from a marketplace that only the user scope has; shared scope roots with records of the user scope. The first three help most.
 
-## SHAREDROOTPROJ-01: with shared scope roots, a plugin that is recorded as project scope runs no hooks
+## ~~SHAREDROOTPROJ-01: with shared scope roots, a plugin that is recorded as project scope runs no hooks~~ -- CLOSED
+
+Closed 2026-12-28 (plugin-options). A shared store loads project records once and keeps their scope for option names. See 05-GAP-A and D.
 
 Noted 2026-12-28 (plugin-options, milestone audit). Older than that milestone. Install a plugin with `--scope project`, then start Pi with `PI_CODING_AGENT_DIR` set to that project's `.pi` folder. The store is then read as the user scope, and `event-router.ts` leaves out a marketplace whose record names another scope. A probe in Pi showed that no hook runs. By the code, `recorded-servers.ts` refuses the plugin's MCP servers in the same way, so a server without an entry does not run. Each load warns about the shared roots, but does not say this. Separate roots avoid it.
 
-## TESTWAITTURNS-01: a unit test waits for turns of the event loop and can fail on a busy machine
+## ~~TESTWAITTURNS-01: a unit test waits for turns of the event loop and can fail on a busy machine~~ -- CLOSED
+
+Closed 2026-12-28 (plugin-options). The test waits for the condition and reports a timeout after ten seconds. See 05-GAP-D.
 
 Noted 2026-12-28 (plugin-options, milestone audit). The test on T-05-25 in `test/orchestrators/mcp/runtime-servers.test.ts` counts 10,000 turns of the event loop in its `waitFor`. It failed once while other work loaded the machine and passed three times alone. Wait for the event itself.
+
+## SHAREDROOTEMPTY-01: an enabled MCP server can start with an empty option in a shared store
+
+Noted 2026-12-28 (plugin-options, 05-GAP-D). When the user and project roots share a store, a load leaves the adapter file untouched (D-SI-01). If an option loses its value, an existing entry stays enabled and the server gets empty text. Confirm this in Pi and check how to prevent the start without a write.
