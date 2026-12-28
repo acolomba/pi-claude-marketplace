@@ -473,6 +473,23 @@ describe("AGENTS_INDEX_ENTRY_VALIDATOR memory form", () => {
     assert.strictEqual(isAccepted, true);
   });
 
+  for (const { label, toldLeftOut, accepted } of [
+    { label: "accepts", toldLeftOut: memoryForm.leftOut, accepted: true },
+    {
+      label: "rejects a grant without its tools in",
+      toldLeftOut: [{ server: "stub" }],
+      accepted: false,
+    },
+  ]) {
+    test(`D-PO5-04: ${label} a list of the grants that a save told the user`, () => {
+      // act
+      const isAccepted = AGENTS_INDEX_ENTRY_VALIDATOR.Check({ ...MGRT_ROW, toldLeftOut });
+
+      // assert
+      assert.strictEqual(isAccepted, accepted);
+    });
+  }
+
   for (const { label, changed } of [
     { label: "no block", changed: { frontmatter: undefined } },
     { label: "no warnings", changed: { warnings: undefined } },

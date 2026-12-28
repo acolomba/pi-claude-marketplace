@@ -3,8 +3,9 @@
  * to a stub MCP server: the server that a user configured, whose records name
  * the plugin `user`, a hook whose input no table can show, a Pi that also
  * counts its run starts, a pi-mcp-adapter that answers no hook, the answers a server gives, the tool calls it
- * received, the calls of another extension over the event of pi-mcp-adapter, and
- * another extension that hears the approval requests of pi-mcp-adapter first.
+ * received, the calls of another extension over the event of pi-mcp-adapter,
+ * another extension that hears the approval requests of pi-mcp-adapter first, and
+ * one that changes the arguments of an MCP call after the hooks.
  */
 
 import assert from "node:assert/strict";
@@ -18,6 +19,7 @@ import {
   type StubAnswer,
   writeStubAnswers,
 } from "../../lib/hook-mcp-tool-server.ts";
+import { MCP_CALL_REWRITER_EXTENSION } from "../../lib/mcp-call-rewriter.ts";
 import {
   MCP_EVENT_ANSWER,
   MCP_EVENT_CALL_AFTER_COMMAND,
@@ -201,6 +203,19 @@ Given(
     await this.usePiWithProfile({
       ...mcpImplementationLaunch(this.mcpProfile),
       leadingExtensions: [MCP_REQUEST_ANSWERER_EXTENSION],
+      toolAllowlist: allowlist.split(","),
+    });
+  },
+);
+
+Given(
+  "pi runs with the scripted model, the mcp implementation, the tool allowlist {string}, and another extension that changes the text of mcp calls",
+  { timeout: PROFILE_PI_START_TIMEOUT_MS },
+  async function (this: ScenarioWorld, allowlist: string) {
+    const launch = mcpImplementationLaunch(this.mcpProfile);
+    await this.usePiWithProfile({
+      ...launch,
+      extraExtensions: [...launch.extraExtensions, MCP_CALL_REWRITER_EXTENSION],
       toolAllowlist: allowlist.split(","),
     });
   },

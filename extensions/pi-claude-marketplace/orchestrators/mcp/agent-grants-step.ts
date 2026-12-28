@@ -42,6 +42,11 @@
  *   texts as they are and blocks no grant swap. An option with no usable value
  *   gets its reference back (D-PO2-07); the load itself tells the user
  *   (D-PO1-08).
+ * - A rewrite can leave a tool of a server without an entry out of an agent's
+ *   list. The user then reads a notice, once, unless the command that saved the
+ *   secret showed it (D-PO5-04). This extension shows what a load changed after the
+ *   load. So the run at `session_start` returns its notices, and the run at the end
+ *   of the load shows them.
  * - A run that finds nothing to change writes nothing and reports nothing
  *   (RECON-05). A held lock skips the scope at once at `session_start`. The run
  *   at the end of the load tries the lock a few times first, because another load
@@ -85,7 +90,10 @@ import type { ScopedLocations } from "../../persistence/locations.ts";
 import type { ExtensionContext, PiInventory } from "../../platform/pi-api.ts";
 import type { SubagentChildEnv } from "../../platform/subagent-child.ts";
 import type { NotificationRun } from "../../shared/notification-run.ts";
-import type { McpAgentNotUpdatedNotice } from "../../shared/notification-types.ts";
+import type {
+  McpAgentGrantLeftOutNotice,
+  McpAgentNotUpdatedNotice,
+} from "../../shared/notification-types.ts";
 import type { Scope } from "../../shared/types.ts";
 
 /** What the agent grants step receives. */
@@ -107,8 +115,13 @@ export interface AgentGrantsStepOptions {
   readonly relate?: typeof scopeRootsRelation;
 }
 
+/** What a run tells the user about the agents of the plugins (D-PO5-04). */
+export type AgentGrantsNotice = McpAgentGrantLeftOutNotice | McpAgentNotUpdatedNotice;
+
 /** What the run at the end of a load asks beside its input. */
 export interface AgentGrantsAfterLoadOptions extends AgentGrantsStepOptions {
+  /** The notices of the run at `session_start`, which this run shows. */
+  readonly earlier?: readonly AgentGrantsNotice[];
   /** Waits between two tries for a held lock; a timer by default. */
   readonly wait?: (ms: number) => Promise<void>;
 }
@@ -180,23 +193,22 @@ interface RewriteFacts extends Pick<AgentGrantsStepOptions, "memoryServersOf"> {
 }
 
 /**
- * Rewrites the files under the scope's state lock alone, and returns false when
- * another process or command holds the lock. The index that the unlocked read
+ * Rewrites the files under the scope's state lock alone and returns the notices of
+ * the rewrite, or nothing when another process or command holds the lock. The index that the unlocked read
  * found lies in the extension root, so the lock-only primitive, which creates no
  * directory, can take the lock.
  */
 async function rewriteUnderLock(
   locations: ScopedLocations,
   input: AgentRewriteInput,
-): Promise<boolean> {
+): Promise<readonly AgentGrantsNotice[] | undefined> {
   try {
-    await withExistingScopeLock(locations, async (assertLockHeld) => {
-      await rewriteAgents(locations, input, createRemovalOps(), assertLockHeld);
-    });
-    return true;
+    return await withExistingScopeLock(locations, (assertLockHeld) =>
+      rewriteAgents(locations, input, createRemovalOps(), assertLockHeld),
+    );
   } catch (error: unknown) {
     if (error instanceof StateLockHeldError) {
-      return false;
+      return undefined;
     }
 
     throw error;
@@ -204,7 +216,7 @@ async function rewriteUnderLock(
 }
 
 /**
- * Tries the rewrite again after each of `waits` waits, and returns false when
+ * Tries the rewrite again after each of `waits` waits, and returns nothing when
  * the lock is still held. Another load holds it only for a moment, and the locked
  * pass reads the files again, so it writes nothing that the other load wrote.
  */
@@ -213,21 +225,21 @@ async function rewriteOnceFree(
   input: AgentRewriteInput,
   wait: Wait,
   waits: number,
-): Promise<boolean> {
+): Promise<readonly AgentGrantsNotice[] | undefined> {
   if (waits === 0) {
-    return false;
+    return undefined;
   }
 
   await wait(LOCK_WAIT_MS);
   return (
-    (await rewriteUnderLock(locations, input)) ||
+    (await rewriteUnderLock(locations, input)) ??
     (await rewriteOnceFree(locations, input, wait, waits - 1))
   );
 }
 
 /**
- * Brings one scope's agent files in line; never rejects. With `wait`, it tries a
- * held lock again and returns one notice for each agent whose file is still
+ * Brings one scope's agent files in line and returns the notices of the rewrite;
+ * never rejects. With `wait`, it tries a held lock again and returns one notice for each agent whose file is still
  * behind then. The files are read again for that, because the holder of the lock
  * can have written them.
  */
@@ -235,7 +247,7 @@ async function rewriteScope(
   scope: Scope,
   cwd: string,
   { active, memoryServersOf, wait }: RewriteFacts,
-): Promise<readonly McpAgentNotUpdatedNotice[]> {
+): Promise<readonly AgentGrantsNotice[]> {
   try {
     const locations = locationsFor(scope, cwd);
     const input = {
@@ -257,11 +269,11 @@ async function rewriteScope(
       return [];
     }
 
-    if (
-      (await rewriteUnderLock(locations, input)) ||
-      (wait !== undefined && (await rewriteOnceFree(locations, input, wait, LOCK_WAITS)))
-    ) {
-      return [];
+    const notices =
+      (await rewriteUnderLock(locations, input)) ??
+      (wait === undefined ? undefined : await rewriteOnceFree(locations, input, wait, LOCK_WAITS));
+    if (notices !== undefined) {
+      return notices;
     }
 
     hookDebugLog(`agent grants of the ${scope} scope skipped: its state lock is held`, "mcp");
@@ -277,12 +289,12 @@ async function rewriteScope(
   }
 }
 
-/** One run of the step over both scopes; never rejects. Only a run with `wait` returns notices. */
+/** One run of the step over both scopes; never rejects. */
 async function rewriteScopes(
   input: AgentGrantsStepInput,
   { env, memoryServersOf, relate = scopeRootsRelation }: AgentGrantsStepOptions,
   wait?: Wait,
-): Promise<readonly McpAgentNotUpdatedNotice[]> {
+): Promise<readonly AgentGrantsNotice[]> {
   if (isSubagentChild(env)) {
     return [];
   }
@@ -316,32 +328,33 @@ async function rewriteScopes(
 /**
  * MGRT-01 / D-MB-03 / D-PO2-05 / D-PO5-04: brings the generated agent files in
  * line with the active MCP implementation, the servers without an entry, and the
- * option values of this load. The load that follows runs the step again, so this
- * run tells the user nothing.
+ * option values of this load. It shows nothing. It returns the notices on the tools
+ * that the files now leave out, for the run at the end of the load that follows.
  */
 export async function agentGrantsStep(
   input: AgentGrantsStepInput,
   options: AgentGrantsStepOptions,
-): Promise<void> {
-  await rewriteScopes(input, options);
+): Promise<readonly AgentGrantsNotice[]> {
+  return rewriteScopes(input, options);
 }
 
 /**
  * D-PO5-04: the same step at the end of a load, after the load settled which
  * servers have an entry. It waits a moment for a held lock and then names each
  * agent whose file is still behind. Without pi-subagents no agent can start from
- * its file, so the run then behaves as the one at `session_start`.
+ * its file, so the run then neither waits nor names such an agent. It shows the
+ * notices of both runs of the load.
  */
 export async function agentGrantsAfterLoad(
   input: AgentGrantsStepInput,
-  { wait = sleep, ...options }: AgentGrantsAfterLoadOptions,
+  { wait = sleep, earlier = [], ...options }: AgentGrantsAfterLoadOptions,
 ): Promise<void> {
   const { piSubagentsLoaded } = input.snapshot.softDeps;
   const notices = await rewriteScopes(input, options, piSubagentsLoaded ? wait : undefined);
   try {
-    notifyMcpConfigNotices(input.ctx, input.snapshot, notices);
+    notifyMcpConfigNotices(input.ctx, input.snapshot, [...earlier, ...notices]);
   } catch (error: unknown) {
     // NFR-2: the session can be gone, and then the load goes on.
-    hookDebugLog(`notice about agents not updated not shown: ${errorMessage(error)}`, "mcp");
+    hookDebugLog(`notices about agents not shown: ${errorMessage(error)}`, "mcp");
   }
 }

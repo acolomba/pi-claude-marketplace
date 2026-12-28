@@ -352,7 +352,17 @@ for (const { title, calls, kept } of [
 }
 
 for (const { title, args, tools, kept } of [
-  { title: "keeps no tool of a call with other arguments", args: { it: 1 }, tools: ["get-it"] },
+  {
+    title: "keeps the tool of the one open call when its arguments changed after the hooks",
+    args: { it: 1 },
+    tools: ["get-it"],
+    kept: GET_IT,
+  },
+  {
+    title: "keeps no tool of a call that asks for another tool when no arguments are equal",
+    args: { it: 1 },
+    tools: ["put-it"],
+  },
   {
     title: "keeps a tool that is reached twice",
     args: {},
@@ -375,6 +385,104 @@ for (const { title, args, tools, kept } of [
     assert.deepStrictEqual(openCalls.reachedBy("call-1"), kept);
   });
 }
+
+for (const { title, calls, kept } of [
+  {
+    title: "the one call that asks for the tool, beside a direct call of another tool",
+    calls: [
+      DIRECT_CALL,
+      {
+        event: toolCall("call-2", "mcp__plugin_demo_srv___put_it"),
+        asked: [directTool("mcp__plugin_demo_srv___put_it")],
+      },
+    ],
+    kept: [GET_IT, undefined],
+  },
+  {
+    title: "the nested call, and not the proxy's call around it",
+    calls: [
+      GATEWAY_CALL,
+      { event: toolCall("call-2", DIRECT_NAME, "call-1"), asked: [directTool()] },
+    ],
+    kept: [undefined, GET_IT],
+  },
+  {
+    title: "neither of two equal calls",
+    calls: [DIRECT_CALL, { ...DIRECT_CALL, event: toolCall("call-2", DIRECT_NAME) }],
+    kept: [undefined, undefined],
+  },
+  {
+    title: "neither a direct call nor a call of the gateway for the same tool",
+    calls: [DIRECT_CALL, { ...GATEWAY_CALL, event: toolCall("call-2", "mcp") }],
+    kept: [undefined, undefined],
+  },
+  {
+    title: "no call of the gateway beside its call for another tool",
+    calls: [
+      GATEWAY_CALL,
+      { event: toolCall("call-2", "mcp"), asked: [proxiedTool(SERVER, "put_it")] },
+    ],
+    kept: [undefined, undefined],
+  },
+] satisfies readonly {
+  readonly title: string;
+  readonly calls: readonly AskingCall[];
+  readonly kept: readonly unknown[];
+}[]) {
+  test(`when no open call has the arguments, keeps the reached tool with ${title} (D-PO5-04)`, () => {
+    // arrange
+    const openCalls = createOpenCalls();
+    const asked = new Map(calls.map(({ event, asked: tools }) => [event.toolCallId, tools]));
+    for (const { event } of calls) {
+      judgedCall(openCalls, event, undefined);
+    }
+
+    // act
+    openCalls.keepReached(
+      { ...REACHED, args: { it: 1 } },
+      (toolCallId) => asked.get(toolCallId) ?? [],
+    );
+
+    // assert
+    assert.deepStrictEqual(
+      calls.map(({ event }) => openCalls.reachedBy(event.toolCallId)),
+      kept,
+    );
+  });
+}
+
+test("a call with the arguments gets the tool, and one whose arguments changed does not (D-PO5-04)", () => {
+  // arrange
+  const openCalls = createOpenCalls();
+  judgedCall(openCalls, DIRECT_CALL.event, undefined);
+  judgedCall(openCalls, { ...toolCall("call-2", DIRECT_NAME), input: { it: 1 } }, undefined);
+
+  // act
+  openCalls.keepReached({ ...REACHED, args: { it: 1 } }, () => DIRECT_CALL.asked);
+
+  // assert
+  assert.deepStrictEqual(
+    ["call-1", "call-2"].map((id) => openCalls.reachedBy(id)),
+    [undefined, GET_IT],
+  );
+});
+
+test("keeps the tool of the one open call over the copy limits, and no hook counts as run for it (D-PO5-04)", () => {
+  // arrange
+  const openCalls = createOpenCalls();
+  const args = { list: Array.from({ length: 10_000 }, () => 1) };
+  judgedCall(openCalls, { ...DIRECT_CALL.event, input: args }, directTool());
+
+  // act
+  openCalls.keepReached({ ...REACHED, args }, () => DIRECT_CALL.asked);
+
+  // assert
+  assert.deepStrictEqual(openCalls.reachedBy("call-1"), GET_IT);
+  assert.deepStrictEqual(openCalls.reaching({ ...REACHED, args }), {
+    toolCallIds: [],
+    ran: new Set(),
+  });
+});
 
 test("keeps a reached tool only while the call is open (D-PO5-04)", () => {
   // arrange

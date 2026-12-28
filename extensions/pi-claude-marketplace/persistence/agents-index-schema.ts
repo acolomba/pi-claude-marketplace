@@ -28,6 +28,11 @@ const AGENTS_INDEX_MCP_FORM_SCHEMA = Type.Object({
   droppedTools: Type.Array(Type.String()),
 });
 
+/** D-PO5-04: by server key, the tools of a server that an agent does not get. */
+const AGENTS_INDEX_LEFT_OUT_SCHEMA = Type.Array(
+  Type.Object({ server: Type.String(), tools: Type.Array(Type.String()) }),
+);
+
 /**
  * D-PO5-04: the form that an agent file holds while a server that the agent
  * grants runs without an entry in `mcp-adapter.json`. It holds its whole
@@ -41,7 +46,7 @@ const AGENTS_INDEX_MEMORY_FORM_SCHEMA = Type.Object({
   warnings: Type.Array(Type.String()),
   droppedTools: Type.Array(Type.String()),
   agent: Type.String(),
-  leftOut: Type.Array(Type.Object({ server: Type.String(), tools: Type.Array(Type.String()) })),
+  leftOut: AGENTS_INDEX_LEFT_OUT_SCHEMA,
   starts: Type.Boolean(),
 });
 
@@ -64,13 +69,16 @@ const AGENTS_INDEX_OPTION_BODY_SCHEMA = Type.Object({
 /**
  * AG-2: per-row schema for agents-index.json.
  *
- * Every field except `originalModel`, `optionBody`, and `memoryForm` is
- * required so the AG-4 per-row validator can drop malformed rows without
+ * Every field except `originalModel`, `optionBody`, `memoryForm`, and
+ * `toldLeftOut` is required so the AG-4 per-row validator can drop malformed rows without
  * crashing the load. A row has an `optionBody` only when its agent's text names
  * an option of its plugin. A row without one stays valid at schemaVersion 1,
  * and a session start never writes its agent's text again (D-PO2-08). A row
  * has a `memoryForm` only while its file holds that form, and it counts only
- * beside `mcpImplementation: "adapter"` (D-PO5-04). String arrays
+ * beside `mcpImplementation: "adapter"` (D-PO5-04). A row has a `toldLeftOut`
+ * only while its file waits for that form after a save: it names the grants that
+ * the command said the agent loses, so the next load does not say it again.
+ * String arrays
  * default to empty arrays (not optional) -- the CALLER materializes `[]`
  * rather than relying on schema-level absence.
  *
@@ -102,6 +110,7 @@ const AGENTS_INDEX_ENTRY_SCHEMA = Type.Object({
   }),
   optionBody: Type.Optional(AGENTS_INDEX_OPTION_BODY_SCHEMA),
   memoryForm: Type.Optional(AGENTS_INDEX_MEMORY_FORM_SCHEMA),
+  toldLeftOut: Type.Optional(AGENTS_INDEX_LEFT_OUT_SCHEMA),
 });
 
 /**

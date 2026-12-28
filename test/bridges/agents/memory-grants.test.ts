@@ -4,6 +4,8 @@ import { describe, test } from "node:test";
 import {
   grantNoticesAfterSave,
   leftOutNotices,
+  newLeftOutNotices,
+  withToldGrants,
   memoryGrantForm,
 } from "../../../extensions/pi-claude-marketplace/bridges/agents/memory-grants.ts";
 import { profileFor } from "../../../extensions/pi-claude-marketplace/domain/mcp-implementation.ts";
@@ -331,7 +333,7 @@ describe("leftOutNotices", () => {
   }
 });
 
-describe("grantNoticesAfterSave", () => {
+describe("notices on the agents after a save and a rewrite", () => {
   const OWNER = { scope: "project", plugin: "demo", marketplace: "mp" } as const;
   const SERVERS = new Set([STUB]);
 
@@ -358,10 +360,10 @@ describe("grantNoticesAfterSave", () => {
     };
   }
 
-  /** `row` once its file holds the memory form for `SERVERS`. */
-  function inMemory(row: AgentsIndexRow): AgentsIndexRow {
+  /** `row` once its file holds the memory form for `servers`. */
+  function inMemory(row: AgentsIndexRow, servers = SERVERS): AgentsIndexRow {
     assert.ok(row.mcpImplementation === "adapter");
-    const memoryForm = memoryGrantForm(row.mcpForms.adapter, SERVERS);
+    const memoryForm = memoryGrantForm(row.mcpForms.adapter, servers);
     assert.ok(memoryForm !== undefined);
     return { ...row, memoryForm };
   }
@@ -417,12 +419,91 @@ describe("grantNoticesAfterSave", () => {
     { label: "an agent of another plugin", row: { ...RUNNER, plugin: "other" } },
     { label: "an agent of another marketplace", row: { ...RUNNER, marketplace: "second" } },
   ] satisfies readonly { readonly label: string; readonly row: AgentsIndexRow }[]) {
-    test(`D-PO5-04: gives nothing for ${label}`, () => {
+    test(`D-PO5-04: gives nothing for ${label}, and its row stores nothing`, () => {
+      // arrange
+      const rows = [row];
+
       // act
-      const notices = grantNoticesAfterSave(OWNER, [row], SERVERS);
+      const notices = grantNoticesAfterSave(OWNER, rows, SERVERS);
+      const told = withToldGrants(OWNER, rows, SERVERS);
 
       // assert
       assert.deepStrictEqual(notices, []);
+      assert.strictEqual(told, rows);
+    });
+  }
+
+  const TOLD_ECHO = [{ server: STUB, tools: ["echo"] }];
+
+  test("D-PO5-04: the row of each agent that loses a tool by a save stores the grant, once", () => {
+    // arrange
+    const plain = rowOf("tester", "read");
+    const other = { ...RUNNER, marketplace: "second" };
+
+    // act
+    const told = withToldGrants(OWNER, [RUNNER, plain, other], SERVERS);
+    const again = withToldGrants(OWNER, told, SERVERS);
+
+    // assert
+    assert.deepStrictEqual(told, [{ ...RUNNER, toldLeftOut: TOLD_ECHO }, plain, other]);
+    assert.strictEqual(again, told);
+  });
+
+  test("D-PO5-04: a later save that gives the agent its tool back takes the stored grant out", () => {
+    // act
+    const told = withToldGrants(OWNER, [{ ...RUNNER, toldLeftOut: TOLD_ECHO }], new Set());
+
+    // assert
+    assert.deepStrictEqual(told, [RUNNER]);
+  });
+
+  const WHOLE = rowOf("runner", `read,mcp:${STUB}`);
+  const TWO = rowOf("runner", `read,mcp:${STUB}/echo,mcp:plugin_demo_docs_/find`);
+
+  for (const { label, before, after, named } of [
+    {
+      label: "a grant that the rewrite left out",
+      before: RUNNER,
+      after: inMemory(RUNNER),
+      named: true,
+    },
+    {
+      label: "only the grant that no save named",
+      before: { ...TWO, toldLeftOut: [{ server: "plugin_demo_docs_", tools: ["find"] }] },
+      after: inMemory(TWO, new Set([STUB, "plugin_demo_docs_"])),
+      named: true,
+    },
+    {
+      label: "no grant that the file left out before",
+      before: inMemory(RUNNER),
+      after: inMemory(RUNNER),
+      named: false,
+    },
+    {
+      label: "no grant that a save named",
+      before: { ...RUNNER, toldLeftOut: TOLD_ECHO },
+      after: inMemory(RUNNER),
+      named: false,
+    },
+    { label: "no grant of a whole server", before: WHOLE, after: inMemory(WHOLE), named: false },
+    {
+      label: "nothing when each server has an entry",
+      before: inMemory(RUNNER),
+      after: RUNNER,
+      named: false,
+    },
+  ] satisfies readonly {
+    readonly label: string;
+    readonly before: AgentsIndexRow;
+    readonly after: AgentsIndexRow;
+    readonly named: boolean;
+  }[]) {
+    test(`D-PO5-04: a rewrite names ${label}`, () => {
+      // act
+      const notices = newLeftOutNotices("project", before, after);
+
+      // assert
+      assert.deepStrictEqual(notices, named ? [noticeOf("runner", ["echo"])] : []);
     });
   }
 });

@@ -73,6 +73,9 @@ export interface OpenCalls {
    * Keeps `reached` with the open call that reaches it. `toolsOf` gives the tools that
    * an open call asks for. A call keeps the tool only when its name or its input asks
    * for that tool and no call that asks for another tool can be the one that reaches it.
+   * When no open call has the arguments of `reached`, another extension changed them
+   * after the hooks, or they have no copy. Then only the one open call that asks for the
+   * tool can keep it.
    */
   readonly keepReached: (
     reached: ReachedTool,
@@ -127,29 +130,37 @@ interface AskingCall {
   readonly tools: readonly McpToolIdentity[];
 }
 
+// Whether the name or the input of a call asks for the tool `reached`.
+function asksFor({ tools }: AskingCall, { server, tool: ownName }: ReachedToolName): boolean {
+  return tools.some((tool) => asksForMemoryTool(tool, server, ownName));
+}
+
+// The calls among `calls` that ask for `reached`. A proxy hands its call over to a
+// nested call, and then only the nested one counts.
+function lastAsking(calls: readonly AskingCall[], reached: ReachedToolName): readonly AskingCall[] {
+  const asking = calls.filter((call) => asksFor(call, reached));
+  return asking.filter(({ id }) => !asking.some(({ call }) => call.parentToolCallId === id));
+}
+
 /**
- * The calls among `sent` that reach `reached` for certain. All of them ask for the same
- * tool, so it does not matter which one the request is for. A proxy hands its call over
- * to a nested call, and then only the nested one counts. Pi's name of a tool belongs to
- * one tool, so a direct call decides. The gateway can pass a call on under another name,
- * so one that asks for another tool leaves the call of a proxy uncertain.
+ * The calls among `calls` that reach `reached` for certain. All of them ask for the same
+ * tool, so it does not matter which one the request is for. Pi's name of a tool belongs
+ * to one tool, so a direct call decides. The gateway can pass a call on under another
+ * name, so one that asks for another tool leaves the call of a proxy uncertain.
  */
 function certainlyReaching(
-  sent: readonly AskingCall[],
-  { server, tool: ownName }: ReachedToolName,
+  calls: readonly AskingCall[],
+  reached: ReachedToolName,
 ): readonly AskingCall[] {
-  const asking = sent.filter(({ tools }) =>
-    tools.some((tool) => asksForMemoryTool(tool, server, ownName)),
-  );
-  const last = asking.filter(({ id }) => !asking.some(({ call }) => call.parentToolCallId === id));
+  const last = lastAsking(calls, reached);
   const direct = last.filter(({ tools }) => tools.some(({ proxied }) => proxied === undefined));
   const able = direct.length > 0 ? direct : last;
   const isUncertain =
     able.some(({ tools }) => !isDeepStrictEqual(tools, able[0]?.tools)) ||
     (direct.length === 0 &&
-      sent.some(
+      calls.some(
         (other) =>
-          !asking.includes(other) &&
+          !asksFor(other, reached) &&
           other.call.toolName === MCP_PROXY_TOOL &&
           other.tools.some(({ proxied }) => proxied !== undefined),
       ));
@@ -214,10 +225,17 @@ export function createOpenCalls(): OpenCalls {
       }
     },
     keepReached({ server, tool, args }, toolsOf) {
-      const sent = [...calls]
-        .filter(([, { passed }]) => isDeepStrictEqual(passed, args))
-        .map(([id, call]) => ({ id, call, tools: toolsOf(id, call.toolName) }));
-      for (const { call } of certainlyReaching(sent, { server, tool })) {
+      const sent = [...calls].filter(([, { passed }]) => isDeepStrictEqual(passed, args));
+      const asked = (sent.length > 0 ? sent : [...calls]).map(([id, call]) => ({
+        id,
+        call,
+        tools: toolsOf(id, call.toolName),
+      }));
+      if (sent.length === 0 && lastAsking(asked, { server, tool }).length > 1) {
+        return;
+      }
+
+      for (const { call } of certainlyReaching(asked, { server, tool })) {
         if (!call.reached.some((known) => known.server === server && known.tool === tool)) {
           call.reached.push({ server, tool });
         }

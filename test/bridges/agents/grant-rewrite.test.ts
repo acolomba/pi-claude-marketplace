@@ -900,6 +900,18 @@ describe("rewriteAgents memory form", () => {
     };
   }
 
+  const TOLD_ECHO = [{ server: STUB, tools: ["echo"] }];
+  const LOSES_ECHO = {
+    kind: "agent-grant-left-out",
+    scope: "user",
+    plugin: "demo",
+    agent: NAME,
+    server: STUB,
+    serverTool: `mcp__${STUB}`,
+    tools: ["echo"],
+    starts: true,
+  };
+
   /** One row and its file before a pass, the servers without an entry, and what the pass leaves. */
   interface GrantCase {
     readonly label: string;
@@ -908,9 +920,11 @@ describe("rewriteAgents memory form", () => {
     readonly servers: readonly string[] | undefined;
     readonly nextBlock: string;
     readonly nextRow: (targetPath: string) => AgentsIndexEntry;
+    /** What the pass tells the user; nothing when it is absent. */
+    readonly notices?: readonly unknown[];
   }
 
-  for (const { label, block, row, servers, nextBlock, nextRow } of [
+  for (const { label, block, row, servers, nextBlock, nextRow, notices = [] } of [
     {
       label: "a server that lost its entry gives its own tool",
       block: wholeGrantBlock(),
@@ -926,6 +940,42 @@ describe("rewriteAgents memory form", () => {
       servers: [STUB],
       nextBlock: NO_ECHO,
       nextRow: noEchoRow,
+      notices: [LOSES_ECHO],
+    },
+    {
+      label: "a file that leaves the tool out already is recorded and named",
+      block: NO_ECHO,
+      row: (targetPath) => storedRow(targetPath, "adapter"),
+      servers: [STUB],
+      nextBlock: NO_ECHO,
+      nextRow: noEchoRow,
+      notices: [LOSES_ECHO],
+    },
+    {
+      label: "a grant that a save named is left out without a second notice",
+      block: adapterBlock(),
+      row: (targetPath) => ({ ...storedRow(targetPath, "adapter"), toldLeftOut: TOLD_ECHO }),
+      servers: [STUB],
+      nextBlock: NO_ECHO,
+      nextRow: noEchoRow,
+    },
+    {
+      label:
+        "a row whose server got its entry back before the file changed forgets what a save named",
+      block: adapterBlock(),
+      row: (targetPath) => ({ ...storedRow(targetPath, "adapter"), toldLeftOut: TOLD_ECHO }),
+      servers: [],
+      nextBlock: adapterBlock(),
+      nextRow: (targetPath) => storedRow(targetPath, "adapter"),
+    },
+    {
+      label: "a switch from Pi's built-in MCP names the tool that the agent loses",
+      block: builtinBlock(),
+      row: (targetPath) => storedRow(targetPath, "builtin"),
+      servers: [STUB],
+      nextBlock: NO_ECHO,
+      nextRow: noEchoRow,
+      notices: [LOSES_ECHO],
     },
     {
       label: "a server that got its entry back gives the stored grant",
@@ -986,10 +1036,11 @@ describe("rewriteAgents memory form", () => {
 
       // act
       const needed = await needsAgentRewrite(locations, input);
-      await rewriteAgents(locations, input, createRemovalOps(), lockHeld);
+      const told = await rewriteAgents(locations, input, createRemovalOps(), lockHeld);
 
       // assert
       assert.strictEqual(needed, true);
+      assert.deepStrictEqual(told, notices);
       assert.strictEqual(await readFile(target, "utf8"), nextBlock + BODY);
       assert.deepStrictEqual(await readIndexRows(locations), [nextRow(target)]);
       assert.strictEqual(await needsAgentRewrite(locations, input), false);
@@ -1065,10 +1116,11 @@ describe("rewriteAgents memory form", () => {
 
     // act
     const needed = await needsAgentRewrite(locations, input);
-    await rewriteAgents(locations, input, createRemovalOps(), lockHeld);
+    const notices = await rewriteAgents(locations, input, createRemovalOps(), lockHeld);
 
     // assert
     assert.strictEqual(needed, false);
+    assert.deepStrictEqual(notices, []);
     assert.deepStrictEqual(await filesOf(locations, target), before);
     assert.deepStrictEqual(debugLines, [`[mcp] agent ${NAME}: the file holds neither stored form`]);
   });

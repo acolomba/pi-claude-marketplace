@@ -110,6 +110,7 @@ import { applyMcpAdapterEnv, applySessionEnv } from "./shared/session-env.ts";
 import type { MainSession, SkillReadFillPorts } from "./edge/skill-read.ts";
 import type { ForkBinding } from "./orchestrators/fork/fork-launch.ts";
 import type { ForkRunner } from "./orchestrators/fork/run-fork.ts";
+import type { AgentGrantsNotice } from "./orchestrators/mcp/agent-grants-step.ts";
 import type { ScopeRootsRelation } from "./orchestrators/scope-roots.ts";
 import type { DirectoryRelation } from "./platform/directory-identity.ts";
 import type {
@@ -497,12 +498,16 @@ export default async function claudeMarketplaceExtension(
     env: process.env,
     memoryServersOf: runtimeServers.memoryServersOf,
   };
+  // What the run at `session_start` tells the user, until the load shows it.
+  const agentGrantsNotices: AgentGrantsNotice[] = [];
   // D-MB-10: the MCP session steps that `session_start` runs, in this order.
   // Building it reads nothing from Pi (MSEL-01).
   const materializeMcpSession = createMcpSessionMaterializer({
     builtinRegistrationStep,
     runtimeRegistrationStep: runtimeServers.atSessionStart,
-    agentGrantsStep: (input) => agentGrantsStep(input, agentGrantsOptions),
+    agentGrantsStep: async (input) => {
+      agentGrantsNotices.push(...(await agentGrantsStep(input, agentGrantsOptions)));
+    },
   });
 
   // DISP-01 / DISP-02 / D-59-02 / D-59-03: register the hooks bridge at
@@ -652,7 +657,10 @@ export default async function claudeMarketplaceExtension(
     // D-PO5-04: the load can take the entry of a server away after the agent
     // files were brought in line at `session_start`, so they follow once more,
     // before the first agent can start. It catches its own failures (NFR-2).
-    await agentGrantsAfterLoad({ pi, ctx, snapshot: run }, agentGrantsOptions);
+    await agentGrantsAfterLoad(
+      { pi, ctx, snapshot: run },
+      { ...agentGrantsOptions, earlier: agentGrantsNotices.splice(0) },
+    );
 
     // HOOKLATESS-D1: the plugins that this load's autoapply activated run their
     // SessionStart hooks in print, json, and rpc mode, as Claude Code's headless

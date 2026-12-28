@@ -1,5 +1,5 @@
 import assert from "node:assert/strict";
-import { mkdir, readdir, readFile, rm, symlink, writeFile } from "node:fs/promises";
+import { mkdir, readdir, readFile, rename, rm, stat, symlink, writeFile } from "node:fs/promises";
 import path from "node:path";
 import test, { describe, type TestContext } from "node:test";
 
@@ -19,6 +19,7 @@ import {
   agentPath,
   BODY,
   NAME,
+  readIndexRows,
   storedRow,
   writeAgent,
   writeIndex,
@@ -756,7 +757,7 @@ describe("syncPluginOptionServers", () => {
     starts: true,
   } as const;
 
-  test("D-PO5-04: names an agent of the scope that loses a tool, after the servers, and writes neither its file nor the index", async (t) => {
+  test("D-PO5-04: names an agent of the scope that loses a tool, after the servers, keeps its file, and stores the notice in its row once", async (t) => {
     // arrange
     const { cwd, adapterPath, locations } = await scopeWithAgent(t);
     const keyed = entry();
@@ -773,11 +774,13 @@ describe("syncPluginOptionServers", () => {
         },
       }),
     );
-    const files = [agentPath(locations), locations.agentsIndexPath];
-    const before = await Promise.all(files.map((file) => readFile(file, "utf8")));
+    const target = agentPath(locations);
 
     // act
     const notices = await syncPluginOptionServers({ ...TARGET, cwd });
+    const rows = await readIndexRows(locations);
+    const { mtimeMs } = await stat(locations.agentsIndexPath);
+    const again = await syncPluginOptionServers({ ...TARGET, cwd });
 
     // assert
     const dropped = {
@@ -789,7 +792,51 @@ describe("syncPluginOptionServers", () => {
       fields: ["directTools"],
     };
     assert.deepStrictEqual(notices, [dropped, WAITS, LOSES_ECHO]);
-    assert.deepStrictEqual(await Promise.all(files.map((file) => readFile(file, "utf8"))), before);
+    assert.deepStrictEqual(again, [WAITS, LOSES_ECHO]);
+    assert.strictEqual(await readFile(target, "utf8"), adapterBlock() + BODY);
+    assert.deepStrictEqual(rows, [
+      {
+        ...storedRow(target, "adapter"),
+        toldLeftOut: [{ server: "plugin_demo_stub_", tools: ["echo"] }],
+      },
+    ]);
+    assert.strictEqual((await stat(locations.agentsIndexPath)).mtimeMs, mtimeMs);
+  });
+
+  test("T-04-13 / D-PO5-04: an agents index with a corrupt row stays as it is, and the notices stay", async (t) => {
+    // arrange
+    const { cwd, locations } = await scopeWithAgent(t);
+    const rows = [storedRow(agentPath(locations), "adapter"), { plugin: "demo" }];
+    await writeIndex(locations, rows);
+
+    // act
+    const notices = await syncPluginOptionServers({ ...TARGET, cwd });
+
+    // assert
+    assert.deepStrictEqual(notices, [WAITS, LOSES_ECHO]);
+    assert.deepStrictEqual(await readIndexRows(locations), rows);
+  });
+
+  test("NFR-2 / D-PO5-04: an agents index that cannot be written gives one debug line, and the notices stay", async (t) => {
+    // arrange: the temporary file beside a file with the longest name has a name that is too long
+    const { cwd, locations } = await scopeWithAgent(t);
+    const longest = path.join(locations.extensionRoot, "i".repeat(255));
+    await rename(locations.agentsIndexPath, longest);
+    await symlink(longest, locations.agentsIndexPath);
+    const before = await readFile(longest, "utf8");
+    const debugLines = captureDebugLog(t);
+
+    // act
+    const notices = await syncPluginOptionServers({ ...TARGET, cwd });
+
+    // assert
+    assert.deepStrictEqual(notices, [WAITS, LOSES_ECHO]);
+    assert.strictEqual(await readFile(longest, "utf8"), before);
+    assert.strictEqual(debugLines.length, 1);
+    assert.match(
+      debugLines[0] ?? "",
+      /^\[mcp\] agents of demo@mp that lose MCP tools can be named again: ENAMETOOLONG/u,
+    );
   });
 
   test("AFILE-02 / D-PO5-04: names no agent while pi-mcp-adapter cannot read its file", async (t) => {

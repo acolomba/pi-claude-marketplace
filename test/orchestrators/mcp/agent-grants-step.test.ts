@@ -844,7 +844,7 @@ test("D-PO5-04: asks for the servers without an entry in each scope, and a secon
   const pi = inventory();
   const inMemory = { user: new Set(["plugin_demo_stub_"]), project: new Set<string>() };
   const options = stepOptions({ memoryServersOf: (scope) => () => inMemory[scope] });
-  const start = (): Promise<void> =>
+  const start = (): Promise<unknown> =>
     agentGrantsStep({ pi, ctx: contextFor(cwd, true), snapshot: runFor("adapter") }, options);
 
   // act
@@ -885,6 +885,58 @@ describe("agentGrantsAfterLoad", () => {
     assert.strictEqual(await readFile(agentPath(user), "utf8"), memoryBlock() + BODY);
     assert.deepStrictEqual(await readIndexRows(user), [memoryRow(agentPath(user))]);
     assert.deepStrictEqual(shown, []);
+  });
+
+  /** The message of a load about the agent of the seeds that loses `echo`. */
+  function leftOutMessage(...scopes: readonly ("user" | "project")[]): object {
+    return {
+      customType: "claude-plugin",
+      payload: {
+        schemaVersion: 1,
+        origin: { kind: "load" },
+        severity: "warning",
+        needsReload: false,
+        kind: "mcp-config-notices",
+        notices: scopes.map((scope) => ({
+          kind: "agent-grant-left-out",
+          scope,
+          plugin: "demo",
+          server: "plugin_demo_stub_",
+          agent: NAME,
+          serverTool: "mcp__plugin_demo_stub_",
+          tools: ["echo"],
+          starts: true,
+        })),
+      },
+    };
+  }
+
+  test("D-PO5-04: names in one message each agent that lost a tool at the session start and at the end of the load, and the next load names none", async (t) => {
+    // arrange
+    const { cwd, user, project } = await scopes(t);
+    await seedAgent(user, "adapter");
+    await seedAgent(project, "builtin");
+    const { shown, ctx, snapshot } = loadRecorder(cwd, true);
+    const input = {
+      pi: inventory(),
+      ctx,
+      snapshot: { ...snapshot, softDeps: runFor("adapter").softDeps },
+    };
+    const servers = new Set(["plugin_demo_stub_"]);
+    const options = loadOptions({ memoryServersOf: () => () => servers });
+    const load = async (): Promise<void> => {
+      const earlier = await withLockedStateTransaction(project, () =>
+        agentGrantsStep(input, options),
+      );
+      await agentGrantsAfterLoad(input, { ...options, earlier });
+    };
+
+    // act
+    await load();
+    await load();
+
+    // assert
+    assert.deepStrictEqual(shown, [leftOutMessage("user", "project")]);
   });
 
   test("NFR-3: writes nothing, asks for no lock, and shows nothing when each file is in line", async (t) => {
@@ -1131,7 +1183,7 @@ describe("agentGrantsAfterLoad", () => {
     // assert
     assert.deepStrictEqual(debugLines, [
       "[mcp] agent grants of the user scope skipped: its state lock is held",
-      "[mcp] notice about agents not updated not shown: the session is gone",
+      "[mcp] notices about agents not shown: the session is gone",
     ]);
   });
 });

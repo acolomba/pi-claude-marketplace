@@ -42,7 +42,7 @@
 //      an implementation and stores that implementation's form. A row whose
 //      pair the load could not read is an AG-4 corruption, so its scope is
 //      left (T-04-13). A row whose wanted block is the recorded one is no swap,
-//      and a row whose servers nobody can tell keeps its form (D-PO5-04).
+//      unless it still stores what a save told the user (D-PO5-04), and a row whose servers nobody can tell keeps its form (D-PO5-04).
 //   4. A file is rewritten only when it starts with the recorded block byte
 //      for byte, or, for a row with a memory form, with the block that the form
 //      comes from; a file that starts with the wanted block keeps that block,
@@ -67,11 +67,13 @@
 //      stay as they are, and only `reset` rebuilds an index an earlier
 //      release wrote. A row that stores no option body keeps its body
 //      (D-PO2-08).
-//   7. Silent: the locked pass debug-logs every candidate it leaves with a
+//   7. The locked pass shows nothing itself. It returns one notice for each
+//      grant that a file now leaves out and that the user does not know of yet
+//      (D-PO5-04), once the index is saved. It debug-logs every candidate it leaves with a
 //      reason, and `needsAgentRewrite` debug-logs a candidate whose target
 //      fails containment or whose file it cannot read. Both write on the `mcp`
 //      channel, name the agent and never a value (D-PO1-09), and nothing here
-//      reaches the user (RECON-05). `outdatedAgents` gives a caller that did not
+//      else reaches the user (RECON-05). `outdatedAgents` gives a caller that did not
 //      get the lock the names for a notice of its own. It leaves out a row whose
 //      file holds the right text already, because only the index is behind then.
 
@@ -91,7 +93,7 @@ import { assertPathInside } from "../../shared/path-safety.ts";
 
 import { readGeneratedAgentGrants } from "./frontmatter.ts";
 import { GENERATED_AGENT_MARKER } from "./marker.ts";
-import { memoryGrantForm } from "./memory-grants.ts";
+import { memoryGrantForm, newLeftOutNotices } from "./memory-grants.ts";
 import { nextOptionBody } from "./option-body.ts";
 
 import type { McpImplementationId } from "../../domain/mcp-implementation.ts";
@@ -103,6 +105,7 @@ import type {
 } from "../../persistence/agents-index-io.ts";
 import type { ScopedLocations } from "../../persistence/locations.ts";
 import type { RemovalOps } from "../../shared/fs-utils.ts";
+import type { McpAgentGrantLeftOutNotice } from "../../shared/notification-types.ts";
 import type { AgentOptionBody } from "./option-body.ts";
 
 /**
@@ -165,11 +168,12 @@ function recordedForm(row: AgentsIndexRow): AgentGrantForm {
 /**
  * The row once its file holds the form of `id`, with that form's warnings and
  * dropped tools. The row keeps both stored forms, and it has a memory form only
- * when the file holds that one (D-PO5-04). AG-11 / GRANTFORMGAP-01: a row may
+ * when the file holds that one (D-PO5-04). What a save told the user is then
+ * settled, so the row stores that no longer. AG-11 / GRANTFORMGAP-01: a row may
  * store no form of `id`, and then there is no such row.
  */
 function rowHolding(
-  { memoryForm: _former, ...row }: AgentsIndexRow,
+  { memoryForm: _former, toldLeftOut: _told, ...row }: AgentsIndexRow,
   id: McpImplementationId,
   memoryForm?: AgentMemoryForm,
 ): AgentsIndexRow | undefined {
@@ -211,6 +215,8 @@ function wantedRow(
 /**
  * The swap of a row whose file needs another block. RMV-05: a row whose wanted
  * block is the recorded one has none, so its file and its row stay as they are.
+ * Only a row that stores what a save told the user changes then, because the file
+ * does not wait for another form any more (D-PO5-04).
  */
 function swapOf(row: AgentsIndexRow, facts: RowFacts): FormSwap | undefined {
   const wanted = wantedRow(row, facts);
@@ -219,7 +225,9 @@ function swapOf(row: AgentsIndexRow, facts: RowFacts): FormSwap | undefined {
   }
 
   const block = recordedForm(wanted).frontmatter;
-  return block === recordedForm(row).frontmatter ? undefined : { block, row: wanted };
+  return block === recordedForm(row).frontmatter && row.toldLeftOut === undefined
+    ? undefined
+    : { block, row: wanted };
 }
 
 /** AG-4: a block this bridge wrote opens and closes with `---` and carries the marker. */
@@ -552,20 +560,28 @@ async function saveChangedRows(
 
 /**
  * Rewrites every candidate row. NFR-3: the index announces each new body
- * before the first rename, and records what each file holds after the last.
+ * before the first rename, and records what each file holds after the last. It
+ * returns the notices on the grants that the files leave out now.
  */
-async function rewriteRows(run: RewriteRun, rows: readonly AgentsIndexRow[]): Promise<void> {
+async function rewriteRows(
+  run: RewriteRun,
+  rows: readonly AgentsIndexRow[],
+): Promise<readonly McpAgentGrantLeftOutNotice[]> {
   const plans = await Promise.all(rows.map((row) => planRow(run, row)));
   const announced = plans.map((plan) => plan.announced);
   await saveChangedRows(run, rows, announced);
 
   const next: AgentsIndexRow[] = [];
+  const notices: McpAgentGrantLeftOutNotice[] = [];
   for (const plan of plans) {
     // eslint-disable-next-line no-await-in-loop -- one rename at a time, each settled before the index save
-    next.push(await applyPlan(run, plan));
+    const row = await applyPlan(run, plan);
+    next.push(row);
+    notices.push(...newLeftOutNotices(run.locations.scope, plan.announced, row));
   }
 
   await saveChangedRows(run, announced, next);
+  return notices;
 }
 
 /**
@@ -574,24 +590,28 @@ async function rewriteRows(run: RewriteRun, rows: readonly AgentsIndexRow[]): Pr
  * last. When a body changes, it also saves the index before the first rename
  * (NFR-3). The caller holds the scope's state lock and passes its
  * `assertLockHeld`, which this calls before each rename and each save; a lost
- * lock rejects with its error (D-06). Reports nothing to the user; skips are
- * debug-logged.
+ * lock rejects with its error (D-06). Skips are debug-logged. It shows nothing and
+ * returns one notice for each agent and server whose tools a file leaves out now
+ * and the user does not know of yet (D-PO5-04).
  */
 export async function rewriteAgents(
   locations: ScopedLocations,
   input: AgentRewriteInput,
   ops: RemovalOps,
   assertLockHeld: () => void,
-): Promise<void> {
+): Promise<readonly McpAgentGrantLeftOutNotice[]> {
   const index = await loadAgentsIndex(locations);
   if (hasCorruptRow(locations, index.corruptions)) {
-    return;
+    return [];
   }
 
   const optionsOf = await optionsLookupFor(index.agents, input);
   const stagingDir = path.join(locations.agentsStagingDir, randomUUID());
   try {
-    await rewriteRows({ ...input, locations, stagingDir, optionsOf, assertLockHeld }, index.agents);
+    return await rewriteRows(
+      { ...input, locations, stagingDir, optionsOf, assertLockHeld },
+      index.agents,
+    );
   } finally {
     const leak = await cleanupStaging(ops, stagingDir, "agents staging directory");
     if (leak !== undefined) {

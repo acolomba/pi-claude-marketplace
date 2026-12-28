@@ -13339,6 +13339,33 @@ describe("calls that reach a tool of a memory server (D-PO5-04)", () => {
     ]);
   });
 
+  test("a call whose arguments another extension changed runs its PreToolUse hook again, and the hooks after it go by the own name of the tool", async () => {
+    // arrange
+    const session = createReachedSession(["*"]);
+    session.runtime.setRoutingBucket(
+      "PostToolUseFailure",
+      builtinToolEntries("PostToolUseFailure", [{ pluginId: "after", rawMatcher: PATTERN }]),
+    );
+    await session.judge(FOLDED_CALL);
+
+    // act
+    const check = session.checkFor(reachedCall("put-it", { args: { text: "changed" } }));
+    const own = session.checkFor(reachedCall("get-it", { args: { text: "changed" } }));
+    const refusals = [await check?.(), await own?.()];
+
+    // assert
+    assert.deepStrictEqual(refusals, [undefined, undefined]);
+    assert.deepStrictEqual(toolNamesOf(session.received), [
+      ["*", "mcp__plugin_demo_second__get_it"],
+      ["*", "mcp__plugin_demo_second__put-it"],
+      ["*", "mcp__plugin_demo_second__get-it"],
+    ]);
+    assert.deepStrictEqual(session.runtime.openCalls.reachedBy(FOLDED_CALL.toolCallId), {
+      server: SECOND_KEY,
+      tool: "get-it",
+    });
+  });
+
   test("a call of another extension gives no open call its tool", async () => {
     // arrange
     const session = createReachedSession([]);
@@ -13399,6 +13426,24 @@ describe("calls that reach a tool of a memory server (D-PO5-04)", () => {
     assert.deepStrictEqual(host.capture.entries, [
       hookNoticeEntry(answeredText("plugin:demo:second")),
       hookNoticeEntry(answeredText("plugin_demo_first_")),
+    ]);
+  });
+
+  test("a notice that cannot be built gives one debug line, and the call goes on", (t) => {
+    // arrange
+    const { runtime, host, report } = createReporter(PATTERN);
+    t.mock.method(runtime, "mcpServerFor", () => {
+      throw new Error("the table is broken");
+    });
+    const debugLines = captureDebugLog(t);
+
+    // act
+    report({ cause: "answered", server: SECOND_KEY });
+
+    // assert
+    assert.deepStrictEqual(host.capture.entries, []);
+    assert.deepStrictEqual(debugLines, [
+      "[hooks] dispatch: hook notice failed: the table is broken",
     ]);
   });
 
