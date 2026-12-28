@@ -8,9 +8,11 @@ The letters are those of the inventory: BS for Bootstrap, AD for Add, MU for Upd
 
 | Feature | Cases |
 | --- | --- |
-| [bootstrap.feature](../../../features/plugin/tui/bootstrap.feature) | BS1, BS2-browse, BS2-markets, BS2-failed, BS2-left, BS2-closed, BS3, BS3-project |
-| [add-marketplace.feature](../../../features/plugin/tui/add-marketplace.feature) | AD1, AD2-cut, AD2-long, AD3, AD4-paste, AD4-text, AD5, AD6, AD6-retry, AD7-scope, AD7-search |
-| [marketplace.feature](../../../features/plugin/tui/marketplace.feature) | MV1-value |
+| [bootstrap.feature](../../../features/plugin/tui/bootstrap.feature) | BS1, BS2-browse, BS2-markets, BS2-failed, BS2-left, BS2-closed, BS3, BS3-project, BS4-action, BS4-retry |
+| [add-marketplace.feature](../../../features/plugin/tui/add-marketplace.feature) | AD1, AD2-cut, AD2-long, AD3, AD4-paste, AD4-text, AD5, AD6, AD6-retry, AD7-scope, AD7-search, AD8-same, AD8-local, AD9, AD10, AD11, AD12-blank, AD12-quote, AD12-home, AD12-dash, AD12-needed, AD12-closed, AD12-left |
+| [marketplace.feature](../../../features/plugin/tui/marketplace.feature) | BS4-action (only Pi) | A second terminal adds the official marketplace while Bootstrap is open. Enter says it is already added. No further request or configuration change | `lost result` |
+| BS4-retry (only Pi) | A second terminal adds it while Retry is open. Retry reports the same result without another command. No further request or configuration change | `lost result` |
+| MV1-value |
 | [browse.feature](../../../features/plugin/tui/browse.feature) | E1, changed twice: Bootstrap, then the sentence that names both commands |
 | [filters.feature](../../../features/plugin/tui/filters.feature), [pointer.feature](../../../features/plugin/tui/pointer.feature), [terminal.feature](../../../features/plugin/tui/terminal.feature) | 18 changed steps: the controls end with `Bootstrap ^B` |
 | bootstrap, browse, filters, [fetch](../../../features/plugin/tui/fetch.feature) and [install-results](../../../features/plugin/tui/install-results.feature) | Changed by `Add marketplace ^N`: BS1, BS2-markets, BS3, BS3-project, E1, F1, F21, R15-gone, X16-gone. Marketplaces has the new control before Bootstrap, and an empty browser names it |
@@ -45,16 +47,19 @@ The letters are those of the inventory: BS for Bootstrap, AD for Add, MU for Upd
 | No message for `Enter a marketplace source.` | `askForSource` wraps `notify` and takes the message away again. The pin counts the question as a result, so its tab says `Messages (1)` | The question belongs to no operation. Pi says it as it says `Nothing left to retry.`, which is no message either |
 | The plugins of a marketplace that Add declares | The field `published` of a fixture names folders with a marketplace that no scope has. `offerPublished` gives the pin their plugins when it adds the record, and `setup` writes the folders | The pin knows no plugin of a new marketplace. What a folder offers is a fact of the fixture |
 | `source missing` for a folder that does not exist | The failure of a fixture has the field `isMistyped`. The pin fails as told, and `obstruct` does nothing in Pi | The typed folder alone makes the command fail |
+| A refusal names the source already recorded for that name | `seedResult` uses the fixture's original source in the refusal | Another source can have the same name, even when it spells the same folder differently. The typed add refuses it. The user can compare the two sources. The recorded source is masked |
 
 The page of Bootstrap and the form of Add stay open on both sides after a failure, so `leaveAfterFailure` and the driver leave them alone, like the form of an installation.
 
 ## The ends of Bootstrap
 
-`bootstrapEnd` in `edge/browser/market-outcome.ts` reads the status and the reasons of the row, never its text.
+`bootstrapEnd` in `edge/browser/market-outcome.ts` reads the saved fact and the status and reasons of the row. Both Bootstrap and Add report the saved change before any dependency result.
 
 | Typed row | Kind | What the browser says | Retry |
 | --- | --- | --- | --- |
 | `(added)` | ✓ | `Added marketplace claude-plugins-official.` | None |
+| Another declaration | ✓ | `Declared marketplace claude-plugins-official in Base.` | None |
+| Repaired download | ✓ | `Marketplace claude-plugins-official was already added. Downloaded it again.` | None |
 | `(skipped) {already added}` | ✓ | `Marketplace claude-plugins-official is already added.` | None |
 | `(failed) {reason}` | ⊘, the page stays | `Bootstrap failed: ` and the reasons. The message has the causes | While no scope has the marketplace |
 | No row of a marketplace, such as the refusal of a gate | ⊘, the page stays | The first line of the answer. The rest are causes | The same |
@@ -77,21 +82,29 @@ After a success that started on Marketplaces the new record has the marker (TUI-
 | MV1-value | `tools` is in Base and Local of User, and only Base says on. The page says `Autoupdate:  on`. It said `off` before | `wrong value` |
 | E1 | The empty browser has the control above its two rows of text | `lost row` |
 
-BS2-left and BS2-closed run only in Pi, because an operation of the pin ends at once. Their routes go on after the end of the operation, and there both sides are compared.
+BS2-left and BS2-closed run only in Pi, because an operation of the pin ends at once. Their routes go on after the end of the operation, and there both sides are compared. BS4 needs a second terminal writing the same scope. The pin has no shared store.
 
 ## The ends of Add
 
-`addEnd` in `edge/browser/market-outcome.ts` reads the row in the same way. The table test "Every end of a change has a message" has these seven ends with their page and their Retry.
+`addEnd` reads the same saved fact. A missing download takes precedence over a missing declaration. The typed command still prints `(added)` for each change.
 
 | Typed row | Kind | What the browser says | Retry |
 | --- | --- | --- | --- |
 | `(added)` | ✓ | `Added marketplace tools.`, and with a record of that name in the other scope `Added marketplace tools in User scope.` | None |
 | `(skipped) {already added}` | ✓ | `Marketplace tools is already added in User scope.` | None |
-| `(failed) {duplicate name}` or `{unsupported source}` | ⊘, the form stays | `Add marketplace failed: ` and the reason | None |
+| Another declaration | ✓ | `Declared marketplace tools in Local.` or `… in Base.` With the name in the other scope the ending is `in Local of User scope.` | None |
+| Repaired download | ✓ | `Marketplace tools was already added. Downloaded it again.` | None |
+| `(failed) {duplicate name}` with a record | ⊘, the form stays | `Another marketplace named tools is added in User scope, from ../home/marketplaces/tools.` | None |
+| The same with a declaration alone | ⊘, the form stays | `Another marketplace named tools is declared in User scope.` | None |
+| `(failed) {unsupported source}` | ⊘, the form stays | `Add marketplace failed: unsupported source.` | None |
+| Dependencies installed | ✓ | Append `Also installed: lib@tools.` and the same omission notes as Install. Reload is due | None |
+| A dependency failed | ⊘, the marketplace stays added | Append `Could not install: lib@tools.` The causes are in Messages. Apply or update can try again | None |
 | `(failed)` with any other reason | ⊘, the form stays | The same | While the chosen configuration of that scope does not declare the source |
 | No row of a marketplace, or the handler throws | ⊘, the form stays | As for Bootstrap | The same |
 
 A record counts as the source when its hash is the same, whatever its name is. A source that only the other configuration of the scope declares keeps Retry. The row of the work is `Adding ../home/marketplaces/tools…`. The row, the message and the shown command hide a password or a token.
+
+Each dependency list names three plugins at most, followed by `and N more`. The same rules apply to Bootstrap. After a fresh read finds the requested source in the chosen configuration, Retry reports the marketplace is already added in that scope. For Bootstrap any scope suffices and the result omits the scope. Neither runs a second command.
 
 Retry opens the form with the source and the choices of the first attempt and runs at once. A success leads to the list of messages, and a new failure keeps the form.
 
@@ -108,6 +121,16 @@ Retry opens the form with the source and the choices of the first attempt and ru
 | AD6-retry | Another process holds the lock of Project. Retry adds the source to Local of Project later, and the old message then has no Retry | `lost retry` |
 | AD7-scope | Marketplaces shows Project. After an Add to User it shows All, with the marker on `tools` | `lost row` |
 | AD7-search | The search `beta` hides `tools`, so it goes. The search `too` shows `tooling`, so it stays | `lost row` |
+| AD8-same | Same source, scope and configuration. The result says already added, and the file keeps its bytes | `lost result` |
+| AD8-local | Local gains the declaration and Base keeps its bytes | `lost result` |
+| AD9 | A different source under the same name leaves the form open and names the first source. Only Dismiss is offered | `lost result` |
+| AD10 | The new User record has the marker under Project. The result names User and the filter stays | `lost focus` |
+| AD11 (only Pi) | A refusal and a successful Retry show no password, user name or query value outside Source in any terminal output. The pin has no live git host. The comparison uses a local repository | `leaked source` |
+| AD12-blank, AD12-quote, AD12-home (only Pi) | The config keeps the source without outer blanks. Replaying the message command says already added. The pin has no typed command parser | `lost row` |
+| AD12-dash (only Pi) | `--local` is an unsupported source. Neither file changes. The pin accepts any source | `parsed option` |
+| AD12-needed (only Pi) | Add installs and names `lib@tools` and asks for reload. The pin has no pending dependencies | `lost result` |
+| AD12-closed (only Pi) | The next browser has the dependency in Messages and asks for reload. The pin cannot hold a git response across a close | `lost notice` |
+| AD12-left (only Pi) | The new form keeps its text, caret and choices when the answer arrives. The pin completes Add immediately | `lost focus` |
 
 ## Narrow screens
 
@@ -140,7 +163,7 @@ The rows are those of [06-RESEARCH.md](06-RESEARCH.md), "Inventory of prototype 
 | BS1 | An empty Browse starts on `Bootstrap ^B`. Enter opens its page | 06-01 | BS1, and E1 for both commands that open the browser |
 | BS2 | The page says what it downloads. It adds, returns, and Browse shows the offers | 06-01 | BS2-browse, BS2-markets, BS2-failed, BS2-left, BS2-closed |
 | BS3 | It shows on both tabs while no scope has the marketplace, and not when only Project has it | 06-01 | BS3, BS3-project |
-| BS4 | It arrived meanwhile: action and Retry say so and add nothing | 06-03 | |
+| BS4 | It arrived meanwhile: action and Retry say so and add nothing | 06-03 | BS4-action, BS4-retry |
 | AD1 | `Add marketplace ^N` opens with the caret in Source, User, Base | 06-02 | AD1. The search field takes the key too: `plugin-browser.test.ts` |
 | AD2 | Words, cuts, Ctrl+Y and Alt+Y over both fields, wide characters, a text wider than the field | 06-02 | AD2-cut, AD2-long |
 | AD3 | Alt+Delete, Home and End in Source | 06-02 | AD3. All sequences of each key in both fields: `text-editor.test.ts` |
@@ -148,11 +171,11 @@ The rows are those of [06-RESEARCH.md](06-RESEARCH.md), "Inventory of prototype 
 | AD5 | Empty: `Enter a marketplace source.`, gone at the first letter | 06-02 | AD5 |
 | AD6 | A refused source stays with reason and caret, is corrected and added | 06-02 | AD6, AD6-retry |
 | AD7 | The new record has the cursor. Only a hiding scope or search changes | 06-02 | AD7-scope, AD7-search |
-| AD8 | `Marketplace tools is already added in User scope.`, `Declared marketplace tools in Local.` | 06-03 | |
-| AD9 | Another source under the name is an error that names the recorded one | 06-03 | |
-| AD10 | The name in the other scope: the result says the scope, the filter stays | 06-03 | |
-| AD11 | A credential shows in no place, and Retry works | 06-03 | |
-| AD12 | A waiting dependency is named, reload due. Blanks, quotes, `~`, `--` in a source | 06-03 | |
+| AD8 | `Marketplace tools is already added in User scope.`, `Declared marketplace tools in Local.` | 06-03 | AD8-same, AD8-local |
+| AD9 | Another source under the name is an error that names the recorded one | 06-03 | AD9 |
+| AD10 | The name in the other scope: the result says the scope, the filter stays | 06-03 | AD10 |
+| AD11 | A credential shows in no place, and Retry works | 06-03 | AD11 |
+| AD12 | A waiting dependency is named, reload due. Blanks, quotes, `~`, `--` in a source | 06-03 | AD12-needed, AD12-closed, AD12-left, AD12-blank, AD12-quote, AD12-home, AD12-dash |
 | MU1 | `Update marketplace` runs from the page, and the marker stays | 06-04 | |
 | MU2 | A new catalog renews counts, offers, open pages and checks | 06-04 | |
 | MU3 | `Actions ^A`, `Update marketplaces` with All, Project, User | 06-04 | |

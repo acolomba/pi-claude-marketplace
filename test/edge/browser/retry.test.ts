@@ -12,6 +12,7 @@ import {
   installScopes,
   isDependencyIn,
   isSameOffer,
+  retryNotice,
   retrySelection,
   same,
   unreadMarket,
@@ -507,7 +508,46 @@ describe("retrySelection", () => {
     });
   }
 
+  test("the notice names an official marketplace added by another terminal", () => {
+    // arrange
+    const markets = [market([], { name: bootstrap.marketplace })];
+
+    // act & assert
+    assert.equal(
+      retryNotice(bootstrap, markets),
+      "Marketplace claude-plugins-official is already added.",
+    );
+    assert.equal(retryNotice(bootstrap, []), "Nothing left to retry.");
+    assert.equal(retryNotice(change("install"), markets), "Nothing left to retry.");
+  });
+
   const ownKey = { sourceKey: sourceKey(parsePluginSource("acme/tools")) };
+  for (const [scope, label] of [
+    ["user", "User"],
+    ["project", "Project"],
+  ] as const) {
+    for (const layer of ["base", "local"] as const) {
+      test("the notice names the source already declared in " + scope + " " + layer, () => {
+        // arrange
+        const add = {
+          action: "marketplace add",
+          source: "acme/tools",
+          scope,
+          local: layer === "local",
+        } as const;
+        const markets = [market([], { scope, layer, ...ownKey, name: "tools" })];
+
+        // act & assert
+        assert.equal(retrySelection(failed(add), markets), undefined);
+        assert.equal(
+          retryNotice(add, markets),
+          "Marketplace tools is already added in " + label + " scope.",
+        );
+        assert.equal(retrySelection(failed(add), [market([], { scope, layer })]), add);
+      });
+    }
+  }
+
   for (const { title, local, markets, isOffered } of [
     { title: "no scope has its source", local: false, markets: [inUser([])], isOffered: true },
     {

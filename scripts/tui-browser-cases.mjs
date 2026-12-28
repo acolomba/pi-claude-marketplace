@@ -958,6 +958,42 @@ cases.push(
     ["X Right Right Enter", typed("--local"), "Back Exit"],
     "A leading dash at the typed command boundary",
   ),
+  route(
+    "AD12-needed",
+    toolsBeside(),
+    ["X Right Right Enter", typed(toolsFolder), "Enter Exit"],
+    "Installation of a waiting dependency and the reload notice",
+  ),
+  route(
+    "AD12-closed",
+    toolsBeside(),
+    ["X Right Right Enter", typed(toolsFolder), "Enter Exit"],
+    "Closing Pi before the git host answers and reopening Messages",
+  ),
+  route(
+    "AD12-left",
+    toolsBeside([{ name: "spare", scope: project }]),
+    [
+      "X Right Right Ctrl+N",
+      typed(toolsFolder),
+      "Enter Ctrl+N",
+      typed("../home"),
+      "Left Back Exit",
+    ],
+    "An answer after the user opened a new form",
+  ),
+  route(
+    "BS4-action",
+    { ...empty, isOfficialPublished: true },
+    "X Enter Enter Exit",
+    "Another terminal adds the official marketplace first",
+  ),
+  route(
+    "BS4-retry",
+    { ...empty, isOfficialPublished: true, failure: lockHeld("Bootstrap", user) },
+    ["X Enter", fails, "Back Right Right Right Enter Enter Exit"],
+    "Another terminal adds the official marketplace before Retry",
+  ),
   route("E3", catalog([tools(user)], []), "X Ignore I Exit"),
   route("E4", half, "B Enter Back I Exit", "Unreadable file and diagnostic"),
   route(
@@ -3343,6 +3379,31 @@ const branches = [
     "add-marketplace",
     "A source that looks like an option is a source",
     [["AD12-dash", [], 7, "parsed option"]],
+  ],
+  [
+    "add-marketplace",
+    "Adding a marketplace installs the dependency that waited for it",
+    [["AD12-needed", [], 13, "lost result"]],
+  ],
+  [
+    "add-marketplace",
+    "An add ends by itself after the browser closes",
+    [["AD12-closed", [], 24, "lost notice"]],
+  ],
+  [
+    "add-marketplace",
+    "An add that ends late leaves the form that the user opened meanwhile",
+    [["AD12-left", [], 18, "lost focus"]],
+  ],
+  [
+    "bootstrap",
+    "Bootstrap adds nothing when the marketplace has arrived",
+    [["BS4-action", [], 10, "lost result"]],
+  ],
+  [
+    "bootstrap",
+    "Retry of Bootstrap adds nothing when the marketplace has arrived",
+    [["BS4-retry", [], 13, "lost result"]],
   ],
   ["browse", "Both commands keep an empty browser open", [["E1", [], 11, "lost row"]]],
   [

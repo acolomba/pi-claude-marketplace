@@ -300,3 +300,42 @@ Feature: Plugin TUI bootstrap
       /claude:plugin bootstrap
       1\u20131 of 1
       """
+
+  Scenario: Bootstrap adds nothing when the marketplace has arrived
+    Given the marketplace "claude-plugins-official" is published as the official marketplace
+    Given the marketplace "claude-plugins-official" offers these plugins with descriptions:
+      | name            | version | description                      |
+      | frontend-design | 1.0.0   | Design and implement interfaces. |
+    When the user opens the plugin picker with "/claude:plugin browse" in pi's terminal
+    When the user presses "Enter" in the plugin browser
+    When the user has run "/claude:plugin bootstrap"
+    When the config bytes of the user scope are remembered
+    When the user presses "Enter" in the plugin browser
+    Then the git host receives no request
+    Then the config bytes of the user scope are unchanged
+    Then the browser says "✓ Marketplace claude-plugins-official is already added." above its hints
+    When the user presses "Escape" in the plugin browser
+    Then the plugin picker is closed without a duplicate notice
+
+  Scenario: Retry of Bootstrap adds nothing when the marketplace has arrived
+    Given the marketplace "claude-plugins-official" is published as the official marketplace
+    Given the marketplace "claude-plugins-official" offers these plugins with descriptions:
+      | name            | version | description                      |
+      | frontend-design | 1.0.0   | Design and implement interfaces. |
+    Given another process holds the state lock of the user scope
+    When the user opens the plugin picker with "/claude:plugin browse" in pi's terminal
+    When the user presses "Enter Enter Escape Right Right Right Enter" in the plugin browser
+    Then the message offers these actions:
+      """
+      ❯ Retry
+      Dismiss message
+      """
+    When the other process releases the state lock of the user scope
+    When the user has run "/claude:plugin bootstrap"
+    When the config bytes of the user scope are remembered
+    When the user presses "Enter" in the plugin browser
+    Then the git host receives no request
+    Then the config bytes of the user scope are unchanged
+    Then the browser says "✓ Marketplace claude-plugins-official is already added." above its hints
+    When the user presses "Escape" in the plugin browser
+    Then the plugin picker is closed without a duplicate notice

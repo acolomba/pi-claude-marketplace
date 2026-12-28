@@ -2,8 +2,10 @@
 
 import { BOOTSTRAP_MARKETPLACE_NAME } from "../../orchestrators/plugin/bootstrap.ts";
 
+import { listOf } from "./batch.ts";
 import { caption } from "./browser-text.ts";
 import { failureOf } from "./change-outcome.ts";
+import { omissionNotes } from "./install-outcome.ts";
 import { shownSource, shownText } from "./shown-command.ts";
 
 import type { AddFact } from "../../orchestrators/marketplace/add.ts";
@@ -63,6 +65,34 @@ interface Done {
   readonly text: string;
 }
 
+/** An add can install dependencies that other plugins were waiting for. */
+function dependencyNotes(plugins: ResolvedMarketplace["plugins"]) {
+  const installed = [];
+  const failed = [];
+  const notes = [];
+  for (const plugin of plugins) {
+    if (plugin.status === "installed" || plugin.status === "partially-installed") {
+      installed.push(plugin);
+      const parts = omissionNotes(plugin.reasons);
+      if (parts.length) {
+        notes.push(shownText(plugin.name) + ": " + parts.join(" "));
+      }
+    } else if (plugin.status === "failed") {
+      failed.push(plugin);
+    }
+  }
+
+  if (installed.length) {
+    notes.unshift("Also installed: " + listOf(installed) + ".");
+  }
+
+  if (failed.length) {
+    notes.push("Could not install: " + listOf(failed) + ".");
+  }
+
+  return { notes, failed };
+}
+
 /**
  * How a command that adds a marketplace ended. An error after its row leaves the
  * marketplace added, so the result says both and offers no other attempt.
@@ -79,8 +109,17 @@ function endOf(
     const { name: added, text } = done(row);
     const errors = items.filter(({ presentation }) => presentation.kind === "internal-error");
     const [error = "", ...causes] = linesOf(errors, shown);
-    const isError = error !== "";
-    return { text: (text + " " + error).trim(), causes, isError, mayRetry: false, added };
+    const { notes, failed } = dependencyNotes(row.plugins);
+    const failures = failed
+      .flatMap((plugin) => failureOf(plugin).causes.map(shown))
+      .filter(Boolean);
+    return {
+      text: [text, ...notes, error].join(" ").trim(),
+      causes: [...failures, ...causes],
+      isError: failed.length > 0 || error !== "",
+      mayRetry: false,
+      added,
+    };
   }
 
   const failed = blocks.find((block) => block.status === "failed");

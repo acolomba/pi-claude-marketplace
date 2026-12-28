@@ -11817,6 +11817,24 @@ describe("PBM-01: Add marketplace in the browser", () => {
     assert.deepStrictEqual(messageMenuOf(offered), ["\u276f Dismiss message"]);
   });
 
+  test("a source added while the Retry message was open is already there", async () => {
+    // arrange
+    let markets = [own];
+    const view = setup([own], {
+      perform: () => Promise.resolve(failure),
+      refresh: () => Promise.resolve(markets),
+    });
+    await view.press(...toMarkets, addKey, ...letters(typed), enter, escape, right, enter);
+    markets = [own, added];
+
+    // act
+    const list = await view.press(enter);
+
+    // assert
+    assert.deepStrictEqual(view.calls, [command]);
+    assert.match(list, /Marketplace tools is already added in User scope\./u);
+  });
+
   test("PBO-05: the next browser can retry what an earlier one failed to add", async () => {
     // arrange
     const view = setup([own], { perform: () => Promise.resolve(failure) });
@@ -11891,23 +11909,29 @@ describe("PBM-01: Add marketplace in the browser", () => {
     { end: "added", result: success },
     { end: "refused", result: failure },
   ]) {
-    test("PBO-02: a source " + end + " late leaves another form alone", async () => {
-      // arrange
-      const running = delayedCommand();
-      const view = setup([own], { theme, perform: () => running.promise });
-      await view.press(...toMarkets, addKey, ...letters(typed), enter, escape, addKey, "n", down);
-      const before = formOf(view.screen());
+    for (const { title, keys, source } of [
+      { title: "the list", keys: [], source: undefined },
+      { title: "an empty form", keys: [addKey], source: empty[1] },
+      { title: "another form", keys: [addKey, "n", down, left, down, right], source: "Source: n" },
+    ]) {
+      test("PBO-02: a source " + end + " late leaves " + title + " alone", async () => {
+        // arrange
+        const running = delayedCommand();
+        const view = setup([own], { theme, perform: () => running.promise });
+        await view.press(...toMarkets, addKey, ...letters(typed), enter, escape, ...keys);
+        const before = formOf(view.screen());
 
-      // act
-      running.resolve(result);
-      await setImmediate();
-      const after = view.screen();
+        // act
+        running.resolve(result);
+        await setImmediate();
+        const after = view.screen();
 
-      // assert
-      assert.equal(before[1], "Source: n");
-      assert.deepStrictEqual(formOf(after), before);
-      assert.match(after, /\bAdd(?:ed)? marketplace (?:tools|failed)/u);
-    });
+        // assert
+        assert.equal(before[1], source);
+        assert.deepStrictEqual(formOf(after), before);
+        assert.match(after, /\bAdd(?:ed)? marketplace (?:tools|failed)/u);
+      });
+    }
   }
 
   test("a browser that closes meanwhile leaves the message and an empty form", async () => {

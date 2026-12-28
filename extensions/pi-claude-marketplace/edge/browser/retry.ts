@@ -4,9 +4,10 @@ import { isDeepStrictEqual } from "node:util";
 
 import { parsePluginSource } from "../../domain/source.ts";
 
+import { caption } from "./browser-text.ts";
 import { isInstallable } from "./install-form.ts";
 import { isMarketCommand, type MarketCommand, sourceKey } from "./market-command.ts";
-import { isTypable } from "./shown-command.ts";
+import { isTypable, shownText } from "./shown-command.ts";
 
 import type { PluginInfoRow, Reason } from "../../shared/notification-types.ts";
 import type { Scope } from "../../shared/types.ts";
@@ -312,18 +313,39 @@ function remainingFetch(
   return only.length ? { ...selection, only } : undefined;
 }
 
+function addedMarket(
+  markets: readonly MarketplaceEntry[],
+  command: MarketCommand,
+): MarketplaceEntry | undefined {
+  if (command.action === "bootstrap") {
+    return markets.find(({ name }) => name === command.marketplace);
+  }
+
+  const { scope, local } = command;
+  const key = sourceKey(parsePluginSource(command.source));
+  return markets.find((m) => m.scope === scope && m.sourceKey === key && isDeclared(m, local));
+}
+
+/** What a fresh read found when another command finished the same work. */
+export function retryNotice(selection: Selection, markets: readonly MarketplaceEntry[]): string {
+  if (isMarketCommand(selection)) {
+    const record = addedMarket(markets, selection);
+    if (record) {
+      const where =
+        selection.action === "bootstrap" ? "" : " in " + caption(record.scope) + " scope";
+      return "Marketplace " + shownText(record.name) + " is already added" + where + ".";
+    }
+  }
+
+  return "Nothing left to retry.";
+}
+
 /**
  * Whether nobody needs a command again that adds a marketplace. Any scope can have the one of
  * Bootstrap. An Add is done when the configuration that it names declares its source.
  */
 export function isAdded(markets: readonly MarketplaceEntry[], command: MarketCommand): boolean {
-  if (command.action === "bootstrap") {
-    return markets.some(({ name }) => name === command.marketplace);
-  }
-
-  const { scope, local } = command;
-  const key = sourceKey(parsePluginSource(command.source));
-  return markets.some((m) => m.scope === scope && m.sourceKey === key && isDeclared(m, local));
+  return addedMarket(markets, command) !== undefined;
 }
 
 /**

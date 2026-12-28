@@ -50,3 +50,12 @@ export function installOutcome(
     ? { kind: status }
     : undefined;
 }
+
+/** Says what a partial install left out. Info names each part. */
+export function omissionNotes(omitted: readonly Reason[]): string[] {
+  const parts = omitted.filter((reason) => lostParts.includes(reason));
+  return [
+    ...(parts.length > 0 ? ["Omitted: " + parts.join(", ") + "."] : []),
+    ...(omitted.includes("options not set") ? ["Some options are not set."] : []),
+  ];
+}

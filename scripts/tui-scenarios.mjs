@@ -1704,6 +1704,11 @@ async function replayEntry(Browser, fixture, size, steps, setup, palette) {
 // These scenarios need Pi's own modes, files, processes or errors. The
 // prototype models none of them.
 const onlyInPi = new Set([
+  "Adding a marketplace installs the dependency that waited for it",
+  "An add ends by itself after the browser closes",
+  "An add that ends late leaves the form that the user opened meanwhile",
+  "Bootstrap adds nothing when the marketplace has arrived",
+  "Retry of Bootstrap adds nothing when the marketplace has arrived",
   "A credential in a source stays in its field",
   "A source reaches the command as it was typed",
   "A source that looks like an option is a source",

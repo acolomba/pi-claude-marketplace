@@ -1,7 +1,10 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
 
-import { installOutcome } from "../../../extensions/pi-claude-marketplace/edge/browser/install-outcome.ts";
+import {
+  installOutcome,
+  omissionNotes,
+} from "../../../extensions/pi-claude-marketplace/edge/browser/install-outcome.ts";
 
 import type { InstallOutcome } from "../../../extensions/pi-claude-marketplace/edge/browser/install-outcome.ts";
 import type { InstallMsg } from "../../../extensions/pi-claude-marketplace/orchestrators/plugin/install.messaging.ts";
@@ -61,3 +64,12 @@ for (const [status, { reasons, outcome }] of [
     assert.deepStrictEqual(end, outcome);
   });
 }
+
+test("reports content left out and unset options separately", () => {
+  // act & assert
+  assert.deepStrictEqual(omissionNotes([]), []);
+  assert.deepStrictEqual(omissionNotes(["unsupported hooks", "options not set"]), [
+    "Omitted: unsupported hooks.",
+    "Some options are not set.",
+  ]);
+});

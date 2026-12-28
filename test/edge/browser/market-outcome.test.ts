@@ -398,3 +398,84 @@ describe("PBM-01: the end of an Add", () => {
     });
   }
 });
+
+describe("dependencies of an added marketplace", () => {
+  const lib = {
+    status: "installed",
+    name: "lib@tools",
+    dependencies: [],
+    reasons: ["dependency installed"],
+    severity: "info",
+    needsReload: true,
+    scope: "user",
+    version: "1.0.0",
+  } as const;
+
+  test("names the dependency installed by the add", async () => {
+    // arrange
+    const items = await saying([{ ...added, name: "tools", plugins: [lib] }]);
+
+    // act
+    const done = addEnd(items, { local: false, scope: "user", source: "../tools" }, []);
+
+    // assert
+    assert.equal(done.text, "Added marketplace tools. Also installed: lib@tools.");
+  });
+
+  for (const [names, expected] of [
+    [["a", "b", "c"], "a@tools, b@tools, c@tools."],
+    [["a", "b", "c", "d"], "a@tools, b@tools, c@tools and 1 more."],
+  ] as const) {
+    test("names up to three dependencies of Bootstrap for " + names.join(", "), async () => {
+      // arrange
+      const plugins = names.map((name) => ({ ...lib, name: name + "@tools" }));
+      const items = await saying([{ ...added, plugins }]);
+
+      // act
+      const done = bootstrapEnd(items);
+
+      // assert
+      assert.equal(
+        done.text,
+        "Added marketplace claude-plugins-official. Also installed: " + expected,
+      );
+    });
+  }
+
+  test("keeps a failed dependency and omitted parts beside the success", async () => {
+    // arrange
+    const items = await saying([
+      {
+        ...added,
+        name: "tools",
+        plugins: [
+          {
+            ...lib,
+            status: "partially-installed",
+            reasons: ["unsupported hooks", "options not set"] as const,
+          },
+          {
+            name: "bad@tools",
+            status: "failed",
+            severity: "error",
+            needsReload: false,
+            reasons: ["dependency failed"] as const,
+            cause: new Error("Missing core@tools."),
+          },
+        ],
+      },
+    ]);
+
+    // act
+    const done = addEnd(items, { local: false, scope: "user", source: "../tools" }, []);
+
+    // assert
+    assert.deepStrictEqual(done, {
+      text: "Added marketplace tools. Also installed: lib@tools. lib@tools: Omitted: unsupported hooks. Some options are not set. Could not install: bad@tools.",
+      causes: ["Missing core@tools."],
+      added: "tools",
+      isError: true,
+      mayRetry: false,
+    });
+  });
+});

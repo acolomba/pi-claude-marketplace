@@ -44,6 +44,7 @@ import {
 import {
   installOutcome,
   lostParts,
+  omissionNotes,
   omissions,
   unavailableText,
 } from "../../browser/install-outcome.ts";
@@ -79,7 +80,7 @@ import type { ExtensionCommandContext } from "../../../platform/pi-api.ts";
 import type { CompletionCache } from "../../../shared/completion-cache.ts";
 import type { ResolvedRow } from "../../../shared/notification-resolve.ts";
 import type { NotificationRun } from "../../../shared/notification-run.ts";
-import type { PluginFailedMessage, Reason } from "../../../shared/notification-types.ts";
+import type { PluginFailedMessage } from "../../../shared/notification-types.ts";
 import type { Scope } from "../../../shared/types.ts";
 import type { BrowserSession, UpdateConsent } from "../../browser/browser-session.ts";
 import type { CommandRow, RestEnd } from "../../browser/bulk-outcome.ts";
@@ -507,15 +508,6 @@ function bulkResult(
 
 function textOf(items: readonly TuiPresentation[]): string {
   return items.map((item) => item.text).join(" ") || "The command reported no outcome.";
-}
-
-/** Says what a partial install left out. Info names each part. */
-function omissionNotes(omitted: readonly Reason[]): string[] {
-  const parts = omitted.filter((reason) => lostParts.includes(reason));
-  return [
-    ...(parts.length > 0 ? ["Omitted: " + parts.join(", ") + "."] : []),
-    ...(omitted.includes("options not set") ? ["Some options are not set."] : []),
-  ];
 }
 
 /** What the command said beside the row of its plugin. */

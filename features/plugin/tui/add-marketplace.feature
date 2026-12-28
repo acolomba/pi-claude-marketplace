@@ -656,3 +656,118 @@ Feature: Plugin TUI add marketplace
     Then the plugin picker is closed without a duplicate notice
     Then the config bytes of the user scope are unchanged
     Then the "claude-plugins.local.json" file of the user scope does not exist
+
+  Scenario: Adding a marketplace installs the dependency that waited for it
+    Given the marketplace "spare" is published as a dir source
+    Given the marketplace "spare" offers these plugins:
+      | name | version |
+      | app  | 1.0.0   |
+    Given the marketplace "spare" is added to the user scope
+    Given the user has run "/claude:plugin install app@spare --scope user"
+    Given the marketplace "spare" offers these plugins with dependencies:
+      | name | version | dependencies |
+      | app  | 1.0.0   | lib@tools    |
+    Given the marketplace "spare" allows dependencies on the marketplace "tools"
+    Given the marketplace "tools" is published as a dir source
+    Given the marketplace "tools" offers these plugins:
+      | name | version |
+      | lib  | 1.0.0   |
+    When the user opens the plugin picker with "/claude:plugin browse" in pi's terminal
+    When the user presses "Right Right Ctrl+N" in the plugin browser
+    When the user types "../home/marketplaces/tools" in the plugin browser
+    When the user presses "Enter" in the plugin browser
+    Then the browser reports "✓ Added marketplace tools." and "Also installed: lib@tools." with reload
+    When the user presses "Escape" in the plugin browser
+    Then the plugin picker is closed without a duplicate notice
+    Then the installation record of the user scope holds these plugins:
+      | id        | version | enabled |
+      | app@spare | 1.0.0   | true    |
+      | lib@tools | 1.0.0   | true    |
+
+  Scenario: An add ends by itself after the browser closes
+    Given the marketplace "spare" is published as a dir source
+    Given the marketplace "spare" offers these plugins:
+      | name | version |
+      | app  | 1.0.0   |
+    Given the marketplace "spare" is added to the user scope
+    Given the user has run "/claude:plugin install app@spare --scope user"
+    Given the marketplace "spare" offers these plugins with dependencies:
+      | name | version | dependencies |
+      | app  | 1.0.0   | lib@tools    |
+    Given the marketplace "spare" allows dependencies on the marketplace "tools"
+    Given the marketplace "tools" is published as a url source
+    Given the marketplace "tools" offers these plugins:
+      | name | version |
+      | lib  | 1.0.0   |
+    Given the config bytes of the user scope are remembered
+    Given the git host holds its answer for the marketplace "tools"
+    When the user opens the plugin picker with "/claude:plugin browse" in pi's terminal
+    When the user presses "Right Right Ctrl+N" in the plugin browser
+    When the user pastes "https://{git host}/acme/tools.git" in the plugin browser
+    When the user presses "Enter" while the browser works and sees "Adding https://{git host}/acme/tools.git…"
+    Then the git host is holding a request for "tools"
+    When the user presses "Escape" while the browser works and sees "❯ spare [user]"
+    When the user presses "Ctrl+C" in the plugin browser
+    Then the plugin picker is closed without a duplicate notice
+    Then the config bytes of the user scope are unchanged
+    When the git host gives its answer for the marketplace "tools"
+    When the user runs "/claude:plugin list --installed" in the same terminal after closing the plugin picker
+    When the user opens the plugin picker with "/claude:plugin browse" in pi's terminal
+    When the user presses "Left Left" in the plugin browser
+    Then the plugin browser shows these rows:
+      """
+      ❯ ✓ Added marketplace tools. Also installed: lib@tools.  [user]
+      /claude:plugin marketplace add https://{git host}/acme/tools.git --scope user
+      1\u20131 of 1   Changes applied. Reload now ^R
+      """
+    When the user presses "Escape" in the plugin browser
+    Then the plugin picker is closed without a duplicate notice
+    Then the installation record of the user scope holds these plugins:
+      | id        | version | enabled |
+      | app@spare | 1.0.0   | true    |
+      | lib@tools | 1.0.0   | true    |
+
+  Scenario: An add that ends late leaves the form that the user opened meanwhile
+    Given the marketplace "spare" is published as a dir source
+    Given the marketplace "spare" offers these plugins:
+      | name | version |
+      | app  | 1.0.0   |
+    Given the marketplace "spare" is added to the project scope
+    Given the marketplace "tools" is published as a url source
+    Given the marketplace "tools" offers these plugins:
+      | name | version |
+      | app  | 1.0.0   |
+    Given the git host holds its answer for the marketplace "tools"
+    When the user opens the plugin picker with "/claude:plugin browse" in pi's terminal
+    When the user presses "Right Right Ctrl+N" in the plugin browser
+    When the user pastes "https://{git host}/acme/tools.git" in the plugin browser
+    When the user presses "Enter" while the browser works and sees "Adding https://{git host}/acme/tools.git…"
+    Then the git host is holding a request for "tools"
+    When the user presses "Escape" while the browser works and sees "❯ spare [project]"
+    When the user presses "Ctrl+N" while the browser works and sees "‹ Add marketplace"
+    When the user types "../home" while the browser works and sees "❯ Source: ../home"
+    When the user presses "Left" while the browser works and sees "❯ Source: ../home"
+    When the git host gives its answer for the marketplace "tools"
+    Then the plugin browser waits until it says "✓ Added marketplace tools."
+    Then the plugin browser shows these rows:
+      """
+      ‹ Add marketplace
+      ❯ Source: ../home
+      Scope: ( ) Project (this repository)  (x) User (all projects)
+      Configuration: (x) Base  ( ) Local
+      Add marketplace
+      ✓ Added marketplace tools.
+      """
+    Then the source field shows "../hom|e"
+    Then the tab strip names "Messages (1)"
+    When the user presses "Escape" in the plugin browser
+    Then the plugin browser shows these rows:
+      """
+      ❯ spare [project]
+      1 available -- {home}/marketplaces/spare
+      tools [user]
+      1 available -- https://{git host}/acme/tools
+      1\u20132 of 2
+      """
+    When the user presses "Escape" in the plugin browser
+    Then the plugin picker is closed without a duplicate notice

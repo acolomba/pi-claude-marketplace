@@ -53,7 +53,7 @@ function inputOf(key: string): string {
 When(
   "the user presses {string} while the browser works and sees {string}",
   async function (this: ScenarioWorld, key: string, row: string) {
-    await sendWhileWorking(this.requireTuiSession(), inputOf(key), pickerText(row));
+    await sendWhileWorking(this.requireTuiSession(), inputOf(key), pickerText(row, this.tokens));
   },
 );
 

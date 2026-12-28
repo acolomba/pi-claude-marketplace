@@ -99,6 +99,7 @@ import {
   isInBoth,
   isSameOffer,
   offerIn,
+  retryNotice,
   retrySelection,
   same,
   unreadMarket,
@@ -2204,7 +2205,7 @@ export class PluginBrowser {
     } else if (selection) {
       this.startAgain(selection, message);
     } else {
-      this.say("Nothing left to retry.", false);
+      this.say(retryNotice(message.selection, this.markets), false);
     }
 
     this.redraw();
