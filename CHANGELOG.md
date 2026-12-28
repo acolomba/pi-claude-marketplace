@@ -2,7 +2,7 @@
 
 ## [Unreleased]
 
-- New `/claude:plugin configure <plugin>@<marketplace> KEY=VALUE` command sets the options of an installed plugin.
+- New `/claude:plugin configure <plugin>@<marketplace> KEY=VALUE` command sets the options of an installed plugin. (#399)
 
   - `install --config KEY=VALUE` sets options while a plugin installs. A refused value does not stop the install.
   - A plugin with a required option that is not set now installs without `--partial`. The result says how many options are not set, also when the plugin was already installed.
@@ -31,7 +31,7 @@
   - With pi-mcp-adapter, a full MCP tool name with `_` for a character such as `/` now matches the tool. The hook reads that `_` in `tool_name` too, so change a script that compares the old spelling.
   - Plugins installed by 0.24.0 need one reinstall for the security fixes, left-out MCP servers, saved values in content, and the tools an agent denies. Run `/claude:plugin reinstall --keep-data` once, then `/reload`. An `update` without a new version is not enough.
 
-- With pi-mcp-adapter, a hook now runs for every MCP tool that its `matcher` names in Claude Code, also when Pi shows the tool under another name.
+- With pi-mcp-adapter, a hook now runs for every MCP tool that its `matcher` names in Claude Code, also when Pi shows the tool under another name. (#399)
 
   - A matcher such as `mcp__my-server__echo` now selects a tool of your own MCP server with a `-` in its name. The hook also runs when `directTools` or `MCP_DIRECT_TOOLS` changes the tool's name.
   - Hooks now run for MCP calls inside the `mcp` tool of pi-mcp-adapter, and a `PreToolUse` hook also stops MCP calls of other extensions.
