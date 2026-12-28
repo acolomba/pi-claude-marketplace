@@ -446,6 +446,8 @@ const rowFaults = {
     const next = lines[row + 1].trimEnd() + " See Messages.";
     return lines.with(row, lines[row].replace(pointer, "\u2713 ")).with(row + 1, next);
   },
+  "lost staging warning": (lines) =>
+    lines.filter((line) => !line.includes("[helper] dropped fields: color")),
   "lost plugin line": (lines) => {
     const row = lines.findIndex((line) => /^ +\S+@\S+ \[(?:user|project)\]: /u.test(line));
     assert.ok(row >= 0, "no message has a line for a plugin");

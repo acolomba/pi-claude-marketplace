@@ -1777,6 +1777,7 @@ const onlyInPi = new Set([
   "Retry of several marketplaces goes on after the browser closes",
   "A marketplace that another terminal removes during an update is named",
   "A marketplace update names what happened to its plugins",
+  "A marketplace update keeps staging and MCP warnings in Messages",
   "A marketplace update ends by itself after the browser closes",
   "A marketplace update names the plugins that stayed behind",
   "An update that finds nothing new asks for no reload",

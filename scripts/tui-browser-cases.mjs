@@ -877,6 +877,12 @@ cases.push(
     "Plugin moves, omissions and an installed dependency",
   ),
   route(
+    "MU5-notices",
+    catalog([tools(project)]),
+    ["X Right Right Enter", ...click("Update marketplace"), "Back Exit"],
+    "An updated plugin reports staging and MCP configuration warnings in Pi.",
+  ),
+  route(
     "MU5-closed",
     catalog([tools(user)]),
     ["X Right Right Enter", ...click("Update marketplace"), "Back Exit"],
@@ -3750,6 +3756,11 @@ const branches = [
   ],
   [
     "update-marketplace",
+    "A marketplace update keeps staging and MCP warnings in Messages",
+    [["MU5-notices", [], 14, "lost staging warning"]],
+  ],
+  [
+    "update-marketplace",
     "A marketplace update ends by itself after the browser closes",
     [["MU5-closed", [], 19, "lost notice"]],
   ],
@@ -6145,6 +6156,7 @@ const branches = [
 // The scenarios that name an MCP server run under both implementations.
 const builtinToo = new Set([
   "MJ1",
+  "MU5-notices",
   "R6",
   "I10",
   "D6",

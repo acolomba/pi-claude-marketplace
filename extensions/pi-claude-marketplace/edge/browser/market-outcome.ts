@@ -59,6 +59,27 @@ function linesOf(items: readonly TuiPresentation[], shown = shownText): readonly
     .filter(Boolean);
 }
 
+/** Keep post-cascade warnings in emission order without treating them as outcomes. */
+function withNotices(
+  items: readonly MarketItem[],
+  read: (outcomes: readonly MarketItem[]) => MarketEnd,
+  shown = shownText,
+): MarketEnd {
+  const notices = [];
+  const outcomes = [];
+  for (const item of items) {
+    const { kind } = item.presentation;
+    if (kind === "diagnostic" || kind === "mcp-config-notices") {
+      notices.push(item);
+    } else {
+      outcomes.push(item);
+    }
+  }
+
+  const end = read(outcomes);
+  return { ...end, causes: [...end.causes, ...linesOf(notices, shown)] };
+}
+
 /** The reasons that stay as long as the source is the same, so another attempt cannot work. */
 const lasting = ["duplicate name", "unsupported source"];
 
@@ -121,6 +142,15 @@ function endOf(
   label: string,
   done: (block: ResolvedMarketplace) => Done,
   shown = shownText,
+): MarketEnd {
+  return withNotices(items, (rows) => addResult(rows, label, done, shown), shown);
+}
+
+function addResult(
+  items: readonly TuiPresentation[],
+  label: string,
+  done: (block: ResolvedMarketplace) => Done,
+  shown: typeof shownText,
 ): MarketEnd {
   const blocks = blocksOf(items);
   const row = blocks.find(({ status }) => status === "added" || status === "skipped");
@@ -418,6 +448,15 @@ export function updateEnd(
   before: readonly Pick<MarketplaceEntry, "name" | "scope" | "sourceKey">[],
   after: readonly Pick<MarketplaceEntry, "name" | "scope" | "sourceKey">[],
 ): MarketEnd {
+  return withNotices(items, (rows) => updateResult(rows, command, before, after));
+}
+
+function updateResult(
+  items: readonly MarketItem[],
+  command: MarketUpdate,
+  before: readonly MarketRecord[],
+  after: readonly MarketRecord[],
+): MarketEnd {
   const { marketplace, scope } = command;
   if (!marketplace || !scope) {
     return setEnd(items, command, before, after);
@@ -705,6 +744,16 @@ function setEnd(
 
 /** The saved result distinguishes one declaration from the whole marketplace. */
 export function removeEnd(
+  items: readonly MarketItem[],
+  command: MarketRemove,
+  markets: readonly Pick<MarketplaceEntry, "name" | "scope">[],
+  fact?: RemoveFact,
+  needers?: Needers,
+): MarketEnd {
+  return withNotices(items, (rows) => removalResult(rows, command, markets, fact, needers));
+}
+
+function removalResult(
   items: readonly MarketItem[],
   command: MarketRemove,
   markets: readonly Pick<MarketplaceEntry, "name" | "scope">[],

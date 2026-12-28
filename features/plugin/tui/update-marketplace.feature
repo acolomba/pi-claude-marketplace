@@ -161,6 +161,42 @@ Feature: Plugin TUI update marketplace
       Changes applied. Reload now ^R
       """
 
+  @mcp
+  Scenario: A marketplace update keeps staging and MCP warnings in Messages
+    Given the marketplace "tools" is published as a dir source
+    Given the marketplace "tools" offers these plugins:
+      | name | version |
+      | app  | 1.0.0   |
+    Given the marketplace "tools" is added to the project scope
+    Given the user has run "/claude:plugin install app@tools --scope project"
+    Given the user has run "/claude:plugin marketplace autoupdate tools --scope project"
+    Given the marketplace "tools" offers these plugins:
+      | name | version |
+      | app  | 2.0.0   |
+    Given the published plugin "app" of the marketplace "tools" has an agent "helper" that sets a color
+    Given the published plugin "app" of the marketplace "tools" declares the mcp server "app-server"
+    Given the mcp-adapter.json file of the project scope holds a comment
+    When the user opens the plugin picker with "/claude:plugin browse" in pi's terminal, 240 columns wide
+    When the user presses "Right Right Enter Down Enter" in the plugin browser
+    Then the browser reports "✓ Updated marketplace tools. Plugins updated: app 1.0.0 → 2.0.0." and "❯ Update marketplace" with reload
+    When the user presses "Escape Right Enter" in the plugin browser
+    Then the plugin browser shows these rows:
+      """
+      ‹ Message
+      Updated marketplace tools. Plugins updated: app 1.0.0 → 2.0.0.
+      app@tools [project]: 1.0.0 → 2.0.0 (requires pi-subagents).
+      Plugin "app" [project] updated; 2 staging warnings.
+      [helper] tools include MCP tools, which require a pi-subagents background child -- the agent runs in the background (`async: true`); a launch before Pi's built-in MCP has listed the server's tools still fails
+      [helper] dropped fields: color
+      MCP config comments removed.
+      The project-scope mcp-adapter.json was rewritten to update plugin MCP servers; its JSONC comments were removed and everything else in it was kept.
+      Scope: [project]
+      /claude:plugin marketplace update tools --scope project
+      ❯ Open marketplace
+      Dismiss message
+      Changes applied. Reload now ^R
+      """
+
   Scenario: A marketplace update ends by itself after the browser closes
     Given the marketplace "tools" is published as a url source
     Given the marketplace "tools" offers these plugins:

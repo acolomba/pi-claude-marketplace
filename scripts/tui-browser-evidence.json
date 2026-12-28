@@ -445,6 +445,7 @@
   ["MU1","adapter","df9eef6e25360e900d6b83058977f1f4faf42581cdbfc1ae05c91433039afb47",9,"the plugin browser shows these rows:","lost row","plugin/picker.steps.ts:352",15],
   ["MU2","adapter","9d29433884b714bb072fa7da970802e1eb8c7ba4dc5b517e68204fad1e5f93d0",9,"the plugin browser shows these rows:","lost row","plugin/picker.steps.ts:352",14],
   ["MU5-moved","adapter","ca67db941549c97cb96213712adaa2cdc8abb5f2474dd7d7c8974890ed7f08a1",13,"the plugin browser shows these rows:","lost plugin line","plugin/picker.steps.ts:352",13],
+  ["MU5-notices","adapter","9a71c01a7f2dab7b97b5572f55143cad747cdfce932f99cb5906c082258bc673",14,"the plugin browser shows these rows:","lost staging warning","plugin/picker.steps.ts:352",14],
   ["MU5-closed","adapter","6ac797de91c8b4bfd628b98da9515ca89ebb6b81459d18ab5085e0faccb21ac5",19,"the plugin browser shows these rows:","lost notice","plugin/picker.steps.ts:352",20],
   ["MU5-held","adapter","4d54d9e6f7487638bca2e15631661060b09827ef99014fc1e695196bf1e030ac",17,"the browser reports \"lib@tools [user]: stays installed.\" and \"❯ Retry\" without reload","lost retry","plugin/picker.steps.ts:682",20],
   ["MU6","adapter","c342c6c523e9e3ef4bdebd05e25ec31f80b19247bd472954b939de88c8843ecc",8,"the browser reports \"✓ Marketplace tools is already up to date.\" and \"❯ Update marketplace\" without reload","lost result","plugin/picker.steps.ts:681",11],
@@ -504,6 +505,7 @@
   ["D9-state","builtin","645ca1a50b66d9947ac10ed6c10ec515dd2cfc66bc1b8cc21ec6419a8c90b212",9,"the plugin browser shows these rows:","missing fact","plugin/picker.steps.ts:352",14],
   ["D9-disable","builtin","974412d819065578643980647cb65cd8a2a998a6663fc52d4b51d73f89dd75a1",13,"the plugin browser shows these rows:","stale state","plugin/picker.steps.ts:352",18],
   ["Q6-ends","builtin","382b46dd1687d120e16976b3e6e242d8ca769933b35c85e24c0346940d7838b6",15,"the plugin browser shows these hints:","wrong selection count","plugin/picker-input.steps.ts:196",19],
+  ["MU5-notices","builtin","9a71c01a7f2dab7b97b5572f55143cad747cdfce932f99cb5906c082258bc673",14,"the plugin browser shows these rows:","lost staging warning","plugin/picker.steps.ts:352",14],
   ["U47-words","builtin","ee9590b60b40b3f43c7719a73d8582e7feb03edc82da8b4a08e1662a79607b65",10,"the plugin browser shows these rows:","hidden omission","plugin/picker.steps.ts:352",12],
   ["U38-moved","builtin","db267327e6018a11e6fd67d7d4b385b27b53ab7005bd4d586387d75d3f2df17a",17,"both scopes' declarations and staged files are unchanged","newer version","plugin/picker.steps.ts:602",20]
 ]

@@ -1308,6 +1308,7 @@ const lengths = {
   "MU4-closed": 8,
   MU7: 8,
   "MU5-moved": 8,
+  "MU5-notices": 8,
   "MU5-closed": 8,
   "MU5-held": 8,
   MU6: 8,

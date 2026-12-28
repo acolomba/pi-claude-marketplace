@@ -16,6 +16,8 @@ import { HostedManifestHttpError } from "../../../extensions/pi-claude-marketpla
 import {
   captureTuiPresentations,
   notify,
+  notifyDiagnostic,
+  notifyMcpConfigNotices,
   notifyScopeRootsRefused,
   notifyStateGenerationRefused,
   notifyUsageError,
@@ -88,6 +90,51 @@ function captured(say: (ctx: NotificationContext, run: NotificationRun) => void)
   return captureTuiPresentations(ctx, runWithNothingLoaded(), async (run) => {
     await Promise.resolve();
     say(ctx, run);
+  });
+}
+
+for (const status of ["added", "updated", "removed"] as const) {
+  test("keeps staging and MCP notices in order after a marketplace was " + status, async () => {
+    // arrange
+    const source = "https://example.test/catalog.json?token=secret";
+    const items = await captured((ctx, run) => {
+      notify(ctx, run, { marketplaces: [{ ...official, status }] });
+      notifyDiagnostic(ctx, run, "Staging warning.", ["From " + source]);
+      notifyMcpConfigNotices(ctx, run, [
+        { kind: "comments-dropped", scope: "project", file: "mcp-adapter.json" },
+      ]);
+    });
+    const records = [{ ...official, sourceKey: "catalog" }];
+    const target = { scope: official.scope, marketplace: official.name };
+
+    // act
+    let result;
+    if (status === "added") {
+      result = addEnd(items, { ...target, source, local: false }, []);
+    } else if (status === "updated") {
+      result = updateEnd(items, { action: "marketplace update", ...target }, records, records);
+    } else {
+      result = removeEnd(
+        items,
+        { action: "marketplace remove", ...target, local: false },
+        records,
+        {
+          layerOnly: false,
+          removed: [],
+          kept: [],
+        },
+      );
+    }
+
+    // assert
+    assert.equal(result.isError, false);
+    assert.equal(result.mayRetry, false);
+    assert.deepStrictEqual(result.causes, [
+      "Staging warning.",
+      "From https://example.test/catalog.json?token=***",
+      "MCP config comments removed.",
+      "The project-scope mcp-adapter.json was rewritten to update plugin MCP servers; its JSONC comments were removed and everything else in it was kept.",
+    ]);
   });
 }
 
