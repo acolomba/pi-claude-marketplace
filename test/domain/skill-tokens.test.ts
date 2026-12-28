@@ -9,6 +9,25 @@ import {
 import { setCasePlatform } from "../platform/case-platform.ts";
 
 describe("rewriteMarkdownReferences", () => {
+  test("rewrites references under the full manifest prefix", () => {
+    // arrange
+    const text = "Run team:demo:deploy with team:demo:review or /demo:deploy.";
+
+    // act
+    const rewritten = rewriteMarkdownReferences(text, "team:demo", {
+      skills: ["team-demo-review"],
+      skillsByFolderName: new Map(),
+      commands: ["team:demo:deploy"],
+      workflows: [],
+    });
+
+    // assert
+    assert.strictEqual(
+      rewritten,
+      "Run /team:demo:deploy with /skill:team-demo-review or /demo:deploy.",
+    );
+  });
+
   test("leaves an already-native reference byte-identical", () => {
     // arrange
     const content = "Use acme-foo when linting.\n";
@@ -751,6 +770,24 @@ describe("rewriteSourceReferences with an alias", () => {
 });
 
 describe("resolveSkillReference", () => {
+  for (const reference of ["team:demo:review", "team:review", "demo:review"]) {
+    test("checks the full plugin prefix of " + reference, () => {
+      // arrange
+      const known = new Set(["team-demo-review"]);
+
+      // act
+      const resolution = resolveSkillReference("team:demo", reference, known, new Map());
+
+      // assert
+      assert.deepStrictEqual(
+        resolution,
+        reference === "team:demo:review"
+          ? { kind: "known", generatedName: "team-demo-review" }
+          : { kind: "foreign" },
+      );
+    });
+  }
+
   for (const reference of ["bar", "acme:bar", "baz", "acme:baz"]) {
     test(`D-SKN-01 maps ${JSON.stringify(reference)} to the skill that folder bar holds and its frontmatter names baz`, () => {
       // arrange

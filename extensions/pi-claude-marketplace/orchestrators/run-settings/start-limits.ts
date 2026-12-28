@@ -41,8 +41,9 @@
 // with no plugin matches that skill or command of every plugin, and any other
 // `*` matches nothing. The Claude-form name of a skill or command comes from
 // the plugin name table (D-PG6-19), so a command whose Pi name the D-141-01
-// elision or the Windows separator changed meets its Claude Code name; an
-// entry with no name there meets only the whole limit.
+// elision or the Windows separator changed meets its Claude Code name.
+// A bare rule compares the part after the full plugin prefix. For a command
+// missing from a complete table, it checks the Pi name after the last colon.
 // Pi's own skills and typed starts never reach these calls.
 
 import path from "node:path";
@@ -74,7 +75,7 @@ import type {
   ToolCallEventResult,
 } from "../../platform/pi-api.ts";
 import type { PluginNames, PluginNamesCache } from "../skill-alias-state.ts";
-import type { AgentLimit, PiTools, ToolLimit } from "./limit-rules.ts";
+import type { AgentLimit, PiTools, StartedName, ToolLimit } from "./limit-rules.ts";
 
 const SKILL_BLOCKED = "Skill execution blocked by permission rules";
 const SKILL_FILE = "SKILL.md";
@@ -352,7 +353,7 @@ const UNREAD_NAME = Symbol("unread name");
 
 /** A call that starts a plugin skill or command, with the lookup of its Claude-form name. */
 export interface SkillStart {
-  readonly claudeName: () => Promise<string | typeof UNREAD_NAME | undefined>;
+  readonly claudeName: () => Promise<StartedName | typeof UNREAD_NAME | undefined>;
 }
 
 /**
@@ -378,7 +379,10 @@ export function skillStart(
         }
 
         const names = await loadedNames(pluginNames, ctx.cwd, ctx);
-        return names.commandClaudeNames.get(piName) ?? (names.incomplete ? UNREAD_NAME : piName);
+        return (
+          names.commandClaudeNames.get(piName) ??
+          (names.incomplete ? UNREAD_NAME : { name: piName })
+        );
       },
     };
   }

@@ -87,13 +87,19 @@ export interface McpLimit {
   readonly tool: string | undefined;
 }
 
+/** The plugin prefix is unknown when only the Pi command name is available. */
+export interface StartedName {
+  readonly name: string;
+  readonly prefix?: string | undefined;
+}
+
 /**
  * A `Skill` rule: the whole tool when `names` is undefined, else the plugin
  * skills and commands whose Claude-form name `names` accepts.
  */
 export interface SkillLimit {
   readonly kind: "skill";
-  readonly names: ((claudeName: string) => boolean) | undefined;
+  readonly names: ((start: StartedName) => boolean) | undefined;
 }
 
 /** A `Workflow` rule: every call of pi-dynamic-workflows' `workflow` tool. */
@@ -193,11 +199,11 @@ function agentLimit(rule: string, open: number): AgentLimit {
 }
 
 // The Claude-form names that the specifier of `Skill(<name>)` accepts.
-function skillNameMatcher(inner: string): (claudeName: string) => boolean {
+function skillNameMatcher(inner: string): (start: StartedName) => boolean {
   const name = inner.endsWith(" *") ? inner.slice(0, -2) : inner;
   if (name.endsWith(":*")) {
     const prefix = name.slice(0, -2);
-    return (claudeName) => claudeName.startsWith(prefix);
+    return (start) => start.name.startsWith(prefix);
   }
 
   if (name.includes("*")) {
@@ -205,8 +211,9 @@ function skillNameMatcher(inner: string): (claudeName: string) => boolean {
   }
 
   return name.includes(":")
-    ? (claudeName) => claudeName === name
-    : (claudeName) => claudeName.slice(claudeName.indexOf(":") + 1) === name;
+    ? (start) => start.name === name
+    : ({ name: full, prefix }) =>
+        full.slice((prefix?.length ?? full.lastIndexOf(":")) + 1) === name;
 }
 
 // A specifier that is empty, `*`, or not closed limits the whole tool.
