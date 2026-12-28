@@ -10,6 +10,7 @@ import { isRecordedButDisabled, unreadableUserConfigOf } from "../../persistence
 import { narrowUnsupportedKinds } from "../../shared/probe-classifiers.ts";
 import { recordedServersSourceFor } from "../mcp/recorded-servers.ts";
 
+import { readRowTexts } from "./candidate-facts.ts";
 import { readRecordMcpVerdict } from "./mcp-verdict-read.ts";
 import { recordMcpDependency } from "./mcp-verdict.ts";
 import { classifyInstalledRecord } from "./plugin-state-classifier.ts";
@@ -257,9 +258,15 @@ async function composeRecordRow(
   const notInManifest = lookup.kind === "absent";
   const scopeField: { readonly scope?: Scope } =
     pluginScope === marketplaceScope ? {} : { scope: pluginScope };
-  const descriptionField: { readonly description?: string } =
-    manifestEntry?.description === undefined ? {} : { description: manifestEntry.description };
-  const view = await classifySource(source, options);
+  // A local marketplace has no cache. Share one read with the upgrade check.
+  let fact: Promise<PluginFact> | undefined;
+  const factOf = (entry: ManifestPluginEntry): Promise<PluginFact> => {
+    fact ??= options.factOf(entry);
+    return fact;
+  };
+
+  const view = await classifySource(source, { ...options, factOf });
+  const texts = manifestEntry === undefined ? {} : await readRowTexts(manifestEntry, factOf);
 
   if (view.kind === "disabled") {
     return {
@@ -267,7 +274,7 @@ async function composeRecordRow(
       name: pluginName,
       version: record.version,
       ...scopeField,
-      ...descriptionField,
+      ...texts,
       ...disabledReasonsField(notInManifest),
       severity: "info",
       needsReload: false,
@@ -287,7 +294,7 @@ async function composeRecordRow(
       ...mcpOnlyDependencies(record, recorded),
       version: record.version,
       ...scopeField,
-      ...descriptionField,
+      ...texts,
     };
   }
 
@@ -298,7 +305,7 @@ async function composeRecordRow(
       reasons: narrowUnsupportedKinds(candidateResolved.unsupported),
       version: record.version,
       ...scopeField,
-      ...descriptionField,
+      ...texts,
     };
   }
 
@@ -309,7 +316,7 @@ async function composeRecordRow(
       reasons: [],
       version: record.version,
       ...scopeField,
-      ...descriptionField,
+      ...texts,
     };
   }
 
@@ -323,7 +330,7 @@ async function composeRecordRow(
     dependencies: dependenciesFromRecord(record, recorded),
     version: record.version,
     ...scopeField,
-    ...descriptionField,
+    ...texts,
     ...notInManifestField,
     severity: "info",
     needsReload: false,

@@ -682,3 +682,33 @@ Feature: Plugin list
 
       Plugin list: 3 successes
       """
+
+  Scenario: List shows the texts of plugin.json for an installed plugin, also while it is disabled
+    Given the marketplace "tools" is published as a dir source
+    Given the marketplace "tools" offers these plugins:
+      | name  | version |
+      | alpha | 1.0.0   |
+      | beta  | 1.0.0   |
+    Given the published plugin "alpha" of the marketplace "tools" has the file ".claude-plugin/plugin.json" with this text:
+      """
+      {"name":"alpha","version":"1.0.0","displayName":"Alpha Tools","description":"Formats code on every save."}
+      """
+    Given the published plugin "beta" of the marketplace "tools" has the file ".claude-plugin/plugin.json" with this text:
+      """
+      {"name":"beta","version":"1.0.0","description":"Checks the style."}
+      """
+    Given the marketplace "tools" is added to the user scope
+    Given the user has run "/claude:plugin install alpha@tools --scope user"
+    Given the user has run "/claude:plugin install beta@tools --scope user"
+    Given the user has run "/claude:plugin disable beta@tools --scope user"
+    When the user runs "/claude:plugin list tools" in pi's terminal
+    Then pi's terminal shows this result of the command:
+      """
+      ● tools [user]
+        ● alpha v1.0.0 (installed)
+          Alpha Tools -- Formats code on every save.
+        ◍ beta v1.0.0 (disabled)
+          Checks the style.
+
+      Plugin list: 2 successes
+      """

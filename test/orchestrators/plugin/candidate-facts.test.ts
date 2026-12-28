@@ -10,6 +10,7 @@ import {
 } from "../../../extensions/pi-claude-marketplace/domain/clone-key.ts";
 import {
   readCatalogFacts,
+  readRowTexts,
   rowTextsOf,
   type CatalogFacts,
   type CatalogFactsOptions,
@@ -667,6 +668,21 @@ test("D-CPL5-05: the entry wins field by field and other metadata stays out of a
   assert.deepStrictEqual(result, { displayName: "Label", description: "Text" });
   assert.deepStrictEqual(remote, { displayName: "Label" });
   assert.deepStrictEqual(failed, { description: "Text" });
+});
+
+test("D-CPL5-05: only an incomplete entry needs the fact for display", async () => {
+  // arrange
+  const entry = { name: "alpha", source: "./alpha", description: "Text", displayName: "Label" };
+
+  // act
+  const complete = await readRowTexts(entry, () => assert.fail("unexpected file read"));
+  const partial = await readRowTexts({ ...entry, displayName: " " }, () =>
+    Promise.resolve({ ...GOOD_FACT, displayName: "Fallback" }),
+  );
+
+  // assert
+  assert.deepStrictEqual(complete, { displayName: "Label", description: "Text" });
+  assert.deepStrictEqual(partial, { displayName: "Fallback", description: "Text" });
 });
 
 const MISSING_FOLDER_FACT: PluginFact = {

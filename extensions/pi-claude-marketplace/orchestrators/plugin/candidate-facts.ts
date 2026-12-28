@@ -22,15 +22,26 @@ import type { CompletionCache, PluginFact, PluginFacts } from "../../shared/comp
 export type RowTexts = Pick<PluginDisplay, "displayName" | "description">;
 
 /** D-CPL5-05: keep only the two texts used in inventory rows. */
-export function rowTextsOf(entry: ManifestPluginEntry, fact: PluginFact): RowTexts {
+export function rowTextsOf(entry: ManifestPluginEntry, fact: PluginFact | undefined): RowTexts {
   const { displayName, description } = pluginDisplay(
     entry,
-    fact.kind === "resolved" ? fact : undefined,
+    fact?.kind === "resolved" ? fact : undefined,
   );
   return {
     ...(displayName !== undefined && { displayName }),
     ...(description !== undefined && { description }),
   };
+}
+
+/** Ranking and installed rows need no file read when both texts are in the catalog. */
+export async function readRowTexts(
+  entry: ManifestPluginEntry,
+  factOf: CatalogFacts["factOf"],
+): Promise<RowTexts> {
+  const texts = rowTextsOf(entry, undefined);
+  return texts.displayName !== undefined && texts.description !== undefined
+    ? texts
+    : rowTextsOf(entry, await factOf(entry));
 }
 
 function missingTexts(entry: ManifestPluginEntry, manifest: PluginDisplay | undefined): RowTexts {

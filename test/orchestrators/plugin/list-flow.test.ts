@@ -4931,10 +4931,68 @@ test("loadPluginListPayload preserves input order for case-tied marketplaces in 
 
 type SelectionInput = Parameters<NonNullable<PluginListPayloadOptions["select"]>>[0];
 
+async function candidateTexts(input: SelectionInput) {
+  return Promise.all(
+    input.candidates.map(async ({ name, installed, display }) => {
+      const texts = await display();
+      return { name, installed, description: texts.description, ...texts };
+    }),
+  );
+}
+
+test("D-CPL5-05: only a call to display reads a missing text", async () => {
+  await withHermeticHome(async ({ home, cwd }) => {
+    // arrange
+    const scopeRoot = path.join(home, ".pi", "agent");
+    await seedMarketplace({
+      scope: "user",
+      scopeRoot,
+      cwd,
+      mpName: "mp1",
+      manifest: {
+        name: "mp1",
+        plugins: [
+          { name: "alpha", source: "./alpha" },
+          { name: "beta", source: "./beta", displayName: "Label", description: "Text" },
+        ],
+      },
+      installed: {},
+      installablePluginDirs: ["alpha", "beta"],
+    });
+    const ctx = mock<ExtensionContext>({ exactParams: true, name: "extension context" });
+    const calls: SelectionInput["candidates"][number][] = [];
+
+    // act
+    await loadPluginListPayload({
+      ctx,
+      cwd,
+      mcpImplementation: "adapter",
+      select: ({ candidates }) => {
+        calls.push(...candidates);
+        return Promise.resolve(new Set<string>());
+      },
+    });
+    const folder = path.join(scopeRoot, "marketplaces", "mp1", "alpha", ".claude-plugin");
+    await mkdir(folder, { recursive: true });
+    await writeFile(
+      path.join(folder, "plugin.json"),
+      JSON.stringify({ name: "alpha", displayName: "Late" }),
+    );
+    const texts = await Promise.all(calls.map(({ display }) => display()));
+
+    // assert
+    assert.deepStrictEqual(texts, [
+      { displayName: "Late" },
+      { displayName: "Label", description: "Text" },
+    ]);
+    verify(ctx);
+  });
+});
+
 interface SelectionCall {
   readonly pluginScope: Scope;
   readonly mpName: string;
-  readonly candidates: SelectionInput["candidates"];
+  readonly candidates: Awaited<ReturnType<typeof candidateTexts>>;
 }
 
 /** A selection that picks fixed names per plugin scope and records every question. */
@@ -4943,13 +5001,13 @@ function selectionByScope(picks: Readonly<Record<Scope, readonly string[]>>): {
   readonly calls: SelectionCall[];
 } {
   const calls: SelectionCall[] = [];
-  const select = (input: SelectionInput): Promise<ReadonlySet<string>> => {
+  const select = async (input: SelectionInput): Promise<ReadonlySet<string>> => {
     calls.push({
       pluginScope: input.pluginScope,
       mpName: input.mpName,
-      candidates: input.candidates,
+      candidates: await candidateTexts(input),
     });
-    return Promise.resolve(new Set(picks[input.pluginScope]));
+    return new Set(picks[input.pluginScope]);
   };
 
   return { select, calls };
@@ -5291,7 +5349,7 @@ test("SRCH-04: an empty selection keeps every marketplace block in order with no
 
 interface CandidateCall {
   readonly pluginScope: Scope;
-  readonly candidates: SelectionInput["candidates"];
+  readonly candidates: Awaited<ReturnType<typeof candidateTexts>>;
 }
 
 /** A selection that answers each call with `answer` and records each call's candidates. */
@@ -5301,9 +5359,9 @@ function recordCandidates(answer: (input: SelectionInput) => readonly string[]):
 } {
   const calls: CandidateCall[] = [];
   return {
-    select: (input) => {
-      calls.push({ pluginScope: input.pluginScope, candidates: input.candidates });
-      return Promise.resolve(new Set(answer(input)));
+    select: async (input) => {
+      calls.push({ pluginScope: input.pluginScope, candidates: await candidateTexts(input) });
+      return new Set(answer(input));
     },
     calls,
   };
