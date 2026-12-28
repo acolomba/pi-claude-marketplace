@@ -2794,7 +2794,11 @@ test("GHB-03: an invalid base rethrows from candidate resolution instead of skip
 test("swallows disabled clone cleanup failure after persisting the new pin", async (t) => {
   // arrange
   const sha = "3333333333333333333333333333333333333333";
-  const record = { ...installedRecord("000000000000", false), resolvedSha: "0".repeat(40) };
+  const record = {
+    heldSha: "a".repeat(40),
+    ...installedRecord("000000000000", false),
+    resolvedSha: "0".repeat(40),
+  };
   const seed = await seedUpdate({
     installed: record,
     source: { source: "url", url: "https://example.com/disabled", sha },
@@ -2819,6 +2823,7 @@ test("swallows disabled clone cleanup failure after persisting the new pin", asy
   assert.strictEqual(outcome.partition, "skipped");
   const refreshed = (await loadState(seed.locations.extensionRoot)).marketplaces.mp?.plugins.hello;
   assert.strictEqual(refreshed?.resolvedSha, sha);
+  assert.equal(refreshed?.heldSha, undefined);
   assert.strictEqual(refreshed?.version, "2.0.0");
 });
 
@@ -3233,9 +3238,84 @@ for (const {
 
     // assert
     assert.equal(sweeps, collections);
-    assert.equal(await readFile(seed.locations.stateJsonPath, "utf8"), before);
+    if (collections === 0) {
+      assert.equal(await readFile(seed.locations.stateJsonPath, "utf8"), before);
+    } else {
+      const expected = JSON.parse(before) as {
+        marketplaces: { mp: { plugins: { hello: PluginRecord } } };
+      };
+      expected.marketplaces.mp.plugins.hello.heldSha = sha;
+      assert.deepStrictEqual(await loadState(seed.locations.extensionRoot), expected);
+    }
+
     assert.strictEqual("partition" in outcome ? outcome.partition : undefined, partition);
     assert.strictEqual("toVersion" in outcome ? outcome.toVersion : undefined, "2.0.0");
+  });
+}
+
+for (const situation of [
+  "version changed",
+  "commit changed",
+  "already judged",
+  "judged concurrently",
+  "lock held",
+  "unpinned",
+] as const) {
+  test(`a held commit leaves state untouched when ${situation}`, async (t) => {
+    // arrange
+    const sha = "1".repeat(40);
+    const url = "https://example.com/held";
+    const seed = await seedUpdate({
+      installed: {
+        ...installedRecord("2.0.0"),
+        resolvedSha: "0".repeat(40),
+        ...(situation === "already judged" && { heldSha: sha }),
+      },
+      source: { source: "url", url, ...(situation !== "unpinned" && { sha }) },
+    });
+    let release: (() => Promise<void>) | undefined;
+    t.after(async () => {
+      await release?.();
+      await rm(seed.cwd, { force: true, recursive: true });
+    });
+    let before = await readFile(seed.locations.stateJsonPath, "utf8");
+    const cloneCacheSeam: UpdateCloneCacheSeam = {
+      resolvePluginPin: () => Promise.resolve({ cloneUrl: url, pin: sha }),
+      materializePluginClone: async () => {
+        if (situation === "lock held") {
+          release = await lockfile.lock(seed.locations.extensionRoot, {
+            lockfilePath: seed.locations.stateLockFile,
+            realpath: false,
+          });
+        }
+
+        const state = await loadState(seed.locations.extensionRoot);
+        const record = state.marketplaces.mp?.plugins.hello;
+        assert.ok(record);
+        if (situation === "version changed") {
+          record.version = "3.0.0";
+        } else if (situation === "commit changed") {
+          record.resolvedSha = "2".repeat(40);
+        } else if (situation === "judged concurrently") {
+          record.heldSha = sha;
+        }
+
+        await writeFile(seed.locations.stateJsonPath, JSON.stringify(state));
+        before = await readFile(seed.locations.stateJsonPath, "utf8");
+        return seed.pluginRoot;
+      },
+      materializeOrRefreshPluginMirror: () =>
+        Promise.resolve({ pluginRoot: seed.pluginRoot, resolvedSha: sha }),
+      materializePluginCommitCopy: () => Promise.resolve(seed.pluginRoot),
+    };
+
+    // act
+    const outcome = await prepare(seed, { constraintGate: ADMITTING_GATE, cloneCacheSeam });
+
+    // assert
+    assert.ok("partition" in outcome);
+    assert.equal(outcome.partition, "unchanged");
+    assert.equal(await readFile(seed.locations.stateJsonPath, "utf8"), before);
   });
 }
 

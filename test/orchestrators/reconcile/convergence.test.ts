@@ -536,12 +536,13 @@ async function stageGitDemo(
   fixture: Fixture,
   entry: Record<string, unknown>,
   recordedCommit = RECORDED_COMMIT,
+  overrides: RecordOverrides = {},
 ): Promise<ExtensionState> {
   const mp = await stageMarketplace(fixture, "tools", [{ name: "demo", ...entry }]);
   const copy = await demoCopy(fixture, recordedCommit);
   return stateOf({
     ...mp,
-    plugins: { demo: pluginRecord(copy, { resolvedSha: recordedCommit }) },
+    plugins: { demo: pluginRecord(copy, { resolvedSha: recordedCommit, ...overrides }) },
   });
 }
 
@@ -663,6 +664,63 @@ test("D-10: a cached git tree that resolves unavailable is not a move", async (t
   assert.deepStrictEqual(plan, { moves: [], holds: [], declines: [] });
 });
 
+for (const [label, skills, learned] of [
+  ["keeps the installed revision", false, false],
+  ["waits for a version change before adding skills", true, false],
+  ["moves when the extension learns to install skills", true, true],
+] as const) {
+  test(`a new mirror commit at the installed version ${label}`, async (t) => {
+    // arrange
+    const fixture = await createFixture(t, "mirror-held");
+    const { head, mirrorDirectory } = await seedWarmMirror(fixture.locations, DEMO_URL, {
+      name: "demo",
+      version: "1.0.0",
+    });
+    if (skills) {
+      await stageComponents(mirrorDirectory, ["skills"]);
+    }
+
+    const state = await stageGitDemo(
+      fixture,
+      { source: { source: "url", url: DEMO_URL } },
+      RECORDED_COMMIT,
+      {
+        compatibility: {
+          installable: true,
+          notes: [],
+          supported: [],
+          unsupported: learned ? ["skills"] : [],
+        },
+      },
+    );
+
+    // act
+    const plan = await plannedMoves({
+      scope: "project",
+      state,
+      locations: fixture.locations,
+      mcpImplementation: "adapter",
+    });
+
+    // assert
+    assert.deepStrictEqual(plan, {
+      moves: learned
+        ? [
+            demoMove({
+              fromCommit: RECORDED_COMMIT,
+              toCommit: head,
+              toVersion: "1.0.0",
+              revisionChanged: false,
+              grew: true,
+            }),
+          ]
+        : [],
+      holds: [],
+      declines: [],
+    });
+  });
+}
+
 const COLD_MOVES: readonly {
   readonly title: string;
   readonly entry: Record<string, unknown>;
@@ -689,7 +747,7 @@ for (const { title, entry, move } of COLD_MOVES) {
   test(`D-11: with no cached tree, ${title}`, async (t) => {
     // arrange
     const fixture = await createFixture(t, "git-cold-move");
-    const state = await stageGitDemo(fixture, entry);
+    const state = await stageGitDemo(fixture, entry, RECORDED_COMMIT, { heldSha: "c".repeat(40) });
 
     // act
     const plan = await plannedMoves({
@@ -708,7 +766,16 @@ for (const { title, entry, move } of COLD_MOVES) {
   });
 }
 
-const COLD_STAYS: readonly { readonly title: string; readonly entry: Record<string, unknown> }[] = [
+const COLD_STAYS: readonly {
+  readonly title: string;
+  readonly entry: Record<string, unknown>;
+  readonly heldSha?: string;
+}[] = [
+  ...[undefined, "1.0.0", "2.0.0"].map((version) => ({
+    title: `a judged pin with ${version ?? "no entry version"}`,
+    entry: { source: { source: "url", url: DEMO_URL, sha: PINNED_COMMIT }, version },
+    heldSha: PINNED_COMMIT,
+  })),
   {
     title: "the recorded commit pin and version",
     entry: { source: { source: "url", url: DEMO_URL, sha: RECORDED_COMMIT }, version: "1.0.0" },
@@ -719,11 +786,13 @@ const COLD_STAYS: readonly { readonly title: string; readonly entry: Record<stri
   },
 ];
 
-for (const { title, entry } of COLD_STAYS) {
+for (const { title, entry, heldSha } of COLD_STAYS) {
   test(`D-11: with no cached tree, an entry naming ${title} is not a move`, async (t) => {
     // arrange
     const fixture = await createFixture(t, "git-cold-stay");
-    const state = await stageGitDemo(fixture, entry);
+    const state = await stageGitDemo(fixture, entry, RECORDED_COMMIT, {
+      ...(heldSha !== undefined && { heldSha }),
+    });
 
     // act
     const plan = await plannedMoves({

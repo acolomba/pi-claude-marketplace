@@ -551,9 +551,9 @@ test("loads complete hook and resolved-sha plugin records", async (t) => {
   assert.deepStrictEqual(loadedState, storedState);
 });
 
-for (const extra of [{}, { manifestName: "tools" }]) {
+for (const extra of [{}, { manifestName: "tools" }, { heldSha: "a".repeat(40) }]) {
   test(
-    "preserves the installed name across a save and reload with " + JSON.stringify(extra),
+    "preserves optional record fields across a save and reload with " + JSON.stringify(extra),
     async (t) => {
       // arrange
       const extensionRoot = await createExtensionRoot(t, "state-name-");
@@ -692,6 +692,7 @@ for (const { name, extra, accepted } of [
   { name: "D-RG6-07 a fork count of 1", extra: { forkCount: 1 }, accepted: true },
   { name: "D-RG6-07 a fork count of 3", extra: { forkCount: 3 }, accepted: true },
   { name: "D-RG6-07 a fork count of 0", extra: { forkCount: 0 }, accepted: false },
+  { name: "a numeric held commit", extra: { heldSha: 1 }, accepted: false },
   { name: "D-RG6-07 a negative fork count", extra: { forkCount: -1 }, accepted: false },
   { name: "D-RG6-07 a fractional fork count", extra: { forkCount: 1.5 }, accepted: false },
   { name: "D-RG6-07 a fork count stored as a string", extra: { forkCount: "1" }, accepted: false },

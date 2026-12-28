@@ -932,6 +932,7 @@ async function refreshDisabledRecord(
         );
       }
 
+      delete record.heldSha;
       record.version = preflight.toVersion;
       record.resolvedSource = preflight.installable.pluginRoot;
       // WR-01: a re-resolution that produced no pin (a `path` source with no
@@ -1239,9 +1240,43 @@ function heldCommitOf(
     : undefined;
 }
 
-async function settleHeldCommit(options: PreparePluginUpdateOptions): Promise<void> {
+async function settleHeldCommit(
+  options: PreparePluginUpdateOptions,
+  compared: PluginStateRecord,
+  entry: PluginEntry,
+  heldSha: string,
+): Promise<void> {
   if (options.judgeOnly === true) {
     return;
+  }
+
+  const source = parseEntrySource(entry.source);
+  if ("sha" in source && isPinnedSource(source) && compared.heldSha !== heldSha) {
+    try {
+      await withLockedStateTransaction(
+        options.locations,
+        async (transaction) => {
+          const record = ownValue(
+            ownValue(transaction.state.marketplaces, options.marketplace)?.plugins,
+            options.plugin,
+          );
+          if (
+            record?.version === compared.version &&
+            record.resolvedSha === compared.resolvedSha &&
+            record.heldSha !== heldSha
+          ) {
+            record.heldSha = heldSha;
+            await transaction.save();
+          }
+        },
+        options.stateTransaction,
+      );
+    } catch (err) {
+      // The next offline plan can offer this pin again.
+      hookDebugLog(
+        `settleHeldCommit: could not remember the pin for ${options.plugin}: ${errorMessage(err)}`,
+      );
+    }
   }
 
   try {
@@ -1255,13 +1290,14 @@ async function settleHeldCommit(options: PreparePluginUpdateOptions): Promise<vo
 
 async function canSkipCandidate(
   options: PreparePluginUpdateOptions,
+  entry: PluginEntry,
   record: PluginStateRecord,
   candidate: MaterializablePlugin,
   revision: Parameters<typeof isRecordedCandidate>[1],
 ): Promise<boolean> {
   const heldSha = heldCommitOf(options, record, candidate, revision);
   if (heldSha !== undefined) {
-    await settleHeldCommit(options);
+    await settleHeldCommit(options, record, entry, heldSha);
     return true;
   }
 
@@ -1385,7 +1421,7 @@ export async function preparePluginUpdate(
     resolvedVersion: pin?.version,
     searchedReleaseTags: options.policy.searchReleaseTags,
   };
-  if (await canSkipCandidate(options, triaged.record, candidate, revision)) {
+  if (await canSkipCandidate(options, triaged.entry, triaged.record, candidate, revision)) {
     return {
       partition: "unchanged",
       name: options.plugin,

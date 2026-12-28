@@ -107,6 +107,11 @@ const PLUGIN_INSTALL_RECORD_SCHEMA = Type.Object({
   // carries the tag's commit. OPTIONAL and additive -- NO schemaVersion bump
   // (the resolvedSha precedent). Absent when no range selected a tag.
   resolvedVersion: Type.Optional(Type.String()),
+  // D-CPL5-12: a pin we read but left at the installed version. The offline
+  // planner compares it with the entry, never passing it to git. A move
+  // clears it. Like resolvedSha this is additive, with no schemaVersion bump
+  // (GEN-01).
+  heldSha: Type.Optional(Type.String()),
   // The installed plugin.json name when it differs from the record key.
   // Absence means the key. Like resolvedSha, this optional field needs
   // no schemaVersion bump (GEN-01, D-CPL5-01).
