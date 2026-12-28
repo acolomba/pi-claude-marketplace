@@ -1,5 +1,8 @@
 [
-  ["E1","adapter","478be5075816d1c43b2aba6b6b10e89637348787bd1d9c898b9513c36330609e",8,"the plugin browser shows these rows:","lost row","plugin/picker.steps.ts:352",13],
+  ["BS1","adapter","acebb42dbb6c9336739fd125260c10cc087d6d9687ed960dfbb9d40bbbfce898",16,"the git host receives no request","unexpected request","git-host.steps.ts:672",16],
+  ["BS2-browse","adapter","bafc4ca326346b7db070366f2371fd02a0204e48e7b4371d9221e464dfe925f4",6,"the plugin browser shows these rows:","lost result","plugin/picker.steps.ts:352",13],
+  ["BS2-failed","adapter","3c014f785f7395be3b3d8aba162f289bc036a2fd1862572669c56a7aaab953f4",6,"the plugin browser shows these rows:","wrong reason","plugin/picker.steps.ts:352",16],
+  ["E1","adapter","f54e46bfb8b109d2fc95cf68a4004f9c5bcbb58246351b1635ea76101ac40e92",11,"the plugin browser shows these rows:","lost row","plugin/picker.steps.ts:352",17],
   ["E2","adapter","1c8532970d8d567b742a0162c327f6c49d1bb27b58d90fc7051ba373ffd2b121",14,"the plugin browser shows these rows:","lost row","plugin/picker.steps.ts:352",19],
   ["E3","adapter","884254e224351c9c9ddc539a9bd1db387b7e382f92c2f6637425e9a953a35990",5,"the plugin browser shows these rows:","lost row","plugin/picker.steps.ts:352",10],
   ["E4","adapter","9329da8ca729c51f88e96245d312748d4270079b4fa9c2e79b78d31b46a8b162",12,"the plugin browser shows these rows:","lost row","plugin/picker.steps.ts:352",19],

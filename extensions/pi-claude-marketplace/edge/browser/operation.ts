@@ -18,6 +18,7 @@ export const words = {
   uninstall: { now: "Uninstalling", done: "Uninstalled" },
   fetch: { now: "Fetching", done: "Fetched" },
   prune: { now: "Pruning", done: "Pruned" },
+  bootstrap: { now: "Adding", done: "Added" },
 } as const;
 
 /**

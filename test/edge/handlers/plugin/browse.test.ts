@@ -159,6 +159,7 @@ function createMockActionHandlers(): {
     exactParams: true,
     name: "reload handler",
   });
+  const unused = mock<SubcommandHandler>({ exactParams: true, name: "marketplace handler" });
 
   return {
     handlers: {
@@ -172,6 +173,12 @@ function createMockActionHandlers(): {
       fetch: fetchHandler,
       prune: pruneHandler,
       reload: reloadHandler,
+      bootstrap: unused,
+      marketplaceAdd: unused,
+      marketplaceRemove: unused,
+      marketplaceUpdate: unused,
+      marketplaceAutoupdate: unused,
+      marketplaceNoautoupdate: unused,
     },
     installHandler,
     uninstallHandler,
@@ -782,15 +789,81 @@ test("opens an empty browser without calling any action", async (t) => {
   const browser = await mount(cwd);
 
   // act
-  const rows = browser.press(enter);
+  const rows = browser.screen();
+  const page = browser.press(enter);
 
   // assert
   assert.deepStrictEqual(rows, [
+    "\u276f Bootstrap ^B",
     "No marketplaces. After closing, run",
     "/claude:plugin marketplace add <source>",
   ]);
+  assert.deepStrictEqual(page, [
+    "\u2039 Bootstrap",
+    "Add the official marketplace in User scope",
+    "Download the official catalog.",
+    "\u276f Bootstrap",
+  ]);
   await browser.close();
 });
+
+const official = { name: "claude-plugins-official", scope: "user", plugins: [] } as const;
+for (const { title, block, error, leave, line, menu } of [
+  {
+    title: "that added the marketplace",
+    block: { ...official, status: "added", severity: "info" },
+    leave: [],
+    line: "\u2713 Added marketplace claude-plugins-official.",
+    menu: ["\u276f Dismiss message"],
+  },
+  {
+    title: "that failed",
+    block: { ...official, status: "failed", severity: "error" },
+    leave: [escape],
+    line: "\u2298 Bootstrap failed.",
+    menu: ["\u276f Retry", "Dismiss message"],
+  },
+  {
+    title: "that failed after it added the marketplace",
+    block: { ...official, status: "added", severity: "info" },
+    leave: [],
+    error: new Error("broken"),
+    line: "\u2298 Added marketplace claude-plugins-official. Command failed unexpectedly.",
+    menu: ["\u276f Dismiss message"],
+  },
+] as const) {
+  test("PBM-03: the message of a Bootstrap " + title, async (t) => {
+    // arrange
+    const { cwd } = await createHermeticScope(t, "bootstrap");
+    const calls: string[] = [];
+    const browser = await mount(cwd, {
+      async bootstrap(args, ctx, run) {
+        await Promise.resolve();
+        calls.push(args);
+        notify(ctx, run, { marketplaces: [block] });
+        if (error) {
+          throw error;
+        }
+      },
+    });
+    browser.press(enter);
+
+    // act
+    await browser.choose();
+    browser.press(...leave, right, right, right);
+    const list = browser.screen();
+    const page = await browser.choose();
+
+    // assert
+    assert.deepStrictEqual(calls, [""]);
+    assert.ok(
+      list.some((row) => row.replace(/^\u276f /u, "").startsWith(line)),
+      list.join("\n"),
+    );
+    assert.deepStrictEqual(page.slice(-menu.length), menu);
+    await browser.close();
+  });
+}
 
 for (const [catalog, description] of [
   [twoEntryCatalog("official"), "2 available • 1 installed -- "],

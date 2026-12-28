@@ -64,6 +64,7 @@ import {
   selectedRows,
 } from "./install-form.ts";
 import { type InstallOutcome, unavailableText } from "./install-outcome.ts";
+import { bootstrap, isMarketCommand, type MarketCommand } from "./market-command.ts";
 import { clearQuestion, messagePage, messageRows, messagesIn, perWidth } from "./message-rows.ts";
 import { noticeRows } from "./notice-rows.ts";
 import { renewInspection, renewPages, withMembers } from "./open-pages.ts";
@@ -154,6 +155,7 @@ import type { DocumentLine } from "./browser-text.ts";
 import type { BulkReport } from "./bulk-outcome.ts";
 import type { ChangeOutcome } from "./change-outcome.ts";
 import type { InspectedPlugin } from "./info-rows.ts";
+import type { MarketEnd } from "./market-outcome.ts";
 import type { ChangeProgress, FetchEnd, FetchReport } from "./operation.ts";
 import type { Button, HitTarget } from "./pointer.ts";
 import type { Checked, PluginName } from "./selection.ts";
@@ -313,6 +315,8 @@ export interface BrowserResult {
   readonly report?: FetchReport | undefined;
   /** How a change of several plugins ended. The browser finds the words. */
   readonly bulk?: BulkReport | undefined;
+  /** How a command about marketplaces ended, in words. */
+  readonly market?: MarketEnd | undefined;
 }
 
 /** The source may belong to User even when Project owns the new installation. */
@@ -356,7 +360,7 @@ export interface PluginBrowserOptions {
   readonly refresh: () => Promise<readonly MarketplaceEntry[]>;
   /** Runs a command. A fetch gets a control, which nothing else may have (PBO-03). */
   readonly perform: (
-    selection: PickerResult,
+    selection: PickerResult | MarketCommand,
     check?: OfferCheck | UpdateCheck | BulkCheck,
     control?: FetchControl,
   ) => Promise<BrowserResult>;
@@ -367,9 +371,9 @@ export interface PluginBrowserOptions {
 
 /** What the browser submits for an operation. */
 export type Command =
-  (PickerResult & { readonly action: Exclude<PickerAction, "info"> }) | BulkInstall;
+  (PickerResult & { readonly action: Exclude<PickerAction, "info"> }) | BulkInstall | MarketCommand;
 /** An operation that the page of a plugin has. */
-type Operation = Exclude<Command["action"], "prune">;
+type Operation = Exclude<Command["action"], "prune" | MarketCommand["action"]>;
 type TypedCommand = Exclude<Command, BulkInstall>;
 type Subject = Pick<Work, "target" | "place" | "from">;
 /** How an operation ended. */
@@ -455,6 +459,10 @@ interface PrunePage {
   scope: Scope;
   dryRun: boolean;
 }
+/** The page that adds the official marketplace. It holds no record, so no refresh ends it. */
+interface BootstrapPage {
+  readonly kind: "bootstrap";
+}
 /** The Info of a plugin or a marketplace. Each frame takes its text from the record. */
 interface InfoPage {
   readonly kind: "info";
@@ -478,6 +486,7 @@ type Page =
   | BulkPage
   | ChangePage
   | PrunePage
+  | BootstrapPage
   | InfoPage
   /** A text that stays as it was read. */
   | { kind: "document"; lines: DocumentLine[] };
@@ -536,7 +545,7 @@ interface Control {
 }
 const updateLabel = "Update now";
 /** The actions on the page of a plugin that keep the marker after they succeeded. */
-const resultLabels = new Map<PickerAction, string>([
+const resultLabels = new Map<Command["action"], string>([
   ["fetch", "Fetch"],
   ["update", updateLabel],
   ["reinstall", "Reinstall"],
@@ -672,7 +681,8 @@ function summaryOf({ action, partial }: Command, target: string, outcome: Outcom
 
 /** How an operation ended, before its texts are safe to show. */
 function endOf(command: Command, target: string, outcome: Outcome): FetchEnd {
-  const { report, bulk, success, declaration, unchanged, failure, details, end } = outcome;
+  const { report, bulk, success, declaration, unchanged, failure, details } = outcome;
+  const { end = outcome.market } = outcome;
   if (end) {
     return end;
   }
@@ -698,7 +708,12 @@ function countOf({ length }: readonly unknown[]): string {
 }
 
 function isBulkChange(command: Command): command is BulkChange {
-  return command.plugin === undefined && command.action !== "fetch" && command.action !== "install";
+  return (
+    command.plugin === undefined &&
+    command.action !== "fetch" &&
+    command.action !== "install" &&
+    !isMarketCommand(command)
+  );
 }
 
 /** What a retry needs of a command. The preview of a removal is not part of it. */
@@ -729,6 +744,10 @@ function scopesOf(command: Command): readonly Scope[] {
 
 /** Whether the same command can still do what it failed to do (PBO-05). */
 function isRepeatable(command: Command, outcome: Outcome): boolean {
+  if (outcome.market) {
+    return outcome.market.mayRetry;
+  }
+
   return (
     !isBarred(outcome) &&
     !lacksConsent(outcome) &&
@@ -1339,12 +1358,40 @@ export class PluginBrowser {
     this.position.cursor = 0;
     this.position.id = undefined;
   }
-  /** TUI-S40: a tab without a record has nothing to narrow, so it has no control. */
+  /**
+   * Whether the page has no list because there is no marketplace. Then the first control
+   * has the marker.
+   */
+  private isBlank(): boolean {
+    return (
+      this.page.kind === "root" &&
+      !this.editing &&
+      !this.markets.length &&
+      (this.tab === "Browse" || this.tab === "Marketplaces")
+    );
+  }
   private controls(): Control[] {
-    if (this.page.kind !== "root" || !this.hasRecords(this.tab)) {
+    if (this.page.kind !== "root") {
       return [];
     }
 
+    const controls = this.hasRecords(this.tab) ? this.recordControls() : [];
+    if (this.isBlank()) {
+      controls.push(
+        this.control("Bootstrap", "b", () => {
+          this.openBootstrap();
+        }),
+      );
+    }
+
+    return controls;
+  }
+  private openBootstrap(): void {
+    this.editing = false;
+    this.push({ kind: "bootstrap" });
+  }
+  /** TUI-S40: a tab without a record has nothing to narrow, so it has none of these. */
+  private recordControls(): Control[] {
     const { scope } = this;
     // The label is no target. Each option is one (TUI-S83).
     const options = scopeChoices.flatMap((name, index) => [
@@ -1393,7 +1440,10 @@ export class PluginBrowser {
   }
   /** A control that opens a page, by a click on its text or by Ctrl and its letter. */
   private control(label: string, letter: string, run: () => void): Control {
-    const text = "  " + label + " " + this.muted("^" + letter.toUpperCase());
+    const name = label + " " + this.muted("^" + letter.toUpperCase());
+    const text = this.isBlank()
+      ? this.accent("❯ ") + this.options.theme.inverse(name)
+      : "  " + name;
     return { pieces: [{ text, run }], key: "ctrl+" + letter, run };
   }
   private chooseScope(scope: ScopeChoice): void {
@@ -2019,8 +2069,11 @@ export class PluginBrowser {
     }
 
     const { marketplace, scope, ...selection } = message.selection;
+    // A failed Bootstrap added nothing, so a marketplace that is there now is not of it.
+    const isApart = message.isError && isMarketCommand(message.selection);
     const market =
       selection.plugin === undefined &&
+      !isApart &&
       this.markets.find((m) => m.name === marketplace && m.scope === scope);
     if (!market) {
       return [];
@@ -2111,6 +2164,13 @@ export class PluginBrowser {
   /** Starts an operation from the list of messages, on the plugin that the lists have now. */
   private startAgain(selection: Selection, message: Message): void {
     const { confirmed, shownOffer, needing = [] } = message;
+    if (isMarketCommand(selection)) {
+      // A failure stays on this page, as it does for the first attempt.
+      this.push({ kind: "bootstrap" });
+      this.runMarket(selection);
+      return;
+    }
+
     if (isBatch(selection)) {
       void this.installRest(selection, needing);
       return;
@@ -2328,7 +2388,7 @@ export class PluginBrowser {
       case "market":
         return this.marketItems(page);
       case "root":
-        return this.tab === "Settings" ? [this.reloadItem()] : [];
+        return this.rootItems();
       case "filters":
       case "catalog":
       case "members":
@@ -2343,6 +2403,14 @@ export class PluginBrowser {
         return this.heldItems(this.changeItems(page));
       case "prune":
         return this.heldItems(this.pruneItems(page));
+      case "bootstrap": {
+        const run = () => {
+          this.runMarket(bootstrap);
+        };
+
+        return this.heldItems([{ label: "Bootstrap", run }]);
+      }
+
       case "detail":
         return this.detailItems(page);
       case "form":
@@ -2365,6 +2433,17 @@ export class PluginBrowser {
           this.back();
         });
     }
+  }
+  private rootItems(): Item[] {
+    const run = () => {
+      this.openBootstrap();
+    };
+
+    if (this.isBlank()) {
+      return [{ label: "Bootstrap", run }];
+    }
+
+    return this.tab === "Settings" ? [this.reloadItem()] : [];
   }
   private bulkItems(): Item[] {
     const run = () => {
@@ -2488,6 +2567,10 @@ export class PluginBrowser {
       command.action === "prune"
         ? { target, place: "", from: undefined }
         : this.severalSubject(command);
+    this.begin(command, subject, (work) => this.execute(command, work));
+  }
+  private runMarket(command: MarketCommand): void {
+    const subject = { target: clean(command.marketplace), place: "", from: undefined };
     this.begin(command, subject, (work) => this.execute(command, work));
   }
   /** The scopes to choose from. One without a source is no item, so the marker passes it. */
@@ -2951,7 +3034,8 @@ export class PluginBrowser {
   }
   /**
    * Whether the form stays for another attempt: that of a batch that installed nothing
-   * and left plugins on it, one whose other choice can make the change, and that of
+   * and left plugins on it, one whose other choice can make the change, that of a
+   * Bootstrap that did not add the marketplace, and that of
    * several plugins of which none moved and one failed or was not started. The question
    * of a removal stays when it has to name more.
    */
@@ -2960,6 +3044,7 @@ export class PluginBrowser {
     return (
       (page.kind === "batch" && outcome.installed?.length === 0) ||
       (page.kind === "form" && asksForChoice(outcome)) ||
+      (page.kind === "bootstrap" && outcome.market?.mayRetry !== false) ||
       ((page.kind === "change" || page.kind === "prune") &&
         outcome.bulk !== undefined &&
         isStuck(outcome.bulk)) ||
@@ -2970,7 +3055,8 @@ export class PluginBrowser {
   }
   /** Goes back from the form that led to the operation. */
   private leaveForm(): void {
-    while (["form", "batch", "remove", "scopes", "change", "prune"].includes(this.page.kind)) {
+    const forms = ["form", "batch", "remove", "scopes", "change", "prune", "bootstrap"];
+    while (forms.includes(this.page.kind)) {
       this.back();
     }
   }
@@ -3074,7 +3160,7 @@ export class PluginBrowser {
     const items = this.actions(page);
     const last = items.length - 1;
     const index = items.findIndex((item) => idOf(item) === mark);
-    const nearest = page.kind === "detail" ? last : Math.min(cursor, last);
+    const nearest = page.kind === "detail" ? last : Math.max(0, Math.min(cursor, last));
     position.cursor = index < 0 ? nearest : index;
   }
   /** Goes to the page that led to the one of a plugin. Returns false when it lost the plugin. */
@@ -3631,6 +3717,7 @@ export class PluginBrowser {
       }
 
       case "prune":
+      case "bootstrap":
         return caption(page.kind);
 
       case "message":
@@ -3963,6 +4050,12 @@ export class PluginBrowser {
         return [...buttons.slice(0, -1), "    " + pruneWarning, ...buttons.slice(-1)];
       }
 
+      case "bootstrap":
+        return [
+          "    " + this.options.theme.bold("Add the official marketplace in User scope"),
+          "      Download the official catalog.",
+          ...this.buttons(),
+        ];
       case "message":
         return this.message(this.current(page.message), space);
       case "document":
@@ -4318,6 +4411,10 @@ export class PluginBrowser {
     const wide = this.width >= 70;
     if (this.editing) {
       return this.fieldHint(wide ? "← → tabs" : "←→ tabs");
+    }
+
+    if (this.isBlank()) {
+      return "Enter select";
     }
 
     const arrows = wide ? "↑ ↓ navigate" : "↑↓ move";

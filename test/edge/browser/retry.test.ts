@@ -1,6 +1,7 @@
 import assert from "node:assert/strict";
 import { describe, test } from "node:test";
 
+import { bootstrap } from "../../../extensions/pi-claude-marketplace/edge/browser/market-command.ts";
 import {
   canRepeat,
   confirmedOffer,
@@ -482,6 +483,23 @@ describe("retrySelection", () => {
 
       // assert
       assert.equal(again, selection);
+    });
+  }
+
+  for (const { title, markets, expected } of [
+    { title: "no scope has the marketplace", markets: [market([])], expected: bootstrap },
+    { title: "User has it", markets: [inUser([], { name: "claude-plugins-official" })] },
+    { title: "only Project has it", markets: [market([], { name: "claude-plugins-official" })] },
+  ]) {
+    test("PBO-05: Bootstrap has " + (expected ? "a" : "no") + " Retry while " + title, () => {
+      // arrange
+      const message = failed(bootstrap, { unfinished: undefined });
+
+      // act
+      const again = retrySelection(message, markets);
+
+      // assert
+      assert.equal(again, expected);
     });
   }
 

@@ -202,6 +202,17 @@ export function registerClaudePluginCommand(
   const reinstall = makeReinstallHandler(reinstallPlugins);
   const fetch = makeFetchHandler();
   const list = makeListHandler(deps.completionCache);
+  const bootstrap = makeBootstrapHandler(deps);
+  const marketplaceAdd = makeAddHandler(deps);
+  const marketplaceRemove = makeRemoveHandler(deps, hooksRouting);
+  const marketplaceUpdate = makeMarketplaceUpdateHandler({
+    completionCache: deps.completionCache,
+    gitOps: deps.gitOps,
+    beginPluginUpdateRun: deps.beginPluginUpdateRun,
+    installMissingDependencies: deps.installMissingDependencies,
+  });
+  const marketplaceAutoupdate = makeAutoupdateHandler(true);
+  const marketplaceNoautoupdate = makeAutoupdateHandler(false);
   // RELOADCMD-D1: Pi makes a fresh command context for each invocation
   // (`core/agent-session.js:1791`), so a context names one invocation, and the
   // set holds the invocations that asked for a reload.
@@ -222,6 +233,12 @@ export function registerClaudePluginCommand(
       reinstall,
       fetch,
       prune,
+      bootstrap,
+      marketplaceAdd,
+      marketplaceRemove,
+      marketplaceUpdate,
+      marketplaceAutoupdate,
+      marketplaceNoautoupdate,
       reload: makeReloadHandler(requestReload, "browser"),
     },
     createBrowserSession(),
@@ -229,7 +246,7 @@ export function registerClaudePluginCommand(
   );
 
   const handlers: SubcommandHandlers = {
-    bootstrap: makeBootstrapHandler(deps),
+    bootstrap,
     install,
     uninstall,
     prune,
@@ -246,18 +263,13 @@ export function registerClaudePluginCommand(
     enable,
     disable,
     import: makeImportHandler(deps, hooksRouting),
-    marketplaceAdd: makeAddHandler(deps),
-    marketplaceRemove: makeRemoveHandler(deps, hooksRouting),
+    marketplaceAdd,
+    marketplaceRemove,
     marketplaceList: makeMarketplaceListHandler(),
     marketplaceInfo: makeMarketplaceInfoHandler(),
-    marketplaceUpdate: makeMarketplaceUpdateHandler({
-      completionCache: deps.completionCache,
-      gitOps: deps.gitOps,
-      beginPluginUpdateRun: deps.beginPluginUpdateRun,
-      installMissingDependencies: deps.installMissingDependencies,
-    }),
-    marketplaceAutoupdate: makeAutoupdateHandler(true),
-    marketplaceNoautoupdate: makeAutoupdateHandler(false),
+    marketplaceUpdate,
+    marketplaceAutoupdate,
+    marketplaceNoautoupdate,
     browse,
     reload,
     help: makeHelpHandler(),

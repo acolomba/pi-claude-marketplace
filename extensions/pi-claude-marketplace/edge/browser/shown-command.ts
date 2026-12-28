@@ -3,6 +3,7 @@
 import { redactShownText } from "../../shared/redact-absolute-paths.ts";
 
 import { clean } from "./browser-text.ts";
+import { isMarketCommand, marketArgs, type MarketCommand } from "./market-command.ts";
 
 import type { BulkInstall, PickerResult } from "./plugin-browser.ts";
 
@@ -56,12 +57,19 @@ export function commandArgs(selection: PickerResult): string {
 }
 
 /** What a user types for the same result. The browser only shows it and never runs it. */
-function shownCommand(selection: PickerResult): string {
-  return ("/claude:plugin " + selection.action + " " + commandArgs(selection)).trimEnd();
+function shownCommand(selection: PickerResult | MarketCommand): string {
+  const args = isMarketCommand(selection) ? marketArgs(selection) : commandArgs(selection);
+  return ("/claude:plugin " + selection.action + " " + args).trimEnd();
 }
 
 /** The commands of an operation. An install and a new attempt of several plugins have one for each. */
-function commandsOf(selection: PickerResult | BulkInstall): readonly PickerResult[] {
+function commandsOf(
+  selection: PickerResult | BulkInstall | MarketCommand,
+): readonly (PickerResult | MarketCommand)[] {
+  if (isMarketCommand(selection)) {
+    return [selection];
+  }
+
   if ("installs" in selection) {
     return selection.installs.map(({ command }) => command);
   }
@@ -71,7 +79,7 @@ function commandsOf(selection: PickerResult | BulkInstall): readonly PickerResul
 }
 
 /** What a user types for an operation. */
-export function shownCommands(selection: PickerResult | BulkInstall): string[] {
+export function shownCommands(selection: PickerResult | BulkInstall | MarketCommand): string[] {
   return commandsOf(selection).map(shownCommand);
 }
 

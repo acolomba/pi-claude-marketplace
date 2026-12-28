@@ -1,6 +1,7 @@
 import assert from "node:assert/strict";
 import test from "node:test";
 
+import { bootstrap } from "../../../extensions/pi-claude-marketplace/edge/browser/market-command.ts";
 import {
   commandArgs,
   isTypable,
@@ -147,6 +148,7 @@ test("PBO-04: shows the command that a user could type, with the same arguments"
       (action) => "/claude:plugin " + action + " app@tools --scope project --local",
     ),
   );
+  assert.deepStrictEqual(shownCommands(bootstrap), ["/claude:plugin bootstrap"]);
   assert.equal(fetch, "/claude:plugin fetch app@tools --scope project");
   assert.deepStrictEqual(batch, [
     "/claude:plugin install app@tools --scope project --partial",

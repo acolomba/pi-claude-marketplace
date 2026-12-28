@@ -12,7 +12,6 @@ import {
   type BrowserResult,
   type MarketplaceEntry,
   type MemberInstall,
-  type PickerResult,
   type PluginEntry,
   type PluginBrowserOptions,
 } from "../../../extensions/pi-claude-marketplace/edge/browser/plugin-browser.ts";
@@ -35,6 +34,8 @@ import type {
   PluginInfoRow,
 } from "../../../extensions/pi-claude-marketplace/shared/notification-types.ts";
 import type { Scope } from "../../../extensions/pi-claude-marketplace/shared/types.ts";
+
+type Performed = Parameters<PluginBrowserOptions["perform"]>[0];
 
 const enter = "\r",
   escape = "\x1b",
@@ -121,7 +122,7 @@ function setup(
   overrides: Partial<PluginBrowserOptions> = {},
 ) {
   const terminal = { columns: 100, rows: 32 };
-  const calls: PickerResult[] = [];
+  const calls: Performed[] = [];
   const session = overrides.session ?? createBrowserSession();
   const exits: ("reload" | undefined)[] = [];
   let frames = 0;
@@ -229,7 +230,7 @@ test("offers a command to add the first marketplace and returns control on Escap
   const view = setup([]);
   // act
   view.browser.invalidate();
-  const rows = view.key(enter);
+  const rows = view.screen();
   view.key(escape);
   // assert
   assert.equal(view.browser.capturesViewportInput, true);
@@ -2961,7 +2962,7 @@ const tab = "\t";
 const shiftTab = "\x1b[Z";
 const names = (...plugins: string[]) => market(plugins.map((name) => plugin({ name })));
 
-const answer = ({ plugin: name = "" }: PickerResult) =>
+const answer = ({ plugin: name = "" }: Performed) =>
   Promise.resolve(
     outcome({ info: { name, status: "available", componentsResolved: true, components: {} } }),
   );
@@ -4167,7 +4168,7 @@ const toMessages = [enter, enter, enter, escape, right, right, right];
 const toMessage = [...toMessages, enter];
 /** The message of the failed fetch of "lint". */
 const toRetry = [down, enter, down, enter, escape, right, right, right, enter];
-const failedFetch = (selection: PickerResult) =>
+const failedFetch = (selection: Performed) =>
   selection.action === "fetch"
     ? Promise.resolve(outcome({ success: false, failure: { reason: "lost", causes: [] } }))
     : answer(selection);
@@ -10387,7 +10388,7 @@ describe("Retry of a change", () => {
   const change = (action: "enable" | "disable" | "uninstall") =>
     ({ action, plugin: "fmt", marketplace: "tools", scope: "project", local: false }) as const;
   /** The commands that ran, without the reads before them. */
-  const commandsOf = ({ calls }: { readonly calls: readonly PickerResult[] }) =>
+  const commandsOf = ({ calls }: { readonly calls: readonly Performed[] }) =>
     calls.filter(({ action }) => action !== "info");
 
   for (const { title, markets, first, open, again } of [
@@ -10984,6 +10985,222 @@ describe("Retry of an update or a reinstall", () => {
   }
 });
 
+describe("PBM-03: Bootstrap in a browser without a marketplace", () => {
+  const official = "claude-plugins-official";
+  const command: Performed = { action: "bootstrap", marketplace: official, scope: "user" };
+  const offered = market([plugin({ name: "app", marketplace: official, scope: "user" })], {
+    name: official,
+    scope: "user",
+  });
+  const addedText = "Added marketplace claude-plugins-official.";
+  const success = outcome({
+    text: addedText,
+    info: undefined,
+    market: { text: addedText, causes: [], isError: false, mayRetry: false },
+  });
+  const failedText = "Bootstrap failed: network unreachable.";
+  const failure = outcome({
+    success: false,
+    reload: false,
+    text: failedText,
+    info: undefined,
+    market: { text: failedText, causes: ["Offline."], isError: true, mayRetry: true },
+  });
+  const toMarkets = [right, right];
+  const page = [
+    "\u2039 Bootstrap",
+    "Add the official marketplace in User scope",
+    "Download the official catalog.",
+    "\u276f Bootstrap",
+  ].join("\n");
+
+  for (const { tab, route } of [
+    { tab: "Browse", route: [] },
+    { tab: "Marketplaces", route: toMarkets },
+  ]) {
+    for (const { name, open } of [
+      { name: "Enter", open: (view: View) => view.press(enter) },
+      { name: "Ctrl+B", open: (view: View) => view.press("\x02") },
+      {
+        name: "a click",
+        open: (view: View) => {
+          click(view, "Bootstrap ^B");
+          return Promise.resolve(view.screen());
+        },
+      },
+    ]) {
+      test(name + " on " + tab + " opens the page, and Escape leaves it", async () => {
+        // arrange
+        const view = setup([]);
+        const before = await view.press(...route);
+
+        // act
+        const opened = await open(view);
+        const after = await view.press(escape);
+
+        // assert
+        assert.match(before, /\n\u276f Bootstrap \^B\n/u);
+        assert.match(before, /\nEnter select/u);
+        assert.ok(opened.includes(page), opened);
+        assert.equal(after, before);
+        assert.deepStrictEqual(view.calls, []);
+      });
+    }
+  }
+
+  test("the other tabs and the open search field offer no Bootstrap", async () => {
+    // arrange
+    const view = setup([]);
+
+    // act
+    const screens = [];
+    for (const keys of [[right], [right, right], [right]]) {
+      screens.push(await view.press(...keys));
+    }
+
+    await view.press(enter);
+
+    // assert
+    assert.doesNotMatch(screens.join("\n"), /Bootstrap/u);
+    assert.deepStrictEqual(view.calls, []);
+  });
+
+  test("adds the marketplace, shows its plugins and leaves one message", async () => {
+    // arrange
+    const view = setup([], {
+      perform: () => Promise.resolve(success),
+      refresh: () => Promise.resolve([offered]),
+    });
+
+    // act
+    const list = await view.press(enter, enter);
+    const message = await view.press(...toMarkets, right, enter);
+
+    // assert
+    assert.deepStrictEqual(view.calls, [command]);
+    assert.match(list, /\n\u2713 Added marketplace claude-plugins-official\.\n/u);
+    assert.match(list, /\u25cb app/u);
+    assert.doesNotMatch(list, /Bootstrap/u);
+    assert.match(message, /\n\/claude:plugin bootstrap\n/u);
+    assert.deepStrictEqual(messageMenuOf(message), ["\u276f Open marketplace", "Dismiss message"]);
+    assert.equal(view.session.reloadDue, true);
+  });
+
+  test("keeps the page after a failure and offers Retry in its message", async () => {
+    // arrange
+    const view = setup([], { perform: () => Promise.resolve(failure) });
+
+    // act
+    const kept = await view.press(enter, enter);
+    const message = await view.press(escape, ...toMarkets, right, enter);
+
+    // assert
+    assert.ok(kept.includes(page), kept);
+    assert.match(kept, /\u2298 Bootstrap failed: network unreachable\. See Messages\./u);
+    assert.match(message, /Offline\./u);
+    assert.deepStrictEqual(messageMenuOf(message), ["\u276f Retry", "Dismiss message"]);
+    assert.equal(view.session.reloadDue, false);
+  });
+
+  test("shows no control character that a name in the new catalog holds", async () => {
+    // arrange
+    const spoof = plugin({ name: "app\u001b[2J\u202egpj", marketplace: official, scope: "user" });
+    const view = setup([], {
+      perform: () => Promise.resolve(success),
+      refresh: () => Promise.resolve([{ ...offered, plugins: [spoof] }]),
+    });
+
+    // act
+    const list = await view.press(enter, enter);
+
+    // assert
+    assert.match(list, /\u25cb app/u);
+    assert.doesNotMatch(list, /[^\P{Cc}\n]|\p{Bidi_Control}/u);
+  });
+
+  test("a Retry that fails leads to the page of Bootstrap on Messages", async () => {
+    // arrange
+    const view = setup([], { perform: () => Promise.resolve(failure) });
+    await view.press(enter, enter, escape, ...toMarkets, right, enter);
+
+    // act
+    const kept = await view.press(enter);
+    const list = await view.press(escape);
+
+    // assert
+    assert.deepStrictEqual(view.calls, [command, command]);
+    assert.ok(kept.includes(page), kept);
+    assert.equal(list.match(/\u2298 Bootstrap failed/gu)?.length, 2);
+  });
+
+  test("a command that throws keeps the page and can be tried again", async () => {
+    // arrange
+    const view = setup([], { perform: () => Promise.reject(new Error("private")) });
+
+    // act
+    const kept = await view.press(enter, enter);
+
+    // assert
+    assert.ok(kept.includes(page), kept);
+    assert.doesNotMatch(kept, /private/u);
+    assert.equal(view.session.messages[0]?.mayRetry, true);
+  });
+
+  for (const scope of ["user", "project"] as const) {
+    test("offers no Retry once " + scope + " has the marketplace", async () => {
+      // arrange
+      const reads = [[], [{ ...offered, scope }]];
+      const view = setup([], {
+        perform: () => Promise.resolve(failure),
+        refresh: () => Promise.resolve(reads.shift() ?? [{ ...offered, scope }]),
+      });
+      await view.press(enter, enter, enter, escape);
+
+      // act
+      const message = await view.press(...toMarkets, right, enter);
+
+      // assert
+      assert.deepStrictEqual(messageMenuOf(message), ["\u276f Dismiss message"]);
+    });
+  }
+
+  test("says what runs, has no Cancel, and starts nothing else meanwhile", async () => {
+    // arrange
+    const running = delayedCommand();
+    const view = setup([], { perform: () => running.promise });
+
+    // act
+    const working = await view.press(enter, enter);
+    const refused = await view.press("\x18", enter);
+    running.resolve(failure);
+    await setImmediate();
+
+    // assert
+    assert.match(working, /\nAdding claude-plugins-official\u2026\n/u);
+    assert.match(refused, /Still adding claude-plugins-official/u);
+    assert.doesNotMatch(working + refused, /Cancel/u);
+    assert.deepStrictEqual(view.calls, [command]);
+  });
+
+  test("a browser that closes meanwhile leaves the message and the reload", async () => {
+    // arrange
+    const running = delayedCommand();
+    const view = setup([], { perform: () => running.promise });
+    await view.press(enter, enter);
+
+    // act
+    view.browser.dispose();
+    running.resolve(success);
+    await setImmediate();
+    const next = setup([offered], { session: view.session });
+    const list = await next.press(...toMarkets, right);
+
+    // assert
+    assert.match(list, /\u2713 Added marketplace claude-plugins-official\./u);
+    assert.equal(next.session.reloadDue, true);
+  });
+});
+
 describe("Every end of a change has a message", () => {
   type Kind = NonNullable<BrowserResult["change"]>;
   const why = { success: false, reload: false, text: "It says why.", details: ["A cause."] };
@@ -11382,7 +11599,7 @@ describe("Retry of a change of several plugins", () => {
   test("PBO-05: a browser that closes while Retry reads the lists starts nothing", async () => {
     // arrange
     const lists = delayedCommand<MarketplaceEntry[]>();
-    const ran: PickerResult[] = [];
+    const ran: Performed[] = [];
     const reads = [Promise.resolve(have("app", "kit")), lists.promise];
     const view = setup(have("app", "kit"), {
       refresh: () => reads.shift() ?? Promise.resolve([]),
@@ -11485,7 +11702,7 @@ describe("Retry of several plugins", () => {
         unfinished: left.map((name) => ({ scope: "project", marketplace: "tools", plugin: name })),
       },
     );
-  const commandsOf = ({ calls }: { readonly calls: readonly PickerResult[] }) =>
+  const commandsOf = ({ calls }: { readonly calls: readonly Performed[] }) =>
     calls.filter(({ action }) => action !== "info");
   const lockHeld = {
     success: false,
@@ -13071,7 +13288,7 @@ describe("browsers above one another", () => {
 describe("checked plugins", () => {
   const boxes = (view: View) => pickerBoxes(frameOf(view));
   const hintOf = (view: View) => view.browser.render(view.terminal.columns).at(-2)?.trim() ?? "";
-  const reply = ({ plugin: name = "" }: PickerResult) =>
+  const reply = ({ plugin: name = "" }: Performed) =>
     outcome({ text: name + ".", outcome: { kind: "installed" } });
   const inBoth = (...plugins: string[]) => [
     names(...plugins),
@@ -13604,7 +13821,7 @@ describe("checked plugins", () => {
       outcome: { kind: "failed" },
       failure: { reason: "lock held", causes: ["Lock file is already being held"] },
     } as const;
-    const perform = (selection: PickerResult) =>
+    const perform = (selection: Performed) =>
       Promise.resolve(selection.plugin === "app" ? outcome(result) : reply(selection));
     const view = installer([names("app", "kit")], [names("app")], perform);
 
@@ -14255,7 +14472,7 @@ describe("checked plugins", () => {
     const times = (count: number, key: string) => Array.from({ length: count }, () => key);
     const checkAll = (count: number) =>
       Array.from({ length: count }, (_, i) => (i ? [down, " "] : [" "])).flat();
-    const isInstall = ({ action }: PickerResult) => action === "install";
+    const isInstall = ({ action }: Performed) => action === "install";
 
     /**
      * A browser that gets new lists with every call of `change`: a browser above it

@@ -85,6 +85,13 @@ for (const { action, target = "app", width = 57, row, still } of [
     still: "Still pruning app. Wait for it to finish.",
   },
   {
+    action: "bootstrap",
+    target: "claude-plugins-official",
+    width: 80,
+    row: "Adding claude-plugins-official…",
+    still: "Still adding claude-plugins-official. Wait for it to finish.",
+  },
+  {
     action: "uninstall",
     target: longName + longName,
     row: "Uninstalling a-plugin-with-a-very-long-namea-plugin-with…",

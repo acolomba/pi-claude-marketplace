@@ -286,13 +286,13 @@ function isBrowser(lines: readonly string[]): boolean {
 }
 
 /**
- * Returns whether an untrimmed row holds the Scope control, Filters, Clear
- * messages or a search field. A description starts further to the right, so
+ * Returns whether an untrimmed row starts with the Scope control, Filters, Bootstrap,
+ * Clear messages or a search field. A description starts further to the right, so
  * catalog text never does.
  */
 // fallow-ignore-next-line unused-export -- currentPickerScreen below applies it, and the reference scripts leave out the same rows.
 export function isControlRow(line: string): boolean {
-  return /^ {2}(?:❯ | {2})(?:Scope \^S:|Filters (?:\(\d+\) )?\^F|Clear messages \^L|⌕ )/u.test(
+  return /^ {2}(?:❯ | {2})(?:Scope \^S:|Filters (?:\(\d+\) )?\^F|Bootstrap \^B|Clear messages \^L|⌕ )/u.test(
     line,
   );
 }
@@ -444,7 +444,7 @@ export function currentPickerScreen(tui: PiTuiSession): string[] {
  * the same words, but it starts further to the right.
  */
 export function isWorkRow(line: string): boolean {
-  return /^ {2}(?:Working…|Canceling…|(?:Install|Enabl|Disabl|Uninstall|Updat|Reinstall|Prun)ing .*…|Still (?:install|enabl|disabl|uninstall|updat|reinstall|prun)ing .+\.|Fetching .+…(?: {3}Cancel \^X)?|(?:Fetch|Install)ing .+: \d+ of \d+ done(?: {3}Cancel \^X)?|(?:Updat|Reinstall)ing .+: \d+ of \d+ done|Still (?:fetch|install)ing\. Wait for it to finish\. {3}Cancel \^X) *$/u.test(
+  return /^ {2}(?:Working…|Canceling…|(?:Install|Enabl|Disabl|Uninstall|Updat|Reinstall|Prun|Add)ing .*…|Still (?:install|enabl|disabl|uninstall|updat|reinstall|prun|add)ing .+\.|Fetching .+…(?: {3}Cancel \^X)?|(?:Fetch|Install)ing .+: \d+ of \d+ done(?: {3}Cancel \^X)?|(?:Updat|Reinstall)ing .+: \d+ of \d+ done|Still (?:fetch|install)ing\. Wait for it to finish\. {3}Cancel \^X) *$/u.test(
     line,
   );
 }

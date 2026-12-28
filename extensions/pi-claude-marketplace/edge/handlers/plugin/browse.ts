@@ -48,6 +48,8 @@ import {
   omissions,
   unavailableText,
 } from "../../browser/install-outcome.ts";
+import { isMarketCommand } from "../../browser/market-command.ts";
+import { bootstrapEnd } from "../../browser/market-outcome.ts";
 import { marketplaceSource } from "../../browser/marketplace-source.ts";
 import { fetchReport, type UnreadCatalog } from "../../browser/operation.ts";
 import {
@@ -64,9 +66,8 @@ import {
 } from "../../browser/plugin-browser.ts";
 import { commandArgs, isTypable, selectionFlags } from "../../browser/shown-command.ts";
 import { offeredPluginCount } from "../../marketplace-counts.ts";
-import { generationProbeFor, runThroughScopeRootsGate } from "../../scope-roots-gate.ts";
-import { runThroughStateGenerationGate } from "../../state-generation-gate.ts";
 
+import { runMarketCommand, runThroughGates, type MarketActionHandlers } from "./browse-market.ts";
 import { parsePluginTarget, rejectArguments, type PluginCommandTarget } from "./shared.ts";
 
 import type {
@@ -97,7 +98,7 @@ const USAGE = "Usage: /claude:plugin browse";
  * (no circular factory). Each handler receives the browse command's own
  * notification run.
  */
-export interface BrowseActionHandlers {
+export interface BrowseActionHandlers extends MarketActionHandlers {
   readonly install: SubcommandHandler;
   readonly uninstall: UninstallHandler;
   readonly pluginInfo: (...params: [...Parameters<SubcommandHandler>, boolean?]) => Promise<void>;
@@ -324,16 +325,7 @@ async function runSelection(
       return;
     }
 
-    const route = { commandId: `plugin ${action}`, handler, args } as const;
-    await runThroughScopeRootsGate(route, ctx, derived, (view) =>
-      runThroughStateGenerationGate(
-        route,
-        ctx,
-        derived,
-        () => handler(args, ctx, derived, view),
-        generationProbeFor(view),
-      ),
-    );
+    await runThroughGates({ commandId: `plugin ${action}`, handler, args }, ctx, derived);
   });
 }
 
@@ -810,6 +802,13 @@ function needsReload(items: readonly TuiPresentation[]): boolean {
   );
 }
 
+/** Reads how a command about marketplaces ended. */
+function marketResult(items: readonly TuiPresentation[]): BrowserResult {
+  const market = bootstrapEnd(items);
+  const reload = needsReload(items);
+  return { text: market.text, info: undefined, success: !market.isError, reload, market };
+}
+
 /** The plugins that an update moved, by its events. Its rows can be missing after an error. */
 function movedBy(events: readonly UpdateProgress[]): string[] {
   return events.flatMap((event) =>
@@ -1280,6 +1279,10 @@ export function makeBrowseHandler(
             marketplaces,
             refresh,
             async perform(selection, check, control) {
+              if (isMarketCommand(selection)) {
+                return marketResult(await runMarketCommand(handlers, selection, ctx, run));
+              }
+
               if (control) {
                 return runFetch(selection, control, (followed) =>
                   runSelection(handlers, selection, ctx, run, { control: followed }),

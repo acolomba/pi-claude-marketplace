@@ -744,6 +744,17 @@ function small(columns, rows, close) {
 // Each production-only note identifies the part that needs the matching
 // public scenario. The shared prefix is still subject to full cell equality.
 cases.push(
+  route("BS1", empty, "X IgnoreDown Right Right Enter Back Exit"),
+  route(
+    "BS2-browse",
+    { ...empty, isOfficialPublished: true },
+    "X Enter Enter Right Right Right Enter Back Exit",
+  ),
+  route(
+    "BS2-failed",
+    { ...empty, isOfficialPublished: true, failure: lockHeld("Bootstrap", user) },
+    ["X Enter", fails, "Back Right Right Right Enter Enter Down Enter Back Exit"],
+  ),
   route("E3", catalog([tools(user)], []), "X Ignore I Exit"),
   route("E4", half, "B Enter Back I Exit", "Unreadable file and diagnostic"),
   route(
@@ -3021,7 +3032,22 @@ export function* journeys(scenario, all) {
 // Feature, exact title and examples. Each row identifies one production branch,
 // all example values, its one-based outcome step and the isolated fault to inject.
 const branches = [
-  ["browse", "Both commands keep an empty browser open", [["E1", [], 8, "lost row"]]],
+  ["browse", "Both commands keep an empty browser open", [["E1", [], 11, "lost row"]]],
+  [
+    "bootstrap",
+    "Bootstrap is the first control of an empty browser",
+    [["BS1", [], 16, "unexpected request"]],
+  ],
+  [
+    "bootstrap",
+    "Bootstrap adds the official marketplace and shows its plugins",
+    [["BS2-browse", [], 6, "lost result"]],
+  ],
+  [
+    "bootstrap",
+    "A failed Bootstrap can be tried again from its message",
+    [["BS2-failed", [], 6, "wrong reason"]],
+  ],
   ["browse", "Both commands show the same local offers", [["E2", [], 14, "lost row"]]],
   ["browse", "An empty marketplace offers no install action", [["E3", [], 5, "lost row"]]],
   ["browse", "An unreadable catalog leaves the other offers usable", [["E4", [], 12, "lost row"]]],

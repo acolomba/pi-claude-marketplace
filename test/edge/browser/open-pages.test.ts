@@ -167,7 +167,7 @@ describe("renewPages", () => {
 
   test("leaves a page without a record as it is", () => {
     // arrange
-    const kinds = ["root", "filters", "message", "clear", "document"] as const;
+    const kinds = ["root", "filters", "message", "clear", "document", "bootstrap"] as const;
     const everything = { kind: "change", market: undefined, ...choices } as const;
     const before = [...kinds.map((kind) => ({ kind })), everything];
     const positions = before.map((page) => ({ page }));

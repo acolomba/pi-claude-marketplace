@@ -4,6 +4,7 @@ import type { FetchedSource } from "../../orchestrators/plugin/fetch.ts";
 import type { ShownOffer } from "../../orchestrators/plugin/omitted-parts.ts";
 import type { PluginInfoRow } from "../../shared/notification-types.ts";
 import type { Scope } from "../../shared/types.ts";
+import type { MarketCommand } from "./market-command.ts";
 import type { Work } from "./operation.ts";
 import type {
   BulkChange,
@@ -16,7 +17,7 @@ import type { PluginName } from "./selection.ts";
 
 /** What an operation was asked to do, without the preview that the user confirmed. */
 export type Selection =
-  Omit<PluginChange, "expectedRemoval"> | BulkFetch | BulkChange | BulkInstall;
+  Omit<PluginChange, "expectedRemoval"> | BulkFetch | BulkChange | BulkInstall | MarketCommand;
 
 /**
  * PBL-07: what an update may leave out. Either no more than its form showed, or `any` part:

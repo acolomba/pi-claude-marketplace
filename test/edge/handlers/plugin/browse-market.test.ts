@@ -1,0 +1,138 @@
+import assert from "node:assert/strict";
+import { mkdir, symlink, writeFile } from "node:fs/promises";
+import path from "node:path";
+import test, { type TestContext } from "node:test";
+
+import { It, mock, verify, when } from "strong-mock";
+
+import { bootstrap } from "../../../../extensions/pi-claude-marketplace/edge/browser/market-command.ts";
+import {
+  type MarketActionHandlers,
+  runMarketCommand,
+  runThroughGates,
+} from "../../../../extensions/pi-claude-marketplace/edge/handlers/plugin/browse-market.ts";
+import { locationsFor } from "../../../../extensions/pi-claude-marketplace/persistence/locations.ts";
+import { notify } from "../../../../extensions/pi-claude-marketplace/shared/notification-dispatch.ts";
+import { createHermeticEnvironment } from "../../../platform/hermetic-environment.ts";
+import { runWithNothingLoaded } from "../../../shared/notification-run-seeds.ts";
+
+import type { SubcommandHandler } from "../../../../extensions/pi-claude-marketplace/edge/router.ts";
+import type { ExtensionCommandContext } from "../../../../extensions/pi-claude-marketplace/platform/pi-api.ts";
+
+async function arrange(t: TestContext) {
+  const environment = await createHermeticEnvironment(t, "browse-market-");
+  const { cwd } = environment;
+  const ctx = mock<ExtensionCommandContext>({ exactParams: true, name: "command context" });
+  when(() => ctx.cwd)
+    .thenReturn(cwd)
+    .anyTimes();
+  when(() => ctx.mode)
+    .thenReturn("tui")
+    .anyTimes();
+  return { ...environment, ctx };
+}
+
+function marketHandlers(changes: Partial<MarketActionHandlers> = {}): MarketActionHandlers {
+  const unused = mock<SubcommandHandler>({ exactParams: true, name: "marketplace handler" });
+  return {
+    bootstrap: unused,
+    marketplaceAdd: unused,
+    marketplaceRemove: unused,
+    marketplaceUpdate: unused,
+    marketplaceAutoupdate: unused,
+    marketplaceNoautoupdate: unused,
+    ...changes,
+  };
+}
+
+test("PBM-03: Bootstrap runs its typed handler without arguments and gives its rows", async (t) => {
+  // arrange
+  const { ctx } = await arrange(t);
+  const calls: Parameters<SubcommandHandler>[] = [];
+  const handlers = marketHandlers({
+    bootstrap: async (...call) => {
+      await Promise.resolve();
+      calls.push(call);
+      const [, context, run] = call;
+      notify(context, run, {
+        marketplaces: [
+          {
+            name: "claude-plugins-official",
+            scope: "user",
+            status: "added",
+            severity: "info",
+            plugins: [],
+          },
+        ],
+      });
+    },
+  });
+
+  // act
+  const items = await runMarketCommand(handlers, bootstrap, ctx, runWithNothingLoaded());
+
+  // assert
+  assert.deepStrictEqual(
+    calls.map(([args, context, , view]) => [args, context === ctx, view]),
+    [["", true, undefined]],
+  );
+  assert.deepStrictEqual(
+    items.map(({ presentation }) => presentation.kind),
+    ["cascade"],
+  );
+});
+
+for (const { title, prepare, expected } of [
+  {
+    title: "one scope is of another generation",
+    prepare: async (cwd: string) => {
+      const { extensionRoot } = locationsFor("project", cwd);
+      await mkdir(extensionRoot, { recursive: true });
+      const state = JSON.stringify({ schemaVersion: 3, marketplaces: {} });
+      await writeFile(path.join(extensionRoot, "state.json"), state);
+    },
+    expected: /project scope refused: this release does not read its state\.json/u,
+  },
+  {
+    title: "both scopes are one folder",
+    prepare: (cwd: string, agentDir: string) => symlink(agentDir, path.join(cwd, ".pi")),
+    expected: /both scopes share one store, and nothing was changed/u,
+  },
+]) {
+  test("ISO-01, GEN-03: the gates refuse a marketplace command while " + title, async (t) => {
+    // arrange
+    const { ctx, cwd, agentDir } = await arrange(t);
+    await prepare(cwd, agentDir);
+
+    // act
+    const items = await runMarketCommand(marketHandlers(), bootstrap, ctx, runWithNothingLoaded());
+
+    // assert
+    assert.ok(items.length);
+    assert.match(items.map(({ text }) => text).join("\n"), expected);
+  });
+}
+
+// eslint-disable-next-line sonarjs/assertions-in-tests -- strong-mock verify is the assertion Sonar cannot follow here
+test("a read behind the gates gets the view of the only store", async (t) => {
+  // arrange
+  const { ctx, cwd, agentDir } = await arrange(t);
+  await symlink(agentDir, path.join(cwd, ".pi"));
+  const run = runWithNothingLoaded();
+  const ui = mock<ExtensionCommandContext["ui"]>({ exactParams: true, name: "UI" });
+  when(() => ctx.ui)
+    .thenReturn(ui)
+    .anyTimes();
+  when(() => {
+    ui.notify(It.isString(), "warning");
+  }).thenReturn();
+  const handler = mock<SubcommandHandler>({ exactParams: true, name: "info handler" });
+  when(() => handler("app@tools", ctx, run, { scope: "user" })).thenResolve();
+
+  // act
+  await runThroughGates({ commandId: "plugin info", handler, args: "app@tools" }, ctx, run);
+
+  // assert
+  verify(handler);
+  verify(ui);
+});

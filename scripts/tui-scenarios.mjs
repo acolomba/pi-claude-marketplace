@@ -185,7 +185,7 @@ function gitOffer({ name, repository, pinned }) {
 
 function readOffer(offers, name, step) {
   const { text } = step;
-  if (text.endsWith("is published as a dir source")) {
+  if (/ is published as (?:a dir source|the official marketplace)$/u.test(text)) {
     offers.set(name, []);
   }
 
@@ -1512,7 +1512,7 @@ function seedNotes(app, fixture) {
 
 /**
  * The pin keeps the form or the question of an operation that failed. Pi leaves it, except
- * the form of an installation or a change of several plugins.
+ * the page of Bootstrap and the form of an installation or a change of several plugins.
  */
 function leaveAfterFailure(app) {
   const handleInput = app.handleInput.bind(app);
@@ -1526,7 +1526,11 @@ function leaveAfterFailure(app) {
     const { notice, detail } = app;
     const { operation, subject } = detail ?? {};
     const changesSeveral = ["update", "reinstall", "prune"].includes(operation) && !subject?.market;
-    if (changesSeveral || (operation === "install" && Array.isArray(subject))) {
+    if (
+      operation === "bootstrap" ||
+      changesSeveral ||
+      (operation === "install" && Array.isArray(subject))
+    ) {
       return;
     }
 

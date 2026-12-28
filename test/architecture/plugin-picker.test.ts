@@ -145,6 +145,8 @@ describe("isControlRow", () => {
     "  ❯ Filters (12) ^F",
     "    ⌕ Search plugins…",
     "  ❯ ⌕ lint",
+    "    Bootstrap ^B",
+    "  ❯ Bootstrap ^B",
   ]) {
     test("recognizes the control row " + JSON.stringify(line), () => {
       // act
@@ -161,6 +163,8 @@ describe("isControlRow", () => {
     "    Scope  [user]  ./tools",
     "          Scope ^S: (x) All",
     "          Filters ^F",
+    "          Bootstrap ^B",
+    "  ❯ Bootstrap",
     "          ⌕ Search plugins…",
     "  ‹ tools [project]",
     "",
@@ -185,6 +189,8 @@ describe("isWorkRow", () => {
     "Still reinstalling app. Wait for it to finish.",
     "Pruning unused dependencies…",
     "Still pruning unused dependencies. Wait for it to finish.",
+    "Adding claude-plugins-official…",
+    "Still adding claude-plugins-official. Wait for it to finish.",
   ];
   for (const row of [
     ...rows.flatMap((text) => ["  " + text, "  " + text + "    "]),

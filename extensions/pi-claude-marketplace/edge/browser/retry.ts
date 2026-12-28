@@ -3,6 +3,7 @@
 import { isDeepStrictEqual } from "node:util";
 
 import { isInstallable } from "./install-form.ts";
+import { isMarketCommand, type MarketCommand } from "./market-command.ts";
 import { isTypable } from "./shown-command.ts";
 
 import type { PluginInfoRow, Reason } from "../../shared/notification-types.ts";
@@ -309,6 +310,11 @@ function remainingFetch(
   return only.length ? { ...selection, only } : undefined;
 }
 
+/** Whether any scope has the marketplace that Bootstrap adds. Then nobody needs it again. */
+function isAdded(markets: readonly MarketplaceEntry[], { marketplace }: MarketCommand): boolean {
+  return markets.some(({ name }) => name === marketplace);
+}
+
 /**
  * What a new attempt would do now, or nothing when nothing is left. It has the
  * scope, the configuration and the options of the first attempt, and of several
@@ -323,6 +329,10 @@ export function retrySelection(
   const { selection, unfinished, mayRetry } = message;
   if (!mayRetry) {
     return undefined;
+  }
+
+  if (isMarketCommand(selection)) {
+    return isAdded(markets, selection) ? undefined : selection;
   }
 
   if (isBatch(selection)) {

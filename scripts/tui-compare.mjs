@@ -839,7 +839,7 @@ function checkPlainDestination(scenario, index, lines) {
 const back = { name: "Back", text: "\x1b" };
 const failureRule = "03-CASES.md#a-failure-on-both-sides";
 // The pin keeps the form or the question of an operation that failed. Pi leaves it, except
-// the form of an installation or a change of several plugins.
+// the page of Bootstrap and the form of an installation or a change of several plugins.
 const isForm = ({ rows }) =>
   /^ {2}‹ (?!Install · \d+ plugins?$)(?:(?:Install|Fetch(?: plugins)?|Uninstall|Enable|Disable|Update|Reinstall) · .+|Uninstall .+\?)$/u.test(
     rowText(rows[3]),
@@ -1262,6 +1262,9 @@ const lengths = {
   "G12-fade": 6,
   "G13-market": 16,
   "C11-forged": 9,
+  BS1: 7,
+  "BS2-browse": 9,
+  "BS2-failed": 13,
   "W1-move": 14,
   "W2-busy": 10,
   "W3-late": 10,
@@ -1928,9 +1931,10 @@ async function stagedControls(folder, scenario, frames) {
   const allowance = result.changes.find(({ control }) => control === "? help");
   assert.ok(allowance);
   const text = approved.raw.rows.map(rowText).join("\n");
-  assert.doesNotMatch(text, /\? help|Bootstrap|Pending/);
+  assert.doesNotMatch(text, /\? help|Pending/);
+  assert.equal(text.includes("Bootstrap ^B"), scenario.id === "E1");
   const content = {
-    E1: /1\/5 .*\n.*\n.*No marketplaces.*\n.*marketplace add <source>/,
+    E1: /1\/5 .*\n.*\n {2}❯ Bootstrap \^B\n.*No marketplaces.*\n.*marketplace add <source>/,
     "C9-start": /❯ \[ \] ○ app.*\n {10}│ ❯ Install/u,
     I1: /❯ \[ \] ○ formatter/,
   };
@@ -2655,6 +2659,7 @@ if (mode === "--negative") {
   test("the first control that Pi has takes the marker of an empty browser", async () => {
     const { fixture } = cases.find(({ id }) => id === "E1");
     const guidance = [
+      "❯ Bootstrap ^B",
       "No marketplaces. After closing, run",
       "/claude:plugin marketplace add <source>",
     ];
@@ -2670,9 +2675,7 @@ if (mode === "--negative") {
 
       for (const tab of ["Browse", "Marketplaces"]) {
         assert.deepEqual(rows(tab, everyName), guidance);
-        const names = without("bootstrap");
-        assert.deepEqual(rows(tab, names), ["❯ Bootstrap ^B", ...guidance]);
-        const add = without("bootstrap", "add marketplace");
+        const add = without("add marketplace");
         assert.match(
           rows(tab, add)[0],
           /^❯ (?:Bootstrap \^B|Add marketplace \^N {3}Bootstrap \^B)$/u,
@@ -3028,6 +3031,7 @@ if (mode === "--negative") {
       ...["Q1", "Q2", "Q3", "U1", "U2", "V5", "V30"],
       ...["R31", "R32", "R33", "R34"],
       ...["E32", "E33", "E34", "E35", "E36"],
+      ...["BS1", "BS2"],
       ...["B8", "B9", "P30", "P31", "P32", "P33", "P34"],
       "G1",
       "G2",

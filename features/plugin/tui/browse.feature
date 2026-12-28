@@ -5,10 +5,19 @@ Feature: Plugin TUI browse
 
   Scenario: Both commands keep an empty browser open
     When the user opens the plugin picker with "/claude:plugin" in pi's terminal
+    Then the plugin browser shows these controls:
+      """
+      ❯ Bootstrap ^B
+      """
     Then the plugin browser shows these rows:
       """
       No marketplaces. After closing, run
       /claude:plugin marketplace add <source>
+      """
+    Then the plugin browser shows these hints:
+      """
+      Enter select
+      ← → tabs · Esc close
       """
     When the user presses "Right" in the plugin browser
     Then the plugin browser shows these rows:
@@ -18,10 +27,19 @@ Feature: Plugin TUI browse
     When the user presses "Escape" in the plugin browser
     Then the plugin picker is closed without a duplicate notice
     When the user opens the plugin picker with "/claude:plugin browse" in pi's terminal
+    Then the plugin browser shows these controls:
+      """
+      ❯ Bootstrap ^B
+      """
     Then the plugin browser shows these rows:
       """
       No marketplaces. After closing, run
       /claude:plugin marketplace add <source>
+      """
+    Then the plugin browser shows these hints:
+      """
+      Enter select
+      ← → tabs · Esc close
       """
     When the user presses "Right" in the plugin browser
     Then the plugin browser shows these rows:
