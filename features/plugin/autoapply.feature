@@ -658,3 +658,37 @@ Feature: Plugin autoapply
     Then the results list these marketplaces and plugins:
       | marketplace name | marketplace scope | id            | name | status    | reasons | scope   | version |
       | fixtures         | project           | demo@fixtures | demo | installed |         | project | 1.0.0   |
+
+  Scenario: An autoapply session says that the hooks of a second plugin with the same plugin.json name do not run
+    Given the marketplace "fixtures" is published as a dir source
+    Given the marketplace "fixtures" offers these plugins:
+      | name  | version |
+      | demo  | 1.0.0   |
+      | audit | 1.0.0   |
+    Given the published plugin "demo" of the marketplace "fixtures" has these hooks, each recording its runs:
+      | name  | event      | matcher |
+      | guard | PreToolUse | Bash    |
+    Given the published plugin "audit" of the marketplace "fixtures" has the file ".claude-plugin/plugin.json" with this text:
+      """
+      {"name":"demo","version":"1.0.0"}
+      """
+    Given the published plugin "audit" of the marketplace "fixtures" has these hooks, each recording its runs:
+      | name  | event      | matcher |
+      | watch | PreToolUse | Bash    |
+    Given a config in scope project and layer base, with this text:
+      """
+      { "autoapply": true }
+      """
+    Given the marketplace "fixtures" is added to the project scope
+    Given the user has run "/claude:plugin install demo@fixtures --scope project"
+    Given a config in scope project and layer base, with these plugins:
+      | marketplace | plugin | enabled |
+      | fixtures    | demo   |         |
+      | fixtures    | audit  |         |
+    When the user reloads pi
+    Then the session reports these results:
+      | kind                      | severity | needs reload | summary                             | tally label | tally failures | tally warnings |
+      | reconcile-applied-cascade | warning  | true         | A plugin operation needs attention. | Reconcile   | 0              | 1              |
+    Then the results list these marketplaces and plugins:
+      | marketplace name | marketplace scope | id             | name  | status    | reasons | scope   | version | cause chain                                                                                                      | cause truncated | leaks | rollback partial |
+      | fixtures         | project           | audit@fixtures | audit | installed |         | project | 1.0.0   | the hooks do not run: "demo" is also the name of demo@fixtures [project], and one plugin per name runs its hooks | false           |       |                  |

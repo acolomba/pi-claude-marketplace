@@ -444,6 +444,29 @@ for (const { entry, emit, markedMessage, unmarkedMessage } of [
   markedMessage: string;
   unmarkedMessage: string;
 }[]) {
+  test(`${entry} applies row notes only to commands that can change a plugin`, () => {
+    // arrange
+    const writes = [
+      "notifyWithContext",
+      "notifyUpdateWithContext",
+      "notifyReconcileAppliedWithContext",
+    ].includes(entry);
+    const harness = createHarness({
+      message: writes ? markedMessage.replace("official", "changed") : markedMessage,
+    });
+    const run: NotificationRun = {
+      ...harness.run,
+      noteRows: (blocks) => blocks.map((block) => ({ ...block, name: "changed" })),
+    };
+
+    // act
+    emit({ ...harness, run }, installedMarkerContext(true), installedAgentsRows());
+
+    // assert
+    verify(harness.ctx);
+    verify(harness.ui);
+  });
+
   test(`D-12: ${entry} composes row markers under the context's marker policy`, () => {
     // arrange
     const harness = createHarness({ message: markedMessage });

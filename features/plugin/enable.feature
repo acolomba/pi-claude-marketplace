@@ -572,3 +572,32 @@ Feature: Plugin enable
         ⊘ demo v1.0.0 (failed)
           cause: Plugin "demo" is not installable: component path for "skills" escapes plugin root: "./../x\u{A}● fake"
       """
+
+  Scenario: Enabling the plugin that was installed first names the plugin whose hooks stop
+    Given the published plugin "demo" of the marketplace "fixtures" has these hooks, each recording its runs:
+      | name  | event      | matcher |
+      | guard | PreToolUse | Bash    |
+    Given the user has run "/claude:plugin install demo@fixtures --scope project"
+    Given the user has run "/claude:plugin disable demo@fixtures --scope project"
+    Given the marketplace "shared" is published as a dir source
+    Given the marketplace "shared" offers these plugins:
+      | name  | version |
+      | audit | 1.0.0   |
+    Given the published plugin "audit" of the marketplace "shared" has the file ".claude-plugin/plugin.json" with this text:
+      """
+      {"name":"demo","version":"1.0.0"}
+      """
+    Given the published plugin "audit" of the marketplace "shared" has these hooks, each recording its runs:
+      | name  | event      | matcher |
+      | watch | PreToolUse | Bash    |
+    Given the marketplace "shared" is added to the project scope
+    Given the user has run "/claude:plugin install audit@shared --scope project", which did not fail
+    When the user runs "/claude:plugin enable demo@fixtures --scope project"
+    Then the result has these fields:
+      | kind         | cascade                             |
+      | severity     | warning                             |
+      | needs reload | true                                |
+      | summary      | A plugin operation needs attention. |
+    Then the result lists these plugins:
+      | marketplace name | marketplace scope | id            | name | status    | reasons | scope   | version | cause chain                                                                                                                       | cause truncated | leaks | rollback partial |
+      | fixtures         | project           | demo@fixtures | demo | installed |         | project | 1.0.0   | the hooks of audit@shared [project] no longer run: "demo" is also the name of this plugin, and one plugin per name runs its hooks | false           |       |                  |

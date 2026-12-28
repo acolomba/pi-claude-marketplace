@@ -2053,3 +2053,38 @@ Feature: Plugin apply
       | drops the connection                                 | network unreachable     | git clone --depth failed: network, exit code 128, git printed: {git output}, fetched https://{git host}/acme/ghp.git                                                                                                                                                                                                                                                                                                                                                                                                                        |
       | answers 503                                          | network error           | git clone --depth failed: network, exit code 128, git printed: {git output}, fetched https://{git host}/acme/ghp.git                                                                                                                                                                                                                                                                                                                                                                                                             |
       | requires the user "alice" with the password "secret" | authentication required | git clone --depth failed: https-auth, exit code 128, HTTPS authentication with {git host} failed. Make sure that your git credential helper has a valid credential for {git host}, for example a personal access token. This extension runs git with terminal prompts and askpass programs turned off, and it tells credential helpers not to prompt. So git can only use a credential that it gets without asking you, such as one that a credential helper already holds., git printed: {git output}, fetched https://{git host}/acme/ghp.git |
+
+  Scenario: Applying a second plugin with the same plugin.json name says that its hooks do not run
+    Given the published plugin "demo" of the marketplace "fixtures" has these hooks, each recording its runs:
+      | name  | event      | matcher |
+      | guard | PreToolUse | Bash    |
+    Given the marketplace "fixtures" is added to the project scope
+    Given the user has run "/claude:plugin install demo@fixtures --scope project"
+    Given the marketplace "shared" is published as a dir source
+    Given the marketplace "shared" offers these plugins:
+      | name  | version |
+      | audit | 1.0.0   |
+    Given the published plugin "audit" of the marketplace "shared" has the file ".claude-plugin/plugin.json" with this text:
+      """
+      {"name":"demo","version":"1.0.0"}
+      """
+    Given the published plugin "audit" of the marketplace "shared" has these hooks, each recording its runs:
+      | name  | event      | matcher |
+      | watch | PreToolUse | Bash    |
+    Given the marketplace "shared" is added to the project scope
+    Given a config in scope project and layer base, with these plugins:
+      | marketplace | plugin | enabled |
+      | fixtures    | demo   |         |
+      | shared      | audit  |         |
+    When the user runs "/claude:plugin apply --scope project"
+    Then the result has these fields:
+      | kind           | reconcile-applied-cascade           |
+      | severity       | warning                             |
+      | needs reload   | true                                |
+      | summary        | A plugin operation needs attention. |
+      | tally label    | Reconcile                           |
+      | tally failures | 0                                   |
+      | tally warnings | 1                                   |
+    Then the result lists these plugins:
+      | marketplace name | marketplace scope | id           | name  | status    | reasons | scope   | version | cause chain                                                                                                      | cause truncated | leaks | rollback partial |
+      | shared           | project           | audit@shared | audit | installed |         | project | 1.0.0   | the hooks do not run: "demo" is also the name of demo@fixtures [project], and one plugin per name runs its hooks | false           |       |                  |

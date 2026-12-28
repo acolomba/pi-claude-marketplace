@@ -31,7 +31,7 @@ import { plannedRangeVersion } from "./dependency-plan.ts";
 import { materializeLatestVersion } from "./materialize-latest.ts";
 import { recordDegradeBaselineReader } from "./mcp-verdict-read.ts";
 import { isUpdatePreflightOutcome, preparePluginUpdate } from "./update-preflight.ts";
-import { updatedRowFromOutcome } from "./update-row.ts";
+import { appendCause, updatedRowFromOutcome } from "./update-row.ts";
 import { assertUpdateNamesFree } from "./update-swap.ts";
 
 import type { ClaudeEnv } from "../../domain/claude-mcp-variables.ts";
@@ -292,10 +292,9 @@ function withPackageNote(row: MovedRow, note: string | undefined): MovedRow {
     return row;
   }
 
-  const noteCause = new Error(redactAbsolutePaths(note));
   return {
     ...row,
-    cause: row.cause === undefined ? noteCause : new Error(row.cause.message, { cause: noteCause }),
+    cause: appendCause(row.cause, redactAbsolutePaths(note)),
     severity: "warning",
   };
 }

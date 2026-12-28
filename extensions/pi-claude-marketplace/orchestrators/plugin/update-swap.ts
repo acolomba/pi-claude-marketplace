@@ -102,6 +102,7 @@ import { resolutionFor } from "../../domain/plugin-resolver.ts";
 import { asAbsolutePluginRoot } from "../../domain/plugin-root.ts";
 import { declaredOptions, resolveOptions } from "../../domain/user-config.ts";
 import {
+  type PluginInstallRecord,
   mcpServerConfigsOf,
   replaceCompatibility,
   replaceUserConfig,
@@ -138,6 +139,7 @@ import {
 } from "../workflow-claims.ts";
 
 import { discoverGeneratedNames } from "./discover-names.ts";
+import { hookNameFacts } from "./hook-names.ts";
 import { readRecordMcpVerdict } from "./mcp-verdict-read.ts";
 import { degradeBaselineOf, mcpDependencyOf, newlyDroppedKinds } from "./mcp-verdict.ts";
 import {
@@ -1094,6 +1096,7 @@ function applyAllSuccessRecordFields(sRecord: PluginStateRecord, preflight: Plug
  * caller cannot mistake this for a `state finalize failed` outcome.
  */
 async function refreshHooksCacheAfterUpdate(
+  record: PluginInstallRecord,
   args: ThreePhaseArgs,
   installable: MaterializablePlugin,
 ): Promise<void> {
@@ -1103,6 +1106,7 @@ async function refreshHooksCacheAfterUpdate(
     args.hooksRouting.rebuildRoutingTables();
     if (installable.hooksValue !== undefined) {
       await args.hooksRouting.readAndCachePluginHooks({
+        ...hookNameFacts(plugin, record),
         scope: args.scope,
         marketplace,
         plugin,
@@ -1221,7 +1225,7 @@ async function finalizeUpdateRecord(
   // Route visibility follows the state guard's durable auto-save. A failed
   // state write therefore leaves the lifecycle runtime untouched.
   if (allSucceeded) {
-    await refreshHooksCacheAfterUpdate(args, installable);
+    await refreshHooksCacheAfterUpdate(committed, args, installable);
   }
 
   return committed;

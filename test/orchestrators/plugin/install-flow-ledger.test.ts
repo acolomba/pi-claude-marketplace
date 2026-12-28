@@ -72,6 +72,7 @@ import { createNotificationBoundary } from "../../edge/notification-boundary.ts"
 import { captureDebugLog } from "../../platform/debug-log-capture.ts";
 import { setGitHubBaseUrl } from "../../shared/github-base-url-environment.ts";
 import { runWithNothingLoaded } from "../../shared/notification-run-seeds.ts";
+import { marketplaceRecord, pluginRecord } from "../scope-state-seeds.ts";
 
 import {
   createGitOps,
@@ -19958,6 +19959,19 @@ for (const rootFails of [false, true]) {
   });
 }
 
+function hookState(): ExtensionState {
+  return {
+    schemaVersion: STATE_SCHEMA_VERSION,
+    marketplaces: {
+      mp: marketplaceRecord("mp", "project", "/market", {
+        app: { ...pluginRecord("/market/plugins/app", true), manifestName: "tools" },
+        dep: pluginRecord("/market/plugins/dep", true),
+        evil: pluginRecord("/market/plugins/evil", true),
+      }),
+    },
+  };
+}
+
 interface RecordingHooksRouting {
   readonly routing: InstallHooksRouting;
   readonly reads: Parameters<InstallHooksRouting["readAndCachePluginHooks"]>[0][];
@@ -19994,6 +20008,7 @@ test("HSRC-05: an install fills the router from the staged copy of each member t
 
   // act
   await hydrateInstalledHooks({
+    state: hookState(),
     hooksRouting: routing,
     scope: "project",
     cwd,
@@ -20027,6 +20042,8 @@ test("HSRC-05: an install fills the router from the staged copy of each member t
       hooksJsonPath: path.join(locationsFor("project", cwd).hooksDir, "app", "hooks.json"),
       cwd,
       logPrefix: "install",
+      prefix: "tools",
+      installedAt: "2026-08-31T00:00:00.000Z",
       options,
     },
   ]);
@@ -20041,6 +20058,7 @@ test("HSRC-05: an install whose members staged no hooks leaves the router alone"
 
   // act
   await hydrateInstalledHooks({
+    state: hookState(),
     hooksRouting: routing,
     scope: "project",
     cwd,
@@ -20074,6 +20092,7 @@ test("NFR-10: a staged copy that a symlink leads out of the hooks directory is a
 
   // act
   await hydrateInstalledHooks({
+    state: hookState(),
     hooksRouting: routing,
     scope: "project",
     cwd,

@@ -228,6 +228,32 @@ export const PLUGIN_ENABLE_FIXTURES: FixtureMap = {
       },
     },
 
+    "enable-takes-hook-name": {
+      pi: piWithBothLoaded(),
+      expectedSeverity: "warning",
+      message: {
+        marketplaces: [
+          {
+            name: "acme",
+            scope: "user",
+            plugins: [
+              {
+                name: "acme-tools",
+                severity: "warning",
+                needsReload: true,
+                dependencies: [],
+                status: "installed",
+                version: "1.0.0",
+                cause: new Error(
+                  'the hooks of core@other [project] no longer run: "tools" is also the name of this plugin, and one plugin per name runs its hooks',
+                ),
+              },
+            ],
+          },
+        ],
+      },
+    },
+
     "enable-idempotent": {
       pi: piWithBothLoaded(),
       // Idempotent no-op -- benign reason routes to info per UXG-02 / D-28-06.

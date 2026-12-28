@@ -3746,7 +3746,7 @@ test("HSRC-05: a swap fills the routing cache from the staged copy of the hooks 
   const cwd = await seedResourcesUpdate(t, NO_RESOURCES, { version: "2.0.0", hasSkill: false });
   await writeFile(
     path.join(cwd, "mp-src", "plugins", "hello", ".claude-plugin", "plugin.json"),
-    JSON.stringify({ name: "hello", version: "2.0.0", hooks: INLINE_PRE_TOOL_USE }),
+    JSON.stringify({ name: "tools", version: "2.0.0", hooks: INLINE_PRE_TOOL_USE }),
   );
   const runtime = createHooksRuntime();
   runtime.recordProjectTrust(cwd, true);
@@ -3769,6 +3769,8 @@ test("HSRC-05: a swap fills the routing cache from the staged copy of the hooks 
     scope: "project",
     marketplace: "mp",
     plugin: "hello",
+    prefix: "hello",
+    installedAt: "2026-01-01T00:00:00.000Z",
     resolvedSource: asAbsolutePluginRoot(path.join(cwd, "mp-src", "plugins", "hello")),
     hooksJsonPath: "old",
     cwd,
@@ -3787,6 +3789,13 @@ test("HSRC-05: a swap fills the routing cache from the staged copy of the hooks 
   await swapPluginUpdate(args, preflight, UPDATE_POLICY);
 
   // assert
+  assert.deepStrictEqual(
+    Array.from(runtime.parsedConfigEntries().values(), ({ prefix, installedAt }) => ({
+      prefix,
+      installedAt,
+    })),
+    [{ prefix: "tools", installedAt: "2026-01-01T00:00:00.000Z" }],
+  );
   assert.deepStrictEqual(before, ["hello"]);
   assert.deepStrictEqual(duringRead, [[]]);
   assert.deepStrictEqual(
@@ -3813,6 +3822,8 @@ test("HSRC-05: a swap to a version that declares no hooks drops the plugin's rou
     scope: "project",
     marketplace: "mp",
     plugin: "hello",
+    prefix: "hello",
+    installedAt: "2026-01-01T00:00:00.000Z",
     resolvedSource: asAbsolutePluginRoot(path.join(cwd, "mp-src", "plugins", "hello")),
     hooksJsonPath: stagedPath,
     cwd,

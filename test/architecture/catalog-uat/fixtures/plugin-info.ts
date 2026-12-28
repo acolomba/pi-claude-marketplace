@@ -566,6 +566,26 @@ export const PLUGIN_INFO_FIXTURES: FixtureMap = {
       },
     },
 
+    "installed-hooks-held-by-another-plugin": {
+      pi: piWithBothLoaded(),
+      message: {
+        kind: "plugin-info",
+        marketplaceName: "acme",
+        marketplaceScope: "project",
+        marketplaceDetails: { autoupdate: false },
+        plugin: {
+          status: "installed",
+          name: "acme-tools",
+          version: "1.0.0",
+          componentsResolved: true,
+          components: { hooks: [{ event: "PreToolUse", matcher: "Bash" }] },
+          notes: [
+            'the hooks do not run: "tools" is also the name of core@other [user], and one plugin per name runs its hooks. Disable or uninstall the copy that you do not need.',
+          ],
+        },
+      },
+    },
+
     // ENBL-16 / ENBL-17: a recorded-but-disabled record the manifest no longer
     // declares. `status: "disabled"` on a `PluginInfoRow` is what the reroute
     // added: the row travels the shared block builder, so it carries the

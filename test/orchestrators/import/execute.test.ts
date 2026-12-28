@@ -5062,6 +5062,8 @@ async function seedHookRoute(
     logPrefix: "import owner route fixture",
     marketplace,
     plugin,
+    prefix: plugin,
+    installedAt: "2026-01-01T00:00:00.000Z",
     resolvedSource: asAbsolutePluginRoot(pluginRoot),
     scope: "project",
     options: resolveOptions(undefined),

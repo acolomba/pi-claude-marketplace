@@ -2170,8 +2170,14 @@ describe("registerClaudePluginCommand", () => {
     when(() => ctx.hasUI)
       .thenReturn(true)
       .times(1);
-    // One run per invocation, usage errors included; the usage error probes nothing.
-    const { registration, verifyRegistrar } = registerCommandUnderTest({ runs: 1 });
+    const routing = createHooksRouting(createHooksRuntime(), { readHooksJson });
+    const claims = t.mock.fn(routing.hookNameClaims);
+    const { registration, verifyRegistrar } = registerCommandWithCache(
+      createCompletionCache(),
+      { ...routing, hookNameClaims: claims },
+      undefined,
+      { runs: 1 },
+    );
     const expectedNotifications: readonly Notification[] = [
       {
         message: `Unknown subcommand: "frobnicate".\n\n${EXPECTED_SESSIONFUL_USAGE}`,
@@ -2183,6 +2189,7 @@ describe("registerClaudePluginCommand", () => {
     await registration.handler("frobnicate", ctx);
 
     // assert
+    assert.strictEqual(claims.mock.callCount(), 1);
     assert.deepStrictEqual(notifications, expectedNotifications);
     verifyBoundary();
     verifyRegistrar();

@@ -2,6 +2,7 @@ import assert from "node:assert/strict";
 import test from "node:test";
 
 import {
+  appendCause,
   constraintCauseFor,
   revisionCommits,
   revisionVersionSlot,
@@ -1157,4 +1158,25 @@ test("UPR-02 / UPR-03: a partial update at the same version names the moved comm
     status: "partially-installed",
     version: "1.0.0",
   });
+});
+
+test("appends a note to an empty cause or a chain without changing earlier errors", () => {
+  // arrange
+  const first = new Error("first");
+  const pair = new Error("first", { cause: new Error("second") });
+
+  // act
+  const single = appendCause(undefined, "first");
+  const double = appendCause(first, "second");
+  const triple = appendCause(pair, "third");
+
+  // assert
+  assert.deepStrictEqual(single, new Error("first"));
+  assert.deepStrictEqual(double, pair);
+  assert.deepStrictEqual(
+    triple,
+    new Error("first", { cause: new Error("second", { cause: new Error("third") }) }),
+  );
+  assert.deepStrictEqual(first, new Error("first"));
+  assert.deepStrictEqual(pair, new Error("first", { cause: new Error("second") }));
 });

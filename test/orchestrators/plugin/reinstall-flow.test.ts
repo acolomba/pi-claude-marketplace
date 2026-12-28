@@ -4269,6 +4269,8 @@ test("WR-03: reinstallPlugin round-trips the plugin's routing-table entries with
         scope: "project",
         marketplace: "mp",
         plugin: "hello",
+        prefix: "hello",
+        installedAt: "2026-01-01T00:00:00.000Z",
         resolvedSource: asAbsolutePluginRoot(pluginRoot),
         hooksJsonPath: path.join(pluginRoot, "hooks", "hooks.json"),
         cwd,

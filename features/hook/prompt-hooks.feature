@@ -119,7 +119,7 @@ Feature: Hook prompt hooks
     Given the marketplace "fixtures" is added to the user scope
     Given the marketplace "fixtures" is added to the project scope
     Given the user has run "/claude:plugin install demo@fixtures --scope user"
-    Given the user has run "/claude:plugin install demo@fixtures --scope project"
+    Given the user has run "/claude:plugin install demo@fixtures --scope project", which warned
     Given the user has reloaded pi
     Given the scripted model plays these steps:
       | reply | tool | arguments                   |

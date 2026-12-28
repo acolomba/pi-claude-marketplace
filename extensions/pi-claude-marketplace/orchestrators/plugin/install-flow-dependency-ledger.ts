@@ -343,7 +343,13 @@ async function installMissingDependencyWithTransaction(
         cascadeFailure.mcpConfigNotices = installed.mcpConfigNotices;
         await tx.save();
         // No `landedDisabled` filter -- nothing lands disabled here.
-        await hydrateInstalledHooks({ hooksRouting, scope, cwd, members: installed.members });
+        await hydrateInstalledHooks({
+          state: tx.state,
+          hooksRouting,
+          scope,
+          cwd,
+          members: installed.members,
+        });
         return {
           kind: "installed",
           root: installed.root,
@@ -564,6 +570,7 @@ async function saveInstallDependencyPlanClosure(
 
   await tx.save();
   await hydrateInstalledHooks({
+    state: tx.state,
     hooksRouting: args.owners.hooksRouting,
     scope: args.target.scope,
     cwd: args.target.cwd,

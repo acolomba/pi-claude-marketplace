@@ -336,3 +336,14 @@ export function disclosureCause(
 ): Error | undefined {
   return constraint === undefined ? undefined : new Error(constraint.disclosure);
 }
+
+/** Appends a note to a successful row, whose causes carry only messages. */
+export function appendCause(cause: Error | undefined, note: string): Error {
+  if (cause === undefined) {
+    return new Error(note);
+  }
+
+  return new Error(cause.message, {
+    cause: appendCause(cause.cause instanceof Error ? cause.cause : undefined, note),
+  });
+}

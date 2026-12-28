@@ -13392,6 +13392,84 @@ const UNKNOWN_TYPE_PRE_TOOL_USE_GROUP = {
 };
 const HOOKS_GIT_URL = "https://example.com/hooks-plugin";
 
+for (const { title, owner, disabled, projectTrusted, readsProjectScope, expected } of [
+  {
+    title: "the second plugin in one scope names the holder",
+    owner: "project",
+    expected: "alpha@mp [project]",
+  },
+  { title: "the project copy names the user copy", owner: "user", expected: "demo@mp [user]" },
+  { title: "an untrusted project has no claims", owner: "project", projectTrusted: false },
+  {
+    title: "a shared store contributes no project claims",
+    owner: "project",
+    readsProjectScope: false,
+  },
+  { title: "a disabled plugin has no claim", owner: "project", disabled: true },
+  { title: "an unreadable user state leaves project info available", owner: "unreadable" },
+]) {
+  test(title, async () => {
+    await withHermeticHome(async ({ home, cwd }) => {
+      // arrange
+      const guard = { version: "1.0.0", resources: { hooks: ["demo"] } };
+      await seedPathMarketplace({
+        scope: "project",
+        scopeRoot: path.join(cwd, ".pi"),
+        cwd,
+        mpName: "mp",
+        manifest: { name: "mp", plugins: [] },
+        installed: {
+          demo: { ...guard, disabled: disabled ?? false },
+          ...(owner === "project" && { alpha: { ...guard, manifestName: "demo" } }),
+        },
+      });
+      if (owner === "user") {
+        await seedPathMarketplace({
+          scope: "user",
+          scopeRoot: path.join(home, ".pi", "agent"),
+          cwd,
+          mpName: "mp",
+          manifest: { name: "mp", plugins: [] },
+          installed: { demo: guard },
+        });
+      }
+
+      if (owner === "unreadable") {
+        const dir = locationsFor("user", cwd).extensionRoot;
+        await mkdir(dir, { recursive: true });
+        await writeFile(path.join(dir, "state.json"), "{");
+      }
+
+      const { ctx, run, notifications } = makeCtx();
+
+      // act
+      await getPluginInfo({
+        ctx,
+        run,
+        marketplace: "mp",
+        plugin: "demo",
+        cwd,
+        projectTrusted: projectTrusted ?? true,
+        ...(readsProjectScope === false && { readsProjectScope }),
+        ...(owner !== "user" && { scope: "project" as const }),
+      });
+
+      // assert
+      assert.strictEqual(notifications.length, 1);
+      const message = notifications[0]?.message;
+      assert.ok(message?.includes("● mp [project]"));
+      assert.deepStrictEqual(
+        message?.split("\n").filter((line) => line.includes("note:")),
+        expected === undefined
+          ? []
+          : [
+              `    note: the hooks do not run: "demo" is also the name of ${expected}, and one plugin per name runs its hooks. Disable or uninstall the copy that you do not need.`,
+            ],
+      );
+    });
+  });
+}
+
 /**
  * Seeds the installed path plugin `p` of the marketplace `mp`, whose record
  * holds the given unsupported kinds, with one skill and `hooks` as its current

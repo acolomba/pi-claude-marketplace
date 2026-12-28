@@ -476,6 +476,7 @@ export interface ComponentNames {
 
 /** Installed plugin row. */
 export interface PluginInstalledMessage extends TransitionMessageBase {
+  readonly cause?: Error;
   readonly status: "installed";
   readonly componentNames?: ComponentNames;
   readonly name: string;

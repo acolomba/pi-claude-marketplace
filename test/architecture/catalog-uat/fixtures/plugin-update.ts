@@ -763,6 +763,34 @@ export const PLUGIN_UPDATE_FIXTURES: FixtureMap = {
       },
     },
 
+    "update-takes-hook-name": {
+      pi: piWithBothLoaded(),
+      expectedSeverity: "warning",
+      message: {
+        marketplaces: [
+          {
+            name: "acme",
+            scope: "user",
+            plugins: [
+              {
+                name: "acme-tools",
+                severity: "warning",
+                needsReload: true,
+                dependencies: [],
+                status: "updated",
+                from: "1.0.0",
+                to: "1.1.0",
+                componentNames: { from: "acme-tools", to: "tools" },
+                cause: new Error(
+                  'the hooks of core@other [project] no longer run: "tools" is also the name of this plugin, and one plugin per name runs its hooks',
+                ),
+              },
+            ],
+          },
+        ],
+      },
+    },
+
     // D-10-13: a `--partial` update a dependent's range admitted discloses the
     // range on its cause line, as the clean form above does.
     "update-partial-current-copy": {

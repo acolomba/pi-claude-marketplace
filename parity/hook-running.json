@@ -386,8 +386,13 @@
     {
       "id": "hook.behavior.two-plugins-with-one-manifest-name",
       "capability": "Runs the `hooks/hooks.json` hooks of only one plugin when two enabled plugins have the same name in `plugin.json`.",
-      "state": "open",
-      "requirement": "PHRN-06",
+      "state": "shipped",
+      "scenarios": [
+        "features/hook/lifecycle.feature :: Of two plugins with one plugin.json name, the hooks of the one installed first run",
+        "features/hook/lifecycle.feature :: Disabling that plugin starts the hooks of the other at once",
+        "features/hook/lifecycle.feature :: The user scope's copy wins over an earlier project copy",
+        "features/hook/lifecycle.feature :: The skill hooks of both run"
+      ],
       "claudeCode": "2.1.358",
       "source": "https://code.claude.com/docs/en/plugins/loading#hooks-when-two-enabled-plugins-share-a-name"
     },
