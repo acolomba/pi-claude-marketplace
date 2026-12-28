@@ -2200,6 +2200,90 @@ async function stageDirectoryDemoAtRecordedPin(fixture: Fixture): Promise<Extens
   });
 }
 
+test("a git mirror can offer new names and a new revision in one move", async (t) => {
+  // arrange
+  const fixture = await createFixture(t, "mirror-names");
+  const { head } = await seedWarmMirror(fixture.locations, DEMO_URL, {
+    name: "tools",
+    version: "2.0.0",
+  });
+  const state = await stageGitDemo(fixture, { source: { source: "url", url: DEMO_URL } });
+
+  // act
+  const plan = await plannedMoves({
+    scope: "project",
+    state,
+    locations: fixture.locations,
+    mcpImplementation: "adapter",
+  });
+
+  // assert
+  assert.deepStrictEqual(plan, {
+    moves: [
+      demoMove({
+        toVersion: "2.0.0",
+        fromCommit: RECORDED_COMMIT,
+        toCommit: head,
+        componentNames: { from: "demo", to: "tools" },
+      }),
+    ],
+    holds: [],
+    declines: [],
+  });
+});
+
+test("a cold git source gives no evidence of a change from the installed prefix", async (t) => {
+  // arrange
+  const fixture = await createFixture(t, "cold-names");
+  const source = { source: "url", url: DEMO_URL, sha: RECORDED_COMMIT };
+  const mp = await stageMarketplace(fixture, "tools", [{ name: "demo", source }]);
+  const copy = await demoCopy(fixture, RECORDED_COMMIT);
+  const demo = pluginRecord(copy, { resolvedSha: RECORDED_COMMIT, manifestName: "tools" });
+  const state = stateOf({ ...mp, plugins: { demo } });
+
+  // act
+  const plan = await plannedMoves({
+    scope: "project",
+    state,
+    locations: fixture.locations,
+    mcpImplementation: "adapter",
+  });
+
+  // assert
+  assert.deepStrictEqual(plan, { moves: [], holds: [], declines: [] });
+});
+
+test("a listed directory pin holds the revision but allows new component names", async (t) => {
+  // arrange
+  const fixture = await createFixture(t, "directory-names");
+  await stagePlugin(await demoCopy(fixture, RECORDED_COMMIT), "tools", "1.0.0");
+  const state = await stageDirectoryDemoAtRecordedPin(fixture);
+
+  // act
+  const plan = await plannedMoves({
+    scope: "project",
+    state,
+    locations: fixture.locations,
+    mcpImplementation: "adapter",
+  });
+
+  // assert
+  assert.deepStrictEqual(plan, {
+    moves: [
+      demoMove({
+        marketplace: PLUGIN_DIRECTORY,
+        toVersion: `1.0.0-${RECORDED_COMMIT.slice(0, 12)}`,
+        fromCommit: RECORDED_COMMIT,
+        toCommit: RECORDED_COMMIT,
+        revisionChanged: false,
+        componentNames: { from: "demo", to: "tools" },
+      }),
+    ],
+    holds: [],
+    declines: [],
+  });
+});
+
 test("GV-01: with no cached tree, a plugin directory entry pinned at the commit its record holds is not a move", async (t) => {
   // arrange
   const fixture = await createFixture(t, "directory-cold-held");

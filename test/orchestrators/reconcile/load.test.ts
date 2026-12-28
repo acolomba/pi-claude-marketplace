@@ -318,6 +318,37 @@ test("RECON-05 / D-05: a config that matches the records prints nothing and chan
   verifyBoundary();
 });
 
+test("a load lists new component names and leaves the installed plugin alone", async (t) => {
+  // arrange
+  const scope = await createLoadScope(t, "names");
+  await seedInstalled(scope, scope.project, { demo: {} }, ["demo"]);
+  await writeUnder(
+    scope.project.baseConfigJsonPath,
+    declaring(scope.marketplaceRoot, { "demo@mp": {} }),
+  );
+  await writeUnder(
+    path.join(scope.marketplaceRoot, "plugins", "demo", ".claude-plugin", "plugin.json"),
+    JSON.stringify({ name: "tools", version: "1.0.0" }),
+  );
+  const before = await scopeFiles(scope.project);
+  const { ctx, notifications, verifyBoundary } = createNotificationBoundary(1);
+
+  // act
+  await load({ ctx, cwd: scope.cwd });
+
+  // assert
+  assert.deepStrictEqual(notifications, [
+    {
+      message:
+        "● mp [project]\n  ● demo v1.0.0 (will update)\n" +
+        "    component names: demo: → tools:\n\nReconcile pending: 1 success" +
+        APPLY_TRAILER,
+    },
+  ]);
+  assert.deepStrictEqual(await scopeFiles(scope.project), before);
+  verifyBoundary();
+});
+
 test("D-18: a recorded plugin its marketplace no longer lists gets the not-in-manifest warning on every load", async (t) => {
   // arrange
   const scope = await createLoadScope(t, "delisted");
