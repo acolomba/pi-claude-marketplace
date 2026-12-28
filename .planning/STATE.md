@@ -4,16 +4,16 @@ milestone: plugin-browser-tui
 milestone_name: Plugin Browser TUI
 current_phase: 6
 current_phase_name: Marketplace Management
-status: paused
-stopped_at: Phase 6 verification found two gaps. Awaiting the gap closure decision.
-last_updated: 2026-12-28T19:20:02.316918+00:00
+status: executing
+stopped_at: Approved gap closure. Next is 06-09.
+last_updated: 2026-12-28T19:57:28.037957+00:00
 last_activity: 2026-12-28
-last_activity_desc: Marketplace verification found two gaps after the full checks passed
-state_head: a1487161bfa81cd35c6eb912143a04c5fcd190f6
+last_activity_desc: Approved gap closure. Next is 06-09.
+state_head: 19b781b20f4f05347d50ecf2fe25be041b6ed857
 progress:
   total_phases: 8
   completed_phases: 5
-  total_plans: 59
+  total_plans: 61
   completed_plans: 59
   percent: 66
 ---
@@ -32,9 +32,9 @@ component as a working Pi artifact.
 ## Current Position
 
 Phase: 06 — Marketplace Management
-Plan: 8 of 8
-Status: Awaiting a decision on verification gaps
-Last activity: 2026-12-28 — Marketplace verification found two gaps after the full checks passed
+Plan: 9 of 10
+Status: Executing gap closure
+Last activity: 2026-12-28 — Approved gap closure. Next is 06-09.
 
 Progress: [███████░░░] 66% of the milestone (5 of 8 phases complete)
 
@@ -152,8 +152,7 @@ in 6,090 cells. Both browser profiles passed all 413 scenarios.
 - Plugin browser phase 6 verified 65 of 73 checks. A stale Bootstrap action
   can write a second declaration, and replaying Add can interpret a source
   as an option. See [06-VERIFICATION.md](phases/06-marketplace-management/06-VERIFICATION.md).
-  The earlier pause after 06-02 is superseded. The next step on approval is
-  `$gsd-plan-phase 6 --gaps`.
+  The earlier pause after 06-02 is superseded. The maintainer approved gap closure in plans 06-09 and 06-10.
 
 - [runtime-gaps `01/`] Open for the maintainer: the reinstall row and
   import's install row carry no `{hook type mismatch}` (IN-01); no scenario
@@ -164,6 +163,6 @@ in 6,090 cells. Both browser profiles passed all 413 scenarios.
 
 ## Session Continuity
 
-Last session: 2026-12-28T19:20:02.316918+00:00
-Stopped at: Phase 6 verification found two gaps. Awaiting the gap closure decision.
-Resume file: .planning/phases/06-marketplace-management/06-VERIFICATION.md
+Last session: 2026-12-28T19:57:28.037957+00:00
+Stopped at: Approved gap closure. Next is 06-09.
+Resume file: .planning/phases/06-marketplace-management/06-09-PLAN.md
