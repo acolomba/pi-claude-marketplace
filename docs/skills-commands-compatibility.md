@@ -49,7 +49,7 @@ For each variable and each surface, see [Environment variables](env-vars.md).
 
 ### Option values
 
-A plugin can declare options in `userConfig`. A skill or a command shows one where its body holds `${user_config.KEY}`. For how to save a value, see [Plugin options](env-vars.md#plugin-options).
+A plugin can declare options in `userConfig`. A skill or a command shows one where its body holds `${user_config.KEY}`. For how to save a value, see [Plugin options](env-vars.md#plugin-options). For what works differently in Claude Code, see [Differences from Claude Code](env-vars.md#differences-from-claude-code).
 
 The value goes in on each of these paths:
 
@@ -716,6 +716,7 @@ A faithful Pi-side behavior is possible for these, but it is not built yet:
 
 - [Claude Code skills reference](https://code.claude.com/docs/en/skills) -- the upstream reference for skill frontmatter, arguments, variables, context commands, and `@` references.
 - [Claude Code plugins reference](https://code.claude.com/docs/en/plugins-reference) -- the upstream reference for plugin components, command names, and the `commands` and `skills` manifest fields.
+- [Claude Code plugin options](research/claude-plugin-options.md) -- the evidence for option values: the runs and what was not verified.
 - [Claude Code skill run settings](research/claude-skill-run-settings.md) -- the evidence for `effort` and `disallowed-tools`: the probe runs, the departures, and what was not verified.
 - [Claude Code skill fields without an effect](research/claude-skill-fields-without-effect.md) -- the evidence for `paths`, `metadata`, `license`, and `compatibility`: the probe runs and what was not verified.
 - [Claude Code forked skills](research/claude-forked-skills.md) -- the evidence for `context: fork`: the probe runs, pi-subagents' lanes, the departures, and what was not verified.
