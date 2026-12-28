@@ -9231,6 +9231,56 @@ describe("the options of an installation", () => {
     );
   });
 
+  for (const { title, source, keys, notice, components } of [
+    {
+      title: "the new omissions as soon as the form asks for Partial",
+      source: market(),
+      keys: [enter, enter],
+      notice: "fmt needs Partial.",
+      components: "Skills · unsupported: MCP server: live",
+    },
+    {
+      title: "the User installation when the Project offer needs Partial",
+      source: market([installed({ scope: "user" })], { scope: "user" }),
+      keys: [right, enter, end, up, enter],
+      notice: "fmt in Project scope needs Partial.",
+      components: "Skills, MCP servers",
+    },
+  ]) {
+    test("PBC-05: Escape shows " + title, async () => {
+      // arrange
+      const behind = delayedCommand();
+      const changed = inPart("partially-available");
+      let isOld = true;
+      const view = setup([source], {
+        perform: ({ action }, check) => {
+          if (action === "install") {
+            isOld = false;
+            return Promise.resolve(outcome(needs));
+          }
+
+          if (isOld) {
+            return Promise.resolve(outcome());
+          }
+
+          return check ? Promise.resolve(changed) : behind.promise;
+        },
+      });
+      await view.press(...keys, end);
+
+      // act
+      const form = await view.press(enter);
+      const page = view.key(escape);
+      behind.resolve(changed);
+
+      // assert
+      assert.match(form, /\n⊖ MCP server: live · unsupported \u2014 ws\n/u);
+      assert.ok(form.includes("\n❯ Install\n⊘ " + notice + "\n"), form);
+      assert.match(page, /‹ fmt\n/u);
+      assert.ok(page.includes("\nComponents: " + components + "\n"), page);
+    });
+  }
+
   test("PBL-03: an offer that became unavailable shows Info in the place of the form", async () => {
     // arrange
     let isOld = true;

@@ -1909,6 +1909,11 @@ export class PluginBrowser {
   private renewForm(form: OfferForm | BatchForm, plugin: PluginName): Promise<void> {
     const mark = idOf(this.actions(this.page)[this.position.cursor]);
     return this.inspectOffer(this.choicesOf(form).scope, plugin, (detail) => {
+      // Escape can show the page before its own read ends. An installed copy has its own facts.
+      if (!detail.plugin.installed) {
+        renewInspection(this.stack, detail);
+      }
+
       this.position = newPosition(withOffer(form, detail));
       this.markAction(this.position, mark);
     });
