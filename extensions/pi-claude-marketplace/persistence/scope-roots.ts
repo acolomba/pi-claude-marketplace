@@ -16,6 +16,8 @@ import { directoryIdentity, directoryRelation } from "../platform/directory-iden
 import { locationsFor } from "./locations.ts";
 
 import type { DirectoryIdentity, DirectoryRelation } from "../platform/directory-identity.ts";
+import type { Scope } from "../shared/types.ts";
+import type { ScopedLocations } from "./locations.ts";
 
 /** How the two scope roots relate. */
 export type ScopeRootsRelation = DirectoryRelation;
@@ -40,4 +42,29 @@ export async function scopeRootsRelation(
     { user: "user scope root", project: "project scope root" },
     identify,
   );
+}
+
+/**
+ * D-SI-01: the locations that a marketplace record of the store at `locations`
+ * was written with, or `undefined` when the record does not belong there.
+ *
+ * A record belongs to the store whose scope it names. While the two scope roots
+ * are one folder, the store is read once, as the user scope, and it can hold
+ * records that a project command wrote before. Such a record belongs to it too,
+ * and its paths are spelled with the project's `.pi` folder. A relation that
+ * cannot be told admits no such record, because the store can then be a copy or
+ * another project's.
+ */
+export async function recordLocations(
+  locations: ScopedLocations,
+  recordScope: Scope,
+  relate: (cwd: string) => Promise<ScopeRootsRelation> = scopeRootsRelation,
+): Promise<ScopedLocations | undefined> {
+  if (recordScope === locations.scope) {
+    return locations;
+  }
+
+  return locations.scope === "user" && (await relate(locations.cwd)).kind === "shared"
+    ? locationsFor(recordScope, locations.cwd)
+    : undefined;
 }

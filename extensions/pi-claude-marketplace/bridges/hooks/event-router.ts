@@ -1240,7 +1240,7 @@ async function hydrateCacheFromDisk(
       state = await reader.loadState(loc.extensionRoot);
       // The project of this read is a guess until the session starts.
       if (scope === "user") {
-        routingState.setListedHooks(scope, listedHookKeys(state, loc, opts.cwd));
+        routingState.setListedHooks(scope, listedHookKeys({ state, loc, cwd: opts.cwd }));
       }
     } catch (err) {
       // A corrupt state.json should not block the bridge from coming up;
@@ -1269,29 +1269,52 @@ async function hydrateCacheFromDisk(
   return hydrated;
 }
 
-/** What one scope's hydration reads from. */
-interface ScopeHydration {
+/** The installation state of one scope, and where it was read. */
+interface ScopeStore {
   readonly state: ExtensionState;
   readonly loc: ScopedLocations;
   readonly cwd: string;
+  /**
+   * D-SI-01: true for a user store that is known to be the store of the
+   * session's project too. Its records then name either scope.
+   */
+  readonly isShared?: boolean;
+}
+
+/** What one scope's hydration reads from. */
+interface ScopeHydration extends ScopeStore {
   readonly saved: SavedOptions;
 }
 
+/** The marketplace records that belong to a store, by name (D-SI-01). */
+function storeMarketplaces({
+  state,
+  loc,
+  isShared = false,
+}: Pick<ScopeStore, "state" | "loc" | "isShared">): [
+  string,
+  ExtensionState["marketplaces"][string],
+][] {
+  return Object.entries(state.marketplaces).filter(
+    ([, marketplace]) => isShared || marketplace.scope === loc.scope,
+  );
+}
+
 /**
- * Per-scope hydrate: iterate state.marketplaces filtered by scope, skip
- * disabled records (ENBL-14), find plugins with declared hook resources, read +
+ * Per-scope hydrate: iterate the marketplaces of the store, skip disabled
+ * records (ENBL-14), find plugins with declared hook resources, read +
  * parse each hooks.json, and populate the cache. Parse failures are logged
  * through hookDebugLog and skipped (the resolver flips installable: false on
  * the next reconcile). The scope's plugin MCP servers come last, from every
  * enabled record, with hooks or not (D-PG6-07).
  */
 async function hydrateScopeFromState(
-  { state, loc, cwd, saved }: ScopeHydration,
+  { saved, ...store }: ScopeHydration,
   reader: HooksHydrationDeps,
   routingState: EventRouterRoutingState,
   generationIsCurrent: GenerationGuard,
 ): Promise<void> {
-  for (const { record, origin, ...target } of hydrateTargets(state, loc, cwd)) {
+  for (const { record, origin, ...target } of hydrateTargets(store)) {
     const options = recordedOptionsOf(record, saved.of(optionOwnerOf(target.pluginId, origin)));
     // eslint-disable-next-line no-await-in-loop -- each plugin's hydrate writes the shared routing table
     await tryHydrateOnePlugin(reader, routingState, generationIsCurrent, { ...target, options });
@@ -1300,31 +1323,34 @@ async function hydrateScopeFromState(
     }
   }
 
-  const servers = await mcpServerEntries(state, loc, reader.readMcpServerNames);
+  const servers = await storeMcpServers(store, reader);
   if (!generationIsCurrent()) {
     return;
   }
 
-  routingState.setMcpServers(loc.scope, servers);
+  routingState.setMcpServers(store.loc.scope, servers);
 }
 
-/** The config keys of every enabled plugin of `loc`'s scope with recorded hooks. */
-function listedHookKeys(state: ExtensionState, loc: ScopedLocations, cwd: string): string[] {
-  return hydrateTargets(state, loc, cwd).map(({ scope, marketplace, pluginId }) =>
+/** The plugin MCP servers of a store's enabled records (D-PG6-07). */
+function storeMcpServers(
+  store: Pick<ScopeStore, "state" | "loc" | "isShared">,
+  reader: HooksHydrationDeps,
+): Promise<McpServerEntry[]> {
+  const marketplaces = storeMarketplaces(store).map(([, marketplace]) => marketplace);
+  return mcpServerEntries(marketplaces, store.loc, reader.readMcpServerNames);
+}
+
+/** The config keys of every enabled plugin of a store with recorded hooks. */
+function listedHookKeys(store: ScopeStore): string[] {
+  return hydrateTargets(store).map(({ scope, marketplace, pluginId }) =>
     cacheKey(scope, marketplace, pluginId),
   );
 }
 
-/** The hydration targets of every enabled plugin of `loc`'s scope with recorded hooks. */
-function hydrateTargets(
-  state: ExtensionState,
-  loc: ScopedLocations,
-  cwd: string,
-): RecordedHooksTarget[] {
-  const scopedMarketplaces = Object.entries(state.marketplaces).filter(
-    ([, marketplace]) => marketplace.scope === loc.scope,
-  );
-  return scopedMarketplaces.flatMap(([mpName, mpRecord]) =>
+/** The hydration targets of every enabled plugin of a store with recorded hooks. */
+function hydrateTargets(store: ScopeStore): RecordedHooksTarget[] {
+  const { loc, cwd } = store;
+  return storeMarketplaces(store).flatMap(([mpName, mpRecord]) =>
     Object.entries(mpRecord.plugins)
       // ENBL-14 / D-100-05: a disabled plugin's hooks must not re-register.
       // ENBL-18 keeps `resources.hooks` populated on a disabled record, so a
@@ -1518,19 +1544,53 @@ async function hydrateProjectScopeForCwdWith(
     return;
   }
 
-  const saved = await reader.readSavedOptions(locationsFor("user", cwd));
+  await hydrateStoreFromDisk(
+    { loc: locationsFor("project", cwd), cwd },
+    reader,
+    routingState,
+    generationIsCurrent,
+  );
+}
+
+/**
+ * D-SI-01: hydrates the user scope again for a session whose project has the
+ * same scope root. The factory's hydrate knows no project, so it leaves out the
+ * records that name the project scope. They belong to this store too, and they
+ * run as the user scope's, whether or not Pi trusts the project.
+ */
+function hydrateSharedStore(
+  reader: HooksHydrationDeps,
+  cwd: string,
+  routingState: EventRouterRoutingState,
+  generationIsCurrent: GenerationGuard,
+): Promise<void> {
+  return hydrateStoreFromDisk(
+    { loc: locationsFor("user", cwd), cwd: homedir(), isShared: true },
+    reader,
+    routingState,
+    generationIsCurrent,
+  );
+}
+
+/** Reads one store's state and the saved option values, and hydrates its scope from them. */
+async function hydrateStoreFromDisk(
+  store: Omit<ScopeStore, "state">,
+  reader: HooksHydrationDeps,
+  routingState: EventRouterRoutingState,
+  generationIsCurrent: GenerationGuard,
+): Promise<void> {
+  const { loc } = store;
+  const saved = await reader.readSavedOptions(locationsFor("user", loc.cwd));
   if (!generationIsCurrent()) {
     return;
   }
-
-  const loc = locationsFor("project", cwd);
 
   let state: ExtensionState;
   try {
     state = await reader.loadState(loc.extensionRoot);
   } catch (err) {
     hookDebugLog(
-      `hydrate-project: loadState failed for cwd=${cwd} extensionRoot=${loc.extensionRoot}: ${errorMessage(err)}`,
+      `hydrate-${loc.scope}: loadState failed for cwd=${loc.cwd} extensionRoot=${loc.extensionRoot}: ${errorMessage(err)}`,
     );
     return;
   }
@@ -1539,19 +1599,20 @@ async function hydrateProjectScopeForCwdWith(
     return;
   }
 
-  routingState.setListedHooks("project", listedHookKeys(state, loc, cwd));
+  routingState.setListedHooks(loc.scope, listedHookKeys({ ...store, state }));
   await hydrateScopeFromState(
-    { state, loc, cwd, saved },
+    { ...store, state, saved },
     reader,
     routingState,
     generationIsCurrent,
   );
 }
 
-/** D-PG6-07: the plugin MCP servers of `loc`'s scope; a state that fails to load names none. */
+/** D-PG6-07: the plugin MCP servers of a store; a state that fails to load names none. */
 async function scopeMcpServers(
   reader: HooksHydrationDeps,
   loc: ScopedLocations,
+  isShared: boolean,
 ): Promise<McpServerEntry[]> {
   let state: ExtensionState;
   try {
@@ -1563,7 +1624,7 @@ async function scopeMcpServers(
     return [];
   }
 
-  return mcpServerEntries(state, loc, reader.readMcpServerNames);
+  return storeMcpServers({ state, loc, isShared }, reader);
 }
 
 /**
@@ -1592,20 +1653,23 @@ async function refreshMcpServersWith(
   }
 }
 
-/** The servers `scope` names now; a project Pi does not trust names none (D-LOC-01). */
-function refreshedMcpServers(
+/**
+ * The servers `scope` names now; a project Pi does not trust names none
+ * (D-LOC-01). The user scope of a store that this project shares names the
+ * servers of every record there (D-SI-01).
+ */
+async function refreshedMcpServers(
   reader: HooksHydrationDeps,
   scope: Scope,
   cwd: string,
   projectTrusted: boolean,
 ): Promise<McpServerEntry[]> {
+  const loc = locationsFor(scope, cwd);
   if (scope === "user") {
-    return scopeMcpServers(reader, locationsFor("user", homedir()));
+    return scopeMcpServers(reader, loc, (await scopeRootsRelation(cwd)).kind === "shared");
   }
 
-  return projectTrusted
-    ? scopeMcpServers(reader, locationsFor("project", cwd))
-    : Promise.resolve([]);
+  return projectTrusted ? scopeMcpServers(reader, loc, false) : [];
 }
 
 /**
@@ -2116,15 +2180,18 @@ async function registerHooksBridgeWith(
             // D-FCH-02: Pi gives a foreground child the main session's trust
             // answer, so it counts for the main session's project only.
             const projectFolder = runtime.projectFolder(ctx.cwd);
-            const projectLoads =
-              ctx.isProjectTrusted() && (await relate(projectFolder)).kind === "distinct";
+            const { kind: roots } = await relate(projectFolder);
             await hydrateProjectScopeForCwdWith(
               reader,
               projectFolder,
-              projectLoads,
+              ctx.isProjectTrusted() && roots === "distinct",
               routingState,
               generationIsCurrent,
             );
+            if (roots === "shared") {
+              await hydrateSharedStore(reader, projectFolder, routingState, generationIsCurrent);
+            }
+
             // D-BG-207: inside the try, so a context the hydrate could not
             // read skips the reap too and never blocks SessionStart.
             await reapProjectOrphans(runtime, projectFolder);

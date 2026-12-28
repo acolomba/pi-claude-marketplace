@@ -5785,13 +5785,12 @@ for (const { relation, dispatchedScopes } of [
   });
 }
 
-test("ISO-04: a session_start in a project Pi does not trust asks no scope-roots relation", async (t) => {
+test("ISO-04: a session_start in a project Pi does not trust runs only the user's SessionStart hooks", async (t) => {
   // arrange
   const runtime = createHooksRuntime();
   const { root, projectRoot } = await makeSessionStartFixture(t);
   const dispatched: string[] = [];
   const { pi, registrations } = makeRecordingPi();
-  let registered = false;
   await createHooksHydration(runtime, {
     loadState,
     readHooksJson,
@@ -5803,15 +5802,8 @@ test("ISO-04: a session_start in a project Pi does not trust asks no scope-roots
       dispatched.push(entry.scope);
       return Promise.resolve({ kind: "noop" });
     },
-    scopeRootsRelation: () => {
-      if (registered) {
-        throw new Error("an untrusted project must not ask the scope-roots relation");
-      }
-
-      return Promise.resolve({ kind: "distinct" });
-    },
+    scopeRootsRelation: () => Promise.resolve({ kind: "distinct" }),
   });
-  registered = true;
 
   // act
   await registeredHandler(registrations, "session_start")(
@@ -5821,6 +5813,104 @@ test("ISO-04: a session_start in a project Pi does not trust asks no scope-roots
 
   // assert
   assert.deepStrictEqual(dispatched, ["user"]);
+});
+
+for (const { relation, trusted, dispatchedScopes } of [
+  { relation: { kind: "shared" }, trusted: true, dispatchedScopes: ["user"] },
+  { relation: { kind: "shared" }, trusted: false, dispatchedScopes: ["user"] },
+  { relation: { kind: "distinct" }, trusted: true, dispatchedScopes: [] },
+  {
+    relation: { kind: "uncertain", reason: "project scope root: ELOOP" },
+    trusted: true,
+    dispatchedScopes: [],
+  },
+] satisfies Array<{
+  relation: ScopeRootsRelation;
+  trusted: boolean;
+  dispatchedScopes: string[];
+}>) {
+  test(`D-SI-01: a project record in the user scope's store ${dispatchedScopes.length === 0 ? "runs no hook" : "runs its hook as the user's"} while the scope roots are ${relation.kind} and the project is ${trusted ? "trusted" : "not trusted"}`, async (t) => {
+    // arrange
+    const { root } = await createHermeticEnvironment(t, "hooks-router-shared-record-");
+    const projectRoot = path.join(root, "project");
+    const loc = locationsFor("user", projectRoot);
+    await stageScopeHooks(
+      "user",
+      projectRoot,
+      "demo",
+      makeConfig([{ event: "SessionStart", handlers: 1 }]),
+    );
+    const { marketplaces } = await loadState(loc.extensionRoot);
+    await saveState(
+      loc.extensionRoot,
+      makeScopeState({
+        scope: "project",
+        cwd: projectRoot,
+        plugins: marketplaces.catalog!.plugins,
+      }),
+    );
+    const dispatched: string[] = [];
+    const { pi, registrations } = makeRecordingPi();
+    await createHooksHydration(createHooksRuntime(), {
+      loadState,
+      readHooksJson,
+      readMcpServerNames: readStoredServerNames,
+      readSavedOptions: readNoSavedOptions,
+    }).registerHooksBridge(pi, {
+      cwd: homedir(),
+      executor: (entry) => {
+        dispatched.push(entry.scope);
+        return Promise.resolve({ kind: "noop" });
+      },
+      scopeRootsRelation: () => Promise.resolve(relation),
+    });
+
+    // act
+    await registeredHandler(registrations, "session_start")(
+      { type: "session_start", reason: "startup" },
+      makeContext(projectRoot, root, trusted),
+    );
+
+    // assert
+    assert.deepStrictEqual(dispatched, dispatchedScopes);
+  });
+}
+
+test("D-SI-01 / NFR-2: a session_start whose read of a shared store fails keeps the hooks of the load and says why", async (t) => {
+  // arrange
+  const { root, projectRoot } = await makeSessionStartFixture(t);
+  const lines = captureDebugLog(t);
+  const dispatched: string[] = [];
+  const { pi, registrations } = makeRecordingPi();
+  let isStarted = false;
+  await createHooksHydration(createHooksRuntime(), {
+    loadState: (extensionRoot) =>
+      isStarted ? Promise.reject(new Error("the read failed")) : loadState(extensionRoot),
+    readHooksJson,
+    readMcpServerNames: readStoredServerNames,
+    readSavedOptions: readNoSavedOptions,
+  }).registerHooksBridge(pi, {
+    cwd: homedir(),
+    executor: (entry) => {
+      dispatched.push(entry.scope);
+      return Promise.resolve({ kind: "noop" });
+    },
+    scopeRootsRelation: () => Promise.resolve({ kind: "shared" }),
+  });
+  isStarted = true;
+
+  // act
+  await registeredHandler(registrations, "session_start")(
+    { type: "session_start", reason: "startup" },
+    makeContext(projectRoot, root),
+  );
+
+  // assert
+  assert.deepStrictEqual(dispatched, ["user"]);
+  assert.strictEqual(
+    lines.filter((line) => line.startsWith("[hooks] hydrate-user: loadState failed")).length,
+    1,
+  );
 });
 
 for (const mode of ["tui", "print", "json", "rpc"] as const) {
@@ -9746,6 +9836,25 @@ test("a refresh names no server of a project Pi does not trust, nor of a scope w
   );
 });
 
+test("D-SI-01: a refresh names the servers of a project record in a store that both scopes share", async (t) => {
+  // arrange
+  const { root } = await createHermeticEnvironment(t, "hooks-router-mcp-refresh-shared-");
+  process.env.PI_CODING_AGENT_DIR = path.join(root, ".pi");
+  const runtime = createHooksRuntime();
+  const reader = mcpStateReader(
+    new Map([[locationsFor("user", root).extensionRoot, mcpServerState("project", root, "demo")]]),
+  );
+
+  // act
+  await createHooksHydration(runtime, reader).refreshMcpServers(root, false);
+
+  // assert
+  assert.deepStrictEqual(mcpServerOf(runtime, "demo"), {
+    name: "plugin:demo:stub",
+    source: "plugin",
+  });
+});
+
 test("a refresh changes no server table when a server read advances the generation (D-PG6-07)", async (t) => {
   // arrange
   const { root } = await createHermeticEnvironment(t, "hooks-router-mcp-refresh-stale-");
@@ -10593,7 +10702,7 @@ for (const { title, trusted, relation, plugins } of [
 
     // assert
     assert.deepStrictEqual(fixture.plugins, plugins);
-    assert.deepStrictEqual(fixture.related, trusted ? [cwd] : []);
+    assert.deepStrictEqual(fixture.related, [cwd]);
   });
 }
 

@@ -14,7 +14,9 @@
 // source that only `recordedServersSourceFor` builds, so the record and the
 // marketplace name come from the marketplace record the check trusts. The
 // check trusts a source only with the locations of the scope its marketplace
-// record names.
+// record names. D-SI-01: a store that both scopes share is read as the user
+// scope, and there a record that names the project scope is checked with the
+// project's locations.
 //
 // The read changes nothing: it writes no file and no state, and it reaches no
 // network (NFR-5). This module is outside BLOCK F's NETWORK_SEAMS, so it can
@@ -23,6 +25,7 @@
 import path from "node:path";
 
 import { isPluginCloneKey } from "../../domain/clone-key.ts";
+import { recordLocations } from "../../persistence/scope-roots.ts";
 import { hookDebugLog } from "../../shared/debug-log.ts";
 import { ownValue } from "../../shared/own-key.ts";
 import { assertPathInside } from "../../shared/path-safety.ts";
@@ -162,16 +165,18 @@ function isPathMarketplace(source: unknown): boolean {
 
 /**
  * UF-1 / NFR-10: the one clone root a record's plugin root must lie in. It
- * comes from the source's locations only when they are those of the scope
- * its marketplace record names. A cloned marketplace's root is taken from the
+ * comes from the locations of the scope its marketplace record names, and only
+ * when the record belongs to the store that the source was read from
+ * (D-SI-01). A cloned marketplace's root is taken from the
  * same state file as the record, so it must itself lie inside the scope's
  * checkout of that marketplace. Throws when the record names no such root.
  */
 async function owningRoot(source: RecordedServersSource): Promise<string> {
-  const { locations, marketplace, record } = source;
-  if (marketplace.scope !== locations.scope) {
+  const { marketplace, record } = source;
+  const locations = await recordLocations(source.locations, marketplace.scope);
+  if (locations === undefined) {
     throw new Error(
-      `the marketplace record ${marketplace.name} names the ${marketplace.scope} scope, not the ${locations.scope} scope`,
+      `the marketplace record ${marketplace.name} names the ${marketplace.scope} scope, not the ${source.locations.scope} scope`,
     );
   }
 
@@ -195,9 +200,10 @@ async function owningRoot(source: RecordedServersSource): Promise<string> {
 /**
  * UF-1 / NFR-10: whether the plugin root of `source`'s record lies inside its
  * owning clone root, the record's `plugin-clones/<key>/` entry or its
- * marketplace root. A source whose locations are not those of the scope its
- * marketplace record names is never contained. Reads no file but the path
- * segments it walks.
+ * marketplace root. A source whose store does not hold records of the scope
+ * its marketplace record names is never contained. Reads no file but the path
+ * segments it walks and, for a record of the other scope, those of the two
+ * scope roots.
  */
 async function isPluginRootContained(source: RecordedServersSource): Promise<boolean> {
   try {

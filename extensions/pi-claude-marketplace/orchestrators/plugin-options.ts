@@ -242,7 +242,7 @@ export function createPluginOptionVariables(deps: PluginOptionDeps): PluginOptio
 
   async function applyLoaded(load: LastLoad, entries: AdapterEntries): Promise<void> {
     const saved = await readSaved();
-    const user = await scopeOutcome("user", homedir(), saved, entries);
+    const user = await scopeOutcome("user", load.cwd, saved, entries);
     const project: OptionScopeOutcome = load.projectTrusted
       ? await scopeOutcome("project", load.cwd, saved, entries)
       : { kind: "remove" };

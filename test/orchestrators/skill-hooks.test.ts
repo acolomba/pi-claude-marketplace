@@ -838,6 +838,25 @@ describe("createSkillHookSession", () => {
     ]);
   });
 
+  test("D-SI-01: a start of a project record's skill routes it as the user's in a store that both scopes share", async (t) => {
+    // arrange
+    restoreEnvironmentAfter(t, ["PI_CODING_AGENT_DIR"]);
+    process.env.PI_CODING_AGENT_DIR = "/work/.pi";
+    const runtime = createHooksRuntime();
+    const starter = starterOver(runtime, {
+      "/agent/pi-claude-marketplace": stateWith("project", guardPlugin()),
+    });
+
+    // act
+    await starter.start(guardStart(), context(false));
+
+    // assert
+    assert.deepStrictEqual(
+      routedHooks(runtime).map(({ event, scope, pluginId }) => ({ event, scope, pluginId })),
+      [{ event: "PreToolUse", scope: "user", pluginId: "demo" }],
+    );
+  });
+
   for (const { label, run } of [
     {
       label: "a start",

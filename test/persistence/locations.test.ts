@@ -15,6 +15,7 @@ import {
 
 const LOCATION_KEYS = [
   "scope",
+  "cwd",
   "scopeRoot",
   "extensionRoot",
   "stateJsonPath",
@@ -55,6 +56,7 @@ const LOCATION_KEYS = [
 function fixedLocationBundle(locations: ScopedLocations) {
   return {
     scope: locations.scope,
+    cwd: locations.cwd,
     scopeRoot: locations.scopeRoot,
     extensionRoot: locations.extensionRoot,
     stateJsonPath: locations.stateJsonPath,
@@ -155,9 +157,11 @@ test("returns the complete frozen user location bundle and restores the agent di
   });
   const userRoot = path.join(path.parse(process.cwd()).root, "scope-fixture", "user-agent");
   process.env.PI_CODING_AGENT_DIR = userRoot;
+  const projectRoot = path.join(path.parse(process.cwd()).root, "scope-fixture", "project");
   const extensionRoot = path.join(userRoot, "pi-claude-marketplace");
   const expectedLocations = {
     scope: "user",
+    cwd: projectRoot,
     scopeRoot: userRoot,
     extensionRoot,
     stateJsonPath: path.join(extensionRoot, "state.json"),
@@ -182,7 +186,7 @@ test("returns the complete frozen user location bundle and restores the agent di
   };
 
   // act
-  const locations = locationsFor("user", path.join(path.parse(process.cwd()).root, "ignored"));
+  const locations = locationsFor("user", projectRoot);
   restoreAgentDirectory(hadAgentDirectory, previousAgentDirectory);
   const brandKeys = Object.getOwnPropertySymbols(locations);
 
@@ -203,6 +207,7 @@ test("returns the complete frozen project location bundle", () => {
   const extensionRoot = path.join(scopeRoot, "pi-claude-marketplace");
   const expectedLocations = {
     scope: "project",
+    cwd: projectRoot,
     scopeRoot,
     extensionRoot,
     stateJsonPath: path.join(extensionRoot, "state.json"),
