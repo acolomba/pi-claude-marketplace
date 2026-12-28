@@ -1215,7 +1215,7 @@ The command does not run. The model reads `PreToolUse:Bash hook error: policy de
 
 ### Which server and tool
 
-For a server of an enabled plugin, `server` is `plugin:<plugin>:<server>`, with both names as the plugin declares them. For one of your own servers, it is the server's name in your configuration.
+For a server of an enabled plugin, `server` is `plugin:<plugin>:<server>`. `<plugin>` is the `name` in the plugin's `plugin.json`, or the name of the marketplace entry when the plugin has no `plugin.json` (D-CPL5-01). For one of your own servers, it is the server's name in your configuration.
 
 Any other name is not connected. That includes an empty name, the bare name `guard` of a plugin's server, and the name that pi-mcp-adapter itself gives a plugin's server, such as `plugin_demo_guard_`. The hook then calls nothing and fails. After a Bash call, the notice is `PostToolUse:Bash hook error: MCP server 'plugin:demo:ghost' not connected`.
 

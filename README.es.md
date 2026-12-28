@@ -111,6 +111,8 @@ Ejecuta un complemento:
 
 Esta extensión da a cada comando, habilidad y servidor MCP de un complemento un nombre en Pi. Un comando o una habilidad también responde a los nombres que le da Claude Code. Esos nombres son sus alias.
 
+En estos nombres, `<plugin>` es el `name` del `plugin.json` del complemento, o el nombre de la entrada del mercado cuando el complemento no tiene `plugin.json`. Los comandos como `/claude:plugin install` usan el nombre de la entrada.
+
 #### Comandos
 
 Un comando se convierte en el comando de Pi `/<plugin>:<path>` en Linux o macOS, y `/<plugin>.<path>` en Windows. La ruta es la ruta del archivo del comando en `commands/`, sin `.md`. Se aplican estas reglas:

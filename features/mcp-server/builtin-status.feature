@@ -365,3 +365,39 @@ Feature: MCP server builtin status
       | plugin status                  | installed                                                                       |
       | plugin version                 | 1.0.0                                                                           |
       | severity                       | info                                                                            |
+
+  Scenario: Plugin info shows a server under the name of the plugin.json
+    Given the marketplace "fixtures" is published as a dir source
+    Given the marketplace "fixtures" offers these plugins:
+      | name | version |
+      | demo | 1.0.0   |
+    Given the published plugin "demo" of the marketplace "fixtures" has the file ".claude-plugin/plugin.json" with this text:
+      """
+      {"name": "tools", "version": "1.0.0"}
+      """
+    Given the published plugin "demo" of the marketplace "fixtures" has the file ".mcp.json" with these stub mcp servers:
+      """
+      {"stub": {"stub": {"plugin": "tools"}}}
+      """
+    Given the marketplace "fixtures" is added to the user scope
+    Given the user has run "/claude:plugin install demo@fixtures --scope user", which did not fail
+    Given pi runs with the scripted model
+    Given the mcp implementation has listed the tools of the stub mcp server "stub" of the plugin "tools"
+    When the user runs "/claude:plugin info demo@fixtures --scope user"
+    Then the result has these fields:
+      | kind                           | plugin-info                                                                              |
+      | marketplace details autoupdate | false                                                                                    |
+      | marketplace name               | fixtures                                                                                 |
+      | marketplace scope              | user                                                                                     |
+      | needs reload                   | false                                                                                    |
+      | plugin components mcp          | [{"name":"plugin:tools:stub","registeredName":"plugin_tools_stub","status":"connected"}] |
+      | plugin components resolved     | true                                                                                     |
+      | plugin components skills       | tools-demo-skill                                                                         |
+      | plugin id                      | demo@fixtures                                                                            |
+      | plugin name                    | demo                                                                                     |
+      | plugin reasons                 |                                                                                          |
+      | plugin requires                | [{"companion":"mcp","missing":false}]                                                    |
+      | plugin scope                   | user                                                                                     |
+      | plugin status                  | installed                                                                                |
+      | plugin version                 | 1.0.0                                                                                    |
+      | severity                       | info                                                                                     |

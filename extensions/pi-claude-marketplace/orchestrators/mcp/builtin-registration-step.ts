@@ -61,7 +61,7 @@ import {
 } from "../../bridges/mcp/index.ts";
 import { mcpOptionBlock } from "../../domain/claude-mcp-variables.ts";
 import { profileFor } from "../../domain/mcp-implementation.ts";
-import { foldedMcpServerKey } from "../../domain/name.ts";
+import { componentPrefix, foldedMcpServerKey } from "../../domain/name.ts";
 import { declaredOptions } from "../../domain/user-config.ts";
 import { locationsFor } from "../../persistence/locations.ts";
 import { isRecordedButDisabled, loadState, recordedOptionsOf } from "../../persistence/state-io.ts";
@@ -193,7 +193,7 @@ function skipCause(config: unknown, ctx: McpSubstitutionContext): string {
  * and logged.
  */
 function serverRegistrations(
-  pluginName: string,
+  prefix: string,
   servers: readonly RecordedMcpServer[],
   ctx: McpSubstitutionContext,
   description: string | undefined,
@@ -202,7 +202,7 @@ function serverRegistrations(
   return servers
     .filter(({ config }) => BUILTIN_PROFILE.classify(config).kind === "supported")
     .flatMap(({ name, config }): Registration[] => {
-      const serverName = BUILTIN_PROFILE.serverName(pluginName, name);
+      const serverName = BUILTIN_PROFILE.serverName(prefix, name);
       const built = builtinServerConfig(config, ctx, description);
       if (built === undefined) {
         debugLog(`MCP server ${serverName} not registered: ${skipCause(config, ctx)}`);
@@ -255,11 +255,17 @@ async function recordRegistrations(
     env: session.env,
     options: declaredOptions(recordedOptionsOf(source.record)),
   };
-  return serverRegistrations(source.pluginName, recorded.servers, ctx, description, {
-    scope: locations.scope,
-    marketplace: source.marketplaceName,
-    plugin: source.pluginName,
-  });
+  return serverRegistrations(
+    componentPrefix(source.pluginName, source.record),
+    recorded.servers,
+    ctx,
+    description,
+    {
+      scope: locations.scope,
+      marketplace: source.marketplaceName,
+      plugin: source.pluginName,
+    },
+  );
 }
 
 /**

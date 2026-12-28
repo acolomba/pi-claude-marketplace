@@ -2360,3 +2360,113 @@ Feature: MCP server lifecycle
       }
 
       """
+
+  @adapter-only
+  Scenario: A user's disabled choice for a plugin server survives a new plugin.json name
+    Given the user has run "/claude:plugin install demo@fixtures --scope user"
+    Given the user has disabled the mcp server "plugin_demo_stub_" in the mcp-adapter.json file of the user scope
+    Given the marketplace "fixtures" offers these plugins:
+      | name | version |
+      | demo | 1.1.0   |
+    Given the published plugin "demo" of the marketplace "fixtures" has the file ".claude-plugin/plugin.json" with this text:
+      """
+      {"name": "tools", "version": "1.1.0"}
+      """
+    Given the published plugin "demo" of the marketplace "fixtures" has the file ".mcp.json" with these stub mcp servers:
+      """
+      {"stub": {"stub": {"plugin": "tools"}}}
+      """
+    Given the user has run "/claude:plugin update demo@fixtures --scope user"
+    Given pi runs with the scripted model and these companions:
+      | companion      |
+      | pi-mcp-adapter |
+    Given the scripted model plays these steps:
+      | reply | tool | arguments                                                          |
+      |       | mcp  | {"tool": "mcp__plugin_tools_stub__echo", "args": {"text": "ping"}} |
+      |       | mcp  | {}                                                                 |
+      | Done. |      |                                                                    |
+    When the user prompts "call the stub"
+    Then the model receives these calls:
+      | call | role        | text                                                                         |
+      | 1    | user        | call the stub                                                                |
+      | 2    | user        | call the stub                                                                |
+      | 2    | assistant   | tool call mcp {"tool":"mcp__plugin_tools_stub__echo","args":{"text":"ping"}} |
+      | 2    | tool result | mcp returned: no tool mcp__plugin_tools_stub__echo                           |
+      | 3    | user        | call the stub                                                                |
+      | 3    | assistant   | tool call mcp {"tool":"mcp__plugin_tools_stub__echo","args":{"text":"ping"}} |
+      | 3    | tool result | mcp returned: no tool mcp__plugin_tools_stub__echo                           |
+      | 3    | assistant   | tool call mcp {}                                                             |
+      | 3    | tool result | mcp returned: server plugin_tools_stub_ disabled                             |
+    Then no stub mcp server receives a message
+
+  @adapter-only
+  Scenario: A user's disabled choice for a plugin server survives an uninstall and an install under a new plugin.json name
+    Given the user has run "/claude:plugin install demo@fixtures --scope user"
+    Given the user has disabled the mcp server "plugin_demo_stub_" in the mcp-adapter.json file of the user scope
+    Given the user has run "/claude:plugin uninstall demo@fixtures --scope user"
+    Given the published plugin "demo" of the marketplace "fixtures" has the file ".claude-plugin/plugin.json" with this text:
+      """
+      {"name": "tools", "version": "1.0.0"}
+      """
+    Given the user has run "/claude:plugin install demo@fixtures --scope user"
+    Given pi runs with the scripted model and these companions:
+      | companion      |
+      | pi-mcp-adapter |
+    Given the scripted model plays these steps:
+      | reply | tool | arguments                                                          |
+      |       | mcp  | {"tool": "mcp__plugin_tools_stub__echo", "args": {"text": "ping"}} |
+      |       | mcp  | {}                                                                 |
+      | Done. |      |                                                                    |
+    When the user prompts "call the stub"
+    Then the model receives these calls:
+      | call | role        | text                                                                         |
+      | 1    | user        | call the stub                                                                |
+      | 2    | user        | call the stub                                                                |
+      | 2    | assistant   | tool call mcp {"tool":"mcp__plugin_tools_stub__echo","args":{"text":"ping"}} |
+      | 2    | tool result | mcp returned: no tool mcp__plugin_tools_stub__echo                           |
+      | 3    | user        | call the stub                                                                |
+      | 3    | assistant   | tool call mcp {"tool":"mcp__plugin_tools_stub__echo","args":{"text":"ping"}} |
+      | 3    | tool result | mcp returned: no tool mcp__plugin_tools_stub__echo                           |
+      | 3    | assistant   | tool call mcp {}                                                             |
+      | 3    | tool result | mcp returned: server plugin_tools_stub_ disabled                             |
+    Then no stub mcp server receives a message
+
+  @adapter-only
+  Scenario: A user's disabled choice for a plugin server survives a new plugin.json name that came while the plugin was disabled
+    Given the user has run "/claude:plugin install demo@fixtures --scope user"
+    Given the user has disabled the mcp server "plugin_demo_stub_" in the mcp-adapter.json file of the user scope
+    Given the user has run "/claude:plugin disable demo@fixtures --scope user"
+    Given the marketplace "fixtures" offers these plugins:
+      | name | version |
+      | demo | 1.1.0   |
+    Given the published plugin "demo" of the marketplace "fixtures" has the file ".claude-plugin/plugin.json" with this text:
+      """
+      {"name": "tools", "version": "1.1.0"}
+      """
+    Given the published plugin "demo" of the marketplace "fixtures" has the file ".mcp.json" with these stub mcp servers:
+      """
+      {"stub": {"stub": {"plugin": "tools"}}}
+      """
+    Given the user has run "/claude:plugin update demo@fixtures --scope user"
+    Given the user has run "/claude:plugin enable demo@fixtures --scope user"
+    Given pi runs with the scripted model and these companions:
+      | companion      |
+      | pi-mcp-adapter |
+    Given the scripted model plays these steps:
+      | reply | tool | arguments                                                          |
+      |       | mcp  | {"tool": "mcp__plugin_tools_stub__echo", "args": {"text": "ping"}} |
+      |       | mcp  | {}                                                                 |
+      | Done. |      |                                                                    |
+    When the user prompts "call the stub"
+    Then the model receives these calls:
+      | call | role        | text                                                                         |
+      | 1    | user        | call the stub                                                                |
+      | 2    | user        | call the stub                                                                |
+      | 2    | assistant   | tool call mcp {"tool":"mcp__plugin_tools_stub__echo","args":{"text":"ping"}} |
+      | 2    | tool result | mcp returned: no tool mcp__plugin_tools_stub__echo                           |
+      | 3    | user        | call the stub                                                                |
+      | 3    | assistant   | tool call mcp {"tool":"mcp__plugin_tools_stub__echo","args":{"text":"ping"}} |
+      | 3    | tool result | mcp returned: no tool mcp__plugin_tools_stub__echo                           |
+      | 3    | assistant   | tool call mcp {}                                                             |
+      | 3    | tool result | mcp returned: server plugin_tools_stub_ disabled                             |
+    Then no stub mcp server receives a message

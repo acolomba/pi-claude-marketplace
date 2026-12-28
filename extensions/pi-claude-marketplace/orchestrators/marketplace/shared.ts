@@ -39,7 +39,7 @@ import { removeHookConfig } from "../../bridges/hooks/index.ts";
 import { unstageMcpServers } from "../../bridges/mcp/index.ts";
 import { unstagePluginSkills } from "../../bridges/skills/index.ts";
 import { unstagePluginWorkflows } from "../../bridges/workflows/index.ts";
-import { generatedMcpServerKey } from "../../domain/name.ts";
+import { componentPrefix, generatedMcpServerKey } from "../../domain/name.ts";
 import { locationsFor } from "../../persistence/locations.ts";
 import { loadState } from "../../persistence/state-io.ts";
 import * as defaultGit from "../../platform/git.ts";
@@ -476,12 +476,13 @@ export function foldUnstageNotices(
   unstaged: {
     readonly scope: Scope;
     readonly plugin: string;
+    readonly prefix: string;
     readonly droppedServers: readonly string[];
     readonly notices: readonly McpConfigNotice[];
   },
 ): void {
   const removed = new Set(
-    unstaged.droppedServers.map((name) => generatedMcpServerKey(unstaged.plugin, name)),
+    unstaged.droppedServers.map((name) => generatedMcpServerKey(unstaged.prefix, name)),
   );
   const standing = notices.filter(
     (notice) => !describesUnstaged(notice, unstaged.scope, unstaged.plugin, removed),
@@ -499,17 +500,17 @@ function writtenMcpFilesMember(files: readonly McpWrittenFile[]): {
 /**
  * TR-03 / ANAME-01: the record's declared server names whose entry the MCP
  * unstage removed, in record order. An entry sits under
- * `generatedMcpServerKey(plugin, name)`, or under the declared name itself
+ * `generatedMcpServerKey(prefix, name)`, or under the declared name itself
  * when it was staged under that name.
  */
 function droppedMcpServers(
-  plugin: string,
+  prefix: string,
   declaredNames: readonly string[],
   removedNames: readonly string[],
 ): string[] {
   const removed = new Set(removedNames);
   return declaredNames.filter(
-    (name) => removed.has(generatedMcpServerKey(plugin, name)) || removed.has(name),
+    (name) => removed.has(generatedMcpServerKey(prefix, name)) || removed.has(name),
   );
 }
 
@@ -613,7 +614,7 @@ export async function cascadeUnstagePlugin(
       pluginName: plugin,
     });
     dropped.mcpServers = droppedMcpServers(
-      plugin,
+      componentPrefix(plugin, installedPlugin),
       installedPlugin.resources.mcpServers,
       mcpResult.removedNames,
     );

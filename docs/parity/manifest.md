@@ -6,7 +6,7 @@ Each row is a field of a plugin's plugin.json or settings.json, or a variable th
 
 This page is generated from the ledger files under `parity/`. To change it, edit the ledger and run `npm run parity:render`.
 
-## Open (22)
+## Open (21)
 
 This is not built, or nothing proves it, or it waits for a decision. The row names the requirement that will close it.
 
@@ -26,7 +26,6 @@ This is not built, or nothing proves it, or it waits for a decision. The row nam
 | `manifest.plugin.homepage` | Links to the plugin's web page from its details. | PMNF-01 | [2.1.358](https://code.claude.com/docs/en/plugins/manifest-reference#fields) |
 | `manifest.plugin.keywords` | Lists words that help people find the plugin. | PMNF-01 | [2.1.358](https://code.claude.com/docs/en/plugins/manifest-reference#fields) |
 | `manifest.plugin.license` | Says under which license the plugin may be used, such as `MIT`. | PMNF-01 | [2.1.358](https://code.claude.com/docs/en/plugins/manifest-reference#fields) |
-| `manifest.plugin.name` | Gives the plugin its name, which stands in front of the names of all its components, as in `/<name>:<command>`. Here the name of the marketplace entry stands in front. The two differ only when the author wrote two names. | PMNF-02 | [2.1.358](https://code.claude.com/docs/en/plugins/manifest-reference#name) |
 | `manifest.plugin.optionalDependencies` | Lists plugins that are installed with this one, and that the user can turn off or remove alone. Today the field is ignored, so the listed plugins are not installed. | PMNF-03 | [2.1.358](https://code.claude.com/docs/en/changelog#2-1-331) |
 | `manifest.plugin.outputStyles` | Names the output styles of a plugin, which change how the model writes its answers, in place of its `output-styles/` folder. | PKND-01 | [2.1.358](https://code.claude.com/docs/en/plugins/manifest-reference#path-only-fields) |
 | `manifest.plugin.repository` | Links to the source code of the plugin from its details. | PMNF-01 | [2.1.358](https://code.claude.com/docs/en/plugins/manifest-reference#fields) |
@@ -74,7 +73,7 @@ This has no meaning for a plugin on Pi, and the maintainer approved that answer.
 | `manifest.plugin.termsOfServiceUrl` | Links to the author's terms of service from the plugin's page in Anthropic's web directory. | The terms are shown in the web directory only. The field has no effect when a plugin is installed or loaded.<br>D-CPL-07 | [2.1.358](https://code.claude.com/docs/en/plugins/manifest-reference#directory-listing-fields) |
 | `manifest.plugin.types` | Names a `.d.ts` file with the types of a mod, for the author's editor. | The file helps the author of a mod to write it and is not read when the plugin runs.<br>D-CPL-07 | [2.1.358](https://code.claude.com/docs/en/plugins/manifest-reference#fields) |
 
-## Works (20)
+## Works (21)
 
 It works, and the behavioral scenarios of the row run it.
 
@@ -95,6 +94,7 @@ It works, and the behavioral scenarios of the row run it.
 | `manifest.plugin.hooks.inline` | Holds the hooks in `plugin.json` itself, as an object with the events as its keys. | [A plugin whose plugin.json declares hooks inline installs without --partial and its hooks run](../../features/hook/sources.feature) | [2.1.358](https://code.claude.com/docs/en/plugins/manifest-reference#hooks) |
 | `manifest.plugin.hooks.list` | Takes a list of hook files and objects, and the hooks of each element run. | [A plugin whose plugin.json hooks field is a list of two files and an inline object runs the hooks of each element](../../features/hook/sources.feature)<br>[A plugin whose plugin.json lists a hooks file and an inline object runs the hooks of both](../../features/hook/sources.feature) | [2.1.358](https://code.claude.com/docs/en/plugins/manifest-reference#hooks) |
 | `manifest.plugin.hooks.path` | Names a JSON file of the plugin that holds more hooks. | [A plugin whose plugin.json names a hooks file installs without --partial and its hooks run](../../features/hook/sources.feature) | [2.1.358](https://code.claude.com/docs/en/plugins/manifest-reference#hooks) |
+| `manifest.plugin.name` | Gives the plugin its name, which stands in front of the names of all its components, as in `/<name>:<command>`. | [The components of a plugin carry the name of its plugin.json](../../features/plugin/install.feature)<br>[A workflow command carries the name of the plugin.json](../../features/workflow/listing.feature)<br>[An agent is listed under the name of its plugin's plugin.json](../../features/agent/listing.feature)<br>[A tool of a plugin server carries the name of the plugin.json](../../features/mcp-server/listing.feature) | [2.1.358](https://code.claude.com/docs/en/plugins/manifest-reference#name) |
 | `manifest.plugin.skills` | Names more folders of skills, which are read beside the plugin's `skills/` folder. | [A declared skills path adds to the skills folder](../../features/plugin/component-directories.feature) | [2.1.358](https://code.claude.com/docs/en/plugins/manifest-reference#path-only-fields) |
 | `manifest.plugin.skills.root` | Takes `.` or `./` for the plugin's own folder, so a `SKILL.md` at its root is a skill of the plugin. | [A declared skills value of \<skills value> offers the plugin root as a skill](../../features/plugin/component-directories.feature) | [2.1.358](https://code.claude.com/docs/en/plugins/manifest-reference#path-rules) |
 | `manifest.plugin.workflows` | Names the workflow files or folders of a plugin, one path or a list, in place of its `workflows/` folder. | [A declared workflows path replaces the workflows folder](../../features/plugin/component-directories.feature)<br>[A declared list of a workflow file and a workflows folder saves the workflows of both](../../features/plugin/component-directories.feature) | [2.1.358](https://code.claude.com/docs/en/plugins/manifest-reference#path-only-fields) |

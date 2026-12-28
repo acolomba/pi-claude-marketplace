@@ -101,6 +101,7 @@ import {
 } from "../../domain/dependency-range.ts";
 import { lookupDeclaredPlugin } from "../../domain/manifest-lookup.ts";
 import { loadMarketplaceManifest } from "../../domain/manifest.ts";
+import { componentPrefix } from "../../domain/name.ts";
 import { parseEntrySource } from "../../domain/source.ts";
 import { resolveOptions } from "../../domain/user-config.ts";
 import { isPluginDirectoryMarketplace } from "../../domain/version.ts";
@@ -1396,6 +1397,7 @@ async function unstageMaterializedMember(
   foldUnstageNotices(run.mcpConfigNotices, {
     scope: options.locations.scope,
     plugin: member.name,
+    prefix: componentPrefix(member.name, installed),
     droppedServers: outcome.dropped.mcpServers,
     notices: outcome.mcpConfigNotices ?? [],
   });

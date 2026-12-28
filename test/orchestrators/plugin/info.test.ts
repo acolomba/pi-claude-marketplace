@@ -434,6 +434,7 @@ interface SeedPathMarketplaceOpts {
        * partially-installed signal the deriver reads (with `installable: false`).
        */
       unsupported?: readonly string[];
+      manifestName?: string;
       /** Override the persisted source used by state-only info. */
       resolvedSource?: string;
       /** Override persisted resource inventories independently by kind. */
@@ -496,6 +497,7 @@ async function seedPathMarketplace(opts: SeedPathMarketplaceOpts): Promise<strin
         skills: [...(override?.skills ?? [`${name}-skill`])],
         workflows: [...(override?.workflows ?? [])],
       }),
+      manifestName: info.manifestName,
       ...(info.userConfig !== undefined && { userConfig: info.userConfig }),
       ...(info.forkCount !== undefined && { forkCount: info.forkCount }),
     };
@@ -3131,37 +3133,43 @@ test("plugin info manifest absent: INFO-10: a manifest-absent record with persis
 // `agents, commands, mcp, skills`; within a kind the orchestrator sorts.
 // ---------------------------------------------------------------------------
 
-test("ANAME-01: the installation-record arm shows plugin MCP servers by their Claude names", async () => {
-  await withHermeticHome(async ({ home, cwd }) => {
-    // arrange
-    await seedPathMarketplace({
-      scope: "user",
-      scopeRoot: path.join(home, ".pi", "agent"),
-      cwd,
-      mpName: "mp",
-      manifest: { name: "mp", plugins: [] },
-      installed: {
-        alpha: { version: "1.0.0", resources: { skills: [], mcpServers: ["my.api", "db"] } },
-      },
+for (const manifestName of ["alpha", "tools"]) {
+  test(`ANAME-01: the installation-record arm shows plugin MCP servers by their Claude names with ${manifestName} in plugin.json`, async () => {
+    await withHermeticHome(async ({ home, cwd }) => {
+      // arrange
+      await seedPathMarketplace({
+        scope: "user",
+        scopeRoot: path.join(home, ".pi", "agent"),
+        cwd,
+        mpName: "mp",
+        manifest: { name: "mp", plugins: [] },
+        installed: {
+          alpha: {
+            manifestName,
+            version: "1.0.0",
+            resources: { skills: [], mcpServers: ["my.api", "db"] },
+          },
+        },
+      });
+      const { ctx, run, notifications } = makeCtx();
+
+      // act
+      await getPluginInfo({ ctx, run, marketplace: "mp", plugin: "alpha", scope: "user", cwd });
+
+      // assert
+      assert.deepEqual(notifications, [
+        {
+          message: [
+            "● mp [user] <no autoupdate>",
+            "  ● alpha v1.0.0 (installed) {not in manifest}",
+            `    mcp: plugin:${manifestName}:db (status unknown), plugin:${manifestName}:my.api (status unknown)`,
+            "    requires: pi-mcp-adapter (missing)",
+          ].join("\n"),
+        },
+      ]);
     });
-    const { ctx, run, notifications } = makeCtx();
-
-    // act
-    await getPluginInfo({ ctx, run, marketplace: "mp", plugin: "alpha", scope: "user", cwd });
-
-    // assert
-    assert.deepEqual(notifications, [
-      {
-        message: [
-          "● mp [user] <no autoupdate>",
-          "  ● alpha v1.0.0 (installed) {not in manifest}",
-          "    mcp: plugin:alpha:db (status unknown), plugin:alpha:my.api (status unknown)",
-          "    requires: pi-mcp-adapter (missing)",
-        ].join("\n"),
-      },
-    ]);
   });
-});
+}
 
 test("plugin info manifest absent: INFO-11: the four name-list kinds render from `resources.*`, sorted, with generated names verbatim", async () => {
   await withHermeticHome(async ({ home, cwd }) => {
@@ -15218,5 +15226,31 @@ test("D-SG-36: info --fetch refreshes the mirror of a github or url source with 
       { cloneUrl: "https://example.com/web", submodules: true },
       { cloneUrl: "https://example.com/mono.git", submodules: false },
     ]);
+  });
+});
+
+test("an available plugin lists its server under the manifest name", async () => {
+  await withHermeticHome(async ({ home, cwd }) => {
+    // arrange
+    const root = await seedPathMarketplace({
+      scope: "user",
+      scopeRoot: path.join(home, ".pi", "agent"),
+      cwd,
+      mpName: "mp",
+      manifest: { name: "mp", plugins: [{ name: "bar", source: "./bar", version: "1.0.0" }] },
+      installablePluginDirs: ["bar"],
+    });
+    await mkdir(path.join(root, "bar", ".claude-plugin"), { recursive: true });
+    await writeFile(
+      path.join(root, "bar", ".claude-plugin", "plugin.json"),
+      JSON.stringify({ name: "tools", mcpServers: { api: { command: "node" } } }),
+    );
+    const { ctx, run, notifications } = makeCtx();
+
+    // act
+    await getPluginInfo({ ctx, run, marketplace: "mp", plugin: "bar", scope: "user", cwd });
+
+    // assert
+    assert.match(notifications[0]!.message, /mcp: plugin:tools:api/);
   });
 });

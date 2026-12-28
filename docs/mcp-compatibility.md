@@ -41,6 +41,8 @@ If the active implementation cannot run a server that the other one can run, the
 
 Claude Code registers a plugin server under the name `plugin:<plugin>:<server>`. The model sees each tool of that server as `mcp__plugin_<plugin>_<server>__<tool>`. To make a name, Claude Code replaces every character outside `A-Z`, `a-z`, `0-9`, `_` and `-` with `_` (ANAME-01).
 
+`<plugin>` is the `name` in the plugin's `plugin.json`, or the name of the marketplace entry when the plugin has no `plugin.json` (D-CPL5-01). See [Name mapping](skills-commands-compatibility.md#name-mapping).
+
 This extension gives the tools the same names. It applies the same rule to `plugin:<plugin>:<server>` and adds a `_` at the end. The result is the key of the server entry in `mcp-adapter.json`. Every entry also gets `toolPrefix: "mcp"`. With this key and this prefix, pi-mcp-adapter names each tool `mcp__plugin_<plugin>_<server>__<tool>`, the name that Claude Code uses. The `_` at the end of the key gives the `__` between the server name and the tool name. The `mcp` tool lists the server `stub` of the plugin `demo` under the key `plugin_demo_stub_`, and a search activates its tool as `mcp__plugin_demo_stub__echo` (`features/mcp-server/listing.feature`).
 
 | Plugin | `mcpServers` key | Key in `mcp-adapter.json` | Tool names                      | Pi built-in server name and tool names                                                      | Claude Code name   |
@@ -53,7 +55,7 @@ Under Pi's built-in MCP, this extension registers each server under the key with
 
 `/claude:plugin info` shows each server under the name that the active implementation uses (D-MSN-01). Under pi-mcp-adapter, that name is the key, with its `_` at the end. Under Pi's built-in MCP, it is the built-in server name, `plugin_<plugin>_<server>`. With no active implementation, info shows the Claude Code name, `plugin:<plugin>:<server>`, with the server name exactly as the plugin declares it. In the JSON output, the `name` of a server is always its Claude Code name, and `registeredName` holds the name of the active implementation. The pi-mcp-adapter panel and commands, such as `/mcp-adapter disable`, show and accept the key, with its `_` at the end. pi-subagents `mcp:` entries also use the key. Under Pi's built-in MCP, they use the built-in server name instead, `plugin_<plugin>_<server>`, with no `_` at the end. Pi's `/mcp` command shows the name registered with Pi's built-in MCP (`features/mcp-server/builtin-status.feature`).
 
-Two plugins can declare servers with the same name. Their keys usually differ, because each key holds the plugin name. A pair of servers whose names give the same key is refused like any other collision. For example, `plugin:a_b:c` and `plugin:a:b_c` both give the key `plugin_a_b_c_`.
+Two plugins can declare servers with the same name. Their keys usually differ, because each key holds the plugin name. Two marketplace entries can have the same name in `plugin.json`. If both declare a server of the same name, the second install fails. A pair of servers whose names give the same key is refused like any other collision. For example, `plugin:a_b:c` and `plugin:a:b_c` both give the key `plugin_a_b_c_`.
 
 An install, update, or reinstall fails if the new key is equal to the key of another server, and it leaves nothing behind: the command rolls back every component that it already wrote. The other server can belong to the same plugin, to another plugin, or to any MCP configuration that pi-mcp-adapter reads. pi-mcp-adapter groups the tools of a server under a namespace in which every `-` of the key becomes `_` (checked in its source, `formatServerNamespace`). So the install also fails if the two keys are equal after every `-` becomes `_`, for example `plugin_foo_my-db_` and `plugin_foo_my_db_`. Claude Code runs these two servers side by side. This refusal applies only to Pi (ANAME-03). See [Divergences and documented absences](#divergences-and-documented-absences).
 
@@ -394,6 +396,16 @@ While the server is not installed, this extension keeps your values in the same 
 One exception exists. If the plugin's own entry sets one of these fields, the plugin owns that field. Today this applies only to `requestTimeoutMs`, which can come from the server's `timeout`. The `lifecycle` default belongs to this extension, never to the plugin, because no Claude Code field maps to `lifecycle`. An update or a reinstall then writes the plugin's value, not yours. This matches Claude Code, where a user cannot change the timeout of a plugin server. When the plugin declares no usable timeout, this extension writes a default instead; you can replace it with your own value, as described under [Translated fields](#translated-fields) (D-PG1-13, `features/mcp-server/lifecycle.feature`).
 
 You can also write an override before the install: an entry under the server's key with no `command` and no `url`. The install keeps that override inside the plugin's entry. If the plugin sets a field of the override, that field stops applying, and the install shows a warning that names the field. If a later version of the plugin stops setting the field, your value applies again. When you uninstall or disable the plugin, this extension writes your override back, with your own value of each field that the plugin set. For the exact notice and the full list of commands that write the override back, see [MCP server override kept](output-catalog.md#mcp-server-override-kept-afile-06).
+
+### When a server gets a new name
+
+If an update, reinstall or enable changes the server key, your values move with it in the plugin's own scope (D-CPL5-03). A value you already set under the new key wins. An override stub stays where it is if another source defines that server. If the plugin drops a server, its stored choices stay under the old key.
+
+An install after an uninstall looks under the current name and the marketplace entry name. If `plugin.json` changed from one other name to another while the plugin was gone, copy your values to the new key.
+
+Pi's `mcp.json` and project overrides for user-scope plugins stay as you wrote them. Change those entries yourself. If you used `/mcp-adapter disable` for a user-scope server, run it again in that project with the new key.
+
+pi-mcp-adapter keeps OAuth sign-ins and approvals for project servers under each server's name. Sign in or approve the server again. Use the new names in your agent files, `mcp:` overrides, hooks and tool limits.
 
 ## Hooks and agents
 

@@ -4414,49 +4414,55 @@ test("AVAR-04: a failed dependency cascade shows no variable notice for the depe
   });
 });
 
-test("AVAR-04: an install that lands disabled shows no variable notice for the server the disable removed", async () => {
-  await withHermeticHome(async ({ completionCache, hooksRouting, transaction }) => {
-    const cwd = await mkdtemp(path.join(tmpdir(), "install-avar04-landed-disabled-"));
-    try {
-      // arrange
-      await seedPathMarketplaceWithPlugin({
-        cwd,
-        marketplaceRoot: path.join(cwd, "mp-src"),
-        marketplaceName: "mp",
-        pluginName: "hello",
-        entryDefaultEnabled: false,
-        mcpServers: { server1: { command: "node", args: UNSET_VARIABLE_ARGS } },
-      });
-      const { ctx, run, notifications } = makeCtx({
-        mcpImplementation: "adapter",
-      });
-      const installPlugin = createInstallPlugin(transaction, hooksRouting, completionCache, {});
+for (const manifestName of ["hello", "tools"]) {
+  test(`AVAR-04: an install that lands disabled shows no variable notice for the server the disable removed with ${manifestName} in plugin.json`, async () => {
+    await withHermeticHome(async ({ completionCache, hooksRouting, transaction }) => {
+      const cwd = await mkdtemp(path.join(tmpdir(), "install-avar04-landed-disabled-"));
+      try {
+        // arrange
+        await seedPathMarketplaceWithPlugin({
+          cwd,
+          marketplaceRoot: path.join(cwd, "mp-src"),
+          marketplaceName: "mp",
+          pluginName: "hello",
+          entryDefaultEnabled: false,
+          mcpServers: { server1: { command: "node", args: UNSET_VARIABLE_ARGS } },
+        });
+        await writeFile(
+          path.join(cwd, "mp-src", "plugins", "hello", ".claude-plugin", "plugin.json"),
+          JSON.stringify({ name: manifestName, version: "0.0.1" }),
+        );
+        const { ctx, run, notifications } = makeCtx({
+          mcpImplementation: "adapter",
+        });
+        const installPlugin = createInstallPlugin(transaction, hooksRouting, completionCache, {});
 
-      // act
-      await installPlugin({
-        ctx,
-        run,
-        scope: "project",
-        cwd,
-        marketplace: "mp",
-        plugin: "hello",
-        applyDefaultEnabled: true,
-      });
+        // act
+        await installPlugin({
+          ctx,
+          run,
+          scope: "project",
+          cwd,
+          marketplace: "mp",
+          plugin: "hello",
+          applyDefaultEnabled: true,
+        });
 
-      // assert
-      assert.deepStrictEqual(notifications, [
-        {
-          message:
-            "● mp [project]\n" +
-            "  ◍ hello v0.0.1 (disabled) {installs disabled}\n" +
-            "    Run enable on this plugin to use its components.",
-        },
-      ]);
-    } finally {
-      await rm(cwd, { recursive: true, force: true });
-    }
+        // assert
+        assert.deepStrictEqual(notifications, [
+          {
+            message:
+              "● mp [project]\n" +
+              "  ◍ hello v0.0.1 (disabled) {installs disabled}\n" +
+              "    Run enable on this plugin to use its components.",
+          },
+        ]);
+      } finally {
+        await rm(cwd, { recursive: true, force: true });
+      }
+    });
   });
-});
+}
 
 test("AFILE-04: promoting a disabled dependency that re-materializes MCP servers shows the notice", async () => {
   await withHermeticHome(async ({ hooksRouting, installPlugin }) => {

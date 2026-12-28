@@ -461,11 +461,11 @@ test("captures the resolved version when a concurrent record aborts state commit
       if (property === "empty") {
         pluginReads += 1;
         // Own-key reads (D-08-07), in order: the early-sanity check, the
-        // workflows phase's previous-names lookup, then the state commit. The
-        // raced record must appear at the LAST of the three so the failure is
+        // previous MCP prefix, previous workflow names, then the state commit.
+        // The raced record must appear on the fourth read so the failure is
         // driven from `statePhase` -- the only phase that can fail after the
         // workflows phase, which is the last bridge slot.
-        return pluginReads >= 3
+        return pluginReads >= 4
           ? { configurable: true, enumerable: true, value: racedRecord, writable: true }
           : undefined;
       }
@@ -473,7 +473,7 @@ test("captures the resolved version when a concurrent record aborts state commit
       return Reflect.getOwnPropertyDescriptor(target, property);
     },
     get(target, property, receiver): unknown {
-      return property === "empty" && pluginReads >= 3
+      return property === "empty" && pluginReads >= 4
         ? racedRecord
         : (Reflect.get(target, property, receiver) as unknown);
     },
@@ -503,7 +503,7 @@ test("captures the resolved version when a concurrent record aborts state commit
     message: 'Plugin "empty" was installed concurrently in marketplace "marketplace".',
     name: "ConcurrentInstallError",
   });
-  assert.equal(pluginReads, 3);
+  assert.equal(pluginReads, 4);
   assert.deepStrictEqual(capture, { rollbackPartials: [], version: "0.0.1" });
 });
 
@@ -519,10 +519,9 @@ test("unwinds when the marketplace disappears before state commit", async (t) =>
     get(target, property, receiver): unknown {
       if (property === "marketplace") {
         marketplaceReads += 1;
-        // The workflows phase's previous-names lookup reads the marketplace
-        // ahead of the state commit, so the marketplace must survive three
-        // reads and vanish on the fourth.
-        return marketplaceReads >= 4 ? undefined : marketplace;
+        // The previous MCP prefix and workflow names both need the marketplace.
+        // It vanishes on the fifth read, when the state commit starts.
+        return marketplaceReads >= 5 ? undefined : marketplace;
       }
 
       return Reflect.get(target, property, receiver) as unknown;
@@ -553,7 +552,7 @@ test("unwinds when the marketplace disappears before state commit", async (t) =>
     message: 'Marketplace "marketplace" disappeared from state during install of "empty".',
     name: "Error",
   });
-  assert.equal(marketplaceReads, 4);
+  assert.equal(marketplaceReads, 5);
   assert.deepStrictEqual(capture, { rollbackPartials: [], version: "0.0.1" });
 });
 
@@ -5494,3 +5493,74 @@ test("D-RG14-04: an install with an MCP tool hook and no server needs the adapte
     declaresWorkflows: false,
   });
 });
+
+test("stages the manifest key and records the declared server", async (t) => {
+  // arrange
+  const { cwd } = await createHermeticEnvironment(t, "install-mcp-prefix-");
+  const { state } = await seedPlugin(cwd, {
+    pluginJson: { name: "tools" },
+    mcpServers: { srv: { command: "node" } },
+  });
+  const locations = locationsFor("project", cwd);
+
+  // act
+  const outcome = await runInstallLedger(state, locations, projectInstallOptions(cwd));
+
+  // assert
+  assert.strictEqual(outcome.kind, "installed");
+  assert.deepStrictEqual(state.marketplaces.marketplace?.plugins.empty?.resources.mcpServers, [
+    "srv",
+  ]);
+  const doc = JSON.parse(await readFile(locations.mcpAdapterJsonPath, "utf8")) as {
+    mcpServers: object;
+  };
+  assert.deepStrictEqual(Object.keys(doc.mcpServers), ["plugin_tools_srv_"]);
+});
+
+for (const [command, previous] of [
+  ["install", "empty"],
+  ["enable", "previous"],
+] as const) {
+  test(`${command} restores a choice under the old prefix ${previous}`, async (t) => {
+    // arrange
+    const { cwd } = await createHermeticEnvironment(t, "install-choice-");
+    const { state } = await seedPlugin(cwd, {
+      preinstalled: command === "enable",
+      pluginJson: { name: "tools" },
+      mcpServers: { srv: { command: "node" } },
+    });
+    if (command === "enable") {
+      const record = state.marketplaces.marketplace?.plugins.empty;
+      assert.ok(record);
+      record.manifestName = previous;
+    }
+
+    const locations = locationsFor("project", cwd);
+    await mkdir(path.dirname(locations.mcpAdapterJsonPath), { recursive: true });
+    await writeFile(
+      locations.mcpAdapterJsonPath,
+      JSON.stringify({
+        _piClaudeMarketplace: {
+          serverChoices: {
+            [`plugin_${previous}_srv_`]: {
+              plugin: "empty",
+              marketplace: "marketplace",
+              fields: { disabled: true },
+            },
+          },
+        },
+      }),
+    );
+
+    // act
+    const outcome = await runInstallLedger(state, locations, {
+      ...projectInstallOptions(cwd),
+      allowExistingRecord: command === "enable",
+    });
+
+    // assert
+    assert.strictEqual(outcome.kind, "installed");
+    const doc: unknown = JSON.parse(await readFile(locations.mcpAdapterJsonPath, "utf8"));
+    assert.partialDeepStrictEqual(doc, { mcpServers: { plugin_tools_srv_: { disabled: true } } });
+  });
+}

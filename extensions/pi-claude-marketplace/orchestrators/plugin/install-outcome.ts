@@ -1238,6 +1238,13 @@ async function skillsUndoError(
   }
 }
 
+// An enable reads the disabled record. A fresh install can recover choices
+// stored under the entry name by a previous uninstall (D-CPL5-03).
+function previousPrefixOf(state: ExtensionState, opts: InstallLedgerOptions): string {
+  const record = ownValue(ownValue(state.marketplaces, opts.marketplace)?.plugins, opts.plugin);
+  return record === undefined ? opts.plugin : componentPrefix(opts.plugin, record);
+}
+
 /**
  * The workflow names that this plugin's previous install recorded and that are
  * still its own. A fresh install has no record, so it has none. An enable
@@ -1642,6 +1649,8 @@ async function runInstallLedgerBody(
         cwd: installCtx.cwd,
         marketplaceName: installCtx.marketplace,
         pluginName: installCtx.plugin,
+        prefix: componentPrefix(installCtx.plugin, installCtx.resolved),
+        previousPrefix: previousPrefixOf(installCtx.stateSnapshot, opts),
         servers: installCtx.resolved.mcpServers,
         pluginRoot: installCtx.resolved.pluginRoot,
         pluginData: installCtx.pluginDataDir,

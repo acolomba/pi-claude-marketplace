@@ -859,6 +859,7 @@ test("AVAR-04 / ANAME-07 / D-PG9-14: foldUnstageNotices drops the variable, tool
   foldUnstageNotices(notices, {
     scope: "project",
     plugin: "hello",
+    prefix: "hello",
     droppedServers: ["api"],
     notices: [
       {
@@ -944,6 +945,7 @@ test("D-PG10-21: foldUnstageNotices drops every option-blocked notice of the uns
   foldUnstageNotices(notices, {
     scope: "project",
     plugin: "hello",
+    prefix: "hello",
     droppedServers: [],
     notices: [],
   });
@@ -1080,37 +1082,39 @@ test("AFILE-04: cascadeUnstagePlugin keeps the notice when a later slot fails", 
   );
 });
 
-test("TR-03 / ANAME-01: cascadeUnstagePlugin reports the declared names of entries under their generated keys, in record order", async (t) => {
-  // arrange
-  const { cwd, locations } = await createProjectScope(t, "cascade-mcp-keyed");
-  const ownedServer =
-    '{"command":"node","_piClaudeMarketplace":{"plugin":"sample","marketplace":"official"}}';
-  await mkdir(path.dirname(locations.mcpAdapterJsonPath), { recursive: true });
-  await writeFile(
-    locations.mcpAdapterJsonPath,
-    `{"mcpServers":{"plugin_sample_api_":${ownedServer},"plugin_sample_db_":${ownedServer}}}\n`,
-  );
-  const record = pluginRecord({ mcpServers: ["db", "api"] });
+for (const manifestName of ["sample", "tools"]) {
+  test(`TR-03 / ANAME-01: cascadeUnstagePlugin reports the declared names of entries under their generated keys, in record order with ${manifestName} in plugin.json`, async (t) => {
+    // arrange
+    const { cwd, locations } = await createProjectScope(t, "cascade-mcp-keyed");
+    const ownedServer =
+      '{"command":"node","_piClaudeMarketplace":{"plugin":"sample","marketplace":"official"}}';
+    await mkdir(path.dirname(locations.mcpAdapterJsonPath), { recursive: true });
+    await writeFile(
+      locations.mcpAdapterJsonPath,
+      `{"mcpServers":{"plugin_${manifestName}_api_":${ownedServer},"plugin_${manifestName}_db_":${ownedServer}}}\n`,
+    );
+    const record = { ...pluginRecord({ mcpServers: ["db", "api"] }), manifestName };
 
-  // act
-  const outcome = await cascadeUnstagePlugin("sample", "official", locations, record, cwd);
+    // act
+    const outcome = await cascadeUnstagePlugin("sample", "official", locations, record, cwd);
 
-  // assert
-  assert.deepStrictEqual(outcome, {
-    ok: true,
-    dropped: {
-      skills: [],
-      commands: [],
-      agents: [],
-      hooks: ["sample"],
-      mcpServers: ["db", "api"],
-      workflows: [],
-    },
-    writtenMcpFiles: [
-      { path: locations.mcpAdapterJsonPath, bytes: Buffer.from('{\n  "mcpServers": {}\n}\n') },
-    ],
+    // assert
+    assert.deepStrictEqual(outcome, {
+      ok: true,
+      dropped: {
+        skills: [],
+        commands: [],
+        agents: [],
+        hooks: ["sample"],
+        mcpServers: ["db", "api"],
+        workflows: [],
+      },
+      writtenMcpFiles: [
+        { path: locations.mcpAdapterJsonPath, bytes: Buffer.from('{\n  "mcpServers": {}\n}\n') },
+      ],
+    });
   });
-});
+}
 
 test("cascadeUnstagePlugin deletes the staged hooks subtree from the scope root", async (t) => {
   // arrange
@@ -2139,4 +2143,30 @@ test("recordedManifestPath returns the manifest path the record holds", () => {
 
   // assert
   assert.strictEqual(manifestPath, "/marketplaces/tools/catalog/marketplace.json");
+});
+
+test("an unstage drops the manifest key and keeps another plugin's notice", () => {
+  // arrange
+  const removed = {
+    kind: "variables-missing",
+    scope: "project",
+    file: "mcp-adapter.json",
+    plugin: "hello",
+    server: "plugin_tools_api_",
+    names: ["API_SITE"],
+  } as const;
+  const other = { ...removed, plugin: "other", server: "plugin_other_api_" };
+  const notices: McpConfigNotice[] = [removed, other];
+
+  // act
+  foldUnstageNotices(notices, {
+    scope: "project",
+    plugin: "hello",
+    prefix: "tools",
+    droppedServers: ["api"],
+    notices: [],
+  });
+
+  // assert
+  assert.deepStrictEqual(notices, [other]);
 });

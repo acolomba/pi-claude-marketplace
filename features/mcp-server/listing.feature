@@ -368,3 +368,26 @@ Feature: MCP server listing
       | builtin | 3    | tool result | tool_search returned: Loaded 1 tool. They are available from your next call:\n- mcp__plugin_demo_stub__report_very_long_segment_01_very_e8457ce2: Echoes the text it is given.                                       |
       | builtin | 3    | assistant   | tool call mcp__plugin_demo_stub__report_very_long_segment_01_very_e8457ce2 {"text":"ping"}                                                                                                                           |
       | builtin | 3    | tool result | mcp__plugin_demo_stub__report_very_long_segment_01_very_e8457ce2 returned: report_very_long_segment_01_very_long_segment_02_very_long_segment_03_very_long_segment_04_very_long_segment_05_very_long_segment_06:ping |
+
+  @mcp
+  Scenario: A tool of a plugin server carries the name of the plugin.json
+    Given the marketplace "fixtures" is published as a dir source
+    Given the marketplace "fixtures" offers these plugins:
+      | name | version |
+      | demo | 1.0.0   |
+    Given the published plugin "demo" of the marketplace "fixtures" has the file ".claude-plugin/plugin.json" with this text:
+      """
+      {"name": "tools", "version": "1.0.0"}
+      """
+    Given the published plugin "demo" of the marketplace "fixtures" has the file ".mcp.json" with these stub mcp servers:
+      """
+      {"stub": {"stub": {"plugin": "tools"}}}
+      """
+    Given the marketplace "fixtures" is added to the user scope
+    Given the user has run "/claude:plugin install demo@fixtures --scope user", which did not fail
+    Given pi runs with the scripted model and the mcp implementation
+    Given the mcp implementation has listed the tools of the stub mcp server "stub" of the plugin "tools"
+    When the user lists the mcp tools pi offers
+    Then pi offers these plugin mcp tools:
+      | tool                        | active |
+      | mcp__plugin_tools_stub__echo | no     |

@@ -9,6 +9,10 @@
   - Skills, commands and workflows now use the name in `plugin.json`. For example, use `/tools:deploy` in place of `/acme-tools:deploy`.
   - Agents now use the name in `plugin.json` too. In settings such as `subagents.agentOverrides`, use `tools:helper` in place of `acme-tools:helper`.
   - An agent with `memory` starts with no notes after a name change, and the old folder stays in place. To keep the notes, rename that folder.
+  - MCP servers and tools now use the name in `plugin.json`. Use the new names, such as `mcp__plugin_tools_srv__<tool>`, in your hooks, tool limits, agent files and `mcp:` overrides.
+  - Your values in the plugin's own `mcp-adapter.json`, including `disabled`, move to the new server key on update, reinstall or enable.
+  - Change names yourself in Pi's `mcp.json` and in project overrides for user-scope plugins. If you used `/mcp-adapter disable` for a user-scope server, run it again with the new key in that project.
+  - In pi-mcp-adapter, sign in again to renamed servers that use OAuth and approve renamed project servers again.
   - Pi refuses a second entry for the same plugin if both entries provide a component with the same name.
   - A `plugin.json` now needs a `name` without spaces, slashes, backslashes, control characters, or direction marks. The names `.` and `..` also prevent installation.
   - A `plugin.json` with a syntax error now reads `{unparseable}` in `list`, `search`, `info`, `install`, and `update`.

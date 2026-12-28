@@ -30,6 +30,7 @@ import { ownValue } from "../../shared/own-key.ts";
 import { restoredOverride, userCarriedFields } from "./adapter-entry.ts";
 import {
   CLAUDE_MARKETPLACE_MARKER_KEY,
+  buildMarker,
   malformedMarkerMember,
   isOwnedBy,
   isPlainObject,
@@ -110,7 +111,7 @@ export function isFullDefinition(entry: unknown): boolean {
   );
 }
 
-function isOverlay(entry: unknown): boolean {
+function isOverlay(entry: unknown): entry is Record<string, unknown> {
   return (
     isPlainObject(entry) &&
     !Object.hasOwn(entry, CLAUDE_MARKETPLACE_MARKER_KEY) &&
@@ -688,4 +689,134 @@ export function withPluginServersKeepingChoices(
     CLAUDE_MARKETPLACE_MARKER_KEY,
     Object.keys(member).length > 0 ? member : undefined,
   );
+}
+
+/** The key changes of one plugin in its own adapter file (D-CPL5-03). */
+export interface MovedServers {
+  readonly pluginName: string;
+  readonly marketplaceName: string;
+  readonly moves: ReadonlyMap<string, string>;
+  readonly definedElsewhere: (key: string) => boolean;
+}
+
+// Keep a carried caFile bound to its old origin until the stage checks
+// the new URL. A destination stub alone would lose that origin (D-PG9-14).
+function joinedEntry(
+  entry: Record<string, unknown>,
+  target: Record<string, unknown>,
+  moved: MovedServers,
+): Record<string, unknown> {
+  const fields = isOverlay(entry) ? entry : userCarriedFields(entry);
+  const joined = { ...fields, ...target };
+  if (
+    isFullDefinition(entry) &&
+    Object.hasOwn(fields, "caFile") &&
+    !Object.hasOwn(target, "caFile")
+  ) {
+    joined.url = entry.url;
+    if (isOverlay(target)) {
+      joined[CLAUDE_MARKETPLACE_MARKER_KEY] = buildMarker(moved.pluginName, moved.marketplaceName, {
+        keptOverride: target,
+      });
+    }
+  }
+
+  return joined;
+}
+
+function movedEntries(
+  servers: Readonly<Record<string, unknown>>,
+  moved: MovedServers,
+): Readonly<Record<string, unknown>> {
+  const { pluginName, marketplaceName, moves, definedElsewhere } = moved;
+  const pending = new Map<string, Record<string, unknown>>();
+  const next = { ...servers };
+  // Remove all sources before filling destinations. One server's old key
+  // can be another server's new key.
+  for (const [from, to] of moves) {
+    const entry = ownValue(servers, from);
+    const target = ownValue(servers, to);
+    if (
+      !isPlainObject(entry) ||
+      !(
+        isOwnedBy(entry, pluginName, marketplaceName) ||
+        (isOverlay(entry) && !definedElsewhere(from))
+      )
+    ) {
+      continue;
+    }
+
+    if (
+      target !== undefined &&
+      !isOverlay(target) &&
+      !isOwnedBy(target, pluginName, marketplaceName)
+    ) {
+      continue;
+    }
+
+    pending.set(to, entry);
+    Reflect.deleteProperty(next, from);
+  }
+
+  for (const [to, entry] of pending) {
+    const target = ownValue(next, to);
+    safeSet(next, to, isPlainObject(target) ? joinedEntry(entry, target, moved) : entry);
+  }
+
+  return pending.size === 0 ? servers : next;
+}
+
+function movedChoices(
+  doc: RawMcpDoc,
+  { pluginName, marketplaceName, moves }: MovedServers,
+): RawMcpDoc {
+  const store = readChoiceStore(doc);
+  if (store === undefined) {
+    return doc;
+  }
+
+  const pending = new Map<string, StoredChoice>();
+  const next = { ...store.choices };
+  for (const [from, to] of moves) {
+    const choice = ownedChoiceOf(store.choices, from, pluginName, marketplaceName);
+    if (choice !== undefined) {
+      pending.set(to, choice);
+      Reflect.deleteProperty(next, from);
+    }
+  }
+
+  if (pending.size === 0) {
+    return doc;
+  }
+
+  for (const [to, choice] of pending) {
+    if (ownedChoiceOf(next, to, pluginName, marketplaceName) === undefined) {
+      safeSet(next, to, choice);
+    }
+  }
+
+  return withMember(
+    doc,
+    CLAUDE_MARKETPLACE_MARKER_KEY,
+    withMember(store.member, SERVER_CHOICES_KEY, next),
+  );
+}
+
+/** Move the user's choices before the stage merges fields and checks origins. */
+export function withMovedServerKeys(config: McpConfigDoc, moved: MovedServers): McpConfigDoc {
+  if (moved.moves.size === 0) {
+    return config;
+  }
+
+  let doc = movedChoices(config.doc, moved);
+  const serverMaps = new Map(config.serverMaps);
+  for (const [key, servers] of config.serverMaps) {
+    const next = movedEntries(servers, moved);
+    if (next !== servers) {
+      serverMaps.set(key, next);
+      doc = withMember(doc, key, next);
+    }
+  }
+
+  return doc === config.doc ? config : { ...config, doc, serverMaps };
 }

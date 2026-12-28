@@ -31,7 +31,7 @@ This page is generated from the ledger files under `parity/`. To change it, edit
 | [Hook output](hook-output.md) | 47 | 25 | 0 | 4 | 0 | 3 | 16 |
 | [How hooks run](hook-running.md) | 34 | 5 | 0 | 6 | 1 | 1 | 29 |
 | [Tool names and notification types in hooks](hook-tool-names.md) | 19 | 2 | 0 | 35 | 2 | 20 | 9 |
-| [The plugin manifest](manifest.md) | 22 | 5 | 0 | 0 | 2 | 11 | 20 |
+| [The plugin manifest](manifest.md) | 21 | 5 | 0 | 0 | 2 | 11 | 21 |
 | [Marketplaces](marketplaces.md) | 31 | 11 | 0 | 0 | 1 | 13 | 38 |
 | [MCP servers](mcp-servers.md) | 32 | 12 | 0 | 1 | 1 | 1 | 16 |
 | [Components and options of a plugin](plugin-components.md) | 16 | 18 | 0 | 0 | 5 | 1 | 9 |

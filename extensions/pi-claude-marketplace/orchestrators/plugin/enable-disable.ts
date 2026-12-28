@@ -60,6 +60,7 @@ import path from "node:path";
 import { needsPiSubagents } from "../../domain/components/hooks/pi-subagents-need.ts";
 import { resolveDependencyClosure } from "../../domain/dependency-closure.ts";
 import { findDependents } from "../../domain/dependency-orphans.ts";
+import { componentPrefix } from "../../domain/name.ts";
 import { asAbsolutePluginRoot } from "../../domain/plugin-root.ts";
 import { resolveOptions } from "../../domain/user-config.ts";
 import { locationsFor } from "../../persistence/locations.ts";
@@ -1034,6 +1035,7 @@ async function unstageBackToDisabled(
   foldUnstageNotices(mcpConfigNotices, {
     scope: locations.scope,
     plugin,
+    prefix: componentPrefix(plugin, installedNow),
     droppedServers: outcome.dropped.mcpServers,
     notices: outcome.mcpConfigNotices ?? [],
   });

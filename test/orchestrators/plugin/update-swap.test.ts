@@ -4746,3 +4746,46 @@ for (const [previous, name, blocked, expected] of [
     },
   );
 }
+
+for (const [command, policy] of [
+  ["update", UPDATE_POLICY],
+  ["reinstall", SAME_REVISION_POLICY],
+] as const) {
+  test(`${command} keeps a legacy server disabled under the new manifest key`, async (t) => {
+    // arrange
+    const { cwd } = await createHermeticEnvironment(t, "swap-mcp-prefix-");
+    const args = await seedMcpRecordUpdate(cwd, {}, { mcpJson: { srv: { command: "node" } } });
+    await writeFile(
+      path.join(cwd, "mp-src", "plugins", "hello", ".claude-plugin", "plugin.json"),
+      JSON.stringify({ name: "tools", version: "2.0.0" }),
+    );
+    await mkdir(path.dirname(args.locations.mcpAdapterJsonPath), { recursive: true });
+    await writeFile(
+      args.locations.mcpAdapterJsonPath,
+      JSON.stringify({
+        mcpServers: {
+          plugin_hello_srv_: {
+            command: "node",
+            disabled: true,
+            _piClaudeMarketplace: { plugin: "hello", marketplace: "mp" },
+          },
+        },
+      }),
+    );
+    const preflight = await preparePluginUpdate({ policy, ...args, partial: true });
+    assert.ok(!("partition" in preflight));
+
+    // act
+    const outcome = await swapPluginUpdate(args, preflight, policy);
+
+    // assert
+    assert.strictEqual(outcome.partition, "updated");
+    const record = (await loadState(args.locations.extensionRoot)).marketplaces.mp?.plugins.hello;
+    assert.deepStrictEqual(record?.resources.mcpServers, ["srv"]);
+    const doc = JSON.parse(await readFile(args.locations.mcpAdapterJsonPath, "utf8")) as {
+      mcpServers: object;
+    };
+    assert.partialDeepStrictEqual(doc.mcpServers, { plugin_tools_srv_: { disabled: true } });
+    assert.deepStrictEqual(Object.keys(doc.mcpServers), ["plugin_tools_srv_"]);
+  });
+}

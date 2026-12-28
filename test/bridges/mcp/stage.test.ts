@@ -103,6 +103,7 @@ function prepareAcme(
     cwd,
     marketplaceName: "catalog",
     pluginName: "acme",
+    prefix: "acme",
     pluginRoot: path.join(cwd, "plugins", "acme"),
     pluginData: path.join(cwd, "data", "acme"),
     env: {},
@@ -117,12 +118,14 @@ function preparePlugin(
   cwd: string,
   pluginName: string,
   serverNames: readonly string[],
+  prefix = pluginName,
 ): Promise<PreparedMcpStaging> {
   return prepareStageMcpServers({
     locations,
     cwd,
     marketplaceName: "catalog",
     pluginName,
+    prefix,
     pluginRoot: path.join(cwd, "plugins", pluginName),
     pluginData: path.join(cwd, "data", pluginName),
     env: {},
@@ -229,6 +232,7 @@ describe("prepareStageMcpServers", () => {
       cwd,
       marketplaceName: "catalog",
       pluginName: "empty-plugin",
+      prefix: "empty-plugin",
       pluginRoot: path.join(cwd, "plugins", "empty-plugin"),
       pluginData: path.join(cwd, "data", "empty-plugin"),
       env: {},
@@ -297,6 +301,7 @@ describe("prepareStageMcpServers", () => {
       cwd,
       marketplaceName: "catalog",
       pluginName: "acme",
+      prefix: "acme",
       pluginRoot,
       pluginData,
       sourcePath: path.join(pluginRoot, ".mcp.json"),
@@ -347,6 +352,7 @@ describe("prepareStageMcpServers", () => {
       cwd,
       marketplaceName: "catalog",
       pluginName: "acme",
+      prefix: "acme",
       pluginRoot: path.join(cwd, "plugins", "acme"),
       pluginData: path.join(cwd, "data", "acme"),
       env: {},
@@ -427,6 +433,7 @@ describe("prepareStageMcpServers", () => {
             cwd,
             marketplaceName: "catalog",
             pluginName: "acme",
+            prefix: "acme",
             pluginRoot: path.join(cwd, "plugins", "acme"),
             pluginData: path.join(cwd, "data", "acme"),
             env: {},
@@ -489,6 +496,7 @@ describe("prepareStageMcpServers", () => {
           cwd,
           marketplaceName: "catalog",
           pluginName: "acme",
+          prefix: "acme",
           pluginRoot: path.join(cwd, "plugins", "acme"),
           pluginData: path.join(cwd, "data", "acme"),
           env: {},
@@ -527,6 +535,7 @@ describe("prepareStageMcpServers", () => {
       cwd,
       marketplaceName: "catalog",
       pluginName: "acme",
+      prefix: "acme",
       pluginRoot: path.join(cwd, "plugins", "acme"),
       pluginData: path.join(cwd, "data", "acme"),
       env: {},
@@ -560,6 +569,7 @@ describe("prepareStageMcpServers", () => {
       cwd,
       marketplaceName: "catalog",
       pluginName: "acme",
+      prefix: "acme",
       pluginRoot: path.join(cwd, "plugins", "acme"),
       pluginData: path.join(cwd, "data", "acme"),
       env: {},
@@ -608,6 +618,7 @@ describe("prepareStageMcpServers", () => {
       cwd,
       marketplaceName: "catalog",
       pluginName: "acme",
+      prefix: "acme",
       pluginRoot: path.join(cwd, "plugins", "acme"),
       pluginData: path.join(cwd, "data", "acme"),
       env: {},
@@ -674,6 +685,7 @@ describe("prepareStageMcpServers", () => {
       cwd,
       marketplaceName: "catalog",
       pluginName: "acme",
+      prefix: "acme",
       pluginRoot: path.join(cwd, "plugins", "acme"),
       pluginData: path.join(cwd, "data", "acme"),
       env: {},
@@ -712,6 +724,7 @@ describe("prepareStageMcpServers", () => {
       cwd,
       marketplaceName: "catalog",
       pluginName: "acme",
+      prefix: "acme",
       pluginRoot: path.join(cwd, "plugins", "acme"),
       pluginData: path.join(cwd, "data", "acme"),
       env: {},
@@ -747,6 +760,7 @@ describe("prepareStageMcpServers", () => {
       cwd,
       marketplaceName: "catalog",
       pluginName: "acme",
+      prefix: "acme",
       pluginRoot: path.join(cwd, "plugins", "acme"),
       pluginData: path.join(cwd, "data", "acme"),
       env: {},
@@ -778,6 +792,7 @@ describe("prepareStageMcpServers", () => {
       cwd,
       marketplaceName: "catalog",
       pluginName: "acme",
+      prefix: "acme",
       pluginRoot: path.join(cwd, "plugins", "acme"),
       pluginData: path.join(cwd, "data", "acme"),
       env: {},
@@ -834,6 +849,7 @@ describe("prepareStageMcpServers", () => {
       cwd,
       marketplaceName: "catalog",
       pluginName: "acme",
+      prefix: "acme",
       pluginRoot: path.join(cwd, "plugins", "acme"),
       pluginData: path.join(cwd, "data", "acme"),
       env: {},
@@ -875,6 +891,7 @@ describe("prepareStageMcpServers", () => {
       cwd,
       marketplaceName: "catalog",
       pluginName: "acme",
+      prefix: "acme",
       pluginRoot: path.join(cwd, "plugins", "acme"),
       pluginData: path.join(cwd, "data", "acme"),
       env: {},
@@ -905,6 +922,7 @@ describe("prepareStageMcpServers", () => {
       cwd,
       marketplaceName: "catalog",
       pluginName: "acme",
+      prefix: "acme",
       pluginRoot: path.join(cwd, "plugins", "acme"),
       pluginData: path.join(cwd, "data", "acme"),
       env: {},
@@ -944,6 +962,7 @@ describe("prepareStageMcpServers", () => {
       cwd,
       marketplaceName: "catalog",
       pluginName: "empty-plugin",
+      prefix: "empty-plugin",
       pluginRoot: path.join(cwd, "plugins", "empty-plugin"),
       pluginData: path.join(cwd, "data", "empty-plugin"),
       env: {},
@@ -971,6 +990,7 @@ describe("prepareStageMcpServers", () => {
           cwd,
           marketplaceName: "catalog",
           pluginName: "acme",
+          prefix: "acme",
           pluginRoot: path.join(cwd, "plugins", "acme"),
           pluginData: path.join(cwd, "data", "acme"),
           env: {},
@@ -1340,6 +1360,7 @@ describe("prepareStageMcpServers", () => {
         cwd,
         marketplaceName: "catalog",
         pluginName: "acme",
+        prefix: "acme",
         pluginRoot,
         pluginData,
         env: {},
@@ -1805,6 +1826,7 @@ describe("prepareStageMcpServers", () => {
       cwd,
       marketplaceName: "catalog",
       pluginName: "acme",
+      prefix: "acme",
       pluginRoot: path.join(cwd, "plugins", "acme"),
       pluginData: path.join(cwd, "data", "acme"),
       env: {},
@@ -1842,6 +1864,7 @@ describe("prepareStageMcpServers", () => {
       cwd,
       marketplaceName: "catalog",
       pluginName: "acme",
+      prefix: "acme",
       pluginRoot: path.join(cwd, "plugins", "acme"),
       pluginData: path.join(cwd, "data", "acme"),
       env: {},
@@ -2067,6 +2090,7 @@ describe("prepareStageMcpServers", () => {
         cwd,
         marketplaceName: "catalog",
         pluginName: "acme",
+        prefix: "acme",
         pluginRoot: path.join(cwd, "plugins", "acme"),
         pluginData: path.join(cwd, "data", "acme"),
         env: {},
@@ -2094,6 +2118,7 @@ describe("prepareStageMcpServers", () => {
       cwd,
       marketplaceName: "catalog",
       pluginName: "acme",
+      prefix: "acme",
       pluginRoot,
       pluginData,
       env: {},
@@ -2144,6 +2169,7 @@ describe("prepareStageMcpServers", () => {
       cwd,
       marketplaceName: "catalog",
       pluginName: "hello",
+      prefix: "hello",
       pluginRoot,
       pluginData,
       env: { PI_CM_AVAR_TOKEN: "avar-sentinel-04-01" },
@@ -2227,6 +2253,7 @@ describe("prepareStageMcpServers", () => {
       cwd,
       marketplaceName: "catalog",
       pluginName: "hello",
+      prefix: "hello",
       pluginRoot: path.join(cwd, "plugins", "hello"),
       pluginData: path.join(cwd, "data", "hello"),
       env: sentinels,
@@ -2265,6 +2292,7 @@ describe("prepareStageMcpServers", () => {
       cwd,
       marketplaceName: "catalog",
       pluginName: "hello",
+      prefix: "hello",
       pluginRoot: path.join(cwd, "plugins", "hello"),
       pluginData: path.join(cwd, "data", "hello"),
       env: {},
@@ -2296,6 +2324,7 @@ describe("prepareStageMcpServers", () => {
       cwd,
       marketplaceName: "catalog",
       pluginName: "hello",
+      prefix: "hello",
       pluginRoot: path.join(cwd, "plugins", "hello"),
       pluginData: path.join(cwd, "data", "hello"),
       env: { PI_CM_AVAR_PROCESS: "x" },
@@ -2321,6 +2350,7 @@ describe("prepareStageMcpServers", () => {
       cwd,
       marketplaceName: "catalog",
       pluginName: "hello",
+      prefix: "hello",
       pluginRoot: path.join(cwd, "plugins", "hello"),
       pluginData: path.join(cwd, "data", "hello"),
       env: {},
@@ -2359,6 +2389,7 @@ describe("prepareStageMcpServers", () => {
       cwd,
       marketplaceName: "catalog",
       pluginName: "hello",
+      prefix: "hello",
       pluginRoot: path.join(cwd, "plugins", "hello"),
       pluginData: path.join(cwd, "data", "hello"),
       env: { ALPHA_SET: "alpha-value" },
@@ -2408,6 +2439,7 @@ describe("prepareStageMcpServers", () => {
       cwd,
       marketplaceName: "catalog",
       pluginName: "hello",
+      prefix: "hello",
       pluginRoot: path.join(cwd, "plugins", "hello"),
       pluginData: path.join(cwd, "data", "hello"),
       env: sentinels,
@@ -2460,6 +2492,7 @@ describe("prepareStageMcpServers", () => {
       cwd,
       marketplaceName: "catalog",
       pluginName: "hello",
+      prefix: "hello",
       pluginRoot: path.join(cwd, "plugins", "hello"),
       pluginData: path.join(cwd, "data", "hello"),
       env: sentinels,
@@ -2532,6 +2565,7 @@ describe("prepareStageMcpServers", () => {
       cwd,
       marketplaceName: "catalog",
       pluginName: "hello",
+      prefix: "hello",
       pluginRoot: path.join(cwd, "plugins", "hello"),
       pluginData: path.join(cwd, "data", "hello"),
       env: { ANTHROPIC_API_KEY: "api-key-value" },
@@ -2576,6 +2610,7 @@ describe("prepareStageMcpServers", () => {
       cwd,
       marketplaceName: "catalog",
       pluginName: "hello",
+      prefix: "hello",
       pluginRoot: path.join(cwd, "plugins", "hello"),
       pluginData: path.join(cwd, "data", "hello"),
       env: {},
@@ -2597,6 +2632,7 @@ describe("prepareStageMcpServers", () => {
       cwd,
       marketplaceName: "catalog",
       pluginName: "hello",
+      prefix: "hello",
       pluginRoot: path.join(cwd, "plugins", "hello"),
       pluginData: path.join(cwd, "data", "hello"),
       env: {},
@@ -2674,6 +2710,7 @@ describe("prepareStageMcpServers", () => {
       cwd,
       marketplaceName: "catalog",
       pluginName: "hello",
+      prefix: "hello",
       pluginRoot: path.join(cwd, "plugins", "hello"),
       pluginData: path.join(cwd, "data", "hello"),
       env: {},
@@ -2737,6 +2774,7 @@ describe("prepareStageMcpServers", () => {
       cwd,
       marketplaceName: "catalog",
       pluginName: "hello",
+      prefix: "hello",
       pluginRoot: path.join(cwd, "plugins", "hello"),
       pluginData: path.join(cwd, "data", "hello"),
       env: {},
@@ -2765,6 +2803,7 @@ describe("prepareStageMcpServers", () => {
       cwd,
       marketplaceName: "catalog",
       pluginName: "hello",
+      prefix: "hello",
       pluginRoot: path.join(cwd, "plugins", "hello"),
       pluginData: path.join(cwd, "data", "hello"),
       env: {},
@@ -2812,6 +2851,7 @@ describe("prepareStageMcpServers", () => {
       cwd,
       marketplaceName: "catalog",
       pluginName: "hello",
+      prefix: "hello",
       pluginRoot: path.join(cwd, "plugins", "hello"),
       pluginData: path.join(cwd, "data", "hello"),
       env: {},
@@ -2870,6 +2910,7 @@ describe("prepareStageMcpServers", () => {
         cwd,
         marketplaceName: "catalog",
         pluginName: "acme",
+        prefix: "acme",
         pluginRoot: path.join(cwd, "plugins", "acme"),
         pluginData: path.join(cwd, "data", "acme"),
         env: {},
@@ -2924,6 +2965,7 @@ describe("prepareStageMcpServers", () => {
         cwd,
         marketplaceName: "catalog",
         pluginName: "acme",
+        prefix: "acme",
         pluginRoot: path.join(cwd, "plugins", "acme"),
         pluginData: path.join(cwd, "data", "acme"),
         env: {},
@@ -2986,6 +3028,7 @@ describe("prepareStageMcpServers", () => {
         cwd,
         marketplaceName: "catalog",
         pluginName: "acme",
+        prefix: "acme",
         pluginRoot: path.join(cwd, "plugins", "acme"),
         pluginData: path.join(cwd, "data", "acme"),
         env: {},
@@ -3261,6 +3304,7 @@ describe("prepareStageMcpServers", () => {
       cwd,
       marketplaceName: "catalog",
       pluginName: "acme",
+      prefix: "acme",
       pluginRoot: path.join(cwd, "plugins", "acme"),
       pluginData: path.join(cwd, "data", "acme"),
       env: {},
@@ -3313,6 +3357,7 @@ describe("prepareStageMcpServers", () => {
       cwd,
       marketplaceName: "catalog",
       pluginName: "acme",
+      prefix: "acme",
       pluginRoot: path.join(cwd, "plugins", "acme"),
       pluginData: path.join(cwd, "data", "acme"),
       env: {},
@@ -3356,6 +3401,7 @@ describe("prepareStageMcpServers", () => {
       cwd,
       marketplaceName: "catalog",
       pluginName: "acme",
+      prefix: "acme",
       pluginRoot: path.join(cwd, "plugins", "acme"),
       pluginData: path.join(cwd, "data", "acme"),
       env: {},
@@ -3402,6 +3448,7 @@ describe("prepareStageMcpServers", () => {
       cwd,
       marketplaceName: "catalog",
       pluginName: "acme",
+      prefix: "acme",
       pluginRoot: path.join(cwd, "plugins", "acme"),
       pluginData: path.join(cwd, "data", "acme"),
       env: {},
@@ -3434,6 +3481,7 @@ describe("prepareStageMcpServers", () => {
       cwd,
       marketplaceName: "catalog",
       pluginName: "acme",
+      prefix: "acme",
       pluginRoot: path.join(cwd, "plugins", "acme"),
       pluginData: path.join(cwd, "data", "acme"),
       env: {},
@@ -3466,6 +3514,7 @@ describe("prepareStageMcpServers", () => {
       cwd,
       marketplaceName: "catalog",
       pluginName: "acme",
+      prefix: "acme",
       pluginRoot: path.join(cwd, "plugins", "acme"),
       pluginData: path.join(cwd, "data", "acme"),
       env: {},
@@ -3496,6 +3545,7 @@ describe("prepareStageMcpServers", () => {
         cwd,
         marketplaceName: "catalog",
         pluginName: "acme",
+        prefix: "acme",
         pluginRoot: path.join(cwd, "plugins", "acme"),
         pluginData: path.join(cwd, "data", "acme"),
         env: {},
@@ -3533,6 +3583,7 @@ describe("prepareStageMcpServers", () => {
       cwd,
       marketplaceName: "catalog",
       pluginName: "acme",
+      prefix: "acme",
       pluginRoot: path.join(cwd, "plugins", "acme"),
       pluginData: path.join(cwd, "data", "acme"),
       env: {},
@@ -3559,6 +3610,7 @@ describe("prepareStageMcpServers", () => {
       cwd,
       marketplaceName: "catalog",
       pluginName: "acme",
+      prefix: "acme",
       pluginRoot: path.join(cwd, "plugins", "acme"),
       pluginData: path.join(cwd, "data", "acme"),
       env: {},
@@ -3591,6 +3643,7 @@ describe("commitPreparedMcp", () => {
       cwd,
       marketplaceName: "catalog",
       pluginName: "acme",
+      prefix: "acme",
       pluginRoot,
       pluginData,
       sourcePath,
@@ -3656,6 +3709,7 @@ describe("commitPreparedMcp", () => {
       cwd,
       marketplaceName: "catalog",
       pluginName: "empty-plugin",
+      prefix: "empty-plugin",
       pluginRoot: path.join(cwd, "plugins", "empty-plugin"),
       pluginData: path.join(cwd, "data", "empty-plugin"),
       env: {},
@@ -3711,6 +3765,7 @@ describe("abortPreparedMcp", () => {
       cwd,
       marketplaceName: "catalog",
       pluginName: "acme",
+      prefix: "acme",
       pluginRoot: path.join(cwd, "plugins", "acme"),
       pluginData: path.join(cwd, "data", "acme"),
       env: {},
@@ -3734,6 +3789,7 @@ describe("abortPreparedMcp", () => {
       cwd,
       marketplaceName: "catalog",
       pluginName: "empty-plugin",
+      prefix: "empty-plugin",
       pluginRoot: path.join(cwd, "plugins", "empty-plugin"),
       pluginData: path.join(cwd, "data", "empty-plugin"),
       env: {},
@@ -3759,6 +3815,7 @@ describe("replacePreparedMcp", () => {
       cwd,
       marketplaceName: "catalog",
       pluginName: "empty-plugin",
+      prefix: "empty-plugin",
       pluginRoot: path.join(cwd, "plugins", "empty-plugin"),
       pluginData: path.join(cwd, "data", "empty-plugin"),
       env: {},
@@ -3788,6 +3845,7 @@ describe("replacePreparedMcp", () => {
       cwd,
       marketplaceName: "catalog",
       pluginName: "acme",
+      prefix: "acme",
       pluginRoot,
       pluginData,
       env: {},
@@ -3842,6 +3900,7 @@ describe("replacePreparedMcp", () => {
       cwd,
       marketplaceName: "catalog",
       pluginName: "acme",
+      prefix: "acme",
       pluginRoot: path.join(cwd, "plugins", "acme"),
       pluginData: path.join(cwd, "data", "acme"),
       env: {},
@@ -3887,6 +3946,7 @@ describe("replacePreparedMcp", () => {
       cwd,
       marketplaceName: "catalog",
       pluginName: "acme",
+      prefix: "acme",
       pluginRoot: path.join(cwd, "plugins", "acme"),
       pluginData: path.join(cwd, "data", "acme"),
       env: {},
@@ -3937,6 +3997,7 @@ describe("rollbackMcpReplacement", () => {
       cwd,
       marketplaceName: "catalog",
       pluginName: "empty-plugin",
+      prefix: "empty-plugin",
       pluginRoot: path.join(cwd, "plugins", "empty-plugin"),
       pluginData: path.join(cwd, "data", "empty-plugin"),
       env: {},
@@ -3961,6 +4022,7 @@ describe("rollbackMcpReplacement", () => {
       cwd,
       marketplaceName: "catalog",
       pluginName: "acme",
+      prefix: "acme",
       pluginRoot: path.join(cwd, "plugins", "acme"),
       pluginData: path.join(cwd, "data", "acme"),
       env: {},
@@ -3988,6 +4050,7 @@ describe("rollbackMcpReplacement", () => {
       cwd,
       marketplaceName: "catalog",
       pluginName: "acme",
+      prefix: "acme",
       pluginRoot: path.join(cwd, "plugins", "acme"),
       pluginData: path.join(cwd, "data", "acme"),
       env: {},
@@ -4017,6 +4080,7 @@ describe("rollbackMcpReplacement", () => {
       cwd,
       marketplaceName: "catalog",
       pluginName: "acme",
+      prefix: "acme",
       pluginRoot: path.join(cwd, "plugins", "acme"),
       pluginData: path.join(cwd, "data", "acme"),
       env: {},
@@ -4050,6 +4114,7 @@ describe("rollbackMcpReplacement", () => {
       cwd,
       marketplaceName: "catalog",
       pluginName: "acme",
+      prefix: "acme",
       pluginRoot: path.join(cwd, "plugins", "acme"),
       pluginData: path.join(cwd, "data", "acme"),
       env: {},
@@ -4078,6 +4143,7 @@ describe("rollbackMcpReplacement", () => {
       cwd,
       marketplaceName: "catalog",
       pluginName: "acme",
+      prefix: "acme",
       pluginRoot: path.join(cwd, "plugins", "acme"),
       pluginData: path.join(cwd, "data", "acme"),
       env: {},
@@ -4107,6 +4173,7 @@ describe("rollbackMcpReplacement", () => {
       cwd,
       marketplaceName: "catalog",
       pluginName: "acme",
+      prefix: "acme",
       pluginRoot: path.join(cwd, "plugins", "acme"),
       pluginData: path.join(cwd, "data", "acme"),
       env: {},
@@ -4136,5 +4203,343 @@ describe("rollbackMcpReplacement", () => {
       },
     );
     assert.strictEqual(await readFile(locations.mcpAdapterJsonPath, "utf8"), replacedBytes);
+  });
+});
+
+for (const [prefix, key] of [
+  ["tools", "plugin_tools_server_"],
+  ["team:demo", "plugin_team_demo_server_"],
+] as const) {
+  test(`stages ${key} with the entry as owner`, async (t) => {
+    // arrange
+    const { cwd, locations } = await createProjectScope(t, "stage-prefix-");
+
+    // act
+    const prepared = await preparePlugin(locations, cwd, "acme", ["server"], prefix);
+
+    // assert
+    assert.strictEqual(prepared.kind, "staged");
+    assert.deepStrictEqual(prepared.result.stagedNames, ["server"]);
+    assert.partialDeepStrictEqual(prepared._nextDoc.mcpServers, {
+      [key]: {
+        _piClaudeMarketplace: { plugin: "acme", marketplace: "catalog" },
+      },
+    });
+  });
+}
+
+test("a collision under the manifest name identifies the entry and preserves the file", async (t) => {
+  // arrange
+  const { cwd, locations } = await createProjectScope(t, "stage-prefix-collision-");
+  const bytes =
+    '{"mcpServers":{"plugin_tools_server_":{"command":"other","_piClaudeMarketplace":{"plugin":"other","marketplace":"catalog"}}}}';
+  await writeSource(locations.mcpAdapterJsonPath, bytes);
+
+  // act & assert
+  await assert.rejects(preparePlugin(locations, cwd, "acme", ["a.b", "a_b"], "tools"), {
+    name: "McpServerKeyCollisionError",
+    message: /plugin "acme".*plugin_tools_a_b_/,
+  });
+  await assert.rejects(
+    preparePlugin(locations, cwd, "acme", ["server"], "tools"),
+    McpServerCollisionError,
+  );
+  assert.strictEqual(await readFile(locations.mcpAdapterJsonPath, "utf8"), bytes);
+});
+
+describe("MCP server prefix changes", () => {
+  const owner = { plugin: "acme", marketplace: "catalog" };
+  const url = "https://acme.example/mcp";
+  const old = "plugin_acme_server_";
+  const key = "plugin_tools_server_";
+  const choice = { ...owner, fields: { disabled: true } };
+  const owned = { url, disabled: true, approveTools: ["ping"], _piClaudeMarketplace: owner };
+  const stub = { disabled: true };
+
+  async function fixture(t: TestContext) {
+    const { cwd, locations } = await createProjectScope(t, "stage-move-");
+    return {
+      cwd,
+      locations,
+      pluginName: "acme",
+      marketplaceName: "catalog",
+      prefix: "tools",
+      previousPrefix: "acme",
+      servers: { server: { type: "http", url } },
+      pluginRoot: path.join(cwd, "acme"),
+      pluginData: path.join(cwd, "data"),
+      env: {},
+      options: undefined,
+    };
+  }
+
+  test("moves a disabled entry and its approvals and stores a dropped server under its old key", async (t) => {
+    // arrange
+    const input = await fixture(t);
+    await writeSource(
+      input.locations.mcpAdapterJsonPath,
+      JSON.stringify({
+        mcpServers: {
+          [old]: owned,
+          plugin_acme_dropped_: { ...stub, _piClaudeMarketplace: owner },
+        },
+      }),
+    );
+
+    // act
+    const prepared = await prepareStageMcpServers(input);
+
+    // assert
+    assert.strictEqual(prepared.kind, "staged");
+    assert.deepStrictEqual(prepared.result.notices, []);
+    assert.partialDeepStrictEqual(prepared._nextDoc, {
+      mcpServers: { [key]: owned },
+      _piClaudeMarketplace: { serverChoices: { plugin_acme_dropped_: choice } },
+    });
+    assert.deepStrictEqual(Object.keys(prepared._nextDoc.mcpServers as object), [key]);
+  });
+
+  for (const [label, servers] of [
+    ["defaults", {}],
+    ["a kept stub", { [old]: stub }],
+  ] as const) {
+    test(`a rename leaves the entry with ${label} intact`, async (t) => {
+      // arrange
+      const input = await fixture(t);
+      const file = input.locations.mcpAdapterJsonPath;
+      await writeSource(file, JSON.stringify({ mcpServers: servers }));
+      await commitPreparedMcp(await prepareStageMcpServers({ ...input, prefix: "acme" }));
+      const before = await readFile(file, "utf8");
+
+      // act
+      await commitPreparedMcp(await prepareStageMcpServers(input));
+
+      // assert
+      assert.strictEqual(await readFile(file, "utf8"), before.replace(old, key));
+    });
+  }
+
+  for (const [label, doc] of [
+    ["an entry", { mcpServers: { [old]: owned } }],
+    ["a stub", { mcpServers: { [old]: stub } }],
+    ["a stored choice", { _piClaudeMarketplace: { serverChoices: { [old]: choice } } }],
+  ] as const) {
+    test(`moves ${label} while the server waits for an option`, async (t) => {
+      // arrange
+      const input = await fixture(t);
+      const file = input.locations.mcpAdapterJsonPath;
+      await writeSource(file, JSON.stringify(doc));
+      const servers = { server: { type: "http", url: "https://${user_config.token}.example/mcp" } };
+
+      // act
+      await commitPreparedMcp(
+        await prepareStageMcpServers({ ...input, servers, options: TOKEN_REQUIRED_OPTIONS }),
+      );
+      const waiting = await readFile(file, "utf8");
+      const staged = await prepareStageMcpServers({
+        ...input,
+        previousPrefix: "tools",
+        servers,
+        options: resolveOptions({
+          token: { type: "string", title: "Token", description: "Token.", default: "acme" },
+        }),
+      });
+
+      // assert
+      assert.ok(waiting.includes(key));
+      assert.ok(!waiting.includes(old));
+      assert.strictEqual(staged.kind, "staged");
+      assert.partialDeepStrictEqual(staged._nextDoc, { mcpServers: { [key]: stub } });
+      assert.ok(!Object.hasOwn(staged._nextDoc, "_piClaudeMarketplace"));
+    });
+  }
+
+  test("a rename cannot forget an unreadable choice while the server waits for an option", async (t) => {
+    // arrange
+    const input = await fixture(t);
+    const file = input.locations.mcpAdapterJsonPath;
+    await writeSource(file, "[]");
+
+    // act & assert
+    await assert.rejects(
+      prepareStageMcpServers({
+        ...input,
+        servers: { server: { command: "${user_config.token}" } },
+        options: TOKEN_REQUIRED_OPTIONS,
+      }),
+      McpConfigFileError,
+    );
+    assert.strictEqual(await readFile(file, "utf8"), "[]");
+  });
+
+  test("an option wait without a choice creates no file and preserves existing bytes", async (t) => {
+    // arrange
+    const input = await fixture(t);
+    const blocked = {
+      ...input,
+      servers: { server: { type: "http", url: "https://${user_config.token}.example/mcp" } },
+      options: TOKEN_REQUIRED_OPTIONS,
+    };
+    const file = input.locations.mcpAdapterJsonPath;
+
+    // act & assert
+    await commitPreparedMcp(await prepareStageMcpServers(blocked));
+    assert.strictEqual(await pathExists(file), false);
+    await writeSource(file, "// mine\n{}");
+    await commitPreparedMcp(await prepareStageMcpServers(blocked));
+    assert.strictEqual(await readFile(file, "utf8"), "// mine\n{}");
+  });
+
+  for (const [label, other] of [
+    ["another plugin", { plugin: "other" }],
+    ["another marketplace", { marketplace: "other" }],
+  ] as const) {
+    test(`leaves a stored choice of ${label} alone`, async (t) => {
+      // arrange
+      const input = await fixture(t);
+      const store = { serverChoices: { [old]: { ...choice, ...other } } };
+      await writeSource(
+        input.locations.mcpAdapterJsonPath,
+        JSON.stringify({ _piClaudeMarketplace: store }),
+      );
+
+      // act
+      const prepared = await prepareStageMcpServers(input);
+
+      // assert
+      assert.strictEqual(prepared.kind, "staged");
+      assert.deepStrictEqual(prepared._nextDoc._piClaudeMarketplace, store);
+      assert.ok(!JSON.stringify(prepared._nextDoc.mcpServers).includes("disabled"));
+    });
+  }
+
+  test("moves a stub and reports its unused fields under the new key", async (t) => {
+    // arrange
+    const input = await fixture(t);
+    await writeSource(
+      input.locations.mcpAdapterJsonPath,
+      JSON.stringify({ mcpServers: { [old]: { ...stub, env: { NAME: "value" } } } }),
+    );
+
+    // act
+    const prepared = await prepareStageMcpServers(input);
+
+    // assert
+    assert.strictEqual(prepared.kind, "staged");
+    assert.partialDeepStrictEqual(prepared._nextDoc, { mcpServers: { [key]: stub } });
+    assert.deepStrictEqual(prepared.result.notices, [
+      {
+        kind: "override-kept",
+        scope: "project",
+        file: "mcp-adapter.json",
+        server: key,
+        plugin: "acme",
+        fields: ["env"],
+      },
+    ]);
+  });
+
+  test("leaves a stub that disables another source's server", async (t) => {
+    // arrange
+    const input = await fixture(t);
+    const other = JSON.stringify({ mcpServers: { [old]: { command: "other" } } });
+    await writeSource(input.locations.mcpJsonPath, other);
+    await writeSource(
+      input.locations.mcpAdapterJsonPath,
+      JSON.stringify({ mcpServers: { [old]: stub } }),
+    );
+
+    // act
+    await commitPreparedMcp(await prepareStageMcpServers(input));
+
+    // assert
+    const doc = JSON.parse(await readFile(input.locations.mcpAdapterJsonPath, "utf8")) as {
+      mcpServers: Record<string, object>;
+    };
+    assert.deepStrictEqual(doc.mcpServers[old], stub);
+    assert.ok(!Object.hasOwn(doc.mcpServers[key]!, "disabled"));
+    assert.strictEqual(await readFile(input.locations.mcpJsonPath, "utf8"), other);
+  });
+
+  test("a key that is both a source and a destination keeps the two choices separate", async (t) => {
+    // arrange
+    const input = await fixture(t);
+    await writeSource(
+      input.locations.mcpAdapterJsonPath,
+      JSON.stringify({
+        mcpServers: { plugin_a_c_: { ...owned, disabled: false }, plugin_a_b_c_: owned },
+      }),
+    );
+
+    // act
+    const prepared = await prepareStageMcpServers({
+      ...input,
+      previousPrefix: "a",
+      prefix: "a_b",
+      servers: { c: { type: "http", url }, b_c: { type: "http", url } },
+    });
+
+    // assert
+    assert.strictEqual(prepared.kind, "staged");
+    assert.partialDeepStrictEqual(prepared._nextDoc.mcpServers, {
+      plugin_a_b_c_: { disabled: false },
+      plugin_a_b_b_c_: { disabled: true },
+    });
+  });
+
+  for (const [origin, keep] of [
+    ["https://acme.example", true],
+    ["https://other.example", false],
+  ] as const) {
+    test(`checks the old caFile against ${origin} during a rename`, async (t) => {
+      // arrange
+      const input = await fixture(t);
+      await writeSource(
+        input.locations.mcpAdapterJsonPath,
+        JSON.stringify({
+          mcpServers: { [old]: { ...owned, caFile: "/private.pem" }, [key]: { debug: true } },
+        }),
+      );
+
+      // act
+      const prepared = await prepareStageMcpServers({
+        ...input,
+        servers: { server: { type: "http", url: origin + "/new" } },
+      });
+
+      // assert
+      assert.strictEqual(prepared.kind, "staged");
+      assert.strictEqual(JSON.stringify(prepared._nextDoc).includes("/private.pem"), keep);
+      assert.deepStrictEqual(
+        prepared.result.notices,
+        keep
+          ? []
+          : [
+              {
+                kind: "ca-file-removed",
+                scope: "project",
+                file: "mcp-adapter.json",
+                plugin: "acme",
+                server: key,
+                reason: "origin-changed",
+              },
+            ],
+      );
+    });
+  }
+
+  test("an equivalent prefix keeps the same bytes with or without a previous name", async (t) => {
+    // arrange
+    const input = await fixture(t);
+    const file = input.locations.mcpAdapterJsonPath;
+    const stage = { ...input, prefix: "a_b", previousPrefix: undefined };
+    await commitPreparedMcp(await prepareStageMcpServers(stage));
+    const bytes = await readFile(file, "utf8");
+
+    // act
+    await commitPreparedMcp(await prepareStageMcpServers({ ...stage, previousPrefix: "a:b" }));
+
+    // assert
+    assert.strictEqual(await readFile(file, "utf8"), bytes);
   });
 });
