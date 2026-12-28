@@ -14,7 +14,7 @@
   ["AD8-local","adapter","af9c042b2b253be3840cdab519fe96ed8ca6bb58adc60f1101d1264b169b58f6",12,"the plugin browser shows these rows:","lost result","plugin/picker.steps.ts:352",18],
   ["AD9","adapter","95353f5883f5165021d16518d593390a342eb14d583690c4aaaf5c74d5a001ed",12,"the plugin browser shows these rows:","lost result","plugin/picker.steps.ts:352",19],
   ["AD10","adapter","95db514ecaf91139913a1303afc3b89b4caca0ad21207e8ceea005b98bdaa68a",8,"the plugin browser shows these rows:","lost focus","plugin/picker.steps.ts:352",12],
-  ["AD11","adapter","5f2bb6be5cc5ff5462997aa0060e5e818964d27c5a8a8d3b0f9dd4219bf1f506",24,"only the source field has shown \"alice\"","leaked source","plugin/picker-marketplace.steps.ts:77",27],
+  ["AD11","adapter","26f2c91d820393813e05a54c19bea8f005b2b4c92b3d9c391b95ffaabf896f51",24,"only the source field has shown \"alice\"","leaked source","plugin/picker-marketplace.steps.ts:77",27],
   ["AD12-blank","adapter","2ba21352d0e23577d875dc3df1588e88ff3f4882eb6caa98b0938901ae6dfc5f",8,"the plugin browser shows these rows:","lost row","plugin/picker.steps.ts:352",14],
   ["AD12-quote","adapter","d5841c340d20a21d4b44cfe09382fc5445c666eca4be24dc745e2300cc87f2d4",8,"the plugin browser shows these rows:","lost row","plugin/picker.steps.ts:352",14],
   ["AD12-home","adapter","1026a7d117e0ef75c2c4b48f2bc523b98c6a93931db680f4367f2207102241ef",8,"the plugin browser shows these rows:","lost row","plugin/picker.steps.ts:352",14],

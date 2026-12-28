@@ -2,7 +2,10 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
 
-import { marketplaceSource } from "../../../extensions/pi-claude-marketplace/edge/browser/marketplace-source.ts";
+import {
+  marketplaceSource,
+  typedAddress,
+} from "../../../extensions/pi-claude-marketplace/edge/browser/marketplace-source.ts";
 
 import type { ParsedSource } from "../../../extensions/pi-claude-marketplace/domain/source.ts";
 
@@ -68,5 +71,26 @@ for (const [index, [source, expected]] of sources.entries()) {
     // assert
     assert.equal(label, expected);
     assert.deepStrictEqual(input, source);
+  });
+}
+
+for (const [source, expected] of [
+  [
+    "https://example.test:8443/m?user=a@b&token=x#ref=y",
+    "https://example.test:8443/m?user=***&token=***#ref=***",
+  ],
+  ["https://alice:demo@example.test/m", "https://***@example.test/m"],
+  ["https://alice:demo/x@host/m", "https://***@host/m"],
+  ["git@example.test:org/repo.git?token=x", "git@example.test:org/repo.git?token=***"],
+  ["alice@example.test:org/repo.git", "***@example.test:org/repo.git"],
+  ["https://alice:demo/x?y@host/m", "https://***@host/m"],
+  ["../local?token=mine", "../local?token=mine"],
+] as const) {
+  test("masks a submitted source as " + expected, () => {
+    // act
+    const label = typedAddress(source);
+
+    // assert
+    assert.equal(label, expected);
   });
 }

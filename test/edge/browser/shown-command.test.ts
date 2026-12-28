@@ -206,6 +206,14 @@ for (const { source, expected } of [
   { source: "C:\\m", expected: "C:\\m" },
   { source: "owner/repo#v1", expected: "owner/repo#v1" },
   { source: "git@github.com:owner/repo.git", expected: "git@github.com:owner/repo.git" },
+  {
+    source: "https://example.test:8443/m?user=a@b&token=demo#ref=x",
+    expected: "https://example.test:8443/m?user=***&token=***#ref=***",
+  },
+  {
+    source: "alice@example.test:org/m?token=demo#key=private",
+    expected: "***@example.test:org/m?token=***#key=***",
+  },
   { source: "https://example.test:8443/m", expected: "https://example.test:8443/m" },
   { source: "https://TOKEN71@example.test/m", expected: "https://***@example.test/m" },
   { source: "https://example.test/m@v1", expected: "https://example.test/m@v1" },

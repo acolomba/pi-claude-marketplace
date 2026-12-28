@@ -541,16 +541,16 @@ Feature: Plugin TUI add marketplace
     Given the marketplace "tools" offers these plugins:
       | name | version |
       | app  | 1.0.0   |
-    Given git maps the address "https://alice:demo@{git host}/acme/tools.git?token=DEMO42?private" to the marketplace "tools"
+    Given git maps the address "https://alice:demo@{git host}/acme/tools.git?user=a@b&token=DEMO42?private" to the marketplace "tools"
     Given the git host answers 404 for the marketplace "tools"
     When the user opens the plugin picker with "/claude:plugin browse" in pi's terminal
     When the user presses "Right Right Enter" in the plugin browser
-    When the user pastes "https://alice:demo@{git host}/acme/tools.git?token=DEMO42?private" in the plugin browser
+    When the user pastes "https://alice:demo@{git host}/acme/tools.git?user=a@b&token=DEMO42?private" in the plugin browser
     When the user presses "Enter" in the plugin browser
     Then the plugin browser shows these rows:
       """
       ‹ Add marketplace
-      ❯ Source: https://alice:demo@{git host}/acme/tools.git?token=DEMO42?private
+      ❯ Source: https://alice:demo@{git host}/acme/tools.git?user=a@b&token=DEMO42?private
       Scope: ( ) Project (this repository)  (x) User (all projects)
       Configuration: (x) Base  ( ) Local
       Add marketplace
@@ -567,9 +567,9 @@ Feature: Plugin TUI add marketplace
     Then the plugin browser shows these rows:
       """
       ❯ ✓ Added marketplace tools.  [user]
-      /claude:plugin marketplace add https://***@{git host}/acme/tools.git?token=*** --scope user
+      /claude:plugin marketplace add https://***@{git host}/acme/tools.git?user=***&token=*** --scope user
       ⊘ Add marketplace failed: source missing.  [user]
-      /claude:plugin marketplace add https://***@{git host}/acme/tools.git?token=*** --scope user
+      /claude:plugin marketplace add https://***@{git host}/acme/tools.git?user=***&token=*** --scope user
       ✓ Added marketplace tools.
       1\u20132 of 2
       """
@@ -577,7 +577,7 @@ Feature: Plugin TUI add marketplace
     Then the plugin browser shows these rows:
       """
       ‹ tools [user]
-      Source:      https://***@{git host}/acme/tools.git?token=***
+      Source:      https://***@{git host}/acme/tools.git?user=***&token=***
       Available:   1 plugin
       Installed:   none
       Autoupdate:  off
@@ -586,14 +586,14 @@ Feature: Plugin TUI add marketplace
       Enable autoupdate
       Remove marketplace
       """
-    When the user resizes pi's terminal to 62 columns and 20 rows
+    When the user resizes pi's terminal to 72 columns and 20 rows
     When the user presses "Down Enter" in the plugin browser
     Then the plugin browser shows these rows:
       """
       ‹ Info
       tools [user]
       Source:
-      https://***@{git host}/acme/tools.git?token=***
+      https://***@{git host}/acme/tools.git?user=***&token=***
       Autoupdate:  off
       """
     When the user presses "Escape Escape Escape Left Left Left" in the plugin browser

@@ -489,7 +489,7 @@ The fault runs for the new review cases replace the decisive message with a fals
 
 - RM1-data runs only in Pi. It cancels, checks the file saved by an earlier uninstall with `--keep-data`, then removes the marketplace and checks that its data directory is gone. For full removals the reference supplies the warning about all saved data because the prototype has no such directory.
 - RM6-config runs only in Pi. Another terminal declares the marketplace and then adds an unapplied Local plugin key while the question is open.
-- AD11 now includes a second question mark in the token. Retry must still reach the exact mapped address, and raw terminal events must hide the suffix everywhere outside the Source field.
+- AD11 includes a port, an @ in a query value and a second question mark in the token. Browser tests also exercise SCP addresses in progress and Messages. Retry must still reach the exact mapped address, and raw terminal events must hide the suffix everywhere outside the Source field.
 - MU5-replaced compares a named update after publication. In Pi a second terminal replaces the failed target before Retry reads its source again.
 - MU5-refused runs only in Pi. It checks the state generation again when the user submits a bulk update.
 - The dependency installer throwing after an update is an internal fault. The marketplace result tests use the captured command error after both kinds of successful row, with and without a retry target. The typed update tests cover the throw itself.

@@ -7,16 +7,17 @@ import { redactCredentials } from "../../shared/redact-credentials.ts";
 const hidden = "[redacted source]";
 
 // A second question mark and any additional equals signs belong to the value.
-export function maskFields(fields: string): string {
+function maskFields(fields: string): string {
   return fields.replace(/=[^&]*/gu, "=***");
 }
 
-function publicAddress(address: string): string | undefined {
+function publicAddress(address: string, typed = false): string | undefined {
   const query = address.indexOf("?");
   const base = query < 0 ? address : address.slice(0, query);
   const suffix = query < 0 ? "" : maskFields(address.slice(query));
   if (isScpGitAddress(base)) {
-    return "***" + base.slice(base.indexOf("@")) + suffix;
+    const user = typed && base.startsWith("git@") ? "git" : "***";
+    return user + base.slice(base.indexOf("@")) + suffix;
   }
 
   // Validate the URL but retain the catalog's spelling of the path and port.
@@ -34,6 +35,27 @@ function publicAddress(address: string): string | undefined {
   const at = authority.lastIndexOf("@");
   const safe = at < 0 ? base : scheme + "***" + base.slice(scheme.length + at);
   return safe + suffix;
+}
+
+/** Masks the whole input before a free-text scanner can split a URL at a quote. */
+export function typedAddress(source: string): string {
+  const fragment = source.indexOf("#");
+  const address = fragment < 0 ? source : source.slice(0, fragment);
+  const ref = fragment < 0 ? "" : maskFields(source.slice(fragment));
+  const safe = publicAddress(address, true);
+  // A slash can break a password across the authority and path. Treat that
+  // malformed spelling conservatively, but never take an @ from a field value.
+  const password = /^(?:([a-z][a-z\d+.-]*:\/\/)[^\s/?#@:]*:|[^\s/?#@:]*:(?![/\\])).*@/iu;
+  const fields = source.search(/[?#]/u);
+  const remote = /^[a-z][a-z\d+.-]*:\/\//iu.test(source);
+  const head = remote && fields >= 0 ? source.slice(0, fields) : source;
+  const masked = head.replace(password, "$1***@");
+  if (safe !== undefined && masked === head) {
+    return safe + ref;
+  }
+
+  const suffix = maskFields(source.slice(head.length));
+  return safe === undefined ? (head + suffix).replace(password, "$1***@") : masked + suffix;
 }
 
 /** Removes credentials before a source reaches any public browser row. */

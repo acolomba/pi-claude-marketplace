@@ -156,7 +156,8 @@ const storedTools = {
   stored: { kind: "url", raw: marketUrl, display: marketUrl },
 };
 const longSource = "/home/日本語/プラグイン/市場/very/long/path/to/marketplaces/日本/tools";
-const addressWithPassword = "https://alice:demo@example.test/acme/tools.git?token=DEMO42?private";
+const addressWithPassword =
+  "https://alice:demo@example.test/acme/tools.git?user=a@b&token=DEMO42?private";
 /** The folder of `tools` holds a marketplace that no scope has yet. */
 const toolsBeside = (markets = []) => ({
   ...catalog(markets),
