@@ -7,6 +7,7 @@ import test from "node:test";
 
 import lockfile from "proper-lockfile";
 
+import { CLAUDE_CODE_VERSION } from "../../../extensions/pi-claude-marketplace/domain/claude-code-version.ts";
 import { pathSource } from "../../../extensions/pi-claude-marketplace/domain/source.ts";
 import { createPluginTransportContext } from "../../../extensions/pi-claude-marketplace/orchestrators/github-transport.ts";
 import {
@@ -45,6 +46,13 @@ import type { GitFailure } from "../../../extensions/pi-claude-marketplace/share
 import type { TestContext } from "node:test";
 
 type PluginRecord = ExtensionState["marketplaces"][string]["plugins"][string];
+
+const NEWER_ENGINE = { engines: { "claude-code": ">=99.0.0" } };
+const REMOTE_MARKETPLACE = {
+  kind: "url",
+  raw: "https://example.com/tools.git",
+  url: "https://example.com/tools.git",
+};
 
 /** `update`'s knobs on the shared runner (D-18-04). */
 const UPDATE_POLICY = {
@@ -510,7 +518,12 @@ test("UPDT-01: a no-tag repository is still gated by the post-fetch guard", asyn
   // arrange -- the manifest and the plugin's own materialized version both
   // resolve to "5.0.0", outside the range a no-satisfying-tag `admits`
   // verdict (no `pin`) folds from its declared dependents.
-  const seed = await seedUpdate({ installed: installedRecord("1.0.0"), version: "5.0.0" });
+  const seed = await seedUpdate({
+    installed: installedRecord("1.0.0"),
+    version: "5.0.0",
+    marketplaceSource: REMOTE_MARKETPLACE,
+    pluginJson: NEWER_ENGINE,
+  });
   t.after(() => rm(seed.cwd, { force: true, recursive: true }));
   const constraintGate: PreparePluginUpdateOptions["constraintGate"] = () =>
     Promise.resolve({
@@ -2796,6 +2809,7 @@ test("swallows disabled clone cleanup failure after persisting the new pin", asy
   const sha = "3333333333333333333333333333333333333333";
   const record = {
     heldSha: "a".repeat(40),
+    heldFor: "2.1.0",
     ...installedRecord("000000000000", false),
     resolvedSha: "0".repeat(40),
   };
@@ -2824,6 +2838,7 @@ test("swallows disabled clone cleanup failure after persisting the new pin", asy
   const refreshed = (await loadState(seed.locations.extensionRoot)).marketplaces.mp?.plugins.hello;
   assert.strictEqual(refreshed?.resolvedSha, sha);
   assert.equal(refreshed?.heldSha, undefined);
+  assert.equal(refreshed?.heldFor, undefined);
   assert.strictEqual(refreshed?.version, "2.0.0");
 });
 
@@ -3561,3 +3576,186 @@ test("D-SG-19: an update source with no transport context plans every clone step
     })),
   );
 });
+
+for (const [label, version, enabled] of [
+  ["new version", "1.0.0", true],
+  ["new root", "2.0.0", true],
+  ["disabled plugin", "1.0.0", false],
+] as const) {
+  test(`refuses incompatible engines for a ${label} and keeps the installation`, async (t) => {
+    // arrange
+    const seed = await seedUpdate({
+      installed: installedRecord(version, enabled),
+      marketplaceSource: REMOTE_MARKETPLACE,
+      pluginJson: NEWER_ENGINE,
+    });
+    t.after(() => rm(seed.cwd, { recursive: true, force: true }));
+    const before = await readFile(seed.locations.stateJsonPath, "utf8");
+
+    // act
+    const outcome = await prepare(seed);
+
+    // assert
+    assert.ok("partition" in outcome && outcome.partition === "skipped");
+    assert.deepEqual(outcome.reasons, ["engines mismatch"]);
+    assert.equal(outcome.fromVersion, version);
+    assert.match(outcome.notes.join(" "), /"hello" 2.0.0 needs Claude Code >=99.0.0/);
+    assert.equal(await readFile(seed.locations.stateJsonPath, "utf8"), before);
+    assert.ok(fs.existsSync(seed.pluginRoot));
+  });
+}
+
+for (const [label, policy, renamed, expected] of [
+  ["an update", UPDATE_POLICY, false, "unchanged"],
+  ["a reinstall", REINSTALL_POLICY, false, undefined],
+  ["a name change", UPDATE_POLICY, true, undefined],
+] as const) {
+  test(`ignores incompatible engines at the recorded release for ${label}`, async (t) => {
+    // arrange
+    const seed = await seedUpdate({
+      installed: (resolvedSource) => ({
+        ...installedRecord("2.0.0"),
+        resolvedSource,
+        ...(renamed && { manifestName: "old" }),
+      }),
+      marketplaceSource: REMOTE_MARKETPLACE,
+      pluginJson: NEWER_ENGINE,
+    });
+    t.after(() => rm(seed.cwd, { recursive: true, force: true }));
+
+    // act
+    const outcome = await prepare(seed, { policy });
+
+    // assert
+    assert.equal("partition" in outcome ? outcome.partition : undefined, expected);
+    assert.equal("engineNote" in outcome, false);
+  });
+}
+
+test("names the release tag when the offered copy needs a newer engine", async (t) => {
+  // arrange
+  const seed = await seedUpdate({
+    installed: installedRecord("1.0.0"),
+    marketplaceSource: REMOTE_MARKETPLACE,
+    version: "1.2.0",
+    pluginJson: NEWER_ENGINE,
+  });
+  t.after(() => rm(seed.cwd, { recursive: true, force: true }));
+
+  // act
+  const outcome = await prepare(seed, {
+    constraintGate: pathPinGate,
+    pathPinProbe: () =>
+      Promise.resolve({
+        kind: "materialized",
+        pluginRoot: seed.pluginRoot,
+        resolvedSha: "path-tag-oid",
+      }),
+  });
+
+  // assert
+  assert.ok("partition" in outcome && outcome.partition === "skipped");
+  assert.match(outcome.notes.join(" "), /"hello" 1.2.0 needs Claude Code/);
+});
+
+for (const range of [">=99.0.0", ">=1.0.0"]) {
+  test(`prepares a local update with a note only for an incompatible range (${range})`, async (t) => {
+    // arrange
+    const seed = await seedUpdate({
+      installed: installedRecord("1.0.0"),
+      pluginJson: { engines: { "claude-code": range } },
+    });
+    t.after(() => rm(seed.cwd, { recursive: true, force: true }));
+
+    // act
+    const outcome = await prepare(seed);
+
+    // assert
+    assert.ok(!("partition" in outcome));
+    if (range === ">=99.0.0") {
+      assert.match(outcome.engineNote ?? "", /marketplace is a local folder/);
+    } else {
+      assert.equal("engineNote" in outcome, false);
+    }
+  });
+}
+
+for (const situation of [
+  "new pin",
+  "unpinned",
+  "dependency preview",
+  "lock held",
+  "previous release",
+  "already judged",
+  "same version",
+] as const) {
+  test(`settles a git offer with incompatible engines in a local marketplace (${situation})`, async (t) => {
+    // arrange
+    const sha = "1".repeat(40);
+    const url = "https://example.com/hello";
+    const pinned = situation !== "unpinned";
+    const same = situation === "same version";
+    const previous = same || situation === "previous release";
+    const preview = situation === "dependency preview";
+    const seed = await seedUpdate({
+      installed: {
+        ...installedRecord(same ? "2.0.0" : "1.0.0"),
+        resolvedSha: "0".repeat(40),
+        ...(previous && { heldSha: sha, heldFor: "1.0.0" }),
+        ...(situation === "already judged" && { heldSha: sha, heldFor: CLAUDE_CODE_VERSION }),
+      },
+      source: { source: "url", url, ...(pinned && { sha }) },
+      pluginJson: NEWER_ENGINE,
+    });
+    t.after(() => rm(seed.cwd, { recursive: true, force: true }));
+    const before = await loadState(seed.locations.extensionRoot);
+    const bytes = JSON.stringify(before);
+    await writeFile(seed.locations.stateJsonPath, bytes);
+    if (situation === "lock held") {
+      const unlock = await lockfile.lock(seed.locations.extensionRoot, {
+        lockfilePath: seed.locations.stateLockFile,
+        realpath: false,
+      });
+      t.after(() => unlock());
+    }
+
+    const cloneCacheSeam: UpdateCloneCacheSeam = {
+      resolvePluginPin: () => Promise.resolve({ cloneUrl: url, pin: sha }),
+      materializePluginClone: () => Promise.resolve(seed.pluginRoot),
+      materializeOrRefreshPluginMirror: () =>
+        Promise.resolve({ pluginRoot: seed.pluginRoot, resolvedSha: sha }),
+      materializePluginCommitCopy: () => Promise.resolve(seed.pluginRoot),
+    };
+
+    // act
+    const outcome = await prepare(seed, {
+      constraintGate: ADMITTING_GATE,
+      cloneCacheSeam,
+      ...(preview && { judgeOnly: true }),
+      cleanupClones: () => rm(seed.pluginRoot, { recursive: true }),
+    });
+
+    // assert
+    assert.ok("partition" in outcome);
+    assert.equal(outcome.partition, same ? "unchanged" : "skipped");
+    if (outcome.partition === "skipped") {
+      assert.deepEqual(outcome.reasons, ["engines mismatch"]);
+    }
+
+    assert.equal(fs.existsSync(seed.pluginRoot), preview);
+    if (!pinned || preview || situation === "lock held" || situation === "already judged") {
+      assert.equal(await readFile(seed.locations.stateJsonPath, "utf8"), bytes);
+    } else {
+      const record = before.marketplaces.mp?.plugins.hello;
+      assert.ok(record);
+      record.heldSha = sha;
+      if (same) {
+        delete record.heldFor;
+      } else {
+        record.heldFor = CLAUDE_CODE_VERSION;
+      }
+
+      assert.deepEqual(await loadState(seed.locations.extensionRoot), before);
+    }
+  });
+}

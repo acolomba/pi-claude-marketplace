@@ -44,6 +44,7 @@ const REINSTALL_REINSTALLED_CLEAN = {
 } satisfies ReinstallReinstalledOutcome;
 
 const REINSTALL_REINSTALLED_FULL = {
+  engineNote: "Local folder",
   declaresAgents: true,
   declaresMcp: { kind: "mcp", runEvery: "adapter" },
   declaresWorkflows: false,
@@ -174,6 +175,7 @@ const PLUGIN_UPDATE_UPDATED_CLEAN = {
 } satisfies PluginUpdateUpdatedOutcome;
 
 const PLUGIN_UPDATE_UPDATED_FULL = {
+  engineNote: "Local folder",
   constraint: {
     disclosure: "already the highest version ^1.0.0 admits",
     fellBackToCurrentCopy: true,

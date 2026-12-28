@@ -2503,13 +2503,14 @@ test("D-10-17a: the updated outcome forwards the preflight's own constraint, key
           cleanupClones: () => Promise.resolve(),
           mcpImplementation: "none",
         },
-        preflight,
+        { ...preflight, engineNote: "Local folder" },
         UPDATE_POLICY,
       );
 
       // assert -- the SAME value the preflight computed.
       assert.ok(outcome.partition === "updated");
       assert.strictEqual(Object.hasOwn(outcome, "constraint"), true);
+      assert.equal(outcome.engineNote, "Local folder");
       assert.deepStrictEqual(outcome.constraint, preflight.constraint);
     } finally {
       await rm(cwd, { recursive: true, force: true });
@@ -2567,6 +2568,7 @@ test("D-10-17a: an unconstrained update forwards constraint: undefined, key stil
       // spread) even though its value is `undefined`.
       assert.ok(outcome.partition === "updated");
       assert.strictEqual(Object.hasOwn(outcome, "constraint"), true);
+      assert.equal(Object.hasOwn(outcome, "engineNote"), false);
       assert.strictEqual(outcome.constraint, undefined);
     } finally {
       await rm(cwd, { recursive: true, force: true });
@@ -4790,6 +4792,7 @@ for (const [previous, name, blocked, expected] of [
       const record = state.marketplaces.mp?.plugins.hello;
       assert.ok(record);
       record.heldSha = "a".repeat(40);
+      record.heldFor = "2.1.0";
       if (previous !== undefined) {
         record.manifestName = previous;
       }
@@ -4822,6 +4825,7 @@ for (const [previous, name, blocked, expected] of [
       const updated = (await loadState(args.locations.extensionRoot)).marketplaces.mp?.plugins
         .hello;
       assert.ok(updated);
+      assert.equal(updated.heldFor, blocked ? "2.1.0" : undefined);
       assert.strictEqual(updated.heldSha, blocked ? "a".repeat(40) : undefined);
       assert.strictEqual(updated.manifestName, expected);
       assert.strictEqual(Object.hasOwn(updated, "manifestName"), expected !== undefined);

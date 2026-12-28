@@ -164,7 +164,7 @@ export function updatedRowFromOutcome(
     outcome.declaresMcp,
     outcome.declaresWorkflows,
   );
-  const cause = constraintCauseFor(outcome);
+  const cause = updateCause(constraintCauseFor(outcome), outcome.engineNote);
   const dropped = outcome.partialDegrade;
   const names =
     outcome.componentNames === undefined ? {} : { componentNames: outcome.componentNames };
@@ -177,7 +177,7 @@ export function updatedRowFromOutcome(
       ...revisionVersionSlot(outcome),
       dependencies,
       reasons: [...written, ...narrowUnsupportedKinds(dropped.kinds), ...stale],
-      ...(cause !== undefined && { cause }),
+      ...cause,
       severity: raised ? "warning" : baseSeverity.partiallyInstalled,
       needsReload: true,
     };
@@ -196,7 +196,7 @@ export function updatedRowFromOutcome(
     // Optional spread, not a required key: an unaffected row renders the legacy
     // brace-less bytes because the key is ABSENT, not `undefined` (NREG-01).
     ...(cleanFormReasons.length > 0 && { reasons: cleanFormReasons }),
-    ...(cause !== undefined && { cause }),
+    ...cause,
     // Two axes move the severity channel, for two different reasons. The
     // MALFORMED axis names a component the update wrote in degraded form; the
     // STALE-COMMAND axis names a shortfall in what the update achieved -- it was
@@ -303,7 +303,7 @@ function outcomeDependencies(
 /**
  * UPDT-02 / D-10-11 / D-10-13: the constraint gate's cause line, read off
  * whichever partition carries it. The `skipped` arm carries the held-update
- * cause on `notes`; the `unchanged` and `updated` arms carry the gate's
+ * cause for dependents or incompatible engines on `notes`; the `unchanged` and `updated` arms carry the gate's
  * disclosure on `constraint` (D-10-17a). A skipped plugin that can no longer be
  * installed carries the text that says why on `refusal` (D-CPL5-08).
  * `undefined` for every other outcome, so its row carries no cause line.
@@ -319,11 +319,22 @@ export function constraintCauseFor(
     return new Error(outcome.refusal);
   }
 
-  if (!outcome.reasons.includes("dependents constrain") || outcome.notes.length === 0) {
+  return skippedCause(outcome.reasons, outcome.notes);
+}
+
+/** Carries a dependent constraint or engine refusal on a skipped row. */
+export function skippedCause(
+  reasons: readonly ContentReason[],
+  notes: readonly string[],
+): Error | undefined {
+  if (
+    (!reasons.includes("dependents constrain") && !reasons.includes("engines mismatch")) ||
+    notes.length === 0
+  ) {
     return undefined;
   }
 
-  return new Error(outcome.notes.join(" "));
+  return new Error(notes.join(" "));
 }
 
 /**
@@ -335,6 +346,18 @@ export function disclosureCause(
   constraint: UpdateConstraintDisclosure | undefined,
 ): Error | undefined {
   return constraint === undefined ? undefined : new Error(constraint.disclosure);
+}
+
+/** Places the local folder note after any disclosure of a dependent's range. */
+export function updateCause(
+  disclosure: Error | undefined,
+  note: string | undefined,
+): { readonly cause?: Error } {
+  if (disclosure === undefined) {
+    return noteCause(note);
+  }
+
+  return { cause: note === undefined ? disclosure : appendCause(disclosure, note) };
 }
 
 /** Appends a note to a successful row, whose causes carry only messages. */

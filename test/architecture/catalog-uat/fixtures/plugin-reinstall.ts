@@ -1,3 +1,4 @@
+import { engineRangeError } from "../../../../extensions/pi-claude-marketplace/domain/engine-range.ts";
 import { piWithAllLoaded, piWithBothLoaded, piWithNothingLoaded } from "../mock-pi.ts";
 
 import type { NotificationMessage } from "../../../../extensions/pi-claude-marketplace/shared/notification-types.ts";
@@ -516,6 +517,31 @@ export const PLUGIN_REINSTALL_FIXTURES: FixtureMap = {
                 cause: new Error(
                   'version 2.0.0 falls outside what the combined range admits (^1.0.0) -- required by "alpha@mp"',
                 ),
+                severity: "warning",
+                needsReload: false,
+              },
+            ],
+          },
+        ],
+      },
+    },
+
+    "reinstall-held-by-engines": {
+      pi: piWithBothLoaded(),
+      expectedSeverity: "warning",
+      message: {
+        label: "Plugin reinstall",
+        cardinality: "single",
+        marketplaces: [
+          {
+            name: "tools",
+            scope: "project",
+            plugins: [
+              {
+                status: "skipped",
+                name: "tool",
+                reasons: ["engines mismatch"],
+                cause: engineRangeError("tool", "2.0.0", { range: ">=2.1.400", needsNewer: true }),
                 severity: "warning",
                 needsReload: false,
               },

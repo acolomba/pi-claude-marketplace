@@ -110,8 +110,8 @@ export function freshDependencyMoveMemos(): DependencyMoveMemos {
 
 /**
  * One move's verdict: the candidate it would land, or why it cannot move.
- * `updateBlocked` marks a refusal `update` would meet too, because it lands
- * the same candidate.
+ * `updateBlocked` marks a refusal `update` would meet too, including an
+ * engine mismatch on the release the dependency needs.
  */
 export type DependencyMoveJudgement =
   | {
@@ -234,7 +234,12 @@ export async function judgeDependencyMove(
       judgeOnly: true,
     });
     if (isUpdatePreflightOutcome(prepared)) {
-      return { ok: false, cause: refusalCause(prepared) };
+      return {
+        ok: false,
+        cause: refusalCause(prepared),
+        ...(prepared.partition === "skipped" &&
+          prepared.reasons.includes("engines mismatch") && { updateBlocked: true as const }),
+      };
     }
 
     const replacedKeys = supersededCloneKeys(prepared, context.locations);

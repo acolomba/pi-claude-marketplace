@@ -1895,7 +1895,10 @@ async function runInstallLedgerBody(
           resolvedVersion: installCtx.resolvedVersion,
         }),
         ...(existing?.heldSha !== undefined &&
-          existing.resolvedSha === installCtx.resolvedSha && { heldSha: existing.heldSha }),
+          existing.resolvedSha === installCtx.resolvedSha && {
+            heldSha: existing.heldSha,
+            ...(existing.heldFor !== undefined && { heldFor: existing.heldFor }),
+          }),
         ...(installCtx.resolved.manifestName !== undefined && {
           manifestName: installCtx.resolved.manifestName,
         }),
