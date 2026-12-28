@@ -193,3 +193,247 @@ Feature: Plugin TUI marketplace autoupdate
     When the user presses "Escape Escape" in the plugin browser
     Then the plugin picker is closed without a duplicate notice
     Then the config bytes of the user scope are unchanged
+
+  Scenario: Autoupdate of several marketplaces counts what would change
+    Given the marketplace "tools" is published as a dir source
+    Given the marketplace "tools" offers these plugins:
+      | name | version |
+      | app  | 1.0.0   |
+    Given the marketplace "tools" is added to the user scope
+    Given the marketplace "tools" is added to the project scope
+    Given the user has run "/claude:plugin marketplace autoupdate tools --scope user"
+    Given the marketplace "beta" is published as a dir source
+    Given the marketplace "beta" is added to the user scope
+    Given the marketplace "spare" is published as a dir source
+    Given the marketplace "spare" is added to the user scope
+    When the user opens the plugin picker with "/claude:plugin browse" in pi's terminal
+    When the user presses "Right Right Ctrl+A" in the plugin browser
+    Then the plugin browser shows these rows:
+      """
+      ‹ Marketplace actions
+      ❯ Update marketplaces
+      Autoupdate
+      """
+    When the user presses "Down Enter" in the plugin browser
+    Then the plugin browser shows these rows:
+      """
+      ‹ Autoupdate
+      ❯ Scope: (x) All  ( ) Project  ( ) User
+      Configurations: (x) All  ( ) Local only
+      Enable autoupdate (3)
+      3 marketplaces currently off; set them on.
+      Disable autoupdate (1)
+      1 marketplace currently on; set it off.
+      """
+    When the user presses "Enter" in the plugin browser
+    Then the plugin browser shows these rows:
+      """
+      ‹ Autoupdate
+      ❯ Scope: ( ) All  (x) Project  ( ) User
+      Configurations: (x) All  ( ) Local only
+      Enable autoupdate (1)
+      1 marketplace currently off; set it on.
+      """
+    When the user presses "Enter" in the plugin browser
+    Then the plugin browser shows these rows:
+      """
+      ‹ Autoupdate
+      ❯ Scope: ( ) All  ( ) Project  (x) User
+      Configurations: (x) All  ( ) Local only
+      Enable autoupdate (2)
+      2 marketplaces currently off; set them on.
+      Disable autoupdate (1)
+      1 marketplace currently on; set it off.
+      """
+    When the user presses "Down Down Enter" in the plugin browser
+    Then the plugin browser shows these rows:
+      """
+      ‹ Marketplace actions
+      Update marketplaces
+      ❯ Autoupdate
+      ✓ Enabled autoupdate in User scope.
+      """
+    When the user presses "Escape Escape" in the plugin browser
+    Then the plugin picker is closed without a duplicate notice
+
+  Scenario: Autoupdate of the Local configurations leaves Base alone
+    Given the marketplace "tools" is published as a dir source
+    Given the marketplace "tools" offers these plugins:
+      | name | version |
+      | app  | 1.0.0   |
+    Given the marketplace "tools" is added to the user scope
+    Given the marketplace "tools" is added to the project scope
+    Given the user has run "/claude:plugin marketplace add {home}/marketplaces/tools --scope user --local"
+    Given the config bytes of the user scope are remembered
+    Given the config bytes of the project scope are remembered
+    When the user opens the plugin picker with "/claude:plugin browse" in pi's terminal
+    When the user presses "Right Right Ctrl+A" in the plugin browser
+    Then the plugin browser shows these rows:
+      """
+      ‹ Marketplace actions
+      ❯ Update marketplaces
+      Autoupdate
+      """
+    When the user presses "Down Enter Enter Down Enter" in the plugin browser
+    Then the plugin browser shows these rows:
+      """
+      ‹ Autoupdate
+      Scope: ( ) All  (x) Project  ( ) User
+      ❯ Configurations: ( ) All  (x) Local only
+      No marketplace declarations in Local configuration
+      """
+    When the user presses "Up Enter Enter" in the plugin browser
+    Then the plugin browser shows these rows:
+      """
+      ‹ Autoupdate
+      ❯ Scope: (x) All  ( ) Project  ( ) User
+      Configurations: ( ) All  (x) Local only
+      Enable autoupdate (1)
+      1 marketplace currently off; set it on.
+      """
+    When the user presses "Down Down Enter" in the plugin browser
+    Then the plugin browser shows these rows:
+      """
+      ‹ Marketplace actions
+      Update marketplaces
+      ❯ Autoupdate
+      ✓ Enabled autoupdate in both scopes (Local).
+      """
+    When the user presses "Escape Right Enter" in the plugin browser
+    Then the plugin browser shows these rows:
+      """
+      ‹ Message
+      Enabled autoupdate in both scopes (Local).
+      Scope: [project] [user]
+      /claude:plugin marketplace autoupdate --local
+      ❯ Dismiss message
+      """
+    When the user presses "Escape Escape" in the plugin browser
+    Then the plugin picker is closed without a duplicate notice
+    Then the base config bytes of the user scope are unchanged
+    Then the config bytes of the project scope are unchanged
+    Then the "claude-plugins.local.json" file of the user scope declares these marketplaces:
+      | name  | source                    | autoupdate |
+      | tools | {home}/marketplaces/tools | true       |
+
+  Scenario: A switch of all marketplaces writes only what changes a value
+    Given the marketplace "tools" is published as a dir source
+    Given the marketplace "tools" offers these plugins:
+      | name | version |
+      | app  | 1.0.0   |
+    Given the marketplace "tools" is added to the project scope
+    Given the user has run "/claude:plugin marketplace add {home}/marketplaces/tools --scope project --local"
+    Given the user has run "/claude:plugin marketplace autoupdate tools --scope project --local"
+    Given the user has run "/claude:plugin marketplace noautoupdate tools --scope project --local"
+    Given the marketplace "spare" is published as a dir source
+    Given the marketplace "spare" is added to the user scope
+    Given the user has run "/claude:plugin marketplace autoupdate spare --scope user"
+    Given the marketplace "beta" is published as a dir source
+    Given the user has run "/claude:plugin marketplace add {home}/marketplaces/beta --scope user --local"
+    Given the config bytes of the user scope are remembered
+    When the user opens the plugin picker with "/claude:plugin browse" in pi's terminal
+    When the user presses "Right Right Ctrl+A" in the plugin browser
+    Then the plugin browser shows these rows:
+      """
+      ‹ Marketplace actions
+      ❯ Update marketplaces
+      Autoupdate
+      """
+    When the user presses "Down Enter" in the plugin browser
+    Then the plugin browser shows these rows:
+      """
+      ‹ Autoupdate
+      ❯ Scope: (x) All  ( ) Project  ( ) User
+      Configurations: (x) All  ( ) Local only
+      Enable autoupdate (2)
+      2 marketplaces currently off; set them on.
+      Disable autoupdate (1)
+      1 marketplace currently on; set it off.
+      """
+    When the user presses "Down Down Enter" in the plugin browser
+    Then the plugin browser shows these rows:
+      """
+      ‹ Marketplace actions
+      Update marketplaces
+      ❯ Autoupdate
+      ✓ Enabled autoupdate in both scopes.
+      """
+    When the user presses "Escape Escape" in the plugin browser
+    Then the plugin picker is closed without a duplicate notice
+    Then the "claude-plugins.json" file of the project scope declares these marketplaces:
+      | name  | source                    | autoupdate |
+      | tools | {home}/marketplaces/tools | true       |
+    Then the "claude-plugins.local.json" file of the project scope declares these marketplaces:
+      | name  | source                    | autoupdate |
+      | tools | {home}/marketplaces/tools | true       |
+    Then the "claude-plugins.local.json" file of the user scope declares these marketplaces:
+      | name  | source                    | autoupdate |
+      | beta  | {home}/marketplaces/beta  | true       |
+    Then the base config bytes of the user scope are unchanged
+
+  Scenario: A scope that fails is named beside the one that is done
+    Given the marketplace "tools" is published as a dir source
+    Given the marketplace "tools" offers these plugins:
+      | name | version |
+      | app  | 1.0.0   |
+    Given the marketplace "tools" is added to the user scope
+    Given the marketplace "tools" is added to the project scope
+    Given another process holds the state lock of the user scope
+    When the user opens the plugin picker with "/claude:plugin browse" in pi's terminal
+    When the user presses "Right Right Ctrl+A" in the plugin browser
+    Then the plugin browser shows these rows:
+      """
+      ‹ Marketplace actions
+      ❯ Update marketplaces
+      Autoupdate
+      """
+    When the user presses "Down Enter Down Down Enter" in the plugin browser
+    Then the browser reports "⊘ Enabled autoupdate in Project scope. Failed in User scope: lock held. See Messages." and "‹ Autoupdate" without reload
+    When the user presses "Escape Escape Right Enter" in the plugin browser
+    Then the browser reports "/claude:plugin marketplace autoupdate" and "❯ Retry" without reload
+    When the other process releases the state lock of the user scope
+    When the user presses "Enter" in the plugin browser
+    Then the browser reports "✓ Enabled autoupdate in both scopes." and "Failed in User scope:" without reload
+    When the user presses "Escape" in the plugin browser
+    Then the plugin picker is closed without a duplicate notice
+    Then the "claude-plugins.json" file of the project scope declares these marketplaces:
+      | name  | source                    | autoupdate |
+      | tools | {home}/marketplaces/tools | true       |
+    Then the "claude-plugins.json" file of the user scope declares these marketplaces:
+      | name  | source                    | autoupdate |
+      | tools | {home}/marketplaces/tools | true       |
+
+  Scenario: A switch of autoupdate that ends late leaves the page of another marketplace alone
+    Given the marketplace "tools" is published as a dir source
+    Given the marketplace "tools" offers these plugins:
+      | name | version |
+      | app  | 1.0.0   |
+    Given the marketplace "tools" is added to the project scope
+    Given the marketplace "extras" is published as a dir source
+    Given the marketplace "extras" is added to the project scope
+    When the user opens the plugin picker with "/claude:plugin browse" in pi's terminal
+    When the user presses "Right Right Down Enter End" in the plugin browser
+    When the user starts the marketplace command while its first read is pending
+    Then the browser says "Enabling autoupdate for tools…" above its hints
+    When the user presses "Escape" while the browser works and sees "❯ tools [project]"
+    When the user presses "Up" while the browser works and sees "❯ extras [project]"
+    When the user presses "Enter" while the browser works and sees "‹ extras [project]"
+    When the user presses "End" while the browser works and sees "❯ Enable autoupdate"
+    When the pending browser read finishes
+    Then the plugin browser shows these rows:
+      """
+      ‹ extras [project]
+      Source:      {home}/marketplaces/extras
+      Available:   0 plugins
+      Installed:   none
+      Autoupdate:  off
+      Browse plugins (0)
+      Update marketplace
+      ❯ Enable autoupdate
+      ✓ Enabled autoupdate for tools.
+      """
+    Then the tab strip names "Messages (1)"
+    When the user presses "Escape Down Enter End" in the plugin browser
+    Then the browser reports "Autoupdate:  on" and "❯ Disable autoupdate" without reload
+    When the user presses "Escape Escape" in the plugin browser
+    Then the plugin picker is closed without a duplicate notice

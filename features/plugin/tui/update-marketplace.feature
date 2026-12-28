@@ -261,6 +261,7 @@ Feature: Plugin TUI update marketplace
       """
       ‹ Marketplace actions
       ❯ Update marketplaces
+      Autoupdate
       """
     When the user presses "Enter" in the plugin browser
     Then the plugin browser shows these rows:
@@ -284,6 +285,7 @@ Feature: Plugin TUI update marketplace
       """
       ‹ Marketplace actions
       ❯ Update marketplaces
+      Autoupdate
       ✓ Updated 2 marketplaces: tools [project], tools [user]. Already up to date: beta.
       """
     When the user presses "Escape Escape" in the plugin browser
@@ -305,6 +307,7 @@ Feature: Plugin TUI update marketplace
       """
       ‹ Marketplace actions
       ❯ Update marketplaces
+      Autoupdate
       """
     When the user presses "Enter" in the plugin browser
     Then the plugin browser shows these rows:
@@ -328,6 +331,7 @@ Feature: Plugin TUI update marketplace
       """
       ‹ Marketplace actions
       ❯ Update marketplaces
+      Autoupdate
       ✓ Updated 1 marketplace: tools [user]. Already up to date: beta.
       """
     When the user presses "Escape Right Enter" in the plugin browser

@@ -1,6 +1,7 @@
 /** @fileoverview The controls and pages of the marketplaces in the plugin browser. */
 
 import assert from "node:assert/strict";
+import { existsSync } from "node:fs";
 import { readFile, rm, writeFile } from "node:fs/promises";
 import path from "node:path";
 
@@ -8,6 +9,7 @@ import { Given, Then, When } from "@cucumber/cucumber";
 
 import {
   currentPickerScreen,
+  holdPickerRead,
   checkSourceSecret,
   pickerControls,
   pickerText,
@@ -86,3 +88,21 @@ Then("the base config bytes of the user scope are unchanged", async function (th
   assert.ok(before);
   assert.deepStrictEqual(await readFile(path.join(this.scopeRoot("user"), file)), before[1]);
 });
+
+/** The first configuration read of the command is under its scope lock. */
+When(
+  "the user starts the marketplace command while its first read is pending",
+  async function (this: ScenarioWorld & { releaseRead?: () => Promise<void> }) {
+    const root = this.scopeRoot("project");
+    this.releaseRead = await holdPickerRead(
+      this.requireTuiSession(),
+      path.join(root, "claude-plugins.json"),
+      "\r",
+    );
+    this.onRelease(async () => this.releaseRead?.());
+    assert.ok(
+      existsSync(path.join(root, "pi-claude-marketplace", ".state-lock")),
+      "the marketplace command owns the project lock",
+    );
+  },
+);

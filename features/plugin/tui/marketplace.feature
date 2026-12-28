@@ -158,5 +158,20 @@ Feature: Plugin TUI marketplace
       Browse plugins (1)
       ❯ Update marketplace
       """
-    When the user presses "Escape Escape" in the plugin browser
+    When the user presses "Escape Ctrl+A" in the plugin browser
+    Then the plugin browser shows these rows:
+      """
+      ‹ Marketplace actions
+      ❯ Update marketplaces
+      Autoupdate
+      """
+    When the user presses "Down Enter" in the plugin browser
+    Then the plugin browser shows these rows:
+      """
+      ‹ Autoupdate
+      ❯ Scope: (x) All  ( ) Project  ( ) User
+      Configurations: (x) All  ( ) Local only
+      No marketplace declarations in this scope
+      """
+    When the user presses "Escape Escape Escape" in the plugin browser
     Then the plugin picker is closed without a duplicate notice
