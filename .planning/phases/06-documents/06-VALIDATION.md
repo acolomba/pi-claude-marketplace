@@ -2,8 +2,8 @@
 phase: "6"
 slug: "documents"
 # status lifecycle: draft (seeded by plan-phase) → validated (set by validate-phase §6)
-status: draft
-nyquist_compliant: false
+status: validated
+nyquist_compliant: true
 wave_0_complete: true
 created: "2026-12-28"
 ---
@@ -41,8 +41,16 @@ created: "2026-12-28"
 
 ## Validation Sign-Off
 
-- [ ] All tasks have `<automated>` verify
-- [ ] No watch-mode flags
-- [ ] `nyquist_compliant: true` set in frontmatter
+- [x] All tasks have `<automated>` verify
+- [x] No watch-mode flags
+- [x] `nyquist_compliant: true` set in frontmatter
 
-**Approval:** pending
+**Approval:** validated 2026-12-28. `npm run check` passed on `b43dbb35`, with the behavioral suite under both profiles (4,031 and 337 scenarios) and 548 source-test pairs.
+
+## Validation Audit 2026-12-28
+
+| Metric | Count |
+|---|---|
+| Gaps found | 0 |
+| Resolved | 0 |
+| Escalated | 0 |
