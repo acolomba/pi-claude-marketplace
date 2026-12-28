@@ -1194,3 +1194,39 @@ test("noteCause keeps a missing note absent and wraps a present one", () => {
   assert.deepEqual(absent, {});
   assert.deepEqual(present, { cause: new Error(note) });
 });
+
+test("joins the notes of an update skipped for incompatible engines", () => {
+  // arrange
+  const outcome = skippedOutcome({
+    reasons: ["engines mismatch"],
+    notes: ["needs", "a newer engine"],
+  });
+
+  // act
+  const cause = constraintCauseFor(outcome);
+
+  // assert
+  assert.deepEqual(cause, new Error("needs a newer engine"));
+});
+
+for (const partial of [false, true]) {
+  for (const disclosed of [false, true]) {
+    test(`shows the engine note after any constraint (partial ${partial}, disclosure ${disclosed})`, () => {
+      // arrange
+      const outcome = {
+        ...updatedOutcomeOver({ fromVersion: "1", toVersion: "2" }),
+        engineNote: "Local folder",
+        ...(partial && { partialDegrade: { kinds: ["lsp"], newlyDegraded: false } }),
+        ...(disclosed && { constraint: { disclosure: "Limited", fellBackToCurrentCopy: false } }),
+      };
+      const severity = { partiallyInstalled: "info", updated: "info" } as const;
+
+      // act
+      const row = updatedRowFromOutcome(outcome, "project", severity);
+
+      // assert
+      const note = new Error("Local folder");
+      assert.deepEqual(row.cause, disclosed ? new Error("Limited", { cause: note }) : note);
+    });
+  }
+}

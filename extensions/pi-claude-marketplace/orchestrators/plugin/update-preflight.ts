@@ -50,6 +50,7 @@ import {
 } from "./clone-cache.ts";
 import { admitResolvedVersion, evaluateCatalogConstraint } from "./constraint-fold.ts";
 import { installedCopyReadOptions, readInstalledCopyName } from "./dependency-declaration-read.ts";
+import { judgeEngines } from "./engine-check.ts";
 import { newlyDroppedKinds } from "./mcp-verdict.ts";
 import { DEFAULT_PACKAGE_INSTALL_OPS, removeInstalledPackages } from "./package-install.ts";
 import {
@@ -162,6 +163,7 @@ export interface PreparedPluginUpdate {
    * slot. A second consumer re-opens D-10-17a.
    */
   readonly constraint: UpdateConstraintDisclosure | undefined;
+  readonly engineNote?: string;
 }
 
 /**
@@ -1245,13 +1247,14 @@ async function settleHeldCommit(
   compared: PluginStateRecord,
   entry: PluginEntry,
   heldSha: string,
+  collectOnly = false,
 ): Promise<void> {
   if (options.judgeOnly === true) {
     return;
   }
 
   const source = parseEntrySource(entry.source);
-  if ("sha" in source && isPinnedSource(source) && compared.heldSha !== heldSha) {
+  if (!collectOnly && "sha" in source && isPinnedSource(source) && compared.heldSha !== heldSha) {
     try {
       await withLockedStateTransaction(
         options.locations,
@@ -1288,25 +1291,65 @@ async function settleHeldCommit(
   }
 }
 
-async function canSkipCandidate(
+async function judgeOfferedRelease(
   options: PreparePluginUpdateOptions,
-  entry: PluginEntry,
-  record: PluginStateRecord,
+  { entry, record }: { readonly entry: PluginEntry; readonly record: PluginStateRecord },
   candidate: MaterializablePlugin,
   revision: Parameters<typeof isRecordedCandidate>[1],
-): Promise<boolean> {
+  marketplace: ExtensionState["marketplaces"][string],
+  pin: UpdateTagPin | undefined,
+  constraint: UpdateConstraintDisclosure | undefined,
+): Promise<
+  PluginUpdateSkippedOutcome | PluginUpdateUnchangedOutcome | { readonly engineNote?: string }
+> {
   const heldSha = heldCommitOf(options, record, candidate, revision);
   if (heldSha !== undefined) {
     await settleHeldCommit(options, record, entry, heldSha);
-    return true;
+  } else if (
+    revision.resolvedSha !== record.resolvedSha ||
+    !isRecordedCandidate(record, revision)
+  ) {
+    const answer = await judgeEngines({
+      entry,
+      resolved: candidate,
+      marketplace: {
+        marketplaceRoot: marketplace.marketplaceRoot,
+        marketplaceSource: marketplace.source,
+      },
+      sourcePin: pin?.oid,
+      releaseVersion: pin?.version,
+    });
+    if (answer?.kind === "refused") {
+      if (revision.resolvedSha !== undefined) {
+        await settleHeldCommit(options, record, entry, revision.resolvedSha, true);
+      }
+
+      return skippedCandidate(
+        { plugin: options.plugin, fromVersion: record.version },
+        [answer.error.message],
+        ["engines mismatch"],
+      );
+    }
+
+    return answer === undefined ? {} : { engineNote: answer.note };
+  } else if (
+    !options.policy.skipSameRevision ||
+    isRecordedButDisabled(record) ||
+    !carriesPrefix(record, options.plugin, candidate)
+  ) {
+    return {};
   }
 
-  return (
-    options.policy.skipSameRevision &&
-    !isRecordedButDisabled(record) &&
-    isRecordedCandidate(record, revision) &&
-    carriesPrefix(record, options.plugin, candidate)
-  );
+  return {
+    partition: "unchanged",
+    name: options.plugin,
+    fromVersion: record.version,
+    toVersion: revision.toVersion,
+    declaresAgents: false,
+    declaresMcp: false,
+    constraint,
+    declaresWorkflows: false,
+  };
 }
 
 /** Resolves, validates, and classifies one plugin before any staged replacement. */
@@ -1421,19 +1464,18 @@ export async function preparePluginUpdate(
     resolvedVersion: pin?.version,
     searchedReleaseTags: options.policy.searchReleaseTags,
   };
-  if (await canSkipCandidate(options, triaged.entry, triaged.record, candidate, revision)) {
-    return {
-      partition: "unchanged",
-      name: options.plugin,
-      fromVersion: triaged.record.version,
-      toVersion,
-      declaresAgents: false,
-      declaresMcp: false,
-      // D-10-13: the ceiling disclosure, read from the SAME `verdict` local
-      // this function already holds -- never routed through `prepared`.
-      constraint: constraintFromVerdict(verdict),
-      declaresWorkflows: false,
-    };
+  const constraint = constraintFromVerdict(verdict);
+  const release = await judgeOfferedRelease(
+    options,
+    triaged,
+    candidate,
+    revision,
+    marketplace,
+    pin,
+    constraint,
+  );
+  if ("partition" in release) {
+    return release;
   }
 
   const prepared: PreparedPluginUpdate = {
@@ -1446,12 +1488,13 @@ export async function preparePluginUpdate(
     // D-10-17a: the ONE consumer of this slot is `update-swap.ts`'s
     // `updated`-outcome literal -- the prepared update is its only channel
     // back to the verdict this preflight already evaluated.
-    constraint: constraintFromVerdict(verdict),
+    constraint,
+    ...release,
     ...(resolvedSha !== undefined && { resolvedSha }),
     ...(pin !== undefined && { resolvedVersion: pin.version }),
   };
   return isRecordedButDisabled(triaged.record) && options.judgeOnly !== true
-    ? finishDisabledPreflight(options, prepared, constraintFromVerdict(verdict))
+    ? finishDisabledPreflight(options, prepared, constraint)
     : prepared;
 }
 

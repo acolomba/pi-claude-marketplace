@@ -1953,6 +1953,7 @@ export async function swapPluginUpdate(
     // spelled `undefined`, not an omitted key. This literal is the SINGLE
     // justified consumer of `PreparedPluginUpdate.constraint`.
     constraint: preflight.constraint,
+    ...preflightEngineNote(preflight),
     declaresWorkflows: handles.workflows.result.stagedNames.length > 0,
     resourcesChanged: stagedResourcesChanged(preflight.record.resources, [
       handles.skills.result.stagedNames,
@@ -1990,6 +1991,12 @@ export async function swapPluginUpdate(
     // routes these through `notifyMcpConfigNotices`.
     ...(mcpConfigNotices.length > 0 && { mcpConfigNotices }),
   };
+}
+
+function preflightEngineNote({ engineNote }: PreparedPluginUpdate): {
+  readonly engineNote?: string;
+} {
+  return engineNote === undefined ? {} : { engineNote };
 }
 
 /**
