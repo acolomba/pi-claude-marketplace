@@ -65,8 +65,11 @@ import {
 } from "../../domain/components/hooks/agent-call.ts";
 import {
   claudeFormToolName,
+  hookPatternNames,
   isMcpProxyCall,
   MCP_TOOL_PREFIX,
+  proxiedIdentity,
+  proxiedToolOf,
   recoverAdapterToolName,
   toolLiteralNames,
 } from "../../domain/components/hooks/builtin-mcp-tool-names.ts";
@@ -110,6 +113,7 @@ import { createHookToolView, SUBAGENT_LAUNCH_TOOL_NAME } from "./mcp-tool-view.t
 import { compactTrigger } from "./payloads/compact-trigger.ts";
 import { withToolFacts } from "./payloads/tool-event-facts.ts";
 import { expansionPrompt } from "./payloads/user-prompt-expansion.ts";
+import { isJudgedNestedCall, proxiedArguments, recordProxiedCall } from "./proxied-call.ts";
 import { onceCopiesOf, spendOnceHooks } from "./skill-hook-overlay.ts";
 import { decideEditBatch, editPairToolUseId, editPairViews } from "./tool-batch.ts";
 
@@ -171,7 +175,8 @@ export type HookExecutor = (
 
 /**
  * Exact members retain the native mapping and MCP recovery rules. Regexes
- * test the recovered Claude-form name, including mapped native tool names.
+ * test the recovered Claude-form name, including mapped native tool names, and
+ * for a call of a server's own proxy each name of its tool (D-PO5-04).
  *
  * HMAT-02 / D-RG4-01: the `Agent` literal fires only for a call that the
  * source proof made an Agent call, so a foreign tool named `Agent` never fires
@@ -188,7 +193,7 @@ function matcherFiresOnToolEvent(matcher: ParsedMatcher, tool: McpToolIdentity):
     case "regex":
       return tool.agentCall === true
         ? AGENT_MATCHER_NAMES.some((name) => matcher.pattern.test(name))
-        : matcher.pattern.test(mapPiToClaudeToolName(claudeFormToolName(tool)));
+        : hookPatternNames(tool).some((name) => matcher.pattern.test(mapPiToClaudeToolName(name)));
     case "name-set":
     case "invalid-pattern":
     case "unmapped":
@@ -1371,6 +1376,7 @@ export function compositeHandlerFor<E extends CompositeDispatchEvent>(
 
     if (claudeEvent === "PreToolUse") {
       runtime.recordToolCall();
+      recordProxiedCall(runtime, event as ToolCallEvent, tools);
     }
 
     if (claudeEvent === "UserPromptSubmit") {
@@ -1602,14 +1608,33 @@ function isCancelledFailure(failed: boolean, ctx: ExtensionContext): boolean {
 // while it is the active implementation.
 const ADAPTER_FAILURE_CODES: ReadonlySet<string> = new Set(["tool_error", "call_failed"]);
 
+function resultErrorCode({ details }: { readonly details?: unknown }): unknown {
+  return typeof details === "object" && details !== null && "error" in details
+    ? details.error
+    : undefined;
+}
+
+// D-PO5-04: the error codes of a proxy's call that reached the server: the two of
+// a failed call, and the two of a server that asked for an input it did not get.
+const REACHED_SERVER_CODES: ReadonlySet<unknown> = new Set([
+  ...ADAPTER_FAILURE_CODES,
+  "input_required_needs_ui",
+  "url_elicitation_required",
+]);
+
+// D-PO5-04: whether a server's own proxy ended a call before the tool ran: it
+// gives any other error code. The tool is unknown, the server is not connected,
+// or an extension or the user refused the call. No hook runs after such a call,
+// as Pi reports no result of a nested call that never started.
+function proxiedToolNeverRan(event: ToolResultEvent, tool: McpToolIdentity): boolean {
+  const code = resultErrorCode(event);
+  return tool.proxied !== undefined && code !== undefined && !REACHED_SERVER_CODES.has(code);
+}
+
 // D-BG-404: reads the result's details first, so the proxy rule is read only
 // for a result that carries one of the adapter's failure codes.
 function adapterReportsFailure(event: ToolResultEvent, tools: HookToolView): boolean {
-  const details: unknown = event.details;
-  const code =
-    typeof details === "object" && details !== null && "error" in details
-      ? details.error
-      : undefined;
+  const code = resultErrorCode(event);
   return typeof code === "string" && ADAPTER_FAILURE_CODES.has(code) && tools.proxyRuleApplies();
 }
 
@@ -1681,14 +1706,8 @@ export function toolResultCompositeHandler(
       return undefined;
     }
 
-    const seen = toolEventView(
-      event,
-      tools,
-      () => toolEventMcpLiterals(runtime),
-      agentCall,
-      verifiedName,
-    );
-    if (seen === undefined) {
+    const seen = toolEventView(runtime, event, tools, agentCall, verifiedName);
+    if (seen === undefined || proxiedToolNeverRan(event, seen.tool)) {
       return undefined;
     }
 
@@ -1967,23 +1986,41 @@ function adapterResultToolName(details: unknown): string | undefined {
  * comes first, so only a proxy-shaped call asks for the implementation
  * (D-P5-07), and a skipped call reads no tool.
  *
+ * D-PO5-04: a call that asks the own proxy of a server in memory for a tool is
+ * seen as a call of that tool, with the arguments that it gives the tool. The
+ * nested call that the adapter can make for it has no view.
+ *
  * HMAT-01: an `agentCall` (`agentToolCheck`) is seen as `Agent`, in a copy
  * that shares Pi's `input` and `content` and carries the `hookAgentCall` fact:
  * `launch` for a `subagent_launch` call, `single` for a `subagent` call
  * (D-RG4-02).
  */
 function toolEventView<T extends ToolCallEvent | ToolResultEvent>(
+  runtime: HooksRuntime,
   event: T,
   tools: HookToolView,
-  candidates: () => readonly string[],
   agentCall: boolean,
   verifiedName?: string,
 ): { readonly event: T; readonly tool: McpToolIdentity } | undefined {
-  if (isMcpProxyCall(event, tools.memoryServers) && tools.proxyRuleApplies()) {
+  const proxied = proxiedToolOf(event, tools.memoryServers);
+  if (proxied !== undefined) {
+    const tool = proxiedIdentity(event.toolName, proxied);
+    const input = proxiedArguments(event);
+    return { event: { ...event, toolName: claudeFormToolName(tool), input }, tool };
+  }
+
+  if (
+    isJudgedNestedCall(runtime, event, tools) ||
+    (isMcpProxyCall(event, tools.memoryServers) && tools.proxyRuleApplies())
+  ) {
     return undefined;
   }
 
-  const tool = recoverAdapterToolName(tools.identify(event.toolName), candidates, verifiedName);
+  const tool = recoverAdapterToolName(
+    tools.identify(event.toolName),
+    () => toolEventMcpLiterals(runtime),
+    verifiedName,
+  );
   if (agentCall) {
     return {
       event: withToolFacts(
@@ -2035,12 +2072,7 @@ function hookEventView(
     return { event, tool: undefined };
   }
 
-  const seen = toolEventView(
-    event as ToolCallEvent,
-    tools,
-    () => toolEventMcpLiterals(runtime),
-    agentCall,
-  );
+  const seen = toolEventView(runtime, event as ToolCallEvent, tools, agentCall);
   return seen === undefined
     ? undefined
     : { event: withToolFacts(seen.event, mcpServerFacts(runtime, seen.tool)), tool: seen.tool };

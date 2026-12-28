@@ -581,6 +581,23 @@ export async function waitForStubListing(
   }
 }
 
+/** Waits until the profile Pi `pi` lists the tool `toolName`, and fails after the listing deadline. */
+export async function waitForTool(pi: PiProcess, toolName: string): Promise<void> {
+  const deadline = Date.now() + TOOL_LISTING_TIMEOUT_MS;
+  for (;;) {
+    const names = (await probedRegistry(pi)).allTools.map(({ name }) => name);
+    if (names.includes(toolName)) {
+      return;
+    }
+
+    if (Date.now() > deadline) {
+      assert.fail(`pi has no tool ${toolName}, only ${names.join(", ")}`);
+    }
+
+    await delay(POLL_MS);
+  }
+}
+
 // The MCP implementation that the Pi of `snapshot` runs, by the extension's
 // own rule over the slash commands the probe reported (DUAL-02).
 function reportedImplementation(snapshot: RegistrySnapshot): McpImplementation {
