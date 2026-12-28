@@ -97,6 +97,7 @@ import {
   UPDATE_IN_PROGRESS_NOTE,
   type ActiveMcpImplementation,
 } from "../../domain/mcp-implementation.ts";
+import { componentPrefix } from "../../domain/name.ts";
 import { resolutionFor } from "../../domain/plugin-resolver.ts";
 import { asAbsolutePluginRoot } from "../../domain/plugin-root.ts";
 import { declaredOptions, resolveOptions } from "../../domain/user-config.ts";
@@ -519,6 +520,7 @@ async function prepareUpdateAgents(
     locations: args.locations,
     marketplaceName: args.marketplace,
     pluginName: args.plugin,
+    prefix: componentPrefix(args.plugin, installable),
     pluginRoot: installable.pluginRoot,
     pluginDataDir: inputs.pluginDataDir,
     agentsDirs: inputs.agentsDirs,

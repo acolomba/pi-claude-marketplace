@@ -3918,10 +3918,10 @@ test("D-PG4-01: an escaping listed skills path of a root-source entry joins the 
 /**
  * PG-SEC-01: seeds a plugin whose `commands` declaration leaves the commands
  * folder unread, an agent `reader` with the given frontmatter fields, and a
- * workflow script that runs the agent type `empty:reader`.
+ * workflow script that runs the agent type `tools:reader`.
  */
 async function seedWorkflowAgentPlugin(cwd: string, agentFields: string) {
-  const seeded = await seedPlugin(cwd, { pluginJson: { commands: "./custom" } });
+  const seeded = await seedPlugin(cwd, { pluginJson: { name: "tools", commands: "./custom" } });
   await mkdir(path.join(seeded.pluginRoot, "custom"), { recursive: true });
   await mkdir(path.join(seeded.pluginRoot, "commands"), { recursive: true });
   await writeFile(path.join(seeded.pluginRoot, "commands", "old.md"), "Do the old thing.\n");
@@ -3933,7 +3933,7 @@ async function seedWorkflowAgentPlugin(cwd: string, agentFields: string) {
   await mkdir(path.join(seeded.pluginRoot, "workflows"), { recursive: true });
   await writeFile(
     path.join(seeded.pluginRoot, "workflows", "scan.js"),
-    `export const meta = { name: "scan", description: "d" };\nawait agent("run", { agentType: "empty:reader" });\n`,
+    `export const meta = { name: "scan", description: "d" };\nawait agent("run", { agentType: "tools:reader" });\n`,
   );
   return seeded;
 }
@@ -3945,7 +3945,7 @@ const SHADOWED_COMMANDS_WARNING = {
 
 const SCAN_RESTRICTION_NOTE = {
   kind: "discovery",
-  message: `workflow script "scan.js" in "workflows" runs agent type "empty:reader", which restricts its tools; the workflow engine may not keep that restriction, so the agent may use bash, edit, and write`,
+  message: `workflow script "scan.js" in "workflows" runs agent type "tools:reader", which restricts its tools; the workflow engine may not keep that restriction, so the agent may use bash, edit, and write`,
 } as const;
 
 for (const { companions, run } of [
@@ -3977,10 +3977,12 @@ for (const { companions, run } of [
       {
         discoveryWarnings: ledgerOutcome.summary.discoveryWarnings,
         stagedWorkflowNames: ledgerOutcome.summary.stagedWorkflowNames,
+        stagedAgentNames: ledgerOutcome.summary.stagedAgentNames,
       },
       {
         discoveryWarnings: [SHADOWED_COMMANDS_WARNING, SCAN_RESTRICTION_NOTE],
-        stagedWorkflowNames: ["empty:scan"],
+        stagedWorkflowNames: ["tools:scan"],
+        stagedAgentNames: ["pi-claude-marketplace-tools-reader"],
       },
     );
   });

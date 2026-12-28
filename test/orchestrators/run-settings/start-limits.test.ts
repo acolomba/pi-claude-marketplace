@@ -191,28 +191,37 @@ for (const { toolName, agent } of [
   });
 }
 
-test("D-RG5-03: the limit Agent(demo:review:security) refuses the alias of the agent in the plugin's review folder", async () => {
-  // arrange
-  const view = provingView("subagent", Promise.resolve("own"));
+for (const [type, agent] of [
+  ["demo:review:security", "pi-claude-marketplace-demo-review-security"],
+  ["team:demo:runner", "team:demo:runner"],
+  ["team:demo:runner", "pi-claude-marketplace-team:demo-runner"],
+  ["team:demo:runner", "pi-claude-marketplace-team-demo-runner"],
+  ["demo:b:c:d", "pi-claude-marketplace-demo-b:c-d"],
+] as const) {
+  test(`D-RG5-03: Agent(${type}) refuses ${agent}`, async () => {
+    // arrange
+    const view = provingView("subagent", Promise.resolve("own"));
 
-  // act
-  const refusal = await judgeAgentCall(
-    quietPi(),
-    view,
-    limitsOf(["Agent(demo:review:security)"]),
-    toolCall("subagent", { agent: "pi-claude-marketplace-demo-review-security", task: "Check." }),
-  );
+    // act
+    const refusal = await judgeAgentCall(
+      quietPi(),
+      view,
+      limitsOf([`Agent(${type})`]),
+      toolCall("subagent", { agent, task: "Check." }),
+    );
 
-  // assert
-  assert.deepStrictEqual(refusal, {
-    block: true,
-    reason:
-      "Agent type 'demo:review:security' has been denied by permission rule 'Agent(demo:review:security)' from command.",
+    // assert
+    assert.deepStrictEqual(refusal, {
+      block: true,
+      reason: `Agent type '${type}' has been denied by permission rule 'Agent(${type})' from command.`,
+    });
+    verify(view);
   });
-  verify(view);
-});
+}
 
 for (const { rule, agent } of [
+  { rule: "Agent(demo:my-agent)", agent: "pi-claude-marketplace-demo-my:agent" },
+  { rule: "Agent(demo.x:runner)", agent: "pi-claude-marketplace-demoax-runner" },
   { rule: "Agent(demo:runner)", agent: "Demo:Runner" },
   { rule: "Agent(demo:runner)", agent: "pi-claude-marketplace-demo-other" },
   { rule: "Agent(demo:runner)", agent: 7 },

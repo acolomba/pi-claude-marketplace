@@ -63,6 +63,7 @@ import type {
   ThreePhaseArgs,
   ThreePhaseArgsBase,
 } from "../../../extensions/pi-claude-marketplace/orchestrators/plugin/update-swap.ts";
+import type { AgentsIndexRow } from "../../../extensions/pi-claude-marketplace/persistence/agents-index-io.ts";
 import type { PluginInstallRecord } from "../../../extensions/pi-claude-marketplace/persistence/state-io.ts";
 import type { NotificationRun } from "../../../extensions/pi-claude-marketplace/shared/notification-run.ts";
 import type { Scope } from "../../../extensions/pi-claude-marketplace/shared/types.ts";
@@ -244,7 +245,7 @@ async function assertAgentsMigrated(params: {
         ]
       : []),
   ];
-  const expectedEntries = [otherEntry];
+  const expectedEntries: AgentsIndexRow[] = [otherEntry];
   for (const agent of expectedAgents) {
     const agentSourcePath = path.join(pluginRoot, "agents", agent.sourceName + ".md");
     const targetPath = path.join(locations.agentsDir, agent.generatedName + ".md");
@@ -255,6 +256,7 @@ async function assertAgentsMigrated(params: {
       marketplace: "mp",
       sourceAgent: agent.sourceName,
       generatedName: agent.generatedName,
+      declaredName: `hello:${agent.sourceName}`,
       sourcePath: agentSourcePath,
       targetPath,
       sourceHash: createHash("sha256").update(sourceBytes).digest("hex"),
@@ -1754,6 +1756,7 @@ test("D-18-15: an overwrite policy commits over a previous agent file a user edi
         marketplace: "mp",
         sourceAgent: "bot",
         generatedName: "pi-claude-marketplace-hello-bot",
+        declaredName: "hello:bot",
         sourcePath,
         targetPath: target,
         sourceHash: createHash("sha256")
@@ -2094,7 +2097,7 @@ test("D-PG4-01: a swap to a root-source version that lists an escaping skills pa
 /**
  * PG-SEC-01: seeds an update to a version that leaves commands/ unread, ships
  * two agents that share a name, an agent `reader` with the given frontmatter
- * fields, and a workflow script that runs the agent type `hello:reader`.
+ * fields, and a workflow script that runs the agent type `tools:reader`.
  */
 async function seedWorkflowAgentUpdate(cwd: string, readerFields: string) {
   const marketplaceRoot = path.join(cwd, "mp-src");
@@ -2118,7 +2121,7 @@ async function seedWorkflowAgentUpdate(cwd: string, readerFields: string) {
   const pluginRoot = path.join(marketplaceRoot, "plugins", "hello");
   await writeFile(
     path.join(pluginRoot, ".claude-plugin", "plugin.json"),
-    JSON.stringify({ name: "hello", version: "2.0.0", commands: "./custom" }),
+    JSON.stringify({ name: "tools", version: "2.0.0", commands: "./custom" }),
   );
   await mkdir(path.join(pluginRoot, "custom"), { recursive: true });
   await writeFile(
@@ -2128,7 +2131,7 @@ async function seedWorkflowAgentUpdate(cwd: string, readerFields: string) {
   await mkdir(path.join(pluginRoot, "workflows"), { recursive: true });
   await writeFile(
     path.join(pluginRoot, "workflows", "scan.js"),
-    'export const meta = { name: "scan", description: "d" };\nawait agent("run", { agentType: "hello:reader" });\n',
+    'export const meta = { name: "scan", description: "d" };\nawait agent("run", { agentType: "tools:reader" });\n',
   );
   return { agentsDir: path.join(pluginRoot, "agents") };
 }
@@ -2136,7 +2139,7 @@ async function seedWorkflowAgentUpdate(cwd: string, readerFields: string) {
 function helperDuplicateWarning(agentsDir: string) {
   return {
     kind: "discovery",
-    message: `agent source "helper" at "${path.join(agentsDir, "second.md")}" duplicates generated name "pi-claude-marketplace-hello-helper" already produced by agent source "helper" at "${path.join(agentsDir, "first.md")}"; keeping first discovered source.`,
+    message: `agent source "helper" at "${path.join(agentsDir, "second.md")}" duplicates generated name "pi-claude-marketplace-tools-helper" already produced by agent source "helper" at "${path.join(agentsDir, "first.md")}"; keeping first discovered source.`,
   } as const;
 }
 
@@ -2167,7 +2170,7 @@ test("PG-SEC-01: a swap to a version whose workflow runs a tool-restricted agent
         SHADOWED_COMMANDS_WARNING,
         {
           kind: "discovery",
-          message: `workflow script "scan.js" in "workflows" runs agent type "hello:reader", which restricts its tools; the workflow engine may not keep that restriction, so the agent may use bash, edit, and write`,
+          message: `workflow script "scan.js" in "workflows" runs agent type "tools:reader", which restricts its tools; the workflow engine may not keep that restriction, so the agent may use bash, edit, and write`,
         },
         helperDuplicateWarning(agentsDir),
       ],
@@ -4009,6 +4012,7 @@ async function assertOrdinaryAgentRegenerated(
         marketplace: "mp",
         sourceAgent: "bot",
         generatedName: "pi-claude-marketplace-hello-bot",
+        declaredName: "hello:bot",
         sourcePath,
         targetPath: target,
         sourceHash: createHash("sha256")

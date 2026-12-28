@@ -1329,6 +1329,7 @@ test("AGENT-01: fresh install preserves prefixed and unprefixed agent identities
           marketplace: "mp",
           sourceAgent: agent.sourceName,
           generatedName: agent.generatedName,
+          declaredName: `hello:${agent.sourceName}`,
           sourcePath,
           targetPath,
           sourceHash: createHash("sha256").update(sourceBytes).digest("hex"),

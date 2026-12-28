@@ -113,6 +113,7 @@ describe("AGENTS_INDEX_ENTRY_VALIDATOR", () => {
       sourcePath: "/plugins/alpha-plugin/agents/reviewer.md",
       targetPath: "/scope/agents/alpha-marketplace-alpha-plugin-reviewer.md",
       sourceHash: "alpha-source-hash",
+      declaredName: "tools:reviewer",
       originalModel: "opus",
       droppedFields: ["permissionMode"],
       droppedTools: ["NotebookRead"],
@@ -320,6 +321,10 @@ describe("AGENTS_INDEX_ENTRY_VALIDATOR", () => {
         warnings: "unsupported field dropped",
         ...GRANT_PAIR,
       },
+    },
+    {
+      invalidField: "a non-string declared name",
+      invalidEntry: { ...MGRT_ROW, declaredName: 42 },
     },
     {
       invalidField: "a non-string original model",

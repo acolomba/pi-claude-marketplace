@@ -1193,7 +1193,7 @@ async function previewFileAdvisories(
     componentPrefix(pluginName, resolved),
   );
   const workflowNotes = await previewWorkflowAgentNotes(
-    pluginName,
+    { pluginName, prefix: componentPrefix(pluginName, resolved) },
     pluginRoot,
     resolved.componentPaths.agents,
     workflows.discovered,
@@ -1365,7 +1365,7 @@ async function previewWorkflows(
  * agent read, such as an unsafe agent name, yields no notes.
  */
 async function previewWorkflowAgentNotes(
-  pluginName: string,
+  { pluginName, prefix }: { pluginName: string; prefix: string },
   pluginRoot: string,
   agentPaths: readonly string[],
   workflows: readonly WorkflowNoteScript[],
@@ -1382,9 +1382,9 @@ async function previewWorkflowAgentNotes(
       agentPaths.map(async (raw) => resolveContainedComponentPath(pluginRoot, raw, "agents path")),
     );
     const agentsDirs = contained.flatMap((result) => (result.ok ? [result.absolutePath] : []));
-    const { discovered } = await discoverPluginAgents({ pluginName, agentsDirs });
+    const { discovered } = await discoverPluginAgents({ pluginName: prefix, agentsDirs });
 
-    return workflowAgentNotes(pluginName, discovered, workflows).map((note) =>
+    return workflowAgentNotes(prefix, discovered, workflows).map((note) =>
       redactAbsolutePaths(note),
     );
   } catch (err) {

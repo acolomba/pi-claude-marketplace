@@ -51,6 +51,7 @@ void nestedDiscoveredAgent;
 
 const convertedAgent: ConvertedAgent = {
   generatedName: "pi-claude-marketplace-acme-reviewer",
+  declaredName: "acme:reviewer",
   sourceName: "reviewer",
   sourcePath: "/plugin/agents/reviewer.md",
   sourceHash: "source-hash",
@@ -67,6 +68,7 @@ const stageAgentsInput: StageAgentsInput = {
   locations: undefined!,
   marketplaceName: "official",
   pluginName: "acme",
+  prefix: "acme",
   pluginRoot: "/plugin",
   pluginDataDir: "/data/official/acme",
   agentsDirs: ["/plugin/agents"],
@@ -171,6 +173,7 @@ void discoveredAgentWithoutSourceHash;
 // @ts-expect-error a converted agent always records warnings
 const convertedAgentWithoutWarnings: ConvertedAgent = {
   generatedName: "pi-claude-marketplace-acme-reviewer",
+  declaredName: "acme:reviewer",
   sourceName: "reviewer",
   sourcePath: "/plugin/agents/reviewer.md",
   sourceHash: "source-hash",
@@ -183,6 +186,7 @@ void convertedAgentWithoutWarnings;
 // @ts-expect-error a converted agent always records its frontmatter block
 const convertedAgentWithoutFrontmatter: ConvertedAgent = {
   generatedName: "pi-claude-marketplace-acme-reviewer",
+  declaredName: "acme:reviewer",
   sourceName: "reviewer",
   sourcePath: "/plugin/agents/reviewer.md",
   sourceHash: "source-hash",
@@ -197,6 +201,7 @@ const stageAgentsInputWithoutCwd: StageAgentsInput = {
   locations: undefined!,
   marketplaceName: "official",
   pluginName: "acme",
+  prefix: "acme",
   pluginRoot: "/plugin",
   pluginDataDir: "/data/official/acme",
   agentsDirs: [],

@@ -36,6 +36,7 @@ function mcpAgentInput(
 ): ConvertAgentInput {
   return {
     pluginName: "acme",
+    prefix: "acme",
     pluginRoot: "/root",
     pluginDataDir: "/data",
     knownSkills: [],
@@ -133,6 +134,7 @@ describe("GUIDED_DROPPED_FIELDS", () => {
       // act
       const agent = convertAgent({
         pluginName: "acme",
+        prefix: "acme",
         pluginRoot: "/root",
         pluginDataDir: "/data",
         knownSkills: [],
@@ -160,6 +162,92 @@ describe("GUIDED_DROPPED_FIELDS", () => {
 });
 
 describe("convertAgent", () => {
+  for (const [prefix, namespace, folder] of [
+    ["tools", [], "tools-helper"],
+    ["team:demo", [], "team-demo-helper-0ea12a00"],
+    ["tools", ["review"], "tools-review-helper"],
+  ] as const) {
+    test(`keeps the agent's project memory in ${folder}`, () => {
+      // arrange
+      const input = mcpAgentInput({ memory: "project" }, undefined);
+
+      // act
+      const agent = convertAgent({
+        ...input,
+        prefix,
+        discovered: {
+          ...input.discovered,
+          sourceName: "helper",
+          namespace,
+          generatedName: ["pi-claude-marketplace", prefix, ...namespace, "helper"].join("-"),
+        },
+      });
+
+      // assert
+      assert.ok(agent.frontmatter.includes(memoryLines({ scope: "project", path: folder })));
+    });
+  }
+
+  test("a comma in the file name gives the agent no aliases", () => {
+    // arrange
+    const input = mcpAgentInput({ description: "Checks files." }, undefined);
+
+    // act
+    const agent = convertAgent({
+      ...input,
+      prefix: "one,two",
+      discovered: { ...input.discovered, generatedName: "pi-claude-marketplace-one,two-bot" },
+    });
+
+    // assert
+    assert.strictEqual(agent.declaredName, "one,two:bot");
+    assert.doesNotMatch(agent.fileContent, /^aliases:/m);
+  });
+
+  for (const skill of ["tools:review", "review"]) {
+    test("uses the manifest name for the agent and resolves " + skill, () => {
+      // arrange
+      const input = mcpAgentInput(
+        { skills: skill + ", acme:review", tools: "mcp__plugin_acme_db__query" },
+        ["db"],
+        "adapter",
+        "Run tools:review then acme:review.\n",
+      );
+
+      // act
+      const agent = convertAgent({
+        ...input,
+        prefix: "tools",
+        knownSkills: ["tools-review"],
+        discovered: { ...input.discovered, generatedName: "pi-claude-marketplace-tools-bot" },
+      });
+
+      // assert
+      assert.match(agent.fileContent, /^name: tools:bot$/m);
+      assert.match(agent.fileContent, /^description: Agent from tools plugin$/m);
+      assert.match(agent.fileContent, /^skills: tools-review$/m);
+      assert.match(agent.fileContent, /^Run \/skill:tools-review then acme:review\.$/m);
+      assert.match(agent.fileContent, /^ {2}sourcePlugin: acme$/m);
+      assert.match(agent.fileContent, /^tools: mcp:plugin_acme_db_\/query$/m);
+      assert.ok(
+        agent.warnings.includes(
+          'skill reference "acme:review" is qualified with a different plugin -- dropped (only this plugin\'s skills can be preloaded)',
+        ),
+      );
+    });
+  }
+
+  test("names the entry in the error for an empty tool list", () => {
+    // arrange
+    const input = mcpAgentInput({ tools: "WebFetch" }, undefined);
+
+    // act & assert
+    assert.throws(
+      () => convertAgent({ ...input, prefix: "tools" }),
+      /Cannot convert agent "bot" in plugin "acme": the mapped tool list is empty/,
+    );
+  });
+
   for (const {
     label,
     sourceFields,
@@ -340,6 +428,7 @@ ${expectedModelProvenance}  droppedFields: []
       const expectedAgent = {
         sourceName: "reviewer",
         generatedName: "pi-claude-marketplace-acme-reviewer",
+        declaredName: "acme:reviewer",
         sourcePath: "/plugins/acme/agents/reviewer.md",
         fileContent: `${expectedFrontmatter}
 Review files.
@@ -355,6 +444,7 @@ Review files.
       // act
       const agent = convertAgent({
         pluginName: "acme",
+        prefix: "acme",
         pluginRoot: "/plugins/acme",
         pluginDataDir: "/data/acme",
         knownSkills: [],
@@ -407,6 +497,7 @@ provenance:
     const expectedAgent = {
       sourceName: "changes-reviewer",
       generatedName: "pi-claude-marketplace-spec-tree-changes-reviewer",
+      declaredName: "spec-tree:changes-reviewer",
       sourcePath: "/plugins/spec-tree/agents/changes-reviewer.md",
       fileContent: `${expectedFrontmatter}
 Review /plugins/spec-tree and /data/spec-tree for /workspace.
@@ -428,6 +519,7 @@ Keep \${CLAUDE_SKILL_DIR} literal.
     // act
     const agent = convertAgent({
       pluginName: "spec-tree",
+      prefix: "spec-tree",
       pluginRoot: "/plugins/spec-tree",
       pluginDataDir: "/data/spec-tree",
       knownSkills: ["spec-tree-review-changes"],
@@ -485,6 +577,7 @@ Keep \${CLAUDE_SKILL_DIR} literal.
       // act
       const agent = convertAgent({
         pluginName: "acme",
+        prefix: "acme",
         pluginRoot: "/plugins/acme",
         pluginDataDir: "/data/acme",
         knownSkills: [],
@@ -543,6 +636,7 @@ Keep \${CLAUDE_SKILL_DIR} literal.
       // act
       const agent = convertAgent({
         pluginName: "acme",
+        prefix: "acme",
         pluginRoot: "/plugins/acme",
         pluginDataDir: "/data/acme",
         knownSkills: [],
@@ -657,6 +751,7 @@ Keep \${CLAUDE_SKILL_DIR} literal.
       // act
       const agent = convertAgent({
         pluginName: "acme",
+        prefix: "acme",
         pluginRoot: "/plugins/acme",
         pluginDataDir: "/data/acme",
         knownSkills: [],
@@ -708,6 +803,7 @@ Keep \${CLAUDE_SKILL_DIR} literal.
     // act
     const agent = convertAgent({
       pluginName: "acme",
+      prefix: "acme",
       pluginRoot: "/plugins/acme",
       pluginDataDir: "/data/acme",
       knownSkills: [],
@@ -745,6 +841,7 @@ Keep \${CLAUDE_SKILL_DIR} literal.
     // act
     const agent = convertAgent({
       pluginName: "acme",
+      prefix: "acme",
       pluginRoot: "/plugins/acme",
       pluginDataDir: "/data/acme",
       knownSkills: [],
@@ -781,6 +878,7 @@ Keep \${CLAUDE_SKILL_DIR} literal.
     const convertUnknownTools = () =>
       convertAgent({
         pluginName: "acme",
+        prefix: "acme",
         pluginRoot: "/plugins/acme",
         pluginDataDir: "/data/acme",
         knownSkills: [],
@@ -810,6 +908,7 @@ Keep \${CLAUDE_SKILL_DIR} literal.
     const convertDisallowEmptiedTools = () =>
       convertAgent({
         pluginName: "acme",
+        prefix: "acme",
         pluginRoot: "/plugins/acme",
         pluginDataDir: "/data/acme",
         knownSkills: [],
@@ -838,6 +937,7 @@ Keep \${CLAUDE_SKILL_DIR} literal.
     // arrange & act
     const agent = convertAgent({
       pluginName: "acme",
+      prefix: "acme",
       pluginRoot: "/plugins/acme",
       pluginDataDir: "/data/acme",
       knownSkills: [],
@@ -864,6 +964,7 @@ Keep \${CLAUDE_SKILL_DIR} literal.
     const convertSkillOnlyAgent = () =>
       convertAgent({
         pluginName: "acme",
+        prefix: "acme",
         pluginRoot: "/plugins/acme",
         pluginDataDir: "/data/acme",
         knownSkills: [],
@@ -892,6 +993,7 @@ Keep \${CLAUDE_SKILL_DIR} literal.
     // arrange & act
     const agent = convertAgent({
       pluginName: "acme",
+      prefix: "acme",
       pluginRoot: "/plugins/acme",
       pluginDataDir: "/data/acme",
       knownSkills: [],
@@ -918,6 +1020,7 @@ Keep \${CLAUDE_SKILL_DIR} literal.
     // arrange & act
     const agent = convertAgent({
       pluginName: "acme",
+      prefix: "acme",
       pluginRoot: "/plugins/acme",
       pluginDataDir: "/data/acme",
       knownSkills: [],
@@ -943,6 +1046,7 @@ Keep \${CLAUDE_SKILL_DIR} literal.
     const convertSkillPatternOnlyAgent = () =>
       convertAgent({
         pluginName: "acme",
+        prefix: "acme",
         pluginRoot: "/plugins/acme",
         pluginDataDir: "/data/acme",
         knownSkills: [],
@@ -985,6 +1089,7 @@ Keep \${CLAUDE_SKILL_DIR} literal.
     const convertMalformedAgent = () =>
       convertAgent({
         pluginName: "acme",
+        prefix: "acme",
         pluginRoot: "/plugins/acme",
         pluginDataDir: "/data/acme",
         knownSkills: [],
@@ -1022,6 +1127,7 @@ Keep \${CLAUDE_SKILL_DIR} literal.
     // act
     const agent = convertAgent({
       pluginName: "spec-tree",
+      prefix: "spec-tree",
       pluginRoot: "/plugins/spec-tree",
       pluginDataDir: "/data/spec-tree",
       knownSkills: ["spec-tree-review-changes"],
@@ -1060,6 +1166,7 @@ Keep \${CLAUDE_SKILL_DIR} literal.
     // act
     const agent = convertAgent({
       pluginName: "spec-tree",
+      prefix: "spec-tree",
       pluginRoot: "/plugins/spec-tree",
       pluginDataDir: "/data/spec-tree",
       knownSkills: ["spec-tree-review-changes", "spec-tree-other"],
@@ -1119,6 +1226,7 @@ Body.
     // act
     const agent = convertAgent({
       pluginName: "acme",
+      prefix: "acme",
       pluginRoot: "/root",
       pluginDataDir: "/data",
       knownSkills: ["acme-knowledge"],
@@ -1169,6 +1277,7 @@ Body.
     // act
     const agent = convertAgent({
       pluginName: "acme",
+      prefix: "acme",
       pluginRoot: "/root",
       pluginDataDir: "/data",
       knownSkills: [],
@@ -1217,6 +1326,7 @@ Body content.
     // act
     const agent = convertAgent({
       pluginName: "acme",
+      prefix: "acme",
       pluginRoot: "/root",
       pluginDataDir: "/data",
       knownSkills: [],
@@ -1262,6 +1372,7 @@ Body content.
     // act
     const agent = convertAgent({
       pluginName: "acme",
+      prefix: "acme",
       pluginRoot: "/root",
       pluginDataDir: "/data",
       knownSkills: [],
@@ -1309,6 +1420,7 @@ Body content.
     // act
     const agent = convertAgent({
       pluginName: "acme",
+      prefix: "acme",
       pluginRoot: "/root",
       pluginDataDir: "/data",
       knownSkills: [],
@@ -1354,6 +1466,7 @@ Body content.
     // act
     const agent = convertAgent({
       pluginName: "acme",
+      prefix: "acme",
       pluginRoot: "/root",
       pluginDataDir: "/data",
       knownSkills: [],
@@ -1400,6 +1513,7 @@ Body content.
     // act
     const agent = convertAgent({
       pluginName: "acme",
+      prefix: "acme",
       pluginRoot: "/root",
       pluginDataDir: "/data",
       knownSkills: [],
@@ -1446,6 +1560,7 @@ Body content.
     // act
     const agent = convertAgent({
       pluginName: "acme",
+      prefix: "acme",
       pluginRoot: "/root",
       pluginDataDir: "/data",
       knownSkills: [],
@@ -1495,6 +1610,7 @@ Body content.
     // act
     const agent = convertAgent({
       pluginName: "acme",
+      prefix: "acme",
       pluginRoot: "/root",
       pluginDataDir: "/data",
       knownSkills: [],
@@ -1540,6 +1656,7 @@ Body content.
     // act
     const agent = convertAgent({
       pluginName: "acme",
+      prefix: "acme",
       pluginRoot: "/root",
       pluginDataDir: "/data",
       knownSkills: [],
@@ -1586,6 +1703,7 @@ Body content.
     // act
     const agent = convertAgent({
       pluginName: "acme",
+      prefix: "acme",
       pluginRoot: "/root",
       pluginDataDir: "/data",
       knownSkills: [],
@@ -1680,6 +1798,7 @@ Body content.
       // act
       const agent = convertAgent({
         pluginName: "acme",
+        prefix: "acme",
         pluginRoot: "/root",
         pluginDataDir: "/data",
         knownSkills: [],
@@ -1728,6 +1847,7 @@ Check security.
     // act
     const agent = convertAgent({
       pluginName: "acme",
+      prefix: "acme",
       pluginRoot: "/plugins/acme",
       pluginDataDir: "/data",
       knownSkills: [],
@@ -1776,6 +1896,7 @@ Body.\r
     // act
     const agent = convertAgent({
       pluginName: "acme",
+      prefix: "acme",
       pluginRoot: "/root",
       pluginDataDir: "/data",
       knownSkills: ["acme-knowledge"],
@@ -2473,6 +2594,7 @@ Body content.
     // act
     const agent = convertAgent({
       pluginName: "acme",
+      prefix: "acme",
       pluginRoot: "/root",
       pluginDataDir: "/data",
       knownSkills: ["acme-one", "acme-two"],
@@ -3065,6 +3187,7 @@ Use /skill:acme-baz first.
     // act
     const agent = convertAgent({
       pluginName: "acme",
+      prefix: "acme",
       pluginRoot: "/root",
       pluginDataDir: "/data",
       knownSkills: ["acme-baz"],
@@ -3099,6 +3222,7 @@ describe("D-CF4-04 skill preloads", () => {
   ): ConvertedAgent {
     return convertAgent({
       pluginName: "acme",
+      prefix: "acme",
       pluginRoot: "/root",
       pluginDataDir: "/data",
       knownSkills: ["acme-one", "acme-two", "acme-three"],
@@ -3976,6 +4100,7 @@ describe("convertAgentForm", () => {
     assert.deepStrictEqual(agent, {
       sourceName: "bot",
       generatedName: "pi-claude-marketplace-acme-bot",
+      declaredName: "acme:bot",
       sourcePath: "/abs/path/source.md",
       fileContent: expectedFileContent,
       frontmatter: expectedFileContent.slice(0, -body.length),

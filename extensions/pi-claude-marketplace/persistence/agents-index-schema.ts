@@ -31,7 +31,8 @@ const AGENTS_INDEX_MCP_FORM_SCHEMA = Type.Object({
 /**
  * AG-2: per-row schema for agents-index.json.
  *
- * Every field except `originalModel` is required so the AG-4 per-row
+ * D-CPL5-01: Each stage writes the whole declaredName. Earlier rows lack it.
+ * All fields except declaredName and originalModel are required so the AG-4 per-row
  * validator can drop malformed rows without crashing the load. String arrays
  * default to empty arrays (not optional) -- the CALLER materializes `[]`
  * rather than relying on schema-level absence.
@@ -50,6 +51,7 @@ const AGENTS_INDEX_ENTRY_SCHEMA = Type.Object({
   marketplace: Type.String(),
   sourceAgent: Type.String(),
   generatedName: Type.String(),
+  declaredName: Type.Optional(Type.String()),
   sourcePath: Type.String(),
   targetPath: Type.String(),
   sourceHash: Type.String(),

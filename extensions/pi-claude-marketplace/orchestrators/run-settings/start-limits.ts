@@ -25,7 +25,7 @@
 // that call (D-RG5-04). The agent is read as pi-subagents resolves it,
 // trimmed, and a plugin agent also answers to the alias install gives its
 // file, `pi-claude-marketplace-<plugin>-<agent>` (AG-1a), so a limit on its
-// type refuses that name too. A tool with one of these names that another
+// type covers every possible file name (D-CPL5-01). A tool with one of these names that another
 // package provides passes (D-RG4-01). A source that proves nothing, such as a
 // `package.json` that cannot be read, a proof that fails, or a read of Pi's
 // tools that throws, refuses the call, because a limit must not fail open.
@@ -239,7 +239,7 @@ function agentRefusal(
   const typed = limits.find(
     (limit) =>
       limit.agentType !== undefined &&
-      (unread || limit.names.some((name) => requested.includes(name))),
+      (unread || requested.some((name) => name === limit.agentType || limit.fileName?.test(name))),
   );
   return typed === undefined
     ? undefined

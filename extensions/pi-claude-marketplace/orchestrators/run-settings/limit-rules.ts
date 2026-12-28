@@ -30,8 +30,8 @@ import {
   SEGMENT_SEPARATOR,
 } from "../../domain/components/hooks/builtin-mcp-tool-names.ts";
 import { AGENT_MATCHER_NAMES } from "../../domain/components/hooks/matcher.ts";
-import { generatedAgentName } from "../../domain/name.ts";
 import { hookDebugLog } from "../../shared/debug-log.ts";
+import { escapeRegExp } from "../../shared/regexp.ts";
 
 import type { CompileIfPredicateContext, IfPredicate } from "../../bridges/hooks/if-field/index.ts";
 import type { PiToolName } from "../../domain/components/hook-tool-names.ts";
@@ -67,13 +67,13 @@ export interface PathLimit {
 
 /**
  * An `Agent` or `Task` limit: every agent type, or the one it names, with the
- * names that pi-subagents starts that agent under.
+ * pattern for its possible file names (D-CPL5-01).
  */
 export interface AgentLimit {
   readonly kind: "agent";
   readonly rule: string;
   readonly agentType: string | undefined;
-  readonly names: readonly string[];
+  readonly fileName: RegExp | undefined;
 }
 
 /**
@@ -170,20 +170,15 @@ function ifContext(ctx: ExtensionContext, home: string): CompileIfPredicateConte
   return { homedir: home, cwd, projectRoot: cwd };
 }
 
-// AG-1a: the alias of the file of the plugin agent of type `<plugin>:<agent>`,
-// with its folders between the two, or none for a type no install generates.
-function pluginAgentAlias(agentType: string): readonly string[] {
-  const [plugin = "", ...rest] = agentType.split(":");
-  const source = rest.pop();
-  if (source === undefined) {
-    return [];
+// D-CPL5-01: A colon inside the plugin, folder or agent name stays in
+// the file name. A colon between those parts becomes a hyphen.
+function agentFileName(agentType: string): RegExp | undefined {
+  if (!agentType.slice(1, -1).includes(":") || /[/\\]/u.test(agentType)) {
+    return undefined;
   }
 
-  try {
-    return [generatedAgentName(plugin, source, rest)];
-  } catch {
-    return [];
-  }
+  const pattern = agentType.split(":").map(escapeRegExp).join("[:-]");
+  return new RegExp(`^pi-claude-marketplace-${pattern}$`, "u");
 }
 
 // A specifier that is empty, `*`, or not closed limits every agent type.
@@ -194,7 +189,7 @@ function agentLimit(rule: string, open: number): AgentLimit {
     kind: "agent",
     rule,
     agentType,
-    names: agentType === undefined ? [] : [agentType, ...pluginAgentAlias(agentType)],
+    fileName: agentType === undefined ? undefined : agentFileName(agentType),
   };
 }
 
