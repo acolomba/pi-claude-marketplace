@@ -268,6 +268,43 @@ Feature: Plugin install
       | holds a slash               | { "name": "acme/lint" }    | must not contain a slash or a backslash                                          |
       | holds a backslash           | { "name": "acme\\\\lint" } | must not contain a slash or a backslash                                          |
 
+  Scenario Outline: A plugin whose plugin.json has a wrong <field> is refused, and the cause names the field
+    Given the published plugin "demo" of the marketplace "fixtures" has the file ".claude-plugin/plugin.json" with this text:
+      """
+      { "name": "demo", <wrong value> }
+      """
+    When the user runs "/claude:plugin install demo@fixtures --scope project"
+    Then the result lists these plugins:
+      | marketplace name | marketplace scope | id            | name | status      | reasons          | cause chain                    | cause truncated | leaks | rollback partial |
+      | fixtures         | project           | demo@fixtures | demo | unavailable | invalid manifest | malformed plugin.json: <fault> | false           |       |                  |
+    Then the project scope has no installed plugins
+
+    Examples:
+      | field              | wrong value                     | fault                              |
+      | version            | "version": 5                    | version: must be string            |
+      | settings           | "settings": "dark"              | settings: must be object           |
+      | skills             | "skills": 5                     | skills: Invalid input              |
+      | experimental theme | "experimental": { "themes": 5 } | experimental.themes: Invalid input |
+
+  Scenario: A plugin whose plugin.json has wrong display fields installs as if they were absent
+    Given the published plugin "demo" of the marketplace "fixtures" has the file ".claude-plugin/plugin.json" with this text:
+      """
+      {
+        "name": "demo",
+        "version": "1.0.0",
+        "displayName": 5,
+        "description": 5,
+        "author": "Ada",
+        "homepage": "example.com",
+        "keywords": "lint",
+        "optionalDependencies": 5
+      }
+      """
+    When the user runs "/claude:plugin install demo@fixtures --scope project"
+    Then the result lists these plugins:
+      | marketplace name | marketplace scope | id            | name | status    | reasons | scope   | version |
+      | fixtures         | project           | demo@fixtures | demo | installed |         | project | 1.0.0   |
+
   Scenario: Installing a path-source plugin whose directory is missing names it unavailable as source missing
     Given the marketplace "fixtures" publishes this manifest:
       """

@@ -92,7 +92,8 @@ export type ResolverNoteReason =
   | "malformed mcp"
   | "source missing"
   | "unreadable manifest"
-  | "invalid manifest";
+  | "invalid manifest"
+  | "unparseable";
 
 /**
  * Narrow resolver `notes` strings to closed-set REASONS members.
@@ -154,8 +155,14 @@ export const SOURCE_DIR_MISSING_NOTE = "source dir does not exist";
  */
 export const MANIFEST_ESCAPE_NOTE = "plugin manifest resolves outside the";
 
+/** The start of the note about a plugin.json with a field of a wrong type. */
+export const MANIFEST_MALFORMED_NOTE = "malformed plugin.json";
+
 /** The start of the note about a plugin.json whose `name` is refused. */
 export const MANIFEST_NAME_REFUSED_NOTE = "refused plugin.json name";
+
+/** The note about a plugin.json with a syntax error. It holds no text of the file. */
+export const MANIFEST_UNPARSEABLE_NOTE = "plugin.json is not valid JSON";
 
 /** The start of the note about an entry of marketplace.json that is refused. */
 export const ENTRY_MALFORMED_NOTE = "malformed marketplace entry";
@@ -184,14 +191,24 @@ export const STRICT_CONFLICT_NOTE_TAIL =
   " has conflicting manifests: both plugin.json and marketplace entry specify components." +
   " Set strict: true in marketplace entry or remove component specs from one location.";
 
-const INVALID_MANIFEST_NOTES = [ENTRY_MALFORMED_NOTE, MANIFEST_NAME_REFUSED_NOTE];
+const INVALID_MANIFEST_NOTES = [
+  ENTRY_MALFORMED_NOTE,
+  MANIFEST_MALFORMED_NOTE,
+  MANIFEST_NAME_REFUSED_NOTE,
+];
 
 /**
  * D-CPL5-08 / D-RG2-03: the reason of a note that says why a manifest or an entry is refused, or
  * `undefined`. Both reason classifiers ask it first, because these notes hold a field name or a
  * plugin name, which a substring arm would misread.
  */
-export function refusedManifestReason(note: string): "invalid manifest" | undefined {
+export function refusedManifestReason(
+  note: string,
+): "invalid manifest" | "unparseable" | undefined {
+  if (note === MANIFEST_UNPARSEABLE_NOTE) {
+    return "unparseable";
+  }
+
   const isStrictConflict = note.startsWith("Plugin ") && note.endsWith(STRICT_CONFLICT_NOTE_TAIL);
   return isStrictConflict || INVALID_MANIFEST_NOTES.some((start) => note.startsWith(start))
     ? "invalid manifest"

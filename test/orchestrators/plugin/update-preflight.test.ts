@@ -702,6 +702,29 @@ test("D-CPL5-08: skips a plugin whose marketplace entry is refused, and names th
   });
 });
 
+test("D-CPL5-08: skips a plugin whose plugin.json has a syntax error as unparseable", async (t) => {
+  // arrange
+  const seed = await seedUpdate({ installed: installedRecord("1.0.0") });
+  t.after(() => rm(seed.cwd, { force: true, recursive: true }));
+  await writeFile(path.join(seed.pluginRoot, ".claude-plugin", "plugin.json"), "{ not json");
+
+  // act
+  const outcome = await prepare(seed);
+
+  // assert
+  assert.deepStrictEqual(outcome, {
+    partition: "skipped",
+    name: "hello",
+    fromVersion: "1.0.0",
+    notes: ['Plugin "hello" is no longer installable: plugin.json is not valid JSON'],
+    reasons: ["unparseable"],
+    refusal: "plugin.json is not valid JSON",
+    declaresAgents: false,
+    declaresMcp: false,
+    declaresWorkflows: false,
+  });
+});
+
 test("SRC-01: fails a path source whose directory is missing as source missing at the installed version", async (t) => {
   // arrange
   const seed = await seedUpdate({ installed: installedRecord("1.0.0"), source: "./plugins/ghost" });

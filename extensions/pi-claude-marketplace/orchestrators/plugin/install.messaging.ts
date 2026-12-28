@@ -695,9 +695,11 @@ function classifyResolverReason(reason: string, partialable: boolean): readonly 
 /**
  * Narrow resolver `r.notes` (free-form strings) to the closed `Reason` set
  * for renderer consumption. Classification order:
- *   00. the conflicting manifests note (D-RG2-03) and the note about a refused
- *      entry (D-CPL5-08) -> `invalid manifest` (`refusedManifestReason`); they
- *      embed a plugin or a field name, so they run before every substring arm
+ *   00. the conflicting manifests note (D-RG2-03) and the notes about a refused
+ *      entry or `plugin.json` (D-CPL5-02 / D-CPL5-08) -> `invalid manifest`, or
+ *      `unparseable` for a `plugin.json` with a syntax error
+ *      (`refusedManifestReason`); they embed a plugin or a field name, so they
+ *      run before every substring arm
  *   0. four `hooks.json` prefix families
  *      (`hooks.json is not valid JSON:` / `hooks.json failed schema validation:` /
  *      `unsupported hooks:` / `malformed hooks.json:`) -> `unsupported hooks`

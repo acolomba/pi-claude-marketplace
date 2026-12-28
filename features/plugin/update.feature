@@ -266,6 +266,58 @@ Feature: Plugin update
       | id            | version | enabled |
       | demo@fixtures | 1.0.0   | true    |
 
+  Scenario Outline: An installed plugin whose plugin.json gets a wrong <field> keeps running, and update skips it with the cause
+    Given the marketplace "fixtures" offers these plugins:
+      | name | version |
+      | demo | 1.1.0   |
+    Given the published plugin "demo" of the marketplace "fixtures" has the file ".claude-plugin/plugin.json" with this text:
+      """
+      <plugin.json>
+      """
+    When the user runs "/claude:plugin update demo@fixtures --scope project"
+    Then the result lists these plugins:
+      | marketplace name | marketplace scope | id            | name | status  | reasons               | scope   | version | cause chain | cause truncated | leaks | rollback partial |
+      | fixtures         | project           | demo@fixtures | demo | skipped | no longer installable | project | 1.0.0   | <cause>     | false           |       |                  |
+    When the user reloads pi
+    Then the session offers these skills:
+      | command           | description            |
+      | /skill:demo-skill | A skill of demo 1.0.0. |
+    When the user runs "/claude:plugin info demo@fixtures" in pi's terminal
+    Then pi's terminal shows this result of the command:
+      """
+      ● fixtures [project] <no autoupdate>
+        ● demo v1.0.0 (installed)
+          skills: demo-skill
+          note: <cause>
+      """
+
+    Examples:
+      | field   | plugin.json                                         | cause                                          |
+      | name    | { "name": "", "version": "1.1.0" }                  | refused plugin.json name: must not be empty    |
+      | version | { "name": "demo", "version": 5 }                    | malformed plugin.json: version: must be string |
+      | skills  | { "name": "demo", "version": "1.1.0", "skills": 5 } | malformed plugin.json: skills: Invalid input   |
+
+  Scenario: An installed plugin whose plugin.json gets a syntax error is skipped by update as unparseable
+    Given the marketplace "fixtures" offers these plugins:
+      | name | version |
+      | demo | 1.1.0   |
+    Given the published plugin "demo" of the marketplace "fixtures" has the file ".claude-plugin/plugin.json" with this text:
+      """
+      { "name": "demo",
+      """
+    When the user runs "/claude:plugin update demo@fixtures --scope project"
+    Then the result has these fields:
+      | kind         | cascade                             |
+      | severity     | warning                             |
+      | needs reload | false                               |
+      | summary      | A plugin operation needs attention. |
+    Then the result lists these plugins:
+      | marketplace name | marketplace scope | id            | name | status  | reasons     | scope   | version | cause chain                   | cause truncated | leaks | rollback partial |
+      | fixtures         | project           | demo@fixtures | demo | skipped | unparseable | project | 1.0.0   | plugin.json is not valid JSON | false           |       |                  |
+    Then the installation record of the project scope holds these plugins:
+      | id            | version | enabled |
+      | demo@fixtures | 1.0.0   | true    |
+
   Scenario: Updating with --local a plugin only the base layer declares fails as plugin in base layer only
     Given the marketplace "fixtures" offers these plugins:
       | name | version |

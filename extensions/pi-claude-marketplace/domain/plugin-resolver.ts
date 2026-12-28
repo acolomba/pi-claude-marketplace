@@ -36,12 +36,14 @@
 import { readFile, stat } from "node:fs/promises";
 import path from "node:path";
 
-import { errorMessage, isErrnoException, PluginShapeError } from "../shared/errors.ts";
+import { isErrnoException, PluginShapeError } from "../shared/errors.ts";
 import { PathContainmentError, assertPathInside } from "../shared/path-safety.ts";
 import {
   ENTRY_MALFORMED_NOTE,
   MANIFEST_ESCAPE_NOTE,
+  MANIFEST_MALFORMED_NOTE,
   MANIFEST_NAME_REFUSED_NOTE,
+  MANIFEST_UNPARSEABLE_NOTE,
   narrowUnsupportedKinds,
   SOURCE_DIR_MISSING_NOTE,
   STRICT_CONFLICT_NOTE_TAIL,
@@ -50,8 +52,7 @@ import {
 } from "../shared/probe-classifiers.ts";
 
 import { collectStrictComponentPaths, type ComponentPathResolution } from "./component-paths.ts";
-import { PLUGIN_MANIFEST_VALIDATOR, type PluginEntry } from "./components/plugin.ts";
-import { parseDeclaredDependencies } from "./dependencies.ts";
+import { manifestFault, type PluginEntry } from "./components/plugin.ts";
 import { resolveHooks, type HooksResolution } from "./hooks-resolution.ts";
 import {
   copyManifestBoundary,
@@ -356,7 +357,7 @@ async function manifestCandidateIsFile(
 
 /**
  * What one manifest read answers: its parsed manifest, or the structural note.
- * `refusal` stands beside the note of a file that is refused for what it holds (D-CPL5-02).
+ * `refusal` stands beside the note of a file that is refused for what it holds (D-CPL5-08).
  */
 type ManifestRead =
   | { ok: true; manifest: Record<string, unknown> | null }
@@ -424,57 +425,36 @@ async function readOpenedManifest(
     return undefined;
   }
 
-  // Stat and read failures (e.g. EACCES) retain their identity for the
-  // outer probe classifier -- only the parse and validation below are a
-  // real "malformed plugin.json".
+  // Stat and read failures (e.g. EACCES) retain their identity for the outer probe classifier.
   const raw = await readFileTextOf(ctx)(manifestPath);
-
+  let parsed: unknown;
   try {
-    const parsed: unknown = JSON.parse(raw);
-    const refusal = refusedNameNote(parsed);
-    if (refusal !== undefined) {
-      return { ok: false, reason: refusal, refusal };
-    }
-
-    if (!PLUGIN_MANIFEST_VALIDATOR.Check(parsed)) {
-      const detail = PLUGIN_MANIFEST_VALIDATOR.Errors(parsed)
-        .slice(0, 1)
-        .map((error) => `${error.instancePath || "(root)"}: ${error.message}`)
-        .join("");
-      return { ok: false, reason: `malformed plugin.json: ${detail}` };
-    }
-
-    const dependencies = parseDeclaredDependencies(parsed.dependencies);
-    if (!dependencies.ok) {
-      return { ok: false, reason: `malformed plugin.json: ${dependencies.reason}` };
-    }
-
-    return { ok: true, manifest: parsed };
-  } catch (err: unknown) {
-    // D-01-08: this catch only ever sees a JSON.parse syntax error. Schema
-    // rejection and an invalid `dependencies` declaration are direct
-    // `return`s above, inside the same `try`, and never land here. All three
-    // origins still end up observably identical to the caller: each
-    // produces the same `malformed plugin.json: ...` reason on the
-    // `unavailable` arm. A rejected stat (manifestCandidateIsFile rethrows
-    // anything but ENOENT / ENOTDIR) or an unreadable file never lands here
-    // either: both propagate above, so the caller's probe classifier can
-    // name the failure class (D-01-09: neither is read as an absence).
-    return {
-      ok: false,
-      reason: `malformed plugin.json: ${errorMessage(err)}`,
-    };
+    parsed = JSON.parse(raw);
+  } catch {
+    // D-CPL5-08: the parser's message quotes the file, so the note does not hold it.
+    return { ok: false, reason: MANIFEST_UNPARSEABLE_NOTE, refusal: MANIFEST_UNPARSEABLE_NOTE };
   }
+
+  const refusal = refusedManifestNote(parsed);
+  return refusal === undefined
+    ? { ok: true, manifest: parsed as Record<string, unknown> }
+    : { ok: false, reason: refusal, refusal };
 }
 
-/** D-CPL5-02: why the name of a parsed plugin.json refuses its plugin, or `undefined`. */
-function refusedNameNote(parsed: unknown): string | undefined {
+/** D-CPL5-02 / D-CPL5-08: why a parsed plugin.json refuses its plugin, or `undefined`. */
+function refusedManifestNote(parsed: unknown): string | undefined {
   if (typeof parsed !== "object" || parsed === null || Array.isArray(parsed)) {
-    return undefined;
+    return `${MANIFEST_MALFORMED_NOTE}: must be object`;
   }
 
-  const name = manifestNameRefusal((parsed as Readonly<Record<string, unknown>>).name);
-  return name === undefined ? undefined : `${MANIFEST_NAME_REFUSED_NOTE}: ${name}`;
+  const manifest = parsed as Readonly<Record<string, unknown>>;
+  const name = manifestNameRefusal(manifest.name);
+  if (name !== undefined) {
+    return `${MANIFEST_NAME_REFUSED_NOTE}: ${name}`;
+  }
+
+  const fault = manifestFault(manifest);
+  return fault === undefined ? undefined : `${MANIFEST_MALFORMED_NOTE}: ${fault}`;
 }
 
 /**
@@ -490,9 +470,9 @@ function refusedNameNote(parsed: unknown): string | undefined {
  * D-101-08: preflight reads manifest metadata before component resolution.
  * A manifest-only `defaultEnabled` never makes a plugin unavailable.
  *
- * Both `typeof` narrows are defense-in-depth, not validation: the entry has
- * already passed PLUGIN_ENTRY_VALIDATOR and the manifest PLUGIN_MANIFEST_VALIDATOR,
- * so only `boolean | undefined` can arrive. They are value tests rather than
+ * Both `typeof` narrows are defense-in-depth, not validation: `entryFault` and
+ * `manifestFault` have refused a value of another type already, so only
+ * `boolean | undefined` can arrive. They are value tests rather than
  * key-presence tests because an explicitly-`undefined` property satisfies
  * `Type.Optional` and must fall through to the next source, and because the
  * manifest side is typed `unknown` and needs the narrow to type-check at all.

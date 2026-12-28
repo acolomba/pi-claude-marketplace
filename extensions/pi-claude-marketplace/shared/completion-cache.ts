@@ -82,6 +82,7 @@ const PLUGIN_FACT_SCHEMA = Type.Union([
           Type.Literal("malformed mcp"),
           Type.Literal("options not set"),
           Type.Literal("source missing"),
+          Type.Literal("unparseable"),
           Type.Literal("unreadable manifest"),
           Type.Literal("unsupported component"),
           Type.Literal("unsupported hooks"),

@@ -121,6 +121,8 @@ for (const { note, reason } of [
     reason: "invalid manifest",
   },
   { note: "refused plugin.json name: must be string", reason: "invalid manifest" },
+  { note: "malformed plugin.json: mcpServers: Invalid input", reason: "invalid manifest" },
+  { note: "plugin.json is not valid JSON", reason: "unparseable" },
   { note: "malformed marketplace entry: source: Invalid input", reason: "invalid manifest" },
   { note: "malformed marketplace entry: mcpServers: Invalid input", reason: "invalid manifest" },
   { note: "malformed marketplace entry: lspServers: Invalid input", reason: "invalid manifest" },

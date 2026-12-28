@@ -231,9 +231,11 @@ describe("narrowResolverNotes", () => {
   }
 
   for (const { note, reason } of [
+    { note: "malformed plugin.json: lspServers: Invalid input", reason: "invalid manifest" },
     { note: "refused plugin.json name: must be string", reason: "invalid manifest" },
+    { note: "plugin.json is not valid JSON", reason: "unparseable" },
   ]) {
-    test(`D-CPL5-02: classifies the note "${note}" as ${reason}`, () => {
+    test(`D-CPL5-08: classifies the note "${note}" as ${reason}`, () => {
       // act
       const reasons = narrowResolverNotes([note]);
 
