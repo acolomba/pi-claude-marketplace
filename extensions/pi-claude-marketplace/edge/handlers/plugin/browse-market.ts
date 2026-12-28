@@ -16,7 +16,6 @@ import {
   type MarketCommand,
   type MarketTarget,
 } from "../../browser/market-command.ts";
-import { isTypable } from "../../browser/shown-command.ts";
 import { marketplaceUsage } from "../../router.ts";
 import { generationProbeFor, runThroughScopeRootsGate } from "../../scope-roots-gate.ts";
 import { runThroughStateGenerationGate } from "../../state-generation-gate.ts";
@@ -93,7 +92,13 @@ export async function runMarketCommand(
         "marketplace autoupdate": "autoupdate",
         "marketplace noautoupdate": "noautoupdate",
       } as const;
-      if (!isTypable(command) || command.marketplace?.startsWith("-")) {
+      const { marketplace } = command;
+      if (
+        marketplace !== undefined &&
+        (marketplace === "" ||
+          marketplace.startsWith("-") ||
+          /[\p{Cc}\p{Bidi_Control}]/u.test(marketplace))
+      ) {
         notifyUsageError(context, derived, {
           message: "Invalid marketplace name.",
           usage: marketplaceUsage(verbs[command.action]),

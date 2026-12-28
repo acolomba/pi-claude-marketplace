@@ -222,6 +222,7 @@
   ["E37-part","adapter","58c74200a736309672203415bf8312e053afdb0cc3f5a5474787d4e22f132366",9,"the plugin browser shows these rows:","lost omission","plugin/picker.steps.ts:352",10],
   ["E38-gone","adapter","62cb3a3c6489f817f857c532cb10105679973604e691624f233b8b0a9f01bf36",10,"the plugin browser shows these rows:","wrong reason","plugin/picker.steps.ts:352",12],
   ["AU1","adapter","340fe9217c5d5f7a9739b6d2726b9c2ec99b8bd18c707dd8fed234417f40550f",8,"the plugin browser shows these rows:","lost row","plugin/picker.steps.ts:352",14],
+  ["AU1-quoted","adapter","415ff3b354f51fef15aea8314ede2a4ecb96ff9b393ce9d28426c072df331587",6,"the browser reports \"✓ Enabled autoupdate for team tools.\" and \"❯ Disable autoupdate\" without reload","stale acceptance","plugin/picker.steps.ts:681",10],
   ["AU2","adapter","6b6439cbeb2fbd77c8cdd7fef84ee406209e0e75fcc2471fe7cb15ceeee7c51a",12,"the plugin browser shows these rows:","lost result","plugin/picker.steps.ts:352",18],
   ["AU3-now","adapter","b237bd1829cb2357b5e76eaccf0b9ad5574df7fdfa4efba2d6f4c333bc28377e",11,"the plugin browser shows these rows:","lost result","plugin/picker.steps.ts:352",15],
   ["AU3-already","adapter","59256a97e443961c9e6bb46cb70ff5341eca38c2d9bd50a0423286df2ae26d8a",12,"the plugin browser shows these rows:","lost result","plugin/picker.steps.ts:352",15],

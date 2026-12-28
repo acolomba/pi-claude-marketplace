@@ -2,6 +2,7 @@ import assert from "node:assert/strict";
 import test from "node:test";
 
 import { parsePluginSource } from "../../../extensions/pi-claude-marketplace/domain/source.ts";
+import { tokenizeArgs } from "../../../extensions/pi-claude-marketplace/edge/args.ts";
 import {
   bootstrap,
   declarationKey,
@@ -122,3 +123,22 @@ test("an update of both scopes passes no arguments", () => {
   // assert
   assert.equal(args, "");
 });
+for (const marketplace of [
+  "team tools",
+  "my'tools",
+  "tools@repo",
+  'a"b',
+  'a\'""b',
+  "a --scope user",
+]) {
+  test("Update passes one argument for " + marketplace, () => {
+    // act
+    const args = marketArgs({ action: "marketplace update", marketplace, scope: "project" });
+
+    // assert
+    assert.deepStrictEqual(
+      tokenizeArgs(args).map(({ value }) => value),
+      [marketplace, "--scope", "project"],
+    );
+  });
+}

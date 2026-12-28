@@ -194,17 +194,17 @@ test("PBM-04: Update sends its name and scope to the typed handler", async (t) =
   // act
   const result = await runMarketCommand(
     handlers,
-    { action: "marketplace update", marketplace: "tools", scope: "user" },
+    { action: "marketplace update", marketplace: "two words", scope: "user" },
     ctx,
     runWithNothingLoaded(),
   );
 
   // assert
-  assert.deepStrictEqual(calls, ["tools --scope user"]);
+  assert.deepStrictEqual(calls, ['"two words" --scope user']);
   assert.deepStrictEqual(result, { items: [], fact: undefined });
 });
 
-for (const marketplace of ["two words", "--scope"]) {
+for (const marketplace of ["", "two\nwords", "--scope", "--scope user", "tools\u202e"]) {
   test("PBM-04: a name cannot turn into command arguments: " + marketplace, async (t) => {
     // arrange
     const { ctx } = await arrange(t);

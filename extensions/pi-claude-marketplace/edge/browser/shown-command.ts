@@ -4,7 +4,7 @@ import { redactShownText } from "../../shared/redact-absolute-paths.ts";
 import { redactCredentials } from "../../shared/redact-credentials.ts";
 
 import { clean } from "./browser-text.ts";
-import { isMarketCommand, marketArgs, type MarketCommand } from "./market-command.ts";
+import { isMarketCommand, marketArgs, type MarketCommand, quoted } from "./market-command.ts";
 import { typedAddress } from "./marketplace-source.ts";
 
 import type { BulkInstall, PickerResult } from "./plugin-browser.ts";
@@ -56,22 +56,6 @@ export function commandArgs(selection: PickerResult): string {
     ...(scope === undefined ? [] : ["--scope " + scope]),
     ...selectionFlags(selection),
   ].join(" ");
-}
-
-/** A text as one word of a command line. The parser has no escapes, so a quote needs the other one. */
-function quoted(text: string): string {
-  if (text !== "" && !/[\s"']/u.test(text)) {
-    return text;
-  }
-
-  if (!text.includes('"')) {
-    return '"' + text + '"';
-  }
-
-  const pieces = text.includes("'") ? text.split(/("+)/u).filter(Boolean) : [text];
-  return pieces
-    .map((piece) => (piece.includes('"') ? "'" + piece + "'" : '"' + piece + '"'))
-    .join("");
 }
 
 /**

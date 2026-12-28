@@ -64,6 +64,28 @@ Feature: Plugin TUI marketplace autoupdate
     When the user presses "Escape Escape" in the plugin browser
     Then the plugin picker is closed without a duplicate notice
 
+  Scenario: Enable keeps a marketplace name with spaces together in Messages
+    Given the marketplace "team tools" is published as a dir source
+    Given the marketplace "team tools" offers these plugins:
+      | name | version |
+      | app  | 1.0.0   |
+    Given the user has run "/claude:plugin marketplace add '{home}/marketplaces/team tools' --scope user"
+    When the user opens the plugin picker with "/claude:plugin browse" in pi's terminal
+    When the user presses "Right Right Enter End Up Enter" in the plugin browser
+    Then the browser reports "✓ Enabled autoupdate for team tools." and "❯ Disable autoupdate" without reload
+    When the user presses "Escape Right Enter" in the plugin browser
+    Then the plugin browser shows these rows:
+      """
+      ‹ Message
+      Enabled autoupdate for team tools.
+      Scope: [user]
+      /claude:plugin marketplace autoupdate "team tools" --scope user
+      ❯ Open marketplace
+      Dismiss message
+      """
+    When the user presses "Escape Escape" in the plugin browser
+    Then the plugin picker is closed without a duplicate notice
+
   Scenario: Two configurations ask which one takes the value
     Given the marketplace "tools" is published as a dir source
     Given the marketplace "tools" offers these plugins:

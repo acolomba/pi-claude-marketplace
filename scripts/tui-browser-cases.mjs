@@ -1046,6 +1046,12 @@ cases.push(
     "Only Pi checks the state generation again when the user submits a bulk update.",
   ),
   route(
+    "AU1-quoted",
+    personal,
+    "X Right Right Enter End Up Back Exit",
+    "Only Pi sends a quoted marketplace name to the typed command handler.",
+  ),
+  route(
     "AU6-declaration",
     personal,
     "X Right Right Enter End Up Back Exit",
@@ -4058,6 +4064,11 @@ const branches = [
     "update-marketplace",
     "A refused update of all marketplaces names the reset and the untouched record",
     [["MU5-refused", [], 9, "stale acceptance"]],
+  ],
+  [
+    "marketplace-autoupdate",
+    "Enable keeps a marketplace name with spaces together in Messages",
+    [["AU1-quoted", [], 6, "stale acceptance"]],
   ],
   [
     "marketplace-autoupdate",

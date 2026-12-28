@@ -90,6 +90,22 @@ export function isMarketCommand(command: { readonly action: string }): command i
   );
 }
 
+/** A text as one word of a command line. The parser has no escapes, so a quote needs the other one. */
+export function quoted(text: string): string {
+  if (text !== "" && !/[\s"']/u.test(text)) {
+    return text;
+  }
+
+  if (!text.includes('"')) {
+    return '"' + text + '"';
+  }
+
+  const pieces = text.includes("'") ? text.split(/("+)/u).filter(Boolean) : [text];
+  return pieces
+    .map((piece) => (piece.includes('"') ? "'" + piece + "'" : '"' + piece + '"'))
+    .join("");
+}
+
 /**
  * The options of the typed command, for its handler and for the shown command. Bootstrap
  * takes none: its marketplace, its scope and its configuration are fixed.
@@ -100,7 +116,9 @@ export function marketArgs(command: MarketCommand): string {
   }
 
   return [
-    command.action === "marketplace add" ? undefined : command.marketplace,
+    command.action === "marketplace add" || command.marketplace === undefined
+      ? undefined
+      : quoted(command.marketplace),
     command.scope && "--scope " + command.scope,
     command.local && "--local",
   ]
