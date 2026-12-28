@@ -432,6 +432,54 @@ export const PLUGIN_INFO_FIXTURES: FixtureMap = {
       },
     },
 
+    // D-CPL5-02: the note names the code point, and never the name.
+    "unavailable-with-refused-plugin-json-name-note": {
+      pi: piWithBothLoaded(),
+      message: {
+        kind: "plugin-info",
+        marketplaceName: "community-mp",
+        marketplaceScope: "user",
+        marketplaceDetails: { autoupdate: false },
+        plugin: {
+          status: "unavailable",
+          name: "hook-kit",
+          version: "1.0.0",
+          description: "Adds a guard to each prompt.",
+          reasons: ["invalid manifest"],
+          notes: [
+            "refused plugin.json name: must not contain a space, a control character, or a direction character (U+202E)",
+          ],
+          componentsResolved: true,
+          components: {
+            skills: ["guard"],
+          },
+        },
+      },
+    },
+
+    // D-CPL5-08: the note holds no text of the file.
+    "unavailable-with-unparseable-plugin-json-note": {
+      pi: piWithBothLoaded(),
+      message: {
+        kind: "plugin-info",
+        marketplaceName: "community-mp",
+        marketplaceScope: "user",
+        marketplaceDetails: { autoupdate: false },
+        plugin: {
+          status: "unavailable",
+          name: "hook-kit",
+          version: "1.0.0",
+          description: "Adds a guard to each prompt.",
+          reasons: ["unparseable"],
+          notes: ["plugin.json is not valid JSON"],
+          componentsResolved: true,
+          components: {
+            skills: ["guard"],
+          },
+        },
+      },
+    },
+
     "state-only-installed-single-scope": {
       pi: piWithBothLoaded(),
       message: {

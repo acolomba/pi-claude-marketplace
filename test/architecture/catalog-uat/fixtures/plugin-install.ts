@@ -500,6 +500,31 @@ export const PLUGIN_INSTALL_FIXTURES: FixtureMap = {
       },
     },
 
+    // D-CPL5-02: the cause names the code point, and never the name.
+    "failure-refused-plugin-json-name": {
+      pi: piWithBothLoaded(),
+      expectedSeverity: "error",
+      message: {
+        marketplaces: [
+          {
+            name: "official",
+            scope: "user",
+            plugins: [
+              {
+                status: "unavailable",
+                name: "helper",
+                reasons: ["invalid manifest"],
+                cause: new Error(
+                  "refused plugin.json name: must not contain a space, a control character, or a direction character (U+202E)",
+                ),
+                severity: "error",
+              },
+            ],
+          },
+        ],
+      },
+    },
+
     "failure-runtime-with-cause": {
       pi: piWithBothLoaded(),
       expectedSeverity: "error",
