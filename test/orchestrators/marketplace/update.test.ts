@@ -6347,6 +6347,7 @@ const CHANGED_HOSTED_CATALOG = JSON.stringify({
 
 /** A `tools` marketplace stored as a hosted add stores it (D-PL5-06). */
 async function seedHostedMarketplace(opts: {
+  url?: string;
   cwd: string;
   name?: string;
   autoupdate?: boolean;
@@ -6362,7 +6363,7 @@ async function seedHostedMarketplace(opts: {
   const record: ExtensionState["marketplaces"][string] = {
     name,
     scope: "project",
-    source: parsePluginSource(HOSTED_URL),
+    source: parsePluginSource(opts.url ?? HOSTED_URL),
     addedFromCwd: opts.cwd,
     manifestPath,
     marketplaceRoot: cloneDir,
@@ -6528,6 +6529,42 @@ for (const { title, fetchCatalog, row } of [
       assert.strictEqual(await readFile(manifestPath, "utf8"), HOSTED_CATALOG);
       const state = await loadState(locationsFor("project", cwd).extensionRoot);
       assert.deepStrictEqual(state.marketplaces.tools, record);
+    });
+  });
+}
+
+for (const name of ["tools", undefined]) {
+  test(`a hosted refresh of ${name ?? "all marketplaces"} masks query values in both HTTP errors`, async () => {
+    await withHermeticHome(async ({ cwd }) => {
+      // arrange
+      const url = "https://catalog.example/a'b/marketplace.json?token=demo?private";
+      await seedHostedMarketplace({ cwd, url });
+      const { ctx, run, notifications } = makeCtx();
+
+      // act
+      const options = {
+        completionCache: createCompletionCache(),
+        ctx,
+        run,
+        scope: "project" as const,
+        cwd,
+        hostedManifestFetch: (address: string) =>
+          Promise.reject(new HostedManifestHttpError(address, 503)),
+      };
+      if (name) {
+        await updateMarketplace({ ...options, name });
+      } else {
+        await updateAllMarketplaces(options);
+      }
+
+      // assert
+      const displayed = "https://catalog.example/a'b/marketplace.json?token=***";
+      assert.ok(
+        notifications[0]?.message.includes(
+          `503 on ${displayed} -> HTTP 503 error while downloading marketplace from ${displayed}.`,
+        ),
+      );
+      assert.doesNotMatch(JSON.stringify(notifications), /demo|private/u);
     });
   });
 }

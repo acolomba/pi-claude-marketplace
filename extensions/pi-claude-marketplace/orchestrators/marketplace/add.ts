@@ -118,6 +118,7 @@ import {
 import { ownValue, setOwn } from "../../shared/own-key.ts";
 import { narrowProbeError } from "../../shared/probe-classifiers.ts";
 import { redactedGitFailure } from "../../shared/redact-absolute-paths.ts";
+import { redactRequestUrl } from "../../shared/redact-credentials.ts";
 import { withLockedStateTransaction } from "../../transaction/with-state-guard.ts";
 import { authBundleFor } from "../auth-host.ts";
 import {
@@ -581,7 +582,7 @@ function addSubjectName(rawErr: unknown, rawSource: string): string {
     return err.mpName;
   }
 
-  return rawSource;
+  return rawSource.startsWith("https://") ? redactRequestUrl(rawSource) : rawSource;
 }
 
 /**

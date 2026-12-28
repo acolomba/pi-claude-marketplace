@@ -512,3 +512,7 @@ The fault runs for the new review cases replace the decisive message with a fals
 - AD8-folder runs only in Pi with the `stale acceptance` fault. It restores a failed Add for a User marketplace. A different record has the same path spelling but a different root. The new source must still be added. Update and autoupdate also compare the recorded path root under the lock.
 - AU6-partial now includes beta in both layers, explicitly disabled. Base changes for tools and beta. Local still disables beta when the link refuses the second save. The typed notification stays unchanged.
 - MV4-hidden exercises a resize under an open form in both directions and the fallback when Info disappears. The `lost focus` fault removes the Enable mark on return.
+
+## Third review
+
+- AD11 covers terminal output. The hosted-source-update feature checks both HTTP 503 lines against the loopback host. The captured Add test uses a fragment and a quoted path. Named and bulk refresh tests check the same query in both lines.
