@@ -5,11 +5,13 @@
     {
       "id": "marketplace.behavior.entry-display-fields-win",
       "capability": "Shows the display fields that the marketplace entry sets, such as its description, author, links, and license, over the ones in `plugin.json`, and takes `plugin.json` for each field that the entry leaves out.",
-      "state": "open",
-      "requirement": "PMNF-01",
-      "note": "A part works today: `list`, `search`, and `info` take each field from the entry, and from `plugin.json` when the entry has none. `browse` shows none of them.",
+      "state": "shipped",
       "claudeCode": "2.1.358",
-      "source": "https://code.claude.com/docs/en/plugins/marketplace-reference#display-fields"
+      "source": "https://code.claude.com/docs/en/plugins/marketplace-reference#display-fields",
+      "scenarios": [
+        "features/plugin/info.feature :: The entry's display fields win over plugin.json one by one, before and after the install",
+        "features/plugin/list.feature :: List shows the display name and the description of plugin.json when the entry has none"
+      ]
     },
     {
       "id": "marketplace.behavior.entry-is-the-manifest",
@@ -229,11 +231,14 @@
     {
       "id": "marketplace.entry.displayName",
       "capability": "Gives the name that the user sees in place of the plugin's `name`, with spaces and capitals if the author likes.",
-      "state": "open",
-      "requirement": "PMNF-01",
-      "note": "A part works today: `list`, `search`, and `info` show this name, and `search` finds a plugin by it. `browse` does not show it.",
+      "state": "shipped",
       "claudeCode": "2.1.358",
-      "source": "https://code.claude.com/docs/en/plugins/marketplace-reference#plugin-entries"
+      "source": "https://code.claude.com/docs/en/plugins/marketplace-reference#plugin-entries",
+      "scenarios": [
+        "features/plugin/browse.feature :: Two plugins with one display name stay apart in the plugin picker",
+        "features/plugin/info.feature :: The entry's display fields win over plugin.json one by one, before and after the install"
+      ],
+      "note": "The rows of `list`, `search`, and `info` keep the plugin's `name`, because the user types it. The display name stands below it there."
     },
     {
       "id": "marketplace.entry.engines",

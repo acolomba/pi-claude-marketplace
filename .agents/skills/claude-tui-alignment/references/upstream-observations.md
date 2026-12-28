@@ -4,6 +4,24 @@ What each observed Claude Code version showed in its `/plugin` interface, newest
 
 When the installed version differs from the newest entry, observe again and add a section above it. Do not edit an older section to match a newer version. Give each section the version from `claude --version`, the date, the fixture, the renderer that `/tui` reported, and the terminal sizes. Write what you saw, and how: keys, mouse, text capture, or picture.
 
+## 2.1.358 (2026-12-27)
+
+Fixture: a local marketplace `acme` with 14 entries. `alpha` has its display fields only in `plugin.json`, `beta` and `gamma` have them in both places, `delta` is a bad entry (`strict: "yes"`), `r1` to `r5` have a remote source, `ctl` has control characters in its texts, and `long` has a display name of 150 letters. Terminal: tmux, 120 by 60. Keys went through tmux and the screens were read as text. Renderer: `/tui` fullscreen. No sign-in, no network.
+
+- Tabs: Plugins, Discover, Installed, Built-in, Marketplaces, Errors.
+- A row of Discover has two lines: `❯ [ ] <display name, else name>   <marketplace>`, then the description, cut to one line with `…`. The name is cut at about 53 columns. A remote entry with no description shows the address of its source there. A README is never the description.
+- For a relative source, Discover takes the display name and the description of `plugin.json` when the entry has none.
+- A bad entry shows only its name in Discover, not its own description. Its details show the name and the marketplace. An install fails with `✘ Couldn't install: This plugin's marketplace entry is invalid: strict: Invalid input: expected boolean, received string`.
+- Details before an install, in this order: display name; `Marketplace:`, `Version:` (when known), `Author:` (the name only); the description in full; `Will install:` with `Components will be discovered at installation` or, for a remote source, `Component summary not available for remote plugin`; the trust warning; `Installs <name>@<marketplace>`, only when the display name differs from the name; the items `Install for you (user scope)`, `Install for all collaborators on this repository (project scope)`, `Install for you, in this repo only (local scope)`, `Open homepage`, `View repository`, `Not now`.
+- In Discover, `Open homepage` stands only for an `http` or `https` homepage. `View repository` stands only for a plugin with a remote source, and it opens that source. The field `repository` has no effect there.
+- A row of Installed: `✔ <display name>   Plugin  <marketplace>`. With no display name anywhere, the row shows the name of `plugin.json`, not the name of the entry (`other`, whose `plugin.json` says `inner`, shows `inner`).
+- Details of an installed plugin: display name; `Status:`, `Marketplace:`, `Scope:`, `Version:`, `Author:`; the description; `Installed components:` with one `● Skills: s` line for each kind; `Disable plugin`, `Add to favorites`, `Mark for update`, `Update now`, `Uninstall`, `Open homepage`, `View repository`, `Back to plugin list`. The last two items before the return stand when the merged values have a `homepage` and a `repository`, also for a local source.
+- License, keywords, category, tags, and the author's email and URL stand on no screen.
+- Search matches the name, the display name, the description, and the marketplace. It does not match keywords, tags, category, license, author, or a README.
+- ESC sequences and BEL are dropped from the shown text. In a row, a line break, a tab, and U+202E become one space. In the details, the description keeps its line breaks.
+
+Not observed: the same screens for a plugin that is off or that the catalog dropped.
+
 ## 2.1.352 (2026-12-18)
 
 Fixture: the 45-plugin local marketplace of `study.sh`, no network, dummy API key. Terminal: tmux 3.8a, 100 by 32 and 80 by 24. Renderer: `/tui` reported `fullscreen`. Mouse input was sent as terminal mouse reports, not with a real pointer.
