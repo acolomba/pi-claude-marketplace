@@ -24,7 +24,7 @@ const DEEPEST_LEVEL = 200;
 function percentEncoded(text: string, characters: RegExp): string {
   return text.replaceAll(
     characters,
-    (character) => `%${character.charCodeAt(0).toString(16).toUpperCase()}`,
+    (character) => `%${Number(character.codePointAt(0)).toString(16).toUpperCase()}`,
   );
 }
 
@@ -32,7 +32,7 @@ function percentEncoded(text: string, characters: RegExp): string {
 function jsonEscaped(text: string, characters: RegExp): string {
   return text.replaceAll(
     characters,
-    (character) => String.raw`\u` + character.charCodeAt(0).toString(16).padStart(4, "0"),
+    (character) => String.raw`\u` + Number(character.codePointAt(0)).toString(16).padStart(4, "0"),
   );
 }
 

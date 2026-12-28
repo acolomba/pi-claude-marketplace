@@ -72,7 +72,7 @@ function withoutHash(name: string): string {
 function serverPrefixes(serverKey: string): readonly string[] {
   const older = serverKey.replaceAll(
     OLDER_KEY_CHARACTER,
-    (character) => `_${character.charCodeAt(0).toString(16)}_`,
+    (character) => `_${Number(character.codePointAt(0)).toString(16)}_`,
   );
   return [foldedToolText(serverKey), older].flatMap((key) => [`mcp__${key}_`, `${key}_`]);
 }
