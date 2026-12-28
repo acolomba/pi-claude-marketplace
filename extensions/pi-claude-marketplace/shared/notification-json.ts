@@ -456,6 +456,7 @@ function wireRow(row: ResolvedRow, mp: ResolvedMarketplace) {
     reasons: [...row.reasons],
     ...wireScope(row, mp.scope),
     ...wireVersion(row),
+    ...("displayName" in row ? { displayName: row.displayName } : {}),
     ...("description" in row ? { description: row.description } : {}),
     ...("partial" in row ? { partial: row.partial } : {}),
     ...(row.hint === undefined ? {} : { hint: row.hint }),

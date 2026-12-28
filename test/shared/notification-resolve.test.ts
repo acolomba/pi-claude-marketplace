@@ -759,6 +759,7 @@ describe("resolveRows", () => {
     const row = {
       status: "available",
       name: "alpha",
+      displayName: "\u001b[31mFirst\nNext\u202eLine",
       description: "a\nb",
       version: "\x1b[31m1",
     } as const;
@@ -768,7 +769,14 @@ describe("resolveRows", () => {
 
     // assert
     assert.deepStrictEqual(blocks[0]!.plugins, [
-      { status: "available", name: "alpha", description: "a b", version: "1", reasons: [] },
+      {
+        status: "available",
+        name: "alpha",
+        displayName: "First Next Line",
+        description: "a b",
+        version: "1",
+        reasons: [],
+      },
     ]);
   });
 

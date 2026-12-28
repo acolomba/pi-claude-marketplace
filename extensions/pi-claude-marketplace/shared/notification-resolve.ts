@@ -434,7 +434,7 @@ function redactComponentNames(row: ResolvedRow): ResolvedRow {
   return { ...row, componentNames: { from: redactRowName(from), to: redactRowName(to) } };
 }
 
-const ROW_TEXT_FIELDS = ["description", "version", "from", "to"] as const;
+const ROW_TEXT_FIELDS = ["displayName", "description", "version", "from", "to"] as const;
 
 /** `row` with its author texts as plain lines (D-CPL5-05). */
 function plainRowTexts(row: ResolvedRow): ResolvedRow {

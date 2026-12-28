@@ -1300,6 +1300,15 @@ describe("registerListPluginsTool", () => {
         { value: scope.cwd, reads: 2 },
         1,
       );
+    await writeFile(
+      path.join(pluginRootIn(scope.cwd, "cloned-mp", "alpha"), ".claude-plugin", "plugin.json"),
+      JSON.stringify({
+        name: "alpha",
+        version: "1.0.0",
+        displayName: "Alpha Tools",
+        description: "Checks files.",
+      }),
+    );
     const first = registerWithOwnCache();
     const second = registerWithOwnCache();
     const expectedResult = {
@@ -1316,6 +1325,8 @@ describe("registerListPluginsTool", () => {
                 status: "available",
                 name: "alpha",
                 id: "alpha@cloned-mp",
+                displayName: "Alpha Tools",
+                description: "Checks files.",
                 reasons: [],
                 version: "1.0.0",
               },

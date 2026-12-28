@@ -96,19 +96,22 @@ type RowCandidates = Parameters<
 function candidatesOf(seeded: SeededRecord): RowCandidates {
   const installedNames = seeded.installed ?? [];
   const entries = seeded.manifest?.plugins ?? [];
-  const displayNameOf = (entry: { readonly displayName?: unknown } | undefined) =>
-    typeof entry?.displayName === "string" ? { displayName: entry.displayName } : {};
+  const displayOf =
+    (entry: { readonly displayName?: unknown; readonly description?: string } | undefined) => () =>
+      Promise.resolve({
+        ...(typeof entry?.displayName === "string" && { displayName: entry.displayName }),
+        ...(entry?.description !== undefined && { description: entry.description }),
+      });
   return [
     ...installedNames.map((name) => {
       const entry = entries.find((candidate) => candidate.name === name);
-      return { name, ...displayNameOf(entry), description: entry?.description, installed: true };
+      return { name, display: displayOf(entry), installed: true };
     }),
     ...entries
       .filter((entry) => !installedNames.includes(entry.name))
       .map((entry) => ({
         name: entry.name,
-        ...displayNameOf(entry),
-        description: entry.description,
+        display: displayOf(entry),
         installed: false,
       })),
   ];
@@ -1483,7 +1486,7 @@ for (const { label, filters, cachedLines, directLines } of [
   });
 }
 
-test("SPD-01: a search with a limit of one keeps the fact of the row it shows and of no other match", async (t) => {
+test("SPD-01: a search with a limit of one keeps the facts of every entry missing a display name", async (t) => {
   // arrange
   const { cwd } = await createHermeticEnvironment(t, "plugin-search-");
   await seedProjectTools(cwd, CLONED_SOURCE);
@@ -1500,8 +1503,62 @@ test("SPD-01: a search with a limit of one keeps the fact of the row it shows an
     "",
     "Plugin search: 2 matched, 1 not shown",
   ]);
-  assert.deepStrictEqual(Object.keys(facts), ["0"]);
+  assert.deepStrictEqual(Object.keys(facts), ["0", "1", "2"]);
 });
+
+for (const cached of [true, false]) {
+  test(`D-CPL5-05: a second search reads the display name from the ${cached ? "cache" : "local folder"}`, async (t) => {
+    // arrange
+    const { cwd } = await createHermeticEnvironment(t, "plugin-search-");
+    await seedProjectTools(cwd, cached ? CLONED_SOURCE : pathSource("./tools"));
+    const folder = path.join(cwd, "tools", "plugins", "deploy", ".claude-plugin");
+    await mkdir(folder, { recursive: true });
+    const file = path.join(folder, "plugin.json");
+    await writeFile(file, JSON.stringify({ name: "deploy", displayName: "Launch" }));
+    const opts = { cwd, terms: ["launch"], limit: 1 };
+    const expected = [
+      "○ deploy@tools [project] (available)",
+      "    Launch -- Ships builds",
+      "",
+      "Plugin search: 1 matched",
+    ];
+
+    // act
+    const first = await printedLines(opts, createCompletionCache());
+    await rm(file);
+    const second = await printedLines(opts, createCompletionCache());
+
+    // assert
+    assert.deepStrictEqual(first, expected);
+    assert.deepStrictEqual(second, cached ? expected : ["Plugin search: nothing matched."]);
+  });
+}
+
+for (const installed of [true, false]) {
+  test(`D-CPL5-05: ranking skips complete entries and respects installed=${installed}`, async (t) => {
+    // arrange
+    const { cwd } = await createHermeticEnvironment(t, "plugin-search-");
+    await seedProjectTools(cwd, CLONED_SOURCE);
+    const catalogPath = path.join(cwd, "tools", ".claude-plugin", "marketplace.json");
+    const catalogText = await readFile(catalogPath, "utf8");
+    await writeFile(
+      catalogPath,
+      catalogText.replace('"name":"deploy"', '"name":"deploy","displayName":"Deploy"'),
+    );
+
+    // act
+    const lines = await printedLines(
+      { cwd, terms: ["nothing"], limit: 1, filters: { installed } },
+      createCompletionCache(),
+    );
+
+    // assert
+    const cachePath = await locationsFor("project", cwd).pluginCacheFile("tools");
+    const { facts } = JSON.parse(await readFile(cachePath, "utf8")) as { facts: object };
+    assert.deepStrictEqual(lines, ["Plugin search: nothing matched."]);
+    assert.deepStrictEqual(Object.keys(facts), installed ? ["0"] : ["0", "1"]);
+  });
+}
 
 test("SRCH-08: a state.json that does not parse rejects the search and emits nothing", async (t) => {
   // arrange

@@ -70,6 +70,10 @@ type DescriptionBearingByStatus = Extract<
 >;
 type MutuallyAssignable<A, B> = [A] extends [B] ? ([B] extends [A] ? true : false) : false;
 
+void (true satisfies MutuallyAssignable<
+  Extract<PluginNotificationMessage, { displayName?: string }>,
+  DescriptionBearingByMember
+>);
 void (true satisfies MutuallyAssignable<DescriptionBearingByMember, DescriptionBearingByStatus>);
 
 /**
@@ -1046,6 +1050,38 @@ for (const { plugin, expectedLines } of [
     assert.deepStrictEqual(lines, expectedLines);
   });
 }
+
+for (const [displayName, description, expected] of [
+  ["Label", "", "Label"],
+  ["alpha", "Text", "Text"],
+  ["Label", "Text", "Label -- Text"],
+  ["A", "x".repeat(61), "A -- " + "x".repeat(61)],
+  ["A", "x".repeat(62), "A -- " + "x".repeat(58) + "..."],
+] as const) {
+  test(`PL-4: shows one detail line for ${displayName} and ${description.length} description characters`, () => {
+    // act
+    const lines = composePluginLines(
+      { status: "available", name: "alpha", displayName, description, reasons: [] },
+      "user",
+    );
+
+    // assert
+    assert.deepStrictEqual(lines, ["  ○ alpha (available)", `    ${expected}`]);
+  });
+}
+
+test("PL-4: a letter outside the BMP counts once at both cut points", () => {
+  // arrange
+  const row = { status: "available", name: "alpha", reasons: [] } as const;
+
+  // act
+  const cut = composePluginLines({ ...row, description: "x".repeat(62) + "𝐀bcde" }, "user");
+  const whole = composePluginLines({ ...row, description: "𝐀".repeat(66) }, "user");
+
+  // assert
+  assert.deepStrictEqual(cut, ["  ○ alpha (available)", "    " + "x".repeat(62) + "𝐀..."]);
+  assert.deepStrictEqual(whole, ["  ○ alpha (available)", "    " + "𝐀".repeat(66)]);
+});
 
 test("truncates a long inventory description and preserves a short one", () => {
   // arrange

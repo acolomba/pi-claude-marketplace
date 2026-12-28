@@ -70,6 +70,7 @@ import {
   isReservedRecordKey,
   manifestNameRefusal,
 } from "./name.ts";
+import { pluginDisplay, type PluginDisplay } from "./plugin-display.ts";
 import { resolveSkillHooks } from "./skill-hooks-resolution.ts";
 import {
   parseEntrySource,
@@ -152,7 +153,7 @@ function emptyResolution(): PartialResolution {
 // nothing to install, its declared hook events (HSRC-05) and whether its
 // entry's hooks form is refused (D-CF5-20), or `refusal`: the note that says
 // why a hooks source (HSRC-02), conflicting manifests (D-RG2-03), or an entry
-// (D-CPL5-08) is refused. It never spreads `pluginRoot` / component lists /
+// (D-CPL5-08) is refused. It can carry author text but never spreads `pluginRoot` / component lists /
 // `componentPaths` / `mcpServers`, so NFR-7 holds by construction.
 function unavailable(
   name: string,
@@ -160,6 +161,7 @@ function unavailable(
   extras?: {
     readonly hooksDeclaredEvents?: string[];
     readonly hooksEntryFormRefused?: true;
+    readonly manifestDisplay?: PluginDisplay;
     readonly refusal?: string;
   },
 ): ResolvedPluginUnavailable {
@@ -174,6 +176,7 @@ function unavailable(
     ...(extras?.hooksEntryFormRefused !== undefined && {
       hooksEntryFormRefused: extras.hooksEntryFormRefused,
     }),
+    ...(extras?.manifestDisplay && { manifestDisplay: extras.manifestDisplay }),
     ...(extras?.refusal !== undefined && { refusal: extras.refusal }),
   };
 }
@@ -183,6 +186,7 @@ function unavailable(
  * preflight stage: `defaultEnabled` (DFEN-03) and `description` (ANAME-06).
  */
 interface PluginMetadata {
+  readonly texts: Pick<ResolvedPluginInstallable, "manifestDisplay">;
   readonly ownName: Pick<ResolvedPluginInstallable, "manifestName">;
   readonly defaultEnabled: boolean;
   readonly description: string | undefined;
@@ -246,6 +250,7 @@ function materializableFields(
       droppedMcpServers: partial.droppedMcpServers,
     }),
     defaultEnabled: metadata.defaultEnabled,
+    ...metadata.texts,
     ...(metadata.description !== undefined && { description: metadata.description }),
   };
 }
@@ -368,7 +373,7 @@ async function manifestCandidateIsFile(
  */
 type ManifestRead =
   | { ok: true; manifest: Record<string, unknown> | null }
-  | { ok: false; reason: string; refusal?: string };
+  | { ok: false; reason: string; refusal?: string; manifest?: Record<string, unknown> };
 
 /**
  * MANF-01 / MANF-02: reads the plugin's own manifest in `MANIFEST_CANDIDATES`
@@ -442,19 +447,20 @@ async function readOpenedManifest(
     return { ok: false, reason: MANIFEST_UNPARSEABLE_NOTE, refusal: MANIFEST_UNPARSEABLE_NOTE };
   }
 
-  const refusal = refusedManifestNote(parsed);
+  if (typeof parsed !== "object" || parsed === null || Array.isArray(parsed)) {
+    const reason = `${MANIFEST_MALFORMED_NOTE}: must be object`;
+    return { ok: false, reason, refusal: reason };
+  }
+
+  const manifest = parsed as Record<string, unknown>;
+  const refusal = refusedManifestNote(manifest);
   return refusal === undefined
-    ? { ok: true, manifest: parsed as Record<string, unknown> }
-    : { ok: false, reason: refusal, refusal };
+    ? { ok: true, manifest }
+    : { ok: false, reason: refusal, refusal, manifest };
 }
 
 /** D-CPL5-02 / D-CPL5-08: why a parsed plugin.json refuses its plugin, or `undefined`. */
-function refusedManifestNote(parsed: unknown): string | undefined {
-  if (typeof parsed !== "object" || parsed === null || Array.isArray(parsed)) {
-    return `${MANIFEST_MALFORMED_NOTE}: must be object`;
-  }
-
-  const manifest = parsed as Readonly<Record<string, unknown>>;
+function refusedManifestNote(manifest: Readonly<Record<string, unknown>>): string | undefined {
   const name = manifestNameRefusal(manifest.name);
   if (name !== undefined) {
     return `${MANIFEST_NAME_REFUSED_NOTE}: ${name}`;
@@ -504,7 +510,7 @@ function resolveDefaultEnabled(
 /**
  * ANAME-06: the description written on every MCP server entry of the plugin.
  * The plugin's `plugin.json` value wins over the marketplace entry's, the
- * reverse of DFEN-02's order, because Claude Code names the plugin manifest
+ * reverse of the display order (D-CPL5-05), because Claude Code names the plugin manifest
  * first. An empty string counts as absent at either site. Resolved once, here,
  * beside `defaultEnabled` (DFEN-03). The `typeof` narrow is needed because the
  * manifest side is typed `unknown`.
@@ -712,14 +718,15 @@ async function preflightStages(
 
   // PR-2 case 4: malformed plugin.json (best-effort -- absence is OK).
   const manifestResult = await readManifest(ctx, boundary);
+  const display = pluginDisplay(undefined, manifestResult.manifest ?? undefined);
+  const texts = Object.keys(display).length === 0 ? {} : { manifestDisplay: display };
   if (!manifestResult.ok) {
     return {
       kind: "unavailable",
-      result: unavailable(
-        entry.name,
-        [...partial.notes, manifestResult.reason],
-        manifestResult.refusal === undefined ? {} : { refusal: manifestResult.refusal },
-      ),
+      result: unavailable(entry.name, [...partial.notes, manifestResult.reason], {
+        ...texts,
+        ...(manifestResult.refusal !== undefined && { refusal: manifestResult.refusal }),
+      }),
     };
   }
 
@@ -727,7 +734,10 @@ async function preflightStages(
   if (conflictNote !== undefined) {
     return {
       kind: "unavailable",
-      result: unavailable(entry.name, [...partial.notes, conflictNote], { refusal: conflictNote }),
+      result: unavailable(entry.name, [...partial.notes, conflictNote], {
+        ...texts,
+        refusal: conflictNote,
+      }),
     };
   }
 
@@ -737,6 +747,7 @@ async function preflightStages(
     manifest: manifestResult.manifest,
     partial,
     metadata: {
+      texts,
       ownName: resolveManifestName(entry, manifestResult.manifest),
       defaultEnabled: resolveDefaultEnabled(entry, manifestResult.manifest),
       description: resolveDescription(entry, manifestResult.manifest),
@@ -1035,11 +1046,10 @@ function decideResolution(
 ): ResolvedPlugin {
   if (structuralDirty) {
     const { hooksRefusal } = partial;
-    return unavailable(
-      name,
-      partial.notes,
-      hooksRefusal === undefined ? {} : { refusal: hooksRefusal },
-    );
+    return unavailable(name, partial.notes, {
+      ...metadata.texts,
+      ...(hooksRefusal !== undefined && { refusal: hooksRefusal }),
+    });
   }
 
   if (partial.unsupported.length === 0) {
@@ -1048,6 +1058,7 @@ function decideResolution(
 
   if (!hasSupportedComponent(partial)) {
     return unavailable(name, unsupportedKindNotes(partial), {
+      ...metadata.texts,
       ...(partial.hooksDeclaredEvents !== undefined && {
         hooksDeclaredEvents: partial.hooksDeclaredEvents,
       }),

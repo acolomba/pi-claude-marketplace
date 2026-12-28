@@ -319,6 +319,7 @@ interface ExpectedRow {
   readonly fromCommit?: string;
   readonly toCommit?: string;
   readonly scope?: Scope;
+  readonly displayName?: string;
   readonly description?: string;
   readonly partial?: boolean;
   readonly hint?: RowHint;
@@ -387,6 +388,7 @@ const STATUS_CASES: { readonly [S in PluginStatus]: StatusCase<S> } = {
       reasons: [],
       version: "1.0.0",
       scope: "project",
+      displayName: "Alpha",
       description: "Alpha.",
     },
     expected: {
@@ -396,6 +398,7 @@ const STATUS_CASES: { readonly [S in PluginStatus]: StatusCase<S> } = {
       reasons: [],
       version: "1.0.0",
       scope: "project",
+      displayName: "Alpha",
       description: "Alpha.",
     },
   },

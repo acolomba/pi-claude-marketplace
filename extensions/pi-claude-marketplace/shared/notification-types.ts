@@ -486,6 +486,7 @@ export interface PluginInstalledMessage extends TransitionMessageBase {
   readonly version?: string;
   readonly scope?: Scope;
   readonly reasons?: readonly ContentReason[];
+  readonly displayName?: string;
   readonly description?: string;
 }
 
@@ -604,6 +605,7 @@ export interface PluginDisabledMessage extends TransitionMessageBase {
   readonly clone?: CloneTransportNote;
   readonly version?: string;
   readonly scope?: Scope;
+  readonly displayName?: string;
   readonly description?: string;
   readonly reasons?: readonly ContentReason[];
   readonly enableHint?: boolean;
@@ -628,6 +630,7 @@ export interface PluginAvailableMessage extends MessageBase {
   /** D-SG-22: the transport note of the GitHub clone that produced this row. */
   readonly clone?: CloneTransportNote;
   readonly version?: string;
+  readonly displayName?: string;
   readonly description?: string;
   readonly reasons?: readonly ContentReason[];
 }
@@ -637,6 +640,7 @@ export interface PluginRemoteMessage extends MessageBase {
   readonly status: "remote";
   readonly name: string;
   readonly version?: string;
+  readonly displayName?: string;
   readonly description?: string;
   readonly reasons?: readonly ContentReason[];
 }
@@ -649,6 +653,7 @@ export interface PluginUnavailableMessage extends MessageBase {
   readonly clone?: CloneTransportNote;
   readonly reasons: readonly ContentReason[];
   readonly version?: string;
+  readonly displayName?: string;
   readonly description?: string;
   readonly partialHint?: boolean;
   /** D-CPL5-08: why the resolver refuses the plugin, for the row's `cause:` line. */
@@ -663,6 +668,7 @@ export interface PluginPartiallyAvailableMessage extends MessageBase {
   readonly clone?: CloneTransportNote;
   readonly reasons: readonly ContentReason[];
   readonly version?: string;
+  readonly displayName?: string;
   readonly description?: string;
   readonly partialHint?: boolean;
 }
@@ -674,6 +680,7 @@ export interface PluginUpgradableMessage extends MessageBase {
   readonly reasons: readonly ContentReason[];
   readonly version?: string;
   readonly scope?: Scope;
+  readonly displayName?: string;
   readonly description?: string;
 }
 
@@ -688,6 +695,7 @@ export interface PluginPartiallyInstalledMessage extends MessageBase, RevisionMo
   readonly dependencies?: readonly Dependency[];
   readonly version?: string;
   readonly scope?: Scope;
+  readonly displayName?: string;
   readonly description?: string;
   /** D-10-13: the constraint gate's disclosure on a partial update, as on `PluginUpdatedMessage`. */
   readonly cause?: Error;
@@ -702,6 +710,7 @@ export interface PluginPartiallyUpgradableMessage extends MessageBase {
   readonly reasons: readonly ContentReason[];
   readonly version?: string;
   readonly scope?: Scope;
+  readonly displayName?: string;
   readonly description?: string;
   readonly partialHint?: boolean;
   /**

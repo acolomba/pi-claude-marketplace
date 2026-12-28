@@ -69,14 +69,14 @@ This 0 / 2 / 4 / 6 ladder is the byte-exact contract `notify()` emits at the `ct
 
 ```text
 <icon> <plugin>@<marketplace> [<scope>] <version-token>? (<status>) {<reasons>}?
-    <description>
+    <display name> -- <description>
 ```
 
 - The rows stand at column 0, with no marketplace header, because the list is ranked across marketplaces.
 - The marketplace of the row follows the plugin name, after `@`.
 - The `[<scope>]` bracket is on every row, also with `--scope`.
 - The icon, the version token, the status, and the reasons are the ones of the `list` row for the same plugin and scope (SROW-02).
-- The description line follows the row when the plugin has a description. It is at a 4-space indent and is cut at 66 characters, as in `list` (SROW-03).
+- The display name and description share one line at a four-space indent. Either can stand alone. As in `list`, each comes from the entry or the local manifest, and the line stops at 66 characters (SROW-03).
 - A catalog that cannot be read shows its failed marketplace header, such as `⊘ broken [user] (failed)`, after the rows and one blank line (SRCH-08). When a catalog failed, the output starts with the error summary line and a blank line. The summary line is `A marketplace operation has failed.` for one failed catalog and `Some marketplace operations have failed.` for more than one.
 - The tally line reads `Plugin search:`, then the failure count when a catalog failed, then `<m> matched`, then `<n> not shown` only when the limit cut the list (SRCH-09). `<m>` counts every match, also the matches that are not shown.
 - With no row and no failed catalog, the whole output is `Plugin search: nothing matched.` (SRCH-06).
@@ -427,6 +427,24 @@ A git-source plugin (url / git-subdir / github) that declares no version records
 Plugin list: 4 successes
 ```
 
+### Display names and descriptions
+
+<!-- catalog-state: display-name-lines -->
+
+```text
+● tools [user]
+  ○ alpha (available)
+    Alpha Tools -- Formats code on every save.
+  ○ beta (available)
+    Beta Kit
+  ○ gamma (available)
+    Renames files.
+  ○ delta (available)
+    Delta Tools -- Checks each pull request for style, test coverag...
+
+Plugin list: 4 successes
+```
+
 ### Disabled inventory row (D-54-01 / ENBL-04)
 
 <!-- catalog-state: disabled-inventory -->
@@ -440,7 +458,7 @@ Plugin list: 1 success
 
 Triggered when the state record carries the explicit `enabled: false` marker (ENBL-05: the load-bearing predicate is `persistence/state-io.ts::isRecordedButDisabled`, which reads that boolean alone). Availability (`compatibility.installable`) is an ORTHOGONAL axis and is not part of the marker, so a partially-installed record the user disabled renders this same row -- ENBL-06, and the reason why no `(partially-installed)`-style brace appears on it. The `(disabled)` token is the new closed-set `PluginStatus` token (D-54-01); the row uses the `◍` glyph (D-80-01: reassigned from `◌`, which now marks `(remote)`; shared with `will disable` to match the realized/pending-tense precedent: `●` for `(installed)` / `(will install)`, `○` for `(available)` / `(will uninstall)`). Structurally distinct from `(unavailable)`: the byte form differs (`(disabled)` vs `(unavailable)`). The row carries at most two reasons: `{not in manifest}`, only in the state below (ENBL-16 / D-100-07, which supersedes INV-04's "never carries a reason brace" clause), and `{unreadable}` after it when the record's options do not parse (D-PG10-25); every other reason stays off a disabled row. The recorded version pin (ENBL-02) is preserved and rendered in the `v<version>` slot. Severity `info`; no reload-hint (inventory row, not a state-changer). The `/claude:plugin disable` command's fresh cascade reuses this exact row byte form WITH the reload-hint trailer, because that row stamps `needsReload: true` (UAT-03; see [`## /claude:plugin disable`](#claudeplugin-disable-pluginmarketplace)); the fresh-disable site stamps no reason, so that row stays bare.
 
-PL-4: when the manifest entry carries a non-empty `description` field, the renderer emits it on a second line indented four spaces beneath the plugin row. Descriptions longer than 66 characters are truncated to 63 characters and suffixed with `"..."` (landing exactly at column 66). Nine list-surface variants (`installed`, `upgradable`, `available`, `remote`, `partially-available`, `partially-installed`, `partially-upgradable`, `unavailable`, `disabled`) support the description field; the cascade-only variants (`updated`, `reinstalled`, `uninstalled`) do not. The count mirrors a runtime authority rather than a hand-kept list: a variant supports the line exactly when its message interface in `extensions/pi-claude-marketplace/shared/notification-types.ts` declares `description?`, and the two degraded-inventory variants (`PluginPartiallyInstalledMessage`, `PluginPartiallyUpgradableMessage`) are what last moved it off seven. The renderer emits the description line only when the field is defined and non-empty.
+PL-4: The nine inventory statuses support one detail line indented four spaces beneath the plugin name. For each of `displayName` and `description`, the catalog entry wins. A missing or blank field falls back to the local `plugin.json`. A display name identical to the plugin name stays in JSON but does not print twice. The line joins the two texts with a space on each side of `--`, shows a single text alone and disappears when both are absent. If the line exceeds 66 Unicode code points, it shows the first 63 followed by `...`. The indent does not count.
 
 ### Disabled inventory row with a description (PL-4)
 
@@ -642,7 +660,7 @@ ______________________________________________________________________
 
 ## `/claude:plugin search <term>...`
 
-Plugin-search surface. The command prints one flat list of the plugins whose name, display name, description, or marketplace name holds every term, with the best match first. It searches every marketplace of both scopes, or of one scope with `--scope`. Each row names its marketplace after `@` and its scope in brackets. The icon, version, status, and reasons of a row are the same as in the `list` row of the same plugin and scope (SROW-01, SROW-02). The catalogs that cannot be read follow the rows. Every search result ends with the tally line, except the result for no match. The search uses no network (NFR-5, D-PS-03). [Search row shape](#search-row-shape) gives the form of a row and of the tally line.
+Plugin-search surface. The command prints one flat list of the plugins whose name, display name, description, or marketplace name holds every term, with the best match first. It searches every marketplace of both scopes, or of one scope with `--scope`. Each row names its marketplace after `@` and its scope in brackets. The icon, version, status, and reasons of a row are the same as in the `list` row of the same plugin and scope (SROW-01, SROW-02). The catalogs that cannot be read follow the rows. Every search result ends with the tally line, except the result for no match. The search uses no network (NFR-5, D-PS-03). After a catalog change, the first search checks local files for each candidate missing either text. Later searches reuse current facts. Marketplaces added from local folders always use direct reads. [Search row shape](#search-row-shape) gives the form of a row and of the tally line.
 
 ### `search review` -- ranked rows from two marketplaces
 
@@ -672,7 +690,20 @@ All four plugins have `review` as a whole word in their names. So they sort by p
 Plugin search: 2 matched
 ```
 
-A row shows the plugin description on the next line, at a four-space indent. It is the description of the `list` row, cut at 66 characters (SROW-03). A quoted phrase is one term, so both plugins have `pull request` in their descriptions. Severity `info`.
+As in `list`, the display name and description share a line of up to 66 characters. These two rows have only a description (SROW-03). A quoted phrase is one term, so both plugins have `pull request` in their descriptions. Severity `info`.
+
+### `search review` matches a display name
+
+<!-- catalog-state: search-display-name -->
+
+```text
+○ deploy@tools [user] v1.0.0 (available)
+    Review Deployer
+
+Plugin search: 1 matched
+```
+
+The display name matches the term. The row keeps the name used for installation.
 
 ### No match
 

@@ -2029,7 +2029,44 @@ describe("resolveStrict", () => {
       );
 
       // assert
-      assert.deepStrictEqual(resolvedPlugin, installableLocal(localRoot, description));
+      assert.deepStrictEqual(resolvedPlugin, {
+        ...installableLocal(localRoot, description),
+        ...(manifestJson.description && { manifestDisplay: { description: "From manifest" } }),
+      });
+    });
+  }
+
+  for (const [title, fields, entry, state] of [
+    ["bad name", { name: 7 }, {}, "unavailable"],
+    ["bad field", { defaultEnabled: 7 }, {}, "unavailable"],
+    ["strict conflict", {}, { strict: false, skills: "./skills" }, "unavailable"],
+    ["unsupported alone", { lspServers: { alpha: {} } }, {}, "unavailable"],
+    ["partial", { lspServers: { alpha: {} }, skills: "./skills" }, {}, "partially-available"],
+    ["malformed MCP", { mcpServers: [1] }, {}, "unavailable"],
+    ["missing hooks file", { hooks: "./missing.json" }, {}, "unavailable"],
+    [
+      "bad option key",
+      { userConfig: { "bad key": { type: "string", title: "Key", description: "Key" } } },
+      {},
+      "unavailable",
+    ],
+  ] as const) {
+    test(`D-CPL5-05: the resolver retains author text for ${title}`, async () => {
+      // arrange
+      const localRoot = pathUnderMarketplace("./local");
+      const context = resolveContext(marketplaceRoot, {
+        [localRoot]: "dir",
+        [path.join(localRoot, ".claude-plugin", "plugin.json")]: {
+          contents: JSON.stringify({ name: "p1", displayName: "Label", ...fields }),
+        },
+      });
+
+      // act
+      const result = await resolveStrict(pluginEntry({ source: "./local", ...entry }), context);
+
+      // assert
+      assert.strictEqual(result.state, state);
+      assert.deepStrictEqual(result.manifestDisplay, { displayName: "Label" });
     });
   }
 

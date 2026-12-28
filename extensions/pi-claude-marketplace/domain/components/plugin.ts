@@ -36,7 +36,7 @@ const SUPPORTED_COMPONENT_PATH_FIELDS = {
   workflows: Type.Optional(Type.Unknown()),
 };
 
-// D-PS-11: only the catalog entry declares a display name, where upstream's panel reads it.
+// D-CPL5-05: the catalog display name takes precedence over plugin.json.
 // `entryFault` refuses an entry with one that is no text, so a reader sees text or nothing.
 const CATALOG_DISPLAY_NAME_FIELD = {
   displayName: Type.Optional(Type.Unknown()),

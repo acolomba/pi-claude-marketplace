@@ -249,6 +249,7 @@ Feature: Plugin search
       """
       ○ code-review@tools [user] v1.0.0 (available)
       ○ zeta-deploy@tools [user] v1.0.0 (available)
+          Review Deployer
       ○ lint@tools [user] v1.0.0 (available)
           Review helper
 
@@ -1003,3 +1004,34 @@ Feature: Plugin search
   Scenario: After --limit the completions offer nothing (SCMD-02)
     When the user requests plugin completions for "search review --limit -"
     Then the plugin completion set for "search review --limit -" has no suggestions
+
+  Scenario: A term that stands only in the plugin.json description matches
+    Given the marketplace "tools" is published as a dir source
+    Given the marketplace "tools" offers these plugins:
+      | name  | version |
+      | alpha | 1.0.0   |
+      | beta  | 1.0.0   |
+      | gamma | 1.0.0   |
+    Given the published plugin "alpha" of the marketplace "tools" has the file ".claude-plugin/plugin.json" with this text:
+      """
+      {"name":"alpha","version":"1.0.0","displayName":"Alpha Tools","description":"Reviews a pull request."}
+      """
+    Given the published plugin "beta" of the marketplace "tools" has the file ".claude-plugin/plugin.json" with this text:
+      """
+      {"name":"beta","version":"1.0.0","displayName":"Review Kit"}
+      """
+    Given the marketplace "tools" is added to the user scope
+    When the user runs "/claude:plugin search review"
+    Then the result has these fields:
+      | kind                | plugin-search |
+      | severity            | info          |
+      | needs reload        | false         |
+      | tally label         | Plugin search |
+      | tally failures      | 0             |
+      | tally warnings      | 0             |
+      | tally success count | 2             |
+      | tally success verb  | matched       |
+    Then the result lists these plugins:
+      | marketplace | id          | name  | status    | reasons | scope | version | display name | description             |
+      | tools       | beta@tools  | beta  | available |         | user  | 1.0.0   | Review Kit   |                         |
+      | tools       | alpha@tools | alpha | available |         | user  | 1.0.0   | Alpha Tools  | Reviews a pull request. |

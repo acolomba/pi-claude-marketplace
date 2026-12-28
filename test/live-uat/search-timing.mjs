@@ -15,9 +15,10 @@
 // marketplace added from a folder (D-PS-15), so it would not show what the
 // cache does. The plugins come from an embedded word list with a fixed seed, so
 // every run builds the same catalog. Each plugin is a real directory with a
-// `plugin.json` and one skill. The words `quartz relay` sit in the descriptions
-// of exactly 5 plugins, and ten plugins are installed, one of them a
-// `quartz relay` one.
+// `plugin.json` and one skill. Only `plugin.json` has the display name, so
+// the first search after a catalog change reads every plugin. The words
+// `quartz relay` sit in the descriptions of exactly 5 plugins, and ten
+// plugins are installed, one of them a `quartz relay` one.
 //
 // One timed run starts just before the call of the registered `/claude:plugin`
 // handler and ends when the command's answer arrives, in this one Node
@@ -234,7 +235,7 @@ async function writeCatalog(plugins) {
     await mkdir(skill, { recursive: true });
     await writeFile(
       path.join(root, ".claude-plugin", "plugin.json"),
-      `${JSON.stringify({ name: plugin.name, version: "1.0.0", description: plugin.description })}\n`,
+      `${JSON.stringify({ name: plugin.name, displayName: plugin.name.replaceAll("-", " "), version: "1.0.0", description: plugin.description })}\n`,
     );
     await writeFile(
       path.join(skill, "SKILL.md"),
@@ -275,6 +276,7 @@ async function startHost() {
   await extension({
     registerCommand: (name, spec) => commands.set(name, spec),
     registerTool: () => {},
+    registerMessageRenderer: () => {},
     on: () => {},
     events: { on: () => () => {} },
     getAllTools: () => [],

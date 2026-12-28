@@ -7,7 +7,7 @@
       "capability": "Shows the display fields that the marketplace entry sets, such as its description, author, links, and license, over the ones in `plugin.json`, and takes `plugin.json` for each field that the entry leaves out.",
       "state": "open",
       "requirement": "PMNF-01",
-      "note": "Today `list`, `search`, and `info` show the description of the entry, and none of them looks in `plugin.json` when the entry has none. The other fields are not shown.",
+      "note": "A part works today: `list` and `search` take the display name and the description from the entry, and from `plugin.json` when the entry has none. `info` shows only the description of the entry, and no command shows the other fields.",
       "claudeCode": "2.1.358",
       "source": "https://code.claude.com/docs/en/plugins/marketplace-reference#display-fields"
     },
@@ -228,7 +228,7 @@
       "capability": "Gives the name that the user sees in place of the plugin's `name`, with spaces and capitals if the author likes.",
       "state": "open",
       "requirement": "PMNF-01",
-      "note": "Today `search` finds a plugin by this name and still shows only its `name`.",
+      "note": "A part works today: `list` and `search` show this name under the plugin's name, and `search` finds a plugin by it. `info` and `browse` do not show it.",
       "claudeCode": "2.1.358",
       "source": "https://code.claude.com/docs/en/plugins/marketplace-reference#plugin-entries"
     },

@@ -444,6 +444,40 @@ export const PLUGIN_LIST_FIXTURES: FixtureMap = {
       },
     },
 
+    "display-name-lines": {
+      pi: piWithBothLoaded(),
+      message: {
+        marketplaces: [
+          {
+            name: "tools",
+            scope: "user",
+            plugins: [
+              {
+                status: "available",
+                name: "alpha",
+                displayName: "Alpha Tools",
+                description: "Formats code on every save.",
+              },
+              { status: "available", name: "beta", displayName: "Beta Kit" },
+              {
+                status: "available",
+                name: "gamma",
+                displayName: "gamma",
+                description: "Renames files.",
+              },
+              {
+                status: "available",
+                name: "delta",
+                displayName: "Delta Tools",
+                description:
+                  "Checks each pull request for style, test coverage, and missing documentation.",
+              },
+            ],
+          },
+        ],
+      },
+    },
+
     // D-54-01 / ENBL-04: list-surface inventory row for a
     // recorded-but-disabled plugin. The new `(disabled)` closed-set token
     // mirrors the catalog list section's `disabled-inventory` state.
