@@ -6,6 +6,7 @@ import { findMcpServer, hookMcpServerKey } from "./mcp-server-table.ts";
 
 import type { BucketAEvent } from "../../domain/components/hook-events.ts";
 import type { McpToolIdentity } from "../../domain/components/hooks/builtin-mcp-tool-names.ts";
+import type { ProxiedTool } from "../../domain/components/hooks/proxied-tool-names.ts";
 import type { ScopedLocations } from "../../persistence/locations.ts";
 import type {
   AssistantMessage,
@@ -382,8 +383,17 @@ export interface HooksRuntime {
    */
   readonly takeToolDuration: (toolCallId: string, now: number) => number | undefined;
   /**
+   * D-PO5-04: keeps the tool that the call `toolCallId` asks a server's own
+   * proxy for. Its hooks are the hooks of that tool, so a nested call of the same
+   * tool runs none.
+   */
+  readonly recordProxiedCall: (toolCallId: string, proxied: ProxiedTool) => void;
+  /** D-PO5-04: the tool that the call `toolCallId` asked a server's own proxy for. */
+  readonly proxiedCall: (toolCallId: string) => ProxiedTool | undefined;
+  /**
    * D-PG6-06: drops the mark of every call and the last top-level mark, so a
-   * call that never ends keeps none.
+   * call that never ends keeps none. It drops the tools of `recordProxiedCall`
+   * too.
    */
   readonly clearToolCallMarks: () => void;
   readonly recordUserInput: () => void;
@@ -569,6 +579,7 @@ export function createHooksRuntime({
   let capNotifiedThisSession = false;
   const shownStartFailures = new Set<string>();
   const toolCallMarks = new Map<string, number>();
+  const proxiedCalls = new Map<string, ProxiedTool>();
   let lastTopLevelMark = Number.NEGATIVE_INFINITY;
   let childIdentity: ChildIdentity = { kind: "unavailable" };
   let childIdentitySessionId: string | undefined;
@@ -603,6 +614,7 @@ export function createHooksRuntime({
 
   function clearToolCallMarks(): void {
     toolCallMarks.clear();
+    proxiedCalls.clear();
     lastTopLevelMark = Number.NEGATIVE_INFINITY;
   }
 
@@ -874,6 +886,14 @@ export function createHooksRuntime({
 
       toolCallMarks.delete(toolCallId);
       return Math.max(0, Math.round(now - Math.max(mark, lastTopLevelMark)));
+    },
+
+    recordProxiedCall(toolCallId: string, proxied: ProxiedTool): void {
+      proxiedCalls.set(toolCallId, proxied);
+    },
+
+    proxiedCall(toolCallId: string): ProxiedTool | undefined {
+      return proxiedCalls.get(toolCallId);
     },
 
     clearToolCallMarks,

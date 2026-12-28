@@ -996,6 +996,21 @@ for (const { name, clear } of [
   });
 }
 
+test("keeps the tool that a call asks a server's own proxy for until the run's calls are cleared (D-PO5-04)", () => {
+  // arrange
+  const runtime = createHooksRuntime();
+  const proxied = { serverKey: "plugin_demo_srv_", spelling: "echo" };
+  runtime.recordProxiedCall("a", proxied);
+
+  // act
+  const during = [runtime.proxiedCall("a"), runtime.proxiedCall("b")];
+  runtime.clearToolCallMarks();
+  const cleared = runtime.proxiedCall("a");
+
+  // assert
+  assert.deepStrictEqual([during, cleared], [[proxied, undefined], undefined]);
+});
+
 test("counts each call of a parallel batch from the batch's last top-level mark (D-PG6-06)", () => {
   // arrange
   const runtime = createHooksRuntime();

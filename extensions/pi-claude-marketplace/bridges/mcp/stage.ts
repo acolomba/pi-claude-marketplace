@@ -519,6 +519,8 @@ function overStoredChoices(
 /** The next document of one stage, and what its servers have to report. */
 interface StagedEntries {
   readonly next: RawMcpDoc;
+  /** Whether a server in memory took something out of the document or put its off state there. */
+  readonly isMemoryMove: boolean;
   readonly warnings: readonly string[];
   readonly notices: readonly McpConfigNotice[];
 }
@@ -594,6 +596,7 @@ function stagedEntries(
     // Keep theirs verbatim; replace ours with stamped (or drop ours when
     // there are no new servers).
     next: withPluginServersKeepingChoices(config, pluginName, marketplaceName, stamped),
+    isMemoryMove: config !== read,
     warnings: [...running.warnings, ...memory.warnings],
     // AFILE-06: each absorbed override with fields the new entry does not carry
     // is reported first, then each override a dropped entry writes back.
@@ -691,7 +694,7 @@ export async function prepareStageMcpServers(given: StageMcpInput): Promise<Prep
   const { options, env } = given;
   const servers = Object.entries(input.servers);
   const places = serverPlaces(keyed, memoryServerKeys({ pluginName, servers, options, env }));
-  const { next, warnings, notices } = stagedEntries(input, config, keyed, places);
+  const { next, isMemoryMove, warnings, notices } = stagedEntries(input, config, keyed, places);
 
   // W-05: callers read `recorded` to populate state.json. `sourcePath`
   // is the canonical provenance the install path passes in (e.g.
@@ -715,8 +718,9 @@ export async function prepareStageMcpServers(given: StageMcpInput): Promise<Prep
 
   // AS-8 noop: no entry to write AND nothing previously-ours. Don't materialize
   // the file; commit returns the result without touching disk. Servers that run
-  // from memory are recorded here too (D-PO5-03).
-  if (Object.keys(places.inFile).length === 0 && Object.keys(ours).length === 0) {
+  // from memory are recorded here too (D-PO5-03), unless the stored choice of one
+  // of them turns it off, because the file has to say so.
+  if (Object.keys(places.inFile).length === 0 && Object.keys(ours).length === 0 && !isMemoryMove) {
     return { kind: "noop", result };
   }
 

@@ -93,6 +93,7 @@ import { parseRecordingHooks, publishRecordingHooks } from "./hook-files.ts";
 import { HOOK_RUNS_LOG } from "./hook-recorder.ts";
 import { writeAdapterOnboardingSeed } from "./mcp-implementation.ts";
 import { publishStubMcpServer } from "./mcp-server-files.ts";
+import { readStubRequests } from "./mcp-stub-server.ts";
 import { writeMarketplace } from "./path-marketplace.ts";
 import { runCommandPayloads, startSession } from "./pi-commands.ts";
 import { PiProcess } from "./pi-process.ts";
@@ -105,6 +106,7 @@ import { SUBAGENT_NOTICE_CUSTOM_TYPE } from "./upstream/subagents.ts";
 import type { Companion } from "./companions.ts";
 import type { HookRun } from "./hook-recorder.ts";
 import type { McpProfile } from "./mcp-implementation.ts";
+import type { StubRequest } from "./mcp-stub-server.ts";
 import type { RpcGitEnvironment, RpcRecord, RpcRequest, RpcSandbox } from "./pi-process.ts";
 import type { IncomingMessage, ServerResponse } from "node:http";
 
@@ -348,6 +350,8 @@ export interface MainObservation {
   readonly mainSessionFile: string;
   /** Every hook run, in the order the hook processes appended them. */
   readonly hookRuns: readonly HookRun[];
+  /** Every tool call that the plugin's stub MCP server got, in order. */
+  readonly stubToolCalls: readonly StubRequest[];
   /** The names of the regular files at the top of the project, sorted. */
   readonly projectFiles: readonly string[];
 }
@@ -1314,6 +1318,9 @@ async function observeMain(run: MainRun): Promise<MainObservation> {
     mainSessionId: run.mainSession.id,
     mainSessionFile: run.mainSession.file,
     hookRuns: await readHookRuns(run.fixture.harness),
+    stubToolCalls: (await readStubRequests(run.fixture.harness)).filter(
+      ({ method }) => method === "tools/call",
+    ),
     projectFiles: await projectFiles(run.fixture.sandbox.cwd),
   };
 }

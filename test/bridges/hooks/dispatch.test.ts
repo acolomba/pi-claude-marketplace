@@ -10229,6 +10229,7 @@ describe("built-in MCP tool names in tool results and if fields (MHK-01)", () =>
 });
 
 const MEMORY_PI_NAME = "mcp__plugin_my_demo_srv___get_it";
+const MEMORY_PROXY = "mcp__plugin_my_demo_srv_";
 const MEMORY_CLAUDE_NAME = "mcp__plugin_my-demo_srv__get_it";
 const MEMORY_IF_CONTEXT = { homedir: "/home/tester", cwd: "/workspace", projectRoot: "/workspace" };
 
@@ -10378,57 +10379,189 @@ describe("tools of an MCP server registered in memory (D-PO5-04)", () => {
     ]);
   });
 
-  for (const { title, key, proxy, input, ran } of [
+  test("a search through the server's own proxy starts the hooks under the proxy's name", async () => {
+    // arrange
+    const runtime = createHooksRuntime();
+    runtime.advanceGeneration();
+    runtime.setRoutingBucket(
+      "PreToolUse",
+      builtinToolEntries("PreToolUse", [{ pluginId: "any", rawMatcher: "*" }]),
+    );
+    const received: ReceivedEvent[] = [];
+    const handler = compositeHandlerFor(
+      runtime,
+      "PreToolUse",
+      runtime.currentGeneration(),
+      undefined,
+      createEventKeepingExecutor({}, received),
+      createMemoryToolView("plugin_my-demo_srv_", MEMORY_PROXY, MEMORY_PROXY),
+    );
+
+    // act
+    await handler(
+      createToolCallEvent(MEMORY_PROXY, { search: "get" }),
+      createExtensionContext("/workspace/memory-proxy"),
+    );
+
+    // assert
+    assert.deepStrictEqual(received, [
+      { pluginId: "any", event: createToolCallEvent(MEMORY_PROXY, { search: "get" }) },
+    ]);
+  });
+});
+
+/** The result of a call that asks the server's own proxy for the tool `get-it`. */
+function proxiedToolResult(isError: boolean, details?: unknown): ToolResultEvent {
+  return {
+    ...builtinToolResultEvent(isError, MEMORY_PROXY),
+    input: { tool: "get-it", args: { text: "ping" } },
+    details,
+  };
+}
+
+describe("calls that ask a memory server's own proxy for a tool (D-PO5-04)", () => {
+  test("the PreToolUse hooks that name the tool in any form run once and see its Claude name and its arguments", async () => {
+    // arrange
+    const runtime = createHooksRuntime();
+    runtime.advanceGeneration();
+    runtime.setRoutingBucket("PreToolUse", [
+      ...memoryToolEntries("PreToolUse"),
+      ...builtinToolEntries("PreToolUse", [
+        { pluginId: "dashed-pattern", rawMatcher: "mcp__plugin_my-demo_srv__get-i.*" },
+      ]),
+    ]);
+    const received: ReceivedEvent[] = [];
+    const handler = compositeHandlerFor(
+      runtime,
+      "PreToolUse",
+      runtime.currentGeneration(),
+      undefined,
+      createEventKeepingExecutor({}, received),
+      createMemoryToolView("plugin_my-demo_srv_", MEMORY_PI_NAME, "mcp__plugin_my_demo_srv_"),
+    );
+    const ctx = createExtensionContext("/workspace/memory-proxy");
+
+    // act
+    await handler(
+      createToolCallEvent(MEMORY_PROXY, { tool: "get-it", args: { text: "ping" } }),
+      ctx,
+    );
+    await handler(
+      {
+        ...createToolCallEvent(MEMORY_PI_NAME, { text: "ping" }),
+        toolCallId: "dispatch-call/1",
+        parentToolCallId: "dispatch-call",
+      },
+      ctx,
+    );
+
+    // assert
+    const hookEvent = createToolCallEvent(MEMORY_CLAUDE_NAME, { text: "ping" });
+    assert.deepStrictEqual(received, [
+      { pluginId: "literal", event: hookEvent },
+      { pluginId: "prefix", event: hookEvent },
+      { pluginId: "if-literal", event: hookEvent },
+      { pluginId: "if-prefix", event: hookEvent },
+      { pluginId: "dashed-pattern", event: hookEvent },
+    ]);
+  });
+
+  test("a PreToolUse hook that denies the tool blocks the proxy's call", async () => {
+    // arrange
+    const runtime = createHooksRuntime();
+    runtime.advanceGeneration();
+    runtime.setRoutingBucket(
+      "PreToolUse",
+      builtinToolEntries("PreToolUse", [
+        { pluginId: "guard", rawMatcher: "mcp__plugin_my-demo_srv__get-it" },
+      ]),
+    );
+    const handler = compositeHandlerFor(
+      runtime,
+      "PreToolUse",
+      runtime.currentGeneration(),
+      undefined,
+      createEventKeepingExecutor({ guard: { kind: "block", reason: "no reads" } }, []),
+      createMemoryToolView("plugin_my-demo_srv_", MEMORY_PROXY, MEMORY_PROXY),
+    );
+
+    // act
+    const answer = await handler(
+      createToolCallEvent(MEMORY_PROXY, { tool: "mcp__plugin_my-demo_srv__get_it" }),
+      createExtensionContext("/workspace/memory-proxy"),
+    );
+
+    // assert
+    assert.deepStrictEqual(answer, {
+      block: true,
+      reason: "PreToolUse:mcp__plugin_my-demo_srv__get_it hook error: no reads",
+    });
+  });
+
+  for (const { title, isError, details, ran } of [
+    { title: "a result of the tool", isError: false, details: { mode: "call" }, ran: "success" },
+    { title: "a thrown failure", isError: true, details: undefined, ran: "failure" },
     {
-      title: "a tool call through the server's own proxy starts no hook",
-      key: "plugin_my-demo_srv_",
-      proxy: "mcp__plugin_my_demo_srv_",
-      input: { tool: "get-it", args: {} },
-      ran: [],
+      title: "a failed call that the adapter reports by its code",
+      isError: false,
+      details: { error: "tool_error" },
+      ran: "failure",
     },
     {
-      title: "a tool call through the own proxy of a server whose key holds __ starts no hook",
-      key: "plugin_demo_a__b_",
-      proxy: "mcp__plugin_demo_a__b_",
-      input: { tool: "echo", args: {} },
-      ran: [],
+      title: "a call whose server asked for an input",
+      isError: false,
+      details: { error: "url_elicitation_required" },
+      ran: "success",
     },
     {
-      title: "a search through the server's own proxy starts the hooks under the proxy's name",
-      key: "plugin_my-demo_srv_",
-      proxy: "mcp__plugin_my_demo_srv_",
-      input: { search: "get" },
-      ran: ["mcp__plugin_my_demo_srv_"],
+      title: "a call that names an unknown tool",
+      isError: false,
+      details: { error: "tool_not_found" },
+      ran: undefined,
+    },
+    {
+      title: "a call whose nested call was refused",
+      isError: true,
+      details: { error: "nested_call_failed" },
+      ran: undefined,
     },
   ]) {
-    test(title, async () => {
+    test(`${title} through the proxy runs ${ran === undefined ? "no hook" : `the ${ran} hook`}, under the tool's Claude name`, async () => {
       // arrange
       const runtime = createHooksRuntime();
       runtime.advanceGeneration();
+      const rawMatcher = "mcp__plugin_my-demo_srv__get-it";
       runtime.setRoutingBucket(
-        "PreToolUse",
-        builtinToolEntries("PreToolUse", [{ pluginId: "any", rawMatcher: "*" }]),
+        "PostToolUse",
+        builtinToolEntries("PostToolUse", [{ pluginId: "success", rawMatcher }]),
+      );
+      runtime.setRoutingBucket(
+        "PostToolUseFailure",
+        builtinToolEntries("PostToolUseFailure", [{ pluginId: "failure", rawMatcher }]),
       );
       const received: ReceivedEvent[] = [];
-      const handler = compositeHandlerFor(
+      const handler = toolResultCompositeHandler(
         runtime,
-        "PreToolUse",
         runtime.currentGeneration(),
         undefined,
         createEventKeepingExecutor({}, received),
-        createMemoryToolView(key, proxy, proxy),
+        createMemoryToolView("plugin_my-demo_srv_", MEMORY_PROXY, MEMORY_PROXY),
       );
 
       // act
       await handler(
-        createToolCallEvent(proxy, input),
+        proxiedToolResult(isError, details),
         createExtensionContext("/workspace/memory-proxy"),
       );
 
       // assert
+      const hookEvent = {
+        ...builtinToolResultEvent(ran === "failure", MEMORY_CLAUDE_NAME),
+        details,
+      };
       assert.deepStrictEqual(
         received,
-        ran.map((name) => ({ pluginId: "any", event: createToolCallEvent(name, input) })),
+        ran === undefined ? [] : [{ pluginId: ran, event: hookEvent }],
       );
     });
   }

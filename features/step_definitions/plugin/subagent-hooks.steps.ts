@@ -86,6 +86,7 @@ import { readLogLengths, readLogLinesSince } from "../../lib/turn-records.ts";
 import { PROFILE_PI_START_TIMEOUT_MS } from "../../support/world.ts";
 
 import type { HookRun } from "../../lib/hook-recorder.ts";
+import type { StubRequest } from "../../lib/mcp-stub-server.ts";
 import type { RpcRecord } from "../../lib/pi-process.ts";
 import type {
   MainObservation,
@@ -129,6 +130,7 @@ const REAL_CHILDREN_LOG = "real-pi-subagents-children";
 const REAL_MAIN_LOG = "real-pi-subagents-main";
 const REAL_PROJECT_FILES_LOG = "real-pi-subagents-project-files";
 const REAL_REQUESTS_LOG = "real-pi-subagents-requests";
+const REAL_STUB_CALLS_LOG = "real-pi-subagents-stub-calls";
 
 // A child session as a run of real children records it in the turn.
 interface RealChildSession {
@@ -339,6 +341,7 @@ function recordRealChildren(
       [REAL_MAIN_LOG, [main]],
       [REAL_PROJECT_FILES_LOG, observed.projectFiles],
       [REAL_REQUESTS_LOG, observed.requests],
+      [REAL_STUB_CALLS_LOG, observed.stubToolCalls],
     ]),
   });
 }
@@ -1037,6 +1040,24 @@ Then(
       requestTextRows(this, ({ lastToolResults }) => lastToolResults, "result"),
       table.raw(),
     );
+  },
+);
+
+// D-PO5-04: every tool call that reached the stub MCP server of the real
+// children's plugin. A table with only its header states that none did.
+Then(
+  "the stub mcp server of the real children's plugin has received these tool calls:",
+  function (this: ScenarioWorld, table: DataTable) {
+    const calls = (this.requireTurn().logs.get(REAL_STUB_CALLS_LOG) ??
+      []) as readonly StubRequest[];
+    const rows = calls.map(({ params }) => {
+      const { name, arguments: input } = params as {
+        readonly name: string;
+        readonly arguments: unknown;
+      };
+      return [name, JSON.stringify(input)];
+    });
+    assert.deepStrictEqual([["tool", "arguments"], ...rows], table.raw());
   },
 );
 

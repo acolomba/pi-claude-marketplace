@@ -4,11 +4,15 @@ import { describe, test } from "node:test";
 import {
   claudeFormToolName,
   cutNameMayBe,
+  hookPatternNames,
   isMcpProxyCall,
   isMcpProxyToolName,
+  isProxiedTool,
   looksLikeCutAdapterToolName,
   memoryProxyKey,
   memoryToolExcludes,
+  proxiedIdentity,
+  proxiedToolOf,
   recoverAdapterToolName,
   serverPrefixNames,
   toolLiteralNames,
@@ -131,6 +135,134 @@ describe("memoryProxyKey", () => {
   }
 });
 
+describe("proxiedToolOf", () => {
+  for (const { title, toolName, input, proxied } of [
+    {
+      title: "a call of a server's own proxy that names a tool",
+      toolName: "mcp__plugin_my_demo_srv_",
+      input: { tool: "get-it", args: {} },
+      proxied: { serverKey: "plugin_my-demo_srv_", spelling: "get-it" },
+    },
+    {
+      title: "such a call with an action, which this proxy does not read",
+      toolName: "mcp__plugin_my_demo_srv_",
+      input: { tool: "get-it", action: "describe" },
+      proxied: { serverKey: "plugin_my-demo_srv_", spelling: "get-it" },
+    },
+    {
+      title: "a call of a server's own proxy that names no tool",
+      toolName: "mcp__plugin_my_demo_srv_",
+      input: { search: "get" },
+      proxied: undefined,
+    },
+    {
+      title: "a call of a server's own proxy with an empty name",
+      toolName: "mcp__plugin_my_demo_srv_",
+      input: { tool: "" },
+      proxied: undefined,
+    },
+    {
+      title: "a call of the mcp proxy",
+      toolName: "mcp",
+      input: { tool: "get-it" },
+      proxied: undefined,
+    },
+  ]) {
+    test(`gives ${proxied === undefined ? "no tool" : "the tool"} for ${title} (D-PO5-04)`, () => {
+      // act
+      const asked = proxiedToolOf({ toolName, input }, new Set(["plugin_my-demo_srv_"]));
+
+      // assert
+      assert.deepStrictEqual(asked, proxied);
+    });
+  }
+});
+
+describe("proxiedIdentity", () => {
+  test("names the server and the tool that the proxy is asked for (D-PO5-04)", () => {
+    // arrange
+    const proxied = { serverKey: "plugin_my-demo_srv_", spelling: "get-it" };
+
+    // act
+    const identity = proxiedIdentity("mcp__plugin_my_demo_srv_", proxied);
+
+    // assert
+    assert.deepStrictEqual(identity, {
+      piName: "mcp__plugin_my_demo_srv_",
+      builtinServer: undefined,
+      memoryServer: "plugin_my-demo_srv_",
+      proxied,
+    });
+  });
+});
+
+describe("isProxiedTool", () => {
+  for (const { title, tool, same } of [
+    {
+      title: "the tool that the proxy was asked for",
+      tool: memoryTool("mcp__plugin_my_demo_srv___get_it"),
+      same: true,
+    },
+    {
+      title: "another tool of the server",
+      tool: memoryTool("mcp__plugin_my_demo_srv___put_it"),
+      same: false,
+    },
+    {
+      title: "a tool whose name Pi cut inside the server's part",
+      tool: memoryTool("mcp__plugin_my_demo_0a1b2c3d"),
+      same: true,
+    },
+    {
+      title: "a tool of another server",
+      tool: memoryTool("mcp__plugin_other_srv___get_it", "plugin_other_srv_"),
+      same: false,
+    },
+  ]) {
+    test(`says of ${title} whether its hooks were the proxy's: ${same} (D-PO5-04)`, () => {
+      // act
+      const proxied = isProxiedTool(tool, {
+        serverKey: "plugin_my-demo_srv_",
+        spelling: "get-it",
+      });
+
+      // assert
+      assert.strictEqual(proxied, same);
+    });
+  }
+});
+
+describe("hookPatternNames", () => {
+  for (const { title, tool, names } of [
+    {
+      title: "one name for a tool of Pi's built-in MCP",
+      tool: hookDemoTool(),
+      names: ["mcp__plugin_hook-demo_stub-server__echo"],
+    },
+    {
+      title: "one name for a tool of a server in memory",
+      tool: memoryTool("mcp__plugin_my_demo_srv___get_it"),
+      names: ["mcp__plugin_my-demo_srv__get_it"],
+    },
+    {
+      title: "each spelling of the tool that a server's own proxy is asked for",
+      tool: proxiedIdentity("mcp__plugin_my_demo_srv_", {
+        serverKey: "plugin_my-demo_srv_",
+        spelling: "get_it",
+      }),
+      names: ["mcp__plugin_my-demo_srv__get_it", "mcp__plugin_my-demo_srv__get-it"],
+    },
+  ]) {
+    test(`gives ${title} (D-PO5-04)`, () => {
+      // act
+      const patternNames = hookPatternNames(tool);
+
+      // assert
+      assert.deepStrictEqual(patternNames, names);
+    });
+  }
+});
+
 describe("isMcpProxyCall", () => {
   test("reads a call of the own proxy of a key that holds __ as a proxy call (D-PO5-04)", () => {
     // arrange
@@ -219,6 +351,26 @@ describe("isMcpProxyCall", () => {
 });
 
 describe("toolLiteralNames", () => {
+  for (const { literal, fires } of [
+    { literal: "mcp__plugin_my-demo_srv__get-it", fires: true },
+    { literal: "mcp__plugin_my-demo_srv__put-it", fires: false },
+    { literal: "mcp__plugin_my_demo_srv__get-it", fires: false },
+  ]) {
+    test(`compares ${literal} with the tool that a server's own proxy is asked for: ${fires} (D-PO5-04)`, () => {
+      // arrange
+      const tool = proxiedIdentity("mcp__plugin_my_demo_srv_", {
+        serverKey: "plugin_my-demo_srv_",
+        spelling: "get-it",
+      });
+
+      // act
+      const named = toolLiteralNames(literal, tool);
+
+      // assert
+      assert.strictEqual(named, fires);
+    });
+  }
+
   for (const { literal, fires } of [
     {
       literal: "mcp__plugin_hook-proxy-shaped-tool-names-of-a-long-plugin_stub-server__echo",
@@ -583,6 +735,20 @@ describe("serverPrefixNames", () => {
 });
 
 describe("claudeFormToolName", () => {
+  test("names the tool that a server's own proxy is asked for, whatever its spelling (D-PO5-04)", () => {
+    // arrange
+    const tool = proxiedIdentity("mcp__plugin_my_demo_srv_", {
+      serverKey: "plugin_my-demo_srv_",
+      spelling: "plugin_my-demo_srv__get-it",
+    });
+
+    // act
+    const name = claudeFormToolName(tool);
+
+    // assert
+    assert.strictEqual(name, "mcp__plugin_my-demo_srv__get_it");
+  });
+
   for (const { title, tool, hookName } of [
     {
       title: "gives a tool of a server in memory Claude's server segment",

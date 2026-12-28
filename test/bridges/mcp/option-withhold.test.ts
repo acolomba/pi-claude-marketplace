@@ -531,13 +531,13 @@ describe("syncWithheldOptionServers", () => {
     });
   }
 
-  for (const { title, left, kept } of [
-    { title: "without a field of the user", left: entry(OPTION), kept: undefined },
-    { title: "that it held back before", left: entry(OPTION, true), kept: undefined },
+  for (const { title, left, remains } of [
+    { title: "without a field of the user", left: entry(OPTION), remains: {} },
+    { title: "that it held back before", left: entry(OPTION, true), remains: {} },
     {
-      title: "that the user disabled",
+      title: "that the user disabled, but for its off state,",
       left: { ...entry(OPTION), disabled: true },
-      kept: { disabled: true },
+      remains: { plugin_demo_keyed_: { disabled: true } },
     },
   ]) {
     test(`D-PO5-03: takes the entry ${title} out once its argument names a saved secret, and a second run writes nothing`, async (t) => {
@@ -555,10 +555,8 @@ describe("syncWithheldOptionServers", () => {
       await syncWithheldOptionServers(scope);
 
       // assert
-      const serverChoices = { plugin_demo_keyed_: { ...MARKER, fields: kept } };
       assert.deepStrictEqual(JSON.parse(synced.text), {
-        mcpServers: { plugin_demo_plain_: plain },
-        ...(kept === undefined ? {} : { _piClaudeMarketplace: { serverChoices } }),
+        mcpServers: { plugin_demo_plain_: plain, ...remains },
       });
       assert.deepStrictEqual(await fileIdentity(filePath), synced.file);
     });

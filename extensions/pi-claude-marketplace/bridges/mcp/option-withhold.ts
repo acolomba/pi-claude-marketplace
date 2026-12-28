@@ -56,9 +56,10 @@
 //
 // D-PO5-03: a server that runs from pi-mcp-adapter's memory, because its
 // `command`, `args`, or `url` names a saved secret, has no entry. So the sync
-// takes a present one out of the file, with the function of the stage. It never
-// makes one, also not for a server whose value is no secret any more, and that
-// is on purpose: only a stage checks the name against the other sources of
+// takes a present one out of the file, with the function of the stage. That
+// function leaves `{ "disabled": true }` for a server that the user turned off. The
+// sync never makes an entry, also not for a server whose value is no secret any
+// more, and that is on purpose: only a stage checks the name against the other sources of
 // pi-mcp-adapter and stamps an entry. Such a server keeps running from memory
 // until then. A move can drop fields of the user, which a notice names. A silent
 // run shows no notice, so it holds such an entry back and leaves the move to the

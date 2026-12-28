@@ -1072,8 +1072,34 @@ Feature: Plugin subagent child
     Then each real child's last request holds these tool results:
       | session | result   |
       | first   | echo:pg3 |
+    Then the stub mcp server of the real children's plugin has received these tool calls:
+      | tool | arguments      |
+      | echo | {"text":"pg3"} |
     Then the real children's hooks record these runs in any order, and no main-session run names a child:
-      | session | event | tool name | agent type | agent id | transcript path | CLAUDE_CODE_SESSION_ID |
+      | session | event       | tool name                   | agent type   | agent id | transcript path      | CLAUDE_CODE_SESSION_ID |
+      | main    | PreToolUse  | mcp__plugin_demo_stub__echo | demo:granted | first    | session file of main | main                   |
+      | main    | PostToolUse | mcp__plugin_demo_stub__echo | demo:granted | first    | session file of main | main                   |
+
+  @adapter-only
+  Scenario: A hook that denies a tool stops a background child of an agent that grants the whole server, which runs without an entry (D-PO5-04, OPTSEC-04)
+    Given the plugin of the real children also has these hooks, each recording its runs:
+      | name  | event      | matcher                     | form   | on reentry | output                                                                                                                 |
+      | guard | PreToolUse | mcp__plugin_demo_stub__echo | script |            | {"hookSpecificOutput":{"hookEventName":"PreToolUse","permissionDecision":"deny","permissionDecisionReason":"no echo"}} |
+    When pi-subagents, with its async-by-default setting false, launches from a main pi session a real child of each of these agents of a plugin with a stub mcp server whose argument names the saved secret "core-7", whose hooks record every event and whose stop hook would send a main session back:
+      | name    | background | tools                       | tool calls           |
+      | guarded | true       | read, mcp__plugin_demo_stub | stub mcp server tool |
+    Then pi-subagents ran the real children like this:
+      | agent        | mode       | state    | runner process | session |
+      | demo:guarded | background | complete | recorded       | first   |
+    Then each real child's last request holds these tool results:
+      | session | result                                                     |
+      | first   | PreToolUse:mcp__plugin_demo_stub__echo hook error: no echo |
+    Then the stub mcp server of the real children's plugin has received these tool calls:
+      | tool | arguments |
+    Then the real children's hooks record these runs in any order, and no main-session run names a child:
+      | session | event      | tool name                   | agent type   | agent id | transcript path      | CLAUDE_CODE_SESSION_ID |
+      | main    | PreToolUse | mcp__plugin_demo_stub__echo | demo:guarded | first    | session file of main | main                   |
+      | main    | PreToolUse | mcp__plugin_demo_stub__echo | demo:guarded | first    | session file of main | main                   |
 
   @adapter-only
   Scenario: A background child of an agent without a tools list does not get the tool it disallows of a server that runs without an entry (D-PO5-04, D-PG7-12)
