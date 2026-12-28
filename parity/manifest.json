@@ -535,14 +535,12 @@
         "features/plugin/info.feature :: Info on a path-source plugin shows the version its plugin.json declares over its entry's",
         "features/plugin/list.feature :: The list shows the version a path-source plugin's plugin.json declares over its entry's",
         "features/plugin/update.feature :: Updating a plugin reports the move from the installed version to the offered one",
-        "features/plugin/git-source-update.feature :: Updating a git-source plugin to a new commit with the same declared version updates it",
+        "features/plugin/git-source-update.feature :: Updating a git-source plugin to a new commit with the same declared version keeps the installed commit",
+        "features/plugin/git-source-update.feature :: A git-source plugin with no declared version moves with each commit",
+        "features/plugin/git-source-update.feature :: A lower declared version moves",
         "features/plugin/update.feature :: Updating a plugin whose files changed under the same version skips it and keeps the installed files"
       ],
       "limits": [
-        {
-          "text": "The version does not hold a plugin from git: `update` also installs a new commit with the same version, and Claude Code waits for a new version.",
-          "requirement": "PMNF-07"
-        },
         {
           "text": "Claude Code does not look at the version of a plugin in a marketplace from a local folder, and takes each edit at the next reload. Here `update` and a reload pass over an edited skill, command, agent, or hook list until the version changes. `/claude:plugin reinstall` takes the edit.",
           "requirement": "PLDG-07"

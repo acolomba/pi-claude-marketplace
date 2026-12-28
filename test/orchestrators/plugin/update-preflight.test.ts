@@ -3147,20 +3147,61 @@ test("does not rewrite a concurrently converged disabled pin", async (t) => {
   assert.strictEqual(await readFile(seed.locations.stateJsonPath, "utf8"), converged);
 });
 
-for (const { label, recordedSha, partition } of [
+for (const {
+  label,
+  recordedSha,
+  partition,
+  disabled = false,
+  renamed = false,
+  policy = UPDATE_POLICY,
+  judgeOnly = false,
+  collections = 0,
+} of [
   {
     label: "is unchanged at the recorded commit",
     recordedSha: "1".repeat(40),
     partition: "unchanged",
   },
-  { label: "updates to a new commit", recordedSha: "0".repeat(40), partition: undefined },
+  {
+    label: "is unchanged at another commit even if collection fails",
+    recordedSha: "0".repeat(40),
+    partition: "unchanged",
+    collections: 1,
+  },
+  {
+    label: "moves with the component names",
+    recordedSha: "0".repeat(40),
+    renamed: true,
+    partition: undefined,
+  },
+  {
+    label: "keeps its disabled record despite new names",
+    recordedSha: "0".repeat(40),
+    disabled: true,
+    renamed: true,
+    partition: "unchanged",
+    collections: 1,
+  },
+  {
+    label: "takes a new commit on reinstall",
+    recordedSha: "0".repeat(40),
+    policy: REINSTALL_POLICY,
+    partition: undefined,
+  },
+  {
+    label: "leaves clones alone during dependency planning",
+    recordedSha: "0".repeat(40),
+    judgeOnly: true,
+    partition: "unchanged",
+  },
 ]) {
-  test(`D-16-09: a git source at the same declared version ${label}`, async (t) => {
+  test(`D-CPL5-12: a git source at the same declared version ${label}`, async (t) => {
     // arrange
     const sha = "1".repeat(40);
     const seed = await seedUpdate({
       installed: (pluginRoot) => ({
-        ...installedRecord("2.0.0"),
+        ...installedRecord("2.0.0", !disabled),
+        ...(renamed && { manifestName: "old" }),
         resolvedSource: pluginRoot,
         resolvedSha: recordedSha,
       }),
@@ -3175,10 +3216,24 @@ for (const { label, recordedSha, partition } of [
       materializePluginCommitCopy: () => Promise.reject(new Error("unexpected commit copy")),
     };
 
+    const before = await readFile(seed.locations.stateJsonPath, "utf8");
+    let sweeps = 0;
+
     // act
-    const outcome = await prepare(seed, { cloneCacheSeam, constraintGate: ADMITTING_GATE });
+    const outcome = await prepare(seed, {
+      cloneCacheSeam,
+      constraintGate: ADMITTING_GATE,
+      policy,
+      ...(judgeOnly && { judgeOnly: true }),
+      cleanupClones: () => {
+        sweeps++;
+        return disabled ? Promise.resolve() : Promise.reject(new Error("collection failed"));
+      },
+    });
 
     // assert
+    assert.equal(sweeps, collections);
+    assert.equal(await readFile(seed.locations.stateJsonPath, "utf8"), before);
     assert.strictEqual("partition" in outcome ? outcome.partition : undefined, partition);
     assert.strictEqual("toVersion" in outcome ? outcome.toVersion : undefined, "2.0.0");
   });

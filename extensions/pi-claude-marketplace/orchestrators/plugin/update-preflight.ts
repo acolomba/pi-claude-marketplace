@@ -1220,12 +1220,51 @@ function selectConstraintGate(
   return options.policy.searchReleaseTags ? evaluateUpdateConstraint : evaluateCatalogConstraint;
 }
 
-function canSkipCandidate(
+function heldCommitOf(
   options: PreparePluginUpdateOptions,
   record: PluginStateRecord,
   candidate: MaterializablePlugin,
   revision: Parameters<typeof isRecordedCandidate>[1],
-): boolean {
+): string | undefined {
+  const { resolvedSha } = revision;
+  return options.policy.skipSameRevision &&
+    resolvedSha !== undefined &&
+    resolvedSha !== record.resolvedSha &&
+    isSameRevision(record, revision.toVersion, resolvedSha, {
+      resolvedVersion: revision.resolvedVersion,
+      searched: options.policy.searchReleaseTags,
+    }) &&
+    (isRecordedButDisabled(record) || carriesPrefix(record, options.plugin, candidate))
+    ? resolvedSha
+    : undefined;
+}
+
+async function settleHeldCommit(options: PreparePluginUpdateOptions): Promise<void> {
+  if (options.judgeOnly === true) {
+    return;
+  }
+
+  try {
+    await options.cleanupClones(options.locations);
+  } catch (err) {
+    hookDebugLog(
+      `settleHeldCommit: clone cleanup failed for ${options.plugin}: ${errorMessage(err)}`,
+    );
+  }
+}
+
+async function canSkipCandidate(
+  options: PreparePluginUpdateOptions,
+  record: PluginStateRecord,
+  candidate: MaterializablePlugin,
+  revision: Parameters<typeof isRecordedCandidate>[1],
+): Promise<boolean> {
+  const heldSha = heldCommitOf(options, record, candidate, revision);
+  if (heldSha !== undefined) {
+    await settleHeldCommit(options);
+    return true;
+  }
+
   return (
     options.policy.skipSameRevision &&
     !isRecordedButDisabled(record) &&
@@ -1339,15 +1378,14 @@ export async function preparePluginUpdate(
     return stageTwoHold;
   }
 
-  if (
-    canSkipCandidate(options, triaged.record, candidate, {
-      toVersion,
-      resolvedSha,
-      pluginRoot: candidate.pluginRoot,
-      resolvedVersion: pin?.version,
-      searchedReleaseTags: options.policy.searchReleaseTags,
-    })
-  ) {
+  const revision = {
+    toVersion,
+    resolvedSha,
+    pluginRoot: candidate.pluginRoot,
+    resolvedVersion: pin?.version,
+    searchedReleaseTags: options.policy.searchReleaseTags,
+  };
+  if (await canSkipCandidate(options, triaged.record, candidate, revision)) {
     return {
       partition: "unchanged",
       name: options.plugin,

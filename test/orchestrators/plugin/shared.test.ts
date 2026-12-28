@@ -3055,10 +3055,46 @@ describe("isSameRevision", () => {
       expected: false,
     },
     {
-      title: "D-16-09: the same version at a moved commit is a new revision",
+      title: "D-CPL5-12: the same version at another commit is the same revision",
       recordSha: "a".repeat(40),
       toVersion: "1.2.3",
       resolvedSha: "b".repeat(40),
+      expected: true,
+    },
+    ...(
+      [
+        ["one changed letter", "1.0.0-a", "1.0.0-A"],
+        ["a lower version", "2.0.0", "1.0.0"],
+        ["another commit version", "aaaaaaaaaaaa", "bbbbbbbbbbbb"],
+        ["another directory commit", "1.0.0-aaaaaaaaaaaa", "1.0.0-bbbbbbbbbbbb"],
+        ["a newly declared version", "aaaaaaaaaaaa", "1.0.0"],
+        ["a removed version", "1.0.0", "bbbbbbbbbbbb"],
+      ] as const
+    ).map(([change, recordVersion, toVersion]) => ({
+      title: `D-CPL5-12: ${change} gives a new revision`,
+      recordVersion,
+      recordSha: "a".repeat(40),
+      toVersion,
+      resolvedSha: "b".repeat(40),
+      expected: false,
+    })),
+    ...[true, false].map((searched) => ({
+      title: `GV-01: a tagged record at another commit ${searched ? "moves after a tag search" : "stays without a tag search"}`,
+      recordVersion: "1.2.3-aaaaaaaaaaaa",
+      recordSha: "a".repeat(40),
+      recordResolvedVersion: "1.2.3",
+      toVersion: "1.2.3",
+      resolvedSha: "b".repeat(40),
+      searched,
+      expected: !searched,
+    })),
+    {
+      title: "GV-01: the same release tag at another commit moves",
+      recordSha: "a".repeat(40),
+      recordResolvedVersion: "1.2.3",
+      toVersion: "1.2.3",
+      resolvedSha: "b".repeat(40),
+      resolvedVersion: "1.2.3",
       expected: false,
     },
     {
@@ -3210,6 +3246,26 @@ for (const [previous, next, expected] of [
 }
 
 describe("isRecordedCandidate", () => {
+  for (const [commit, expected] of [
+    ["a", false],
+    ["b", true],
+  ] as const) {
+    test(`another root ${expected ? "keeps the revision at a different commit" : "moves the plugin at the same commit"}`, () => {
+      // arrange
+      const record = { ...makePluginRecord({}), resolvedSha: "a".repeat(40) };
+
+      // act
+      const recorded = isRecordedCandidate(record, {
+        toVersion: "1.2.3",
+        resolvedSha: commit.repeat(40),
+        pluginRoot: "/source/alpha-copy",
+      });
+
+      // assert
+      assert.equal(recorded, expected);
+    });
+  }
+
   test("D-18-11: the recorded version at the recorded root is the recorded candidate", () => {
     // arrange
     const record = makePluginRecord({});

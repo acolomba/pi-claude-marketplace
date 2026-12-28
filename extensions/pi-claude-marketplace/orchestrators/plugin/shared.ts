@@ -1505,12 +1505,9 @@ export async function resolveTagPinnedPluginVersion(
 }
 
 /**
- * D-16-09: whether an update candidate is the revision the record holds. A
- * source that moved to a new commit is a new revision even when its declared
- * version did not change, because the stored sha is the revision; a switch
- * between a git and a `path` source adds or drops the sha, so it is a new
- * revision too. Only when neither side has a sha does the version alone
- * decide.
+ * D-CPL5-12: as in Claude Code, a declared version holds a git plugin
+ * at its commit. When neither manifest names a version, the effective
+ * version includes the commit. A switch between git and a path still moves.
  *
  * `tags.resolvedVersion` is the semver of the release tag a range selected.
  * `tags.searched` says that the candidate comes from a verb that lets a
@@ -1526,14 +1523,14 @@ export function isSameRevision(
   resolvedSha: string | undefined,
   tags: { readonly resolvedVersion?: string | undefined; readonly searched?: boolean } = {},
 ): boolean {
-  if (resolvedSha !== record.resolvedSha) {
+  if ((resolvedSha === undefined) !== (record.resolvedSha === undefined)) {
     return false;
   }
 
   // GV-01: at a release tag a range selected, the revision is the tag: Claude
   // Code's check reads the record's tag version and commit.
   if (tags.resolvedVersion !== undefined) {
-    return record.resolvedVersion === tags.resolvedVersion;
+    return resolvedSha === record.resolvedSha && record.resolvedVersion === tags.resolvedVersion;
   }
 
   // GV-01: with no tag, Claude Code's update compares the recorded string, so
@@ -1548,9 +1545,9 @@ export function isSameRevision(
 }
 
 /**
- * D-18-11: whether an enabled record already holds the candidate: the same
- * revision at the root the record names. A candidate at the same revision under
- * another root is new, so the swap re-anchors the record onto it.
+ * D-CPL5-12: each git commit has its own clone root. Compare roots only
+ * at the same commit or between path sources, where a different root
+ * means the plugin moved (D-18-11).
  */
 export function isRecordedCandidate(
   record: PluginInstallRecord,
@@ -1566,7 +1563,8 @@ export function isRecordedCandidate(
     isSameRevision(record, candidate.toVersion, candidate.resolvedSha, {
       resolvedVersion: candidate.resolvedVersion,
       searched: candidate.searchedReleaseTags === true,
-    }) && candidate.pluginRoot === record.resolvedSource
+    }) &&
+    (candidate.resolvedSha !== record.resolvedSha || candidate.pluginRoot === record.resolvedSource)
   );
 }
 

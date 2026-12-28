@@ -78,7 +78,7 @@ Feature: Plugin git source update
       | /skill:subp-skill | A skill of subp 2.0.0. |
       | /skill:subq-skill | A skill of subq 2.0.0. |
 
-  Scenario: Updating a git-source plugin to a new commit with the same declared version updates it
+  Scenario: Updating a git-source plugin to a new commit with the same declared version keeps the installed commit
     Given the git repository "ghp" holds these plugins:
       | name | version | path |
       | ghp  | 1.0.0   |      |
@@ -95,11 +95,117 @@ Feature: Plugin git source update
     Then the result has these fields:
       | kind         | cascade |
       | severity     | info    |
-      | needs reload | true    |
+      | needs reload | false   |
     Then the result lists these plugins:
-      | marketplace name | marketplace scope | id       | name | status  | reasons | scope   | from  | to    | from commit    | to commit      | clone note | clone url                       |
-      | gits             | project           | ghp@gits | ghp  | updated |         | project | 1.0.0 | 1.0.0 | {ghp commit 1} | {ghp commit 2} | via-https  | https://github.com/acme/ghp.git |
+      | marketplace name | marketplace scope | id       | name | status  | reasons    | scope   | clone note | clone url                       |
+      | gits             | project           | ghp@gits | ghp  | skipped | up-to-date | project | via-https  | https://github.com/acme/ghp.git |
+    Then the git-source plugin "ghp" installed in the project scope runs revision 1 of its repository
+    Then the project scope holds these git clones:
+      | clone  | origin                          | revision         |
+      | plugin | https://github.com/acme/ghp.git | {ghp revision 1} |
+      | plugin | https://github.com/acme/ghp.git | {ghp revision 2} |
+    When the user runs "/claude:plugin update ghp@gits --scope project"
+    Then the result lists these plugins:
+      | marketplace name | marketplace scope | id       | name | status  | reasons    | scope   |
+      | gits             | project           | ghp@gits | ghp  | skipped | up-to-date | project |
+    When the user runs "/claude:plugin pending --scope project"
+    Then the result has these fields:
+      | kind         | reconcile-pending-empty |
+      | severity     | info                    |
+      | needs reload | false                   |
+
+  Scenario: The version in the marketplace entry holds a git-source plugin whose plugin.json names none
+    Given the git repository "ghp" holds these plugins:
+      | name | version | path |
+      | ghp  | 1.0.0   |      |
+    Given the git-source plugin "ghp" of the git repository "ghp" declares no version
+    Given the marketplace "gits" is published as a dir source
+    Given the marketplace "gits" publishes this manifest:
+      """
+      {
+        "name": "gits",
+        "owner": { "name": "features" },
+        "plugins": [
+          { "name": "ghp", "version": "1.0.0", "source": { "source": "github", "repo": "acme/ghp" } }
+        ]
+      }
+      """
+    Given the marketplace "gits" is added to the project scope
+    Given the user has run "/claude:plugin install ghp@gits --scope project"
+    Given the git repository "ghp" holds these plugins:
+      | name | version | path |
+      | ghp  | 1.0.0   |      |
+    Given the git-source plugin "ghp" of the git repository "ghp" declares no version
+    When the user runs "/claude:plugin update ghp@gits --scope project"
+    Then the result lists these plugins:
+      | marketplace name | marketplace scope | id       | name | status  | reasons    | scope   | clone note | clone url                       |
+      | gits             | project           | ghp@gits | ghp  | skipped | up-to-date | project | via-https  | https://github.com/acme/ghp.git |
     Then the git-source plugin "ghp" installed in the project scope runs revision 2 of its repository
+
+  Scenario: A git-source plugin with no declared version moves with each commit
+    Given the git repository "ghp" holds these plugins:
+      | name | version | path |
+      | ghp  | 1.0.0   |      |
+    Given the git-source plugin "ghp" of the git repository "ghp" declares no version
+    Given the marketplace "gits" is published as a dir source
+    Given the marketplace "gits" offers these plugins from git repositories:
+      | name | source kind | repository | pinned |
+      | ghp  | github      | ghp        | false  |
+    Given the marketplace "gits" is added to the project scope
+    Given the user has run "/claude:plugin install ghp@gits --scope project"
+    Given the git repository "ghp" holds these plugins:
+      | name | version | path |
+      | ghp  | 1.0.0   |      |
+    Given the git-source plugin "ghp" of the git repository "ghp" declares no version
+    When the user runs "/claude:plugin update ghp@gits --scope project"
+    Then the result lists these plugins:
+      | marketplace name | marketplace scope | id       | name | status  | reasons | scope   | from             | to               | clone note | clone url                       |
+      | gits             | project           | ghp@gits | ghp  | updated |         | project | {ghp revision 2} | {ghp revision 4} | via-https  | https://github.com/acme/ghp.git |
+    Then the git-source plugin "ghp" installed in the project scope runs revision 4 of its repository
+
+  Scenario: A lower declared version moves
+    Given the git repository "ghp" holds these plugins:
+      | name | version | path |
+      | ghp  | 2.0.0   |      |
+    Given the marketplace "gits" is published as a dir source
+    Given the marketplace "gits" offers these plugins from git repositories:
+      | name | source kind | repository | pinned |
+      | ghp  | github      | ghp        | false  |
+    Given the marketplace "gits" is added to the project scope
+    Given the user has run "/claude:plugin install ghp@gits --scope project"
+    Given the git repository "ghp" holds these plugins:
+      | name | version | path |
+      | ghp  | 1.0.0   |      |
+    When the user runs "/claude:plugin update ghp@gits --scope project"
+    Then the result lists these plugins:
+      | marketplace name | marketplace scope | id       | name | status  | reasons | scope   | from  | to    | clone note | clone url                       |
+      | gits             | project           | ghp@gits | ghp  | updated |         | project | 2.0.0 | 1.0.0 | via-https  | https://github.com/acme/ghp.git |
+    Then the git-source plugin "ghp" installed in the project scope runs revision 2 of its repository
+
+  Scenario: A disabled git-source plugin keeps its commit while its version stays the same
+    Given the git repository "ghp" holds these plugins:
+      | name | version | path |
+      | ghp  | 1.0.0   |      |
+    Given the marketplace "gits" is published as a dir source
+    Given the marketplace "gits" offers these plugins from git repositories:
+      | name | source kind | repository | pinned |
+      | ghp  | github      | ghp        | false  |
+    Given the marketplace "gits" is added to the project scope
+    Given the user has run "/claude:plugin install ghp@gits --scope project"
+    Given the user has run "/claude:plugin disable ghp@gits --scope project"
+    Given the git repository "ghp" holds these plugins:
+      | name | version | path |
+      | ghp  | 1.0.0   |      |
+    When the user runs "/claude:plugin update ghp@gits --scope project"
+    Then the result lists these plugins:
+      | marketplace name | marketplace scope | id       | name | status  | reasons    | scope   | clone note | clone url                       |
+      | gits             | project           | ghp@gits | ghp  | skipped | up-to-date | project | via-https  | https://github.com/acme/ghp.git |
+    When the user runs "/claude:plugin enable ghp@gits --scope project"
+    Then the result lists these plugins:
+      | marketplace name | marketplace scope | id       | name | status    | reasons | scope   | version |
+      | gits             | project           | ghp@gits | ghp  | installed |         | project | 1.0.0   |
+    Then the git host receives no request
+    Then the git-source plugin "ghp" installed in the project scope runs revision 1 of its repository
 
   Scenario: Reinstalling a git-source plugin after a fetch installs the fetched revision with no request
     Given the git repository "ghp" holds these plugins:
