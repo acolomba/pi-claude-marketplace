@@ -1164,6 +1164,45 @@ test("PBM-05: a named flip shows the value from the new configuration", async (t
   await browser.close();
 });
 
+test("a failed refresh after enabling Base cannot turn inheritance into a Local override", async (t) => {
+  // arrange
+  const { cwd } = await createHermeticScope(t, "flip-refresh");
+  await seedMarketplace(cwd, "official");
+  const { baseConfigJsonPath, localConfigJsonPath } = locationsFor("project", cwd);
+  const source = path.join(cwd, "marketplaces", "official");
+  const base = (autoupdate: boolean) =>
+    writeFile(
+      baseConfigJsonPath,
+      JSON.stringify({ marketplaces: { official: { source, autoupdate } } }),
+    );
+  await base(false);
+  await writeFile(localConfigJsonPath, JSON.stringify({ marketplaces: { official: { source } } }));
+  const browser = await mount(cwd, {
+    async marketplaceAutoupdate(args, ctx, run) {
+      assert.equal(args, "official --scope project");
+      await base(true);
+      await writeFile(localConfigJsonPath, "{");
+      notify(ctx, run, {
+        marketplaces: [
+          { name: "official", scope: "project", status: "autoupdate enabled", plugins: [] },
+        ],
+      });
+    },
+  });
+  browser.press(right, right, enter, down, down, enter, down);
+
+  // act
+  const page = await browser.choose();
+
+  // assert
+  assert.match(
+    page.join(" "),
+    /Enabled autoupdate for official in Base\. Could not refresh the browser/u,
+  );
+  assert.doesNotMatch(page.join(" "), /Local keeps/u);
+  await browser.close();
+});
+
 test("PBM-04: the page reads its new offers and the result of the same update", async (t) => {
   // arrange
   const { cwd } = await createHermeticScope(t, "update-market");

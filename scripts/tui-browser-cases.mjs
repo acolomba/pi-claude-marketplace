@@ -1060,6 +1060,12 @@ cases.push(
     "Only Pi writes Base for another marketplace while its Local value stays on.",
   ),
   route(
+    "AU3-refresh",
+    catalog([{ ...tools(project), layers: twoLayers, autoLayers: {} }], [app]),
+    "X Right Right Enter End Up Enter Down Enter Back Exit",
+    "Only Pi can lose the User configuration while applying a Project setting.",
+  ),
+  route(
     "RM3",
     needed([
       ["app", ["lib"]],
@@ -3990,6 +3996,11 @@ const branches = [
     "marketplace-autoupdate",
     "All configurations warn when an override hides another Base write",
     [["AU4-base", [], 10, "stale acceptance"]],
+  ],
+  [
+    "marketplace-autoupdate",
+    "A failed refresh after enabling Base leaves the Local value unknown",
+    [["AU3-refresh", [], 9, "stale acceptance"]],
   ],
   [
     "remove-marketplace",

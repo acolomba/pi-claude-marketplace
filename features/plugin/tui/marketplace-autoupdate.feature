@@ -507,3 +507,22 @@ Feature: Plugin TUI marketplace autoupdate
       | name  | source                    | autoupdate |
       | tools | {home}/marketplaces/tools | true       |
       | beta  | {home}/marketplaces/beta  | true       |
+
+  Scenario: A failed refresh after enabling Base leaves the Local value unknown
+    Given the marketplace "tools" is published as a dir source
+    Given the marketplace "tools" offers these plugins:
+      | name | version |
+      | app  | 1.0.0   |
+    Given the marketplace "tools" is added to the project scope
+    Given the user has run "/claude:plugin marketplace add {home}/marketplaces/tools --scope project --local"
+    When the user opens the plugin picker with "/claude:plugin browse" in pi's terminal
+    When the user presses "Right Right Enter End Up Enter Down" in the plugin browser
+    When a config in scope user and layer base, with this text:
+      """
+      {
+      """
+    When the user presses "Enter" in the plugin browser
+    Then the browser reports "Enabled autoupdate for tools in Base. Could not refresh" and "Close it and try again." without reload
+    Then the "claude-plugins.json" file of the project scope declares these marketplaces:
+      | name  | source                    | autoupdate |
+      | tools | {home}/marketplaces/tools | true       |

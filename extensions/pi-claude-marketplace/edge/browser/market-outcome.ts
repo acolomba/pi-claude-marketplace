@@ -7,7 +7,7 @@ import { caption } from "./browser-text.ts";
 import { marketMembers } from "./bulk-outcome.ts";
 import { failureOf } from "./change-outcome.ts";
 import { omissionNotes } from "./install-outcome.ts";
-import { autoupdateOf, flipLabel, flipPlace } from "./market-autoupdate.ts";
+import { flipLabel, flipPlace } from "./market-autoupdate.ts";
 import { retentionReason } from "./market-removal-text.ts";
 import { shownSource, shownText } from "./shown-command.ts";
 
@@ -254,6 +254,7 @@ export function flipEnd(
   items: readonly TuiPresentation[],
   command: MarketFlip,
   markets: readonly Pick<MarketplaceEntry, "name" | "scope" | "layer" | "autoupdateIn">[],
+  fresh = true,
 ): MarketEnd {
   const { action, marketplace, scope } = command;
   const rows = blocksOf(items);
@@ -305,7 +306,7 @@ export function flipEnd(
     return { text, causes, isError: true, mayRetry: true };
   }
 
-  return namedFlip(row, { ...command, marketplace, scope }, markets);
+  return namedFlip(row, { ...command, marketplace, scope }, markets, fresh);
 }
 
 function bulkFlip(rows: readonly ResolvedMarketplace[], command: MarketFlip): MarketEnd {
@@ -364,6 +365,7 @@ function namedFlip(
   row: ResolvedMarketplace,
   command: MarketFlip & { marketplace: string; scope: Scope },
   markets: readonly Pick<MarketplaceEntry, "name" | "scope" | "layer" | "autoupdateIn">[],
+  fresh: boolean,
 ): MarketEnd {
   const { action, marketplace, scope } = command;
   const name = shownText(marketplace);
@@ -374,7 +376,7 @@ function namedFlip(
   let override = "";
   if (record?.layer === "both") {
     where = command.local ? " in Local" : " in Base";
-    if (!command.local && autoupdateOf(record) !== enable) {
+    if (fresh && !command.local && record.autoupdateIn?.local === !enable) {
       override = enable ? " Local keeps it off." : " Local keeps it on.";
     }
   }

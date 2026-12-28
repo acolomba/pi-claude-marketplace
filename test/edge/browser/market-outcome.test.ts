@@ -958,6 +958,8 @@ describe("PBM-05: changing one marketplace", () => {
       const changed = flipEnd(items, selection, [pair]);
       const unchanged = flipEnd(same, selection, [pair]);
       const applied = flipEnd(items, { ...selection, local: true }, [pair]);
+      const stale = flipEnd(items, selection, [pair], false);
+      const inherited = flipEnd(items, selection, [{ ...pair, autoupdateIn: { base: local } }]);
       const effective = flipEnd(items, selection, [{ ...pair, autoupdateIn: { base: !local } }]);
 
       // assert
@@ -965,6 +967,8 @@ describe("PBM-05: changing one marketplace", () => {
       assert.equal(unchanged.text, already + " in Base." + override);
       assert.equal(applied.text, result + " in Local.");
       assert.equal(effective.text, result + " in Base.");
+      assert.equal(stale.text, result + " in Base.");
+      assert.equal(inherited.text, result + " in Base.");
     });
 
     test("reports the scope of a twin for " + action, async () => {

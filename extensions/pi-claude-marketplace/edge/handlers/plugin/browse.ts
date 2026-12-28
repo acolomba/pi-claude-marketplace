@@ -806,8 +806,9 @@ function marketResult(
   command: MarketCommand,
   { items, fact, removed, needers }: Awaited<ReturnType<typeof runMarketCommand>>,
   before: readonly MarketplaceEntry[],
-  markets: readonly MarketplaceEntry[],
+  refreshed: readonly MarketplaceEntry[] | undefined,
 ): BrowserResult {
+  const markets = refreshed ?? before;
   const isAdd = command.action === "marketplace add";
   let market;
   if (command.action === "marketplace update") {
@@ -818,7 +819,7 @@ function marketResult(
     command.action === "marketplace autoupdate" ||
     command.action === "marketplace noautoupdate"
   ) {
-    market = flipEnd(items, command, markets);
+    market = flipEnd(items, command, markets, refreshed !== undefined);
   } else {
     market = isAdd ? addEnd(items, command, markets, fact) : bootstrapEnd(items, fact);
   }
@@ -1310,7 +1311,7 @@ export function makeBrowseHandler(
                 const result = await runMarketCommand(handlers, selection, ctx, run);
                 const refreshed = await refresh().catch(() => undefined);
                 marketplaces = refreshed ?? marketplaces;
-                return { ...marketResult(selection, result, before, marketplaces), refreshed };
+                return { ...marketResult(selection, result, before, refreshed), refreshed };
               }
 
               if (control) {
