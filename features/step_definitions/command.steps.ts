@@ -87,19 +87,20 @@ function terminalNotice(lines: readonly string[], anchor: string): string {
 }
 
 /**
- * Runs the setup `command` and asserts that every result it emits has one of
- * `severities`, so a result that does not shows whole.
+ * Returns the number of setup results. The assertion shows each result
+ * whose severity falls outside `severities`.
  */
 async function runSetup(
   world: ScenarioWorld,
   command: string,
   severities: readonly NotificationPayload["severity"][],
-): Promise<void> {
+): Promise<number> {
   const payloads = await runCommandPayloads(world.pi, expandTokens(command, world.tokens));
   assert.deepStrictEqual(
     payloads.filter((payload) => !severities.includes(payload.severity)),
     [],
   );
+  return payloads.length;
 }
 
 // Setup may emit any number of results, such as the two cascades of a first
@@ -107,6 +108,14 @@ async function runSetup(
 Given("the user has run {string}", async function (this: ScenarioWorld, command: string) {
   await runSetup(this, command, ["info"]);
 });
+
+Given(
+  "the user has run {string} and received a successful result",
+  async function (this: ScenarioWorld, command: string) {
+    const count = await runSetup(this, command, ["info"]);
+    assert.ok(count > 0, "the command reported no result");
+  },
+);
 
 // A retry's first attempt: every result must be an error, so a first attempt
 // that succeeds fails here.

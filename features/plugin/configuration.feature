@@ -400,7 +400,7 @@ Feature: Plugin configuration
     Given the user has run "/claude:plugin install demo@fixtures --scope user"
     Given the user has run "/claude:plugin install other@fixtures --scope user"
     Given the user has run "/claude:plugin disable other@fixtures --scope user"
-    Given the user has run "/claude:plugin <command> --scope user"
+    Given the user has run "/claude:plugin <command> --scope user" and received a successful result
     When the user reloads pi
     Then the session reports no results
     Then the "claude-plugins.json" file of the user scope holds this "pluginConfigs" member:
