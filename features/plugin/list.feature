@@ -712,3 +712,29 @@ Feature: Plugin list
 
       Plugin list: 2 successes
       """
+
+  Scenario: List cuts a long description between two characters and never inside one
+    Given the marketplace "tools" is published as a dir source
+    Given the marketplace "tools" offers these plugins:
+      | name  | version |
+      | alpha | 1.0.0   |
+    Given the marketplace "tools" publishes this manifest:
+      """
+      {
+        "name": "tools",
+        "owner": { "name": "features" },
+        "plugins": [
+          {"name":"alpha","source":"./plugins/alpha","version":"1.0.0","description":"Checks a text for mathematical letters and names all of them: 𝐀bcdefghijk"}
+        ]
+      }
+      """
+    Given the marketplace "tools" is added to the user scope
+    When the user runs "/claude:plugin list tools" in pi's terminal
+    Then pi's terminal shows this result of the command:
+      """
+      ● tools [user]
+        ○ alpha v1.0.0 (available)
+          Checks a text for mathematical letters and names all of them: 𝐀...
+
+      Plugin list: 1 success
+      """

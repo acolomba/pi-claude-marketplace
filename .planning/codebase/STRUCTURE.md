@@ -114,6 +114,7 @@ pi-claude-marketplace/
 **Core Logic:**
 - `extensions/pi-claude-marketplace/orchestrators/plugin/install-flow.ts`: install composition root; `install-outcome.ts` holds the phase ledger body
 - `extensions/pi-claude-marketplace/orchestrators/plugin/update-flow.ts`: update ledger (hand-rolled heterogeneous undo, no `runPhases`)
+- `extensions/pi-claude-marketplace/domain/plugin-display.ts` selects each display field from the entry or local manifest.
 - `extensions/pi-claude-marketplace/domain/plugin-resolver.ts`: discriminated-union plugin resolver
 
 **Testing:**

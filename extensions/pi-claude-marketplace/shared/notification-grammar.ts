@@ -115,18 +115,14 @@ const ICON_PARTIALLY_INSTALLED = "◉";
 const ICON_PARTIALLY_AVAILABLE = "⊖";
 
 /**
- * PL-4 column-66 description truncation. Strings longer than 66 chars are
- * sliced to 63 chars and suffixed with `"..."`, landing exactly at column 66.
- * The column limit applies to the description TEXT; the 4-space indent prefix
- * is NOT counted. File-private; only used in `composeRowTailLines`.
+ * PL-4 counts the joined line in Unicode code points, excluding its indent.
  */
 const DESCRIPTION_MAX_COLS = 66;
 function truncateDescription(s: string): string {
-  if (s.length <= DESCRIPTION_MAX_COLS) {
-    return s;
-  }
-
-  return s.slice(0, DESCRIPTION_MAX_COLS - 3) + "...";
+  const points = Array.from(s);
+  return points.length <= DESCRIPTION_MAX_COLS
+    ? s
+    : points.slice(0, DESCRIPTION_MAX_COLS - 3).join("") + "...";
 }
 
 /**

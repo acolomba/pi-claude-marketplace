@@ -1070,6 +1070,19 @@ for (const [displayName, description, expected] of [
   });
 }
 
+test("PL-4: a letter outside the BMP counts once at both cut points", () => {
+  // arrange
+  const row = { status: "available", name: "alpha", reasons: [] } as const;
+
+  // act
+  const cut = composePluginLines({ ...row, description: "x".repeat(62) + "𝐀bcde" }, "user");
+  const whole = composePluginLines({ ...row, description: "𝐀".repeat(66) }, "user");
+
+  // assert
+  assert.deepStrictEqual(cut, ["  ○ alpha (available)", "    " + "x".repeat(62) + "𝐀..."]);
+  assert.deepStrictEqual(whole, ["  ○ alpha (available)", "    " + "𝐀".repeat(66)]);
+});
+
 test("truncates a long inventory description and preserves a short one", () => {
   // arrange
   const longDescription = "x".repeat(67);

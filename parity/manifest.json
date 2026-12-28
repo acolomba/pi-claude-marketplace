@@ -210,7 +210,7 @@
       ],
       "limits": [
         {
-          "text": "`list` and `info` show only the description of the marketplace entry, so a description that stands only in `plugin.json` is not shown there.",
+          "text": "`info` shows only the description of the marketplace entry, so a description that stands only in `plugin.json` is not shown there.",
           "requirement": "PMNF-01"
         }
       ],
@@ -220,6 +220,7 @@
     },
     {
       "id": "manifest.plugin.displayName",
+      "note": "A part works today: `list` and `search` show it when the catalog entry has none. `info` and `browse` do not show it.",
       "capability": "Gives the plugin a name for people, which the lists and dialogs show in place of `name`.",
       "state": "open",
       "requirement": "PMNF-01",
