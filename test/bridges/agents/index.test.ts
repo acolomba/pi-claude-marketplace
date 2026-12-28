@@ -22,10 +22,12 @@ import {
   prepareStagePluginAgents,
   rewriteAgents,
   unstagePluginAgents,
+  withToldGrants,
 } from "../../../extensions/pi-claude-marketplace/bridges/agents/index.ts";
 import {
   grantNoticesAfterSave as definingGrantNoticesAfterSave,
   leftOutNotices as definingLeftOutNotices,
+  withToldGrants as definingWithToldGrants,
 } from "../../../extensions/pi-claude-marketplace/bridges/agents/memory-grants.ts";
 import {
   abortPreparedAgents as definingAbortPreparedAgents,
@@ -164,6 +166,19 @@ describe("leftOutNotices", () => {
 
     // assert
     assert.strictEqual(agentsLeftOutNotices, expectedLeftOutNotices);
+  });
+});
+
+describe("withToldGrants", () => {
+  test("re-exports the defining binding", () => {
+    // arrange
+    const expectedWithToldGrants = definingWithToldGrants;
+
+    // act
+    const agentsWithToldGrants = withToldGrants;
+
+    // assert
+    assert.strictEqual(agentsWithToldGrants, expectedWithToldGrants);
   });
 });
 

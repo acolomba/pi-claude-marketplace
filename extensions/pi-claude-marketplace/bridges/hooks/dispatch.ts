@@ -1251,7 +1251,8 @@ function hookNotices(
  * hook-origin notification run. A notice goes only to the notify chokepoint,
  * never to the model. With no Pi API there is no run to open, so the notices
  * are dropped with a debug line; a notice that fails to show is debug-logged
- * and never fails the event. A start failure is recorded only once shown
+ * and never fails the event. The same holds for a function in the place of the
+ * notices, when it fails to give them. A start failure is recorded only once shown
  * (D-PG5-12). The main session shows the notices of a foreground child
  * (D-FCH-02).
  */
@@ -1259,18 +1260,19 @@ function showHookNotices(
   runtime: HooksRuntime,
   ctx: ExtensionContext,
   pi: ExtensionAPI | undefined,
-  notices: readonly (string | HookNotice)[],
+  source: readonly (string | HookNotice)[] | (() => readonly (string | HookNotice)[]),
 ): void {
-  if (notices.length === 0) {
-    return;
-  }
-
-  if (pi === undefined) {
-    hookDebugLog(`dispatch: no Pi API to show ${notices.length} hook notice(s)`);
-    return;
-  }
-
   try {
+    const notices = typeof source === "function" ? source() : source;
+    if (notices.length === 0) {
+      return;
+    }
+
+    if (pi === undefined) {
+      hookDebugLog(`dispatch: no Pi API to show ${notices.length} hook notice(s)`);
+      return;
+    }
+
     const host = runtime.host({ pi, ctx });
     const run = openNotificationRun(host.pi, { kind: "hook" });
     for (const notice of notices) {
@@ -1731,14 +1733,16 @@ export function uncheckedCallReporterFor(
       return;
     }
 
-    const notice = uncheckedCallNotice(call, {
-      hooks: runtime.getRoutingBucket("PreToolUse"),
-      memoryServers: tools.memoryServers,
-      nameOf: (memoryServer) =>
-        runtime.mcpServerFor({ piName: memoryServer, builtinServer: undefined, memoryServer })
-          ?.name ?? memoryServer,
+    showHookNotices(runtime, ctx, pi, () => {
+      const notice = uncheckedCallNotice(call, {
+        hooks: runtime.getRoutingBucket("PreToolUse"),
+        memoryServers: tools.memoryServers,
+        nameOf: (memoryServer) =>
+          runtime.mcpServerFor({ piName: memoryServer, builtinServer: undefined, memoryServer })
+            ?.name ?? memoryServer,
+      });
+      return notice === undefined ? [] : [notice];
     });
-    showHookNotices(runtime, ctx, pi, notice === undefined ? [] : [notice]);
   };
 }
 

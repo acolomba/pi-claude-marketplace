@@ -27,7 +27,8 @@
 // reports a server that waits when the scope has no `mcp-adapter.json`, because
 // a server of memory has no entry, and it names each agent that loses tools when
 // a server loses its entry (D-PO5-04). It writes no agent file: the agent grants
-// step does that at the next start.
+// step does that at the next start. The agents index stores what the run named, so
+// that step does not name it again.
 //
 // GEN-02: a scope of another generation keeps its files. The step asks the
 // generation probe before it takes the scope's lock, as the agent grants step
@@ -35,7 +36,7 @@
 //
 // NFR-5: no network. This module stays outside `NETWORK_SEAMS`.
 
-import { grantNoticesAfterSave } from "../../bridges/agents/index.ts";
+import { grantNoticesAfterSave, withToldGrants } from "../../bridges/agents/index.ts";
 import {
   ADAPTER_SERVER_KEYS,
   partitionServers,
@@ -50,7 +51,7 @@ import {
 import { mcpOptionBlock } from "../../domain/claude-mcp-variables.ts";
 import { generatedMcpServerKey } from "../../domain/name.ts";
 import { declaredOptions, ownedOptions } from "../../domain/user-config.ts";
-import { loadAgentsIndex } from "../../persistence/agents-index-io.ts";
+import { loadAgentsIndex, saveAgentsIndex } from "../../persistence/agents-index-io.ts";
 import { locationsFor } from "../../persistence/locations.ts";
 import { optionOwnerOf } from "../../persistence/option-owner.ts";
 import { readSavedOptions } from "../../persistence/saved-options.ts";
@@ -60,10 +61,14 @@ import { McpConfigFileError } from "../../shared/errors-bridges.ts";
 import { errorMessage } from "../../shared/errors.ts";
 import { pathExists } from "../../shared/fs-utils.ts";
 import { ownValue } from "../../shared/own-key.ts";
-import { withLockedStateTransaction } from "../../transaction/with-state-guard.ts";
+import {
+  withExistingScopeLock,
+  withLockedStateTransaction,
+} from "../../transaction/with-state-guard.ts";
 import { recordedMcpServers, recordedServersSourceFor } from "../mcp/recorded-servers.ts";
 import { otherGenerationScopes } from "../state-generation.ts";
 
+import type { SavedOwner } from "../../bridges/agents/index.ts";
 import type { McpConfigDoc } from "../../bridges/mcp/adapter-doc.ts";
 import type { OwnerServerFacts } from "../../bridges/mcp/index.ts";
 import type { ClaudeEnv } from "../../domain/claude-mcp-variables.ts";
@@ -213,18 +218,52 @@ async function readableAdapterFile(filePath: string): Promise<McpConfigDoc | und
 }
 
 /**
+ * D-PO5-04: stores in the agents index what the notices of this save name. It reads
+ * the index again under the scope's state lock. A failure, such as a held lock, gives
+ * a debug line, and the next load then names the agents once more.
+ */
+async function storeToldGrants(
+  { scope, cwd, plugin, marketplace }: PluginServersInput,
+  servers: ReadonlySet<string>,
+): Promise<void> {
+  const locations = locationsFor(scope, cwd);
+  try {
+    await withExistingScopeLock(locations, async (assertLockHeld) => {
+      const { agents, corruptions } = await loadAgentsIndex(locations);
+      const told = withToldGrants({ scope, plugin, marketplace }, agents, servers);
+      // T-04-13: a save would lose a corrupt row.
+      if (told !== agents && corruptions.length === 0) {
+        assertLockHeld();
+        await saveAgentsIndex(locations, { schemaVersion: 1, agents: told });
+      }
+    });
+  } catch (err) {
+    hookDebugLog(
+      `agents of ${plugin}@${marketplace} that lose MCP tools can be named again: ${errorMessage(err)}`,
+      "mcp",
+    );
+  }
+}
+
+/**
  * D-PO5-04: the notices on the agents of the plugin that lose tools, because
  * the servers with the keys `servers` run without an entry. The index is read
  * without the lock, because the answer is only a message. The values are saved
  * already, so an index that cannot be read gives a debug line and no notice.
  */
 async function agentGrantNotices(
-  { scope, cwd, plugin, marketplace }: PluginServersInput,
+  input: PluginServersInput,
   servers: ReadonlySet<string>,
 ): Promise<readonly McpConfigNotice[]> {
+  const { scope, cwd, plugin, marketplace } = input;
   try {
     const { agents } = await loadAgentsIndex(locationsFor(scope, cwd));
-    return grantNoticesAfterSave({ scope, plugin, marketplace }, agents, servers);
+    const owner: SavedOwner = { scope, plugin, marketplace };
+    if (withToldGrants(owner, agents, servers) !== agents) {
+      await storeToldGrants(input, servers);
+    }
+
+    return grantNoticesAfterSave(owner, agents, servers);
   } catch (err) {
     hookDebugLog(
       `agents of ${plugin}@${marketplace} that lose MCP tools not named: ${errorMessage(err)}`,

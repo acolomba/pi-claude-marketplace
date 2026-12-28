@@ -108,3 +108,69 @@ None.
 ## Threat Flags
 
 None -- no security-relevant surface outside the plan's `<threat_model>` was introduced.
+
+## After the review
+
+The review of this part found two small cases in which an agent or a hook that names a tool of a server in memory neither worked nor was reported. Both are closed. This section replaces what is said above about these cases.
+
+### An agent that a load gives a shorter list
+
+The grants step can rewrite a generated agent into the memory form, after a switch from Pi's built-in MCP to pi-mcp-adapter or after a change by hand. A grant of single tools is then left out, and only `info` said so.
+
+`rewriteAgents` in `bridges/agents/grant-rewrite.ts` now returns the existing notice `agent-grant-left-out` for each grant that the new file leaves out and that the user does not know of. It returns them after the index is saved.
+
+| Point to watch | What the code does |
+| --- | --- |
+| The run at `session_start` | It shows nothing. It returns its notices, `index.ts` keeps them, and the run at the end of the load shows them in one message with its own. No step of this extension shows a notice at `session_start`, and `runtime-servers.ts` waits for the end of the load in the same way |
+| The next load | The row's `memoryForm` holds the left-out grants, so nothing is new |
+| After `configure` or `install --config` | The save shows the notice while the file still holds the longer list. It now stores the named grants in the row (`toldLeftOut`), and the rewrite takes the member out |
+| A secret that is taken back before the next load | The next pass, or the next save, takes the member out, so a later loss is named again |
+| A file that the user edited | It is not rewritten, and nothing is named |
+
+### A hook after a call whose arguments changed
+
+`keepReached` in `bridges/hooks/open-calls.ts` compared the arguments only. It found no open call when another extension changed them after the hooks, or when they are over the copy limits. It now looks at all open calls then, and the one that asks for the tool keeps it.
+
+The rule is stricter than the reviewer's sketch: when more than one open call asks for the tool, none keeps it, also when they ask in the same way, because the arguments that would tell them apart are not known. The side of the `PreToolUse` hooks (`reaching`) is not changed, so a hook that judged other arguments still runs again at the check. The unit test "keeps no tool of a call with other arguments" stated the old rule and now states the new one.
+
+### A notice that cannot be built
+
+`uncheckedCallNotice` ran outside the `try` of `showHookNotices`. It now runs inside, so a failure gives one debug line and the call goes on.
+
+### Evidence after the review
+
+| Check | Result |
+| --- | --- |
+| "A load names once the agent that loses its single tool after a secret written by hand", "A switch back to pi-mcp-adapter names once the agent that loses its single tool of a server that runs without an entry", and "A hook whose pattern leaves out the tools that start with get_ runs once after a failed direct call whose arguments another extension changed on a server without an entry", without the change to `extensions/` | 3 failed: no notice, no notice, and no run of the hook `pattern` |
+| "Saving a secret names the agent that loses its single tool, and the next start does not name it again", without `toldLeftOut` | failed: a second notice |
+| The new unit cases of `open-calls.test.ts` and `dispatch.test.ts` against the earlier sources | 6 failed, the others state what stays the same |
+| `features/mcp-server/{agent-grants,implementation-switch,secrets}.feature`, profile `adapter` | 34, 3, and 51 scenarios passed, each part under 45 seconds |
+| `features/hook/mcp-*.feature`, profile `adapter`, in 3 parts | 87 scenarios passed |
+| The same files, profile `builtin` | 49 scenarios passed |
+| Direct coverage of the changed sources | 100% each |
+| `test/index.test.ts`, `npm run test:integration`, type check, ESLint, `npm run fallow`, `npm run check:features` | passed |
+
+### Final text of AR-05-13
+
+> A `PreToolUse` hook with a pattern can miss a call to a server without an entry when the check just before the call does not run (AR-05-21). A tool then can pass by an unusual spelling of its name, and the user reads a notice. A hook with `*` still runs before each call that the model makes. For a call from another extension or from the page of an MCP app, this check is the only one, so then no hook runs. At this check, a hook can deny the call, but it cannot change its input, and `continue: false` does not end the turn. `PostToolUse` and `PostToolUseFailure` hooks do not run for a call from another extension or from a page. After a call of the model, they are selected by the tool that the call reached, also when it failed. A pattern can miss such a call only when it is not certain which tool the call reached. The cases are: equal calls at the same time that ask for different tools; arguments that another extension changed after the hooks, or that are over the size limits, while a second open call asks for the same tool; a request of an unknown form; and a resource tool whose name in Pi ends in a hash. A script that compares `tool_name` gets the name as the call spells it, so it must accept `_` for `-` and a shortened name that ends in a hash.
+
+### Final text of AR-05-21
+
+> The check just before a call does not run when another extension answers the request of pi-mcp-adapter first, when it makes the request read-only, or when the request has a shape that this extension does not know. The call then goes on. The user reads a hook notice that says what to do: in the first two cases once in a load for each server, when a matching hook had not run for the call, and in the third case once in a load, when a hook can be for a tool of a server without an entry. The debug log has one line for each such call, and one more when the notice itself cannot be built or shown. The check also does not run for a call that another extension sends over the adapter's event from inside a running call of an `mcp_tool` hook, and no notice tells that. An installed extension runs with full rights in Pi, and a conformance test checks the shape against the installed release.
+
+### Files beyond the named ones
+
+- `persistence/agents-index-schema.ts` and `orchestrators/reconcile/option-withhold.ts` hold and write `toldLeftOut`.
+- `docs/agents-compatibility.md` and `.planning/codebase/ARCHITECTURE.md` said that only a command names a left-out grant, or described the step.
+- `features/lib/mcp-call-rewriter.ts` is the other extension that changes the arguments of a call.
+
+### Questionable decisions after the review
+
+- `toldLeftOut` is a new optional member of an agents-index row. A mark in memory would be lost when Pi restarts, and a rewrite of the agent during `configure` would change the agents of the running session. The cost is one more index write by a save that takes a grant away.
+- When the scope's lock is held during that write, the save still shows its notice, and the next load shows it once more. The other choice, a notice that can get lost, is worse.
+- The load shows the notice also without pi-subagents, as an install does.
+- When the index cannot be saved after a rewrite, the run shows no notice. The load that saves it later shows the notice.
+
+### Threat flags after the review
+
+None -- no security-relevant surface outside the plan's `<threat_model>` was introduced. `toldLeftOut` holds server keys and tool names, never a value.
