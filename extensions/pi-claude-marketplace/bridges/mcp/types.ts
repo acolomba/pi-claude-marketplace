@@ -31,6 +31,8 @@ export interface StageMcpInput {
   readonly pluginName: string;
   /** The name in front of each server, from componentPrefix (D-CPL5-01). */
   readonly prefix: string;
+  /** The prefix under which this plugin's servers last ran (D-CPL5-03). */
+  readonly previousPrefix?: string | undefined;
   /** Already-resolved per-plugin servers from the domain plugin resolver. */
   readonly servers: Record<string, unknown>;
   /** Absolute install path substituted for `${CLAUDE_PLUGIN_ROOT}` and injected into stdio env (MENV-01/02). */

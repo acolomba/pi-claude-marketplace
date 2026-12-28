@@ -48,6 +48,7 @@ const stageMcpInput: StageMcpInput = {
   options: undefined,
 } satisfies StageMcpInput;
 void stageMcpInput;
+void ({ ...stageMcpInput, previousPrefix: "old" } satisfies StageMcpInput);
 
 const stagedMcpRecord: StagedMcpRecord = {
   generatedName: "search",

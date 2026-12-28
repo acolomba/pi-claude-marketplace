@@ -56,6 +56,7 @@ import {
   readMcpConfigDoc,
   restoredOverrideNames,
   storedChoicesFor,
+  withMovedServerKeys,
   withPluginServersKeepingChoices,
   type McpConfigDoc,
 } from "./adapter-doc.ts";
@@ -107,7 +108,6 @@ const mcpReplacementInternals = new WeakMap<
 >();
 
 interface McpCollisionCheck {
-  readonly cwd: string;
   readonly names: readonly string[];
   readonly ours: Readonly<Record<string, unknown>>;
   readonly theirs: Readonly<Record<string, unknown>>;
@@ -178,12 +178,7 @@ function precedenceOf(walk: McpSourceWalk, sourcePath: string): number {
  * spelling that only folds equal to the name is a rename, so the other sources
  * are still walked for the new key.
  */
-async function assertNoMcpCollisions(check: McpCollisionCheck): Promise<void> {
-  if (check.names.length === 0) {
-    return;
-  }
-
-  const walk = await walkMcpSources(check.cwd);
+function assertNoMcpCollisions(walk: McpSourceWalk, check: McpCollisionCheck): void {
   for (const name of check.names) {
     if (
       Object.hasOwn(check.ours, name) &&
@@ -369,6 +364,23 @@ function toolRuleNotices(
   });
 }
 
+/** Include servers that wait for options. The record will lose their old prefix too. */
+function movedServerKeys(input: StageMcpInput): ReadonlyMap<string, string> {
+  const moves = new Map<string, string>();
+  const { prefix, previousPrefix = prefix } = input;
+  if (previousPrefix !== prefix) {
+    for (const server of Object.keys(input.servers)) {
+      const oldKey = generatedMcpServerKey(previousPrefix, server);
+      const newKey = generatedMcpServerKey(prefix, server);
+      if (oldKey !== newKey) {
+        moves.set(oldKey, newKey);
+      }
+    }
+  }
+
+  return moves;
+}
+
 /**
  * ANAME-01: the plugin's servers under their generated keys, in declared
  * order. `safeSet` keeps every key an own property (WR-01).
@@ -510,13 +522,13 @@ function adapterSubstitution(input: StageMcpInput): {
  * (D-PG9-14), then one `option-blocked` notice per server left out because
  * its fields name a plugin option with no value; such a server is in no
  * entry, collision check, or record (D-PG10-21). AS-8 noop
- * short-circuits when there is nothing new and nothing previously-ours -- in
+ * short-circuits when there is nothing to add, remove or move -- in
  * that case `commitPreparedMcp` writes no file (PRD success criterion: AS-8
  * noop produces no `mcp-adapter.json`). It never reads the scope's `mcp.json`
  * (RMV-03).
  *
  * Throws `McpConfigFileError` when the target cannot be read and there are
- * servers to stage (AFILE-02), and `McpServerCollisionError` when another
+ * servers to stage or rename (AFILE-02), and `McpServerCollisionError` when another
  * source defines a new key in full.
  */
 export async function prepareStageMcpServers(input: StageMcpInput): Promise<PreparedMcpStaging> {
@@ -529,11 +541,15 @@ export async function prepareStageMcpServers(input: StageMcpInput): Promise<Prep
   const keyed = keyedServers(input, servers);
   const newKeys = Object.keys(keyed);
 
-  const config = await readTargetConfig(locations.mcpAdapterJsonPath, newKeys.length > 0, {
+  // Refuse an unreadable file before the record loses the old prefix,
+  // even if every server waits for an option.
+  const moves = movedServerKeys(input);
+  const hasWork = newKeys.length > 0 || moves.size > 0;
+  const original = await readTargetConfig(locations.mcpAdapterJsonPath, hasWork, {
     pluginName,
     marketplaceName,
   });
-  if (config instanceof McpConfigFileError) {
+  if (original instanceof McpConfigFileError) {
     // AS-8 / AFILE-02: nothing is written, so the unreadable file keeps its
     // bytes, and the orchestrator tells the user it was left unchanged.
     const leftUnchanged: McpConfigFileNotice = {
@@ -544,30 +560,35 @@ export async function prepareStageMcpServers(input: StageMcpInput): Promise<Prep
     return noopStaging([leftUnchanged, ...blockedNotices]);
   }
 
-  // Partition existing into ours-vs-theirs by marker (MC-5).
-  const { ours, overlays, theirs, keptOverrides } = partitionServers(
-    config,
-    pluginName,
-    marketplaceName,
-  );
+  const before = partitionServers(original, pluginName, marketplaceName);
+  let config = original;
+  if (hasWork) {
+    const check = {
+      names: newKeys,
+      ours: before.ours,
+      theirs: before.theirs,
+      targetPath: locations.mcpAdapterJsonPath,
+      pluginName,
+      marketplaceName,
+    };
+    const walk = await walkMcpSources(cwd);
+    // A moved entry must not make a new key look like a self-replacement.
+    assertNoMcpCollisions(walk, check);
+    config = withMovedServerKeys(original, {
+      pluginName,
+      marketplaceName,
+      moves,
+      definedElsewhere: (key) => otherDeclarers(walk, check, key).length > 0,
+    });
+  }
 
-  // AFILE-05 / MC-4: any other full definition of a new key refuses.
-  await assertNoMcpCollisions({
-    cwd,
-    names: newKeys,
-    ours,
-    theirs,
-    targetPath: locations.mcpAdapterJsonPath,
-    pluginName,
-    marketplaceName,
-  });
-
-  // AS-8 noop: nothing new AND nothing previously-ours. Don't materialize the
-  // file; commit returns the noop result without touching disk.
-  if (newKeys.length === 0 && Object.keys(ours).length === 0) {
+  // A server waiting for an option can still have a stub or a stored choice.
+  if (newKeys.length === 0 && Object.keys(before.ours).length === 0 && config === original) {
     return noopStaging(blockedNotices);
   }
 
+  const { ours, overlays, keptOverrides } =
+    config === original ? before : partitionServers(config, pluginName, marketplaceName);
   // AFILE-06: each new entry carries the user's fields from the entry it
   // replaces. A marker-less override stub under the selected key wins over the
   // plugin's previous marked entry. The new entry keeps the absorbed stub, or

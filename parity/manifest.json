@@ -392,11 +392,15 @@
     {
       "id": "manifest.plugin.name",
       "capability": "Gives the plugin its name, which stands in front of the names of all its components, as in `/<name>:<command>`.",
-      "state": "open",
-      "requirement": "PMNF-02",
-      "note": "Here the name of the marketplace entry stands in front. The two differ only when the author wrote two names.",
+      "state": "shipped",
       "claudeCode": "2.1.358",
-      "source": "https://code.claude.com/docs/en/plugins/manifest-reference#name"
+      "source": "https://code.claude.com/docs/en/plugins/manifest-reference#name",
+      "scenarios": [
+        "features/plugin/install.feature :: The components of a plugin carry the name of its plugin.json",
+        "features/workflow/listing.feature :: A workflow command carries the name of the plugin.json",
+        "features/agent/listing.feature :: An agent is listed under the name of its plugin's plugin.json",
+        "features/mcp-server/listing.feature :: A tool of a plugin server carries the name of the plugin.json"
+      ]
     },
     {
       "id": "manifest.plugin.network",

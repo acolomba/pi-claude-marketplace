@@ -397,6 +397,16 @@ One exception exists. If the plugin's own entry sets one of these fields, the pl
 
 You can also write an override before the install: an entry under the server's key with no `command` and no `url`. The install keeps that override inside the plugin's entry. If the plugin sets a field of the override, that field stops applying, and the install shows a warning that names the field. If a later version of the plugin stops setting the field, your value applies again. When you uninstall or disable the plugin, this extension writes your override back, with your own value of each field that the plugin set. For the exact notice and the full list of commands that write the override back, see [MCP server override kept](output-catalog.md#mcp-server-override-kept-afile-06).
 
+### When a server gets a new name
+
+If an update, reinstall or enable changes the server key, your values move with it in the plugin's own scope (D-CPL5-03). A value you already set under the new key wins. An override stub stays where it is if another source defines that server. If the plugin drops a server, its stored choices stay under the old key.
+
+An install after an uninstall looks under the current name and the marketplace entry name. If `plugin.json` changed from one other name to another while the plugin was gone, copy your values to the new key.
+
+Pi's `mcp.json` and project overrides for user-scope plugins stay as you wrote them. Change those entries yourself. If you used `/mcp-adapter disable` for a user-scope server, run it again in that project with the new key.
+
+pi-mcp-adapter keeps OAuth sign-ins and approvals for project servers under each server's name. Sign in or approve the server again. Use the new names in your agent files, `mcp:` overrides, hooks and tool limits.
+
 ## Hooks and agents
 
 Plugin hooks see ordinary MCP tools by their Claude Code names (ANAME-02). The matcher `mcp__plugin_foo_api__query` fires for that tool, and `mcp__plugin_foo_api__.*` fires for every tool of the server. `if` predicates work the same way. For a name pi-mcp-adapter shortens, a matcher or `if` field with the full Claude Code name still matches. When any hook of a tool event spells that full name, every hook of the event receives it. Without such a hook, `PostToolUse` receives the full name from a successful result, while `PreToolUse` and `PostToolUseFailure` receive the shortened name. On those two events, a server prefix longer than the 55 retained characters cannot match the shortened name (D-PG1-08, `features/hook/mcp-tool-names.feature`). See [Tool name mapping](hooks-compatibility.md#tool-name-mapping).

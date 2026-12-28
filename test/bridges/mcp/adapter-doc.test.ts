@@ -15,6 +15,7 @@ import {
   readMcpConfigDoc,
   restoredOverrideNames,
   storedChoicesFor,
+  withMovedServerKeys,
   withPluginServersKeepingChoices,
   type McpConfigDoc,
   type McpServerKey,
@@ -1534,4 +1535,136 @@ describe("withPluginServersKeepingChoices", () => {
       assert.deepStrictEqual(next, { _piClaudeMarketplace: member, mcpServers: {} });
     });
   }
+});
+
+describe("withMovedServerKeys", () => {
+  const owner = ACME_MARKER;
+  const move = {
+    pluginName: "acme",
+    marketplaceName: "catalog",
+    moves: new Map([["old", "new"]]),
+    definedElsewhere: () => false,
+  };
+  const own = { command: "run", disabled: true, approveTools: true, _piClaudeMarketplace: owner };
+  const foreign = { command: "other", _piClaudeMarketplace: { ...owner, plugin: "other" } };
+
+  for (const [label, doc] of [
+    ["no old key", {}],
+    ["another plugin's entry", { mcpServers: { old: foreign } }],
+    ["a foreign destination", { mcpServers: { old: own, new: foreign } }],
+    ["a malformed store", { _piClaudeMarketplace: { serverChoices: [] } }],
+  ] as const) {
+    test(`returns the original config for ${label}`, () => {
+      // arrange
+      const config = configOf(doc);
+
+      // act & assert
+      assert.strictEqual(withMovedServerKeys(config, move), config);
+    });
+  }
+
+  test("moves an entry intact and leaves a stub for another source", () => {
+    // arrange
+    const stub = { disabled: true };
+    const config = configOf({ mcpServers: { old: own }, "mcp-servers": { old: stub } });
+
+    // act
+    const moved = withMovedServerKeys(config, { ...move, definedElsewhere: () => true });
+
+    // assert
+    assert.deepStrictEqual(
+      moved,
+      configOf({ mcpServers: { new: own }, "mcp-servers": { old: stub } }),
+    );
+    assert.deepStrictEqual(
+      config,
+      configOf({ mcpServers: { old: own }, "mcp-servers": { old: stub } }),
+    );
+  });
+
+  test("a destination wins each field and keeps its own transport", () => {
+    // arrange
+    const config = configOf({
+      mcpServers: { old: own, new: { disabled: false } },
+      "mcp-servers": { old: { debug: true, disabled: false }, new: own },
+    });
+
+    // act
+    const moved = withMovedServerKeys(config, move);
+
+    // assert
+    assert.deepStrictEqual(
+      moved,
+      configOf({
+        mcpServers: { new: { disabled: false, approveTools: true } },
+        "mcp-servers": { new: { debug: true, ...own } },
+      }),
+    );
+    assert.strictEqual(withMovedServerKeys(config, { ...move, moves: new Map() }), config);
+  });
+
+  test("a destination without a caFile keeps the old origin until the next stage", () => {
+    // arrange
+    const old = { url: "https://old.example", caFile: "old.pem", _piClaudeMarketplace: owner };
+    const config = configOf({
+      mcpServers: { old, new: { url: "https://other.example", _piClaudeMarketplace: owner } },
+    });
+
+    // act
+    const moved = withMovedServerKeys(config, move);
+
+    // assert
+    assert.deepStrictEqual(moved, configOf({ mcpServers: { new: old } }));
+  });
+
+  test("an existing choice wins only for the same owner", () => {
+    // arrange
+    const choice = { ...owner, fields: { disabled: true } };
+    const recent = { ...owner, fields: { debug: true } };
+    const config = configOf({
+      _piClaudeMarketplace: {
+        serverChoices: {
+          old: choice,
+          new: recent,
+          first: choice,
+          last: { ...recent, marketplace: "other" },
+        },
+      },
+    });
+
+    // act
+    const moved = withMovedServerKeys(config, {
+      ...move,
+      moves: new Map([
+        ["old", "new"],
+        ["first", "last"],
+      ]),
+    });
+
+    // assert
+    assert.deepStrictEqual(
+      moved,
+      configOf({ _piClaudeMarketplace: { serverChoices: { new: recent, last: choice } } }),
+    );
+  });
+
+  test("a destination stub keeps the origin of the old caFile and its own fields", () => {
+    // arrange
+    const old = { url: "https://old.example", caFile: "old.pem", _piClaudeMarketplace: owner };
+    const stub = { disabled: true };
+    const config = configOf({ mcpServers: { old, new: stub } });
+
+    // act
+    const moved = withMovedServerKeys(config, move);
+
+    // assert
+    assert.deepStrictEqual(
+      moved,
+      configOf({
+        mcpServers: {
+          new: { ...old, ...stub, _piClaudeMarketplace: { ...owner, keptOverride: stub } },
+        },
+      }),
+    );
+  });
 });
