@@ -432,6 +432,25 @@ export const PLUGIN_INFO_FIXTURES: FixtureMap = {
       },
     },
 
+    "available-with-no-effect-fields-note": {
+      pi: piWithBothLoaded(),
+      message: {
+        kind: "plugin-info",
+        marketplaceName: "community-mp",
+        marketplaceScope: "user",
+        marketplaceDetails: { autoupdate: false },
+        plugin: {
+          status: "available",
+          name: "lint-kit",
+          version: "0.5.0",
+          description: "Checks the style of each file.",
+          notes: ["plugin.json has fields that have no effect here: category, logo, scripts"],
+          componentsResolved: true,
+          components: { skills: ["lint"] },
+        },
+      },
+    },
+
     // D-CPL5-08: a refused entry gives no version and no component.
     "unavailable-with-refused-marketplace-entry-note": {
       pi: piWithBothLoaded(),
