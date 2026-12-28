@@ -100,7 +100,11 @@ import { loadMergedScopeConfig } from "../../persistence/config-merge.ts";
 import { locationsFor } from "../../persistence/locations.ts";
 import { declaredDependencies } from "../../shared/concerns/soft-dep.ts";
 import { hookDebugLog } from "../../shared/debug-log.ts";
-import { errorMessage, WorkflowPlacementRefusedError } from "../../shared/errors.ts";
+import {
+  EngineRangeError,
+  errorMessage,
+  WorkflowPlacementRefusedError,
+} from "../../shared/errors.ts";
 import {
   notify,
   notifyDiagnostic,
@@ -741,6 +745,7 @@ function pushInstallOutcomes(
     // other reconcile disable uses.
     outcomes.push({
       kind: "plugin-disabled",
+      ...(result.engineNote !== undefined && { engineNote: result.engineNote }),
       scope: op.scope,
       marketplace: op.marketplace,
       plugin: op.plugin,
@@ -1035,7 +1040,7 @@ interface PluginToggleAxes {
 type InstalledRowFacts = Pick<
   EnableDegradationSignals,
   "orphanRewake" | "hookTypeMismatch" | "hookMatcherMismatch" | "degradedKinds"
-> & { readonly componentNames?: ComponentNames };
+> & { readonly componentNames?: ComponentNames; readonly engineNote?: string };
 
 /**
  * SURF-05 / D-63-08 / WARN-01 / D-86-03: the component names and degradation signals an install
@@ -1049,6 +1054,7 @@ type InstalledRowFacts = Pick<
  */
 function installedRowFacts(result: InstalledRowFacts): InstalledRowFacts {
   return {
+    ...(result.engineNote !== undefined && { engineNote: result.engineNote }),
     ...(result.componentNames !== undefined && { componentNames: result.componentNames }),
     ...(result.orphanRewake === true && { orphanRewake: true }),
     ...(result.hookTypeMismatch === true && { hookTypeMismatch: true }),
@@ -1082,6 +1088,7 @@ function toggleFailureFields(result: {
   }
 
   const cause =
+    result.error instanceof EngineRangeError ||
     result.error instanceof WorkflowPlacementRefusedError
       ? result.error
       : redactedGitFailure(result.error);

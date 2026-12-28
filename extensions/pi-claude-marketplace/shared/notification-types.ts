@@ -325,7 +325,9 @@ export type Reason =
   | "workflow name taken"
   // D-SI-02 / WISO-04: a removal kept a workflow file, because another scope's
   // records claim it too.
-  | "workflow kept";
+  | "workflow kept"
+  // D-CPL5-06: the plugin needs another Claude Code release.
+  | "engines mismatch";
 
 /** Reasons that describe a content row rather than marketplace absence. */
 export type ContentReason = Exclude<

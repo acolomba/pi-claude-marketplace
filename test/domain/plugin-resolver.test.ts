@@ -644,6 +644,37 @@ describe("resolveStrict", () => {
     ]);
   });
 
+  for (const [engines, partial] of [
+    [{ "claude-code": ">99" }, false],
+    [42, true],
+    [undefined, false],
+  ] as const) {
+    test("passes through raw engines " + JSON.stringify(engines), async () => {
+      // arrange
+      const root = pathUnderMarketplace("./local");
+      const context = resolveContext(marketplaceRoot, {
+        [root]: "dir",
+        [path.join(root, "skills")]: "dir",
+        [path.join(root, ".claude-plugin", "plugin.json")]: {
+          contents: JSON.stringify({
+            name: "p1",
+            engines,
+            ...(partial && { settings: { agent: "reviewer" } }),
+          }),
+        },
+      });
+
+      // act
+      const plugin = await resolveStrict(pluginEntry(), context);
+
+      // assert
+      assert.equal(plugin.state, partial ? "partially-available" : "installable");
+      assert.ok(plugin.installable);
+      assert.deepEqual(plugin.manifestEngines, engines);
+      assert.equal(Object.hasOwn(plugin, "manifestEngines"), engines !== undefined);
+    });
+  }
+
   for (const [name, manifestName] of [
     ["tools", "Tools"],
     ["é", "e\u0301"],
@@ -670,6 +701,7 @@ describe("resolveStrict", () => {
         // assert
         assert.strictEqual(plugin.state, "installable");
         assert.strictEqual(plugin.name, name);
+        assert.equal(Object.hasOwn(plugin, "manifestEngines"), false);
         assert.strictEqual(
           Object.hasOwn(plugin, "manifestName"),
           manifestName !== undefined && manifestName !== name,

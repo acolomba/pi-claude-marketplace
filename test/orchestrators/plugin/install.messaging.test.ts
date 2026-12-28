@@ -21,6 +21,7 @@ import {
   InstallMarketplaceAddError,
   PluginShapeError,
   StateLockHeldError,
+  EngineRangeError,
   WorkflowFolderSharedError,
 } from "../../../extensions/pi-claude-marketplace/shared/errors.ts";
 import { composePluginLines } from "../../../extensions/pi-claude-marketplace/shared/notification-grammar.ts";
@@ -920,6 +921,37 @@ describe("composeInstallFailureMessage", () => {
       reasons: ["lock held"],
       scope: "project",
       cause: failure,
+      severity: "error",
+      needsReload: false,
+    });
+  });
+
+  test("reports the range refusal on the install row", () => {
+    // arrange
+    const refusal = new EngineRangeError("needs another release", {
+      plugin: "helper",
+      version: undefined,
+      misfit: { range: ">99", needsNewer: true },
+    });
+
+    // act
+    const message = composeInstallFailureMessage({
+      err: refusal,
+      plugin: "helper",
+      scope: "project",
+      version: undefined,
+      rolledBackPartial: false,
+      rollbackPartials: [],
+      entityErrorRow: undefined,
+    });
+
+    // assert
+    assert.deepStrictEqual(message, {
+      status: "failed",
+      name: "helper",
+      reasons: ["engines mismatch"],
+      scope: "project",
+      cause: refusal,
       severity: "error",
       needsReload: false,
     });

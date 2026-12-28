@@ -405,6 +405,7 @@ test("a materialized member's outcome carries what its own ledger summary report
   const barBase = unmaterializedSummary(locations, environment.cwd, closureMember("bar"));
   const barSummary: InstallLedgerSummary = {
     ...barBase,
+    engineNote: "bar needs another release",
     version: "1.2.3",
     stagedAgentNames: ["bar-agent"],
     frontmatterDegradations: [
@@ -472,6 +473,7 @@ test("a materialized member's outcome carries what its own ledger summary report
       marketplace: MARKETPLACE,
       requiredBy: `foo@${MARKETPLACE}`,
       version: "1.2.3",
+      engineNote: "bar needs another release",
       unsupported: ["outputStyles"],
       orphanRewake: true,
       hookTypeMismatch: true,

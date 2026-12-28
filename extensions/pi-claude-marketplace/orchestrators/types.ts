@@ -853,6 +853,7 @@ export type PluginConvergeFn = (target: PluginConvergeTarget) => Promise<PluginU
 export type InstallPluginOutcome =
   | ({
       readonly status: "installed";
+      readonly engineNote?: string;
       readonly componentNames?: ComponentNames;
       readonly resourcesChanged: boolean;
       readonly declaresAgents: boolean;

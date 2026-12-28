@@ -3,6 +3,7 @@ import test from "node:test";
 
 import {
   appendCause,
+  noteCause,
   constraintCauseFor,
   revisionCommits,
   revisionVersionSlot,
@@ -1179,4 +1180,17 @@ test("appends a note to an empty cause or a chain without changing earlier error
   );
   assert.deepStrictEqual(first, new Error("first"));
   assert.deepStrictEqual(pair, new Error("first", { cause: new Error("second") }));
+});
+
+test("noteCause keeps a missing note absent and wraps a present one", () => {
+  // arrange
+  const note = "local copy";
+
+  // act
+  const absent = noteCause(undefined);
+  const present = noteCause(note);
+
+  // assert
+  assert.deepEqual(absent, {});
+  assert.deepEqual(present, { cause: new Error(note) });
 });

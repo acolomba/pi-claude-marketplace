@@ -347,3 +347,8 @@ export function appendCause(cause: Error | undefined, note: string): Error {
     cause: appendCause(cause.cause instanceof Error ? cause.cause : undefined, note),
   });
 }
+
+/** Carries an install note on the existing cause line. */
+export function noteCause(note: string | undefined): { readonly cause?: Error } {
+  return note === undefined ? {} : { cause: new Error(note) };
+}

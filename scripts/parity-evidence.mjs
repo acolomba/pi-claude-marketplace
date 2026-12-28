@@ -360,8 +360,7 @@ function bareValue(node) {
   return isWrapper && node.arguments?.length === 1 ? bareValue(node.arguments[0]) : node;
 }
 
-/** The texts of the list constant `name` in `file`, read from the syntax tree. */
-export function readCodeTable(projectRoot, file, name) {
+function readConstant(projectRoot, file, name) {
   const source = readFileSync(path.join(projectRoot, file), "utf8");
   const tree = ts.createSourceFile(file, source, ts.ScriptTarget.ESNext, true);
   const constant = tree.statements
@@ -373,7 +372,22 @@ export function readCodeTable(projectRoot, file, name) {
     throw new Error(`${file} has no constant ${name}, which the gate compares with the ledger`);
   }
 
-  const value = bareValue(constant.initializer);
+  return bareValue(constant.initializer);
+}
+
+/** Reads a text constant without running the extension. */
+export function readCodeText(projectRoot, file, name) {
+  const value = readConstant(projectRoot, file, name);
+  if (!ts.isStringLiteralLike(value)) {
+    throw new Error(`${file}: ${name} is not a text constant`);
+  }
+
+  return value.text;
+}
+
+/** The texts of the list constant `name` in `file`, read from the syntax tree. */
+export function readCodeTable(projectRoot, file, name) {
+  const value = readConstant(projectRoot, file, name);
 
   if (!ts.isArrayLiteralExpression(value) || !value.elements.every(ts.isStringLiteralLike)) {
     throw new Error(`${file}: ${name} is not a plain list of texts, so the gate cannot read it`);

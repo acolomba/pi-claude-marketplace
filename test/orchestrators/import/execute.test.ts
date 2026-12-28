@@ -61,6 +61,7 @@ import { WorkflowTargetOccupiedError } from "../../../extensions/pi-claude-marke
 import {
   ConcurrentInstallError,
   DependencyCascadeError,
+  EngineRangeError,
   FetchedUrlCause,
   GitCommandError,
   InstallMarketplaceAddError,
@@ -7559,3 +7560,50 @@ test("D-SG-22: an import names the clone each enable ran on its row, and an enab
   );
   verifyBoundary();
 });
+
+for (const refused of [true, false]) {
+  test(
+    "import reports a " + (refused ? "refused" : "local") + " plugin's engine range",
+    async (t) => {
+      // arrange
+      const { cwd } = await createHermeticScopes(t, "import-engine");
+      const { ctx, notifications, verifyBoundary } = createNotificationBoundary(1);
+      const error = new EngineRangeError("needs another release", {
+        plugin: "target",
+        version: "2",
+        misfit: { range: ">99", needsNewer: true },
+      });
+
+      // act
+      const imported = await importClaudeSettings({
+        ctx,
+        run: runWithNothingLoaded(),
+        cwd,
+        deps: collaborators({
+          addMarketplace: () => Promise.resolve(addedOutcome("mp")),
+          installPlugin: () =>
+            Promise.resolve(
+              refused
+                ? failedInstallOutcome(error, error.message)
+                : { ...installedOutcome(), engineNote: "local copy" },
+            ),
+          loadSettings: () => Promise.resolve(settingsForMp("target")),
+          loadState: () => Promise.resolve(recordedState([])),
+        }),
+        hooksRouting: createHooksRouting(createHooksRuntime(), { readHooksJson }),
+        selectedScopes: ["user"],
+      });
+
+      // assert
+      if (refused) {
+        assert.equal(imported.unexpectedPluginFailures[0]?.runtimeReason, "engines mismatch");
+        assert.match(notifications[0]?.message ?? "", /cause: needs another release/u);
+      } else {
+        assert.equal(imported.installedPlugins[0]?.engineNote, "local copy");
+        assert.match(notifications[0]?.message ?? "", /cause: local copy/u);
+      }
+
+      verifyBoundary();
+    },
+  );
+}

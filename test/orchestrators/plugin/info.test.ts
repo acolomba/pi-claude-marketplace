@@ -7442,7 +7442,13 @@ test("FTCH-03: info --fetch on a COLD pinned git plugin materializes the clone t
     await mkdir(path.join(fixtureRepoDir, ".claude-plugin"), { recursive: true });
     await writeFile(
       path.join(fixtureRepoDir, ".claude-plugin", "plugin.json"),
-      JSON.stringify({ name: "gplug", license: "MIT", logo: true, dependencies: ["new@mp"] }),
+      JSON.stringify({
+        name: "gplug",
+        license: "MIT",
+        logo: true,
+        engines: { "claude-code": ">99" },
+        dependencies: ["new@mp"],
+      }),
     );
     await mkdir(path.join(fixtureRepoDir, "skills", "fetched-skill"), { recursive: true });
     await writeFile(
@@ -7500,6 +7506,7 @@ test("FTCH-03: info --fetch on a COLD pinned git plugin materializes the clone t
     assert.match(msg, /license: MIT/);
     assert.match(msg, /note: plugin.json has a field that has no effect here: logo$/);
     assert.match(msg, /dependencies: old@mp/);
+    assert.ok(msg.includes("version 1.0.0 needs Claude Code >99."), msg);
     assert.match(msg, /○ gplug v1\.0\.0 \(available\)/, msg);
     assert.match(msg, /skills: fetched-skill/, msg);
     assert.doesNotMatch(msg, /components: not resolved/, msg);
@@ -15471,3 +15478,94 @@ test("a partially available warm clone shows its component prefix", async () => 
     );
   });
 });
+
+for (const [mode, versions, running] of [
+  ["different", ["version 2.0.0", "version 1.0.0"], true],
+  ["equal", ["version 2.0.0"], true],
+  ["dropped", ["version 1.0.0"], true],
+  ["disabled", ["version 1.0.0"], false],
+  ["fits", [], false],
+  ["cold", ["version 2.0.0"], false],
+  ["no version", ["The plugin"], false],
+  ["same folder", ["version 3.0.0"], true],
+] as const) {
+  test("info checks the engine range for " + mode, async () => {
+    await withHermeticHome(async ({ home, cwd }) => {
+      // arrange
+      const scopeRoot = path.join(home, ".pi", "agent");
+      const resolvedSource = path.join(scopeRoot, "marketplaces", "mp", "alpha");
+      const cloneUrl = "https://example.com/kit";
+      const engines = { "claude-code": ">99" };
+      const source = mode === "same folder" ? "./alpha" : { source: "url", url: cloneUrl };
+      await seedPathMarketplace({
+        scope: "user",
+        scopeRoot,
+        cwd,
+        mpName: "mp",
+        manifest: {
+          name: "mp",
+          plugins:
+            mode === "dropped"
+              ? []
+              : [
+                  {
+                    name: "alpha",
+                    source,
+                    engines,
+                    ...(mode !== "no version" && { version: "2.0.0" }),
+                  },
+                ],
+        },
+        ...(mode !== "cold" &&
+          mode !== "no version" && {
+            installed: {
+              alpha: {
+                version: mode === "equal" ? "2.0.0" : "1.0.0",
+                resolvedSource,
+                disabled: mode === "disabled",
+              },
+            },
+          }),
+      });
+      await mkdir(resolvedSource, { recursive: true });
+      await writeFile(
+        path.join(resolvedSource, "plugin.json"),
+        JSON.stringify({
+          name: "alpha",
+          engines: mode === "fits" ? { "claude-code": "*" } : engines,
+          ...(mode === "same folder" && { version: "3.0.0" }),
+        }),
+      );
+      if (["different", "equal", "fits"].includes(mode)) {
+        await seedWarmMirror({
+          scope: "user",
+          cwd,
+          cloneUrl,
+          pluginJson: {
+            name: "alpha",
+            logo: true,
+            ...(mode === "fits" && { engines: { "claude-code": "*" } }),
+          },
+        });
+      }
+
+      const { ctx, run, notifications } = makeCtx();
+
+      // act
+      await getPluginInfo({ ctx, run, marketplace: "mp", plugin: "alpha", scope: "user", cwd });
+
+      // assert
+      const text = notifications[0]?.message ?? "";
+      const notes = text.split("\n").filter((line) => line.includes("needs Claude Code"));
+      assert.deepEqual(
+        notes.map((line) => line.split(" needs")[0]?.trim()),
+        versions.map((version) => "note: " + version),
+        text,
+      );
+      assert.equal(text.includes("The installed plugin keeps running."), running, text);
+      if (mode === "different") {
+        assert.match(text, /note: plugin.json has a field that has no effect here: logo$/u);
+      }
+    });
+  });
+}

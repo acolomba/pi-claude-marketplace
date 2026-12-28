@@ -169,6 +169,7 @@ import { assertWorkflowFolderFree, workflowHolderOf, workflowKeepFor } from "../
 
 import { materializeMarketplaceTagClone } from "./clone-cache.ts";
 import { discoverGeneratedNames } from "./discover-names.ts";
+import { judgeEngines } from "./engine-check.ts";
 import { probeInstallClone, type InstallCloneCacheSeam } from "./install-clone-probe.ts";
 import { mcpDependencyOf } from "./mcp-verdict.ts";
 import {
@@ -390,6 +391,7 @@ export interface AgentForeignFailureRow {
 
 /** Readonly facts exposed after a completed ledger run. */
 export interface InstallLedgerSummary extends AgentHookFlags, McpToolHookFlags {
+  readonly engineNote?: string;
   readonly componentNames?: ComponentNames;
   readonly locations: ScopedLocations;
   readonly cwd: string;
@@ -465,6 +467,7 @@ export type InstallLedgerResult =
  * orchestration callers consume that result instead.
  */
 interface InstallLedgerContext {
+  readonly engineNote?: string;
   componentNames?: ComponentNames | undefined;
   readonly locations: ScopedLocations;
   readonly cwd: string;
@@ -808,6 +811,7 @@ async function preflightInstallResolve(
   | { readonly kind: "marketplace-absent" }
   | {
       readonly kind: "ready";
+      readonly engineNote?: string;
       readonly entry: PluginEntry;
       readonly installable: MaterializablePlugin;
       readonly resolvedSha: string | undefined;
@@ -948,6 +952,8 @@ async function preflightInstallResolve(
     );
   }
 
+  const engineNote = await checkInstallEngines(targetMp, { opts, entry, resolved, resolvedSha });
+
   // After the gate `resolved` is narrowed to the materializable union
   // (`installable | partially-available`); pluginRoot etc. are reachable.
   // The `partially-available` arm carries only supported kinds in
@@ -957,10 +963,62 @@ async function preflightInstallResolve(
     kind: "ready",
     entry,
     installable: resolved,
+    ...(engineNote !== undefined && { engineNote }),
     resolvedSha,
     marketplaceRoot: targetMp.marketplaceRoot,
   };
 }
+
+/** D-CPL5-06: an extension downgrade must still let the user enable the recorded release. */
+async function checkInstallEngines(
+  targetMp: MarketplaceRecordLike,
+  copy: {
+    readonly opts: InstallLedgerOptions;
+    readonly entry: PluginEntry;
+    readonly resolved: MaterializablePlugin;
+    readonly resolvedSha: string | undefined;
+  },
+): Promise<string | undefined> {
+  const { opts, entry, resolved, resolvedSha } = copy;
+  const answer = await judgeEngines({
+    entry,
+    resolved,
+    marketplace: {
+      marketplaceRoot: targetMp.marketplaceRoot,
+      marketplaceSource: targetMp.source,
+    },
+    sourcePin: opts.sourcePinOverride,
+    releaseVersion: opts.resolvedVersion,
+  });
+  if (answer === undefined) {
+    return undefined;
+  }
+
+  const kept = ownValue(targetMp.plugins, entry.name);
+  if (opts.allowExistingRecord === true && kept !== undefined) {
+    if (kept.resolvedSha !== undefined || resolvedSha !== undefined) {
+      if (kept.resolvedSha === resolvedSha) {
+        return undefined;
+      }
+    } else {
+      const version = await resolvePluginVersion(entry, resolved, {
+        marketplaceName: targetMp.name,
+        marketplaceRoot: targetMp.marketplaceRoot,
+      });
+      if (version === kept.version) {
+        return undefined;
+      }
+    }
+  }
+
+  if (answer.kind === "noted") {
+    return answer.note;
+  }
+
+  throw answer.error;
+}
+
+type MarketplaceRecordLike = ExtensionState["marketplaces"][string];
 
 /** Cuts a directory-pin refusal field as Claude Code does (D-PL3-09). */
 function cutPinField(text: string): string {
@@ -1173,6 +1231,7 @@ function toInstallLedgerSummary(
     plugin: context.plugin,
     resolved: resolutionFor(context.resolved, active),
     version: context.version,
+    ...(context.engineNote !== undefined && { engineNote: context.engineNote }),
     ...(context.componentNames !== undefined && { componentNames: context.componentNames }),
     pluginDataDir: context.pluginDataDir,
     frontmatterDegradations: context.frontmatterDegradations,
@@ -1384,6 +1443,7 @@ async function runInstallLedgerBody(
   // local to this owner (single consumer); promoting to orchestrators/
   // types.ts would be premature.
   const ctxLocal: InstallLedgerContext = {
+    ...(preflight.engineNote !== undefined && { engineNote: preflight.engineNote }),
     locations,
     cwd,
     marketplace,
@@ -1994,6 +2054,7 @@ export function installedPluginOutcome(
   return {
     status: "installed",
     version: summary.version,
+    ...(summary.engineNote !== undefined && { engineNote: summary.engineNote }),
     resourcesChanged: !landedDisabled && stagedAny,
     declaresAgents: needsPiSubagents(
       summary.stagedAgentNames.length,

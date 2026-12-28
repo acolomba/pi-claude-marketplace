@@ -51,6 +51,7 @@ import {
   PluginShapeError,
   rethrowInvalidGitHubBaseUrl,
   StateLockHeldError,
+  EngineRangeError,
   WorkflowPlacementRefusedError,
 } from "../../shared/errors.ts";
 import { pathExists } from "../../shared/fs-utils.ts";
@@ -79,6 +80,7 @@ import {
   splitDependencyPartials,
 } from "../../shared/redact-absolute-paths.ts";
 import { withLockedStateTransaction } from "../../transaction/with-state-guard.ts";
+import { noteCause } from "../plugin/update-row.ts";
 
 import { IMPORT_CONTEXT, type ImportMsg } from "./execute.messaging.ts";
 import { buildClaudeImportPlan } from "./marketplaces.ts";
@@ -137,6 +139,7 @@ export interface MarketplaceSkipOutcome {
 
 export interface PluginInstalledOutcome extends CloneNoted {
   readonly kind: "plugin-installed";
+  readonly engineNote?: string;
   readonly componentNames?: ComponentNames;
   readonly scope: Scope;
   readonly plugin: string;
@@ -768,6 +771,7 @@ function installedRow(
   return {
     status: "installed",
     name: o.plugin,
+    ...noteCause(o.engineNote),
     ...carriedClone(o),
     ...(o.componentNames !== undefined && { componentNames: o.componentNames }),
     ...(o.version !== undefined && { version: o.version }),
@@ -1263,6 +1267,7 @@ async function installOnePlannedPlugin(
     case "installed":
       result.installedPlugins.push({
         kind: "plugin-installed",
+        ...(outcome.engineNote !== undefined && { engineNote: outcome.engineNote }),
         ...(outcome.componentNames !== undefined && { componentNames: outcome.componentNames }),
         scope: plugin.scope,
         plugin: plugin.ref.plugin,
@@ -2392,6 +2397,10 @@ function runtimeFailureReason(
 ): ContentReason | undefined {
   if (rollbackPartials.length > 0) {
     return "rollback partial";
+  }
+
+  if (error instanceof EngineRangeError) {
+    return "engines mismatch";
   }
 
   return error instanceof InstallMarketplaceAddError ||

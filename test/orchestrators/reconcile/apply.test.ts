@@ -12971,3 +12971,71 @@ describe("reportApplyPasses", () => {
     verifyBoundary();
   });
 });
+
+for (const mode of ["enabled", "disabled", "dependency", "enable"]) {
+  test("apply reports incompatible engines for " + mode, async (t) => {
+    // arrange
+    const { cwd, project } = await createHermeticScopes(t, "apply-engine");
+    const { marketplaceRoot, manifestPath } = await writeMarketplaceSource(cwd, "mp-src", "mp", {
+      tool: { skill: "clean", entryDefaultEnabled: mode !== "disabled" },
+      ...(mode === "dependency" && { app: { dependencies: ["tool"], skill: "clean" as const } }),
+    });
+    const pluginRoot = path.join(marketplaceRoot, "plugins", "tool");
+    await writeUnder(
+      path.join(pluginRoot, ".claude-plugin", "plugin.json"),
+      JSON.stringify({ name: "tool", version: "2.0.0", engines: { "claude-code": ">99" } }),
+    );
+    const source = mode === "enable" ? "org/tools" : marketplaceRoot;
+    await writeUnder(
+      project.baseConfigJsonPath,
+      configBytes({
+        marketplaces: { mp: { source } },
+        plugins: { [mode === "dependency" ? "app@mp" : "tool@mp"]: {} },
+      }),
+    );
+    const plugins: Record<string, PluginRecord> = {};
+    if (mode === "enable") {
+      plugins.tool = pluginRecord({ pluginRoot, enabled: false });
+    } else if (mode === "dependency") {
+      plugins.app = pluginRecord({
+        pluginRoot: path.join(marketplaceRoot, "plugins", "app"),
+        supported: ["skills"],
+      });
+    }
+
+    await seedState(project, {
+      schemaVersion: STATE_SCHEMA_VERSION,
+      marketplaces: {
+        mp: marketplaceRecord({
+          cwd,
+          scope: "project",
+          marketplace: "mp",
+          rawSource: source,
+          manifestPath,
+          marketplaceRoot,
+          plugins,
+          ...(mode === "enable" && {
+            source: { kind: "github", raw: source, owner: "org", repo: "tools" },
+          }),
+        }),
+      },
+    });
+    const { ctx, notifications, verifyBoundary } = createNotificationBoundary(1);
+    const { gitOps } = createOfflineGitOps();
+
+    // act
+    await applyReconcile({ ctx, run: runWithNothingLoaded(), cwd, scope: "project", gitOps });
+
+    // assert
+    const message = notifications[0]?.message ?? "";
+    assert.match(message, /cause: "tool" 2\.0\.0 needs Claude Code >99\./u);
+    if (mode === "enable") {
+      assert.ok(message.includes("(failed) {engines mismatch}"), message);
+    } else {
+      assert.ok(message.includes("its marketplace is a local folder"), message);
+      assert.ok(message.includes(mode === "disabled" ? "(disabled)" : "(installed)"), message);
+    }
+
+    verifyBoundary();
+  });
+}

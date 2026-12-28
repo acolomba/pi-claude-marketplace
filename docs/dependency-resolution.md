@@ -197,6 +197,16 @@ When the declarations of some other installed plugin in the scope cannot be read
 
 The skipped row is reported as a warning on every surface, including a background autoupdate, because the condition persists until a declaration changes.
 
+## When a plugin needs another Claude Code release
+
+This extension follows Claude Code 2.1.358. A new version of the extension can raise that release. A plugin can specify which releases it supports in `engines["claude-code"]`. The range in `plugin.json` takes precedence over the one in the marketplace entry. Pi ignores a value if it is not text, is blank, exceeds 4,096 characters, or is not a valid semver range. If neither file gives a usable range, any release fits.
+
+`install`, `import`, and `apply` check each new plugin and its dependencies. If a range excludes the release above, Pi refuses the install and shows `{engines mismatch}`. Update pi-claude-marketplace if the plugin needs a later release. If the range ends below the release above, a newer version of the plugin may fit. No flag overrides the check.
+
+When you add a marketplace from a local folder, its relative paths can point to plugins you are developing. Pi installs those plugins with a note about the range. Git sources in the same marketplace still have to fit.
+
+An installed plugin keeps running. Startup and `/reload` do not check the range. You can disable and enable the recorded release even after you downgrade the extension. If the marketplace supplies a different release on enable, Pi checks that release. `reset` installs every plugin again, so a plugin that no longer fits can stay out after a reset. `info` shows incompatible ranges for the available and installed copies. `list` shows no engine warning.
+
 ## Removing a plugin other plugins need
 
 `uninstall` removes a plugin that a layer declares even while another installed plugin in the same scope declares it as a dependency. Only an enabled plugin counts as a dependent here, as in Claude Code: a disabled plugin needs nothing while it is off (UNI-01). The row reads `{dependents unsatisfied}`, and its `cause:` line names each enabled dependent as `name@marketplace`. When only disabled plugins declare it, the row is the plain `(uninstalled)` one; enabling such a plugin later is refused until you install the dependency again. The plugin, its files and its record are gone when the command returns.
@@ -379,6 +389,7 @@ Each cause shows as a reason in braces on the failing dependency's own row. This
 
 | Reason                               | What it means                                                                                                                                                                                                                                    |
 | ------------------------------------ | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ |
+| `{engines mismatch}`                 | The dependency does not support the Claude Code release this extension follows.                                                                                                                                                                  |
 | `{no matching version}`              | The tag list was read. No `<plugin-name>--v<version>` tag in it satisfies the constraint.                                                                                                                                                        |
 | `{version conflict}`                 | Two declarations ask for version sets that do not overlap, or the copy already installed falls outside the constraint and cannot move into it.                                                                                                   |
 | `{already installed}`                | Joins `{version conflict}` when the copy that fails the constraint is the one already on disk. The row also shows its recorded version.                                                                                                          |

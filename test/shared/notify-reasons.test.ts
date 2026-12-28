@@ -567,3 +567,5 @@ for (const { title, kinds, expectedReasons } of malformedReasonCases) {
     assert.deepStrictEqual(malformedReasons, expectedMalformedReasons);
   });
 }
+
+void ("engines mismatch" satisfies FailureReason);

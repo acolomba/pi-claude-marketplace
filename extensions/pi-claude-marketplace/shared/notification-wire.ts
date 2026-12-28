@@ -167,6 +167,8 @@ const REASONS = {
   "workflow folder shared": true,
   "workflow name taken": true,
   "workflow kept": true,
+  // D-CPL5-06: the plugin needs another Claude Code release.
+  "engines mismatch": true,
 } as const satisfies Record<Reason, true>;
 
 const SEVERITIES = {

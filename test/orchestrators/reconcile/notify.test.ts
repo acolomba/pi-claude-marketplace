@@ -4913,3 +4913,27 @@ describe("D-SG-31: apply's rows show a git failure's cause", () => {
     assert.equal("cause" in outcome.row, false);
   });
 });
+
+test("apply shows engine notes on installed and disabled rows", () => {
+  // arrange
+  const plugin = {
+    plugin: "tool",
+    scope: "project",
+    marketplace: "tools",
+    engineNote: "local copy",
+  } as const;
+
+  // act
+  const cascade = buildReconcileAppliedCascade([
+    { ...plugin, kind: "plugin-installed", dependencies: [] },
+    { ...plugin, plugin: "off", kind: "plugin-disabled" },
+  ]);
+
+  // assert
+  assert.deepEqual(
+    cascade.marketplaces[0]?.plugins?.map((row) =>
+      "cause" in row ? row.cause?.message : undefined,
+    ),
+    ["local copy", "local copy"],
+  );
+});

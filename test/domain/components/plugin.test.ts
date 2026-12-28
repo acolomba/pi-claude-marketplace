@@ -34,6 +34,7 @@ describe("PLUGIN_ENTRY_SCHEMA", () => {
       properties: {
         name: { type: "string" },
         source: {},
+        engines: {},
         description: { type: "string" },
         version: { type: "string" },
         defaultEnabled: { type: "boolean" },
@@ -172,6 +173,18 @@ describe("PLUGIN_ENTRY_VALIDATOR", () => {
         source: "./plugin",
         displayName: 1,
       },
+    },
+    {
+      entryShape: "numeric engines",
+      pluginEntry: { name: "plugin", source: "./plugin", engines: 1 },
+    },
+    {
+      entryShape: "array engines",
+      pluginEntry: { name: "plugin", source: "./plugin", engines: [] },
+    },
+    {
+      entryShape: "null engines",
+      pluginEntry: { name: "plugin", source: "./plugin", engines: null },
     },
     {
       entryShape: "enabled-by-default declarations",
