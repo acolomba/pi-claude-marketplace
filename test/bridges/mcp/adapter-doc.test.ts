@@ -10,6 +10,7 @@ import {
   ADAPTER_SERVER_KEYS,
   assertOwnedMarkersReadable,
   isFullDefinition,
+  isOffSwitch,
   leavingCaFileServers,
   partitionServers,
   readMcpConfigDoc,
@@ -1537,6 +1538,37 @@ describe("withPluginServersKeepingChoices", () => {
   }
 });
 
+describe("isOffSwitch", () => {
+  for (const { title, entry, expected } of [
+    { title: "an entry with only disabled true", entry: { disabled: true }, expected: true },
+    {
+      title: "an entry with disabled true and another field",
+      entry: { disabled: true, approveTools: ["echo"] },
+      expected: true,
+    },
+    { title: "an entry that turns the server on", entry: { disabled: false }, expected: false },
+    {
+      title: "a disabled definition of a server",
+      entry: { command: "srv", disabled: true },
+      expected: false,
+    },
+    {
+      title: "a disabled entry with a marker",
+      entry: { disabled: true, _piClaudeMarketplace: ACME_MARKER },
+      expected: false,
+    },
+    { title: "no entry", entry: undefined, expected: false },
+  ]) {
+    test(`D-PO5-03: answers ${String(expected)} for ${title}`, () => {
+      // act
+      const answer = isOffSwitch(entry);
+
+      // assert
+      assert.strictEqual(answer, expected);
+    });
+  }
+});
+
 describe("withoutMemoryServers", () => {
   const SRV = new Set(["srv"]);
   const storeOf = (fields: Record<string, unknown>): Record<string, unknown> => ({
@@ -1606,15 +1638,15 @@ describe("withoutMemoryServers", () => {
     );
   });
 
-  for (const { title, withheld, stored } of [
+  for (const { title, withheld, remains } of [
     {
-      title: "the user disabled",
+      title: "an entry without a marker that turns it off for a server that the user disabled",
       withheld: { disabled: true },
-      stored: storeOf({ disabled: true }),
+      remains: { srv: { disabled: true } },
     },
-    { title: "only its options hold back", withheld: {}, stored: undefined },
+    { title: "nothing for a server that only its options hold back", withheld: {}, remains: {} },
   ]) {
-    test(`D-PO5-03: stores the disabled of an entry that ${title} as the user set it`, () => {
+    test(`D-PO5-03: leaves ${title}`, () => {
       // arrange
       const config = configOf({
         mcpServers: {
@@ -1630,12 +1662,111 @@ describe("withoutMemoryServers", () => {
       const { config: next } = withoutMemoryServers(config, "acme", "catalog", SRV);
 
       // assert
-      assert.deepStrictEqual(next.doc, {
-        mcpServers: {},
-        ...(stored === undefined ? {} : { _piClaudeMarketplace: stored }),
-      });
+      assert.deepStrictEqual(next, configOf({ mcpServers: remains }));
     });
   }
+
+  test("D-PO5-03: the off state goes into the file, the user's other fields into the store, and an entry of the older key moves to the selected one", () => {
+    // arrange
+    const config = configOf({
+      mcpServers: { mine: { command: "mine" } },
+      "mcp-servers": {
+        srv: {
+          command: "srv",
+          disabled: true,
+          approveTools: ["echo"],
+          _piClaudeMarketplace: ACME_MARKER,
+        },
+      },
+    });
+
+    // act
+    const { config: next, dropped } = withoutMemoryServers(config, "acme", "catalog", SRV);
+
+    // assert
+    const doc = {
+      mcpServers: { mine: { command: "mine" }, srv: { disabled: true } },
+      "mcp-servers": {},
+      _piClaudeMarketplace: storeOf({ approveTools: ["echo"] }),
+    };
+    assert.deepStrictEqual([next, dropped], [configOf(doc), new Map()]);
+  });
+
+  for (const { title, doc, expected } of [
+    {
+      title: "leaves the store, which had nothing else for the server",
+      doc: { _piClaudeMarketplace: storeOf({ disabled: true }) },
+      expected: { mcpServers: { srv: { disabled: true } } },
+    },
+    {
+      title: "leaves the store, which keeps the other fields",
+      doc: { mcpServers: {}, _piClaudeMarketplace: storeOf({ disabled: true, tasks: true }) },
+      expected: {
+        mcpServers: { srv: { disabled: true } },
+        _piClaudeMarketplace: storeOf({ tasks: true }),
+      },
+    },
+    {
+      title: "leaves the store when the user turned the server off in the file too",
+      doc: {
+        mcpServers: { srv: { disabled: true, requestTimeoutMs: 5 } },
+        _piClaudeMarketplace: storeOf({ disabled: true }),
+      },
+      expected: { mcpServers: { srv: { disabled: true, requestTimeoutMs: 5 } } },
+    },
+    {
+      title: "stays in the store while another entry of the user has the name",
+      doc: {
+        mcpServers: { srv: { requestTimeoutMs: 5 } },
+        _piClaudeMarketplace: storeOf({ disabled: true }),
+      },
+      expected: {
+        mcpServers: { srv: { requestTimeoutMs: 5 } },
+        _piClaudeMarketplace: storeOf({ disabled: true }),
+      },
+    },
+    {
+      title: "of another plugin stays in the store",
+      doc: {
+        mcpServers: {},
+        _piClaudeMarketplace: {
+          serverChoices: { srv: { ...OTHER_MARKER, fields: { disabled: true } } },
+        },
+      },
+      expected: {
+        mcpServers: {},
+        _piClaudeMarketplace: {
+          serverChoices: { srv: { ...OTHER_MARKER, fields: { disabled: true } } },
+        },
+      },
+    },
+  ]) {
+    test(`D-PO5-03 / D-08-02: an off state from before an uninstall ${title}`, () => {
+      // arrange
+      const config = configOf(doc);
+
+      // act
+      const { config: next, dropped } = withoutMemoryServers(config, "acme", "catalog", SRV);
+
+      // assert
+      assert.deepStrictEqual([next, dropped], [configOf(expected), new Map()]);
+    });
+  }
+
+  test("D-PO5-03: a store that is no plain object does not keep the off state from the file", () => {
+    // arrange
+    const config = configOf({
+      mcpServers: { srv: { command: "srv", disabled: true, _piClaudeMarketplace: ACME_MARKER } },
+      _piClaudeMarketplace: "text",
+    });
+
+    // act
+    const { config: next, dropped } = withoutMemoryServers(config, "acme", "catalog", SRV);
+
+    // assert
+    const doc = { mcpServers: { srv: { disabled: true } }, _piClaudeMarketplace: "text" };
+    assert.deepStrictEqual([next, dropped], [configOf(doc), new Map()]);
+  });
 
   for (const { title, entryFields, stored } of [
     {

@@ -3532,43 +3532,53 @@ describe("prepareStageMcpServers", () => {
     assert.deepStrictEqual(await fileIdentity(locations.mcpAdapterJsonPath), written.file);
   });
 
-  test("D-PO5-03 / D-08-02: the entry from before leaves once the secret is saved, and the user's choice stays in the store", async (t) => {
-    // arrange
-    const { cwd, locations } = await createProjectScope(t, "mcp-stage-memory-leaves-");
-    await writeSource(
-      locations.mcpAdapterJsonPath,
-      JSON.stringify({
+  for (const { title, before } of [
+    {
+      title: "in the entry that leaves",
+      before: {
         mcpServers: {
           plugin_acme_keyed_: heldBackEntryWith({ disabled: true }),
           mine: { command: "mine" },
         },
-      }),
-    );
-
-    // act
-    const prepared = await prepareSecretAcme({ locations, cwd }, KEYED_SERVERS);
-
-    // assert
-    assert.ok(prepared.kind === "staged");
-    assert.deepStrictEqual(
-      { doc: prepared._nextDoc, stagedNames: prepared.stagedNames },
-      {
-        doc: {
-          mcpServers: { mine: { command: "mine" } },
-          _piClaudeMarketplace: {
-            serverChoices: {
-              plugin_acme_keyed_: {
-                plugin: "acme",
-                marketplace: "catalog",
-                fields: { disabled: true },
-              },
+      },
+    },
+    {
+      title: "before an uninstall",
+      before: {
+        mcpServers: { mine: { command: "mine" } },
+        _piClaudeMarketplace: {
+          serverChoices: {
+            plugin_acme_keyed_: {
+              plugin: "acme",
+              marketplace: "catalog",
+              fields: { disabled: true },
             },
           },
         },
-        stagedNames: ["keyed"],
       },
-    );
-  });
+    },
+  ]) {
+    test(`D-PO5-03 / D-08-02: a server in memory that the user turned off ${title} stays off in the form of pi-mcp-adapter`, async (t) => {
+      // arrange
+      const { cwd, locations } = await createProjectScope(t, "mcp-stage-memory-leaves-");
+      await writeSource(locations.mcpAdapterJsonPath, JSON.stringify(before));
+
+      // act
+      const prepared = await prepareSecretAcme({ locations, cwd }, KEYED_SERVERS);
+
+      // assert
+      assert.ok(prepared.kind === "staged");
+      assert.deepStrictEqual(
+        { doc: prepared._nextDoc, stagedNames: prepared.stagedNames },
+        {
+          doc: {
+            mcpServers: { mine: { command: "mine" }, plugin_acme_keyed_: { disabled: true } },
+          },
+          stagedNames: ["keyed"],
+        },
+      );
+    });
+  }
 
   test("D-PO5-03 / AFILE-05: another source's full definition of the key refuses a server in memory", async (t) => {
     // arrange

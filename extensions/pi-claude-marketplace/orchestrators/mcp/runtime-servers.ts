@@ -34,10 +34,12 @@ import { isDeepStrictEqual } from "node:util";
 
 import {
   ADAPTER_SERVER_KEYS,
+  isOffSwitch,
   readMcpConfigDoc,
   storedChoicesFor,
 } from "../../bridges/mcp/adapter-doc.ts";
 import { withAdapterOptionValues } from "../../bridges/mcp/adapter-escape.ts";
+import { isPlainObject } from "../../bridges/mcp/marker.ts";
 import { runtimeDefinitions } from "../../bridges/mcp/runtime-definition.ts";
 import { directOptionKeys, mcpOptionBlock } from "../../domain/claude-mcp-variables.ts";
 import { profileFor } from "../../domain/mcp-implementation.ts";
@@ -51,6 +53,7 @@ import { isSubagentChild } from "../../platform/subagent-child.ts";
 import { hookDebugLog } from "../../shared/debug-log.ts";
 import { errorMessage } from "../../shared/errors.ts";
 import { notifyMcpConfigNotices } from "../../shared/notification-dispatch.ts";
+import { ownValue } from "../../shared/own-key.ts";
 import { settlesWithin } from "../../shared/settles-within.ts";
 import { SCOPES } from "../../shared/types.ts";
 import { projectScopeLoads } from "../scope-roots.ts";
@@ -247,7 +250,8 @@ function pluginId({ plugin, marketplace }: Pick<RecordPlan, "plugin" | "marketpl
 
 /**
  * D-PO5-04: the servers of each record of one scope that have no entry in its
- * file. The options of a server can block it: it is in the set too, so a value
+ * file. An entry that only turns the server off gives it no definition, so it does
+ * not count. The options of a server can block it: it is in the set too, so a value
  * that is gone for a while writes no agent file. Of the servers with one
  * namespace in Pi, only one is in a set, and a server that runs comes before a
  * blocked one, because an agent must not get the own tool of another plugin's
@@ -258,8 +262,10 @@ function keysWithoutEntry(
   file: McpConfigDoc,
 ): ReadonlyMap<string, ReadonlySet<string>> {
   const keys = new Map(plans.map((plan) => [pluginId(plan), new Set<string>()]));
-  const entries = Object.keys(file.serverMaps.get(file.serverKey) ?? {});
-  const namespaces = new Set(entries.map((key) => foldedMcpServerKey(key)));
+  const entries = Object.entries(file.serverMaps.get(file.serverKey) ?? {});
+  const namespaces = new Set(
+    entries.filter(([, entry]) => !isOffSwitch(entry)).map(([key]) => foldedMcpServerKey(key)),
+  );
   const candidates = [
     ...plans.map((plan) => ({ plan, planKeys: plan.servers.map(({ key }) => key) })),
     ...plans.map((plan) => ({ plan, planKeys: plan.blockedKeys })),
@@ -275,6 +281,18 @@ function keysWithoutEntry(
   }
 
   return keys;
+}
+
+/**
+ * Whether the project's file turns on the server `key` that the user's file turns
+ * off. pi-mcp-adapter lays the project's fields over the user's ones, and
+ * `/mcp-adapter enable` writes only into the project's file. The user's entry
+ * still has the name then, so the server cannot start, and the user hears why.
+ */
+function isTurnedOnInProject(files: AdapterFiles, key: string): boolean {
+  const file = files.get("project");
+  const entry = ownValue(file?.serverMaps.get(file.serverKey), key);
+  return isPlainObject(entry) && entry.disabled === false;
 }
 
 /**
@@ -296,6 +314,14 @@ function entryHolderOf(files: AdapterFiles, server: WantedServer): NameHolder | 
   const found =
     entries.find(({ key }) => key === server.key) ??
     entries.find(({ key }) => foldedMcpServerKey(key) === namespace);
+  if (
+    found?.holder.scope === "user" &&
+    isOffSwitch(found.holder.entry) &&
+    isTurnedOnInProject(files, found.key)
+  ) {
+    return { ...found.holder, entry: { disabled: false } };
+  }
+
   return found?.holder;
 }
 

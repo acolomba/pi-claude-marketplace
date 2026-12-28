@@ -636,6 +636,15 @@ export interface MemoryServerMove {
   readonly dropped: ReadonlyMap<string, readonly string[]>;
 }
 
+/**
+ * D-PO5-03: whether `entry` only turns a server off: it has no marker, defines no
+ * server, and holds `disabled: true`. `/mcp-adapter disable` writes such an entry
+ * for a server that runs from memory, and `/mcp-adapter enable` takes it out.
+ */
+export function isOffSwitch(entry: unknown): boolean {
+  return isOverlay(entry) && isPlainObject(entry) && entry.disabled === true;
+}
+
 /** The server map without the entries of the plugin under `keys`. */
 function withoutOwnedServers(
   servers: Readonly<Record<string, unknown>>,
@@ -652,17 +661,70 @@ function withoutOwnedServers(
   return kept;
 }
 
+/** One server that is to run from memory, as its document has it now. */
+interface MemoryServerState {
+  /** The plugin's own entry, or `undefined`. */
+  readonly leaving: unknown;
+  /** Another entry under the server's key, or `undefined`. */
+  readonly occupant: unknown;
+  /** The fields that the store holds for the server, or `undefined`. */
+  readonly older: Readonly<Record<string, unknown>> | undefined;
+}
+
+/** Where the user's choices for one server go when it runs from memory. */
+interface MemoryChoice {
+  /** Whether the user turned the server off, and the file can say so. */
+  readonly isOff: boolean;
+  /** The fields for the store of choices. */
+  readonly kept: Readonly<Record<string, unknown>>;
+  /** The names of the fields that have no place. */
+  readonly lost: readonly string[];
+}
+
+/**
+ * Splits the choices for one server into the off state and the fields for the
+ * store. The choice of the entry comes before the older one of the store. An
+ * entry of the user that does more than turn the server off leaves no place for
+ * the off state, so the store keeps it then.
+ */
+function memoryChoiceOf(
+  { leaving, occupant, older = {} }: MemoryServerState,
+  hasStore: boolean,
+): MemoryChoice {
+  const carried = userCarriedFields(leaving);
+  const fields = Object.entries(carried).filter(([field]) => field !== "caFile");
+  const chosen = Object.fromEntries(fields.length > 0 ? fields : Object.entries(older));
+  const isOff = chosen.disabled === true && (occupant === undefined || isOffSwitch(occupant));
+  const kept = Object.fromEntries(
+    Object.entries(chosen).filter(([field]) => !isOff || field !== "disabled"),
+  );
+  return {
+    isOff,
+    kept,
+    lost: [
+      ...(Object.hasOwn(carried, "caFile") ? ["caFile"] : []),
+      ...inactiveOverrideFields(keptOverrideOf(leaving) ?? {}, pluginSetFieldsOf(leaving)),
+      ...(hasStore ? [] : Object.keys(kept)),
+    ],
+  };
+}
+
 /**
  * D-PO5-03: takes the entries that the `(pluginName, marketplaceName)` pair
  * owns under `keys` out of every server map, for servers that pi-mcp-adapter
  * runs from its memory. An entry of any form under the key would stop the
- * registration there, so no kept override is written back. The user's carried
- * fields go into the choice store instead, all of them, and the registration
- * reads them from it. A choice that the store holds already stays when the entry
- * has none. The user's `caFile` and the fields of an override that never applied
- * have no place in a registration (D-PG9-14), and a store that is no plain
- * object takes no field, so `dropped` names these. Any other entry stays, and a
- * document without an entry to take out comes back as it is.
+ * registration there, so no kept override is written back. A server that the
+ * user turned off is to stay off, so `{ "disabled": true }` without a marker
+ * takes the place of its entry, under the selected key. It is what
+ * `/mcp-adapter disable` writes for a server in memory, so
+ * `/mcp-adapter enable` works too, which sees no choice of the store. An entry
+ * of the user under the key stays as it is. The user's other carried fields go
+ * into the choice store, and the registration reads them from it. A choice that the store holds already stays when the entry
+ * has none, but its `disabled: true` moves into the file as well. The user's
+ * `caFile` and the fields of an override that never applied have no place in a
+ * registration (D-PG9-14), and a store that is no plain object takes no field,
+ * so `dropped` names these. Any other entry stays, and a document that needs no
+ * change comes back as it is.
  */
 export function withoutMemoryServers(
   config: McpConfigDoc,
@@ -670,44 +732,52 @@ export function withoutMemoryServers(
   marketplaceName: string,
   keys: ReadonlySet<string>,
 ): MemoryServerMove {
-  const leaving = Object.entries(ownedServers(config, pluginName, marketplaceName)).filter(
-    ([name]) => keys.has(name),
-  );
-  const dropped = new Map<string, readonly string[]>();
-  if (leaving.length === 0) {
-    return { config, dropped };
-  }
-
+  const owner = { pluginName, marketplaceName };
+  const leaving = ownedServers(config, pluginName, marketplaceName);
   const store = readChoiceStore(config.doc);
+  const serverMaps = new Map(
+    [...config.serverMaps].map(
+      ([key, servers]) => [key, withoutOwnedServers(servers, owner, keys)] as const,
+    ),
+  );
+  const selected = { ...serverMaps.get(config.serverKey) };
   const captured: Record<string, StoredChoice> = {};
-  for (const [name, entry] of leaving) {
-    const carried = Object.entries(userCarriedFields(entry));
-    const fields = Object.fromEntries(carried.filter(([field]) => field !== "caFile"));
-    const lost = [
-      ...carried.filter(([field]) => field === "caFile").map(([field]) => field),
-      ...inactiveOverrideFields(keptOverrideOf(entry) ?? {}, pluginSetFieldsOf(entry)),
-      ...(store === undefined ? Object.keys(fields) : []),
-    ];
+  const consumed: string[] = [];
+  const dropped = new Map<string, readonly string[]>();
+  let isChanged = [...keys].some((key) => Object.hasOwn(leaving, key));
+  for (const name of keys) {
+    const older = ownedChoiceOf(store?.choices ?? {}, name, pluginName, marketplaceName)?.fields;
+    const occupant = ownValue(selected, name);
+    const { isOff, kept, lost } = memoryChoiceOf(
+      { leaving: ownValue(leaving, name), occupant, older },
+      store !== undefined,
+    );
     if (lost.length > 0) {
       dropped.set(name, lost);
     }
 
-    if (Object.keys(fields).length > 0) {
-      safeSet(captured, name, { plugin: pluginName, marketplace: marketplaceName, fields });
+    if (isOff) {
+      safeSet(selected, name, occupant ?? { disabled: true });
+      isChanged = true;
+    }
+
+    if (Object.keys(kept).length > 0) {
+      safeSet(captured, name, { plugin: pluginName, marketplace: marketplaceName, fields: kept });
+    } else if (older !== undefined) {
+      consumed.push(name);
     }
   }
 
-  const serverMaps = new Map(
-    [...config.serverMaps].map(
-      ([key, servers]) =>
-        [key, withoutOwnedServers(servers, { pluginName, marketplaceName }, keys)] as const,
-    ),
-  );
+  if (!isChanged) {
+    return { config, dropped };
+  }
+
+  serverMaps.set(config.serverKey, selected);
   const doc = withChoices(
     { ...config.doc, ...Object.fromEntries(serverMaps) },
     store,
     captured,
-    [],
+    consumed,
   );
   return { config: { ...config, doc, serverMaps }, dropped };
 }

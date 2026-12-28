@@ -1305,6 +1305,38 @@ describe("afterLoad", () => {
       );
     });
 
+    for (const { title, project, holders } of [
+      {
+        title: "shows no notice for a server that the user turned off",
+        project: {},
+        holders: [],
+      },
+      {
+        title: "names the user's off entry of a server that the user turned on in the project",
+        project: { [KEY]: { disabled: false } },
+        holders: [{ file: "mcp-adapter.json", holder: "user-file" }],
+      },
+    ]) {
+      test(title, async (t) => {
+        // arrange
+        const { fixture, keys, adapter, runtimeServers } = await startedSession(t);
+        await writeJson(adapterFile(fixture, "user"), {
+          mcpServers: { [KEY]: { disabled: true } },
+        });
+        await writeJson(adapterFile(fixture, "project"), { mcpServers: project });
+        const { shown, input } = createRecorder(fixture);
+
+        // act
+        await runtimeServers.afterLoad(input(adapter, true));
+
+        // assert
+        assert.deepStrictEqual(
+          [keys, shown],
+          [new Set(), holders.map((holder) => messageOf(noticeOf("demo", KEY, holder)))],
+        );
+      });
+    }
+
     test("ANAME-03: names the second of two servers whose names differ in their spelling", async (t) => {
       // arrange
       const { fixture, keys, adapter, runtimeServers } = await startedSession(t);
@@ -1574,6 +1606,16 @@ describe("memoryServersOf", () => {
       seed: async (fixture) => {
         await writeState(fixture, "user", { demo: secretRecord(fixture) });
         await writeSecret(fixture, 7);
+      },
+      answers: { user: { "demo@mp": new Set([KEY]) } },
+    },
+    {
+      label: "names a server that the user turned off",
+      seed: async (fixture) => {
+        await writeState(fixture, "user", { demo: secretRecord(fixture) });
+        await writeJson(adapterFile(fixture, "user"), {
+          mcpServers: { [KEY]: { disabled: true } },
+        });
       },
       answers: { user: { "demo@mp": new Set([KEY]) } },
     },
