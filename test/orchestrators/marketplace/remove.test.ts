@@ -3389,6 +3389,96 @@ test("PBM-06: refuses a new plugin under the lock before deleting any data", asy
   notification.verifyInteractions();
 });
 
+test("a narrower final sweep preserves unrelated edits from the cascade", async (t) => {
+  // arrange
+  const { cwd, locations } = await projectCase(t);
+  await seedMarketplace(locations, {
+    cwd,
+    name: "tools",
+    source: pathSource("./tools"),
+    plugins: { app: pluginRecord() },
+  });
+  await saveConfig(locations.baseConfigJsonPath, removalConfig(["app"]), locations.scopeRoot);
+  const query = { name: "tools", scope: "project", cwd, local: false } as const;
+  const expected = await previewMarketplaceRemoval(query);
+  assert.equal(expected.kind, "known");
+  const notification = notificationBoundary(1);
+  const plugins = { "other@spare": { enabled: true } };
+
+  // act
+  await removeMarketplace({
+    ...query,
+    expected,
+    ctx: notification.ctx,
+    run: notification.run,
+    hooksRouting,
+    completionCache: createCompletionCache(),
+    cascade: async () => {
+      await saveConfig(
+        locations.baseConfigJsonPath,
+        { ...removalConfig([]), plugins },
+        locations.scopeRoot,
+      );
+      return { ok: true, dropped: emptyDropped() };
+    },
+  });
+
+  // assert
+  const config = await loadConfig(locations.baseConfigJsonPath);
+  assert.equal(config.status, "valid");
+  assert.deepStrictEqual(config.config.plugins, plugins);
+  assert.equal(config.config.marketplaces?.tools, undefined);
+  assert.equal((await loadState(locations.extensionRoot)).marketplaces.tools, undefined);
+  notification.verifyInteractions();
+});
+
+for (const [edit, changed] of [
+  ["a new plugin", removalConfig(["app", "next"])],
+  ["another source", { ...removalConfig(["app"]), marketplaces: { tools: { source: "./other" } } }],
+] as const) {
+  test("removal preserves " + edit + " written while the cascade runs", async (t) => {
+    // arrange
+    const { cwd, locations } = await projectCase(t);
+    await seedMarketplace(locations, {
+      cwd,
+      name: "tools",
+      source: pathSource("./tools"),
+      plugins: { app: pluginRecord() },
+    });
+    await saveConfig(locations.baseConfigJsonPath, removalConfig(["app"]), locations.scopeRoot);
+    const query = { name: "tools", scope: "project", cwd, local: false } as const;
+    const expected = await previewMarketplaceRemoval(query);
+    assert.equal(expected.kind, "known");
+    const notification = notificationBoundary(1);
+
+    // act
+    await removeMarketplace({
+      ...query,
+      expected,
+      ctx: notification.ctx,
+      run: notification.run,
+      hooksRouting,
+      completionCache: createCompletionCache(),
+      cascade: async () => {
+        await saveConfig(locations.baseConfigJsonPath, changed, locations.scopeRoot);
+        return { ok: true, dropped: emptyDropped() };
+      },
+    });
+
+    // assert
+    const config = await loadConfig(locations.baseConfigJsonPath);
+    assert.equal(config.status, "valid");
+    assert.deepStrictEqual(config.config, changed);
+    const state = await loadState(locations.extensionRoot);
+    assert.deepStrictEqual(state.marketplaces.tools?.plugins, {});
+    const message = notification.calls[0]?.message ?? "";
+    assert.match(message, /concurrently updated/u);
+    assert.match(message, /app.*uninstalled/u);
+    assert.match(message, /reload/u);
+    notification.verifyInteractions();
+  });
+}
+
 test("the saved fact includes an installation in a layer added after confirmation", async (t) => {
   // arrange
   const { cwd, locations } = await projectCase(t);

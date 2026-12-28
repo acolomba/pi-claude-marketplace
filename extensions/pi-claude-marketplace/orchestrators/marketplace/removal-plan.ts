@@ -88,11 +88,12 @@ function identity(source: string): string {
   return createHash("sha256").update(source).digest("hex");
 }
 
-function declarationsIn(
+/** Describes exactly what a fresh configuration sweep would delete. */
+export function declarationsIn(
   config: ScopeConfig,
   marketplace: string,
   local: boolean,
-): DeclarationRemoval {
+): ExplicitRemoval["declarations"][number] {
   const entry = ownValue(config.marketplaces, marketplace);
   return {
     layer: local ? "Local" : "Base",

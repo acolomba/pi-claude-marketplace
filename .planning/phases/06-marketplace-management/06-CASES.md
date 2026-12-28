@@ -505,3 +505,4 @@ The fault runs for the new review cases replace the decisive message with a fals
 ## Second review
 
 - AD11 checks the Add address throughout the terminal session. The hosted HTTP 503 case in `market-outcome.test.ts` also sends the typed failure through notification capture and checks both cause lines. The terminal fixture maps a git repository and cannot inject a hosted download error.
+- RM6-config covers an edit before the lock. The removal command tests also edit the configuration from the unstage callback while the lock is held, verify the retained record and check reload advice. The browser test checks the resulting request for a new question.

@@ -1374,6 +1374,32 @@ describe("removeEnd", () => {
     });
   }
 
+  test("a changed preview reports the uninstall that finished before the last layer read", async () => {
+    // arrange
+    const row = failedWith(["concurrently updated"], new Error("changed"));
+    const items = await saying([
+      {
+        ...row,
+        plugins: [
+          { status: "uninstalled", name: "app", severity: "info", needsReload: true },
+          ...row.plugins,
+        ],
+      },
+    ]);
+
+    // act
+    const result = removeEnd(items, command, []);
+
+    // assert
+    assert.deepStrictEqual(result, {
+      isError: true,
+      mayRetry: true,
+      text: "Removal preview changed. Review it again. Uninstalled: app.",
+      changedPreview: true,
+      causes: ["changed"],
+    });
+  });
+
   test("a changed preview must be read again before another removal", async () => {
     // arrange
     const items = await saying([failedWith(["concurrently updated"], new Error("changed"))]);

@@ -102,6 +102,7 @@ import { applyPartialCascadeFold } from "../plugin/shared.ts";
 import {
   readMarketplaceRemoval,
   checkMarketplaceRemoval,
+  declarationsIn,
   RemovalChangedError,
   LayerGateStop,
   DeclarationIndexStop,
@@ -544,10 +545,17 @@ async function cascadeRemoveFromLayer(
   configPath: string,
   scopeRoot: string,
   marketplace: string,
+  approval: { plan: RemovalPlan; local: boolean } | undefined,
 ): Promise<void> {
   const cfg = await loadConfig(configPath);
   if (cfg.status !== "valid") {
     return;
+  }
+
+  if (approval) {
+    const { plan, local } = approval;
+    const latest = declarationsIn(cfg.config, marketplace, local);
+    checkMarketplaceRemoval({ ...plan, declarations: [latest] }, plan);
   }
 
   const suffix = `@${marketplace}`;
@@ -563,22 +571,16 @@ async function cascadeRemoveFromLayer(
 }
 
 /**
- * Commit the full-remove success branch: delete the marketplace from state and
- * fire the cascade config write-back (skipped in orchestrated mode).
+ * Sweeps the configurations before deleting the state record. A changed
+ * declaration keeps the record available for a fresh removal preview.
  */
 async function commitFullRemove(args: {
-  readonly tx: { readonly state: { marketplaces: Record<string, unknown> } };
   readonly marketplace: string;
   readonly locations: ScopedLocations;
   readonly orchestrated: boolean;
-  readonly deleteRecord: boolean;
+  readonly approved: RemovalPlan | undefined;
 }): Promise<void> {
-  const { tx, marketplace, locations, orchestrated } = args;
-  if (args.deleteRecord) {
-    // eslint-disable-next-line @typescript-eslint/no-dynamic-delete -- state.marketplaces is a dynamic-key Record<string, ...>.
-    delete tx.state.marketplaces[marketplace];
-  }
-
+  const { marketplace, locations, orchestrated } = args;
   // WB-01: cascade write-back lives in ONE place. `cascadeRemoveFromLayer`
   // removes the marketplace entry AND every plugin entry whose key ends in
   // `@<marketplace>` so the next reconcile is a no-op.
@@ -597,8 +599,19 @@ async function commitFullRemove(args: {
   // the other layer; cleaning only the target layer leaves it as a
   // perpetual dangling-reference. Each layer is loaded fresh and swept
   // independently (WR-02 no-op guard per file, NFR-1 atomic save per file).
-  await cascadeRemoveFromLayer(locations.baseConfigJsonPath, locations.scopeRoot, marketplace);
-  await cascadeRemoveFromLayer(locations.localConfigJsonPath, locations.scopeRoot, marketplace);
+  const { approved } = args;
+  await cascadeRemoveFromLayer(
+    locations.baseConfigJsonPath,
+    locations.scopeRoot,
+    marketplace,
+    approved && { plan: approved, local: false },
+  );
+  await cascadeRemoveFromLayer(
+    locations.localConfigJsonPath,
+    locations.scopeRoot,
+    marketplace,
+    approved && { plan: approved, local: true },
+  );
 }
 
 /**
@@ -614,6 +627,7 @@ async function commitRemove(args: {
   readonly tx: { readonly state: { marketplaces: Record<string, unknown> } };
   readonly record: ExtensionMarketplaceRow;
   readonly plan: ExplicitRemoval;
+  readonly approved: RemovalPlan | undefined;
   readonly marketplace: string;
   readonly locations: ScopedLocations;
   readonly targetConfigPath: string;
@@ -621,12 +635,25 @@ async function commitRemove(args: {
 }): Promise<boolean> {
   const { tx, marketplace, locations, orchestrated } = args;
   if (args.plan.layerOnly) {
-    await cascadeRemoveFromLayer(args.targetConfigPath, locations.scopeRoot, marketplace);
+    await cascadeRemoveFromLayer(
+      args.targetConfigPath,
+      locations.scopeRoot,
+      marketplace,
+      args.approved && {
+        plan: args.approved,
+        local: args.targetConfigPath === locations.localConfigJsonPath,
+      },
+    );
     return false;
   }
 
   const deleteRecord = Object.keys(args.record.plugins).length === 0;
-  await commitFullRemove({ tx, marketplace, locations, orchestrated, deleteRecord });
+  await commitFullRemove({ marketplace, locations, orchestrated, approved: args.approved });
+  if (deleteRecord) {
+    // eslint-disable-next-line @typescript-eslint/no-dynamic-delete -- state.marketplaces is keyed by name.
+    delete tx.state.marketplaces[marketplace];
+  }
+
   return deleteRecord;
 }
 
@@ -674,6 +701,7 @@ async function cascadeDependencies(
  * `source.kind` (github clone retention) and whether the state record is gone.
  */
 interface RemoveLockResult {
+  readonly changed?: RemovalChangedError;
   readonly sourceKind: RecordedSourceKind | undefined;
   readonly recordDeleted: boolean;
 }
@@ -779,17 +807,28 @@ async function runRemoveLockBody(args: {
   await cascadeDependencies({ ...removal, plan });
 
   // MR-7: a failed plugin keeps the record and writes no config.
-  const recordDeleted =
-    failedPlugins.length === 0 &&
-    (await commitRemove({
-      tx,
-      record,
-      plan,
-      marketplace: opts.name,
-      locations,
-      targetConfigPath,
-      orchestrated,
-    }));
+  let recordDeleted: boolean;
+  try {
+    recordDeleted =
+      failedPlugins.length === 0 &&
+      (await commitRemove({
+        approved: opts.expected && plan,
+        tx,
+        record,
+        plan,
+        marketplace: opts.name,
+        locations,
+        targetConfigPath,
+        orchestrated,
+      }));
+  } catch (error: unknown) {
+    if (!(error instanceof RemovalChangedError)) {
+      throw error;
+    }
+
+    await tx.save();
+    return { sourceKind, recordDeleted: false, changed: error };
+  }
 
   await tx.save();
   if (!failedPlugins.length) {
@@ -1272,6 +1311,27 @@ async function runRemoveOutcome(
     recordDeleted: removal.recordDeleted,
     sourceKindAtRecord: removal.sourceKind,
   });
+
+  if (removal.changed) {
+    const [row] = marketplaceFailureRows(
+      opts.name,
+      resolved.scope,
+      "concurrently updated",
+      removal.changed,
+    );
+    const completed = successfullyUnstaged.map((name) => unstagedPluginRow(name, workflowKept));
+    const rows: Single<MarketplaceRows<RemoveRowMsg>> = [
+      { ...row, plugins: [...completed, ...row.plugins] },
+    ];
+    notifyWithContext(opts.ctx, opts.run, REMOVE_CONTEXT, rows, undefined, "single");
+    notifyMcpConfigNotices(opts.ctx, opts.run, mcpConfigNotices);
+    return {
+      status: "failed",
+      reason: "concurrently updated",
+      error: removal.changed,
+      cause: removal.changed.message,
+    };
+  }
 
   // One MarketplaceNotificationMessage per outcome, emitted via one
   // notify(opts.ctx, opts.run, ...) call; `plugins[]` carries one

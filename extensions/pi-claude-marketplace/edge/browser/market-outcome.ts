@@ -798,12 +798,15 @@ function noRemoval(items: readonly MarketItem[], name: string, command: MarketRe
 
     const { reason, causes } = reasonOf(row);
     if (reason === "concurrently updated") {
+      const gone = row.plugins.filter((plugin) => plugin.status === "uninstalled");
       return {
         isError: true,
         mayRetry: true,
         changedPreview: true,
         causes,
-        text: "Removal preview changed. Review it again.",
+        text:
+          "Removal preview changed. Review it again." +
+          (gone.length ? " Uninstalled: " + listOf(gone) + "." : ""),
       };
     }
 
