@@ -59,7 +59,7 @@ All phase behaviors have automated verification.
 - [x] Feedback latency < 60s for focused runs
 - [x] `nyquist_compliant: true` set in frontmatter
 
-**Approval:** validated 2026-12-28. `npm run check` passed on `d83b8412`, with the behavioral suite under both profiles.
+**Approval:** validated 2026-12-28. `npm run check` passed on `6e51d040`, with the behavioral suite under both profiles (4,025 and 337 scenarios) and 547 source-test pairs.
 
 ## Validation Audit 2026-12-28
 

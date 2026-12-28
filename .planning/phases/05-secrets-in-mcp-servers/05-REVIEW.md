@@ -377,7 +377,7 @@ _Depth: standard_
 
 ## Later reviews
 
-The same two reviewers read each fix. Part A took six looks and part B three. The fixes and their evidence are in `05-REVIEW-FIX-A.md` to `05-REVIEW-FIX-F.md`.
+The same two reviewers read each fix. Part A took six looks and part B three. The fixes and their evidence are in `05-REVIEW-FIX-A.md` to `05-REVIEW-FIX-H.md`.
 
 | Finding | Severity | About | End |
 |---|---|---|---|
@@ -406,3 +406,18 @@ The same two reviewers read each fix. Part A took six looks and part B three. Th
 | A5-IN-01 | info | four rare cases, each with several conditions | accepted, T-05-71 for the one with two servers |
 
 The orchestrator wrote `f02a6969` and `2cf5cd90` itself, and the reviewer of part A read both. It also wrote `d83b8412` with the change that the reviewer gave for A5-WR-02, and no further look followed. Nothing ran on Windows or macOS.
+
+## Review of the fixes that the maintainer asked for
+
+The maintainer chose to fix the missed hook calls and the second `/reload` of an agent before the phase closes. A reviewer read `48e2972b..fd2b499c` (agents) and another one `48e2972b..d8de678d` (hooks). The evidence is in the sections "After the review" of `05-REVIEW-FIX-G.md` and `05-REVIEW-FIX-H.md`.
+
+| Finding | Severity | About | End |
+|---|---|---|---|
+| H-WR-01 | warning | the notice `Agent not updated.` shows when nothing is wrong | fixed, `fbcdf8fc` |
+| H-IN-01 to H-IN-04 | info | needless work, and two documents | fixed, `fbcdf8fc` |
+| G-WR-01 | warning | work that an own call starts counts as own for good | fixed, `c607b119` |
+| G-WR-02 | warning | a hook gets the id of another call with equal arguments | fixed, `c607b119` |
+| G-WR-03 | warning | the changelog does not say that `tool_name` changed | fixed, `d67d5f1d` |
+| G-IN-01 to G-IN-03 | info | changed arguments, `duration_ms`, a gap in the document | fixed, `c607b119`, `d67d5f1d` |
+
+The security auditor read `c607b119` and `d67d5f1d` again. `6e51d040` holds the change that the auditor tested, and no further look followed.

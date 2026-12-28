@@ -12,7 +12,7 @@ created: "2026-12-28"
 
 > Per-phase security contract: threat register, accepted risks, and audit trail.
 
-Paths stand under `extensions/pi-claude-marketplace/`, except those that start with `test/`, `features/`, `docs/`, `scripts/`, `rule-packs/`, or a dot. Line numbers are those of commit `d83b8412`.
+Paths stand under `extensions/pi-claude-marketplace/`, except those that start with `test/`, `features/`, `docs/`, `scripts/`, `rule-packs/`, or a dot. Line numbers are those of commit `d83b8412`. The rows from T-05-73 on and the new text of AR-05-13 came later. They name functions, as of commit `6e51d040`.
 
 ---
 
@@ -149,7 +149,7 @@ The autonomous run accepted every row, on the plan's threat model and the named 
 | AR-05-10 | T-05-33 | An entry of an untrusted project can block the user's server in that folder. No message names it | `docs/mcp-compatibility.md:797` |
 | AR-05-11 | T-05-62 | A trusted project's server without an entry runs with no approval question, also when the user did not approve its entry before. `/mcp-adapter disable` holds | `docs/mcp-compatibility.md:186`, `:717` |
 | AR-05-12 | T-05-SC of all 13 plans | The phase installs no package | Not needed |
-| AR-05-13 | T-05-64, rest | A hook can still miss a call to a server without an entry: (1) a call through `mcp` spells a tool that starts with the full name of another such server; (2) a pattern with `-` and `_` meets a tool name with more than six `_`, or needs a part that was cut from a name over 64 characters; (3) a call uses the shortened name of a tool whose own name has unusual characters; (4) another extension sends the call over the adapter's event; (5) the call names a tool exactly as Pi lists one of a server that the user turned off, while the reached tool is hidden or frozen; (6) a pattern that leaves tools out with `(?!` or `(?<!` and writes no `-` is not tested with a `-` spelling. A script must accept `_` for `-` on a direct call | (1), (2), (6) and the script: `docs/hooks-compatibility.md:721`, `:739`, `:749`. The others are not documented |
+| AR-05-13 | T-05-64, T-05-79 | A `PreToolUse` hook with a pattern can miss a call to a server without an entry when the check just before the call does not run (AR-05-21). A tool then can pass by an unusual spelling of its name. A hook with `*` still runs before each call that the model makes. For a call from another extension or from the page of an MCP app, this check is the only one, so then no hook runs. At this check, a hook can deny the call, but it cannot change its input, and `continue: false` does not end the turn. `PostToolUse` and `PostToolUseFailure` hooks do not run for a call from another extension or from a page, and a `PostToolUseFailure` pattern can miss a direct call. A script that compares `tool_name` gets the name as the call spells it, so it must accept `_` for `-` and a shortened name that ends in a hash | `docs/hooks-compatibility.md`, "The check just before a server gets a call" and "Calls that a hook can miss" |
 | AR-05-14 | T-05-09, T-05-10, rest | The replacement in results does not reach a secret of fewer than 8 characters, another form such as split text or base64, image data, the result of another tool, the answer to an `mcp_tool` hook, partial output on the screen, or the logs and files of pi-mcp-adapter and npm. It does not know a sensitive value in a `claude-plugins.json` that it cannot read, or a secret that was saved and replaced between two results | `docs/mcp-compatibility.md:762-788` |
 | AR-05-15 | none | Another branch, tag, or commit of the same repository gets the secrets. Decision of the maintainer, D-PO-06 | `docs/env-vars.md:365` |
 | AR-05-16 | none | The argument of the command in `mcp-adapter.json` holds paths of the user's home folder | `docs/mcp-compatibility.md:675` |
@@ -157,6 +157,8 @@ The autonomous run accepted every row, on the plan's threat model and the named 
 | AR-05-18 | none | Another extension in Pi's process can read a server's definition. It can read the secrets file too | `docs/mcp-compatibility.md:774` |
 | AR-05-19 | T-05-67, T-05-68, T-05-69 | These fail to the safe side, and the text or the document names the way out | See the rows |
 | AR-05-20 | T-05-70, T-05-71, T-05-72 | These need several servers without an entry, or a slow pattern of a plugin that already runs commands | `docs/hooks-compatibility.md:748` |
+| AR-05-21 | T-05-73, T-05-76, T-05-78 | The check just before a call does not run when another extension answers the request of pi-mcp-adapter first, when it makes the request read-only, or when the request has a shape that this extension does not know. One line in the debug log tells it. It also does not run for a call that another extension sends over the adapter's event from inside a running call of an `mcp_tool` hook. An installed extension runs with full rights in Pi, and a conformance test checks the shape against the installed release | The first two cases: `docs/hooks-compatibility.md`, "Calls that a hook can miss" |
+| AR-05-22 | T-05-85 | A page of an MCP app that repeats a call repeats the hook run, its notice, its question, and its context. The user can close the page | Not documented |
 
 AR-05-15 supersedes AR-04-07: a marketplace of the same name from another source no longer gets the values.
 
@@ -179,6 +181,19 @@ AR-05-15 supersedes AR-04-07: a marketplace of the same name from another source
 | T-05-70 | Elevation of privilege | One answer of the user to a hook's question holds for each server that the call can reach, and for the nested call. The dialog says so: `bridges/hooks/call-runs.ts:90-96`, `docs/hooks-compatibility.md:748` | low | closed, AR-05-20 |
 | T-05-71 | Tampering | A hook for every tool that changes the input in another way for each server: only its first change counts. `bridges/hooks/call-runs.ts:76-88`, `docs/hooks-compatibility.md:748` | low | closed, AR-05-20 |
 | T-05-72 | Denial of service | A pattern is tested against up to about 96 spellings of one name, with no time limit. `domain/components/hooks/proxied-tool-names.ts:191`. Backlog entry HOOKMATCHRUN-01 | low | closed, AR-05-20 |
+| T-05-73 | Elevation of privilege | The mark of an own call stayed on work that the call left behind, so a page that an `mcp_tool` hook opened skipped the check | medium | closed. `platform/mcp-tool-call.ts` (`isOwnMcpCall`): the mark ends with the call. Rest AR-05-21 |
+| T-05-74 | Elevation of privilege | A claim after an `await` was accepted, so its permission skipped `approveTools` | low | closed. `platform/mcp-approval.ts` (`emitOf`) |
+| T-05-75 | Elevation of privilege | A hook counted as run before it answered, so an equal nested call could pass | low | closed. `bridges/hooks/open-calls.ts` (`pass`) |
+| T-05-76 | Tampering | With a read-only request, the denial of a later extension was lost | low | closed. `platform/mcp-approval.ts` (`claimWithNext`). Rest AR-05-21 |
+| T-05-77 | Information disclosure | The reason of a hook reached the page of an MCP app without the replacement of secrets | low | closed. `platform/mcp-approval.ts` (`onMcpToolReached`) |
+| T-05-78 | Repudiation | The check is skipped without a notice | low | closed, AR-05-21. `test/integration/mcp-approval-conformance.test.ts` |
+| T-05-79 | Elevation of privilege | A script that compares `tool_name` can be passed by another spelling | low | closed, AR-05-13 |
+| T-05-80 | Elevation of privilege | The extension answers approval requests and could approve a call. It never answers with a permission of its own, and a failed check denies | medium | closed. `platform/mcp-approval.ts` (`refusalOf`, `onMcpToolReached`) |
+| T-05-81 | Elevation of privilege | A remembered approval could skip the hooks. The adapter asks this extension first on each call | medium | closed. pi-mcp-adapter 7.0.1, `ensureToolCallApproved` |
+| T-05-82 | Elevation of privilege | An old listener could answer after `/reload`. Pi removes the listeners of an old load | low | closed |
+| T-05-83 | Tampering, Information disclosure | The agent step at the end of a load could write where it must not, or show a value | low | closed. `orchestrators/mcp/agent-grants-step.ts` keeps each gate, and the notice holds names only |
+| T-05-84 | Elevation of privilege | A denial was lost when the listener of another extension has a context of its own | low | closed. `platform/mcp-approval.ts` (`withoutPermission`), `test/platform/mcp-approval.test.ts` |
+| T-05-85 | Denial of service | The page of an MCP app repeats a refused call, and with it the notice | low | closed, AR-05-22 |
 
 Outside this phase, the audit found that a hook can miss the tools of the user's own server when the server's name holds a `-`. That is older than the milestone. Backlog entry HOOKDASHKEY-01.
 
@@ -191,6 +206,9 @@ Outside this phase, the audit found that a hook can miss the tools of the user's
 | 2026-12-28 | 76 rows declared, 1 unregistered | 72 | 4 rows waited for the documents, T-05-40 `high` among them; T-05-64 `medium` | gsd-security-auditor at `150e32f7` (ASVS L1, block_on high) |
 | 2026-12-28 | 76 rows declared, 6 unregistered | 80 | T-05-41 and T-05-64, `medium` | gsd-security-auditor at `471373c8` |
 | 2026-12-28 | 76 rows declared, 9 unregistered | 85 | 0 | gsd-security-auditor at `87173202` |
+| 2026-12-28 | 11 more, on the check before a call and the agent step of a load | 6 | 5, none of them `high` | gsd-security-auditor at `804768ce` |
+| 2026-12-28 | 2 more | 12 of 13 | T-05-84, `low` | gsd-security-auditor at `fc767b08` |
+| 2026-12-28 | none | 13 of 13 | 0 | The orchestrator at `6e51d040`, with the fix for T-05-84 that the auditor had tested |
 
 The audit read the code, the tests, the scenarios, and the installed pi-mcp-adapter 7.0.1. It ran nine unit test files, nine scenarios in real Pi, and probes with throwaway homes and dummy values. It ran nothing on Windows or macOS. Commits `2cf5cd90` and `d83b8412` came after the last pass. They follow the auditor's note on a draft and the code reviewer's last finding.
 
