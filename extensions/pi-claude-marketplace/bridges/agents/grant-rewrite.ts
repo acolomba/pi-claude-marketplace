@@ -72,7 +72,8 @@
 //      fails containment or whose file it cannot read. Both write on the `mcp`
 //      channel, name the agent and never a value (D-PO1-09), and nothing here
 //      reaches the user (RECON-05). `outdatedAgents` gives a caller that did not
-//      get the lock the names for a notice of its own.
+//      get the lock the names for a notice of its own. It leaves out a row whose
+//      file holds the right text already, because only the index is behind then.
 
 import { randomUUID } from "node:crypto";
 import { mkdir, readFile, rename, writeFile } from "node:fs/promises";
@@ -363,58 +364,72 @@ async function optionsLookupFor(
   return rows.some((row) => row.optionBody !== undefined) ? await input.loadOptions() : undefined;
 }
 
+/** The change of a row and its file. */
+interface RowChange extends Extract<RowJudgment, { readonly kind: "change" }> {
+  /** The text that the pass judged. */
+  readonly held: string;
+}
+
+/** A row that the locked pass would change, with its change. */
+interface PendingRow {
+  readonly row: AgentsIndexRow;
+  readonly change: RowChange;
+}
+
 /**
- * Whether the locked pass changes `row`; read without the lock. A candidate
- * whose target fails containment or whose file cannot be read is no work,
- * and it writes one `mcp` debug line (RECON-05).
+ * What the locked pass changes about `row`, or `undefined`; read without the
+ * lock. A candidate whose target fails containment or whose file cannot be read
+ * is no work, and it writes one `mcp` debug line (RECON-05).
  */
-async function isRewritable(
+async function pendingRow(
   locations: ScopedLocations,
   row: AgentsIndexRow,
   facts: RowFacts,
-): Promise<boolean> {
+): Promise<PendingRow | undefined> {
   const task = taskOf(row, facts);
   if (task === undefined) {
-    return false;
+    return undefined;
   }
 
   try {
-    const text = await readContained(locations, row);
-    return judgeRow(row, task, text).kind === "change";
+    const held = await readContained(locations, row);
+    const judgment = judgeRow(row, task, held);
+    return judgment.kind === "change" ? { row, change: { ...judgment, held } } : undefined;
   } catch (err) {
     hookDebugLog(`agent ${row.generatedName}: rewrite check skipped: ${errorMessage(err)}`, "mcp");
-    return false;
+    return undefined;
   }
 }
 
 /** The rows of the scope's agents index that the locked pass would change; read without the lock. */
-async function rowsToRewrite(
+async function pendingRows(
   locations: ScopedLocations,
   input: AgentRewriteInput,
-): Promise<readonly AgentsIndexRow[]> {
+): Promise<readonly PendingRow[]> {
   const index = await loadAgentsIndex(locations);
   if (hasCorruptRow(locations, index.corruptions)) {
     return [];
   }
 
   const optionsOf = await optionsLookupFor(index.agents, input);
-  const rewritable = await Promise.all(
-    index.agents.map((row) => isRewritable(locations, row, { ...input, optionsOf })),
+  const pending = await Promise.all(
+    index.agents.map((row) => pendingRow(locations, row, { ...input, optionsOf })),
   );
-  return index.agents.filter((_row, i) => rewritable[i]);
+  return pending.filter((row) => row !== undefined);
 }
 
 /**
  * MGRT-01 / D-PO2-05: true when the locked pass would change some row of the
  * scope's agents index: a row whose file needs the active grant form or a
- * changed option value, and that this extension wrote. Reads without the lock;
- * a missing index is no work, and nothing is created.
+ * changed option value, and that this extension wrote. A row whose file is right
+ * and whose record is behind counts too. Reads without the lock; a missing index
+ * is no work, and nothing is created.
  */
 export async function needsAgentRewrite(
   locations: ScopedLocations,
   input: AgentRewriteInput,
 ): Promise<boolean> {
-  return (await rowsToRewrite(locations, input)).length > 0;
+  return (await pendingRows(locations, input)).length > 0;
 }
 
 /** An agent, by its plugin and the name that its file declares, such as `demo:runner`. */
@@ -424,25 +439,22 @@ export interface OutdatedAgent {
 }
 
 /**
- * D-PO5-04: the agents whose files the locked pass would change now, for a
- * caller that did not get the lock. Reads without the lock, as
- * `needsAgentRewrite` does.
+ * D-PO5-04: the agents whose files hold another text than the locked pass would
+ * write now, for a caller that did not get the lock. An agent whose file is right
+ * is not among them, also when its index row is behind. Reads without the lock,
+ * as `needsAgentRewrite` does.
  */
 export async function outdatedAgents(
   locations: ScopedLocations,
   input: AgentRewriteInput,
 ): Promise<readonly OutdatedAgent[]> {
-  const rows = await rowsToRewrite(locations, input);
-  return rows.map((row) => ({
-    plugin: row.plugin,
-    agent: readGeneratedAgentGrants(recordedForm(row).frontmatter).name,
-  }));
-}
-
-/** The change of a row and its file. */
-interface RowChange extends Extract<RowJudgment, { readonly kind: "change" }> {
-  /** The text that the pass judged. */
-  readonly held: string;
+  const rows = await pendingRows(locations, input);
+  return rows
+    .filter(({ change }) => change.text !== change.held)
+    .map(({ row }) => ({
+      plugin: row.plugin,
+      agent: readGeneratedAgentGrants(recordedForm(row).frontmatter).name,
+    }));
 }
 
 /** What the pass does with one row. */

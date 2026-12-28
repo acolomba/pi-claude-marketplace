@@ -76,6 +76,8 @@ interface GrantScenarioWorld extends ScenarioWorld {
   grantFixture?: GrantFixture;
   /** The files of the installed MCP agent and the agents index, as the user copied them. */
   grantCopies?: readonly FileCopy[];
+  /** The agents index alone, as the user copied it. */
+  agentsIndexCopy?: FileCopy;
 }
 
 function warning(implementation: "adapter" | "builtin"): string {
@@ -332,6 +334,24 @@ When(
       await copyOf(path.join(root, "agents", AGENT_FILE)),
       await copyOf(path.join(root, "pi-claude-marketplace/agents-index.json")),
     ];
+  },
+);
+
+Given("the user has copied the agents index", async function (this: GrantScenarioWorld) {
+  this.agentsIndexCopy = await copyOf(
+    path.join(this.scopeRoot("user"), "pi-claude-marketplace/agents-index.json"),
+  );
+});
+
+// D-PO5-04: a load writes the agent files first and the index last, so a load
+// that ends in between leaves the earlier index beside files that are right.
+Given(
+  "the agents index is the copy again, as a load that ended early leaves it",
+  async function (this: GrantScenarioWorld) {
+    const copy = this.agentsIndexCopy;
+    assert.ok(copy !== undefined, "the user copied no agents index");
+    assert.notStrictEqual(await readFile(copy.file, "utf8"), copy.text);
+    await replaceFixtureFile(copy.file, copy.text);
   },
 );
 

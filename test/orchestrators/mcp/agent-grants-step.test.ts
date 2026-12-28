@@ -36,7 +36,10 @@ import { runWithSoftDeps } from "../../shared/notification-run-seeds.ts";
 import { marketplaceRecord, pluginRecord, savedKey, seedState } from "../scope-state-seeds.ts";
 
 import type { McpImplementationId } from "../../../extensions/pi-claude-marketplace/domain/mcp-implementation.ts";
-import type { AgentGrantsStepOptions } from "../../../extensions/pi-claude-marketplace/orchestrators/mcp/agent-grants-step.ts";
+import type {
+  AgentGrantsAfterLoadOptions,
+  AgentGrantsStepOptions,
+} from "../../../extensions/pi-claude-marketplace/orchestrators/mcp/agent-grants-step.ts";
 import type { ScopeRootsRelation } from "../../../extensions/pi-claude-marketplace/orchestrators/scope-roots.ts";
 import type { AgentsIndexEntry } from "../../../extensions/pi-claude-marketplace/persistence/agents-index-schema.ts";
 import type { ScopedLocations } from "../../../extensions/pi-claude-marketplace/persistence/locations.ts";
@@ -52,6 +55,13 @@ import type { TestContext } from "node:test";
 /** A session that is no pi-subagents child, in which each server has an entry. */
 function stepOptions(overrides: Partial<AgentGrantsStepOptions> = {}): AgentGrantsStepOptions {
   return { env: {}, memoryServersOf: () => () => new Set(), ...overrides };
+}
+
+/** The options of a load that goes on at once after each wait for a held lock. */
+function loadOptions(
+  overrides: Partial<AgentGrantsAfterLoadOptions> = {},
+): AgentGrantsAfterLoadOptions {
+  return { ...stepOptions(), wait: () => Promise.resolve(), ...overrides };
 }
 
 function neverAsked(): never {
@@ -864,7 +874,7 @@ describe("agentGrantsAfterLoad", () => {
       snapshot: { ...snapshot, softDeps: runFor("adapter").softDeps },
     };
     const inMemory = new Set<string>();
-    const options = stepOptions({ memoryServersOf: () => () => inMemory });
+    const options = loadOptions({ memoryServersOf: () => () => inMemory });
 
     // act
     await agentGrantsStep(input, options);
@@ -887,7 +897,7 @@ describe("agentGrantsAfterLoad", () => {
 
     // act: a step that asked for the held lock would log that it is held
     await withLockedStateTransaction(user, () =>
-      agentGrantsAfterLoad({ pi: inventory(), ctx, snapshot }, stepOptions()),
+      agentGrantsAfterLoad({ pi: inventory(), ctx, snapshot }, loadOptions()),
     );
 
     // assert
@@ -903,7 +913,7 @@ describe("agentGrantsAfterLoad", () => {
     const before = [await filesOf(user), await filesOf(project)];
     const { shown, ctx, snapshot } = loadRecorder(cwd, true);
     const load = (): Promise<void> =>
-      agentGrantsAfterLoad({ pi: inventory(), ctx, snapshot }, stepOptions());
+      agentGrantsAfterLoad({ pi: inventory(), ctx, snapshot }, loadOptions());
 
     // act
     await withLockedStateTransaction(user, () => withLockedStateTransaction(project, load));
@@ -915,6 +925,118 @@ describe("agentGrantsAfterLoad", () => {
     assert.deepStrictEqual(shown, [notUpdatedMessage("user", "project")]);
     assert.deepStrictEqual(await readIndexRows(user), [swappedRow(userRow, "builtin")]);
     assert.deepStrictEqual(await readIndexRows(project), [swappedRow(projectRow, "builtin")]);
+  });
+
+  test("D-06: waits for the lock that another load holds, brings the agent in line, and shows nothing", async (t) => {
+    // arrange
+    const { cwd, user } = await scopes(t);
+    const row = await seedAgent(user, "adapter");
+    const debugLines = captureDebugLog(t);
+    const { shown, ctx, snapshot } = loadRecorder(cwd, false);
+    let release = (): void => undefined;
+    const released = new Promise<void>((resolve) => {
+      release = resolve;
+    });
+    let holder: Promise<void> = Promise.resolve();
+    await new Promise<void>((resolve) => {
+      holder = withLockedStateTransaction(user, () => {
+        resolve();
+        return released;
+      });
+    });
+    const waits: number[] = [];
+    const wait = async (ms: number): Promise<void> => {
+      waits.push(ms);
+      if (waits.length === 2) {
+        release();
+        await holder;
+      }
+    };
+
+    // act
+    await agentGrantsAfterLoad({ pi: inventory(), ctx, snapshot }, loadOptions({ wait }));
+
+    // assert
+    assert.strictEqual(await readFile(agentPath(user), "utf8"), builtinBlock() + BODY);
+    assert.deepStrictEqual(await readIndexRows(user), [swappedRow(row, "builtin")]);
+    assert.deepStrictEqual([shown, debugLines], [[], []]);
+    assert.deepStrictEqual(waits, [100, 100]);
+  });
+
+  test("D-06: gives up after two waits for a lock that stays held", async (t) => {
+    // arrange
+    const { cwd, user } = await scopes(t);
+    await seedAgent(user, "adapter");
+    const debugLines = captureDebugLog(t);
+    const { shown, ctx, snapshot } = loadRecorder(cwd, false);
+    const waits: number[] = [];
+    const wait = (ms: number): Promise<void> => {
+      waits.push(ms);
+      return Promise.resolve();
+    };
+
+    // act
+    await withLockedStateTransaction(user, () =>
+      agentGrantsAfterLoad({ pi: inventory(), ctx, snapshot }, loadOptions({ wait })),
+    );
+
+    // assert
+    assert.deepStrictEqual(shown, [notUpdatedMessage("user")]);
+    assert.deepStrictEqual(debugLines, [
+      "[mcp] agent grants of the user scope skipped: its state lock is held",
+    ]);
+    assert.deepStrictEqual(waits, [100, 100]);
+  });
+
+  test("D-PO5-04: names no agent whose file is right while only its index row waits for the held lock", async (t) => {
+    // arrange
+    const { cwd, user } = await scopes(t);
+    const row = storedRow(agentPath(user), "adapter");
+    await writeAgent(agentPath(user), builtinBlock() + BODY);
+    await writeIndex(user, [row]);
+    const { shown, ctx, snapshot } = loadRecorder(cwd, false);
+    const load = (): Promise<void> =>
+      agentGrantsAfterLoad({ pi: inventory(), ctx, snapshot }, loadOptions());
+
+    // act
+    await withLockedStateTransaction(user, load);
+    const rowsWhileHeld = await readIndexRows(user);
+    await load();
+
+    // assert
+    assert.deepStrictEqual(shown, []);
+    assert.deepStrictEqual(rowsWhileHeld, [row]);
+    assert.deepStrictEqual(await readIndexRows(user), [swappedRow(row, "builtin")]);
+  });
+
+  test("D-PO5-04: without pi-subagents, neither waits for a held lock nor names an agent", async (t) => {
+    // arrange
+    const { cwd, user } = await scopes(t);
+    await seedAgent(user, "adapter");
+    const before = await filesOf(user);
+    const debugLines = captureDebugLog(t);
+    const { shown, ctx, snapshot } = loadRecorder(cwd, false);
+    const softDeps = { ...snapshot.softDeps, piSubagentsLoaded: false };
+    const waits: number[] = [];
+    const wait = (ms: number): Promise<void> => {
+      waits.push(ms);
+      return Promise.resolve();
+    };
+
+    // act
+    await withLockedStateTransaction(user, () =>
+      agentGrantsAfterLoad(
+        { pi: inventory(), ctx, snapshot: { ...snapshot, softDeps } },
+        loadOptions({ wait }),
+      ),
+    );
+
+    // assert
+    assert.deepStrictEqual(await filesOf(user), before);
+    assert.deepStrictEqual([shown, waits], [[], []]);
+    assert.deepStrictEqual(debugLines, [
+      "[mcp] agent grants of the user scope skipped: its state lock is held",
+    ]);
   });
 
   test("RECON-05: the run at the session start names no agent while the lock is held", async (t) => {
@@ -943,7 +1065,7 @@ describe("agentGrantsAfterLoad", () => {
     // act
     await agentGrantsAfterLoad(
       { pi: inventory(), ctx, snapshot },
-      stepOptions({ env: { PI_SUBAGENT_CHILD: "1" }, memoryServersOf: neverAsked }),
+      loadOptions({ env: { PI_SUBAGENT_CHILD: "1" }, memoryServersOf: neverAsked }),
     );
 
     // assert
@@ -975,7 +1097,7 @@ describe("agentGrantsAfterLoad", () => {
     // act
     await agentGrantsAfterLoad(
       { pi: inventory(), ctx, snapshot: { ...snapshot, softDeps } },
-      stepOptions({ memoryServersOf: () => failsUnderLock }),
+      loadOptions({ memoryServersOf: () => failsUnderLock }),
     );
 
     // assert
@@ -1002,7 +1124,7 @@ describe("agentGrantsAfterLoad", () => {
     await withLockedStateTransaction(user, () =>
       agentGrantsAfterLoad(
         { pi: inventory(), ctx, snapshot: { ...snapshot, entrySink } },
-        stepOptions(),
+        loadOptions(),
       ),
     );
 

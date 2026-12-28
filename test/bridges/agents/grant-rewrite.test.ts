@@ -383,7 +383,52 @@ describe("outdatedAgents", () => {
     assert.deepStrictEqual(await filesOf(locations, target), before);
   });
 
-  test("AG-5: names no agent whose file the user edited", async (t) => {
+  test("D-PO5-04: names no agent whose file holds the wanted form while its index row is behind", async (t) => {
+    // arrange
+    const locations = await userScope(t);
+    await writeAgent(agentPath(locations), builtinBlock() + BODY);
+    await writeIndex(locations, [storedRow(agentPath(locations), "adapter")]);
+
+    // act
+    const agents = await outdatedAgents(locations, grantsOnly("builtin"));
+    const needsRewrite = await needsAgentRewrite(locations, grantsOnly("builtin"));
+
+    // assert
+    assert.deepStrictEqual({ agents, needsRewrite }, { agents: [], needsRewrite: true });
+  });
+
+  test("D-PO5-04: names no agent whose file holds the saved value while its index row still announces it", async (t) => {
+    // arrange
+    const locations = await userScope(t);
+    const row = storedRow(agentPath(locations), "adapter");
+    await writeAgent(agentPath(locations), adapterBlock() + optionText("blue"));
+    await writeIndex(locations, [withOptionBody(row, "core", "blue")]);
+
+    // act
+    const agents = await outdatedAgents(locations, withNote("adapter", "blue"));
+    const needsRewrite = await needsAgentRewrite(locations, withNote("adapter", "blue"));
+
+    // assert
+    assert.deepStrictEqual({ agents, needsRewrite }, { agents: [], needsRewrite: true });
+  });
+
+  test("AG-5: names an agent whose text the user edited only when its grant must change", async (t) => {
+    // arrange
+    const locations = await userScope(t);
+    const row = storedRow(agentPath(locations), "adapter");
+    await writeAgent(agentPath(locations), adapterBlock() + optionText("core, and my own rule"));
+    await writeIndex(locations, [withOptionBody(row, "core")]);
+
+    // act
+    const forValue = await outdatedAgents(locations, withNote("adapter", "blue"));
+    const forGrant = await outdatedAgents(locations, withNote("builtin", "blue"));
+
+    // assert
+    assert.deepStrictEqual(forValue, []);
+    assert.deepStrictEqual(forGrant, [{ plugin: "demo", agent: NAME }]);
+  });
+
+  test("AG-5: names no agent whose frontmatter the user edited", async (t) => {
     // arrange
     const locations = await userScope(t);
     const edited = adapterBlock().replace("Helps with", "Edited by hand,") + BODY;
