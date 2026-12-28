@@ -1,0 +1,98 @@
+{
+  "version": "1.0",
+  "timestamp": "2026-12-28T09:13:01.457Z",
+  "session_id": "18725755-61c6-5798-a0ab-2a189f1fe027",
+  "role": null,
+  "role_id": null,
+  "phase": "5",
+  "phase_name": "Secrets in MCP Servers",
+  "phase_dir": ".planning/phases/05-secrets-in-mcp-servers",
+  "plan": 13,
+  "task": 0,
+  "total_tasks": 13,
+  "status": "paused",
+  "completed_tasks": [
+    {
+      "id": 1,
+      "name": "All 13 plans and review fixes A to F, plus two fixes by the orchestrator",
+      "status": "done",
+      "commit": "d83b8412"
+    },
+    {
+      "id": 2,
+      "name": "Code review clean, security record with 0 open threats",
+      "status": "done",
+      "commit": "aaf094ef"
+    },
+    {
+      "id": 3,
+      "name": "Complete check passed on d83b8412, validation record",
+      "status": "done",
+      "commit": "f60a5c0c"
+    },
+    {
+      "id": 4,
+      "name": "Verification, 10 of 11, status human_needed",
+      "status": "done",
+      "commit": "061e9cdd"
+    },
+    {
+      "id": 5,
+      "name": "Phase 6 planned, checked, and corrected",
+      "status": "done",
+      "commit": "d49bf1cb"
+    }
+  ],
+  "remaining_tasks": [
+    {
+      "id": 6,
+      "name": "Close Phase 5 after the maintainer's answer",
+      "status": "not_started"
+    },
+    {
+      "id": 7,
+      "name": "Phase 6: execute 06-01 and 06-02, review, security, check, verify, close",
+      "status": "not_started"
+    },
+    {
+      "id": 8,
+      "name": "Milestone audit, completion, and cleanup",
+      "status": "not_started"
+    }
+  ],
+  "blockers": [
+    {
+      "description": "Success criterion 4 of Phase 5 waits for the maintainer's decision",
+      "type": "human_action",
+      "workaround": "None. The run may not accept it for the maintainer."
+    }
+  ],
+  "async_jobs": [],
+  "human_actions_pending": [
+    {
+      "action": "Answer: accept the six rare cases in which a hook misses a tool call (AR-05-13 in 05-SECURITY.md) and the second-/reload case of an agent, or fix what can be fixed first (cases 1 and 5)",
+      "context": "Criterion 4 says that a hook that names a tool works or is reported, with no exception. The recommendation was to accept.",
+      "blocking": true
+    },
+    {
+      "action": "Give the file tmp/plugin-options-questionable-decisions.md back to the next session if it runs in a new container",
+      "context": "The file is untracked at the maintainer's wish. It was sent to the maintainer at the pause.",
+      "blocking": false
+    }
+  ],
+  "decisions": [
+    {
+      "decision": "A hook pattern with (?! or (?<! that writes no - for a tool is tested with the _ spelling only",
+      "rationale": "Else (?!get_).* runs for get_issue",
+      "phase": "5"
+    },
+    {
+      "decision": "Phase 6 is not executed before Phase 5 is closed",
+      "rationale": "It depends on Phase 5, and its hooks page names the accepted cases",
+      "phase": "6"
+    }
+  ],
+  "uncommitted_files": [],
+  "next_action": "Ask the maintainer the open question on criterion 4 again, unless the answer is already there. Do not decide it.",
+  "context_notes": "See .planning/phases/05-secrets-in-mcp-servers/.continue-here.md"
+}
