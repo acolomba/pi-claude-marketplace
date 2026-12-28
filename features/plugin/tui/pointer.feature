@@ -192,7 +192,7 @@ Feature: Plugin TUI pointer
     When the user clicks "( ) User" in the plugin browser
     Then the plugin browser shows these controls:
       """
-      Scope ^S: ( ) All  ( ) Project  (x) User   Filters ^F
+      Scope ^S: ( ) All  ( ) Project  (x) User   Filters ^F   Bootstrap ^B
       """
     Then the plugin browser marks the row "○ app (available)  @tools  [user]"
     When the user presses the pointer on "( ) Project"

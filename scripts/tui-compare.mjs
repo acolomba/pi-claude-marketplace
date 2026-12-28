@@ -1265,6 +1265,11 @@ const lengths = {
   BS1: 7,
   "BS2-browse": 9,
   "BS2-failed": 13,
+  "BS2-markets": 9,
+  "BS2-left": 10,
+  "BS2-closed": 4,
+  BS3: 12,
+  "BS3-project": 6,
   "W1-move": 14,
   "W2-busy": 10,
   "W3-late": 10,
@@ -1932,7 +1937,7 @@ async function stagedControls(folder, scenario, frames) {
   assert.ok(allowance);
   const text = approved.raw.rows.map(rowText).join("\n");
   assert.doesNotMatch(text, /\? help|Pending/);
-  assert.equal(text.includes("Bootstrap ^B"), scenario.id === "E1");
+  assert.match(text, /Bootstrap \^B$/m);
   const content = {
     E1: /1\/5 .*\n.*\n {2}❯ Bootstrap \^B\n.*No marketplaces.*\n.*marketplace add <source>/,
     "C9-start": /❯ \[ \] ○ app.*\n {10}│ ❯ Install/u,
@@ -2628,7 +2633,6 @@ if (mode === "--negative") {
   test("each key that Pi lacks leaves its tabs with its entry, and stays without it", async () => {
     const letters = {
       "ctrl+a": "Actions ^A",
-      "ctrl+b": "Bootstrap ^B",
       "ctrl+n": "Add marketplace ^N",
     };
     const keyed = Object.entries(unshipped).flatMap(([name, { keys = {} }]) =>
@@ -3031,7 +3035,7 @@ if (mode === "--negative") {
       ...["Q1", "Q2", "Q3", "U1", "U2", "V5", "V30"],
       ...["R31", "R32", "R33", "R34"],
       ...["E32", "E33", "E34", "E35", "E36"],
-      ...["BS1", "BS2"],
+      ...["BS1", "BS2", "BS3"],
       ...["B8", "B9", "P30", "P31", "P32", "P33", "P34"],
       "G1",
       "G2",

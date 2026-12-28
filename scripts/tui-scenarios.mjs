@@ -1237,6 +1237,8 @@ async function checkSearch(app, size, text, argument) {
   } else if (text === "the plugin browser shows these controls:") {
     const lines = app.render().map(stripVTControlCharacters);
     assert.deepEqual(pickerControls(lines), argument.docString.content.split("\n"));
+  } else if (text === "the plugin browser shows no control") {
+    assert.deepEqual(pickerControls(app.render().map(stripVTControlCharacters)), []);
   } else if (text === "the plugin browser shows these boxes:") {
     assert.deepEqual(pickerBoxes(plainLines(app)), argument.docString.content.split("\n"));
   } else if (text === "the plugin browser shows these hints:") {
@@ -1659,6 +1661,8 @@ async function replayEntry(Browser, fixture, size, steps, setup, palette) {
 // These scenarios need Pi's own modes, files, processes or errors. The
 // prototype models none of them.
 const onlyInPi = new Set([
+  "A Bootstrap that ends late leaves the view of the user",
+  "Bootstrap ends by itself after the browser closes",
   "A description with the words of a lost part hides no lost part in Info",
   "Info behind the form names what a refused update of the same version leaves out",
   "An install after the catalog lost the plugin names the plugin and the reason",

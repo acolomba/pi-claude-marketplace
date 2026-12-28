@@ -369,6 +369,16 @@ const rowFaults = {
     assert.ok(row >= 0, "the scope control has no action");
     return lines.with(row, lines[row].replace(/ +Actions \^A$/u, ""));
   },
+  "lost control": (lines) => {
+    const row = lines.findIndex((line) => line.endsWith("   Bootstrap ^B"));
+    assert.ok(row >= 0, "Bootstrap is no control");
+    return lines.with(row, lines[row].replace("   Bootstrap ^B", ""));
+  },
+  "needless control": (lines) => {
+    const row = lines.findIndex((line) => line.startsWith("    Scope ^S:"));
+    assert.ok(row >= 0 && !lines[row].includes("Bootstrap"), "Bootstrap is a control already");
+    return lines.with(row, lines[row].trimEnd() + "   Bootstrap ^B");
+  },
   "lost action": (lines) => {
     assert.ok(
       lines.some((line) => line.startsWith("  ⊘ ")),

@@ -19,7 +19,7 @@ Feature: Plugin TUI filters
     When the user opens the plugin picker with "/claude:plugin browse" in pi's terminal
     Then the plugin browser shows these controls:
       """
-      Scope ^S: (x) All  ( ) Project  ( ) User   Filters ^F
+      Scope ^S: (x) All  ( ) Project  ( ) User   Filters ^F   Bootstrap ^B
       """
     Then the plugin browser shows these rows:
       """
@@ -30,7 +30,7 @@ Feature: Plugin TUI filters
     When the user presses "Ctrl+S" in the plugin browser
     Then the plugin browser shows these controls:
       """
-      Scope ^S: ( ) All  (x) Project  ( ) User   Filters ^F
+      Scope ^S: ( ) All  (x) Project  ( ) User   Filters ^F   Bootstrap ^B
       """
     Then the plugin browser shows these rows:
       """
@@ -50,7 +50,7 @@ Feature: Plugin TUI filters
     When the user presses "Right" in the plugin browser
     Then the plugin browser shows these controls:
       """
-      Scope ^S: (x) All  ( ) Project  ( ) User
+      Scope ^S: (x) All  ( ) Project  ( ) User   Bootstrap ^B
       """
     Then the plugin browser shows these rows:
       """
@@ -63,12 +63,12 @@ Feature: Plugin TUI filters
     When the user presses "Left Left" in the plugin browser
     Then the plugin browser shows these controls:
       """
-      Scope ^S: ( ) All  (x) Project  ( ) User   Filters ^F
+      Scope ^S: ( ) All  (x) Project  ( ) User   Filters ^F   Bootstrap ^B
       """
     When the user presses "Ctrl+S" in the plugin browser
     Then the plugin browser shows these controls:
       """
-      Scope ^S: ( ) All  ( ) Project  (x) User   Filters ^F
+      Scope ^S: ( ) All  ( ) Project  (x) User   Filters ^F   Bootstrap ^B
       """
     Then the plugin browser shows these rows:
       """
@@ -78,7 +78,7 @@ Feature: Plugin TUI filters
     When the user presses "Ctrl+S" in the plugin browser
     Then the plugin browser shows these controls:
       """
-      Scope ^S: (x) All  ( ) Project  ( ) User   Filters ^F
+      Scope ^S: (x) All  ( ) Project  ( ) User   Filters ^F   Bootstrap ^B
       """
     Then the plugin browser shows these rows:
       """
@@ -140,7 +140,7 @@ Feature: Plugin TUI filters
     When the user presses "Right Right Ctrl+S Ctrl+S" in the plugin browser
     Then the plugin browser shows these controls:
       """
-      Scope ^S: ( ) All  ( ) Project  (x) User
+      Scope ^S: ( ) All  ( ) Project  (x) User   Bootstrap ^B
       """
     Then the plugin browser shows these rows:
       """
@@ -155,7 +155,7 @@ Feature: Plugin TUI filters
     When the user types "zzz" in the plugin browser
     Then the plugin browser shows these controls:
       """
-      Scope ^S: ( ) All  (x) Project  ( ) User
+      Scope ^S: ( ) All  (x) Project  ( ) User   Bootstrap ^B
       """
     Then the plugin browser shows these rows:
       """
@@ -285,7 +285,7 @@ Feature: Plugin TUI filters
     When the user presses "Escape" in the plugin browser
     Then the plugin browser shows these controls:
       """
-      Scope ^S: (x) All  ( ) Project  ( ) User   Filters (2) ^F
+      Scope ^S: (x) All  ( ) Project  ( ) User   Filters (2) ^F   Bootstrap ^B
       """
     Then the plugin browser shows these rows:
       """
@@ -300,7 +300,7 @@ Feature: Plugin TUI filters
     Then the plugin browser shows these controls:
       """
       Scope ^S: (x) All  ( ) Project  ( ) User
-      Filters (2) ^F
+      Filters (2) ^F   Bootstrap ^B
       """
     When the user presses "Escape" in the plugin browser
     Then the plugin picker is closed without a duplicate notice
@@ -350,7 +350,7 @@ Feature: Plugin TUI filters
     When the user presses "Escape" in the plugin browser
     Then the plugin browser shows these controls:
       """
-      Scope ^S: (x) All  ( ) Project  ( ) User   Filters (1) ^F
+      Scope ^S: (x) All  ( ) Project  ( ) User   Filters (1) ^F   Bootstrap ^B
       """
     Then the plugin browser shows these rows:
       """
@@ -472,7 +472,7 @@ Feature: Plugin TUI filters
     When the user presses "Ctrl+F End Up Enter Escape" in the plugin browser
     Then the plugin browser shows these controls:
       """
-      Scope ^S: (x) All  ( ) Project  ( ) User   Filters (1) ^F
+      Scope ^S: (x) All  ( ) Project  ( ) User   Filters (1) ^F   Bootstrap ^B
       """
     Then the search field keeps "li"
     Then the plugin browser shows these rows:
@@ -489,7 +489,7 @@ Feature: Plugin TUI filters
     When the user presses "Enter Escape" in the plugin browser
     Then the plugin browser shows these controls:
       """
-      Scope ^S: (x) All  ( ) Project  ( ) User   Filters ^F
+      Scope ^S: (x) All  ( ) Project  ( ) User   Filters ^F   Bootstrap ^B
       """
     Then the search field keeps "li"
     Then the plugin browser shows these rows:
@@ -533,7 +533,7 @@ Feature: Plugin TUI filters
     When the user presses "Ctrl+F Space Escape" in the plugin browser
     Then the plugin browser shows these controls:
       """
-      Scope ^S: (x) All  ( ) Project  ( ) User   Filters (1) ^F
+      Scope ^S: (x) All  ( ) Project  ( ) User   Filters (1) ^F   Bootstrap ^B
       """
     Then the plugin browser shows these rows:
       """
@@ -586,7 +586,7 @@ Feature: Plugin TUI filters
     When the user presses "Ctrl+S Enter Ctrl+F End Up Up Enter Escape" in the plugin browser
     Then the plugin browser shows these controls:
       """
-      Scope ^S: ( ) All  (x) Project  ( ) User   Filters (1) ^F
+      Scope ^S: ( ) All  (x) Project  ( ) User   Filters (1) ^F   Bootstrap ^B
       """
     Then the search field keeps "li"
     Then the plugin browser shows these rows:
@@ -598,7 +598,7 @@ Feature: Plugin TUI filters
     When the user opens the plugin picker with "/claude:plugin browse" in pi's terminal
     Then the plugin browser shows these controls:
       """
-      Scope ^S: (x) All  ( ) Project  ( ) User   Filters ^F
+      Scope ^S: (x) All  ( ) Project  ( ) User   Filters ^F   Bootstrap ^B
       """
     Then the search field keeps "Search plugins…"
     Then the plugin browser shows these rows:

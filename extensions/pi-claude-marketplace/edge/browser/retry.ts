@@ -311,7 +311,10 @@ function remainingFetch(
 }
 
 /** Whether any scope has the marketplace that Bootstrap adds. Then nobody needs it again. */
-function isAdded(markets: readonly MarketplaceEntry[], { marketplace }: MarketCommand): boolean {
+export function isAdded(
+  markets: readonly MarketplaceEntry[],
+  { marketplace }: MarketCommand,
+): boolean {
   return markets.some(({ name }) => name === marketplace);
 }
 

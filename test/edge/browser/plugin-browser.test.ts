@@ -51,6 +51,7 @@ const enter = "\r",
   restore = "\x19",
   scopeKey = "\x13",
   filtersKey = "\x06",
+  bootstrapKey = "\x02",
   clearKey = "\x0c";
 
 function plugin(overrides: Partial<PluginEntry> = {}): PluginEntry {
@@ -3643,9 +3644,9 @@ test("TUI-S32: Ctrl+S steps through the scopes and wraps, on a list and in a fie
 
   // assert
   const expected = [
-    "Scope ^S: ( ) All  (x) Project  ( ) User   Filters ^F",
-    "Scope ^S: ( ) All  ( ) Project  (x) User   Filters ^F",
-    "Scope ^S: (x) All  ( ) Project  ( ) User   Filters ^F",
+    "Scope ^S: ( ) All  (x) Project  ( ) User   Filters ^F   Bootstrap ^B",
+    "Scope ^S: ( ) All  ( ) Project  (x) User   Filters ^F   Bootstrap ^B",
+    "Scope ^S: (x) All  ( ) Project  ( ) User   Filters ^F   Bootstrap ^B",
   ];
   assert.deepStrictEqual(onList.map(scopeRow), expected);
   assert.deepStrictEqual(inField.map(scopeRow), expected);
@@ -3731,7 +3732,7 @@ test("TUI-S40: a tab without records and a nested page have no controls and igno
   // assert
   assert.deepStrictEqual(pages.map(scopeRow), [
     undefined,
-    "Scope ^S: (x) All  ( ) Project  ( ) User",
+    "Scope ^S: (x) All  ( ) Project  ( ) User   Bootstrap ^B",
     undefined,
     undefined,
   ]);
@@ -3768,10 +3769,13 @@ test("Ctrl+F moves the caret in a field that has no Filters control", () => {
   assert.equal(fieldRow(checklist), "❯ ⌕ axb");
 });
 
+const scopeControl = "    Scope ^S: (x) All  ( ) Project  ( ) User";
+
 for (const { columns, rows } of [
-  { columns: 60, rows: ["    Scope ^S: (x) All  ( ) Project  ( ) User", "    Filters (1) ^F"] },
-  { columns: 61, rows: ["    Scope ^S: (x) All  ( ) Project  ( ) User", "    Filters (1) ^F"] },
-  { columns: 62, rows: ["    Scope ^S: (x) All  ( ) Project  ( ) User   Filters (1) ^F"] },
+  { columns: 60, rows: [scopeControl, "    Filters (1) ^F   Bootstrap ^B"] },
+  { columns: 61, rows: [scopeControl, "    Filters (1) ^F   Bootstrap ^B"] },
+  { columns: 62, rows: [scopeControl + "   Filters (1) ^F", "    Bootstrap ^B"] },
+  { columns: 80, rows: [scopeControl + "   Filters (1) ^F   Bootstrap ^B"] },
 ]) {
   test("PBN-08: a control that does not fit wraps whole at " + String(columns) + " columns", () => {
     // arrange
@@ -4193,6 +4197,14 @@ const pointerTargets = [
   { title: "arrow to the next tab", text: " ›", route: [], columns: 60, keys: [right] },
   { title: "scope option", text: "( ) User", route: [], keys: [scopeKey, scopeKey] },
   { title: "Filters control", text: "Filters ^F", route: [], keys: [filtersKey] },
+  { title: "Bootstrap control", text: "Bootstrap ^B", route: [], keys: [bootstrapKey] },
+  {
+    title: "Bootstrap control beside an open field",
+    text: "Bootstrap ^B",
+    route: [right, right, "t"],
+    keys: [bootstrapKey],
+  },
+  { title: "marked Bootstrap row", text: "❯ Bootstrap", route: [bootstrapKey], keys: [enter] },
   { title: "search field", text: "⌕", route: ["a", enter], keys: [up] },
   { title: "plugin row", text: "lint", route: [], keys: [down] },
   { title: "marked plugin row", text: "app", route: [], keys: [enter] },
@@ -10985,12 +10997,13 @@ describe("Retry of an update or a reinstall", () => {
   }
 });
 
-describe("PBM-03: Bootstrap in a browser without a marketplace", () => {
+describe("PBM-03: Bootstrap in the browser", () => {
   const official = "claude-plugins-official";
   const command: Performed = { action: "bootstrap", marketplace: official, scope: "user" };
   const offered = market([plugin({ name: "app", marketplace: official, scope: "user" })], {
     name: official,
     scope: "user",
+    source: "https://github.com/anthropics/claude-plugins-official",
   });
   const addedText = "Added marketplace claude-plugins-official.";
   const success = outcome({
@@ -11007,6 +11020,7 @@ describe("PBM-03: Bootstrap in a browser without a marketplace", () => {
     market: { text: failedText, causes: ["Offline."], isError: true, mayRetry: true },
   });
   const toMarkets = [right, right];
+  const own = market([plugin()], { scope: "project" });
   const page = [
     "\u2039 Bootstrap",
     "Add the official marketplace in User scope",
@@ -11020,7 +11034,7 @@ describe("PBM-03: Bootstrap in a browser without a marketplace", () => {
   ]) {
     for (const { name, open } of [
       { name: "Enter", open: (view: View) => view.press(enter) },
-      { name: "Ctrl+B", open: (view: View) => view.press("\x02") },
+      { name: "Ctrl+B", open: (view: View) => view.press(bootstrapKey) },
       {
         name: "a click",
         open: (view: View) => {
@@ -11133,6 +11147,151 @@ describe("PBM-03: Bootstrap in a browser without a marketplace", () => {
     assert.equal(list.match(/\u2298 Bootstrap failed/gu)?.length, 2);
   });
 
+  for (const { place, keys, isOffered } of [
+    { place: "Browse", keys: [], isOffered: true },
+    { place: "the open search field of Browse", keys: ["a"], isOffered: true },
+    { place: "Installed", keys: [right], isOffered: false },
+    { place: "Marketplaces", keys: toMarkets, isOffered: true },
+    { place: "the open search field of Marketplaces", keys: [...toMarkets, "t"], isOffered: true },
+    { place: "a catalog", keys: [...toMarkets, enter, enter], isOffered: false },
+    { place: "Messages", keys: [...toMarkets, right], isOffered: false },
+    { place: "Settings", keys: [left], isOffered: false },
+  ]) {
+    test((isOffered ? "is" : "is not") + " offered beside a marketplace on " + place, async () => {
+      // arrange
+      const view = setup([own]);
+      const before = await view.press(...keys);
+
+      // act
+      const opened = await view.press(bootstrapKey);
+      const after = await view.press(...(isOffered ? [escape] : []));
+
+      // assert
+      assert.equal(before.includes("Bootstrap ^B"), isOffered);
+      assert.equal(opened.includes(page), isOffered, opened);
+      assert.equal(fieldRow(after), fieldRow(before)?.replace("\u276f ", ""));
+    });
+  }
+
+  test("is offered beside a marketplace without a plugin, without the marker", async () => {
+    // arrange
+    const view = setup([market([])]);
+
+    // act
+    const list = view.screen();
+    const opened = await view.press(bootstrapKey);
+
+    // assert
+    assert.match(list, /\nBootstrap \^B\n/u);
+    assert.ok(opened.includes(page), opened);
+  });
+
+  for (const scope of ["user", "project"] as const) {
+    test("goes with its key while " + scope + " has the marketplace", async () => {
+      // arrange
+      const there = { ...offered, scope };
+      const lists = [[own, there], [own]];
+      const view = setup([own], {
+        perform: () => Promise.resolve(outcome({ reload: false })),
+        refresh: () => Promise.resolve(lists.shift() ?? []),
+      });
+      const install = () => view.press(enter, enter, enter, escape);
+      const before = view.screen();
+
+      // act
+      const arrived = await install();
+      const pressed = await view.press(bootstrapKey);
+      const gone = await install();
+
+      // assert
+      assert.match(before, /Bootstrap \^B/u);
+      assert.doesNotMatch(arrived + pressed, /Bootstrap/u);
+      assert.match(gone, /Bootstrap \^B/u);
+    });
+  }
+
+  for (const { search, scope, shownSearch, shownScope } of [
+    { search: "", scope: "All", shownSearch: "", shownScope: "All" },
+    { search: "claude", scope: "All", shownSearch: "claude", shownScope: "All" },
+    { search: "claude", scope: "User", shownSearch: "claude", shownScope: "User" },
+    { search: "claude", scope: "Project", shownSearch: "claude", shownScope: "All" },
+    { search: "too", scope: "All", shownSearch: "", shownScope: "All" },
+    { search: "too", scope: "User", shownSearch: "", shownScope: "User" },
+    { search: "too", scope: "Project", shownSearch: "", shownScope: "All" },
+  ]) {
+    const given = 'the search "' + search + '" and the scope ' + scope;
+    test("TUI-S104: marks the new marketplace and keeps what shows it of " + given, async () => {
+      // arrange
+      const view = setup([own], {
+        perform: () => Promise.resolve(success),
+        refresh: () => Promise.resolve([own, offered]),
+      });
+      const steps = ["All", "Project", "User"].indexOf(scope);
+      const typed = search ? [...Array.from(search), enter] : [];
+      await view.press(...toMarkets, ...Array<string>(steps).fill(scopeKey), ...typed);
+
+      // act
+      const list = await view.press(bootstrapKey, enter);
+
+      // assert
+      assert.match(list, /\n\u276f claude-plugins-official \[user\]\n/u);
+      assert.match(list, new RegExp("\\(x\\) " + shownScope, "u"));
+      assert.equal(fieldRow(list), "\u2315 " + (shownSearch || "Search marketplaces\u2026"));
+    });
+  }
+
+  test("leaves the search, the scope and the first row of Browse", async () => {
+    // arrange
+    const view = setup([own], {
+      perform: () => Promise.resolve(success),
+      refresh: () => Promise.resolve([own, offered]),
+    });
+
+    // act
+    const list = await view.press(scopeKey, "f", enter, bootstrapKey, enter);
+
+    // assert
+    assert.match(list, /\(x\) Project/u);
+    assert.equal(fieldRow(list), "\u2315 f");
+    assert.match(list, /\n\u276f \u25cb fmt/u);
+  });
+
+  test("marks nothing when the marketplace is gone again", async () => {
+    // arrange
+    const view = setup([own], {
+      perform: () => Promise.resolve(success),
+      refresh: () => Promise.resolve([own]),
+    });
+
+    // act
+    const list = await view.press(...toMarkets, "t", enter, bootstrapKey, enter);
+
+    // assert
+    assert.equal(fieldRow(list), "\u2315 t");
+    assert.match(list, /\n\u276f tools \[project\]\n/u);
+  });
+
+  test("PBO-02: a result keeps the marker of a user who moved on", async () => {
+    // arrange
+    const running = delayedCommand();
+    const extras = market([], { name: "extras" });
+    const view = setup([extras, own], {
+      perform: () => running.promise,
+      refresh: () => Promise.resolve([extras, own, offered]),
+    });
+    await view.press(...toMarkets, bootstrapKey, enter, escape, down);
+
+    // act
+    running.resolve(success);
+    await setImmediate();
+    const list = view.screen();
+
+    // assert
+    assert.match(list, /\nclaude-plugins-official \[user\]\n/u);
+    assert.match(list, /\n\u276f tools \[project\]\n/u);
+    assert.match(list, /\u2713 Added marketplace/u);
+  });
+
   test("a command that throws keeps the page and can be tried again", async () => {
     // arrange
     const view = setup([], { perform: () => Promise.reject(new Error("private")) });
@@ -11193,10 +11352,12 @@ describe("PBM-03: Bootstrap in a browser without a marketplace", () => {
     running.resolve(success);
     await setImmediate();
     const next = setup([offered], { session: view.session });
+    const first = next.screen();
     const list = await next.press(...toMarkets, right);
 
     // assert
-    assert.match(list, /\u2713 Added marketplace claude-plugins-official\./u);
+    assert.doesNotMatch(first, /Added marketplace|Bootstrap/u);
+    assert.equal(list.match(/\u2713 Added marketplace claude-plugins-official\./gu)?.length, 1);
     assert.equal(next.session.reloadDue, true);
   });
 });

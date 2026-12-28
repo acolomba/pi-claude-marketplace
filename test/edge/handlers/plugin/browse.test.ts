@@ -189,8 +189,9 @@ function createMockActionHandlers(): {
   };
 }
 
-const scopeControl = "Scope ^S: (x) All  ( ) Project  ( ) User";
-const browseControls = scopeControl + "   Filters ^F";
+const scopeChoices = "Scope ^S: (x) All  ( ) Project  ( ) User";
+const scopeControl = scopeChoices + "   Bootstrap ^B";
+const browseControls = scopeChoices + "   Filters ^F   Bootstrap ^B";
 
 test("browse rejects non-empty arguments with usage error", async () => {
   // arrange

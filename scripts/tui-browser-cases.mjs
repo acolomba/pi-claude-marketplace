@@ -581,6 +581,8 @@ const sixEvents = [
 const half = catalog(offers.markets, offers.plugins, [held(user)]);
 const siblings = catalog([tools(user)], [app, { ...app, name: "lib" }]);
 const siblingsOfProject = catalog([tools(project)], [app, lib]);
+const official = "claude-plugins-official";
+const officialBesideTools = { ...catalog([tools(project)]), isOfficialPublished: true };
 
 const keys = {
   B: { name: "Bare", open: "/claude:plugin" },
@@ -754,6 +756,41 @@ cases.push(
     "BS2-failed",
     { ...empty, isOfficialPublished: true, failure: lockHeld("Bootstrap", user) },
     ["X Enter", fails, "Back Right Right Right Enter Enter Down Enter Back Exit"],
+  ),
+  route("BS2-markets", officialBesideTools, [
+    "X Right Right",
+    typed("to"),
+    "Enter Ctrl+S Ctrl+B Enter Exit",
+  ]),
+  // The pin adds the marketplace at once. The scenarios check what Pi shows until then.
+  route("BS2-left", officialBesideTools, [
+    "X Right Right Ctrl+B Enter",
+    typed("to"),
+    "Left Back Back Exit",
+  ]),
+  route("BS2-closed", { ...empty, isOfficialPublished: true }, "X Enter Enter Exit"),
+  route("BS3", catalog([tools(user)]), [
+    "X Right Right Right Left Left Left",
+    typed("app"),
+    "Ctrl+B Back Back Exit",
+  ]),
+  route(
+    "BS3-project",
+    {
+      ...catalog(
+        [{ ...tools(project), name: official }],
+        [
+          {
+            ...app,
+            name: "frontend-design",
+            market: official,
+            description: "Design and implement interfaces.",
+          },
+        ],
+      ),
+      isOfficialPublished: true,
+    },
+    ["X", ignored("Ctrl+B"), "Right Right", ignored("Ctrl+B"), "Exit"],
   ),
   route("E3", catalog([tools(user)], []), "X Ignore I Exit"),
   route("E4", half, "B Enter Back I Exit", "Unreadable file and diagnostic"),
@@ -3047,6 +3084,32 @@ const branches = [
     "bootstrap",
     "A failed Bootstrap can be tried again from its message",
     [["BS2-failed", [], 6, "wrong reason"]],
+  ],
+  [
+    "bootstrap",
+    "Bootstrap leads to the new marketplace on its tab",
+    [["BS2-markets", [], 14, "lost focus"]],
+  ],
+  // This fault puts the marker of the field on the first row of the list.
+  [
+    "bootstrap",
+    "A Bootstrap that ends late leaves the view of the user",
+    [["BS2-left", [], 18, "submitted paste"]],
+  ],
+  [
+    "bootstrap",
+    "Bootstrap ends by itself after the browser closes",
+    [["BS2-closed", [], 19, "lost result"]],
+  ],
+  [
+    "bootstrap",
+    "Bootstrap shows while no scope has the official marketplace",
+    [["BS3", [], 18, "lost control"]],
+  ],
+  [
+    "bootstrap",
+    "Bootstrap does not show while Project has the official marketplace",
+    [["BS3-project", [], 8, "needless control"]],
   ],
   ["browse", "Both commands show the same local offers", [["E2", [], 14, "lost row"]]],
   ["browse", "An empty marketplace offers no install action", [["E3", [], 5, "lost row"]]],

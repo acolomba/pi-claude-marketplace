@@ -92,6 +92,7 @@ import {
   canRepeat,
   confirmedOffer,
   installScopes,
+  isAdded,
   isBatch,
   isDependencyIn,
   isInBoth,
@@ -1375,8 +1376,9 @@ export class PluginBrowser {
       return [];
     }
 
-    const controls = this.hasRecords(this.tab) ? this.recordControls() : [];
-    if (this.isBlank()) {
+    const { tab } = this;
+    const controls = this.hasRecords(tab) ? this.recordControls() : [];
+    if ((tab === "Browse" || tab === "Marketplaces") && !isAdded(this.markets, bootstrap)) {
       controls.push(
         this.control("Bootstrap", "b", () => {
           this.openBootstrap();
@@ -3163,6 +3165,30 @@ export class PluginBrowser {
     const nearest = page.kind === "detail" ? last : Math.max(0, Math.min(cursor, last));
     position.cursor = index < 0 ? nearest : index;
   }
+  /** TUI-S104: marks a new marketplace in the list. Only a search or a scope that hides it goes. */
+  private markMarket(command: Command): void {
+    if (this.tab !== "Marketplaces" || !isMarketCommand(command)) {
+      return;
+    }
+
+    const added = this.findMarket(command.marketplace, command.scope);
+    if (!added) {
+      return;
+    }
+
+    const indexIn = (query: string, choice: ScopeChoice) =>
+      this.lists.marketplaces(query, choice).findIndex(({ record }) => record.market === added);
+    if (indexIn(this.query, "all") < 0) {
+      this.search("");
+    }
+
+    if (indexIn("", this.scope) < 0) {
+      this.chooseScope("all");
+    }
+
+    this.entries();
+    this.focus(indexIn(this.query, this.scope));
+  }
   /** Goes to the page that led to the one of a plugin. Returns false when it lost the plugin. */
   private goAbove(route: readonly Position[]): boolean {
     this.stack.length = 0;
@@ -3211,6 +3237,7 @@ export class PluginBrowser {
 
     if (!isFresh || command.plugin === undefined || !previous) {
       this.leaveForm();
+      this.markMarket(command);
       return;
     }
 

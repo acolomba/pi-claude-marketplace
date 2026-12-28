@@ -60,7 +60,7 @@ async function verify(theme) {
       lint,
       "1\u20132 of 2",
     ]);
-    await checkControls(scopes + "   Filters ^F", "Search plugins…");
+    await checkControls(scopes + "   Filters ^F   Bootstrap ^B", "Search plugins…");
     await capture("plugins-120x40");
     await tui.resize(80, 24);
     await tui.waitForQuiet(250, 20000);
@@ -72,7 +72,7 @@ async function verify(theme) {
     await capture("plugins-80x24");
     await key("Down");
     assert.deepStrictEqual(screen(), [first, "❯ " + lint, "1\u20132 of 2"]);
-    await checkControls(scopes + "   Filters ^F", "Search plugins…");
+    await checkControls(scopes + "   Filters ^F   Bootstrap ^B", "Search plugins…");
     await capture("focus-80x24");
     await key("Enter");
     assert.deepStrictEqual(screen().slice(-2), ["❯ Install", "Info"]);

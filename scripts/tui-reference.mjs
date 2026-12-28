@@ -122,6 +122,10 @@ function currentOffer(plugin, installations) {
   };
 }
 
+const officialName = "claude-plugins-official";
+const officialSource = "anthropics/" + officialName;
+const officialAddress = "https://github.com/" + officialSource;
+
 const noMarketplaces =
   "No marketplaces. After closing, run\n/claude:plugin marketplace add <source>";
 
@@ -150,11 +154,8 @@ export function leaveOut(app, names) {
   const controls = app.controls.bind(app);
   app.controls = () => {
     const tab = pinTabs[app.tab];
-    // Pi has Bootstrap only while there is no marketplace.
-    const isMissing = (name) => name !== "bootstrap" || app.markets.length > 0;
     const left = controls().filter(
-      ({ key }) =>
-        !names.some((name) => isMissing(name) && unshipped[name].keys?.[key]?.includes(tab)),
+      ({ key }) => !names.some((name) => unshipped[name].keys?.[key]?.includes(tab)),
     );
     const isEmpty = !app.markets.length && ["Browse", "Marketplaces"].includes(tab);
     return isEmpty ? left.map((control, i) => ({ ...control, primary: i === 0 })) : left;
@@ -164,11 +165,15 @@ export function leaveOut(app, names) {
   app.emptyText = () => emptyTextWithout(names, emptyText());
 }
 
+function sourceOf(name, stored, root) {
+  return name === officialName ? officialAddress : (stored?.display ?? path.join(root, name));
+}
+
 export function seed(app, fixture) {
   app.markets = fixture.markets.map(({ stored, ...market }) => ({
     ...market,
-    source: stored?.display ?? path.join(fixture.marketRoot, market.name),
-    auto: false,
+    source: sourceOf(market.name, stored, fixture.marketRoot),
+    auto: market.name === officialName,
   }));
   app.selectedMarkets = new Set(app.markets.map((market) => market.name));
   app.plugins = fixture.plugins.map((plugin) => ({
@@ -657,9 +662,8 @@ function wordPrune(app) {
 function addressOfficial(app) {
   const notify = app.notify.bind(app);
   app.notify = (text, ...args) => {
-    const short = "anthropics/claude-plugins-official";
-    for (const market of app.markets.filter(({ source }) => source === short)) {
-      market.source = "https://github.com/" + short;
+    for (const market of app.markets.filter(({ source }) => source === officialSource)) {
+      market.source = officialAddress;
     }
 
     notify(text, ...args);
@@ -991,8 +995,8 @@ async function publishRepositories(folder, home, offers) {
 
 /** Puts a repository of the official marketplace where git looks for the one on GitHub. */
 async function publishOfficial(home) {
-  const name = "claude-plugins-official";
-  const folder = repositoryOf(home, "anthropics/" + name);
+  const name = officialName;
+  const folder = repositoryOf(home, officialSource);
   await writeMarketplace(
     folder,
     name,
@@ -1174,9 +1178,13 @@ async function setup({ tui, sandbox }, fixture) {
     const plugins = fixture.plugins.filter(
       (plugin) => plugin.market === market.name && (!plugin.scope || plugin.scope === market.scope),
     );
-    await publishMarketplace(folder, sandbox.home, market.name, plugins);
+    const isOfficial = market.name === officialName;
+    if (!isOfficial) {
+      await publishMarketplace(folder, sandbox.home, market.name, plugins);
+    }
+
     await command(
-      "marketplace add " + folder + flags(market),
+      "marketplace add " + (isOfficial ? officialSource : folder) + flags(market),
       "(added)",
       market.name,
       market.scope,

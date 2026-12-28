@@ -188,6 +188,7 @@ Feature: Plugin TUI terminal
     Then the plugin browser shows these controls:
       """
       Scope ^S: (x) All  ( ) Project  ( ) User   Filters ^F
+      Bootstrap ^B
       """
     Then the plugin browser shows these rows:
       """
