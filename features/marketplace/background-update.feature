@@ -8,6 +8,26 @@ Feature: Marketplace background update
     When the user starts a tui session
     Then the tui session has an interactive terminal and is ready
 
+  Scenario: The TUI background update moves the components of a plugin to a new plugin.json name
+    Given pi runs with the background update delay "0"
+    Given the marketplace "tools" is published as a dir source
+    Given the marketplace "tools" offers these plugins:
+      | name | version |
+      | demo | 1.0.0   |
+    Given the marketplace "tools" is added to the project scope
+    Given the user has run "/claude:plugin install demo@tools --scope project"
+    Given the user has run "/claude:plugin marketplace autoupdate tools --scope project"
+    Given the published plugin "demo" of the marketplace "tools" has the file ".claude-plugin/plugin.json" with this text:
+      """
+      { "name": "kit", "version": "1.0.0" }
+      """
+    When the user sends the message "hello" in the tui session
+    Then the tui session reports the notice "Plugin updated: demo · Run /reload to apply"
+    When the user reloads pi
+    Then the session offers these skills:
+      | command               | description            |
+      | /skill:kit-demo-skill | A skill of demo 1.0.0. |
+
   Scenario: The TUI background update refreshes an autoupdate marketplace and updates its plugin
     Given pi runs with the background update delay "0"
     Given the marketplace "tools" is published as a dir source

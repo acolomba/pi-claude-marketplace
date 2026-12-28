@@ -7611,7 +7611,7 @@ describe("applyReconcile", () => {
   test("D-PL2-14: a dependency the user disabled and the config enables comes up after the install it waits on, and its dependent stays up", async (t) => {
     // arrange -- app declares core; core, disabled by the user and enabled by
     // the config, declares vault, which mp offers and the scope lacks. The
-    // rows match the pending D-21 row for the same shape: vault, then core.
+    // install of vault precedes the move and enable of core.
     const { cwd, project } = await createHermeticScopes(t, "user-disabled-dependency-waits");
     const { manifestPath, marketplaceRoot } = await writeMarketplaceSource(cwd, "mp-src", "mp", {
       app: { dependencies: ["core"], skill: "clean" },
@@ -7649,6 +7649,10 @@ describe("applyReconcile", () => {
         }),
       },
     });
+    await writeUnder(
+      path.join(marketplaceRoot, "plugins", "core", ".claude-plugin", "plugin.json"),
+      JSON.stringify({ name: "kit", version: "1.0.0", dependencies: ["vault"] }),
+    );
     const { ctx, notifications, verifyBoundary } = createNotificationBoundary(1);
     const { gitOps, clonedUrls } = createOfflineGitOps();
 
@@ -7661,9 +7665,11 @@ describe("applyReconcile", () => {
         message:
           "● mp [project]\n" +
           "  ● vault v1.0.0 (installed) {dependency installed}\n" +
+          "  ● core v1.0.0 → v1.0.0 (updated)\n" +
           "  ● core v1.0.0 (installed)\n" +
+          "    component names: core: → kit:\n" +
           "\n" +
-          "Reconcile: 2 successes\n" +
+          "Reconcile: 3 successes\n" +
           "\n" +
           "/reload to pick up changes",
       },
@@ -11259,6 +11265,38 @@ describe("applyReconcile catalog convergence", () => {
     ]);
     assert.equal((await recordFor(project, "mp", "alpha"))?.version, "1.0.0");
     assert.equal((await recordFor(project, "mp", "beta"))?.version, "1.1.0");
+    verifyBoundary();
+  });
+
+  test("apply reports new names together with newly supported components", async (t) => {
+    // arrange
+    const { cwd, marketplaceRoot } = await seedConvergenceScope(t, "grown-names", {
+      trees: { demo: { skill: "clean", command: true } },
+      supported: { demo: ["skills"] },
+    });
+    await writeUnder(
+      path.join(marketplaceRoot, "plugins", "demo", ".claude-plugin", "plugin.json"),
+      JSON.stringify({ name: "tools", version: "1.0.0" }),
+    );
+    const { ctx, notifications, verifyBoundary } = createNotificationBoundary(1);
+
+    // act
+    await applyReconcile({
+      ctx,
+      run: runWithNothingLoaded(),
+      cwd,
+      scope: "project",
+      gitOps: createOfflineGitOps().gitOps,
+    });
+
+    // assert
+    assert.deepStrictEqual(notifications, [
+      {
+        message:
+          "● mp [project]\n  ● demo v1.0.0 (installed) {components now supported}\n" +
+          "    component names: demo: → tools:\n\nReconcile: 1 success\n\n/reload to pick up changes",
+      },
+    ]);
     verifyBoundary();
   });
 

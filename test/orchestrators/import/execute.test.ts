@@ -5201,6 +5201,57 @@ test("resolves every collaborator from production when the caller supplies no de
   verifyBoundary();
 });
 
+test("import reports the names changed by a dependency promotion", async (t) => {
+  // arrange
+  const { cwd } = await createHermeticScopes(t, "promotion-names");
+  const { ctx, notifications, verifyBoundary } = createNotificationBoundary(1);
+  const mp = recordedMarketplace({ name: "mp", scope: "project", source: pathSource("./mp") });
+  mp.plugins["dep"] = { ...recordedPlugin("dep"), provenance: "dependency", enabled: false };
+
+  // act
+  const result = await importClaudeSettings({
+    ctx,
+    cwd,
+    run: runWithNothingLoaded(),
+    deps: collaborators({
+      loadSettings: () => Promise.resolve(settingsForMp("dep")),
+      loadState: () => Promise.resolve(recordedState([mp])),
+      installPlugin: () =>
+        Promise.resolve({
+          status: "installed",
+          version: "1.0.0",
+          declaresAgents: false,
+          declaresMcp: false,
+          declaresWorkflows: false,
+          resourcesChanged: true,
+          promoted: true,
+          componentNames: { from: "dep", to: "tools" },
+        }),
+    }),
+    hooksRouting: createHooksRouting(createHooksRuntime(), { readHooksJson }),
+    selectedScopes: ["project"],
+  });
+
+  // assert
+  assert.deepStrictEqual(result.installedPlugins, [
+    {
+      ...installed("dep", "mp", "project"),
+      promoted: true,
+      reenabled: true,
+      componentNames: { from: "dep", to: "tools" },
+    },
+  ]);
+  assert.deepStrictEqual(notifications, [
+    {
+      message:
+        "● mp [project] (skipped) {already added}\n" +
+        "  ● dep v1.0.0 (installed) {already installed, dependency promoted}\n" +
+        "    component names: dep: → tools:\n\nImport: 2 successes\n\n/reload to pick up changes",
+    },
+  ]);
+  verifyBoundary();
+});
+
 test("D-04-07: promotes a recorded dependency the imported settings name instead of skipping it", async (t) => {
   // arrange
   // The first import names `sample` alone, and the cascade records
@@ -6252,6 +6303,7 @@ test("IMP-05: enables a plugin the scope records disabled and declares it enable
                 status: "enabled",
                 name: "alpha",
                 version: "1.0.0",
+                componentNames: { from: "alpha", to: "tools" },
                 stagedAgents: true,
                 stagedMcpServers: { kind: "mcp", runEvery: "adapter" },
                 stagedWorkflows: true,
@@ -6274,6 +6326,7 @@ test("IMP-05: enables a plugin the scope records disabled and declares it enable
       {
         ...installed("alpha", "mp", "project", { agents: true, mcp: true, workflows: true }),
         version: "1.0.0",
+        componentNames: { from: "alpha", to: "tools" },
         reenabled: true,
         enableSignals: {},
       },
@@ -6296,6 +6349,7 @@ test("IMP-05: enables a plugin the scope records disabled and declares it enable
     message:
       "● mp [project] (skipped) {already added}\n" +
       "  ● alpha v1.0.0 (installed) {requires pi-subagents, requires pi-mcp-adapter, requires pi-dynamic-workflows}\n" +
+      "    component names: alpha: → tools:\n" +
       "  ● beta (installed)\n\n" +
       "Import: 3 successes\n\n" +
       "/reload to pick up changes",
