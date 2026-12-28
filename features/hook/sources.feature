@@ -423,7 +423,7 @@ Feature: Hook sources
       | plugin components skills       | demo-skill                                           |
       | plugin id                      | demo@fixtures                                        |
       | plugin name                    | demo                                                 |
-      | plugin notes                   | Path not found: ./a\\u{a}    note: fake.json (hooks) |
+      | plugin notes                   | Path not found: ./a\\u{a} note: fake.json (hooks) |
       | plugin reasons                 | unsupported hooks                                    |
       | plugin status                  | unavailable                                          |
       | plugin version                 | 1.0.0                                                |

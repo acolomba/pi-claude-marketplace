@@ -154,6 +154,7 @@ Feature: Marketplace autoupdate
       | source owner            |                           |
       | source repo             |                           |
       | source ref              |                           |
+      | owner name              | features                  |
       | severity                | info                      |
       | needs reload            | false                     |
 

@@ -6712,7 +6712,7 @@ test("D-RG2-02: info shows a manifest hooks path that holds a line break on one 
         message: [
           "● mp [user] <no autoupdate>",
           "  ⊘ hook-kit v1.0.0 (unavailable) {unsupported hooks}",
-          String.raw`    note: Path not found: ./a\u{a}    note: fake.json (hooks)`,
+          String.raw`    note: Path not found: ./a\u{a} note: fake.json (hooks)`,
         ].join("\n"),
       },
     ]);

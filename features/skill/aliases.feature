@@ -397,3 +397,21 @@ Feature: Skill aliases
     Then pi's terminal menu offers these slash commands:
       | command    | argument hint | description |
       | demo:quick |               | Works fast. |
+
+  Scenario: The skill alias menu shows the description and argument hint on one plain line
+    Given the published plugin "demo" of the marketplace "fixtures" has the skill "review" with this skill file:
+      """
+      ---
+      name: fancy
+      description: "\u001b[31mReviews\n\u202e  a change."
+      argument-hint: "\u001b[32m<change>\n\u202e  now"
+      ---
+
+      Review the change.
+      """
+    Given the marketplace "fixtures" is added to the project scope
+    Given the user has run "/claude:plugin install demo@fixtures --scope project"
+    When the user types the slash command prefix "/demo:fa" in pi's terminal
+    Then pi's terminal menu offers these slash commands:
+      | command    | argument hint | description       |
+      | demo:fancy | <change> now  | Reviews a change. |

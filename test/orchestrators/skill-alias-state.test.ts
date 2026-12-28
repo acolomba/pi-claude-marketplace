@@ -1303,7 +1303,10 @@ test("D-PG11-09: a skill alias and a command alias carry the target's staged des
         [skillFile]: recordedSkill(
           "demo-review",
           ["demo:review", "demo:fancy"],
-          ["description: Reviews a change.", "argument-hint: <change>"],
+          [
+            'description: "\\u001b[31mReviews\\n a change."',
+            'argument-hint: "\\u001b[32m<change>\\n"',
+          ],
         ),
         [commandFile]: [
           "---",

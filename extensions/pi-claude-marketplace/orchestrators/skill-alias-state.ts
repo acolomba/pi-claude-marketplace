@@ -64,6 +64,7 @@ import { isUserInvocable } from "../domain/user-invocable.ts";
 import { loadState } from "../persistence/state-io.ts";
 import { getAgentDir, parseFrontmatter } from "../platform/pi-api.ts";
 import { hookDebugLog } from "../shared/debug-log.ts";
+import { displayText } from "../shared/display-text.ts";
 import { errorMessage } from "../shared/errors.ts";
 
 import type { ExtensionAPI } from "../platform/pi-api.ts";
@@ -213,7 +214,8 @@ interface EntryClaim {
 
 /** A frontmatter value as menu text: a string with text, as pi-tui shows one. */
 function menuString(value: unknown): string | undefined {
-  return typeof value === "string" && value !== "" ? value : undefined;
+  const text = typeof value === "string" ? displayText(value) : "";
+  return text === "" ? undefined : text;
 }
 
 /** A frontmatter value that `String()` shows as its own text. */

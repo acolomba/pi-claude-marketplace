@@ -202,7 +202,7 @@ test("projects complete internal-error facts without undeclared properties", () 
     severity: "error",
     needsReload: true,
     summary: "Command failed unexpectedly.",
-    cause: { causeChain: ["failed", "nested"], truncated: true, stack: "private" },
+    cause: { causeChain: ["failed\x1b", "nested"], truncated: true, stack: "private" },
     stack: "private",
   } as const satisfies CommandErrorPresentation & {
     readonly stack: string;
@@ -226,7 +226,7 @@ test("projects complete internal-error facts without undeclared properties", () 
     severity: "error",
     needsReload: true,
     summary: "Command failed unexpectedly.",
-    cause: { causeChain: ["failed", "nested"], truncated: true },
+    cause: { causeChain: ["failed\\u{1B}", "nested"], truncated: true },
   });
   assert.notStrictEqual(payload.cause, presentation.cause);
 });
@@ -508,10 +508,10 @@ const STATUS_CASES: { readonly [S in PluginStatus]: StatusCase<S> } = {
       severity: "error",
       reasons: ["lock held"],
       failure: {
-        cause: { causeChain: ["boom", "root"], truncated: true },
+        cause: { causeChain: ["boom\x1b", "root"], truncated: true },
         leaks: ["leak"],
         rollbackPartial: [
-          { phase: "skills", cause: { causeChain: ["undo"], truncated: false } },
+          { phase: "skills", cause: { causeChain: ["undo\x1b"], truncated: false } },
           { phase: "mcp" },
         ],
       },
@@ -522,10 +522,10 @@ const STATUS_CASES: { readonly [S in PluginStatus]: StatusCase<S> } = {
       id: "alpha@mp",
       reasons: ["lock held"],
       scope: "user",
-      cause: { causeChain: ["boom", "root"], truncated: true },
+      cause: { causeChain: ["boom\\u{1B}", "root"], truncated: true },
       leaks: ["leak"],
       rollbackPartial: [
-        { phase: "skills", cause: { causeChain: ["undo"], truncated: false } },
+        { phase: "skills", cause: { causeChain: ["undo\\u{1B}"], truncated: false } },
         { phase: "mcp" },
       ],
     },
@@ -2250,6 +2250,9 @@ test("converts a marketplace-info presentation with every optional field", () =>
       details: { autoupdate: true, lastUpdatedAt: "2026-01-02T03:04:05.000Z" },
       source: { sourceKind: "path", absPath: "/srv/mp" },
       description: "Tools",
+      version: "1.2.0",
+      owner: { name: "Team", email: "a@example.org", url: "https://example.org/" },
+      leftOutEntries: 2,
       allowedMarketplaces: ["other", "third"],
     },
   } satisfies NotificationPresentation;
@@ -2273,6 +2276,9 @@ test("converts a marketplace-info presentation with every optional field", () =>
     details: { autoupdate: true, lastUpdatedAt: "2026-01-02T03:04:05.000Z" },
     source: { sourceKind: "path", absPath: "/srv/mp" },
     description: "Tools",
+    version: "1.2.0",
+    owner: { name: "Team", email: "a@example.org", url: "https://example.org/" },
+    leftOutEntries: 2,
     allowedMarketplaces: ["other", "third"],
   });
 });
@@ -2960,8 +2966,8 @@ for (const { title, cause, expectedCause } of [
   { title: "without a cause", cause: {}, expectedCause: {} },
   {
     title: "with a cause",
-    cause: { cause: { causeChain: ["save failed", "disk full"], truncated: true } },
-    expectedCause: { cause: { causeChain: ["save failed", "disk full"], truncated: true } },
+    cause: { cause: { causeChain: ["save failed\x1b", "disk full"], truncated: true } },
+    expectedCause: { cause: { causeChain: ["save failed\\u{1B}", "disk full"], truncated: true } },
   },
 ] satisfies readonly {
   title: string;

@@ -578,3 +578,41 @@ Feature: Plugin info
       | plugin status                  | installed                                                                                           |
       | plugin version                 | 1.0.0                                                                                               |
       | severity                       | info                                                                                                |
+
+  Scenario: Info gives author text with escape sequences and line breaks as one plain line
+    Given the marketplace "tools" is published as a dir source
+    Given the marketplace "tools" offers these plugins:
+      | name | version |
+      | lint | 1.0.0   |
+    Given the marketplace "tools" publishes this manifest:
+      """
+      {
+        "name": "tools",
+        "owner": { "name": "features" },
+        "plugins": [
+          {
+            "name": "lint",
+            "source": "./plugins/lint",
+            "version": "1.0.0",
+            "description": "\u001b[31mChecks\u001b[0m a file\n    note: safe"
+          }
+        ]
+      }
+      """
+    Given the marketplace "tools" is added to the user scope
+    When the user runs "/claude:plugin info lint@tools"
+    Then the result has these fields:
+      | kind                           | plugin-info              |
+      | marketplace details autoupdate | false                    |
+      | marketplace name               | tools                    |
+      | marketplace scope              | user                     |
+      | needs reload                   | false                    |
+      | plugin components resolved     | true                     |
+      | plugin components skills       | lint-skill               |
+      | plugin description             | Checks a file note: safe |
+      | plugin id                      | lint@tools               |
+      | plugin name                    | lint                     |
+      | plugin reasons                 |                          |
+      | plugin status                  | available                |
+      | plugin version                 | 1.0.0                    |
+      | severity                       | info                     |

@@ -165,6 +165,8 @@ Completed changes remain. The severity example prints `error`, and the reload ex
 
 ## Schema reference
 
+Author text appears on one plain line in JSON, as in the terminal. See [Text of an author](output-catalog.md#text-of-an-author).
+
 The current `schemaVersion` is `1`. A new optional field, a new kind, or a new closed-set member keeps the same version. Removing or renaming a field, changing its type, or changing its meaning requires a version bump.
 
 Removing a kind that no command emits any more keeps the same version. For example, the version stayed `1` when the extension removed the `device-flow-prompt` kind together with Device Flow (D-SG-27).
@@ -773,14 +775,17 @@ A search row has every field of a [Plugin row](#plugin-row), plus `marketplace`.
 
 <!-- fields: marketplace-info-body -->
 
-| Field path            | Type                                        | Presence | Meaning                                         |
-| --------------------- | ------------------------------------------- | -------- | ----------------------------------------------- |
-| `name`                | string                                      | required | Marketplace name.                               |
-| `scope`               | Scope                                       | required | Marketplace scope.                              |
-| `details`             | [Marketplace details](#marketplace-details) | required | Marketplace settings and timestamp.             |
-| `source`              | [Marketplace source](#marketplace-source)   | required | Source selected by `sourceKind`.                |
-| `description`         | string                                      | optional | Marketplace description.                        |
-| `allowedMarketplaces` | string[]                                    | optional | Marketplace names allowed for dependency edges. |
+| Field path            | Type                                        | Presence | Meaning                                          |
+| --------------------- | ------------------------------------------- | -------- | ------------------------------------------------ |
+| `name`                | string                                      | required | Marketplace name.                                |
+| `scope`               | Scope                                       | required | Marketplace scope.                               |
+| `details`             | [Marketplace details](#marketplace-details) | required | Marketplace settings and timestamp.              |
+| `source`              | [Marketplace source](#marketplace-source)   | required | Source selected by `sourceKind`.                 |
+| `description`         | string                                      | optional | Marketplace description.                         |
+| `version`             | string                                      | optional | Version of the catalog.                          |
+| `owner`               | [Marketplace owner](#marketplace-owner)     | optional | Who maintains the marketplace.                   |
+| `allowedMarketplaces` | string[]                                    | optional | Marketplace names allowed for dependency edges.  |
+| `leftOutEntries`      | integer                                     | optional | Number of catalog entries without a usable name. |
 
 <!-- /fields -->
 
@@ -798,6 +803,18 @@ Each source has exactly one branch. Branch-specific fields are absent from the o
 | `ref`        | string | optional    | Git ref for `github` or `url`. Absent for `path`.                  |
 | `url`        | string | conditional | Required for `url`. Repository URL.                                |
 | `absPath`    | string | conditional | Required for `path`. Absolute source path, deliberately preserved. |
+
+<!-- /fields -->
+
+### Marketplace owner
+
+<!-- fields: marketplace-owner -->
+
+| Field path | Type   | Presence | Meaning                                                                |
+| ---------- | ------ | -------- | ---------------------------------------------------------------------- |
+| `name`     | string | required | Name of the owner.                                                     |
+| `email`    | string | optional | Email address on one plain line.                                       |
+| `url`      | string | optional | Web address. Only `http` or `https` with no user name and no password. |
 
 <!-- /fields -->
 
@@ -965,6 +982,8 @@ The plain branch has `event` and an optional `matcher`. The lenient branch adds 
 <!-- /fields -->
 
 ### Cause
+
+Each hidden character except a line break appears as its Unicode code point.
 
 <!-- fields: cause -->
 

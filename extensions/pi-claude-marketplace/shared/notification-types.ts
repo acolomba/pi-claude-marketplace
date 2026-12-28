@@ -1172,7 +1172,17 @@ export interface MarketplaceInfoMessage {
     | { readonly sourceKind: "url"; readonly url: string; readonly ref?: string }
     | { readonly sourceKind: "path"; readonly absPath: string };
   readonly description?: string;
+  readonly version?: string;
+  readonly owner?: InfoPerson;
   readonly allowedMarketplaces?: readonly string[];
+  readonly leftOutEntries?: number;
+}
+
+/** A person or a team that an author names. */
+export interface InfoPerson {
+  readonly name: string;
+  readonly email?: string;
+  readonly url?: string;
 }
 
 /** Plugin information message. */

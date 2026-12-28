@@ -457,8 +457,10 @@
     {
       "id": "marketplace.field.metadata.description",
       "capability": "Takes the description of the marketplace from inside `metadata`, a second place for the top-level `description`.",
-      "state": "open",
-      "requirement": "PMNF-04",
+      "state": "shipped",
+      "scenarios": [
+        "features/marketplace/info.feature :: Info takes the description and version from metadata when the top level has none"
+      ],
       "claudeCode": "2.1.358",
       "source": "https://code.claude.com/docs/en/plugins/marketplace-reference#top-level-fields"
     },
@@ -476,8 +478,10 @@
     {
       "id": "marketplace.field.metadata.version",
       "capability": "Takes the version of the catalog from inside `metadata`, a second place for the top-level `version`.",
-      "state": "open",
-      "requirement": "PMNF-04",
+      "state": "shipped",
+      "scenarios": [
+        "features/marketplace/info.feature :: Info takes the description and version from metadata when the top level has none"
+      ],
       "claudeCode": "2.1.358",
       "source": "https://code.claude.com/docs/en/plugins/marketplace-reference#top-level-fields"
     },
@@ -501,9 +505,11 @@
     {
       "id": "marketplace.field.owner",
       "capability": "Says who maintains the marketplace, with a name and, if the author wants, an email address and a link. Claude Code requires the field.",
-      "state": "open",
-      "requirement": "PMNF-04",
-      "note": "`marketplace info` does not show the owner, and a catalog with no `owner` is accepted.",
+      "state": "shipped",
+      "scenarios": [
+        "features/marketplace/info.feature :: Info shows the description, version, and owner of the catalog",
+        "features/marketplace/add.feature :: Adding a marketplace whose catalog has a wrong field of its own fails as invalid manifest"
+      ],
       "claudeCode": "2.1.358",
       "source": "https://code.claude.com/docs/en/plugins/marketplace-reference#top-level-fields"
     },
@@ -530,8 +536,10 @@
     {
       "id": "marketplace.field.version",
       "capability": "Gives the version of the catalog itself.",
-      "state": "open",
-      "requirement": "PMNF-04",
+      "state": "shipped",
+      "scenarios": [
+        "features/marketplace/info.feature :: Info shows the description, version, and owner of the catalog"
+      ],
       "claudeCode": "2.1.358",
       "source": "https://code.claude.com/docs/en/plugins/marketplace-reference#top-level-fields"
     },

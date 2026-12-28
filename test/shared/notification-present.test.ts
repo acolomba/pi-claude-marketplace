@@ -467,6 +467,130 @@ function pluginInfo(): PluginInfoMessage {
 }
 
 describe("presentNotification", () => {
+  test("keeps a plain catalog owner by identity", () => {
+    // arrange
+    const message = { ...marketplaceInfo(), owner: { name: "Team" } };
+
+    // act
+    const result = presentNotification(runWithAllLoaded(), message);
+
+    // assert
+    assert.ok(result.kind === "marketplace-info");
+    assert.strictEqual(result.message, message);
+  });
+
+  test("keeps only visible owner fields across scopes and omits a blank owner", () => {
+    // arrange
+    const owner = {
+      name: "A\nB",
+      email: "\x1b[31ma@example.org",
+      url: "HTTPS://EXAMPLE.ORG",
+      other: "secret",
+    };
+    const block = { ...marketplaceInfo(), owner, version: "1\n2" };
+
+    // act
+    const result = presentNotification(runWithAllLoaded(), {
+      kind: "marketplace-info-cascade",
+      blocks: [
+        block,
+        { ...block, scope: "project", owner: { name: "  ", email: "b@example.org" } },
+      ],
+    });
+
+    // assert
+    assert.ok(result.kind === "marketplace-info-cascade");
+    assert.deepStrictEqual(result.message.blocks[0].owner, {
+      name: "A B",
+      email: "a@example.org",
+      url: "https://example.org/",
+    });
+    assert.equal(result.message.blocks[0].version, "1 2");
+    assert.ok(!Object.hasOwn(result.message.blocks[1]!, "owner"));
+  });
+
+  for (const url of ["https://user@example.org", "https://example.org/".padEnd(4097, "x")]) {
+    test("omits a blank email and a refused owner address of length " + String(url.length), () => {
+      // arrange
+      const message = { ...marketplaceInfo(), owner: { name: "Team", email: " ", url } };
+
+      // act
+      const result = presentNotification(runWithAllLoaded(), message);
+
+      // assert
+      assert.ok(result.kind === "marketplace-info");
+      assert.deepStrictEqual(result.message.owner, { name: "Team" });
+    });
+  }
+
+  test("cleans nested plugin texts before redaction in both scopes", () => {
+    // arrange
+    const block = {
+      ...pluginInfo(),
+      plugin: {
+        status: "available",
+        name: "demo",
+        version: "\n1",
+        description: "😀".repeat(4097),
+        componentsResolved: true,
+        components: {
+          skills: ["one\ntwo"],
+          hooks: [{ event: "PreToolUse", matcher: "a\u202eb" }],
+        },
+        dependencies: ["dep\tname"],
+        notes: ["gh\x1b[0mp_0123456789abcdefghijklmnopqrstuvwxyz\nrejected"],
+      },
+    } satisfies PluginInfoMessage;
+
+    // act
+    const result = presentNotification(runWithAllLoaded(), {
+      kind: "plugin-info-cascade",
+      blocks: [block, { ...block, marketplaceScope: "project" }],
+    });
+
+    // assert
+    assert.ok(result.kind === "plugin-info-cascade");
+    for (const { plugin } of result.message.blocks) {
+      assert.deepStrictEqual(plugin, {
+        status: "available",
+        name: "demo",
+        version: "1",
+        description: "😀".repeat(4096),
+        componentsResolved: true,
+        components: {
+          skills: ["one two"],
+          hooks: [{ event: "PreToolUse", matcher: "a b" }],
+        },
+        dependencies: ["dep name"],
+        notes: ["*** rejected"],
+      });
+    }
+  });
+
+  test("cleans catalog text in both scopes and preserves the source path", () => {
+    // arrange
+    const block = {
+      ...marketplaceInfo(),
+      description: "a\x1b[31m\nb",
+      allowedMarketplaces: ["a\tb"],
+      source: { sourceKind: "path", absPath: "/one  two" },
+    } satisfies MarketplaceInfoMessage;
+
+    // act
+    const result = presentNotification(runWithAllLoaded(), {
+      kind: "marketplace-info-cascade",
+      blocks: [block, { ...block, scope: "project" }],
+    });
+
+    // assert
+    assert.ok(result.kind === "marketplace-info-cascade");
+    for (const item of result.message.blocks) {
+      assert.deepStrictEqual(item.source, block.source);
+      assert.equal(item.description, "a b");
+      assert.deepStrictEqual(item.allowedMarketplaces, ["a b"]);
+    }
+  });
+
   test("presents a cascade with no kind under the central row policy", () => {
     // arrange
     const message = {

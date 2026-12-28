@@ -223,7 +223,7 @@ const STATUS_CASES = [
       status: "updated",
       name: "updated-row",
       from: "1.0.0",
-      to: "2.0.0",
+      to: "\x1b[31m2.0.0\n",
       dependencies: [],
       severity: "info",
       needsReload: false,

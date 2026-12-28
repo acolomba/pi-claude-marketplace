@@ -1,5 +1,6 @@
 import { isDeepStrictEqual } from "node:util";
 
+import { displayLink, displayText } from "./display-text.ts";
 import { serializeCauseChain } from "./errors.ts";
 import {
   CENTRAL_ROW_POLICY,
@@ -21,6 +22,7 @@ import type {
 import type { NotificationRun, NotificationSnapshot } from "./notification-run.ts";
 import type {
   CascadeNotificationMessage,
+  InfoPerson,
   MarketplaceInfoCascadeMessage,
   MarketplaceInfoMessage,
   MarketplaceNotAddedMessage,
@@ -207,11 +209,63 @@ export function presentNotification(
   return presentCascade(run, message, CENTRAL_ROW_POLICY);
 }
 
+const INFO_TEXT_LIMIT = 4_096;
+
+/** `value` with every text in it as one plain line; `value` itself when nothing changes. */
+function plain(value: unknown): unknown {
+  if (typeof value === "string") {
+    return displayText(value, INFO_TEXT_LIMIT);
+  }
+
+  if (typeof value !== "object" || value === null) {
+    return value;
+  }
+
+  const before = Object.entries(value as Readonly<Record<string, unknown>>);
+  const after = before.map(([key, item]) => [key, plain(item)] as const);
+  if (after.every(([, item], index) => item === before[index]?.[1])) {
+    return value;
+  }
+
+  return Array.isArray(value) ? after.map(([, item]) => item) : Object.fromEntries(after);
+}
+
+/** `person` as it is shown; nothing when no character of the name is left. */
+function shownPerson(person: InfoPerson): InfoPerson | undefined {
+  const name = displayText(person.name, INFO_TEXT_LIMIT);
+  if (name === "") {
+    return undefined;
+  }
+
+  const email = displayText(person.email ?? "", INFO_TEXT_LIMIT);
+  const link = displayLink(person.url ?? "");
+  // A cut address leads elsewhere, so a longer one is left out.
+  const url = link !== undefined && link.length <= INFO_TEXT_LIMIT ? link : undefined;
+  return { name, ...(email !== "" && { email }), ...(url !== undefined && { url }) };
+}
+
+/** `message` with its author texts as plain lines. Its source is shown exactly. */
+function plainMarketplaceInfo(message: MarketplaceInfoMessage): MarketplaceInfoMessage {
+  const { source, owner, ...rest } = message;
+  const texts = plain(rest) as typeof rest;
+  const person = owner === undefined ? undefined : shownPerson(owner);
+  return texts === rest && isDeepStrictEqual(person, owner)
+    ? message
+    : { ...texts, source, ...(person !== undefined && { owner: person }) };
+}
+
+function plainPluginInfo(message: PluginInfoMessage): PluginInfoMessage {
+  const plugin = plain(message.plugin) as PluginInfoMessage["plugin"];
+  return plugin === message.plugin ? message : { ...message, plugin };
+}
+
 /**
+ * D-CPL5-05: clean first so escapes cannot hide credentials. Keep source paths exact.
  * PMOD-04: redact stored names and URL userinfo before either renderer reads
  * them. Keep the original message when neither field changes.
  */
-function redactMarketplaceInfo(message: MarketplaceInfoMessage): MarketplaceInfoMessage {
+function redactMarketplaceInfo(written: MarketplaceInfoMessage): MarketplaceInfoMessage {
+  const message = plainMarketplaceInfo(written);
   const name = redactCredentials(message.name);
   if (message.source.sourceKind !== "url") {
     return name === message.name ? message : { ...message, name };
@@ -226,12 +280,14 @@ function redactMarketplaceInfo(message: MarketplaceInfoMessage): MarketplaceInfo
 }
 
 /**
+ * D-CPL5-05: clean first so escapes cannot hide credentials.
  * PMOD-04: names can carry stored credentials, notes can quote a thrown
  * message, and the clone note quotes the URL it cloned (T-04-06). Redact each
  * before either renderer reads them. Keep the original message when no field
  * changes.
  */
-function redactPluginInfo(message: PluginInfoMessage): PluginInfoMessage {
+function redactPluginInfo(written: PluginInfoMessage): PluginInfoMessage {
+  const message = plainPluginInfo(written);
   const { plugin } = message;
   const marketplaceName = redactCredentials(message.marketplaceName);
   const name = redactCredentials(plugin.name);

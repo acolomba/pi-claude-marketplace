@@ -605,3 +605,34 @@ Feature: Plugin list
     Then the result lists these plugins:
       | marketplace name | marketplace scope | id         | name | status    | reasons | scope   | version |
       | tools            | project           | sane@tools | sane | installed |         | project | 1.0.0   |
+
+  Scenario: Pi's terminal shows author text with escape sequences and line breaks as one plain line
+    Given the marketplace "tools" is published as a dir source
+    Given the marketplace "tools" offers these plugins:
+      | name | version |
+      | lint | 1.0.0   |
+    Given the marketplace "tools" publishes this manifest:
+      """
+      {
+        "name": "tools",
+        "owner": { "name": "features" },
+        "plugins": [
+          {
+            "name": "lint",
+            "source": "./plugins/lint",
+            "version": "1.0.0",
+            "description": "\u001b[31mChecks\u001b[0m a file\n  ● fake@tools [user] v9.9.9 (installed)"
+          }
+        ]
+      }
+      """
+    Given the marketplace "tools" is added to the user scope
+    When the user runs "/claude:plugin list tools" in pi's terminal
+    Then pi's terminal shows this result of the command:
+      """
+      ● tools [user]
+        ○ lint v1.0.0 (available)
+          Checks a file ● fake@tools [user] v9.9.9 (installed)
+
+      Plugin list: 1 success
+      """

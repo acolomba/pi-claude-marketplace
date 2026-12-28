@@ -535,3 +535,20 @@ Feature: Plugin enable
     Then the "claude-plugins.json" file of the project scope declares these plugins:
       | id        |
       | app@tools |
+
+  Scenario: Enabling a disabled plugin whose plugin.json names a path with a line break shows the cause on one line
+    Given the user has run "/claude:plugin install demo@fixtures --scope project"
+    Given the user has run "/claude:plugin disable demo@fixtures --scope project"
+    Given the published plugin "demo" of the marketplace "fixtures" has the file ".claude-plugin/plugin.json" with this text:
+      """
+      { "name": "demo", "version": "1.0.0", "skills": "./../x\n● fake" }
+      """
+    When the user runs "/claude:plugin enable demo@fixtures --scope project" in pi's terminal
+    Then pi's terminal shows this result of the command:
+      """
+      Error: A plugin operation has failed.
+
+      ● fixtures [project]
+        ⊘ demo v1.0.0 (failed)
+          cause: Plugin "demo" is not installable: component path for "skills" escapes plugin root: "./../x\u{A}● fake"
+      """

@@ -6109,7 +6109,9 @@ Noted 2026-12-15 (plugin-search, review of the decision log, P2-DC-46). The spli
 
 Noted 2026-12-16 (plugin-search, security audit of the status cache). `atomicWriteJson`, `atomicWriteText`, and the two rollback paths write through a temporary file whose name can be computed, and the open follows a link. `.planning/codebase/CONCERNS.md` has the cause, the files, and the fix ("The temporary name of an atomic write can be computed"). The status cache is fixed. The work: a random name opened with `wx` for the other files, with a test that plants links at the old names.
 
-## CATALOGCTRL-01: catalog text reaches the terminal with its control characters
+## ~~CATALOGCTRL-01: catalog text reaches the terminal with its control characters~~ -- CLOSED
+
+**CLOSED 2026-12-28** by D-CPL5-05. The terminal and JSON output show catalog text on one plain line. The scenario "Pi's terminal shows author text with escape sequences and line breaks as one plain line" in `features/plugin/list.feature` keeps a fake installed row inside the description. Original report follows.
 
 Noted 2026-12-15 (plugin-search, review of the decision log, P2-DC-16). `list`, `search`, `info`, and the browser print a plugin's name, description, and other catalog text as the catalog gives it. A catalog from a third party can hold terminal escape sequences, and they reach the terminal. The gap is older than `search`. The work: remove or show the C0, C1, and bidi control characters of every catalog string in one place before it is printed, for all commands, with a scenario for an escape sequence in a description.
 

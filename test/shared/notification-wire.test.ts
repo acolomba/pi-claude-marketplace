@@ -152,6 +152,37 @@ test("accepts a cascade payload that carries every optional field", () => {
   assert.strictEqual(valid, true, JSON.stringify([...validator.Errors(payload)]));
 });
 
+for (const fields of [
+  { leftOutEntries: 0 },
+  { owner: { email: "a@example.org" } },
+  { owner: { name: "Team", email: "a@example.org", url: "https://example.org/", extra: true } },
+]) {
+  test("rejects marketplace info with " + JSON.stringify(fields), () => {
+    // arrange
+    const validator = Compile(NOTIFICATION_PAYLOAD_SCHEMA);
+    const payload = {
+      schemaVersion: 1,
+      origin: { kind: "command", commandId: "marketplace info", invocationId: "run-a" },
+      kind: "marketplace-info",
+      severity: "info",
+      needsReload: false,
+      name: "tools",
+      scope: "user",
+      details: { autoupdate: false },
+      source: { sourceKind: "path", absPath: "/tools" },
+      owner: { name: "Team" },
+      leftOutEntries: 1,
+    };
+
+    // act
+    const valid = validator.Check({ ...payload, ...fields });
+
+    // assert
+    assert.equal(validator.Check(payload), true);
+    assert.equal(valid, false);
+  });
+}
+
 for (const { note, url } of [
   { note: "via-ssh", url: "git@github.com:acme/ghp.git" },
   { note: "via-https", url: "https://github.com/acme/ghp.git" },

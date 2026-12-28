@@ -445,7 +445,19 @@ const MARKETPLACE_INFO_FIELDS = {
     ),
   ]),
   description: Type.Optional(Type.String()),
+  version: Type.Optional(Type.String()),
+  owner: Type.Optional(
+    Type.Object(
+      {
+        name: Type.String(),
+        email: Type.Optional(Type.String()),
+        url: Type.Optional(Type.String()),
+      },
+      { additionalProperties: false },
+    ),
+  ),
   allowedMarketplaces: Type.Optional(STRINGS),
+  leftOutEntries: Type.Optional(Type.Integer({ minimum: 1 })),
 };
 
 /** One `hooks:` entry: a plain event with an optional matcher, or a lenient one. */

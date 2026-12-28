@@ -754,6 +754,24 @@ function noneLoaded(): SoftDepStatus {
 }
 
 describe("resolveRows", () => {
+  test("cleans the description and version of an available row", () => {
+    // arrange
+    const row = {
+      status: "available",
+      name: "alpha",
+      description: "a\nb",
+      version: "\x1b[31m1",
+    } as const;
+
+    // act
+    const blocks = resolveRows(marketplaceWith([row]), allLoaded(), CENTRAL_ROW_POLICY);
+
+    // assert
+    assert.deepStrictEqual(blocks[0]!.plugins, [
+      { status: "available", name: "alpha", description: "a b", version: "1", reasons: [] },
+    ]);
+  });
+
   test("resolves absent policies as explicit diagnostic facts", () => {
     // arrange
     const row = { status: "available", name: "alpha" } satisfies PluginNotificationMessage;
@@ -986,8 +1004,8 @@ describe("resolveRows", () => {
         severity: "info",
         needsReload: true,
         name: "lib",
-        from: "1.0.0",
-        to: "1.1.0",
+        from: "\n1.0.0",
+        to: "1.1.0\x1b[0m",
         dependencies: ["agents"],
         reasons: ["dependency current copy"],
         cause: new Error(disclosure),
@@ -2287,7 +2305,7 @@ describe("resolveRawSurface", () => {
           marketplace: "tools-ghp_0123456789abcdefghijklmnopqrstuvwxyz",
           scope: "project",
           fromVersion: "https://user:tok@host/1.0.0",
-          toVersion: "ghp_0123456789abcdefghijklmnopqrstuvwxyz",
+          toVersion: "gh\x1b[0mp_0123456789abcdefghijklmnopqrstuvwxyz",
         },
       ],
     } satisfies BackgroundUpdateSurface;

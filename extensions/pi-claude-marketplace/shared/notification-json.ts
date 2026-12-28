@@ -1,3 +1,4 @@
+import { shownCauseEntry } from "./errors.ts";
 import { RAW_SURFACE_SEVERITY } from "./notification-resolve.ts";
 import { isPendingPluginRow } from "./notification-types.ts";
 
@@ -515,9 +516,12 @@ function wireMarketplaceInfo(message: MarketplaceInfoMessage) {
     details: wireDetails(message.details),
     source: wireSource(message.source),
     ...(message.description === undefined ? {} : { description: message.description }),
+    ...(message.version === undefined ? {} : { version: message.version }),
+    ...(message.owner === undefined ? {} : { owner: { ...message.owner } }),
     ...(message.allowedMarketplaces === undefined
       ? {}
       : { allowedMarketplaces: [...message.allowedMarketplaces] }),
+    ...(message.leftOutEntries === undefined ? {} : { leftOutEntries: message.leftOutEntries }),
   };
 }
 
@@ -771,5 +775,5 @@ function wireFailure(failure: ResolvedFailure) {
 }
 
 function wireCause(cause: SerializedCauseChain) {
-  return { causeChain: [...cause.causeChain], truncated: cause.truncated };
+  return { causeChain: cause.causeChain.map(shownCauseEntry), truncated: cause.truncated };
 }

@@ -25,6 +25,7 @@ Feature: Marketplace info
       | source repo             | <source repo>             |
       | source ref              | <source ref>              |
       | description             | Tools for formatting      |
+      | owner name              | features                  |
       | severity                | info                      |
       | needs reload            | false                     |
 
@@ -64,6 +65,7 @@ Feature: Marketplace info
       | source owner            |                           |
       | source repo             |                           |
       | source ref              |                           |
+      | owner name              | features                  |
       | allowed marketplaces    | zebra, alpha              |
       | severity                | info                      |
       | needs reload            | false                     |
@@ -114,9 +116,9 @@ Feature: Marketplace info
       | severity     | info                     |
       | needs reload | false                    |
     Then the result lists these marketplaces:
-      | name  | scope   | details autoupdate | details last updated at | source kind | source abs path           |
-      | tools | project | true               | {scenario time}         | path        | {home}/marketplaces/tools |
-      | tools | user    | false              | {scenario time}         | path        | {home}/marketplaces/tools |
+      | name  | scope   | details autoupdate | details last updated at | source kind | source abs path           | owner name |
+      | tools | project | true               | {scenario time}         | path        | {home}/marketplaces/tools | features   |
+      | tools | user    | false              | {scenario time}         | path        | {home}/marketplaces/tools | features   |
 
   Scenario: Info reports an invalid project before a healthy user
     Given the marketplace "tools" is published as a dir source
@@ -127,9 +129,9 @@ Feature: Marketplace info
     Given the manifest of the marketplace "tools" has become invalid
     When the user runs "/claude:plugin marketplace info tools"
     Then the command reports these results:
-      | kind             | severity | needs reload | summary                        | name  | scope | details autoupdate | details last updated at | source kind | source abs path                | marketplace name | marketplace scope | marketplace details autoupdate | plugin status | plugin name | plugin id | plugin reasons   | plugin scope | plugin components resolved |
-      | plugin-info      | error    | false        | A plugin operation has failed. |       |       |                    |                         |             |                                | tools            | project           | false                          | failed        | tools       | tools     | invalid manifest | project      | false                      |
-      | marketplace-info | info     | false        |                                | tools | user  | false              | {scenario time}         | path        | {home}/marketplaces/tools-user |                  |                   |                                |               |             |           |                  |              |                            |
+      | kind             | severity | needs reload | summary                        | name  | scope | details autoupdate | details last updated at | source kind | source abs path                | owner name | marketplace name | marketplace scope | marketplace details autoupdate | plugin status | plugin name | plugin id | plugin reasons   | plugin scope | plugin components resolved |
+      | plugin-info      | error    | false        | A plugin operation has failed. |       |       |                    |                         |             |                                |            | tools            | project           | false                          | failed        | tools       | tools     | invalid manifest | project      | false                      |
+      | marketplace-info | info     | false        |                                | tools | user  | false              | {scenario time}         | path        | {home}/marketplaces/tools-user | features   |                  |                   |                                |               |             |           |                  |              |                            |
 
   Scenario: Info keeps a healthy project when the user manifest is invalid
     Given the marketplace "tools" is published as a dir source
@@ -140,9 +142,9 @@ Feature: Marketplace info
     Given the manifest of the marketplace "tools" has become invalid
     When the user runs "/claude:plugin marketplace info tools"
     Then the command reports these results:
-      | kind             | severity | needs reload | summary                        | name  | scope   | details autoupdate | details last updated at | source kind | source abs path                   | marketplace name | marketplace scope | marketplace details autoupdate | plugin status | plugin name | plugin id | plugin reasons   | plugin scope | plugin components resolved |
-      | marketplace-info | info     | false        |                                | tools | project | false              | {scenario time}         | path        | {home}/marketplaces/tools-project |                  |                   |                                |               |             |           |                  |              |                            |
-      | plugin-info      | error    | false        | A plugin operation has failed. |       |         |                    |                         |             |                                   | tools            | user              | false                          | failed        | tools       | tools     | invalid manifest | user         | false                      |
+      | kind             | severity | needs reload | summary                        | name  | scope   | details autoupdate | details last updated at | source kind | source abs path                   | owner name | marketplace name | marketplace scope | marketplace details autoupdate | plugin status | plugin name | plugin id | plugin reasons   | plugin scope | plugin components resolved |
+      | marketplace-info | info     | false        |                                | tools | project | false              | {scenario time}         | path        | {home}/marketplaces/tools-project | features   |                  |                   |                                |               |             |           |                  |              |                            |
+      | plugin-info      | error    | false        | A plugin operation has failed. |       |         |                    |                         |             |                                   |            | tools            | user              | false                          | failed        | tools       | tools     | invalid manifest | user         | false                      |
 
   Scenario: Info hides credentials in a stored marketplace name when its manifest is healthy
     Given the marketplace "tools" is published as a dir source
@@ -157,6 +159,7 @@ Feature: Marketplace info
       | details last updated at | {scenario time}           |
       | source kind             | path                      |
       | source abs path         | {home}/marketplaces/tools |
+      | owner name              | features                  |
       | severity                | info                      |
       | needs reload            | false                     |
 
@@ -200,3 +203,105 @@ Feature: Marketplace info
       | plugin reasons                 | invalid manifest               |
       | plugin scope                   | project                        |
       | plugin components resolved     | false                          |
+
+  Scenario: Info shows the description, version, and owner of the catalog
+    Given the marketplace "tools" is published as a dir source
+    Given the marketplace "tools" publishes this manifest:
+      """
+      {
+        "name": "tools",
+        "description": "Tools for formatting",
+        "version": "1.2.0",
+        "metadata": { "description": "An older text", "version": "0.9.0" },
+        "owner": { "name": "Acme Inc", "email": "tools@acme.example", "url": "https://acme.example" },
+        "plugins": []
+      }
+      """
+    Given the marketplace "tools" is added to the project scope
+    When the user runs "/claude:plugin marketplace info tools --scope project"
+    Then the marketplace info result has these fields:
+      | kind                    | marketplace-info          |
+      | name                    | tools                     |
+      | scope                   | project                   |
+      | details autoupdate      | false                     |
+      | details last updated at | {scenario time}           |
+      | source kind             | path                      |
+      | source abs path         | {home}/marketplaces/tools |
+      | source url              |                           |
+      | source owner            |                           |
+      | source repo             |                           |
+      | source ref              |                           |
+      | description             | Tools for formatting      |
+      | version                 | 1.2.0                     |
+      | owner name              | Acme Inc                  |
+      | owner email             | tools@acme.example        |
+      | owner url               | https://acme.example/     |
+      | severity                | info                      |
+      | needs reload            | false                     |
+
+  Scenario: Info takes the description and version from metadata when the top level has none
+    Given the marketplace "tools" is published as a dir source
+    Given the marketplace "tools" publishes this manifest:
+      """
+      {
+        "name": "tools",
+        "metadata": { "description": "Tools for formatting", "version": "0.9.0" },
+        "owner": { "name": "features" },
+        "plugins": []
+      }
+      """
+    Given the marketplace "tools" is added to the project scope
+    When the user runs "/claude:plugin marketplace info tools --scope project"
+    Then the marketplace info result has these fields:
+      | kind                    | marketplace-info          |
+      | name                    | tools                     |
+      | scope                   | project                   |
+      | details autoupdate      | false                     |
+      | details last updated at | {scenario time}           |
+      | source kind             | path                      |
+      | source abs path         | {home}/marketplaces/tools |
+      | source url              |                           |
+      | source owner            |                           |
+      | source repo             |                           |
+      | source ref              |                           |
+      | description             | Tools for formatting      |
+      | version                 | 0.9.0                     |
+      | owner name              | features                  |
+      | severity                | info                      |
+      | needs reload            | false                     |
+
+  Scenario: Marketplace info says how many entries were left out
+    Given the marketplace "tools" is published as a dir source
+    Given the marketplace "tools" offers these plugins:
+      | name | version |
+      | sane | 1.0.0   |
+    Given the marketplace "tools" publishes this manifest:
+      """
+      {
+        "name": "tools",
+        "owner": { "name": "features" },
+        "plugins": [
+          { "name": "sane", "source": "./plugins/sane", "version": "1.0.0" },
+          { "name": "two words", "source": "./plugins/sane" },
+          { "source": "./plugins/sane" }
+        ]
+      }
+      """
+    Given the marketplace "tools" is added to the project scope
+    When the user runs "/claude:plugin marketplace info tools --scope project"
+    Then the marketplace info result has these fields:
+      | kind                    | marketplace-info          |
+      | name                    | tools                     |
+      | scope                   | project                   |
+      | details autoupdate      | false                     |
+      | details last updated at | {scenario time}           |
+      | source kind             | path                      |
+      | source abs path         | {home}/marketplaces/tools |
+      | source url              |                           |
+      | source owner            |                           |
+      | source repo             |                           |
+      | source ref              |                           |
+      | owner name              | features                  |
+      | left out entries        | 2                         |
+      | severity                | info                      |
+      | needs reload            | false                     |
