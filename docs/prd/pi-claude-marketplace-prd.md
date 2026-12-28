@@ -89,7 +89,7 @@ ______________________________________________________________________
 - Claude `local` scope (no Pi equivalent).
 - SSH or arbitrary git URLs, remote `marketplace.json` URLs, sparse checkouts, browser-paste tree URLs (`/tree/<ref>`).
 - Plugin sources beyond local relative paths (`./`, `../`); GitHub object/git-URL/git-subdir/npm sources are parsed and listed as **unavailable**.
-- Components beyond skills, commands, agents, and MCP servers (hooks, LSP servers, monitors, themes, output styles, channels, userConfig, settings) -- detected and surfaced with explanatory notes, rendered `{unsupported component}` for a dropped non-carve-out kind (D-90-05). A plugin's `<pluginRoot>/bin` is NOT in this set: it is appended to `PATH` at runtime (PENV-01), supported at Claude Code parity.
+- Components beyond skills, commands, agents, and MCP servers (hooks, LSP servers, monitors, themes, output styles, channels, settings) -- detected and surfaced with explanatory notes, rendered `{unsupported component}` for a dropped non-carve-out kind (D-90-05). A plugin's `<pluginRoot>/bin` is NOT in this set: it is appended to `PATH` at runtime (PENV-01), supported at Claude Code parity.
 - Automatic dependency resolution; declared `dependencies` produce a manual-install warning only.
 - Mutating LLM tools (install/update/uninstall) -- only listing tools are exposed.
 
@@ -1065,7 +1065,7 @@ ______________________________________________________________________
 
 These items are documented in `BACKLOG.md` and intentionally deferred from V1 to keep the surface manageable:
 
-- **Components beyond skills/commands/agents/mcpServers** -- hooks, lspServers, monitors, themes, output styles, syntax highlighting, hooks modules, channels, userConfig, settings (each integrated through dedicated Pi extensions where appropriate). A plugin's `<pluginRoot>/bin` is already runtime-honored (appended to `PATH` at load, PENV-01) rather than dropped; only heavier binary-asset provisioning (BINP-01) stays deferred, so a `binaries` map from an official marketplace makes the plugin partially available.
+- **Components beyond skills/commands/agents/mcpServers** -- hooks, lspServers, monitors, themes, output styles, syntax highlighting, hooks modules, channels, settings (each integrated through dedicated Pi extensions where appropriate). A plugin's `<pluginRoot>/bin` is already runtime-honored (appended to `PATH` at load, PENV-01) rather than dropped; only heavier binary-asset provisioning (BINP-01) stays deferred, so a `binaries` map from an official marketplace makes the plugin partially available.
 - **Plugin sources beyond local paths** -- github / git / git-subdir / npm object sources surface as unavailable.
 - **Marketplace source kinds beyond GitHub + local** -- SSH URLs, arbitrary HTTPS git URLs, remote `marketplace.json` URLs, sparse checkout, browser-paste tree URLs.
 - **Claude `local` scope** (no Pi equivalent).
