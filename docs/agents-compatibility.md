@@ -60,7 +60,7 @@ An agent with `memory: user` takes its notes from one project into all the other
 
 ## Option values
 
-A plugin can declare options in `userConfig`, and you save a value with `/claude:plugin configure`. An agent shows it where its own text, or a skill in its `skills` list, holds `${user_config.KEY}` (D-PO2-01). An option with no saved value gives its default. For the rules of a value, see [Plugin options](env-vars.md#plugin-options).
+A plugin can declare options in `userConfig`, and you save a value with `/claude:plugin configure`, or with `--config` while you install the plugin. An agent shows it where its own text, or a skill in its `skills` list, holds `${user_config.KEY}` (D-PO2-01). An option with no saved value gives its default. For the rules of a value, see [Plugin options](env-vars.md#plugin-options). For what works differently in Claude Code, see [Differences from Claude Code](env-vars.md#differences-from-claude-code).
 
 The agent reads the letters that you saved. Nothing in them expands, no command in them runs, and a value that names a skill of the plugin stays as you wrote it (D-PO2-02, `features/agent/options.feature`). A sensitive option gives `[sensitive option 'KEY' not available in skill content]`. So does every option whose value stands in `claude-plugins.secrets.json`, also when the plugin does not mark it (D-PO4-04, `features/agent/options.feature`). No frontmatter field takes a value, so write the model, the tools, and the description of an agent without options (D-PO2-06).
 
@@ -83,6 +83,8 @@ The agent keeps `${user_config.KEY}` in its text and still runs, because nothing
 
 - The option has no saved value and no default. No load warns about it. `/claude:plugin info` and `/claude:plugin configure <plugin>@<marketplace>` show it as `not set` (D-PO3-04, `features/plugin/options.feature`). See [When an option is not set](env-vars.md#when-an-option-is-not-set).
 - The saved value cannot be used. Each load shows a warning for the plugin, and `/claude:plugin info` names the option (D-PO2-07, `features/agent/options.feature`). See [When a value cannot be used](env-vars.md#when-a-value-cannot-be-used).
+
+Claude Code also keeps the reference of an option that is not set, but it writes a saved value that does not fit as it is. This extension keeps the reference for such a value. Reason: a project decision (D-PO1-02, D-PO2-07).
 
 A skill or a command that names a refused option does not start, and neither does one that names a `required` option with no value.
 
@@ -143,6 +145,7 @@ If you want a worktree for one run, ask the model to start the agent with `workt
 
 ## Further reading
 
+- [Claude Code plugin options](research/claude-plugin-options.md) -- the evidence for the part on option values: the runs and what was not verified.
 - [Claude Code agent memory, turns, and worktrees](research/claude-agent-memory.md) -- the evidence for this page: the runs, the tables of tools, names and values, the decisions, and what was not verified.
 - [Claude Code agent deny lists](research/claude-agent-tool-lists.md) -- the evidence for `*` and `mcp__*` in `disallowedTools`: the runs, how Pi and pi-subagents read an exclude list, and what was not verified.
 - [Claude Code subagents reference](https://code.claude.com/docs/en/sub-agents) -- the upstream reference for agent files.

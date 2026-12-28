@@ -474,7 +474,7 @@ What `/claude:plugin autoapply` shows: the effective `autoapply` value, the conf
 
 #### plugin-options
 
-What `/claude:plugin configure <plugin>@<marketplace>` shows when the line has no `KEY=VALUE` pair: the options that the plugin declares, and whether each one is set (D-PO3-05). It holds no saved value and no default. Severity is always `info`, and `needsReload` is always `false`. A plugin that is not installed gives a `cascade` with a `failed` row instead.
+What `/claude:plugin configure <plugin>@<marketplace>` shows when the line has no `KEY=VALUE` pair: the options that the plugin declares, and whether each one is set (D-PO3-05). It holds no saved value and no default. Severity is always `info`, and `needsReload` is always `false`. A plugin that is not installed gives a `cascade` with a `failed` row instead. For the options themselves, see [Plugin options](env-vars.md#plugin-options). For what works differently in Claude Code, see [Differences from Claude Code](env-vars.md#differences-from-claude-code).
 
 <!-- fields: kind:plugin-options -->
 

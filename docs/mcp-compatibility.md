@@ -4,7 +4,7 @@ This document compares how Claude Code and this extension run the MCP servers of
 
 Legend: `✓` supported, `✗` not supported, `⚠` partial (see notes), `--` no equivalent on that side.
 
-The Claude Code column reflects the MCP reference at [code.claude.com/docs/en/mcp](https://code.claude.com/docs/en/mcp) and the Claude Code binaries from 2.1.291 to 2.1.323.
+The Claude Code column reflects the MCP reference at [code.claude.com/docs/en/mcp](https://code.claude.com/docs/en/mcp) and the Claude Code binaries from 2.1.291 to 2.1.323. For the options of a plugin, it reflects the runs of [Claude Code plugin options](research/claude-plugin-options.md).
 
 The pi-mcp-adapter column reflects pi-mcp-adapter 7.0.1 on Pi 1.11.0 and the sources under `extensions/pi-claude-marketplace/bridges/mcp/` and `extensions/pi-claude-marketplace/domain/`. Statements about run-time behavior come from the cucumber scenarios under `features/mcp-server/`. Each scenario runs a real Pi 1.11.0 with pi-mcp-adapter 7.0.1 in a sandbox, with a local stub MCP server, a loopback HTTP MCP server, and a scripted model that logs each request. An agent scenario also runs pi-subagents 0.91.0, which is the declared floor (D-CPR-01, D-CPR-03). A few statements have weaker support, because they rest on an older release. The `MCP_DIRECT_TOOLS` setting and the `--no-extensions` flag come from a run outside the cucumber harness.
 
@@ -418,7 +418,7 @@ You can also write an override before the install: an entry under the server's k
 
 ## Hooks and agents
 
-Plugin hooks see ordinary MCP tools by their Claude Code names (ANAME-02). The matcher `mcp__plugin_foo_api__query` fires for that tool, and `mcp__plugin_foo_api__.*` fires for every tool of the server. `if` predicates work the same way. For a name pi-mcp-adapter shortens, a matcher or `if` field with the full Claude Code name still matches. When any hook of a tool event spells that full name, every hook of the event receives it. Without such a hook, `PostToolUse` receives the full name from a successful result, while `PreToolUse` and `PostToolUseFailure` receive the shortened name. On those two events, a server prefix longer than the 55 retained characters cannot match the shortened name (D-PG1-08, `features/hook/mcp-tool-names.feature`). See [Tool name mapping](hooks-compatibility.md#tool-name-mapping).
+Plugin hooks see ordinary MCP tools by their Claude Code names (ANAME-02). The matcher `mcp__plugin_foo_api__query` fires for that tool, and `mcp__plugin_foo_api__.*` fires for every tool of the server. `if` predicates work the same way. For a name pi-mcp-adapter shortens, a matcher or `if` field with the full Claude Code name still matches, unless the server has an entry in `mcp-adapter.json` and the tool's own name holds a character such as `/`. When any hook of a tool event spells that full name, every hook of the event receives it. Without such a hook, `PostToolUse` receives the full name from a successful result, while `PreToolUse` and `PostToolUseFailure` receive the shortened name. On those two events, a server prefix longer than the 55 retained characters cannot match the shortened name (D-PG1-08, `features/hook/mcp-tool-names.feature`). See [Tool name mapping](hooks-compatibility.md#tool-name-mapping) and [Calls that a hook can miss](hooks-compatibility.md#calls-that-a-hook-can-miss).
 
 A call that the model makes through the `mcp` tool, such as `mcp({ tool: "mcp__plugin_foo_api__query" })`, runs the real tool as a nested Pi tool call under its Claude Code name. So Pi reports two tool calls: the call to `mcp`, and inside it the call to `mcp__plugin_foo_api__query`. For a server without an entry, the inner call has the tool's name in Pi, and hooks still get the name of Claude Code (D-PO5-04, `features/hook/mcp-tool-names.feature`). Under `MCP_DIRECT_TOOLS=__none__`, the call stays inside the `mcp` tool, and Pi reports only the call to `mcp`. A direct call to an activated tool is one call under its Claude Code name. For the hooks that each of these calls fires, see [Tool name mapping](hooks-compatibility.md#tool-name-mapping).
 
@@ -640,7 +640,7 @@ If the directory name holds `$env:` or `{env:`, this extension does not set the 
 
 ### Plugin options
 
-A plugin can declare options in `userConfig`, and a server can reference an option as `${user_config.KEY}`. Claude Code fills the reference in the five fields of [Where variables expand](#where-variables-expand), after the plugin variables and before the environment variables. This extension does the same, under both implementations (D-PG10-11, D-PG10-12, D-PG10-21). The value of an option is the one that you saved with `/claude:plugin configure`, or else its default (D-PO1-05, `features/mcp-server/saved-options.feature`). An option that is not required and has neither is the empty string, as in Claude Code. A variable name inside a value, such as `${HOST}`, is filled from Pi's environment one time. See [Pi-only plugin option variables](env-vars.md#pi-only-plugin-option-variables). For how to save a value, see [Plugin options](env-vars.md#plugin-options). A plugin that declares no `userConfig` keeps the reference as written, as in Claude Code (`features/mcp-server/options.feature`, `features/mcp-server/builtin-options.feature`).
+A plugin can declare options in `userConfig`, and a server can reference an option as `${user_config.KEY}`. Claude Code fills the reference in the five fields of [Where variables expand](#where-variables-expand), after the plugin variables and before the environment variables. This extension does the same, under both implementations (D-PG10-11, D-PG10-12, D-PG10-21). The value of an option is the one that you saved with `/claude:plugin configure`, or else its default (D-PO1-05, `features/mcp-server/saved-options.feature`). An option that is not required and has neither is the empty string, as in Claude Code. A variable name inside a value, such as `${HOST}`, is filled from Pi's environment one time. See [Pi-only plugin option variables](env-vars.md#pi-only-plugin-option-variables). For how to save a value, see [Plugin options](env-vars.md#plugin-options). For what works differently in Claude Code, see [Differences from Claude Code](env-vars.md#differences-from-claude-code). A plugin that declares no `userConfig` keeps the reference as written, as in Claude Code (`features/mcp-server/options.feature`, `features/mcp-server/builtin-options.feature`).
 
 Under pi-mcp-adapter, the entry holds no option value. It holds a reference to a process variable that this extension sets on Pi's process, and pi-mcp-adapter expands the reference when it starts the server (D-PG10-11). For the option `tool` of the user-scope plugin `demo` from `fixtures`, with the default `reverse`, the entry holds this argument and no `reverse`:
 
@@ -710,6 +710,8 @@ The tools of such a server have other names in Pi. For the tool `echo` of the se
 | The server's own tool, which calls every tool of the server  | `mcp__plugin_my_plugin_srv_`                               |
 | Hooks, `disallowed-tools`, and a call through the tool `mcp` | `mcp__plugin_my-plugin_srv__echo`, the name of Claude Code |
 
+A hook can miss some calls to such a server. See [Calls that a hook can miss](hooks-compatibility.md#calls-that-a-hook-can-miss).
+
 Evidence: `features/hook/mcp-tool-names.feature`, `features/skill/run-tool-limits.feature`, and `test/integration/mcp-runtime-register-conformance.test.ts` (D-PO5-04).
 
 Such a server has no direct tools, because pi-mcp-adapter gives none to a server in its memory. So `alwaysLoad: true` of a plugin has no effect. The model calls a tool through `mcp` or through the server's own tool. It gets the tool under its name in Pi only through Pi's `tool_search`.
@@ -753,7 +755,7 @@ A server of your user plugin that has an entry also starts in a project whose pl
 ##### When a server loses its entry or gets it again
 
 - A server loses its entry when a secret gets a value that `command`, `args`, or `url` names. The command that saves the value takes the entry out. After a change by hand, the next load does it. An update does it too when the new version names a secret in one of these fields.
-- After a change by hand, a second `/reload` can be necessary. This happens when the entry holds a field of yours that does not apply any more, or when `mcp-adapter.json` holds comments, because pi-mcp-adapter can read the entry before the load takes it out. When a second one is necessary, the load shows the notice `MCP server name taken.`, which says to run `/reload`.
+- After a change by hand, a second `/reload` can be necessary. This happens when the entry holds a field of yours that does not apply any more, when `mcp-adapter.json` holds comments, or when another Pi process held the lock of the scope at the start. pi-mcp-adapter can then read the entry before the load takes it out. When a second one is necessary, the load shows the notice `MCP server name taken.`, which says to run `/reload`.
 - The agents of the plugin follow in the same load that takes the entry out, so they need no second `/reload` (D-MB-03, `features/mcp-server/agent-grants.feature`). The exception is a load during which another Pi process or command holds the lock of the scope for more than a moment. pi-subagents can then refuse to start the agent. The notice [`Agent not updated.`](output-catalog.md#agent-not-updated-d-po5-04) names each such agent and says to run `/reload`.
 - When the value is no secret any more, the server still runs from memory. It gets an entry again at the next `install`, `update`, `reinstall`, or `enable` of its plugin.
 - When you take a required secret out of its file by hand, the server is gone after the next `/reload`. `info` shows `not loaded` for it, and [`configure` with only the plugin](env-vars.md#see-which-options-are-set) shows the option as `not set`. No load names it.
@@ -857,8 +859,6 @@ The install record keeps the options that the plugin declares. It never holds a 
 
 A `disable` and then an `enable` write the options again from the plugin and write fresh entries, so they repair both the record and `mcp-adapter.json`. They keep the plugin's data (`features/plugin/options.feature`). An `update` to a new version does the same. So does a `reinstall`, which keeps the plugin's data only with `--keep-data`. `uninstall` and `disable` remove a held-back entry as any other entry. A pi-subagents background child writes nothing (D-MB-12). Claude Code has no install record, so this is a rule of this extension, not parity (`features/mcp-server/options.feature`, `features/mcp-server/builtin-options.feature`).
 
-An option reference inside a default, such as `${FOO:-${user_config.x}}`, is filled as its own value, and the `${FOO:-` text and the closing `}` stay as written. Claude Code fills the option first and then reads `${FOO:-value}`. This is a known gap (BACKLOG MCPOPTFALLBACK-01).
-
 ### Withheld credentials
 
 Claude Code never gives some credentials to a plugin server. This extension applies the deny-list of Claude Code 2.1.291 (AVAR-05). It compares names without regard to case.
@@ -935,7 +935,7 @@ For the exact output, see [Partially installed -- each MCP server's state](outpu
 
 ## Divergences and documented absences
 
-The behaviors below differ from Claude Code. Each item names its reason: a recorded project decision or a Pi capability gap.
+The behaviors below differ from Claude Code. Each item names its reason: a recorded project decision or a Pi capability gap. For how you save the options of a plugin, see [Differences from Claude Code](env-vars.md#differences-from-claude-code).
 
 ### Naming
 
@@ -976,6 +976,7 @@ The behaviors below differ from Claude Code. Each item names its reason: a recor
 - Bash and every MCP server inherit `CLAUDE_PROJECT_DIR` from the process of Pi. Claude Code does not set it for Bash. Reason: a project decision (AVAR-01). This is how a user-scope server gets the current project.
 - Bash and every other child of Pi inherit the pi-only option variables that a pi-mcp-adapter entry references, so they can read the values that you saved, except [secrets](env-vars.md#secrets). Claude Code gives Bash no plugin option. Reason: a project decision (D-PG10-11). pi-mcp-adapter reads only its configuration file and the process environment. See [Plugin options](#plugin-options).
 - A stdio server whose `command` or `args` element starts with a plugin option that holds a home path is held back. An option counts as the start when everything before it is empty, such as another option without text, a variable that is not set, or an empty default. Claude Code runs it with the `~` as written. Reason: a Pi capability gap (D-PG10-11). pi-mcp-adapter replaces a leading `~` after it expands variables. See [Plugin options](#plugin-options).
+- In an option reference inside a default, such as `${FOO:-${user_config.x}}`, only the option is filled, as its own value. The `${FOO:-` text and the closing `}` stay as written. Claude Code fills the option first and then reads `${FOO:-value}`. Reason: a pi-mcp-adapter capability gap and a project decision (D-PG10-11, BACKLOG MCPOPTFALLBACK-01). A default in pi-mcp-adapter cannot hold another reference, and both implementations give the same text. See [Plugin options](#plugin-options).
 - A server that names an option whose saved value does not fit is held back. Claude Code starts the server with the value as it is, except for a declared choice, where it uses the default or drops the server. Reason: a project decision (D-PO1-02). See [Servers that wait for an option](#servers-that-wait-for-an-option).
 - At a fresh start of Pi in a trusted project, a project server gets an empty text for each option that is not a secret when pi-mcp-adapter loads before this extension. One `/reload` corrects it. Claude Code gives the value at each start. Reason: a Pi capability gap and a project decision (D-PO1-06). pi-mcp-adapter starts its servers before this extension learns whether Pi trusts the project. See [When a changed value arrives](#when-a-changed-value-arrives).
 - In the result of an MCP tool, a saved secret of 8 or more characters becomes `[secret]`. What Claude Code shows there was not measured. Reason: a project decision (D-PO5-06). Pi saves each result in the session file. See [Where a secret can still be read](#where-a-secret-can-still-be-read).
@@ -1022,6 +1023,7 @@ The behaviors below differ from Claude Code. Each item names its reason: a recor
 
 ## Further reading
 
+- [Claude Code plugin options](research/claude-plugin-options.md) -- the evidence for the parts on options: the runs and what was not verified.
 - [Claude Code MCP reference](https://code.claude.com/docs/en/mcp) -- the upstream reference for plugin MCP servers, tool names, timeouts, OAuth, and tool search.
 - [pi-mcp-adapter](https://pi.dev/packages/pi-mcp-adapter) -- the Pi package that runs the servers, with its own configuration reference.
 - [pi-mcp-adapter configuration](https://github.com/nicobailon/pi-mcp-adapter/blob/main/docs/configuration.md) -- the file layout, the order in which pi-mcp-adapter reads its files, and the trust rules for project servers.
