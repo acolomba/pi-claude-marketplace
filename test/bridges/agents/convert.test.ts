@@ -208,7 +208,7 @@ describe("convertAgent", () => {
     test("uses the manifest name for the agent and resolves " + skill, () => {
       // arrange
       const input = mcpAgentInput(
-        { skills: skill + ", acme:review", tools: "mcp__plugin_acme_db__query" },
+        { skills: skill + ", acme:review", tools: "mcp__plugin_tools_db__query" },
         ["db"],
         "adapter",
         "Run tools:review then acme:review.\n",
@@ -228,7 +228,7 @@ describe("convertAgent", () => {
       assert.match(agent.fileContent, /^skills: tools-review$/m);
       assert.match(agent.fileContent, /^Run \/skill:tools-review then acme:review\.$/m);
       assert.match(agent.fileContent, /^ {2}sourcePlugin: acme$/m);
-      assert.match(agent.fileContent, /^tools: mcp:plugin_acme_db_\/query$/m);
+      assert.match(agent.fileContent, /^tools: mcp:plugin_tools_db_\/query$/m);
       assert.ok(
         agent.warnings.includes(
           'skill reference "acme:review" is qualified with a different plugin -- dropped (only this plugin\'s skills can be preloaded)',
@@ -4111,3 +4111,42 @@ describe("convertAgentForm", () => {
     } satisfies ConvertedAgent);
   });
 });
+
+for (const [implementation, selector] of [
+  ["adapter", "mcp:plugin_tools_srv_/ping"],
+  ["builtin", "mcp:plugin_tools_srv/ping"],
+] as const) {
+  test(`grants only MCP tools with the manifest name with ${implementation}`, () => {
+    // arrange
+    const input = mcpAgentInput(
+      {
+        tools: "mcp__plugin_tools_srv__ping, mcp__plugin_acme_srv__ping",
+      },
+      ["srv"],
+      implementation,
+    );
+
+    // act
+    const agent = convertAgent({ ...input, prefix: "tools" });
+
+    // assert
+    assert.ok(agent.fileContent.includes(`\ntools: ${selector}\n`));
+
+    assert.deepStrictEqual(agent.droppedTools, ["mcp__plugin_acme_srv__ping"]);
+  });
+
+  test(`excludes a tool by manifest name with ${implementation}`, () => {
+    // arrange
+    const input = mcpAgentInput(
+      { disallowedTools: "mcp__plugin_tools_srv__stop" },
+      ["srv"],
+      implementation,
+    );
+
+    // act
+    const agent = convertAgent({ ...input, prefix: "tools" });
+
+    // assert
+    assert.match(agent.fileContent, /^excludeTools: mcp__plugin_tools_srv__stop$/m);
+  });
+}

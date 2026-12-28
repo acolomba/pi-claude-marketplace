@@ -1642,6 +1642,7 @@ async function runInstallLedgerBody(
         cwd: installCtx.cwd,
         marketplaceName: installCtx.marketplace,
         pluginName: installCtx.plugin,
+        prefix: componentPrefix(installCtx.plugin, installCtx.resolved),
         servers: installCtx.resolved.mcpServers,
         pluginRoot: installCtx.resolved.pluginRoot,
         pluginData: installCtx.pluginDataDir,

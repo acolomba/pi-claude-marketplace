@@ -465,6 +465,7 @@ async function prepareUpdateHandles(
       cwd,
       marketplaceName: marketplace,
       pluginName: plugin,
+      prefix: componentPrefix(plugin, installable),
       servers: installable.mcpServers,
       pluginRoot: installable.pluginRoot,
       pluginData: pluginDataDir,

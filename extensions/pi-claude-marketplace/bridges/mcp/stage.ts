@@ -4,7 +4,7 @@
 // replacePreparedMcp, rollbackMcpReplacement. The prepare phase reads the
 // scope's `mcp-adapter.json` with pi-mcp-adapter's grammar and refuses a file
 // it cannot read (AFILE-02). Each plugin server goes under the key Claude
-// Code's tool names use, `generatedMcpServerKey(plugin, server)` (ANAME-01),
+// Code's tool names use, `generatedMcpServerKey(prefix, server)` (ANAME-01),
 // while the record keeps the declared name. It partitions existing entries
 // into ours-vs-theirs by `_piClaudeMarketplace` marker across both server
 // keys, checks every new key against the full definitions in pi-mcp-adapter's
@@ -378,13 +378,13 @@ function toolRuleNotices(
  * one folded key refuse rather than one shadowing the other.
  */
 function keyedServers(
-  pluginName: string,
+  { pluginName, prefix }: Pick<StageMcpInput, "pluginName" | "prefix">,
   servers: Readonly<Record<string, unknown>>,
 ): Record<string, unknown> {
   const keyed: Record<string, unknown> = {};
   const earlierByFoldedKey = new Map<string, { readonly declared: string; readonly key: string }>();
   for (const [declared, entry] of Object.entries(servers)) {
-    const key = generatedMcpServerKey(pluginName, declared);
+    const key = generatedMcpServerKey(prefix, declared);
     const earlier = earlierByFoldedKey.get(foldedMcpServerKey(key));
     if (earlier !== undefined) {
       throw new McpServerKeyCollisionError(
@@ -526,7 +526,7 @@ export async function prepareStageMcpServers(input: StageMcpInput): Promise<Prep
   // ANAME-01: entries, collisions and notices use the generated keys; the
   // record keeps the declared names.
   const declaredNames = Object.keys(servers);
-  const keyed = keyedServers(pluginName, servers);
+  const keyed = keyedServers(input, servers);
   const newKeys = Object.keys(keyed);
 
   const config = await readTargetConfig(locations.mcpAdapterJsonPath, newKeys.length > 0, {

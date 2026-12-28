@@ -37,6 +37,7 @@ const stageMcpInput: StageMcpInput = {
   cwd: "/work/project",
   marketplaceName: "official",
   pluginName: "acme",
+  prefix: "acme",
   servers: {
     search: { command: "${CLAUDE_PLUGIN_ROOT}/bin/search" },
   },
@@ -132,6 +133,7 @@ const stageMcpInputWithoutPluginData: StageMcpInput = {
   cwd: "/work/project",
   marketplaceName: "official",
   pluginName: "acme",
+  prefix: "acme",
   servers: {},
   pluginRoot: "/plugins/acme",
   env: {},
@@ -143,6 +145,7 @@ const stageMcpInputWithoutEnv: StageMcpInput = {
   cwd: "/work/project",
   marketplaceName: "official",
   pluginName: "acme",
+  prefix: "acme",
   servers: {},
   pluginRoot: "/plugins/acme",
   pluginData: "/data/official/acme",

@@ -4746,3 +4746,27 @@ for (const [previous, name, blocked, expected] of [
     },
   );
 }
+
+test("an update stages the new manifest key and records the declared server", async (t) => {
+  // arrange
+  const { cwd } = await createHermeticEnvironment(t, "swap-mcp-prefix-");
+  const args = await seedMcpRecordUpdate(cwd, {}, { mcpJson: { srv: { command: "node" } } });
+  await writeFile(
+    path.join(cwd, "mp-src", "plugins", "hello", ".claude-plugin", "plugin.json"),
+    JSON.stringify({ name: "tools", version: "2.0.0" }),
+  );
+  const preflight = await preparePluginUpdate({ policy: UPDATE_POLICY, ...args, partial: true });
+  assert.ok(!("partition" in preflight));
+
+  // act
+  const outcome = await swapPluginUpdate(args, preflight, UPDATE_POLICY);
+
+  // assert
+  assert.strictEqual(outcome.partition, "updated");
+  const record = (await loadState(args.locations.extensionRoot)).marketplaces.mp?.plugins.hello;
+  assert.deepStrictEqual(record?.resources.mcpServers, ["srv"]);
+  const doc = JSON.parse(await readFile(args.locations.mcpAdapterJsonPath, "utf8")) as {
+    mcpServers: object;
+  };
+  assert.deepStrictEqual(Object.keys(doc.mcpServers), ["plugin_tools_srv_"]);
+});

@@ -5494,3 +5494,26 @@ test("D-RG14-04: an install with an MCP tool hook and no server needs the adapte
     declaresWorkflows: false,
   });
 });
+
+test("stages the manifest key and records the declared server", async (t) => {
+  // arrange
+  const { cwd } = await createHermeticEnvironment(t, "install-mcp-prefix-");
+  const { state } = await seedPlugin(cwd, {
+    pluginJson: { name: "tools" },
+    mcpServers: { srv: { command: "node" } },
+  });
+  const locations = locationsFor("project", cwd);
+
+  // act
+  const outcome = await runInstallLedger(state, locations, projectInstallOptions(cwd));
+
+  // assert
+  assert.strictEqual(outcome.kind, "installed");
+  assert.deepStrictEqual(state.marketplaces.marketplace?.plugins.empty?.resources.mcpServers, [
+    "srv",
+  ]);
+  const doc = JSON.parse(await readFile(locations.mcpAdapterJsonPath, "utf8")) as {
+    mcpServers: object;
+  };
+  assert.deepStrictEqual(Object.keys(doc.mcpServers), ["plugin_tools_srv_"]);
+});

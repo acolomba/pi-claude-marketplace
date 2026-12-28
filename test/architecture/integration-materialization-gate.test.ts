@@ -121,6 +121,7 @@ test("MCP-only staging materializes no agent, command, or skill target", async (
     cwd: scopeRoot,
     marketplaceName: "catalog",
     pluginName: "acme",
+    prefix: "acme",
     pluginRoot,
     pluginData,
     sourcePath: path.join(pluginRoot, ".mcp.json"),

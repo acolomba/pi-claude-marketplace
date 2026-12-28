@@ -133,11 +133,11 @@ interface McpGrantMatch {
  */
 function excludeNameFor(
   id: McpImplementationId,
-  pluginName: string,
+  prefix: string,
   server: string,
 ): (tool: string) => string {
   const profile = profileFor(id);
-  return (tool) => profile.toolName(pluginName, server, tool);
+  return (tool) => profile.toolName(prefix, server, tool);
 }
 
 /**
@@ -284,15 +284,15 @@ function modelMappingOf(raw: string | undefined): ModelMapping {
  * line or an extra grant (T-04-01).
  */
 function buildMcpGrants(
-  pluginName: string,
+  prefix: string,
   serverNames: readonly string[] | undefined,
   id: McpImplementationId,
 ): readonly McpGrant[] {
   const profile = profileFor(id);
   const grants = (serverNames ?? []).map((server) => ({
-    selector: profile.grantSelector(pluginName, server),
-    claudePrefix: `mcp__${generatedMcpServerKey(pluginName, server).slice(0, -1)}`,
-    excludeName: excludeNameFor(id, pluginName, server),
+    selector: profile.grantSelector(prefix, server),
+    claudePrefix: `mcp__${generatedMcpServerKey(prefix, server).slice(0, -1)}`,
+    excludeName: excludeNameFor(id, prefix, server),
   }));
   grants.sort((a, b) => b.claudePrefix.length - a.claudePrefix.length);
   return grants;
@@ -904,7 +904,7 @@ function convertAgentOrEmpty(input: ConvertAgentInput): AgentConversion {
   const toolsResult = mapTools(
     raw.tools,
     raw.disallowedTools,
-    buildMcpGrants(pluginName, mcpServerNames, mcpImplementation),
+    buildMcpGrants(prefix, mcpServerNames, mcpImplementation),
     memoryTools(raw.memory),
   );
   if (!hasMappedTools(toolsResult)) {
