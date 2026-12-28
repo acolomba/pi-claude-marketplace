@@ -91,7 +91,7 @@ The autonomous run accepted every row, on the plan's threat model and the named 
 | AR-04-04 | T-04-SC of all nine plans | The phase installs no package | Not needed |
 | AR-04-05 | T-04-24, rest (IN-03) | An option that is no longer secret loses its value when Pi is killed between the two writes of a save. The same command, run again, saves it | Not documented |
 | AR-04-06 | T-04-31, rest | A broken `state.json` or a malformed record of an untrusted project makes `configure` refuse in that folder. No value is lost or shown | Not documented |
-| AR-04-07 | T-04-32 | Values and secrets belong to `<plugin>@<marketplace>`. A trusted project whose marketplace has the same name but another source gets them. The shape of Claude Code's store holds no source | `docs/env-vars.md:364` |
+| AR-04-07 | T-04-32 | Closed by D-PO-06 in phase 5: the source of the marketplace is part of the key now. Before: values and secrets belonged to `<plugin>@<marketplace>`. A trusted project whose marketplace has the same name but another source gets them. The shape of Claude Code's store holds no source | `docs/env-vars.md:364` |
 | AR-04-08 | T-04-33 | A program that runs as the user can read the file | `docs/env-vars.md:362` |
 | AR-04-09 | T-04-31 | User decision D-PO-07 (2026-12-27): the plugin's label decides the file, also in an untrusted project. A token typed for an option that such a project calls not sensitive stands in `claude-plugins.json` | `docs/env-vars.md` |
 | AR-04-10 | none | User decision D-PO-05 (2026-12-27): no uninstall deletes a secret, so it stays on disk until the user removes it by hand (backlog SECRETSCMD-01) | `docs/env-vars.md` |

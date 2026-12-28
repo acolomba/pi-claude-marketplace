@@ -1,18 +1,18 @@
 ---
 phase: 06-documents
-verified: 2026-12-28T15:02:00Z
+verified: 2026-12-28T15:24:58Z
 status: passed
 score: 17/17 must-haves verified
 covered_files: [".agents/skills/claude-tui-alignment/references/pi-differences.md", ".planning/codebase/ARCHITECTURE.md", ".planning/codebase/INTEGRATIONS.md", ".planning/codebase/STACK.md", ".planning/codebase/STRUCTURE.md", ".planning/codebase/TESTING.md", ".planning/phases/06-documents/06-01-PLAN.md", ".planning/phases/06-documents/06-01-SUMMARY.md", ".planning/phases/06-documents/06-02-PLAN.md", ".planning/phases/06-documents/06-02-SUMMARY.md", "README.es.md", "README.md", "docs/agents-compatibility.md", "docs/competitive-analysis/README.md", "docs/competitive-analysis/anthara-pi-claude.md", "docs/competitive-analysis/pi-code-areas.md", "docs/competitive-analysis/pi-code.md", "docs/env-vars.md", "docs/hooks-compatibility.md", "docs/json-output.md", "docs/mcp-compatibility.md", "docs/output-catalog.md", "docs/prd/parity-gaps-prd.md", "docs/prd/pi-claude-marketplace-prd.md", "docs/skills-commands-compatibility.md"]
-covered_digest: "v4:sha256:98d814c9e43b2a726d9750fbbdef505bbccf2b4f8ed6124a329445061eb10b72"
+covered_digest: "v4:sha256:df7e2bc42f7c48af6d2704de93ed67f632709a3671a016fd6f1e29871b88aefe"
 behavior_unverified: 0
 overrides_applied: 0
 flagged_prohibitions: 10
 advisory:
-  - finding: "Three lists still count `userConfig` as an unsupported component: docs/prd/pi-claude-marketplace-prd.md:92 (Non-goals V1), the same file at :1068 (Out of Scope V1), and .planning/PROJECT.md:2359 (Out of Scope)"
+  - finding: "The last line of .planning/PROJECT.md (:3768) cites D-PO6-01 to D-PO6-07, but only D-PO6-07 exists"
     category: other
-    reason: "They contradict the glossary of the same PRD (:118) and domain/unsupported-components.ts, which has no such kind. The lists predate this phase, and the two PRD lists are V1 boundaries that also name hooks. No user page links to them for options, and no list says that values cannot be saved. Delete the word in the three places"
-    evidence_status: "text search, and UNSUPPORTED_COMPONENT_KINDS in the code"
+    reason: "Commit 74b092ed added the range. Name D-PO6-07 alone"
+    evidence_status: "text search over .planning and docs"
   - finding: "No person who speaks Spanish as a first language has read the new text of README.es.md"
     category: other
     reason: "This verifier compared it with the English text sentence by sentence and found no error of content"
@@ -22,9 +22,9 @@ advisory:
 # Phase 6: Documents Verification Report
 
 **Phase Goal:** A user can read how to set a plugin's options, where the values are stored, and where this extension differs from Claude Code.
-**Verified:** 2026-12-28T15:02:00Z, at `0d97b0e4`
+**Verified:** 2026-12-28T15:24:58Z, at `110f2d6b`
 **Status:** passed, complete with 10 flagged prohibitions (unverified-prohibition, human review recommended)
-**Re-verification:** No. Initial verification
+**Re-verification:** No gap was open. Refreshed after `74b092ed` and `110f2d6b`, whose diffs were read. The runs below are from `0d97b0e4`, and only `docs/prd/pi-claude-marketplace-prd.md` and records in `.planning` changed since then
 
 ## Goal Achievement
 
@@ -47,7 +47,7 @@ advisory:
 | 13 | `docs/mcp-compatibility.md` names the three causes of a second `/reload` and the message | VERIFIED | Line 758; `MCP server name taken.` in `shared/notification-mcp.ts` |
 | 14 | USRCFG-01 is closed with a text on what works now, and OPTFORM-01, SECRETSCMD-01, HOOKDASHKEY-01, OPTENABLE-01, and MCPOPTFALLBACK-01 stay open | VERIFIED | `.planning/BACKLOG.md` |
 | 15 | The closed text answers the three points of step 2, names what is out of scope, and corrects the old report | VERIFIED | The same entry. PC-16 in `docs/competitive-analysis/pi-code.md` keeps the values of Claude Code |
-| 16 | The two product documents, the four comparison pages, and the alignment reference say that values can be saved, and none says that only defaults work | VERIFIED | The glossary of the product PRD (:118), decision 30 and CORE-03 of the parity PRD, areas 1 and 11 of `pi-code-areas.md`. Two old lists of the product PRD contradict its glossary: see the advisory |
+| 16 | The two product documents, the four comparison pages, and the alignment reference say that values can be saved, and none says that only defaults work | VERIFIED | The glossary of the product PRD (:118), decision 30 and CORE-03 of the parity PRD, areas 1 and 11 of `pi-code-areas.md`. Its lists of unsupported components (:92, :1068) and that of `PROJECT.md` no longer name `userConfig` |
 | 17 | The codebase maps name what the code has | VERIFIED | `createCallRuns`, `takeConfigPairs`, `planConvergenceCascade`, `createRemovalOpsFake`, and `mcp-approval-conformance.test.ts` exist |
 
 **Score:** 17/17 truths verified (0 present, behavior-unverified)
@@ -56,7 +56,7 @@ advisory:
 
 | # | Finding | Why it does not block |
 | --- | --- | --- |
-| 1 | `userConfig` stands in three lists of unsupported components: product PRD :92 and :1068, `PROJECT.md` :2359 | Older than the phase. The PRD lists are V1 boundaries that also name hooks. The pages of OPTDOC-01 are right. The fix is one word in each place |
+| 1 | The last line of `PROJECT.md` cites D-PO6-01 to D-PO6-07, and only D-PO6-07 exists | A wrong range in a record. No user page has it |
 | 2 | No native reader of the Spanish text | No error of content found |
 
 ### Required Artifacts and Key Links
@@ -90,7 +90,7 @@ Not applicable. The phase declares no probe.
 
 | Requirement | Source Plan | Status | Evidence |
 | --- | --- | --- | --- |
-| OPTDOC-01 | 06-01, 06-02 | SATISFIED | Truths 1 to 13. `REQUIREMENTS.md` still shows it as pending, which the close of the phase changes |
+| OPTDOC-01 | 06-01, 06-02 | SATISFIED | Truths 1 to 13. `REQUIREMENTS.md` shows it as complete |
 
 No other requirement is mapped to Phase 6.
 
@@ -125,5 +125,5 @@ No gap blocks the goal.
 
 ---
 
-_Verified: 2026-12-28T15:02:00Z_
+_Verified: 2026-12-28T15:24:58Z_
 _Verifier: Claude (gsd-verifier)_

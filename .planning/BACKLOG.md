@@ -6338,3 +6338,21 @@ Noted 2026-12-28 (plugin-options, verification). When pi-mcp-adapter sends an ap
 ## HOOKLONGNAME-01: a hook with the full name misses a plugin's MCP tool with a long name and unusual characters
 
 Noted 2026-12-28 (plugin-options), as the rest of HOOKODDNAME-01. pi-mcp-adapter ends a name of more than 64 characters with a hash, and the hash covers the tool's own name. When the own name holds a character such as `/`, a blank, or `:`, Claude Code's name with the `_` does not hold the own name. For a server with an entry in `mcp-adapter.json`, a hook with the full name then misses the tool. A server prefix of at most 55 characters finds it. For a server without an entry, the check just before the call closes this case. "Calls that a hook can miss" in `docs/hooks-compatibility.md` tells the user.
+
+## OPTCHILD-01: a child in Pi's own process uses a new option value before `/reload`
+
+Noted 2026-12-28 (plugin-options, milestone audit). After `configure` and before `/reload`, the main session's hooks keep the old value, and the hooks of a child that starts in Pi's own process get the new one. `bridges/hooks/child-lane.ts` registers its own hooks bridge, which reads the saved values again. After a `/reload` both agree. A probe in Pi showed it. `docs/hooks-compatibility.md` says that a changed value reaches hooks at the next `/reload`.
+
+Give the child the values of the main session, or correct the document. Add a scenario either way.
+
+## OPTFLOWTEST-01: flows with saved options that no scenario covers
+
+Noted 2026-12-28 (plugin-options, milestone audit). Probes in Pi gave the right result for each, but no scenario keeps it so: a hook of a child in Pi's own process gets a secret; a background update of a plugin whose server runs without an entry; `apply` moves such a plugin to a newer catalog version; a fresh `import` of a plugin with a saved secret; a project install from a marketplace that only the user scope has; shared scope roots with records of the user scope. The first three help most.
+
+## SHAREDROOTPROJ-01: with shared scope roots, a plugin that is recorded as project scope runs no hooks
+
+Noted 2026-12-28 (plugin-options, milestone audit). Older than that milestone. Install a plugin with `--scope project`, then start Pi with `PI_CODING_AGENT_DIR` set to that project's `.pi` folder. The store is then read as the user scope, and `event-router.ts` leaves out a marketplace whose record names another scope. A probe in Pi showed that no hook runs. By the code, `recorded-servers.ts` refuses the plugin's MCP servers in the same way, so a server without an entry does not run. Each load warns about the shared roots, but does not say this. Separate roots avoid it.
+
+## TESTWAITTURNS-01: a unit test waits for turns of the event loop and can fail on a busy machine
+
+Noted 2026-12-28 (plugin-options, milestone audit). The test on T-05-25 in `test/orchestrators/mcp/runtime-servers.test.ts` counts 10,000 turns of the event loop in its `waitFor`. It failed once while other work loaded the machine and passed three times alone. Wait for the event itself.

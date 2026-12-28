@@ -3765,4 +3765,4 @@ _Last updated: 2026-12-27 with D-PO-08 of milestone plugin-options, a user decis
 
 _Last updated: 2026-12-27 after the build of D-PO-06 in milestone plugin-options: saved options and secrets belong to the plugin and the source of its marketplace, and the marketplace name is for the reader only. D-PO5-07 holds the details. D-PO-06 and D-PO5-07 amend D-PO-01, D-PO1-01, D-PO1-07, D-PO3-05, and D-PO4-01._
 
-_Last updated: 2026-12-28 after Phase 6 of milestone plugin-options: the documents say how to set options, where values are stored, and what differs from Claude Code (D-PO6-01 to D-PO6-07)._
+_Last updated: 2026-12-28 after Phase 6 of milestone plugin-options: the documents say how to set options, where values are stored, and what differs from Claude Code (D-PO6-07)._
