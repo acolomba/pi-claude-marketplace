@@ -64,7 +64,7 @@ import {
   type PickerResult,
 } from "../../browser/plugin-browser.ts";
 import { commandArgs, isTypable, selectionFlags } from "../../browser/shown-command.ts";
-import { offeredPluginCount } from "../../marketplace-counts.ts";
+import { offeredPlugins } from "../../marketplace-counts.ts";
 
 import { runMarketCommand, runThroughGates, type MarketActionHandlers } from "./browse-market.ts";
 import { parsePluginTarget, rejectArguments, type PluginCommandTarget } from "./shared.ts";
@@ -172,22 +172,33 @@ async function readScope(
     visible.map(async ({ record }) => {
       const { name } = record;
       const source = record.source as ParsedSource;
-      const pluginCount = await offeredPluginCount(name, source, recordedManifestPath(record));
+      const catalog = await offeredPlugins(name, source, recordedManifestPath(record));
       const scoped = blocks.filter((b) => b.name === name && b.scope === scope);
       const rows = scoped.flatMap((b) => b.plugins);
+      // A broken catalog can leave the list without a block for this scope.
+      const installed = Object.keys(record.plugins);
+      const plugins =
+        catalog.pluginCount === undefined && !rows.length
+          ? installed.map((name) => ({
+              name,
+              status: "unavailable" as const,
+              version: undefined,
+              description: undefined,
+            }))
+          : rows;
       const entry: MarketplaceEntry = {
         name,
         scope,
-        pluginCount,
+        ...catalog,
         autoupdateIn: {
           base: ownValue(layers.current.marketplaces, name)?.autoupdate,
           local: ownValue(layers.other.marketplaces, name)?.autoupdate,
         },
         source: marketplaceSource(source),
         sourceKey: sourceKey(source),
-        installedCount: Object.keys(record.plugins).length,
+        installedCount: installed.length,
         layer: layer(layers.current.marketplaces, layers.other.marketplaces, name),
-        plugins: rows.map((row) => {
+        plugins: plugins.map((row) => {
           const offer = offers.get(JSON.stringify([scope, name, row.name]));
           return {
             name: row.name,

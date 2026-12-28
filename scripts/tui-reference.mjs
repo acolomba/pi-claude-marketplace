@@ -25,7 +25,7 @@ import {
   readMarketplaceRecord,
   rewriteMarketplaceRecord,
 } from "../features/lib/installation-record.ts";
-import { writeLayerPlugins } from "../features/lib/layer-config.ts";
+import { writeLayerMarketplaces, writeLayerPlugins } from "../features/lib/layer-config.ts";
 import { writeMarketplace } from "../features/lib/path-marketplace.ts";
 import { piArguments } from "../features/lib/pi-rpc.ts";
 import { hasTuiFrame, PiTuiSession } from "../features/lib/pi-tui.ts";
@@ -1331,7 +1331,7 @@ async function setup({ tui, sandbox }, fixture) {
       market.scope,
     );
     if (market.autoLayers) {
-      await setupAutoupdate(command, folder, market);
+      await setupAutoupdate(command, folder, market, sandbox);
     }
 
     if (market.stored) {
@@ -1363,7 +1363,7 @@ async function setup({ tui, sandbox }, fixture) {
  * Gives Base its value, declares the marketplace in Local too, and gives Local its value. Pi
  * replaces its last status row, so no command here has the result of the one before it.
  */
-async function setupAutoupdate(command, folder, { name, scope, layers, autoLayers }) {
+async function setupAutoupdate(command, folder, { name, scope, layers, autoLayers }, sandbox) {
   const change = async (value, flags) => {
     if (value !== undefined) {
       const verb = value ? "autoupdate" : "noautoupdate";
@@ -1379,6 +1379,14 @@ async function setupAutoupdate(command, folder, { name, scope, layers, autoLayer
   }
 
   assert.deepEqual(layers, ["base", "local"]);
+  if (autoLayers.base === undefined) {
+    const root = scope === "user" ? sandbox.agentDir : path.join(sandbox.cwd, ".pi");
+    await writeLayerMarketplaces(path.join(root, "claude-plugins.local.json"), [
+      { name, entry: { source: folder, autoupdate: autoLayers.local } },
+    ]);
+    return;
+  }
+
   await command("marketplace add " + folder + base + " --local", "(added)", name, scope);
   await change(autoLayers.local, base + " --local");
 }

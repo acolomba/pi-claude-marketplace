@@ -833,7 +833,7 @@ describe("PBM-04: updating a set of marketplaces", () => {
 });
 
 describe("PBM-05: changing one marketplace", () => {
-  const record = { name: "tools", scope: "user" } as const;
+  const record = { name: "tools", scope: "user", layer: "base" } as const;
   const command = {
     action: "marketplace autoupdate",
     marketplace: "tools",
@@ -854,6 +854,28 @@ describe("PBM-05: changing one marketplace", () => {
       already: "Autoupdate for tools is already off",
     },
   ] as const) {
+    test("explains when Local overrides " + action, async () => {
+      // arrange
+      const items = await saying([{ ...official, ...record, status }]);
+      const same = await saying([{ ...skipped, ...record }]);
+      const selection = { ...command, action };
+      const local = action === "marketplace noautoupdate";
+      const pair = { ...record, layer: "both", autoupdateIn: { local } } as const;
+      const override = local ? " Local keeps it on." : " Local keeps it off.";
+
+      // act
+      const changed = flipEnd(items, selection, [pair]);
+      const unchanged = flipEnd(same, selection, [pair]);
+      const applied = flipEnd(items, { ...selection, local: true }, [pair]);
+      const effective = flipEnd(items, selection, [{ ...pair, autoupdateIn: { base: !local } }]);
+
+      // assert
+      assert.equal(changed.text, result + " in Base." + override);
+      assert.equal(unchanged.text, already + " in Base." + override);
+      assert.equal(applied.text, result + " in Local.");
+      assert.equal(effective.text, result + " in Base.");
+    });
+
     test("reports the scope of a twin for " + action, async () => {
       // arrange
       const items = await saying([{ ...official, ...record, status }]);
@@ -868,6 +890,27 @@ describe("PBM-05: changing one marketplace", () => {
       const success = { causes: [], isError: false, mayRetry: false };
       assert.deepStrictEqual(changed, { ...success, text: result + " in User scope." });
       assert.deepStrictEqual(unchanged, { ...success, text: already + "." });
+    });
+  }
+
+  for (const [local, reason, layer] of [
+    [true, "marketplace in base layer only", "Local"],
+    [false, "marketplace in local layer only", "Base"],
+  ] as const) {
+    test("a missing " + layer + " declaration offers no new attempt", async () => {
+      // arrange
+      const items = await saying([{ ...failedWith([reason], new Error("Gone.")), ...record }]);
+
+      // act
+      const result = flipEnd(items, { ...command, local }, [record]);
+
+      // assert
+      assert.deepStrictEqual(result, {
+        text: layer + " no longer declares tools.",
+        isError: true,
+        mayRetry: false,
+        causes: [],
+      });
     });
   }
 

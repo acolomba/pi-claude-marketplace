@@ -325,12 +325,12 @@ function readLocalMarket(fixture, text) {
 
 function readAutoupdate(fixture, text) {
   const switched =
-    /^the user has run "\/claude:plugin marketplace autoupdate (\S+) --scope (user|project)( --local)?"$/u.exec(
+    /^the user has run "\/claude:plugin marketplace (no)?autoupdate (\S+) --scope (user|project)( --local)?"$/u.exec(
       text,
     );
   if (switched) {
-    const market = fixture.markets.find((m) => m.name === switched[1] && m.scope === switched[2]);
-    market.autoLayers = { ...market.autoLayers, [switched[3] ? "local" : "base"]: true };
+    const market = fixture.markets.find((m) => m.name === switched[2] && m.scope === switched[3]);
+    market.autoLayers = { ...market.autoLayers, [switched[4] ? "local" : "base"]: !switched[1] };
   }
 }
 
@@ -1717,6 +1717,8 @@ async function replayEntry(Browser, fixture, size, steps, setup, palette) {
 // These scenarios need Pi's own modes, files, processes or errors. The
 // prototype models none of them.
 const onlyInPi = new Set([
+  "A marketplace that cannot be read keeps its page",
+  "A record that no configuration declares offers no autoupdate",
   "One marketplace that cannot be reached does not stop the others",
   "A kept download says that the marketplace was not updated",
   "Retry of several marketplaces goes on after the browser closes",

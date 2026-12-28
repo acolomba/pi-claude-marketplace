@@ -16710,3 +16710,92 @@ describe("Reinstall", () => {
     assert.match(page, /\n✓ Reinstalled fmt in Project scope: 1\.0\.0 → 2\.0\.0\.\n/u);
   });
 });
+
+test("PBM-05: two declarations open a choice on Local before changing either file", async () => {
+  // arrange
+  const view = setup([market([], { layer: "both", autoupdateIn: { local: false } })]);
+
+  // act
+  const form = await view.press(...toMarket, end, enter);
+
+  // assert
+  assert.match(
+    form,
+    /‹ Enable autoupdate · tools\nScope: Project \(this repository\)\n❯ Configuration: \( \) Base {2}\(x\) Local\nEnable autoupdate/u,
+  );
+  assert.deepStrictEqual(view.calls, []);
+});
+
+test("PBM-05: a click on Base keeps the page verb, and a failure keeps the form", async () => {
+  // arrange
+  const view = setup([market([], { layer: "both", autoupdateIn: { local: true } })], {
+    perform: () => Promise.resolve(outcome({ success: false, reload: false, text: "Busy." })),
+  });
+  await view.press(...toMarket, end, enter);
+
+  // act
+  click(view, "Base");
+  const after = await view.press(down, enter);
+
+  // assert
+  assert.match(after, /Configuration: \(x\) Base {2}\( \) Local\n❯ Disable autoupdate/u);
+  assert.deepStrictEqual(view.calls, [
+    { action: "marketplace noautoupdate", marketplace: "tools", scope: "project", local: false },
+  ]);
+});
+
+for (const layer of ["both", "base", undefined] as const) {
+  test(
+    "PBM-05: a late result finds the marketplace form with " + (layer ?? "no record"),
+    async () => {
+      // arrange
+      const pending = delayedCommand();
+      const initial = market([], { layer: "both" });
+      const fresh = layer ? [{ ...initial, layer }] : [];
+      const view = setup([initial], {
+        perform: () => pending.promise,
+        refresh: () => Promise.resolve(fresh),
+      });
+      await view.press(...toMarket, down, enter, end, enter);
+
+      // act
+      pending.resolve(outcome({ reload: false }));
+      await setImmediate();
+
+      // assert
+      const title = layer === "both" ? "‹ Enable autoupdate · tools" : "‹ tools [project]";
+      assert.ok(view.screen().includes(title), view.screen());
+    },
+  );
+}
+
+for (const reason of [
+  "source missing",
+  "permission denied",
+  "unparseable",
+  "invalid manifest",
+  "unreadable",
+] as const) {
+  test("PBM-01: page and Info explain a catalog that is " + reason, async () => {
+    // arrange
+    const record = market([], {
+      source: "a".repeat(95),
+      layer: "none",
+      pluginCount: undefined,
+      unreadable: reason,
+    });
+    const view = setup([record]);
+
+    // act
+    const page = await view.press(...toMarket);
+    const info = await view.press(down, enter);
+
+    // assert
+    const lines =
+      "⊘ Catalog cannot be read: " + reason + ".\nNo configuration declares this marketplace.";
+    assert.ok(page.includes("Available:   unknown\nInstalled:   none"), page);
+    assert.ok(page.includes(lines), page);
+    assert.ok(info.includes("‹ Info"), info);
+    assert.ok(info.includes(lines), info);
+  });
+}

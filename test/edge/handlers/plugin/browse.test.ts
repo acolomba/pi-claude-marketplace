@@ -956,6 +956,24 @@ for (const [catalog, description] of [
   });
 }
 
+test("PBM-01: a torn catalog leaves installed names on the marketplace page", async (t) => {
+  // arrange
+  const { cwd } = await createHermeticScope(t, "broken");
+  await seedMarketplace(cwd, "official", oneInstalledPlugin());
+  await writeCatalog(cwd, "{");
+  const browser = await mount(cwd);
+
+  // act
+  const page = browser.press(right, right, enter);
+
+  // assert
+  assert.ok(page.includes("Installed:   alpha"));
+  assert.ok(page.includes("⊘ Catalog cannot be read: unparseable."));
+  assert.ok(page.includes("Update plugins"));
+  assert.ok(page.includes("Reinstall plugins"));
+  await browser.close();
+});
+
 async function seedOffer(t: TestContext, name = "alpha") {
   const { cwd } = await createHermeticScope(t, "offer");
   await seedMarketplace(cwd, "official");

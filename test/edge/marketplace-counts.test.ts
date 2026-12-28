@@ -6,6 +6,7 @@ import { describe, test } from "node:test";
 import {
   marketplaceDescription,
   offeredPluginCount,
+  offeredPlugins,
 } from "../../extensions/pi-claude-marketplace/edge/marketplace-counts.ts";
 import { createHermeticEnvironment } from "../platform/hermetic-environment.ts";
 
@@ -23,6 +24,31 @@ function catalogText(name: string, pluginNames: readonly string[]): string {
       source: `./plugins/${pluginName}`,
     })),
   });
+}
+
+for (const [catalog, unreadable] of [
+  [undefined, "source missing"],
+  ["{", "unparseable"],
+  ["{}", "invalid manifest"],
+  [catalogText("claude-plugins-v2", []), "invalid manifest"],
+] as const) {
+  test(
+    "PBM-01: reports only " + unreadable + " for " + (catalog ?? "a missing file"),
+    async (t) => {
+      // arrange
+      const { root } = await createHermeticEnvironment(t, "counts-reason-");
+      const file = path.join(root, "marketplace.json");
+      if (catalog) {
+        await writeFile(file, catalog);
+      }
+
+      // act
+      const answer = await offeredPlugins("official", pathSource(root), file);
+
+      // assert
+      assert.deepStrictEqual(answer, { pluginCount: undefined, unreadable });
+    },
+  );
 }
 
 describe("offeredPluginCount", () => {

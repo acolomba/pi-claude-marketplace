@@ -80,6 +80,23 @@ function records(...markets: MarketplaceEntry[]) {
 }
 
 describe("renewPages", () => {
+  test("PBM-05: preserves the choice of a marketplace form over a refresh", () => {
+    // arrange
+    const page = {
+      kind: "market-form",
+      market: old,
+      action: "marketplace autoupdate",
+      local: true,
+    } as const;
+    const position = { page, cursor: 1 };
+
+    // act
+    renewPages([position], records(fresh));
+
+    // assert
+    assert.deepStrictEqual(position.page, { ...page, market: fresh });
+  });
+
   test("PBO-02: gives each page the record with the same scope, marketplace and name", () => {
     // arrange
     const positions = pages().map((position) => ({ ...position }));

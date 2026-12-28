@@ -4,6 +4,8 @@ import test from "node:test";
 import {
   addCommand,
   addFormOf,
+  flipForm,
+  flipCommand,
   newAddForm,
   scopeForm,
 } from "../../../extensions/pi-claude-marketplace/edge/browser/market-forms.ts";
@@ -68,3 +70,45 @@ test("the scope choices name one scope or both", () => {
     { action: "marketplace update", scope: "user" },
   ]);
 });
+
+for (const [layer, autoupdateIn, local] of [
+  ["both", {}, false],
+  ["both", { base: true }, false],
+  ["both", { base: true, local: false }, true],
+  ["local", {}, true],
+  ["base", {}, false],
+] as const) {
+  test(
+    "PBM-05: opens on the deciding configuration of " + layer + " " + JSON.stringify(autoupdateIn),
+    () => {
+      // arrange
+      const market = {
+        name: "tools",
+        scope: "project",
+        layer,
+        autoupdateIn,
+        plugins: [],
+        source: "/tools",
+        sourceKey: "/tools",
+        installedCount: 0,
+        pluginCount: 0,
+      } as const;
+
+      // act
+      const form = flipForm(market);
+      const command = flipCommand({ ...form, local: !local });
+
+      // assert
+      assert.equal(form.local, local);
+      assert.deepStrictEqual(command, {
+        action:
+          layer === "both" && !local && "base" in autoupdateIn
+            ? "marketplace noautoupdate"
+            : "marketplace autoupdate",
+        marketplace: "tools",
+        scope: "project",
+        local: !local,
+      });
+    },
+  );
+}

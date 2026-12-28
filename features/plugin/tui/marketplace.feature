@@ -129,7 +129,7 @@ Feature: Plugin TUI marketplace
       Update plugins
       Reinstall plugins
       Disable autoupdate
-      ✓ Updated marketplace broken.
+      ✓ Marketplace broken is already up to date.
       """
     When the user presses "Escape Escape" in the plugin browser
     Then the plugin picker is closed without a duplicate notice

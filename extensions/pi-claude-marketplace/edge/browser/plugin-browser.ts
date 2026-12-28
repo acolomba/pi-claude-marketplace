@@ -64,9 +64,18 @@ import {
   selectedRows,
 } from "./install-form.ts";
 import { type InstallOutcome, unavailableText } from "./install-outcome.ts";
-import { autoupdateText, decidedBy, flipAction, flipLabel } from "./market-autoupdate.ts";
+import { autoupdateText, flipLabel } from "./market-autoupdate.ts";
 import { bootstrap, isMarketCommand, type MarketCommand } from "./market-command.ts";
-import { addCommand, type AddForm, addFormOf, newAddForm, scopeForm } from "./market-forms.ts";
+import {
+  addCommand,
+  type AddForm,
+  addFormOf,
+  flipCommand,
+  flipForm,
+  type MarketForm,
+  newAddForm,
+  scopeForm,
+} from "./market-forms.ts";
 import { clearQuestion, messagePage, messageRows, messagesIn, perWidth } from "./message-rows.ts";
 import { noticeRows } from "./notice-rows.ts";
 import { renewInspection, renewPages, withMembers } from "./open-pages.ts";
@@ -139,6 +148,7 @@ import type { InstalledDependents } from "../../orchestrators/plugin/removal-pre
 import type { RemovalExpectation } from "../../orchestrators/plugin/uninstall.ts";
 import type { Theme } from "../../platform/pi-api.ts";
 import type { PluginInfoRow } from "../../shared/notification-types.ts";
+import type { narrowProbeError } from "../../shared/probe-classifiers.ts";
 import type { Scope } from "../../shared/types.ts";
 import type {
   BrowserList,
@@ -288,6 +298,7 @@ export interface MarketplaceEntry {
   /** Tells one source from another. Nothing shows it. */
   readonly sourceKey: string;
   readonly pluginCount: number | undefined;
+  readonly unreadable?: ReturnType<typeof narrowProbeError>;
   readonly installedCount: number;
   readonly autoupdateIn?: {
     readonly base?: boolean | undefined;
@@ -492,6 +503,7 @@ type Page =
   | { kind: "root" }
   | { kind: "filters" }
   | MarketPage
+  | MarketForm
   | { readonly kind: "catalog"; readonly market: MarketplaceEntry; query: string }
   | Detail
   | Form
@@ -508,7 +520,16 @@ type Page =
   /** A text that stays as it was read. */
   | { kind: "document"; lines: DocumentLine[] };
 /** The pages that run a command from their items. None of these does anything while one runs. */
-const formKinds = ["change", "prune", "bootstrap", "add", "form", "batch", "remove"] as const;
+const formKinds = [
+  "market-form",
+  "change",
+  "prune",
+  "bootstrap",
+  "add",
+  "form",
+  "batch",
+  "remove",
+] as const;
 type FormPage = Extract<Page, { readonly kind: (typeof formKinds)[number] }>;
 type ListRecord = PluginEntry | MarketPage | FilterRow | Message;
 interface Position {
@@ -921,6 +942,15 @@ function marketTitle({ name, scope, layer }: MarketplaceEntry): string {
   return clean(name) + " [" + scope + "]" + layerLabels[layer];
 }
 
+function marketWarnings({ layer, unreadable }: MarketplaceEntry): string[] {
+  const lines = unreadable ? ["⊘ Catalog cannot be read: " + unreadable + "."] : [];
+  if (layer === "none") {
+    lines.push("No configuration declares this marketplace.");
+  }
+
+  return lines;
+}
+
 function infoLines({ of }: InfoPage): DocumentLine[] {
   return of.kind === "detail"
     ? infoRows(of, "info")
@@ -928,6 +958,7 @@ function infoLines({ of }: InfoPage): DocumentLine[] {
         marketTitle(of.market),
         "Source: " + of.market.source,
         "Autoupdate:  " + autoupdateText(of.market),
+        ...marketWarnings(of.market),
       ];
 }
 
@@ -1613,17 +1644,16 @@ export class PluginBrowser {
     }
 
     if (market.layer !== "none") {
-      const action = flipAction(market);
+      const form = flipForm(market);
       items.push({
         id: "autoupdate",
-        label: flipLabel(action),
+        label: flipLabel(form.action),
         run: () => {
-          this.runMarket({
-            action,
-            marketplace: market.name,
-            scope: market.scope,
-            local: decidedBy(market) === "Local",
-          });
+          if (market.layer === "both") {
+            this.push(form);
+          } else {
+            this.runMarket(flipCommand(form));
+          }
         },
       });
     }
@@ -2562,6 +2592,16 @@ export class PluginBrowser {
         return [{ label: "Bootstrap", run }];
       }
 
+      case "market-form":
+        return [
+          this.layerItem(page),
+          {
+            label: flipLabel(page.action),
+            run: () => {
+              this.runMarket(flipCommand(page));
+            },
+          },
+        ];
       case "add":
         return this.addItems(page);
       case "form":
@@ -3229,6 +3269,7 @@ export class PluginBrowser {
   private keepsForm(outcome: Outcome): boolean {
     const { page } = this;
     return (
+      (page.kind === "market-form" && !outcome.success) ||
       (page.kind === "batch" && outcome.installed?.length === 0) ||
       (page.kind === "form" && asksForChoice(outcome)) ||
       ((page.kind === "bootstrap" || page.kind === "add") && outcome.market?.added === undefined) ||
@@ -3335,6 +3376,13 @@ export class PluginBrowser {
     for (const [index, mark] of marks.entries()) {
       if (mark !== undefined) {
         this.markAction(at(positions, index), mark);
+      }
+    }
+
+    if (this.page.kind === "market-form") {
+      const { name, scope } = this.page.market;
+      if (this.findMarket(name, scope)?.layer !== "both") {
+        this.back();
       }
     }
 
@@ -3962,6 +4010,8 @@ export class PluginBrowser {
       case "prune":
       case "bootstrap":
         return caption(page.kind);
+      case "market-form":
+        return flipLabel(page.action) + " · " + clean(page.market.name);
       case "add":
         return "Add marketplace";
       case "message":
@@ -4291,6 +4341,7 @@ export class PluginBrowser {
         ["Installed", installed.join(", ") || "none"],
         ["Autoupdate", autoupdateText(market)],
       ]),
+      ...marketWarnings(market).map((line) => "    " + line),
       "",
       ...this.buttons(),
     ];
@@ -4342,6 +4393,8 @@ export class PluginBrowser {
           "      Download the official catalog.",
           ...this.buttons(),
         ];
+      case "market-form":
+        return ["    Scope: " + scopeNames[page.market.scope], ...this.buttons()];
       case "add":
         return [...this.sourceRows(), ...this.buttons().slice(1)];
       case "form":

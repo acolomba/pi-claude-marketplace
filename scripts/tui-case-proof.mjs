@@ -445,6 +445,11 @@ const rowFaults = {
     assert.ok(row >= 0, "no quoted name");
     return lines.with(row, lines[row].replace("│ ", ""));
   },
+  "lost marketplace warning": (lines) =>
+    lines.filter(
+      (line) =>
+        !line.includes("Catalog cannot be read:") && !line.includes("No configuration declares"),
+    ),
   "lost notice": (lines) =>
     lines.with(-3, lines.at(-3).replace("Changes applied. Reload now ^R", "").trimEnd()),
 };

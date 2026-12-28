@@ -14,7 +14,7 @@ type DetailPage = InspectedPlugin & { readonly kind: "detail" };
 /** The pages that hold a record of the lists. */
 type RecordPage =
   | MarketPage
-  | { readonly kind: "catalog"; readonly market: MarketplaceEntry }
+  | { readonly kind: "catalog" | "market-form"; readonly market: MarketplaceEntry }
   | { readonly kind: "change"; readonly market: MarketplaceEntry | undefined }
   | DetailPage
   | { readonly kind: "info"; readonly of: MarketPage | DetailPage }
@@ -90,7 +90,10 @@ export function renewPages(positions: readonly OpenPage[], records: Records): vo
     const { page } = position;
     if (page.kind === "market") {
       position.page = renewMarket(page, records);
-    } else if ((page.kind === "catalog" || page.kind === "change") && page.market) {
+    } else if (
+      (page.kind === "catalog" || page.kind === "market-form" || page.kind === "change") &&
+      page.market
+    ) {
       const market = records.market(page.market.name, page.market.scope) ?? page.market;
       position.page = { ...page, market };
     } else if (page.kind === "info" && page.of.kind === "market") {

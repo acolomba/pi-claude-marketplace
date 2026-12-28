@@ -909,6 +909,33 @@ cases.push(
     },
     ["X", ignored("Ctrl+B"), "Right Right", ignored("Ctrl+B"), "Exit"],
   ),
+  route("AU2", catalog([{ ...tools(user), layers: twoLayers, autoLayers: {} }]), [
+    "X Right Right Enter",
+    ...click("Enable autoupdate"),
+    "Enter Enter Down Enter Enter Back Back Exit",
+  ]),
+  ...[
+    ["AU3-now", { local: false }],
+    ["AU3-already", { base: true, local: false }],
+  ].map(([id, autoLayers]) =>
+    route(id, catalog([{ ...tools(user), layers: twoLayers, autoLayers }]), [
+      "X Right Right Enter",
+      ...click("Enable autoupdate"),
+      "Enter Enter Down Enter Back Exit",
+    ]),
+  ),
+  route(
+    "MV3",
+    catalog([tools(user)], [app], [held(user)]),
+    "X Right Right Enter Back Exit",
+    "A manifest broken after installation and repaired while the page stays open",
+  ),
+  route(
+    "MV1-none",
+    catalog([tools(project)]),
+    "X Right Right Enter Back Exit",
+    "A configuration emptied by hand after adding a marketplace",
+  ),
   route("AU1", catalog([tools(user)]), [
     "X Right Right Enter",
     ...click("Enable autoupdate"),
@@ -3610,6 +3637,31 @@ const branches = [
     "bootstrap",
     "Bootstrap does not show while Project has the official marketplace",
     [["BS3-project", [], 8, "needless control"]],
+  ],
+  [
+    "marketplace-autoupdate",
+    "Two configurations ask which one takes the value",
+    [["AU2", [], 12, "lost result"]],
+  ],
+  [
+    "marketplace-autoupdate",
+    "A value that Local overrides is named in the result",
+    [["AU3-now", [], 11, "lost result"]],
+  ],
+  [
+    "marketplace-autoupdate",
+    "A value that Base has already is still overridden by Local",
+    [["AU3-already", [], 12, "lost result"]],
+  ],
+  [
+    "marketplace",
+    "A marketplace that cannot be read keeps its page",
+    [["MV3", [], 8, "lost marketplace warning"]],
+  ],
+  [
+    "marketplace",
+    "A record that no configuration declares offers no autoupdate",
+    [["MV1-none", [], 7, "lost marketplace warning"]],
   ],
   [
     "marketplace-autoupdate",

@@ -7,7 +7,7 @@ import { caption } from "./browser-text.ts";
 import { marketMembers } from "./bulk-outcome.ts";
 import { failureOf } from "./change-outcome.ts";
 import { omissionNotes } from "./install-outcome.ts";
-import { flipLabel } from "./market-autoupdate.ts";
+import { autoupdateOf, flipLabel } from "./market-autoupdate.ts";
 import { shownSource, shownText } from "./shown-command.ts";
 
 import type { AddFact } from "../../orchestrators/marketplace/add.ts";
@@ -242,9 +242,9 @@ function withPlugins(end: MarketEnd, members: readonly BulkMember[], named: bool
 export function flipEnd(
   items: readonly TuiPresentation[],
   command: MarketFlip,
-  markets: readonly Pick<MarketplaceEntry, "name" | "scope">[],
+  markets: readonly Pick<MarketplaceEntry, "name" | "scope" | "layer" | "autoupdateIn">[],
 ): MarketEnd {
-  const { action, marketplace, scope } = command;
+  const { action, marketplace } = command;
   const name = shownText(marketplace);
   const row = blocksOf(items)[0];
   if (items.some(({ presentation }) => presentation.kind === "marketplace-not-added")) {
@@ -263,20 +263,52 @@ export function flipEnd(
 
   if (row.status === "failed") {
     const { reason, causes } = reasonOf(row);
+    if (
+      reason === "marketplace in base layer only" ||
+      reason === "marketplace in local layer only"
+    ) {
+      const gone = command.local ? "Local" : "Base";
+      return {
+        text: gone + " no longer declares " + name + ".",
+        causes: [],
+        isError: true,
+        mayRetry: false,
+      };
+    }
+
     const text = flipLabel(action) + " failed for " + name + (reason && ": " + reason) + ".";
     return { text, causes, isError: true, mayRetry: true };
   }
 
+  return namedFlip(row, command, markets);
+}
+
+function namedFlip(
+  row: ResolvedMarketplace,
+  command: MarketFlip,
+  markets: readonly Pick<MarketplaceEntry, "name" | "scope" | "layer" | "autoupdateIn">[],
+): MarketEnd {
+  const { action, marketplace, scope } = command;
+  const name = shownText(marketplace);
   const enable = action === "marketplace autoupdate";
   const twin = markets.some((m) => m.name === marketplace && m.scope !== scope);
-  const where = twin ? " in " + caption(scope) + " scope" : "";
+  const record = markets.find((m) => m.name === marketplace && m.scope === scope);
+  let where = twin ? " in " + caption(scope) + " scope" : "";
+  let override = "";
+  if (record?.layer === "both") {
+    where = command.local ? " in Local" : " in Base";
+    if (!command.local && autoupdateOf(record) !== enable) {
+      override = enable ? " Local keeps it off." : " Local keeps it on.";
+    }
+  }
+
   const value = enable ? "on" : "off";
   const verb = enable ? "Enabled" : "Disabled";
   const words =
     row.status === "skipped"
       ? "Autoupdate for " + name + " is already " + value
       : verb + " autoupdate for " + name;
-  return { text: words + where + ".", causes: [], isError: false, mayRetry: false };
+  return { text: words + where + "." + override, causes: [], isError: false, mayRetry: false };
 }
 
 /** A record replaced under the same name no longer owns the result. */
