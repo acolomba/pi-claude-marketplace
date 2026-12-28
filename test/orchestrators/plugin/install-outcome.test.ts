@@ -3394,7 +3394,7 @@ test("D-PG10-21: the mcp phase stages every server of a plugin with no userConfi
 test("MREC-01: a bundle reference records the bundle flag beside no recorded server", async (t) => {
   // arrange
   const environment = await createHermeticEnvironment(t, "install-outcome-mcp-bundle-");
-  const seeded = await seedPlugin(environment.cwd, { pluginJson: { mcpServers: "server.mcpb" } });
+  const seeded = await seedPlugin(environment.cwd, { pluginJson: { mcpServers: "./server.mcpb" } });
   await mkdir(path.join(seeded.pluginRoot, "skills"));
   const locations = locationsFor("project", environment.cwd);
 

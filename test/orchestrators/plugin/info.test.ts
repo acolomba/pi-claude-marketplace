@@ -1513,7 +1513,7 @@ test("RMV-04: an installed plugin whose hooks file is now malformed keeps its re
   });
 });
 
-test("HSRC-02 / D-RG2-02: an installed plugin whose plugin.json now names a refused hooks source shows Claude Code's reason first, redacted", async () => {
+test("HSRC-02 / D-RG2-02: an installed plugin whose plugin.json now names an absolute hooks path shows the field and not the path", async () => {
   await withHermeticHome(async ({ home, cwd }) => {
     // arrange
     const userRoot = path.join(home, ".pi", "agent");
@@ -1547,7 +1547,7 @@ test("HSRC-02 / D-RG2-02: an installed plugin whose plugin.json now names a refu
         message: [
           "● mp [user] <no autoupdate>",
           "  ● legacy v0.1.0 (installed)",
-          "    note: Path escapes plugin directory: hooks.json (hooks)",
+          '    note: malformed plugin.json: hooks: must start with "./"',
         ].join("\n"),
       },
     ]);
@@ -6768,7 +6768,7 @@ test("HSRC-02: info names the refused inline hooks object of the marketplace ent
   });
 });
 
-test("HSRC-02 / T-02-13: info shows an absolute path of a refused hooks source redacted", async () => {
+test("HSRC-02 / T-02-13: info names the hooks field and omits the absolute path", async () => {
   await withHermeticHome(async ({ home, cwd }) => {
     // arrange
     await seedRefusedHooksSource(home, cwd, path.join(home, "secret", "hooks.json"));
@@ -6782,8 +6782,8 @@ test("HSRC-02 / T-02-13: info shows an absolute path of a refused hooks source r
       {
         message: [
           "● mp [user] <no autoupdate>",
-          "  ⊘ hook-kit v1.0.0 (unavailable) {unsupported hooks}",
-          "    note: Path escapes plugin directory: hooks.json (hooks)",
+          "  ⊘ hook-kit v1.0.0 (unavailable) {invalid manifest}",
+          '    note: malformed plugin.json: hooks: must start with "./"',
         ].join("\n"),
       },
     ]);
@@ -10828,7 +10828,7 @@ test("a warm partially available git plugin folds a component read failure exact
       scope: "user",
       cwd,
       cloneUrl,
-      pluginJson: { name: "alpha", lspServers: { server: {} }, skills: ["skills"] },
+      pluginJson: { name: "alpha", lspServers: { server: {} }, skills: ["./skills"] },
       componentDirs: ["skills/bravo"],
     });
     const mirrorDir = await locationsFor("user", cwd).pluginCloneDir(pluginMirrorKey(cloneUrl));
@@ -10881,7 +10881,7 @@ test("a warm installable git plugin folds a component read failure to remote exa
       scope: "user",
       cwd,
       cloneUrl,
-      pluginJson: { name: "alpha", skills: ["skills"] },
+      pluginJson: { name: "alpha", skills: ["./skills"] },
       componentDirs: ["skills/bravo"],
     });
     const mirrorDir = await locationsFor("user", cwd).pluginCloneDir(pluginMirrorKey(cloneUrl));
@@ -12276,8 +12276,8 @@ test("D-CF3-04: the lenient component map lists the commands folder beside an en
   await withHermeticHome(async ({ home, cwd }) => {
     // arrange -- a malformed hooks file makes the plugin structurally
     // unavailable. The entry's `commands` adds to `commands/`, while its
-    // `agents` still replaces `agents/`, so the row lists both command
-    // folders and the declared agents folder alone.
+    // `agents` replaces `agents/`. AGTINFO-01: info lists folders only,
+    // so the declared agent file does not appear.
     const userRoot = path.join(home, ".pi", "agent");
     const mpRoot = await seedPathMarketplace({
       scope: "user",
@@ -12292,7 +12292,7 @@ test("D-CF3-04: the lenient component map lists the commands folder beside an en
             source: "./alpha",
             version: "1.0.0",
             commands: "./more",
-            agents: "./crew",
+            agents: "./crew/new.md",
           },
         ],
       },
@@ -12322,9 +12322,7 @@ test("D-CF3-04: the lenient component map lists the commands folder beside an en
         message: [
           "● mp [user] <no autoupdate>",
           "  ⊘ alpha v1.0.0 (unavailable) {unsupported hooks}",
-          "    agents: new",
           "    commands: a, b",
-          "    requires: pi-subagents (missing)",
           invalidHooksJsonNote(),
         ].join("\n"),
       },

@@ -339,7 +339,6 @@ const FIELD_CASES: readonly FieldCase[] = [
   },
   {
     fields: [
-      "agents",
       "skills",
       "outputStyles",
       "workflows",
@@ -353,14 +352,20 @@ const FIELD_CASES: readonly FieldCase[] = [
     rule: "Invalid input",
   },
   {
+    fields: ["agents"],
+    passes: ["./a.md", ["./a.md"], []],
+    refused: [5, [5], {}, null],
+    rule: "Invalid input",
+  },
+  {
     fields: ["monitors", "experimental.monitors"],
-    passes: ["./a", ["./a", {}], []],
+    passes: ["./a.json", ["./a.json", {}], []],
     refused: [5, [5], {}, null],
     rule: "Invalid input",
   },
   {
     fields: ["hooks", "mcpServers", "lspServers"],
-    passes: ["./a", {}, ["./a", {}], []],
+    passes: ["./a.json", {}, ["./a.json", {}], []],
     refused: [5, [5], null],
     rule: "Invalid input",
   },
@@ -379,22 +384,23 @@ function fieldsWith(field: string, value: unknown): Record<string, unknown> {
 }
 
 function checkPaths(check: typeof entryFault): void {
-  for (const field of [
-    "skills",
-    "commands",
-    "agents",
-    "workflows",
-    "outputStyles",
-    "themes",
-    "hooks",
-    "mcpServers",
-    "lspServers",
-    "monitors",
-    "types",
-    "experimental.themes",
-    "experimental.outputStyles",
-    "experimental.monitors",
-  ]) {
+  const pathFields = [
+    ["skills", ""],
+    ["commands", ""],
+    ["agents", ".md"],
+    ["workflows", ""],
+    ["outputStyles", ""],
+    ["themes", ""],
+    ["hooks", ".json"],
+    ["mcpServers", ".json"],
+    ["lspServers", ".json"],
+    ["monitors", ".json"],
+    ["types", ".d.ts"],
+    ["experimental.themes", ""],
+    ["experimental.outputStyles", ""],
+    ["experimental.monitors", ".json"],
+  ] as const;
+  for (const [field, ending] of pathFields) {
     for (const path of ["b", "../b", "/etc/b", "~/b", " ./b", "", "secret\n\x1b[31m"]) {
       test(`${field} refuses ${JSON.stringify(path)} without repeating it`, () => {
         // act
@@ -405,7 +411,7 @@ function checkPaths(check: typeof entryFault): void {
       });
     }
 
-    for (const path of ["./b", "./../b", "./a\nb"]) {
+    for (const path of [`./b${ending}`, `./../b${ending}`, `./a\nb${ending}`]) {
       test(`${field} accepts ${JSON.stringify(path)}`, () => {
         // act
         const fault = check({ source: "./p", ...fieldsWith(field, path) });
@@ -416,7 +422,21 @@ function checkPaths(check: typeof entryFault): void {
     }
   }
 
+  for (const [field, ending] of pathFields.filter(([, suffix]) => suffix !== "")) {
+    for (const path of ["./x.ts", `./a${ending.toUpperCase()}`, `./a${ending}/b`]) {
+      test(`${field} requires ${ending} at the end of ${path}`, () => {
+        // act
+        const fault = check({ source: "./p", ...fieldsWith(field, path) });
+
+        // assert
+        assert.strictEqual(fault, `${field}: must end with "${ending}"`);
+      });
+    }
+  }
+
   for (const [fields, expected] of [
+    [{ mcpServers: "./x.MCPB" }, 'mcpServers: must end with ".json"'],
+    [{ mcpServers: "./x.dxt " }, 'mcpServers: must end with ".json"'],
     [{ skills: "." }, undefined],
     [{ skills: ["./a", "."] }, undefined],
     [{ skills: ["./a", "b"] }, 'skills: must start with "./"'],
@@ -555,6 +575,8 @@ const ENTRY_ONLY_FIELDS: ReadonlySet<string> = new Set([
 ]);
 
 describe("manifestFault", () => {
+  checkPaths(manifestFault);
+
   for (const { fields, passes, refused, rule } of FIELD_CASES) {
     for (const field of fields) {
       const answer = ENTRY_ONLY_FIELDS.has(field) ? undefined : `${field}: ${rule}`;

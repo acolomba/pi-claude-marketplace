@@ -1200,7 +1200,7 @@ test("MREC-01: a disabled update records a bundle flag and records no bundle whe
       resolvedSource: pluginRoot,
       compatibility: { installable: false, notes: [], supported: ["skills"], unsupported: [] },
     }),
-    pluginJson: { mcpServers: "server.mcpb" },
+    pluginJson: { mcpServers: "./server.mcpb" },
   });
   t.after(() => rm(seed.cwd, { force: true, recursive: true }));
 

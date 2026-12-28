@@ -201,6 +201,13 @@ const PATH_START = 'must start with "./"';
 
 const pathStart: PathText = (text) => (text.startsWith("./") ? undefined : PATH_START);
 
+function fileEndingIn(ending: string): PathText {
+  return (text) =>
+    pathStart(text) ?? (text.endsWith(ending) ? undefined : `must end with "${ending}"`);
+}
+
+const JSON_FILE = fileEndingIn(".json");
+
 /** `.` names the plugin's own folder, and only `skills` takes it. */
 const skillsFolder: PathText = (text) => (text === "." ? undefined : pathStart(text));
 
@@ -208,7 +215,7 @@ const skillsFolder: PathText = (text) => (text === "." ? undefined : pathStart(t
 const mcpSource: PathText = (text) =>
   isMcpBundle(text) && (text.startsWith("./") || URL.canParse(text.trim()))
     ? undefined
-    : pathStart(text);
+    : JSON_FILE(text);
 
 /** The rule of a field whose value is a path, a list of them, or something else. */
 function paths(rule: PathText): FieldRule {
@@ -237,21 +244,21 @@ function commandPaths(value: unknown): unknown {
 const PATH_RULES: FieldRules = [
   ["skills", paths(skillsFolder)],
   ["commands", (value) => paths(pathStart)(commandPaths(value))],
-  ["agents", paths(pathStart)],
+  ["agents", paths(fileEndingIn(".md"))],
   ["workflows", paths(pathStart)],
   ["outputStyles", paths(pathStart)],
   ["themes", paths(pathStart)],
-  ["hooks", paths(pathStart)],
+  ["hooks", paths(JSON_FILE)],
   ["mcpServers", paths(mcpSource)],
-  ["lspServers", paths(pathStart)],
-  ["monitors", paths(pathStart)],
-  ["types", paths(pathStart)],
+  ["lspServers", paths(JSON_FILE)],
+  ["monitors", paths(JSON_FILE)],
+  ["types", paths(fileEndingIn(".d.ts"))],
 ];
 
 const EXPERIMENTAL_PATH_RULES: FieldRules = [
   ["themes", paths(pathStart)],
   ["outputStyles", paths(pathStart)],
-  ["monitors", paths(pathStart)],
+  ["monitors", paths(JSON_FILE)],
 ];
 
 const AUTHOR_RULES: FieldRules = [
@@ -273,7 +280,7 @@ function firstFault(fields: unknown, rules: FieldRules, prefix = ""): string | u
 }
 
 /**
- * D-CPL5-08: the first field of a plugin.json whose value has a wrong type, as `<field>: <rule>`,
+ * D-CPL5-08: the first field of a plugin.json with a wrong type or path, as `<field>: <rule>`,
  * or undefined. It never holds a value of the author. A field that only describes the plugin
  * refuses nothing here, as in Claude Code.
  */
@@ -282,7 +289,9 @@ export function manifestFault(manifest: Readonly<Record<string, unknown>>): stri
   return (
     firstFault(manifest, SHARED_RULES) ??
     (dependencies.ok ? undefined : dependencies.reason) ??
-    firstFault(manifest.experimental, EXPERIMENTAL_RULES, "experimental.")
+    firstFault(manifest.experimental, EXPERIMENTAL_RULES, "experimental.") ??
+    firstFault(manifest, PATH_RULES) ??
+    firstFault(manifest.experimental, EXPERIMENTAL_PATH_RULES, "experimental.")
   );
 }
 
@@ -291,8 +300,6 @@ export function entryFault(entry: Readonly<Record<string, unknown>>): string | u
   return isText(entry.source) || isMap(entry.source)
     ? (firstFault(entry, ENTRY_RULES) ??
         firstFault(entry.author, AUTHOR_RULES, "author.") ??
-        manifestFault(entry) ??
-        firstFault(entry, PATH_RULES) ??
-        firstFault(entry.experimental, EXPERIMENTAL_PATH_RULES, "experimental."))
+        manifestFault(entry))
     : `source: ${INVALID_INPUT}`;
 }

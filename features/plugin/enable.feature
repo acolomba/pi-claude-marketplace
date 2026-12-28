@@ -194,7 +194,7 @@ Feature: Plugin enable
       | marketplace name | marketplace scope | id            | name | status    | reasons               | scope   | version |
       | fixtures         | project           | demo@fixtures | demo | installed | requires pi-subagents | project | 1.0.0   |
 
-  Scenario: Enabling a disabled plugin whose plugin.json now names an absolute hooks path shows only the last segment of the path
+  Scenario: Enabling a disabled plugin whose plugin.json now names an absolute hooks path names the field and not the path
     Given the user has run "/claude:plugin install demo@fixtures --scope project"
     Given the user has run "/claude:plugin disable demo@fixtures --scope project"
     Given the published plugin "demo" of the marketplace "fixtures" has the file ".claude-plugin/plugin.json" with this text:
@@ -208,8 +208,8 @@ Feature: Plugin enable
       | needs reload | false                          |
       | summary      | A plugin operation has failed. |
     Then the result lists these plugins:
-      | marketplace name | marketplace scope | id            | name | status | reasons | scope   | version | cause chain                                                                                           | cause truncated | leaks | rollback partial |
-      | fixtures         | project           | demo@fixtures | demo | failed |         | project | 1.0.0   | Plugin "demo" is not installable: malformed hooks.json: Path escapes plugin directory: x.json (hooks) | false           |       |                  |
+      | marketplace name | marketplace scope | id            | name | status | reasons | scope   | version | cause chain                                                                          | cause truncated | leaks | rollback partial |
+      | fixtures         | project           | demo@fixtures | demo | failed |         | project | 1.0.0   | Plugin "demo" is not installable: malformed plugin.json: hooks: must start with "./" | false           |       |                  |
 
   Scenario: Enabling an enabled plugin is skipped as already enabled
     Given the user has run "/claude:plugin install demo@fixtures --scope project"

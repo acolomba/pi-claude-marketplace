@@ -498,7 +498,7 @@ test("MREC-01 / D-MB-04: an all-success swap records the new version's declared 
     {},
     {
       mcpJson: { srv: { command: "${CLAUDE_PLUGIN_ROOT}/bin/server" } },
-      manifestServers: ["server.mcpb", { live: { type: "ws", url: "wss://mcp.example.com/ws" } }],
+      manifestServers: ["./server.mcpb", { live: { type: "ws", url: "wss://mcp.example.com/ws" } }],
     },
   );
   const preflight = await preparePluginUpdate({ policy: UPDATE_POLICY, ...args, partial: true });

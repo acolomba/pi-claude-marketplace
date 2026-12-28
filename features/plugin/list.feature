@@ -418,16 +418,37 @@ Feature: Plugin list
       | tools            | project           | code-review@tools | code-review | installed |         | project | 1.0.0   |
 
     Examples:
-      | wrong field               | fault                                 |
-      | "strict": "yes"           | strict: must be boolean               |
-      | "defaultEnabled": null    | defaultEnabled: must be boolean       |
-      | "description": 5          | description: must be string           |
-      | "author": "Ada"           | author: must be an object with a name |
-      | "homepage": "example.com" | homepage: must be a URL               |
-      | "tags": "review"          | tags: must be an array of strings     |
-      | "settings": "dark"        | settings: must be object              |
-      | "skills": 5               | skills: Invalid input                 |
-      | "skills": ["../b"]        | skills: must start with "./"          |
+      | wrong field                  | fault                                 |
+      | "strict": "yes"              | strict: must be boolean               |
+      | "defaultEnabled": null       | defaultEnabled: must be boolean       |
+      | "description": 5             | description: must be string           |
+      | "author": "Ada"              | author: must be an object with a name |
+      | "homepage": "example.com"    | homepage: must be a URL               |
+      | "tags": "review"             | tags: must be an array of strings     |
+      | "settings": "dark"           | settings: must be object              |
+      | "skills": 5                  | skills: Invalid input                 |
+      | "skills": ["../b"]           | skills: must start with "./"          |
+      | "agents": "./agents"         | agents: must end with ".md"           |
+      | "hooks": "./hooks/extra.txt" | hooks: must end with ".json"          |
+
+  Scenario: A path in plugin.json that does not start with ./ makes the plugin unavailable
+    Given the marketplace "tools" is published as a dir source
+    Given the marketplace "tools" offers these plugins:
+      | name | version |
+      | demo | 1.0.0   |
+    Given the published plugin "demo" of the marketplace "tools" has the file ".claude-plugin/plugin.json" with this text:
+      """
+      { "name": "demo", "version": "1.0.0", "commands": "extra/hello.md" }
+      """
+    Given the marketplace "tools" is added to the project scope
+    When the user runs "/claude:plugin list --scope project"
+    Then the result lists these plugins:
+      | marketplace name | marketplace scope | id         | name | status      | reasons          | version |
+      | tools            | project           | demo@tools | demo | unavailable | invalid manifest | 1.0.0   |
+    When the user runs "/claude:plugin install demo@tools --scope project"
+    Then the result lists these plugins:
+      | marketplace name | marketplace scope | id         | name | status      | reasons          | cause chain                                           | cause truncated | leaks | rollback partial |
+      | tools            | project           | demo@tools | demo | unavailable | invalid manifest | malformed plugin.json: commands: must start with "./" | false           |       |                  |
 
   Scenario: A plugin with a refused plugin.json name is listed as unavailable
     Given the marketplace "tools" is published as a dir source
