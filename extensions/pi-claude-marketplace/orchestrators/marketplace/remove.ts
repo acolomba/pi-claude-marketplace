@@ -65,7 +65,7 @@ import { rm } from "node:fs/promises";
 import path from "node:path";
 
 import { isHeldBy } from "../../domain/dependency-orphans.ts";
-import { loadConfig } from "../../persistence/config-io.ts";
+import { type ConfigLoadResult, loadConfig } from "../../persistence/config-io.ts";
 import { deleteMarketplaceConfigEntryWithCascade } from "../../persistence/config-write-back.ts";
 import { locationsFor } from "../../persistence/locations.ts";
 import { loadState, type ExtensionState } from "../../persistence/state-io.ts";
@@ -523,6 +523,31 @@ async function cascadePluginsInPlace(args: {
 type ExtensionPluginRow =
   NonNullable<Parameters<typeof cascadeUnstagePlugin>[3]> extends infer T ? T : never;
 
+interface LayerApproval {
+  readonly plan: RemovalPlan;
+  readonly local: boolean;
+}
+
+/** A confirmed sweep can shrink. An unreadable layer cannot prove what remains. */
+async function checkedLayer(
+  configPath: string,
+  marketplace: string,
+  approval: LayerApproval | undefined,
+): Promise<ConfigLoadResult> {
+  const cfg = await loadConfig(configPath);
+  if (approval && cfg.status === "invalid") {
+    throw new RemovalChangedError();
+  }
+
+  if (approval && cfg.status === "valid") {
+    const { plan, local } = approval;
+    const latest = declarationsIn(cfg.config, marketplace, local);
+    checkMarketplaceRemoval({ ...plan, declarations: [latest] }, plan);
+  }
+
+  return cfg;
+}
+
 /**
  * Cascade-delete the marketplace entry + its `@<marketplace>` plugin keys from
  * ONE physical config layer. Loads the file fresh so the sweep sees the
@@ -534,25 +559,18 @@ type ExtensionPluginRow =
  * semantic no-op -- or CREATE the file containing only empty maps when it is
  * absent. Both contradict the RECON-05 byte/mtime-stability discipline.
  *
- * An `absent` or `invalid` layer is left untouched (never rewritten): the
- * other layer being invalid is NOT a CFG-03 abort (that is scoped to the
- * target layer in `runRemoveLockBody`).
+ * The typed command skips absent and invalid layers. A confirmed removal
+ * also checks that the latest contents still fit the preview.
  */
 async function cascadeRemoveFromLayer(
   configPath: string,
   scopeRoot: string,
   marketplace: string,
-  approval: { plan: RemovalPlan; local: boolean } | undefined,
+  approval: LayerApproval | undefined,
 ): Promise<void> {
-  const cfg = await loadConfig(configPath);
+  const cfg = await checkedLayer(configPath, marketplace, approval);
   if (cfg.status !== "valid") {
     return;
-  }
-
-  if (approval) {
-    const { plan, local } = approval;
-    const latest = declarationsIn(cfg.config, marketplace, local);
-    checkMarketplaceRemoval({ ...plan, declarations: [latest] }, plan);
   }
 
   const suffix = `@${marketplace}`;
@@ -597,17 +615,27 @@ async function commitFullRemove(args: {
   // perpetual dangling-reference. Each layer is loaded fresh and swept
   // independently (WR-02 no-op guard per file, NFR-1 atomic save per file).
   const { approved } = args;
+  const base = approved && { plan: approved, local: false };
+  const local = approved && { plan: approved, local: true };
+  if (approved) {
+    // A change in Local must stop the sweep before it erases Base.
+    await Promise.all([
+      checkedLayer(locations.baseConfigJsonPath, marketplace, base),
+      checkedLayer(locations.localConfigJsonPath, marketplace, local),
+    ]);
+  }
+
   await cascadeRemoveFromLayer(
     locations.baseConfigJsonPath,
     locations.scopeRoot,
     marketplace,
-    approved && { plan: approved, local: false },
+    base,
   );
   await cascadeRemoveFromLayer(
     locations.localConfigJsonPath,
     locations.scopeRoot,
     marketplace,
-    approved && { plan: approved, local: true },
+    local,
   );
 }
 

@@ -3504,9 +3504,15 @@ test("a narrower final sweep preserves unrelated edits from the cascade", async 
   notification.verifyInteractions();
 });
 
-for (const [edit, changed] of [
-  ["a new plugin", removalConfig(["app", "next"])],
-  ["another source", { ...removalConfig(["app"]), marketplaces: { tools: { source: "./other" } } }],
+for (const [edit, changed, local] of [
+  ["a new plugin", removalConfig(["app", "next"]), false],
+  [
+    "another source",
+    { ...removalConfig(["app"]), marketplaces: { tools: { source: "./other" } } },
+    false,
+  ],
+  ["an unreadable Base", "{", false],
+  ["a new Local declaration", removalConfig([]), true],
 ] as const) {
   test("removal preserves " + edit + " written while the cascade runs", async (t) => {
     // arrange
@@ -3532,15 +3538,34 @@ for (const [edit, changed] of [
       hooksRouting,
       completionCache: createCompletionCache(),
       cascade: async () => {
-        await saveConfig(locations.baseConfigJsonPath, changed, locations.scopeRoot);
+        if (typeof changed === "string") {
+          await writeFile(locations.baseConfigJsonPath, changed);
+        } else {
+          await saveConfig(
+            local ? locations.localConfigJsonPath : locations.baseConfigJsonPath,
+            changed,
+            locations.scopeRoot,
+          );
+        }
+
         return { ok: true, dropped: emptyDropped() };
       },
     });
 
     // assert
-    const config = await loadConfig(locations.baseConfigJsonPath);
-    assert.equal(config.status, "valid");
-    assert.deepStrictEqual(config.config, changed);
+    if (typeof changed === "string") {
+      assert.equal(await readFile(locations.baseConfigJsonPath, "utf8"), changed);
+    } else {
+      const config = await loadConfig(locations.baseConfigJsonPath);
+      assert.equal(config.status, "valid");
+      assert.deepStrictEqual(config.config, local ? removalConfig(["app"]) : changed);
+      if (local) {
+        const other = await loadConfig(locations.localConfigJsonPath);
+        assert.equal(other.status, "valid");
+        assert.deepStrictEqual(other.config, changed);
+      }
+    }
+
     const state = await loadState(locations.extensionRoot);
     assert.deepStrictEqual(state.marketplaces.tools?.plugins, {});
     const message = notification.calls[0]?.message ?? "";
