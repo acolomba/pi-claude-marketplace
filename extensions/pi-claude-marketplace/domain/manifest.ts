@@ -85,7 +85,7 @@ function withoutTrailingSlashes(text: string): string {
 }
 
 /** D-CPL5-08: Like Claude Code, treat an invalid root path as absent and accept the catalog. */
-function declaredPluginRoot(document: object): string | undefined {
+export function declaredPluginRoot(document: object): string | undefined {
   const metadata: unknown = "metadata" in document ? document.metadata : undefined;
   const root = isObject(metadata) ? metadata.pluginRoot : undefined;
   if (typeof root !== "string" || root.startsWith("/") || /[\\:]/u.test(root)) {
@@ -100,7 +100,7 @@ function declaredPluginRoot(document: object): string | undefined {
 }
 
 /** D-CPL5-08: `source` as a path, when it is one bare word and the catalog names a plugin root. */
-function entrySourceUnderRoot(source: unknown, pluginRoot: string | undefined): unknown {
+export function entrySourceUnderRoot(source: unknown, pluginRoot: string | undefined): unknown {
   if (
     pluginRoot === undefined ||
     typeof source !== "string" ||
@@ -266,7 +266,7 @@ const manifestCache = createManifestCache(loadMarketplaceManifestUncached);
  * `stat` and serves the prior parse; a changed file reloads; parse/
  * validate failures are negative-cached and re-thrown as the same Error until
  * the file changes; a stat failure falls through to the loader on every read
- * (D-02). The result is the raw parse returned BY REFERENCE -- callers MUST
+ * (D-02). The cached result is returned BY REFERENCE -- callers MUST
  * treat it as READ-ONLY (D-03; mutation would corrupt every later cache hit).
  */
 export async function loadMarketplaceManifest(manifestPath: string): Promise<MarketplaceManifest> {
