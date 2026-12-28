@@ -355,7 +355,7 @@ Plans:
   5. Remove previews affected plugins, retained declarations and dependencies with Cancel focused. Confirmation preserves other scopes and clears obsolete rows and retries.
   6. The comparison route Q1-box runs to its full length. It ends early in Phase 5, because the prototype’s marketplace page has rows of this phase there.
 
-**Plans**: 9/10 plans executed in 10 waves
+**Plans**: 10/10 plans executed in 10 waves
 **UI hint**: yes
 
 Plans:
@@ -387,7 +387,7 @@ Plans:
 - [x] 06-09-PLAN.md — Recheck both scopes before Bootstrap, including Retry.
 
 **Wave 10** *(gap closure after Wave 9)*
-- [ ] 06-10-PLAN.md — Explain in Messages when an Add source needs the form.
+- [x] 06-10-PLAN.md — Explain in Messages when an Add source needs the form.
 
 ### Phase 7: Pending and Autoapply
 
@@ -429,7 +429,7 @@ the same Inherit choice as the prototype’s Autoapply matrix.
 | 3. Fetch, Messages and Reload | 8/8 | Complete    | 2026-12-25 |
 | 4. Compatibility and Batch Installs | 8/8 | Complete    | 2026-12-26 |
 | 5. Installed Plugin Management | 9/9 | Complete    | 2026-12-27 |
-| 6. Marketplace Management | 9/10 | In Progress | - |
+| 6. Marketplace Management | 10/10 | In Progress | - |
 | 7. Pending and Autoapply | 0/TBD | Not started | - |
 | 8. Import, Reset and Command Help | 0/TBD | Not started | - |
 
