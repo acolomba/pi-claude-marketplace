@@ -1,7 +1,8 @@
 // domain/components/hooks/proxied-tool-names.ts
 //
-// How a call of a server's own proxy tool names the tool that it asks for
-// (D-PO5-04). The proxy takes the tool's name as a text of its input, and
+// How a call of a proxy tool of pi-mcp-adapter names the tool that it asks for
+// (D-PO5-04): a call of a server's own proxy, or of the gateway `mcp`. A proxy
+// takes the tool's name as a text of its input, and
 // pi-mcp-adapter 7.0.1 accepts many spellings of one tool there
 // (`getToolNameCandidates`): the tool's own name, that name with the server's
 // key before it, the same with `mcp__` before the key, each of these with `-`
@@ -14,30 +15,44 @@
 // runs for both: a call that a guard misses is worse than a guard that runs once
 // too often.
 
+import { fittedAdapterToolName, joinedAdapterToolName } from "../../mcp-implementation.ts";
+
 // Without the `u` flag, `\W` is exactly `[^A-Za-z0-9_]`.
 const FOLDED_CHARACTER = /\W/g;
+
+// The characters that Claude Code turns into `_` in a tool's name.
+const UNKEPT_CHARACTER = /[^\w-]/g;
 
 // The characters that the adapter's older encoding of a server key keeps.
 const OLDER_KEY_CHARACTER = /[^A-Za-z0-9]/g;
 
 // A cut name keeps 55 characters, then `_` and 8 hex digits of a hash.
 const NAME_LIMIT = 64;
-const KEPT_NAME_LENGTH = 55;
 const NAME_HASH_SUFFIX = /_[0-9a-f]{8}$/;
+const NAME_HASH_LENGTH = 8;
+
+// The text that the adapter can put before the server's key.
+const ADAPTER_PREFIX = "mcp__";
 
 // The most `_` for which every spelling with a `-` is tried: 2 to the power of
 // this number names.
 const MOST_SEPARATORS = 6;
 
-/** The tool that a call of a server's own proxy asks for (D-PO5-04). */
+/** The tool of a server in memory that a call of a proxy asks for (D-PO5-04). */
 export interface ProxiedTool {
-  /** The key of the server that the proxy belongs to. */
+  /** The key of the server that the call reaches. */
   readonly serverKey: string;
   /** The tool's name as the call spells it. */
   readonly spelling: string;
+  /**
+   * Set when the call can reach another server in place of this one: it names
+   * no server, and nothing shows which server has the tool.
+   */
+  readonly otherServers?: true;
 }
 
-function folded(name: string): string {
+/** `name` with each character outside `[A-Za-z0-9_]` as `_`, as Pi's names have it. */
+export function foldedToolText(name: string): string {
   return name.replaceAll(FOLDED_CHARACTER, "_");
 }
 
@@ -55,60 +70,126 @@ function serverPrefixes(serverKey: string): readonly string[] {
     OLDER_KEY_CHARACTER,
     (character) => `_${character.charCodeAt(0).toString(16)}_`,
   );
-  return [folded(serverKey), older].flatMap((key) => [`mcp__${key}_`, `${key}_`]);
+  return [foldedToolText(serverKey), older].flatMap((key) => [`mcp__${key}_`, `${key}_`]);
 }
 
 /**
- * The folded names of the tools that the spelling can mean, the likeliest
- * first: the spelling without a prefix that names the server, then the whole
- * spelling, because a tool's own name can start with that prefix. The end of a
- * cut name stays a hash.
+ * Whether `spelling` starts with a text that names the server with the key
+ * `serverKey`, and goes on with a tool. A name that is cut inside that text shows
+ * only the start of it, and counts.
  */
-export function proxiedToolNames({
-  serverKey,
-  spelling,
-}: ProxiedTool): readonly [...string[], string] {
-  const name = folded(spelling);
+export function spellingNamesServer(serverKey: string, spelling: string): boolean {
+  const name = foldedToolText(spelling);
+  return serverPrefixes(serverKey).some(
+    (prefix) =>
+      (name.startsWith(prefix) && name.length > prefix.length) ||
+      (isCut(name) && prefix.startsWith(withoutHash(name))),
+  );
+}
+
+// The folded names of the tools that the spelling can mean, the likeliest
+// first: the spelling without a prefix that names the server, then the whole
+// spelling, because a tool's own name can start with that prefix. The end of a
+// cut name stays a hash.
+function proxiedToolNames({ serverKey, spelling }: ProxiedTool): readonly [...string[], string] {
+  const name = foldedToolText(spelling);
   const stripped = serverPrefixes(serverKey)
     .filter((prefix) => name.startsWith(prefix) && name.length > prefix.length)
     .map((prefix) => name.slice(prefix.length));
   return [...stripped, name];
 }
 
+// The end of the spelling that `name`, a folded name of the tool, stands for, with
+// each `-` kept, as Claude Code keeps it.
+function asSpelled(spelling: string, name: string): string {
+  return spelling.slice(spelling.length - name.length).replaceAll(UNKEPT_CHARACTER, "_");
+}
+
+// What a cut spelling shows of the tool: `shown` is the kept part of its name and
+// the hash, and `kept` is that part alone. A spelling that is cut inside the server's
+// name keeps nothing of the tool, so the hash is all that tells it from others.
+function cutToolName(proxied: ProxiedTool): { readonly shown: string; readonly kept: string } {
+  const { serverKey, spelling } = proxied;
+  const [name, ...rest] = proxiedToolNames(proxied);
+  const inServer = rest.length === 0 && spellingNamesServer(serverKey, spelling);
+  const hash = spelling.slice(-NAME_HASH_LENGTH);
+  const kept = inServer
+    ? ""
+    : asSpelled(spelling, name).slice(0, -NAME_HASH_LENGTH).replace(/_$/, "");
+  return { shown: kept === "" ? hash : `${kept}_${hash}`, kept };
+}
+
 /**
- * Whether the call can ask for the tool that a hook names `toolName`. The hash of
- * a cut spelling covers the server's own name of the tool, which the hook need
- * not spell, so a cut spelling counts when the part before its hash is that
- * of the tool.
+ * The tool's part of the name that the hooks see: the likeliest name of the tool,
+ * with a `-` where the call spells one. A `_` can stand for a `-` of the tool.
+ */
+export function proxiedToolName(proxied: ProxiedTool): string {
+  return isCutSpelling(proxied)
+    ? cutToolName(proxied).shown
+    : asSpelled(proxied.spelling, proxiedToolNames(proxied)[0]);
+}
+
+/**
+ * Whether the call can ask for the tool `toolName`. The hash of a cut spelling
+ * covers the server's key and the tool's whole name, so the adapter's cut form of
+ * `toolName` is compared with it.
  */
 export function proxiedToolIs(proxied: ProxiedTool, toolName: string): boolean {
-  const wanted = folded(toolName);
-  if (proxiedToolNames(proxied).includes(wanted)) {
+  const { serverKey, spelling } = proxied;
+  if (proxiedToolNames(proxied).includes(foldedToolText(toolName))) {
     return true;
   }
 
-  const name = folded(proxied.spelling);
-  return (
-    isCut(name) &&
-    ["", ...serverPrefixes(proxied.serverKey)].some((prefix) => {
-      const full = `${prefix}${wanted}`;
-      return full.length > NAME_LIMIT && full.slice(0, KEPT_NAME_LENGTH) === withoutHash(name);
-    })
-  );
+  return [toolName, toolName.replaceAll("-", "_")].some((tool) => {
+    const joined = joinedAdapterToolName(serverKey, tool);
+    return [tool, joined, joined.slice(ADAPTER_PREFIX.length)].some(
+      (name) => foldedToolText(fittedAdapterToolName(name)) === foldedToolText(spelling),
+    );
+  });
+}
+
+/**
+ * Whether the spelling is a cut name, which does not show the tool's whole name.
+ * `readProxiedTools` puts the tool's name in its place when a hook names the tool.
+ */
+export function isCutSpelling({ spelling }: ProxiedTool): boolean {
+  return isCut(foldedToolText(spelling));
+}
+
+/**
+ * Whether the hook pattern `source` can name the tool of a cut spelling. A pattern
+ * with an alternative that names no other tool can: nothing shows the end of the
+ * tool's name, and a guard must run for a tool that it can name. An alternative
+ * names another tool when its text after `mcp__`, or after a `^` at its start, does
+ * not agree with the server and with the part of the tool that the spelling keeps.
+ */
+export function cutPatternMayName(proxied: ProxiedTool, source: string): boolean {
+  const { kept } = cutToolName(proxied);
+  const known = foldedToolText(`${ADAPTER_PREFIX}${proxied.serverKey}_${kept}`);
+  return source.split("|").some((alternative) => {
+    const [text = ""] =
+      /mcp__[\w-]*(?![?*{])/.exec(alternative) ?? /(?<=^\^)[\w-]*(?![?*{])/.exec(alternative) ?? [];
+    const named = foldedToolText(text);
+    return known.startsWith(named) || named.startsWith(known);
+  });
 }
 
 /**
  * The names that a hook's pattern is tested against. The adapter and Pi read `-`
  * as `_`, and Claude Code keeps it, so a `_` of the spelling can stand for a `-`
  * of the tool. A name with more than `MOST_SEPARATORS` of them is tried as it is
- * spelled, with every one as `_`, and with every one as `-`.
+ * spelled, with every one as `_`, and with every one as `-`. A cut spelling has
+ * only the name that the hooks see.
  */
 export function proxiedPatternNames(proxied: ProxiedTool): readonly string[] {
+  if (isCutSpelling(proxied)) {
+    return [proxiedToolName(proxied)];
+  }
+
   const names = proxiedToolNames(proxied).flatMap((name) => {
     const parts = name.split("_");
     if (parts.length - 1 > MOST_SEPARATORS) {
-      const spelled = proxied.spelling.replaceAll(/[^\w-]/g, "_");
-      return [name, spelled.slice(spelled.length - name.length), parts.join("-")];
+      return [name, asSpelled(proxied.spelling, name), parts.join("-")];
     }
 
     const [first = "", ...rest] = parts;
@@ -135,7 +216,6 @@ export function nestedToolIsProxied(proxied: ProxiedTool, nestedTool: string): b
   const kept = withoutHash(nestedTool);
   return (
     (kept !== nestedTool && names.some((name) => name.startsWith(kept))) ||
-    (isCut(folded(proxied.spelling)) &&
-      names.some((name) => nestedTool.startsWith(withoutHash(name))))
+    (isCutSpelling(proxied) && nestedTool.startsWith(foldedToolText(cutToolName(proxied).kept)))
   );
 }

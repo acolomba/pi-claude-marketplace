@@ -27,10 +27,12 @@ import { createHash } from "node:crypto";
 import { adapterProxyName, fittedAdapterToolName } from "../../mcp-implementation.ts";
 
 import {
+  cutPatternMayName,
+  isCutSpelling,
   nestedToolIsProxied,
   proxiedPatternNames,
   proxiedToolIs,
-  proxiedToolNames,
+  proxiedToolName,
 } from "./proxied-tool-names.ts";
 
 import type { ProxiedTool } from "./proxied-tool-names.ts";
@@ -74,7 +76,7 @@ export interface McpToolIdentity {
    */
   readonly memoryServer?: string;
   /**
-   * D-PO5-04: the tool that a call of a memory server's own proxy asks for.
+   * D-PO5-04: the tool of a memory server that a call of a proxy asks for.
    * `piName` is then the proxy's name, and the hooks compare and see this tool.
    */
   readonly proxied?: ProxiedTool;
@@ -131,7 +133,8 @@ const HASHED_NAMESPACE_PROXY = /^mcp___mcpns__h_\w{32}_[0-9a-f]{16}$/;
  * D-PO5-04: `memoryServers` holds the keys that this session registered in
  * memory, and the own proxy of each one is a proxy whatever its key holds.
  * The hooks take a call of such a proxy that names a tool as a call of that
- * tool before they ask this question (`proxiedToolOf`).
+ * tool before they ask this question, and so a call of the gateway that can
+ * reach one of these servers (`bridges/hooks/proxied-call.ts`).
  */
 export function isMcpProxyCall(
   event: { readonly toolName: string; readonly input: object },
@@ -191,7 +194,7 @@ export function proxiedToolOf(
   return typeof spelling === "string" && spelling !== "" ? { serverKey, spelling } : undefined;
 }
 
-/** D-PO5-04: the identity of a call that asks a server's own proxy for `proxied`. */
+/** D-PO5-04: the identity of a call that asks a proxy for `proxied`. */
 export function proxiedIdentity(piName: string, proxied: ProxiedTool): McpToolIdentity {
   return { piName, builtinServer: undefined, memoryServer: proxied.serverKey, proxied };
 }
@@ -313,8 +316,8 @@ function literalToolOf(literal: string, server: FoldedServer): string | undefine
  * folded `<T>` no longer spells. A tool pi-mcp-adapter shortened is also
  * named by the full name the adapter cut (D-PG1-08). A tool of a server in
  * memory follows the rule of Pi's built-in MCP, with the server's key in place
- * of the registered name (D-PO5-04). A call of a server's own proxy is named by
- * the tool that it asks for, in each spelling the adapter accepts.
+ * of the registered name (D-PO5-04). A call of a proxy tool is named by the tool
+ * that it asks for, in each spelling the adapter accepts.
  */
 export function toolLiteralNames(literal: string, tool: McpToolIdentity): boolean {
   const server = toolServerOf(tool);
@@ -333,9 +336,44 @@ export function toolLiteralNames(literal: string, tool: McpToolIdentity): boolea
 }
 
 /**
+ * D-PO5-04: the tools `proxied` of a proxy's call, with the tool's own name in the
+ * place of a cut spelling when one of the hook literals `literals` names the tool. The
+ * hash of the spelling proves the name and the server, so then only such a tool
+ * stays. pi-mcp-adapter gives the own names of a memory server's tools to
+ * nobody, so without such a literal a cut spelling stays.
+ */
+export function readProxiedTools(
+  proxied: readonly ProxiedTool[],
+  literals: () => readonly string[],
+): readonly ProxiedTool[] {
+  if (!proxied.some(isCutSpelling)) {
+    return proxied;
+  }
+
+  const named = literals();
+  const read = proxied.flatMap((asked) => {
+    const { serverKey } = asked;
+    const server = memoryServerNames(serverKey);
+    const spelling = named
+      .map((literal) => literalToolOf(literal, server))
+      .find((tool) => tool !== undefined && proxiedToolIs(asked, tool));
+    return spelling === undefined ? [] : [{ serverKey, spelling }];
+  });
+  return read.length > 0 ? read : proxied;
+}
+
+/**
+ * D-PO5-04: whether the hook pattern `source` can name `tool`, a tool that a call
+ * of a proxy spells with a cut name, so that its whole name is not known.
+ */
+export function cutNameFitsPattern(source: string, { proxied }: McpToolIdentity): boolean {
+  return proxied !== undefined && isCutSpelling(proxied) && cutPatternMayName(proxied, source);
+}
+
+/**
  * The names of `tool` that a hook's pattern is tested against: the name that
- * the hooks see, and for a call of a server's own proxy each name that its
- * spelling can stand for (D-PO5-04).
+ * the hooks see, and for a call of a proxy tool each name that its spelling can
+ * stand for (D-PO5-04).
  */
 export function hookPatternNames(tool: McpToolIdentity): readonly string[] {
   const { memoryServer, proxied } = tool;
@@ -431,8 +469,9 @@ export function serverPrefixNames(prefix: string, tool: McpToolIdentity): boolea
  * tools. The folded `mcp__<server>__` is Pi's namespace of the server plus
  * `__`. When Pi cut the name inside that segment, and for every other tool,
  * the hook sees Pi's name (D-P5-05). A tool of a server in memory gets its
- * name in the same way, and a hash at the end of it stays (D-PO5-04). A call of
- * that server's own proxy gets the name of the tool that it asks for. When
+ * name in the same way, and a hash at the end of it stays (D-PO5-04). A call
+ * that asks a proxy for a tool of that server gets the tool's name as the call
+ * spells it, with `-` kept. When
  * dispatch recovers the adapter's full name from a hook literal, every hook
  * sees that name (D-PG1-08).
  */
@@ -443,7 +482,7 @@ export function claudeFormToolName(tool: McpToolIdentity): string {
   }
 
   if (tool.proxied !== undefined) {
-    return `${claudeServerPrefix(server)}${proxiedToolNames(tool.proxied)[0]}`;
+    return `${claudeServerPrefix(server)}${proxiedToolName(tool.proxied)}`;
   }
 
   const piPrefix = `${server.namespace}${SEGMENT_SEPARATOR}`;

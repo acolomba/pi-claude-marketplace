@@ -2,17 +2,25 @@ import assert from "node:assert/strict";
 import { describe, test } from "node:test";
 
 import {
-  isJudgedNestedCall,
+  judgedNestedTool,
+  namedByResult,
   proxiedArguments,
+  proxiedResultTool,
   recordProxiedCall,
 } from "../../../extensions/pi-claude-marketplace/bridges/hooks/proxied-call.ts";
 import { createHooksRuntime } from "../../../extensions/pi-claude-marketplace/bridges/hooks/runtime.ts";
 
 import type { HookToolView } from "../../../extensions/pi-claude-marketplace/bridges/hooks/mcp-tool-view.ts";
-import type { ToolCallEvent } from "../../../extensions/pi-claude-marketplace/platform/pi-api.ts";
+import type {
+  ToolCallEvent,
+  ToolResultEvent,
+} from "../../../extensions/pi-claude-marketplace/platform/pi-api.ts";
 
 const SERVER_KEY = "plugin_my-demo_srv_";
 const PROXY = "mcp__plugin_my_demo_srv_";
+const OTHER_KEY = "plugin_my-demo_other_";
+
+const NO_LITERALS = (): readonly string[] => [];
 
 function toolCall(
   toolName: string,
@@ -28,11 +36,28 @@ function toolCall(
   };
 }
 
-// The view of a session that registered `SERVER_KEY` in memory. A tool whose
-// name starts with that of the server's proxy is a tool of the server.
+function toolResult(
+  toolName: string,
+  input: Record<string, unknown>,
+  details: unknown,
+): ToolResultEvent {
+  return {
+    type: "tool_result",
+    toolCallId: "outer",
+    toolName,
+    input,
+    content: [],
+    isError: false,
+    details,
+  };
+}
+
+// The view of a session that registered `SERVER_KEY` and `OTHER_KEY` in memory. A
+// tool whose name starts with that of the first server's proxy is its tool.
 function memoryView(): HookToolView {
   return {
-    memoryServers: new Set([SERVER_KEY]),
+    memoryServers: new Set([SERVER_KEY, OTHER_KEY]),
+    gatewayServers: () => ({ keys: [SERVER_KEY, OTHER_KEY], certain: false }),
     identify: (piName) => ({
       piName,
       builtinServer: undefined,
@@ -46,24 +71,93 @@ function memoryView(): HookToolView {
 }
 
 describe("recordProxiedCall", () => {
-  for (const { title, toolName, input, proxied } of [
+  for (const { title, toolName, input, servers, doubt } of [
     {
       title: "keeps the tool that a call asks a server's own proxy for",
       toolName: PROXY,
       input: { tool: "get-it" },
-      proxied: { serverKey: SERVER_KEY, spelling: "get-it" },
+      servers: [SERVER_KEY],
     },
     {
       title: "keeps nothing for a search through the server's own proxy",
       toolName: PROXY,
       input: { search: "get" },
-      proxied: undefined,
+      servers: [],
     },
     {
-      title: "keeps nothing for a call of the mcp proxy",
+      title: "keeps the tool that a call asks the gateway for on a server",
       toolName: "mcp",
-      input: { tool: "get-it" },
-      proxied: undefined,
+      input: { tool: "get-it", server: OTHER_KEY },
+      servers: [OTHER_KEY],
+    },
+    {
+      title: "keeps the tool of each server that a gateway call without a server can reach",
+      toolName: "mcp",
+      input: { tool: "get-it", args: { text: "ping" } },
+      servers: [SERVER_KEY, OTHER_KEY],
+      doubt: { otherServers: true },
+    },
+    {
+      title: "reads an empty server of a gateway call as none",
+      toolName: "mcp",
+      input: { tool: "get-it", server: "", args: "" },
+      servers: [SERVER_KEY, OTHER_KEY],
+      doubt: { otherServers: true },
+    },
+    {
+      title: "reads the arguments of a gateway call from a JSON text",
+      toolName: "mcp",
+      input: { tool: "get-it", args: "{}" },
+      servers: [SERVER_KEY, OTHER_KEY],
+      doubt: { otherServers: true },
+    },
+    {
+      title: "keeps nothing for a gateway call on a server from the adapter's file",
+      toolName: "mcp",
+      input: { tool: "get-it", server: "github" },
+      servers: [],
+    },
+    {
+      title: "keeps nothing for a search through the gateway",
+      toolName: "mcp",
+      input: { search: "get" },
+      servers: [],
+    },
+    {
+      title: "keeps nothing for a gateway call with an empty tool",
+      toolName: "mcp",
+      input: { tool: "" },
+      servers: [],
+    },
+    {
+      title: "keeps nothing for a gateway call with an action",
+      toolName: "mcp",
+      input: { tool: "get-it", action: "auth-start" },
+      servers: [],
+    },
+    {
+      title: "keeps nothing for a gateway call that ends a task",
+      toolName: "mcp",
+      input: { tool: "get-it", cancelTask: "task-1" },
+      servers: [],
+    },
+    {
+      title: "keeps nothing for a gateway call whose arguments are no JSON",
+      toolName: "mcp",
+      input: { tool: "get-it", args: "{" },
+      servers: [],
+    },
+    {
+      title: "keeps nothing for a gateway call whose arguments are a list",
+      toolName: "mcp",
+      input: { tool: "get-it", args: ["ping"] },
+      servers: [],
+    },
+    {
+      title: "keeps nothing for a gateway call whose JSON arguments are no object",
+      toolName: "mcp",
+      input: { tool: "get-it", args: "[]" },
+      servers: [],
     },
   ]) {
     test(`${title} (D-PO5-04)`, () => {
@@ -71,58 +165,212 @@ describe("recordProxiedCall", () => {
       const runtime = createHooksRuntime();
 
       // act
-      recordProxiedCall(runtime, toolCall(toolName, input), memoryView());
+      recordProxiedCall(runtime, toolCall(toolName, input), memoryView(), NO_LITERALS);
 
       // assert
-      assert.deepStrictEqual(runtime.proxiedCall("outer"), proxied);
+      const kept = runtime.proxiedCall("outer")?.tools ?? [];
+      assert.deepStrictEqual(
+        kept,
+        servers.map((serverKey) => ({ serverKey, spelling: "get-it", ...doubt })),
+      );
+    });
+  }
+
+  test("keeps the own name of a tool that a hook literal reads out of a cut name (D-PO5-04)", () => {
+    // arrange
+    const runtime = createHooksRuntime();
+    const tool = "long_tool_name_".repeat(5);
+    const call = toolCall("mcp", {
+      tool: "mcp__plugin_my-demo_srv__long_tool_name_long_tool_name__477cddb8",
+    });
+
+    // act
+    recordProxiedCall(runtime, call, memoryView(), () => [`mcp__plugin_my-demo_srv__${tool}`]);
+
+    // assert
+    assert.deepStrictEqual(runtime.proxiedCall("outer"), {
+      tools: [{ serverKey: SERVER_KEY, spelling: tool }],
+      nested: false,
+    });
+  });
+
+  test("notes the nested call of a call that asked a proxy for a tool (D-PO5-04)", () => {
+    // arrange
+    const runtime = createHooksRuntime();
+    const hookToolView = memoryView();
+    recordProxiedCall(runtime, toolCall(PROXY, { tool: "get-it" }), hookToolView, NO_LITERALS);
+
+    // act
+    recordProxiedCall(
+      runtime,
+      toolCall(`${PROXY}__get_it`, {}, "outer"),
+      hookToolView,
+      NO_LITERALS,
+    );
+
+    // assert
+    assert.deepStrictEqual(runtime.proxiedCall("outer"), {
+      tools: [{ serverKey: SERVER_KEY, spelling: "get-it" }],
+      nested: true,
+    });
+  });
+});
+
+describe("judgedNestedTool", () => {
+  for (const { title, toolName, parent, judged } of [
+    {
+      title: "the tool that the proxy was asked for on the call's nested call of it",
+      toolName: `${PROXY}__get_it`,
+      parent: "outer",
+      judged: { serverKey: SERVER_KEY, spelling: "get-it" },
+    },
+    {
+      title: "none on a nested call of another tool of the server",
+      toolName: `${PROXY}__put_it`,
+      parent: "outer",
+      judged: undefined,
+    },
+    {
+      title: "none on a nested call of a tool that is not the server's",
+      toolName: "bash",
+      parent: "outer",
+      judged: undefined,
+    },
+    {
+      title: "none on a nested call of a call that asked no proxy",
+      toolName: `${PROXY}__get_it`,
+      parent: "another",
+      judged: undefined,
+    },
+    {
+      title: "none on a direct call",
+      toolName: `${PROXY}__get_it`,
+      parent: undefined,
+      judged: undefined,
+    },
+  ]) {
+    test(`gives ${title} (D-PO5-04)`, () => {
+      // arrange
+      const runtime = createHooksRuntime();
+      const hookToolView = memoryView();
+      recordProxiedCall(runtime, toolCall(PROXY, { tool: "get-it" }), hookToolView, NO_LITERALS);
+
+      // act
+      const nestedTool = judgedNestedTool(runtime, toolCall(toolName, {}, parent), hookToolView);
+
+      // assert
+      assert.deepStrictEqual(nestedTool, judged);
     });
   }
 });
 
-describe("isJudgedNestedCall", () => {
-  for (const { title, toolName, parent, judged } of [
+describe("proxiedResultTool", () => {
+  const first = { serverKey: SERVER_KEY, spelling: "get-it" };
+  const second = { serverKey: OTHER_KEY, spelling: "get-it", otherServers: true };
+  for (const { title, input, details, nested, resultTool } of [
     {
-      title: "the nested call of the tool that the proxy was asked for",
-      toolName: `${PROXY}__get_it`,
-      parent: "outer",
-      judged: true,
+      title: "the tool of the server that the result names",
+      input: { tool: "get-it" },
+      details: { mode: "call", server: OTHER_KEY },
+      nested: false,
+      resultTool: second,
     },
     {
-      title: "a nested call of another tool of the server",
-      toolName: `${PROXY}__put_it`,
-      parent: "outer",
-      judged: false,
+      title: "none for a result of a server that the call was not judged for",
+      input: { tool: "get-it" },
+      details: { mode: "call", server: "github" },
+      nested: false,
+      resultTool: undefined,
     },
     {
-      title: "a nested call of a tool that is not the server's",
-      toolName: "bash",
-      parent: "outer",
-      judged: false,
+      title: "none for a failure without details that can come from two servers",
+      input: { tool: "get-it" },
+      details: undefined,
+      nested: false,
+      resultTool: undefined,
     },
     {
-      title: "a nested call of a call that asked no proxy",
-      toolName: `${PROXY}__get_it`,
-      parent: "another",
-      judged: false,
+      title: "the tool of the only server for a failure without details",
+      input: { tool: "get-it", server: SERVER_KEY },
+      details: undefined,
+      nested: false,
+      resultTool: first,
     },
     {
-      title: "a direct call",
-      toolName: `${PROXY}__get_it`,
-      parent: undefined,
-      judged: false,
+      title: "none for a call that a nested call followed",
+      input: { tool: "get-it", server: SERVER_KEY },
+      details: { mode: "call", server: SERVER_KEY },
+      nested: true,
+      resultTool: undefined,
     },
   ]) {
-    test(`says of ${title} whether its hooks ran: ${judged} (D-PO5-04)`, () => {
+    test(`gives ${title} (D-PO5-04)`, () => {
       // arrange
       const runtime = createHooksRuntime();
       const hookToolView = memoryView();
-      recordProxiedCall(runtime, toolCall(PROXY, { tool: "get-it" }), hookToolView);
+      recordProxiedCall(runtime, toolCall("mcp", input), hookToolView, NO_LITERALS);
+      const nestedCalls = nested ? [toolCall(`${PROXY}__get_it`, {}, "outer")] : [];
+      nestedCalls.forEach((call) => {
+        recordProxiedCall(runtime, call, hookToolView, NO_LITERALS);
+      });
 
       // act
-      const hooksRan = isJudgedNestedCall(runtime, toolCall(toolName, {}, parent), hookToolView);
+      const proxied = proxiedResultTool(runtime, toolResult("mcp", input, details), hookToolView);
 
       // assert
-      assert.strictEqual(hooksRan, judged);
+      assert.deepStrictEqual(proxied, resultTool);
+    });
+  }
+
+  for (const { title, toolName, resultTool } of [
+    { title: "the tool of a call of the server's own proxy", toolName: PROXY, resultTool: first },
+    { title: "none for a call of the gateway", toolName: "mcp", resultTool: undefined },
+  ]) {
+    test(`gives ${title} that no hook runtime kept (D-PO5-04)`, () => {
+      // act
+      const proxied = proxiedResultTool(
+        createHooksRuntime(),
+        toolResult(toolName, { tool: "get-it" }, undefined),
+        memoryView(),
+      );
+
+      // assert
+      assert.deepStrictEqual(proxied, resultTool);
+    });
+  }
+});
+
+describe("namedByResult", () => {
+  const asked = { serverKey: SERVER_KEY, spelling: "get_it", otherServers: true } as const;
+  for (const { title, details, named } of [
+    {
+      title: "the tool's own name from the details of its server",
+      details: { server: SERVER_KEY, tool: "get-it" },
+      named: { serverKey: SERVER_KEY, spelling: "get-it" },
+    },
+    {
+      title: "the tool as asked for the details of another server",
+      details: { server: OTHER_KEY, tool: "get-it" },
+      named: asked,
+    },
+    {
+      title: "the tool as asked for details that name a resource",
+      details: { server: SERVER_KEY, tool: "stub://notes" },
+      named: asked,
+    },
+    {
+      title: "the tool as asked for details without a tool",
+      details: { server: SERVER_KEY },
+      named: asked,
+    },
+    { title: "the tool as asked for no details", details: undefined, named: asked },
+  ]) {
+    test(`gives ${title} (D-PO5-04)`, () => {
+      // act
+      const resultTool = namedByResult(asked, toolResult("mcp", {}, details));
+
+      // assert
+      assert.deepStrictEqual(resultTool, named);
     });
   }
 });
@@ -157,4 +405,17 @@ describe("proxiedArguments", () => {
       assert.deepStrictEqual(event.input, { tool: "get-it", args: { text: "from-hook" } });
     });
   }
+
+  test("puts the object of the gateway's JSON text into the call, so the gateway reads what a hook writes (D-PO5-04)", () => {
+    // arrange
+    const event = toolCall("mcp", { tool: "get-it", args: '{"text":"ping"}' });
+
+    // act
+    const toolInput = proxiedArguments(event);
+
+    // assert
+    assert.deepStrictEqual(toolInput, { text: "ping" });
+    toolInput.text = "from-hook";
+    assert.deepStrictEqual(event.input, { tool: "get-it", args: { text: "from-hook" } });
+  });
 });

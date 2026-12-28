@@ -2,55 +2,119 @@ import assert from "node:assert/strict";
 import { describe, test } from "node:test";
 
 import {
+  cutPatternMayName,
+  isCutSpelling,
   nestedToolIsProxied,
   proxiedPatternNames,
   proxiedToolIs,
-  proxiedToolNames,
+  proxiedToolName,
+  spellingNamesServer,
 } from "../../../../extensions/pi-claude-marketplace/domain/components/hooks/proxied-tool-names.ts";
 
 const SERVER_KEY = "plugin_my-demo_srv_";
 const LONG_TOOL = "long_tool_name_".repeat(5);
-// The kept part of `mcp__plugin_my_demo_srv__` and `LONG_TOOL`, and a hash.
-const CUT_SPELLING = "mcp__plugin_my_demo_srv__long_tool_name_long_tool_name__0a1b2c3d";
-// The kept part of `LONG_TOOL` alone, and a hash.
-const CUT_BARE_SPELLING = `${LONG_TOOL.slice(0, 55)}_0a1b2c3d`;
+// The names that pi-mcp-adapter cuts `LONG_TOOL` to, with the server's prefix and
+// without one.
+const CUT_SPELLING = "mcp__plugin_my_demo_srv__long_tool_name_long_tool_name__477cddb8";
+const CUT_BARE_SPELLING = "long_tool_name_long_tool_name_long_tool_name_long_tool__0a650751";
+// A server whose key leaves no room for a tool, and the name that pi-mcp-adapter
+// gives its tool `delete_namespace`.
+const LONG_KEY = "plugin_kubernetes-operations_kubernetes-cluster-admin_";
+const KEYLESS_SPELLING = "mcp__plugin_kubernetes-operations_kubernetes-cluster-ad_b5359fe7";
 
-describe("proxiedToolNames", () => {
-  for (const { title, spelling, names } of [
-    { title: "the tool's own name", spelling: "get-it", names: ["get_it"] },
+describe("spellingNamesServer", () => {
+  for (const { title, serverKey, spelling, named } of [
     {
-      title: "the name after the server's key",
+      title: "the server's name before a tool",
+      serverKey: SERVER_KEY,
       spelling: "plugin_my-demo_srv__get-it",
-      names: ["get_it", "plugin_my_demo_srv__get_it"],
+      named: true,
     },
     {
-      title: "the name after mcp__ and the server's key",
-      spelling: "mcp__plugin_my-demo_srv__get-it",
-      names: ["get_it", "mcp__plugin_my_demo_srv__get_it"],
+      title: "the server's name with no tool after it",
+      serverKey: SERVER_KEY,
+      spelling: "mcp__plugin_my-demo_srv__",
+      named: false,
+    },
+    { title: "a tool's own name", serverKey: SERVER_KEY, spelling: "get-it", named: false },
+    {
+      title: "a cut name that ends inside the server's name",
+      serverKey: LONG_KEY,
+      spelling: KEYLESS_SPELLING,
+      named: true,
     },
     {
-      title: "the name after the key in the adapter's older encoding",
-      spelling: "plugin_5f_my_2d_demo_5f_srv_5f__get-it",
-      names: ["get_it", "plugin_5f_my_2d_demo_5f_srv_5f__get_it"],
-    },
-    {
-      title: "the server's prefix with no name after it",
-      spelling: "plugin_my-demo_srv__",
-      names: ["plugin_my_demo_srv__"],
+      title: "a cut name of another server",
+      serverKey: LONG_KEY,
+      spelling: CUT_BARE_SPELLING,
+      named: false,
     },
   ]) {
-    test(`gives the folded names that ${title} can mean (D-PO5-04)`, () => {
+    test(`says of ${title} whether it names the server: ${named} (D-PO5-04)`, () => {
       // act
-      const toolNames = proxiedToolNames({ serverKey: SERVER_KEY, spelling });
+      const namesServer = spellingNamesServer(serverKey, spelling);
 
       // assert
-      assert.deepStrictEqual(toolNames, names);
+      assert.strictEqual(namesServer, named);
+    });
+  }
+});
+
+describe("proxiedToolName", () => {
+  for (const { title, serverKey = SERVER_KEY, spelling, name } of [
+    { title: "a - of the tool", spelling: "get-it", name: "get-it" },
+    {
+      title: "a - behind a prefix that spells the server with _",
+      spelling: "mcp__plugin_my_demo_srv__get-it",
+      name: "get-it",
+    },
+    {
+      title: "a - behind the server's key",
+      spelling: "plugin_my-demo_srv__get-it",
+      name: "get-it",
+    },
+    {
+      title: "a - behind the server's key in the adapter's older encoding",
+      spelling: "plugin_5f_my_2d_demo_5f_srv_5f__get-it",
+      name: "get-it",
+    },
+    {
+      title: "the whole spelling of a prefix with no tool after it",
+      spelling: "plugin_my-demo_srv__",
+      name: "plugin_my-demo_srv__",
+    },
+    { title: "a _ that the call spells", spelling: "get_it", name: "get_it" },
+    { title: "a _ for another character", spelling: "get.it-now", name: "get_it-now" },
+    {
+      title: "the kept part and the hash of a cut name",
+      spelling: CUT_SPELLING,
+      name: "long_tool_name_long_tool_name__477cddb8",
+    },
+    {
+      title: "only the hash of a name that is cut inside the server's part",
+      serverKey: LONG_KEY,
+      spelling: KEYLESS_SPELLING,
+      name: "b5359fe7",
+    },
+    {
+      title: "only the hash of a name that is cut before its first letter",
+      serverKey: LONG_KEY,
+      spelling: "plugin_kubernetes-operations_kubernetes-cluster-admin___ddb51686",
+      name: "ddb51686",
+    },
+  ]) {
+    test(`gives ${title} to the hooks (D-PO5-04)`, () => {
+      // act
+      const toolName = proxiedToolName({ serverKey, spelling });
+
+      // assert
+      assert.strictEqual(toolName, name);
     });
   }
 });
 
 describe("proxiedToolIs", () => {
-  for (const { title, spelling, toolName, asked } of [
+  for (const { title, serverKey = SERVER_KEY, spelling, toolName, asked } of [
     { title: "the same name", spelling: "get-it", toolName: "get-it", asked: true },
     { title: "a name with - for _", spelling: "get_it", toolName: "get-it", asked: true },
     {
@@ -59,38 +123,125 @@ describe("proxiedToolIs", () => {
       toolName: "get-it",
       asked: true,
     },
+    {
+      title: "the whole spelling, which can be the tool's own name",
+      spelling: "plugin_my-demo_srv__get-it",
+      toolName: "plugin_my-demo_srv__get-it",
+      asked: true,
+    },
     { title: "another name", spelling: "get-it", toolName: "put-it", asked: false },
     {
-      title: "the name that a cut spelling with the server's prefix starts",
+      title: "the name that a cut spelling with the server's prefix is made of",
       spelling: CUT_SPELLING,
       toolName: LONG_TOOL,
       asked: true,
     },
     {
-      title: "the name that a cut spelling without a prefix starts",
+      title: "the name that a cut spelling with the server's key is made of",
+      spelling: "plugin_my-demo_srv__long_tool_name_long_tool_name_long__3c72f2bd",
+      toolName: LONG_TOOL,
+      asked: true,
+    },
+    {
+      title: "the name that a cut spelling without a prefix is made of",
       spelling: CUT_BARE_SPELLING,
       toolName: LONG_TOOL,
       asked: true,
     },
     {
-      title: "another name beside a cut spelling",
-      spelling: CUT_SPELLING,
-      toolName: `other_${LONG_TOOL}`,
+      title: "a name with - whose cut spelling has the hash of the name with _",
+      spelling: "mcp__plugin_my-demo_srv__delete_all_the_things_of_a_ver_e0a7135a",
+      toolName: "delete-all-the-things-of-a-very-long-name",
+      asked: true,
+    },
+    {
+      title: "the name behind a cut spelling that shows only the server",
+      serverKey: LONG_KEY,
+      spelling: KEYLESS_SPELLING,
+      toolName: "delete_namespace",
+      asked: true,
+    },
+    {
+      title: "another name beside a cut spelling that shows only the server",
+      serverKey: LONG_KEY,
+      spelling: KEYLESS_SPELLING,
+      toolName: "list_pods",
       asked: false,
     },
     {
-      title: "a name beside a cut spelling that is too short to be cut",
+      title: "another name with the kept part of a cut spelling",
       spelling: CUT_SPELLING,
-      toolName: "long_tool_name_long_tool_name_",
+      toolName: `${LONG_TOOL}other`,
       asked: false,
     },
   ]) {
     test(`says of ${title} whether the call can ask for it: ${asked} (D-PO5-04)`, () => {
       // act
-      const matches = proxiedToolIs({ serverKey: SERVER_KEY, spelling }, toolName);
+      const matches = proxiedToolIs({ serverKey, spelling }, toolName);
 
       // assert
       assert.strictEqual(matches, asked);
+    });
+  }
+});
+
+describe("isCutSpelling", () => {
+  for (const { title, spelling, cut } of [
+    { title: "a cut name", spelling: KEYLESS_SPELLING, cut: true },
+    { title: "a whole name", spelling: "get-it", cut: false },
+    { title: "a longer name that ends like a cut one", spelling: `x${CUT_SPELLING}`, cut: false },
+  ]) {
+    test(`says whether ${title} is cut: ${cut} (D-PO5-04)`, () => {
+      // act
+      const isCut = isCutSpelling({ serverKey: SERVER_KEY, spelling });
+
+      // assert
+      assert.strictEqual(isCut, cut);
+    });
+  }
+});
+
+describe("cutPatternMayName", () => {
+  for (const { title, source, may } of [
+    { title: "the tool's own name", source: "delete_namespace", may: true },
+    { title: "a text for the tools of every server", source: "mcp__.*__delete_.*", may: true },
+    {
+      title: "the tool's whole name",
+      source: "^mcp__plugin_kubernetes-operations_kubernetes-cluster-admin__delete_namespace$",
+      may: true,
+    },
+    { title: "a start of the server's name", source: "^mcp__plugin_kube.*_namespace", may: true },
+    {
+      title: "a character that a ? makes optional",
+      source: "mcp__plugin_kubernetesx?-operations.*",
+      may: true,
+    },
+    { title: "another server beside the tool", source: "mcp__github__.*|namespace$", may: true },
+    { title: "another server", source: "mcp__github__.*", may: false },
+    { title: "other tools at the start of the name", source: "^Edit|^mcp__github__.*", may: false },
+  ]) {
+    test(`says of ${title} whether it can name a tool that a cut spelling hides: ${may} (D-PO5-04)`, () => {
+      // act
+      const canName = cutPatternMayName(
+        { serverKey: LONG_KEY, spelling: KEYLESS_SPELLING },
+        source,
+      );
+
+      // assert
+      assert.strictEqual(canName, may);
+    });
+  }
+
+  for (const { title, source, may } of [
+    { title: "the kept part", source: "mcp__plugin_my-demo_srv__long_tool.*end$", may: true },
+    { title: "another tool", source: "mcp__plugin_my-demo_srv__list_.*", may: false },
+  ]) {
+    test(`compares ${title} with the part of the tool that a cut spelling shows: ${may} (D-PO5-04)`, () => {
+      // act
+      const canName = cutPatternMayName({ serverKey: SERVER_KEY, spelling: CUT_SPELLING }, source);
+
+      // assert
+      assert.strictEqual(canName, may);
     });
   }
 });
@@ -107,6 +258,11 @@ describe("proxiedPatternNames", () => {
       title: "three spellings of a name with more separators than the limit",
       spelling: "a-b_c_d_e_f_g_h",
       names: ["a_b_c_d_e_f_g_h", "a-b_c_d_e_f_g_h", "a-b-c-d-e-f-g-h"],
+    },
+    {
+      title: "the one name that the hooks see of a cut name",
+      spelling: CUT_SPELLING,
+      names: ["long_tool_name_long_tool_name__477cddb8"],
     },
   ]) {
     test(`gives ${title} (D-PO5-04)`, () => {
