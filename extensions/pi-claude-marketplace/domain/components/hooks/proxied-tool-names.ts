@@ -51,8 +51,8 @@ export interface ProxiedTool {
   readonly otherServers?: true;
 }
 
-/** `name` with each character outside `[A-Za-z0-9_]` as `_`, as Pi's names have it. */
-export function foldedToolText(name: string): string {
+// `name` with each character outside `[A-Za-z0-9_]` as `_`, as Pi's names have it.
+function foldedToolText(name: string): string {
   return name.replaceAll(FOLDED_CHARACTER, "_");
 }
 

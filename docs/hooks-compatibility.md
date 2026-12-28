@@ -745,7 +745,7 @@ A hook that denies a tool therefore also holds in a background agent that calls 
 
 Some calls do not tell which tool they reach. A guard must not miss such a call, so a hook can run once too often:
 
-- A call of `mcp` with a tool name and no `server` can reach each server that has such a tool. The hooks run for each server without an entry that can have the tool, and the first denial stops the call. A hook can then run for a call that reaches another server.
+- A call of `mcp` with a tool name and no `server` can reach each server that has such a tool. pi-mcp-adapter also runs a tool that Pi does not list, for example one that an agent disallows. So the hooks run for every server without an entry, and the first denial stops the call. A hook can then run for a call that reaches another server. This does not happen when the call holds a `server`, or the full name of a plugin's tool, which starts with `mcp__plugin_`.
 - pi-mcp-adapter also accepts a tool by its shortened name, which ends in a hash. If a matcher or an `if` field holds the full name, every hook gets the full name. Otherwise the hook gets the shortened name. Then a server prefix, a catch-all, and a pattern that can match the tool still fire.
 
 In both cases, a hook can run for a tool that it is not for. When this is possible, a changed input stops the call, and the message tells the model to call the tool again with `server` or by its own name. A hook that fires for every tool can still change the input.

@@ -93,7 +93,7 @@ import { parseRecordingHooks, publishRecordingHooks } from "./hook-files.ts";
 import { HOOK_RUNS_LOG } from "./hook-recorder.ts";
 import { writeAdapterOnboardingSeed } from "./mcp-implementation.ts";
 import { publishStubMcpServer } from "./mcp-server-files.ts";
-import { readStubRequests } from "./mcp-stub-server.ts";
+import { readStubRequests, STUB_OTHER_TOOL_VARIABLE } from "./mcp-stub-server.ts";
 import { writeMarketplace } from "./path-marketplace.ts";
 import { runCommandPayloads, startSession } from "./pi-commands.ts";
 import { PiProcess } from "./pi-process.ts";
@@ -241,6 +241,8 @@ export interface RealChildFixtureOptions {
    * server names it, so the server runs without an entry (D-PO5-01).
    */
   readonly mcpArgumentSecret?: RealChildSavedOption;
+  /** The name of a second tool that the server of `mcpArgumentSecret` lists. */
+  readonly mcpOtherTool?: string;
   /** Turns pi-subagents' workflow scripts off, so that one call can hold an `options.chain`. */
   readonly workflowScripts?: false;
   /** A directory that holds the compile cache of every Pi of the run. */
@@ -682,12 +684,14 @@ async function writeSavedOption(
 // `marketplace`, names it in the last argument of the server in `mcpFile`, and
 // saves `value` for it in the secrets file of the user scope at `agentDir`,
 // under the plugin name and that folder (D-PO-06). The stub server takes its
-// tool as an argument before that one.
+// tool as an argument before that one, and it lists the tool `otherTool` too when
+// that is given.
 async function writeArgumentSecret(
   marketplace: string,
   agentDir: string,
   mcpFile: string,
   { key, value }: RealChildSavedOption,
+  otherTool?: string,
 ): Promise<void> {
   await declareOption(marketplace, key, { sensitive: true });
   const { mcpServers } = JSON.parse(await readFile(mcpFile, "utf8")) as {
@@ -696,7 +700,9 @@ async function writeArgumentSecret(
   const server = mcpServers[MCP_SERVER];
   assert.ok(server !== undefined, "the plugin declares its stub mcp server");
   const args = [...server.args, STUB_TOOL, `\${user_config.${key}}`];
-  await writeFile(mcpFile, JSON.stringify({ mcpServers: { [MCP_SERVER]: { ...server, args } } }));
+  const env = otherTool === undefined ? {} : { env: { [STUB_OTHER_TOOL_VARIABLE]: otherTool } };
+  const named = { ...server, args, ...env };
+  await writeFile(mcpFile, JSON.stringify({ mcpServers: { [MCP_SERVER]: named } }));
   const saved = { marketplace: MARKETPLACE, options: { [key]: value } };
   await writeFile(
     path.join(agentDir, "claude-plugins.secrets.json"),
@@ -752,7 +758,13 @@ async function createFixture(
   }
 
   if (options.mcpArgumentSecret !== undefined) {
-    await writeArgumentSecret(marketplace, agentDir, mcpFile, options.mcpArgumentSecret);
+    await writeArgumentSecret(
+      marketplace,
+      agentDir,
+      mcpFile,
+      options.mcpArgumentSecret,
+      options.mcpOtherTool,
+    );
   }
 
   const agentsDir = path.join(marketplace, "plugins", PLUGIN, "agents");
@@ -1670,6 +1682,7 @@ const NAMED_CALLS: Readonly<Record<string, ScriptedToolCall>> = {
   "stub mcp tool": { tool: MCP_TOOL, arguments: { text: "pg3" } },
   "stub mcp server tool": SERVER_TOOL_CALL,
   "unoffered stub mcp server tool": { ...SERVER_TOOL_CALL, unoffered: true },
+  "stub tool through mcp": { ...SERVER_TOOL_CALL, tool: "mcp" },
 };
 
 // A `write <file>` call writes the line `from-child` to the project file `file`.
@@ -1725,8 +1738,8 @@ function tableRecords(
  * gives an agent with an empty body. A
  * table without the `body` column gives every agent the body "Run the tools
  * the task names.". `tool calls` names the calls the agent's child makes, from
- * `bash`, `failing read`, `stub mcp tool`, `stub mcp server tool`, and
- * `write <file>`, separated by commas. A `final model call` cell is `answers`, the default, or `fails`,
+ * `bash`, `failing read`, `stub mcp tool`, `stub mcp server tool`,
+ * `stub tool through mcp`, and `write <file>`, separated by commas. A `final model call` cell is `answers`, the default, or `fails`,
  * which answers the child's model call after its tool calls with an HTTP 400
  * error. An optional last column, `launching skill limits`, gives the
  * `disallowed-tools` of a skill that the user types to launch the child; an

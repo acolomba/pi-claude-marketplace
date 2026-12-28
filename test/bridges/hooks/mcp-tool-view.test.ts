@@ -292,14 +292,25 @@ for (const { description, listed, keys } of [
   });
 }
 
-for (const { description, keys, reads, servers } of [
+for (const { description, keys, reads, certain } of [
   {
-    description: "the servers that Pi's tool list leaves",
+    description: "the only registered key as certain, because Pi lists its tool,",
+    keys: [MEMORY_KEY],
+    reads: 1,
+    certain: true,
+  },
+  {
+    description: "each of two registered keys",
     keys: [MEMORY_KEY, "plugin_demo_other_"],
     reads: 1,
-    servers: ["plugin_demo_other_"],
+    certain: false,
   },
-  { description: "none and reads nothing with no registered key", keys: [], reads: 0, servers: [] },
+  {
+    description: "none and reads nothing with no registered key",
+    keys: [],
+    reads: 0,
+    certain: false,
+  },
 ]) {
   test(`gives ${description} for a tool that a gateway call names (D-PO5-04)`, () => {
     // arrange
@@ -310,10 +321,10 @@ for (const { description, keys, reads, servers } of [
     const hookToolView = createHookToolView(pi, { memoryServers: new Set(keys) });
 
     // act
-    const reached = hookToolView.gatewayServers("get-it");
+    const reached = hookToolView.gatewayServers("echo");
 
     // assert
-    assert.deepStrictEqual(reached, { keys: servers, certain: false });
+    assert.deepStrictEqual(reached, { keys, certain });
     verify(pi);
   });
 }
