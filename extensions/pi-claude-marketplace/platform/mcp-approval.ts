@@ -105,19 +105,37 @@ function checkOrFailure(
 // The id of the request whose emit this extension last heard.
 const heardRequest = new AsyncLocalStorage<string>();
 
+/** What this extension can tell about the emit of a request, when another one claims it. */
+interface RequestEmit {
+  /** Whether the emit can still run. The adapter takes a claim only while it runs. */
+  readonly canRun: () => boolean;
+  /** Whether the code that asks belongs to the emit for certain. */
+  readonly isAsking: () => boolean;
+}
+
 /**
- * Gives a function that says whether the emit of the request `requestId` still runs,
- * because the adapter takes a claim only then. A microtask ends it. An earlier listener
- * can have a microtask before that one, but its code after an `await` keeps the context
- * from before this listener, so it does not find the id.
+ * Follows the emit of the request `requestId`. The first tick or microtask after it ends
+ * it. An earlier listener can have a tick or a microtask before that one, but such code
+ * keeps the context from before this listener, so it does not find the id. A listener
+ * that is bound to a context of its own does not find it either.
  */
-function emitOf(requestId: string): () => boolean {
+function emitOf(requestId: string): RequestEmit {
   let running = true;
-  heardRequest.enterWith(requestId);
-  queueMicrotask(() => {
+  const end = (): void => {
     running = false;
-  });
-  return () => running && heardRequest.getStore() === requestId;
+  };
+
+  heardRequest.enterWith(requestId);
+  process.nextTick(end);
+  queueMicrotask(end);
+  return { canRun: () => running, isAsking: () => heardRequest.getStore() === requestId };
+}
+
+// The answer of `handler`, but its permission does not count. The adapter then follows
+// its own rules.
+async function withoutPermission(handler: ApprovalHandler): Promise<unknown> {
+  const answer = await handler();
+  return answer === "allow_once" || answer === "allow_for_session" ? "abstain" : answer;
 }
 
 // Whether the user stopped the call. The adapter then waits for no answer anymore.
@@ -129,20 +147,22 @@ function isStopped({ signal }: { readonly signal?: unknown }): boolean {
  * Claims `request` for `answer`, and gives `answer` the handler of the next extension
  * that claims it. The next claim must reach this extension, so a request whose `claim`
  * cannot be replaced is not claimed at all: a denial of that extension would be lost.
+ * When it is not certain that the adapter would take the claim, a denial counts and a
+ * permission does not.
  */
 function claimWithNext(
   request: { readonly requestId: string; claim: Claim },
   answer: (next: ApprovalHandler) => Promise<unknown>,
 ): boolean {
   const { claim } = request;
-  const isEmitting = emitOf(request.requestId);
+  const emit = emitOf(request.requestId);
   let next: ApprovalHandler | undefined;
   const claimNext: Claim = (handler) => {
-    if (next !== undefined || !isEmitting()) {
+    if (next !== undefined || !emit.canRun()) {
       return false;
     }
 
-    next = handler;
+    next = emit.isAsking() ? handler : () => withoutPermission(handler);
     return true;
   };
 
@@ -197,7 +217,7 @@ export function onMcpToolReached(
     });
     if (!claimed) {
       hookDebugLog(
-        `mcp-approval: no hook judges a call to ${server}, because another extension holds its request`,
+        `mcp-approval: no hook judges a call to ${server}, because another extension answers its request or locked it`,
         "mcp",
       );
     }

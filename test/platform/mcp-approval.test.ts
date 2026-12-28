@@ -1,4 +1,5 @@
 import assert from "node:assert/strict";
+import { AsyncResource } from "node:async_hooks";
 import { test } from "node:test";
 import { setImmediate } from "node:timers/promises";
 
@@ -200,36 +201,99 @@ test("takes no claim once the check has started (D-PO5-04)", async () => {
   assert.deepStrictEqual([decision, isTaken], ["abstain", false]);
 });
 
-for (const { title, isLoadedFirst } of [
-  { title: "loaded later", isLoadedFirst: false },
-  { title: "loaded first", isLoadedFirst: true },
+for (const { title, defer } of [
+  { title: "in a microtask", defer: queueMicrotask },
+  {
+    title: "in a tick",
+    defer: (claim: () => void) => {
+      process.nextTick(claim);
+    },
+  },
 ]) {
-  test(`takes no late claim from an extension that was ${title}, as the adapter does (D-PO5-04)`, async () => {
+  for (const isLoadedFirst of [false, true]) {
+    const order = isLoadedFirst ? "first" : "later";
+    test(`counts no permission that an extension loaded ${order} claims ${title} after the request (D-PO5-04)`, async () => {
+      // arrange
+      const bus = createEventBus();
+      const claimLate = (request: unknown): void => {
+        defer(() => {
+          (request as { readonly claim: Claim }).claim(() => "allow_once");
+        });
+      };
+
+      if (isLoadedFirst) {
+        bus.on(CHANNEL, claimLate);
+      }
+
+      onMcpToolReached(bus, () => () => Promise.resolve(undefined));
+      if (!isLoadedFirst) {
+        bus.on(CHANNEL, claimLate);
+      }
+
+      // act
+      // A tick comes before the microtasks only when no microtask sends the request.
+      const decision = await new Promise((resolve) => {
+        setTimeout(() => {
+          resolve(askForApproval(bus));
+        }, 0);
+      });
+
+      // assert
+      assert.strictEqual(decision, "abstain");
+    });
+  }
+}
+
+for (const { answer, expected } of [
+  { answer: "deny", expected: "deny" },
+  {
+    answer: { decision: "deny", reason: "not here" },
+    expected: { decision: "deny", reason: "not here" },
+  },
+  { answer: "allow_once", expected: "abstain" },
+  { answer: "allow_for_session", expected: "abstain" },
+]) {
+  test(`answers ${JSON.stringify(expected)} for ${JSON.stringify(answer)} of an extension whose listener has a context of its own (D-PO5-04)`, async () => {
     // arrange
     const bus = createEventBus();
-    const claims: boolean[] = [];
-    const claimLate = (request: unknown): void => {
-      void Promise.resolve().then(() => {
-        claims.push((request as { readonly claim: Claim }).claim(() => "allow_once"));
-      });
-    };
-
-    if (isLoadedFirst) {
-      bus.on(CHANNEL, claimLate);
-    }
-
     onMcpToolReached(bus, () => () => Promise.resolve(undefined));
-    if (!isLoadedFirst) {
-      bus.on(CHANNEL, claimLate);
-    }
+    bus.on(
+      CHANNEL,
+      AsyncResource.bind((request: unknown) => {
+        (request as { readonly claim: Claim }).claim(() => answer);
+      }),
+    );
 
     // act
     const decision = await askForApproval(bus);
 
     // assert
-    assert.deepStrictEqual([decision, claims], ["abstain", [false]]);
+    assert.deepStrictEqual(decision, expected);
   });
 }
+
+test("keeps the denial of an extension that sends a request itself before it claims (D-PO5-04)", async () => {
+  // arrange
+  const bus = createEventBus();
+  let isInner = false;
+  onMcpToolReached(bus, () => () => Promise.resolve(undefined));
+  bus.on(CHANNEL, (request) => {
+    if (isInner) {
+      return;
+    }
+
+    isInner = true;
+    void askForApproval(bus, { ...approvalRequest(), requestId: "request-2" });
+    isInner = false;
+    (request as { readonly claim: Claim }).claim(() => "deny");
+  });
+
+  // act
+  const decision = await askForApproval(bus);
+
+  // assert
+  assert.strictEqual(decision, "deny");
+});
 
 test("asks every check of a call, one after the other (D-PO5-04)", async () => {
   // arrange
@@ -319,7 +383,7 @@ for (const { title, hold } of [
     // assert
     assert.strictEqual(decision, "deny");
     assert.deepStrictEqual(logged, [
-      "[mcp] mcp-approval: no hook judges a call to plugin_demo_srv_, because another extension holds its request",
+      "[mcp] mcp-approval: no hook judges a call to plugin_demo_srv_, because another extension answers its request or locked it",
     ]);
   });
 }
@@ -339,7 +403,7 @@ test("leaves a call to the extension that claimed it first (D-PO5-04)", async (t
   // assert
   assert.strictEqual(decision, "allow_once");
   assert.deepStrictEqual(logged, [
-    "[mcp] mcp-approval: no hook judges a call to plugin_demo_srv_, because another extension holds its request",
+    "[mcp] mcp-approval: no hook judges a call to plugin_demo_srv_, because another extension answers its request or locked it",
   ]);
 });
 

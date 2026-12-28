@@ -758,7 +758,7 @@ pi-mcp-adapter tells other extensions which server and which tool a call reaches
 - A direct call of a tool whose name Pi shows in another form. For example, `mcp__.*__(?!get_).*` runs for a tool `get-issue`, which Pi lists as `get_issue`. A pattern also finds a name with more than six `_`, and a full name finds a tool whose own name holds a `.` or a `/`.
 - A call that another extension sends to pi-mcp-adapter, and a call from the page of an MCP app. In place of the id of a tool call, such a hook gets an id that pi-mcp-adapter made.
 
-The calls of `mcp_tool` hooks run no hook, so that no hook starts itself. A hook runs a second time when another extension changed the arguments after it, or when they hold more than 10,000 values.
+The calls of `mcp_tool` hooks run no hook, so that no hook starts itself. A hook runs a second time when another extension changed the arguments after it, or when they hold more than 10,000 values or 256 levels.
 
 A hook can deny the call at this time, and the model reads the reason. For a call from another extension or from a page, you see the reason as a message of the hook. The other extension gets only an error, and the page reads only that the call was blocked, because a reason can hold private text. A hook cannot change the input anymore, so a changed input stops the call, and the message tells the model to call the tool through `mcp` with `server` and `tool`. That call runs the hook before it starts. `continue: false` stops the call but not the turn.
 
@@ -766,7 +766,7 @@ A hook can deny the call at this time, and the model reads the reason. For a cal
 
 A `PreToolUse` hook with `*`, or with no `matcher`, runs for every call that the model makes to a server without an entry. A hook for one tool or one server can miss a call, and for some calls no hook runs:
 
-- A call to a server without an entry, while another extension answers the approval requests of pi-mcp-adapter first. Then the check just before the call does not run. A hook with `*` still runs for the calls of the model, but not for a call from another extension or from a page. To close this gap, remove that extension.
+- A call to a server without an entry, while another extension answers the approval requests of pi-mcp-adapter first, or makes them read-only. Then the check just before the call does not run. A hook with `*` still runs for the calls of the model, but not for a call from another extension or from a page. To close this gap, remove that extension.
 - A call that another extension or the page of an MCP app makes to a server with an entry in `mcp-adapter.json`. No hook runs for it. Set `approveTools` for the server in `mcp-adapter.json`, so pi-mcp-adapter asks you before the call.
 - A call through a proxy tool to a server with an entry, when pi-mcp-adapter runs it inside the proxy. Leave `MCP_DIRECT_TOOLS=__none__` out, or set `approveTools`.
 - A call of a tool of a server with an entry, when the tool's name is over 64 characters and holds a character such as `/`. A full name does not match it. Use a server prefix, such as `mcp__plugin_my-plugin_srv__.*`.

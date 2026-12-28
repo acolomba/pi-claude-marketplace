@@ -148,3 +148,9 @@ The other feature files were not run. The end of the phase runs them.
 ### Threat Flags after the review
 
 None -- the fixes add no surface. The user now reads the reason of a denied call from another extension or a page, through the hook notice that other hooks use.
+
+## After the second audit
+
+The auditor ran the probes again. T-05-73 to T-05-79 are closed. One new weakness came from `enterWith`: a claim that does not find the request's id was refused, so the denial of a permission extension was lost when its listener has a context of its own, or when it sends a request itself before it claims (T-05-84). A claim in `process.nextTick` could also count when no microtask sent the request.
+
+A doubtful claim can now only make the answer stricter: a denial counts, and a permission counts as no answer, so pi-mcp-adapter follows its own rules. A tick or a microtask ends the emit, whichever comes first. The cases in `test/platform/mcp-approval.test.ts` fail without the change. The document now also names the limit of 256 levels and a request that another extension made read-only.
