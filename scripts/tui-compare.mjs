@@ -981,11 +981,11 @@ function environment(scenario) {
 }
 
 async function runLive(root, source, scenario) {
-  // The entire Source document fits on the taller screens. End must then
-  // preserve every cell on both sides, including focus and the scroll bar.
+  // At 24 rows the last part of the masked apostrophe URL still wraps below
+  // the viewport. Require End to scroll until the entire document fits.
   if (
     ["C8-long", "C8-apostrophe-info", "C8-question-info"].includes(scenario.id) &&
-    scenario.columns >= 79
+    scenario.rows >= (scenario.id === "C8-apostrophe-info" ? 32 : 24)
   ) {
     const lastEnd = scenario.events.findLastIndex((step) => step.name === "End");
     const events = scenario.events.map((step, index) =>
