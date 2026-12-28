@@ -341,6 +341,16 @@ Feature: Plugin engine range
     Then the installation record of the project scope holds these plugins:
       | id         | version | enabled |
       | tool@tools | 1.0.0   | true    |
+    When the user reloads pi
+    Then the session reports no results
+    Then the session offers these skills:
+      | command           | description            |
+      | /skill:tool-skill | A skill of tool 1.0.0. |
+    When the user runs "/claude:plugin pending --scope project"
+    Then the result has these fields:
+      | kind         | reconcile-pending-empty |
+      | severity     | info                    |
+      | needs reload | false                   |
 
   Scenario: Updating a plugin from a local folder takes a release that does not fit, with a note
     Given the marketplace "tools" is published as a dir source
@@ -364,3 +374,131 @@ Feature: Plugin engine range
     Then the result lists these plugins:
       | marketplace name | marketplace scope | id         | name | status  | reasons | scope   | from  | to    | cause chain                                                                                                                                                           | cause truncated | leaks | rollback partial |
       | tools            | project           | tool@tools | tool | updated |         | project | 1.0.0 | 2.0.0 | "tool" 2.0.0 needs Claude Code >=99.0.0. This extension follows Claude Code {claude code release}. It is installed anyway, because its marketplace is a local folder. | false           |       |                  |
+
+  Scenario: Reinstalling a plugin whose marketplace now offers a release that does not fit leaves it in place and says why
+    Given the marketplace "tools" is published as a url source
+    Given the marketplace "tools" offers these plugins:
+      | name | version |
+      | tool | 1.0.0   |
+    Given the marketplace "tools" is added to the project scope
+    Given the user has run "/claude:plugin install tool@tools --scope project"
+    Given the marketplace "tools" offers these plugins:
+      | name | version |
+      | tool | 2.0.0   |
+    Given the published plugin "tool" of the marketplace "tools" has the file ".claude-plugin/plugin.json" with this text:
+      """
+      { "name": "tool", "version": "2.0.0", "engines": { "claude-code": ">=99.0.0" } }
+      """
+    Given the user has run "/claude:plugin marketplace update tools --scope project"
+    When the user runs "/claude:plugin reinstall tool@tools --scope project"
+    Then the result has these fields:
+      | kind         | cascade                             |
+      | severity     | warning                             |
+      | needs reload | false                               |
+      | summary      | A plugin operation needs attention. |
+    Then the result lists these plugins:
+      | marketplace name | marketplace scope | id         | name | status  | reasons          | scope   | cause chain                                                                                                                      | cause truncated | leaks | rollback partial |
+      | tools            | project           | tool@tools | tool | skipped | engines mismatch | project | "tool" 2.0.0 needs Claude Code >=99.0.0. This extension follows Claude Code {claude code release}. Update pi-claude-marketplace. | false           |       |                  |
+    Then the installation record of the project scope holds these plugins:
+      | id         | version | enabled |
+      | tool@tools | 1.0.0   | true    |
+
+  Scenario: Reinstalling a plugin writes the recorded release again, whatever its engines ask for
+    Given the marketplace "tools" is published as a url source
+    Given the marketplace "tools" offers these plugins:
+      | name | version |
+      | tool | 1.0.0   |
+    Given the marketplace "tools" is added to the project scope
+    Given the user has run "/claude:plugin install tool@tools --scope project"
+    Given the marketplace "tools" offers these plugins:
+      | name | version |
+      | tool | 1.0.0   |
+    Given the published plugin "tool" of the marketplace "tools" has the file ".claude-plugin/plugin.json" with this text:
+      """
+      { "name": "tool", "version": "1.0.0", "engines": { "claude-code": ">=99.0.0" } }
+      """
+    Given the user has run "/claude:plugin marketplace update tools --scope project"
+    When the user runs "/claude:plugin reinstall tool@tools --scope project"
+    Then the result has these fields:
+      | kind         | cascade |
+      | severity     | info    |
+      | needs reload | true    |
+    Then the result lists these plugins:
+      | marketplace name | marketplace scope | id         | name | status      | reasons | scope   | version |
+      | tools            | project           | tool@tools | tool | reinstalled |         | project | 1.0.0   |
+
+  Scenario: Installing a plugin that needs a newer release of an installed dependency names the engines of that release
+    Given the marketplace "tools" is published as a url source
+    Given the marketplace "tools" offers these plugins with dependencies:
+      | name | version | dependencies |
+      | lib  | 1.0.0   |              |
+    Given the marketplace "tools" is added to the project scope
+    Given the user has run "/claude:plugin install lib@tools --scope project"
+    Given the marketplace "tools" offers these plugins with dependencies:
+      | name | version | dependencies |
+      | app  | 1.0.0   | lib@^2.0.0   |
+      | lib  | 2.0.0   |              |
+    Given the published plugin "lib" of the marketplace "tools" has the file ".claude-plugin/plugin.json" with this text:
+      """
+      { "name": "lib", "version": "2.0.0", "engines": { "claude-code": ">=99.0.0" } }
+      """
+    Given the user has run "/claude:plugin marketplace update tools --scope project"
+    When the user runs "/claude:plugin install app@tools --scope project"
+    Then the result has these fields:
+      | kind         | cascade                             |
+      | severity     | error                               |
+      | needs reload | false                               |
+      | summary      | Some plugin operations have failed. |
+    Then the result lists these plugins:
+      | marketplace name | marketplace scope | id        | name      | status | reasons                             | scope   | version | cause chain                                                                                                                                                                                                                           | cause truncated | leaks | rollback partial |
+      | tools            | project           | app@tools | app       | failed | dependency failed                   | project |         |                                                                                                                                                                                                                                       |                 |       |                  |
+      | tools            | project           | lib@tools | lib@tools | failed | already installed, version conflict | project | 1.0.0   | Dependency "lib@tools" is installed at version 1.0.0, which does not satisfy ^2.0.0, and cannot move: "lib" 2.0.0 needs Claude Code >=99.0.0. This extension follows Claude Code {claude code release}. Update pi-claude-marketplace. | false           |       |                  |
+    Then the installation record of the project scope holds these plugins:
+      | id        | version | enabled |
+      | lib@tools | 1.0.0   | true    |
+
+  Scenario: Loading and pending list no move to a version whose engines do not fit
+    Given the marketplace "tools" is published as a url source
+    Given the marketplace "tools" offers these plugins:
+      | name | version |
+      | kit  | 1.0.0   |
+      | tool | 1.0.0   |
+    Given the marketplace "tools" is added to the project scope
+    Given the user has run "/claude:plugin install kit@tools --scope project"
+    Given the user has run "/claude:plugin install tool@tools --scope project"
+    Given the marketplace "tools" offers these plugins:
+      | name | version |
+      | kit  | 1.1.0   |
+      | tool | 2.0.0   |
+    Given the published plugin "tool" of the marketplace "tools" has the file ".claude-plugin/plugin.json" with this text:
+      """
+      { "name": "tool", "version": "2.0.0", "engines": { "claude-code": ">=99.0.0" } }
+      """
+    Given the user has run "/claude:plugin marketplace update tools --scope project"
+    When the user runs "/claude:plugin pending --scope project"
+    Then the result has these fields:
+      | kind                | cascade           |
+      | severity            | info              |
+      | needs reload        | false             |
+      | needs apply         | true              |
+      | tally label         | Reconcile pending |
+      | tally failures      | 0                 |
+      | tally warnings      | 0                 |
+      | tally success count | 1                 |
+    Then the result lists these plugins:
+      | marketplace name | marketplace scope | id        | name | status      | reasons | scope   | from  | to    |
+      | tools            | project           | kit@tools | kit  | will update |         | project | 1.0.0 | 1.1.0 |
+    When the user runs "/claude:plugin apply --scope project"
+    Then the result has these fields:
+      | kind                | reconcile-applied-cascade |
+      | severity            | info                      |
+      | needs reload        | true                      |
+      | tally label         | Reconcile                 |
+      | tally failures      | 0                         |
+      | tally warnings      | 0                         |
+      | tally success count | 1                         |
+    Then the result lists these plugins:
+      | marketplace name | marketplace scope | id        | name | status  | reasons | scope   | from  | to    |
+      | tools            | project           | kit@tools | kit  | updated |         | project | 1.0.0 | 1.1.0 |
+    When the user reloads pi
+    Then the session reports no results

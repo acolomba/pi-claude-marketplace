@@ -88,6 +88,7 @@ export interface ReinstallReinstalledOutcome extends ReinstallOutcomeBase {
    * unconstrained reinstall (NREG-01).
    */
   readonly constraint?: UpdateConstraintDisclosure;
+  readonly engineNote?: string;
   /**
    * D-99-02c: the GENERATED NAMES the reinstall staged. The `Names`
    * suffix keeps them spelled apart from the same-subject presence FLAGS on

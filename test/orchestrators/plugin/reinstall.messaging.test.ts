@@ -871,66 +871,71 @@ for (const { move, subject } of [
   });
 }
 
-test("D-18-07: a dependents constrain skip renders its typed reason and names the holders on its cause line", () => {
-  // arrange
-  const harness = createNotifyHarness({
-    message: [
-      "A plugin operation needs attention.",
-      "",
-      "● mp [project]",
-      "  ⊘ hello (skipped) {dependents constrain}",
-      "    cause: no version satisfies ^1.0.0 (app@mp)",
-    ].join("\n"),
-    severity: "warning",
+for (const [reason, note] of [
+  ["dependents constrain", "no version satisfies ^1.0.0 (app@mp)"],
+  ["engines mismatch", "needs a newer engine"],
+] as const) {
+  test(`a ${reason} skip names the cause when it has notes`, () => {
+    // arrange
+    const harness = createNotifyHarness({
+      message: [
+        "A plugin operation needs attention.",
+        "",
+        "● mp [project]",
+        `  ⊘ hello (skipped) {${reason}}`,
+        `    cause: ${note}`,
+      ].join("\n"),
+      severity: "warning",
+    });
+    const outcomes: readonly ReinstallPluginOutcome[] = [
+      {
+        partition: "skipped",
+        name: "hello",
+        marketplace: "mp",
+        scope: "project",
+        notes: [note],
+        reasons: [reason],
+      },
+    ];
+
+    // act
+    renderReinstallPartitionAndNotify(harness.ctx, harness.run, outcomes, "single");
+
+    // assert
+    verify(harness.ctx);
+    verify(harness.ui);
   });
-  const outcomes: readonly ReinstallPluginOutcome[] = [
-    {
-      partition: "skipped",
-      name: "hello",
-      marketplace: "mp",
-      scope: "project",
-      notes: ["no version satisfies ^1.0.0 (app@mp)"],
-      reasons: ["dependents constrain"],
-    },
-  ];
 
-  // act
-  renderReinstallPartitionAndNotify(harness.ctx, harness.run, outcomes, "single");
+  test(`a ${reason} skip with no notes renders no cause line`, () => {
+    // arrange
+    const harness = createNotifyHarness({
+      message: [
+        "A plugin operation needs attention.",
+        "",
+        "● mp [project]",
+        `  ⊘ hello (skipped) {${reason}}`,
+      ].join("\n"),
+      severity: "warning",
+    });
+    const outcomes: readonly ReinstallPluginOutcome[] = [
+      {
+        partition: "skipped",
+        name: "hello",
+        marketplace: "mp",
+        scope: "project",
+        notes: [],
+        reasons: [reason],
+      },
+    ];
 
-  // assert
-  verify(harness.ctx);
-  verify(harness.ui);
-});
+    // act
+    renderReinstallPartitionAndNotify(harness.ctx, harness.run, outcomes, "single");
 
-test("D-18-07: a typed skip with no notes renders no cause line", () => {
-  // arrange
-  const harness = createNotifyHarness({
-    message: [
-      "A plugin operation needs attention.",
-      "",
-      "● mp [project]",
-      "  ⊘ hello (skipped) {dependents constrain}",
-    ].join("\n"),
-    severity: "warning",
+    // assert
+    verify(harness.ctx);
+    verify(harness.ui);
   });
-  const outcomes: readonly ReinstallPluginOutcome[] = [
-    {
-      partition: "skipped",
-      name: "hello",
-      marketplace: "mp",
-      scope: "project",
-      notes: [],
-      reasons: ["dependents constrain"],
-    },
-  ];
-
-  // act
-  renderReinstallPartitionAndNotify(harness.ctx, harness.run, outcomes, "single");
-
-  // assert
-  verify(harness.ctx);
-  verify(harness.ui);
-});
+}
 
 test("D-18-10: a commit failure renders the aggregate cause and one child per failed bridge", () => {
   // arrange
@@ -1478,39 +1483,44 @@ test("D-10-15 / D-18-07: a reinstall that landed the marketplace's current copy 
   });
 });
 
-test("D-10-13: a reinstall a dependent's range admitted names the range on its cause line", () => {
-  // arrange
-  const disclosure = 'constrained to the combined range (^1.0.0) -- required by "app@tools"';
-  const outcome: ReinstallReinstalledOutcome = {
-    partition: "reinstalled",
-    resourcesChanged: true,
-    name: "lib",
-    marketplace: "tools",
-    scope: "project",
-    version: "1.0.0",
-    fromVersion: "1.0.0",
-    stagedAgentNames: [],
-    stagedMcpServerNames: [],
-    declaresAgents: false,
-    declaresMcp: false,
-    declaresWorkflows: false,
-    constraint: { disclosure, fellBackToCurrentCopy: false },
-  };
+for (const disclosed of [true, false]) {
+  test(`a reinstall gives the engine note after any dependent range (disclosure ${disclosed})`, () => {
+    // arrange
+    const disclosure = 'constrained to the combined range (^1.0.0) -- required by "app@tools"';
+    const outcome: ReinstallReinstalledOutcome = {
+      partition: "reinstalled",
+      resourcesChanged: true,
+      name: "lib",
+      marketplace: "tools",
+      scope: "project",
+      version: "1.0.0",
+      fromVersion: "1.0.0",
+      stagedAgentNames: [],
+      stagedMcpServerNames: [],
+      declaresAgents: false,
+      declaresMcp: false,
+      declaresWorkflows: false,
+      engineNote: "Local folder",
+      ...(disclosed && { constraint: { disclosure, fellBackToCurrentCopy: false } }),
+    };
 
-  // act
-  const row = reinstalledRowFromOutcome(outcome, undefined, runWithNothingLoaded().softDeps);
+    // act
+    const row = reinstalledRowFromOutcome(outcome, undefined, runWithNothingLoaded().softDeps);
 
-  // assert
-  assert.deepStrictEqual(row, {
-    status: "reinstalled",
-    name: "lib",
-    dependencies: [],
-    version: "1.0.0",
-    cause: new Error(disclosure),
-    severity: "info",
-    needsReload: true,
+    // assert
+    assert.deepStrictEqual(row, {
+      status: "reinstalled",
+      name: "lib",
+      dependencies: [],
+      version: "1.0.0",
+      cause: disclosed
+        ? new Error(disclosure, { cause: new Error("Local folder") })
+        : new Error("Local folder"),
+      severity: "info",
+      needsReload: true,
+    });
   });
-});
+}
 
 test("REINSTALL_CONTEXT declares complete row policies", () => {
   // arrange

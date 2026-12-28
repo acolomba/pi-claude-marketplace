@@ -22,6 +22,7 @@
 // presence probe. Never writes a file.
 
 import { PLUGIN_ENTRY_VALIDATOR } from "../../domain/components/plugin.ts";
+import { engineMisfit } from "../../domain/engine-range.ts";
 import { lookupDeclaredPlugin } from "../../domain/manifest-lookup.ts";
 import { loadMarketplaceManifest } from "../../domain/manifest.ts";
 import { resolutionFor } from "../../domain/plugin-resolver.ts";
@@ -48,6 +49,7 @@ import {
   readRecordDeclarations,
   unusableDeclaration,
 } from "../plugin/dependency-index.ts";
+import { judgeEngines } from "../plugin/engine-check.ts";
 import { resolveListCandidate } from "../plugin/list-candidate-version.ts";
 import { readRecordMcpVerdict } from "../plugin/mcp-verdict-read.ts";
 import { degradeBaselineOf, newlyDroppedKinds } from "../plugin/mcp-verdict.ts";
@@ -450,6 +452,28 @@ async function gitOffer(
   };
 }
 
+/** A cold commit can override the entry range, but only a run that fetches it can tell. */
+async function refusesEngines(
+  entry: PluginEntry,
+  offer: Offer,
+  record: PluginRecord,
+  marketplace: OfferMarketplace,
+): Promise<boolean> {
+  if (
+    !offer.revisionChanged &&
+    (offer.toCommit === undefined || offer.toCommit === record.resolvedSha)
+  ) {
+    return false;
+  }
+
+  if (offer.resolved === undefined) {
+    return engineMisfit(undefined, entry.engines) !== undefined;
+  }
+
+  const answer = await judgeEngines({ entry, resolved: offer.resolved, marketplace });
+  return answer?.kind === "refused";
+}
+
 /** What a move's candidate drops, when it drops nothing. */
 const NO_DROPS = Object.freeze({ consent: undefined, excused: false });
 
@@ -526,6 +550,10 @@ async function recordMove(
   const resolved = offer.resolved;
   const grew = supportedSetGrew(record, offer);
   if (!offer.revisionChanged && !grew && offer.componentNames === undefined) {
+    return undefined;
+  }
+
+  if (await refusesEngines(entry, offer, record, marketplace)) {
     return undefined;
   }
 

@@ -322,7 +322,8 @@ export function constraintCauseFor(
   return skippedCause(outcome.reasons, outcome.notes);
 }
 
-function skippedCause(
+/** Carries a dependent constraint or engine refusal on a skipped row. */
+export function skippedCause(
   reasons: readonly ContentReason[],
   notes: readonly string[],
 ): Error | undefined {
@@ -347,7 +348,8 @@ export function disclosureCause(
   return constraint === undefined ? undefined : new Error(constraint.disclosure);
 }
 
-function updateCause(
+/** Places the local folder note after any disclosure of a dependent's range. */
+export function updateCause(
   disclosure: Error | undefined,
   note: string | undefined,
 ): { readonly cause?: Error } {

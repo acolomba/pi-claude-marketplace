@@ -727,6 +727,14 @@ const COLD_MOVES: readonly {
   readonly move: Partial<PlannedMove>;
 }[] = [
   {
+    title: "a pin whose entry range fits moves to the pin",
+    entry: {
+      source: { source: "url", url: DEMO_URL, sha: PINNED_COMMIT },
+      engines: { "claude-code": ">=1.0.0" },
+    },
+    move: { toVersion: "bbbbbbbbbbbb", toCommit: PINNED_COMMIT },
+  },
+  {
     title: "a changed commit pin moves to the version the entry declares",
     entry: { source: { source: "url", url: DEMO_URL, sha: PINNED_COMMIT }, version: "2.0.0" },
     move: { toVersion: "2.0.0", toCommit: PINNED_COMMIT },
@@ -776,6 +784,13 @@ const COLD_STAYS: readonly {
     entry: { source: { source: "url", url: DEMO_URL, sha: PINNED_COMMIT }, version },
     heldSha: PINNED_COMMIT,
   })),
+  {
+    title: "a pin whose entry needs a newer engine",
+    entry: {
+      source: { source: "url", url: DEMO_URL, sha: PINNED_COMMIT },
+      engines: { "claude-code": ">=99.0.0" },
+    },
+  },
   {
     title: "the recorded commit pin and version",
     entry: { source: { source: "url", url: DEMO_URL, sha: RECORDED_COMMIT }, version: "1.0.0" },
@@ -3395,3 +3410,102 @@ test("D-PL2-18: a waiting record's move whose enable did not come is still a ste
     { key: "bapp@tools", move: toolsMove("bapp") },
   ]);
 });
+
+const NEW_ENGINE = { "claude-code": ">=99.0.0" };
+
+for (const [label, source, manifest, expected] of [
+  ["a manifest that needs a newer release", "https://example.com/tools.git", NEW_ENGINE, false],
+  ["an entry that needs a newer release", "https://example.com/tools.git", undefined, false],
+  ["a compatible manifest", "https://example.com/tools.git", { "claude-code": ">=1.0.0" }, true],
+  ["a local marketplace", "./tools", NEW_ENGINE, true],
+] as const) {
+  test(`plans the path update according to the engines of ${label}`, async (t) => {
+    // arrange
+    const fixture = await createFixture(t, "path-engines");
+    const mp = await stageMarketplace(fixture, "tools", [
+      { name: "demo", source: "./demo", engines: NEW_ENGINE },
+    ]);
+    const root = path.join(mp.marketplaceRoot, "demo");
+    await writeUnder(
+      path.join(root, ".claude-plugin", "plugin.json"),
+      JSON.stringify({ name: "demo", version: "1.1.0", engines: manifest }),
+    );
+    const state = stateOf({ ...mp, source, plugins: { demo: pluginRecord(root) } });
+
+    // act
+    const plan = await plannedMoves({
+      scope: "project",
+      state,
+      locations: fixture.locations,
+      mcpImplementation: "adapter",
+    });
+
+    // assert
+    assert.deepEqual(plan, { moves: expected ? [demoMove()] : [], holds: [], declines: [] });
+  });
+}
+
+test("a dependent does not hold a release whose engines already rule it out", async (t) => {
+  // arrange
+  const fixture = await createFixture(t, "engine-before-hold");
+  const state = await stageTools(fixture, APP_HOLDS_LIB);
+  await writeUnder(
+    path.join(marketplaceRootOf(fixture, "tools"), "lib", ".claude-plugin", "plugin.json"),
+    JSON.stringify({ name: "lib", version: "2.0.0", engines: NEW_ENGINE }),
+  );
+
+  // act
+  const plan = await plannedMoves({
+    scope: "project",
+    state,
+    locations: fixture.locations,
+    mcpImplementation: "adapter",
+  });
+
+  // assert
+  assert.deepEqual(plan, { moves: [], holds: [], declines: [] });
+});
+
+for (const recorded of [true, false]) {
+  test(`checks mirror engines only for a different release (recorded ${recorded})`, async (t) => {
+    // arrange
+    const fixture = await createFixture(t, "mirror-engines");
+    const { head, mirrorDirectory } = await seedWarmMirror(fixture.locations, DEMO_URL, {
+      name: "demo",
+      version: recorded ? "1.0.0" : "2.0.0",
+      engines: NEW_ENGINE,
+    });
+    await stageComponents(mirrorDirectory, ["skills"]);
+    const state = await stageGitDemo(
+      fixture,
+      { source: { source: "url", url: DEMO_URL } },
+      recorded ? head : RECORDED_COMMIT,
+      { compatibility: { installable: true, notes: [], supported: [], unsupported: ["skills"] } },
+    );
+
+    // act
+    const plan = await plannedMoves({
+      scope: "project",
+      state,
+      locations: fixture.locations,
+      mcpImplementation: "adapter",
+    });
+
+    // assert
+    assert.deepEqual(plan, {
+      moves: recorded
+        ? [
+            demoMove({
+              fromCommit: head,
+              toCommit: head,
+              toVersion: "1.0.0",
+              revisionChanged: false,
+              grew: true,
+            }),
+          ]
+        : [],
+      holds: [],
+      declines: [],
+    });
+  });
+}

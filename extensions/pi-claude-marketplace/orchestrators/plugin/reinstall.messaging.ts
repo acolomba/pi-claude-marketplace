@@ -16,7 +16,7 @@ import {
 import { narrowUnsupportedKinds } from "../../shared/probe-classifiers.ts";
 
 import { withCloneNote } from "./install.messaging.ts";
-import { disclosureCause, revisionVersionSlot } from "./update-row.ts";
+import { disclosureCause, revisionVersionSlot, skippedCause, updateCause } from "./update-row.ts";
 
 import type { NotificationContext, SoftDepStatus } from "../../platform/pi-api.ts";
 import type { NotificationRun } from "../../shared/notification-run.ts";
@@ -238,7 +238,7 @@ export function reinstalledRowFromOutcome(
     malformed.length > 0 || stale.length > 0 || outcome.partialDegrade?.newlyDegraded === true;
   // D-10-13 / D-18-07: the range that admitted what landed rides the cause
   // line, read through update's own carrier so the two verbs word it alike.
-  const cause = disclosureCause(outcome.constraint);
+  const cause = updateCause(disclosureCause(outcome.constraint), outcome.engineNote);
   return {
     status: "reinstalled",
     name: outcome.name,
@@ -253,7 +253,7 @@ export function reinstalledRowFromOutcome(
     ...revisionVersionSlot({ ...outcome, toVersion: outcome.version }),
     ...(rowScope !== undefined && { scope: rowScope }),
     ...(reasons.length > 0 && { reasons }),
-    ...(cause !== undefined && { cause }),
+    ...cause,
     // D-03/D-06: realized reinstall transition -> reloads Pi resources.
     // SEV-01 / COMPSEV-01: a declared companion the snapshot reports unloaded
     // leaves the reinstall short of working, so it raises the row to
@@ -350,17 +350,17 @@ function outcomeToPluginMessage(
 
 /**
  * The `skipped` row. The shared runner's typed reasons win over the narrowed
- * notes (D-18-07). A `dependents constrain` skip carries the gate's holders on
- * `notes`, and they become the row's cause line, as on update's row.
+ * notes (D-18-07). A dependent constraint or engine mismatch gives the same
+ * cause as an update.
  */
 function skippedRowFromOutcome(outcome: ReinstallSkippedOutcome): PluginUpdateSkippedMessage {
   const reasons = outcome.reasons ?? narrowReasons(outcome.notes);
-  const holdsCause = reasons.includes("dependents constrain") && outcome.notes.length > 0;
+  const cause = skippedCause(reasons, outcome.notes);
   return {
     status: "skipped",
     name: outcome.name,
     reasons,
-    ...(holdsCause && { cause: new Error(outcome.notes.join(" ")) }),
+    ...(cause !== undefined && { cause }),
     // Benign idempotent skip -> info, actionable skip -> warning; never reloads.
     severity: skipSeverity(reasons),
     needsReload: false,
