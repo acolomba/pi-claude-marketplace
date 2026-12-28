@@ -11399,8 +11399,8 @@ test("invalid own dependencies are reported without the entry or bare fallback",
   // arrange
   const manifests = {
     entryDependencies: ["entry"],
-    wrapped: '{"dependencies":["foo@~1.0.0"]}',
-    bare: '{"dependencies":["fallback"]}',
+    wrapped: '{"name":"host","dependencies":["foo@~1.0.0"]}',
+    bare: '{"name":"host","dependencies":["fallback"]}',
   };
 
   // act
@@ -11467,7 +11467,7 @@ for (const { label, installed, entryVersion, description, dependencies, expected
         installablePluginDirs: ["host"],
       });
       await plantOwnManifest(path.join(marketplaceRoot, "host"), {
-        bare: '{"dependencies":["foo@~1.0.0"]}',
+        bare: '{"name":"host","dependencies":["foo@~1.0.0"]}',
       });
       const statePath = path.join(locationsFor("user", cwd).extensionRoot, "state.json");
       const stateBefore = await readFile(statePath, "utf8");
@@ -11629,7 +11629,7 @@ test("D-01-07: an unparseable first candidate ends the walk; the bare sibling ne
 
 test("a non-object own manifest stops before the bare sibling", async () => {
   // arrange
-  const manifests = { wrapped: "[]", bare: '{"dependencies":[42]}' };
+  const manifests = { wrapped: "[]", bare: '{"name":"host","dependencies":[42]}' };
 
   // act
   const notifications = await renderOwnManifestCase(manifests);
@@ -11663,8 +11663,8 @@ for (const { label, error, reason } of [
         installablePluginDirs: ["host"],
       });
       await plantOwnManifest(path.join(root, "host"), {
-        wrapped: '{"dependencies":["original"]}',
-        bare: '{"dependencies":["fallback"]}',
+        wrapped: '{"name":"host","dependencies":["original"]}',
+        bare: '{"name":"host","dependencies":["fallback"]}',
       });
       const manifestPath = path.join(root, "host", ".claude-plugin", "plugin.json");
       const { ctx, run, notifications } = makeCtx();
@@ -11711,8 +11711,8 @@ for (const error of [
         installablePluginDirs: ["host"],
       });
       await plantOwnManifest(path.join(root, "host"), {
-        wrapped: '{"dependencies":["original"]}',
-        bare: '{"dependencies":[42]}',
+        wrapped: '{"name":"host","dependencies":["original"]}',
+        bare: '{"name":"host","dependencies":[42]}',
       });
       const manifestPath = path.join(root, "host", ".claude-plugin", "plugin.json");
       const { ctx, run, notifications } = makeCtx();
@@ -11776,7 +11776,7 @@ for (const { label, createObstacle, expected } of [
       });
       const pluginRoot = path.join(root, "host");
       await createObstacle(pluginRoot);
-      await plantOwnManifest(pluginRoot, { bare: '{"dependencies":["bare-dep"]}' });
+      await plantOwnManifest(pluginRoot, { bare: '{"name":"host","dependencies":["bare-dep"]}' });
       const { ctx, run, notifications } = makeCtx();
 
       // act

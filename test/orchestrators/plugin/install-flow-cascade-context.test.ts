@@ -91,7 +91,11 @@ async function seedCatalogRecord(
   catalog: Record<string, unknown>,
 ): Promise<MarketplaceRecord> {
   const record = await seedMarketplaceRecord({ cwd, marketplace, plugins: {}, scope: "project" });
-  const manifestText = JSON.stringify({ name: marketplace, ...catalog });
+  const manifestText = JSON.stringify({
+    name: marketplace,
+    owner: { name: "fixtures" },
+    ...catalog,
+  });
   await writeFile(record.manifestPath, manifestText);
   return { ...record, lastSuccessfulManifest: manifestText };
 }

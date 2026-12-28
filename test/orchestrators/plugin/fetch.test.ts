@@ -1035,7 +1035,7 @@ test("derives partially available and unavailable git rows exactly", async () =>
     const partialPin = "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa";
     const subdirPin = "bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb";
     const fixture = path.join(cwd, "fixture");
-    await writePluginTree(fixture, "fixture", "1.0.0");
+    await writePluginTree(fixture, "partial", "1.0.0");
     const marketplace = await marketplaceRecord({
       cwd,
       entries: [
@@ -1103,7 +1103,7 @@ test("flags binaries on a fetched git row of an official marketplace", async () 
     const cloneUrl = "https://example.com/official";
     const pin = "dddddddddddddddddddddddddddddddddddddddd";
     const fixture = path.join(cwd, "fixture");
-    await writePluginTree(fixture, "fixture", "1.0.0");
+    await writePluginTree(fixture, "official", "1.0.0");
     const marketplace = await marketplaceRecord({
       cwd,
       entries: [

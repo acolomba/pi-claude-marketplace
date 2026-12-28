@@ -1159,6 +1159,7 @@ async function stageOfferedPlugins(
       writeUnder(
         path.join(marketplaceRoot, name, ".claude-plugin", "plugin.json"),
         JSON.stringify({
+          name,
           version: plugin.version,
           ...(plugin.dependencies !== undefined && { dependencies: plugin.dependencies }),
         }),

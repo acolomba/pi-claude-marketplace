@@ -3539,6 +3539,7 @@ test("keeps a committed path add successful when post-commit mirror seeding cann
       schemaVersion: STATE_SCHEMA_VERSION,
       marketplaces: {},
       name: "state-backed-marketplace",
+      owner: { name: "fixtures" },
       plugins: [],
     };
     await writeFile(locations.stateJsonPath, `${JSON.stringify(combinedStateAndManifest)}\n`);
