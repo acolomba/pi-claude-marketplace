@@ -1,21 +1,24 @@
 // bridges/agents/grant-rewrite.ts
 //
 // One pass over a scope's agents index that brings the generated agent files
-// in line with what the load finds. It asks two questions of each row:
+// in line with what the load finds. It asks three questions of each row:
 //
 //   - MGRT-01 / D-MB-03: does the file hold the grant form of the active MCP
 //     implementation? Installing or removing pi-mcp-adapter runs no plugin
 //     command, so only the load can swap the forms.
+//   - D-PO5-04: does the file grant each server as the server runs now? Under
+//     pi-mcp-adapter, a saved secret can take a server's entry away after the
+//     file was written, and an update can bring it back.
 //   - D-PO2-05: does the file hold the option values of this load? pi-subagents
 //     reads the file itself, so only the load can write a changed value.
 //
 // The agents index stores each form a row's agent renders to (its
 // frontmatter block, warnings, and dropped tools) and names the form the file
 // holds. While a server that the agent grants has no entry, the file holds a
-// third form, and the row stores that one too (`memoryForm`, D-PO5-04). The body
-// is the same under every form. So a swap replaces the
-// recorded block at the start of the file, a changed value replaces the body
-// after it, and neither touches the other part.
+// third form, and the row stores that one too (`memoryForm`). `memory-grants.ts`
+// makes it from the stored adapter form. The body is the same under every form.
+// So a swap replaces the block at the start of the file, a changed value replaces
+// the body after it, and neither touches the other part.
 //
 // Invariants:
 //   1. `needsAgentRewrite` reads without the state lock and writes nothing, so
@@ -33,14 +36,16 @@
 //      (T-04-13).
 //   3. A row is rewritten only after containment (NFR-10): its target lies
 //      inside `<scopeRoot>/agents/` and is named `<generatedName>.md`. Each
-//      stored form in use must carry the `---` frame and the generated marker
-//      before the recorded one is matched or the active one written (AG-4).
+//      form in use must carry the `---` frame and the generated marker before
+//      the recorded one is matched or the wanted one written (AG-4).
 //      Rows arrive as `AgentsIndexRow` (AGENTIDXFORM-01), so every row records
 //      an implementation and stores that implementation's form. A row whose
 //      pair the load could not read is an AG-4 corruption, so its scope is
-//      left (T-04-13). A row whose two stored blocks are the same is no swap.
+//      left (T-04-13). A row whose wanted block is the recorded one is no swap,
+//      and a row whose servers nobody can tell keeps its form (D-PO5-04).
 //   4. A file is rewritten only when it starts with the recorded block byte
-//      for byte; a file that starts with the active block keeps that block,
+//      for byte, or, for a row with a memory form, with the block that the form
+//      comes from; a file that starts with the wanted block keeps that block,
 //      and its row is fixed; anything else (edited by the user, missing,
 //      foreign) is left (AG-5). The match is `startsWith` on the stored block,
 //      never a search for `---`, because a body may hold a `---` line. The
@@ -55,8 +60,8 @@
 //      hash of the held one, then renames, then saves the final rows, each
 //      with the one hash of the text that its file holds. A pass that stops in
 //      between leaves both hashes, and a later load settles the row. A pass
-//      that changes no body saves only once, because a file may hold either
-//      stored block (invariant 4).
+//      that changes no body saves only once, because a file may hold the
+//      recorded or the wanted block (invariant 4).
 //   6. A row that stores no grant forms is never translated (RMV-05): the
 //      load drops it as a corruption, so its file and its scope's other rows
 //      stay as they are, and only `reset` rebuilds an index an earlier
@@ -83,14 +88,27 @@ import { cleanupStaging } from "../../shared/fs-utils.ts";
 import { assertPathInside } from "../../shared/path-safety.ts";
 
 import { GENERATED_AGENT_MARKER } from "./marker.ts";
+import { memoryGrantForm } from "./memory-grants.ts";
 import { nextOptionBody } from "./option-body.ts";
 
 import type { McpImplementationId } from "../../domain/mcp-implementation.ts";
 import type { ResolvedOptions } from "../../domain/user-config.ts";
-import type { AgentGrantForm, AgentsIndexRow } from "../../persistence/agents-index-io.ts";
+import type {
+  AgentGrantForm,
+  AgentMemoryForm,
+  AgentsIndexRow,
+} from "../../persistence/agents-index-io.ts";
 import type { ScopedLocations } from "../../persistence/locations.ts";
 import type { RemovalOps } from "../../shared/fs-utils.ts";
 import type { AgentOptionBody } from "./option-body.ts";
+
+/**
+ * D-PO5-04: the keys of the servers of a row's plugin that have no entry, or
+ * `undefined` when nobody can tell. The row then keeps its grant form.
+ */
+export type MemoryServersLookup = (
+  row: Pick<AgentsIndexRow, "plugin" | "marketplace">,
+) => ReadonlySet<string> | undefined;
 
 /**
  * The option values of the plugin of a row, or `undefined` when its record
@@ -102,13 +120,14 @@ export type AgentOptionsLookup = (row: AgentsIndexRow) => ResolvedOptions | unde
 export interface AgentRewriteInput {
   /** The active MCP implementation; `undefined` swaps no grant form. */
   readonly active: McpImplementationId | undefined;
+  /** Asked only while pi-mcp-adapter is active. */
+  readonly memoryServersOf: MemoryServersLookup;
   /** Gives the option values; called only for an index with a stored option body. */
   readonly loadOptions: () => Promise<AgentOptionsLookup>;
 }
 
 /** What the judgment of a row reads beside the row and its file. */
-interface RowFacts {
-  readonly active: McpImplementationId | undefined;
+interface RowFacts extends Pick<AgentRewriteInput, "active" | "memoryServersOf"> {
   /** Absent for an index with no stored option body. */
   readonly optionsOf: AgentOptionsLookup | undefined;
 }
@@ -122,29 +141,12 @@ interface RewriteRun extends RowFacts {
   readonly assertLockHeld: () => void;
 }
 
-/** The two forms a candidate row swaps between. */
+/** What the swap of a grant form writes. */
 interface FormSwap {
-  /** The form the row records its file holds. */
-  readonly recorded: AgentGrantForm;
-  /** The active implementation's form. */
-  readonly active: AgentGrantForm;
-}
-
-/**
- * The swap when the row stores the active form. AG-11 / GRANTFORMGAP-01: a
- * row may store no form for the active implementation; it then has no swap.
- * RMV-05: neither has a row whose two blocks are the same, so its file and
- * row stay as they are.
- */
-function swapTo(
-  recorded: AgentGrantForm,
-  active: AgentGrantForm | undefined,
-): FormSwap | undefined {
-  if (active === undefined || active.frontmatter === recorded.frontmatter) {
-    return undefined;
-  }
-
-  return { recorded, active };
+  /** The block that the file gets. */
+  readonly block: string;
+  /** The row once it records the form of that block. */
+  readonly row: AgentsIndexRow;
 }
 
 /**
@@ -158,16 +160,63 @@ function recordedForm(row: AgentsIndexRow): AgentGrantForm {
 }
 
 /**
- * A row's stored forms when the row records another form than `active` and
- * stores a different active one.
+ * The row once its file holds the form of `id`, with that form's warnings and
+ * dropped tools. The row keeps both stored forms, and it has a memory form only
+ * when the file holds that one (D-PO5-04). AG-11 / GRANTFORMGAP-01: a row may
+ * store no form of `id`, and then there is no such row.
  */
-function storedSwap(
+function rowHolding(
+  { memoryForm: _former, ...row }: AgentsIndexRow,
+  id: McpImplementationId,
+  memoryForm?: AgentMemoryForm,
+): AgentsIndexRow | undefined {
+  const base = row.mcpForms[id];
+  if (base === undefined) {
+    return undefined;
+  }
+
+  const { warnings, droppedTools } = memoryForm ?? base;
+  return {
+    ...row,
+    ...storedGrantForms(id, base, row.mcpForms[id === "adapter" ? "builtin" : "adapter"]),
+    ...(memoryForm !== undefined && { memoryForm }),
+    warnings: [...warnings],
+    droppedTools: [...droppedTools],
+  };
+}
+
+/** The row once its file holds the form that this load wants, or `undefined` when it wants none. */
+function wantedRow(
   row: AgentsIndexRow,
-  active: McpImplementationId | undefined,
-): FormSwap | undefined {
-  return active === undefined || row.mcpImplementation === active
-    ? undefined
-    : swapTo(recordedForm(row), row.mcpForms[active]);
+  { active, memoryServersOf }: RowFacts,
+): AgentsIndexRow | undefined {
+  if (active !== "adapter") {
+    return active === undefined ? undefined : rowHolding(row, active);
+  }
+
+  const base = row.mcpForms.adapter;
+  const servers = memoryServersOf(row);
+  if (base === undefined || servers === undefined) {
+    // D-PO5-04: nobody can tell which servers have an entry, so a file that
+    // holds a form of pi-mcp-adapter keeps it.
+    return row.mcpImplementation === "adapter" ? undefined : rowHolding(row, "adapter");
+  }
+
+  return rowHolding(row, "adapter", memoryGrantForm(base, servers));
+}
+
+/**
+ * The swap of a row whose file needs another block. RMV-05: a row whose wanted
+ * block is the recorded one has none, so its file and its row stay as they are.
+ */
+function swapOf(row: AgentsIndexRow, facts: RowFacts): FormSwap | undefined {
+  const wanted = wantedRow(row, facts);
+  if (wanted === undefined) {
+    return undefined;
+  }
+
+  const block = recordedForm(wanted).frontmatter;
+  return block === recordedForm(row).frontmatter ? undefined : { block, row: wanted };
 }
 
 /** AG-4: a block this bridge wrote opens and closes with `---` and carries the marker. */
@@ -188,7 +237,7 @@ interface RowTask {
 
 /** The task of a row, or `undefined` for a row whose file the pass need not read. */
 function taskOf(row: AgentsIndexRow, facts: RowFacts): RowTask | undefined {
-  const swap = storedSwap(row, facts.active);
+  const swap = swapOf(row, facts);
   const options = row.optionBody === undefined ? undefined : facts.optionsOf?.(row);
   const option =
     row.optionBody === undefined || options === undefined
@@ -215,14 +264,19 @@ type RowJudgment =
  * The block that a candidate file starts with, or why the file is left (AG-5).
  * A stored form that is not a generated block is never matched or written
  * (AG-4): an empty recorded block would match every file and prepend the
- * active block to it.
+ * wanted block to it. The file of a row with a memory form can hold the stored
+ * block that the form comes from, when a pass stopped before it saved the index
+ * (D-PO5-04).
  */
 function heldBlock(
-  recorded: string,
-  active: string | undefined,
+  row: AgentsIndexRow,
+  swap: FormSwap | undefined,
   text: string,
 ): { readonly block: string } | { readonly reason: string } {
-  const blocks = active === undefined ? [recorded] : [recorded, active];
+  const memoryBase = row.memoryForm === undefined ? undefined : row.mcpForms.adapter?.frontmatter;
+  const blocks = [recordedForm(row).frontmatter, swap?.block, memoryBase].filter(
+    (block) => block !== undefined,
+  );
   if (!blocks.every(isGeneratedBlock)) {
     return { reason: "a stored grant form is malformed" };
   }
@@ -239,43 +293,25 @@ function withStoredBody(
   return optionBody === undefined || optionBody === row.optionBody ? row : { ...row, optionBody };
 }
 
-/** The row once it records the form and the option body that its file holds. */
-function rowFor(
-  row: AgentsIndexRow,
-  active: McpImplementationId | undefined,
-  swap: FormSwap | undefined,
-  optionBody: AgentOptionBody | undefined,
-): AgentsIndexRow {
-  const swapped =
-    active === undefined || swap === undefined ? row : rowForActive(row, active, swap);
-  return withStoredBody(swapped, optionBody);
-}
-
 /**
  * What `row` and the text of its file become. Both passes ask this one
  * function, so the unlocked check never finds work that the locked pass does
  * not do.
  */
-function judgeRow(
-  row: AgentsIndexRow,
-  task: RowTask,
-  active: McpImplementationId | undefined,
-  text: string,
-): RowJudgment {
-  const recorded = recordedForm(row).frontmatter;
-  const held = heldBlock(recorded, task.swap?.active.frontmatter, text);
+function judgeRow(row: AgentsIndexRow, { swap, option }: RowTask, text: string): RowJudgment {
+  const held = heldBlock(row, swap, text);
   if ("reason" in held) {
     return { kind: "leave", reason: held.reason };
   }
 
   const body = text.slice(held.block.length);
   const next =
-    task.option === undefined
+    option === undefined
       ? { body, announced: undefined, stored: undefined, kept: undefined }
-      : nextOptionBody(task.option.stored, body, task.option.options);
-  const nextRow = rowFor(row, active, task.swap, next?.stored);
+      : nextOptionBody(option.stored, body, option.options);
+  const nextRow = withStoredBody(swap?.row ?? row, next?.stored);
   if (nextRow !== row) {
-    const block = task.swap?.active.frontmatter ?? recorded;
+    const block = swap?.block ?? recordedForm(row).frontmatter;
     return {
       kind: "change",
       text: block + (next?.body ?? body),
@@ -342,7 +378,7 @@ async function isRewritable(
 
   try {
     const text = await readContained(locations, row);
-    return judgeRow(row, task, facts.active, text).kind === "change";
+    return judgeRow(row, task, text).kind === "change";
   } catch (err) {
     hookDebugLog(`agent ${row.generatedName}: rewrite check skipped: ${errorMessage(err)}`, "mcp");
     return false;
@@ -366,7 +402,7 @@ export async function needsAgentRewrite(
 
   const optionsOf = await optionsLookupFor(index.agents, input);
   const rewritable = await Promise.all(
-    index.agents.map((row) => isRewritable(locations, row, { active: input.active, optionsOf })),
+    index.agents.map((row) => isRewritable(locations, row, { ...input, optionsOf })),
   );
   return rewritable.includes(true);
 }
@@ -407,24 +443,6 @@ async function replaceAgentFile(
   await rename(staged, row.targetPath);
 }
 
-/**
- * The row once it records `active`, with that form's warnings and dropped
- * tools. The row keeps the stored form of the implementation it leaves, and
- * its memory form goes, because no file holds it then (D-PO5-04).
- */
-function rowForActive(
-  { memoryForm: _left, ...row }: AgentsIndexRow,
-  active: McpImplementationId,
-  swap: FormSwap,
-): AgentsIndexRow {
-  return {
-    ...row,
-    ...storedGrantForms(active, swap.active, row.mcpForms[row.mcpImplementation]),
-    warnings: [...swap.active.warnings],
-    droppedTools: [...swap.active.droppedTools],
-  };
-}
-
 /** Judges one row and writes nothing; a row that cannot be judged is left. */
 async function planRow(run: RewriteRun, row: AgentsIndexRow): Promise<RowPlan> {
   const task = taskOf(row, run);
@@ -434,7 +452,7 @@ async function planRow(run: RewriteRun, row: AgentsIndexRow): Promise<RowPlan> {
 
   try {
     const held = await readContained(run.locations, row);
-    const judgment = judgeRow(row, task, run.active, held);
+    const judgment = judgeRow(row, task, held);
     if (judgment.kind === "change") {
       return { announced: judgment.announced, change: { ...judgment, held } };
     }
@@ -529,10 +547,7 @@ export async function rewriteAgents(
   const optionsOf = await optionsLookupFor(index.agents, input);
   const stagingDir = path.join(locations.agentsStagingDir, randomUUID());
   try {
-    await rewriteRows(
-      { locations, stagingDir, active: input.active, optionsOf, assertLockHeld },
-      index.agents,
-    );
+    await rewriteRows({ ...input, locations, stagingDir, optionsOf, assertLockHeld }, index.agents);
   } finally {
     const leak = await cleanupStaging(ops, stagingDir, "agents staging directory");
     if (leak !== undefined) {

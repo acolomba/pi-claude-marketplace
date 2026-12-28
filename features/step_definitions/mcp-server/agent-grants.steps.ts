@@ -17,7 +17,7 @@
 
 import assert from "node:assert/strict";
 import { randomUUID } from "node:crypto";
-import { readFile, rename, rm, writeFile } from "node:fs/promises";
+import { readFile, rename, rm, stat, writeFile } from "node:fs/promises";
 import path from "node:path";
 
 import { Given, Then, When } from "@cucumber/cucumber";
@@ -64,8 +64,18 @@ interface GrantFixture {
   readonly forms: GrantForms;
 }
 
+/** One file as a copy step read it. */
+interface FileCopy {
+  readonly file: string;
+  readonly text: string;
+  readonly mtimeMs: number;
+  readonly ino: number;
+}
+
 interface GrantScenarioWorld extends ScenarioWorld {
   grantFixture?: GrantFixture;
+  /** The files of the installed MCP agent and the agents index, as the user copied them. */
+  grantCopies?: readonly FileCopy[];
 }
 
 function warning(implementation: "adapter" | "builtin"): string {
@@ -112,6 +122,11 @@ async function replaceFixtureFile(file: string, text: string): Promise<void> {
   } finally {
     await rm(temporary, { force: true });
   }
+}
+
+async function copyOf(file: string): Promise<FileCopy> {
+  const [text, { mtimeMs, ino }] = await Promise.all([readFile(file, "utf8"), stat(file)]);
+  return { file, text, mtimeMs, ino };
 }
 
 async function seedGrantFixture(world: GrantScenarioWorld, legacy: boolean): Promise<void> {
@@ -306,6 +321,36 @@ When(
     assert.strictEqual(await this.runningMcpImplementation(), "builtin");
     this.recordResults(second.payloads, "session");
     this.skills = second.skills;
+  },
+);
+
+When(
+  "the user copies the installed mcp agent and the agents index",
+  async function (this: GrantScenarioWorld) {
+    const root = this.scopeRoot("user");
+    this.grantCopies = [
+      await copyOf(path.join(root, "agents", AGENT_FILE)),
+      await copyOf(path.join(root, "pi-claude-marketplace/agents-index.json")),
+    ];
+  },
+);
+
+// D-PO5-04: the text, the time, and the file number, so a file that was written
+// again with the same bytes shows too.
+Then(
+  "the installed mcp agent and the agents index are the files that the user copied",
+  async function (this: GrantScenarioWorld) {
+    const copies = this.grantCopies;
+    assert.ok(copies !== undefined, "the user copied no agent file");
+    assert.deepStrictEqual(await Promise.all(copies.map(({ file }) => copyOf(file))), copies);
+  },
+);
+
+Then(
+  "the installed mcp agent names these tools: {string}",
+  async function (this: ScenarioWorld, tools: string) {
+    const file = path.join(this.scopeRoot("user"), "agents", AGENT_FILE);
+    assert.deepStrictEqual(await toolsLines(file), [`tools: ${tools}`]);
   },
 );
 

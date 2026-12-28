@@ -495,7 +495,11 @@ export default async function claudeMarketplaceExtension(
   const materializeMcpSession = createMcpSessionMaterializer({
     builtinRegistrationStep,
     runtimeRegistrationStep: runtimeServers.atSessionStart,
-    agentGrantsStep: (input) => agentGrantsStep(input, process.env),
+    agentGrantsStep: (input) =>
+      agentGrantsStep(input, {
+        env: process.env,
+        memoryServersOf: runtimeServers.memoryServersOf,
+      }),
   });
 
   // DISP-01 / DISP-02 / D-59-02 / D-59-03: register the hooks bridge at
