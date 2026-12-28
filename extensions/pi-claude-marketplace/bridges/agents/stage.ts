@@ -241,6 +241,7 @@ export async function prepareStagePluginAgents(
         marketplace: marketplaceName,
         sourceAgent: c.sourceName,
         generatedName: c.generatedName,
+        declaredName: c.declaredName,
         sourcePath: c.sourcePath,
         targetPath: targetFile,
         sourceHash: c.sourceHash,

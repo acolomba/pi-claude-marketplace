@@ -691,6 +691,36 @@ Feature: Agent invocation
       | assistant   | tool call bash {"command":"pwd"}    |
       | tool result | bash returned: {project dir}/docs\n |
 
+  Scenario: An agent that a call names by the plugin.json name runs on the model of its file
+    Given pi runs with the scripted model, the extra model "claude-haiku-5-5", and these companions:
+      | companion    |
+      | pi-subagents |
+    Given the marketplace "fixtures" is published as a dir source
+    Given the marketplace "fixtures" offers these plugins:
+      | name | version |
+      | demo | 1.0.0   |
+    Given the published plugin "demo" of the marketplace "fixtures" has the file ".claude-plugin/plugin.json" with this text:
+      """
+      {"name":"tools","version":"1.0.0"}
+      """
+    Given the published plugin "demo" of the marketplace "fixtures" has these agents:
+      | file        | name     | description                    | model | body                                                                  |
+      | reviewer.md | reviewer | Reviews the files it is given. | haiku | Review the files named in the task and report every problem you find. |
+    Given the marketplace "fixtures" is added to the user scope
+    Given the user has run "/claude:plugin install demo@fixtures --scope user"
+    Given the user has reloaded pi
+    Given the scripted model plays these steps:
+      | reply                           | tool     | arguments                                                            |
+      |                                 | subagent | {"agent":"tools:reviewer","task":"Review the README.","async":false} |
+      | The README has no problems.     |          |                                                                      |
+      | The reviewer found no problems. |          |                                                                      |
+    When the user prompts "Ask the reviewer to check the README."
+    Then the model calls run on these models:
+      | call | model                 |
+      | 1    | faux/faux-1           |
+      | 2    | faux/claude-haiku-5-5 |
+      | 3    | faux/faux-1           |
+
   Scenario: A call that names a Claude family runs the agent on a model of that family
     Given pi runs with the scripted model, the extra model "claude-haiku-5-5", and these companions:
       | companion    |

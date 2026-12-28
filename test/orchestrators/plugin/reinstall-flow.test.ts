@@ -683,6 +683,7 @@ for (const coexist of [false, true]) {
           marketplace: "mp",
           sourceAgent: agent.sourceName,
           generatedName: agent.generatedName,
+          declaredName: `hello:${agent.sourceName}`,
           sourcePath,
           targetPath,
           sourceHash: createHash("sha256").update(sourceBytes).digest("hex"),
@@ -1002,6 +1003,7 @@ async function assertOrdinaryAgentReinstalled(
         marketplace: "mp",
         sourceAgent: "bot",
         generatedName: "pi-claude-marketplace-hello-bot",
+        declaredName: "hello:bot",
         sourcePath,
         targetPath: target,
         sourceHash: createHash("sha256")

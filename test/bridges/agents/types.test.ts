@@ -51,6 +51,7 @@ void nestedDiscoveredAgent;
 
 const convertedAgent: ConvertedAgent = {
   generatedName: "pi-claude-marketplace-acme-reviewer",
+  declaredName: "acme:reviewer",
   sourceName: "reviewer",
   sourcePath: "/plugin/agents/reviewer.md",
   sourceHash: "source-hash",
@@ -172,6 +173,7 @@ void discoveredAgentWithoutSourceHash;
 // @ts-expect-error a converted agent always records warnings
 const convertedAgentWithoutWarnings: ConvertedAgent = {
   generatedName: "pi-claude-marketplace-acme-reviewer",
+  declaredName: "acme:reviewer",
   sourceName: "reviewer",
   sourcePath: "/plugin/agents/reviewer.md",
   sourceHash: "source-hash",
@@ -184,6 +186,7 @@ void convertedAgentWithoutWarnings;
 // @ts-expect-error a converted agent always records its frontmatter block
 const convertedAgentWithoutFrontmatter: ConvertedAgent = {
   generatedName: "pi-claude-marketplace-acme-reviewer",
+  declaredName: "acme:reviewer",
   sourceName: "reviewer",
   sourcePath: "/plugin/agents/reviewer.md",
   sourceHash: "source-hash",

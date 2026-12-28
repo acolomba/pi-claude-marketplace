@@ -58,6 +58,7 @@ export interface DiscoveredAgent {
 
 export interface ConvertedAgent {
   readonly generatedName: string;
+  readonly declaredName: string;
   readonly sourceName: string;
   readonly sourcePath: string;
   readonly sourceHash: string;

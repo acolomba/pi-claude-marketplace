@@ -162,6 +162,22 @@ describe("GUIDED_DROPPED_FIELDS", () => {
 });
 
 describe("convertAgent", () => {
+  test("a comma in the file name gives the agent no aliases", () => {
+    // arrange
+    const input = mcpAgentInput({ description: "Checks files." }, undefined);
+
+    // act
+    const agent = convertAgent({
+      ...input,
+      prefix: "one,two",
+      discovered: { ...input.discovered, generatedName: "pi-claude-marketplace-one,two-bot" },
+    });
+
+    // assert
+    assert.strictEqual(agent.declaredName, "one,two:bot");
+    assert.doesNotMatch(agent.fileContent, /^aliases:/m);
+  });
+
   for (const skill of ["tools:review", "review"]) {
     test("uses the manifest name for the agent and resolves " + skill, () => {
       // arrange
@@ -386,6 +402,7 @@ ${expectedModelProvenance}  droppedFields: []
       const expectedAgent = {
         sourceName: "reviewer",
         generatedName: "pi-claude-marketplace-acme-reviewer",
+        declaredName: "acme:reviewer",
         sourcePath: "/plugins/acme/agents/reviewer.md",
         fileContent: `${expectedFrontmatter}
 Review files.
@@ -454,6 +471,7 @@ provenance:
     const expectedAgent = {
       sourceName: "changes-reviewer",
       generatedName: "pi-claude-marketplace-spec-tree-changes-reviewer",
+      declaredName: "spec-tree:changes-reviewer",
       sourcePath: "/plugins/spec-tree/agents/changes-reviewer.md",
       fileContent: `${expectedFrontmatter}
 Review /plugins/spec-tree and /data/spec-tree for /workspace.
@@ -4056,6 +4074,7 @@ describe("convertAgentForm", () => {
     assert.deepStrictEqual(agent, {
       sourceName: "bot",
       generatedName: "pi-claude-marketplace-acme-bot",
+      declaredName: "acme:bot",
       sourcePath: "/abs/path/source.md",
       fileContent: expectedFileContent,
       frontmatter: expectedFileContent.slice(0, -body.length),

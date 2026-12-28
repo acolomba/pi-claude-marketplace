@@ -974,7 +974,8 @@ function convertAgentOrEmpty(input: ConvertAgentInput): AgentConversion {
     frontmatter: {
       name: declaredName,
       description,
-      aliases: [generatedName],
+      // pi-subagents splits aliases at commas, which would create unrelated names.
+      aliases: generatedName.includes(",") ? [] : [generatedName],
       ...optionalModel(modelResult.emit),
       ...toolsFields(toolsResult),
       ...optionalThinking(thinkingResult.emit),
@@ -1001,6 +1002,7 @@ function convertAgentOrEmpty(input: ConvertAgentInput): AgentConversion {
   const result: ConvertedAgent = {
     sourceName,
     generatedName,
+    declaredName,
     sourcePath,
     fileContent,
     frontmatter: emitGeneratedAgentFrontmatter(emitted),

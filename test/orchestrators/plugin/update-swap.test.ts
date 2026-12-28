@@ -63,6 +63,7 @@ import type {
   ThreePhaseArgs,
   ThreePhaseArgsBase,
 } from "../../../extensions/pi-claude-marketplace/orchestrators/plugin/update-swap.ts";
+import type { AgentsIndexRow } from "../../../extensions/pi-claude-marketplace/persistence/agents-index-io.ts";
 import type { PluginInstallRecord } from "../../../extensions/pi-claude-marketplace/persistence/state-io.ts";
 import type { NotificationRun } from "../../../extensions/pi-claude-marketplace/shared/notification-run.ts";
 import type { Scope } from "../../../extensions/pi-claude-marketplace/shared/types.ts";
@@ -244,7 +245,7 @@ async function assertAgentsMigrated(params: {
         ]
       : []),
   ];
-  const expectedEntries = [otherEntry];
+  const expectedEntries: AgentsIndexRow[] = [otherEntry];
   for (const agent of expectedAgents) {
     const agentSourcePath = path.join(pluginRoot, "agents", agent.sourceName + ".md");
     const targetPath = path.join(locations.agentsDir, agent.generatedName + ".md");
@@ -255,6 +256,7 @@ async function assertAgentsMigrated(params: {
       marketplace: "mp",
       sourceAgent: agent.sourceName,
       generatedName: agent.generatedName,
+      declaredName: `hello:${agent.sourceName}`,
       sourcePath: agentSourcePath,
       targetPath,
       sourceHash: createHash("sha256").update(sourceBytes).digest("hex"),
@@ -1754,6 +1756,7 @@ test("D-18-15: an overwrite policy commits over a previous agent file a user edi
         marketplace: "mp",
         sourceAgent: "bot",
         generatedName: "pi-claude-marketplace-hello-bot",
+        declaredName: "hello:bot",
         sourcePath,
         targetPath: target,
         sourceHash: createHash("sha256")
@@ -4009,6 +4012,7 @@ async function assertOrdinaryAgentRegenerated(
         marketplace: "mp",
         sourceAgent: "bot",
         generatedName: "pi-claude-marketplace-hello-bot",
+        declaredName: "hello:bot",
         sourcePath,
         targetPath: target,
         sourceHash: createHash("sha256")
