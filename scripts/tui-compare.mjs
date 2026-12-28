@@ -1321,6 +1321,7 @@ const lengths = {
   "AD12-quote": 7,
   "AD12-home": 7,
   "AD12-dash": 7,
+  "AD12-message": 7,
   BS1: 7,
   "BS2-browse": 9,
   "BS2-failed": 13,

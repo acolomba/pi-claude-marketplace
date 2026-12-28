@@ -20,6 +20,7 @@
   ["AD12-quote","adapter","d5841c340d20a21d4b44cfe09382fc5445c666eca4be24dc745e2300cc87f2d4",8,"the plugin browser shows these rows:","lost row","plugin/picker.steps.ts:352",14],
   ["AD12-home","adapter","1026a7d117e0ef75c2c4b48f2bc523b98c6a93931db680f4367f2207102241ef",8,"the plugin browser shows these rows:","lost row","plugin/picker.steps.ts:352",14],
   ["AD12-dash","adapter","fb4fc39e67d14920f59f4458b94c907f4b5ba7fce63cdd93c07ffcb4f582a6fc",7,"the plugin browser shows these rows:","parsed option","plugin/picker.steps.ts:352",11],
+  ["AD12-message","adapter","e7351255da65c5f41dcc5fcc5b42f1c7615cc53fd008aad2e912abaeee586a26",10,"the plugin browser shows these rows:","option as source","plugin/picker.steps.ts:352",19],
   ["AD12-needed","adapter","d04e5d89e447bdf05de8f860a3ec3ec3e8d612f075d2039a6b2425e68024b47b",13,"the browser reports \"✓ Added marketplace tools.\" and \"Also installed: lib@tools.\" with reload","lost result","plugin/picker.steps.ts:681",16],
   ["AD12-closed","adapter","72bba4054baf1802a9af35fb60357c5d1daacdb9511e3e0e491e51e93ba4db10",24,"the plugin browser shows these rows:","lost notice","plugin/picker.steps.ts:352",27],
   ["AD12-left","adapter","a4b3ea6dc20a42f7f067db64bb3b2da2074c6e26210203e74313179106228392",18,"the plugin browser shows these rows:","lost focus","plugin/picker.steps.ts:352",24],

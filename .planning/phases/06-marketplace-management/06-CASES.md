@@ -9,7 +9,7 @@ The letters are those of the inventory: BS for Bootstrap, AD for Add, MU for Upd
 | Feature | Cases |
 | --- | --- |
 | [bootstrap.feature](../../../features/plugin/tui/bootstrap.feature) | BS1, BS2-browse, BS2-markets, BS2-failed, BS2-left, BS2-closed, BS3, BS3-project, BS4-action, BS4-retry, BS4-local, BS4-project, BS4-retry-project |
-| [add-marketplace.feature](../../../features/plugin/tui/add-marketplace.feature) | AD1, AD2-cut, AD2-long, AD3, AD4-paste, AD4-text, AD5, AD6, AD6-retry, AD7-scope, AD7-search, AD8-same, AD8-local, AD9, AD10, AD11, AD12-blank, AD12-quote, AD12-home, AD12-dash, AD12-needed, AD12-closed, AD12-left, AD8-repair, AD8-folder |
+| [add-marketplace.feature](../../../features/plugin/tui/add-marketplace.feature) | AD1, AD2-cut, AD2-long, AD3, AD4-paste, AD4-text, AD5, AD6, AD6-retry, AD7-scope, AD7-search, AD8-same, AD8-local, AD9, AD10, AD11, AD12-blank, AD12-quote, AD12-home, AD12-dash, AD12-message, AD12-needed, AD12-closed, AD12-left, AD8-repair, AD8-folder |
 | [marketplace.feature](../../../features/plugin/tui/marketplace.feature) | MV1-value, MV1, MV1-none, MV3, MV4, MV4-hidden, MJ1 |
 | [remove-marketplace.feature](../../../features/plugin/tui/remove-marketplace.feature) | RM1, RM1-data, RM2, RM3, RM4, RM5-warns, RM5-refused, RM6, RM6-config, RM7-refused, RM7-goes, RM8, RM8-twin, RM8-left, RM9, RM10, RM10-closed, RM10-part, RM4-neither |
 | [marketplace-autoupdate.feature](../../../features/plugin/tui/marketplace-autoupdate.feature) | AU1, AU1-left, AU2, AU3-now, AU3-already, AU4-scope, AU4-local, AU5, AU5-empty, AU6, AU6-partial, AU6-replaced, AU4-base, AU3-refresh |
@@ -144,9 +144,14 @@ Retry opens the form with the source and the choices of the first attempt and ru
 | AD11 (only Pi) | A refusal and a successful Retry show no password, user name or query value outside Source in any terminal output. The pin has no live git host. The comparison uses a local repository | `leaked source` |
 | AD12-blank, AD12-quote, AD12-home (only Pi) | The config keeps the source without outer blanks. Replaying the message command says already added. The pin has no typed command parser | `lost row` |
 | AD12-dash (only Pi) | `--local` is an unsupported source. Neither file changes. The pin accepts any source | `parsed option` |
+| AD12-message (only Pi) | Messages identifies an Add source that needs the form. The pin lacks Pi's typed parser, so the comparison ends after editing Source | `option as source` |
 | AD12-needed (only Pi) | Add installs and names `lib@tools` and asks for reload. The pin has no pending dependencies | `lost result` |
 | AD12-closed (only Pi) | The next browser has the dependency in Messages and asks for reload. The pin cannot hold a git response across a close | `lost notice` |
 | AD12-left (only Pi) | The new form keeps its text, caret and choices when the answer arrives. The pin completes Add immediately | `lost focus` |
+
+Before the fix, AD12-message failed at step 10. The Messages list offered `/claude:plugin marketplace add --local --scope user`. The form kept `--local` editable after refusing it as an unsupported source. The typed command in the same terminal treated it as an option and reported `Missing required argument.` Neither configuration file changed.
+
+The `option as source` fault put that command back in the list and failed the same assertion. All 19 steps passed without the fault. Both the list and the message page said `Source starts with --. Use the Add marketplace form.` The adapter reports are in `/var/tmp/pbt/0610/proof/`.
 
 ## Marketplace updates
 
@@ -304,13 +309,13 @@ Each row links an obligation to a route, a unit test file or a review below. A c
 | Source | ID | Check | Evidence |
 | --- | --- | --- | --- |
 | Roadmap | 1 | Find a marketplace and open the right catalog | AD7-search, MV1, MV1-value |
-| Roadmap | 2 | Edit, correct and reveal a source, or bootstrap once | AD2-long, AD3, AD4-paste, AD6, AD7-scope, BS4-retry, BS4-local, BS4-project, BS4-retry-project, MJ1 |
+| Roadmap | 2 | Edit, correct and reveal a source, or bootstrap once | AD2-long, AD3, AD4-paste, AD6, AD7-scope, AD12-message, BS4-retry, BS4-local, BS4-project, BS4-retry-project, MJ1 |
 | Roadmap | 3 | Refresh one or several and separate the results | MU1, MU3-all, MU4, MU5-moved |
 | Roadmap | 4 | Switch, count and write only the chosen declarations | AU2, AU4-scope, AU4-local, AU5 |
 | Roadmap | 5 | Review before removing and retire only obsolete offers | RM1, RM2, RM4, RM6, RM8-twin |
 | Roadmap | 6 | Keep the selected boxes through the complete marketplace page | Q1-box |
 | Requirement | PBM-01 | Search, source, scope, configuration, counts, effective value and catalog | AD7-search, MV1, MV1-value, MV3, C8-long |
-| Requirement | PBM-02 | Add a source, preserve refused input and reveal the result | AD1, AD6, AD7-scope, AD7-search, AD10, AD11 |
+| Requirement | PBM-02 | Add a source, preserve refused input and reveal the result | AD1, AD6, AD7-scope, AD7-search, AD10, AD11, AD12-message |
 | Requirement | PBM-03 | Add the official marketplace once in User | BS2-browse, BS3-project, BS4-action, BS4-retry, BS4-local, BS4-project, BS4-retry-project |
 | Requirement | PBM-04 | Named and scoped refresh with separate plugin outcomes | MU1, MU3-user, MU4, MU5-held, MU5-moved |
 | Requirement | PBM-05 | Effective values, counts and writes | MV1-value, AU1, AU2, AU4-scope, AU4-local, AU5 |
@@ -325,7 +330,7 @@ Each row links an obligation to a route, a unit test file or a review below. A c
 | Decision | D-07 | Counts and Browse follow the selected record | MV1, RM8-twin |
 | Decision | D-08 | Keep actions for a broken catalog, explain a blocked removal | MV3, RM7-refused, RM7-goes |
 | Decision | D-09 | Start in Source, edit, paste, leave with Escape | AD1, AD2-cut, AD2-long, AD3, AD4-paste, AD4-text |
-| Decision | D-10 | One argument, including quotes and dashes | AD12-blank, AD12-quote, AD12-dash |
+| Decision | D-10 | One argument, including quotes and dashes | AD12-blank, AD12-quote, AD12-dash, AD12-message |
 | Decision | D-11 | Ask for a source and preserve refused text and caret | AD5, AD6 |
 | Decision | D-12 | Reveal only as needed, keep other filters | AD7-scope, AD7-search, AD10 |
 | Decision | D-13 | Same, extra or conflicting declaration | AD8-same, AD8-local, AD9 |
@@ -395,7 +400,7 @@ The rows are those of [06-RESEARCH.md](06-RESEARCH.md), "Inventory of prototype 
 | AD9 | Another source under the name is an error that names the recorded one | 06-03 | AD9 |
 | AD10 | The name in the other scope: the result says the scope, the filter stays | 06-03 | AD10 |
 | AD11 | A credential shows in no place, and Retry works | 06-03 | AD11 |
-| AD12 | A waiting dependency is named, reload due. Blanks, quotes, `~`, `--` in a source | 06-03 | AD12-needed, AD12-closed, AD12-left, AD12-blank, AD12-quote, AD12-home, AD12-dash |
+| AD12 | A waiting dependency is named, reload due. Blanks, quotes, `~`, `--` in a source | 06-03, 06-10 | AD12-needed, AD12-closed, AD12-left, AD12-blank, AD12-quote, AD12-home, AD12-dash, AD12-message |
 | MU1 | `Update marketplace` runs from the page, and the marker stays | 06-04 | MU1 |
 | MU2 | A new catalog renews counts, offers, open pages and checks | 06-04 | MU2 |
 | MU3 | `Actions ^A`, `Update marketplaces` with All, Project, User | 06-04 | MU3-all, MU3-user |
@@ -453,6 +458,7 @@ The rows are those of [06-RESEARCH.md](06-RESEARCH.md), "Inventory of prototype 
 | 06-07 | Remove on Retry before another confirmation | RM10, RM10-part |
 | 06-07 | Hide either side of partial failure | RM10-part |
 | 06-08 | Promise cancellation, undo or Keep data for a marketplace | Read the browser paragraphs in both languages against RM1, RM3, RM4, RM5-warns and the closed-browser cases |
+| 06-10 | Show a command that reads the source as a flag | AD12-message checks both Messages views and runs the literal command in Pi |
 
 ## Flagged assumptions
 
@@ -468,7 +474,7 @@ The following edges have no assigned class. Each has a limit to its proof.
 | Cases | Why the shared route is insufficient |
 | --- | --- |
 | BS2-left, BS2-closed, BS4-action, BS4-retry, BS4-local, BS4-project, BS4-retry-project | Delayed effects and a second writer |
-| AD11, AD12-blank, AD12-quote, AD12-home, AD12-dash | Live credentials, typed parser, file bytes and a real refusal |
+| AD11, AD12-blank, AD12-quote, AD12-home, AD12-dash, AD12-message | Live credentials, typed parser, file bytes and a real refusal |
 | AD12-needed, AD12-closed, AD12-left | Dependency installation and late results |
 | MV1-none, MV3 | Undeclared state and a broken catalog |
 | MU4, MU4-kept, MU4-closed, MU5-moved, MU5-held, MU5-closed, MU6, MU7 | Broken hosts, plugins on disk, retries and races |

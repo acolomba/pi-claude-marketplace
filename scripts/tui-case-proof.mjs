@@ -210,6 +210,13 @@ const rowFaults = {
   "missing extra": (lines) => lines.filter((line) => !line.includes("extra@tools")),
   "parsed option": (lines) =>
     lines.map((line) => line.replace("unsupported source.", "missing source.")),
+  "option as source": (lines) =>
+    lines.map((line) =>
+      line.replace(
+        "Source starts with --. Use the Add marketplace form.",
+        "/claude:plugin marketplace add --local --scope user",
+      ),
+    ),
   "false support": (lines) =>
     lines.map((line) =>
       line
