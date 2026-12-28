@@ -127,7 +127,7 @@ A project rule (NFR-5, NFR-10, a rule-pack chokepoint, an earlier exclusion) is 
 ### Manifest and catalog (PMNF)
 
 - [ ] **PMNF-01**: The user sees a plugin's display name, description, author, links, license, keywords, category, and tags, and the entry's values win over `plugin.json`. Rows: M-03, M-05 to M-10, E-08, E-09, E-10.
-- [ ] **PMNF-02**: The manifest name is the prefix of a plugin's components, as in Claude Code. An installed plugin moves to the new names through a documented command. **[decision]** Rows: M-02.
+- [x] **PMNF-02**: The manifest name is the prefix of a plugin's components, as in Claude Code. An installed plugin moves to the new names through a documented command. **[decision]** Rows: M-02.
 - [ ] **PMNF-03**: `engines` and `optionalDependencies` have the effect that Claude Code gives them. Rows: M-18, M-20, Y-10.
 - [ ] **PMNF-04**: A catalog's own fields work, its owner included, and one bad entry does not refuse the catalog. A duplicate plugin name still does (D-PS-16). Rows: K-03, K-04, K-07 to K-11, K-13, E-05.
 - [ ] **PMNF-05**: A `settings.json` with no key that Claude Code honors does not make a plugin partial, and `info` names a manifest field that nothing reads. Rows: C-23, C-24.
@@ -288,7 +288,7 @@ The roadmap fills this table.
 | PSKL-09 | Phase 11 | Pending |
 | PSKL-10 | Phase 15 | Pending |
 | PMNF-01 | Phase 5 | Pending |
-| PMNF-02 | Phase 5 | Pending |
+| PMNF-02 | Phase 5 | Complete |
 | PMNF-03 | Phase 5 | Pending |
 | PMNF-04 | Phase 5 | Pending |
 | PMNF-05 | Phase 5 | Pending |
