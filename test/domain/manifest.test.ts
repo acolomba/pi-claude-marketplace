@@ -192,6 +192,110 @@ describe("marketplace manifest schema", () => {
   }
 });
 
+describe("metadata.pluginRoot", () => {
+  for (const [pluginRoot, expected] of [
+    ...["plugins", "./plugins", "./plugins/", "plugins//"].map((root) => [
+      root,
+      "./plugins/formatter",
+    ]),
+    ...[".", "./", "./."].map((root) => [root, "./formatter"]),
+    ...["a/b", ".hid", "a..b", " plugins"].map((root) => [root, `./${root}/formatter`]),
+    ["./a/b/", "./a/b/formatter"],
+    ...[
+      "",
+      "/abs",
+      "..",
+      "../out",
+      "a/..",
+      "./../a",
+      "a/./b",
+      "a//b",
+      "././a",
+      "C:/x",
+      "a:b",
+      "a\\b",
+    ].map((root) => [root, "formatter"]),
+  ]) {
+    test(`reads formatter under ${JSON.stringify(pluginRoot)} as ${expected}`, async (t) => {
+      // arrange
+      const raw = JSON.stringify({
+        name: "tools",
+        owner: { name: "Owner" },
+        metadata: { pluginRoot },
+        plugins: [{ name: "demo", source: "formatter" }],
+      });
+      const manifestPath = await manifestFileWith(t, raw);
+
+      // act
+      const manifest = await loadMarketplaceManifest(manifestPath);
+      const document = await loadMarketplaceManifestDocument(manifestPath);
+
+      // assert
+      assert.deepStrictEqual(manifest.plugins, [{ name: "demo", source: expected }]);
+      assert.strictEqual(document.comparisonJson, raw);
+    });
+  }
+
+  for (const metadata of [undefined, [], { pluginRoot: 42 }]) {
+    test(`leaves a bare source alone with metadata ${JSON.stringify(metadata)}`, async (t) => {
+      // arrange
+      const plugins = [{ name: "demo", source: "formatter" }];
+      const manifestPath = await manifestFileWith(
+        t,
+        JSON.stringify({ name: "tools", owner: { name: "Owner" }, metadata, plugins }),
+      );
+
+      // act
+      const manifest = await loadMarketplaceManifest(manifestPath);
+
+      // assert
+      assert.deepStrictEqual(manifest.plugins, plugins);
+    });
+  }
+
+  test("places only bare words under the root and keeps the same entries on a second read", async (t) => {
+    // arrange
+    const words = ["a.b", "1a", "node_modules"];
+    const others = [
+      "_a",
+      ".hid",
+      "a..b",
+      "a/b",
+      "a b",
+      "é",
+      "",
+      "./x",
+      ".",
+      { source: "github", repo: "org/repo" },
+    ];
+    const plugins = [...words, ...others].map((source, index) => ({ name: `p${index}`, source }));
+    const manifestPath = await manifestFileWith(
+      t,
+      JSON.stringify({
+        name: "tools",
+        owner: { name: "Owner" },
+        metadata: { pluginRoot: "plugins" },
+        plugins: [...plugins, { name: "missing" }],
+      }),
+    );
+
+    // act
+    const manifest = await loadMarketplaceManifest(manifestPath);
+    const cached = await loadMarketplaceManifest(manifestPath);
+
+    // assert
+    assert.deepStrictEqual(
+      manifest.plugins.slice(0, -1).map((entry) => entry.source),
+      ["./plugins/a.b", "./plugins/1a", "./plugins/node_modules", ...others],
+    );
+    assert.deepStrictEqual(
+      manifest.plugins.at(-1),
+      refusedEntry("missing", "source: Invalid input"),
+    );
+    assert.strictEqual(cached.plugins[3], manifest.plugins[3]);
+  });
+});
+
 describe("loadMarketplaceManifest", () => {
   test("preserves a complete raw manifest by reference with key order and unknown fields", async (t) => {
     // arrange

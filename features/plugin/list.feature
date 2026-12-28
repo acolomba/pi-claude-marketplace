@@ -552,3 +552,28 @@ Feature: Plugin list
     Then the result lists these plugins:
       | marketplace name | marketplace scope | id          | name  | status    | reasons | scope   | version |
       | tools            | project           | alpha@tools | alpha | installed |         | project | 1.0.0   |
+
+  Scenario: A pluginRoot that leaves the marketplace counts as absent
+    Given the marketplace "tools" is published as a dir source
+    Given the marketplace "tools" offers these plugins:
+      | name | version |
+      | demo | 1.0.0   |
+      | sane | 1.0.0   |
+    Given the marketplace "tools" publishes this manifest:
+      """
+      {
+        "name": "tools",
+        "owner": { "name": "features" },
+        "metadata": { "pluginRoot": "./../tools/plugins" },
+        "plugins": [
+          { "name": "demo", "source": "demo", "version": "1.0.0" },
+          { "name": "sane", "source": "./plugins/sane", "version": "1.0.0" }
+        ]
+      }
+      """
+    Given the marketplace "tools" is added to the project scope
+    When the user runs "/claude:plugin list --scope project"
+    Then the result lists these plugins:
+      | marketplace name | marketplace scope | id         | name | status      | reasons            | version |
+      | tools            | project           | demo@tools | demo | unavailable | unsupported source | 1.0.0   |
+      | tools            | project           | sane@tools | sane | available   |                    | 1.0.0   |

@@ -66,6 +66,55 @@ function isObject(value: unknown): value is Readonly<Record<string, unknown>> {
   return typeof value === "object" && value !== null && !Array.isArray(value);
 }
 
+const BARE_SOURCE = /^[A-Za-z0-9][A-Za-z0-9._-]*$/u;
+
+function withoutTrailingSlashes(text: string): string {
+  let end = text.length;
+  while (text[end - 1] === "/") {
+    end -= 1;
+  }
+
+  return text.slice(0, end);
+}
+
+/** D-CPL5-08: Like Claude Code, treat an invalid root path as absent and accept the catalog. */
+function declaredPluginRoot(document: object): string | undefined {
+  const metadata: unknown = "metadata" in document ? document.metadata : undefined;
+  const root = isObject(metadata) ? metadata.pluginRoot : undefined;
+  if (typeof root !== "string" || root.startsWith("/") || /[\\:]/u.test(root)) {
+    return undefined;
+  }
+
+  const folder = withoutTrailingSlashes(root).replace(/^\.\//u, "");
+  const parts = folder.split("/");
+  return folder === "." || !parts.some((part) => part === "" || part === "." || part === "..")
+    ? folder
+    : undefined;
+}
+
+/** D-CPL5-08: `source` as a path, when it is one bare word and the catalog names a plugin root. */
+function entrySourceUnderRoot(source: unknown, pluginRoot: string | undefined): unknown {
+  if (
+    pluginRoot === undefined ||
+    typeof source !== "string" ||
+    source.includes("..") ||
+    !BARE_SOURCE.test(source)
+  ) {
+    return source;
+  }
+
+  return pluginRoot === "." ? `./${source}` : `./${pluginRoot}/${source}`;
+}
+
+function underRoot(item: unknown, pluginRoot: string | undefined): unknown {
+  if (!isObject(item)) {
+    return item;
+  }
+
+  const source = entrySourceUnderRoot(item.source, pluginRoot);
+  return source === item.source ? item : { ...item, source };
+}
+
 /**
  * D-CPL5-08: puts a stub in the place of each entry that has a fault, so one bad
  * entry does not refuse the catalog. The stub's `source` is the shape that
@@ -78,9 +127,11 @@ function refuseFaultyEntries(raw: unknown): unknown {
     return raw;
   }
 
+  const pluginRoot = declaredPluginRoot(raw);
   const plugins: unknown[] = [];
   let refused = 0;
-  for (const entry of raw.plugins as readonly unknown[]) {
+  for (const item of raw.plugins as readonly unknown[]) {
+    const entry = underRoot(item, pluginRoot);
     const fault = isObject(entry) ? entryFault(entry) : undefined;
     if (!isObject(entry) || fault === undefined) {
       plugins.push(entry);
@@ -98,11 +149,10 @@ function refuseFaultyEntries(raw: unknown): unknown {
     }
   }
 
-  if (refused === 0) {
-    return raw;
+  if (refused > 0) {
+    hookDebugLog(`Refused ${refused} invalid entries of a marketplace.json.`, "plugins");
   }
 
-  hookDebugLog(`Refused ${refused} invalid entries of a marketplace.json.`, "plugins");
   return { ...raw, plugins };
 }
 
@@ -123,7 +173,7 @@ function repeatedNameIndex(plugins: MarketplaceManifest["plugins"]): number {
 /**
  * NFR-8 / D-14: the sole marketplace.json read+parse+validate. This is the ONLY
  * marketplace.json file read in the repo (CACHE-06) and the injected loader
- * behind the cache. Valid entries retain the RAW JSON.parse value (WR-01),
+ * behind the cache. Unchanged entries retain the RAW JSON.parse value (WR-01),
  * including key order and extra fields (`info.ts` reads `parsed.description`).
  * The comparison text preserves every parsed field. An entry with a field of a
  * wrong type becomes a stub that holds only its name, its `dependencies`, and
