@@ -8,7 +8,12 @@ import path from "node:path";
 
 import { AfterStep, Before, BeforeStep } from "@cucumber/cucumber";
 
-import { isControlRow, isWorkRow, searchField } from "../features/lib/plugin-picker.ts";
+import {
+  isControlRow,
+  isWorkRow,
+  searchField,
+  sourceField,
+} from "../features/lib/plugin-picker.ts";
 
 import { productionCases } from "./tui-browser-cases.mjs";
 import { indexCases, signature } from "./tui-case-audit.mjs";
@@ -547,6 +552,7 @@ function forgeMarker(frame, fault, observe) {
 
 const characters = new Intl.Segmenter();
 const fieldRow = /^ {2}[❯ ] ⌕ /u;
+const sourceRow = /^ {2}[❯ ] Source: /u;
 
 // Brings back the last offer that the search hides, or the marketplace itself.
 function ignoreQuery(tui, names, observe) {
@@ -598,8 +604,12 @@ const fieldFaults = {
 };
 
 async function alterField(frame, fault, observe) {
-  const row = frame.lines.findIndex((line) => fieldRow.test(line));
-  const field = await searchField(frame.events);
+  const isSource = frame.lines.some((line) => sourceRow.test(line));
+  const [pattern, label, read] = isSource
+    ? [sourceRow, "Source: ", sourceField]
+    : [fieldRow, "⌕ ", searchField];
+  const row = frame.lines.findIndex((line) => pattern.test(line));
+  const field = await read(frame.events);
   const caret = field.text.indexOf("|");
   assert.ok(field.focused && caret >= 0, "missing caret");
   const { before, after } = fieldFaults[fault](
@@ -610,14 +620,14 @@ async function alterField(frame, fault, observe) {
   if (after === undefined) {
     // The marker goes to the first row of the list, as after Enter.
     const list = frame.lines.findIndex((line, i) => i > row && line.trim());
-    text += "    ⌕ " + before + `\x1b[${list + 1};3H❯`;
+    text += "    " + label + before + `\x1b[${list + 1};3H❯`;
   } else {
     const [current = " "] = Array.from(characters.segment(after), ({ segment }) => segment);
-    text += "  ❯ ⌕ " + before + "\x1b[7m" + current + "\x1b[0m" + after.slice(current.length);
+    text += "  ❯ " + label + before + "\x1b[7m" + current + "\x1b[0m" + after.slice(current.length);
   }
 
   const altered = appendOutput(frame, text);
-  observe(field, await searchField(altered.events));
+  observe(field, await read(altered.events));
   return altered;
 }
 

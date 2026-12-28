@@ -11611,6 +11611,47 @@ describe("PBM-01: Add marketplace in the browser", () => {
     ]);
   });
 
+  for (const { name, key, text } of [
+    { name: "Ctrl+A", key: "\x01", text: "|ab" },
+    { name: "Ctrl+B", key: "\x02", text: "|ab" },
+    { name: "Ctrl+E", key: "\x05", text: "ab|" },
+    { name: "Ctrl+F", key: "\x06", text: "ab|" },
+    { name: "Ctrl+S", key: scopeKey, text: "a|b" },
+    { name: "Ctrl+N", key: addKey, text: "a|b" },
+  ]) {
+    test("TUI-S93: " + name + " is a key of the source and of no control", async () => {
+      // arrange
+      const view = setup([own], { theme });
+      await view.press(...toMarkets, addKey, "a", "b", left);
+
+      // act
+      const page = await view.press(key);
+
+      // assert
+      assert.equal(focusedRow(page), "\u276f Source: " + text);
+      assert.equal(formOf(page)[2], choices[0]);
+    });
+  }
+
+  test("TUI-S94: a new form starts a new chain, and a click that moves nothing does not", async () => {
+    // arrange
+    const view = setup([own], { theme });
+    const cutWord = "\x17";
+    const restore = "\x19";
+    await view.press(...toMarkets, ...letters("one two"), cutWord, addKey, "a", " ", "b", " ", "c");
+
+    // act
+    await view.press(cutWord);
+    click(view, "Source: ");
+    const joined = await view.press(cutWord, restore);
+    const older = await view.press("\x1by");
+
+    // assert
+    assert.equal(focusedRow(joined), "\u276f Source: a b c|");
+    assert.equal(focusedRow(older), "\u276f Source: a two|");
+    assert.match(joined, /\nCtrl\+Y paste deleted text \u00b7 Esc back$/u);
+  });
+
   test("the source of an earlier form is gone from the next one", async () => {
     // arrange
     const view = setup([own], { theme });

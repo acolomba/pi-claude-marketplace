@@ -1,5 +1,10 @@
 [
   ["AD1","adapter","13586a70a1d8abd7dc1b294dbb22b604acb4f4d6db23b27647e254e1bd239c79",15,"the plugin browser shows these rows:","lost focus","plugin/picker.steps.ts:352",23],
+  ["AD2-cut","adapter","8ad8893724ab36a3e7081fdc474599c961d6a373047bd32053db0dad4ea26a47",19,"the source field shows \"beta|tools\"","lost cut","plugin/picker-marketplace.steps.ts:24",21],
+  ["AD2-long","adapter","2de992110b7e2bf2aa7ddd42b2a6c9227d1fed98c1d57c3d86702f4a1a824fbd",10,"the source field shows \"/home/日本語/プラグイン|/市場/very/long/pat…\"","wrong caret","plugin/picker-marketplace.steps.ts:24",18],
+  ["AD3","adapter","66b551cd8ff977789e7b256aa3714a8ad7c5c3fb986a68cf0e6d1edb37cbc0f6",12,"the source field shows \"|../home/marketplaces/tools\"","wrong caret","plugin/picker-marketplace.steps.ts:24",18],
+  ["AD4-paste","adapter","3ed7620ead7af45ed5f0db40fd56dc2d1e8c299cb9da21291a4c02bc0a5942e5",5,"the source field shows \"../home/marketplaces/tools|\"","submitted paste","plugin/picker-marketplace.steps.ts:24",12],
+  ["AD4-text","adapter","42e31987e604f6d17b18e9e06c08dd985341591db8e263d710839a1a0524492f",6,"the source field shows \"/?i m|\"","unwanted text","plugin/picker-marketplace.steps.ts:24",13],
   ["BS1","adapter","34833d8e758e02b9a27f4b014de01849ebd083e96541e980408b1af9f8562296",16,"the git host receives no request","unexpected request","git-host.steps.ts:672",16],
   ["BS2-browse","adapter","bafc4ca326346b7db070366f2371fd02a0204e48e7b4371d9221e464dfe925f4",6,"the plugin browser shows these rows:","lost result","plugin/picker.steps.ts:352",13],
   ["BS2-failed","adapter","3c014f785f7395be3b3d8aba162f289bc036a2fd1862572669c56a7aaab953f4",6,"the plugin browser shows these rows:","wrong reason","plugin/picker.steps.ts:352",16],

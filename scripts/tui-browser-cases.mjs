@@ -150,6 +150,7 @@ function described(description) {
 }
 
 const toolsFolder = "../home/marketplaces/tools";
+const longSource = "/home/日本語/プラグイン/市場/very/long/path/to/marketplaces/日本/tools";
 /** The folder of `tools` holds a marketplace that no scope has yet. */
 const toolsBeside = (markets = []) => ({
   ...catalog(markets),
@@ -808,6 +809,36 @@ cases.push(
     "X Right Right Enter",
     typed(toolsFolder),
     "Down Down Down Enter Left Left Left Left Enter Back Exit",
+  ]),
+  route("AD2-cut", catalog([{ name: "beta", scope: user }], []), [
+    "X Right Right",
+    typed("/beta"),
+    "Ctrl+W Ctrl+N Ctrl+Y Ctrl+U",
+    typed(toolsFolder),
+    "Alt+B Ctrl+W Ctrl+Y Alt+Y Back Exit",
+  ]),
+  route("AD2-long", empty, [
+    "X Right Right Enter",
+    typed(longSource),
+    "Home Ctrl+Right Ctrl+Right Ctrl+Right Ctrl+K Ctrl+Y Down Back Exit",
+  ]),
+  route("AD3", empty, [
+    "X Right Right Enter",
+    typed(toolsFolder),
+    "Home Alt+Delete Ctrl+Y",
+    ignored("Ctrl+Shift+Home"),
+    "Alt+Home Ctrl+Delete End Back Exit",
+  ]),
+  route("AD4-paste", toolsBeside(), [
+    "X Right Right Enter",
+    pasted(toolsFolder + "\r\n"),
+    ignoredPaste("a\nb"),
+    "Enter Exit",
+  ]),
+  route("AD4-text", empty, [
+    "X Right Right Enter",
+    ...[..."/?i m"].map(typed),
+    "Down Left Home Back Ctrl+N Back Exit",
   ]),
   route("E3", catalog([tools(user)], []), "X Ignore I Exit"),
   route("E4", half, "B Enter Back I Exit", "Unreadable file and diagnostic"),
@@ -3087,6 +3118,31 @@ export function* journeys(scenario, all) {
 // all example values, its one-based outcome step and the isolated fault to inject.
 const branches = [
   ["add-marketplace", "A marketplace is added from its folder", [["AD1", [], 15, "lost focus"]]],
+  [
+    "add-marketplace",
+    "Source and the search share what was cut",
+    [["AD2-cut", [], 19, "lost cut"]],
+  ],
+  [
+    "add-marketplace",
+    "A long source keeps its caret in sight",
+    [["AD2-long", [], 10, "wrong caret"]],
+  ],
+  [
+    "add-marketplace",
+    "Delete, Home and End keep their rules in Source",
+    [["AD3", [], 12, "wrong caret"]],
+  ],
+  [
+    "add-marketplace",
+    "A paste into Source never submits",
+    [["AD4-paste", [], 5, "submitted paste"]],
+  ],
+  [
+    "add-marketplace",
+    "Keys of the browser are text in Source",
+    [["AD4-text", [], 6, "unwanted text"]],
+  ],
   ["browse", "Both commands keep an empty browser open", [["E1", [], 11, "lost row"]]],
   [
     "bootstrap",

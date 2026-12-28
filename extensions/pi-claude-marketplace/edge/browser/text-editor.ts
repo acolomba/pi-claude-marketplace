@@ -1,4 +1,4 @@
-/** @fileoverview The search field of the browser: its text, its caret, the keys that edit it, the cuts it restores and how it is drawn. */
+/** @fileoverview The text fields of the browser: text, caret, the keys that edit it, the cuts they restore and how it is drawn. */
 import { decodePrintableKey, parseKey, sliceByColumn, visibleWidth } from "@earendil-works/pi-tui";
 
 import { cut, plain } from "./browser-text.ts";
@@ -32,15 +32,19 @@ export function typedText(data: string): string | undefined {
 // tmux sends 1~ and 4~ where parseKey expects 7~ and 8~.
 const tmuxKeys: Record<string, string> = { "\x1b[1": "\x1b[7", "\x1b[4": "\x1b[8" };
 
+/** The field that an editor belongs to. The source of a marketplace has some rules of its own. */
+export type Field = "search" | "source";
+
 /** Names a key as the tables below do. Shift changes no editing key (TUI-S94). */
-function fieldKey(data: string): string {
+function fieldKey(data: string, field: Field): string {
   const start = tmuxKeys[data.slice(0, 3)];
   const rest = data.slice(3);
   const key = parseKey(start && /^(?:;[\d:]+)?~$/u.test(rest) ? start + rest : data) ?? "";
   const parts = key.split("+");
   const name = parts.at(-1);
-  // TUI-S97, TUI-S98: with two modifiers, Home and End ignore even Ctrl.
-  if (parts.length > 2 && (name === "home" || name === "end")) {
+  // TUI-S97, TUI-S98: with two modifiers, Home and End ignore even Ctrl in a search. In a
+  // source, Ctrl makes them do nothing.
+  if (field === "search" && parts.length > 2 && (name === "home" || name === "end")) {
     return name;
   }
 
@@ -124,6 +128,13 @@ const cuts: Record<string, Reach> = {
   "ctrl+k": toEnd,
 };
 
+const sourceCuts: Record<string, Reach> = {
+  ...cuts,
+  // TUI-S98: in a search, these keys delete one character.
+  "alt+delete": toEnd,
+  "ctrl+alt+delete": toEnd,
+};
+
 /** TUI-S94: the ten latest cuts of one open browser. They stay in its memory. */
 export class CutRing {
   /** The latest cut comes first. */
@@ -163,14 +174,16 @@ export class CutRing {
 /** The caret stands before a whole character, however many code points form it. */
 export class SearchEditor {
   private readonly ring: CutRing;
+  private readonly field: Field;
   private value = "";
   /** The caret, as a UTF-16 index into the text. */
   private at = 0;
   /** The span that the last key restored. */
   private restored: { readonly start: number; readonly end: number } | undefined;
 
-  constructor(ring: CutRing) {
+  constructor(ring: CutRing, field: Field) {
     this.ring = ring;
+    this.field = field;
   }
 
   get text(): string {
@@ -206,10 +219,10 @@ export class SearchEditor {
 
   /** Applies one key and says whether the key belongs to a text field. */
   handle(data: string): boolean {
-    const key = fieldKey(data);
+    const key = fieldKey(data, this.field);
     const { restored } = this;
     this.restored = undefined;
-    const cutTo = cuts[key];
+    const cutTo = (this.field === "source" ? sourceCuts : cuts)[key];
     if (cutTo) {
       this.cut(cutTo(this.value, this.at));
     } else if (key === "alt+y" && restored) {

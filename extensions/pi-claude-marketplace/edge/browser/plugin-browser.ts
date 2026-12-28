@@ -1020,10 +1020,10 @@ export class PluginBrowser {
   /** The search of the marketplaces in Filters. */
   private checklistQuery = "";
   private readonly ring = new CutRing();
-  private readonly editor = new SearchEditor(this.ring);
+  private readonly editor = new SearchEditor(this.ring, "search");
   private editing = false;
   /** The source on the form that adds a marketplace. */
-  private readonly source = new SearchEditor(this.ring);
+  private readonly source = new SearchEditor(this.ring, "source");
   private width = 0;
   private height = 0;
   private closed = false;

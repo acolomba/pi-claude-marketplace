@@ -1,4 +1,4 @@
-/** @fileoverview Editing, cuts, paste and drawing of the search field. */
+/** @fileoverview Editing, cuts, paste and drawing of the text fields. */
 import assert from "node:assert/strict";
 import { describe, test } from "node:test";
 import { stripVTControlCharacters } from "node:util";
@@ -7,6 +7,7 @@ import { visibleWidth } from "@earendil-works/pi-tui";
 
 import {
   CutRing,
+  type Field,
   SearchEditor,
   typedText,
 } from "../../../extensions/pi-claude-marketplace/edge/browser/text-editor.ts";
@@ -28,9 +29,14 @@ const theme = {
   inverse: (text: string) => "|" + text + "|",
 };
 
-function editorWith(text: string, ...keys: string[]): SearchEditor {
-  const editor = new SearchEditor(new CutRing());
+function openEditor(text: string, field: Field): SearchEditor {
+  const editor = new SearchEditor(new CutRing(), field);
   editor.open(text);
+  return editor;
+}
+
+function editorWith(text: string, ...keys: string[]): SearchEditor {
+  const editor = openEditor(text, "search");
   press(editor, ...keys);
   return editor;
 }
@@ -42,9 +48,9 @@ function press(editor: SearchEditor, ...keys: string[]): void {
 }
 
 /** Opens a text with the caret at its bar. */
-function editorAt(state: string): SearchEditor {
+function editorAt(state: string, field: Field = "search"): SearchEditor {
   const [before = "", after = ""] = state.split("|");
-  const editor = editorWith(before + after);
+  const editor = openEditor(before + after, field);
   press(editor, ...Array.from(new Intl.Segmenter().segment(after), () => left));
   return editor;
 }
@@ -78,6 +84,16 @@ function withModifiers(
   return Object.fromEntries(
     Object.entries(modifiers).map(([held, code]) => [held + " and " + name, start + code + end]),
   );
+}
+
+/** What a key leaves in Source, where some keys do something else than in a search. */
+function inSource(key: string, from: string, to: string): string {
+  // Home and End with Ctrl and another modifier.
+  if (/^Ctrl\+\S+ and /u.test(key)) {
+    return from;
+  }
+
+  return /^(?:Ctrl\+)?Alt\+Delete$/u.test(key) ? from.slice(0, from.indexOf("|") + 1) : to;
 }
 
 describe("typedText", () => {
@@ -321,6 +337,17 @@ describe("SearchEditor", () => {
         // assert
         assert.equal(stateOf(editor), to);
       });
+
+      test(action + " or follows TUI-S93, TUI-S97 and TUI-S98 in Source on " + name, () => {
+        // arrange
+        const editor = editorAt(from, "source");
+
+        // act
+        editor.handle(key);
+
+        // assert
+        assert.equal(stateOf(editor), inSource(name, from, to));
+      });
     }
   }
 
@@ -463,6 +490,62 @@ describe("SearchEditor", () => {
       // assert
       assert.equal(stateOf(editor), to);
       assert.equal(editor.text, to.replace("|", ""));
+    });
+  }
+
+  for (const [name, key] of Object.entries({
+    "Alt+Delete": "\x1b[3;3~",
+    "Shift+Alt+Delete": "\x1b[3;4~",
+    "Ctrl+Alt+Delete": "\x1b[3;7~",
+  })) {
+    test("TUI-S98: a source gives back what " + name + " cut to its end", () => {
+      // arrange
+      const editor = editorAt("one| two", "source");
+
+      // act
+      press(editor, key, restore);
+
+      // assert
+      assert.equal(stateOf(editor), "one two|");
+    });
+  }
+
+  for (const { title, text, expected } of [
+    { title: "100,000 characters", text: "a".repeat(100_000), expected: "a".repeat(100_000) },
+    { title: "nothing", text: "", expected: "" },
+    { title: "a lone line ending", text: "\n", expected: "" },
+    { title: "a line ending at its end", text: "a\r\n", expected: "a" },
+    { title: "a line ending in it", text: "a\nb", expected: "" },
+  ]) {
+    test("TUI-S111: a source takes a paste of " + title + " as any field does", () => {
+      // arrange
+      const editor = openEditor("", "source");
+
+      // act
+      editor.handle(paste(text));
+
+      // assert
+      assert.equal(editor.text, expected);
+    });
+  }
+
+  for (const { title, text } of [
+    { title: "a letter with a mark", text: "e\u0301" },
+    { title: "a flag", text: "\u{1f1ee}\u{1f1f9}" },
+    { title: "a person at a computer", text: family },
+  ]) {
+    test("TUI-S86: in a source, " + title + " is one step and one deletion", () => {
+      // arrange
+      const moved = editorAt("a|" + text + "b", "source");
+      const deleted = editorAt("a|" + text + "b", "source");
+
+      // act
+      moved.handle(right);
+      deleted.handle("\x1b[3~");
+
+      // assert
+      assert.equal(stateOf(moved), "a" + text + "|b");
+      assert.equal(stateOf(deleted), "a|b");
     });
   }
 

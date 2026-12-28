@@ -1132,7 +1132,7 @@ function typeInput(app, text) {
     /^the user (types|pastes) (["'])(.+)\2(?: one key at a time)? in the plugin browser(, which changes nothing)?$/u.exec(
       text,
     ) ?? [];
-  const key = /^the user presses "(.+)" in the search field$/u.exec(text)?.[1];
+  const key = /^the user presses "(.+)" in the (?:search|source) field$/u.exec(text)?.[1];
   if (key) {
     assert.ok(app.editing && Object.hasOwn(pickerKeys, key), key);
     app.handleInput(pickerKeys[key]);
