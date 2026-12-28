@@ -89,7 +89,11 @@ async function plantPlugin(
   await mkdir(path.join(marketplaceRoot, ".claude-plugin"));
   await writeFile(
     path.join(marketplaceRoot, ".claude-plugin", "marketplace.json"),
-    JSON.stringify({ name: "mp", plugins: [{ ...ENTRY, description: ENTRY_DESCRIPTION }] }),
+    JSON.stringify({
+      name: "mp",
+      owner: { name: "fixtures" },
+      plugins: [{ ...ENTRY, description: ENTRY_DESCRIPTION }],
+    }),
   );
 
   if (manifests.wrapped !== undefined) {
@@ -597,6 +601,7 @@ async function seedScopedMarketplace(agentDir: string, cwd: string): Promise<str
   const manifestPath = path.join(marketplaceRoot, ".claude-plugin", "marketplace.json");
   const catalog = JSON.stringify({
     name: "mp",
+    owner: { name: "fixtures" },
     plugins: [{ ...ENTRY, dependencies: [ENTRY_DEPENDENCY] }],
   });
   await writeFile(manifestPath, catalog, "utf8");

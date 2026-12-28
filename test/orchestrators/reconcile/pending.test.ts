@@ -106,7 +106,11 @@ function stateBytes(
           addedFromCwd: "/declared/cwd",
           manifestPath: path.join(marketplaceRoot, ".claude-plugin", "marketplace.json"),
           marketplaceRoot,
-          lastSuccessfulManifest: JSON.stringify({ name: marketplace, plugins: [] }),
+          lastSuccessfulManifest: JSON.stringify({
+            name: marketplace,
+            owner: { name: "fixtures" },
+            plugins: [],
+          }),
           plugins: Object.fromEntries(
             plugins.map((plugin) => [
               plugin.name,
@@ -694,6 +698,7 @@ async function stagePlannedInstall(
 
   const catalog = JSON.stringify({
     name: "mp-github",
+    owner: { name: "fixtures" },
     plugins: [{ name: "cr", source: "./cr", version: "1.0.0" }],
   });
   await writeUnder(manifestPath, catalog);
@@ -778,6 +783,7 @@ const plannedInstallRows = [
         manifestPath,
         JSON.stringify({
           name: "mp-github",
+          owner: { name: "fixtures" },
           plugins: [{ name: "other", source: "./other", version: "1.0.0" }],
         }),
         "utf8",
@@ -886,6 +892,7 @@ async function stageDependencyScope(
   const manifestPath = path.join(marketplaceRoot, ".claude-plugin", "marketplace.json");
   const catalog = JSON.stringify({
     name: "tools",
+    owner: { name: "fixtures" },
     plugins: Object.entries(seed.offered).map(([name, offered]) => ({
       name,
       source: `./${name}`,

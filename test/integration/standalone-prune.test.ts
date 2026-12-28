@@ -72,6 +72,7 @@ async function seedScope(scope: Scope, cwd: string): Promise<ExtensionState> {
   await mkdir(path.dirname(manifestPath), { recursive: true });
   const catalog = JSON.stringify({
     name: "mp",
+    owner: { name: "fixtures" },
     plugins: [
       { name: "app", version: "1.0.0", source: "./plugins/app" },
       { name: "orphan", version: "1.0.0", source: "./plugins/orphan" },

@@ -253,7 +253,7 @@ async function seedMarketplace(
     manifestPath: path.join(marketplaceRoot, ".claude-plugin", "marketplace.json"),
     marketplaceRoot,
     plugins: {},
-    lastSuccessfulManifest: JSON.stringify({ name, plugins: [] }),
+    lastSuccessfulManifest: JSON.stringify({ name, owner: { name: "fixtures" }, plugins: [] }),
   });
   if (autoupdate !== undefined) {
     await seedAutoupdateConfig(locations, name, autoupdate);

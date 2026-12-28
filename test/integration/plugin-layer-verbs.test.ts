@@ -49,6 +49,7 @@ async function publish(source: string): Promise<void> {
     path.join(source, ".claude-plugin", "marketplace.json"),
     JSON.stringify({
       name: "mp",
+      owner: { name: "fixtures" },
       plugins: [{ name: "alpha", source: "./plugins/alpha", version: "1.0.0" }],
     }),
   );

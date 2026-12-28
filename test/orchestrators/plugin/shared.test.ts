@@ -136,7 +136,7 @@ function makeMarketplaceRecord(
     addedFromCwd: "/workspace",
     manifestPath: `/workspace/${name}/.claude-plugin/marketplace.json`,
     marketplaceRoot: `/workspace/${name}`,
-    lastSuccessfulManifest: JSON.stringify({ name, plugins: [] }),
+    lastSuccessfulManifest: JSON.stringify({ name, owner: { name: "fixtures" }, plugins: [] }),
     plugins,
   };
 }
@@ -209,6 +209,7 @@ async function saveToolsScope(args: {
     manifestPath,
     JSON.stringify({
       name: "tools",
+      owner: { name: "fixtures" },
       plugins: Object.entries(args.entries).map(([name, dependencies]) => ({
         name,
         source: `./plugins/${name}`,
@@ -2537,7 +2538,7 @@ describe("resolvePluginVersion", () => {
       await mkdir(path.join(pluginRoot, ".claude-plugin"), { recursive: true });
       await writeFile(
         path.join(pluginRoot, ".claude-plugin", "plugin.json"),
-        JSON.stringify({ version: "2.0.0" }),
+        JSON.stringify({ name: "fixture", version: "2.0.0" }),
       );
       const entry = { name: "alpha", source: "./alpha", version: "1.0.0" } satisfies PluginEntry;
       const installable = makeMaterializablePlugin(pluginRoot);
@@ -2560,7 +2561,7 @@ describe("resolvePluginVersion", () => {
       await mkdir(path.join(pluginRoot, ".claude-plugin"), { recursive: true });
       await writeFile(
         path.join(pluginRoot, ".claude-plugin", "plugin.json"),
-        JSON.stringify({ version: 2 }),
+        JSON.stringify({ name: "fixture", version: 2 }),
       );
       const entry = { name: "alpha", source: "./alpha", version: "1.0.0" } satisfies PluginEntry;
       const installable = makeMaterializablePlugin(pluginRoot);
@@ -2583,7 +2584,7 @@ describe("resolvePluginVersion", () => {
       await mkdir(path.join(pluginRoot, ".claude-plugin"), { recursive: true });
       await writeFile(
         path.join(pluginRoot, ".claude-plugin", "plugin.json"),
-        JSON.stringify({ version: "" }),
+        JSON.stringify({ name: "fixture", version: "" }),
       );
       const entry = { name: "alpha", source: "./alpha", version: "1.0.0" } satisfies PluginEntry;
       const installable = makeMaterializablePlugin(pluginRoot);
@@ -2712,7 +2713,10 @@ describe("resolvePluginVersion", () => {
     await withTempScopes(async ({ root }) => {
       const pluginRoot = path.join(root, "alpha");
       await mkdir(pluginRoot, { recursive: true });
-      await writeFile(path.join(pluginRoot, "plugin.json"), JSON.stringify({ version: "2.0.0" }));
+      await writeFile(
+        path.join(pluginRoot, "plugin.json"),
+        JSON.stringify({ name: "fixture", version: "2.0.0" }),
+      );
       const entry = { name: "alpha", source: "./alpha", version: "1.0.0" } satisfies PluginEntry;
       const installable = makeMaterializablePlugin(pluginRoot);
 
@@ -2734,9 +2738,12 @@ describe("resolvePluginVersion", () => {
       await mkdir(path.join(pluginRoot, ".claude-plugin"), { recursive: true });
       await writeFile(
         path.join(pluginRoot, ".claude-plugin", "plugin.json"),
-        JSON.stringify({ version: "2.0.0" }),
+        JSON.stringify({ name: "fixture", version: "2.0.0" }),
       );
-      await writeFile(path.join(pluginRoot, "plugin.json"), JSON.stringify({ version: "9.9.9" }));
+      await writeFile(
+        path.join(pluginRoot, "plugin.json"),
+        JSON.stringify({ name: "fixture", version: "9.9.9" }),
+      );
       const entry = { name: "alpha", source: "./alpha", version: "1.0.0" } satisfies PluginEntry;
       const installable = makeMaterializablePlugin(pluginRoot);
 
@@ -2759,7 +2766,10 @@ describe("resolvePluginVersion", () => {
       const pluginRoot = path.join(root, "alpha");
       await mkdir(path.join(pluginRoot, ".claude-plugin"), { recursive: true });
       await writeFile(path.join(pluginRoot, ".claude-plugin", "plugin.json"), "{");
-      await writeFile(path.join(pluginRoot, "plugin.json"), JSON.stringify({ version: "9.9.9" }));
+      await writeFile(
+        path.join(pluginRoot, "plugin.json"),
+        JSON.stringify({ name: "fixture", version: "9.9.9" }),
+      );
       const entry = { name: "alpha", source: "./alpha", version: "1.0.0" } satisfies PluginEntry;
       const installable = makeMaterializablePlugin(pluginRoot);
 

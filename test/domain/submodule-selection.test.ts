@@ -16,13 +16,18 @@ import type {
 function manifestOf(...sources: readonly unknown[]): string {
   return JSON.stringify({
     name: "tools",
+    owner: { name: "fixtures" },
     plugins: sources.map((source, index) => ({ name: `p${index}`, source })),
   });
 }
 
 /** A manifest whose one plugin is the root, with these other fields. */
 function rootManifestOf(fields: Readonly<Record<string, unknown>> = {}): string {
-  return JSON.stringify({ name: "tools", plugins: [{ name: "root", source: ".", ...fields }] });
+  return JSON.stringify({
+    name: "tools",
+    owner: { name: "fixtures" },
+    plugins: [{ name: "root", source: ".", ...fields }],
+  });
 }
 
 /** Reads of a root plugin that a case expects the rule never to make. */

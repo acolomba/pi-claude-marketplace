@@ -1,4 +1,4 @@
-{
+{"owner":{"name":"fixtures"},
   "name": "invalid-manifest",
   "plugins": [
     { "name": "broken",

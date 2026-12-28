@@ -142,7 +142,11 @@ async function writeState(
         addedFromCwd: fixture.environment.cwd,
         manifestPath: path.join(marketplaceRoot, ".claude-plugin", "marketplace.json"),
         marketplaceRoot,
-        lastSuccessfulManifest: JSON.stringify({ name: "mp", plugins: [] }),
+        lastSuccessfulManifest: JSON.stringify({
+          name: "mp",
+          owner: { name: "fixtures" },
+          plugins: [],
+        }),
         plugins,
       },
     },
@@ -163,6 +167,7 @@ async function writeManifest(
 ): Promise<void> {
   await writeJson(path.join(fixture.marketplaceRoot, ".claude-plugin", "marketplace.json"), {
     name: "mp",
+    owner: { name: "fixtures" },
     plugins,
   });
 }

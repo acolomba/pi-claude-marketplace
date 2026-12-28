@@ -143,6 +143,7 @@ async function seedWorkflowPlugin(opts: {
   const manifestPath = path.join(opts.marketplaceRoot, ".claude-plugin", "marketplace.json");
   const catalog = JSON.stringify({
     name: marketplaceName,
+    owner: { name: "fixtures" },
     plugins: [{ name: pluginName, source: `./plugins/${pluginName}`, version }],
   });
   await writeFile(manifestPath, catalog);

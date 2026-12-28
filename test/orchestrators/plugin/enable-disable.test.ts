@@ -331,6 +331,7 @@ async function writeUserState(
   const manifestPath = path.join(mpRoot, ".claude-plugin", "marketplace.json");
   const catalog = JSON.stringify({
     name: opts.marketplaceName,
+    owner: { name: "fixtures" },
     plugins: [
       {
         name: opts.pluginName,
@@ -573,6 +574,7 @@ async function seedRealDisabledMarketplace(
   const manifestPath = path.join(mpRoot, ".claude-plugin", "marketplace.json");
   const catalog = JSON.stringify({
     name: opts.marketplaceName,
+    owner: { name: "fixtures" },
     plugins:
       opts.omitFromManifest === true
         ? []
@@ -6055,6 +6057,7 @@ test("orchestrated enable failure returns the exact source classification and pe
       manifestPath,
       JSON.stringify({
         name: "mp",
+        owner: { name: "fixtures" },
         plugins: [{ name: "foo", source: "./plugins/foo", version: "1.2.3" }],
       }),
     );
@@ -6975,6 +6978,7 @@ test("DFEN-07 / D-103-10 / D-103-11: an explicit enable of a BASE-declared plugi
       manifestPath,
       JSON.stringify({
         name: "mp",
+        owner: { name: "fixtures" },
         plugins: [
           { defaultEnabled: false, name: "foo", source: "./plugins/foo", version: "2.0.0" },
         ],
@@ -7111,6 +7115,7 @@ test("DFEN-07 / D-103-10 / D-103-11: an explicit enable with --local of a plugin
       manifestPath,
       JSON.stringify({
         name: "mp",
+        owner: { name: "fixtures" },
         plugins: [
           { defaultEnabled: false, name: "foo", source: "./plugins/foo", version: "2.0.0" },
         ],
@@ -7314,6 +7319,7 @@ async function seedEnableCascadeFixture(
   await mkdir(path.dirname(officialManifestPath), { recursive: true });
   const officialCatalog = JSON.stringify({
     name: "official",
+    owner: { name: "fixtures" },
     plugins: [{ name: "helper", source: "./plugins/helper", version: "1.0.0" }],
   });
   await writeFile(officialManifestPath, officialCatalog);
@@ -7325,6 +7331,7 @@ async function seedEnableCascadeFixture(
   await mkdir(path.dirname(toolsManifestPath), { recursive: true });
   const toolsCatalog = JSON.stringify({
     name: "tools",
+    owner: { name: "fixtures" },
     plugins: [{ name: "formatter", source: "./plugins/formatter", version: "2.1.0" }],
   });
   await writeFile(toolsManifestPath, toolsCatalog);
@@ -7936,7 +7943,11 @@ async function seedEdepGraph(
   }
 
   const manifestPath = path.join(mpRoot, ".claude-plugin", "marketplace.json");
-  const catalog = JSON.stringify({ name: "official", plugins: manifestPlugins });
+  const catalog = JSON.stringify({
+    name: "official",
+    owner: { name: "fixtures" },
+    plugins: manifestPlugins,
+  });
   await writeFile(manifestPath, catalog);
 
   const statePath = path.join(extRoot, "state.json");

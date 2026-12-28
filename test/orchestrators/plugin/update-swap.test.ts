@@ -2067,6 +2067,7 @@ test("D-PG4-01: a swap to a root-source version that lists an escaping skills pa
     path.join(marketplaceRoot, ".claude-plugin", "marketplace.json"),
     JSON.stringify({
       name: "mp",
+      owner: { name: "fixtures" },
       plugins: [
         { name: "hello", source: "./", version: "2.0.0", skills: ["./skills/a", "../outside"] },
       ],

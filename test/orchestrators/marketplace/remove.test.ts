@@ -193,7 +193,11 @@ function marketplaceState(args: {
         manifestPath: path.join(args.cwd, "marketplace.json"),
         marketplaceRoot: path.join(args.cwd, "marketplace"),
         plugins: args.plugins ?? {},
-        lastSuccessfulManifest: JSON.stringify({ name: args.name, plugins: [] }),
+        lastSuccessfulManifest: JSON.stringify({
+          name: args.name,
+          owner: { name: "fixtures" },
+          plugins: [],
+        }),
       },
     },
   };
@@ -1433,7 +1437,11 @@ test("keeps exact partial state and silent cleanup residue before retry converge
         addedFromCwd: cwd,
         manifestPath: path.join(cwd, "marketplace.json"),
         marketplaceRoot: path.join(cwd, "marketplace"),
-        lastSuccessfulManifest: JSON.stringify({ name: "partial-marketplace", plugins: [] }),
+        lastSuccessfulManifest: JSON.stringify({
+          name: "partial-marketplace",
+          owner: { name: "fixtures" },
+          plugins: [],
+        }),
         plugins: {
           beta: {
             version: "1.2.3",

@@ -92,7 +92,11 @@ function stateWith(plugins: Record<string, PluginRecord>): ExtensionState {
         addedFromCwd: "/work",
         manifestPath: "/work/mp/.claude-plugin/marketplace.json",
         marketplaceRoot: "/work/mp",
-        lastSuccessfulManifest: JSON.stringify({ name: "mp", plugins: [] }),
+        lastSuccessfulManifest: JSON.stringify({
+          name: "mp",
+          owner: { name: "fixtures" },
+          plugins: [],
+        }),
         plugins,
       },
     },

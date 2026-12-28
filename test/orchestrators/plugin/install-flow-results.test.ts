@@ -103,7 +103,11 @@ function stateWith(record: PluginInstallRecord, sourceRoot = "/market"): Extensi
         addedFromCwd: "/workspace",
         manifestPath: path.join(sourceRoot, ".claude-plugin", "marketplace.json"),
         marketplaceRoot: sourceRoot,
-        lastSuccessfulManifest: JSON.stringify({ name: "mp", plugins: [] }),
+        lastSuccessfulManifest: JSON.stringify({
+          name: "mp",
+          owner: { name: "fixtures" },
+          plugins: [],
+        }),
         plugins: { app: record },
       },
     },

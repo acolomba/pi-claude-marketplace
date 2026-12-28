@@ -54,7 +54,7 @@ function stateOf(marketplaces: Record<string, Record<string, PluginStateRecord>>
       addedFromCwd: "/cwd",
       manifestPath: "/cwd/mp/.claude-plugin/marketplace.json",
       marketplaceRoot: "/cwd/mp",
-      lastSuccessfulManifest: JSON.stringify({ name, plugins: [] }),
+      lastSuccessfulManifest: JSON.stringify({ name, owner: { name: "fixtures" }, plugins: [] }),
       plugins,
     };
   }

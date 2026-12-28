@@ -79,7 +79,7 @@ function marketplaceRecord(
     addedFromCwd: SCOPE_ROOT,
     manifestPath: path.join(root, ".claude-plugin", "marketplace.json"),
     marketplaceRoot: root,
-    lastSuccessfulManifest: JSON.stringify({ name, plugins: [] }),
+    lastSuccessfulManifest: JSON.stringify({ name, owner: { name: "fixtures" }, plugins: [] }),
     // A path record runs its marketplace tree's files, so its copy sits there.
     plugins: Object.fromEntries(
       Object.entries(plugins).map(([plugin, seed]) => [
@@ -108,6 +108,7 @@ function manifestOf(
 ): MarketplaceManifest {
   return {
     name,
+    owner: { name: "fixtures" },
     plugins: Object.entries(entries).map(([plugin, seed]) => ({
       name: plugin,
       source: `./plugins/${plugin}`,
@@ -675,6 +676,7 @@ test("D-05-06: with no seams injected the index is read from the real manifest c
     manifestPath,
     JSON.stringify({
       name: "mp",
+      owner: { name: "fixtures" },
       plugins: [
         { name: "app", source: "./plugins/app", dependencies: ["from-entry"] },
         { name: "helper", source: "./plugins/helper" },
@@ -1236,6 +1238,7 @@ test("D-PL2-22: an installed copy that is gone answers its marketplace entry alo
     manifestPath,
     JSON.stringify({
       name: "mp",
+      owner: { name: "fixtures" },
       plugins: [{ name: "app", source: "./plugins/app", dependencies: ["lib"] }],
     }),
   );

@@ -60,7 +60,7 @@ function marketplaceRecord(
     plugins: Object.fromEntries(
       plugins.map((plugin) => [plugin, pluginRecord(!disabled.includes(plugin))]),
     ),
-    lastSuccessfulManifest: JSON.stringify({ name, plugins: [] }),
+    lastSuccessfulManifest: JSON.stringify({ name, owner: { name: "fixtures" }, plugins: [] }),
   };
 }
 
@@ -72,7 +72,11 @@ function stateOf(...marketplaces: readonly MarketplaceRecord[]): ExtensionState 
 }
 
 function manifestListing(name: string, plugins: readonly string[]): MarketplaceManifest {
-  return { name, plugins: plugins.map((plugin) => ({ name: plugin, source: `./${plugin}` })) };
+  return {
+    name,
+    owner: { name: "fixtures" },
+    plugins: plugins.map((plugin) => ({ name: plugin, source: `./${plugin}` })),
+  };
 }
 
 /** One manifest per recorded `manifestPath`; an unnamed path fails to load. */

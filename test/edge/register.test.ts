@@ -308,7 +308,11 @@ function marketplaceRecordIn(root: string, marketplaceName: string): Marketplace
     addedFromCwd: root,
     manifestPath: path.join(marketplaceRoot, ".claude-plugin", "marketplace.json"),
     marketplaceRoot,
-    lastSuccessfulManifest: JSON.stringify({ name: marketplaceName, plugins: [] }),
+    lastSuccessfulManifest: JSON.stringify({
+      name: marketplaceName,
+      owner: { name: "fixtures" },
+      plugins: [],
+    }),
     plugins: {},
   };
 }
@@ -340,6 +344,7 @@ async function seedSseMarketplaceTree(root: string, marketplaceName: string): Pr
     record.manifestPath,
     JSON.stringify({
       name: marketplaceName,
+      owner: { name: "fixtures" },
       plugins: [
         { name: "events", source: "./plugins/events", version: "1.0.0" },
         { name: "plain", source: "./plugins/plain", version: "1.0.0" },
@@ -369,6 +374,7 @@ async function seedPrunableScope(scope: Scope, cwd: string): Promise<ExtensionSt
   await mkdir(path.dirname(manifestPath), { recursive: true });
   const catalog = JSON.stringify({
     name: "mp",
+    owner: { name: "fixtures" },
     plugins: [{ name: "orphan", source: "./plugins/orphan" }],
   });
   await writeFile(manifestPath, catalog);
@@ -445,6 +451,7 @@ async function seedFactsMarketplace(
     record.manifestPath,
     JSON.stringify({
       name: "facts-mp",
+      owner: { name: "fixtures" },
       plugins: [{ name: "plain", source: "./plugins/plain", version: "1.0.0" }],
     }),
   );
@@ -731,7 +738,7 @@ for (const mode of ["json", "rpc"]) {
         await writeFile(
           record.manifestPath,
           scope === "project" && projectSucceeds
-            ? JSON.stringify({ name: "demo", plugins: [] })
+            ? JSON.stringify({ name: "demo", owner: { name: "fixtures" }, plugins: [] })
             : "{",
         );
 
@@ -1434,7 +1441,10 @@ for (const mode of ["json", "rpc"]) {
       await seedProjectMarketplace(cwd, "demo");
       const manifestPath = marketplaceRecordIn(cwd, "demo").manifestPath;
       await mkdir(path.dirname(manifestPath), { recursive: true });
-      await writeFile(manifestPath, JSON.stringify({ name: "demo", plugins: [] }));
+      await writeFile(
+        manifestPath,
+        JSON.stringify({ name: "demo", owner: { name: "fixtures" }, plugins: [] }),
+      );
       const capture = createJsonCapture();
       const ids = mock<{ createInvocationId(): string }>({
         exactParams: true,

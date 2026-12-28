@@ -815,6 +815,7 @@ async function seedPathMarketplaceWithPlugin(opts: {
 
   const manifest = {
     name: marketplaceName,
+    owner: { name: "fixtures" },
     ...(opts.allowedDependencyMarketplaces !== undefined && {
       allowCrossMarketplaceDependenciesOn: [...opts.allowedDependencyMarketplaces],
     }),
@@ -6663,7 +6664,10 @@ function stubMarketplaceAdd(options: {
       await cp(options.sourceRoot, options.cloneDir, { recursive: true });
       const manifestPath = path.join(options.cloneDir, ".claude-plugin", "marketplace.json");
       if (options.emptyManifest === true) {
-        await writeFile(manifestPath, JSON.stringify({ name: options.name, plugins: [] }));
+        await writeFile(
+          manifestPath,
+          JSON.stringify({ name: options.name, owner: { name: "fixtures" }, plugins: [] }),
+        );
       }
 
       if (options.lockParent === true) {
@@ -12628,6 +12632,7 @@ async function seedGitSourceMarketplace(opts: {
 
   const catalog = JSON.stringify({
     name: opts.marketplaceName,
+    owner: { name: "fixtures" },
     plugins: [
       { name: opts.pluginName, source: opts.source },
       ...dependents.map((dependent) => ({
@@ -12848,6 +12853,7 @@ test("a cold git root installs dependencies declared only in its own manifest", 
         path.join(marketplaceRoot, ".claude-plugin", "marketplace.json"),
         JSON.stringify({
           name: "mp",
+          owner: { name: "fixtures" },
           plugins: [
             { name: "app", source },
             { name: "lib", source: "./plugins/lib", version: "1.0.0" },
@@ -12903,6 +12909,7 @@ test("PURL-04: a second install of the same url+sha does NOT clone again (dedup)
         manifestPath,
         JSON.stringify({
           name: "mp",
+          owner: { name: "fixtures" },
           plugins: [
             {
               name: "gp1",
@@ -13129,6 +13136,7 @@ test("D-77-06: a github-object source dedups to the same clone as a url naming t
         manifestPath,
         JSON.stringify({
           name: "mp",
+          owner: { name: "fixtures" },
           plugins: [
             { name: "gh", source: { source: "github", repo: "org/repo", sha: GIT_SOURCE_SHA } },
             {
@@ -14195,6 +14203,7 @@ async function seedGitHubRootWithPathDependency(
     path.join(marketplaceRoot, ".claude-plugin", "marketplace.json"),
     JSON.stringify({
       name: "mp",
+      owner: { name: "fixtures" },
       plugins: [
         { name: "gh", source: githubSource, dependencies: [{ name: "dep" }] },
         { name: "dep", source: "./plugins/dep", version: "0.0.1" },
@@ -17079,6 +17088,7 @@ test("XMKT-01 reload refuses an unlisted original declarer before installing the
         path.join(cwd, "alpha-src", ".claude-plugin", "marketplace.json"),
         JSON.stringify({
           name: "alpha",
+          owner: { name: "fixtures" },
           allowCrossMarketplaceDependenciesOn: ["beta"],
           plugins: [{ name: "a", source: "./plugins/a" }],
         }),
@@ -17159,6 +17169,7 @@ for (const scenario of [
             alpha.manifestPath,
             JSON.stringify({
               name: "alpha",
+              owner: { name: "fixtures" },
               allowCrossMarketplaceDependenciesOn: "beta",
               plugins: [],
             }),
@@ -17326,6 +17337,7 @@ for (const scenario of [
             alpha.manifestPath,
             JSON.stringify({
               name: "alpha",
+              owner: { name: "fixtures" },
               allowCrossMarketplaceDependenciesOn: "beta",
               plugins: [],
             }),

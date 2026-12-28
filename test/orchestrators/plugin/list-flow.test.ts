@@ -361,10 +361,10 @@ async function seedMarketplace(opts: SeedMarketplaceOpts): Promise<void> {
   await mkdir(path.join(mpRoot, ".claude-plugin"), { recursive: true });
 
   let manifestPath = path.join(mpRoot, ".claude-plugin", "marketplace.json");
-  const emptyCatalog = JSON.stringify({ name: mpName, plugins: [] });
+  const emptyCatalog = JSON.stringify({ name: mpName, owner: { name: "fixtures" }, plugins: [] });
   let baseline = emptyCatalog;
   if (manifest !== undefined) {
-    baseline = JSON.stringify(manifest);
+    baseline = JSON.stringify({ owner: { name: "fixtures" }, ...(manifest as object) });
     await writeFile(manifestPath, baseline, "utf8");
   }
 
@@ -418,7 +418,11 @@ test("CMC-10: exact zero-row notification ignores an ambient Pi agent directory"
         addedFromCwd: "/ambient-cwd",
         manifestPath: "/ambient-marketplace/.claude-plugin/marketplace.json",
         marketplaceRoot: "/ambient-marketplace",
-        lastSuccessfulManifest: JSON.stringify({ name: "ambient", plugins: [] }),
+        lastSuccessfulManifest: JSON.stringify({
+          name: "ambient",
+          owner: { name: "fixtures" },
+          plugins: [],
+        }),
         plugins: {},
       },
     },
@@ -4317,7 +4321,11 @@ async function seedFoldedProjectClone(opts: {
         addedFromCwd: opts.cwd,
         manifestPath: opts.manifestPath,
         marketplaceRoot: opts.marketplaceRoot,
-        lastSuccessfulManifest: JSON.stringify({ name: "mp1", plugins: [] }),
+        lastSuccessfulManifest: JSON.stringify({
+          name: "mp1",
+          owner: { name: "fixtures" },
+          plugins: [],
+        }),
         plugins: {
           [opts.pluginName]: {
             version: opts.version,
@@ -4467,7 +4475,11 @@ test("plugin list manifest absent: INV-01: a folded row absent from its OWN mani
     // Same root, different manifest file -- and this one loads cleanly while
     // omitting alpha.
     const otherManifestPath = path.join(sharedMpRoot, ".claude-plugin", "other.json");
-    await writeFile(otherManifestPath, JSON.stringify({ name: "mp1", plugins: [] }), "utf8");
+    await writeFile(
+      otherManifestPath,
+      JSON.stringify({ name: "mp1", owner: { name: "fixtures" }, plugins: [] }),
+      "utf8",
+    );
     await seedFoldedProjectClone({
       cwd,
       marketplaceRoot: sharedMpRoot,
@@ -4526,6 +4538,7 @@ test("plugin list manifest absent: D-96-02: a folded row is NOT upgradable when 
       otherManifestPath,
       JSON.stringify({
         name: "mp1",
+        owner: { name: "fixtures" },
         plugins: [{ name: "alpha", source: "./alpha", version: "1.0.0" }],
       }),
       "utf8",
@@ -4578,6 +4591,7 @@ test("plugin list manifest absent: D-96-02: a folded row IS upgradable when its 
       otherManifestPath,
       JSON.stringify({
         name: "mp1",
+        owner: { name: "fixtures" },
         plugins: [{ name: "alpha", source: "./alpha", version: "2.0.0" }],
       }),
       "utf8",
@@ -4642,6 +4656,7 @@ test("plugin list manifest absent: D-96-02: a folded row's description comes fro
       otherManifestPath,
       JSON.stringify({
         name: "mp1",
+        owner: { name: "fixtures" },
         plugins: [
           {
             name: "alpha",
@@ -4713,6 +4728,7 @@ test("plugin list manifest absent: BOUND-01: a marketplace whose OWN manifest fa
       otherManifestPath,
       JSON.stringify({
         name: "mp1",
+        owner: { name: "fixtures" },
         plugins: [{ name: "alpha", source: "./alpha", version: "1.0.0" }],
       }),
       "utf8",
@@ -5303,6 +5319,7 @@ async function describeFoldCatalog(home: string): Promise<void> {
     path.join(home, ".pi", "agent", "marketplaces", "mp1", ".claude-plugin", "marketplace.json"),
     JSON.stringify({
       name: "mp1",
+      owner: { name: "fixtures" },
       plugins: [
         { name: "alpha", source: "./alpha", version: "1.0.0", description: "Reviews code" },
         { name: "beta", source: "./beta", version: "2.0.0", description: "Checks style" },
@@ -6304,6 +6321,7 @@ for (const { catalog, catalogText } of [
     catalog: "with a refused name",
     catalogText: JSON.stringify({
       name: "claude-plugins-v2",
+      owner: { name: "fixtures" },
       plugins: [{ name: "beta", source: "./beta" }],
     }),
   },

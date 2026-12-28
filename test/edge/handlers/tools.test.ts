@@ -272,6 +272,7 @@ async function layoutMarketplace(
   await mkdir(path.dirname(manifestPath), { recursive: true });
   const catalog = JSON.stringify({
     name: marketplace.name,
+    owner: { name: "fixtures" },
     plugins: marketplace.plugins
       .filter((plugin) => plugin.inManifest !== false)
       .map((plugin) => ({
@@ -369,7 +370,7 @@ async function seedUrlSourceMarketplace(cwd: string, name: string, raw: string):
         addedFromCwd: cwd,
         manifestPath: manifestPathIn(cwd, name),
         marketplaceRoot: marketplaceRootIn(cwd, name),
-        lastSuccessfulManifest: JSON.stringify({ name, plugins: [] }),
+        lastSuccessfulManifest: JSON.stringify({ name, owner: { name: "fixtures" }, plugins: [] }),
         plugins: {},
       },
     },

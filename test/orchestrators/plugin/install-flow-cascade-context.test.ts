@@ -409,7 +409,11 @@ test("collects each installed plugin key", () => {
         addedFromCwd: "/project",
         manifestPath: "/project/mp/.claude-plugin/marketplace.json",
         marketplaceRoot: "/project/mp",
-        lastSuccessfulManifest: JSON.stringify({ name: "mp", plugins: [] }),
+        lastSuccessfulManifest: JSON.stringify({
+          name: "mp",
+          owner: { name: "fixtures" },
+          plugins: [],
+        }),
         plugins: {
           app: {
             version: "1.0.0",

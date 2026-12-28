@@ -133,6 +133,7 @@ async function seedInstalled(
   const root = scope.marketplaceRoot;
   const catalog = JSON.stringify({
     name: "mp",
+    owner: { name: "fixtures" },
     plugins: listed.map((name) => ({
       name,
       version: "1.0.0",

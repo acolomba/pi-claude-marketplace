@@ -119,7 +119,11 @@ function recordedState(scope: ProjectScope): ExtensionState {
         manifestPath: path.join(scope.marketplaceRoot, ".claude-plugin", "marketplace.json"),
         marketplaceRoot: scope.marketplaceRoot,
         plugins: {},
-        lastSuccessfulManifest: JSON.stringify({ name: "mp", plugins: [] }),
+        lastSuccessfulManifest: JSON.stringify({
+          name: "mp",
+          owner: { name: "fixtures" },
+          plugins: [],
+        }),
       },
     },
   };
@@ -168,6 +172,7 @@ async function seedWaitingDependent(scope: ProjectScope): Promise<void> {
     path.join(scope.marketplaceRoot, ".claude-plugin", "marketplace.json"),
     JSON.stringify({
       name: "mp",
+      owner: { name: "fixtures" },
       plugins: [
         { name: "app", source: "./plugins/app", dependencies: ["vault"] },
         { name: "vault", source: "./plugins/vault" },
@@ -286,6 +291,7 @@ describe("readPassForScope", () => {
       manifestPath,
       JSON.stringify({
         name: "mp",
+        owner: { name: "fixtures" },
         plugins: [
           { name: "app", source: "./plugins/app", dependencies: ["vault"] },
           { name: "vault", source: "./plugins/vault" },
@@ -356,6 +362,7 @@ describe("readPassForScope", () => {
       manifestPath,
       JSON.stringify({
         name: "mp",
+        owner: { name: "fixtures" },
         plugins: [
           {
             name: "app",
@@ -732,6 +739,7 @@ describe("readPlainPlanForScope", () => {
       path.join(scope.marketplaceRoot, ".claude-plugin", "marketplace.json"),
       JSON.stringify({
         name: "mp",
+        owner: { name: "fixtures" },
         plugins: [
           {
             name: "app",
@@ -1070,7 +1078,11 @@ describe("openScopePass", () => {
     const pluginRoot = path.join(scope.marketplaceRoot, "plugins", "hello");
     await writeUnder(
       recorded.manifestPath,
-      JSON.stringify({ name: "mp", plugins: [{ name: "hello", source: "./plugins/hello" }] }),
+      JSON.stringify({
+        name: "mp",
+        owner: { name: "fixtures" },
+        plugins: [{ name: "hello", source: "./plugins/hello" }],
+      }),
     );
     await writeUnder(
       path.join(pluginRoot, ".claude-plugin", "plugin.json"),
@@ -1234,7 +1246,10 @@ describe("closeScopePass", () => {
     const delisted = withEnabledPlugin(state, recorded, scope.marketplaceRoot, "gone");
     await mkdir(scope.project.extensionRoot, { recursive: true });
     await saveState(scope.project.extensionRoot, delisted);
-    await writeUnder(recorded.manifestPath, JSON.stringify({ name: "mp", plugins: [] }));
+    await writeUnder(
+      recorded.manifestPath,
+      JSON.stringify({ name: "mp", owner: { name: "fixtures" }, plugins: [] }),
+    );
     const hooksRouting = mock<InstallHooksRouting>({ exactParams: true, name: "hooks routing" });
     const lockHeldAtRebuild: boolean[] = [];
     when(() => hooksRouting.rebuildRoutingTables)
@@ -1297,7 +1312,7 @@ describe("closeScopePass", () => {
     await saveState(scope.project.extensionRoot, refused);
     await writeUnder(
       recorded.manifestPath,
-      JSON.stringify({ name: "claude-plugins-v2", plugins: [] }),
+      JSON.stringify({ name: "claude-plugins-v2", owner: { name: "fixtures" }, plugins: [] }),
     );
     const hooksRouting = mock<InstallHooksRouting>({ exactParams: true, name: "hooks routing" });
     when(() => hooksRouting.rebuildRoutingTables)

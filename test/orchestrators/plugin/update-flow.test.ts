@@ -476,6 +476,7 @@ async function seedGitUpdateMarketplace(opts: {
   const manifestPath = path.join(marketplaceRoot, ".claude-plugin", "marketplace.json");
   const catalog = JSON.stringify({
     name: "mp",
+    owner: { name: "fixtures" },
     plugins: [{ name: "gp", source: opts.entrySource }],
   });
   await writeFile(manifestPath, catalog);
@@ -748,7 +749,7 @@ export async function seedPathMarketplace(opts: {
     ...(spec.agentDirectories !== undefined && { agents: [...spec.agentDirectories] }),
     ...(spec.entryDefaultEnabled !== undefined && { defaultEnabled: spec.entryDefaultEnabled }),
   }));
-  const manifest = { name: marketplaceName, plugins: entries };
+  const manifest = { name: marketplaceName, owner: { name: "fixtures" }, plugins: entries };
   const manifestPath = path.join(marketplaceRoot, ".claude-plugin", "marketplace.json");
   const catalog = JSON.stringify(manifest);
   await writeFile(manifestPath, catalog);
@@ -822,7 +823,10 @@ async function rewriteManifest(
     ...(spec.version !== undefined && { version: spec.version }),
     ...(spec.entryDefaultEnabled !== undefined && { defaultEnabled: spec.entryDefaultEnabled }),
   }));
-  await writeFile(manifestPath, JSON.stringify({ name, plugins: entries }));
+  await writeFile(
+    manifestPath,
+    JSON.stringify({ name, owner: { name: "fixtures" }, plugins: entries }),
+  );
 }
 
 // ─── PUP-1: empty target ───────────────────────────────────────────────────────
@@ -1366,6 +1370,7 @@ test("PDEF-01: update preview detects an agent conflict from a later resolved di
       await mkdir(path.join(cwd, "other-mp"), { recursive: true });
       const otherCatalog = JSON.stringify({
         name: "other-mp",
+        owner: { name: "fixtures" },
         plugins: [{ name: "world", source: "./plugins/world", version: "1.0.0" }],
       });
       await writeFile(path.join(cwd, "other-mp", "marketplace.json"), otherCatalog);
@@ -5061,6 +5066,7 @@ test("manifest-load-fail: manifest with invalid entry name type -> notifyError o
         seeded.manifestPath,
         JSON.stringify({
           name: "mp",
+          owner: { name: "fixtures" },
           plugins: [{ name: 42, source: "./plugins/hello", version: "1.0.1" }],
         }),
       );
@@ -5283,6 +5289,7 @@ test("bare-form both-scopes: changed plugins render marketplace groups in presen
       const userManifestPath = path.join(userMarketplaceRoot, ".claude-plugin", "marketplace.json");
       const userCatalog = JSON.stringify({
         name: "mp-user",
+        owner: { name: "fixtures" },
         plugins: [{ name: "beta", source: "./plugins/beta", version: "1.0.1" }],
       });
       await writeFile(userManifestPath, userCatalog);
@@ -9306,7 +9313,7 @@ async function seedGitPluginMarketplace(opts: {
     entries.push({ name, source: spec.entrySource });
   }
 
-  const catalog = JSON.stringify({ name: "mp", plugins: entries });
+  const catalog = JSON.stringify({ name: "mp", owner: { name: "fixtures" }, plugins: entries });
   await writeFile(manifestPath, catalog);
 
   const scope = opts.scope ?? "project";
@@ -9808,6 +9815,7 @@ async function seedConstrainedGitSiblings(
   const manifestPath = path.join(marketplaceRoot, ".claude-plugin", "marketplace.json");
   const catalog = JSON.stringify({
     name: "mp",
+    owner: { name: "fixtures" },
     plugins: [
       { name: "app", source: "./plugins/app" },
       { name: "gitfoo", source: { source: "url", url: cloneUrl } },
@@ -9922,6 +9930,7 @@ test("D-10-18: one bulk run resolves two path-source siblings from the same mark
       await mkdir(path.dirname(manifestPath), { recursive: true });
       const catalog = JSON.stringify({
         name: "mp",
+        owner: { name: "fixtures" },
         plugins: [
           { name: "app", source: "./plugins/app" },
           { name: "pathfoo", source: "./plugins/pathfoo" },
@@ -10100,6 +10109,7 @@ async function seedConstrainedPathTarget(
   await mkdir(path.dirname(manifestPath), { recursive: true });
   const catalog = JSON.stringify({
     name: "mp",
+    owner: { name: "fixtures" },
     plugins: [
       { name: "app", source: "./plugins/app" },
       { name: "pathfoo", source: "./plugins/pathfoo" },
@@ -10555,6 +10565,7 @@ async function seedGitSubdirMarketplace(opts: {
   const manifestPath = path.join(marketplaceRoot, ".claude-plugin", "marketplace.json");
   const catalog = JSON.stringify({
     name: "mp",
+    owner: { name: "fixtures" },
     plugins: [{ name: "gp", source: opts.entrySource }],
   });
   await writeFile(manifestPath, catalog);

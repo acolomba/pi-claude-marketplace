@@ -3042,7 +3042,7 @@ describe("buildReconcilePendingNotification", () => {
       manifestPath: `/marketplaces/${name}/.claude-plugin/marketplace.json`,
       marketplaceRoot: `/marketplaces/${name}`,
       plugins,
-      lastSuccessfulManifest: JSON.stringify({ name, plugins: [] }),
+      lastSuccessfulManifest: JSON.stringify({ name, owner: { name: "fixtures" }, plugins: [] }),
     });
     const state: ExtensionState = {
       schemaVersion: STATE_SCHEMA_VERSION,

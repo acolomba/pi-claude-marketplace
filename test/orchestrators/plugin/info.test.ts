@@ -479,7 +479,7 @@ async function seedPathMarketplace(opts: SeedPathMarketplaceOpts): Promise<strin
   await mkdir(path.join(mpRoot, ".claude-plugin"), { recursive: true });
 
   const manifestPath = path.join(mpRoot, ".claude-plugin", "marketplace.json");
-  const manifestText = JSON.stringify(manifest);
+  const manifestText = JSON.stringify({ owner: { name: "fixtures" }, ...manifest });
   await writeFile(manifestPath, manifestText, "utf8");
 
   await materializeMarketplaceTree(mpRoot, opts);
@@ -1810,7 +1810,11 @@ test("WR-03: marketplace.json missing on disk surfaces `{source missing}` failur
           addedFromCwd: cwd,
           manifestPath,
           marketplaceRoot: mpRoot,
-          lastSuccessfulManifest: JSON.stringify({ name: "mp", plugins: [] }),
+          lastSuccessfulManifest: JSON.stringify({
+            name: "mp",
+            owner: { name: "fixtures" },
+            plugins: [],
+          }),
           plugins: {},
         },
       },
@@ -1860,7 +1864,11 @@ test("BOUND-01: a manifest READ FAILURE with an installed record present still r
           addedFromCwd: cwd,
           manifestPath,
           marketplaceRoot: mpRoot,
-          lastSuccessfulManifest: JSON.stringify({ name: "mp", plugins: [] }),
+          lastSuccessfulManifest: JSON.stringify({
+            name: "mp",
+            owner: { name: "fixtures" },
+            plugins: [],
+          }),
           plugins: {
             alpha: {
               version: "1.0.0",
@@ -2920,6 +2928,7 @@ test("NFR-5 end-to-end: github-source marketplace record resolves plugin info fr
     const manifestPath = path.join(mpRoot, ".claude-plugin", "marketplace.json");
     const manifestText = JSON.stringify({
       name: "gh-mp",
+      owner: { name: "fixtures" },
       plugins: [
         {
           name: "local-plug",
@@ -10498,6 +10507,7 @@ test("component discovery ignores wrong entry kinds and accepts an absolute in-r
       path.join(mpRoot, ".claude-plugin", "marketplace.json"),
       JSON.stringify({
         name: "mp",
+        owner: { name: "fixtures" },
         plugins: [
           {
             name: "alpha",

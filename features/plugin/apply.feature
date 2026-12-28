@@ -222,7 +222,7 @@ Feature: Plugin apply
     Given the marketplace "replacement" is published as a hosted source
     Given the marketplace "replacement" publishes this manifest:
       """
-      { "name": "tools", "plugins": [] }
+      {"owner":{"name":"fixtures"}, "name": "tools", "plugins": [] }
       """
     Given a config in scope project and layer local, with these marketplaces:
       | name  | source                                             | autoupdate |

@@ -520,6 +520,7 @@ async function writeMarketplaceSource(
     manifestPath,
     JSON.stringify({
       name: marketplace,
+      owner: { name: "fixtures" },
       ...(allowedDependencyMarketplaces !== undefined && {
         allowCrossMarketplaceDependenciesOn: [...allowedDependencyMarketplaces],
       }),
@@ -647,7 +648,11 @@ function marketplaceRecord(options: {
     manifestPath: options.manifestPath,
     marketplaceRoot: options.marketplaceRoot,
     plugins: { ...(options.plugins ?? {}) },
-    lastSuccessfulManifest: JSON.stringify({ name: options.marketplace, plugins: [] }),
+    lastSuccessfulManifest: JSON.stringify({
+      name: options.marketplace,
+      owner: { name: "fixtures" },
+      plugins: [],
+    }),
   };
 }
 
@@ -4430,7 +4435,11 @@ describe("applyReconcile", () => {
             manifestPath: projectSource.manifestPath,
             marketplaceRoot: projectSource.marketplaceRoot,
           }),
-          lastSuccessfulManifest: JSON.stringify({ name: "p-mp", plugins: [] }),
+          lastSuccessfulManifest: JSON.stringify({
+            name: "p-mp",
+            owner: { name: "fixtures" },
+            plugins: [],
+          }),
           lastUpdatedAt: projectRecord.lastUpdatedAt,
         },
       },
@@ -4447,7 +4456,11 @@ describe("applyReconcile", () => {
             manifestPath: userSource.manifestPath,
             marketplaceRoot: userSource.marketplaceRoot,
           }),
-          lastSuccessfulManifest: JSON.stringify({ name: "u-mp", plugins: [] }),
+          lastSuccessfulManifest: JSON.stringify({
+            name: "u-mp",
+            owner: { name: "fixtures" },
+            plugins: [],
+          }),
           lastUpdatedAt: userRecord.lastUpdatedAt,
         },
       },
@@ -6461,6 +6474,7 @@ describe("applyReconcile", () => {
       manifestPath,
       JSON.stringify({
         name: "mp",
+        owner: { name: "fixtures" },
         plugins: [
           {
             name: "deploy-kit",
@@ -6848,6 +6862,7 @@ describe("applyReconcile", () => {
       path.join(marketplaceRoot, ".claude-plugin", "marketplace.json"),
       JSON.stringify({
         name: "mp",
+        owner: { name: "fixtures" },
         plugins: [
           {
             name: "deploy-kit",
@@ -7965,6 +7980,7 @@ describe("applyReconcile", () => {
       mp.manifestPath,
       JSON.stringify({
         name: "mp",
+        owner: { name: "fixtures" },
         allowCrossMarketplaceDependenciesOn: ["tools"],
         plugins: [
           {
@@ -12044,6 +12060,7 @@ async function seedGitHubPluginScope(
     manifestPath,
     JSON.stringify({
       name: "mp",
+      owner: { name: "fixtures" },
       plugins: ["ghp", "ghq"].map((plugin) => ({
         name: plugin,
         version: "1.0.0",
@@ -12202,6 +12219,7 @@ describe("D-SG-18 / D-SG-22: apply's plugin transport context", () => {
       manifestPath,
       JSON.stringify({
         name: "mp",
+        owner: { name: "fixtures" },
         plugins: [
           {
             name: "ghp",

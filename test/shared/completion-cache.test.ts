@@ -395,7 +395,10 @@ describe("openPluginFacts", () => {
       {
         change: "the catalog grew in place",
         apply: async (request: PluginFactsRequest) => {
-          await writeFile(request.catalogPath, '{"name":"tools","plugins":[]}');
+          await writeFile(
+            request.catalogPath,
+            '{"owner":{"name":"fixtures"},"name":"tools","plugins":[]}',
+          );
           return request;
         },
       },

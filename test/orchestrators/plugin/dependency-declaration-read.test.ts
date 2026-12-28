@@ -489,7 +489,7 @@ async function linkedCatalogPlugin(
   );
   await writeFile(
     path.join(pluginRoot, "plugin.json"),
-    JSON.stringify({ dependencies: ["bare@mp"] }),
+    JSON.stringify({ name: "fixture", dependencies: ["bare@mp"] }),
   );
   return { marketplaceRoot, pluginRoot };
 }
@@ -884,7 +884,7 @@ test("DLS-01: the production reader reads an installed copy off real disk", asyn
   await mkdir(path.join(pluginRoot, ".claude-plugin"), { recursive: true });
   await writeFile(
     path.join(pluginRoot, ".claude-plugin", "plugin.json"),
-    JSON.stringify({ dependencies: ["beta@mp"] }),
+    JSON.stringify({ name: "fixture", dependencies: ["beta@mp"] }),
   );
 
   // act
@@ -910,7 +910,7 @@ async function linkedManifestCopy(
   );
   await writeFile(
     path.join(pluginRoot, "plugin.json"),
-    JSON.stringify({ dependencies: ["bare@mp"] }),
+    JSON.stringify({ name: "fixture", dependencies: ["bare@mp"] }),
   );
   return { root, pluginRoot };
 }
@@ -956,7 +956,7 @@ test("D-PL2-13: an installed copy whose manifest directory links inside the plug
   await mkdir(path.join(pluginRoot, "meta"));
   await writeFile(
     path.join(pluginRoot, "meta", "plugin.json"),
-    JSON.stringify({ dependencies: ["linked@mp"] }),
+    JSON.stringify({ name: "fixture", dependencies: ["linked@mp"] }),
   );
   await symlink(path.join(pluginRoot, "meta"), path.join(pluginRoot, ".claude-plugin"));
 
@@ -999,7 +999,7 @@ test("D-PL2-17: a path record read in place follows a manifest link into its mar
   await mkdir(path.join(root, "shared"));
   await writeFile(
     path.join(root, "shared", "plugin.json"),
-    JSON.stringify({ dependencies: ["shared@mp"] }),
+    JSON.stringify({ name: "fixture", dependencies: ["shared@mp"] }),
   );
   await linkWrappedManifest(pluginRoot, path.join(root, "shared", "plugin.json"));
 
@@ -1016,7 +1016,7 @@ test("D-PL2-17: a git record's copy refuses a manifest link outside its plugin d
   await mkdir(path.join(root, "shared"));
   await writeFile(
     path.join(root, "shared", "plugin.json"),
-    JSON.stringify({ dependencies: ["shared@mp"] }),
+    JSON.stringify({ name: "fixture", dependencies: ["shared@mp"] }),
   );
   await linkWrappedManifest(pluginRoot, path.join(root, "shared", "plugin.json"));
 
@@ -1123,7 +1123,7 @@ test("D-PL2-13: an installed copy whose wrapped manifest is a regular file is re
   await mkdir(path.join(pluginRoot, ".claude-plugin"));
   await writeFile(
     path.join(pluginRoot, ".claude-plugin", "plugin.json"),
-    JSON.stringify({ dependencies: ["wrapped@mp"] }),
+    JSON.stringify({ name: "fixture", dependencies: ["wrapped@mp"] }),
   );
   await symlink(path.join(pluginRoot, "real.json"), path.join(pluginRoot, "linked.json"));
 
@@ -1349,10 +1349,13 @@ async function deniedManifestDirectoryCopy(
     await rm(root, { recursive: true, force: true, maxRetries: 3 });
   });
   await mkdir(denied, { recursive: true });
-  await writeFile(path.join(denied, "plugin.json"), JSON.stringify({ dependencies: ["x@mp"] }));
+  await writeFile(
+    path.join(denied, "plugin.json"),
+    JSON.stringify({ name: "fixture", dependencies: ["x@mp"] }),
+  );
   await writeFile(
     path.join(pluginRoot, "plugin.json"),
-    JSON.stringify({ dependencies: ["bare@mp"] }),
+    JSON.stringify({ name: "fixture", dependencies: ["bare@mp"] }),
   );
   await chmod(denied, 0o000);
   return { root, pluginRoot };

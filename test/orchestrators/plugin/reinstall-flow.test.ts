@@ -481,6 +481,7 @@ async function writeManifest(
     manifestPath,
     JSON.stringify({
       name: marketplaceName,
+      owner: { name: "fixtures" },
       plugins: Object.entries(plugins).map(([name, version]) => ({
         name,
         version,
@@ -1278,7 +1279,7 @@ test("PRL-10: a plugin missing from the cached manifest is skipped and leaves st
       const beforeSkill = await readSkill(cwd);
       await writeFile(
         path.join(cwd, "mp-src", ".claude-plugin", "marketplace.json"),
-        JSON.stringify({ name: "mp", plugins: [] }),
+        JSON.stringify({ name: "mp", owner: { name: "fixtures" }, plugins: [] }),
       );
       const { ctx, run, notifications } = makeCtx();
 
@@ -2707,7 +2708,7 @@ test("GAP-02: a bulk reinstall of a plugin the manifest no longer declares rende
       });
       await writeFile(
         path.join(cwd, "mp-src", ".claude-plugin", "marketplace.json"),
-        JSON.stringify({ name: "mp", plugins: [] }),
+        JSON.stringify({ name: "mp", owner: { name: "fixtures" }, plugins: [] }),
       );
       const { ctx, run, notifications } = makeCtx();
 
@@ -2751,7 +2752,7 @@ test("GAP-03: reinstallPlugin render=none returns a not-in-manifest skip without
       });
       await writeFile(
         path.join(cwd, "mp-src", ".claude-plugin", "marketplace.json"),
-        JSON.stringify({ name: "mp", plugins: [] }),
+        JSON.stringify({ name: "mp", owner: { name: "fixtures" }, plugins: [] }),
       );
       const { ctx, run, notifications } = makeCtx();
 
@@ -4828,6 +4829,7 @@ async function seedInstalledGitSourcePlugin(opts: {
   const manifestPath = path.join(marketplaceRoot, ".claude-plugin", "marketplace.json");
   const catalog = JSON.stringify({
     name: opts.marketplaceName,
+    owner: { name: "fixtures" },
     plugins: [{ name: opts.pluginName, source: opts.source }],
   });
   await writeFile(manifestPath, catalog);
@@ -5441,7 +5443,11 @@ async function seedUnpinnedGitRecord(opts: {
   const marketplaceRoot = path.join(opts.cwd, "mp-src");
   await mkdir(path.join(marketplaceRoot, ".claude-plugin"), { recursive: true });
   const manifestPath = path.join(marketplaceRoot, ".claude-plugin", "marketplace.json");
-  const catalog = JSON.stringify({ name: "mp", plugins: [{ name: "gp", source: opts.source }] });
+  const catalog = JSON.stringify({
+    name: "mp",
+    owner: { name: "fixtures" },
+    plugins: [{ name: "gp", source: opts.source }],
+  });
   await writeFile(manifestPath, catalog);
 
   const locations = locationsFor("project", opts.cwd);
@@ -6230,6 +6236,7 @@ test("PRL-10: a source that stopped being installable skips the reinstall with t
         manifestPath,
         JSON.stringify({
           name: "mp",
+          owner: { name: "fixtures" },
           plugins: [{ name: "hello", version: "1.0.0", source: { source: "unsupported-kind" } }],
         }),
         "utf8",
@@ -6307,6 +6314,7 @@ test("SRC-01: a source whose directory is missing fails the reinstall as source 
         manifestPath,
         JSON.stringify({
           name: "mp",
+          owner: { name: "fixtures" },
           plugins: [{ name: "hello", version: "1.0.0", source: "./plugins/ghost" }],
         }),
         "utf8",
@@ -7489,7 +7497,11 @@ test(
               source: pathSource("./mp-src"),
               addedFromCwd: cwd,
               manifestPath: path.join(cwd, "marketplace.json"),
-              lastSuccessfulManifest: JSON.stringify({ name: "mp", plugins: [] }),
+              lastSuccessfulManifest: JSON.stringify({
+                name: "mp",
+                owner: { name: "fixtures" },
+                plugins: [],
+              }),
               marketplaceRoot: cwd,
               plugins: {},
             },

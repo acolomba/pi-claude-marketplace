@@ -2529,7 +2529,7 @@ async function buildMarketplaceCheckout(
   });
   await writeFile(
     path.join(marketplaceRoot, ".claude-plugin", "marketplace.json"),
-    JSON.stringify({ name: "marketplace", plugins: options.plugins }),
+    JSON.stringify({ name: "marketplace", owner: { name: "fixtures" }, plugins: options.plugins }),
   );
   await writeFile(
     path.join(marketplaceRoot, "plugins", "foo", ".claude-plugin", "plugin.json"),
@@ -2569,7 +2569,11 @@ async function saveMarketplace(
       marketplace: {
         addedFromCwd: "/workspace",
         manifestPath: path.join(marketplaceRoot, ".claude-plugin", "marketplace.json"),
-        lastSuccessfulManifest: JSON.stringify({ name: "marketplace", plugins: [] }),
+        lastSuccessfulManifest: JSON.stringify({
+          name: "marketplace",
+          owner: { name: "fixtures" },
+          plugins: [],
+        }),
         marketplaceRoot,
         name: "marketplace",
         plugins: {},
@@ -2730,6 +2734,7 @@ void test("SEED-02: a path marketplace without git metadata leaves the clone cac
     path.join(marketplaceRoot, ".claude-plugin", "marketplace.json"),
     JSON.stringify({
       name: "marketplace",
+      owner: { name: "fixtures" },
       plugins: [gitSubdirEntry("subdir", GITHUB_REPO_URL)],
     }),
   );
@@ -3678,7 +3683,7 @@ void test("D-SG-09: real git gives a depth-1 marketplace clone's tag copy the tr
     [
       {
         filepath: ".claude-plugin/marketplace.json",
-        contents: '{"name":"marketplace","plugins":[]}',
+        contents: '{"owner":{"name":"fixtures"},"name":"marketplace","plugins":[]}',
       },
       {
         filepath: "plugins/foo/.claude-plugin/plugin.json",
@@ -4062,7 +4067,7 @@ void test("D-SG-40: real git checks an older tag of a blob-filtered marketplace 
     [
       {
         filepath: ".claude-plugin/marketplace.json",
-        contents: '{"name":"marketplace","plugins":[]}',
+        contents: '{"owner":{"name":"fixtures"},"name":"marketplace","plugins":[]}',
       },
       {
         filepath: "plugins/foo/.claude-plugin/plugin.json",

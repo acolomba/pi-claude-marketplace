@@ -147,6 +147,7 @@ async function seedMarketplace(
 
   const manifestText = JSON.stringify({
     name: MARKETPLACE,
+    owner: { name: "fixtures" },
     plugins: pluginNames.map((name) => ({
       name,
       // The ENTRY decides where a constrained member's tags are read from; a
@@ -2400,6 +2401,7 @@ test("TAGS-02 / D-07-07 a path-source member whose marketplace root is not a git
   await mkdir(path.dirname(manifestPath), { recursive: true });
   const manifestText = JSON.stringify({
     name: MARKETPLACE,
+    owner: { name: "fixtures" },
     plugins: [
       { name: "bar", source: "./plugins/bar" },
       { name: "foo", source: "./plugins/foo" },
