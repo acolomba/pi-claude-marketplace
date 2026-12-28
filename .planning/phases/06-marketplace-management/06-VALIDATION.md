@@ -2,7 +2,7 @@
 phase: "06"
 slug: marketplace-management
 status: validated
-nyquist_compliant: false
+nyquist_compliant: true
 wave_0_complete: true
 created: "2026-12-27"
 ---
@@ -69,7 +69,7 @@ The first scenario for each item used the following support. The marketplace ent
 
 None planned. A person must still judge the prohibitions that the plans mark so.
 
-## Final evidence
+## Evidence before gap closure
 
 On 2026-12-28, Node v26.15.1 at `1f8b4c88ef73e33f1e265f2c4b3bf93d6e2fb30a`, all build inputs clean. Each of the 24 tasks has automated verification. The table above records the tests as run. It does not resolve human judgments or the two medium items in 06-SECURITY.md.
 
@@ -89,7 +89,7 @@ Reports are local under `/var/tmp/pbt/p6-1f8b4c88e/`. The streams are under `/va
 - `npm run check` exited 0, including the full merge gate, direct coverage of 535 pairs, 3,999 adapter and 295 builtin scenarios. See check.log.
 - The probe (3), shared scenarios (277), comparison self-tests (39), test:tui (2), audit self-tests (6) and typed-feature diff against c58db3405 all exited 0.
 - Both clean browser streams exited 0. Both injected streams exited 1 as expected. The replay and stored audits exited 0, with 486 adapter and 23 builtin failures at their intended assertions and clean reruns. No ledger difference.
-- The full comparison ran in four parts by selector. All four exited 0. The union check from docs/interactive-tui-harness.md found exactly 474 cases, 7,578 primary and 16 restored folders. All 95,728 planned transitions matched. The matrix.json files are in pi-tui-compare-{YZWHjr,75txVm,bmDO2F,cKPeWA} under /var/tmp/pbt.
+- The full comparison ran in four parts by selector. All four exited 0. The union check from docs/interactive-tui-harness.md found exactly 474 cases, 7,578 primary and 16 restored folders. All 95,728 planned transitions matched. The matrix.json files are in pi-tui-compare-{YZWHjr,75txVm,bmDO2F,cKPeWA} in /var/tmp/pbt/p6-1f8b4c88e-matrix.tar.zst.
 - The first run exposed six stale assertion locations and six wrong scroll expectations. Commit cdedb2c4b corrected both. The next clean browser run reproduced J7-moved. Commit 1f8b4c88e fixed the race and added a deterministic test. All results above come from the subsequent full run.
 
 ## Validation Audit 2026-12-28
@@ -98,4 +98,27 @@ Reports are local under `/var/tmp/pbt/p6-1f8b4c88e/`. The streams are under `/va
 |---|---|
 | Gaps found | 0 |
 | Resolved | 0 |
+| Escalated | 0 |
+
+## Gap closure evidence
+
+At `5de9ca9d3963a6d50c09edf5f42e5d1fd5b759fd` on Node v26.15.1, all build inputs clean. Reports are under `/var/tmp/pbt/p6-5de9ca9d3/` and `/var/tmp/pbt/browser-cases.iUupj9/`.
+
+| Plan | Requirement | Regression checks | Result |
+| --- | --- | --- | --- |
+| 06-09 | PBM-03 | BS4-local, BS4-project, BS4-retry-project, late Project write under the User lock in browse-market.test.ts, typed Bootstrap controls | Passed |
+| 06-10 | PBM-02 | AD12-message and AD12-dash, typed negative control, quoted arguments and credential tests | Passed |
+| CR-21 | PBO-04 | BS4-local and BS4-project inspect both Messages views. Successful Bootstrap still shows its command. | Passed |
+
+- `TEST_CONCURRENCY=6 npm run check` exited 0. Direct coverage passed for 535 pairs. The adapter passed 4,003 scenarios and the builtin profile passed 295. An earlier merge check timed out starting Pi in subagent-hook-ownership.test.ts. The isolated test and the merge check passed without extending deadlines.
+- All 277 shared scenarios, three probe checks, 39 comparison tests, six audit tests, two TUI smoke tests and the typed-feature diff passed.
+- The 490 adapter and 23 builtin cases all failed at the intended assertion under fault injection and passed cleanly. The two red streams exited 1 as expected. The clean runs, replay and stored audit exited 0. The ledger matched exactly.
+- Four comparison runs exited 0. The inventory check in docs/interactive-tui-harness.md confirmed 478 cases, 7,642 primary and 16 restored folders exactly once, and 96,360 matched transitions. The matrix.json files are in pi-tui-compare-{Q8iR3g,daouBg,CGudWI,9YMfC4} under /var/tmp/pbt.
+
+## Validation Audit 2026-12-28
+
+| Metric | Count |
+|---|---|
+| Gaps found | 2 |
+| Resolved | 2 |
 | Escalated | 0 |

@@ -1,8 +1,12 @@
 ---
 phase: 06
-review: 06-REVIEW.md
+review: 06-REVIEW-4.md
 titles: json
 findings:
+  - id: CR-21
+    severity: critical
+    disposition: fixed
+    title: "Messages offers a command that writes User Base after browser Bootstrap skipped it"
   - id: CR-14
     severity: critical
     disposition: fixed
@@ -124,22 +128,23 @@ findings:
     disposition: fixed
     title: "Retry can mistake a failed Add repair for completed work"
 open: 0
-total: 30
-recorded: 2026-12-28T13:44:11.559Z
+total: 31
+recorded: 2026-12-28T23:28:47.309Z
 ---
 
 # Phase 06: Code Review Disposition
 
 | Finding | Severity | Disposition | Source |
 |---------|----------|-------------|--------|
-| CR-14 | critical | fixed | 06-REVIEW-FIX.md |
-| CR-15 | critical | fixed | 06-REVIEW-FIX.md |
-| CR-16 | critical | fixed | 06-REVIEW-FIX.md |
-| CR-17 | critical | fixed | 06-REVIEW-FIX.md |
-| CR-18 | critical | fixed | 06-REVIEW-FIX.md |
-| CR-19 | critical | fixed | 06-REVIEW-FIX.md |
-| CR-20 | critical | fixed | 06-REVIEW-FIX.md |
-| WR-10 | warning | fixed | 06-REVIEW-FIX.md |
+| CR-21 | critical | fixed | 06-REVIEW-FIX-4.md |
+| CR-14 | critical | fixed | 06-REVIEW-FIX.md (not in the current review) |
+| CR-15 | critical | fixed | 06-REVIEW-FIX.md (not in the current review) |
+| CR-16 | critical | fixed | 06-REVIEW-FIX.md (not in the current review) |
+| CR-17 | critical | fixed | 06-REVIEW-FIX.md (not in the current review) |
+| CR-18 | critical | fixed | 06-REVIEW-FIX.md (not in the current review) |
+| CR-19 | critical | fixed | 06-REVIEW-FIX.md (not in the current review) |
+| CR-20 | critical | fixed | 06-REVIEW-FIX.md (not in the current review) |
+| WR-10 | warning | fixed | 06-REVIEW-FIX.md (not in the current review) |
 | CR-08 | critical | fixed | 06-REVIEW-FIX.iter2.md (not in the current review) |
 | CR-09 | critical | fixed | 06-REVIEW-FIX.iter2.md (not in the current review) |
 | CR-10 | critical | fixed | 06-REVIEW-FIX.iter2.md (not in the current review) |

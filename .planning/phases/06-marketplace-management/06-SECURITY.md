@@ -9,7 +9,7 @@ created: "2026-12-28"
 
 # Marketplace management security audit
 
-The high threshold counts 19 high threats. All 19 have verified mitigations. Two medium items remain open below the threshold. No one has accepted them as risks.
+The high threshold counts 21 high threats. All 21 have verified mitigations. Two medium items remain open below the threshold. No one has accepted them as risks.
 
 ## Trust boundaries
 
@@ -17,7 +17,7 @@ The browser passes typed or pasted sources to command handlers. Catalogs, networ
 
 ## Threat register
 
-The eight plans repeat T-06-SC. The table counts it once. Test identifiers refer to the cases in 06-CASES.md.
+The ten plans repeat T-06-SC. The table counts it once. Test identifiers refer to the cases in 06-CASES.md.
 
 | ID | Category | Component | Severity | Disposition | Evidence | Status |
 | --- | --- | --- | --- | --- | --- | --- |
@@ -60,7 +60,10 @@ The eight plans repeat T-06-SC. The table counts it once. Test identifiers refer
 | T-06-37 | Spoofing | A document that promises more than the program does | medium | mitigate | Both READMEs describe saved data and lack of undo. RM1-data, RM2, RM4, RM5-warns and MJ1. | closed |
 | T-06-38 | Information disclosure | Sources with a credential, or home paths, in the evidence | medium | mitigate | isolated-pi-home.mjs and pi-process.ts isolate homes. AD11 uses invented credentials. The ledger stores assertions and locations. | closed |
 | T-06-39 | Repudiation | A longer route whose fault no longer hits | medium | mitigate | tui-case-proof.mjs injects faults and tui-case-audit.mjs checks the failure point and clean run. The extended routes include both MJ1 profiles. | closed |
-| T-06-SC | Tampering | Package installs | high | mitigate | No package or lockfile change from 066c6bd87 to 196f618df and no new install command. | closed |
+| T-06-40 | Tampering | Bootstrap confirmation and Retry | high | mitigate | browse-market.ts sets onlyIfAbsent. add.ts checks both stores under the User lock before writes. BS4-local, BS4-project and BS4-retry-project check bytes and requests. browse-market.test.ts inserts a Project write after lock acquisition. | closed |
+| T-06-41 | Spoofing | Add in Messages | medium | mitigate | shown-command.ts directs option-like sources to the form. AD12-message exercises both Messages views and the typed negative control. | closed |
+| T-06-42 | Information disclosure | Add source | high | mitigate | Form guidance contains no raw input. shown-command.test.ts, AD11 and AD11-slash cover masking. Retry retains its own selection. | closed |
+| T-06-SC | Tampering | Package installs | high | mitigate | No package or lockfile change from 066c6bd87 to 5de9ca9d3 and no new install command. | closed |
 
 ## Accepted risks log
 
@@ -73,3 +76,13 @@ On 2026-12-28 the GSD security auditor checked the plan register, code, tests an
 ## Sign-off
 
 The ASVS level 1 gate passed. T-06-23 and T-06-36 remain for maintainer review.
+
+The follow-up audit at `5de9ca9d3` also checked CR-21. Skipped Bootstrap results explain the difference from typed Bootstrap. T-06-02 and T-06-15 now include the locked check. The Project read is a snapshot. A Project writer can still act after it. The two medium items above remain open.
+
+## Security Audit 2026-12-28
+
+| Metric | Count |
+|---|---|
+| Threats found | 43 |
+| Closed | 41 |
+| Open | 2 |
