@@ -355,6 +355,7 @@ function willUpdateRow(move: PlannedMove): PendingMsg {
   const commits = revisionCommits(move);
   return {
     status: "will update",
+    ...(move.componentNames !== undefined && { componentNames: move.componentNames }),
     name: move.plugin,
     from: move.fromVersion,
     to: move.toVersion,

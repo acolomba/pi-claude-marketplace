@@ -82,6 +82,29 @@ Feature: Plugin pending
       | severity     | info                    |
       | needs reload | false                   |
 
+  Scenario: Pending lists a plugin whose components change their names
+    Given the marketplace "fixtures" is added to the project scope
+    Given the user has run "/claude:plugin install demo@fixtures --scope project"
+    Given the published plugin "demo" of the marketplace "fixtures" has the file ".claude-plugin/plugin.json" with this text:
+      """
+      { "name": "tools", "version": "1.0.0" }
+      """
+    Given the config and installation record bytes of the project scope are remembered
+    When the user runs "/claude:plugin pending --scope project"
+    Then the result has these fields:
+      | kind                | cascade           |
+      | severity            | info              |
+      | needs reload        | false             |
+      | needs apply         | true              |
+      | tally label         | Reconcile pending |
+      | tally failures      | 0                 |
+      | tally warnings      | 0                 |
+      | tally success count | 1                 |
+    Then the result lists these plugins:
+      | marketplace name | marketplace scope | id            | name | status      | reasons | scope   | from  | to    | component names from | component names to |
+      | fixtures         | project           | demo@fixtures | demo | will update |         | project | 1.0.0 | 1.0.0 | demo                 | tools              |
+    Then the config and installation record bytes of the project scope are unchanged
+
   Scenario: Pending lists the update to the version a path-source marketplace now offers
     Given the marketplace "fixtures" is added to the project scope
     Given the user has run "/claude:plugin install demo@fixtures --scope project"

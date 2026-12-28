@@ -1952,6 +1952,27 @@ test("UPR-02: an updated row with commits names each side's short commit", () =>
   assert.equal(arrow, expectedArrow);
 });
 
+test("a pending name change shows one version and both prefixes", () => {
+  // arrange
+  const row = {
+    status: "will update",
+    name: "demo",
+    reasons: [],
+    from: "1.0.0",
+    to: "1.0.0",
+    componentNames: { from: "demo", to: "tools" },
+  } as const;
+
+  // act
+  const lines = composePluginLines(row, "user");
+
+  // assert
+  assert.deepStrictEqual(lines, [
+    "  ● demo v1.0.0 (will update)",
+    "    component names: demo: → tools:",
+  ]);
+});
+
 test("a prefix change alone shows one version and escapes hidden characters after the clone note", () => {
   // arrange
   const row = {

@@ -860,6 +860,7 @@ for (const { mcpImplementation, rendered } of [
 // ---------------------------------------------------------------------------
 
 interface OfferedPlugin {
+  readonly manifestName?: string;
   readonly version: string;
   readonly dependencies?: readonly string[];
 }
@@ -1159,7 +1160,7 @@ async function stageOfferedPlugins(
       writeUnder(
         path.join(marketplaceRoot, name, ".claude-plugin", "plugin.json"),
         JSON.stringify({
-          name,
+          name: plugin.manifestName ?? name,
           version: plugin.version,
           ...(plugin.dependencies !== undefined && { dependencies: plugin.dependencies }),
         }),
@@ -1169,6 +1170,15 @@ async function stageOfferedPlugins(
 }
 
 const catalogMoveRows = [
+  {
+    condition: "a change of component names alone",
+    seed: {
+      offered: { demo: { version: "1.0.0", manifestName: "tools" } },
+      recorded: { demo: { version: "1.0.0" } },
+      declared: [{ key: "demo@tools", enabled: true }],
+    },
+    expected: pendingList(["● demo v1.0.0 (will update)\n    component names: demo: → tools:"]),
+  },
   {
     condition: "a recorded plugin the catalog moved to a newer version",
     seed: {

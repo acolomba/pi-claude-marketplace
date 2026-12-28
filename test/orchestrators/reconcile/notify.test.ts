@@ -3459,6 +3459,48 @@ describe("buildReconcilePendingNotification", () => {
     });
   });
 
+  test("a pending move lists the old and new component names without a growth marker", () => {
+    // arrange
+    const move = {
+      scope: "project",
+      marketplace: "mp",
+      plugin: "demo",
+      fromVersion: "1.0.0",
+      toVersion: "1.0.0",
+      revisionChanged: false,
+      grew: false,
+      partial: false,
+      componentNames: { from: "demo", to: "tools" },
+    } as const;
+
+    // act
+    const pending = buildReconcilePendingNotification(
+      [reconcilePlan("project")],
+      new Set(),
+      new Map(),
+      { moves: [move], holds: [], declines: [] },
+    );
+
+    // assert
+    assert.deepStrictEqual(pending, {
+      marketplaces: [
+        {
+          name: "mp",
+          scope: "project",
+          plugins: [
+            {
+              status: "will update",
+              name: "demo",
+              from: "1.0.0",
+              to: "1.0.0",
+              componentNames: { from: "demo", to: "tools" },
+            },
+          ],
+        },
+      ],
+    });
+  });
+
   test("D-14: previews a catalog move as a will-update row with its version arrow", () => {
     // arrange
     const plans = [reconcilePlan("project")];

@@ -11014,6 +11014,43 @@ describe("applyReconcile catalog convergence", () => {
     verifyBoundary();
   });
 
+  test("apply omits a name change another run already made after planning", async (t) => {
+    // arrange
+    const { cwd, project } = await seedConvergenceScope(t, "names-race", {
+      trees: { demo: { skill: "clean" } },
+      supported: { demo: ["skills"] },
+    });
+    const settled = await readFile(project.stateJsonPath, "utf8");
+    const apply = createApplyReconcile({
+      async loadState(extensionRoot) {
+        const state = await loadState(extensionRoot);
+        const demo = state.marketplaces["mp"]?.plugins["demo"];
+        if (demo !== undefined) {
+          Object.assign(demo, { manifestName: "old" });
+        }
+
+        return state;
+      },
+    });
+    const { ctx, notifications, verifyBoundary } = createNotificationBoundary(1);
+
+    // act
+    await apply({
+      ctx,
+      run: runWithNothingLoaded(),
+      cwd,
+      scope: "project",
+      gitOps: createOfflineGitOps().gitOps,
+      completionCache: createCompletionCache(),
+      hooksRouting: createHooksRouting(createHooksRuntime(), { readHooksJson }),
+    });
+
+    // assert
+    assert.deepStrictEqual(notifications, [APPLY_EMPTY_NOTICE]);
+    assert.equal(await readFile(project.stateJsonPath, "utf8"), settled);
+    verifyBoundary();
+  });
+
   test("D-08 / NFR-3: a second apply after a move has nothing to change", async (t) => {
     // arrange
     const { cwd, project } = await seedConvergenceScope(t, "converge-settled", {

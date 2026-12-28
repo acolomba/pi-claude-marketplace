@@ -725,6 +725,49 @@ for (const [status, { row, expected }] of Object.entries(STATUS_CASES)) {
   });
 }
 
+test("a pending name change carries both prefixes", () => {
+  // arrange
+  const row: ResolvedRow = {
+    status: "will update",
+    name: "demo",
+    reasons: [],
+    from: "1.0.0",
+    to: "1.0.0",
+    componentNames: { from: "demo", to: "tools" },
+  };
+  const presentation = presentationOf([{ name: "mp", scope: "user", plugins: [row] }]);
+
+  // act
+  const payload = toWirePayload(presentation, {
+    kind: "command",
+    commandId: "plugin",
+    invocationId: "test-run",
+  });
+
+  // assert
+  assert.deepStrictEqual(
+    payload,
+    expectedInfoPayload([
+      {
+        name: "mp",
+        scope: "user",
+        plugins: [
+          {
+            status: "will update",
+            name: "demo",
+            id: "demo@mp",
+            scope: "user",
+            reasons: [],
+            from: "1.0.0",
+            to: "1.0.0",
+            componentNames: { from: "demo", to: "tools" },
+          },
+        ],
+      },
+    ]),
+  );
+});
+
 test("UPR-02: an updated row with commits carries them whole as fromCommit and toCommit", () => {
   // arrange
   const fromCommit = "a".repeat(40);

@@ -220,6 +220,54 @@ test("D-10: a move of a record installed partial says so", async (t) => {
   assert.deepStrictEqual(plan, { moves: [demoMove({ partial: true })], holds: [], declines: [] });
 });
 
+for (const { from, to, version, grew, enabled, expected } of [
+  { from: "demo", to: "tools", version: "1.0.0", grew: false, enabled: true, expected: true },
+  { from: "Tools", to: "tools", version: "1.0.0", grew: false, enabled: true, expected: true },
+  { from: "tools", to: "demo", version: "1.0.0", grew: false, enabled: true, expected: true },
+  { from: "tools", to: "tools", version: "1.0.0", grew: false, enabled: true, expected: false },
+  { from: "demo", to: "tools", version: "1.1.0", grew: false, enabled: true, expected: true },
+  { from: "demo", to: "tools", version: "1.0.0", grew: true, enabled: true, expected: true },
+  { from: "demo", to: "tools", version: "1.0.0", grew: false, enabled: false, expected: false },
+]) {
+  test(`component names from ${from} to ${to} at ${version}, growth ${grew}, enabled ${enabled}`, async (t) => {
+    // arrange
+    const fixture = await createFixture(t, "names");
+    const state = await stageDemo(fixture, version, {
+      enabled,
+      ...(from !== "demo" && { manifestName: from }),
+    });
+    const root = path.join(marketplaceRootOf(fixture, "tools"), "demo");
+    await stagePlugin(root, to, version);
+    if (grew) {
+      await stageComponents(root, ["skills"]);
+    }
+
+    // act
+    const plan = await plannedMoves({
+      scope: "project",
+      state,
+      locations: fixture.locations,
+      mcpImplementation: "adapter",
+    });
+
+    // assert
+    assert.deepStrictEqual(plan, {
+      moves: expected
+        ? [
+            demoMove({
+              toVersion: version,
+              revisionChanged: version === "1.1.0",
+              grew,
+              componentNames: { from, to },
+            }),
+          ]
+        : [],
+      holds: [],
+      declines: [],
+    });
+  });
+}
+
 test("D-10: the recorded version at the recorded root is not a move", async (t) => {
   // arrange
   const fixture = await createFixture(t, "same");
@@ -517,6 +565,38 @@ test("D-10 / GIT-01: a fetched mirror at a new commit and version is a move nami
   // assert
   assert.deepStrictEqual(plan, {
     moves: [demoMove({ toVersion: "2.0.0", fromCommit: RECORDED_COMMIT, toCommit: head })],
+    holds: [],
+    declines: [],
+  });
+});
+
+test("a cached git copy with new names moves at the recorded commit", async (t) => {
+  // arrange
+  const fixture = await createFixture(t, "git-warm-names");
+  await stagePlugin(await demoCopy(fixture, RECORDED_COMMIT), "tools", "1.0.0");
+  const state = await stageGitDemo(fixture, {
+    source: { source: "url", url: DEMO_URL, sha: RECORDED_COMMIT },
+  });
+
+  // act
+  const plan = await plannedMoves({
+    scope: "project",
+    state,
+    locations: fixture.locations,
+    mcpImplementation: "adapter",
+  });
+
+  // assert
+  assert.deepStrictEqual(plan, {
+    moves: [
+      demoMove({
+        toVersion: "1.0.0",
+        revisionChanged: false,
+        fromCommit: RECORDED_COMMIT,
+        toCommit: RECORDED_COMMIT,
+        componentNames: { from: "demo", to: "tools" },
+      }),
+    ],
     holds: [],
     declines: [],
   });
@@ -910,6 +990,30 @@ test("D-12 / D-23: a catalog version a dependent's range does not admit is held,
   assert.deepStrictEqual(plan, {
     moves: [],
     holds: [toolsHold("lib", LIB_OUT_OF_RANGE)],
+    declines: [],
+  });
+});
+
+test("a dependent can hold a change of names at the recorded version", async (t) => {
+  // arrange
+  const fixture = await createFixture(t, "held-names");
+  const state = await stageTools(fixture, [
+    { name: "app", offered: "1.0.0", declares: [{ name: "lib", version: "^1.0.0" }] },
+    { name: "lib", offered: "2.0.0", record: { version: "2.0.0", manifestName: "old" } },
+  ]);
+
+  // act
+  const plan = await plannedMoves({
+    scope: "project",
+    state,
+    locations: fixture.locations,
+    mcpImplementation: "adapter",
+  });
+
+  // assert
+  assert.deepStrictEqual(plan, {
+    moves: [],
+    holds: [{ ...toolsHold("lib", LIB_OUT_OF_RANGE), version: "2.0.0" }],
     declines: [],
   });
 });

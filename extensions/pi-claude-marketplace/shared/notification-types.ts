@@ -843,6 +843,7 @@ export interface PluginWillDisableMessage extends MessageBase {
  */
 export interface PluginWillUpdateMessage extends MessageBase {
   readonly status: "will update";
+  readonly componentNames?: ComponentNames;
   readonly name: string;
   readonly from: string;
   readonly to: string;

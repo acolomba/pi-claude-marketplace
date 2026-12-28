@@ -1911,9 +1911,9 @@ async function runStep(
 
   const move = step.move;
   const collect = { requested: false };
-  // D-10 / D-25: a move whose revision did not change exists because its
-  // supported set grew, so the runner re-materializes the recorded revision.
-  const rematerialize = !move.revisionChanged;
+  // At the same revision, only growth forces materialization. A change of
+  // names alone goes through preflight in case another run already moved it.
+  const rematerialize = move.grew && !move.revisionChanged;
   // D-SG-19: the move clones over the run's transport context, through a view
   // of its own, and its rows name the move's clone (D-SG-22).
   const transportContext = withOwnCloneNotes(opts.transportContext);
