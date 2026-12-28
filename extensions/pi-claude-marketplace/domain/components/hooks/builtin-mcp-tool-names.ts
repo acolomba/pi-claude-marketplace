@@ -49,6 +49,9 @@ const NAME_HASH_SUFFIX = new RegExp(`_[0-9a-f]{${PI_NAME_HASH_DIGITS}}$`);
 // UTF-16 code unit.
 const PI_FOLDED_CHARACTER = /\W/g;
 
+// The characters that Claude Code turns into `_` in an MCP tool's name.
+const CLAUDE_FOLDED_CHARACTER = /[^\w-]/g;
+
 // The same fold for a pattern over tool names, whose `*` stays.
 const PATTERN_FOLDED_CHARACTER = /[^\w*]/g;
 
@@ -83,6 +86,11 @@ export interface McpToolIdentity {
   readonly proxied?: ProxiedTool;
   /** D-PG1-08: the full adapter name recovered for this tool. */
   readonly claudeName?: string;
+  /**
+   * D-PO5-04: Claude Code's name of a tool of a server in memory, when a result gives
+   * the tool's own name. A hook runs for it beside the name that Pi has.
+   */
+  readonly ownName?: string;
   /**
    * D-RG4-01, D-RG4-02: set when the event is a call of pi-subagents' own
    * `subagent` tool that starts one child, which the hooks see as `Agent`.
@@ -201,6 +209,19 @@ export function proxiedIdentity(piName: string, proxied: ProxiedTool): McpToolId
 }
 
 /**
+ * D-PO5-04: the identity of a call that reaches the tool `tool` of the memory
+ * server with the key `key`, where `tool` is the tool's own name. The name is
+ * known, so the hooks compare Claude Code's name of the tool and no other.
+ */
+export function reachedToolIdentity(key: string, tool: string): McpToolIdentity {
+  const name = `${claudeServerPrefix(memoryServerNames(key))}${tool}`.replaceAll(
+    CLAUDE_FOLDED_CHARACTER,
+    "_",
+  );
+  return { piName: name, claudeName: name, builtinServer: undefined };
+}
+
+/**
  * D-PO5-04: whether `tool` is the tool that the proxy was asked for as
  * `proxied`, so that the hooks of the proxy's call were the hooks of this one. A
  * name that Pi cut inside the server's part shows no tool, and counts.
@@ -315,7 +336,9 @@ function literalToolOf(literal: string, server: FoldedServer): string | undefine
  * 64 characters and to a name that another tool of the server already holds,
  * such as `a-b` beside `a_b`. Pi hashes the tool's original name, which a
  * folded `<T>` no longer spells. A tool pi-mcp-adapter shortened is also
- * named by the full name the adapter cut (D-PG1-08). A tool of a server in
+ * named by the full name the adapter cut (D-PG1-08). The adapter leaves a
+ * character such as `/` in the name of a tool of a server from its file, and
+ * Claude Code's name with a `_` there names the tool too. A tool of a server in
  * memory follows the rule of Pi's built-in MCP, with the server's key in place
  * of the registered name (D-PO5-04). A call of a proxy tool is named by the tool
  * that it asks for, in each spelling the adapter accepts.
@@ -323,7 +346,15 @@ function literalToolOf(literal: string, server: FoldedServer): string | undefine
 export function toolLiteralNames(literal: string, tool: McpToolIdentity): boolean {
   const server = toolServerOf(tool);
   if (server === undefined) {
-    return literal === tool.piName || fittedAdapterToolName(literal) === tool.piName;
+    return (
+      literal === tool.piName ||
+      literal === claudeFormToolName(tool) ||
+      fittedAdapterToolName(literal) === tool.piName
+    );
+  }
+
+  if (literal === tool.ownName) {
+    return true;
   }
 
   const named = literalToolOf(literal, server);
@@ -394,12 +425,15 @@ function leavesOutFoldedNames(source: string): boolean {
  * A pattern such as `(?!get_).*` leaves tools out by a `_`. A name with a `-` that nobody
  * wrote would make it run for `get_issue`, so such a pattern gets none. Every other
  * pattern gets them all: `delete[^_]repo` asks for a `-` without writing one.
+ *
+ * For a tool of a server from the adapter's file, the adapter's name follows when a
+ * character such as `/` makes it differ from Claude Code's.
  */
 export function hookPatternNames(tool: McpToolIdentity, source: string): readonly string[] {
   const server = toolServerOf(tool);
   const seen = claudeFormToolName(tool);
   if (server === undefined) {
-    return [seen];
+    return [...new Set([seen, tool.claudeName ?? tool.piName])];
   }
 
   const prefix = claudeServerPrefix(server);
@@ -410,8 +444,9 @@ export function hookPatternNames(tool: McpToolIdentity, source: string): readonl
       .map((name) => `${prefix}${name}`);
   }
 
+  const own = tool.ownName === undefined ? [] : [tool.ownName];
   if (!seen.startsWith(prefix)) {
-    return [seen];
+    return [seen, ...own];
   }
 
   const name = seen.slice(prefix.length);
@@ -420,7 +455,7 @@ export function hookPatternNames(tool: McpToolIdentity, source: string): readonl
     : name.replace(NAME_HASH_SUFFIX, "");
   const names = [name, unhashed];
   const spellings = leavesOutFoldedNames(source) ? names : names.flatMap(separatorSpellings);
-  return [...new Set(spellings)].map((spelled) => `${prefix}${spelled}`);
+  return [...new Set([...spellings.map((spelled) => `${prefix}${spelled}`), ...own])];
 }
 
 /**
@@ -511,12 +546,14 @@ export function serverPrefixNames(prefix: string, tool: McpToolIdentity): boolea
  * that asks a proxy for a tool of that server gets the tool's name as the call
  * spells it, with `-` kept. When
  * dispatch recovers the adapter's full name from a hook literal, every hook
- * sees that name (D-PG1-08).
+ * sees that name (D-PG1-08). A character that Claude Code turns into `_`, such as
+ * `/`, is one in every name that a hook sees.
  */
 export function claudeFormToolName(tool: McpToolIdentity): string {
   const server = toolServerOf(tool);
   if (server === undefined) {
-    return tool.claudeName ?? tool.piName;
+    const name = tool.claudeName ?? tool.piName;
+    return name.startsWith(MCP_TOOL_PREFIX) ? name.replaceAll(CLAUDE_FOLDED_CHARACTER, "_") : name;
   }
 
   if (tool.proxied !== undefined) {

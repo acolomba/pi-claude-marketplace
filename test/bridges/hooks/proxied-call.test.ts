@@ -8,6 +8,7 @@ import {
   proxiedArguments,
   proxiedResultTool,
   recordProxiedCall,
+  sentArguments,
 } from "../../../extensions/pi-claude-marketplace/bridges/hooks/proxied-call.ts";
 import { createHooksRuntime } from "../../../extensions/pi-claude-marketplace/bridges/hooks/runtime.ts";
 
@@ -312,7 +313,12 @@ describe("proxiedResultTool", () => {
       });
 
       // act
-      const proxied = proxiedResultTool(runtime, toolResult("mcp", input, details), hookToolView);
+      const proxied = proxiedResultTool(
+        runtime,
+        toolResult("mcp", input, details),
+        hookToolView,
+        false,
+      );
 
       // assert
       assert.deepStrictEqual(proxied, resultTool);
@@ -329,10 +335,124 @@ describe("proxiedResultTool", () => {
         createHooksRuntime(),
         toolResult(toolName, { tool: "get-it" }, undefined),
         memoryView(),
+        false,
       );
 
       // assert
       assert.deepStrictEqual(proxied, resultTool);
+    });
+  }
+});
+
+describe("proxiedResultTool of a call that reached a server that its input does not show", () => {
+  const reached = { mode: "call", server: OTHER_KEY, tool: "get-it" };
+  for (const { title, toolName, details, nested, resultTool } of [
+    {
+      title: "the tool that the gateway's result names",
+      toolName: "mcp",
+      details: reached,
+      nested: false,
+      resultTool: { serverKey: OTHER_KEY, spelling: "get-it" },
+    },
+    {
+      title: "none when a nested call followed",
+      toolName: "mcp",
+      details: reached,
+      nested: true,
+      resultTool: undefined,
+    },
+    {
+      title: "none for a direct tool",
+      toolName: "mcp__guard__get-it",
+      details: reached,
+      nested: false,
+      resultTool: undefined,
+    },
+    {
+      title: "none for a server from the adapter's file",
+      toolName: "mcp",
+      details: { ...reached, server: "guard" },
+      nested: false,
+      resultTool: undefined,
+    },
+    {
+      title: "none for a result that names no tool",
+      toolName: "mcp",
+      details: { mode: "call", server: OTHER_KEY, resourceUri: "demo://it" },
+      nested: false,
+      resultTool: undefined,
+    },
+  ]) {
+    test(`gives ${title} (D-PO5-04)`, () => {
+      // act
+      const proxied = proxiedResultTool(
+        createHooksRuntime(),
+        toolResult(toolName, { tool: "get-it" }, details),
+        memoryView(),
+        nested,
+      );
+
+      // assert
+      assert.deepStrictEqual(proxied, resultTool);
+    });
+  }
+
+  test("gives the server of the result in place of the one that the call was judged for (D-PO5-04)", () => {
+    // arrange
+    const runtime = createHooksRuntime();
+    const input = { tool: "get-it", server: SERVER_KEY };
+    recordProxiedCall(runtime, toolCall("mcp", input), memoryView(), NO_LITERALS);
+
+    // act
+    const proxied = proxiedResultTool(
+      runtime,
+      toolResult("mcp", input, reached),
+      memoryView(),
+      false,
+    );
+
+    // assert
+    assert.deepStrictEqual(proxied, { serverKey: OTHER_KEY, spelling: "get-it" });
+  });
+});
+
+describe("sentArguments", () => {
+  for (const { title, toolName, input, expected } of [
+    {
+      title: "the object of the gateway's JSON text",
+      toolName: "mcp",
+      input: { tool: "get-it", args: '{"text":"one"}' },
+      expected: { text: "one" },
+    },
+    {
+      title: "the args of the server's own proxy",
+      toolName: PROXY,
+      input: { tool: "get-it", args: { text: "one" } },
+      expected: { text: "one" },
+    },
+    {
+      title: "an empty object for the server's own proxy without args",
+      toolName: PROXY,
+      input: { tool: "get-it" },
+      expected: {},
+    },
+    {
+      title: "the whole input of a direct call",
+      toolName: `${PROXY}__get_it`,
+      input: { args: "one" },
+      expected: { args: "one" },
+    },
+  ]) {
+    test(`gives ${title} and changes nothing (D-PO5-04)`, () => {
+      // arrange
+      const event = toolCall(toolName, structuredClone(input));
+
+      // act
+      const sent = sentArguments(event, memoryView());
+
+      // assert
+      assert.deepStrictEqual(sent, expected);
+      assert.deepStrictEqual(event.input, input);
     });
   }
 });

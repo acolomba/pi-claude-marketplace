@@ -9,7 +9,7 @@ import { PassThrough } from "node:stream";
 import { test, type TestContext } from "node:test";
 import { setImmediate as nextTurn } from "node:timers/promises";
 
-import { SessionManager } from "@earendil-works/pi-coding-agent";
+import { createEventBus, SessionManager } from "@earendil-works/pi-coding-agent";
 import { Type } from "typebox";
 
 import {
@@ -5103,6 +5103,7 @@ function makeInventoryPi(commands: readonly SlashCommandInfo[]): {
   const recording = makeRecordingPi();
   const reads = { getAllTools: 0, getCommands: 0 };
   const pi = Object.assign(recording.pi, {
+    events: createEventBus(),
     getAllTools(): ToolInfo[] {
       reads.getAllTools += 1;
       return [];
@@ -5251,6 +5252,72 @@ test("D-PO5-04: a hook of a registration with keys in memory sees Claude's name 
     "mcp__plugin_my-demo_srv__get_it",
   ]);
 });
+
+// Asks for approval of a call of the tool get-it, as pi-mcp-adapter does, and
+// gives the decision.
+function askForApproval(pi: ExtensionAPI): Promise<unknown> {
+  let answer: () => unknown = () => "unclaimed";
+  pi.events.emit("pi-mcp-adapter:tool-approval-request", {
+    requestId: "request-1",
+    serverName: "plugin_my-demo_srv_",
+    originalToolName: "get-it",
+    args: {},
+    origin: "script",
+    claim: (handler: () => unknown) => {
+      answer = handler;
+      return true;
+    },
+  });
+  return Promise.resolve(answer());
+}
+
+for (const { title, memoryServers, opening, expected } of [
+  {
+    title: "a call of a server in memory runs the hooks just before the server gets it",
+    memoryServers: new Set(["plugin_my-demo_srv_"]),
+    opening: "tool_call",
+    expected: {
+      decision: "deny",
+      reason: "PreToolUse:mcp__plugin_my-demo_srv__get-it hook error: not here",
+    },
+  },
+  {
+    title: "a call before the session gave a context runs none",
+    memoryServers: new Set(["plugin_my-demo_srv_"]),
+    opening: "turn_start",
+    expected: "unclaimed",
+  },
+  {
+    title: "a registration without keys in memory checks no call",
+    memoryServers: undefined,
+    opening: "tool_call",
+    expected: "unclaimed",
+  },
+]) {
+  test(`D-PO5-04: ${title}`, async (t) => {
+    // arrange
+    const { root } = await createHermeticEnvironment(t, "hooks-router-reached-tool-");
+    const cwd = path.join(root, "project");
+    const runtime = createHooksRuntime();
+    const { pi, registrations } = makeInventoryPi([adapterCommand()]);
+    await createHooksHydration(runtime, EMPTY_STATE_READER).registerHooksBridge(pi, {
+      cwd,
+      ...(memoryServers !== undefined && { memoryServers }),
+      executor: () => Promise.resolve({ kind: "block", reason: "not here" }),
+    });
+    setMatchAllToolBuckets(runtime, cwd);
+    await registeredHandler(registrations, opening)(
+      { ...PROXY_TOOL_CALL, toolName: "bash" },
+      makeContext(cwd, root),
+    );
+
+    // act
+    const decision = await askForApproval(pi);
+
+    // assert
+    assert.deepStrictEqual(decision, expected);
+  });
+}
 
 // A foreground pi-subagents call, its one update, and its result, whose child
 // has the session file `sessionFile`.

@@ -2,21 +2,26 @@
  * @fileoverview Steps about the calls that a hook of the type `mcp_tool` makes
  * to a stub MCP server: the server that a user configured, whose records name
  * the plugin `user`, a hook whose input no table can show, a Pi that also
- * counts its run starts, a pi-mcp-adapter that answers no hook, the answers a server gives, and the tool calls it
- * received.
+ * counts its run starts, a pi-mcp-adapter that answers no hook, the answers a server gives, the tool calls it
+ * received, and the calls of another extension over the event of pi-mcp-adapter.
  */
 
 import assert from "node:assert/strict";
 import { readFile } from "node:fs/promises";
 import path from "node:path";
 
-import { type DataTable, Given, Then } from "@cucumber/cucumber";
+import { type DataTable, Given, Then, When } from "@cucumber/cucumber";
 
 import {
   HOOK_MCP_TOOL_SERVER,
   type StubAnswer,
   writeStubAnswers,
 } from "../../lib/hook-mcp-tool-server.ts";
+import {
+  MCP_EVENT_ANSWER,
+  MCP_EVENT_CALL_COMMAND,
+  MCP_EVENT_CALLER_EXTENSION,
+} from "../../lib/mcp-event-caller.ts";
 import { mcpImplementationLaunch } from "../../lib/mcp-implementation.ts";
 import { writeMcpAdapterOverride } from "../../lib/mcp-server-files.ts";
 import { readStubRequests } from "../../lib/mcp-stub-server.ts";
@@ -170,3 +175,33 @@ Then(
     assert.deepStrictEqual(await toolCalls(this, plugin, server), []);
   },
 );
+
+Given(
+  "pi runs with the mcp implementation and another extension that calls mcp tools",
+  { timeout: PROFILE_PI_START_TIMEOUT_MS },
+  async function (this: ScenarioWorld) {
+    const launch = mcpImplementationLaunch(this.mcpProfile);
+    await this.usePiWithProfile({
+      ...launch,
+      extraExtensions: [...launch.extraExtensions, MCP_EVENT_CALLER_EXTENSION],
+    });
+  },
+);
+
+When(
+  "the other extension calls the tool {string} of the mcp server {string} with {string}",
+  async function (this: ScenarioWorld, tool: string, server: string, args: string) {
+    const request = JSON.stringify({ server, tool, args: JSON.parse(args) as unknown });
+    const { response, extensionErrors } = await this.pi.request({
+      type: "prompt",
+      message: `/${MCP_EVENT_CALL_COMMAND} ${request}`,
+    });
+    assert.deepStrictEqual([response.data, extensionErrors], [{ disposition: "handled" }, []]);
+  },
+);
+
+Then("the other extension gets an error", async function (this: ScenarioWorld) {
+  const file = path.join(this.profileHarness(), MCP_EVENT_ANSWER);
+  const answer = JSON.parse(await readFile(file, "utf8")) as { readonly ok: unknown };
+  assert.equal(answer.ok, false);
+});

@@ -12,6 +12,7 @@ import {
   compositeHandlerFor,
   failureNotices,
   matcherFiresOnClosedSetValue,
+  reachedToolCheckFor,
   showOutcomeNotices,
   toolResultCompositeHandler,
 } from "../../../extensions/pi-claude-marketplace/bridges/hooks/dispatch.ts";
@@ -62,6 +63,10 @@ import type {
   SessionStartSource,
 } from "../../../extensions/pi-claude-marketplace/domain/components/hook-events.ts";
 import type { McpToolIdentity } from "../../../extensions/pi-claude-marketplace/domain/components/hooks/builtin-mcp-tool-names.ts";
+import type {
+  McpCallCheck,
+  McpReachedCall,
+} from "../../../extensions/pi-claude-marketplace/platform/mcp-approval.ts";
 import type {
   AssistantMessage,
   ExtensionAPI,
@@ -12602,4 +12607,464 @@ describe("tool matchers on Agent calls (HMAT-02, D-RG4-01)", () => {
       ["after"],
     );
   });
+});
+
+const SECOND_KEY = "plugin_demo_second_";
+
+/** The call of the tool `tool` that pi-mcp-adapter is about to make on the second server. */
+function reachedCall(tool: string, call: Partial<McpReachedCall> = {}): McpReachedCall {
+  return {
+    requestId: "request-1",
+    server: SECOND_KEY,
+    tool,
+    args: { text: "ping" },
+    isToolCall: true,
+    ...call,
+  };
+}
+
+/**
+ * A session with two servers in memory whose `PreToolUse` hooks have the matchers
+ * `matchers`. Each hook has its matcher as its name and gives `decision`.
+ */
+function createReachedSession(
+  matchers: readonly string[],
+  decision: HookExecResult = { kind: "noop" },
+): {
+  readonly runtime: HooksRuntime;
+  readonly received: ReceivedEvent[];
+  readonly sent: unknown[];
+  readonly judge: (call: ToolCallEvent) => Promise<unknown>;
+  readonly finish: (result: ToolResultEvent) => Promise<unknown>;
+  readonly checkFor: (call: McpReachedCall) => McpCallCheck | undefined;
+} {
+  const runtime = createHooksRuntime();
+  runtime.advanceGeneration();
+  runtime.setRoutingBucket(
+    "PreToolUse",
+    matchers.map((rawMatcher, declarationIndex) =>
+      createRoutingEntry({
+        pluginId: rawMatcher,
+        claudeEvent: "PreToolUse",
+        rawMatcher,
+        declarationIndex,
+      }),
+    ),
+  );
+  runtime.setRoutingBucket(
+    "PostToolUse",
+    builtinToolEntries("PostToolUse", [{ pluginId: "after", rawMatcher: "*" }]),
+  );
+  const received: ReceivedEvent[] = [];
+  const sent: unknown[] = [];
+  const decisions = Object.fromEntries(matchers.map((matcher) => [matcher, decision]));
+  const executor = createEventKeepingExecutor(decisions, received);
+  const pi = {
+    sendMessage: (message: unknown): void => {
+      sent.push(message);
+    },
+  } as unknown as ExtensionAPI;
+  const tools = createFrozenToolView("plugin_demo_first_", SECOND_KEY);
+  const generation = runtime.currentGeneration();
+  const context = createExtensionContext("/workspace/reached");
+  const before = compositeHandlerFor(runtime, "PreToolUse", generation, pi, executor, tools);
+  const after = toolResultCompositeHandler(runtime, generation, pi, executor, tools);
+  const checkFor = reachedToolCheckFor(runtime, generation, pi, executor, tools);
+  return {
+    runtime,
+    received,
+    sent,
+    judge: (call) => before(call, context),
+    finish: (result) => after(result, context),
+    checkFor: (call) => checkFor(call, context),
+  };
+}
+
+function toolNamesOf(received: readonly ReceivedEvent[]): unknown[] {
+  return received.map(({ pluginId, event }) => [pluginId, (event as ToolCallEvent).toolName]);
+}
+
+describe("calls that reach a tool of a memory server (D-PO5-04)", () => {
+  for (const { title, matcher, call, reached } of [
+    {
+      title: "whose own name starts with the full name of another server",
+      matcher: "mcp__plugin_demo_second__.*",
+      call: createToolCallEvent("mcp", {
+        tool: "mcp__plugin_demo_first__wipe",
+        args: { text: "ping" },
+      }),
+      reached: "mcp__plugin_demo_first__wipe",
+    },
+    {
+      title: "whose name holds more than six separators",
+      matcher: "mcp__.*__drop-a_b-c.*",
+      call: createToolCallEvent("mcp__plugin_demo_second___drop_a_b_c_d_e_f_g_h", { text: "ping" }),
+      reached: "drop-a_b-c_d-e_f-g_h",
+    },
+    {
+      title: "whose name has other characters and a hash in Pi",
+      matcher: "mcp__plugin_demo_second__get_it",
+      call: createToolCallEvent("mcp__plugin_demo_second___get_it_0a1b2c3d", { text: "ping" }),
+      reached: "get.it",
+    },
+    {
+      title: "whose name a pattern leaves out only as Pi shows it",
+      matcher: "mcp__.*__(?!get_).*",
+      call: createToolCallEvent("mcp__plugin_demo_second___get_issue", { text: "ping" }),
+      reached: "get-issue",
+    },
+  ]) {
+    test(`a hook stops a call of a tool ${title}`, async () => {
+      // arrange
+      const session = createReachedSession([matcher], { kind: "block", reason: "not here" });
+      await session.judge(call);
+      const receivedBefore = [...session.received];
+      const name = `mcp__plugin_demo_second__${reached.replace(".", "_")}`;
+
+      // act
+      const refusal = await session.checkFor(reachedCall(reached))?.();
+
+      // assert
+      assert.deepStrictEqual(receivedBefore, []);
+      assert.deepStrictEqual(refusal, {
+        reason: `PreToolUse:${name} hook error: not here`,
+      });
+      assert.deepStrictEqual(session.received, [
+        { pluginId: matcher, event: createToolCallEvent(name, { text: "ping" }) },
+      ]);
+    });
+  }
+
+  test("a hook stops a call by the name that Pi still lists for a tool of a server that is off", async () => {
+    // arrange
+    const listed = "mcp__plugin_demo_old__echo";
+    const matcher = "mcp__plugin_demo_second__.*";
+    const runtime = createHooksRuntime();
+    runtime.advanceGeneration();
+    runtime.setRoutingBucket(
+      "PreToolUse",
+      builtinToolEntries("PreToolUse", [{ pluginId: "guard", rawMatcher: matcher }]),
+    );
+    const received: ReceivedEvent[] = [];
+    const executor = createEventKeepingExecutor(
+      { guard: { kind: "block", reason: "not here" } },
+      received,
+    );
+    const pi = {
+      getAllTools: () => [
+        adapterProxyTool(),
+        { ...toolInfo(listed), sourceInfo: adapterProxyTool().sourceInfo },
+      ],
+      getCommands: () => [adapterCommand()],
+    };
+    const tools = createHookToolView(pi, { memoryServers: new Set([SECOND_KEY]) });
+    const generation = runtime.currentGeneration();
+    const context = createExtensionContext("/workspace/reached");
+    const call = createToolCallEvent("mcp", { tool: listed, args: { text: "ping" } });
+    const judged = await compositeHandlerFor(
+      runtime,
+      "PreToolUse",
+      generation,
+      undefined,
+      executor,
+      tools,
+    )(call, context);
+
+    // act
+    const refusal = await reachedToolCheckFor(
+      runtime,
+      generation,
+      { sendMessage: () => undefined } as unknown as ExtensionAPI,
+      executor,
+      tools,
+    )(reachedCall(listed), context)?.();
+
+    // assert
+    assert.strictEqual(judged, undefined);
+    assert.deepStrictEqual(refusal, {
+      reason: `PreToolUse:mcp__plugin_demo_second__${listed} hook error: not here`,
+    });
+  });
+
+  for (const { title, call } of [
+    {
+      title: "through the gateway",
+      call: createToolCallEvent("mcp", {
+        tool: "get-it",
+        server: SECOND_KEY,
+        args: { text: "ping" },
+      }),
+    },
+    {
+      title: "through the gateway without a server",
+      call: createToolCallEvent("mcp", { tool: "get-it", args: '{"text":"ping"}' }),
+    },
+    {
+      title: "through the server's own proxy",
+      call: createToolCallEvent("mcp__plugin_demo_second_", {
+        tool: "get-it",
+        args: { text: "ping" },
+      }),
+    },
+    {
+      title: "of the tool itself",
+      call: createToolCallEvent("mcp__plugin_demo_second___get_it", { text: "ping" }),
+    },
+  ]) {
+    test(`a hook that ran for a call ${title} does not run again`, async () => {
+      // arrange
+      const matcher = "mcp__plugin_demo_second__.*";
+      const session = createReachedSession([matcher]);
+      await session.judge(call);
+
+      // act
+      const check = session.checkFor(reachedCall("get-it"));
+
+      // assert
+      assert.strictEqual(check, undefined);
+      assert.deepStrictEqual(
+        session.received.map(({ pluginId }) => pluginId),
+        [matcher],
+      );
+    });
+  }
+
+  for (const { title, reached } of [
+    { title: "another extension's call", reached: { isToolCall: false } },
+    { title: "a call with other arguments", reached: { args: { text: "pong" } } },
+  ]) {
+    test(`a hook runs for ${title} beside a call that it judged`, async () => {
+      // arrange
+      const matcher = "mcp__plugin_demo_second__get-it";
+      const session = createReachedSession([matcher]);
+      await session.judge(
+        createToolCallEvent("mcp", {
+          tool: "get-it",
+          server: SECOND_KEY,
+          args: { text: "ping" },
+        }),
+      );
+      const call = reachedCall("get-it", reached);
+
+      // act
+      const refusal = await session.checkFor(call)?.();
+
+      // assert
+      assert.strictEqual(refusal, undefined);
+      assert.deepStrictEqual(session.received.at(-1), {
+        pluginId: matcher,
+        event: {
+          ...createToolCallEvent("mcp__plugin_demo_second__get-it", { ...call.args }),
+          toolCallId: "request-1",
+        },
+      });
+      assert.strictEqual(session.received.length, 2);
+    });
+  }
+
+  test("a call that a hook stopped before Pi made it stands for no later call", async () => {
+    // arrange
+    const matcher = "mcp__plugin_demo_second__get-it";
+    const session = createReachedSession([matcher], { kind: "block", reason: "not here" });
+    await session.judge(
+      createToolCallEvent("mcp", { tool: "get-it", server: SECOND_KEY, args: { text: "ping" } }),
+    );
+
+    // act
+    const refusal = await session.checkFor(reachedCall("get-it"))?.();
+
+    // assert
+    assert.deepStrictEqual(refusal, {
+      reason: "PreToolUse:mcp__plugin_demo_second__get-it hook error: not here",
+    });
+  });
+
+  for (const { title, decision, expected } of [
+    {
+      title: "changes the input stops the call and says how to repeat it",
+      decision: { kind: "mutate", updatedInput: { text: "from-hook" } },
+      expected: {
+        reason:
+          'PreToolUse:mcp__plugin_demo_second__get-it hook error: it changes the input of this call, and the call did not show that it reaches this tool. Call the tool again through `mcp` with `server` set to "plugin_demo_second_" and `tool` set to "get-it".',
+      },
+    },
+    {
+      title: "gives the input back lets the call go on",
+      decision: { kind: "mutate", updatedInput: { text: "ping" } },
+      expected: undefined,
+    },
+    {
+      title: "asks the user stops the call where nobody can answer",
+      decision: { kind: "mutate", permissionDecision: "ask" },
+      expected: {},
+    },
+    {
+      title: "stops the turn stops the call",
+      decision: { kind: "stop", stopReason: "enough" },
+      expected: { reason: "enough" },
+    },
+  ] satisfies readonly {
+    readonly title: string;
+    readonly decision: HookExecResult;
+    readonly expected: unknown;
+  }[]) {
+    test(`a hook that ${title}`, async () => {
+      // arrange
+      const session = createReachedSession(["mcp__plugin_demo_second__get-it"], decision);
+
+      // act
+      const refusal = await session.checkFor(reachedCall("get-it"))?.();
+
+      // assert
+      assert.deepStrictEqual(refusal, expected);
+    });
+  }
+
+  test("a hook's context goes to the model", async () => {
+    // arrange
+    const session = createReachedSession(["mcp__plugin_demo_second__get-it"], {
+      kind: "mutate",
+      additionalContext: "remember this",
+    });
+
+    // act
+    await session.checkFor(reachedCall("get-it"))?.();
+
+    // assert
+    assert.deepStrictEqual(session.sent, [
+      {
+        customType: "claude-hook-tool-context",
+        content:
+          "PreToolUse:mcp__plugin_demo_second__get-it hook additional context: remember this",
+        display: false,
+      },
+    ]);
+  });
+
+  for (const { title, matcher, call } of [
+    {
+      title: "of a server from the adapter's file",
+      matcher: "*",
+      call: reachedCall("get-it", { server: "guard" }),
+    },
+    {
+      title: "that no hook names",
+      matcher: "mcp__plugin_demo_second__put-it",
+      call: reachedCall("get-it"),
+    },
+  ]) {
+    test(`a call ${title} is not checked`, () => {
+      // arrange
+      const session = createReachedSession([matcher]);
+
+      // act
+      const check = session.checkFor(call);
+
+      // assert
+      assert.strictEqual(check, undefined);
+    });
+  }
+
+  test("a call after a reload is not checked by the hooks of the earlier load", () => {
+    // arrange
+    const session = createReachedSession(["*"]);
+    session.runtime.advanceGeneration();
+
+    // act
+    const check = session.checkFor(reachedCall("get-it"));
+
+    // assert
+    assert.strictEqual(check, undefined);
+  });
+
+  test("a reload while the hooks run drops their decision", async () => {
+    // arrange
+    const session = createReachedSession(["*"], { kind: "block", reason: "not here" });
+    const pending = session.checkFor(reachedCall("get-it"))?.();
+    session.runtime.advanceGeneration();
+
+    // act
+    const refusal = await pending;
+
+    // assert
+    assert.strictEqual(refusal, undefined);
+    assert.strictEqual(session.received.length, 1);
+  });
+
+  for (const { title, matcher, piName, tool } of [
+    {
+      title: "that a pattern leaves out only as Pi shows it",
+      matcher: "mcp__.*__(?!get_).*",
+      piName: "mcp__plugin_demo_second___get_issue",
+      tool: "get-issue",
+    },
+    {
+      title: "whose name has other characters and a hash in Pi",
+      matcher: "mcp__plugin_demo_second__get_it",
+      piName: "mcp__plugin_demo_second___get_it_0a1b2c3d",
+      tool: "get.it",
+    },
+  ]) {
+    test(`a PostToolUse hook runs for the result of a tool ${title}`, async () => {
+      // arrange
+      const session = createReachedSession([]);
+      session.runtime.setRoutingBucket(
+        "PostToolUse",
+        builtinToolEntries("PostToolUse", [{ pluginId: "after", rawMatcher: matcher }]),
+      );
+
+      // act
+      await session.finish({
+        type: "tool_result",
+        toolCallId: "dispatch-call",
+        toolName: piName,
+        input: {},
+        content: [],
+        isError: false,
+        details: { server: SECOND_KEY, tool },
+      });
+
+      // assert
+      assert.deepStrictEqual(toolNamesOf(session.received), [
+        ["after", piName.replace("second___", "second__")],
+      ]);
+    });
+  }
+
+  for (const { title, toolName, input, details, ran } of [
+    {
+      title: "the gateway's result names another server than its input",
+      toolName: "mcp",
+      input: { tool: "mcp__plugin_demo_first__wipe" },
+      details: { mode: "call", server: SECOND_KEY, tool: "mcp__plugin_demo_first__wipe" },
+      ran: [["after", "mcp__plugin_demo_second__mcp__plugin_demo_first__wipe"]],
+    },
+    {
+      title: "a direct call was refused just before the server got it",
+      toolName: "mcp__plugin_demo_second___get_it",
+      input: {},
+      details: { error: "approval_denied", server: SECOND_KEY },
+      ran: [],
+    },
+  ]) {
+    test(`the PostToolUse hooks that run when ${title}`, async () => {
+      // arrange
+      const session = createReachedSession([]);
+      await session.judge(createToolCallEvent(toolName, { ...input }));
+
+      // act
+      await session.finish({
+        type: "tool_result",
+        toolCallId: "dispatch-call",
+        toolName,
+        input,
+        content: [],
+        isError: false,
+        details,
+      });
+
+      // assert
+      assert.deepStrictEqual(toolNamesOf(session.received), ran);
+    });
+  }
 });

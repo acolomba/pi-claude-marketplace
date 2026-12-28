@@ -3,7 +3,10 @@ import { test } from "node:test";
 
 import { createEventBus } from "@earendil-works/pi-coding-agent";
 
-import { callMcpTool } from "../../extensions/pi-claude-marketplace/platform/mcp-tool-call.ts";
+import {
+  callMcpTool,
+  isOwnMcpCall,
+} from "../../extensions/pi-claude-marketplace/platform/mcp-tool-call.ts";
 
 import { captureDebugLog } from "./debug-log-capture.ts";
 
@@ -188,3 +191,20 @@ for (const { name, bus } of [
     assert.deepStrictEqual(outcome, { kind: "unanswered" });
   });
 }
+
+test("D-PO5-04: the code that serves a call knows it as a call of this extension, and other code does not", async () => {
+  // arrange
+  const seen: boolean[] = [];
+  const bus = createAnsweringBus(async () => {
+    seen.push(isOwnMcpCall());
+    await Promise.resolve();
+    seen.push(isOwnMcpCall());
+    return { ok: true, result: { content: [] } };
+  });
+
+  // act
+  await callMcpTool(bus, REQUEST);
+
+  // assert
+  assert.deepStrictEqual([seen, isOwnMcpCall()], [[true, true], false]);
+});

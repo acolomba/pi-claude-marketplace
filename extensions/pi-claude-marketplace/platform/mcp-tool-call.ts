@@ -9,6 +9,8 @@
 // checked against a schema, and nothing it does makes the call reject (NFR-2).
 // The text of its errors can quote a server, so only a code leaves this module.
 
+import { AsyncLocalStorage } from "node:async_hooks";
+
 import Type from "typebox";
 import { Compile } from "typebox/compile";
 
@@ -31,6 +33,18 @@ const ANSWER_VALIDATOR = Compile(
     Type.Object({ ok: Type.Literal(false), error: Type.Object({ message: Type.String() }) }),
   ]),
 );
+
+// D-PO5-04: set while the adapter handles a call of this extension.
+const ownCall = new AsyncLocalStorage<true>();
+
+/**
+ * D-PO5-04: whether the code that asks runs as part of a call that `callMcpTool`
+ * makes. An `mcp_tool` hook makes such a call, and no hook judges it, so a hook
+ * cannot start itself.
+ */
+export function isOwnMcpCall(): boolean {
+  return ownCall.getStore() === true;
+}
 
 /** How a tool call ended. A `failed` call gives a code and never the peer's text. */
 export type McpToolAnswer =
@@ -128,7 +142,9 @@ export async function callMcpTool(
   } = { version: TOOL_CALL_VERSION, tool, args, server };
   let pending: PromiseLike<unknown>;
   try {
-    bus.emit(TOOL_CALL_CHANNEL, request);
+    ownCall.run(true, () => {
+      bus.emit(TOOL_CALL_CHANNEL, request);
+    });
     const { result } = request;
     if (!isPromiseLike(result)) {
       return { kind: "unanswered" };

@@ -21,6 +21,7 @@
 import {
   isProxiedTool,
   MCP_PROXY_TOOL,
+  memoryProxyKey,
   proxiedToolOf,
   readProxiedTools,
 } from "../../domain/components/hooks/builtin-mcp-tool-names.ts";
@@ -162,21 +163,40 @@ export function namedByResult(proxied: ProxiedTool, { details }: ToolResultEvent
     : proxied;
 }
 
+// The tool of a server in memory that the details of the gateway's result name. The
+// adapter names there the server that the call reached, and the tool by its own name.
+function reachedTool(
+  { toolName, details }: ToolResultEvent,
+  tools: HookToolView,
+): ProxiedTool | undefined {
+  return toolName === MCP_PROXY_TOOL &&
+    isRecord(details) &&
+    typeof details.server === "string" &&
+    typeof details.tool === "string" &&
+    tools.memoryServers.has(details.server)
+    ? { serverKey: details.server, spelling: details.tool }
+    : undefined;
+}
+
 /**
  * The tool whose hooks run on the result of the proxy's call `event`. There is none
- * when a nested call followed, because the hooks run on its result, and none when
- * the result names another server. The adapter names the server in each result of a
- * call that reached one. A call that threw has no such name, so then the tool
- * counts only when the call can reach one server.
+ * when a nested call followed (`nested`), because the hooks run on its result. The
+ * adapter names the server in each result of a call that reached one, so a call that
+ * reached another server in memory than its input shows counts for that one. A call
+ * that threw has no such name, so then the tool counts only when the call can reach
+ * one server.
  */
 export function proxiedResultTool(
   runtime: HooksRuntime,
   event: ToolResultEvent,
   tools: HookToolView,
+  nested: boolean,
 ): ProxiedTool | undefined {
   const call = runtime.proxiedCall(event.toolCallId);
   if (call === undefined) {
-    return proxiedToolOf(event, tools.memoryServers);
+    return (
+      proxiedToolOf(event, tools.memoryServers) ?? (nested ? undefined : reachedTool(event, tools))
+    );
   }
 
   if (call.nested) {
@@ -188,7 +208,23 @@ export function proxiedResultTool(
     return call.tools.length === 1 ? call.tools[0] : undefined;
   }
 
-  return call.tools.find(({ serverKey }) => serverKey === server);
+  return call.tools.find(({ serverKey }) => serverKey === server) ?? reachedTool(event, tools);
+}
+
+/**
+ * The arguments that pi-mcp-adapter gets from the call `event`: those that a proxy
+ * reads from `args`, and the whole input of any other tool. It reads them and
+ * changes nothing.
+ */
+export function sentArguments(event: ToolCallEvent, tools: HookToolView): unknown {
+  const { args } = event.input as Readonly<Record<string, unknown>>;
+  if (event.toolName === MCP_PROXY_TOOL) {
+    return gatewayArguments(args);
+  }
+
+  return memoryProxyKey(event.toolName, tools.memoryServers) === undefined
+    ? event.input
+    : (args ?? {});
 }
 
 /**

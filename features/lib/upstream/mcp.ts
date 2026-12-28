@@ -134,8 +134,28 @@ function projectFound(text: string): string {
   return found.join("\n");
 }
 
+// The adapter's result of a call that an extension refused just before the server got it.
+const REFUSED_CALL_PATTERN =
+  /^MCP tool "(?<tool>[^"]+)" on server "(?<server>[^"]+)" was blocked by the approval gate\b[^\n]*\nReason: (?<reason>[^]*)$/;
+
+/**
+ * A result of an MCP tool, reduced to the tool, the server, and the reason of the hook
+ * when a hook stopped the call just before the server got it (D-PO5-04).
+ */
+export function projectRefusedMcpCall(text: string): string {
+  return text.replace(
+    REFUSED_CALL_PATTERN,
+    'stopped before "$<tool>" of the server "$<server>": $<reason>',
+  );
+}
+
 /** An `mcp` proxy result, reduced to the facts this extension owns. */
 export function projectMcpResult(text: string): string {
+  const refused = projectRefusedMcpCall(text);
+  if (refused !== text) {
+    return refused;
+  }
+
   // This extension's own refusal of a limited tool (D-RG5-03), or of a tool that
   // a hook denies (D-PO5-04), stays as it is.
   if (OWN_REFUSALS.some((refusal) => text.startsWith(refusal))) {
