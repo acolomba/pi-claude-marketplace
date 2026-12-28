@@ -4,12 +4,12 @@ milestone: plugin-browser-tui
 milestone_name: Plugin Browser TUI
 current_phase: 6
 current_phase_name: Marketplace Management
-status: executing
-stopped_at: Plan 06-08 is done and checked. Next is review and verification.
-last_updated: 2026-12-28T10:09:46.403232+00:00
+status: paused
+stopped_at: Phase 6 verification found two gaps. Awaiting the gap closure decision.
+last_updated: 2026-12-28T19:20:02.316918+00:00
 last_activity: 2026-12-28
-last_activity_desc: Plan 06-08 finished
-state_head: 4c0b974b35c414fd42fa652079652815e255f3ff
+last_activity_desc: Marketplace verification found two gaps after the full checks passed
+state_head: a1487161bfa81cd35c6eb912143a04c5fcd190f6
 progress:
   total_phases: 8
   completed_phases: 5
@@ -33,8 +33,8 @@ component as a working Pi artifact.
 
 Phase: 06 — Marketplace Management
 Plan: 8 of 8
-Status: Executing
-Last activity: 2026-12-28 — Plan 06-08 finished
+Status: Awaiting a decision on verification gaps
+Last activity: 2026-12-28 — Marketplace verification found two gaps after the full checks passed
 
 Progress: [███████░░░] 66% of the milestone (5 of 8 phases complete)
 
@@ -149,6 +149,12 @@ in 6,090 cells. Both browser profiles passed all 413 scenarios.
 
 ### Blockers/Concerns
 
+- Plugin browser phase 6 verified 65 of 73 checks. A stale Bootstrap action
+  can write a second declaration, and replaying Add can interpret a source
+  as an option. See [06-VERIFICATION.md](phases/06-marketplace-management/06-VERIFICATION.md).
+  The earlier pause after 06-02 is superseded. The next step on approval is
+  `$gsd-plan-phase 6 --gaps`.
+
 - [runtime-gaps `01/`] Open for the maintainer: the reinstall row and
   import's install row carry no `{hook type mismatch}` (IN-01); no scenario
   pins `CLAUDE_PID` in a pi-subagents child (IN-06); threat T-01-22 (low) is
@@ -158,6 +164,6 @@ in 6,090 cells. Both browser profiles passed all 413 scenarios.
 
 ## Session Continuity
 
-Last session: 2026-12-28T10:09:46.403232+00:00
-Stopped at: Plan 06-08 is done and checked. Next is review and verification.
-Resume file: None
+Last session: 2026-12-28T19:20:02.316918+00:00
+Stopped at: Phase 6 verification found two gaps. Awaiting the gap closure decision.
+Resume file: .planning/phases/06-marketplace-management/06-VERIFICATION.md

@@ -2,7 +2,7 @@
 phase: "06"
 slug: marketplace-management
 status: validated
-nyquist_compliant: true
+nyquist_compliant: false
 wave_0_complete: true
 created: "2026-12-27"
 ---
