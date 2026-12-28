@@ -2160,7 +2160,8 @@ test("object-shaped dependencies reject an installed marketplace entry", async (
     // assert
     assert.deepStrictEqual(notifications, [
       {
-        message: "● mp [user] <no autoupdate>\n  ● p v1.0.0 (installed) {unsupported source}",
+        message:
+          "● mp [user] <no autoupdate>\n  ● p v1.0.0 (installed) {invalid manifest}\n    note: malformed marketplace entry: dependencies: expected an array",
       },
     ]);
   });
@@ -11390,7 +11391,7 @@ test("invalid marketplace dependencies make the plugin unavailable", async () =>
   assert.deepStrictEqual(notifications, [
     {
       message:
-        "● mp [user] <no autoupdate>\n  ⊘ host (unavailable) {unsupported source}\n    components: not resolved",
+        "● mp [user] <no autoupdate>\n  ⊘ host (unavailable) {invalid manifest}\n    components: not resolved\n    note: malformed marketplace entry: dependencies.0: Invalid input",
     },
   ]);
 });
@@ -11440,7 +11441,8 @@ for (const { label, installed, entryVersion, description, dependencies, expected
     entryVersion: "1.0.0",
     description: undefined,
     dependencies: ["foo@~1.0.0"],
-    expected: "  ● host v2.0.0 (installed) {unsupported source}\n    skills: host-skill",
+    expected:
+      "  ● host v2.0.0 (installed) {invalid manifest}\n    skills: host-skill\n    note: malformed marketplace entry: dependencies.0: Invalid input",
   },
 ]) {
   test(`reports ${label} without changing the installation record`, async () => {

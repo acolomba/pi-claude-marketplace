@@ -209,6 +209,27 @@ describe("narrowResolverNotes", () => {
     });
   }
 
+  for (const fault of [
+    "strict: must be boolean",
+    "source: Invalid input",
+    "mcpServers: Invalid input",
+    "lspServers: Invalid input",
+    "hooks: Invalid input",
+    "userConfig: Invalid input",
+    'plugin name "__proto__" is reserved',
+  ]) {
+    test(`D-CPL5-08: classifies the note of a refused entry with ${fault} as invalid manifest`, () => {
+      // arrange
+      const notes = [`malformed marketplace entry: ${fault}`];
+
+      // act
+      const reasons = narrowResolverNotes(notes);
+
+      // assert
+      assert.deepStrictEqual(reasons, ["invalid manifest"]);
+    });
+  }
+
   test("D-RG2-03: does not read a note that starts with Plugin and lacks the conflict sentence as invalid manifest", () => {
     // arrange
     const notes = ["Plugin lspServers-kit has conflicting manifests"];

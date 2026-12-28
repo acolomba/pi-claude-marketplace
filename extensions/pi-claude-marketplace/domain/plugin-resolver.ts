@@ -39,6 +39,7 @@ import path from "node:path";
 import { errorMessage, isErrnoException, PluginShapeError } from "../shared/errors.ts";
 import { PathContainmentError, assertPathInside } from "../shared/path-safety.ts";
 import {
+  ENTRY_MALFORMED_NOTE,
   MANIFEST_ESCAPE_NOTE,
   narrowUnsupportedKinds,
   SOURCE_DIR_MISSING_NOTE,
@@ -58,6 +59,7 @@ import {
   type ManifestBoundary,
 } from "./manifest-containment.ts";
 import { MANIFEST_CANDIDATES } from "./manifest-path.ts";
+import { entryFaultOf } from "./manifest.ts";
 import { effectiveMcpCompatibility, type ActiveMcpImplementation } from "./mcp-implementation.ts";
 import { resolveStrictMcp, type McpResolution } from "./mcp-resolution.ts";
 import { assertSafeName, isReservedRecordKey } from "./name.ts";
@@ -141,9 +143,9 @@ function emptyResolution(): PartialResolution {
 // D-64-05: the minimal unavailable arm, for a structural defect or for a
 // plugin with nothing to install. Takes the notes and, for a plugin with
 // nothing to install, its declared hook events (HSRC-05) and whether its
-// entry's hooks form is refused (D-CF5-20), or the reason for a refused
-// hooks source (HSRC-02) or Claude Code's reason for conflicting manifests
-// (D-RG2-03). It never spreads `pluginRoot` / component lists /
+// entry's hooks form is refused (D-CF5-20), or `refusal`: the note that says
+// why a hooks source (HSRC-02), conflicting manifests (D-RG2-03), or an entry
+// (D-CPL5-08) is refused. It never spreads `pluginRoot` / component lists /
 // `componentPaths` / `mcpServers`, so NFR-7 holds by construction.
 function unavailable(
   name: string,
@@ -277,20 +279,15 @@ type SourceSupport =
   | { readonly kind: "rejected"; readonly reason: string };
 
 /**
- * The parse failure of an entry's own `dependencies` declaration, or
- * `undefined` when the entry declares none or declares them validly.
- * `domain/manifest.ts::normalizeDependencyEntries` keeps a malformed value on
- * the entry it isolates, so this re-parse is what names the real defect --
- * checked BEFORE source classification runs, so the reported defect names
- * `dependencies`, not `source`.
+ * D-CPL5-08: the note of an entry that the reader of `marketplace.json`
+ * refused, or `undefined`. The rules are in `domain/manifest.ts`, so the
+ * resolver has none of its own.
  */
-function malformedDependenciesReason(entry: PluginEntry): string | undefined {
-  if (!("dependencies" in entry)) {
-    return undefined;
-  }
-
-  const dependencies = parseDeclaredDependencies(entry.dependencies);
-  return dependencies.ok ? undefined : dependencies.reason;
+export function entryDefect(entry: PluginEntry): string | undefined {
+  const fault = isReservedRecordKey(entry.name)
+    ? `plugin name "${entry.name}" is reserved`
+    : entryFaultOf(entry);
+  return fault === undefined ? undefined : `${ENTRY_MALFORMED_NOTE}: ${fault}`;
 }
 
 function classifySourceSupport(parsedSource: ParsedSource): SourceSupport {
@@ -659,29 +656,13 @@ async function preflightStages(
   // Caller bug if name validation throws -- entry came through PLUGIN_ENTRY_VALIDATOR.
   assertSafeName(entry.name);
 
-  if (isReservedRecordKey(entry.name)) {
+  // Ahead of the PR-2 classification of the source below, because the stub of
+  // a refused entry has an unknown source (D-CPL5-08).
+  const defect = entryDefect(entry);
+  if (defect !== undefined) {
     return {
       kind: "unavailable",
-      result: unavailable(entry.name, [
-        ...partial.notes,
-        `malformed marketplace entry: plugin name "${entry.name}" is reserved`,
-      ]),
-    };
-  }
-
-  // domain/manifest.ts::normalizeDependencyEntries isolates a marketplace
-  // entry whose declared `dependencies` failed to parse before this resolver
-  // ever sees it. Re-parsed first -- ahead of PR-2's source-kind classification
-  // below -- so the reported defect names the field that is actually broken
-  // (`dependencies`) rather than an unrecognized source kind.
-  const dependencyDefect = malformedDependenciesReason(entry);
-  if (dependencyDefect !== undefined) {
-    return {
-      kind: "unavailable",
-      result: unavailable(entry.name, [
-        ...partial.notes,
-        `malformed marketplace entry: ${dependencyDefect}`,
-      ]),
+      result: unavailable(entry.name, [...partial.notes, defect], { refusal: defect }),
     };
   }
 
@@ -762,9 +743,8 @@ const STRICT_CONFLICT_KEYS = ["hooks", "commands", "agents", "skills", "outputSt
 /**
  * HSRC-04 / D-RG2-03: Claude Code's note for an entry with its own
  * `strict: false` that holds a `STRICT_CONFLICT_KEYS` key beside a
- * `plugin.json`, or `undefined`. Only the boolean `false` counts: the entry
- * schema leaves `strict` out, so a value of another type stays ignored and
- * cannot make the whole `marketplace.json` invalid.
+ * `plugin.json`, or `undefined`. An entry with a `strict` of another type
+ * never gets here, because the reader of `marketplace.json` refuses it.
  */
 function strictConflictNote(
   entry: PluginEntry,
@@ -1102,6 +1082,7 @@ export function requireInstallable(
       reasons: resolved.notes,
       partialable: false,
       unsupportedKinds: [],
+      ...(resolved.refusal !== undefined && { refusal: resolved.refusal }),
     });
   }
 
@@ -1157,5 +1138,6 @@ export function requirePartialInstallable(
     // (`installable`/`partially-available` return above), which `--partial` cannot help --
     // never partialable.
     partialable: false,
+    ...(resolved.refusal !== undefined && { refusal: resolved.refusal }),
   });
 }

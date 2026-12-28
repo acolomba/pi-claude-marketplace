@@ -14,6 +14,8 @@
 import Type from "typebox";
 import { Compile } from "typebox/compile";
 
+import { parseDeclaredDependencies } from "../dependencies.ts";
+
 import { MCP_SERVERS_SCHEMA } from "./mcp.ts";
 
 const PLUGIN_METADATA_FIELDS = {
@@ -121,3 +123,37 @@ const PLUGIN_MANIFEST_SCHEMA = Type.Object({
 
 /** JIT-compiled validator (D-07). */
 export const PLUGIN_MANIFEST_VALIDATOR = Compile(PLUGIN_MANIFEST_SCHEMA);
+
+/** A rule of one field: what the value must be, or undefined when it is that. */
+type FieldRule = (value: unknown) => string | undefined;
+
+const FLAG: FieldRule = (value) => (typeof value === "boolean" ? undefined : "must be boolean");
+
+type FieldRules = readonly (readonly [field: string, rule: FieldRule])[];
+
+const ENTRY_RULES: FieldRules = [["strict", FLAG]];
+
+/** The first field of `fields` that breaks its rule. */
+function firstFault(
+  fields: Readonly<Record<string, unknown>>,
+  rules: FieldRules,
+): string | undefined {
+  for (const [field, broken] of rules) {
+    const value = fields[field];
+    const text = value === undefined ? undefined : broken(value);
+    if (text !== undefined) {
+      return `${field}: ${text}`;
+    }
+  }
+
+  return undefined;
+}
+
+/**
+ * D-CPL5-08: the first field of a marketplace.json entry whose value has a wrong type, as
+ * `<field>: <rule>`, or undefined. It never holds a value of the author.
+ */
+export function entryFault(entry: Readonly<Record<string, unknown>>): string | undefined {
+  const dependencies = parseDeclaredDependencies(entry.dependencies);
+  return firstFault(entry, ENTRY_RULES) ?? (dependencies.ok ? undefined : dependencies.reason);
+}

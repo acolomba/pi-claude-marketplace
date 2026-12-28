@@ -923,6 +923,25 @@ describe("resolveRows", () => {
       },
     },
     {
+      title: "D-CPL5-08: serializes the refusal that an unavailable row names",
+      row: {
+        status: "unavailable",
+        name: "alpha",
+        reasons: ["invalid manifest"],
+        cause: new Error("strict: must be boolean"),
+      },
+      expectedRow: {
+        status: "unavailable",
+        name: "alpha",
+        reasons: ["invalid manifest"],
+        failure: {
+          cause: { causeChain: ["strict: must be boolean"], truncated: false },
+          leaks: [],
+          rollbackPartial: [],
+        },
+      },
+    },
+    {
       title: "gives a disabled row without a cause no failure facts",
       row: { status: "disabled", severity: "info", needsReload: true, name: "alpha" },
       expectedRow: {

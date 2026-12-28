@@ -1180,6 +1180,8 @@ export type PluginShapeErrorShape =
       // the same per-kind marker `list`/`info` emit via `narrowUnsupportedKinds`.
       // Empty for `unavailable` throws. Does NOT affect message bytes.
       readonly unsupportedKinds?: readonly string[];
+      // D-CPL5-08: the text that says why an unavailable plugin is refused.
+      readonly refusal?: string;
     }
   | {
       readonly kind: "no-longer-installable";
@@ -1189,6 +1191,8 @@ export type PluginShapeErrorShape =
       readonly partialable: boolean;
       // IN-02 / RSTATE-05: see `not-installable` -- typed unsupported-kind list.
       readonly unsupportedKinds?: readonly string[];
+      // D-CPL5-08: the text that says why an unavailable plugin is refused.
+      readonly refusal?: string;
     };
 
 export type PluginShapeErrorKind = PluginShapeErrorShape["kind"];

@@ -154,6 +154,9 @@ export const SOURCE_DIR_MISSING_NOTE = "source dir does not exist";
  */
 export const MANIFEST_ESCAPE_NOTE = "plugin manifest resolves outside the";
 
+/** The start of the note about an entry of marketplace.json that is refused. */
+export const ENTRY_MALFORMED_NOTE = "malformed marketplace entry";
+
 /**
  * D-PG10-05: the prefix of `domain/plugin-resolver.ts`'s note for a
  * `userConfig` that fails Claude Code's schema. The note ends with the
@@ -177,6 +180,16 @@ export const USER_CONFIG_UNSET_NOTE = "required userConfig options have no defau
 export const STRICT_CONFLICT_NOTE_TAIL =
   " has conflicting manifests: both plugin.json and marketplace entry specify components." +
   " Set strict: true in marketplace entry or remove component specs from one location.";
+
+/**
+ * D-CPL5-08 / D-RG2-03: the reason of a note that says why a manifest or an entry is refused, or
+ * `undefined`. Both reason classifiers ask it first, because these notes hold a field name or a
+ * plugin name, which a substring arm would misread.
+ */
+export function refusedManifestReason(note: string): "invalid manifest" | undefined {
+  const isStrictConflict = note.startsWith("Plugin ") && note.endsWith(STRICT_CONFLICT_NOTE_TAIL);
+  return isStrictConflict || note.startsWith(ENTRY_MALFORMED_NOTE) ? "invalid manifest" : undefined;
+}
 
 // A whole `contains <kind>` note: one word of letters after the prefix.
 const KIND_NOTE = /^contains ([A-Za-z]+)$/;
@@ -232,12 +245,13 @@ function kindOfNote(note: string): string | undefined {
  * also runs before the `lspServers` substring arm, because the note embeds the
  * plugin path, and so do the two `userConfig` prefix arms, because their notes
  * embed option keys. Any note matching no specific arm falls through to the
- * permissive `unsupported source` bucket. The conflicting manifests arm
- * (D-RG2-03) runs first, because its note embeds the plugin name.
+ * permissive `unsupported source` bucket. `refusedManifestReason` runs first,
+ * because its notes embed a plugin or a field name.
  */
 function classifyResolverNote(note: string): ResolverNoteReason {
-  if (note.startsWith("Plugin ") && note.endsWith(STRICT_CONFLICT_NOTE_TAIL)) {
-    return "invalid manifest";
+  const refused = refusedManifestReason(note);
+  if (refused !== undefined) {
+    return refused;
   }
 
   const isHooksNote =

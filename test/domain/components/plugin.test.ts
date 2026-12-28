@@ -2,6 +2,7 @@ import assert from "node:assert/strict";
 import { describe, test } from "node:test";
 
 import {
+  entryFault,
   PLUGIN_ENTRY_SCHEMA,
   PLUGIN_ENTRY_VALIDATOR,
   PLUGIN_MANIFEST_VALIDATOR,
@@ -364,6 +365,85 @@ describe("PLUGIN_MANIFEST_VALIDATOR", () => {
 
       // assert
       assert.strictEqual(isValid, false);
+    });
+  }
+});
+
+/** One kind of field: values that pass, values that are refused, and the text of the rule. */
+interface FieldCase {
+  readonly fields: readonly string[];
+  readonly passes: readonly unknown[];
+  readonly refused: readonly unknown[];
+  readonly rule: string;
+}
+
+const FIELD_CASES: readonly FieldCase[] = [
+  {
+    fields: ["strict"],
+    passes: [true, false],
+    refused: ["yes", 0, null],
+    rule: "must be boolean",
+  },
+];
+
+/** The fields of a manifest that holds `value` at `field`, where a dot names a field of a field. */
+function fieldsWith(field: string, value: unknown): Record<string, unknown> {
+  const [outer = field, inner] = field.split(".");
+  return { [outer]: inner === undefined ? value : { [inner]: value } };
+}
+
+describe("entryFault", () => {
+  for (const { fields, passes, refused, rule } of FIELD_CASES) {
+    for (const field of fields) {
+      test(`${field}: every right value passes`, () => {
+        // act
+        const faults = passes.map((value) =>
+          entryFault({ name: "p", source: "./p", ...fieldsWith(field, value) }),
+        );
+
+        // assert
+        assert.deepStrictEqual(
+          faults,
+          passes.map(() => undefined),
+        );
+      });
+
+      test(`${field}: every wrong value says "${rule}"`, () => {
+        // act
+        const faults = refused.map((value) =>
+          entryFault({ name: "p", source: "./p", ...fieldsWith(field, value) }),
+        );
+
+        // assert
+        assert.deepStrictEqual(
+          faults,
+          refused.map(() => `${field}: ${rule}`),
+        );
+      });
+    }
+  }
+
+  const otherCases: readonly { label: string; entry: object; fault: string | undefined }[] = [
+    {
+      label: "dependencies that are no list",
+      entry: { source: "./p", dependencies: "lib" },
+      fault: "dependencies: expected an array",
+    },
+    {
+      label: "a dependency that is a number",
+      entry: { source: "./p", dependencies: ["lib", 5] },
+      fault: "dependencies.1: Invalid input",
+    },
+    {
+      label: "two wrong fields, of which it names the first of its own order",
+      entry: { source: "./p", dependencies: 5, strict: 5 },
+      fault: "strict: must be boolean",
+    },
+  ];
+  for (const { label, entry, fault } of otherCases) {
+    test(`answers ${label}`, () => {
+      // act & assert
+      assert.strictEqual(entryFault({ name: "p", ...entry }), fault);
     });
   }
 });

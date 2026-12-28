@@ -54,8 +54,8 @@ import type {
  * and the reload and apply trailers from these facts.
  *
  * D-11: `resolveRows` serializes each failed row's cause chain, manual-recovery
- * leaks, and rollback phases here, once, and the remedy cause a realized
- * `disabled`, `uninstalled`, or update `skipped` row carries. No resolved row carries a live
+ * leaks, and rollback phases here, once, and the cause that an `unavailable`
+ * row or a realized `disabled`, `uninstalled`, or update `skipped` row carries. No resolved row carries a live
  * `Error`, so the text strategy formats failure detail without walking one.
  *
  * D-10: each row's hint and the `marketplace-not-added` reason token are chosen
@@ -282,8 +282,9 @@ export interface ResolvedRollbackPhase {
 /**
  * D-11 / PMOD-03: the failure detail of a failed or manual-recovery row, the
  * remedy cause of a realized `disabled`, `uninstalled`, or update `skipped`
- * row, or the constraint disclosure of an `updated` or `reinstalled` row
- * (D-10-13 / D-10-17a).
+ * row, the refusal that an `unavailable` row names (D-CPL5-08), or the
+ * constraint disclosure of an `updated` or `reinstalled` row (D-10-13 /
+ * D-10-17a).
  * `cause` is absent when the row carries no cause. `leaks` names the paths the
  * user must clean up by hand: those of the row's cause, then those of each
  * rollback phase's cause (D-PL6-20). `rollbackPartial` lists the phases whose
@@ -520,7 +521,17 @@ function resolveRow(row: PluginNotificationMessage, compose: ReasonComposer): Re
     return { ...rest, reasons: compose(reasons, undefined), failure: resolveFailure(cause, []) };
   }
 
-  if (row.status === "unavailable" || row.status === "partially-available") {
+  if (row.status === "unavailable") {
+    const { partialHint, reasons, cause, ...rest } = row;
+    return {
+      ...rest,
+      reasons: compose(reasons, undefined),
+      ...hintFor(partialHint, "partial-install"),
+      ...remedyFailure(cause),
+    };
+  }
+
+  if (row.status === "partially-available") {
     const { partialHint, reasons, ...rest } = row;
     return {
       ...rest,
@@ -585,9 +596,10 @@ function resolveRow(row: PluginNotificationMessage, compose: ReasonComposer): Re
 /**
  * LOAD-01 / LOAD-03 / UPDT-02 / D-10-13: the `failure` member of a realized
  * `disabled`, `uninstalled`, `updated`, `reinstalled`, or `partially-installed`
- * row, or of an update `skipped` row, whose producer set a remedy or disclosure
- * `cause`, or no member. The cause names plugin identifiers, which only the
- * cause line may interpolate. A row without one keeps its byte-frozen form.
+ * row, or of an update `skipped` or an `unavailable` row, whose producer set a
+ * remedy, a refusal, or a disclosure `cause`, or no member. The cause names
+ * plugin identifiers, which only the cause line may interpolate. A row without
+ * one keeps its byte-frozen form.
  */
 function remedyFailure(cause: Error | undefined): Pick<ResolvedRowFacts, "failure"> {
   return cause === undefined ? {} : { failure: resolveFailure(cause, []) };
