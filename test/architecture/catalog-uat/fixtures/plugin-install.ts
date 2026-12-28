@@ -477,6 +477,29 @@ export const PLUGIN_INSTALL_FIXTURES: FixtureMap = {
       },
     },
 
+    // D-CPL5-08: the cause names the field and the rule, and never a value of the author.
+    "failure-refused-marketplace-entry": {
+      pi: piWithBothLoaded(),
+      expectedSeverity: "error",
+      message: {
+        marketplaces: [
+          {
+            name: "official",
+            scope: "user",
+            plugins: [
+              {
+                status: "unavailable",
+                name: "helper",
+                reasons: ["invalid manifest"],
+                cause: new Error("malformed marketplace entry: strict: must be boolean"),
+                severity: "error",
+              },
+            ],
+          },
+        ],
+      },
+    },
+
     "failure-runtime-with-cause": {
       pi: piWithBothLoaded(),
       expectedSeverity: "error",
