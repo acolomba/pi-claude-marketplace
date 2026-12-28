@@ -284,9 +284,9 @@ async function locateReference(raw: string, pluginRoot: string): Promise<Located
  * Reads a reference string. Containment runs before any read, so an absolute
  * or escaping reference, and a link whose real target leaves the plugin
  * root, is never read (T-06-07). A bundle is never read
- * either: it makes the plugin partially available. A reference without a
- * leading `./` still resolves from the plugin root, where Claude Code
- * refuses the manifest (a residual kept under D-CF6-01).
+ * either. It makes the plugin partially available. Catalogs and plugin.json
+ * require a ./ prefix on file paths (D-CPL5-08). For direct callers a bare
+ * file name still resolves from the plugin root.
  */
 async function readReferencedMcp(merge: McpMerge, raw: string): Promise<void> {
   const located = await locateReference(raw, merge.pluginRoot);

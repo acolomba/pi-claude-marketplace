@@ -418,18 +418,20 @@ Feature: Plugin list
       | tools            | project           | code-review@tools | code-review | installed |         | project | 1.0.0   |
 
     Examples:
-      | wrong field                  | fault                                 |
-      | "strict": "yes"              | strict: must be boolean               |
-      | "defaultEnabled": null       | defaultEnabled: must be boolean       |
-      | "description": 5             | description: must be string           |
-      | "author": "Ada"              | author: must be an object with a name |
-      | "homepage": "example.com"    | homepage: must be a URL               |
-      | "tags": "review"             | tags: must be an array of strings     |
-      | "settings": "dark"           | settings: must be object              |
-      | "skills": 5                  | skills: Invalid input                 |
-      | "skills": ["../b"]           | skills: must start with "./"          |
-      | "agents": "./agents"         | agents: must end with ".md"           |
-      | "hooks": "./hooks/extra.txt" | hooks: must end with ".json"          |
+      | wrong field                          | fault                                                         |
+      | "strict": "yes"                      | strict: must be boolean                                       |
+      | "defaultEnabled": null               | defaultEnabled: must be boolean                               |
+      | "description": 5                     | description: must be string                                   |
+      | "author": "Ada"                      | author: must be an object with a name                         |
+      | "homepage": "example.com"            | homepage: must be a URL                                       |
+      | "tags": "review"                     | tags: must be an array of strings                             |
+      | "settings": "dark"                   | settings: must be object                                      |
+      | "skills": 5                          | skills: Invalid input                                         |
+      | "skills": ["../b"]                   | skills: must start with "./"                                  |
+      | "agents": "./agents"                 | agents: must end with ".md"                                   |
+      | "hooks": "./hooks/extra.txt"         | hooks: must end with ".json"                                  |
+      | "hooks": { "NoSuchEvent": [] }       | hooks: unknown event name                                     |
+      | "hooks": { "hooks": { "Stop": [] } } | hooks: must map event names to lists, with no "hooks" wrapper |
 
   Scenario: A path in plugin.json that does not start with ./ makes the plugin unavailable
     Given the marketplace "tools" is published as a dir source

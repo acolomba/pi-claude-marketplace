@@ -17,6 +17,7 @@ import { Compile } from "typebox/compile";
 import { parseDeclaredDependencies } from "../dependencies.ts";
 import { parseUserConfig } from "../user-config.ts";
 
+import { isClaudeHookEvent } from "./hooks/claude-hook-events.ts";
 import { isMcpBundle, MCP_SERVERS_SCHEMA } from "./mcp.ts";
 
 const PLUGIN_METADATA_FIELDS = {
@@ -295,11 +296,28 @@ export function manifestFault(manifest: Readonly<Record<string, unknown>>): stri
   );
 }
 
+// D-CPL5-08: Claude Code refuses unknown events only in catalog entries.
+// In plugin.json it accepts the manifest and drops the unknown hooks.
+function hookEventFault(hooks: unknown): string | undefined {
+  for (const map of [hooks].flat().filter(isMap)) {
+    if (Object.hasOwn(map, "hooks")) {
+      return 'hooks: must map event names to lists, with no "hooks" wrapper';
+    }
+
+    if (!Object.keys(map).every(isClaudeHookEvent)) {
+      return "hooks: unknown event name";
+    }
+  }
+
+  return undefined;
+}
+
 /** D-CPL5-08: the same for an entry of marketplace.json, whose display fields count too. */
 export function entryFault(entry: Readonly<Record<string, unknown>>): string | undefined {
   return isText(entry.source) || isMap(entry.source)
     ? (firstFault(entry, ENTRY_RULES) ??
         firstFault(entry.author, AUTHOR_RULES, "author.") ??
-        manifestFault(entry))
+        manifestFault(entry) ??
+        hookEventFault(entry.hooks))
     : `source: ${INVALID_INPUT}`;
 }

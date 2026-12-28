@@ -4706,7 +4706,9 @@ Added 2026-11-01 (component-features Phase 6, D-CF6-01). Claude Code unpacks an 
 
 **Out of date 2026-11-15** (parity-gaps Phase 11, 11-06). Claude Code has no bundle runner either. It unpacks the `.mcpb` or `.dxt` bundle into `mcpb/` under the plugins root and reads a normal server config from it (Claude Code plugins reference, "MCP bundle path", fetched 2026-11-15; `docs/research/parity-gaps/mcp.md` N17). So what blocks bundles is this project's own work: an unpack step and a translation of the bundle manifest, the bundle's `user_config` included. Trigger: a decision to do that work. It does not wait for pi-mcp-adapter. Until then D-CF6-01 stays the decision that this extension never reads a bundle.
 
-## MCPREF-01: an `mcpServers` path without `./`
+## ~~MCPREF-01: an `mcpServers` path without `./`~~ -- CLOSED
+
+**CLOSED 2026-12-27** by D-CPL5-08. A bare file name gives `{invalid manifest}`. See "A server reference without ./ makes the plugin unavailable" in `features/mcp-server/sources.feature`. Original report follows.
 
 Added 2026-11-01 (component-features Phase 6, D-CF6-01 residual). A path such as `servers.json` still loads, where Claude Code 2.1.316 refuses the `plugin.json`. It was kept so plugins that install today keep installing. Trigger: a decision to follow upstream, which would make such plugins `(unavailable) {malformed mcp}`.
 
@@ -6363,3 +6365,9 @@ Today only a call of the tool `subagent` and a fork give a plugin's agent the mo
 The work then: set the model there with the rule of D-CPL-08, take the limit out of `frontmatter.agent.model`, `agent.behavior.model-by-family`, `workflow.agent.model`, and `env.var.CLAUDE_CODE_SUBAGENT_MODEL` in the ledger, raise the floor of the companion, and correct `docs/agents-compatibility.md`, `docs/env-vars.md`, and `docs/workflows-compatibility.md`.
 
 **When to pick up:** when the release notes of either companion name such a way. The skill `analyze-dependency-releases` reads them at each raise of a floor.
+
+## PATHCLIMB-01: a declared path that leaves the plugin
+
+Claude Code drops a path such as `./../b` without a warning and loads the rest of the plugin. Here an escaping path makes the plugin unavailable. A marketplace entry that uses the marketplace root as its source drops an escaping listed skill path and warns (D-CPL5-08, D-PG4-01). Keep the containment checks in either case.
+
+**When to pick up:** when a plugin in use declares such a path.

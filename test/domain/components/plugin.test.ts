@@ -463,6 +463,82 @@ function checkPaths(check: typeof entryFault): void {
 }
 
 describe("entryFault", () => {
+  test("accepts every Claude Code event beside a hook file", () => {
+    // arrange
+    const events = {
+      SessionStart: [],
+      Setup: [],
+      UserPromptSubmit: [],
+      UserPromptExpansion: [],
+      PreSkillShellCommand: [],
+      PreToolUse: [],
+      PermissionRequest: [],
+      PermissionDenied: [],
+      PostToolUse: [],
+      PostToolUseFailure: [],
+      PostToolBatch: [],
+      Notification: [],
+      MessageDisplay: [],
+      SubagentStart: [],
+      SubagentStop: [],
+      TaskCreated: [],
+      TaskCompleted: [],
+      Stop: [],
+      StopFailure: [],
+      Interrupt: [],
+      TeammateIdle: [],
+      InstructionsLoaded: [],
+      ConfigChange: [],
+      CwdChanged: [],
+      DirectoryAdded: [],
+      FileChanged: [],
+      WorktreeCreate: [],
+      WorktreeRemove: [],
+      PreCompact: [],
+      PostCompact: [],
+      PreModelSwitch: [],
+      PostModelSwitch: [],
+      Elicitation: [],
+      ElicitationResult: [],
+      SessionEnd: [],
+    };
+
+    // act
+    const fault = entryFault({ source: "./p", hooks: ["./hooks.json", events] });
+
+    // assert
+    assert.strictEqual(fault, undefined);
+  });
+
+  const unknownEvent = "hooks: unknown event name";
+  const wrapper = 'hooks: must map event names to lists, with no "hooks" wrapper';
+  for (const [hooks, expected] of [
+    [{ stop: [] }, unknownEvent],
+    [{ constructor: [] }, unknownEvent],
+    [{ Stop: [], description: "a" }, unknownEvent],
+    [{ modules: [] }, unknownEvent],
+    [{ hooks: { Stop: [] } }, wrapper],
+    [{ Stop: [], hooks: {} }, wrapper],
+    [[{ Stop: [] }, { "secret\n\x1b[31m": [] }], unknownEvent],
+  ] as const) {
+    test(`refuses only the catalog entry for ${JSON.stringify(hooks)}`, () => {
+      // act
+      const entry = entryFault({ source: "./p", hooks });
+      const manifest = manifestFault({ hooks });
+
+      // assert
+      assert.deepStrictEqual({ entry, manifest }, { entry: expected, manifest: undefined });
+    });
+  }
+
+  test("reports a path fault before an unknown event", () => {
+    // act
+    const fault = entryFault({ source: "./p", hooks: [{ unknown: [] }, "wrong"] });
+
+    // assert
+    assert.strictEqual(fault, 'hooks: must start with "./"');
+  });
+
   checkPaths(entryFault);
 
   for (const { fields, passes, refused, rule } of FIELD_CASES) {
