@@ -149,6 +149,13 @@ function described(description) {
   return catalog([tools(project)], [{ ...app, description }]);
 }
 
+const toolsFolder = "../home/marketplaces/tools";
+/** The folder of `tools` holds a marketplace that no scope has yet. */
+const toolsBeside = (markets = []) => ({
+  ...catalog(markets),
+  plugins: markets.map(({ name }) => ({ ...app, market: name })),
+  published: [{ name: "tools", plugins: [{ name: "app", version: "1.0.0" }] }],
+});
 const personal = catalog([tools(user)]);
 const repository = catalog([tools(project)]);
 const apostrophe = {
@@ -746,7 +753,7 @@ function small(columns, rows, close) {
 // Each production-only note identifies the part that needs the matching
 // public scenario. The shared prefix is still subject to full cell equality.
 cases.push(
-  route("BS1", empty, "X IgnoreDown Right Right Enter Back Exit"),
+  route("BS1", empty, "X IgnoreDown Right Right Ctrl+B Back Exit"),
   route(
     "BS2-browse",
     { ...empty, isOfficialPublished: true },
@@ -797,6 +804,11 @@ cases.push(
     catalog([{ ...tools(user), layers: twoLayers, autoLayers: { base: true } }]),
     "X Right Right Enter Back Exit",
   ),
+  route("AD1", toolsBeside(), [
+    "X Right Right Enter",
+    typed(toolsFolder),
+    "Down Down Down Enter Left Left Left Left Enter Back Exit",
+  ]),
   route("E3", catalog([tools(user)], []), "X Ignore I Exit"),
   route("E4", half, "B Enter Back I Exit", "Unreadable file and diagnostic"),
   route(
@@ -3074,6 +3086,7 @@ export function* journeys(scenario, all) {
 // Feature, exact title and examples. Each row identifies one production branch,
 // all example values, its one-based outcome step and the isolated fault to inject.
 const branches = [
+  ["add-marketplace", "A marketplace is added from its folder", [["AD1", [], 15, "lost focus"]]],
   ["browse", "Both commands keep an empty browser open", [["E1", [], 11, "lost row"]]],
   [
     "bootstrap",

@@ -8,6 +8,7 @@ import { setImmediate } from "node:timers/promises";
 import { It, mock, verify, when } from "strong-mock";
 
 import { createBrowserSession } from "../../../../extensions/pi-claude-marketplace/edge/browser/browser-session.ts";
+import { makeAddHandler } from "../../../../extensions/pi-claude-marketplace/edge/handlers/marketplace/add.ts";
 import {
   makeBrowseHandler,
   type BrowseActionHandlers,
@@ -190,7 +191,7 @@ function createMockActionHandlers(): {
 }
 
 const scopeChoices = "Scope ^S: (x) All  ( ) Project  ( ) User";
-const scopeControl = scopeChoices + "   Bootstrap ^B";
+const scopeControl = scopeChoices + "   Add marketplace ^N   Bootstrap ^B";
 const browseControls = scopeChoices + "   Filters ^F   Bootstrap ^B";
 
 test("browse rejects non-empty arguments with usage error", async () => {
@@ -796,8 +797,7 @@ test("opens an empty browser without calling any action", async (t) => {
   // assert
   assert.deepStrictEqual(rows, [
     "\u276f Bootstrap ^B",
-    "No marketplaces. After closing, run",
-    "/claude:plugin marketplace add <source>",
+    "No marketplaces. Run Bootstrap, or add one in Marketplaces.",
   ]);
   assert.deepStrictEqual(page, [
     "\u2039 Bootstrap",
@@ -865,6 +865,45 @@ for (const { title, block, error, leave, line, menu } of [
     await browser.close();
   });
 }
+
+test("PBM-01: a second Add names its scope, and each message has its own command", async (t) => {
+  // arrange
+  const { cwd } = await createHermeticScope(t, "add");
+  const catalog = path.join(cwd, "marketplaces", "official", ".claude-plugin");
+  await mkdir(catalog, { recursive: true });
+  await writeCatalog(cwd, twoEntryCatalog("official"));
+  const browser = await mount(cwd, {
+    marketplaceAdd: makeAddHandler({
+      completionCache: createCompletionCache(),
+      gitOps: DEFAULT_GIT_OPS,
+      installMissingDependencies: () => Promise.resolve({ rows: [], mcpConfigNotices: [] }),
+    }),
+  });
+  const source = Array.from("./marketplaces/official");
+  browser.press(right, right, "\x0e", ...source);
+
+  // act
+  const first = await browser.choose();
+  browser.press("\x0e", ...source, down, "\x1b[D", down, down);
+  const second = await browser.choose();
+  const messages = browser.press(right);
+
+  // assert
+  const command = "/claude:plugin marketplace add ./marketplaces/official --scope ";
+  assert.ok(first.includes("\u2713 Added marketplace official."), first.join("\n"));
+  assert.ok(
+    second.includes("\u2713 Added marketplace official in Project scope."),
+    second.join("\n"),
+  );
+  assert.ok(second.includes("\u276f official [project]"), second.join("\n"));
+  assert.deepStrictEqual(messages.slice(1, 5), [
+    "\u276f \u2713 Added marketplace official in Project scope.  [project]",
+    command + "project",
+    "\u2713 Added marketplace official.  [user]",
+    command + "user",
+  ]);
+  await browser.close();
+});
 
 for (const [catalog, description] of [
   [twoEntryCatalog("official"), "2 available • 1 installed -- "],

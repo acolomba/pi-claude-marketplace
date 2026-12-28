@@ -463,8 +463,7 @@ Feature: Plugin TUI fetch
     When the user presses "Enter" in the plugin browser
     Then the plugin browser shows these rows:
       """
-      No marketplaces. After closing, run
-      /claude:plugin marketplace add <source>
+      No marketplaces. Run Bootstrap, or add one in Marketplaces.
       ⊘ Fetch failed for ghp: its marketplace does not offer it now.
       """
     When the user presses "Escape" in the plugin browser

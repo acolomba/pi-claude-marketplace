@@ -122,19 +122,12 @@ function currentOffer(plugin, installations) {
   };
 }
 
-const officialName = "claude-plugins-official";
+export const officialName = "claude-plugins-official";
 const officialSource = "anthropics/" + officialName;
 const officialAddress = "https://github.com/" + officialSource;
 
-const noMarketplaces =
-  "No marketplaces. After closing, run\n/claude:plugin marketplace add <source>";
-
 /** The sentence of Pi for one of the pin that names a control of `names`. */
 function emptyTextWithout(names, text) {
-  if (lacks(names, "add marketplace") && /^No marketplaces\. .*Bootstrap/u.test(text)) {
-    return noMarketplaces;
-  }
-
   if (!lacks(names, "marketplace actions")) {
     return text;
   }
@@ -147,18 +140,15 @@ function emptyTextWithout(names, text) {
 /**
  * Takes out of the pin what the entries `names` of `tui-unshipped.mjs` say that Pi lacks: the
  * controls above a list with their keys, and the sentences that name one. The pin then lays
- * out, marks and runs the controls that are left. Without a marketplace the first one of them
- * has the marker.
+ * out, marks and runs the controls that are left.
  */
 export function leaveOut(app, names) {
   const controls = app.controls.bind(app);
   app.controls = () => {
     const tab = pinTabs[app.tab];
-    const left = controls().filter(
+    return controls().filter(
       ({ key }) => !names.some((name) => unshipped[name].keys?.[key]?.includes(tab)),
     );
-    const isEmpty = !app.markets.length && ["Browse", "Marketplaces"].includes(tab);
-    return isEmpty ? left.map((control, i) => ({ ...control, primary: i === 0 })) : left;
   };
 
   const emptyText = app.emptyText.bind(app);
@@ -169,15 +159,9 @@ function sourceOf(name, stored, root) {
   return name === officialName ? officialAddress : (stored?.display ?? path.join(root, name));
 }
 
-export function seed(app, fixture) {
-  app.markets = fixture.markets.map(({ stored, autoLayers, ...market }) => ({
-    ...market,
-    source: sourceOf(market.name, stored, fixture.marketRoot),
-    // A value of Local wins over that of Base. Without one the name decides.
-    auto: autoLayers?.local ?? autoLayers?.base ?? market.name === officialName,
-  }));
-  app.selectedMarkets = new Set(app.markets.map((market) => market.name));
-  app.plugins = fixture.plugins.map((plugin) => ({
+/** The offers of marketplaces that `app` has. */
+function offersOf(app, plugins) {
+  return plugins.map((plugin) => ({
     scope: app.markets.find((market) => market.name === plugin.market).scope,
     description: "",
     sourceType: "path",
@@ -189,13 +173,44 @@ export function seed(app, fixture) {
     optionsUnset: [],
     ...plugin,
   }));
-  // D-PBT-07. The pin presents unfiltered offers in the order it receives them.
-  app.plugins.sort(
+}
+
+/** D-PBT-07. The pin presents unfiltered offers in the order it receives them. */
+function sortOffers(plugins) {
+  plugins.sort(
     (a, b) =>
       a.name.localeCompare(b.name) ||
       a.scope.localeCompare(b.scope) ||
       a.market.localeCompare(b.market),
   );
+}
+
+/** Gives a marketplace that the pin adds the plugins of its folder. The pin knows none. */
+function offerPublished(app, published) {
+  const notify = app.notify.bind(app);
+  const waiting = new Map(published.map(({ name, plugins }) => [name, plugins]));
+  app.notify = (...args) => {
+    for (const { name: market } of app.markets.filter(({ name }) => waiting.has(name))) {
+      const plugins = waiting.get(market).map((plugin) => ({ ...plugin, market }));
+      app.plugins.push(...offersOf(app, plugins));
+      sortOffers(app.plugins);
+      waiting.delete(market);
+    }
+
+    notify(...args);
+  };
+}
+
+export function seed(app, fixture) {
+  app.markets = fixture.markets.map(({ stored, autoLayers, ...market }) => ({
+    ...market,
+    source: sourceOf(market.name, stored, fixture.marketRoot),
+    // A value of Local wins over that of Base. Without one the name decides.
+    auto: autoLayers?.local ?? autoLayers?.base ?? market.name === officialName,
+  }));
+  app.selectedMarkets = new Set(app.markets.map((market) => market.name));
+  app.plugins = offersOf(app, fixture.plugins);
+  sortOffers(app.plugins);
   app.installations = new Map(
     fixture.installations.map((record) => {
       const offers = app.plugins.filter(
@@ -257,6 +272,7 @@ export function seed(app, fixture) {
   wordBulkReinstall(app);
   wordPrune(app);
   addressOfficial(app);
+  offerPublished(app, fixture.published ?? []);
   app.declarations = new Map([...structuredClone(app.installations), ...fixture.declarations]);
   for (const { name, market, scope, layers, enabledLayers } of fixture.installations) {
     if (!layers) {
@@ -1171,6 +1187,15 @@ async function setup({ tui, sandbox }, fixture) {
 
   if (fixture.isOfficialPublished) {
     await publishOfficial(sandbox.home);
+  }
+
+  for (const { name, plugins } of fixture.published ?? []) {
+    await publishMarketplace(
+      path.join(sandbox.home, "marketplaces", name),
+      sandbox.home,
+      name,
+      plugins,
+    );
   }
 
   const flags = (record) => " --scope " + record.scope + (record.local ? " --local" : "");

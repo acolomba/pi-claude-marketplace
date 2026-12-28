@@ -333,6 +333,8 @@ export interface EmptyList {
   readonly filtered?: boolean;
   /** Whether no marketplace is in the chosen scope. */
   readonly unrecorded?: boolean;
+  /** Whether no scope has a marketplace. Then nothing else can have emptied the list. */
+  readonly blank?: boolean;
 }
 
 const nouns = {
@@ -348,6 +350,12 @@ export function emptyText(list: EmptyList): string {
   const where = scope === "all" ? "" : " in " + caption(scope) + " scope";
   if (place === "messages") {
     return "No messages" + where + ". Operation results appear here.";
+  }
+
+  if (list.blank) {
+    return place === "browse"
+      ? "No marketplaces. Run Bootstrap, or add one in Marketplaces."
+      : "No marketplaces. Add one or run Bootstrap.";
   }
 
   if (list.filtered) {
@@ -371,7 +379,5 @@ export function emptyText(list: EmptyList): string {
     return "No marketplaces" + where + ". Ctrl+S shows the other scope.";
   }
 
-  return place === "browse"
-    ? "No plugins to install" + where + ". Ctrl+F shows installed and unavailable plugins."
-    : "No marketplaces. After closing, run\n/claude:plugin marketplace add <source>";
+  return "No plugins to install" + where + ". Ctrl+F shows installed and unavailable plugins.";
 }

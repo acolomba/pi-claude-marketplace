@@ -4,6 +4,9 @@ import { visibleWidth } from "@earendil-works/pi-tui";
 
 const search = "type to search";
 
+/** The keys of the source of a marketplace, which is a field above other rows. */
+export const sourceHint = "Type the source · ← → caret · Enter add · ↓ options";
+
 /**
  * The hints of a list without rows (TUI-S87). `i` works there too. `way` is what
  * brings rows back: another filter or another search, or nothing without a field.

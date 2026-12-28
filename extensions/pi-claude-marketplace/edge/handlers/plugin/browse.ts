@@ -3,11 +3,10 @@
 // The command owns outstanding work even after Pi dismisses the view.
 
 import assert from "node:assert/strict";
-import { createHash } from "node:crypto";
 import { isDeepStrictEqual } from "node:util";
 
 import { effectiveMarketplaceAutoupdate } from "../../../domain/official-marketplaces.ts";
-import { parsePluginSource, sourceLogical, type ParsedSource } from "../../../domain/source.ts";
+import { parsePluginSource, type ParsedSource } from "../../../domain/source.ts";
 import {
   invalidStoredSourceScope,
   loadVisibleMarketplaces,
@@ -48,8 +47,8 @@ import {
   omissions,
   unavailableText,
 } from "../../browser/install-outcome.ts";
-import { isMarketCommand } from "../../browser/market-command.ts";
-import { bootstrapEnd } from "../../browser/market-outcome.ts";
+import { isMarketCommand, type MarketCommand, sourceKey } from "../../browser/market-command.ts";
+import { addEnd, bootstrapEnd } from "../../browser/market-outcome.ts";
 import { marketplaceSource } from "../../browser/marketplace-source.ts";
 import { fetchReport, type UnreadCatalog } from "../../browser/operation.ts";
 import {
@@ -134,11 +133,6 @@ function isMovable(source: unknown): boolean {
     (parsed.kind === "github" || parsed.kind === "url" || parsed.kind === "git-subdir") &&
     parsed.sha === undefined
   );
-}
-
-/** A hash, because a source can hold a credential and the browser keeps this for Retry. */
-function sourceKey(source: ParsedSource): string {
-  return createHash("sha256").update(sourceLogical(source)).digest("hex");
 }
 
 async function readScope(
@@ -808,11 +802,19 @@ function needsReload(items: readonly TuiPresentation[]): boolean {
   );
 }
 
-/** Reads how a command about marketplaces ended. */
-function marketResult(items: readonly TuiPresentation[]): BrowserResult {
-  const market = bootstrapEnd(items);
+/** Reads how a command about marketplaces ended. `markets` are those from before it. */
+function marketResult(
+  command: MarketCommand,
+  items: readonly TuiPresentation[],
+  markets: readonly MarketplaceEntry[],
+): BrowserResult {
+  const isAdd = command.action === "marketplace add";
+  const market = isAdd ? addEnd(items, command, markets) : bootstrapEnd(items);
+  const { text, isError, added } = market;
+  // The name of a new marketplace is known only now. The message and the list need it.
+  const ran = isAdd && added !== undefined ? { ...command, marketplace: added } : undefined;
   const reload = needsReload(items);
-  return { text: market.text, info: undefined, success: !market.isError, reload, market };
+  return { text, info: undefined, success: !isError, reload, market, ...(ran && { ran }) };
 }
 
 /** The plugins that an update moved, by its events. Its rows can be missing after an error. */
@@ -1066,7 +1068,7 @@ export function makeBrowseHandler(
       return [...project, ...user];
     }
 
-    let marketplaces;
+    let marketplaces: readonly MarketplaceEntry[];
     try {
       marketplaces = await refresh();
     } catch (error: unknown) {
@@ -1283,10 +1285,14 @@ export function makeBrowseHandler(
             tui,
             theme,
             marketplaces,
-            refresh,
+            async refresh() {
+              marketplaces = await refresh();
+              return marketplaces;
+            },
             async perform(selection, check, control) {
               if (isMarketCommand(selection)) {
-                return marketResult(await runMarketCommand(handlers, selection, ctx, run));
+                const items = await runMarketCommand(handlers, selection, ctx, run);
+                return marketResult(selection, items, marketplaces);
               }
 
               if (control) {

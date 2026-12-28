@@ -1,0 +1,44 @@
+import assert from "node:assert/strict";
+import test from "node:test";
+
+import {
+  addCommand,
+  newAddForm,
+} from "../../../extensions/pi-claude-marketplace/edge/browser/market-forms.ts";
+
+test("PBM-01: a new form chooses Base of User", () => {
+  // act
+  const form = newAddForm();
+
+  // assert
+  assert.deepStrictEqual(form, { scope: "user", local: false });
+});
+
+for (const { text, source } of [
+  { text: "owner/repo", source: "owner/repo" },
+  { text: "  ../my tools\t", source: "../my tools" },
+  { text: "--scope", source: "--scope" },
+]) {
+  test("PBM-01: a form adds the source " + JSON.stringify(text), () => {
+    // act
+    const command = addCommand({ scope: "project", local: true }, text);
+
+    // assert
+    assert.deepStrictEqual(command, {
+      action: "marketplace add",
+      source,
+      scope: "project",
+      local: true,
+    });
+  });
+}
+
+for (const text of ["", " \t"]) {
+  test("PBM-01: a form without a source makes no command of " + JSON.stringify(text), () => {
+    // act
+    const command = addCommand(newAddForm(), text);
+
+    // assert
+    assert.equal(command, undefined);
+  });
+}

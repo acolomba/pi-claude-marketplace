@@ -1,6 +1,7 @@
 /** @fileoverview An operation as a user types it, and text that is safe to keep and show. */
 
 import { redactShownText } from "../../shared/redact-absolute-paths.ts";
+import { redactCredentials } from "../../shared/redact-credentials.ts";
 
 import { clean } from "./browser-text.ts";
 import { isMarketCommand, marketArgs, type MarketCommand } from "./market-command.ts";
@@ -56,10 +57,43 @@ export function commandArgs(selection: PickerResult): string {
   ].join(" ");
 }
 
+/** A text as one word of a command line. The parser has no escapes, so a quote needs the other one. */
+function quoted(text: string): string {
+  if (text !== "" && !/[\s"']/u.test(text)) {
+    return text;
+  }
+
+  if (!text.includes('"')) {
+    return '"' + text + '"';
+  }
+
+  const pieces = text.includes("'") ? text.split(/("+)/u).filter(Boolean) : [text];
+  return pieces
+    .map((piece) => (piece.includes('"') ? "'" + piece + "'" : '"' + piece + '"'))
+    .join("");
+}
+
+/**
+ * A typed source without its credentials and control characters. A path stays whole. The
+ * pattern takes all from a user name to the last `@`, so a password that breaks its
+ * address, such as one with a slash, does not show either.
+ */
+export function shownSource(source: string): string {
+  const password = /^(?:([a-z][a-z\d+.-]*:\/\/)[^\s/?#@:]*:|[^\s/?#@:]*:(?![/\\])).*@/iu;
+  return clean(redactCredentials(source.replace(password, "$1***@")));
+}
+
 /** What a user types for the same result. The browser only shows it and never runs it. */
 function shownCommand(selection: PickerResult | MarketCommand): string {
-  const args = isMarketCommand(selection) ? marketArgs(selection) : commandArgs(selection);
-  return ("/claude:plugin " + selection.action + " " + args).trimEnd();
+  const start = "/claude:plugin " + selection.action + " ";
+  if (!isMarketCommand(selection)) {
+    return shownText(start + commandArgs(selection));
+  }
+
+  // The whole path of a source shows, so that the line does the same when somebody types it.
+  const isAdd = selection.action === "marketplace add";
+  const source = isAdd ? quoted(shownSource(selection.source)) + " " : "";
+  return (start + source + marketArgs(selection)).trimEnd();
 }
 
 /** The commands of an operation. An install and a new attempt of several plugins have one for each. */
@@ -78,7 +112,7 @@ function commandsOf(
   return isChange ? (selection.only ?? [selection]) : [selection];
 }
 
-/** What a user types for an operation. */
+/** What a user types for an operation, safe to keep and show. */
 export function shownCommands(selection: PickerResult | BulkInstall | MarketCommand): string[] {
   return commandsOf(selection).map(shownCommand);
 }

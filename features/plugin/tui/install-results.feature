@@ -1304,8 +1304,7 @@ Feature: Plugin TUI install results
     When the user presses "Enter" in the plugin browser
     Then the plugin browser shows these rows:
       """
-      No marketplaces. After closing, run
-      /claude:plugin marketplace add <source>
+      No marketplaces. Run Bootstrap, or add one in Marketplaces.
       ⊘ Install failed for app: marketplace not added.
       """
     When the user presses "Escape" in the plugin browser

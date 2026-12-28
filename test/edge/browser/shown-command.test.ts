@@ -1,11 +1,13 @@
 import assert from "node:assert/strict";
 import test from "node:test";
 
+import { tokenizeArgs } from "../../../extensions/pi-claude-marketplace/edge/args.ts";
 import { bootstrap } from "../../../extensions/pi-claude-marketplace/edge/browser/market-command.ts";
 import {
   commandArgs,
   isTypable,
   shownCommands,
+  shownSource,
   shownText,
 } from "../../../extensions/pi-claude-marketplace/edge/browser/shown-command.ts";
 
@@ -156,6 +158,86 @@ test("PBO-04: shows the command that a user could type, with the same arguments"
   ]);
   assert.equal(fetchAll, "/claude:plugin fetch");
 });
+
+for (const { text, expected } of [
+  { text: "../a/b", expected: "../a/b" },
+  { text: "C:\\m", expected: "C:\\m" },
+  { text: "$HOME/`m`", expected: "$HOME/`m`" },
+  { text: "--x", expected: "--x" },
+  { text: "", expected: '""' },
+  { text: "../my tools", expected: '"../my tools"' },
+  { text: "\u65e5\u672c\u3000\u8a9e", expected: '"\u65e5\u672c\u3000\u8a9e"' },
+  { text: "org's", expected: '"org\'s"' },
+  { text: 'a "b" c', expected: "'a \"b\" c'" },
+  { text: 'org\'s ""b" c', expected: '"org\'s "\'""\'"b"\'"\'" c"' },
+  { text: "\"'", expected: "'\"'\"'\"" },
+]) {
+  test("PBO-04: shows the source " + JSON.stringify(text) + " as one word of a command", () => {
+    // arrange
+    const command = {
+      action: "marketplace add",
+      source: text,
+      scope: "user",
+      local: false,
+    } as const;
+
+    // act
+    const [shown = ""] = shownCommands(command);
+
+    // assert
+    assert.equal(shown, "/claude:plugin marketplace add " + expected + " --scope user");
+    assert.equal(tokenizeArgs(shown)[3]?.value, text);
+  });
+}
+
+for (const { source, expected } of [
+  { source: "../a/b", expected: "../a/b" },
+  { source: "/m/tools", expected: "/m/tools" },
+  { source: "~/m/tools", expected: "~/m/tools" },
+  { source: "C:\\m", expected: "C:\\m" },
+  { source: "owner/repo#v1", expected: "owner/repo#v1" },
+  { source: "git@github.com:owner/repo.git", expected: "git@github.com:owner/repo.git" },
+  { source: "https://example.test:8443/m", expected: "https://example.test:8443/m" },
+  { source: "https://TOKEN71@example.test/m", expected: "https://***@example.test/m" },
+  { source: "https://example.test/m@v1", expected: "https://example.test/m@v1" },
+  { source: "https://alice:demo@example.test/m", expected: "https://***@example.test/m" },
+  { source: "https://alice:de/mo?x@example.test/m", expected: "https://***@example.test/m" },
+  { source: "https://alice:/demo@example.test/m", expected: "https://***@example.test/m" },
+  { source: "https://alice:12/mo@example.test/m", expected: "https://***@example.test/m" },
+  { source: "https://alice:d@e/mo@example.test/m", expected: "https://***@example.test/m" },
+  { source: "alice:demo@example.test/m", expected: "***@example.test/m" },
+  {
+    source: "https://example.test/c.json?token=demo&key=x",
+    expected: "https://example.test/c.json?token=***&key=***",
+  },
+  { source: "../a\u001b[2J\u202eb", expected: "../a [2J b" },
+]) {
+  test("PBO-04: shows the source " + JSON.stringify(source) + " without what is secret", () => {
+    // act
+    const shown = shownSource(source);
+
+    // assert
+    assert.equal(shown, expected);
+  });
+}
+
+for (const { source, local, expected } of [
+  { source: "/m/my tools", local: false, expected: '"/m/my tools" --scope user' },
+  { source: "--x", local: true, expected: "--x --scope user --local" },
+  {
+    source: "https://alice:demo@example.test/m",
+    local: false,
+    expected: "https://***@example.test/m --scope user",
+  },
+]) {
+  test("PBO-04: shows an Add of " + source + " with its whole path and no password", () => {
+    // act
+    const shown = shownCommands({ action: "marketplace add", source, scope: "user", local });
+
+    // assert
+    assert.deepStrictEqual(shown, ["/claude:plugin marketplace add " + expected]);
+  });
+}
 
 for (const { title, line, expected } of [
   { title: "plain text", line: "Installed app.", expected: "Installed app." },

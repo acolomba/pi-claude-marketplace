@@ -47,6 +47,7 @@ export const pickerKeys = {
   "Ctrl+F": "\x06",
   "Ctrl+K": "\x0b",
   "Ctrl+L": "\x0c",
+  "Ctrl+N": "\x0e",
   "Ctrl+R": "\x12",
   "Ctrl+S": "\x13",
   "Ctrl+U": "\x15",
@@ -286,13 +287,13 @@ function isBrowser(lines: readonly string[]): boolean {
 }
 
 /**
- * Returns whether an untrimmed row starts with the Scope control, Filters, Bootstrap,
- * Clear messages or a search field. A description starts further to the right, so
+ * Returns whether an untrimmed row starts with the Scope control, Filters,
+ * Add marketplace, Bootstrap, Clear messages or a search field. A description starts further to the right, so
  * catalog text never does.
  */
 // fallow-ignore-next-line unused-export -- currentPickerScreen below applies it, and the reference scripts leave out the same rows.
 export function isControlRow(line: string): boolean {
-  return /^ {2}(?:❯ | {2})(?:Scope \^S:|Filters (?:\(\d+\) )?\^F|Bootstrap \^B|Clear messages \^L|⌕ )/u.test(
+  return /^ {2}(?:❯ | {2})(?:Scope \^S:|Filters (?:\(\d+\) )?\^F|Add marketplace \^N|Bootstrap \^B|Clear messages \^L|⌕ )/u.test(
     line,
   );
 }
@@ -304,17 +305,21 @@ export function pickerControls(lines: readonly string[]): string[] {
     .map((line) => line.trim());
 }
 
-/** The search field as the terminal draws it. */
-export interface SearchField {
+/** A text field as the terminal draws it. */
+export interface TextField {
   /** Whether the field has the marker, and so the keyboard. */
   readonly focused: boolean;
   /** The text or the hint, with a bar before each inverse cell. */
   readonly text: string;
 }
 
-function readField(line: xterm.IBufferLine): SearchField {
+function readField(line: xterm.IBufferLine, label: string): TextField {
   let text = "";
-  for (let column = line.translateToString().indexOf("⌕") + 2; column < line.length; column++) {
+  for (
+    let column = line.translateToString().indexOf(label) + label.length;
+    column < line.length;
+    column++
+  ) {
     const cell = line.getCell(column);
     assert.ok(cell);
     // The second cell of a wide character has no width of its own.
@@ -326,22 +331,36 @@ function readField(line: xterm.IBufferLine): SearchField {
   return { focused: line.getCell(2)?.getChars() === "❯", text: text.trimEnd() };
 }
 
-/** Reads the search field from the final screen, or undefined when there is none. */
-export function searchField(events: readonly TuiEvent[]): Promise<SearchField | undefined> {
+function textField(
+  events: readonly TuiEvent[],
+  label: string,
+  name: string,
+): Promise<TextField | undefined> {
   return readPickerFrame(events, (terminal) => {
     const buffer = terminal.buffer.active;
-    const fields: SearchField[] = [];
+    const fields: TextField[] = [];
     for (let row = 0; row < terminal.rows; row++) {
       const line = buffer.getLine(buffer.baseY + row);
       assert.ok(line);
-      if (/^ {2}[❯ ] ⌕ /u.test(line.translateToString())) {
-        fields.push(readField(line));
+      const text = line.translateToString();
+      if (/^ {2}[❯ ] /u.test(text) && text.startsWith(label, 4)) {
+        fields.push(readField(line, label));
       }
     }
 
-    assert.ok(fields.length <= 1, "expected at most one search field");
+    assert.ok(fields.length <= 1, "expected at most one " + name + " field");
     return fields[0];
   });
+}
+
+/** Reads the search field from the final screen, or undefined when there is none. */
+export function searchField(events: readonly TuiEvent[]): Promise<TextField | undefined> {
+  return textField(events, "⌕ ", "search");
+}
+
+/** Reads the first row of Source from the final screen, or undefined when there is none. */
+export function sourceField(events: readonly TuiEvent[]): Promise<TextField | undefined> {
+  return textField(events, "Source: ", "source");
 }
 
 /** Reads the scrollbar from top to bottom, or an empty string when there is none. */

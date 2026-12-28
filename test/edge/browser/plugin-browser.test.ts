@@ -226,7 +226,7 @@ function countedCatalog(count: number, query = "") {
   };
 }
 
-test("offers a command to add the first marketplace and returns control on Escape", () => {
+test("says how to add the first marketplace and returns control on Escape", () => {
   // arrange
   const view = setup([]);
   // act
@@ -235,7 +235,7 @@ test("offers a command to add the first marketplace and returns control on Escap
   view.key(escape);
   // assert
   assert.equal(view.browser.capturesViewportInput, true);
-  assert.match(rows, /marketplace add <source>/u);
+  assert.match(rows, /\nNo marketplaces\. Run Bootstrap, or add one in Marketplaces\.\n/u);
   assert.deepStrictEqual(view.calls, []);
   assert.equal(view.exits(), 1);
   assert.equal(view.screen(), "");
@@ -3732,7 +3732,7 @@ test("TUI-S40: a tab without records and a nested page have no controls and igno
   // assert
   assert.deepStrictEqual(pages.map(scopeRow), [
     undefined,
-    "Scope ^S: (x) All  ( ) Project  ( ) User   Bootstrap ^B",
+    "Scope ^S: (x) All  ( ) Project  ( ) User   Add marketplace ^N   Bootstrap ^B",
     undefined,
     undefined,
   ]);
@@ -4190,6 +4190,9 @@ const toMarketMessage = [...toMarket, down, down, enter, escape, right, enter];
 const messageMenuOf = (screen: string) =>
   screen.match(/^(?:❯ )?(?:Open \w+|Retry|Dismiss message)$/gmu);
 
+const addKey = "\x0e";
+const toAdd = [right, right, addKey, "a"];
+
 // Each control with the way to its page, and the keys that do what a click on it does.
 const pointerTargets = [
   { title: "tab", text: " Marketplaces ", route: [], keys: [right, right] },
@@ -4205,6 +4208,33 @@ const pointerTargets = [
     keys: [bootstrapKey],
   },
   { title: "marked Bootstrap row", text: "❯ Bootstrap", route: [bootstrapKey], keys: [enter] },
+  {
+    title: "Add marketplace control",
+    text: "Add marketplace ^N",
+    route: [right, right],
+    keys: [addKey],
+  },
+  {
+    title: "Add marketplace control beside an open field",
+    text: "Add marketplace ^N",
+    route: [right, right, "t"],
+    keys: [addKey],
+  },
+  { title: "source", text: "Source", route: [...toAdd, down], keys: [up] },
+  { title: "scope of an Add", text: "( ) Project", route: toAdd, keys: [down, left] },
+  {
+    title: "configuration of an Add",
+    text: "( ) Local",
+    route: toAdd,
+    keys: [down, down, right],
+  },
+  { title: "last row of an Add", text: "  Add marketplace", route: toAdd, keys: [down, end] },
+  {
+    title: "marked last row of an Add",
+    text: "❯ Add marketplace",
+    route: [...toAdd, down, end],
+    keys: [enter],
+  },
   { title: "search field", text: "⌕", route: ["a", enter], keys: [up] },
   { title: "plugin row", text: "lint", route: [], keys: [down] },
   { title: "marked plugin row", text: "app", route: [], keys: [enter] },
@@ -11009,7 +11039,7 @@ describe("PBM-03: Bootstrap in the browser", () => {
   const success = outcome({
     text: addedText,
     info: undefined,
-    market: { text: addedText, causes: [], isError: false, mayRetry: false },
+    market: { text: addedText, causes: [], isError: false, mayRetry: false, added: official },
   });
   const failedText = "Bootstrap failed: network unreachable.";
   const failure = outcome({
@@ -11028,21 +11058,31 @@ describe("PBM-03: Bootstrap in the browser", () => {
     "\u276f Bootstrap",
   ].join("\n");
 
-  for (const { tab, route } of [
-    { tab: "Browse", route: [] },
-    { tab: "Marketplaces", route: toMarkets },
+  const byKey = { name: "Ctrl+B", open: (view: View) => view.press(bootstrapKey) };
+  const byClick = {
+    name: "a click",
+    open: (view: View) => {
+      click(view, "Bootstrap ^B");
+      return Promise.resolve(view.screen());
+    },
+  };
+
+  for (const { tab, route, controls, ways } of [
+    {
+      tab: "Browse",
+      route: [],
+      controls: "\u276f Bootstrap ^B",
+      ways: [{ name: "Enter", open: (view: View) => view.press(enter) }, byKey, byClick],
+    },
+    // There, the first control adds a marketplace and has the marker.
+    {
+      tab: "Marketplaces",
+      route: toMarkets,
+      controls: "\u276f Add marketplace ^N   Bootstrap ^B",
+      ways: [byKey, byClick],
+    },
   ]) {
-    for (const { name, open } of [
-      { name: "Enter", open: (view: View) => view.press(enter) },
-      { name: "Ctrl+B", open: (view: View) => view.press(bootstrapKey) },
-      {
-        name: "a click",
-        open: (view: View) => {
-          click(view, "Bootstrap ^B");
-          return Promise.resolve(view.screen());
-        },
-      },
-    ]) {
+    for (const { name, open } of ways) {
       test(name + " on " + tab + " opens the page, and Escape leaves it", async () => {
         // arrange
         const view = setup([]);
@@ -11053,7 +11093,7 @@ describe("PBM-03: Bootstrap in the browser", () => {
         const after = await view.press(escape);
 
         // assert
-        assert.match(before, /\n\u276f Bootstrap \^B\n/u);
+        assert.ok(before.includes("\n" + controls + "\n"), before);
         assert.match(before, /\nEnter select/u);
         assert.ok(opened.includes(page), opened);
         assert.equal(after, before);
@@ -11360,6 +11400,398 @@ describe("PBM-03: Bootstrap in the browser", () => {
     assert.equal(list.match(/\u2713 Added marketplace claude-plugins-official\./gu)?.length, 1);
     assert.equal(next.session.reloadDue, true);
   });
+});
+
+describe("PBM-01: Add marketplace in the browser", () => {
+  const toMarkets = [right, right];
+  const typed = "../m/tools";
+  const own = market([plugin()], { scope: "project" });
+  const beta = market([], { name: "beta", scope: "user", source: "../m/beta" });
+  const added = market([], { scope: "user", source: typed });
+  const command: Performed = {
+    action: "marketplace add",
+    source: typed,
+    scope: "user",
+    local: false,
+  };
+  const addedText = "Added marketplace tools.";
+  const success = outcome({
+    text: addedText,
+    info: undefined,
+    market: { text: addedText, causes: [], isError: false, mayRetry: false, added: "tools" },
+    ran: { ...command, marketplace: "tools" },
+  });
+  const failedText = "Add marketplace failed: source missing.";
+  const failure = outcome({
+    success: false,
+    reload: false,
+    text: failedText,
+    info: undefined,
+    market: { text: failedText, causes: ["No such folder."], isError: true, mayRetry: true },
+  });
+  /** The caret shows as a bar before its character. */
+  const theme = {
+    fg: (_color: string, text: string) => text,
+    bold: (text: string) => text,
+    inverse: (text: string) => "|" + text,
+  };
+  const example = "owner/repo, Git URL, catalog URL or local path";
+  const choices = [
+    "Scope: ( ) Project (this repository)  (x) User (all projects)",
+    "Configuration: (x) Base  ( ) Local",
+    "Add marketplace",
+  ];
+  const empty = ["\u2039 Add marketplace", "\u276f Source: |" + example, ...choices];
+  const letters = (text: string) => Array.from(text);
+  const formOf = (screen: string) => {
+    const rows = screen.split("\n");
+    const start = rows.indexOf("\u2039 Add marketplace");
+    return start < 0 ? [] : rows.slice(start, start + 5);
+  };
+
+  for (const { state, markets, controls } of [
+    { state: "an empty browser", markets: [], controls: "\u276f |Add marketplace ^N   Bootstrap" },
+    { state: "other marketplaces", markets: [own], controls: "User   Add marketplace ^N   Boot" },
+  ]) {
+    for (const { name, route, open } of [
+      { name: "Ctrl+N", route: [], open: (view: View) => view.press(addKey) },
+      {
+        name: "a click",
+        route: [],
+        open: (view: View) => {
+          click(view, "Add marketplace ^N");
+          return Promise.resolve(view.screen());
+        },
+      },
+    ]) {
+      test(name + " in " + state + " opens a form with an empty source", async () => {
+        // arrange
+        const view = setup(markets, { theme });
+        const before = await view.press(...toMarkets, ...route);
+
+        // act
+        const opened = await open(view);
+        const after = await view.press(escape);
+
+        // assert
+        assert.ok(before.includes(controls), before);
+        assert.deepStrictEqual(formOf(opened), empty);
+        assert.match(
+          opened,
+          /\nType the source \u00b7 \u2190 \u2192 caret \u00b7 Enter add \u00b7 \u2193 options\nEsc back$/u,
+        );
+        assert.equal(after, before);
+        assert.deepStrictEqual(view.calls, []);
+      });
+    }
+  }
+
+  test("Enter opens the form while no marketplace is there", async () => {
+    // arrange
+    const view = setup([], { theme });
+
+    // act
+    const opened = await view.press(...toMarkets, enter);
+
+    // assert
+    assert.deepStrictEqual(formOf(opened), empty);
+  });
+
+  test("Ctrl+N opens the form from the search field, and Escape leads back to it", async () => {
+    // arrange
+    const view = setup([own], { theme });
+    const before = await view.press(...toMarkets, "t");
+
+    // act
+    const opened = await view.press(addKey);
+    const after = await view.press(escape);
+
+    // assert
+    assert.deepStrictEqual(formOf(opened), empty);
+    assert.equal(fieldRow(before), "\u276f \u2315 t|");
+    assert.equal(fieldRow(after), "\u2315 t");
+  });
+
+  for (const { place, keys } of [
+    { place: "Browse", keys: [] },
+    { place: "Installed", keys: [right] },
+    { place: "a marketplace", keys: [...toMarkets, enter] },
+    { place: "Messages", keys: [...toMarkets, right] },
+    { place: "Settings", keys: [left] },
+  ]) {
+    test(place + " offers no Add", async () => {
+      // arrange
+      const view = setup([own]);
+      const before = await view.press(...keys);
+
+      // act
+      const after = await view.press(addKey);
+
+      // assert
+      assert.doesNotMatch(before, /Add marketplace/u);
+      assert.equal(after, before);
+    });
+  }
+
+  for (const { way, lead } of [
+    { way: "Up from the first choice", lead: (view: View) => view.press(down, up) },
+    { way: "Home", lead: (view: View) => view.press(down, down, home) },
+    { way: "Page Up", lead: (view: View) => view.press(down, down, down, pageUp) },
+    {
+      way: "a click on it",
+      lead: (view: View) => {
+        view.key(down);
+        click(view, "Source: ");
+        return Promise.resolve(view.screen());
+      },
+    },
+  ]) {
+    test("TUI-S89: " + way + " leads back to the source, after its text", async () => {
+      // arrange
+      const view = setup([own], { theme });
+      await view.press(...toMarkets, addKey, "a", "b", left);
+
+      // act
+      const page = await lead(view);
+      const edited = await view.press("c");
+
+      // assert
+      assert.deepStrictEqual(formOf(page), [empty[0], "\u276f Source: ab|", ...choices]);
+      assert.equal(focusedRow(edited), "\u276f Source: abc|");
+    });
+  }
+
+  test("a click on an option chooses it and leaves the source alone", async () => {
+    // arrange
+    const view = setup([own], { theme });
+    await view.press(...toMarkets, addKey, "a");
+
+    // act
+    click(view, "( ) Local");
+    const page = click(view, "( ) Project");
+
+    // assert
+    assert.deepStrictEqual(formOf(page), [
+      empty[0],
+      "Source: a",
+      "\u276f Scope: (x) Project (this repository)  ( ) User (all projects)",
+      "Configuration: ( ) Base  (x) Local",
+      "Add marketplace",
+    ]);
+  });
+
+  test("TUI-S86: at the caret and without it, a long source stays on one row", async () => {
+    // arrange
+    const view = setup([own], { theme });
+    view.terminal.columns = 60;
+    const long = "../" + "\u65e5".repeat(30) + "/end";
+
+    // act
+    const opened = await view.press(...toMarkets, addKey);
+    const marked = await view.press(...letters(long));
+    const left = await view.press(down);
+
+    // assert
+    assert.match(opened, /\n\u276f Source: \|owner[^\n]* local\npath\nScope: /u);
+    assert.match(marked, /\n\u276f Source: \u2026\u65e5+\/end\|\nScope: /u);
+    assert.match(stripVTControlCharacters(left), /\nSource: \.\.\/\u65e5+\u2026\n\u276f Scope: /u);
+  });
+
+  test("an empty source shows its examples also without the caret", async () => {
+    // arrange
+    const view = setup([own], { theme });
+
+    // act
+    const page = await view.press(...toMarkets, addKey, down);
+
+    // assert
+    assert.deepStrictEqual(formOf(page).slice(1, 3), [
+      "Source: " + example,
+      "\u276f " + choices[0]!,
+    ]);
+  });
+
+  test("the source of an earlier form is gone from the next one", async () => {
+    // arrange
+    const view = setup([own], { theme });
+    await view.press(...toMarkets, addKey, "a", down, left, down, right, escape);
+
+    // act
+    const page = await view.press(addKey);
+
+    // assert
+    assert.deepStrictEqual(formOf(page), empty);
+  });
+
+  for (const { way, keys } of [
+    { way: "Enter in the source", keys: [enter] },
+    { way: "the last row", keys: [down, down, down, enter] },
+  ]) {
+    test(way + " adds the marketplace, marks it and leaves one message", async () => {
+      // arrange
+      const view = setup([own], {
+        perform: () => Promise.resolve(success),
+        refresh: () => Promise.resolve([own, added]),
+      });
+      await view.press(...toMarkets, addKey, " ", ...letters(typed), " ");
+
+      // act
+      const list = await view.press(...keys);
+      const message = await view.press(right, enter);
+      const page = await view.press(enter);
+
+      // assert
+      assert.deepStrictEqual(view.calls, [command]);
+      assert.match(list, /\n\u276f tools \[user\]\n/u);
+      assert.match(list, /\n\u2713 Added marketplace tools\.\n/u);
+      assert.match(message, /\n\/claude:plugin marketplace add \.\.\/m\/tools --scope user\n/u);
+      assert.deepStrictEqual(messageMenuOf(message), [
+        "\u276f Open marketplace",
+        "Dismiss message",
+      ]);
+      assert.match(page, /\n\u2039 tools \[user\]\n/u);
+      assert.equal(view.session.reloadDue, true);
+    });
+  }
+
+  test("the choices of the form reach the command", async () => {
+    // arrange
+    const view = setup([own], { perform: () => Promise.resolve(success) });
+
+    // act
+    await view.press(...toMarkets, addKey, ...letters(typed), down, left, down, right, down, enter);
+
+    // assert
+    assert.deepStrictEqual(view.calls, [{ ...command, scope: "project", local: true }]);
+  });
+
+  for (const { text, keys } of [
+    { text: "An empty source", keys: [enter] },
+    { text: "A source of blanks", keys: [" ", " ", down, down, down, enter] },
+  ]) {
+    test(text + " adds nothing", async () => {
+      // arrange
+      const view = setup([own]);
+      await view.press(...toMarkets, addKey);
+
+      // act
+      const page = await view.press(...keys);
+
+      // assert
+      assert.equal(formOf(page)[0], empty[0]);
+      assert.deepStrictEqual(view.calls, []);
+      assert.deepStrictEqual(view.session.messages, []);
+    });
+  }
+
+  test("a refused source stays as it was typed, with the caret behind it", async () => {
+    // arrange
+    const view = setup([own], { theme, perform: () => Promise.resolve(failure) });
+    await view.press(...toMarkets, addKey, " ", ...letters(typed), " ");
+
+    // act
+    const kept = await view.press(down, down, down, enter);
+
+    // assert
+    assert.deepStrictEqual(formOf(kept), [empty[0], "\u276f Source:  " + typed + " |", ...choices]);
+    assert.match(kept, /\n\u2298 Add marketplace failed: source missing\.\n/u);
+    assert.equal(view.session.messages[0]?.mayRetry, true);
+  });
+
+  test("the running command names its source without a password, and the source takes no key", async () => {
+    // arrange
+    const running = delayedCommand();
+    const view = setup([own], { theme, perform: () => running.promise });
+    const secret = "https://alice:hunter2@example.test/m";
+    await view.press(...toMarkets, addKey, ...letters(secret));
+
+    // act
+    const working = await view.press(enter);
+    const typing = await view.press("x", "\x15", left);
+    const refused = await view.press(enter);
+    running.resolve(failure);
+    await setImmediate();
+    const kept = view.screen();
+
+    // assert
+    assert.match(working, /\nAdding https:\/\/\*\*\*@example\.test\/m\u2026\n/u);
+    assert.equal(focusedRow(typing), "\u276f Source: " + secret);
+    assert.match(refused, /Still adding https:\/\/\*\*\*@example\.test\/m/u);
+    assert.equal(focusedRow(kept), "\u276f Source: " + secret + "|");
+    assert.equal(view.calls.length, 1);
+    assert.doesNotMatch(JSON.stringify(view.session.messages[0]?.commands), /hunter2/u);
+  });
+
+  for (const { end, result } of [
+    { end: "added", result: success },
+    { end: "refused", result: failure },
+  ]) {
+    test("PBO-02: a source " + end + " late leaves another form alone", async () => {
+      // arrange
+      const running = delayedCommand();
+      const view = setup([own], { theme, perform: () => running.promise });
+      await view.press(...toMarkets, addKey, ...letters(typed), enter, escape, addKey, "n", down);
+      const before = formOf(view.screen());
+
+      // act
+      running.resolve(result);
+      await setImmediate();
+      const after = view.screen();
+
+      // assert
+      assert.equal(before[1], "Source: n");
+      assert.deepStrictEqual(formOf(after), before);
+      assert.match(after, /\bAdd(?:ed)? marketplace (?:tools|failed)/u);
+    });
+  }
+
+  test("a browser that closes meanwhile leaves the message and an empty form", async () => {
+    // arrange
+    const running = delayedCommand();
+    const view = setup([own], { perform: () => running.promise });
+    await view.press(...toMarkets, addKey, ...letters(typed), enter);
+
+    // act
+    view.browser.dispose();
+    running.resolve(failure);
+    await setImmediate();
+    const next = setup([own], { theme, session: view.session });
+    const form = await next.press(...toMarkets, addKey);
+    const list = await next.press(escape, right);
+
+    // assert
+    assert.deepStrictEqual(formOf(form), empty);
+    assert.equal(list.match(/\u2298 Add marketplace failed: source missing\./gu)?.length, 1);
+  });
+
+  for (const { search, scope, found, shownSearch, shownScope } of [
+    { search: "", scope: "All", found: added, shownSearch: "", shownScope: "All" },
+    { search: "", scope: "Project", found: added, shownSearch: "", shownScope: "All" },
+    { search: "too", scope: "Project", found: added, shownSearch: "too", shownScope: "All" },
+    { search: "too", scope: "User", found: added, shownSearch: "too", shownScope: "User" },
+    { search: "bet", scope: "User", found: added, shownSearch: "", shownScope: "User" },
+    { search: "bet", scope: "Project", found: added, shownSearch: "", shownScope: "All" },
+  ]) {
+    const given = 'the search "' + search + '" and the scope ' + scope;
+    test("TUI-S104: an Add marks its marketplace and keeps what shows it of " + given, async () => {
+      // arrange
+      const view = setup([beta, own], {
+        perform: () => Promise.resolve(success),
+        refresh: () => Promise.resolve([beta, own, found]),
+      });
+      const steps = ["All", "Project", "User"].indexOf(scope);
+      const query = search ? [...Array.from(search), enter] : [];
+      await view.press(...toMarkets, ...Array<string>(steps).fill(scopeKey), ...query, addKey);
+
+      // act
+      const list = await view.press(...letters(typed), enter);
+
+      // assert
+      assert.match(list, /\n\u276f tools \[user\]\n/u);
+      assert.match(list, new RegExp("\\(x\\) " + shownScope, "u"));
+      assert.equal(fieldRow(list), "\u2315 " + (shownSearch || "Search marketplaces\u2026"));
+    });
+  }
 });
 
 describe("Every end of a change has a message", () => {

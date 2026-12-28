@@ -44,7 +44,8 @@ interface OtherPage {
     | "actions"
     | "scopes"
     | "prune"
-    | "bootstrap";
+    | "bootstrap"
+    | "add";
 }
 
 interface OpenPage {

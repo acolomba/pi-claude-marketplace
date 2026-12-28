@@ -147,6 +147,8 @@ describe("isControlRow", () => {
     "  ❯ ⌕ lint",
     "    Bootstrap ^B",
     "  ❯ Bootstrap ^B",
+    "    Add marketplace ^N   Bootstrap ^B",
+    "  ❯ Add marketplace ^N",
   ]) {
     test("recognizes the control row " + JSON.stringify(line), () => {
       // act
@@ -165,6 +167,8 @@ describe("isControlRow", () => {
     "          Filters ^F",
     "          Bootstrap ^B",
     "  ❯ Bootstrap",
+    "          Add marketplace ^N",
+    "  ❯ Add marketplace",
     "          ⌕ Search plugins…",
     "  ‹ tools [project]",
     "",

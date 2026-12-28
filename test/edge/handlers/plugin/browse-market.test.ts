@@ -16,6 +16,7 @@ import { notify } from "../../../../extensions/pi-claude-marketplace/shared/noti
 import { createHermeticEnvironment } from "../../../platform/hermetic-environment.ts";
 import { runWithNothingLoaded } from "../../../shared/notification-run-seeds.ts";
 
+import type { AddHandler } from "../../../../extensions/pi-claude-marketplace/edge/handlers/marketplace/add.ts";
 import type { SubcommandHandler } from "../../../../extensions/pi-claude-marketplace/edge/router.ts";
 import type { ExtensionCommandContext } from "../../../../extensions/pi-claude-marketplace/platform/pi-api.ts";
 
@@ -80,6 +81,30 @@ test("PBM-03: Bootstrap runs its typed handler without arguments and gives its r
     items.map(({ presentation }) => presentation.kind),
     ["cascade"],
   );
+});
+
+test("PBM-01: an Add gives its handler the options as text and the source as a value", async (t) => {
+  // arrange
+  const { ctx } = await arrange(t);
+  const calls: Parameters<AddHandler>[] = [];
+  const handlers = marketHandlers({
+    marketplaceAdd: async (...call) => {
+      await Promise.resolve();
+      calls.push(call);
+    },
+  });
+  const source = '--local "it\'s"';
+  const command = { action: "marketplace add", source, scope: "project", local: true } as const;
+
+  // act
+  const items = await runMarketCommand(handlers, command, ctx, runWithNothingLoaded());
+
+  // assert
+  assert.deepStrictEqual(
+    calls.map(([args, context, , view, value]) => [args, context === ctx, view, value]),
+    [["--scope project --local", true, undefined, source]],
+  );
+  assert.deepStrictEqual(items, []);
 });
 
 for (const { title, prepare, expected } of [

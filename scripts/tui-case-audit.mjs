@@ -106,13 +106,15 @@ function checkInventory(visual, rows, examples) {
     );
   }
 
+  // The cases before a browser opens have no route.
+  const isAdmission = (id) => /^A\d/u.test(id);
   requireSet(
-    rows.filter((r) => !r.id.startsWith("A")).map((r) => r.id),
+    rows.filter((r) => !isAdmission(r.id)).map((r) => r.id),
     visual.map((c) => c.id),
     "visual cases",
   );
   requireSet(
-    rows.map((r) => r.id).filter((id) => id.startsWith("A")),
+    rows.map((r) => r.id).filter(isAdmission),
     [
       "A1",
       "A2",

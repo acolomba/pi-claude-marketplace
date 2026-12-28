@@ -11,8 +11,7 @@ Feature: Plugin TUI browse
       """
     Then the plugin browser shows these rows:
       """
-      No marketplaces. After closing, run
-      /claude:plugin marketplace add <source>
+      No marketplaces. Run Bootstrap, or add one in Marketplaces.
       """
     Then the plugin browser shows these hints:
       """
@@ -33,8 +32,7 @@ Feature: Plugin TUI browse
       """
     Then the plugin browser shows these rows:
       """
-      No marketplaces. After closing, run
-      /claude:plugin marketplace add <source>
+      No marketplaces. Run Bootstrap, or add one in Marketplaces.
       """
     Then the plugin browser shows these hints:
       """

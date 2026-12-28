@@ -702,8 +702,12 @@ describe("emptyText", () => {
       "No installed plugins match " + search + " in User scope. Esc clears the search.",
     ],
     [
-      { place: "marketplaces", query: "" },
-      "No marketplaces. After closing, run\n/claude:plugin marketplace add <source>",
+      { place: "browse", query: "x", scope: "user", blank: true },
+      "No marketplaces. Run Bootstrap, or add one in Marketplaces.",
+    ],
+    [
+      { place: "marketplaces", query: "x", scope: "user", blank: true },
+      "No marketplaces. Add one or run Bootstrap.",
     ],
     [
       { place: "marketplaces", query: "", scope: "user", unrecorded: true },

@@ -1,10 +1,12 @@
 import assert from "node:assert/strict";
 import test from "node:test";
 
+import { parsePluginSource } from "../../../extensions/pi-claude-marketplace/domain/source.ts";
 import {
   bootstrap,
   isMarketCommand,
   marketArgs,
+  sourceKey,
 } from "../../../extensions/pi-claude-marketplace/edge/browser/market-command.ts";
 
 test("PBM-03: Bootstrap adds the official marketplace to User and takes no argument", () => {
@@ -20,8 +22,34 @@ test("PBM-03: Bootstrap adds the official marketplace to User and takes no argum
   assert.equal(args, "");
 });
 
+for (const { scope, local, expected } of [
+  { scope: "user", local: false, expected: "--scope user" },
+  { scope: "project", local: true, expected: "--scope project --local" },
+] as const) {
+  test("PBM-01: an Add gives its handler " + expected + " and no source", () => {
+    // act
+    const args = marketArgs({ action: "marketplace add", source: "./tools", scope, local });
+
+    // assert
+    assert.equal(args, expected);
+  });
+}
+
+test("the key of a source tells sources apart and shows no credential", () => {
+  // act
+  const [first, again, other] = ["demo", "demo", "test"].map((password) =>
+    sourceKey(parsePluginSource("https://alice:" + password + "@example.test/m.git")),
+  );
+
+  // assert
+  assert.equal(first, again);
+  assert.notEqual(first, other);
+  assert.match(first ?? "", /^[\da-f]{64}$/u);
+});
+
 for (const { action, expected } of [
   { action: "bootstrap", expected: true },
+  { action: "marketplace add", expected: true },
   { action: "fetch", expected: false },
   { action: "update", expected: false },
   { action: "install", expected: false },

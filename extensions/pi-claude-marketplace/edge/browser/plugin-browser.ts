@@ -2,7 +2,7 @@
 import assert from "node:assert/strict";
 import { once } from "node:events";
 
-import { isKeyRelease, parseKey, visibleWidth } from "@earendil-works/pi-tui";
+import { isKeyRelease, parseKey, visibleWidth, wrapTextWithAnsi } from "@earendil-works/pi-tui";
 
 import { marketplaceDescription } from "../marketplace-counts.ts";
 
@@ -40,7 +40,7 @@ import {
 import { caption, clean, cleanLine, cut, plain, proseRows, safeProse } from "./browser-text.ts";
 import { bulkText, isStuck, unfinishedOf } from "./bulk-outcome.ts";
 import { versionStep } from "./change-outcome.ts";
-import { emptyHints, installHint, pluginHints } from "./footer-hints.ts";
+import { emptyHints, installHint, pluginHints, sourceHint } from "./footer-hints.ts";
 import {
   componentSummary,
   infoRows,
@@ -65,6 +65,7 @@ import {
 } from "./install-form.ts";
 import { type InstallOutcome, unavailableText } from "./install-outcome.ts";
 import { bootstrap, isMarketCommand, type MarketCommand } from "./market-command.ts";
+import { addCommand, type AddForm, newAddForm } from "./market-forms.ts";
 import { clearQuestion, messagePage, messageRows, messagesIn, perWidth } from "./message-rows.ts";
 import { noticeRows } from "./notice-rows.ts";
 import { renewInspection, renewPages, withMembers } from "./open-pages.ts";
@@ -111,7 +112,7 @@ import {
   membersOf,
   toggleCheck,
 } from "./selection.ts";
-import { isTypable, shownCommands, shownText } from "./shown-command.ts";
+import { isTypable, shownCommands, shownSource, shownText } from "./shown-command.ts";
 import { tabAfter, tabs, tabStrip } from "./tab-strip.ts";
 import { CutRing, SearchEditor, typedText } from "./text-editor.ts";
 import { omissionLine, versionLine } from "./update-form.ts";
@@ -318,6 +319,8 @@ export interface BrowserResult {
   readonly bulk?: BulkReport | undefined;
   /** How a command about marketplaces ended, in words. */
   readonly market?: MarketEnd | undefined;
+  /** The command that ran, when it is not the one that the user submitted. */
+  readonly ran?: PluginChange | BulkInstall | MarketCommand;
 }
 
 /** The source may belong to User even when Project owns the new installation. */
@@ -384,8 +387,6 @@ export interface Outcome
     Partial<Pick<Message, "unfinished" | "needing" | "confirmed" | "shownOffer">> {
   /** What a failed read printed, for the page of the message. No command ran after it. */
   readonly details?: readonly string[];
-  /** The command that ran, when it is not the one that the user submitted. */
-  readonly ran?: PluginChange | BulkInstall;
   /** How an install of several plugins ended, in words. */
   readonly end?: FetchEnd;
   /** The plugins of an install of several ones that are no longer checked after it. */
@@ -464,6 +465,10 @@ interface PrunePage {
 interface BootstrapPage {
   readonly kind: "bootstrap";
 }
+/** The form that adds a marketplace. Its first item is the source, which is a field. */
+interface AddPage extends AddForm {
+  readonly kind: "add";
+}
 /** The Info of a plugin or a marketplace. Each frame takes its text from the record. */
 interface InfoPage {
   readonly kind: "info";
@@ -488,9 +493,13 @@ type Page =
   | ChangePage
   | PrunePage
   | BootstrapPage
+  | AddPage
   | InfoPage
   /** A text that stays as it was read. */
   | { kind: "document"; lines: DocumentLine[] };
+/** The pages that run a command from their items. None of these does anything while one runs. */
+const formKinds = ["change", "prune", "bootstrap", "add", "form", "batch", "remove"] as const;
+type FormPage = Extract<Page, { readonly kind: (typeof formKinds)[number] }>;
 type ListRecord = PluginEntry | MarketPage | FilterRow | Message;
 interface Position {
   page: Page;
@@ -554,6 +563,7 @@ const resultLabels = new Map<Command["action"], string>([
 const scopeChoices = ["all", "project", "user"] as const;
 const pageSteps: Record<string, 1 | -1> = { pageDown: 1, pageUp: -1 };
 const tabSteps: Record<string, 1 | -1> = { right: 1, tab: 1, left: -1, "shift+tab": -1 };
+const sourceExamples = "owner/repo, Git URL, catalog URL or local path";
 const logo = ["⡏⠉⣉⣉⣉⣉⣉⢹", "⡇⠶⢿⡾⢷⡿⠉⢸", "⣇⣀⣘⣃⣘⣃⣀⣸"];
 const scopeNames = { project: "Project (this repository)", user: "User (all projects)" };
 const nouns: Record<Tab, string> = {
@@ -585,6 +595,10 @@ const movable = new Set<PluginEntry["status"]>([
 /** What a read of a plugin asks for beside its own facts. */
 function updateCheckOf({ status }: PluginEntry): UpdateCheck | undefined {
   return movable.has(status) ? updateCheck : undefined;
+}
+
+function isForm(page: Page): page is FormPage {
+  return (formKinds as readonly string[]).includes(page.kind);
 }
 
 function isUpdateForm(page: Page): page is Form & { readonly operation: "update" } {
@@ -1008,6 +1022,8 @@ export class PluginBrowser {
   private readonly ring = new CutRing();
   private readonly editor = new SearchEditor(this.ring);
   private editing = false;
+  /** The source on the form that adds a marketplace. */
+  private readonly source = new SearchEditor(this.ring);
   private width = 0;
   private height = 0;
   private closed = false;
@@ -1322,6 +1338,19 @@ export class PluginBrowser {
     const isCatalog = page.kind === "catalog" && (this.editing || page.market.plugins.length > 0);
     return page.kind === "filters" || isCatalog;
   }
+  /** Whether the marker is on the source of the form that adds a marketplace. */
+  private isOnSource(): boolean {
+    return this.page.kind === "add" && this.position.cursor === 0;
+  }
+  /** The source, while it has the keyboard. The form of a running command keeps its text. */
+  private get sourceField(): SearchEditor | undefined {
+    const isRunning = this.work?.start === this.position;
+    return this.isOnSource() && !isRunning ? this.source : undefined;
+  }
+  /** The field that has the keyboard. */
+  private get activeField(): SearchEditor | undefined {
+    return this.editing ? this.editor : this.sourceField;
+  }
   /** The search of the current list, or an empty text on every other page. */
   private get query(): string {
     const { page } = this;
@@ -1378,6 +1407,14 @@ export class PluginBrowser {
 
     const { tab } = this;
     const controls = this.hasRecords(tab) ? this.recordControls() : [];
+    if (tab === "Marketplaces") {
+      controls.push(
+        this.control("Add marketplace", "n", () => {
+          this.openAdd();
+        }),
+      );
+    }
+
     if ((tab === "Browse" || tab === "Marketplaces") && !isAdded(this.markets, bootstrap)) {
       controls.push(
         this.control("Bootstrap", "b", () => {
@@ -1391,6 +1428,11 @@ export class PluginBrowser {
   private openBootstrap(): void {
     this.editing = false;
     this.push({ kind: "bootstrap" });
+  }
+  private openAdd(): void {
+    this.editing = false;
+    this.source.open("");
+    this.push({ kind: "add", ...newAddForm() });
   }
   /** TUI-S40: a tab without a record has nothing to narrow, so it has none of these. */
   private recordControls(): Control[] {
@@ -1443,9 +1485,11 @@ export class PluginBrowser {
   /** A control that opens a page, by a click on its text or by Ctrl and its letter. */
   private control(label: string, letter: string, run: () => void): Control {
     const name = label + " " + this.muted("^" + letter.toUpperCase());
-    const text = this.isBlank()
-      ? this.accent("❯ ") + this.options.theme.inverse(name)
-      : "  " + name;
+    // Without a list, the first control has the marker.
+    const text =
+      this.isBlank() && label === this.rootItems()[0]?.label
+        ? this.accent("❯ ") + this.options.theme.inverse(name)
+        : "  " + name;
     return { pieces: [{ text, run }], key: "ctrl+" + letter, run };
   }
   private chooseScope(scope: ScopeChoice): void {
@@ -1804,19 +1848,22 @@ export class PluginBrowser {
     }
 
     if (hasLayers) {
-      items.push({
-        label: "Configuration",
-        options: [
-          { name: "Base", selected: !form.local },
-          { name: "Local", selected: form.local },
-        ],
-        run: () => {
-          form.local = !form.local;
-        },
-      });
+      items.push(this.layerItem(form));
     }
 
     return items;
+  }
+  private layerItem(form: { local: boolean }): Item {
+    return {
+      label: "Configuration",
+      options: [
+        { name: "Base", selected: !form.local },
+        { name: "Local", selected: form.local },
+      ],
+      run: () => {
+        form.local = !form.local;
+      },
+    };
   }
   private scopeItem(scope: Scope, changeScope: (scope: Scope) => void): Item {
     return {
@@ -2384,6 +2431,10 @@ export class PluginBrowser {
     });
   }
   private actions(page: Page): Item[] {
+    if (isForm(page)) {
+      return this.heldItems(this.formActions(page));
+    }
+
     switch (page.kind) {
       case "message":
         return this.messageItems(this.current(page.message));
@@ -2401,24 +2452,35 @@ export class PluginBrowser {
         return this.bulkItems();
       case "scopes":
         return this.scopeItems();
+      case "detail":
+        return this.detailItems(page);
+      case "clear":
+        return this.confirmation("Clear", () => {
+          this.options.session.clear();
+          this.back();
+        });
+    }
+  }
+  private formActions(page: FormPage): Item[] {
+    switch (page.kind) {
       case "change":
-        return this.heldItems(this.changeItems(page));
+        return this.changeItems(page);
       case "prune":
-        return this.heldItems(this.pruneItems(page));
+        return this.pruneItems(page);
       case "bootstrap": {
         const run = () => {
           this.runMarket(bootstrap);
         };
 
-        return this.heldItems([{ label: "Bootstrap", run }]);
+        return [{ label: "Bootstrap", run }];
       }
 
-      case "detail":
-        return this.detailItems(page);
+      case "add":
+        return this.addItems(page);
       case "form":
-        return this.heldItems(this.formItems(page));
+        return this.formItems(page);
       case "batch":
-        return this.heldItems(this.batchItems(page));
+        return this.batchItems(page);
       case "remove": {
         const submit = () => {
           this.submit(page);
@@ -2426,14 +2488,8 @@ export class PluginBrowser {
 
         const items = this.confirmation("Uninstall", submit);
         const { canRun } = removalQuestion(page.expectedRemoval, page.detail.dependents);
-        return this.heldItems(canRun ? items : items.slice(0, 1));
+        return canRun ? items : items.slice(0, 1);
       }
-
-      case "clear":
-        return this.confirmation("Clear", () => {
-          this.options.session.clear();
-          this.back();
-        });
     }
   }
   private rootItems(): Item[] {
@@ -2442,10 +2498,33 @@ export class PluginBrowser {
     };
 
     if (this.isBlank()) {
-      return [{ label: "Bootstrap", run }];
+      const add = () => {
+        this.openAdd();
+      };
+
+      const isMarkets = this.tab === "Marketplaces";
+      return [isMarkets ? { label: "Add marketplace", run: add } : { label: "Bootstrap", run }];
     }
 
     return this.tab === "Settings" ? [this.reloadItem()] : [];
+  }
+  /** The items of the form that adds a marketplace. Enter on the source runs the command too. */
+  private addItems(form: AddPage): Item[] {
+    const run = () => {
+      const command = addCommand(form, this.source.text);
+      if (command) {
+        this.runMarket(command);
+      }
+    };
+
+    return [
+      { label: "Source", run },
+      this.scopeItem(form.scope, (scope) => {
+        form.scope = scope;
+      }),
+      this.layerItem(form),
+      { label: "Add marketplace", run },
+    ];
   }
   private bulkItems(): Item[] {
     const run = () => {
@@ -2572,7 +2651,9 @@ export class PluginBrowser {
     this.begin(command, subject, (work) => this.execute(command, work));
   }
   private runMarket(command: MarketCommand): void {
-    const subject = { target: clean(command.marketplace), place: "", from: undefined };
+    const isAdd = command.action === "marketplace add";
+    const target = isAdd ? shownSource(command.source) : command.marketplace;
+    const subject = { target, place: "", from: undefined };
     this.begin(command, subject, (work) => this.execute(command, work));
   }
   /** The scopes to choose from. One without a source is no item, so the marker passes it. */
@@ -2991,6 +3072,9 @@ export class PluginBrowser {
       await this.renewForm(form, offerOf(form).plugin);
     } else if (isThere && this.page.kind === "remove") {
       await this.ask(this.page);
+    } else if (isThere && this.page.kind === "add") {
+      // The user corrects the source next.
+      this.openField();
     } else {
       this.readMissing();
     }
@@ -3037,7 +3121,7 @@ export class PluginBrowser {
   /**
    * Whether the form stays for another attempt: that of a batch that installed nothing
    * and left plugins on it, one whose other choice can make the change, that of a
-   * Bootstrap that did not add the marketplace, and that of
+   * Bootstrap or an Add that did not add the marketplace, and that of
    * several plugins of which none moved and one failed or was not started. The question
    * of a removal stays when it has to name more.
    */
@@ -3046,7 +3130,7 @@ export class PluginBrowser {
     return (
       (page.kind === "batch" && outcome.installed?.length === 0) ||
       (page.kind === "form" && asksForChoice(outcome)) ||
-      (page.kind === "bootstrap" && outcome.market?.mayRetry !== false) ||
+      ((page.kind === "bootstrap" || page.kind === "add") && outcome.market?.added === undefined) ||
       ((page.kind === "change" || page.kind === "prune") &&
         outcome.bulk !== undefined &&
         isStuck(outcome.bulk)) ||
@@ -3057,8 +3141,7 @@ export class PluginBrowser {
   }
   /** Goes back from the form that led to the operation. */
   private leaveForm(): void {
-    const forms = ["form", "batch", "remove", "scopes", "change", "prune", "bootstrap"];
-    while (forms.includes(this.page.kind)) {
+    while (isForm(this.page) || this.page.kind === "scopes") {
       this.back();
     }
   }
@@ -3091,7 +3174,7 @@ export class PluginBrowser {
       lines: [text, ...causes],
       isError,
       scopes: scopesOf(command),
-      commands: shownCommands(command).map(shownText),
+      commands: shownCommands(command),
       selection: selectionOf(command),
       from,
       mayRetry: isError && isRepeatable(command, outcome),
@@ -3171,7 +3254,8 @@ export class PluginBrowser {
       return;
     }
 
-    const added = this.findMarket(command.marketplace, command.scope);
+    const { marketplace, scope } = command;
+    const added = this.markets.find((m) => m.name === marketplace && m.scope === scope);
     if (!added) {
       return;
     }
@@ -3306,7 +3390,7 @@ export class PluginBrowser {
 
     // Wide characters, combining marks and pastes have no key name. A field also
     // knows forms of Home and End that have none.
-    if (!this.editing && key === undefined && typedText(data) === undefined) {
+    if (!this.activeField && key === undefined && typedText(data) === undefined) {
       return;
     }
 
@@ -3479,6 +3563,8 @@ export class PluginBrowser {
     } else if (control) {
       this.editor.endChain();
       control.run();
+    } else if (this.sourceField) {
+      this.editSource(data, key);
     } else if (this.editing) {
       this.edit(data, key);
     } else if (key === "i" && this.members().length) {
@@ -3518,6 +3604,14 @@ export class PluginBrowser {
       this.searchTyped();
     }
   }
+  /** TUI-S89: in the source, Enter runs the command and Down goes to the choices. */
+  private editSource(data: string, key: string | undefined): void {
+    if (key === "enter" || key === "down") {
+      this.select(key, false);
+    } else {
+      this.source.handle(data);
+    }
+  }
   /** The first marketplace that the search of Filters found, or no index. */
   private firstMatch(): number {
     const rows = this.entries();
@@ -3544,9 +3638,12 @@ export class PluginBrowser {
     this.tab = tab;
     this.position = newPosition({ kind: "root" });
   }
-  /** Gives the keyboard to the search field, with the caret after its text (TUI-S86). */
+  /** Gives the keyboard to the field of the page, with the caret after its text (TUI-S86). */
   private openField(): void {
-    if (this.editing) {
+    if (this.page.kind === "add") {
+      this.position.cursor = 0;
+      this.source.moveToEnd();
+    } else if (this.editing) {
       this.editor.moveToEnd();
     } else {
       this.editor.open(this.query);
@@ -3669,6 +3766,10 @@ export class PluginBrowser {
     } else {
       this.moveTo(cursor + delta, delta);
     }
+
+    if (this.isOnSource()) {
+      this.openField();
+    }
   }
   private turnPage(direction: 1 | -1): void {
     // The height of a page is unknown until the next frame.
@@ -3746,7 +3847,8 @@ export class PluginBrowser {
       case "prune":
       case "bootstrap":
         return caption(page.kind);
-
+      case "add":
+        return "Add marketplace";
       case "message":
         return "Message";
       case "document":
@@ -3925,6 +4027,26 @@ export class PluginBrowser {
   private buttons(): Row[] {
     return this.items.flatMap((item, index) => this.itemRows(item, index));
   }
+  /**
+   * The source as the first item of its form. Without the keyboard it shows its start. A
+   * text never wraps, but the hint does.
+   */
+  private sourceRows(): Row[] {
+    const { theme } = this.options;
+    const { text } = this.source;
+    const label = "Source: ";
+    const room = this.width - 9 - label.length;
+    const paint = (row: string) => (this.isOnSource() ? this.accent(row) : row);
+    const shown =
+      this.sourceField?.render(room, theme, sourceExamples) ??
+      (text ? cut(plain(text), room) : sourceExamples);
+    const lead = "  " + paint(this.isOnSource() ? "❯ " : "  ");
+    return wrapTextWithAnsi(label + shown, this.width - 9).map((row, index) =>
+      this.listRow((index ? "    " : lead) + paint(row), label, () => {
+        this.openField();
+      }),
+    );
+  }
   /** The rows of an item. Each option of a choice is a target of its own (TUI-S83). */
   private itemRows({ label, options, checked, note, run }: Item, index: number): Row[] {
     const pos = this.position;
@@ -4059,6 +4181,10 @@ export class PluginBrowser {
     ];
   }
   private body(page: Page, space: number): Line[] {
+    if (isForm(page)) {
+      return this.formBody(page, space);
+    }
+
     switch (page.kind) {
       case "root":
         return this.tab === "Settings" ? this.buttons() : this.list(space);
@@ -4070,6 +4196,22 @@ export class PluginBrowser {
         return this.buttons();
       case "scopes":
         return this.scopeRows();
+      case "message":
+        return this.message(this.current(page.message), space);
+      case "document":
+        return this.document(page.lines.map(cleanLine), space);
+      case "info":
+        return this.document(infoLines(page).map(cleanLine), space);
+      case "detail":
+        return [...this.details(page, space), ...this.buttons()];
+      case "market":
+        return this.marketRows(page);
+      case "clear":
+        return this.question(clearQuestion(this.options.session.messages.length), space);
+    }
+  }
+  private formBody(page: FormPage, space: number): Line[] {
+    switch (page.kind) {
       case "change":
         return this.changeRows(page);
       case "prune": {
@@ -4083,16 +4225,8 @@ export class PluginBrowser {
           "      Download the official catalog.",
           ...this.buttons(),
         ];
-      case "message":
-        return this.message(this.current(page.message), space);
-      case "document":
-        return this.document(page.lines.map(cleanLine), space);
-      case "info":
-        return this.document(infoLines(page).map(cleanLine), space);
-      case "detail":
-        return [...this.details(page, space), ...this.buttons()];
-      case "market":
-        return this.marketRows(page);
+      case "add":
+        return [...this.sourceRows(), ...this.buttons().slice(1)];
       case "form":
       case "batch":
         return this.form(page, space);
@@ -4101,8 +4235,6 @@ export class PluginBrowser {
           removalQuestion(page.expectedRemoval, page.detail.dependents).lines,
           space,
         );
-      case "clear":
-        return this.question(clearQuestion(this.options.session.messages.length), space);
     }
   }
 
@@ -4124,8 +4256,13 @@ export class PluginBrowser {
       return emptyText({ place: "installed", query, scope });
     }
 
+    if (!this.markets.length) {
+      const place = this.tab === "Browse" ? "browse" : "marketplaces";
+      return emptyText({ place, query, blank: true });
+    }
+
     const unrecorded = scope !== "all" && !this.markets.some((m) => m.scope === scope);
-    if (this.tab === "Marketplaces" || !this.markets.length) {
+    if (this.tab === "Marketplaces") {
       return emptyText({ place: "marketplaces", query, scope, unrecorded });
     }
 
@@ -4436,6 +4573,10 @@ export class PluginBrowser {
   }
   private hint(): string {
     const wide = this.width >= 70;
+    if (this.sourceField) {
+      return sourceHint;
+    }
+
     if (this.editing) {
       return this.fieldHint(wide ? "← → tabs" : "←→ tabs");
     }
@@ -4515,7 +4656,7 @@ export class PluginBrowser {
       help.push(...questionKeys(this.items.length));
     }
 
-    if (this.editing && this.ring.latest() !== undefined) {
+    if (this.activeField && this.ring.latest() !== undefined) {
       help.push("Ctrl+Y paste deleted text");
     }
 

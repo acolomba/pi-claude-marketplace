@@ -67,7 +67,7 @@
 // which belongs to test/orchestrators/marketplace/add.test.ts.
 
 import assert from "node:assert/strict";
-import { mkdir, mkdtemp, rm, stat, writeFile } from "node:fs/promises";
+import { mkdir, mkdtemp, readFile, rename, rm, stat, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import path from "node:path";
 import { test, type TestContext } from "node:test";
@@ -480,6 +480,93 @@ test("adds a path source without ever reaching the git port it was handed (NFR-5
   assert.strictEqual(gitProcessRuns(), 0);
   verifyBoundary();
 });
+
+test("PBM-01: adds exactly the source that it gets as a value, with the options of the arguments", async (t) => {
+  // arrange
+  const { cwd, sourceTree, gitProcessRuns } = await createHermeticScope(t, "value");
+  const { ctx, notifications, verifyBoundary } = createNotificationBoundary(1, {
+    value: cwd,
+    reads: 1,
+  });
+  const git = createGitPort(sourceTree);
+  const addHandler = makeAddHandler(createAddDeps(git.gitOps));
+  const source = path.join(sourceTree, `it's "my" tools --scope`);
+  await mkdir(source);
+  await rename(path.join(sourceTree, ".claude-plugin"), path.join(source, ".claude-plugin"));
+
+  // act
+  await addHandler(
+    "--scope project --local",
+    ctx,
+    runWithNothingLoaded(),
+    { scope: "user" },
+    source,
+  );
+
+  // assert
+  const config = await readFile(locationsFor("project", cwd).localConfigJsonPath, "utf8");
+  assert.deepStrictEqual(notifications, [{ message: PROJECT_ADDED_ROW }]);
+  assert.deepStrictEqual(await readAddFootprint(cwd), {
+    user: { state: false, config: false, localConfig: false },
+    project: { state: true, config: false, localConfig: true },
+  });
+  assert.deepStrictEqual((JSON.parse(config) as { marketplaces: unknown }).marketplaces, {
+    seeded: { source },
+  });
+  assert.strictEqual(gitProcessRuns(), 0);
+  verifyBoundary();
+});
+
+test("PBM-01: reads a value that starts with dashes as a source and as no option", async (t) => {
+  // arrange
+  const { cwd, sourceTree, gitProcessRuns } = await createHermeticScope(t, "value-dashes");
+  const { ctx, notifications, verifyBoundary } = createNotificationBoundary(1, {
+    value: cwd,
+    reads: 1,
+  });
+  const git = createGitPort(sourceTree);
+  const addHandler = makeAddHandler(createAddDeps(git.gitOps));
+
+  // act
+  await addHandler("", ctx, runWithNothingLoaded(), undefined, "--local");
+
+  // assert
+  assert.deepStrictEqual(notifications, [
+    {
+      message:
+        "A marketplace operation has failed.\n\n" +
+        "\u2298 --local [user] (failed) {unsupported source}",
+      severity: "error",
+    },
+  ]);
+  assert.deepStrictEqual(await readAddFootprint(cwd), NOTHING_WRITTEN);
+  assert.strictEqual(gitProcessRuns(), 0);
+  verifyBoundary();
+});
+
+for (const { args, message } of [
+  { args: URL_SOURCE, message: "Too many arguments." },
+  { args: "--frobnicate", message: 'Unknown flag: "--frobnicate".' },
+]) {
+  test(`PBM-01: refuses ${args} beside a source that is a value`, async (t) => {
+    // arrange
+    const { cwd, sourceTree, gitProcessRuns } = await createHermeticScope(t, "value-surplus");
+    const { ctx, notifications, verifyBoundary } = createNotificationBoundary(1);
+    const git = createGitPort(sourceTree);
+    const addHandler = makeAddHandler(createAddDeps(git.gitOps));
+
+    // act
+    await addHandler(args, ctx, runWithNothingLoaded(), undefined, sourceTree);
+
+    // assert
+    assert.deepStrictEqual(notifications, [
+      { message: `${message}\n\n${USAGE}`, severity: "error" },
+    ]);
+    assert.deepStrictEqual(await readAddFootprint(cwd), NOTHING_WRITTEN);
+    assert.strictEqual(gitProcessRuns(), 0);
+    verifyBoundary();
+  });
+}
 
 test("D-SG-17: reads the typed source in the command-line form, which refuses an ssh:// URL", async (t) => {
   // arrange

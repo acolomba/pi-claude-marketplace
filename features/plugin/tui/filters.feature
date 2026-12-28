@@ -50,7 +50,7 @@ Feature: Plugin TUI filters
     When the user presses "Right" in the plugin browser
     Then the plugin browser shows these controls:
       """
-      Scope ^S: (x) All  ( ) Project  ( ) User   Bootstrap ^B
+      Scope ^S: (x) All  ( ) Project  ( ) User   Add marketplace ^N   Bootstrap ^B
       """
     Then the plugin browser shows these rows:
       """
@@ -140,7 +140,7 @@ Feature: Plugin TUI filters
     When the user presses "Right Right Ctrl+S Ctrl+S" in the plugin browser
     Then the plugin browser shows these controls:
       """
-      Scope ^S: ( ) All  ( ) Project  (x) User   Bootstrap ^B
+      Scope ^S: ( ) All  ( ) Project  (x) User   Add marketplace ^N   Bootstrap ^B
       """
     Then the plugin browser shows these rows:
       """
@@ -155,7 +155,7 @@ Feature: Plugin TUI filters
     When the user types "zzz" in the plugin browser
     Then the plugin browser shows these controls:
       """
-      Scope ^S: ( ) All  (x) Project  ( ) User   Bootstrap ^B
+      Scope ^S: ( ) All  (x) Project  ( ) User   Add marketplace ^N   Bootstrap ^B
       """
     Then the plugin browser shows these rows:
       """

@@ -1,18 +1,23 @@
 /** @fileoverview The commands about marketplaces, as the browser holds them and as a user types them. */
 
+import { createHash } from "node:crypto";
+
+import { sourceLogical, type ParsedSource } from "../../domain/source.ts";
 import { BOOTSTRAP_MARKETPLACE_NAME } from "../../orchestrators/plugin/bootstrap.ts";
 
-/**
- * A command about a marketplace. Its action is what a user types. Bootstrap adds the official
- * marketplace, always to Base of User.
- */
-export interface MarketCommand {
-  readonly action: "bootstrap";
-  readonly marketplace: typeof BOOTSTRAP_MARKETPLACE_NAME;
-  readonly scope: "user";
+import type { Scope } from "../../shared/types.ts";
+
+/** Adds the marketplace of a source that the user typed. */
+export interface AddCommand {
+  readonly action: "marketplace add";
+  /** As typed, so it can hold a credential. Only its handler and Retry read it. */
+  readonly source: string;
+  /** The name of the marketplace, which only its catalog has. Known once it is added. */
+  readonly marketplace?: string;
+  readonly scope: Scope;
+  readonly local: boolean;
   /** What only a command on plugins has. */
   readonly plugin?: undefined;
-  readonly local?: undefined;
   readonly partial?: undefined;
   readonly mapModel?: undefined;
   readonly keepData?: undefined;
@@ -20,20 +25,43 @@ export interface MarketCommand {
   readonly dryRun?: undefined;
 }
 
-export const bootstrap: MarketCommand = {
+/** Adds the official marketplace, always to Base of User. */
+export interface BootstrapCommand extends Omit<
+  AddCommand,
+  "action" | "source" | "marketplace" | "scope" | "local"
+> {
+  readonly action: "bootstrap";
+  readonly marketplace: typeof BOOTSTRAP_MARKETPLACE_NAME;
+  readonly scope: "user";
+  readonly local?: undefined;
+}
+
+/** A command about a marketplace. Its action is what a user types. */
+export type MarketCommand = AddCommand | BootstrapCommand;
+
+export const bootstrap: BootstrapCommand = {
   action: "bootstrap",
   marketplace: BOOTSTRAP_MARKETPLACE_NAME,
   scope: "user",
 };
 
 export function isMarketCommand(command: { readonly action: string }): command is MarketCommand {
-  return command.action === "bootstrap";
+  return command.action === "bootstrap" || command.action === "marketplace add";
 }
 
 /**
- * The arguments of the typed command, for its handler and for the shown command. Bootstrap
+ * The options of the typed command, for its handler and for the shown command. Bootstrap
  * takes none: its marketplace, its scope and its configuration are fixed.
  */
-export function marketArgs(_command: MarketCommand): string {
-  return "";
+export function marketArgs(command: MarketCommand): string {
+  if (command.action === "bootstrap") {
+    return "";
+  }
+
+  return "--scope " + command.scope + (command.local ? " --local" : "");
+}
+
+/** A hash, because a source can hold a credential and the browser keeps this for Retry. */
+export function sourceKey(source: ParsedSource): string {
+  return createHash("sha256").update(sourceLogical(source)).digest("hex");
 }

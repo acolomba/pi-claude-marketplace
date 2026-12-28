@@ -3,7 +3,10 @@ import { describe, test } from "node:test";
 
 import { mock, when } from "strong-mock";
 
-import { bootstrapEnd } from "../../../extensions/pi-claude-marketplace/edge/browser/market-outcome.ts";
+import {
+  addEnd,
+  bootstrapEnd,
+} from "../../../extensions/pi-claude-marketplace/edge/browser/market-outcome.ts";
 import {
   captureTuiPresentations,
   notify,
@@ -87,7 +90,13 @@ describe("PBM-03: the end of a Bootstrap", () => {
     {
       title: "that added the marketplace",
       items: () => saying([added]),
-      expected: { text: addedText, causes: [], isError: false, mayRetry: false },
+      expected: {
+        text: addedText,
+        causes: [],
+        isError: false,
+        mayRetry: false,
+        added: official.name,
+      },
     },
     {
       title: "that found the marketplace says that it was there before",
@@ -97,6 +106,7 @@ describe("PBM-03: the end of a Bootstrap", () => {
         causes: [],
         isError: false,
         mayRetry: false,
+        added: official.name,
       },
     },
     {
@@ -148,6 +158,7 @@ describe("PBM-03: the end of a Bootstrap", () => {
         causes: ["broken"],
         isError: true,
         mayRetry: false,
+        added: official.name,
       },
     },
     {
@@ -215,4 +226,104 @@ describe("PBM-03: the end of a Bootstrap", () => {
     assert.match(result.causes[0] ?? "", /^git printed: https:\/\/.*github\.com\/x .*denied/u);
     assert.doesNotMatch(result.causes.join(" "), /alice|hunter2|\/home|[\p{Cc}\p{Bidi_Control}]/u);
   });
+});
+
+describe("PBM-01: the end of an Add", () => {
+  const command = { source: "../m/tools", scope: "user" } as const;
+  const tools = { ...official, name: "tools" } as const;
+  const elsewhere = { name: "tools", scope: "project" } as const;
+
+  for (const { title, markets, block, text } of [
+    {
+      title: "that added the marketplace",
+      markets: [{ ...elsewhere, name: "beta" }],
+      block: { ...tools, status: "added" },
+      text: "Added marketplace tools.",
+    },
+    {
+      title: "that added a marketplace which the other scope has too",
+      markets: [elsewhere],
+      block: { ...tools, status: "added" },
+      text: "Added marketplace tools in User scope.",
+    },
+    {
+      title: "that found the marketplace in its scope",
+      markets: [{ ...elsewhere, scope: "user" }],
+      block: { ...tools, status: "skipped", reasons: ["already added"] },
+      text: "Marketplace tools is already added in User scope.",
+    },
+  ] as const) {
+    test(title, async () => {
+      // arrange
+      const items = await saying([block]);
+
+      // act
+      const result = addEnd(items, command, markets);
+
+      // assert
+      assert.deepStrictEqual(result, {
+        text,
+        causes: [],
+        isError: false,
+        mayRetry: false,
+        added: "tools",
+      });
+    });
+  }
+
+  for (const { reason, mayRetry } of [
+    { reason: "duplicate name", mayRetry: false },
+    { reason: "unsupported source", mayRetry: false },
+    { reason: "source missing", mayRetry: true },
+    { reason: "lock held", mayRetry: true },
+  ] as const) {
+    test("that failed because of " + reason + " leaves the marketplace out", async () => {
+      // arrange
+      const items = await saying([failedWith([reason], new Error("Because."))]);
+
+      // act
+      const result = addEnd(items, command, []);
+
+      // assert
+      assert.deepStrictEqual(result, {
+        text: "Add marketplace failed: " + reason + ".",
+        causes: ["Because."],
+        isError: true,
+        mayRetry,
+      });
+    });
+  }
+
+  test("shows no control character of a name in a catalog", async () => {
+    // arrange
+    const items = await saying([{ ...tools, name: "to\u001b[2J\u202eols", status: "added" }]);
+
+    // act
+    const result = addEnd(items, command, []);
+
+    // assert
+    assert.equal(result.text, "Added marketplace to [2J ols.");
+    assert.equal(result.added, "to\u001b[2J\u202eols");
+  });
+
+  for (const source of [
+    "https://alice:hunter2@example.test/m",
+    "https://alice:hunter2/x@example.test/m",
+    "alice:hunter2@example.test/m",
+    "https://example.test/m.json?token=hunter2",
+  ]) {
+    test("shows no credential of " + source, async () => {
+      // arrange
+      const cause = new Error('Cannot add marketplace from "' + source + '": it is gone');
+      const failing = await saying([failedWith(["source missing"], cause)]);
+      const throwing = await saying([], cause);
+
+      // act
+      const results = [failing, throwing].map((items) => addEnd(items, { ...command, source }, []));
+
+      // assert
+      assert.match(results[0]?.causes.join("\n") ?? "", /^Cannot add marketplace from /u);
+      assert.doesNotMatch(JSON.stringify(results), /hunter2/u);
+    });
+  }
 });

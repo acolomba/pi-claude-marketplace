@@ -1262,6 +1262,7 @@ const lengths = {
   "G12-fade": 6,
   "G13-market": 16,
   "C11-forged": 9,
+  AD1: 16,
   BS1: 7,
   "BS2-browse": 9,
   "BS2-failed": 13,
@@ -1940,7 +1941,7 @@ async function stagedControls(folder, scenario, frames) {
   assert.doesNotMatch(text, /\? help|Pending/);
   assert.match(text, /Bootstrap \^B$/m);
   const content = {
-    E1: /1\/5 .*\n.*\n {2}❯ Bootstrap \^B\n.*No marketplaces.*\n.*marketplace add <source>/,
+    E1: /1\/5 .*\n.*\n {2}❯ Bootstrap \^B\n.*No marketplaces\. Run Bootstrap, or add one in\s+Marketplaces\./,
     "C9-start": /❯ \[ \] ○ app.*\n {10}│ ❯ Install/u,
     I1: /❯ \[ \] ○ formatter/,
   };
@@ -2634,7 +2635,6 @@ if (mode === "--negative") {
   test("each key that Pi lacks leaves its tabs with its entry, and stays without it", async () => {
     const letters = {
       "ctrl+a": "Actions ^A",
-      "ctrl+n": "Add marketplace ^N",
     };
     const keyed = Object.entries(unshipped).flatMap(([name, { keys = {} }]) =>
       Object.entries(keys).flatMap(([key, tabs]) => tabs.map((tab) => ({ name, key, tab }))),
@@ -2659,34 +2659,6 @@ if (mode === "--negative") {
       const app = open(listed, everyName);
       app.tab = pinTabs.indexOf("Installed");
       assert.ok(plainRows(app).some((row) => row.endsWith("   Actions ^A")));
-    });
-  });
-  test("the first control that Pi has takes the marker of an empty browser", async () => {
-    const { fixture } = cases.find(({ id }) => id === "E1");
-    const guidance = [
-      "❯ Bootstrap ^B",
-      "No marketplaces. After closing, run",
-      "/claude:plugin marketplace add <source>",
-    ];
-    await withPin((open) => {
-      const rows = (tab, names) => {
-        const app = open(fixture, names);
-        app.tab = pinTabs.indexOf(tab);
-        return plainRows(app)
-          .slice(3, -3)
-          .map((row) => row.trim())
-          .filter(Boolean);
-      };
-
-      for (const tab of ["Browse", "Marketplaces"]) {
-        assert.deepEqual(rows(tab, everyName), guidance);
-        const add = without("add marketplace");
-        assert.match(
-          rows(tab, add)[0],
-          /^❯ (?:Bootstrap \^B|Add marketplace \^N {3}Bootstrap \^B)$/u,
-        );
-        assert.match(rows(tab, add)[1], /^No marketplaces\. .*Bootstrap/u);
-      }
     });
   });
   test("a sentence of an empty list names no control that Pi lacks", async () => {
@@ -3036,7 +3008,7 @@ if (mode === "--negative") {
       ...["Q1", "Q2", "Q3", "U1", "U2", "V5", "V30"],
       ...["R31", "R32", "R33", "R34"],
       ...["E32", "E33", "E34", "E35", "E36"],
-      ...["BS1", "BS2", "BS3", "MV1"],
+      ...["BS1", "BS2", "BS3", "MV1", "AD1"],
       ...["B8", "B9", "P30", "P31", "P32", "P33", "P34"],
       "G1",
       "G2",

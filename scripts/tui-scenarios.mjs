@@ -29,13 +29,21 @@ import {
   scrollbar,
   scrollbarCell,
   searchField,
+  sourceField,
   stripMessages,
   withoutFreeBox,
 } from "../features/lib/plugin-picker.ts";
 
 import { catalogSource, referenceDescription } from "./tui-browser-cases.mjs";
 import { scenarios } from "./tui-gherkin.mjs";
-import { leaveOut, seed, seedFailure, seedResult, withReference } from "./tui-reference.mjs";
+import {
+  leaveOut,
+  officialName,
+  seed,
+  seedFailure,
+  seedResult,
+  withReference,
+} from "./tui-reference.mjs";
 import { lacks, pinTabs, unshipped, unshippedControls, unshippedRows } from "./tui-unshipped.mjs";
 
 const absent = await unshippedControls();
@@ -502,6 +510,9 @@ function fixtureFor(steps, title) {
 
   fixture.installations = fixture.installations.filter((p) => !p.isRemoved);
   readUpdates(fixture, offered);
+  fixture.published = [...offers]
+    .filter(([name]) => name !== officialName && !fixture.markets.some((m) => m.name === name))
+    .map(([name, plugins]) => ({ name, plugins }));
 
   return fixture;
 }
@@ -1238,19 +1249,22 @@ function hints(app) {
     );
 }
 
-/** Checks what the search field, the hints or the scrollbar show. */
+/** Checks what a field, the hints or the scrollbar show. */
 async function checkSearch(app, size, text, argument) {
   const events = [
     { kind: "resize", ...size },
     { kind: "output", text: app.render().join("\r\n") },
   ];
   const field = /^the search field (shows|keeps) (["'])(.+)\2$/u.exec(text);
+  const source = /^the source field shows "(.+)"$/u.exec(text);
   const bar = /^the scrollbar shows "(.+)"$/u.exec(text);
   if (field) {
     assert.deepEqual(await searchField(events), {
       focused: field[1] === "shows",
       text: pickerText(field[3]),
     });
+  } else if (source) {
+    assert.deepEqual(await sourceField(events), { focused: true, text: pickerText(source[1]) });
   } else if (text === "the plugin browser has no search field") {
     assert.equal(await searchField(events), undefined);
   } else if (bar || text === "the plugin browser has no scrollbar") {
@@ -1534,8 +1548,9 @@ function seedNotes(app, fixture) {
 }
 
 /**
- * The pin keeps the form or the question of an operation that failed. Pi leaves it, except
- * the page of Bootstrap and the form of an installation or a change of several plugins.
+ * The pin keeps the form or the question of an operation that failed. Pi leaves it, except the
+ * pages of Bootstrap and Add marketplace, and the form of an installation or a change of
+ * several plugins.
  */
 function leaveAfterFailure(app) {
   const handleInput = app.handleInput.bind(app);
@@ -1551,6 +1566,7 @@ function leaveAfterFailure(app) {
     const changesSeveral = ["update", "reinstall", "prune"].includes(operation) && !subject?.market;
     if (
       operation === "bootstrap" ||
+      operation === "marketplace add" ||
       changesSeveral ||
       (operation === "install" && Array.isArray(subject))
     ) {
@@ -1570,7 +1586,7 @@ function leaveAfterFailure(app) {
 function readFailure(setup, steps) {
   // The first failure that the scenario expects names the operation.
   const rows = steps.map(({ argument }) => argument?.docString?.content ?? "").join("\n");
-  const [, operation] = /⊘ (\w+) failed(?: for|:) /u.exec(rows) ?? [];
+  const [, operation] = /⊘ (\w+(?: marketplace)?) failed(?: for|:) /u.exec(rows) ?? [];
   const lost = setup.flatMap(
     ({ text }) => /^the git host answers 404 for the plugin "(.+)"$/u.exec(text)?.[1] ?? [],
   );

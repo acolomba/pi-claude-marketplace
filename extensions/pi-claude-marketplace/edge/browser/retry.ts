@@ -335,7 +335,8 @@ export function retrySelection(
   }
 
   if (isMarketCommand(selection)) {
-    return isAdded(markets, selection) ? undefined : selection;
+    const isOpen = selection.action === "bootstrap" && !isAdded(markets, selection);
+    return isOpen ? selection : undefined;
   }
 
   if (isBatch(selection)) {
