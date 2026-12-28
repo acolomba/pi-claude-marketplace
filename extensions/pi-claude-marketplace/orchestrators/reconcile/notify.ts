@@ -355,6 +355,7 @@ function willUpdateRow(move: PlannedMove): PendingMsg {
   const commits = revisionCommits(move);
   return {
     status: "will update",
+    ...(move.componentNames !== undefined && { componentNames: move.componentNames }),
     name: move.plugin,
     from: move.fromVersion,
     to: move.toVersion,
@@ -544,6 +545,7 @@ export function enabledMoveOutcome(
     name: move.plugin,
     // D-SG-22: the enable that materialized the move names its own clone.
     ...(enable === undefined ? {} : carriedClone(enable)),
+    ...(enable?.componentNames !== undefined && { componentNames: enable.componentNames }),
     scope: move.scope,
     from: move.fromVersion,
     to: move.toVersion,
@@ -1004,6 +1006,7 @@ function installedRowFromOutcome(outcome: PluginInstalledOutcome): PluginInstall
     status: "installed",
     name: outcome.plugin,
     ...carriedClone(outcome),
+    ...(outcome.componentNames !== undefined && { componentNames: outcome.componentNames }),
     ...(outcome.version !== undefined && { version: outcome.version }),
     dependencies: outcome.dependencies,
     ...(reasons.length > 0 && { reasons }),
@@ -1059,6 +1062,7 @@ export function enabledRowFromOutcome(
       status: "partially-installed",
       name: outcome.plugin,
       ...carriedClone(outcome),
+      ...(outcome.componentNames !== undefined && { componentNames: outcome.componentNames }),
       ...(outcome.version !== undefined && { version: outcome.version }),
       dependencies,
       reasons: [...reasons, ...narrowUnsupportedKinds(unsupported)],
@@ -1071,6 +1075,7 @@ export function enabledRowFromOutcome(
     status: "installed",
     name: outcome.plugin,
     ...carriedClone(outcome),
+    ...(outcome.componentNames !== undefined && { componentNames: outcome.componentNames }),
     ...(outcome.version !== undefined && { version: outcome.version }),
     dependencies,
     ...(reasons.length > 0 && { reasons }),
@@ -1134,6 +1139,7 @@ function backfilledRowFromOutcome(
       status: "installed",
       name: outcome.plugin,
       ...carriedClone(outcome),
+      ...(outcome.componentNames !== undefined && { componentNames: outcome.componentNames }),
       ...(outcome.version !== undefined && { version: outcome.version }),
       dependencies: outcome.dependencies,
       // WCONV-03: unconditional, because the prelude above always places the
@@ -1148,6 +1154,7 @@ function backfilledRowFromOutcome(
     status: "partially-installed",
     name: outcome.plugin,
     ...carriedClone(outcome),
+    ...(outcome.componentNames !== undefined && { componentNames: outcome.componentNames }),
     ...(outcome.version !== undefined && { version: outcome.version }),
     dependencies: outcome.dependencies,
     // SEV-05 / D-69-04: append the factual dropped-component kinds to the

@@ -754,6 +754,7 @@ describe("isScopeBearingListRow", () => {
       name: "recognizes a will-update row as not list-scope-bearing",
       row: {
         status: "will update",
+        componentNames: { from: "alpha", to: "tools" },
         name: "alpha",
         from: "1.0.0",
         to: "1.1.0",

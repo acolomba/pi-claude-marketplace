@@ -3459,6 +3459,48 @@ describe("buildReconcilePendingNotification", () => {
     });
   });
 
+  test("a pending move lists the old and new component names without a growth marker", () => {
+    // arrange
+    const move = {
+      scope: "project",
+      marketplace: "mp",
+      plugin: "demo",
+      fromVersion: "1.0.0",
+      toVersion: "1.0.0",
+      revisionChanged: false,
+      grew: false,
+      partial: false,
+      componentNames: { from: "demo", to: "tools" },
+    } as const;
+
+    // act
+    const pending = buildReconcilePendingNotification(
+      [reconcilePlan("project")],
+      new Set(),
+      new Map(),
+      { moves: [move], holds: [], declines: [] },
+    );
+
+    // assert
+    assert.deepStrictEqual(pending, {
+      marketplaces: [
+        {
+          name: "mp",
+          scope: "project",
+          plugins: [
+            {
+              status: "will update",
+              name: "demo",
+              from: "1.0.0",
+              to: "1.0.0",
+              componentNames: { from: "demo", to: "tools" },
+            },
+          ],
+        },
+      ],
+    });
+  });
+
   test("D-14: previews a catalog move as a will-update row with its version arrow", () => {
     // arrange
     const plans = [reconcilePlan("project")];
@@ -4604,6 +4646,50 @@ describe("D-SG-22: apply's rows and blocks name the transport of each GitHub clo
     ]);
   });
 
+  test("installed and partially installed rows keep the component names an enable or backfill changed", () => {
+    // arrange
+    const componentNames = { from: "demo", to: "tools" };
+    const enable = { kind: "plugin-enabled", ...where, componentNames } as const;
+    const backfill = {
+      kind: "plugin-backfilled",
+      ...where,
+      dependencies: [],
+      componentNames,
+      version: "1.0.0",
+    } as const;
+    const outcomes: readonly PerEntryOutcome[] = [
+      { kind: "plugin-installed", ...where, dependencies: [], componentNames },
+      enable,
+      { ...enable, unsupported: ["hooks"] },
+      { ...backfill, installable: true, unsupported: [] },
+      { ...backfill, installable: false, unsupported: ["hooks"] },
+    ];
+    const row = {
+      name: "demo",
+      componentNames: { from: "demo", to: "tools" },
+      dependencies: [],
+      severity: "info",
+      needsReload: true,
+    };
+
+    // act
+    const cascade = buildReconcileAppliedCascade(outcomes);
+
+    // assert
+    assert.deepStrictEqual(cascade.marketplaces[0]?.plugins, [
+      { ...row, status: "installed" },
+      { ...row, status: "installed" },
+      { ...row, status: "partially-installed", reasons: ["unsupported hooks"] },
+      { ...row, status: "installed", version: "1.0.0", reasons: ["components now supported"] },
+      {
+        ...row,
+        status: "partially-installed",
+        version: "1.0.0",
+        reasons: ["components now supported", "unsupported hooks"],
+      },
+    ]);
+  });
+
   test("a backfill names the clone of its move on both arms", () => {
     // arrange
     const backfill = {
@@ -4698,18 +4784,23 @@ describe("D-SG-22: apply's rows and blocks name the transport of each GitHub clo
 
   test("a held-down record moved and enabled names the clone its enable ran", () => {
     // act
-    const outcome = enabledMoveOutcome(DEMO_MOVE, {
-      kind: "plugin-enabled",
-      ...where,
-      version: "1.1.0",
-      clone: CLONE,
-    });
+    const outcome = enabledMoveOutcome(
+      { ...DEMO_MOVE, componentNames: { from: "demo", to: "planned" } },
+      {
+        kind: "plugin-enabled",
+        ...where,
+        version: "1.1.0",
+        clone: CLONE,
+        componentNames: { from: "demo", to: "actual" },
+      },
+    );
 
     // assert
     assert.deepStrictEqual(outcome.row, {
       status: "updated",
       name: "demo",
       clone: CLONE,
+      componentNames: { from: "demo", to: "actual" },
       scope: "project",
       from: DEMO_MOVE.fromVersion,
       to: DEMO_MOVE.toVersion,

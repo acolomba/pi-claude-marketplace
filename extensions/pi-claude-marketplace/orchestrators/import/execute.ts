@@ -110,7 +110,7 @@ import type { ExtensionContext } from "../../platform/pi-api.ts";
 import type { CompletionCache } from "../../shared/completion-cache.ts";
 import type { McpDependency } from "../../shared/concerns/soft-dep.ts";
 import type { NotificationRun } from "../../shared/notification-run.ts";
-import type { McpConfigNotice } from "../../shared/notification-types.ts";
+import type { ComponentNames, McpConfigNotice } from "../../shared/notification-types.ts";
 import type { Scope } from "../../shared/types.ts";
 import type { RollbackPartial } from "../../transaction/phase-ledger.ts";
 import type {
@@ -137,6 +137,7 @@ export interface MarketplaceSkipOutcome {
 
 export interface PluginInstalledOutcome extends CloneNoted {
   readonly kind: "plugin-installed";
+  readonly componentNames?: ComponentNames;
   readonly scope: Scope;
   readonly plugin: string;
   readonly marketplace: string;
@@ -755,6 +756,7 @@ function installedRow(
       marketplace: o.marketplace,
       plugin: o.plugin,
       ...carriedClone(o),
+      ...(o.componentNames !== undefined && { componentNames: o.componentNames }),
       ...(o.version !== undefined && { version: o.version }),
       ...o.enableSignals,
       ...(o.declaresAgents && { stagedAgents: true }),
@@ -767,6 +769,7 @@ function installedRow(
     status: "installed",
     name: o.plugin,
     ...carriedClone(o),
+    ...(o.componentNames !== undefined && { componentNames: o.componentNames }),
     ...(o.version !== undefined && { version: o.version }),
     dependencies: declaredDependencies(o),
     // D-04-07: a promotion's brace is the standalone row's -- the record was
@@ -1260,6 +1263,7 @@ async function installOnePlannedPlugin(
     case "installed":
       result.installedPlugins.push({
         kind: "plugin-installed",
+        ...(outcome.componentNames !== undefined && { componentNames: outcome.componentNames }),
         scope: plugin.scope,
         plugin: plugin.ref.plugin,
         marketplace: plugin.ref.marketplace,
@@ -1385,6 +1389,7 @@ async function enableOnePlannedPlugin(
       result.mcpConfigNotices.push(...(outcome.mcpConfigNotices ?? []));
       result.installedPlugins.push({
         kind: "plugin-installed",
+        ...(outcome.componentNames !== undefined && { componentNames: outcome.componentNames }),
         scope: plugin.scope,
         plugin: plugin.ref.plugin,
         marketplace: plugin.ref.marketplace,

@@ -106,7 +106,11 @@ import {
   notifyDiagnostic,
   notifyMcpConfigNotices,
 } from "../../shared/notification-dispatch.ts";
-import { type McpConfigNotice, type Reason } from "../../shared/notification-types.ts";
+import {
+  type ComponentNames,
+  type McpConfigNotice,
+  type Reason,
+} from "../../shared/notification-types.ts";
 import { ownValue } from "../../shared/own-key.ts";
 import {
   redactAbsolutePaths,
@@ -778,7 +782,7 @@ function pushInstallOutcomes(
       result.postCommitWarnings.length > 0 && {
         postCommitWarnings: result.postCommitWarnings,
       }),
-    ...installedRowDegradation(result),
+    ...installedRowFacts(result),
     ...carriedMcpConfigNotices(result),
   });
   return true;
@@ -854,7 +858,7 @@ async function declaredDisabledInstalls(
  * marketplace block, keyed by that member's OWN name and marketplace, not
  * the bucket entry's. `postCommitWarnings` rides only the member whose key
  * equals the entry's root key; every member carries its own ledger run's
- * `installedRowDegradation` signals, and any member that fell back to its
+ * `installedRowFacts` signals, and any member that fell back to its
  * current copy carries
  * `dependencyCurrentCopy` (TAGS-02); `alreadyInstalled` members are not
  * carried by the outcome at all and get no row (D-09-11). On `failed`, ONE
@@ -919,7 +923,7 @@ async function applyDependencyInstalls(
             result.postCommitWarnings.length > 0 && {
               postCommitWarnings: result.postCommitWarnings,
             }),
-          ...installedRowDegradation(member),
+          ...installedRowFacts(member),
           // AFILE-04: the cascade's notices ride the root's row, like the
           // warnings above; the root is always a materialized member.
           ...(member.key === rootKey && carriedMcpConfigNotices(result)),
@@ -1011,6 +1015,7 @@ interface PluginToggleAxes {
     marketplace: string;
     plugin: string;
     version?: string;
+    componentNames?: ComponentNames;
     /**
      * ENBL-07 / SURF-05 / WARN-01: the enable axis' degradation signals.
      * Always absent on the disable axis (a disable drops nothing and
@@ -1027,13 +1032,13 @@ interface PluginToggleAxes {
   }) => Extract<PerEntryOutcome, { kind: "plugin-enable-failed" | "plugin-disable-failed" }>;
 }
 
-type InstalledRowDegradation = Pick<
+type InstalledRowFacts = Pick<
   EnableDegradationSignals,
   "orphanRewake" | "hookTypeMismatch" | "hookMatcherMismatch" | "degradedKinds"
->;
+> & { readonly componentNames?: ComponentNames };
 
 /**
- * SURF-05 / D-63-08 / WARN-01 / D-86-03: the degradation signals an install
+ * SURF-05 / D-63-08 / WARN-01 / D-86-03: the component names and degradation signals an install
  * outcome carries onto its `(installed)` projection, so the reconcile composer
  * pushes the `orphan rewake`, `hook type mismatch` (HTYP-01), and
  * `hook matcher mismatch` (HEVT-02) tokens and raises the row to `warning`
@@ -1042,8 +1047,9 @@ type InstalledRowDegradation = Pick<
  * one derivation. Omitted when false or empty (NREG-01), mirroring the
  * `postCommitWarnings` conditional spread at each call site.
  */
-function installedRowDegradation(result: InstalledRowDegradation): InstalledRowDegradation {
+function installedRowFacts(result: InstalledRowFacts): InstalledRowFacts {
   return {
+    ...(result.componentNames !== undefined && { componentNames: result.componentNames }),
     ...(result.orphanRewake === true && { orphanRewake: true }),
     ...(result.hookTypeMismatch === true && { hookTypeMismatch: true }),
     ...(result.hookMatcherMismatch === true && { hookMatcherMismatch: true }),
@@ -1147,6 +1153,8 @@ async function applyPluginToggles(
           marketplace: op.marketplace,
           plugin: op.plugin,
           ...(result.version !== undefined && { version: result.version }),
+          ...(result.status === "enabled" &&
+            result.componentNames !== undefined && { componentNames: result.componentNames }),
           ...(Object.keys(degradation).length > 0 && { degradation }),
         }),
         ...carriedMcpConfigNotices(result),
@@ -1911,9 +1919,9 @@ async function runStep(
 
   const move = step.move;
   const collect = { requested: false };
-  // D-10 / D-25: a move whose revision did not change exists because its
-  // supported set grew, so the runner re-materializes the recorded revision.
-  const rematerialize = !move.revisionChanged;
+  // At the same revision, only growth forces materialization. A change of
+  // names alone goes through preflight in case another run already moved it.
+  const rematerialize = move.grew && !move.revisionChanged;
   // D-SG-19: the move clones over the run's transport context, through a view
   // of its own, and its rows name the move's clone (D-SG-22).
   const transportContext = withOwnCloneNotes(opts.transportContext);
@@ -2405,7 +2413,7 @@ function grownMoveOutcomes(move: PlannedMove, result: PluginUpdateOutcome): PerE
       dependencies: declaredDependencies(result),
       installable: unsupported.length === 0,
       unsupported,
-      ...installedRowDegradation(result),
+      ...installedRowFacts(result),
       ...carriedMcpConfigNotices(result),
       ...carriedStagingWarnings(result),
     },

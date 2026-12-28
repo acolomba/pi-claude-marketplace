@@ -802,6 +802,34 @@ export const RECONCILE_APPLIED_FIXTURES: FixtureMap = {
       },
     },
 
+    "apply-component-names": {
+      pi: piWithBothLoaded(),
+      message: {
+        kind: "reconcile-applied-cascade",
+        label: "Reconcile",
+        cardinality: "plural",
+        marketplaces: [
+          {
+            name: "mp",
+            scope: "project",
+            plugins: [
+              {
+                status: "updated",
+                name: "demo",
+                scope: "project",
+                from: "1.0.0",
+                to: "1.0.0",
+                componentNames: { from: "demo", to: "tools" },
+                dependencies: [],
+                severity: "info",
+                needsReload: true,
+              },
+            ],
+          },
+        ],
+      },
+    },
+
     // D-12: a move a dependent's range does not admit stays put with the row
     // `pending` lists for it.
     "apply-update-held": {

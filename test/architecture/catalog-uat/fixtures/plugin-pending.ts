@@ -201,6 +201,36 @@ export const PLUGIN_PENDING_FIXTURES: FixtureMap = {
         ],
       },
     },
+    "plugin-pending-update-component-names": {
+      pi: piWithBothLoaded(),
+      message: {
+        needsApply: true,
+        label: "Reconcile pending",
+        cardinality: "plural",
+        marketplaces: [
+          {
+            name: "mp",
+            scope: "user",
+            plugins: [
+              {
+                status: "will update",
+                name: "demo",
+                from: "1.0.0",
+                to: "1.0.0",
+                componentNames: { from: "demo", to: "tools" },
+              },
+              {
+                status: "will update",
+                name: "hello",
+                from: "1.0.0",
+                to: "1.1.0",
+                componentNames: { from: "hello", to: "kit" },
+              },
+            ],
+          },
+        ],
+      },
+    },
     // D-12 / D-23: a catalog move a dependent's range does not admit stays put
     // with update's range-hold row. No tag is listed, so the catalog version
     // alone is judged. A held move changes nothing, so it asks for no apply.

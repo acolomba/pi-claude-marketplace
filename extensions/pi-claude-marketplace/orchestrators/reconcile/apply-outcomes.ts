@@ -56,7 +56,11 @@ import {
 } from "./reconcile.messaging.ts";
 
 import type { Dependency } from "../../shared/concerns/soft-dep.ts";
-import type { CloneTransportNote, McpConfigNotice } from "../../shared/notification-types.ts";
+import type {
+  CloneTransportNote,
+  ComponentNames,
+  McpConfigNotice,
+} from "../../shared/notification-types.ts";
 import type { StagingWarning } from "../../shared/staging-warnings.ts";
 import type { Scope } from "../../shared/types.ts";
 import type { CloneNoted, GitHubCloneNotes } from "../github-transport.ts";
@@ -169,6 +173,7 @@ export interface PluginInstalledOutcome
       "orphanRewake" | "hookTypeMismatch" | "hookMatcherMismatch" | "degradedKinds"
     > {
   readonly kind: "plugin-installed";
+  readonly componentNames?: ComponentNames;
   readonly version?: string;
   readonly dependencies: readonly Dependency[];
   /**
@@ -231,6 +236,7 @@ export interface PluginBackfilledOutcome
       "orphanRewake" | "hookTypeMismatch" | "hookMatcherMismatch" | "degradedKinds"
     > {
   readonly kind: "plugin-backfilled";
+  readonly componentNames?: ComponentNames;
   readonly version?: string;
   /**
    * D-PL1-09: the staging warnings of the materialization behind this row,
@@ -356,6 +362,7 @@ export interface PluginUninstallFailedOutcome extends PluginOutcomeBase {
 export interface PluginEnabledOutcome
   extends PluginOutcomeBase, CloneNoted, EnableDegradationSignals {
   readonly kind: "plugin-enabled";
+  readonly componentNames?: ComponentNames;
   readonly version?: string;
   /**
    * D-PL1-09: the staging warnings of the materialization behind this row,

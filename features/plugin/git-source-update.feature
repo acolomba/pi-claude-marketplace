@@ -209,6 +209,45 @@ Feature: Plugin git source update
       | gits             | project           | ghp@gits | ghp  | will update |         | project | 1.0.0 | 2.0.0 |
     Then the git host receives no request
 
+  Scenario: Pending and apply move the components of a git-source plugin with no git request
+    Given the git repository "ghp" holds these plugins:
+      | name | version | path | manifest name |
+      | ghp  | 1.0.0   |      | tools         |
+    Given the marketplace "gits" is published as a dir source
+    Given the marketplace "gits" offers these plugins from git repositories:
+      | name | source kind | repository | pinned |
+      | ghp  | github      | ghp        | false  |
+    Given the marketplace "gits" is added to the project scope
+    Given the user has run "/claude:plugin install ghp@gits --scope project"
+    Given the installation record of the plugin "ghp@gits" in the project scope lacks its "manifestName" member
+    When the user runs "/claude:plugin pending --scope project"
+    Then the result has these fields:
+      | kind                | cascade           |
+      | severity            | info              |
+      | needs reload        | false             |
+      | needs apply         | true              |
+      | tally label         | Reconcile pending |
+      | tally failures      | 0                 |
+      | tally warnings      | 0                 |
+      | tally success count | 1                 |
+    Then the result lists these plugins:
+      | marketplace name | marketplace scope | id       | name | status      | reasons | scope   | from  | to    | component names from | component names to |
+      | gits             | project           | ghp@gits | ghp  | will update |         | project | 1.0.0 | 1.0.0 | ghp                  | tools              |
+    Then the git host receives no request
+    When the user runs "/claude:plugin apply --scope project"
+    Then the result has these fields:
+      | kind                | reconcile-applied-cascade |
+      | severity            | info                      |
+      | needs reload        | true                      |
+      | tally label         | Reconcile                 |
+      | tally failures      | 0                         |
+      | tally warnings      | 0                         |
+      | tally success count | 1                         |
+    Then the result lists these plugins:
+      | marketplace name | marketplace scope | id       | name | status  | reasons | scope   | from  | to    | component names from | component names to |
+      | gits             | project           | ghp@gits | ghp  | updated |         | project | 1.0.0 | 1.0.0 | ghp                  | tools              |
+    Then the git host receives no request
+
   Scenario: Pending previews a git-source plugin whose catalog pins a commit it has not cloned without a request
     Given the git repository "ghp" holds these plugins:
       | name | version | path |
