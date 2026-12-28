@@ -149,7 +149,7 @@ Feature: Plugin command completion
     Then pi's terminal waits with "/claude:plugin install demo@fixtures --" typed and a menu of these arguments:
       | argument                                                                                                             |
       | --scope                         Scope: user or project                                                               |
-      | --map-model                     Enable model field mapping in generated agents (default: omit)                       |
+      | --map-model                     Accepted, but has no effect: an agent runs on the model of its file                  |
       | --partial                       Install over collisions and unsupported components (not unavailable)                 |
       | --local                         Write to the local config (claude-plugins.local.json), not the base config (claude-p |
       | --config                        Set an option of the plugin, KEY=VALUE                                               |

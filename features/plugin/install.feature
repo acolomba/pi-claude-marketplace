@@ -29,6 +29,7 @@ Feature: Plugin install
       | --map-model | "install --map-model " | Accepted, but has no effect: an agent runs on the model of its file                              |
       | --partial   | "install --partial "   | Install over collisions and unsupported components (not unavailable)                             |
       | --local     | "install --local "     | Write to the local config (claude-plugins.local.json), not the base config (claude-plugins.json) |
+      | --config    | "install --config "    | Set an option of the plugin, KEY=VALUE                                                           |
 
   Scenario: An install records the options a plugin declares (D-PG10-23)
     Given the published plugin "demo" of the marketplace "fixtures" has the file ".claude-plugin/plugin.json" with this text:
