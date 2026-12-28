@@ -21,6 +21,7 @@ import {
   GitHubTransportsFailedError,
   PluginShapeError,
   StoredCredentialRejectedError,
+  EngineRangeError,
   WorkflowFolderSharedError,
 } from "../../../extensions/pi-claude-marketplace/shared/errors.ts";
 import { composePluginLines } from "../../../extensions/pi-claude-marketplace/shared/notification-grammar.ts";
@@ -1063,4 +1064,19 @@ describe("composeEnableCascadeRows clone notes", () => {
       [true, true],
     );
   });
+});
+
+test("enableFailureReasons identifies an incompatible release", () => {
+  // arrange
+  const cause = new EngineRangeError("incompatible", {
+    plugin: "demo",
+    version: "2",
+    misfit: { range: ">99", needsNewer: true },
+  });
+
+  // act
+  const reasons = enableFailureReasons(cause, undefined);
+
+  // assert
+  assert.deepEqual(reasons, ["engines mismatch"]);
 });

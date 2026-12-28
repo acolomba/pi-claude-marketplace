@@ -2209,3 +2209,16 @@ describe("D-SG-22: clone notes on the cascade's rows", () => {
     );
   });
 });
+
+test("only the dependency with an engine note has a cause", () => {
+  // arrange
+  const dependency = member({ engineNote: "local copy" });
+
+  // act
+  const noted = composeCascadeMemberRow(dependency, PROBE_BOTH_LOADED);
+  const plain = composeCascadeMemberRow(member(), PROBE_BOTH_LOADED);
+
+  // assert
+  assert.equal(noted.cause?.message, "local copy");
+  assert.equal(Object.hasOwn(plain, "cause"), false);
+});

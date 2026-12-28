@@ -23,6 +23,7 @@ import {
 
 import { INSTALL_CONTEXT, withCloneNote } from "./install.messaging.ts";
 import { ledgerHookReasons } from "./shared.ts";
+import { noteCause } from "./update-row.ts";
 
 import type { DependencyClosureResult } from "../../domain/dependency-closure.ts";
 import type { SoftDepStatus } from "../../platform/pi-api.ts";
@@ -140,6 +141,7 @@ export interface CascadeInstalledRow extends Pick<
   "orphanRewake" | "hookTypeMismatch" | "hookMatcherMismatch" | "degradedKinds"
 > {
   readonly componentNames?: ComponentNames;
+  readonly engineNote?: string;
   readonly key: string;
   readonly version: string;
   /** Unsupported kinds omitted by this member's partial installation. */
@@ -258,6 +260,7 @@ export function composeCascadeMemberRow(
   const row: PluginInstalledMessage = {
     status: "installed",
     name: member.key,
+    ...noteCause(member.engineNote),
     dependencies: stagedDependencies(member),
     version: member.version,
     ...(member.componentNames !== undefined && { componentNames: member.componentNames }),

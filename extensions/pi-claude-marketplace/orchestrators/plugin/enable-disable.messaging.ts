@@ -3,6 +3,7 @@ import { compareByNameThenScope } from "../../shared/compare-name-scope.ts";
 import {
   isErrnoException,
   PluginShapeError,
+  EngineRangeError,
   WorkflowPlacementRefusedError,
 } from "../../shared/errors.ts";
 import { classifyGitHostFailure } from "../../shared/git-failure-classifiers.ts";
@@ -257,6 +258,10 @@ function narrowEnableFailure(cause: Error): readonly ContentReason[] {
   const gitReason = classifyGitHostFailure(cause);
   if (gitReason !== undefined) {
     return [gitReason];
+  }
+
+  if (cause instanceof EngineRangeError) {
+    return ["engines mismatch"];
   }
 
   if (cause instanceof WorkflowPlacementRefusedError) {

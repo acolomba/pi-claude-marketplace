@@ -434,6 +434,7 @@ export interface CascadeMemberOutcome extends Pick<
   "orphanRewake" | "hookTypeMismatch" | "hookMatcherMismatch" | "degradedKinds"
 > {
   readonly componentNames?: ComponentNames;
+  readonly engineNote?: string;
   readonly key: string;
   readonly name: string;
   readonly marketplace: string;
@@ -1265,6 +1266,7 @@ function recordMaterializedMember(
     marketplace: member.marketplace,
     requiredBy: member.requiredBy,
     version: summary.version,
+    ...(summary.engineNote !== undefined && { engineNote: summary.engineNote }),
     ...(summary.componentNames !== undefined && { componentNames: summary.componentNames }),
     ...(summary.resolved.state === "partially-available" && {
       unsupported: [...summary.resolved.unsupported],

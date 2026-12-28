@@ -85,6 +85,7 @@ import { carriedClone } from "../github-transport.ts";
 import { enableRowDependencies, ledgerHookReasons } from "../plugin/shared.ts";
 import {
   constraintCauseFor,
+  noteCause,
   revisionCommits,
   revisionVersionSlot,
   updatedRowFromOutcome,
@@ -1006,6 +1007,7 @@ function installedRowFromOutcome(outcome: PluginInstalledOutcome): PluginInstall
     status: "installed",
     name: outcome.plugin,
     ...carriedClone(outcome),
+    ...noteCause(outcome.engineNote),
     ...(outcome.componentNames !== undefined && { componentNames: outcome.componentNames }),
     ...(outcome.version !== undefined && { version: outcome.version }),
     dependencies: outcome.dependencies,
@@ -1535,6 +1537,7 @@ function pluginRowFromOutcome(outcome: PluginSubjectOutcome): ReconcileAppliedMs
       return enabledRowFromOutcome(outcome);
     case "plugin-disabled":
       return {
+        ...noteCause(outcome.engineNote),
         status: "disabled",
         name: outcome.plugin,
         ...(outcome.version !== undefined && { version: outcome.version }),

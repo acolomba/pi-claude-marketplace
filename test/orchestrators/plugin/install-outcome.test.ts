@@ -5675,11 +5675,39 @@ for (const identity of ["commit", "version", "hash"]) {
 
         // assert
         if (same) {
-          assert.equal((await operation).kind, "installed");
+          const outcome = await operation;
+          assert.equal(outcome.kind, "installed");
+          assert.equal(Object.hasOwn(outcome.summary, "engineNote"), false);
         } else {
           await assert.rejects(operation, EngineRangeError);
         }
       },
     );
   }
+}
+
+for (const range of ["*", ">99"]) {
+  test("a local install reports engines only for an incompatible range " + range, async (t) => {
+    // arrange
+    const { cwd } = await createHermeticEnvironment(t, "engine-local-");
+    const { state } = await seedPlugin(cwd, { pluginJson: { engines: { "claude-code": range } } });
+
+    // act
+    const outcome = await runInstallLedger(
+      state,
+      locationsFor("project", cwd),
+      projectInstallOptions(cwd),
+    );
+
+    // assert
+    assert.equal(outcome.kind, "installed");
+    const installed = installedPluginOutcome(outcome.summary, [], false);
+    assert.equal(installed.status, "installed");
+    if (range === "*") {
+      assert.equal(Object.hasOwn(installed, "engineNote"), false);
+    } else {
+      assert.match(installed.engineNote ?? "", /^"empty" 0\.0\.1 needs Claude Code >99\./u);
+      assert.equal(installed.engineNote, outcome.summary.engineNote);
+    }
+  });
 }

@@ -74,6 +74,7 @@ import {
   writeAdoptingConfigEntries,
 } from "./shared.ts";
 import { surfaceDiscoveryWarnings } from "./staging-diagnostics.ts";
+import { noteCause } from "./update-row.ts";
 
 import type { ClaudeEnv } from "../../domain/claude-mcp-variables.ts";
 import type { ExtensionState } from "../../persistence/state-io.ts";
@@ -1424,17 +1425,20 @@ async function installPluginWithTransaction(
                 scope,
                 rootKey,
                 notes,
-                rootRow: landedDisabled
-                  ? disableCascade.composeDisabledRow({
-                      plugin: installCtx.plugin,
-                      version: installCtx.version,
-                      resolution: {
-                        state: installCtx.resolved.state,
-                        unsupported: installCtx.resolved.unsupported,
-                      },
-                      frontmatterDegradations: installCtx.frontmatterDegradations,
-                    })
-                  : composeInstalledRow(installCtx, softDepProbe),
+                rootRow: {
+                  ...noteCause(installCtx.engineNote),
+                  ...(landedDisabled
+                    ? disableCascade.composeDisabledRow({
+                        plugin: installCtx.plugin,
+                        version: installCtx.version,
+                        resolution: {
+                          state: installCtx.resolved.state,
+                          unsupported: installCtx.resolved.unsupported,
+                        },
+                        frontmatterDegradations: installCtx.frontmatterDegradations,
+                      })
+                    : composeInstalledRow(installCtx, softDepProbe)),
+                },
                 installed: outcome.members,
                 alreadyInstalled: outcome.alreadyInstalled,
                 probe: softDepProbe,
