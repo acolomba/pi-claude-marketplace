@@ -347,6 +347,73 @@ function makeHandlerUnderTest(enable: boolean): ReturnType<typeof makeEnableDisa
   );
 }
 
+test("passes the resolved project to Configure only after the root is enabled", async (t) => {
+  // arrange
+  const workspace = await createHermeticWorkspace(t, "enable-options");
+  await seedBothScopes(workspace, true);
+  const { ctx, notifications, verifyBoundary } = createNotificationBoundary(
+    2,
+    { value: workspace.cwd, reads: 2 },
+    3,
+  );
+  const run = runWithNothingLoaded();
+  const routing = createHooksRouting(createHooksRuntime(), { readHooksJson });
+  const sessions: string[] = [];
+  const enable = makeEnableDisableHandler(true, routing, (session) => {
+    assert.equal(session.ctx, ctx);
+    assert.equal(session.run, run);
+    assert.deepStrictEqual(session.target, {
+      plugin: "alpha",
+      marketplace: "mp",
+      scope: "project",
+    });
+    assert.equal(notifications.length, 1);
+    sessions.push(session.origin);
+    return Promise.resolve("cancelled");
+  });
+
+  // act
+  await enable("alpha@mp", ctx, run);
+  await enable("unknown@mp", ctx, run);
+
+  // assert
+  assert.deepStrictEqual(await readFootprint(workspace), {
+    projectRecords: ALPHA_ON,
+    userRecords: BOTH_DISABLED,
+    projectBase: ALPHA_DECLARED_ENABLED,
+    projectLocal: undefined,
+    userBase: undefined,
+    userLocal: undefined,
+  });
+  assert.deepStrictEqual(sessions, ["enable"]);
+  verifyBoundary();
+});
+
+test("an editor failure leaves the successful Enable report alone", async (t) => {
+  // arrange
+  const workspace = await createHermeticWorkspace(t, "failed-editor");
+  await seedBothScopes(workspace, true);
+  const { ctx, notifications, verifyBoundary } = createNotificationBoundary(
+    1,
+    { value: workspace.cwd, reads: 1 },
+    2,
+  );
+  const routing = createHooksRouting(createHooksRuntime(), { readHooksJson });
+  const failure = new Error("terminal closed");
+  const enable = makeEnableDisableHandler(true, routing, () => Promise.reject(failure));
+
+  // act
+  const command = enable("alpha@mp --scope user", ctx, runWithNothingLoaded());
+
+  // assert
+  await assert.rejects(command, failure);
+  assert.deepStrictEqual(await readEnabledFlags(workspace.userRoot), ALPHA_ON);
+  assert.deepStrictEqual(notifications, [
+    { message: "● mp [user]\n  ● alpha v1.0.0 (installed)\n\n/reload to pick up changes" },
+  ]);
+  verifyBoundary();
+});
+
 for (const { enable, expectedMessage, subcommand } of [
   {
     enable: true,

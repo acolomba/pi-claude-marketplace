@@ -311,6 +311,8 @@ export interface EnableDisablePluginOptions {
    * (undefined) === `{ mode: "standalone" }` -- matches standalone behavior.
    */
   readonly notifications?: EnableDisablePluginNotifications;
+  /** Reports a completed standalone root enable after the transaction releases its lock. */
+  readonly onEnabled?: (scope: Scope) => void;
   /**
    * D-SG-19: the run's GitHub transport context, which `apply` and `import`
    * pass so one run probes once. Omitted, the enable makes one for the
@@ -2821,6 +2823,7 @@ async function runSetEnabledOutcome(
     surfaceEnableStagingWarnings({ ctx, run, plugin, scope, enable, outcome, sink });
     // AFILE-04: the notices follow the rows, on success and on failure.
     notifyMcpConfigNotices(ctx, run, sink.mcpConfigNotices);
+    reportCompletedEnable(opts, scope, outcome);
   }
 
   return outcomeToTypedResult({
@@ -2831,6 +2834,17 @@ async function runSetEnabledOutcome(
     mcpConfigNotices: sink.mcpConfigNotices,
     stagingWarnings: sink.stagingWarnings ?? [],
   });
+}
+
+/** Only the root's outcome counts, even if a cascade member succeeded. */
+function reportCompletedEnable(
+  opts: EnableDisablePluginOptions,
+  scope: Scope,
+  outcome: SetEnabledOutcome,
+): void {
+  if (opts.enable && outcome.kind === "fresh") {
+    opts.onEnabled?.(scope);
+  }
 }
 
 /** Bind enable/disable orchestration to one required semantic transaction owner. */
