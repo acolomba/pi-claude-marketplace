@@ -20,6 +20,7 @@ import {
   composeUnmaterializedRows,
 } from "./install-cascade.messaging.ts";
 import {
+  createReleaseSearch,
   runDependencyCascade,
   runDependencyCascadeOrPlanMoves,
   runInstallCascade,
@@ -496,6 +497,7 @@ export async function prepareInstallDependencyPlan(args: {
     cwd: target.cwd,
     targetState: state,
   });
+  const releaseSearch = createReleaseSearch();
   return {
     judge: (request) => judgeDependencyMove(request, context),
     walk: (moving) =>
@@ -515,7 +517,7 @@ export async function prepareInstallDependencyPlan(args: {
         readThrough: new Set(moving.keys()),
         knownMarketplaces,
         ledgerOptionsFor,
-        ...(searchesReleases(caller.run) && { previewRelease }),
+        ...(searchesReleases(caller.run) && { previewRelease, releaseSearch }),
         tagMemo: context.constraintTagMemo,
         marketplaceTagMemo: context.constraintMarketplaceTagMemo,
       }),

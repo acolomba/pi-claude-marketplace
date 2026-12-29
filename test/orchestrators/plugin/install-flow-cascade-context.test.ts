@@ -682,8 +682,7 @@ test("builds shared cascade options with both tag probes", async (t) => {
   const marketplaceTagProbe: CascadeMarketplaceTagProbe = () =>
     Promise.resolve({ kind: "tag-listing-failed", cause: new Error("not called") });
 
-  // act
-  const options = await sharedCascadeOptions({
+  const inputs: Parameters<typeof sharedCascadeOptions>[0] = {
     opts: { ctx, run, tagProbe, marketplaceTagProbe },
     env: {},
     state,
@@ -700,9 +699,18 @@ test("builds shared cascade options with both tag probes", async (t) => {
     capture: emptyCapture(),
     transaction,
     removalOps: REMOVAL_OPS,
+  };
+
+  // act
+  const options = await sharedCascadeOptions(inputs);
+  const background = await sharedCascadeOptions({
+    ...inputs,
+    opts: { ...inputs.opts, run: { ...run, origin: { kind: "load", background: true } } },
   });
 
   // assert
+  assert.equal(typeof options.previewRelease, "function");
+  assert.equal(background.previewRelease, undefined);
   assert.strictEqual(options.tagProbe, tagProbe);
   assert.strictEqual(options.marketplaceTagProbe, marketplaceTagProbe);
   assert.deepStrictEqual([...options.installedKeys], []);

@@ -1984,3 +1984,22 @@ export async function sweepWorkflowsStaging(
     hookDebugLog(`${verb}: workflows staging GC failed for ${pluginRef}: ${errorMessage(err)}`);
   }
 }
+
+/**
+ * GIT-01: an enable re-materializes the commit the record names, never the
+ * mirror's fresher HEAD or a newer tag; only update and reinstall move it. A
+ * record that stores no commit has nothing to pin.
+ */
+export function recordedSourcePin(record: {
+  readonly resolvedSha?: string;
+  readonly resolvedVersion?: string;
+}): {
+  readonly sourcePinOverride?: string;
+  readonly resolvedVersion?: string;
+} {
+  return {
+    ...(record.resolvedSha !== undefined && { sourcePinOverride: record.resolvedSha }),
+    // GV-01: the tag's semver a range selected, kept beside the kept version.
+    ...(record.resolvedVersion !== undefined && { resolvedVersion: record.resolvedVersion }),
+  };
+}

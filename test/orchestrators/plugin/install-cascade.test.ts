@@ -10,6 +10,7 @@ import { cascadeUnstagePlugin } from "../../../extensions/pi-claude-marketplace/
 import { probeDependencyTags } from "../../../extensions/pi-claude-marketplace/orchestrators/plugin/dependency-tag-probe.ts";
 import {
   runDependencyCascade,
+  createReleaseSearch,
   runDependencyCascadeOrPlanMoves,
   runInstallCascade,
   runInstallCascadeOrPlanMoves,
@@ -3735,6 +3736,10 @@ test("EDEP-03 / GV-01: a re-enabled dependency keeps the release tag version its
   // act
   await runInstallCascade({
     state,
+    previewRelease: (_state, _locations, opts) => {
+      assert.equal(opts.plugin, "foo");
+      return Promise.resolve(environment.cwd);
+    },
     locations,
     rootKey: `foo@${MARKETPLACE}`,
     lookup: catalog({ [`foo@${MARKETPLACE}`]: [{ name: "bar" }], [`bar@${MARKETPLACE}`]: [] }),
@@ -5574,4 +5579,327 @@ test("a compatible parent keeps its release even if a child is missing", async (
   assert.equal(complete.kind, "graph");
   assert.equal(missing.kind, "closure-failed");
   assert.deepStrictEqual(seen, []);
+});
+
+test("an incompatible dependency selects its earlier tag and drops its newer edges", async (t) => {
+  // arrange
+  const { cwd } = await createHermeticEnvironment(t, "dependency-release-");
+  const options = await releaseOptions(
+    cwd,
+    {
+      [key("app")]: [{ name: "lib" }],
+      [key("lib")]: [{ name: "new" }],
+      [key("new")]: [],
+      [key("old")]: [],
+    },
+    ["lib"],
+  );
+  const root = path.join(cwd, MARKETPLACE, "plugins", "lib");
+  await writeFile(
+    path.join(root, ".claude-plugin", "plugin.json"),
+    JSON.stringify({ name: "lib", version: "1.0.0", dependencies: ["old"] }),
+  );
+  const seen: DependencyTagProbeOptions[] = [];
+  const before = await twoScopeFootprint(cwd, options.state);
+
+  // act
+  const graph = await walkDependencyGraph({
+    ...options,
+    tagProbe: tagProbeAnswering(
+      { kind: "pinned", tag: "lib--v1.0.0", oid: PINNED_OID, version: "1.0.0" },
+      seen,
+    ),
+    previewRelease: (_state, _locations, opts) =>
+      opts.plugin === "lib" && opts.sourcePinOverride === undefined
+        ? Promise.reject(rejectedOffer())
+        : Promise.resolve(root),
+  });
+
+  // assert
+  assert.equal(graph.kind, "graph");
+  assert.deepStrictEqual(
+    graph.nodes.map((node) => node.member.name),
+    ["old", "lib"],
+  );
+  assert.deepStrictEqual(
+    seen.map((query) => [query.pluginName, query.range]),
+    [["lib", "<2.0.0-0"]],
+  );
+  assert.deepStrictEqual(await twoScopeFootprint(cwd, options.state), before);
+});
+
+for (const [edge, dependencies] of [
+  ["missing", [{ name: "missing" }]],
+  ["cyclic", [{ name: "app" }]],
+  ["unsatisfiable", [{ name: "lib", version: "^9" }]],
+] as const) {
+  test("an earlier parent drops the " + edge + " dependency", async (t) => {
+    // arrange
+    const { cwd } = await createHermeticEnvironment(t, "recovered-release-");
+    const options = await releaseOptions(cwd, { [key("app")]: dependencies, [key("lib")]: [] }, [
+      "app",
+      "lib",
+    ]);
+    const root = path.join(cwd, MARKETPLACE, "plugins", "app");
+    const previews: string[] = [];
+
+    // act
+    const graph = await walkDependencyGraph({
+      ...options,
+      tagProbe: ({ pluginName }) =>
+        Promise.resolve(
+          pluginName === "app"
+            ? { kind: "pinned", tag: "app--v0.0.1", oid: PINNED_OID, version: "0.0.1" }
+            : { kind: "no-matching-tag" },
+        ),
+      previewRelease: (_state, _locations, opts) => {
+        previews.push(opts.plugin);
+        return opts.sourcePinOverride === undefined
+          ? Promise.reject(rejectedOffer())
+          : Promise.resolve(root);
+      },
+    });
+
+    // assert
+    assert.equal(graph.kind, "graph");
+    assert.deepStrictEqual(graph.nodes, []);
+    assert.equal(graph.root?.pin?.oid, PINNED_OID);
+    assert.deepStrictEqual(previews, ["app", "app"]);
+  });
+}
+
+for (const allowed of [true, false]) {
+  test(
+    allowed
+      ? "a constrained dependency takes the highest earlier tag in range"
+      : "a constrained dependency cannot escape its lower bound",
+    async (t) => {
+      // arrange
+      const { cwd } = await createHermeticEnvironment(t, "bounded-release-");
+      const options = await releaseOptions(
+        cwd,
+        {
+          [key("app")]: [{ name: "lib", version: allowed ? "^1.0.0" : "^1.2.0" }],
+          [key("lib")]: [],
+        },
+        ["lib"],
+      );
+      const root = path.join(cwd, MARKETPLACE, "plugins", "lib");
+      await writeFile(
+        path.join(root, ".claude-plugin", "plugin.json"),
+        JSON.stringify({ name: "lib", version: "1.1.0" }),
+      );
+      const queried: string[] = [];
+      const versions = ["2.0.0", "1.2.0", "1.1.0"];
+      const seam = advertising(
+        versions.map((version, index) => ({
+          name: "lib--v" + version,
+          oid: String(index + 1).repeat(40),
+        })),
+        queried,
+      );
+      const attempts: string[] = [];
+      const refusal = new EngineRangeError("engines mismatch", {
+        plugin: "lib",
+        version: "1.2.0",
+        misfit: rejectedOffer().misfit,
+      });
+
+      // act
+      const graph = await walkDependencyGraph({
+        ...options,
+        tagProbe: (query) => probeDependencyTags({ ...query, seam }),
+        previewRelease: (_state, _locations, opts) => {
+          if (opts.plugin !== "lib") {
+            return Promise.resolve(cwd);
+          }
+
+          attempts.push(opts.pinVersionOverride ?? "no pin");
+          return opts.pinVersionOverride === "1.1.0"
+            ? Promise.resolve(root)
+            : Promise.reject(refusal);
+        },
+      });
+
+      // assert
+      assert.equal(queried.length, 1);
+      assert.deepStrictEqual(attempts, allowed ? ["1.2.0", "1.1.0"] : ["1.2.0"]);
+      if (allowed) {
+        assert.equal(graph.kind, "graph");
+        const lib = graph.nodes[0];
+        assert.equal(lib?.kind, "fresh");
+        assert.equal(lib.member.pin?.version, "1.1.0");
+      } else {
+        assert.equal(graph.kind, "member-failed");
+        assert.equal(graph.key, key("lib"));
+        assert.equal(graph.error, refusal);
+        assert.deepStrictEqual(graph.declarers, [key("app")]);
+      }
+    },
+  );
+}
+
+test("a second parent tightens the range and a later walk can relax it again", async (t) => {
+  // arrange
+  const { cwd } = await createHermeticEnvironment(t, "changing-ranges-");
+  const options = await releaseOptions(
+    cwd,
+    {
+      [key("app")]: [{ name: "old" }, { name: "lib", version: "*" }],
+      [key("old")]: [],
+      [key("lib")]: [],
+    },
+    ["old", "lib"],
+  );
+  const releaseSearch = createReleaseSearch();
+  const asked: string[] = [];
+  const seam = advertising(
+    ["lib--v2.0.0", "lib--v1.0.0", "old--v1.0.0"].map((name, index) => ({
+      name,
+      oid: String(index + 1).repeat(40),
+    })),
+    asked,
+  );
+  const previews: string[] = [];
+  const shared: InstallCascadeOptions = {
+    ...options,
+    releaseSearch,
+    tagProbe: (query) => probeDependencyTags({ ...query, seam }),
+    previewRelease: async (_state, _locations, opts) => {
+      if (opts.plugin === "app") {
+        return cwd;
+      }
+
+      const version = opts.pinVersionOverride;
+      if (version === undefined) {
+        throw new EngineRangeError("engines mismatch", {
+          plugin: opts.plugin,
+          version: "3.0.0",
+          misfit: rejectedOffer().misfit,
+        });
+      }
+
+      previews.push(opts.plugin + "@" + version);
+      const root = path.join(cwd, opts.plugin, version);
+      await mkdir(path.join(root, ".claude-plugin"), { recursive: true });
+      const dependencies = opts.plugin === "old" ? [{ name: "lib", version: "^1" }] : [];
+      await writeFile(
+        path.join(root, ".claude-plugin", "plugin.json"),
+        JSON.stringify({ name: opts.plugin, version, dependencies }),
+      );
+      return root;
+    },
+  };
+
+  // act
+  const tighter = await walkDependencyGraph(shared);
+  const relaxed = await walkDependencyGraph({
+    ...shared,
+    lookup: catalog({ [key("app")]: [{ name: "lib" }], [key("lib")]: [] }),
+  });
+
+  // assert
+  assert.equal(tighter.kind, "graph");
+  assert.equal(relaxed.kind, "graph");
+  const first = tighter.nodes.find((node) => node.member.name === "lib");
+  const last = relaxed.nodes[0];
+  assert.equal(first?.kind, "fresh");
+  assert.equal(last?.kind, "fresh");
+  assert.equal(first.member.pin?.version, "1.0.0");
+  assert.equal(last.member.pin?.version, "2.0.0");
+  assert.deepStrictEqual(previews, ["lib@2.0.0", "old@1.0.0", "lib@1.0.0", "lib@2.0.0"]);
+  assert.equal(asked.length, 1);
+});
+
+test("a ring of three changing constraints exhausts a single five-try budget", async (t) => {
+  // arrange
+  const { cwd } = await createHermeticEnvironment(t, "release-ring-");
+  const names = ["lib", "old", "new"];
+  const options = await releaseOptions(
+    cwd,
+    {
+      [key("app")]: names.map((name) => ({ name })),
+      [key("lib")]: [],
+      [key("old")]: [],
+      [key("new")]: [],
+    },
+    names,
+  );
+  const asked: string[] = [];
+  const tags = names.flatMap((name) =>
+    [1, 2].map((major) => ({
+      name: name + "--v" + String(major) + ".0.0",
+      oid: String(major).repeat(40),
+    })),
+  );
+  const seam = advertising(tags, asked);
+  const attempts: string[] = [];
+  const releaseSearch = createReleaseSearch();
+
+  // act
+  const graph = await walkDependencyGraph({
+    ...options,
+    releaseSearch,
+    tagProbe: (query) => probeDependencyTags({ ...query, seam }),
+    previewRelease: async (_state, _locations, opts) => {
+      if (opts.plugin === "app") {
+        return cwd;
+      }
+
+      const version = opts.pinVersionOverride;
+      if (version === undefined) {
+        throw new EngineRangeError("engines mismatch", {
+          plugin: opts.plugin,
+          version: "3.0.0",
+          misfit: rejectedOffer().misfit,
+        });
+      }
+
+      const root = path.join(cwd, opts.plugin, version);
+      const next = names[(names.indexOf(opts.plugin) + 1) % names.length];
+      const dependencies = version === "2.0.0" ? [{ name: next, version: "~1.0.0" }] : [];
+      if (version === "2.0.0") {
+        attempts.push(opts.plugin);
+      }
+
+      await mkdir(path.join(root, ".claude-plugin"), { recursive: true });
+      await writeFile(
+        path.join(root, ".claude-plugin", "plugin.json"),
+        JSON.stringify({ name: opts.plugin, version, dependencies }),
+      );
+      return root;
+    },
+  });
+
+  // assert
+  assert.equal(graph.kind, "member-failed");
+  assert.equal(attempts.filter((name) => key(name) === graph.key).length, 5);
+  assert.ok(attempts.length <= 15);
+  assert.equal(asked.length, 1);
+});
+
+test("a failed walk never searches a recorded parent or a dependency being moved", async (t) => {
+  // arrange
+  const { cwd } = await createHermeticEnvironment(t, "recorded-parent-");
+  const options = await releaseOptions(cwd, {
+    [key("app")]: [{ name: "lib" }],
+    [key("lib")]: [{ name: "missing" }],
+  });
+  const installedKeys = new Set([key("app"), key("lib")]);
+  const previews: string[] = [];
+
+  // act
+  const graph = await walkDependencyGraph({
+    ...options,
+    installedKeys,
+    readThrough: new Set([key("lib")]),
+    previewRelease: (_state, _locations, opts) => {
+      previews.push(opts.plugin);
+      return Promise.reject(rejectedOffer());
+    },
+  });
+
+  // assert
+  assert.equal(graph.kind, "closure-failed");
+  assert.deepStrictEqual(previews, []);
 });

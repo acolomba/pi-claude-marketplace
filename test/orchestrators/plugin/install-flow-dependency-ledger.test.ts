@@ -734,7 +734,9 @@ test("a root preview defers an engine refusal to the graph and propagates other 
       JSON.stringify({
         name: "mp",
         owner: { name: "fixtures" },
-        plugins: [{ name: "app", source: { source: "url", url: "https://example.com/app" } }],
+        plugins: [
+          { name: "app", source: { source: "url", url: "https://example.com/app", ref: "main" } },
+        ],
       }),
     );
     const preview = (error: Error) =>
@@ -752,9 +754,25 @@ test("a root preview defers an engine refusal to the graph and propagates other 
 
     // act
     const commit = await preview(misfit);
+    const background = await prepareInstallDependencyPlan({
+      ...args,
+      caller: {
+        ...args.caller,
+        run: { ...args.caller.run, origin: { kind: "load", background: true } },
+      },
+      cloneProbe: () => Promise.reject(misfit),
+    });
+    const backgroundWalk = await background.walk(new Map());
+    const direct = await prepareInstallDependencyPlan({
+      ...args,
+      cloneProbe: () => Promise.reject(misfit),
+    });
+    const directWalk = await direct.walk(new Map());
 
     // assert
     assert.equal(commit, undefined);
     await assert.rejects(preview(other), other);
+    assert.equal(backgroundWalk.kind, "graph");
+    assert.equal(directWalk.kind, "member-failed");
   });
 });
