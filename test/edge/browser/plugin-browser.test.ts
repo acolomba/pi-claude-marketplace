@@ -16294,7 +16294,7 @@ describe("checked plugins", () => {
         "❯ ○ app@tools",
         "Code formatter",
         "1\u20131 of 1",
-        "↑ ↓ navigate · Enter select",
+        "↑ ↓ navigate · Space deselect · Enter details",
         "Esc back",
       ]);
     });
@@ -16454,16 +16454,19 @@ describe("checked plugins", () => {
       });
     }
 
-    test("PBL-05: Space opens and changes nothing in the list", async () => {
+    test("PBL-05: Space removes the marked plugin and focuses its successor", async () => {
       // arrange
-      const view = setup([names("app", "kit")]);
-      const list = await view.press(" ", down, " ", ...toList);
+      const view = setup([names("app", "kit", "lint")]);
+      await view.press(...checkAll(3), ...toList, down);
 
       // act
       const after = await view.press(" ");
+      const form = await view.press(escape);
 
       // assert
-      assert.equal(after, list);
+      assert.equal(focusedRow(after), "❯ ○ lint@tools");
+      assert.doesNotMatch(after, /kit@tools/u);
+      assert.equal(focusedRow(form), "❯ Selected plugins (2)");
       assert.deepStrictEqual(view.calls, []);
     });
 

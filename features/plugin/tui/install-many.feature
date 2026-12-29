@@ -2,6 +2,60 @@ Feature: Plugin TUI install many
 
   One form installs every checked plugin, each with its own typed command.
 
+  Scenario: Space removes a plugin from Selected plugins
+    Given the marketplace "tools" is published as a dir source
+    Given the marketplace "tools" offers these plugins:
+      | name | version |
+      | app  | 1.0.0   |
+      | kit  | 1.0.0   |
+      | lint | 1.0.0   |
+    Given the marketplace "tools" is added to the user scope
+    When the user opens the plugin picker with "/claude:plugin browse" in pi's terminal
+    When the user presses "Space Down Space Down Space" in the plugin browser
+    When the user types "/" in the plugin browser
+    When the user types "i" in the plugin browser
+    When the user presses "Down" in the plugin browser
+    Then the plugin browser shows these hints:
+      """
+      ↑ ↓ navigate · Space deselect · i install 3 (1 hidden) · Enter details · type to search
+      ← → tabs · Esc clear search
+      """
+    When the user presses "i Up Up Space Down Enter Down" in the plugin browser
+    Then the plugin browser marks the row "○ kit@tools"
+    When the user presses "Space" in the plugin browser
+    Then the plugin browser shows these rows:
+      """
+      ‹ Selected plugins
+      ○ app@tools
+      ❯ ○ lint@tools
+      1\u20132 of 2
+      """
+    When the user presses "Escape" in the plugin browser
+    Then the plugin browser shows these rows:
+      """
+      ‹ Install · 2 plugins
+      ⚠ Plugins can run code on your computer.
+      Install only plugins that you trust.
+      Scope: ( ) Project (this repository)  (x) User (all projects)
+      Configuration: (x) Base  ( ) Local
+      [ ] Partial (omit unsupported components)
+      [x] Map model (Claude to Pi)
+      ❯ Selected plugins (2)
+      Install 2 plugins
+      """
+    When the user presses "Down Enter" in the plugin browser
+    Then the plugin browser shows these boxes:
+      """
+      ❯ [ ] ○ kit (available)  @tools  [user]
+      """
+    Then the installation record of the user scope holds these plugins:
+      | id         | version | enabled |
+      | app@tools  | 1.0.0   | true    |
+      | lint@tools | 1.0.0   | true    |
+    Then the "claude-plugins.json" file of the project scope does not exist
+    When the user presses "Escape Escape" in the plugin browser
+    Then the plugin picker is closed without a duplicate notice
+
   Scenario: Two checked plugins install one after the other
     Given the marketplace "tools" is published as a dir source
     Given the marketplace "tools" offers these plugins:
@@ -281,7 +335,7 @@ Feature: Plugin TUI install many
       """
     Then the plugin browser shows these hints:
       """
-      ↑ ↓ navigate · Enter select
+      ↑ ↓ navigate · Space deselect · Enter details
       Esc back
       """
     When the user presses "Down Enter" in the plugin browser

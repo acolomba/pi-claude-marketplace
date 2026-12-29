@@ -4200,6 +4200,10 @@ export class PluginBrowser {
   private pressSpace(p: PluginEntry): void {
     if (this.page.kind === "root" && this.tab === "Installed") {
       this.toggle(p);
+    } else if (this.page.kind === "members") {
+      this.check(p);
+      this.dropFrame();
+      this.followChecks();
     } else if (this.hasBoxes() && isAddable(p)) {
       this.check(p);
     }
@@ -5076,7 +5080,7 @@ export class PluginBrowser {
   }
   private recordHint(record: ListRecord, wide: boolean): string {
     if (this.page.kind === "members") {
-      return " · Enter select";
+      return " · Space deselect · Enter details";
     }
 
     const search = " · type to search";
