@@ -1016,25 +1016,32 @@ function inspectAny(events: string[] = []): SubcommandHandler {
   };
 }
 
-test("rechecks state generation before invoking the Info handler", async (t) => {
-  // arrange
-  const cwd = await seedOffer(t);
-  const browser = await mount(cwd);
-  await writeFile(
-    path.join(locationsFor("project", cwd).extensionRoot, "state.json"),
-    JSON.stringify({ schemaVersion: 3, marketplaces: {} }),
-  );
+for (const action of ["Info", "Install"]) {
+  test("rechecks state generation before invoking the " + action + " handler", async (t) => {
+    // arrange
+    const cwd = await seedOffer(t);
+    const browser = await mount(cwd, { pluginInfo: inspect });
+    if (action === "Install") {
+      await browser.choose();
+      await browser.choose();
+    }
 
-  // act
-  const screen = await browser.choose();
+    await writeFile(
+      path.join(locationsFor("project", cwd).extensionRoot, "state.json"),
+      JSON.stringify({ schemaVersion: 3, marketplaces: {} }),
+    );
 
-  // assert
-  assert.match(
-    screen.join(" "),
-    /project scope refused: this release does not read its state.json/u,
-  );
-  await browser.close();
-});
+    // act
+    const screen = await browser.choose();
+
+    // assert
+    assert.match(
+      screen.join(" "),
+      /project scope refused: this release does not read its state.json/u,
+    );
+    await browser.close();
+  });
+}
 
 test("PBL-01: dispatches the options of the form in the order of the typed command", async (t) => {
   // arrange

@@ -820,7 +820,7 @@ export async function holdPickerRead(
   tui: PiTuiSession,
   file: string,
   keys: string,
-  skipFirst = false,
+  holdTargetCheck = false,
   isHeld = (lines: readonly string[]) => isBrowser(lines) && isWorking(lines),
 ): Promise<() => Promise<void>> {
   const original = await readFile(file);
@@ -830,17 +830,18 @@ export async function holdPickerRead(
   const mark = tui.markOutput();
   tui.typeText(keys);
   const until = Date.now() + 7000;
+  // The Apply preview and Info each read configuration before the final target check.
+  let readsToSkip = holdTargetCheck ? 2 : 0;
   for (;;) {
     try {
       const writer = await open(file, constants.O_WRONLY | constants.O_NONBLOCK);
-      // Info reads the merged configuration first. A new FIFO for the target
-      // check keeps the second reader separate from the first reader at EOF.
-      if (skipFirst) {
+      // A fresh FIFO keeps each reader separate at EOF.
+      if (readsToSkip > 0) {
         await promisify(execFile)("mkfifo", [pipe]);
         await rename(pipe, file);
         await writer.writeFile(original);
         await writer.close();
-        skipFirst = false;
+        readsToSkip--;
         continue;
       }
 

@@ -1015,10 +1015,15 @@ async function previewInstall(
 ): Promise<ApplyConflict[]> {
   const [layers, records] = await Promise.all([
     loadTargetLayers({ cwd, scope, local: false }),
-    loadVisibleMarketplaces({ cwd, scope }),
+    // The command gate explains an incompatible generation and how to reset it.
+    loadVisibleMarketplaces({ cwd, scope }).catch(() => undefined),
   ]);
   if (layers.kind === "unreadable") {
     throw new Error("Cannot read " + scope + " configuration.");
+  }
+
+  if (!records) {
+    return [];
   }
 
   const conflicts: ApplyConflict[] = [];
