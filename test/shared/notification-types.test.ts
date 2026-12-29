@@ -592,6 +592,17 @@ void ({
 } satisfies PluginOptionsSurface);
 // @ts-expect-error D-PO4-02: a list names the files that cannot be read, also none
 void ({ kind: "plugin-options", plugin: "demo@tools", lists: [] } satisfies PluginOptionsSurface);
+void ({
+  kind: "plugin-options",
+  plugins: [{ plugin: "demo@tools", lists: [{ scopes: ["project"], options: [] }] }],
+  unread: [],
+} satisfies PluginOptionsSurface);
+void ({
+  kind: "plugin-options",
+  // @ts-expect-error A group always identifies the plugin whose lists follow.
+  plugins: [{ lists: [] }],
+  unread: [],
+} satisfies PluginOptionsSurface);
 // @ts-expect-error D-PO1-09: an option has no member for its value
 void ({ ...optionIdentity, state: "set", value: "marked" } satisfies PluginOptionState);
 void ({

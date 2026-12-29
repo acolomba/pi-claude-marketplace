@@ -52,7 +52,7 @@ const WRITING_TOKENS: ReadonlyMap<CommandId, ReadonlySet<string>> = new Map<
   ["plugin autoapply", new Set(["on", "off"])],
 ]);
 
-// D-PO3-05: `configure` lists the options of the plugin that is its one token.
+// With zero or one token, `configure` only lists options.
 // Any second token can be a pair to save.
 const CONFIGURE_COMMAND_ID: CommandId = "plugin configure";
 

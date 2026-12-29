@@ -1505,9 +1505,12 @@ Feature: Plugin options
     When the user runs "/claude:plugin configure demo@fixtures" in pi's terminal
     Then pi's terminal shows this result of the command:
       """
-      Options for demo@fixtures:
-        team -- Team (required, not set)
-        count -- Count (optional, not set)
+      ● fixtures [project]
+        ● demo
+          ● team (required, not set)
+            Team
+          ● count (optional, not set)
+            Count
 
       Correct the user's claude-plugins.secrets.json first, because its values cannot be read. Then set values with
       /claude:plugin configure demo@fixtures KEY=VALUE.

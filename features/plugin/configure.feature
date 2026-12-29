@@ -692,6 +692,103 @@ Feature: Plugin configure
     Then no result of the command contains "7340921"
     Then the config and installation record bytes of the user scope are unchanged
 
+  Scenario: Configure groups the options of installed plugins by marketplace in the terminal
+    Given the published plugin "demo" of the marketplace "fixtures" has the file ".claude-plugin/plugin.json" with this text:
+      """
+      {
+        "name": "demo",
+        "version": "1.0.0",
+        "userConfig": {
+          "url": { "type": "string", "title": "Server URL", "description": "The server.", "required": true }
+        }
+      }
+      """
+    Given the marketplace "fixtures" is added to the user scope
+    Given the user has run "/claude:plugin install demo@fixtures --config url=dummy-value-7"
+    Given the user has run "/claude:plugin disable demo@fixtures" and received a successful result
+    Given the marketplace "apps" is published as a dir source
+    Given the marketplace "apps" offers these plugins:
+      | name  | version |
+      | notes | 1.0.0   |
+      | demo  | 1.0.0   |
+      | plain | 1.0.0   |
+    Given the published plugin "notes" of the marketplace "apps" has the file ".claude-plugin/plugin.json" with this text:
+      """
+      {
+        "name": "notes",
+        "version": "1.0.0",
+        "userConfig": {
+          "token": { "type": "string", "title": "API token", "description": "Access.", "sensitive": true }
+        }
+      }
+      """
+    Given the published plugin "demo" of the marketplace "apps" has the file ".claude-plugin/plugin.json" with this text:
+      """
+      {
+        "name": "demo",
+        "version": "1.0.0",
+        "userConfig": {
+          "mode": { "type": "string", "title": "Mode", "description": "The mode.", "default": "fast" }
+        }
+      }
+      """
+    Given the marketplace "apps" is added to the project scope
+    Given the user has run "/claude:plugin install notes@apps --scope project --config token=dummy-value-8"
+    Given the user has run "/claude:plugin install plain@apps --scope project" and received a successful result
+    Given the user has run "/claude:plugin install demo@apps --scope project"
+    Given the config and installation record bytes of the user scope are remembered
+    Given the config and installation record bytes of the project scope are remembered
+    When the user runs "/claude:plugin configure" in pi's terminal
+    Then pi's terminal shows this result of the command:
+      """
+      ● apps [project]
+        ● demo
+          ● mode (optional, not set)
+            Mode
+        ● notes
+          ● token (optional, sensitive, set)
+            API token
+
+      ● fixtures [user]
+        ● demo
+          ● url (required, set)
+            Server URL
+      """
+    Then the config and installation record bytes of the user scope are unchanged
+    Then the config and installation record bytes of the project scope are unchanged
+
+  Scenario: Configure lists a plugin from both scopes once without disclosing its secret
+    Given the published plugin "demo" of the marketplace "fixtures" has the file ".claude-plugin/plugin.json" with this text:
+      """
+      {
+        "name": "demo",
+        "version": "1.0.0",
+        "userConfig": {
+          "token": { "type": "string", "title": "API token", "description": "Access.", "required": true, "sensitive": true }
+        }
+      }
+      """
+    Given the marketplace "fixtures" is added to the user scope
+    Given the user has run "/claude:plugin install demo@fixtures --scope user --config token=dummy-value-7"
+    Given the user has run "/claude:plugin install demo@fixtures --scope project"
+    When the user runs "/claude:plugin configure"
+    Then the result has these fields:
+      | kind         | plugin-options |
+      | severity     | info           |
+      | needs reload | false          |
+    Then the result lists these plugins:
+      | plugin        | lists                                                                                                                          |
+      | demo@fixtures | [{"scopes":["project","user"],"options":[{"key":"token","title":"API token","required":true,"sensitive":true,"state":"set"}]}] |
+    Then no result of the command contains "dummy-value-7"
+
+  Scenario: Configure reports an empty list when no installed plugin has options
+    Given the marketplace "fixtures" is added to the user scope
+    When the user runs "/claude:plugin configure" in pi's terminal
+    Then pi's terminal shows this result of the command:
+      """
+      No installed plugins have options.
+      """
+
   Scenario: The option list in pi's terminal shows the state of each option (D-PO3-05)
     Given the published plugin "demo" of the marketplace "fixtures" has the file ".claude-plugin/plugin.json" with this text:
       """
@@ -716,11 +813,15 @@ Feature: Plugin configure
     When the user runs "/claude:plugin configure demo@fixtures" in pi's terminal
     Then pi's terminal shows this result of the command:
       """
-      Options for demo@fixtures:
-        url -- Server URL (required, set)
-        depth -- Depth (optional, not usable)
-          depth: It takes a number between 1 and 5.
-        token -- API token (required, sensitive, not set)
+      ● fixtures [user]
+        ● demo
+          ● url (required, set)
+            Server URL
+          ● depth (optional, set) {invalid}
+            Depth
+            depth: It takes a number between 1 and 5.
+          ● token (required, sensitive, not set)
+            API token
 
       Set values with /claude:plugin configure demo@fixtures KEY=VALUE.
       """
@@ -741,8 +842,10 @@ Feature: Plugin configure
     When the user runs "/claude:plugin configure demo@fixtures" in pi's terminal
     Then pi's terminal shows this result of the command:
       """
-      Options for demo@fixtures:
-        url -- Server URL (optional, not set)
+      ● fixtures [user]
+        ● demo
+          ● url (optional, not set)
+            Server URL
 
       Set values with /claude:plugin configure demo@fixtures KEY=VALUE.
       """
@@ -810,9 +913,12 @@ Feature: Plugin configure
     When the user runs "/claude:plugin configure demo@fixtures" in pi's terminal
     Then pi's terminal shows this result of the command:
       """
-      Options for demo@fixtures:
-        url -- Server URL (required, claude-plugins.json cannot be read)
-        depth -- Depth (optional, claude-plugins.json cannot be read)
+      ● fixtures [user]
+        ● demo
+          ● url (required, claude-plugins.json cannot be read)
+            Server URL
+          ● depth (optional, claude-plugins.json cannot be read)
+            Depth
 
       Correct the user's claude-plugins.json, and then run /reload.
       """
@@ -896,11 +1002,15 @@ Feature: Plugin configure
     When the user runs "/claude:plugin configure demo@fixtures" in pi's terminal
     Then pi's terminal shows this result of the command:
       """
-      Options for demo@fixtures [project]:
-        url -- Server URL (required, set)
+      ● fixtures [project]
+        ● demo
+          ● url (required, set)
+            Server URL
 
-      Options for demo@fixtures [user]:
-        depth -- Depth (optional, not set)
+      ● fixtures [user]
+        ● demo
+          ● depth (optional, not set)
+            Depth
 
       Set values with /claude:plugin configure demo@fixtures KEY=VALUE.
       """
@@ -1057,9 +1167,12 @@ Feature: Plugin configure
     When the user runs "/claude:plugin configure demo@fixtures" in pi's terminal
     Then pi's terminal shows this result of the command:
       """
-      Options for demo@fixtures:
-        token -- Token (required, sensitive, claude-plugins.secrets.json cannot be read)
-        mode -- Mode (optional, set)
+      ● fixtures [user]
+        ● demo
+          ● token (required, sensitive, claude-plugins.secrets.json cannot be read)
+            Token
+          ● mode (optional, set)
+            Mode
 
       Correct the user's claude-plugins.secrets.json, and then run /reload.
       """
@@ -1138,8 +1251,10 @@ Feature: Plugin configure
     When the user runs "/claude:plugin configure demo@fixtures" in pi's terminal
     Then pi's terminal shows this result of the command:
       """
-      Options for demo@fixtures:
-        token -- Token (required, sensitive, not set)
+      ● fixtures [user]
+        ● demo
+          ● token (required, sensitive, not set)
+            Token
 
       Set values with /claude:plugin configure demo@fixtures KEY=VALUE.
       """

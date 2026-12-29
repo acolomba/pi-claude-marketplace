@@ -24,7 +24,7 @@ import { createHermeticEnvironment } from "../../../platform/hermetic-environmen
 import { runWithNothingLoaded } from "../../../shared/notification-run-seeds.ts";
 import { createNotificationBoundary } from "../../notification-boundary.ts";
 
-const USAGE = "Usage: /claude:plugin configure <plugin>@<marketplace> [KEY=VALUE ...]";
+const USAGE = "Usage: /claude:plugin configure [<plugin>@<marketplace> [KEY=VALUE ...]]";
 
 const FLAG_SENTENCE =
   "configure takes no flags. Put the plugin reference first, then one or more KEY=VALUE pairs.";
@@ -91,21 +91,37 @@ test("ends each key at its first = and keeps the text of a quoted value or pair"
   verifyBoundary();
 });
 
-for (const { label, view, message } of [
+for (const { label, args, view, message } of [
   {
     label: "both scopes without a read view",
+    args: "demo@catalog",
     view: undefined,
     message:
-      "Options for demo@catalog [project]:\n  url -- Server URL (optional, not set)\n\n" +
-      "Options for demo@catalog [user]:\n  key -- Key (optional, not set)\n\n" +
+      "● catalog [project]\n  ● demo\n    ● url (optional, not set)\n      Server URL\n\n" +
+      "● catalog [user]\n  ● demo\n    ● key (optional, not set)\n      Key\n\n" +
       "Set values with /claude:plugin configure demo@catalog KEY=VALUE.",
   },
   {
     label: "the user scope alone with a read view",
+    args: "demo@catalog",
     view: { scope: "user" },
     message:
-      "Options for demo@catalog:\n  key -- Key (optional, not set)\n\n" +
+      "● catalog [user]\n  ● demo\n    ● key (optional, not set)\n      Key\n\n" +
       "Set values with /claude:plugin configure demo@catalog KEY=VALUE.",
+  },
+  {
+    label: "all plugins without a reference",
+    args: "",
+    view: undefined,
+    message:
+      "● catalog [project]\n  ● demo\n    ● url (optional, not set)\n      Server URL\n\n" +
+      "● catalog [user]\n  ● demo\n    ● key (optional, not set)\n      Key",
+  },
+  {
+    label: "all user plugins in a shared store",
+    args: "  ",
+    view: { scope: "user" },
+    message: "● catalog [user]\n  ● demo\n    ● key (optional, not set)\n      Key",
   },
 ] as const) {
   test(`D-PO3-05 / ISO-01: lists the options of ${label}, for a line with no pair`, async (t) => {
@@ -132,7 +148,7 @@ for (const { label, view, message } of [
     });
 
     // act
-    await makeConfigureHandler()("demo@catalog", ctx, runWithNothingLoaded(), view);
+    await makeConfigureHandler()(args, ctx, runWithNothingLoaded(), view);
 
     // assert
     assert.deepStrictEqual(notifications, [{ message, severity: "info" }]);
@@ -141,11 +157,6 @@ for (const { label, view, message } of [
 }
 
 for (const { label, args, sentence } of [
-  {
-    label: "an empty line",
-    args: "",
-    sentence: "A <plugin>@<marketplace> reference is required.",
-  },
   { label: "a reference that does not split", args: "marked mode=slow", sentence: REF_SENTENCE },
   { label: "a reference with a blank half", args: "marked@ mode=slow", sentence: REF_SENTENCE },
   {

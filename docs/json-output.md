@@ -474,16 +474,17 @@ What `/claude:plugin autoapply` shows: the effective `autoapply` value, the conf
 
 #### plugin-options
 
-What `/claude:plugin configure <plugin>@<marketplace>` shows when the line has no `KEY=VALUE` pair: the options that the plugin declares, and whether each one is set (D-PO3-05). It holds no saved value and no default. Severity is always `info`, and `needsReload` is always `false`. A plugin that is not installed gives a `cascade` with a `failed` row instead. For the options themselves, see [Plugin options](env-vars.md#plugin-options). For what works differently in Claude Code, see [Differences from Claude Code](env-vars.md#differences-from-claude-code).
+Without arguments, `/claude:plugin configure` returns a `plugins` array. With a plugin reference it returns that plugin's `plugin` and `lists` fields directly. Both forms omit saved values and defaults. Severity is `info` and `needsReload` is `false`. An unknown plugin gives a `cascade` with a failed row. See [Plugin options](env-vars.md#plugin-options).
 
 <!-- fields: kind:plugin-options -->
 
 <!-- use: common-fields -->
 
-| Field path | Type                                        | Presence | Meaning                                                                                                                                                 |
-| ---------- | ------------------------------------------- | -------- | ------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| `plugin`   | string                                      | required | The plugin, as `<plugin>@<marketplace>`.                                                                                                                |
-| `lists`    | [Plugin option list](#plugin-option-list)[] | required | One list for each scope that has the plugin, the project's first. Two scopes that have the plugin from one source with the same options share one list. |
+| Field path | Type                                          | Presence    | Meaning                                                                                            |
+| ---------- | --------------------------------------------- | ----------- | -------------------------------------------------------------------------------------------------- |
+| `plugin`   | string                                        | conditional | Only for one plugin. Its ID is `<plugin>@<marketplace>`.                                           |
+| `lists`    | [Plugin option list](#plugin-option-list)[]   | conditional | Only for one plugin. Lists the project scope first.                                                |
+| `plugins`  | [Plugin option group](#plugin-option-group)[] | conditional | Only for the overview. One group per installed plugin with options. Empty if none declare options. |
 
 <!-- /fields -->
 
@@ -985,6 +986,17 @@ The plain branch has `event` and an optional `matcher`. The lenient branch adds 
 | `scope`    | Scope   | required | Scope of the config file the set wrote.                              |
 | `file`     | string  | required | `claude-plugins.json` (base) or `claude-plugins.local.json` (local). |
 | `value`    | boolean | required | The value the set wrote.                                             |
+
+<!-- /fields -->
+
+### Plugin option group
+
+<!-- fields: plugin-option-group -->
+
+| Field path | Type                                        | Presence | Meaning                                                           |
+| ---------- | ------------------------------------------- | -------- | ----------------------------------------------------------------- |
+| `plugin`   | string                                      | required | The plugin ID, `<plugin>@<marketplace>`.                          |
+| `lists`    | [Plugin option list](#plugin-option-list)[] | required | Installations with the same source and declarations share a list. |
 
 <!-- /fields -->
 

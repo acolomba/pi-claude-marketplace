@@ -342,12 +342,14 @@ For more information, see [Plugin enablement](docs/plugin-enablement.md).
 
 ## Plugin options
 
-A plugin can declare options such as a server address or an API token. After you install the plugin, run `configure` to list which options are set. The list marks secrets as `sensitive`.
+A plugin can declare options such as a server address or an API token. After you install the plugin, run `configure` with its name and marketplace to see which options are set.
 
 ```text
 /claude:plugin install grafana-mcp@claude-plugins-official
 /claude:plugin configure grafana-mcp@claude-plugins-official
 ```
+
+Run `/claude:plugin configure` without arguments to list options for all installed plugins, grouped by marketplace. The list marks secrets as `sensitive`. If a saved value fails validation, the list shows `{invalid}` and explains why. It never displays the values.
 
 To set or change options, pass `<key>=<value>` pairs to `configure`. Options you omit keep their saved values or their defaults.
 
@@ -552,9 +554,10 @@ A plugin can declare other plugins it needs. The install adds them too, into the
 
 #### plugin configure
 
-List or set options for an installed plugin. To list the options, omit any values.
+List options for all installed plugins or just one.
 
 ```text
+/claude:plugin configure
 /claude:plugin configure grafana-mcp@claude-plugins-official
 ```
 

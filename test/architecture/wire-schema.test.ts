@@ -23,9 +23,17 @@ interface PayloadMember {
   };
 }
 
+interface PayloadVariants {
+  readonly anyOf: readonly PayloadMember[];
+}
+
 interface WireSchemaDocument {
   readonly $schema: string;
-  readonly anyOf: readonly PayloadMember[];
+  readonly anyOf: readonly (PayloadMember | PayloadVariants)[];
+}
+
+function variants(member: PayloadMember | PayloadVariants): readonly PayloadMember[] {
+  return "anyOf" in member ? member.anyOf : [member];
 }
 
 interface PackageManifest {
@@ -78,7 +86,7 @@ test("the committed schema lists each payload kind in declared order with schema
   const committed = await committedSchemaDocument();
 
   // act
-  const members = committed.anyOf.map((member) => ({
+  const members = committed.anyOf.flatMap(variants).map((member) => ({
     kind: member.properties.kind.const,
     schemaVersion: member.properties.schemaVersion.const,
   }));
@@ -100,6 +108,7 @@ test("the committed schema lists each payload kind in declared order with schema
     { kind: "usage-error", schemaVersion: 1 },
     { kind: "usage-info", schemaVersion: 1 },
     { kind: "autoapply-status", schemaVersion: 1 },
+    { kind: "plugin-options", schemaVersion: 1 },
     { kind: "plugin-options", schemaVersion: 1 },
     { kind: "diagnostic", schemaVersion: 1 },
     { kind: "async-rewake-summary", schemaVersion: 1 },
@@ -150,13 +159,18 @@ for (const field of ["origin", "severity", "needsReload"] as const) {
     const built = wireSchema.buildWireSchemaDocument();
 
     // act
-    const missing = committed.anyOf.filter((member) => !member.required.includes(field));
+    const missing = committed.anyOf
+      .flatMap(variants)
+      .filter((member) => !member.required.includes(field));
+    const omitField = (member: PayloadMember) => ({
+      ...member,
+      required: member.required.filter((key) => key !== field),
+    });
     const planted = {
       ...committed,
-      anyOf: committed.anyOf.map((member) => ({
-        ...member,
-        required: member.required.filter((key) => key !== field),
-      })),
+      anyOf: committed.anyOf.map((member) =>
+        "anyOf" in member ? { anyOf: member.anyOf.map(omitField) } : omitField(member),
+      ),
     };
 
     // assert

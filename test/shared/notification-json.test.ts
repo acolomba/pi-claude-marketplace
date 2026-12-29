@@ -3401,6 +3401,52 @@ for (const [kind, { surface, expected }] of Object.entries(RAW_CASES)) {
   });
 }
 
+test("configure sends only the declared fields of each plugin in the overview", () => {
+  // arrange
+  const option = {
+    key: "url",
+    title: "URL",
+    required: true,
+    sensitive: false,
+    state: "set",
+  } as const;
+  const withValue = { ...option, value: "private" };
+  const group = {
+    plugin: "demo@tools",
+    lists: [{ scopes: ["user"], options: [withValue] }],
+    private: true,
+  } as const;
+  const surface = {
+    kind: "plugin-options",
+    plugins: [
+      group,
+      { plugin: "other@tools", lists: [{ scopes: ["project"], options: [option] }] },
+    ],
+    unread: ["claude-plugins.secrets.json"],
+  } as const satisfies ResolvedRawSurface;
+  const origin = {
+    kind: "command",
+    commandId: "plugin configure",
+    invocationId: "test-run",
+  } as const;
+
+  // act
+  const payload = toWirePayload(surface, origin);
+
+  // assert
+  assert.deepStrictEqual(payload, {
+    schemaVersion: 1,
+    origin,
+    kind: "plugin-options",
+    severity: "info",
+    needsReload: false,
+    plugins: [
+      { plugin: "demo@tools", lists: [{ scopes: ["user"], options: [option] }] },
+      { plugin: "other@tools", lists: [{ scopes: ["project"], options: [option] }] },
+    ],
+  });
+});
+
 test("D-PL8-16: converts a background update row without a from version", () => {
   // arrange
   const surface = {

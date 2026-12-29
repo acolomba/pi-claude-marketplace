@@ -486,7 +486,7 @@ Pi keeps the last lines that you typed in its input history while it runs. So so
 
 #### See which options are set
 
-Run `configure` with the plugin and no pair (D-PO3-05, `features/plugin/configure.feature`):
+Run `/claude:plugin configure` to see the options of all installed plugins, grouped by marketplace. To see just one plugin, add its name and marketplace.
 
 ```text
 /claude:plugin configure demo@fixtures
@@ -495,22 +495,26 @@ Run `configure` with the plugin and no pair (D-PO3-05, `features/plugin/configur
 The command lists the options that the installed plugin declares:
 
 ```text
-Options for demo@fixtures:
-  url -- Server URL (required, set)
-  depth -- Depth (optional, not usable)
-    depth: It takes a number between 1 and 5.
-  token -- API token (required, sensitive, not set)
+● fixtures [user]
+  ● demo
+    ● url (required, set)
+      Server URL
+    ● depth (optional, set) {invalid}
+      Depth
+      depth: It takes a number between 1 and 5.
+    ● token (required, sensitive, not set)
+      API token
 
 Set values with /claude:plugin configure demo@fixtures KEY=VALUE.
 ```
 
 - `set` means that you saved a value that fits. The word `sensitive` stands only for an option that the plugin marks, so an option that is a secret only through its file reads as any other option.
 - `not set` means that you saved no value, or an empty text for an option that can take one. An option with a default is `not set` until you save a value, and the plugin uses the default.
-- `not usable` means that the plugin cannot get the saved value. The next line gives the reason. See [When a value cannot be used](#when-a-value-cannot-be-used).
+- `set` with `{invalid}` means that a saved value fails validation. The reason appears below the title. See [When a value cannot be used](#when-a-value-cannot-be-used).
 
 The list never shows a saved value or a default. It changes nothing, and it works for a disabled plugin too. When a file with saved values cannot be read, each option that waits for that file shows the reason in place of its state, such as `claude-plugins.secrets.json cannot be read`. The last lines then name the file to correct. When no option waits for the file, the last line says to correct the file first and then to set values, because `configure` saves nothing until then (`features/plugin/options.feature`).
 
-`info` shows the same states on one line, also for a plugin that is not installed (D-PO3-06, `features/plugin/options.feature`):
+`info` shows the states on one line and uses `not usable` for an invalid value. It also works for a plugin that is not installed (D-PO3-06, `features/plugin/options.feature`):
 
 ```text
 options: url (required, set), depth (optional, not set), token (required, sensitive, not set)
@@ -567,7 +571,7 @@ A plugin installs without `--partial` when its options are not set (D-PO3-01). T
 2 userConfig options not yet set (1 required) -- run /claude:plugin configure demo@fixtures KEY=VALUE.
 ```
 
-The number counts each option that [`configure` lists](#see-which-options-are-set) as not `set`, so it also counts an option that has a default. It counts the plugin that you named and not its dependencies. Only `install` shows this line. A load gives no warning for an option that is not set.
+The number includes options with no saved value, even if they have a default, and options whose saved value is invalid or unreadable. It counts the plugin that you named and not its dependencies. Only `install` shows this line. A load gives no warning for an option that is not set.
 
 An option has no value when you saved none and the plugin declares no default. Some parts of the plugin then wait for a value, and the others work. The table says what each part does when it names such an option (D-PO3-04):
 
@@ -667,7 +671,7 @@ This list holds each difference in how you save options and in what the parts of
 - A skill or a command that names a `required` option with no value does not start. Claude Code sends the reference to the model as text. Reason: a project decision (D-PO-03, D-PO3-04).
 - A hook that names only the variable of a `required` option with no value does not start. Claude Code runs the hook without the variable. Reason: a project decision (D-PO3-04).
 - The message about an option that is not set names `/claude:plugin configure`. Claude Code names `/plugin manage`. Reason: Pi has no such command (D-PO3-04).
-- The list of `configure` shows `not usable` for a saved value that does not fit. Claude Code shows `set`. Reason: this extension refuses such a value, so its state is not `set` (D-PO3-05).
+- Claude Code shows `set` for an invalid saved value. Pi adds `{invalid}` and the reason. Pi also lists all installed plugins with options when you omit the plugin reference (D-PO7-01).
 - After a refused pair, `install` still says how many options are not set. Claude Code leaves that line out. Reason: a project decision (D-PO3-02).
 - Claude Code gives Bash no option of a plugin (from its documentation, not measured). Here Bash and every other child of Pi inherit the pi-only variables, which hold each option that is not a secret. Reason: a project decision (D-PG10-11). pi-mcp-adapter reads only its configuration file and the process environment. See [Pi-only plugin option variables](#pi-only-plugin-option-variables).
 - Claude Code also takes options from `--settings`, which names a file or holds JSON text, and from managed settings. The part about managed settings comes from its documentation and was not measured. Here only the two files of the user scope count. Reason: a project decision (D-PO-01).

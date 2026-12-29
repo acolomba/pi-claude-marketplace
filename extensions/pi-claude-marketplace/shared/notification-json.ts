@@ -24,6 +24,7 @@ import type {
   PluginInfoComponentsResolved,
   PluginInfoMessage,
   PluginInfoRow,
+  PluginOptionGroup,
   PluginOptionState,
   PluginStatus,
   RenderedMcpConfigNotice,
@@ -226,11 +227,7 @@ function wireRawSurface(
       return {
         ...envelope,
         kind: surface.kind,
-        plugin: surface.plugin,
-        lists: surface.lists.map((list) => ({
-          scopes: [...list.scopes],
-          options: list.options.map((option) => wirePluginOption(option)),
-        })),
+        ...wirePluginOptions(surface),
       };
     case "diagnostic":
       return { ...envelope, kind: surface.kind, header: surface.header, lines: [...surface.lines] };
@@ -292,6 +289,23 @@ function wireAutoapplyStatus(surface: Extract<ResolvedRawSurface, { kind: "autoa
     ...(surface.set !== undefined && {
       set: { scope: surface.set.scope, file: surface.set.file, value: surface.set.value },
     }),
+  };
+}
+
+function wirePluginOptions(surface: Extract<ResolvedRawSurface, { kind: "plugin-options" }>) {
+  return "plugins" in surface
+    ? { plugins: surface.plugins.map(wirePluginOptionGroup) }
+    : wirePluginOptionGroup(surface);
+}
+
+/** Copies only the id, scopes and declared option states of one plugin. */
+function wirePluginOptionGroup(group: PluginOptionGroup) {
+  return {
+    plugin: group.plugin,
+    lists: group.lists.map((list) => ({
+      scopes: [...list.scopes],
+      options: list.options.map((option) => wirePluginOption(option)),
+    })),
   };
 }
 

@@ -14,7 +14,13 @@ import { locationsFor } from "../../../extensions/pi-claude-marketplace/persiste
 import { createNotificationBoundary } from "../../edge/notification-boundary.ts";
 import { createHermeticEnvironment } from "../../platform/hermetic-environment.ts";
 import { runWithNothingLoaded } from "../../shared/notification-run-seeds.ts";
-import { pluginRecord, savedKey, seedState, stateFor } from "../scope-state-seeds.ts";
+import {
+  marketplaceRecord,
+  pluginRecord,
+  savedKey,
+  seedState,
+  stateFor,
+} from "../scope-state-seeds.ts";
 
 import type { ScopedLocations } from "../../../extensions/pi-claude-marketplace/persistence/locations.ts";
 import type { PluginInstallRecord } from "../../../extensions/pi-claude-marketplace/persistence/state-io.ts";
@@ -75,7 +81,17 @@ async function list(
 ): Promise<readonly Notification[]> {
   const { ctx, notifications, verifyBoundary } = createNotificationBoundary(1);
   const run = runWithNothingLoaded();
-  await listPluginOptions({ ctx, run, cwd, plugin: "demo", marketplace: "catalog", scopes });
+  const target = { plugin: "demo", marketplace: "catalog" };
+  await listPluginOptions({ ctx, run, cwd, target, scopes });
+  verifyBoundary();
+  return notifications;
+}
+
+/** Lists every installed plugin that declares options. */
+async function overview({ cwd }: Tree): Promise<readonly Notification[]> {
+  const { ctx, notifications, verifyBoundary } = createNotificationBoundary(1);
+  const run = runWithNothingLoaded();
+  await listPluginOptions({ ctx, run, cwd, target: undefined, scopes: BOTH_SCOPES });
   verifyBoundary();
   return notifications;
 }
@@ -116,8 +132,8 @@ for (const { scope, enabled } of [
     assert.deepStrictEqual(notifications, [
       {
         message:
-          "Options for demo@catalog:\n  url -- Server URL (optional, set)\n" +
-          `  depth -- Depth (optional, not set)\n\n${SET_LINE}`,
+          `● catalog [${scope}]\n  ● demo\n    ● url (optional, set)\n      Server URL\n` +
+          `    ● depth (optional, not set)\n      Depth\n\n${SET_LINE}`,
         severity: "info",
       },
     ]);
@@ -129,23 +145,23 @@ for (const { label, project, user, message } of [
     label: "one list for two records that declare the same options",
     project: URL_OPTION,
     user: URL_OPTION,
-    message: `Options for demo@catalog:\n  url -- Server URL (optional, not set)\n\n${SET_LINE}`,
+    message: `● catalog [project, user]\n  ● demo\n    ● url (optional, not set)\n      Server URL\n\n${SET_LINE}`,
   },
   {
     label: "a list for each scope, the project's first, for two records that differ",
     project: URL_OPTION,
     user: DEPTH_OPTION,
     message:
-      "Options for demo@catalog [project]:\n  url -- Server URL (optional, not set)\n\n" +
-      `Options for demo@catalog [user]:\n  depth -- Depth (optional, not set)\n\n${SET_LINE}`,
+      "● catalog [project]\n  ● demo\n    ● url (optional, not set)\n      Server URL\n\n" +
+      `● catalog [user]\n  ● demo\n    ● depth (optional, not set)\n      Depth\n\n${SET_LINE}`,
   },
   {
     label: "a list for each scope when only another field of the option differs",
     project: URL_OPTION,
     user: { url: { ...URL_OPTION.url, description: "Another server." } },
     message:
-      "Options for demo@catalog [project]:\n  url -- Server URL (optional, not set)\n\n" +
-      `Options for demo@catalog [user]:\n  url -- Server URL (optional, not set)\n\n${SET_LINE}`,
+      "● catalog [project]\n  ● demo\n    ● url (optional, not set)\n      Server URL\n\n" +
+      `● catalog [user]\n  ● demo\n    ● url (optional, not set)\n      Server URL\n\n${SET_LINE}`,
   },
   {
     label: "a sentence for the scope whose record declares no option",
@@ -153,7 +169,7 @@ for (const { label, project, user, message } of [
     user: URL_OPTION,
     message:
       "demo@catalog [project] has no options to set.\n\n" +
-      `Options for demo@catalog [user]:\n  url -- Server URL (optional, not set)\n\n${SET_LINE}`,
+      `● catalog [user]\n  ● demo\n    ● url (optional, not set)\n      Server URL\n\n${SET_LINE}`,
   },
   {
     label: "one sentence for two records that declare no option",
@@ -177,7 +193,7 @@ for (const { label, project, user, message } of [
 }
 
 const SECRETS_LINE =
-  "  token -- Token (optional, sensitive, claude-plugins.secrets.json cannot be read)\n";
+  "    ● token (optional, sensitive, claude-plugins.secrets.json cannot be read)\n      Token\n";
 const ENTRY_REASON =
   'the entry of demo@catalog in "pluginConfigs" in claude-plugins.json is not an object';
 
@@ -187,16 +203,16 @@ for (const { label, pluginConfigs, secrets, message } of [
     pluginConfigs: { [DEMO_KEY]: { options: { url: "marked" } } },
     secrets: undefined,
     message:
-      "Options for demo@catalog [project]:\n  url -- Server URL (optional, not set)\n\n" +
-      `Options for demo@catalog [user]:\n  url -- Server URL (optional, set)\n\n${SET_LINE}`,
+      "● catalog [project]\n  ● demo\n    ● url (optional, not set)\n      Server URL\n\n" +
+      `● catalog [user]\n  ● demo\n    ● url (optional, set)\n      Server URL\n\n${SET_LINE}`,
   },
   {
     label: "the source alone whose entry is no object as unreadable",
     pluginConfigs: { [DEMO_KEY]: "marked", [SECOND_KEY]: { options: { url: "marked" } } },
     secrets: undefined,
     message:
-      "Options for demo@catalog [project]:\n  url -- Server URL (optional, set)\n\n" +
-      `Options for demo@catalog [user]:\n  url -- Server URL (optional, ${ENTRY_REASON})\n\n` +
+      "● catalog [project]\n  ● demo\n    ● url (optional, set)\n      Server URL\n\n" +
+      `● catalog [user]\n  ● demo\n    ● url (optional, ${ENTRY_REASON})\n      Server URL\n\n` +
       "Correct the user's claude-plugins.json, and then run /reload.",
   },
   {
@@ -204,8 +220,8 @@ for (const { label, pluginConfigs, secrets, message } of [
     pluginConfigs: { [DEMO_KEY]: "marked" },
     secrets: "marked",
     message:
-      `Options for demo@catalog [project]:\n  url -- Server URL (optional, not set)\n${SECRETS_LINE}\n` +
-      `Options for demo@catalog [user]:\n  url -- Server URL (optional, ${ENTRY_REASON})\n` +
+      `● catalog [project]\n  ● demo\n    ● url (optional, not set)\n      Server URL\n${SECRETS_LINE}\n` +
+      `● catalog [user]\n  ● demo\n    ● url (optional, ${ENTRY_REASON})\n      Server URL\n` +
       `${SECRETS_LINE}\n` +
       "Correct the user's claude-plugins.json, and then run /reload.\n" +
       "Correct the user's claude-plugins.secrets.json, and then run /reload.",
@@ -243,8 +259,8 @@ test("D-PO3-05: says to correct the user's config while its saved values cannot 
   assert.deepStrictEqual(notifications, [
     {
       message:
-        "Options for demo@catalog:\n" +
-        "  url -- Server URL (optional, claude-plugins.json cannot be read)\n\n" +
+        "● catalog [project]\n  ● demo\n" +
+        "    ● url (optional, claude-plugins.json cannot be read)\n      Server URL\n\n" +
         "Correct the user's claude-plugins.json, and then run /reload.",
       severity: "info",
     },
@@ -264,9 +280,9 @@ test("D-PO4-02: says to correct the secrets file while it cannot be read, and sh
   assert.deepStrictEqual(notifications, [
     {
       message:
-        "Options for demo@catalog:\n" +
-        "  token -- Token (optional, sensitive, claude-plugins.secrets.json cannot be read)\n" +
-        "  url -- Server URL (optional, not set)\n\n" +
+        "● catalog [project]\n  ● demo\n" +
+        "    ● token (optional, sensitive, claude-plugins.secrets.json cannot be read)\n      Token\n" +
+        "    ● url (optional, not set)\n      Server URL\n\n" +
         "Correct the user's claude-plugins.secrets.json, and then run /reload.",
       severity: "info",
     },
@@ -285,7 +301,7 @@ test("ISO-01: reads only the scopes of the request", async (t) => {
   // assert
   assert.deepStrictEqual(notifications, [
     {
-      message: `Options for demo@catalog:\n  url -- Server URL (optional, not set)\n\n${SET_LINE}`,
+      message: `● catalog [user]\n  ● demo\n    ● url (optional, not set)\n      Server URL\n\n${SET_LINE}`,
       severity: "info",
     },
   ]);
@@ -322,27 +338,29 @@ test("D-PO3-05: fails in the user scope for a plugin that no scope records", asy
   ]);
 });
 
-test("D-PG10-25: fails for a record whose options do not parse and lists no other scope", async (t) => {
-  // arrange
-  const tree = await createTree(t);
-  await seedDemo(tree.project, URL_OPTION);
-  await seedDemo(tree.user, "broken");
+for (const read of [list, overview]) {
+  test(`D-PG10-25: ${read.name} fails for a malformed record and lists no other scope`, async (t) => {
+    // arrange
+    const tree = await createTree(t);
+    await seedDemo(tree.project, URL_OPTION);
+    await seedDemo(tree.user, "broken");
 
-  // act
-  const notifications = await list(tree);
+    // act
+    const notifications = await read(tree);
 
-  // assert
-  assert.deepStrictEqual(notifications, [
-    {
-      message:
-        "A plugin operation has failed.\n\n● catalog [user]\n  ⊘ demo (failed) {unreadable}\n" +
-        "    cause: The plugin options in the install record of demo@catalog do not parse " +
-        "(userConfig is not an object). Run /claude:plugin disable demo@catalog --scope user and " +
-        "then /claude:plugin enable demo@catalog --scope user to restore them.",
-      severity: "error",
-    },
-  ]);
-});
+    // assert
+    assert.deepStrictEqual(notifications, [
+      {
+        message:
+          "A plugin operation has failed.\n\n● catalog [user]\n  ⊘ demo (failed) {unreadable}\n" +
+          "    cause: The plugin options in the install record of demo@catalog do not parse " +
+          "(userConfig is not an object). Run /claude:plugin disable demo@catalog --scope user and " +
+          "then /claude:plugin enable demo@catalog --scope user to restore them.",
+        severity: "error",
+      },
+    ]);
+  });
+}
 
 for (const { scope, row } of [
   { scope: "user", row: "● state.json [user]\n  ⊘ state.json (failed) {unparseable}" },
@@ -372,3 +390,86 @@ for (const { scope, row } of [
     assert.deepStrictEqual(notifications, saveNotifications);
   });
 }
+
+test("D-PO7-01: groups installed plugins by marketplace and sorts both by name", async (t) => {
+  // arrange
+  const tree = await createTree(t);
+  const demo = { ...pluginRecord("/sources/catalog/demo", true), userConfig: URL_OPTION };
+  const beta = { ...pluginRecord("/sources/catalog/beta", false), userConfig: DEPTH_OPTION };
+  const empty = { ...pluginRecord("/sources/catalog/empty", true), userConfig: {} };
+  const state = stateFor("user", "/sources/catalog", { demo, empty, beta });
+  state.marketplaces["another"] = marketplaceRecord("another", "user", SECOND_SOURCE, { demo });
+  await seedState(tree.user.extensionRoot, state);
+  await writeText(
+    tree.user.baseConfigJsonPath,
+    JSON.stringify({ pluginConfigs: { [DEMO_KEY]: { options: { url: "marked" } } } }),
+  );
+
+  // act
+  const notifications = await overview(tree);
+
+  // assert
+  assert.deepStrictEqual(notifications, [
+    {
+      message:
+        "● another [user]\n  ● demo\n    ● url (optional, not set)\n      Server URL\n\n" +
+        "● catalog [user]\n  ● beta\n    ● depth (optional, not set)\n      Depth\n" +
+        "  ● demo\n    ● url (optional, set)\n      Server URL",
+      severity: "info",
+    },
+  ]);
+});
+
+test("D-PO7-01: shares a group for identical declarations from the same source", async (t) => {
+  // arrange
+  const tree = await createTree(t);
+  await seedDemo(tree.user, URL_OPTION);
+  await seedDemo(tree.project, URL_OPTION);
+
+  // act
+  const notifications = await overview(tree);
+
+  // assert
+  assert.deepStrictEqual(notifications, [
+    {
+      message:
+        "● catalog [project, user]\n  ● demo\n    ● url (optional, not set)\n      Server URL",
+      severity: "info",
+    },
+  ]);
+});
+
+test("D-PO7-01: gives an empty overview when no installation declares options", async (t) => {
+  // arrange
+  const tree = await createTree(t);
+  await seedDemo(tree.user, null);
+  await seedDemo(tree.project, {});
+
+  // act
+  const notifications = await overview(tree);
+
+  // assert
+  assert.deepStrictEqual(notifications, [
+    { message: "No installed plugins have options.", severity: "info" },
+  ]);
+});
+
+test("D-PO7-01: reports a broken project state file instead of a partial overview", async (t) => {
+  // arrange
+  const tree = await createTree(t);
+  await seedDemo(tree.user, URL_OPTION);
+  await writeText(tree.project.stateJsonPath, "{");
+
+  // act
+  const notifications = await overview(tree);
+
+  // assert
+  assert.deepStrictEqual(notifications, [
+    {
+      message:
+        "A plugin operation has failed.\n\n● state.json [project]\n  ⊘ state.json (failed) {unparseable}\n" +
+        "    cause: state.json at state.json is not valid JSON: Expected property name or '}' in JSON at position 1 (line 1 column 2)",
+      severity: "error",
+    },
+  ]);
+});

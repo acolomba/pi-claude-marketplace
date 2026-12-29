@@ -7786,7 +7786,7 @@ test("D-PO3-05: the option list of a plugin goes out at info severity", (t) => {
     ctx.ui.notify.mock.calls.map((call) => call.arguments),
     [
       [
-        "Options for demo@tools:\n  url -- Server URL (required, set)\n\n" +
+        "● tools [user]\n  ● demo\n    ● url (required, set)\n      Server URL\n\n" +
           "Set values with /claude:plugin configure demo@tools KEY=VALUE.",
         "info",
       ],

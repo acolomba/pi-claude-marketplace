@@ -1877,6 +1877,18 @@ for (const { title, fields, expected } of [
     assert.strictEqual(valid, expected);
   });
 
+  test(`D-PO7-01: an option overview ${title}`, () => {
+    // arrange
+    const validator = Compile(NOTIFICATION_PAYLOAD_SCHEMA);
+    const { plugin, lists, ...envelope } = optionListPayload(fields);
+
+    // act
+    const valid = validator.Check({ ...envelope, plugins: [{ plugin, lists }] });
+
+    // assert
+    assert.strictEqual(valid, expected);
+  });
+
   test(`D-PO3-06: an info row ${title}`, () => {
     // arrange
     const validator = Compile(NOTIFICATION_PAYLOAD_SCHEMA);

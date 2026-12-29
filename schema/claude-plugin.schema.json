@@ -2969,76 +2969,170 @@
       "additionalProperties": false
     },
     {
-      "type": "object",
-      "required": ["schemaVersion", "origin", "severity", "needsReload", "kind", "plugin", "lists"],
-      "properties": {
-        "schemaVersion": { "type": "number", "const": 1 },
-        "origin": {
-          "anyOf": [
-            {
-              "type": "object",
-              "required": ["kind", "commandId", "invocationId"],
-              "properties": {
-                "kind": { "type": "string", "const": "command" },
-                "commandId": { "type": "string", "minLength": 1 },
-                "invocationId": { "type": "string", "minLength": 1 }
-              },
-              "additionalProperties": false
-            },
-            {
-              "type": "object",
-              "required": ["kind"],
-              "properties": { "kind": { "type": "string", "const": "load" } },
-              "additionalProperties": false
-            },
-            {
-              "type": "object",
-              "required": ["kind"],
-              "properties": { "kind": { "type": "string", "const": "hook" } },
-              "additionalProperties": false
-            }
-          ]
-        },
-        "severity": { "enum": ["info", "warning", "error"] },
-        "needsReload": { "type": "boolean" },
-        "kind": { "type": "string", "const": "plugin-options" },
-        "plugin": { "type": "string" },
-        "lists": {
-          "type": "array",
-          "items": {
-            "type": "object",
-            "required": ["scopes", "options"],
-            "properties": {
-              "scopes": { "type": "array", "items": { "enum": ["user", "project"] } },
-              "options": {
-                "type": "array",
-                "items": {
+      "anyOf": [
+        {
+          "type": "object",
+          "required": [
+            "schemaVersion",
+            "origin",
+            "severity",
+            "needsReload",
+            "kind",
+            "plugin",
+            "lists"
+          ],
+          "properties": {
+            "schemaVersion": { "type": "number", "const": 1 },
+            "origin": {
+              "anyOf": [
+                {
                   "type": "object",
-                  "required": ["key", "title", "required", "sensitive", "state"],
+                  "required": ["kind", "commandId", "invocationId"],
                   "properties": {
-                    "key": { "type": "string" },
-                    "title": { "type": "string" },
-                    "required": { "type": "boolean" },
-                    "sensitive": { "type": "boolean" },
-                    "state": {
-                      "anyOf": [
-                        { "type": "string", "const": "set" },
-                        { "type": "string", "const": "not-set" },
-                        { "type": "string", "const": "not-usable" },
-                        { "type": "string", "const": "unreadable" }
-                      ]
-                    },
-                    "reason": { "type": "string" }
+                    "kind": { "type": "string", "const": "command" },
+                    "commandId": { "type": "string", "minLength": 1 },
+                    "invocationId": { "type": "string", "minLength": 1 }
                   },
                   "additionalProperties": false
+                },
+                {
+                  "type": "object",
+                  "required": ["kind"],
+                  "properties": { "kind": { "type": "string", "const": "load" } },
+                  "additionalProperties": false
+                },
+                {
+                  "type": "object",
+                  "required": ["kind"],
+                  "properties": { "kind": { "type": "string", "const": "hook" } },
+                  "additionalProperties": false
                 }
-              }
+              ]
             },
-            "additionalProperties": false
-          }
+            "severity": { "enum": ["info", "warning", "error"] },
+            "needsReload": { "type": "boolean" },
+            "kind": { "type": "string", "const": "plugin-options" },
+            "plugin": { "type": "string" },
+            "lists": {
+              "type": "array",
+              "items": {
+                "type": "object",
+                "required": ["scopes", "options"],
+                "properties": {
+                  "scopes": { "type": "array", "items": { "enum": ["user", "project"] } },
+                  "options": {
+                    "type": "array",
+                    "items": {
+                      "type": "object",
+                      "required": ["key", "title", "required", "sensitive", "state"],
+                      "properties": {
+                        "key": { "type": "string" },
+                        "title": { "type": "string" },
+                        "required": { "type": "boolean" },
+                        "sensitive": { "type": "boolean" },
+                        "state": {
+                          "anyOf": [
+                            { "type": "string", "const": "set" },
+                            { "type": "string", "const": "not-set" },
+                            { "type": "string", "const": "not-usable" },
+                            { "type": "string", "const": "unreadable" }
+                          ]
+                        },
+                        "reason": { "type": "string" }
+                      },
+                      "additionalProperties": false
+                    }
+                  }
+                },
+                "additionalProperties": false
+              }
+            }
+          },
+          "additionalProperties": false
+        },
+        {
+          "type": "object",
+          "required": ["schemaVersion", "origin", "severity", "needsReload", "kind", "plugins"],
+          "properties": {
+            "schemaVersion": { "type": "number", "const": 1 },
+            "origin": {
+              "anyOf": [
+                {
+                  "type": "object",
+                  "required": ["kind", "commandId", "invocationId"],
+                  "properties": {
+                    "kind": { "type": "string", "const": "command" },
+                    "commandId": { "type": "string", "minLength": 1 },
+                    "invocationId": { "type": "string", "minLength": 1 }
+                  },
+                  "additionalProperties": false
+                },
+                {
+                  "type": "object",
+                  "required": ["kind"],
+                  "properties": { "kind": { "type": "string", "const": "load" } },
+                  "additionalProperties": false
+                },
+                {
+                  "type": "object",
+                  "required": ["kind"],
+                  "properties": { "kind": { "type": "string", "const": "hook" } },
+                  "additionalProperties": false
+                }
+              ]
+            },
+            "severity": { "enum": ["info", "warning", "error"] },
+            "needsReload": { "type": "boolean" },
+            "kind": { "type": "string", "const": "plugin-options" },
+            "plugins": {
+              "type": "array",
+              "items": {
+                "type": "object",
+                "required": ["plugin", "lists"],
+                "properties": {
+                  "plugin": { "type": "string" },
+                  "lists": {
+                    "type": "array",
+                    "items": {
+                      "type": "object",
+                      "required": ["scopes", "options"],
+                      "properties": {
+                        "scopes": { "type": "array", "items": { "enum": ["user", "project"] } },
+                        "options": {
+                          "type": "array",
+                          "items": {
+                            "type": "object",
+                            "required": ["key", "title", "required", "sensitive", "state"],
+                            "properties": {
+                              "key": { "type": "string" },
+                              "title": { "type": "string" },
+                              "required": { "type": "boolean" },
+                              "sensitive": { "type": "boolean" },
+                              "state": {
+                                "anyOf": [
+                                  { "type": "string", "const": "set" },
+                                  { "type": "string", "const": "not-set" },
+                                  { "type": "string", "const": "not-usable" },
+                                  { "type": "string", "const": "unreadable" }
+                                ]
+                              },
+                              "reason": { "type": "string" }
+                            },
+                            "additionalProperties": false
+                          }
+                        }
+                      },
+                      "additionalProperties": false
+                    }
+                  }
+                },
+                "additionalProperties": false
+              }
+            }
+          },
+          "additionalProperties": false
         }
-      },
-      "additionalProperties": false
+      ]
     },
     {
       "type": "object",

@@ -1855,17 +1855,20 @@ export interface PluginOptionList {
   readonly options: readonly PluginOptionState[];
 }
 
-/**
- * D-PO3-05: what `/claude:plugin configure <plugin>@<marketplace>` shows.
- * `plugin` is the id, and the project's list stands before the user's. `unread`
- * holds the files of the user that cannot be read (D-PO4-02).
- */
-export interface PluginOptionsSurface {
-  readonly kind: "plugin-options";
+/** The lists for one plugin@marketplace, with the project before the user. */
+export interface PluginOptionGroup {
   readonly plugin: string;
   readonly lists: readonly PluginOptionList[];
-  readonly unread: readonly OptionStoreFile[];
 }
+
+/**
+ * D-PO7-01: a targeted list or all the installed plugins with options.
+ * The text formatter uses `unread` to give one correction per file.
+ */
+export type PluginOptionsSurface = {
+  readonly kind: "plugin-options";
+  readonly unread: readonly OptionStoreFile[];
+} & (PluginOptionGroup | { readonly plugins: readonly PluginOptionGroup[] });
 
 /**
  * RAWS-02 / D-05: an out-of-band warning block. The producer composes the

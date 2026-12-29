@@ -2791,10 +2791,10 @@ const RAW_SURFACE_ROWS: {
       ],
     },
     expectedArguments: [
-      "Options for demo@tools:\n" +
-        "  url -- Server URL (required, set)\n" +
-        "  depth -- Depth (optional, not set)\n" +
-        "  token -- API token (required, sensitive, not set)\n\n" +
+      "● tools [user]\n  ● demo\n" +
+        "    ● url (required, set)\n      Server URL\n" +
+        "    ● depth (optional, not set)\n      Depth\n" +
+        "    ● token (required, sensitive, not set)\n      API token\n\n" +
         "Set values with /claude:plugin configure demo@tools KEY=VALUE.",
       "info",
     ],
@@ -2956,8 +2956,8 @@ for (const { title, option, text } of [
       reason: "depth: It takes a number between 1 and 5.",
     },
     text:
-      "  depth -- Depth (optional, not usable)\n" +
-      `    depth: It takes a number between 1 and 5.${SET_VALUES_LINE}`,
+      "    ● depth (optional, set) {invalid}\n      Depth\n" +
+      `      depth: It takes a number between 1 and 5.${SET_VALUES_LINE}`,
   },
   {
     title: "a title with a line break, more spaces, and an escape character, on one line",
@@ -2967,7 +2967,7 @@ for (const { title, option, text } of [
       sensitive: false,
       state: "set",
     },
-    text: `  url -- Server token (set) (optional, set)${SET_VALUES_LINE}`,
+    text: `    ● url (optional, set)\n      Server token (set)${SET_VALUES_LINE}`,
   },
   {
     title: "a title without the marks that turn the direction of the row",
@@ -2977,7 +2977,7 @@ for (const { title, option, text } of [
       sensitive: false,
       state: "set",
     },
-    text: `  url -- Server URL (optional, set)${SET_VALUES_LINE}`,
+    text: `    ● url (optional, set)\n      Server URL${SET_VALUES_LINE}`,
   },
   {
     title: "a title with a joined emoji as written",
@@ -2987,12 +2987,12 @@ for (const { title, option, text } of [
       sensitive: false,
       state: "set",
     },
-    text: `  team -- Team \u{1f469}\u200d\u{1f4bb} (optional, set)${SET_VALUES_LINE}`,
+    text: `    ● team (optional, set)\n      Team \u{1f469}\u200d\u{1f4bb}${SET_VALUES_LINE}`,
   },
   {
     title: "an option whose title holds only direction marks by its key alone",
     option: { key: "url", title: "\u202e \u2069", sensitive: false, state: "not-set" },
-    text: `  url (optional, not set)${SET_VALUES_LINE}`,
+    text: `    ● url (optional, not set)${SET_VALUES_LINE}`,
   },
   {
     title: "a reason with a line break on one line",
@@ -3004,17 +3004,18 @@ for (const { title, option, text } of [
       reason: "mode must be one of: a\n  b",
     },
     text:
-      "  mode -- Mode (optional, not usable)\n" + `    mode must be one of: a b${SET_VALUES_LINE}`,
+      "    ● mode (optional, set) {invalid}\n      Mode\n" +
+      `      mode must be one of: a b${SET_VALUES_LINE}`,
   },
   {
     title: "an option with an empty title by its key alone",
     option: { key: "url", title: " \n", sensitive: false, state: "not-set" },
-    text: `  url (optional, not set)${SET_VALUES_LINE}`,
+    text: `    ● url (optional, not set)${SET_VALUES_LINE}`,
   },
   {
     title: "a plugin with only sensitive options, with the command that sets a value",
     option: { key: "token", title: "Token", sensitive: true, state: "not-set" },
-    text: `  token -- Token (optional, sensitive, not set)${SET_VALUES_LINE}`,
+    text: `    ● token (optional, sensitive, not set)\n      Token${SET_VALUES_LINE}`,
   },
 ] as const) {
   test(`D-PO3-05: formatRawSurface plugin-options shows ${title}`, () => {
@@ -3030,7 +3031,7 @@ for (const { title, option, text } of [
     const notifyArguments = formatRawSurface(surface, "/reload");
 
     // assert
-    assert.deepStrictEqual(notifyArguments, [`Options for demo@tools:\n${text}`, "info"]);
+    assert.deepStrictEqual(notifyArguments, [`● tools [user]\n  ● demo\n${text}`, "info"]);
   });
 }
 
@@ -3064,8 +3065,8 @@ for (const { title, lists, unread, text } of [
     lists: [{ scopes: ["user"], options: [DEPTH_WAITS] }],
     unread: ["claude-plugins.json"],
     text:
-      "Options for demo@tools:\n" +
-      "  depth -- Depth (optional, claude-plugins.json cannot be read)\n\n" +
+      "● tools [user]\n  ● demo\n" +
+      "    ● depth (optional, claude-plugins.json cannot be read)\n      Depth\n\n" +
       "Correct the user's claude-plugins.json, and then run /reload.",
   },
   {
@@ -3073,9 +3074,9 @@ for (const { title, lists, unread, text } of [
     lists: [{ scopes: ["user"], options: [TOKEN_WAITS, URL_STATE] }],
     unread: ["claude-plugins.secrets.json"],
     text:
-      "Options for demo@tools:\n" +
-      "  token -- Token (required, sensitive, claude-plugins.secrets.json cannot be read)\n" +
-      "  url -- Server URL (required, set)\n\n" +
+      "● tools [user]\n  ● demo\n" +
+      "    ● token (required, sensitive, claude-plugins.secrets.json cannot be read)\n      Token\n" +
+      "    ● url (required, set)\n      Server URL\n\n" +
       "Correct the user's claude-plugins.secrets.json, and then run /reload.",
   },
   {
@@ -3083,9 +3084,9 @@ for (const { title, lists, unread, text } of [
     lists: [{ scopes: ["user"], options: [TOKEN_WAITS, DEPTH_WAITS] }],
     unread: ["claude-plugins.json", "claude-plugins.secrets.json"],
     text:
-      "Options for demo@tools:\n" +
-      "  token -- Token (required, sensitive, claude-plugins.secrets.json cannot be read)\n" +
-      "  depth -- Depth (optional, claude-plugins.json cannot be read)\n\n" +
+      "● tools [user]\n  ● demo\n" +
+      "    ● token (required, sensitive, claude-plugins.secrets.json cannot be read)\n      Token\n" +
+      "    ● depth (optional, claude-plugins.json cannot be read)\n      Depth\n\n" +
       "Correct the user's claude-plugins.json, and then run /reload.\n" +
       "Correct the user's claude-plugins.secrets.json, and then run /reload.",
   },
@@ -3097,18 +3098,18 @@ for (const { title, lists, unread, text } of [
     ],
     unread: ["claude-plugins.secrets.json"],
     text:
-      "Options for demo@tools [project]:\n" +
-      "  token -- Token (required, sensitive, claude-plugins.secrets.json cannot be read)\n\n" +
-      "Options for demo@tools [user]:\n" +
-      "  token -- Token (required, sensitive, claude-plugins.secrets.json cannot be read)\n" +
-      "  depth -- Depth (optional, not set)\n\n" +
+      "● tools [project]\n  ● demo\n" +
+      "    ● token (required, sensitive, claude-plugins.secrets.json cannot be read)\n      Token\n\n" +
+      "● tools [user]\n  ● demo\n" +
+      "    ● token (required, sensitive, claude-plugins.secrets.json cannot be read)\n      Token\n" +
+      "    ● depth (optional, not set)\n      Depth\n\n" +
       "Correct the user's claude-plugins.secrets.json, and then run /reload.",
   },
   {
-    title: "names no scope for one list of both scopes",
+    title: "names both scopes for a shared option list",
     lists: [{ scopes: ["project", "user"], options: [URL_STATE] }],
     unread: [],
-    text: `Options for demo@tools:\n  url -- Server URL (required, set)${SET_VALUES_LINE}`,
+    text: `● tools [project, user]\n  ● demo\n    ● url (required, set)\n      Server URL${SET_VALUES_LINE}`,
   },
   {
     title: "names the scope of each of two lists",
@@ -3118,8 +3119,8 @@ for (const { title, lists, unread, text } of [
     ],
     unread: [],
     text:
-      "Options for demo@tools [project]:\n  url -- Server URL (required, set)\n\n" +
-      `Options for demo@tools [user]:\n  depth -- Depth (optional, not set)${SET_VALUES_LINE}`,
+      "● tools [project]\n  ● demo\n    ● url (required, set)\n      Server URL\n\n" +
+      `● tools [user]\n  ● demo\n    ● depth (optional, not set)\n      Depth${SET_VALUES_LINE}`,
   },
   {
     title: "names the scope without options beside a scope with options",
@@ -3129,7 +3130,7 @@ for (const { title, lists, unread, text } of [
     ],
     unread: [],
     text:
-      "Options for demo@tools [project]:\n  url -- Server URL (required, set)\n\n" +
+      "● tools [project]\n  ● demo\n    ● url (required, set)\n      Server URL\n\n" +
       `demo@tools [user] has no options to set.${SET_VALUES_LINE}`,
   },
   {
@@ -3143,7 +3144,7 @@ for (const { title, lists, unread, text } of [
     lists: [{ scopes: ["user"], options: [URL_STATE] }],
     unread: ["claude-plugins.secrets.json"],
     text:
-      "Options for demo@tools:\n  url -- Server URL (required, set)\n\n" +
+      "● tools [user]\n  ● demo\n    ● url (required, set)\n      Server URL\n\n" +
       "Correct the user's claude-plugins.secrets.json first, because its values cannot be read. " +
       "Then set values with /claude:plugin configure demo@tools KEY=VALUE.",
   },
@@ -3165,6 +3166,67 @@ for (const { title, lists, unread, text } of [
     assert.deepStrictEqual(notifyArguments, [text, "info"]);
   });
 }
+
+test("configure groups plugin options by marketplace and orders project before user", () => {
+  // arrange
+  const surface = {
+    kind: "plugin-options",
+    unread: [],
+    plugins: [
+      { plugin: "alpha@tools", lists: [{ scopes: ["user"], options: [URL_STATE] }] },
+      { plugin: "beta@tools", lists: [{ scopes: ["project"], options: [DEPTH_STATE] }] },
+      { plugin: "delta@tools", lists: [{ scopes: ["user"], options: [DEPTH_STATE] }] },
+      { plugin: "alpha@work", lists: [{ scopes: ["user"], options: [DEPTH_STATE] }] },
+    ],
+  } as const satisfies ResolvedRawSurface;
+
+  // act
+  const result = formatRawSurface(surface, "/reload");
+
+  // assert
+  assert.deepStrictEqual(result, [
+    "● tools [project]\n  ● beta\n    ● depth (optional, not set)\n      Depth\n\n" +
+      "● tools [user]\n  ● alpha\n    ● url (required, set)\n      Server URL\n" +
+      "  ● delta\n    ● depth (optional, not set)\n      Depth\n\n" +
+      "● work [user]\n  ● alpha\n    ● depth (optional, not set)\n      Depth",
+    "info",
+  ]);
+});
+
+test("configure gives one correction for the unread file across all plugins", () => {
+  // arrange
+  const surface = {
+    kind: "plugin-options",
+    unread: ["claude-plugins.json"],
+    plugins: [
+      { plugin: "alpha@tools", lists: [{ scopes: ["user"], options: [DEPTH_WAITS] }] },
+      { plugin: "beta@tools", lists: [{ scopes: ["user"], options: [DEPTH_WAITS] }] },
+    ],
+  } as const satisfies ResolvedRawSurface;
+
+  // act
+  const result = formatRawSurface(surface, "/reload");
+
+  // assert
+  assert.deepStrictEqual(result, [
+    "● tools [user]\n  ● alpha\n" +
+      "    ● depth (optional, claude-plugins.json cannot be read)\n      Depth\n" +
+      "  ● beta\n    ● depth (optional, claude-plugins.json cannot be read)\n      Depth\n\n" +
+      "Correct the user's claude-plugins.json, and then run /reload.",
+    "info",
+  ]);
+});
+
+test("configure reports an empty overview without a save command", () => {
+  // arrange
+  const surface = { kind: "plugin-options", unread: [], plugins: [] } as const;
+
+  // act
+  const result = formatRawSurface(surface, "/reload");
+
+  // assert
+  assert.deepStrictEqual(result, ["No installed plugins have options.", "info"]);
+});
 
 // RAWS-01 / D-06: nonempty usage joins the message with one blank line.
 // Usage kinds have no no-op. RAWS-02 / D-05: a diagnostic keeps its lines

@@ -342,12 +342,14 @@ Para más información, consulta [Activación de complementos](docs/plugin-enabl
 
 ## Opciones de los complementos
 
-Un complemento puede declarar opciones como la dirección de un servidor o un token de API. Después de instalar el complemento, ejecuta `configure` para ver qué opciones tienen un valor asignado. La lista marca los secretos como `sensitive`.
+Un complemento puede declarar opciones como la dirección de un servidor o un token de API. Después de instalar el complemento, ejecuta `configure` con el nombre del complemento y su mercado para ver qué opciones tienen un valor asignado.
 
 ```text
 /claude:plugin install grafana-mcp@claude-plugins-official
 /claude:plugin configure grafana-mcp@claude-plugins-official
 ```
+
+Ejecuta `/claude:plugin configure` sin argumentos para ver las opciones de todos los complementos instalados, agrupadas por mercado. La lista marca los secretos como `sensitive`. Si un valor guardado no es válido, la lista muestra `{invalid}` y explica el motivo. Nunca muestra los valores.
 
 Para establecer o cambiar opciones, pasa pares `<key>=<value>` a `configure`. Las opciones que omitas conservan sus valores guardados o predeterminados.
 
@@ -552,9 +554,10 @@ Un complemento puede declarar otros complementos que necesita. La instalación t
 
 #### plugin configure
 
-Consulta o establece las opciones de un complemento instalado. Para ver la lista de opciones, omite los valores.
+Consulta las opciones de todos los complementos instalados o de uno solo.
 
 ```text
+/claude:plugin configure
 /claude:plugin configure grafana-mcp@claude-plugins-official
 ```
 

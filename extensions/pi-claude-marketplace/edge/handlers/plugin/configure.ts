@@ -1,9 +1,9 @@
 // edge/handlers/plugin/configure.ts
 //
 // Thin-shim handler factory for
-// `/claude:plugin configure <plugin>@<marketplace> [KEY=VALUE ...]`. With pairs
-// it saves them (D-PO1-07), and with only the plugin it lists the plugin's
-// options (D-PO3-05). It reads the line itself and refuses it with fixed sentences:
+// `/claude:plugin configure [<plugin>@<marketplace> [KEY=VALUE ...]]`. With pairs
+// it saves them (D-PO1-07). Otherwise it lists the options of one plugin or
+// all installed plugins (D-PO7-01). It refuses a line with fixed sentences:
 // the shared argument helpers repeat the typed text, and an argument with no
 // `=` can be the rest of a secret that the user did not quote (D-PO1-09). A key
 // ends at the first `=`, so a value can hold more of them.
@@ -21,14 +21,13 @@ import type { TypedOption } from "../../../orchestrators/plugin/option-save.ts";
 import type { Scope } from "../../../shared/types.ts";
 import type { SubcommandHandler } from "../../router.ts";
 
-const USAGE = "Usage: /claude:plugin configure <plugin>@<marketplace> [KEY=VALUE ...]";
+const USAGE = "Usage: /claude:plugin configure [<plugin>@<marketplace> [KEY=VALUE ...]]";
 
 const FLAG_REFUSED =
   "configure takes no flags. Put the plugin reference first, then one or more KEY=VALUE pairs.";
 const CONFIG_FLAG_REFUSED =
   "configure does not take --config. " +
   "Put the plugin reference first, then one or more KEY=VALUE pairs.";
-const REF_MISSING = "A <plugin>@<marketplace> reference is required.";
 const REF_REFUSED = "The first argument must be a <plugin>@<marketplace> reference.";
 const PAIR_REFUSED =
   "Each argument after the plugin reference must be a KEY=VALUE pair. " +
@@ -39,7 +38,7 @@ interface ConfigureLine extends PluginMarketplaceRef {
 }
 
 type ParsedLine =
-  | { readonly ok: true; readonly line: ConfigureLine }
+  | { readonly ok: true; readonly line?: ConfigureLine }
   | { readonly ok: false; readonly message: string };
 
 function refused(message: string): ParsedLine {
@@ -51,7 +50,7 @@ function parseConfigureLine(args: string): ParsedLine {
   const line = tokenizeArgs(args).map((token) => token.value);
   const [ref, ...rest] = line;
   if (ref === undefined) {
-    return refused(REF_MISSING);
+    return { ok: true };
   }
 
   if (!quotesEncloseWholeValues(args)) {
@@ -94,15 +93,15 @@ export function makeConfigureHandler(): SubcommandHandler {
     }
 
     // The runtime context is read only once the arguments are valid.
-    const { pairs, ...target } = parsed.line;
-    if (pairs.length === 0) {
+    const { line } = parsed;
+    if (line === undefined || line.pairs.length === 0) {
       // ISO-01: a shared store is read once, as the user scope.
       const scopes: readonly Scope[] = view === undefined ? ["project", "user"] : [view.scope];
-      await listPluginOptions({ ctx, run, cwd: ctx.cwd, ...target, scopes });
+      await listPluginOptions({ ctx, run, cwd: ctx.cwd, target: line, scopes });
       return;
     }
 
     const projectTrusted = ctx.isProjectTrusted();
-    await configurePlugin({ ctx, run, cwd: ctx.cwd, projectTrusted, ...target, pairs });
+    await configurePlugin({ ctx, run, cwd: ctx.cwd, projectTrusted, ...line });
   };
 }

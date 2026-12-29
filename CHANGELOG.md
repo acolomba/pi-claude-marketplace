@@ -6,7 +6,8 @@
 
   - `install --config KEY=VALUE` sets options while a plugin installs. A refused value does not stop the install.
   - A plugin with a required option that is not set now installs without `--partial`. The result says how many options are not set, also when the plugin was already installed.
-  - `configure` with only a plugin lists its options, and `info` shows which ones are set. Tab offers the option names.
+  - Run `configure` to list options by marketplace and plugin. Add a plugin name and marketplace to see just that plugin. The list marks invalid saved values with `{invalid}` and explains why.
+  - `info` shows which options are set. Tab offers the option names.
   - A hook, MCP server, skill, or command that needs a required option does not run until you set the option and reload. The message names the option and the command to run.
   - Hooks, MCP servers, skills, commands, and agents use the saved values after `/reload`.
   - Values that are not sensitive are in the user scope's `claude-plugins.json`, also for a plugin that you installed in a project.

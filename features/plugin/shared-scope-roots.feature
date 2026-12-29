@@ -273,3 +273,28 @@ Feature: Plugin shared scope roots
       | scope-roots-shared | warning | false | shared | | |
       | plugin-options | info | false | | demo@fixtures | [{"scopes":["user"],"options":[{"key":"url","title":"Server URL","required":true,"sensitive":false,"state":"not-set"}]}] |
     Then the files of the project scope are unchanged
+
+  Scenario: Configure across all marketplaces reads a shared store once and warns the user
+    Given the published plugin "demo" of the marketplace "fixtures" has the file ".claude-plugin/plugin.json" with this text:
+      """
+      {
+        "name": "demo",
+        "version": "1.0.0",
+        "userConfig": {
+          "url": { "type": "string", "title": "Server URL", "description": "The server.", "required": true }
+        }
+      }
+      """
+    Given the marketplace "fixtures" is added to the project scope
+    Given the user has run "/claude:plugin install demo@fixtures --scope project"
+    Given pi runs with its agent folder at this project's .pi folder
+    Given the files of the project scope are remembered
+    When the user runs "/claude:plugin configure"
+    Then the command reports these results:
+      | kind               | severity | needs reload | relation |
+      | scope-roots-shared | warning  | false        | shared   |
+      | plugin-options     | info     | false        |          |
+    Then the results list these marketplaces and plugins:
+      | plugin        | lists                                                                                                                    |
+      | demo@fixtures | [{"scopes":["user"],"options":[{"key":"url","title":"Server URL","required":true,"sensitive":false,"state":"not-set"}]}] |
+    Then the files of the project scope are unchanged

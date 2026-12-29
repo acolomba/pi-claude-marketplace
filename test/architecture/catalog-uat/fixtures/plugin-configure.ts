@@ -81,7 +81,7 @@ function rowFixture(
 
 /** Catalog fixtures for plugin configure (D-PO1-07). */
 export const PLUGIN_CONFIGURE_FIXTURES: FixtureMap = {
-  "/claude:plugin configure <plugin>@<marketplace> [KEY=VALUE ...]": {
+  "/claude:plugin configure [<plugin>@<marketplace> [KEY=VALUE ...]]": {
     "configure-saved": rowFixture([block("user", configuredRow("demo", "user", "1.0.0"))]),
     "configure-saved-both-scopes": rowFixture([
       block("project", configuredRow("demo", "project", "1.0.0")),

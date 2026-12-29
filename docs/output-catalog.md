@@ -6007,17 +6007,17 @@ Triggered when either layer config of the scope fails CFG-03 validation, because
 
 ______________________________________________________________________
 
-## `/claude:plugin configure <plugin>@<marketplace> [KEY=VALUE ...]`
+## `/claude:plugin configure [<plugin>@<marketplace> [KEY=VALUE ...]]`
 
-The command saves option values of one installed plugin (D-PO1-07). A sensitive option goes under `pluginSecrets` in the user scope's `claude-plugins.secrets.json`, and every other option goes under `pluginConfigs` in the user scope's `claude-plugins.json`. This also holds for a plugin that only the project installed (D-PO1-01, D-PO4-01, D-PO4-03). The plugin decides whether an option is sensitive, also in a project that Pi does not trust (D-PO-07). The command checks every pair before it writes. When one pair does not fit, it saves nothing. Options that the line does not name keep their values. The command takes no flag and uses no network. No message repeats a value that the user typed or saved (D-PO1-09).
+With a plugin reference and one or more pairs, the command saves option values for one installed plugin (D-PO1-07). A sensitive option goes under `pluginSecrets` in the user scope's `claude-plugins.secrets.json`, and every other option goes under `pluginConfigs` in the user scope's `claude-plugins.json`. This also holds for a plugin that only the project installed (D-PO1-01, D-PO4-01, D-PO4-03). The plugin decides whether an option is sensitive, also in a project that Pi does not trust (D-PO-07). The command checks every pair before it writes. When one pair does not fit, it saves nothing. Options that the line does not name keep their values. The command takes no flag and uses no network. No message repeats a value that the user typed or saved (D-PO1-09).
 
 After the save, the command brings `mcp-adapter.json` up to date in each scope where the plugin is installed and enabled: first in the user scope, then in the project scope, each under its own lock. It holds back each server whose options have no usable value, and it releases a held-back server whose options now have one. So one `/reload` is enough (D-PO1-06). It leaves the project file as it is when Pi does not trust the project. The command shows its rows first and then the MCP config notices. They name each server of the plugin that is still held back: see [MCP server left out](#mcp-server-left-out-d-pg10-21-d-pg10-11).
 
 A config that is not valid stops the command before it changes a file, and so does a missing base config whose absence protects installed plugins. The command then prints the same block as `pending`: see [`/claude:plugin pending`](#claudeplugin-pending). When the user scope's state file cannot be read, the failed row is named `state.json`.
 
-The command checks the line before it reads a file, and a line that it cannot read is a usage error. It has its own sentences for a missing reference, for a first argument that is no reference, for a quote that does not enclose a whole value, for a flag, and for an argument that is no pair. None of them repeats an argument, because an argument can hold a part of a secret (D-PO1-09).
+The command checks the line before it reads a file, and a line that it cannot read is a usage error. It has its own sentences for a first argument that is no reference, for a quote that does not enclose a whole value, for a flag, and for an argument that is no pair. None of them repeats an argument, because an argument can hold a part of a secret (D-PO1-09).
 
-With only the plugin on the line, the command lists the plugin's options and changes nothing: see [Plugin options](#plugin-options-d-po3-05).
+Without pairs, the command lists options for all installed plugins or for the plugin you name. See [Plugin options](#plugin-options-d-po3-05).
 
 For what an option is and where its value is saved, see [Plugin options](env-vars.md#plugin-options). For what works differently in Claude Code, see [Differences from Claude Code](env-vars.md#differences-from-claude-code).
 
@@ -6468,27 +6468,35 @@ An invalid config fails the command closed (D-03): it emits the failed `{invalid
 
 ### Plugin options (D-PO3-05)
 
-`/claude:plugin configure <plugin>@<marketplace>` emits the `plugin-options` kind. It lists the options that an installed plugin declares, in the order of its manifest, and says of each whether it is required, sensitive, and set. An option is set when the user saved a value that fits and is not empty. A default alone sets no option. No line shows a saved value or a default (D-PO1-09). The list takes no lock, writes nothing, and works for a disabled plugin. Severity `info`; no reload-hint.
+Run `/claude:plugin configure` to list all installed plugins that declare options, including disabled plugins. The list groups plugins by marketplace and scope. If none declare options, the command prints `No installed plugins have options.` Add a plugin reference to see just that plugin and the command to set its options.
+
+Both forms emit `plugin-options` with severity `info` and no reload hint. They take no lock and write nothing. Each plugin lists its options in manifest order. A default alone counts as `not set`. The list never prints saved values or defaults (D-PO1-09, D-PO7-01).
 
 <!-- catalog-state: configure-list -->
 
 ```text
-Options for demo@tools:
-  url -- Server URL (required, set)
-  depth -- Depth (optional, not set)
-  token -- API token (required, sensitive, not set)
+● tools [user]
+  ● demo
+    ● url (required, set)
+      Server URL
+    ● depth (optional, not set)
+      Depth
+    ● token (required, sensitive, not set)
+      API token
 
 Set values with /claude:plugin configure demo@tools KEY=VALUE.
 ```
 
-The key and the title stand on one line, also when the title holds a line break. An option with an empty title shows its key alone. The last line names the command also when every option is sensitive, because `configure` saves a sensitive option in the user's `claude-plugins.secrets.json` (D-PO4-03).
+The title appears below the key. The list collapses line breaks in the title and omits empty titles.
 
 <!-- catalog-state: configure-list-not-usable -->
 
 ```text
-Options for demo@tools:
-  depth -- Depth (optional, not usable)
-    depth: It takes a number between 1 and 5.
+● tools [user]
+  ● demo
+    ● depth (optional, set) {invalid}
+      Depth
+      depth: It takes a number between 1 and 5.
 
 Set values with /claude:plugin configure demo@tools KEY=VALUE.
 ```
@@ -6498,9 +6506,12 @@ A saved value that does not fit its option has the reason below it.
 <!-- catalog-state: configure-list-unreadable -->
 
 ```text
-Options for demo@tools:
-  url -- Server URL (required, claude-plugins.json cannot be read)
-  depth -- Depth (optional, claude-plugins.json cannot be read)
+● tools [user]
+  ● demo
+    ● url (required, claude-plugins.json cannot be read)
+      Server URL
+    ● depth (optional, claude-plugins.json cannot be read)
+      Depth
 
 Correct the user's claude-plugins.json, and then run /reload.
 ```
@@ -6508,9 +6519,12 @@ Correct the user's claude-plugins.json, and then run /reload.
 <!-- catalog-state: configure-list-secrets-unreadable -->
 
 ```text
-Options for demo@tools:
-  token -- API token (required, sensitive, claude-plugins.secrets.json cannot be read)
-  mode -- Mode (optional, set)
+● tools [user]
+  ● demo
+    ● token (required, sensitive, claude-plugins.secrets.json cannot be read)
+      API token
+    ● mode (optional, set)
+      Mode
 
 Correct the user's claude-plugins.secrets.json, and then run /reload.
 ```
@@ -6520,8 +6534,10 @@ While one of the user's two files cannot be read, the reason stands in the place
 <!-- catalog-state: configure-list-correct-first -->
 
 ```text
-Options for demo@tools:
-  mode -- Mode (optional, set)
+● tools [user]
+  ● demo
+    ● mode (optional, set)
+      Mode
 
 Correct the user's claude-plugins.secrets.json first, because its values cannot be read. Then set values with /claude:plugin configure demo@tools KEY=VALUE.
 ```
@@ -6531,16 +6547,20 @@ No option of this plugin waits for the file that cannot be read. `configure` sti
 <!-- catalog-state: configure-list-both-scopes -->
 
 ```text
-Options for demo@tools [project]:
-  url -- Server URL (required, set)
+● tools [project]
+  ● demo
+    ● url (required, set)
+      Server URL
 
-Options for demo@tools [user]:
-  depth -- Depth (optional, not set)
+● tools [user]
+  ● demo
+    ● depth (optional, not set)
+      Depth
 
 Set values with /claude:plugin configure demo@tools KEY=VALUE.
 ```
 
-A plugin that both scopes have from one source gets one list when the two records declare the same options, and its heading names no scope. When the two records differ, each scope has its own list, the project's first, and both lists show the same saved values. When the two scopes have the plugin from two sources, each scope has its own list too, and each list shows the values of its own source (D-PO-06).
+When both installations have the same source and declare the same options, one heading shows `[project, user]`. Otherwise each scope has its own list. The source determines which saved values apply (D-PO-06).
 
 <!-- catalog-state: configure-list-no-options -->
 

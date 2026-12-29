@@ -735,24 +735,38 @@ const AUTOAPPLY_STATUS_PAYLOAD = Type.Object(
   { additionalProperties: false },
 );
 
-/** D-PO3-05: the declared options of a plugin and their states. */
-const PLUGIN_OPTIONS_PAYLOAD = Type.Object(
-  {
-    ...RAW_ENVELOPE_FIELDS,
-    kind: Type.Literal("plugin-options"),
-    plugin: Type.String(),
-    lists: Type.Array(
-      Type.Object(
-        {
-          scopes: Type.Array(SCOPE),
-          options: Type.Array(PLUGIN_OPTION),
-        },
-        { additionalProperties: false },
-      ),
+const PLUGIN_OPTION_GROUP_FIELDS = {
+  plugin: Type.String(),
+  lists: Type.Array(
+    Type.Object(
+      {
+        scopes: Type.Array(SCOPE),
+        options: Type.Array(PLUGIN_OPTION),
+      },
+      { additionalProperties: false },
     ),
-  },
-  { additionalProperties: false },
-);
+  ),
+};
+
+/** A targeted list keeps its original shape. Only the overview has `plugins`. */
+const PLUGIN_OPTIONS_PAYLOAD = Type.Union([
+  Type.Object(
+    {
+      ...RAW_ENVELOPE_FIELDS,
+      kind: Type.Literal("plugin-options"),
+      ...PLUGIN_OPTION_GROUP_FIELDS,
+    },
+    { additionalProperties: false },
+  ),
+  Type.Object(
+    {
+      ...RAW_ENVELOPE_FIELDS,
+      kind: Type.Literal("plugin-options"),
+      plugins: Type.Array(Type.Object(PLUGIN_OPTION_GROUP_FIELDS, { additionalProperties: false })),
+    },
+    { additionalProperties: false },
+  ),
+]);
 
 const DIAGNOSTIC_PAYLOAD = Type.Object(
   {

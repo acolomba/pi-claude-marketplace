@@ -49,7 +49,7 @@ const FIXTURE_SECTION_ORDER = [
   "/claude:plugin marketplace update [<name>]",
   "/claude:plugin enable <plugin>@<marketplace>",
   "/claude:plugin disable <plugin>@<marketplace>",
-  "/claude:plugin configure <plugin>@<marketplace> [KEY=VALUE ...]",
+  "/claude:plugin configure [<plugin>@<marketplace> [KEY=VALUE ...]]",
   "/claude:plugin marketplace autoupdate|noautoupdate [<name>]",
   "manual-recovery-anchors",
 ] as const;

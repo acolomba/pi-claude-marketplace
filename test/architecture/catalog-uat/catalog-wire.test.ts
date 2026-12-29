@@ -147,7 +147,7 @@ const CATALOG_COMMANDS = new Map([
   ["/claude:plugin marketplace update [<name>]", "marketplace update"],
   ["/claude:plugin enable <plugin>@<marketplace>", "plugin enable"],
   ["/claude:plugin disable <plugin>@<marketplace>", "plugin disable"],
-  ["/claude:plugin configure <plugin>@<marketplace> [KEY=VALUE ...]", "plugin configure"],
+  ["/claude:plugin configure [<plugin>@<marketplace> [KEY=VALUE ...]]", "plugin configure"],
   ["manual-recovery-anchors", "plugin disable"],
   ["planted section", "plugin"],
 ]);

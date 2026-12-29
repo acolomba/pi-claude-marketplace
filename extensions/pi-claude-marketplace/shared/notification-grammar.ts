@@ -1,3 +1,4 @@
+import { compareNames } from "./compare-name-scope.ts";
 import { appendHooksBlock } from "./concerns/hooks.ts";
 import { formatCauseChain } from "./errors.ts";
 import { composeMcpConfigNoticesText } from "./notification-mcp.ts";
@@ -35,6 +36,7 @@ import type {
   PluginInfoRow,
   PluginFailedMessage,
   PluginNotificationMessage,
+  PluginOptionGroup,
   PluginOptionsSurface,
   PluginOptionState,
   PluginPartiallyInstalledMessage,
@@ -902,7 +904,7 @@ function appendDependenciesLine(
 
 /**
  * D-PO3-06: appends the optional `    options: <list>` line: each option key
- * with its state in brackets, in the words of the list of `configure`.
+ * with its state in brackets. The overview here spells out `not usable`.
  */
 function appendOptionsLine(
   lines: string[],
@@ -1510,6 +1512,8 @@ const OPTION_STATE_WORDS = {
   "not-usable": "not usable",
 } as const;
 
+const LISTED_OPTION_STATES = { ...OPTION_STATE_WORDS, "not-usable": "set" } as const;
+
 // The marks that turn the direction of the text after them. Other hidden
 // characters stay, because U+200D joins the parts of an emoji.
 const DIRECTION_MARK = /[\u061C\u200E\u200F\u202A-\u202E\u2066-\u2069]/gu;
@@ -1527,29 +1531,54 @@ function onOneLine(text: string): string {
 }
 
 /** The words in the brackets of an option, such as `required, sensitive, not set` (D-PO3-05). */
-function optionWords(option: PluginOptionState): string {
+function optionWords(
+  option: PluginOptionState,
+  words: Readonly<Record<keyof typeof OPTION_STATE_WORDS, string>> = OPTION_STATE_WORDS,
+): string {
   return [
     option.required ? "required" : "optional",
     ...(option.sensitive ? ["sensitive"] : []),
-    option.state === "unreadable" ? option.reason : OPTION_STATE_WORDS[option.state],
+    option.state === "unreadable" ? option.reason : words[option.state],
   ].join(", ");
 }
 
-/** The line of an option, with the reason below it when its saved value does not fit. */
+/** Renders the saved state, then the title and any validation failure. */
 function pluginOptionLines(option: PluginOptionState): readonly string[] {
   const title = onOneLine(option.title);
-  const name = title === "" ? option.key : `${option.key} -- ${title}`;
+  const invalid = option.state === "not-usable";
+  const words = optionWords(option, LISTED_OPTION_STATES);
   return [
-    `  ${name} (${optionWords(option)})`,
-    ...(option.state === "not-usable" ? [`    ${onOneLine(option.reason)}`] : []),
+    `    ${ICON_INSTALLED} ${option.key} (${words})${invalid ? " {invalid}" : ""}`,
+    ...(title === "" ? [] : [`      ${title}`]),
+    ...(invalid ? [`      ${onOneLine(option.reason)}`] : []),
   ];
 }
 
-/** One list under its heading, or the sentence for a plugin that declares no option. */
-function pluginOptionBlock(subject: string, options: readonly PluginOptionState[]): string {
-  return options.length === 0
-    ? `${subject} has no options to set.`
-    : [`Options for ${subject}:`, ...options.flatMap(pluginOptionLines)].join("\n");
+/** Groups plugins under the same marketplace and scope, keeping the manifest's option order. */
+function pluginOptionBlocks(groups: readonly PluginOptionGroup[]): string[] {
+  const blocks = new Map<string, { marketplace: string; scope: string; lines: string[] }>();
+  for (const { plugin, lists } of groups) {
+    const at = plugin.indexOf("@");
+    const name = plugin.slice(0, at);
+    const marketplace = plugin.slice(at + 1);
+    for (const { scopes, options } of lists) {
+      const scope = scopes.join(", ");
+      if (options.length === 0) {
+        const subject = lists.length === 1 ? plugin : `${plugin} [${scope}]`;
+        blocks.set(subject, { marketplace, scope, lines: [`${subject} has no options to set.`] });
+        continue;
+      }
+
+      const header = `${ICON_INSTALLED} ${marketplace} [${scope}]`;
+      const block = blocks.get(header) ?? { marketplace, scope, lines: [header] };
+      block.lines.push(`  ${ICON_INSTALLED} ${name}`, ...options.flatMap(pluginOptionLines));
+      blocks.set(header, block);
+    }
+  }
+
+  return [...blocks.values()]
+    .sort((a, b) => compareNames(a.marketplace, b.marketplace) || compareNames(a.scope, b.scope))
+    .map(({ lines }) => lines.join("\n"));
 }
 
 /**
@@ -1560,37 +1589,34 @@ function pluginOptionBlock(subject: string, options: readonly PluginOptionState[
  * the options, a sensitive one too (D-PO4-03).
  */
 function pluginOptionStep(
-  { plugin, unread }: PluginOptionsSurface,
+  surface: PluginOptionsSurface,
   options: readonly PluginOptionState[],
 ): string[] {
-  if (options.some(({ state }) => state === "unreadable")) {
-    return [unread.map(correctSavedOptions).join("\n")];
+  const { unread } = surface;
+  if ("plugins" in surface || options.some(({ state }) => state === "unreadable")) {
+    return unread.length === 0 ? [] : [unread.map(correctSavedOptions).join("\n")];
   }
 
   if (options.length === 0) {
     return [];
   }
 
-  const command = `/claude:plugin configure ${plugin} KEY=VALUE`;
+  const command = `/claude:plugin configure ${surface.plugin} KEY=VALUE`;
   return unread.length === 0
     ? [`Set values with ${command}.`]
     : [`${correctionFirst(unread).join("")} Then set values with ${command}.`];
 }
 
-/**
- * D-PO3-05: the options of a plugin, and then the next step. A list names its
- * scope only beside another list.
- */
+/** D-PO7-01: one read-only list and one next step per command. */
 function composePluginOptionsText(surface: PluginOptionsSurface): string {
-  const { plugin, lists } = surface;
-  const blocks = lists.map(({ scopes, options }) =>
-    pluginOptionBlock(lists.length === 1 ? plugin : `${plugin} [${scopes.join(", ")}]`, options),
-  );
-  const step = pluginOptionStep(
-    surface,
-    lists.flatMap(({ options }) => options),
-  );
-  return [...blocks, ...step].join("\n\n");
+  const groups = "plugins" in surface ? surface.plugins : [surface];
+  if (groups.length === 0) {
+    return "No installed plugins have options.";
+  }
+
+  const blocks = pluginOptionBlocks(groups);
+  const options = groups.flatMap(({ lists }) => lists.flatMap((list) => list.options));
+  return [...blocks, ...pluginOptionStep(surface, options)].join("\n\n");
 }
 
 /**

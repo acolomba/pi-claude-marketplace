@@ -114,8 +114,10 @@ Feature: Plugin command completion
     When the user types "/claude:plugin configure demo@fixtures" in pi's terminal and presses "Enter"
     Then pi's terminal shows this result of the command:
       """
-      Options for demo@fixtures:
-        mode -- Mode (optional, not set)
+      ● fixtures [project]
+        ● demo
+          ● mode (optional, not set)
+            Mode
 
       Set values with /claude:plugin configure demo@fixtures KEY=VALUE.
       """
