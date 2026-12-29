@@ -350,6 +350,8 @@ Un complemento puede pedir la dirección de un servidor, un token de API u otras
 /claude:plugin configure grafana-mcp@claude-plugins-official
 ```
 
+El navegador muestra `{requires config}` si una opción obligatoria no tiene un valor asignado ni predeterminado, incluso si el complemento está desactivado. Si además hay un valor guardado que no es válido, verás `{invalid options, requires config}`. Si Pi no puede leer las opciones, muestra `{unreadable}` en su lugar.
+
 Si instalas un solo complemento con un comando o desde sus detalles, el formulario solo se abre si alguna opción obligatoria carece tanto de valor guardado como de valor predeterminado. Si no hay opciones obligatorias, la instalación termina sin abrir el formulario. Puedes editarlas después con `configure`.
 
 Si ejecutas `enable` o eliges `Enable plugin`, el formulario se abre si queda alguna opción sin asignar, aunque tenga un valor predeterminado. Cuando el formulario se abre automáticamente, solo muestra las opciones sin asignar. Si instalas complementos marcados o pulsas la barra espaciadora en la pestaña `Installed`, el formulario no se abre.

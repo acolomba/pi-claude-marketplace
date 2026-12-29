@@ -6,6 +6,7 @@
 
   - Type to search a list and press Ctrl+A to move to the start of the line.
   - The page keys move through long lists, and the mouse works when Pi runs in fullscreen mode.
+  - The browser flags missing or invalid options even when a plugin is disabled. Save your changes in **Configure options** to refresh the warnings.
   - **Info** says which parts of a plugin Pi runs, which parts it leaves out, and why.
   - Fetch plugins from their git repositories, follow the progress, and press Ctrl+X to cancel.
   - **Install** shows what Pi leaves out of a plugin, and installs the rest after you check **Partial**.

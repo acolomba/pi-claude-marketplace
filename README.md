@@ -350,6 +350,8 @@ A plugin can ask for a server address, an API token or other options. In the ter
 /claude:plugin configure grafana-mcp@claude-plugins-official
 ```
 
+The browser shows `{requires config}` when a required option has no value or default, even if the plugin is disabled. If a saved value is also invalid, you see `{invalid options, requires config}`. If Pi cannot read the options, it shows `{unreadable}` instead.
+
 If you install a single plugin by command or from its details, the form opens only when a required option has neither a saved value nor a default. If all options are optional, the install finishes without a form. You can edit them later with `configure`.
 
 If you run `enable` or choose `Enable plugin`, the form opens for any unset option, even one with a default. When the form opens automatically, it shows only unset options. Installing marked plugins or pressing Space on the Installed tab skips the form.

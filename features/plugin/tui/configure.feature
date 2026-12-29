@@ -460,6 +460,7 @@ Feature: Plugin TUI configure
     Then the plugin browser shows these rows:
       """
       ❯ ◍ app (disabled)  @tools  [project]
+      {requires config}
       1\u20131 of 1
       """
     When the user presses "Space" in the plugin browser

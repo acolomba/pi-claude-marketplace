@@ -922,7 +922,7 @@
   [
     "OC11",
     "adapter",
-    "8c6281ea9768f108c37660a60a0a1bac6cf534b707847df3ede3c8703dca66fe",
+    "22f3d12d82f5b735f10eb44cafdec7576d7059881779c2d6081fdc2a92d05a3f",
     11,
     "the browser reports \"✓ Enabled app.\" and \"❯ ● app (installed)\" with reload",
     "lost result",
@@ -1862,7 +1862,7 @@
   [
     "OC1",
     "adapter",
-    "37c3173a9bb34aa8f08b9556709777bb9f4e85319bd83d12bec1714446f4f7ae",
+    "04c6faa28cb4c78fd2d43a96b51cc46c86ddfc718faa251ec0c9487c08052dcb",
     10,
     "the plugin options show these rows:",
     "missing option",

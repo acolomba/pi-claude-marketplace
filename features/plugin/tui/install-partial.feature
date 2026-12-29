@@ -353,7 +353,7 @@ Feature: Plugin TUI install partial
     Then the plugin options return to the browser
     Then the plugin browser shows these rows:
       """
-      ‹ app
+      ‹ app {requires config}
       Status:       ● installed
       Marketplace:  tools
       Scope:        project

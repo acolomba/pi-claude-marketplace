@@ -241,6 +241,17 @@ export function seed(app, fixture) {
     }),
   );
   app.plugins = app.plugins.map((plugin) => currentOffer(plugin, fixture.installations));
+  // PR #407. The fixture cancels a required prompt. Shared scenarios record missing keys directly.
+  const pluginItem = app.pluginItem.bind(app);
+  app.pluginItem = (plugin, options) => {
+    const item = pluginItem(plugin, options);
+    if (plugin.installed && (plugin.prompt || plugin.optionsUnset?.length)) {
+      item.description = ["{requires config}", item.description].filter(Boolean).join(" ");
+    }
+
+    return item;
+  };
+
   // The pin reads no server. It prints the lines of its record, also after an action.
   // Pi gives a server no state while its plugin is disabled, so the lines of the offer remain.
   const setValue = app.setLayerValue.bind(app);
