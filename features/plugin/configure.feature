@@ -47,6 +47,13 @@ Feature: Plugin configure
     When the user types "er" in the plugin options
     When the user presses "Enter Enter Enter Enter Enter Enter" in the plugin options
     Then the plugin options close
+    Then pi's terminal shows this result of the command:
+      """
+      ● fixtures [project]
+        ● demo v1.0.0 (configured)
+
+      /reload to pick up changes
+      """
     Then the "claude-plugins.json" file of the user scope holds this text:
       """
       {
@@ -115,6 +122,13 @@ Feature: Plugin configure
     When the user types "~/output" in the plugin options
     When the user presses "Enter" in the plugin options
     Then the plugin options close
+    Then pi's terminal shows this result of the command:
+      """
+      ● fixtures [user]
+        ● demo v1.0.0 (configured)
+
+      /reload to pick up changes
+      """
     Then the "claude-plugins.json" file of the user scope holds this "pluginConfigs" member:
       """
       {
@@ -150,6 +164,13 @@ Feature: Plugin configure
     When the user types "3" in the plugin options
     When the user presses "Enter Enter Enter Enter Enter" in the plugin options
     Then the plugin options close
+    Then pi's terminal shows this result of the command:
+      """
+      ● fixtures [project]
+        ● demo v1.0.0 (configured)
+
+      /reload to pick up changes
+      """
     Then the "claude-plugins.json" file of the user scope holds this "pluginConfigs" member:
       """
       { "demo@{home}/marketplaces/fixtures": { "marketplace": "fixtures", "options": { "mode": "steady", "count": 3 } } }
@@ -175,6 +196,13 @@ Feature: Plugin configure
       """
     When the user presses "Enter Enter" in the plugin options
     Then the plugin options close
+    Then pi's terminal shows this result of the command:
+      """
+      ● fixtures [project]
+        ● demo v1.0.0 (configured)
+
+      /reload to pick up changes
+      """
     Then the "claude-plugins.json" file of the user scope holds this "pluginConfigs" member:
       """
       { "demo@{home}/marketplaces/fixtures": { "marketplace": "fixtures", "options": { "loud": false } } }
@@ -203,6 +231,13 @@ Feature: Plugin configure
       """
     When the user presses "Ctrl+U Up Up Up Ctrl+Y Down Down Down Ctrl+Y Enter" in the plugin options
     Then the plugin options close
+    Then pi's terminal shows this result of the command:
+      """
+      ● fixtures [project]
+        ● demo v1.0.0 (configured)
+
+      /reload to pick up changes
+      """
     When the user types "/claude:plugin configure demo@fixtures" in pi's terminal and presses "Enter"
     When the user presses "Down Down Down Down Down" in the plugin options
     Then the plugin options show these rows:
@@ -277,6 +312,13 @@ Feature: Plugin configure
     When the user types "new-Q62ry" in the plugin options
     When the user presses "Enter" in the plugin options
     Then the plugin options close
+    Then pi's terminal shows this result of the command:
+      """
+      ● renamed [project]
+        ● demo v1.0.0 (configured)
+
+      /reload to pick up changes
+      """
     Then no terminal frame or output contains "old-J7qx96 new-Q62ry"
     Then the "claude-plugins.json" file of the user scope holds this "pluginConfigs" member:
       """
