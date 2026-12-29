@@ -5046,7 +5046,7 @@ export class PluginBrowser {
   private message(message: Message, room: number): Line[] {
     const page = this.messagePage(message, this.width - 9);
     const selection = this.retrySelection(message, this.markets);
-    const extent = selection && retryExtent(message.selection, message.unfinished);
+    const extent = selection && retryExtent(selection, message.unfinished);
     const text = extent ? [...page, ...proseRows(extent, this.width - 9)] : page;
     const sheet = { text: text.length, actions: this.items.length, room };
     this.sheet = sheet;

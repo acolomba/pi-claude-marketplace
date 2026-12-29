@@ -17801,6 +17801,31 @@ test("PBM-05: the Marketplace actions open a bulk autoupdate form", async () => 
   assert.doesNotMatch(page, /Disable autoupdate/u);
 });
 
+test("Retry names and changes only the remaining Local scope", async () => {
+  // arrange
+  const selection = { action: "marketplace noautoupdate", local: true } as const;
+  const message = failedTo(selection, {
+    scopes: ["project", "user"],
+    commands: ["/claude:plugin marketplace noautoupdate --local"],
+  });
+  const { view } = failedView(message, [
+    market([], { layer: "both", autoupdateIn: { local: false } }),
+    market([], { scope: "user", layer: "both", autoupdateIn: { local: true } }),
+  ]);
+
+  // act
+  const page = await view.press(...toFirstMessage);
+  await view.press(enter);
+
+  // assert
+  assert.match(
+    page,
+    /Scope: \[project\] \[user\]\n\/claude:plugin marketplace noautoupdate --local\n/u,
+  );
+  assert.match(page, /Retry checks all declarations in User scope \(Local\)\.\n❯ Retry/u);
+  assert.deepStrictEqual(view.calls, [{ ...selection, scope: "user" }]);
+});
+
 test("PBM-05: Retry keeps only User after Project succeeds but history shows both", async () => {
   // arrange
   const text = "Failed in User scope.";
