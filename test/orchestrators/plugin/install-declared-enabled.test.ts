@@ -10,6 +10,7 @@ interface DeclaredEnabledCase {
   readonly current: ScopeConfig;
   readonly other: ScopeConfig | undefined;
   readonly targetIsLocal: boolean;
+  readonly promotion?: { readonly enabled: boolean };
   readonly expected: boolean | undefined;
 }
 
@@ -58,6 +59,38 @@ const CASES: readonly DeclaredEnabledCase[] = [
     targetIsLocal: false,
     expected: undefined,
   },
+  {
+    title: "keeps a pending disable for an enabled dependency",
+    current: { schemaVersion: 1, plugins: { [KEY]: { enabled: false } } },
+    other: undefined,
+    targetIsLocal: false,
+    promotion: { enabled: true },
+    expected: false,
+  },
+  {
+    title: "enables a disabled dependency in Base",
+    current: { schemaVersion: 1, plugins: { [KEY]: { enabled: false } } },
+    other: undefined,
+    targetIsLocal: false,
+    promotion: { enabled: false },
+    expected: true,
+  },
+  {
+    title: "keeps a Local disable after a Base promotion",
+    current: { schemaVersion: 1 },
+    other: { schemaVersion: 1, plugins: { [KEY]: { enabled: false } } },
+    targetIsLocal: false,
+    promotion: { enabled: false },
+    expected: false,
+  },
+  {
+    title: "overrides a Base disable after a Local promotion",
+    current: { schemaVersion: 1 },
+    other: { schemaVersion: 1, plugins: { [KEY]: { enabled: false } } },
+    targetIsLocal: true,
+    promotion: { enabled: false },
+    expected: true,
+  },
 ];
 
 for (const row of CASES) {
@@ -67,6 +100,7 @@ for (const row of CASES) {
       current: row.current,
       other: row.other,
       targetIsLocal: row.targetIsLocal,
+      promotion: row.promotion,
       key: KEY,
     };
 

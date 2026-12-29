@@ -18175,6 +18175,38 @@ test("Install selects Cancel before Apply can disable the plugin", async () => {
   );
 });
 
+test("Retry waits for approval before it promotes a dependency that Apply will disable", async () => {
+  // arrange
+  const command = {
+    action: "install",
+    plugin: "fmt",
+    marketplace: "tools",
+    scope: "project",
+  } as const;
+  const promoted = installed({ isDependency: true });
+  const source = market([promoted]);
+  const checks: unknown[] = [];
+  const view = setup([source], {
+    previewInstall: () => Promise.resolve([{ key: "fmt@tools", layer: "Base" }]),
+    perform(_command, check) {
+      checks.push(check);
+      return Promise.resolve(outcome());
+    },
+  });
+  view.session.add(failedTo(command));
+
+  // act
+  const warning = await view.press(...toFirstMessage, down, enter);
+  const before = view.calls.slice();
+  await view.press(right, enter);
+
+  // assert
+  assert.match(warning, /fmt@tools \(Base\)\n❯ Cancel {4}Install/u);
+  assert.deepStrictEqual(before, []);
+  assert.deepStrictEqual(view.calls, [command]);
+  assert.deepStrictEqual(checks, [{ target: "project", source, promoted, disablingLayer: "Base" }]);
+});
+
 test("Install keeps the selected layer and Partial after confirmation", async () => {
   // arrange
   const view = setup([market()], {

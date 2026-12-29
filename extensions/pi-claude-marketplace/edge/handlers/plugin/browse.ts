@@ -1008,10 +1008,20 @@ interface TargetProblem {
   readonly text: string;
 }
 
-// An explicit false survives a manual install in either layer. With no opinion,
-// a plugin that defaults to disabled also installs disabled, so Apply agrees.
-function disablingLayer(layers: Layers, key: string): ApplyConflict["layer"] | undefined {
-  const declared = resolveInstallDeclaredEnabled({ ...layers, key });
+function disablingLayer(
+  layers: Layers,
+  key: string,
+  local: boolean | undefined,
+  promotion: { readonly enabled: boolean } | undefined,
+): ApplyConflict["layer"] | undefined {
+  // Both browser reads load Base as current, even when the user chose Local.
+  const declared = resolveInstallDeclaredEnabled({
+    current: local ? layers.other : layers.current,
+    other: local ? layers.current : layers.other,
+    targetIsLocal: !!local,
+    key,
+    promotion,
+  });
   if (declared !== false) {
     return undefined;
   }
@@ -1038,15 +1048,15 @@ async function previewInstall(
   }
 
   const conflicts: ApplyConflict[] = [];
-  for (const { plugin, marketplace } of commands) {
-    // A promotion declares the dependency enabled. Other installed copies cannot install again.
+  for (const { plugin, marketplace, local } of commands) {
     const own = records.find(({ record }) => record.name === marketplace);
-    if (ownValue(own?.record.plugins, plugin)) {
+    const record = ownValue(own?.record.plugins, plugin);
+    if (record && record.provenance !== "dependency") {
       continue;
     }
 
     const key = plugin + "@" + marketplace;
-    const layer = disablingLayer(layers, key);
+    const layer = disablingLayer(layers, key, local, record);
     if (layer) {
       conflicts.push({ key, layer });
     }
@@ -1111,7 +1121,7 @@ async function checkTarget(
 
   return {
     dependency: record?.version,
-    disablingLayer: record ? undefined : disablingLayer(layers, plugin + "@" + marketplace),
+    disablingLayer: disablingLayer(layers, plugin + "@" + marketplace, selection.local, record),
   };
 }
 

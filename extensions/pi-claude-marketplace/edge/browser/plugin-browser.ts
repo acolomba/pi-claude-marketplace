@@ -2855,10 +2855,13 @@ export class PluginBrowser {
     const promotion = promotionOf(this.markets, selection, seen);
     if (promotion?.check.promoted) {
       const { command, check, seen: confirmed } = promotion;
-      this.begin(command, this.subject(command, promotion.check.promoted), async (work) => ({
-        ...(await this.execute(command, work, check)),
-        confirmed,
-      }));
+      const subject = this.subject(command, promotion.check.promoted);
+      void this.reviewInstall(command.scope, [command], ([conflict]) => {
+        this.begin(command, subject, async (work) => ({
+          ...(await this.execute(command, work, { ...check, disablingLayer: conflict?.layer })),
+          confirmed,
+        }));
+      });
       return;
     }
 
