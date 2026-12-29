@@ -3,6 +3,8 @@ import assert from "node:assert/strict";
 
 import { isKeyRelease, parseKey, visibleWidth, wrapTextWithAnsi } from "@earendil-works/pi-tui";
 
+import { typedOptionValue } from "../../domain/option-values.ts";
+
 import { clean, cut, plain } from "./browser-text.ts";
 import { CutRing, SearchEditor } from "./text-editor.ts";
 import { rangeText, windowOf } from "./viewport.ts";
@@ -24,9 +26,19 @@ export interface FormOptions extends Pick<PluginBrowserOptions, "theme" | "tui">
 interface Draft {
   readonly field: OptionField;
   readonly editor: SearchEditor;
+  readonly original: string;
   readonly choices?: readonly string[];
   selected?: true;
   rejectedPaste?: true;
+}
+
+function selectorText(field: OptionField, text: string): string {
+  if (field.type !== "boolean") {
+    return text;
+  }
+
+  const parsed = typedOptionValue(field.key, field, text, ["claude-plugins.json"]);
+  return parsed.ok ? String(parsed.value) : text;
 }
 
 function draft(field: OptionField): Draft {
@@ -35,12 +47,13 @@ function draft(field: OptionField): Draft {
   if (!field.sensitive && choices) {
     const initial = field.current ?? field.defaultText ?? choices[0];
     assert.ok(initial !== undefined);
-    editor.open(initial);
-    return { field, editor, choices };
+    const shown = selectorText(field, initial);
+    editor.open(shown);
+    return { field, editor, choices, original: field.current === undefined ? "" : shown };
   }
 
   editor.open(field.current ?? "");
-  return { field, editor };
+  return { field, editor, original: editor.text };
 }
 
 function heading(
@@ -94,8 +107,8 @@ function edit(row: Draft, data: string): void {
   }
 }
 
-function change({ field, editor, choices, selected }: Draft): TypedOption | undefined {
-  if ((choices && !selected) || editor.text === (field.current ?? "")) {
+function change({ field, editor, choices, selected, original }: Draft): TypedOption | undefined {
+  if ((choices && !selected) || editor.text === original) {
     return undefined;
   }
 

@@ -121,6 +121,13 @@ Feature: Plugin option display
       """
     When the user presses "Enter" in the plugin options
     Then the plugin options close
+    Then pi's terminal shows this result of the command:
+      """
+      ● fixtures [project]
+        ● demo v1.0.0 (configured)
+
+      /reload to pick up changes
+      """
     Then the "claude-plugins.json" file of the user scope holds this "pluginConfigs" member:
       """
       {
@@ -129,4 +136,48 @@ Feature: Plugin option display
           "options": { "mode": "analytics-export-for-the-nightly-financial-report-service-west" }
         }
       }
+      """
+
+  Scenario: One arrow toggles a saved boolean alias
+    Given the marketplace "fixtures" offers these plugins:
+      | name | version |
+      | demo | 1.0.0   |
+    Given the published plugin "demo" of the marketplace "fixtures" has the file ".claude-plugin/plugin.json" with this text:
+      """
+      {
+        "name": "demo",
+        "version": "1.0.0",
+        "userConfig": {
+          "loud": { "type": "boolean", "title": "Loud", "description": "A switch." }
+        }
+      }
+      """
+    Given a config in scope user and layer base, with this text:
+      """
+      { "pluginConfigs": { "demo@{home}/marketplaces/fixtures": { "marketplace": "fixtures", "options": { "loud": "off" } } } }
+      """
+    Given the marketplace "fixtures" is added to the project scope
+    Given the user has run "/claude:plugin install demo@fixtures --scope project"
+    When the user runs "/claude:plugin configure demo@fixtures" in pi's terminal
+    When the user presses "Right" in the plugin options
+    Then the plugin options show these rows:
+      """
+      Configure demo@fixtures [project]
+      ❯ Loud (loud) · optional, set  ◀ true ▶
+      Save
+      A switch.
+      ↑↓ Move · ←→ Choose · Enter Save · Esc Cancel
+      """
+    When the user presses "Enter" in the plugin options
+    Then the plugin options close
+    Then pi's terminal shows this result of the command:
+      """
+      ● fixtures [project]
+        ● demo v1.0.0 (configured)
+
+      /reload to pick up changes
+      """
+    Then the "claude-plugins.json" file of the user scope holds this "pluginConfigs" member:
+      """
+      { "demo@{home}/marketplaces/fixtures": { "marketplace": "fixtures", "options": { "loud": true } } }
       """
