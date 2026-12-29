@@ -9,7 +9,7 @@ created: "2026-12-28"
 
 # Marketplace management security audit
 
-The high threshold counts 21 high threats. All 21 have verified mitigations. Two medium items remain open below the threshold. No one has accepted them as risks.
+The high threshold counts 28 high threats. All have verified mitigations. T-06-23 remains open below the threshold. No risk acceptance has been inferred.
 
 ## Trust boundaries
 
@@ -17,7 +17,7 @@ The browser passes typed or pasted sources to command handlers. Catalogs, networ
 
 ## Threat register
 
-The ten plans repeat T-06-SC. The table counts it once. Test identifiers refer to the cases in 06-CASES.md.
+The twenty plans repeat T-06-SC. The table counts it once. Test identifiers refer to the cases in 06-CASES.md.
 
 | ID | Category | Component | Severity | Disposition | Evidence | Status |
 | --- | --- | --- | --- | --- | --- | --- |
@@ -56,14 +56,24 @@ The ten plans repeat T-06-SC. The table counts it once. Test identifiers refer t
 | T-06-33 | Repudiation | A removal that stopped halfway | high | mitigate | remove.ts records reload and market-outcome.ts names failures. RM10-part. | closed |
 | T-06-34 | Spoofing | A catalog that cannot be read | high | mitigate | remove.test.ts compares preview with execution. RM7-refused and RM7-goes cover both kinds of read. | closed |
 | T-06-35 | Tampering | A check, a page or a message of a name that was added again from another source | medium | mitigate | open-pages.ts and retry.ts recheck sources. RM8 and RM8-twin. | closed |
-| T-06-36 | Denial of service | A record that stays and that nothing explains | medium | mitigate | RM4 names the holder in the result and question. When the notice clears the page says no configuration declares the marketplace but omits the holder. This part remains open. | open |
+| T-06-36 | Denial of service | A record that stays and that nothing explains | medium | mitigate | RT1 and RT2 verify the page names current holders after the notice clears, refreshes them and distinguishes an unreadable owner. | closed |
 | T-06-37 | Spoofing | A document that promises more than the program does | medium | mitigate | Both READMEs describe saved data and lack of undo. RM1-data, RM2, RM4, RM5-warns and MJ1. | closed |
 | T-06-38 | Information disclosure | Sources with a credential, or home paths, in the evidence | medium | mitigate | isolated-pi-home.mjs and pi-process.ts isolate homes. AD11 uses invented credentials. The ledger stores assertions and locations. | closed |
 | T-06-39 | Repudiation | A longer route whose fault no longer hits | medium | mitigate | tui-case-proof.mjs injects faults and tui-case-audit.mjs checks the failure point and clean run. The extended routes include both MJ1 profiles. | closed |
 | T-06-40 | Tampering | Bootstrap confirmation and Retry | high | mitigate | browse-market.ts sets onlyIfAbsent. add.ts checks both stores under the User lock before writes. BS4-local, BS4-project and BS4-retry-project check bytes and requests. browse-market.test.ts inserts a Project write after lock acquisition. | closed |
 | T-06-41 | Spoofing | Add in Messages | medium | mitigate | shown-command.ts directs option-like sources to the form. AD12-message exercises both Messages views and the typed negative control. | closed |
 | T-06-42 | Information disclosure | Add source | high | mitigate | Form guidance contains no raw input. shown-command.test.ts, AD11 and AD11-slash cover masking. Retry retains its own selection. | closed |
-| T-06-SC | Tampering | Package installs | high | mitigate | No package or lockfile change from 066c6bd87 to 5de9ca9d3 and no new install command. | closed |
+| T-06-43 | Tampering | Destructive Retry and prune | high | mitigate | Y36-confirm and B10-confirm reopen the destructive choice. P34-changed compares orphan identities again under lock. | closed |
+| T-06-44 | Tampering | Agent mapping and source pin | high | mitigate | D-CPL-08 supersedes the planned mapping flag. H3-model checks the generated agent. Promotion tests verify the materialized version and source pin. | closed |
+| T-06-45 | Information disclosure | Cleanup warnings | high | mitigate | D09-P, D09-U, D09-R, D09-B and D09-M verify qualified cleanup warnings. | closed |
+| T-06-46 | Tampering | Selection and shortcut routing | medium | mitigate | U5-empty and U5-uncheck verify what remains selected. E-ctrl-a checks the cursor instead of invoking an action. | closed |
+| T-06-47 | Tampering | Consent for omitted components | high | mitigate | R34-offer rechecks component loss before the swap. MU6-auto-omissions checks the automatic outcome. | closed |
+| T-06-48 | Tampering | Retried marketplace writes | high | mitigate | AU7 changes the completed scope again before Retry. AU8 checks the scope that has not started. | closed |
+| T-06-49 | Tampering | Manual install and Apply | medium | mitigate | AW1, AW2 and AW3 compare the deciding layer and affected names before dispatch. Normal installer locking still applies afterward. | closed |
+| T-06-50 | Tampering | Removal consent | high | mitigate | DC1 and RM5-warns require renewed consent under the existing scope lock. DC3 permits only reordered holders. | closed |
+| T-06-51 | Spoofing | Retained marketplace page | medium | mitigate | RT1 and RT2 verify scope, named holders and unreadable facts on reentry and refresh. | closed |
+| T-06-52 | Repudiation | Acceptance evidence | high | mitigate | The case audit accepts only the nominated step assertion followed by a clean rerun for every example and applicable implementation. | closed |
+| T-06-SC | Tampering | Package installs | high | mitigate | The browser work adds no dependencies beyond the integration of main at 5b300912b. | closed |
 
 ## Accepted risks log
 
@@ -75,7 +85,7 @@ On 2026-12-28 the GSD security auditor checked the plan register, code, tests an
 
 ## Sign-off
 
-The ASVS level 1 gate passed. T-06-23 and T-06-36 remain for maintainer review.
+The original ASVS level 1 check left T-06-23 and T-06-36 for review. RT1 and RT2 close T-06-36. The check of all four Autoupdate files remains open.
 
 The follow-up audit at `5de9ca9d3` also checked CR-21. Skipped Bootstrap results explain the difference from typed Bootstrap. T-06-02 and T-06-15 now include the locked check. The Project read is a snapshot. A Project writer can still act after it. The two medium items above remain open.
 
@@ -86,3 +96,11 @@ The follow-up audit at `5de9ca9d3` also checked CR-21. Skipped Bootstrap results
 | Threats found | 43 |
 | Closed | 41 |
 | Open | 2 |
+
+## Security Audit 2026-12-29
+
+| Metric | Count |
+|---|---|
+| Threats found | 53 |
+| Closed | 52 |
+| Open | 1 |

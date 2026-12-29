@@ -540,3 +540,338 @@ The fault runs for the new review cases replace the decisive message with a fals
 - RM6-config also checks an invalid Base and a new Local declaration in separate transaction tests. The cascade callback makes each change after the uninstall starts. Both tests check that Base stays intact, the record remains and the message identifies the completed uninstall and advises reload.
 - AU1-quoted is specific to Pi's typed command parser. The terminal enables a two-word name and checks its quotes in Messages. The `stale acceptance` fault replaces the success with another action. The parser tests also cover quotes, `@` and embedded flag text.
 - MU5-notices updates an installed plugin with an agent and an MCP server. Both MCP implementations show the two staging warnings before the file notice, with success and reload intact. The `lost staging warning` fault removes the dropped field from Messages. Add and Remove also exercise both kinds of warning through notification capture.
+
+## Maintainer review and plugin options
+
+The table below replaces earlier instructions for the listed journeys in
+[01-CASES](../01-persistent-browser-and-first-install/01-CASES.md),
+[02-CASES](../02-search-and-navigation/02-CASES.md),
+[03-CASES](../03-fetch-messages-and-reload/03-CASES.md),
+[04-CASES](../04-compatibility-and-batch-installs/04-CASES.md),
+[05-CASES](../05-installed-plugin-management/05-CASES.md) and the preceding
+marketplace inventory. The earlier results describe the builds tested at the time.
+Each link goes to the setup, scope, command, keys and outcome for that example.
+The final column gives the numbered assertion and the fault it detects.
+The saved evidence also records the profile, source location and number of steps.
+The terminal comparison uses the original archived browser up to each recorded
+difference. Pi exercises the remaining steps with local marketplaces.
+
+| Decision | What to check |
+| --- | --- |
+| D-PBT-09 | Y36-confirm and B10-confirm reopen Keep data. P34-changed refuses a wider prune. D09-P, D09-U, D09-R, D09-B and D09-M report incomplete cleanup. |
+| D-PBT-10 | R34-offer checks the new omissions. MU6-auto-omissions and the batch cases keep the loss warning visible. V11-hooks replaces V11-option because an unset field no longer means a missing component. |
+| D-PBT-11 | H3-model checks the original model recorded in the generated agent. Automatic mapping removes the old checkbox from every install and update path. AW1, AW2, AW3 and I8 cover Local precedence, Retry and Apply. |
+| D-PBT-12 | AU6 and AU7 leave completed scopes alone. AU8 keeps the unstarted scope. W5-closed checks what continues after close and where the result appears. |
+| D-PBT-13 | DC1 and RM5-warns require a new answer for a new dependent. DC3 permits a change of order. RM7-goes now requires a readable surviving declaration. |
+| D-PBT-14 | RT1 and RT2 identify the holders after the first result clears, including changes in another session. |
+| D-PBT-15 | U5-uncheck and U5-empty cover deselection. E-ctrl-a checks the cursor in an active search. |
+| D-PBT-16 to D-PBT-18 | OC1 replaces H8-options. OC2 through OC12 cover required and optional values, defaults, saved settings, dependencies, batches, explicit Enable, Space, secrets and late results. The direct command and marketplace picker have separate [Configure tests](../../../features/plugin/configure.feature). |
+
+### bulk.feature
+
+| ID | Journey and example values | Assertion and fault |
+| --- | --- | --- |
+| B2-installed | [Update plugins takes both scopes and names what it leaves out](../../../features/plugin/tui/bulk.feature#L52) | 17 · wrong neighbor |
+| B3-market | [Update plugins of a marketplace opens on Configurations](../../../features/plugin/tui/bulk.feature#L126) | 15 · wrong neighbor |
+| B4-local | [Update plugins can take only the plugins of Local](../../../features/plugin/tui/bulk.feature#L209) | 15 · wider update |
+| B10-confirm | [Retry asks before reinstalling the remaining plugins](../../../features/plugin/tui/bulk.feature#L512) | 19 · missing reinstall question |
+| B9-disabled | [Reinstall plugins leaves disabled plugins alone and names them](../../../features/plugin/tui/bulk.feature#L723) | 17 · lost group |
+| B11-option | [An option without a value is no content that a reinstall left out](../../../features/plugin/tui/bulk.feature#L872) | 10 · wrong reason |
+
+### catalog-text.feature
+
+| ID | Journey and example values | Assertion and fault |
+| --- | --- | --- |
+| C8-stale | [A hidden source change invalidates the selected offer](../../../features/plugin/tui/catalog-text.feature#L157) | 15 · stale acceptance |
+| C9-start | [Catalog descriptions stay outside action and result rows](../../../features/plugin/tui/catalog-text.feature#L208) · `["❯ Install","❯ Install","│ ❯ Install"]` | 10 · forged action |
+| C9-wrap | [Catalog descriptions stay outside action and result rows](../../../features/plugin/tui/catalog-text.feature#L208) · `["123456789012345678901234567890123456789012345678901       ❯ Install","❯ Install","123456789012345678901234567890123456789012345678901\n│ ❯ Install"]` | 10 · forged action |
+| C9-feedback | [Catalog descriptions stay outside action and result rows](../../../features/plugin/tui/catalog-text.feature#L208) · `["✓ Installed","✓ Installed","│ ✓ Installed"]` | 10 · forged result |
+| C9-join-start | [Catalog descriptions stay outside action and result rows](../../../features/plugin/tui/catalog-text.feature#L208) · `["\\u034f❯ Install","❯ Install","│ \\u034f❯ Install"]` | 10 · forged action |
+| C9-join-wrap | [Catalog descriptions stay outside action and result rows](../../../features/plugin/tui/catalog-text.feature#L208) · `["123456789012345678901234567890123456789012345678901       \\u034f❯ Install","❯ Install","123456789012345678901234567890123456789012345678901\n│ \\u034f❯ Install"]` | 10 · forged action |
+| C9-join-ok | [Catalog descriptions stay outside action and result rows](../../../features/plugin/tui/catalog-text.feature#L208) · `["\\u034f✓ Installed","✓ Installed","│ \\u034f✓ Installed"]` | 10 · forged result |
+| C9-join-stop | [Catalog descriptions stay outside action and result rows](../../../features/plugin/tui/catalog-text.feature#L208) · `["\\u034f⊘ Install failed","⊘ Install failed","│ \\u034f⊘ Install failed"]` | 10 · forged result |
+| C5 | [Catalog text cannot forge an action](../../../features/plugin/tui/catalog-text.feature#L336) | 16 · forged success |
+
+### configure.feature
+
+| ID | Journey and example values | Assertion and fault |
+| --- | --- | --- |
+| OC2 | [A detail install asks for a missing required value](../../../features/plugin/tui/configure.feature#L6) | 9 · missing option |
+| OC3 | [Optional-only detail install goes straight to Configure options](../../../features/plugin/tui/configure.feature#L55) | 8 · lost result |
+| OC4 | [A detail install accepts a default for a required value](../../../features/plugin/tui/configure.feature#L106) | 8 · lost result |
+| OC5 | [A detail install accepts a saved requirement while a sibling is unset](../../../features/plugin/tui/configure.feature#L147) | 9 · lost result |
+| OC6 | [A detail install skips a requirement declared only by a dependency](../../../features/plugin/tui/configure.feature#L198) | 8 · lost result |
+| OC7 | [Marked installation never opens Configure](../../../features/plugin/tui/configure.feature#L230) | 8 · lost result |
+| OC8 | [Marked installation of several plugins also skips Configure](../../../features/plugin/tui/configure.feature#L271) | 8 · lost result |
+| OC9 | [Disabled details open Configure options for the selected scope](../../../features/plugin/tui/configure.feature#L303) | 19 · exposed secret |
+| OC10 | [Explicit Enable asks even for an unset optional default](../../../features/plugin/tui/configure.feature#L384) | 14 · missing option |
+| OC11 | [Space enables without a form](../../../features/plugin/tui/configure.feature#L440) | 11 · lost result |
+| OC12 | [A late result cannot replace another page](../../../features/plugin/tui/configure.feature#L485) | 14 · lost result |
+
+### fetch.feature
+
+| ID | Journey and example values | Assertion and fault |
+| --- | --- | --- |
+| X14-info | [Info that opened during a fetch shows what the fetch got](../../../features/plugin/tui/fetch.feature#L358) | 13 · stale contents |
+
+### install-configuration.feature
+
+| ID | Journey and example values | Assertion and fault |
+| --- | --- | --- |
+| I2-user-base | [The browser installs a plugin in the chosen scope and configuration](../../../features/plugin/tui/install-configuration.feature#L6) · `["user","( ) Project (this repository)  (x) User (all projects)","Enter","claude-plugins.json"]` | 15 · wrong layer |
+| I2-user-local | [The browser installs a plugin in the chosen scope and configuration](../../../features/plugin/tui/install-configuration.feature#L6) · `["user","( ) Project (this repository)  (x) User (all projects)","Home Down Right End Enter","claude-plugins.local.json"]` | 15 · wrong layer |
+| I2-project-base | [The browser installs a plugin in the chosen scope and configuration](../../../features/plugin/tui/install-configuration.feature#L6) · `["project","Project (this repository)","Enter","claude-plugins.json"]` | 15 · wrong layer |
+| I2-project-local | [The browser installs a plugin in the chosen scope and configuration](../../../features/plugin/tui/install-configuration.feature#L6) · `["project","Project (this repository)","Home Right End Enter","claude-plugins.local.json"]` | 15 · wrong layer |
+| I6 | [A scope change restores the preferred configuration](../../../features/plugin/tui/install-configuration.feature#L58) | 15 · wrong layer |
+| I6-local | [A user marketplace declared only in local fixes the configuration](../../../features/plugin/tui/install-configuration.feature#L109) | 11 · wrong layer |
+| I8-user-base | [A pending declaration survives installation in another configuration](../../../features/plugin/tui/install-configuration.feature#L141) · `["user","base","Home Down Right End Enter","claude-plugins.json","claude-plugins.local.json"]` | 11 · lost declaration |
+| I8-user-local | [A pending declaration survives installation in another configuration](../../../features/plugin/tui/install-configuration.feature#L141) · `["user","local","Enter","claude-plugins.local.json","claude-plugins.json"]` | 11 · lost declaration |
+| I8-project-base | [A pending declaration survives installation in another configuration](../../../features/plugin/tui/install-configuration.feature#L141) · `["project","base","Home Right End Enter","claude-plugins.json","claude-plugins.local.json"]` | 11 · lost declaration |
+| I8-project-local | [A pending declaration survives installation in another configuration](../../../features/plugin/tui/install-configuration.feature#L141) · `["project","local","Enter","claude-plugins.local.json","claude-plugins.json"]` | 11 · lost declaration |
+| I9-user-base | [An unreadable configuration prevents an install](../../../features/plugin/tui/install-configuration.feature#L178) · `["user","claude-plugins.json","( ) Project (this repository)  (x) User (all projects)"]` | 9 · missing diagnostic |
+| I9-user-local | [An unreadable configuration prevents an install](../../../features/plugin/tui/install-configuration.feature#L178) · `["user","claude-plugins.local.json","( ) Project (this repository)  (x) User (all projects)"]` | 9 · missing diagnostic |
+| I9-project-base | [An unreadable configuration prevents an install](../../../features/plugin/tui/install-configuration.feature#L178) · `["project","claude-plugins.json","Project (this repository)"]` | 9 · missing diagnostic |
+| I9-project-local | [An unreadable configuration prevents an install](../../../features/plugin/tui/install-configuration.feature#L178) · `["project","claude-plugins.local.json","Project (this repository)"]` | 9 · missing diagnostic |
+| R5-local | [A declaration-only install preserves the existing installation](../../../features/plugin/tui/install-configuration.feature#L222) | 14 · lost adopted marketplace |
+| R5-base | [A declaration-only install preserves the existing installation when adding Base](../../../features/plugin/tui/install-configuration.feature#L257) | 15 · unexpected enabled field |
+| AW1-local | [Install warns when Apply would disable the plugin](../../../features/plugin/tui/install-configuration.feature#L295) · `["true","false","Local","{\"enabled\":false}"]` | 12 · missing Apply warning |
+| AW1-base | [Install warns when Apply would disable the plugin](../../../features/plugin/tui/install-configuration.feature#L295) · `["false","","Base","{}"]` | 12 · missing Apply warning |
+| AW1-both | [Install warns when Apply would disable the plugin](../../../features/plugin/tui/install-configuration.feature#L295) · `["false","false","Local","{\"enabled\":false}"]` | 12 · missing Apply warning |
+
+### install-many.feature
+
+| ID | Journey and example values | Assertion and fault |
+| --- | --- | --- |
+| U5-uncheck | [Space removes a plugin from Selected plugins](../../../features/plugin/tui/install-many.feature#L5) | 13 · wrong selection |
+| U1-two | [Two checked plugins install one after the other](../../../features/plugin/tui/install-many.feature#L58) | 17 · missing skill |
+| U2-one | [One checked plugin shows its offer and loses its check after the install](../../../features/plugin/tui/install-many.feature#L131) | 6 · wrong selection count |
+| U3-scope | [The form of several plugins offers only a scope that fits all](../../../features/plugin/tui/install-many.feature#L177) | 11 · wrong scope |
+| U22-lacks | [The form of several plugins leaves out a scope that lacks one of them](../../../features/plugin/tui/install-many.feature#L220) | 7 · wrong scope |
+| U24-nofit | [A plugin that the scope does not have is named and gets no Partial](../../../features/plugin/tui/install-many.feature#L248) | 11 · forged action |
+| U5-list | [Selected plugins lists the plugins and opens their pages](../../../features/plugin/tui/install-many.feature#L308) | 6 · lost member |
+| U6-follow | [The form follows what the user installs from its list](../../../features/plugin/tui/install-many.feature#L430) | 11 · wrong selection count |
+| U8-partial | [A batch that only lacks Partial keeps its form](../../../features/plugin/tui/install-many.feature#L590) | 10 · write on cancel |
+| U10-names | [A long result names three plugins and counts the rest](../../../features/plugin/tui/install-many.feature#L673) | 12 · lost names |
+| U13-message | [The message of a batch lists the command of each plugin](../../../features/plugin/tui/install-many.feature#L707) | 7 · forged action |
+| U18-one | [One checked remote plugin is fetched before it is installed](../../../features/plugin/tui/install-many.feature#L809) | 11 · lost cancel |
+| U11-known | [Partial covers only the plugins whose content was known](../../../features/plugin/tui/install-many.feature#L875) | 14 · missing skill |
+| U25-late | [A plugin that needs Partial and came in as a dependency is named as installed](../../../features/plugin/tui/install-many.feature#L1158) | 11 · wrong reason |
+| U26-held | [A plugin that turns out to need Partial is not brought in by the next one](../../../features/plugin/tui/install-many.feature#L1197) | 9 · lost names |
+| U26-part | [A plugin that itself needs Partial brings in no plugin that turns out to need it](../../../features/plugin/tui/install-many.feature#L1235) | 10 · lost names |
+| U17-closed | [Closing the browser lets the running plugin finish and starts no other](../../../features/plugin/tui/install-many.feature#L1270) | 21 · lost retry |
+| AW3 | [A batch identifies the plugins Apply would disable](../../../features/plugin/tui/install-many.feature#L1337) | 18 · missing Apply warning |
+
+### install-partial.feature
+
+| ID | Journey and example values | Assertion and fault |
+| --- | --- | --- |
+| H1-partial | [Partial names what it omits and installs the rest](../../../features/plugin/tui/install-partial.feature#L7) | 17 · lost omission |
+| H1-refused | [Install without Partial starts no command](../../../features/plugin/tui/install-partial.feature#L115) | 14 · double lock |
+| H3-model | [An install keeps the agent's model in its provenance](../../../features/plugin/tui/install-partial.feature#L151) | 12 · lost model |
+| H4-long | [Long compatibility text leaves the choices in place](../../../features/plugin/tui/install-partial.feature#L232) | 12 · wrong range |
+| OC1 | [An unset option needs no consent to a partial install](../../../features/plugin/tui/install-partial.feature#L306) | 10 · missing option |
+| J7-moved | [New omissions after the offer stop an install without Partial](../../../features/plugin/tui/install-partial.feature#L404) | 11 · lost omission |
+| J2-omits | [A download that finds omissions asks for Partial](../../../features/plugin/tui/install-partial.feature#L471) | 9 · write on cancel |
+| J6-consent | [Partial checked before the download does not cover what it finds](../../../features/plugin/tui/install-partial.feature#L545) | 9 · write on cancel |
+| J8-named | [The result names omissions that came after the consent](../../../features/plugin/tui/install-partial.feature#L608) | 12 · lost omission |
+
+### install-results.feature
+
+| ID | Journey and example values | Assertion and fault |
+| --- | --- | --- |
+| R11-agent | [A successful install reports its missing agent companion](../../../features/plugin/tui/install-results.feature#L6) | 14 · lost result |
+| R12-disabled | [A plugin that installs disabled stays disabled on another Enter](../../../features/plugin/tui/install-results.feature#L72) | 16 · unchanged enabled |
+| J9-broken | [An install that finds the plugin unavailable shows the reason](../../../features/plugin/tui/install-results.feature#L413) | 11 · wrong reason |
+| R14-control | [A delayed marketplace refresh shows the installation result](../../../features/plugin/tui/install-results.feature#L569) | 28 · lost final warning |
+| R14-short | [Down during a marketplace refresh preserves the short result](../../../features/plugin/tui/install-results.feature#L751) | 28 · lost final warning |
+| R14-long | [Down during a marketplace refresh preserves the last warning](../../../features/plugin/tui/install-results.feature#L933) | 52 · lost final warning |
+| U14-omits | [A result names the parts that a dependency loses](../../../features/plugin/tui/install-results.feature#L1242) | 13 · lost omission |
+
+### install-scope.feature
+
+| ID | Journey and example values | Assertion and fault |
+| --- | --- | --- |
+| I3 | [A project installation uses a user marketplace only when the project lacks it](../../../features/plugin/tui/install-scope.feature#L6) | 16 · disabled |
+| I4 | [A scope change replaces the offer before confirmation](../../../features/plugin/tui/install-scope.feature#L48) | 13 · stale offer |
+| I5 | [A missing offer in an existing project marketplace prevents fallback](../../../features/plugin/tui/install-scope.feature#L130) | 9 · wrong scope |
+| I7-user-base | [A second install keeps the original scoped page](../../../features/plugin/tui/install-scope.feature#L171) · `["user","","user","Project (this repository)","Enter","Project","● app (installed)  @tools  [project]","❯ ● app (installed)  @tools  [user]","project","claude-plugins.json"]` | 19 · wrong layer |
+| I7-user-local | [A second install keeps the original scoped page](../../../features/plugin/tui/install-scope.feature#L171) · `["user","--local","user (Local)","Project (this repository)","Home Right End Enter","Project","● app (installed)  @tools  [project]","❯ ● app (installed)  @tools  [user]","project","claude-plugins.local.json"]` | 19 · wrong layer |
+| I7-project-base | [A second install keeps the original scoped page](../../../features/plugin/tui/install-scope.feature#L171) · `["project","","project","User (all projects)","Home Right End Enter","User","❯ ● app (installed)  @tools  [project]","● app (installed)  @tools  [user]","user","claude-plugins.local.json"]` | 19 · wrong layer |
+| I7-project-local | [A second install keeps the original scoped page](../../../features/plugin/tui/install-scope.feature#L171) · `["project","--local","project (Local)","User (all projects)","Enter","User","❯ ● app (installed)  @tools  [project]","● app (installed)  @tools  [user]","user","claude-plugins.json"]` | 19 · wrong layer |
+| H5-scope | [A change of the scope keeps the options and the marker](../../../features/plugin/tui/install-scope.feature#L237) | 9 · lost focus |
+| H6-second | [A second scope shows what the marketplace offers now](../../../features/plugin/tui/install-scope.feature#L318) | 10 · stale offer |
+| H7-offer | [Another scope shows its own offer](../../../features/plugin/tui/install-scope.feature#L363) | 10 · stale offer |
+
+### install.feature
+
+| ID | Journey and example values | Assertion and fault |
+| --- | --- | --- |
+| I1 | [Add a local marketplace and install through a resized browser](../../../features/plugin/tui/install.feature#L7) | 28 · missing skill |
+| R1 | [Repeated confirmation installs the plugin once](../../../features/plugin/tui/install.feature#L130) | 39 · double lock |
+| I10 | [An installed server is available through the active MCP implementation](../../../features/plugin/tui/install.feature#L286) | 16 · absent server |
+| J1-remote | [Installing a remote plugin downloads it first](../../../features/plugin/tui/install.feature#L370) | 18 · missing skill |
+
+### marketplace-autoupdate.feature
+
+| ID | Journey and example values | Assertion and fault |
+| --- | --- | --- |
+| AU6 | [A scope that fails is named beside the one that is done](../../../features/plugin/tui/marketplace-autoupdate.feature#L403) | 15 · lost result |
+| AU7-enable-base | [Autoupdate Retry skips a successful scope that changed again](../../../features/plugin/tui/marketplace-autoupdate.feature#L435) · `["noautoupdate","Down","Enable","Enabled","true","true","scope","autoupdate","user"]` | 27 · changed project |
+| AU7-enable-local | [Autoupdate Retry skips a successful scope that changed again](../../../features/plugin/tui/marketplace-autoupdate.feature#L435) · `["noautoupdate","Enter Down","Enable","Enabled","false","true","scope (Local)","autoupdate","user --local"]` | 27 · changed project |
+| AU7-disable-base | [Autoupdate Retry skips a successful scope that changed again](../../../features/plugin/tui/marketplace-autoupdate.feature#L435) · `["autoupdate","Down","Disable","Disabled","false","false","scope","noautoupdate","user"]` | 27 · changed project |
+| AU7-disable-local | [Autoupdate Retry skips a successful scope that changed again](../../../features/plugin/tui/marketplace-autoupdate.feature#L435) · `["autoupdate","Enter Down","Disable","Disabled","true","false","scope (Local)","noautoupdate","user --local"]` | 27 · changed project |
+
+### marketplace.feature
+
+| ID | Journey and example values | Assertion and fault |
+| --- | --- | --- |
+| RT1 | [An undeclared marketplace names the plugin that keeps it](../../../features/plugin/tui/marketplace.feature#L144) | 15 · missing retention after notice expires |
+
+### messages.feature
+
+| ID | Journey and example values | Assertion and fault |
+| --- | --- | --- |
+| X31-message | [The message of several plugins lists each one](../../../features/plugin/tui/messages.feature#L643) | 32 · lost plugin line |
+
+### navigation.feature
+
+| ID | Journey and example values | Assertion and fault |
+| --- | --- | --- |
+| K10-install | [Installing from a marketplace preserves every parent page](../../../features/plugin/tui/navigation.feature#L6) | 29 · lost focus |
+| K10-reopen | [Installing from a marketplace keeps the summary alphabetical after reopening](../../../features/plugin/tui/navigation.feature#L214) | 36 · installation order |
+| K10-refuse | [A refused marketplace action keeps the scoped Back path](../../../features/plugin/tui/navigation.feature#L578) | 30 · lost focus |
+
+### operations.feature
+
+| ID | Journey and example values | Assertion and fault |
+| --- | --- | --- |
+| W5-closed | [Closing during a marketplace change leaves its result in Messages](../../../features/plugin/tui/operations.feature#L7) | 10 · lost result |
+| W5-toggle | [Space changes a plugin without leaving the list](../../../features/plugin/tui/operations.feature#L223) | 12 · lost progress |
+| W8-gone | [Install works on a page whose marketplace left the scope meanwhile](../../../features/plugin/tui/operations.feature#L374) | 22 · lost focus |
+
+### plugin-info.feature
+
+| ID | Journey and example values | Assertion and fault |
+| --- | --- | --- |
+| D8 | [Info names the options that are not set](../../../features/plugin/tui/plugin-info.feature#L130) | 10 · missing fact |
+| D9 | [Info marks a companion extension that is not loaded](../../../features/plugin/tui/plugin-info.feature#L177) | 7 · missing fact |
+| D9-variables | [Info names the variables that a server does not get](../../../features/plugin/tui/plugin-info.feature#L226) | 8 · missing fact |
+
+### pointer.feature
+
+| ID | Journey and example values | Assertion and fault |
+| --- | --- | --- |
+| P18 | [Long Info scrolls by wheel, scrollbar and keys](../../../features/plugin/tui/pointer.feature#L415) | 14 · wrong range |
+
+### prune.feature
+
+| ID | Journey and example values | Assertion and fault |
+| --- | --- | --- |
+| P34-changed | [Prune refuses a new orphan after a dry run](../../../features/plugin/tui/prune.feature#L399) | 16 · missing prune refusal |
+| D09-P | [Prune reports saved data it could not delete](../../../features/plugin/tui/prune.feature#L486) | 21 · missing cleanup warning |
+
+### reinstall.feature
+
+| ID | Journey and example values | Assertion and fault |
+| --- | --- | --- |
+| R31-form | [The form of a reinstall opens on Keep data and says what happens without it](../../../features/plugin/tui/reinstall.feature#L6) | 22 · lost omission |
+| R33-moves | [Reinstall names both versions and what it left out](../../../features/plugin/tui/reinstall.feature#L175) | 10 · lost versions |
+| R34-offer | [Reinstall asks again when the offered plugin loses another component](../../../features/plugin/tui/reinstall.feature#L212) | 25 · lost omission |
+| D09-R | [Reinstall reports a saved data cleanup failure](../../../features/plugin/tui/reinstall.feature#L330) | 16 · missing cleanup warning |
+| D09-B | [A bulk reinstall reports the plugin whose saved data may remain](../../../features/plugin/tui/reinstall.feature#L371) | 15 · missing cleanup warning |
+
+### reload-now.feature
+
+| ID | Journey and example values | Assertion and fault |
+| --- | --- | --- |
+| V5-journey | [Several plugins work after a search, an install and Reload now](../../../features/plugin/tui/reload-now.feature#L199) | 15 · lost hidden count |
+
+### remove-marketplace.feature
+
+| ID | Journey and example values | Assertion and fault |
+| --- | --- | --- |
+| RM5-warns | [Removing a marketplace asks again for a new dependent](../../../features/plugin/tui/remove-marketplace.feature#L100) | 18 · missing new dependent |
+| RT2 | [A retained marketplace refreshes its holders after another change](../../../features/plugin/tui/remove-marketplace.feature#L547) | 17 · missing second holder |
+| RM7-goes | [A marketplace whose catalog is broken can still go](../../../features/plugin/tui/remove-marketplace.feature#L707) | 14 · missing holder warning |
+| D09-M | [A removed marketplace reports undeleted saved data](../../../features/plugin/tui/remove-marketplace.feature#L1222) | 20 · missing cleanup warning |
+| DC3 | [Removal keeps its confirmation when only dependent order changes](../../../features/plugin/tui/remove-marketplace.feature#L1257) | 20 · lost result |
+
+### retry.feature
+
+| ID | Journey and example values | Assertion and fault |
+| --- | --- | --- |
+| AU8 | [Autoupdate Retry keeps a scope that never started](../../../features/plugin/tui/retry.feature#L7) | 12 · lost result |
+| Y2-install | [Retry installs in the scope and configuration of the first attempt](../../../features/plugin/tui/retry.feature#L220) | 14 · wrong scope |
+| Y9-refused | [Retry repeats a fetch that failed before it named a plugin](../../../features/plugin/tui/retry.feature#L669) | 11 · lost result |
+| V1-again | [A failed batch can be tried again from its message](../../../features/plugin/tui/retry.feature#L711) | 9 · wrong check |
+| V2-rest | [Retry installs only the rest, with the choices of the first attempt](../../../features/plugin/tui/retry.feature#L786) | 19 · wrong layer |
+| V3-other | [Retry leaves out what another Pi installed](../../../features/plugin/tui/retry.feature#L899) | 14 · changed sibling |
+| V6-more | [Retry asks again when Partial would leave out more](../../../features/plugin/tui/retry.feature#L942) | 15 · lost omission |
+| V7-hidden | [Retry asks again when only a hidden part of the source changed](../../../features/plugin/tui/retry.feature#L992) | 12 · wrong reason |
+| V12-off | [Retry asks about a changed dependency that is disabled in the scope that the user chose](../../../features/plugin/tui/retry.feature#L1117) | 19 · wrong scope |
+| V10-parts | [Retry keeps Partial for dependencies that leave out the same](../../../features/plugin/tui/retry.feature#L1169) | 18 · wrong reason |
+| V11-hooks | [Retry installs nothing in part when one plugin would lose more](../../../features/plugin/tui/retry.feature#L1211) | 14 · false success |
+| V14-open | [Retry asks again while another plugin of the attempt still needs Partial](../../../features/plugin/tui/retry.feature#L1366) | 15 · wrong check |
+| V15-others | [Retry brings in no plugin that still needs Partial](../../../features/plugin/tui/retry.feature#L1423) | 15 · lost names |
+| Y30-update | [Retry of an update repeats its scope, configuration and options](../../../features/plugin/tui/retry.feature#L1580) | 14 · lost option |
+| Y36-confirm | [Retry asks before reinstalling without Keep data](../../../features/plugin/tui/retry.feature#L1643) | 13 · missing reinstall question |
+| Y34-changed | [Retry of an update asks again when it would leave out more](../../../features/plugin/tui/retry.feature#L1733) | 18 · newer version |
+| Y36-needs | [Retry of the last plugin shows the offer that needs Partial now](../../../features/plugin/tui/retry.feature#L1803) | 14 · older offer |
+| AW2 | [Retry asks again when Local would undo the install](../../../features/plugin/tui/retry.feature#L2142) | 14 · missing Apply warning |
+
+### selection.feature
+
+| ID | Journey and example values | Assertion and fault |
+| --- | --- | --- |
+| U5-empty | [Removing the last selected plugin leaves no install action](../../../features/plugin/tui/selection.feature#L5) | 15 · wrong selection |
+| Q4-none | [A search without matches still offers the checked plugins](../../../features/plugin/tui/selection.feature#L234) | 12 · lost hidden count |
+| Q5-market | [The page of a marketplace installs only its own plugins](../../../features/plugin/tui/selection.feature#L286) | 12 · wrong selection count |
+
+### terminal.feature
+
+| ID | Journey and example values | Assertion and fault |
+| --- | --- | --- |
+| K4-59x20 | [A small terminal cannot activate a hidden install](../../../features/plugin/tui/terminal.feature#L36) · `["59","20"]` | 15 · lost focus |
+| K4-60x19 | [A small terminal cannot activate a hidden install](../../../features/plugin/tui/terminal.feature#L36) · `["60","19"]` | 15 · lost focus |
+| K4-59x19 | [A small terminal cannot activate a hidden install](../../../features/plugin/tui/terminal.feature#L36) · `["59","19"]` | 15 · lost focus |
+| K5 | [A released key never confirms installation](../../../features/plugin/tui/terminal.feature#L110) | 13 · lost focus |
+
+### text-editing.feature
+
+| ID | Journey and example values | Assertion and fault |
+| --- | --- | --- |
+| E-ctrl-a | [Ctrl+A moves to the start before Actions can open](../../../features/plugin/tui/text-editing.feature#L6) | 11 · wrong caret |
+
+### uninstall.feature
+
+| ID | Journey and example values | Assertion and fault |
+| --- | --- | --- |
+| D09-U | [Uninstall names every removed plugin whose saved data may remain](../../../features/plugin/tui/uninstall.feature#L1375) | 17 · missing cleanup warning |
+| DC1 | [Uninstall asks again for a new dependent](../../../features/plugin/tui/uninstall.feature#L1406) | 18 · missing new dependent |
+
+### update-marketplace.feature
+
+| ID | Journey and example values | Assertion and fault |
+| --- | --- | --- |
+| MU6-auto-omissions | [A successful automatic update warns about every omitted component](../../../features/plugin/tui/update-marketplace.feature#L127) | 14 · lost result |
+| MU5-moved | [A marketplace update names what happened to its plugins](../../../features/plugin/tui/update-marketplace.feature#L182) | 13 · lost plugin line |
+
+### update.feature
+
+| ID | Journey and example values | Assertion and fault |
+| --- | --- | --- |
+| U31-form | [The form of an update opens on Update, or on Partial when it is needed](../../../features/plugin/tui/update.feature#L6) | 18 · wrong neighbor |
+| U32-unknown | [The form of an update opens without its source](../../../features/plugin/tui/update.feature#L81) | 15 · unexpected request |
+| U33-info | [Info shows what an update brings](../../../features/plugin/tui/update.feature#L139) | 11 · lost omission |
+| U41-same | [Info names what an update of the same version leaves out](../../../features/plugin/tui/update.feature#L198) | 12 · wrong reason |
+| U46-option | [Info shows the new option of an update without requiring Partial](../../../features/plugin/tui/update.feature#L376) | 9 · false loss |
+| U41-none | [Info names what an update of a plugin without a version leaves out](../../../features/plugin/tui/update.feature#L406) | 12 · lost omission |
+| U34-same | [An update can bring new content under the same version](../../../features/plugin/tui/update.feature#L520) | 12 · missing skill |
+| U35-current | [Update of a plugin that is up to date changes nothing](../../../features/plugin/tui/update.feature#L574) | 10 · false reload |
+| U36-partial | [An update that leaves parts out needs Partial](../../../features/plugin/tui/update.feature#L651) | 13 · newer version |
+| U38-moved | [An update asks again when it would leave out another part than its form showed](../../../features/plugin/tui/update.feature#L722) | 17 · newer version |
+| U38-grown | [An update asks again when it would leave out one more part than its form showed](../../../features/plugin/tui/update.feature#L796) | 17 · newer version |
+| U38-fewer | [An update that leaves out less than its form showed goes on](../../../features/plugin/tui/update.feature#L870) | 14 · lost versions |
+| U38-unknown | [An update whose offer nobody could read asks before it leaves something out](../../../features/plugin/tui/update.feature#L925) | 15 · newer version |
+| U38-disabled | [A disabled plugin records no loss that its form did not show](../../../features/plugin/tui/update.feature#L993) | 19 · newer version |
+| U39-disabled | [Update of a disabled plugin records the version and installs nothing](../../../features/plugin/tui/update.feature#L1105) | 11 · false reload |
