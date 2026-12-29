@@ -19,6 +19,7 @@ import { extractLocalFlag } from "../shared.ts";
 
 import { parsePluginTarget } from "./shared.ts";
 
+import type { ShownOffer } from "../../../orchestrators/plugin/omitted-parts.ts";
 import type { ReinstallPluginsFn } from "../../../orchestrators/plugin/reinstall-flow.ts";
 import type { SubcommandHandler } from "../../router.ts";
 
@@ -27,8 +28,14 @@ const USAGE =
 
 const CONSUMED_FLAGS = { consumeLongFlags: passThroughFlagNames("reinstall") };
 
-export function makeReinstallHandler(reinstallPlugins: ReinstallPluginsFn): SubcommandHandler {
-  return async (args, ctx, run): Promise<void> => {
+/** A single Reinstall form limits omissions to the ones it showed. */
+export type ReinstallHandler = (
+  ...params: [...Parameters<SubcommandHandler>, { readonly shownOffer: ShownOffer }?]
+) => Promise<void>;
+
+/** Runs the typed command with any offer the browser showed. */
+export function makeReinstallHandler(reinstallPlugins: ReinstallPluginsFn): ReinstallHandler {
+  return async (args, ctx, run, _view, browser): Promise<void> => {
     // Shared scanner; see edge/handlers/shared.ts.
     const localFlag = extractLocalFlag(args, { ctx, run, usage: USAGE }, CONSUMED_FLAGS);
     if (localFlag === undefined) {
@@ -59,6 +66,7 @@ export function makeReinstallHandler(reinstallPlugins: ReinstallPluginsFn): Subc
       run,
       cwd: ctx.cwd,
       target,
+      ...(browser !== undefined && { shownOffer: browser.shownOffer }),
       ...(parsed.scope !== undefined && { scope: parsed.scope }),
       // D-RG17-17: omission is the deletion default, as on uninstall.
       ...(localFlag.consumedFlags.has(KEEP_DATA_FLAG) && { keepData: true }),

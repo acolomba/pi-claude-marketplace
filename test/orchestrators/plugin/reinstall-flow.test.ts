@@ -4446,6 +4446,49 @@ async function seedThenDegradeToUnsupported(cwd: string): Promise<string> {
   return seeded.pluginRoot;
 }
 
+for (const [title, reasons, partition] of [
+  ["refuses an omission when the offer was unreadable", undefined, "skipped"],
+  ["accepts the omissions shown on the form", ["lsp"], "reinstalled"],
+  ["accepts fewer omissions than the form showed", ["lsp", "unsupported hooks"], "reinstalled"],
+] as const) {
+  test(title, async (t) => {
+    // arrange
+    const cwd = await mkdtemp(path.join(tmpdir(), "reinstall-offer-"));
+    t.after(() => rm(cwd, { recursive: true, force: true }));
+    await seedThenDegradeToUnsupported(cwd);
+    const { ctx, run } = makeCtx();
+
+    // act
+    const [outcome] = await reinstallPlugins({
+      ctx,
+      run,
+      cwd,
+      scope: "project",
+      target: { kind: "plugin", marketplace: "mp", plugin: "hello" },
+      shownOffer:
+        reasons === undefined
+          ? {}
+          : {
+              row: {
+                name: "hello",
+                status: "partially-available",
+                componentsResolved: true,
+                components: {},
+                reasons,
+              },
+            },
+    });
+
+    // assert
+    assert.ok(outcome);
+    assert.equal(outcome.partition, partition);
+    if (outcome.partition === "skipped") {
+      assert.deepEqual(outcome.reasons, ["lsp"]);
+      assert.deepEqual(outcome.notes, ["the version leaves out a part that the form did not show"]);
+    }
+  });
+}
+
 test("BFILL-01 / RINST-01: reinstalling a partially-installed plugin succeeds instead of throwing", async () => {
   await withHermeticHome(async () => {
     const cwd = await mkdtemp(path.join(tmpdir(), "reinstall-bfill-partial-"));
