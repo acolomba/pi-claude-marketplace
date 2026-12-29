@@ -3172,6 +3172,67 @@ test("D-PL2-10: the registered marketplace update runs the supplied missing-depe
   owner.verifyRegistrar();
 });
 
+for (const declaresOptions of [false, true]) {
+  test(
+    declaresOptions
+      ? "typed Enable offers an optional field after its one completion notice"
+      : "typed install and Enable keep their single notices for a plugin without options",
+    async (t) => {
+      // arrange
+      const { cwd } = await createHermeticScope(t, "enable-options");
+      await seedProjectMarketplace(cwd, "mp");
+      await seedSseMarketplaceTree(cwd, "mp");
+      if (declaresOptions) {
+        const manifest = path.join(cwd, "marketplaces", "mp", "plugins", "plain", ".claude-plugin");
+        await mkdir(manifest);
+        await writeFile(
+          path.join(manifest, "plugin.json"),
+          JSON.stringify({
+            name: "plain",
+            version: "1.0.0",
+            userConfig: { name: { type: "string", title: "Name", description: "Your name." } },
+          }),
+        );
+      }
+
+      const { registration, verifyRegistrar } = registerCommandUnderTest({ runs: 3 });
+      const events: string[] = [];
+      const ctx = {
+        mode: "tui",
+        cwd,
+        ui: {
+          notify(message: string) {
+            events.push(message);
+          },
+          custom() {
+            events.push("Configure");
+            return Promise.resolve(null);
+          },
+        },
+      };
+
+      // act
+      await Reflect.apply(registration.handler, undefined, [
+        "install plain@mp --scope project",
+        ctx,
+      ]);
+      await Reflect.apply(registration.handler, undefined, ["disable plain@mp", ctx]);
+      await Reflect.apply(registration.handler, undefined, ["enable plain@mp", ctx]);
+
+      // assert
+      assert.deepStrictEqual(events, [
+        declaresOptions
+          ? "● mp [project]\n  ● plain v1.0.0 (installed)\n\n1 userConfig option not yet set -- run /claude:plugin configure plain@mp KEY=VALUE.\n\n/reload to pick up changes"
+          : "● mp [project]\n  ● plain v1.0.0 (installed)\n\n/reload to pick up changes",
+        "● mp [project]\n  ◍ plain v1.0.0 (disabled)\n\n/reload to pick up changes",
+        "● mp [project]\n  ● plain v1.0.0 (installed)\n\n/reload to pick up changes",
+        ...(declaresOptions ? ["Configure"] : []),
+      ]);
+      verifyRegistrar();
+    },
+  );
+}
+
 test("a registered install drops the cache of its marketplace, and the next completions show the plugin as installed", async (t) => {
   // arrange
   const { cwd } = await createHermeticScope(t, "install-completion-owner");

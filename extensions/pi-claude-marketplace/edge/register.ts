@@ -262,7 +262,7 @@ export function registerClaudePluginCommand(
     pluginApply: makeApplyHandler(deps, hooksRouting),
     pluginReset: makeResetHandler(deps, hooksRouting),
     autoapply: makeAutoapplyHandler(),
-    enable,
+    enable: makeEnableDisableHandler(true, hooksRouting, runOptionSession),
     disable,
     configure: makeConfigureHandler(),
     import: makeImportHandler(deps, hooksRouting),
