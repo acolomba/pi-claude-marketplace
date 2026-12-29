@@ -747,6 +747,8 @@ An unexpected command failure or a final outcome when ordinary delivery failed. 
 
 <!-- /fields -->
 
+When an update or reinstall selects an earlier release, `cause` names that release and explains why the newer one failed. If dependents constrain the choice, the chain starts with their combined range and names. The release explanation comes next.
+
 ### Search row
 
 A search row has every field of a [Plugin row](#plugin-row), plus `marketplace`. Its `scope` is always present, because no marketplace block names it.

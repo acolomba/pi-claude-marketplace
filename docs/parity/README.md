@@ -34,7 +34,7 @@ This page is generated from the ledger files under `parity/`. To change it, edit
 | [The plugin manifest](manifest.md) | 13 | 5 | 0 | 0 | 2 | 12 | 28 |
 | [Marketplaces](marketplaces.md) | 26 | 12 | 0 | 0 | 1 | 13 | 42 |
 | [MCP servers](mcp-servers.md) | 32 | 12 | 0 | 1 | 1 | 1 | 16 |
-| [Components and options of a plugin](plugin-components.md) | 15 | 18 | 0 | 0 | 5 | 1 | 10 |
+| [Components and options of a plugin](plugin-components.md) | 14 | 18 | 0 | 0 | 5 | 1 | 11 |
 | [Settings and environment variables](settings-and-variables.md) | 61 | 7 | 0 | 1 | 16 | 26 | 7 |
 | [Fields of skills and commands](skill-and-command-fields.md) | 12 | 12 | 0 | 0 | 0 | 11 | 31 |
 | [Skills](skills.md) | 25 | 8 | 0 | 2 | 1 | 3 | 23 |

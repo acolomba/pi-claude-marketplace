@@ -8,6 +8,7 @@ import test from "node:test";
 import lockfile from "proper-lockfile";
 
 import { CLAUDE_CODE_VERSION } from "../../../extensions/pi-claude-marketplace/domain/claude-code-version.ts";
+import { recordedVersionSatisfies } from "../../../extensions/pi-claude-marketplace/domain/dependency-range.ts";
 import { pathSource } from "../../../extensions/pi-claude-marketplace/domain/source.ts";
 import { createPluginTransportContext } from "../../../extensions/pi-claude-marketplace/orchestrators/github-transport.ts";
 import {
@@ -3932,3 +3933,66 @@ test("an offer without a version leaves only the installed floor for the first p
   assert.deepEqual(probes, [undefined, [">1.0.0"]]);
   assert.ok("partition" in outcome && outcome.partition === "skipped");
 });
+
+for (const [label, policy, installed, enabled, bound, selected] of [
+  ["update at equality", UPDATE_POLICY, "1.2.0", true, ">1.2.0", false],
+  ["reinstall at equality", REINSTALL_POLICY, "1.2.0", true, ">=1.2.0", true],
+  ["reinstall below the record", REINSTALL_POLICY, "1.5.0", true, ">=1.5.0", false],
+  ["disabled upgrade", UPDATE_POLICY, "1.0.0", false, ">1.0.0", true],
+  ["disabled refusal", UPDATE_POLICY, "1.5.0", false, ">1.5.0", false],
+] as const) {
+  test(`the recorded tag sets the lower bound for a ${label}`, async (t) => {
+    // arrange
+    const seed = await seedUpdate({
+      installed: {
+        ...installedRecord(`${installed}-0123456789ab`, enabled),
+        resolvedVersion: installed,
+        resolvedSha: "0123456789ab".repeat(3) + "0123",
+      },
+      marketplaceSource: REMOTE_MARKETPLACE,
+      pluginJson: NEWER_ENGINE,
+    });
+    t.after(() => rm(seed.cwd, { recursive: true, force: true }));
+    const before = await readFile(seed.locations.stateJsonPath, "utf8");
+    const tag = path.join(seed.cwd, "tag");
+    await cp(seed.pluginRoot, tag, { recursive: true });
+    await writeFile(
+      path.join(tag, ".claude-plugin", "plugin.json"),
+      JSON.stringify({ name: "hello", version: "1.2.0" }),
+    );
+    const bounds: (readonly string[])[] = [];
+
+    // act
+    const outcome = await prepare(seed, {
+      policy,
+      constraintGate: (gate) => {
+        if (gate.releaseBounds === undefined) {
+          return ADMITTING_GATE(gate);
+        }
+
+        bounds.push(gate.releaseBounds);
+        return recordedVersionSatisfies("1.2.0", gate.releaseBounds.join(" "))
+          ? pathPinGate(gate)
+          : ADMITTING_GATE(gate);
+      },
+      pathPinProbe: ({ tagOid }) =>
+        Promise.resolve({ kind: "materialized", pluginRoot: tag, resolvedSha: tagOid }),
+    });
+
+    // assert
+    assert.deepEqual(bounds, [[bound, "<2.0.0-0"]]);
+    if (!selected) {
+      assert.ok("partition" in outcome && outcome.partition === "skipped");
+      assert.deepEqual(outcome.reasons, ["engines mismatch"]);
+      assert.equal(await readFile(seed.locations.stateJsonPath, "utf8"), before);
+    } else if (enabled) {
+      assert.ok(!("partition" in outcome));
+      assert.equal(outcome.resolvedVersion, "1.2.0");
+    } else {
+      const record = (await loadState(seed.locations.extensionRoot)).marketplaces.mp?.plugins.hello;
+      assert.equal(record?.enabled, false);
+      assert.equal(record?.resolvedVersion, "1.2.0");
+      assert.equal(record?.resolvedSha, "path-tag-oid");
+    }
+  });
+}

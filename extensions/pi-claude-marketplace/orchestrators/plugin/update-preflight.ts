@@ -158,9 +158,8 @@ export interface PreparedPluginUpdate {
   readonly toVersion: string;
   readonly resolvedSha?: string;
   /**
-   * GV-01: the semver of the release tag the dependents' combined range
-   * selected, recorded beside a `toVersion` that carries the tag's commit and
-   * read by dependency ranges; absent when no tag pins the candidate.
+   * GV-01: Dependency ranges use the selected tag's version. The display
+   * version in `toVersion` also includes the commit.
    */
   readonly resolvedVersion?: string;
   /**
@@ -1623,6 +1622,9 @@ export async function preparePluginUpdate(
   }
 
   const { offer, engineNote } = settled;
+  const constraint = constraintFromVerdict(
+    settled.belowCeiling === true ? withoutPin(verdict) : verdict,
+  );
   const prepared: PreparedPluginUpdate = {
     state,
     record,
@@ -1633,15 +1635,13 @@ export async function preparePluginUpdate(
     // D-10-17a: the ONE consumer of this slot is `update-swap.ts`'s
     // `updated`-outcome literal -- the prepared update is its only channel
     // back to the verdict this preflight already evaluated.
-    constraint: constraintFromVerdict(
-      settled.belowCeiling === true ? withoutPin(verdict) : verdict,
-    ),
+    constraint,
     ...(offer.resolvedSha !== undefined && { resolvedSha: offer.resolvedSha }),
     ...(offer.pin !== undefined && { resolvedVersion: offer.pin.version }),
     ...(engineNote !== undefined && { engineNote }),
   };
   return isRecordedButDisabled(record) && options.judgeOnly !== true
-    ? finishDisabledPreflight(options, prepared, prepared.constraint)
+    ? finishDisabledPreflight(options, prepared, constraint)
     : prepared;
 }
 

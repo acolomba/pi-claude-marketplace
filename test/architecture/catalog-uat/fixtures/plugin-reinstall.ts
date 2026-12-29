@@ -1,4 +1,7 @@
-import { engineRangeError } from "../../../../extensions/pi-claude-marketplace/domain/engine-range.ts";
+import {
+  earlierReleaseNote,
+  engineRangeError,
+} from "../../../../extensions/pi-claude-marketplace/domain/engine-range.ts";
 import { piWithAllLoaded, piWithBothLoaded, piWithNothingLoaded } from "../mock-pi.ts";
 
 import type { NotificationMessage } from "../../../../extensions/pi-claude-marketplace/shared/notification-types.ts";
@@ -544,6 +547,36 @@ export const PLUGIN_REINSTALL_FIXTURES: FixtureMap = {
                 cause: engineRangeError("tool", "2.0.0", { range: ">=2.1.400", needsNewer: true }),
                 severity: "warning",
                 needsReload: false,
+              },
+            ],
+          },
+        ],
+      },
+    },
+
+    "reinstall-with-earlier-release": {
+      pi: piWithBothLoaded(),
+      message: {
+        label: "Plugin reinstall",
+        cardinality: "single",
+        marketplaces: [
+          {
+            name: "tools",
+            scope: "project",
+            plugins: [
+              {
+                status: "reinstalled",
+                severity: "info",
+                needsReload: true,
+                name: "tool",
+                version: "1.1.0-0123456789ab",
+                dependencies: [],
+                cause: new Error(
+                  earlierReleaseNote("1.1.0", {
+                    version: "2.0.0",
+                    misfit: { range: ">=2.1.400", needsNewer: true },
+                  }),
+                ),
               },
             ],
           },

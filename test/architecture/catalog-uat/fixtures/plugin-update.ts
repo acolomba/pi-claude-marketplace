@@ -1,4 +1,5 @@
 import {
+  earlierReleaseNote,
   engineRangeError,
   localFolderEngineNote,
 } from "../../../../extensions/pi-claude-marketplace/domain/engine-range.ts";
@@ -727,6 +728,42 @@ export const PLUGIN_UPDATE_FIXTURES: FixtureMap = {
 
                 cause: new Error(
                   localFolderEngineNote("tool", "2.0.0", { range: ">=2.1.400", needsNewer: true }),
+                ),
+              },
+            ],
+          },
+        ],
+      },
+    },
+
+    "update-with-earlier-release": {
+      pi: piWithBothLoaded(),
+      message: {
+        label: "Plugin update",
+        cardinality: "single",
+        marketplaces: [
+          {
+            name: "tools",
+            scope: "project",
+            plugins: [
+              {
+                status: "updated",
+                severity: "info",
+                needsReload: true,
+                name: "lib",
+                from: "1.0.0",
+                to: "1.1.0-0123456789ab",
+                dependencies: [],
+                cause: new Error(
+                  'constrained to the combined range (^1.1.0) -- required by "app@tools"',
+                  {
+                    cause: new Error(
+                      earlierReleaseNote("1.1.0", {
+                        version: "1.2.0",
+                        misfit: { range: ">=2.1.400", needsNewer: true },
+                      }),
+                    ),
+                  },
                 ),
               },
             ],

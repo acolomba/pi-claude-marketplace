@@ -608,6 +608,85 @@ describe("judgeDependencyMove", () => {
 });
 
 describe("runDependencyMove", () => {
+  for (const changed of [false, true]) {
+    test(`a dependency move requires the exact compatible commit that planning chose (changed: ${changed})`, async (t) => {
+      // arrange
+      const { context, pluginRoot } = await seedDependency(t, {
+        recorded: "1.0.0",
+        offered: "2.2.0",
+      });
+      const manifest = path.join(context.cwd, "mp-src", ".claude-plugin", "marketplace.json");
+      const url = "https://example.com/core";
+      await writeFile(
+        manifest,
+        JSON.stringify({
+          name: "mp",
+          owner: { name: "fixtures" },
+          plugins: [{ name: "zcore", source: { source: "url", url } }],
+        }),
+      );
+      const tag = path.join(context.cwd, "earlier");
+      await cp(pluginRoot, tag, { recursive: true });
+      await writeFile(
+        path.join(pluginRoot, ".claude-plugin", "plugin.json"),
+        JSON.stringify({ name: "zcore", version: "2.2.0", engines: { "claude-code": ">=99.0.0" } }),
+      );
+      await writeFile(
+        path.join(tag, ".claude-plugin", "plugin.json"),
+        JSON.stringify({ name: "zcore", version: "2.1.0" }),
+      );
+      const probes: string[][] = [];
+      const candidate: DependencyMoveContext = {
+        ...context,
+        constraintGate: (gate) => {
+          const first = gate.releaseBounds === undefined;
+          probes.push([...(gate.excludedVersions ?? []), ...(gate.releaseBounds ?? [])]);
+          const oid = changed && probes.length === 4 ? "changed" : "chosen";
+          return Promise.resolve({
+            kind: "admits",
+            range: "^2.0.0",
+            holders: [{ key: "widget@mp", range: "^2.0.0", disabled: false }],
+            pin: first ? { oid: "latest", version: "2.2.0" } : { oid, version: "2.1.0" },
+            fellBackToCurrentCopy: false,
+            disclosure: "highest",
+          });
+        },
+        cloneCacheSeam: {
+          ...seamWith(
+            createGitOps({ fixtureSourceDir: pluginRoot, head: INSTALL_HOST_HEAD }).gitOps,
+          ),
+          materializePluginClone: ({ pin }) => Promise.resolve(pin === "latest" ? pluginRoot : tag),
+        },
+      };
+      const requested = request({ excludedVersions: ["2.1.1"] });
+
+      // act
+      const judgement = await judgeDependencyMove(requested, candidate);
+      assert.ok(judgement.ok);
+      const result = await runDependencyMove(
+        { request: requested, version: judgement.prepared.toVersion },
+        candidate,
+      );
+
+      // assert
+      const pair = [["2.1.1"], ["2.1.1", ">1.0.0", "<2.2.0-0"]];
+      assert.deepEqual(probes, [...pair, ...pair]);
+      assert.equal(judgement.prepared.toVersion, "2.1.0-chosen");
+      assert.equal(result.landed, !changed);
+      const state = await loadState(context.locations.extensionRoot);
+      assert.equal(
+        state.marketplaces.mp?.plugins.zcore?.version,
+        changed ? "1.0.0" : "2.1.0-chosen",
+      );
+      if (changed) {
+        assert.match(
+          result.rows[0]?.cause?.message ?? "",
+          /2.1.0-changed is not version 2.1.0-chosen/,
+        );
+      }
+    });
+  }
+
   test("moves a dependency into range and reports its update row by its full key", async (t) => {
     // arrange
     t.mock.timers.enable({ apis: ["Date"], now: new Date("2026-01-02T00:00:00.000Z") });
