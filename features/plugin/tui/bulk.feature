@@ -513,6 +513,85 @@ Feature: Plugin TUI bulk
     When the user presses "Escape Escape" in the plugin browser
     Then the plugin picker is closed without a duplicate notice
 
+  Scenario: Retry asks before reinstalling the remaining plugins
+    Given the marketplace "tools" is published as a dir source
+    Given the marketplace "tools" offers these plugins:
+      | name | version |
+      | app  | 1.0.0   |
+      | kit  | 1.0.0   |
+      | lib  | 1.0.0   |
+    Given the user has run "/claude:plugin marketplace add {home}/marketplaces/tools --scope project --local"
+    Given the user has run "/claude:plugin install app@tools --scope project --local"
+    Given the user has run "/claude:plugin install kit@tools --scope project --local"
+    Given the user has run "/claude:plugin install lib@tools --scope project --local"
+    Given the marketplace "tools" no longer holds the files of the plugin "kit"
+    Given the marketplace "tools" no longer holds the files of the plugin "lib"
+    When the user opens the plugin picker with "/claude:plugin browse" in pi's terminal
+    When the user presses "Right Ctrl+A Down Enter Up Space" in the plugin browser
+    Then the plugin browser shows these rows:
+      """
+      ‹ Reinstall plugins
+      Scope
+      All
+      Project
+      User
+      ❯ Configurations: ( ) All  (x) Local only
+      [ ] Keep data
+      Without it, the plugins' saved data is deleted.
+      """
+    When the user presses "Home Down Enter" in the plugin browser
+    Then the plugin browser shows these rows:
+      """
+      ‹ Plugin actions
+      Update plugins
+      ❯ Reinstall plugins
+      Prune unused dependencies
+      ⊘ Reinstalled 1 plugin. Failed: kit, lib. See Messages.
+      Changes applied. Reload now ^R
+      """
+    When the marketplace "tools" offers these plugins:
+      | name | version |
+      | app  | 1.0.0   |
+      | kit  | 1.0.0   |
+      | lib  | 1.0.0   |
+    When the plugin "app@tools" has written the file "notes.txt" with the text "Notes of app" to its data directory in the project scope
+    When the plugin "kit@tools" has written the file "notes.txt" with the text "Notes of kit" to its data directory in the project scope
+    When the plugin "lib@tools" has written the file "notes.txt" with the text "Notes of lib" to its data directory in the project scope
+    When the user presses "Escape Right Right Enter Enter" in the plugin browser
+    Then the plugin browser shows these rows:
+      """
+      ‹ Reinstall plugins
+      /claude:plugin reinstall kit@tools --scope project --local
+      /claude:plugin reinstall lib@tools --scope project --local
+      ❯ [ ] Keep data
+      Without it, the plugins' saved data is deleted.
+      Reinstall
+      Changes applied. Reload now ^R
+      """
+    When the user presses "Escape" in the plugin browser
+    When the user has run "/claude:plugin disable kit@tools --scope project --local"
+    When the user presses "Enter Enter" in the plugin browser
+    Then the plugin browser shows these rows:
+      """
+      ‹ Reinstall · lib
+      Scope: Project (this repository)
+      Configuration: Local
+      ❯ [ ] Keep data
+      Without it, the plugin's saved data is deleted.
+      Reinstall
+      Changes applied. Reload now ^R
+      """
+    When the user presses "Escape" in the plugin browser
+    Then the reinstall has kept the file "notes.txt" with the text "Notes of app" of "app@tools" in the project scope
+    Then the reinstall has kept the file "notes.txt" with the text "Notes of kit" of "kit@tools" in the project scope
+    Then the reinstall has kept the file "notes.txt" with the text "Notes of lib" of "lib@tools" in the project scope
+    When the user presses "Enter Enter End Enter" in the plugin browser
+    Then the reinstall has kept the file "notes.txt" with the text "Notes of app" of "app@tools" in the project scope
+    Then the reinstall has kept the file "notes.txt" with the text "Notes of kit" of "kit@tools" in the project scope
+    Then the reinstall has removed the data directory of "lib@tools" from the project scope
+    When the user presses "Escape" in the plugin browser
+    Then the plugin picker is closed without a duplicate notice
+
   Scenario: Reinstall plugins opens on Keep data and keeps what the user wants to keep
     Given the marketplace "more" is published as a dir source
     Given the marketplace "more" offers these plugins:
