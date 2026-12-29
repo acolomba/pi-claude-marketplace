@@ -82,6 +82,59 @@ test("Save requires a deliberate choice even when the first choice is visible", 
   assert.deepStrictEqual(submissions, [[{ key: "mode", text: "red" }]]);
 });
 
+test("the focused selector shows the full choice and saves the one on screen", () => {
+  // arrange
+  const prefix = "a".repeat(63);
+  const { press, render, submissions, terminal } = open([
+    { ...MODE, required: true, choices: [prefix + "x", prefix + "y"] },
+  ]);
+  terminal.columns = 60;
+  terminal.rows = 20;
+
+  // act
+  const first = render();
+  press("\x1b[C");
+  const second = render();
+  terminal.columns = 80;
+  const wide = render();
+  press("\r");
+
+  // assert
+  assert.deepStrictEqual(first.slice(2, 5), ["◀ 1 of 2 ▶", "a".repeat(56), "aaaaaaax"]);
+  assert.deepStrictEqual(second.slice(2, 5), ["◀ 2 of 2 ▶", "a".repeat(56), "aaaaaaay"]);
+  assert.deepStrictEqual(wide.slice(1, 3), [
+    "❯ Mode (mode) · required, unset  ◀ 2 of 2 ▶",
+    prefix + "y",
+  ]);
+  assert.deepStrictEqual(submissions, [[{ key: "mode", text: prefix + "y" }]]);
+});
+
+test("a wrapped choice leaves the focused field and its description visible", () => {
+  // arrange
+  const { form, press, terminal } = open([
+    ...Array<OptionField>(5).fill(MODE),
+    { ...MODE, required: true, choices: ["界".repeat(64)] },
+  ]);
+  terminal.columns = 60;
+  terminal.rows = 20;
+
+  // act
+  press(DOWN, DOWN, DOWN, DOWN, DOWN);
+  const frame = form.render(60);
+
+  // assert
+  assert.equal(frame.length, 20);
+  assert.ok(frame.every((line) => visibleWidth(line) <= 60));
+  assert.deepStrictEqual(frame.slice(9, 14), [
+    "  ❯ Mode (mode) · required, unset",
+    "    ◀ 1 of 1 ▶",
+    "    " + "界".repeat(28),
+    "    " + "界".repeat(28),
+    "    " + "界".repeat(8),
+  ]);
+  assert.equal(frame[17], "  Choose a mode.");
+});
+
 test("the footer shows how to choose a sole option or false", () => {
   // arrange
   const { press, render, submissions } = open([

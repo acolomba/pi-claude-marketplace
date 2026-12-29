@@ -1,7 +1,7 @@
 /** @fileoverview Edits one installation's options without sharing text or cuts with Pi. */
 import assert from "node:assert/strict";
 
-import { isKeyRelease, parseKey, visibleWidth } from "@earendil-works/pi-tui";
+import { isKeyRelease, parseKey, visibleWidth, wrapTextWithAnsi } from "@earendil-works/pi-tui";
 
 import { clean, cut, plain } from "./browser-text.ts";
 import { CutRing, SearchEditor } from "./text-editor.ts";
@@ -240,6 +240,19 @@ export class OptionForm {
     const prefix = (focused ? "  ❯ " : "    ") + caption(row.field, width - (narrow ? 4 : 18));
     const label = focused ? theme.fg("accent", prefix) : prefix;
     const room = width - (narrow ? 4 : visibleWidth(prefix) + 2);
+    const { choices, editor } = row;
+    if (
+      focused &&
+      choices &&
+      row.field.type !== "boolean" &&
+      visibleWidth(editor.text) > room - 4
+    ) {
+      const choice = plain(editor.text.trim());
+      const position = `◀ ${choices.indexOf(choice) + 1} of ${choices.length} ▶`;
+      const lines = wrapTextWithAnsi(choice, width - 4).map((line) => "    " + line);
+      return narrow ? [label, "    " + position, ...lines] : [label + "  " + position, ...lines];
+    }
+
     const shown = fieldText(row, focused, room, theme);
     return narrow ? [label, "    " + shown] : [label + "  " + shown];
   }
@@ -257,16 +270,18 @@ export class OptionForm {
 
     const narrow = width < 80;
     const length = this.rows.length;
+    const active = this.rows[this.cursor];
+    const focused = active ? this.row(active, true, width, narrow) : [];
+    const height = narrow ? 2 : 1;
     const { offset, end } = windowOf({
       length,
       offset: this.offset,
       cursor: Math.min(this.cursor, length - 1),
       room: tui.terminal.rows - 9,
-      heightAt: () => (narrow ? 2 : 1),
+      heightAt: (index) => (index === this.cursor ? focused.length : height),
     });
     this.offset = offset;
     const range = end - offset < length ? " · " + rangeText(offset, end, length) : "";
-    const active = this.rows[this.cursor];
     const error = active ? problem(active, this.options.selection.preview, false) : this.refusal();
     const detail = error ?? active?.field.description ?? "";
     const select = active?.choices ? "←→ Choose · " : "";
@@ -277,7 +292,9 @@ export class OptionForm {
       "",
       ...this.rows
         .slice(offset, end)
-        .flatMap((row, index) => this.row(row, index + offset === this.cursor, width, narrow)),
+        .flatMap((row, index) =>
+          index + offset === this.cursor ? focused : this.row(row, false, width, narrow),
+        ),
       "",
       active ? "    Save" : "  ❯ Save",
       "",
