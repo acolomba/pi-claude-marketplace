@@ -3,16 +3,24 @@ status: testing
 phase: 06-marketplace-management
 source: [06-VERIFICATION.md]
 started: 2026-12-28T23:33:30.799277+00:00
-updated: 2026-12-29T17:12:58.589441+00:00
+updated: 2026-12-29T17:30:35.820295+00:00
 ---
 
 ## Current Test
 
 number: 1
-name: Judge the 21 prohibitions listed individually in the report.
+name: Review the grouped evidence and acceptance choices.
 expected: |
-  Accept or reject each judgment using the cited code, scenarios and output.
+  See the grouped review below. Flag any exception to the recorded behavior.
 awaiting: user response
+
+## Review after the fixes
+
+All seven reported issues have [automated closure evidence](06-VERIFICATION.md). The tests below preserve the original reports. They still need human acceptance.
+
+1. **Marketplace safety.** The [21 checks](06-VERIFICATION.md#unverified-prohibitions--human-review-recommended) cover what Add and Bootstrap send, how the browser protects credentials, whether results and retries match the work, and what Remove can delete. The new removal check covers a version change and a reordered list. The remaining limits are special source paths, failures to read individual marketplace facts and a concurrent change between the first Autoupdate count and Enter.
+2. **Interaction choices and evidence.** Keep Autoupdate off undeclared records. Trim the submitted Source and preserve the text while editing. When required facts are unavailable, explain why Remove cannot proceed and leave Cancel. AU5 verifies unchanged User Base bytes and the declarations in the other three files. The open choice is whether to require byte checks in all four.
+3. **One 60×20 walkthrough.** Inspect a scoped marketplace and a long removal question, resize with an action selected and review retention, Retry scope, Reinstall omissions and the skipped Bootstrap message. Check the [Configure walkthrough](../06.1-plugin-options-in-the-terminal/06.1-UAT.md) in the same session.
 
 ## Maintainer review, 2026-12-28
 

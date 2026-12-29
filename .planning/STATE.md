@@ -5,10 +5,10 @@ milestone_name: Plugin Browser TUI
 current_phase: 6
 current_phase_name: Marketplace Management
 status: verifying
-stopped_at: Phase 6 and 6.1 code passed combined checks. Phase verification in progress.
-last_updated: 2026-12-29T17:12:58.592413+00:00
+stopped_at: Phases 6 and 6.1 await human acceptance before Phase 7.
+last_updated: 2026-12-29T17:30:35.820295+00:00
 last_activity: 2026-12-29
-last_activity_desc: Phase 6 and 6.1 code passed combined checks. Phase verification in progress.
+last_activity_desc: Phases 6 and 6.1 await human acceptance before Phase 7.
 state_head: bfd38c46e32da49f4000d290aa98eeb59b17ee2f
 progress:
   total_phases: 9
@@ -33,8 +33,8 @@ component as a working Pi artifact.
 
 Phase: 06 — Marketplace Management
 Plan: 20 of 20
-Status: Verifying the reviewed browser and options
-Last activity: 2026-12-29 — Phase 6 and 6.1 code passed combined checks. Phase verification in progress.
+Status: Awaiting human verification of the browser and Configure
+Last activity: 2026-12-29 — Phases 6 and 6.1 await human acceptance before Phase 7.
 
 Progress: [██████░░░░] 63% of the milestone (5 of 9 phases complete)
 
@@ -133,7 +133,7 @@ Entries of closed milestones are in [STATE-ARCHIVE.md](STATE-ARCHIVE.md).
 
 ## Current Verification Checkpoint
 
-The combined checks passed on `bfd38c46e`. See [the validation record](phases/06-marketplace-management/06-VALIDATION.md).
+The combined checks passed on `bfd38c46e`. [Marketplace Management](phases/06-marketplace-management/06-VERIFICATION.md) verified 106 of 109 checks. [Plugin Options](phases/06.1-plugin-options-in-the-terminal/06.1-VERIFICATION.md) verified 21 of 21. Both need human acceptance. Use [the grouped review](phases/06-marketplace-management/06-UAT.md#review-after-the-fixes) and the [Configure walkthrough](phases/06.1-plugin-options-in-the-terminal/06.1-UAT.md).
 
 ### Earlier checkpoint
 
@@ -141,7 +141,7 @@ The maintainer [accepted 24 of 25 points](phases/05-installed-plugin-management/
 on 2026-12-27 and changed one, the label of the components (D-PBT-08).
 [Phase 5](phases/05-installed-plugin-management/05-VERIFICATION.md) passed all
 61 checks. Every part of `npm run check` passed at `5308406d4` on Node v26.15.1.
-Only planning Markdown changed since then. The comparison matched 77,133 steps
+At that checkpoint the comparison matched 77,133 steps
 in 6,090 cells. Both browser profiles passed all 413 scenarios.
 
 ## Accumulated Context
@@ -156,7 +156,7 @@ in 6,090 cells. Both browser profiles passed all 413 scenarios.
 
 - Phase 6 implements D-PBT-09 through D-PBT-15. Before review the verifier confirmed 75 of
   79 checks. The maintainer's [acceptance checklist](phases/06-marketplace-management/06-UAT.md)
-  covers the four evidence limits, judgment items and open choices.
+  now covers three evidence limits, the interaction choices and the terminal walkthrough.
 
 - [runtime-gaps `01/`] Open for the maintainer: the reinstall row and
   import's install row carry no `{hook type mismatch}` (IN-01); no scenario
@@ -167,6 +167,6 @@ in 6,090 cells. Both browser profiles passed all 413 scenarios.
 
 ## Session Continuity
 
-Last session: 2026-12-29T17:12:58.592413+00:00
-Stopped at: Phase 6 and 6.1 code passed combined checks. Phase verification in progress.
+Last session: 2026-12-29T17:30:35.820295+00:00
+Stopped at: Phases 6 and 6.1 await human acceptance before Phase 7.
 Resume file: .planning/phases/06-marketplace-management/06-UAT.md

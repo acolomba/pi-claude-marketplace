@@ -1,8 +1,8 @@
 ---
 phase: 06-marketplace-management
-verified: 2026-12-28T23:30:06Z
+verified: 2026-12-29T17:24:37Z
 status: human_needed
-score: 75/79 must-haves verified
+score: 106/109 must-haves verified
 covered_files:
   - ".planning/phases/06-marketplace-management/06-01-PLAN.md"
   - ".planning/phases/06-marketplace-management/06-01-SUMMARY.md"
@@ -24,16 +24,38 @@ covered_files:
   - ".planning/phases/06-marketplace-management/06-09-SUMMARY.md"
   - ".planning/phases/06-marketplace-management/06-10-PLAN.md"
   - ".planning/phases/06-marketplace-management/06-10-SUMMARY.md"
+  - ".planning/phases/06-marketplace-management/06-11-PLAN.md"
+  - ".planning/phases/06-marketplace-management/06-11-SUMMARY.md"
+  - ".planning/phases/06-marketplace-management/06-12-PLAN.md"
+  - ".planning/phases/06-marketplace-management/06-12-SUMMARY.md"
+  - ".planning/phases/06-marketplace-management/06-13-PLAN.md"
+  - ".planning/phases/06-marketplace-management/06-13-SUMMARY.md"
+  - ".planning/phases/06-marketplace-management/06-14-PLAN.md"
+  - ".planning/phases/06-marketplace-management/06-14-SUMMARY.md"
+  - ".planning/phases/06-marketplace-management/06-15-PLAN.md"
+  - ".planning/phases/06-marketplace-management/06-15-SUMMARY.md"
+  - ".planning/phases/06-marketplace-management/06-16-PLAN.md"
+  - ".planning/phases/06-marketplace-management/06-16-SUMMARY.md"
+  - ".planning/phases/06-marketplace-management/06-17-PLAN.md"
+  - ".planning/phases/06-marketplace-management/06-17-SUMMARY.md"
+  - ".planning/phases/06-marketplace-management/06-18-PLAN.md"
+  - ".planning/phases/06-marketplace-management/06-18-SUMMARY.md"
+  - ".planning/phases/06-marketplace-management/06-19-PLAN.md"
+  - ".planning/phases/06-marketplace-management/06-19-SUMMARY.md"
+  - ".planning/phases/06-marketplace-management/06-20-PLAN.md"
+  - ".planning/phases/06-marketplace-management/06-20-SUMMARY.md"
   - "CHANGELOG.md"
   - "README.es.md"
   - "README.md"
   - "docs/interactive-tui-harness.md"
+  - "docs/plugin-enablement.md"
   - "extensions/pi-claude-marketplace/domain/source.ts"
   - "extensions/pi-claude-marketplace/edge/browser/batch.ts"
   - "extensions/pi-claude-marketplace/edge/browser/browser-list.ts"
   - "extensions/pi-claude-marketplace/edge/browser/browser-session.ts"
   - "extensions/pi-claude-marketplace/edge/browser/bulk-outcome.ts"
   - "extensions/pi-claude-marketplace/edge/browser/footer-hints.ts"
+  - "extensions/pi-claude-marketplace/edge/browser/install-form.ts"
   - "extensions/pi-claude-marketplace/edge/browser/install-outcome.ts"
   - "extensions/pi-claude-marketplace/edge/browser/market-autoupdate.ts"
   - "extensions/pi-claude-marketplace/edge/browser/market-command.ts"
@@ -45,6 +67,7 @@ covered_files:
   - "extensions/pi-claude-marketplace/edge/browser/operation.ts"
   - "extensions/pi-claude-marketplace/edge/browser/plugin-browser.ts"
   - "extensions/pi-claude-marketplace/edge/browser/retry.ts"
+  - "extensions/pi-claude-marketplace/edge/browser/selection.ts"
   - "extensions/pi-claude-marketplace/edge/browser/shown-command.ts"
   - "extensions/pi-claude-marketplace/edge/browser/text-editor.ts"
   - "extensions/pi-claude-marketplace/edge/handlers/marketplace/add.ts"
@@ -54,6 +77,8 @@ covered_files:
   - "extensions/pi-claude-marketplace/edge/handlers/plugin/bootstrap.ts"
   - "extensions/pi-claude-marketplace/edge/handlers/plugin/browse-market.ts"
   - "extensions/pi-claude-marketplace/edge/handlers/plugin/browse.ts"
+  - "extensions/pi-claude-marketplace/edge/handlers/plugin/prune.ts"
+  - "extensions/pi-claude-marketplace/edge/handlers/plugin/reinstall.ts"
   - "extensions/pi-claude-marketplace/edge/marketplace-counts.ts"
   - "extensions/pi-claude-marketplace/edge/register.ts"
   - "extensions/pi-claude-marketplace/orchestrators/marketplace/add.ts"
@@ -62,6 +87,16 @@ covered_files:
   - "extensions/pi-claude-marketplace/orchestrators/marketplace/remove.ts"
   - "extensions/pi-claude-marketplace/orchestrators/marketplace/update.ts"
   - "extensions/pi-claude-marketplace/orchestrators/plugin/bootstrap.ts"
+  - "extensions/pi-claude-marketplace/orchestrators/plugin/enable-disable.ts"
+  - "extensions/pi-claude-marketplace/orchestrators/plugin/install-declared-enabled.ts"
+  - "extensions/pi-claude-marketplace/orchestrators/plugin/install-flow-results.ts"
+  - "extensions/pi-claude-marketplace/orchestrators/plugin/install-outcome.ts"
+  - "extensions/pi-claude-marketplace/orchestrators/plugin/prune.ts"
+  - "extensions/pi-claude-marketplace/orchestrators/plugin/reinstall-flow.ts"
+  - "extensions/pi-claude-marketplace/orchestrators/plugin/removal-preview.ts"
+  - "extensions/pi-claude-marketplace/orchestrators/plugin/uninstall.ts"
+  - "extensions/pi-claude-marketplace/orchestrators/plugin/update-swap.ts"
+  - "extensions/pi-claude-marketplace/persistence/state-io.ts"
   - "extensions/pi-claude-marketplace/platform/hosted-manifest-fetch.ts"
   - "extensions/pi-claude-marketplace/shared/errors.ts"
   - "extensions/pi-claude-marketplace/shared/git-failure-classifiers.ts"
@@ -70,6 +105,9 @@ covered_files:
   - "features/lib/pi-registry-probe/extension.ts"
   - "features/lib/plugin-picker.ts"
   - "features/marketplace/hosted-source-update.feature"
+  - "features/plugin/enable.feature"
+  - "features/plugin/install-dependencies.feature"
+  - "features/plugin/model-tools.feature"
   - "features/plugin/tui/add-marketplace.feature"
   - "features/plugin/tui/bootstrap.feature"
   - "features/plugin/tui/browse.feature"
@@ -78,17 +116,24 @@ covered_files:
   - "features/plugin/tui/fetch-many.feature"
   - "features/plugin/tui/fetch.feature"
   - "features/plugin/tui/filters.feature"
+  - "features/plugin/tui/install-configuration.feature"
+  - "features/plugin/tui/install-many.feature"
   - "features/plugin/tui/install-results.feature"
   - "features/plugin/tui/marketplace-autoupdate.feature"
   - "features/plugin/tui/marketplace.feature"
   - "features/plugin/tui/messages.feature"
   - "features/plugin/tui/navigation.feature"
+  - "features/plugin/tui/operations.feature"
   - "features/plugin/tui/pointer.feature"
+  - "features/plugin/tui/prune.feature"
+  - "features/plugin/tui/reinstall.feature"
   - "features/plugin/tui/remove-marketplace.feature"
   - "features/plugin/tui/retry.feature"
   - "features/plugin/tui/search.feature"
   - "features/plugin/tui/selection.feature"
   - "features/plugin/tui/terminal.feature"
+  - "features/plugin/tui/text-editing.feature"
+  - "features/plugin/tui/uninstall.feature"
   - "features/plugin/tui/update-marketplace.feature"
   - "features/step_definitions/plugin/operations.steps.ts"
   - "features/step_definitions/plugin/picker-input.steps.ts"
@@ -108,6 +153,8 @@ covered_files:
   - "test/edge/browser/batch.test.ts"
   - "test/edge/browser/browser-list.test.ts"
   - "test/edge/browser/bulk-outcome.test.ts"
+  - "test/edge/browser/footer-hints.test.ts"
+  - "test/edge/browser/install-form.test.ts"
   - "test/edge/browser/install-outcome.test.ts"
   - "test/edge/browser/market-autoupdate.test.ts"
   - "test/edge/browser/market-command.test.ts"
@@ -123,19 +170,32 @@ covered_files:
   - "test/edge/browser/shown-command.test.ts"
   - "test/edge/browser/text-editor.test.ts"
   - "test/edge/handlers/marketplace/add.test.ts"
+  - "test/edge/handlers/marketplace/remove.test.ts"
   - "test/edge/handlers/marketplace/update.test.ts"
   - "test/edge/handlers/plugin/bootstrap.test.ts"
   - "test/edge/handlers/plugin/browse-market.test.ts"
   - "test/edge/handlers/plugin/browse.test.ts"
+  - "test/edge/handlers/plugin/prune.test.ts"
+  - "test/edge/handlers/plugin/reinstall.test.ts"
   - "test/edge/marketplace-counts.test.ts"
+  - "test/edge/register.test.ts"
   - "test/orchestrators/marketplace/add.test.ts"
   - "test/orchestrators/marketplace/autoupdate.test.ts"
   - "test/orchestrators/marketplace/removal-plan.test.ts"
   - "test/orchestrators/marketplace/remove.test.ts"
   - "test/orchestrators/marketplace/update.test.ts"
   - "test/orchestrators/plugin/bootstrap.test.ts"
+  - "test/orchestrators/plugin/enable-disable.test.ts"
+  - "test/orchestrators/plugin/install-flow-results.test.ts"
+  - "test/orchestrators/plugin/install-outcome.test.ts"
+  - "test/orchestrators/plugin/prune.test.ts"
+  - "test/orchestrators/plugin/reinstall-flow.test.ts"
+  - "test/orchestrators/plugin/removal-preview.test.ts"
+  - "test/orchestrators/plugin/uninstall.test.ts"
+  - "test/orchestrators/plugin/update-swap.test.ts"
+  - "test/persistence/state-io.test.ts"
   - "test/shared/redact-credentials.test.ts"
-covered_digest: "v5:sha256:cc04f98304a7e94d98b79f9744ec5830e77c833619122a728e53a1335f167b16"
+covered_digest: "v5:sha256:1d34925748169783cbd11a06ed153c39cee711844a97994a247b1f04a5c43db6"
 behavior_unverified: 0
 overrides_applied: 0
 decision_coverage:
@@ -143,11 +203,16 @@ decision_coverage:
   total: 30
   not_honored: []
 re_verification:
-  previous_status: gaps_found
-  previous_score: 65/73
+  previous_status: human_needed
+  previous_score: 75/79
   gaps_closed:
-    - "Stale browser Bootstrap confirmation and Retry respect the existing official marketplace in either scope."
-    - "Messages guides users to the Add form for option-like sources the typed parser cannot replay."
+    - "G-06-1. Destructive Retry renews consent, Prune refuses additional orphans, and cleanup failures report remaining data."
+    - "G-06-2. Reinstall rechecks omissions, and successful automatic updates disclose omitted components."
+    - "G-06-3. Agent models stay consistent, promotion records the materialized version, and Install warns about Apply conflicts."
+    - "G-06-4. Autoupdate Retry excludes finished scopes and describes what continues after close."
+    - "G-06-5. Newly affected dependents require a fresh Cancel-first removal confirmation."
+    - "G-06-6. The scoped page keeps the current retention explanation after the notice leaves."
+    - "G-06-7. Space unchecks selections and Ctrl+A moves to the start of an active search."
   gaps_remaining: []
   regressions: []
 backstop_items:
@@ -155,46 +220,54 @@ backstop_items:
     reason: insufficient_spec
   - truth: "PBM-01 reports every unreadable fact as unknown or gives its reason."
     reason: insufficient_spec
-  - truth: "PBM-05 reflects the saved result for any concurrent change between count and action."
-    reason: insufficient_spec
-  - truth: "PBM-06 decides from removal membership and declaration identity across competing writes, independent of order or plugin version."
+  - truth: "PBM-05 reflects the saved result when another Pi changes an autoupdate value between the displayed count and the first confirmation."
     reason: insufficient_spec
 unverified_prohibitions: 21
 human_verification:
-  - test: "Judge the 21 prohibitions listed individually in the report."
-    expected: "Accept or reject each judgment using the cited code, scenarios and output."
-    why_human: "The plans explicitly require judgment for each prohibition."
-  - test: "Review the four marked assumptions or supply a held-out check for each."
-    expected: "The behavior meets the intended boundary for special source files, unreadable facts, concurrent flips and confirmation membership."
-    why_human: "Existing tests exercise narrower cases."
-  - test: "Review the three choices in the research notes."
-    expected: "Decide whether to accept the actions for an undeclared record, outer whitespace handling in Source, and a reason-only Remove screen when a required read fails."
-    why_human: "The phase used these choices without a maintainer ruling."
-  - test: "Review the two open medium security items."
-    expected: "Decide whether to add four-file byte assertions for bulk Autoupdate or keep the holder visible after the removal notice clears."
-    why_human: "Current assertions and persistent page behavior leave these two decisions open."
-  - test: "Review the Project read boundary of browser Bootstrap."
-    expected: "Accept the locked User check and single Project snapshot, or require a coordinated cross-scope guarantee."
-    why_human: "The lock serializes User writes. Project can commit after its snapshot."
-  - test: "Use a 60×20 terminal to try the scoped page, long removal preview and skipped Bootstrap Messages."
-    expected: "Confirm that the controls and notice timing are readable and the Bootstrap explanation makes the typed target clear."
-    why_human: "The capture matrix establishes cells and focus at the tested sizes. Readability and clarity need judgment."
+  - test: "Judge the 21 prohibitions in the report, grouped by marketplace action."
+    expected: "Accept or reject each prohibition using the cited code, scenarios and outcomes."
+    why_human: "The plans require judgment for these prohibitions."
+  - test: "Review the three remaining backstop assumptions in Open assumptions and choices."
+    expected: "Accept the evidence limits or request a focused check for special sources, unreadable facts or a competing write before the first bulk Autoupdate submission."
+    why_human: "The current scenarios cover ordinary paths, defined read failures and more specific competing writes."
+  - test: "Review the three interaction choices made after research and the AU5 evidence question."
+    expected: "Decide whether to accept the undeclared and unreadable Remove presentations, Source trimming and the current configuration assertions for bulk Autoupdate."
+    why_human: "These decisions call for maintainership judgment. AU5 compares one unchanged file byte for byte and checks declarations in three changed files."
+  - test: "Review the marketplace journey and amended interactions in a live 60×20 terminal."
+    expected: "Confirm readability, focus on Cancel, the retained holder details, Retry scope, omission disclosure, close guidance and the skipped Bootstrap explanation."
+    why_human: "The recorded screens and timed scenario assertions establish tested states. A live check establishes clarity and usability."
 ---
 
 # Phase 6 Marketplace Management verification
 
 **Goal** — Users can populate an empty browser and manage each marketplace independently across scopes.
 
-**Status** — `human_needed`, 75 of 79 truths verified. Re-verification closed both reported gaps. The final build and terminal evidence applies to `5de9ca9d3`. The phase records are at `3e0f16909`. Four marked assumptions and 21 judgment-tier prohibitions remain for review. There are no accepted overrides.
+**Status** — `human_needed`, 106 of 109 truths verified. The seven historical UAT software gaps have automated closure evidence at `bfd38c46e`. Three backstop assumptions and 21 judgment-tier prohibitions still need review. The two earlier gaps were verified at `5de9ca9d3`, with phase records at `3e0f16909`. The report carries forward their findings. No overrides or new human approvals were applied.
 
 ## Closed findings
 
 1. **PBM-03, stale Bootstrap.** The browser adapter passes `onlyIfAbsent` into typed Bootstrap. Add checks the existing User record and reads Project while holding the User lock, before checking the configuration or starting the download. Either record yields an unchanged fact and leaves declarations, dependencies and reload alone. BS4-local and BS4-project compare the files, request count, result and refreshed browser. BS4-retry-project covers the fresh-list exit. The independently rerun lock-order test adds Project after Retry eligibility and after User lock acquisition, and asserts no User files, Git calls or dependency calls. The typed controls still add User Base. Project is read once. A Project writer can commit after that snapshot, which is outside the planned User lock guarantee. [Browser dispatch](../../../extensions/pi-claude-marketplace/edge/handlers/plugin/browse-market.ts#L141), [locked check](../../../extensions/pi-claude-marketplace/orchestrators/marketplace/add.ts#L1236), [lock-order test](../../../test/edge/handlers/plugin/browse-market.test.ts#L115), [BS4 cases](../../../features/plugin/tui/bootstrap.feature#L320)
 2. **06-03 D-10, source replay.** The Add form still passes one source value. For any source beginning with `--`, both Messages views now direct the user to the form. AD12-message checks editable input, both Messages views and the typed control in the same Pi terminal. The literal typed command still interprets `--local` as a flag and reports the expected missing argument. Ordinary paths with spaces, quotes and a tilde continue to replay. [Formatter](../../../extensions/pi-claude-marketplace/edge/browser/shown-command.ts#L72), [AD12-message](../../../features/plugin/tui/add-marketplace.feature#L695)
 
-Follow-up review CR-21 is closed. When browser Bootstrap finds the official record, `bootstrapEnd` carries the skipped outcome to `PluginBrowser.report` and `shownCommands`. Both Messages views explain that typed Bootstrap targets User Base. A successful new add still shows the typed command. The independently rerun browser test checks that message guidance preserves the stored selection. BS4-local and BS4-project assert the two live Messages views. [Outcome](../../../extensions/pi-claude-marketplace/edge/browser/market-outcome.ts#L209), [Messages](../../../extensions/pi-claude-marketplace/edge/browser/plugin-browser.ts#L3501), [review](06-REVIEW-5.md)
+Follow-up review CR-21 is closed. When browser Bootstrap finds the official record, `bootstrapEnd` carries the skipped outcome to `PluginBrowser.report` and `shownCommands`. Both Messages views explain that typed Bootstrap targets User Base. A successful new add still shows the typed command. The independently rerun browser test checks that message guidance preserves the stored selection. BS4-local and BS4-project assert the two live Messages views. [Outcome](../../../extensions/pi-claude-marketplace/edge/browser/market-outcome.ts#L211), [Messages](../../../extensions/pi-claude-marketplace/edge/browser/plugin-browser.ts#L3930), [review](06-REVIEW-5.md)
 
-No regression was identified. `nyquist_compliant` remains `true` after automated gap closure.
+### Maintainer review of D-PBT-09 through D-PBT-15
+
+| UAT gap | Decision | Verification evidence |
+| --- | --- | --- |
+| G-06-1 | D-PBT-09, destructive Retry and saved data | Y36-confirm and B10-confirm show fresh Keep data choices and preserve already completed work on cancellation. P34-changed refuses the expanded orphan set before mutation. D09-P/U/R/B/M keep the committed result and report the qualified target whose saved data may remain. |
+| G-06-2 | D-PBT-10, component loss | R34-offer confirms new loss requires a fresh decision. R34-long keeps the action and data warning visible while fourteen omissions scroll at 60×20 and 80×24. MU6-auto-omissions checks successful automatic marketplace updates disclose the omissions in the notice and Messages. |
+| G-06-3 | D-PBT-11, lifecycle settings | H3-model checks the generated agent after Disable and Enable. The persisted schema reads legacy records. Enabled promotion keeps the staged version, while disabled promotion records the current materialized manifest and applicable revision. AW1–AW3 and the promotion cases check the winning layer, Cancel, Retry and the actual next Apply. |
+| G-06-4 | D-PBT-12, remaining Retry and close | AU7 reverses the already completed Project scope before Retry and compares its bytes afterward. AU8 retains an unstarted User scope and narrows the notice after a second session settles Project. W5-closed and close cases prove result handling and the existing cancellation boundaries. |
+| G-06-5 | D-PBT-13, updated dependents | DC1 and RM5-warns renew the Cancel-first question for a new dependent, including pre-mutation checks. DC3 and the focused order check prove smaller and reordered sets can proceed. The maintainer's decision and UAT test 5 accept the Project snapshot during the User Bootstrap transaction. |
+| G-06-6 | D-PBT-14, retained owner on the page | RT1 waits for the notice to expire, clears Messages and reopens the page in a new browser. RT2 adds and removes qualified holders, checks the same name in User separately, and renders the unreadable declarer as an error. These close T-06-36. |
+| G-06-7 | D-PBT-15, editable selection and search | U5-uncheck and U5-empty check the remaining targets and empty-state navigation. E-ctrl-a proves line-start editing and the separate Actions path. |
+
+[Maintainer rulings](../../PROJECT.md#key-decisions), [UAT history](06-UAT.md), [case evidence](06-CASES.md#maintainer-review-and-plugin-options), [security disposition](06-SECURITY.md)
+
+The final fixes for promoted-dependency Apply warnings, scrollable Reinstall omissions, and Retry notice scope are exercised by the promotion scenarios, R34-long and AU8. [Review findings](06-REVIEW-6.md), [fixes](06-REVIEW-FIX-6.md)
+
+No regression was identified. The validation record retains `nyquist_compliant: true`. [Validation](06-VALIDATION.md#combined-verification-on-2026-12-29)
 
 ## Goal achievement
 
@@ -202,29 +275,29 @@ No regression was identified. `nyquist_compliant` remains `true` after automated
 
 | # | Observable truth | Status | Evidence |
 | --- | --- | --- | --- |
-| 1 | Search marketplaces, inspect source, configuration, counts and effective autoupdate, and open the catalog for the selected scope. | VERIFIED | `browse.ts:154–228` reads scoped data. `browser-list.ts:123,257–309` matches names and sources and supplies the chosen record. `plugin-browser.ts:1637–1647,4546` opens the catalog and renders the effective setting. MV1, MV1-value, MV1-none, MV3 and Q1-box exercise the path. |
+| 1 | Search marketplaces, inspect source, configuration, counts and effective autoupdate, and open the catalog for the selected scope. | VERIFIED | `readScope` in `browse.ts` reads scoped data. `browser-list.ts:123,257–309` matches names and sources and supplies the chosen record. `PluginBrowser` opens the catalog and renders the effective setting. MV1, MV1-value, MV1-none, MV3 and Q1-box exercise the path. |
 | 2 | Add supported sources with editable refusal and preservation of unrelated filters. Source supports the editing rules. Bootstrap fills User once in the absence of the official marketplace, including stale actions. | VERIFIED | AD1–AD12 and the original focused Add tests cover the editor and source workflow. BS4-local, BS4-project and the lock-order Retry test establish the browser guard. |
 | 3 | Refresh a named catalog or a chosen set of scopes and separately report catalog changes, plugin updates and failures. | VERIFIED | `marketItems` and `market-scopes` dispatch to typed Update. `marketResult` assembles catalog results and plugin members separately. MU1–MU7 and the disappearing-record test cover outcomes and Retry. |
-| 4 | Named and bulk Autoupdate show current values and counts. Scope and configuration control the available actions and declaration writes. | VERIFIED | `autoupdateOf`, `decidedBy`, `flipCounts` and `flipButtons` use the saved layer values and disclose Base writes shadowed by Local. The typed orchestrator plans under the lock. AU1–AU6 exercise the changes. The full four-file byte check remains a review item. |
+| 4 | Named and bulk Autoupdate show current values and counts. Scope and configuration control the available actions and declaration writes. | VERIFIED | `autoupdateOf`, `decidedBy`, `flipCounts` and `flipButtons` use the saved layer values and disclose Base writes shadowed by Local. The typed orchestrator plans under the lock. AU1–AU6 exercise the changes. AU7 and AU8 check which scopes Retry touches. The full four-file byte check remains a review item. |
 | 5 | Remove previews affected plugins, retained declarations and dependencies with Cancel focused. Confirmation preserves the other scope and retires stale rows and retries. | VERIFIED | Preview and execution share `readMarketplaceRemoval`. Confirmation validates source, declarations and membership under lock. RM1–RM10 and the named Retry test exercise cancellation, stale plans, scope preservation and cleanup. |
-| 6 | Q1-box runs to its full length. | VERIFIED | `tui-browser-cases.mjs:2372` runs through the final Remove action and back to Browse plugins. `tui-compare.mjs:1386` expects 20 base transitions. The gap-closure matrices contain 16 Q1-box variants with 338 of 338 matches, including 20 of 20 at 120×40 and 26 of 26 at 60×20. The plan 06-08 equivalent is counted here once. |
+| 6 | Q1-box runs to its full length. | VERIFIED | `tui-browser-cases.mjs` runs through the final Remove action and back to Browse plugins. `tui-compare.mjs` expects 20 base transitions. The final matrices contain 16 Q1-box variants with 338 of 338 matches, including 20 of 20 at 120×40 and 26 of 26 at 60×20. Plan 06-08 also covers the other extended routes. |
 
 ### Plan truths
 
-Each row follows the order of its plan's `must_haves.truths`. The four `verification: backstop` entries require evidence specific to their assumptions.
+Each row follows its plan's `must_haves.truths`. The removal membership backstop has direct evidence. Three backstop assumptions still need review.
 
 | Plan and row | Observable truth | Status | Evidence |
 | --- | --- | --- | --- |
 | 06-01 · 1 | Bootstrap uses typed User/Base and publishes the record and offers without a reload for a catalog-only add. | VERIFIED | `runMarketCommand`, `bootstrapClaudePlugin`, BS1 and BS2-browse/markets. |
 | 06-01 · 2 | The existing record hides Bootstrap in either scope, with repeated action reporting an unchanged record. | VERIFIED | BS3-project, BS4-action, BS4-local and BS4-project cover the updated list and unchanged result. The action checks again before an add. |
 | 06-01 · 3 | Bootstrap owns the running slot, survives close, and leaves navigation alone after a late result. | VERIFIED | `begin`, `report`, `show`, BS2-left and BS2-closed. |
-| 06-01 · 4 | Browse and Marketplaces show Bootstrap only while the official record is absent from their shared list. | VERIFIED | `plugin-browser.ts:1530`, `retry.ts:327`, BS3 and BS3-project with current records. |
+| 06-01 · 4 | Browse and Marketplaces show Bootstrap only while the official record is absent from their shared list. | VERIFIED | `PluginBrowser` and `retrySelection`, BS3 and BS3-project with current records. |
 | 06-01 · 5 | Drawing and opening Bootstrap are offline. | VERIFIED | `openBootstrap` pushes the form. BS1/BS2 check host requests around confirmation. |
 | 06-01 · 6 | A refusal keeps the form, gives the reason and offers Retry in Messages. | VERIFIED | `bootstrapEnd`, `keepsForm`, BS2-failed. |
 | 06-01 · 7 | Effective autoupdate takes the first defined value from Local, Base and the default. | VERIFIED | `market-autoupdate.ts:12–33`, the layer table test and MV1-value. |
 | 06-01 · 8 | The comparison rules track the separate controls then retire the Bootstrap allowance. | VERIFIED | `06-CASES.md:24`, the final `tui-unshipped.mjs` and the comparison rules self-tests. All Phase 6 allowances have now ended. |
 | 06-02 · 1 | Add opens focused on Source with scope, configuration, submit and immediate Escape. | VERIFIED | `openAdd`, `addItems`, AD1 and the form-key tests. |
-| 06-02 · 2 | A typed source reaches the command as one trimmed value while the active editor retains outer blanks. | VERIFIED | `addCommand`, `runMarketCommand:143`, `openWithSource`, AD12-blank/quote/dash and the named refusal test. |
+| 06-02 · 2 | A typed source reaches the command as one trimmed value while the active editor retains outer blanks. | VERIFIED | `addCommand`, `runMarketCommand`, `openWithSource`, AD12-blank/quote/dash and the named refusal test. |
 | 06-02 · 3 | Empty or whitespace-only Source asks for input and runs nothing. Typing clears the prompt. | VERIFIED | `addItems`, AD5 and the paired empty-source tests. |
 | 06-02 · 4 | Source edits and renders whole graphemes by terminal width. | VERIFIED | `text-editor.ts`, AD2-long, and the owner tests for wide and combining characters. |
 | 06-02 · 5 | A second Enter cannot start a second Add. Yank and yank rotation use the shared cut ring. | VERIFIED | `begin` enforces the running slot. AD2-cut and the paired editor and browser tests exercise restoring text and input while Add runs. |
@@ -258,26 +331,26 @@ Each row follows the order of its plan's `must_haves.truths`. The four `verifica
 | 06-05 · 6 | An unreadable catalog has its own reason and retains Update and Autoupdate. | VERIFIED | `offeredPlugins`, `marketItems`, MV3. |
 | 06-05 · 7 | Info and the page share the source, count and autoupdate facts. An undeclared record has a distinct state and cannot be switched. | VERIFIED | `marketWarnings`, `marketRows`, `marketItems`, MV1-none, MV3 and C8-long. |
 | 06-05 · 8 | A late switch leaves another page alone and survives closing. | VERIFIED | AU1-left exercises the same noncancelable session work used in BS2-closed and MU5-closed. `begin` assigns a cancellation controller only to Fetch. |
-| 06-05 · 9 | Unreadable facts report unknown or their reason. | UNCERTAIN | `insufficient_spec`. MV3 proves the catalog error case. A known default on an undeclared record is exercised separately. |
-| 06-05 · 10 | Another Pi changing a value between count and Enter leaves the command's new decision and accurate reported result. | UNCERTAIN | `insufficient_spec`. AU6 and the layer and replacement tests prove named contention cases. The backstop's broad timing assumption needs a held-out case. |
+| 06-05 · 9 | Unreadable facts report unknown or their reason. | UNCERTAIN | `insufficient_spec`. MV3 proves the catalog error, RT2 the holder read failure, and the failed-refresh scenario the unknown Local override. These cover defined read boundaries. |
+| 06-05 · 10 | Another Pi changing a value between count and Enter leaves the command's new decision and accurate reported result. | UNCERTAIN | `insufficient_spec`. AU7 and AU8 change a scope before Retry. The Local-only disappearance scenario changes target eligibility before Enter. The first bulk submission after a competing value flip still lacks direct evidence. |
 | 06-06 · 1 | Remove offers a configuration choice when needed and focuses Cancel. | VERIFIED | `marketItems`, `askMarket`, `confirmation`, RM1/RM2/RM9. |
 | 06-06 · 2 | The preview names removals, dependencies, data deletion, survivors and holders before general warnings. | VERIFIED | `marketRemovalQuestion`, `planMarketplaceRemoval`, RM1, RM3, RM4 and RM5-warns. |
-| 06-06 · 3 | A widened removal is refused under lock and re-previewed. A smaller removal proceeds. | VERIFIED | `checkMarketplaceRemoval` compares identity and subset. `runRemoveLockBody:789–805` runs it before uninstall. RM6 and the subset test exercise both directions. External config edits during the cascade get a second check before configuration deletion. |
+| 06-06 · 3 | A widened removal is refused under lock and re-previewed. A smaller removal proceeds. | VERIFIED | `checkMarketplaceRemoval` compares identity and subset. `runRemoveLockBody` runs it before uninstall. RM6 and the subset test exercise both directions. External config edits during the cascade get a second check before configuration deletion. |
 | 06-06 · 4 | A blocking dependent or read failure yields a reason and no Remove. | VERIFIED | `previewMarketplaceRemoval`, `marketRemovalQuestion`, RM5-refused and RM7-refused. |
-| 06-06 · 5 | The browser removal uses the typed command's lock, rollback and checks. Omitting an expectation preserves typed behavior. | VERIFIED | `browse-market.ts:109–115` passes the expectation only when present. `remove.ts:789–805,1294` uses the shared lock body. RM6 and the typed command tests exercise it. |
-| 06-06 · 6 | Remove emits saved facts and reports surviving declarations and holders using a post-operation read. | VERIFIED | `runRemoveOutcome`, `browse-market.ts:151–158`, `removeEnd`, RM2 and RM5-warns. |
-| 06-06 · 7 | Another Pi's changes are judged by the removal key set, independent of order and version. | UNCERTAIN | `insufficient_spec`. The subset and stale expectation checks run. The backstop lacks a held-out concurrent mutation case that changes only ordering or version. |
+| 06-06 · 5 | The browser removal uses the typed command's lock, rollback and checks. Omitting an expectation preserves typed behavior. | VERIFIED | `browse-market.ts` passes the expectation only when present. `runRemoveLockBody` and `runRemoveOutcome` uses the shared lock body. RM6 and the typed command tests exercise it. |
+| 06-06 · 6 | Remove emits saved facts and reports surviving declarations and holders using a post-operation read. | VERIFIED | `runRemoveOutcome`, `browse-market.ts`, `removeEnd`, RM2 and RM5-warns. |
+| 06-06 · 7 | Another Pi's changes are judged by the removal key set, independent of order and version. | VERIFIED | DC3 runs a concurrent change to a dependent's version and membership. The named guard test exercises reorder and subset. The independent production-planner check changes the version of an actual removal target and reverses order under identical declarations, then confirms the new plan. |
 | 06-07 · 1 | Preview names unused dependencies and the holders of each retained dependency. | VERIFIED | `planMarketplaceRemoval` derives the graph from scoped manifests and state. RM3 and RM4. |
 | 06-07 · 2 | Required unreadable facts block removal. Optional unreadable facts get a warning. | VERIFIED | `readRetentionIndex`, `readNeeders`, `marketRemovalQuestion`, RM7-refused/goes and the preview owner test. |
 | 06-07 · 3 | A broken catalog with no dependency records can still be removed. | VERIFIED | `readMarketplaceRemoval`, RM7-goes. |
 | 06-07 · 4 | Removal Retry reopens a fresh Cancel-first question while the original target remains. | VERIFIED | `retrySelection`, `startAgain`, `askMarket`, RM10 and the passing named double-Retry test. |
 | 06-07 · 5 | Successful removal moves the marker and cleans obsolete catalog, filter, checks and Retry while preserving surviving scope records. | VERIFIED | `renew`, `withoutMarket`, `afterRefresh` and `retrySelection`. RM8, RM8-twin and MJ1. |
 | 06-07 · 6 | Partial failure reports both actual removals and failures as an error and carries reload due. | VERIFIED | `emitPartialFailure`, `failedRemoval`, RM10-part. |
-| 06-07 · 7 | A dependency-held record stays and the result explains why. A second removal has nothing further to take. | VERIFIED | `retentionReason`, `removeEnd`, RM4. The persistent page has a separate open threat described below. |
+| 06-07 · 7 | A dependency-held record stays and the result explains why. A second removal has nothing further to take. | VERIFIED | `retentionReason`, `removeEnd`, RM4, RT1 and RT2. The scoped page now explains the current holder independently of the result. |
 | 06-07 · 8 | Remove finishes after close, and a late result retires vanished pages without moving the user's tab. | VERIFIED | `report`, `show`, `withoutMarket`, RM10-closed and RM8-left. |
 | 06-08 · 1 | One Pi session populates the browser, installs, refreshes and removes both marketplaces with live reload checks. | VERIFIED | MJ1 checks live skill and MCP state with both clean adapter and builtin profiles in the final streams. |
 | 06-08 · 2 | The final removal returns to the empty controls and drops the search field. | VERIFIED | MJ1 and RM8. |
-| 06-08 · 3 | Extended comparison routes including Q1-box complete. | VERIFIED | Counted under roadmap truth 6. Confirmed Q1-box, MV4 and the other extended route definitions have explicit step counts and final matrix results. |
+| 06-08 · 3 | Extended comparison routes including Q1-box complete. | VERIFIED | MV4 and the other extended routes have explicit step counts and final matrix results. Roadmap truth 6 covers Q1-box. |
 | 06-08 · 4 | Eight marketplace actions fit at 60×20 and resize preserves the marked action. | VERIFIED | MV4, MV4-hidden, RM9 and recorded 60×20 matrix cells. |
 | 06-08 · 5 | Forty-offer Browse and catalog paging matches the reference at the sizes tested, including wrapped controls. | VERIFIED | P8, P9, P15 and P15-mixed are in the final matrix. Pi exercises the longer path among mixed-height entries in its own case. |
 | 06-08 · 6 | The case inventory maps requirements, decisions, edges and Pi-only behavior to named checks. | VERIFIED | 80 audited IDs present and no empty inventory proof cell. `06-CASES.md` records the explicit backstop assumptions and weak proofs. The gap-closure cases extend the proof inventory for Bootstrap and Add. |
@@ -289,13 +362,44 @@ Each row follows the order of its plan's `must_haves.truths`. The four `verifica
 | 06-10 · 2 | The form treats `--local` as one editable source. The typed command still reads it as an option. | VERIFIED | AD12-message asserts the field and the separate typed missing-argument result, with unchanged config bytes. |
 | 06-10 · 3 | Ordinary copied Add commands replay with their original options and hide credentials. | VERIFIED | AD12-blank/quote/home, AD11 and AD11-slash pass in the final stream. `shownSource` and `marketArgs` remain on the ordinary path. |
 
+| 06-11 · 1 | Retry renews consent before deleting saved data, including in bulk. | VERIFIED | Y36-confirm and B10-confirm follow the narrowed targets into a new Keep data choice. |
+| 06-11 · 2 | Backing out preserves saved data and completed work. | VERIFIED | B10-confirm cancels the new form, checks saved data and keeps the already successful target out. |
+| 06-11 · 3 | A newly unused dependency requires another dry run. | VERIFIED | P34-changed exercises the locked expectedOrphans check, refusal with files intact and a successful second preview. |
+| 06-12 · 1 | Disable and Enable preserve the agent model. | VERIFIED | H3-model checks the generated agent's originalModel after Enable. materializeEnableRoot calls the install ledger and D-CPL-08 supplies automatic mapping. |
+| 06-12 · 2 | Older records load unchanged under the current model policy. | VERIFIED | state-io.ts reads records with or without the historical mapping field without rewriting them on read. D-CPL-08 supersedes the old control and its default. |
+| 06-12 · 3 | Promotion reports the version and revision of the installed files. | VERIFIED | install-flow-results.ts reuses an enabled dependency or re-materializes a disabled one through runInstallLedger. Its tests check current local manifests, pinned Git revisions and reuse of the staged version. |
+| 06-13 · 1 | Saved-data cleanup failure names the affected target. | VERIFIED | D09-P/U/R/B/M compare the committed operation and the qualified data target in the browser result. |
+| 06-13 · 2 | The result distinguishes committed work and remaining saved data. | VERIFIED | finalizeCommittedMembers runs after commit. notifyCommitted and the removal outcomes carry the success and warning. The cases assert both. |
+| 06-13 · 3 | Keep data and absent directories produce no false warning. | VERIFIED | The cleanup tests cover the Keep data bypass and missing-directory success. The live Keep data cases check the user-facing result. |
+| 06-14 · 1 | Space unchecks the focused row in Selected plugins. | VERIFIED | pressSpace routes to the selected row's identity. U5-uncheck asserts the changed selection. |
+| 06-14 · 2 | The changed batch installs the remaining targets. | VERIFIED | U5-uncheck checks the altered batch's actual installations. U5-empty covers backing out of an empty form. |
+| 06-14 · 3 | Ctrl+A moves to line start during editing and Actions stays reachable. | VERIFIED | E-ctrl-a checks caret placement through an insert. Browser input sends the key to the active editor and uses the navigation binding outside it. |
+| 06-15 · 1 | Single Reinstall stops before a newly undisclosed omission. | VERIFIED | The handler forwards shownOffer to shared preflight. R34-offer checks the new omission and protects saved data before confirmation. |
+| 06-15 · 2 | Reviewing a new offer reopens the choice with Keep data visible. | VERIFIED | R34-offer asserts renewed disclosure and choice. R34-long keeps the action and data warning reachable with fourteen omissions. |
+| 06-15 · 3 | Successful results distinguish omitted components, failures and configuration notes. | VERIFIED | The shared outcome formatters surface omissions independently of failure. MU6-auto-omissions and the outcome tests assert the warning and named omissions. |
+| 06-16 · 1 | Retry of a User failure excludes a successful Project flip. | VERIFIED | AU7 covers enable and disable in All and Local. A second command reverses Project before Retry and its bytes stay unchanged. |
+| 06-16 · 2 | Retry includes an unstarted scope and preserves direction and configuration. | VERIFIED | AU8 checks the unstarted User scope and the narrower notice after Project settles. AU7's Local rows assert the scoped command and values. |
+| 06-16 · 3 | Closing preserves committed work and its result. | VERIFIED | W5-closed and scoped update/remove scenarios check continuation and completion. operation.ts and BrowserSession handle cancellation and persistence. |
+| 06-17 · 1 | A verified Apply conflict names the disabling layer and its effect. | VERIFIED | AW1–AW3 and the promoted-dependency cases inspect the resulting setting. The live path runs the subsequent Apply and checks the installation. |
+| 06-17 · 2 | Local wins field by field and new installs default to User Base. | VERIFIED | resolveInstallDeclaredEnabled and its tests check fallback when Local omits enabled. Install configuration and scope cases exercise the default. |
+| 06-17 · 3 | Cancel leaves both configuration layers and installations unchanged. | VERIFIED | AW1 and AW2 check both scope declarations and staged files before and after Cancel. |
+| 06-18 · 1 | A new dependent forces a fresh Cancel-first question before deletion. | VERIFIED | DC1 and RM5-warns change the dependents after preview and check that Cancel preserves files. |
+| 06-18 · 2 | Plugin, marketplace and Retry removal use the new check. | VERIFIED | hasNewDependents checks captured identities within both lock-time guards. DC1, RM5-warns and RM10 exercise reconfirmation and fresh Retry consent. |
+| 06-18 · 3 | Removing fewer affected plugins preserves consent. | VERIFIED | DC3 and the named guard check verify narrowing, including removal that proceeds under its existing confirmation. |
+| 06-19 · 1 | The scoped page identifies retained dependencies and current holders. | VERIFIED | readRetention calls the scoped removal preview. RT1 and RT2 check qualified stored holders. The page links to Info when the explanation needs more room. |
+| 06-19 · 2 | The explanation survives clearing Messages, closing and reopening. | VERIFIED | RT1 waits for the notice to expire, clears Messages, closes and opens a new browser, then checks the same relationship. |
+| 06-19 · 3 | Missing or unreadable facts do not produce an invented owner. | VERIFIED | RT2 adds and removes owners, corrupts holder data, and checks the other scope and recovery. The focused owner test checks the blocked status and declarer. |
+| 06-20 · 1 | Each amended interaction has a pinned replay or a justified Pi-only continuation. | VERIFIED | The case index distinguishes shared terminal visits and native filesystem, lock and registry assertions. The final replay inventory contains 8,282 unique folders. |
+| 06-20 · 2 | Changed cases detect incorrect behavior and pass cleanly. | VERIFIED | The independent replayed audit verified all 529 adapter and 24 builtin intended assertion failures and clean reruns. |
+| 06-20 · 3 | Both README editions document the same browser controls, risks and recovery. | VERIFIED | Reviewed English and Spanish browser instructions against Reinstall, Prune, retained marketplace, Retry and close behavior. The Apply contract links to plugin-enablement.md. |
+
 ### Advisory
 
-The Project snapshot timing is the documented scope of the User lock. No new-scope unevidenced blocker was found.
+No new-scope finding met the advisory or blocker threshold. D-PBT-13 and UAT test 5 accept the Project snapshot while holding the User lock.
 
 ## Required artifacts
 
-The GSD artifact checks passed all 29 declared entries across ten plans. The table consolidates repeated entries. Paths in the browser and orchestrator rows are relative to `extensions/pi-claude-marketplace/`.
+The GSD artifact checks passed all 49 declared entries across twenty plans. The table consolidates repeated entries. Paths in the browser and orchestrator rows are relative to `extensions/pi-claude-marketplace/`.
 
 | Artifact | Status | Substance and consumers |
 | --- | --- | --- |
@@ -321,32 +425,52 @@ The GSD artifact checks passed all 29 declared entries across ten plans. The tab
 | `edge/browser/shown-command.ts` | VERIFIED | `PluginBrowser.report` connects Add guidance and the skipped Bootstrap outcome to both Messages views. |
 | `scripts/tui-browser-evidence.json` | VERIFIED | The four affected entries match the audit replay and link to the real adapter cases and the recorded failure steps. |
 
+| `features/plugin/tui/retry.feature` and `features/plugin/tui/marketplace-autoupdate.feature` | VERIFIED | Real commands, lock contention, unchanged Project bytes, and scoped Retry notices. |
+| `persistence/state-io.ts` and `features/plugin/model-tools.feature` | VERIFIED | The production state loader reads legacy records. H3-model checks the generated agent after Disable and Enable. |
+| `orchestrators/plugin/uninstall.ts` and `features/plugin/tui/prune.feature` | VERIFIED | The finalizer returns saved-data cleanup failures to the owning result. P34-changed and D09-P exercise target identity and committed cleanup. |
+| `edge/browser/plugin-browser.ts` and `features/plugin/tui/install-many.feature` | VERIFIED | Selection removal dispatches through the focused UI row and affects the real chosen batch. |
+| `edge/handlers/plugin/reinstall.ts` and `features/plugin/tui/reinstall.feature` | VERIFIED | The handler passes the reviewed offer into the shared preflight. R34-offer and R34-long exercise the operative form. |
+| `edge/handlers/plugin/browse.ts` and `features/plugin/tui/install-configuration.feature` | VERIFIED | The production handler reads, checks and displays the effective configuration consequence. Live scenarios compare post-install Apply. |
+| `features/plugin/tui/uninstall.feature` | VERIFIED | The stale-dependent case checks actual state and retained data through the fresh confirmation. |
+| `scripts/tui-browser-cases.mjs` and `CHANGELOG.md` | VERIFIED | The case manifest feeds the audit and replay tools. The changelog names the shipped browser changes. |
+
 ### Key links
 
-The GSD literal checker reported “Target not referenced in source” for all 20 original and follow-up `via` strings. Source and case traces establish the links below, including callbacks and transitive imports.
+The GSD literal checker reported “Target not referenced in source” for all 30 `via` strings. Source and case traces establish the links below, including callbacks and transitive imports.
 
 | Plan | Link | Status | Wiring |
 | --- | --- | --- | --- |
-| 06-01 | PluginBrowser → browse handler | WIRED | `begin` → `execute` → `perform` → `runMarketCommand` → `marketResult` at `browse.ts:1326–1332`. |
-| 06-01 | Register → marketplace handlers → adapter | WIRED | `register.ts:205–245` passes the six typed handlers to `makeBrowseHandler`. The adapter invokes them at `browse-market.ts:109–143`. |
+| 06-01 | PluginBrowser → browse handler | WIRED | `begin` → `execute` → `perform` → `runMarketCommand` → `marketResult` at `browse.ts`. |
+| 06-01 | Register → marketplace handlers → adapter | WIRED | `register.ts` passes the six typed handlers to `makeBrowseHandler`. The adapter invokes them at `browse-market.ts`. |
 | 06-02 | PluginBrowser → editor | WIRED | The search editor and Source editor share `CutRing`. The browser selects the active editor by page. |
-| 06-02 | Adapter → typed Add | WIRED | `marketArgs` emits options and `runMarketCommand:143` supplies `command.source` as the separate value. |
+| 06-02 | Adapter → typed Add | WIRED | `marketArgs` emits options and `runMarketCommand` supplies `command.source` as the separate value. |
 | 06-03 | Add → Add outcome | WIRED | Orchestrator `onOutcome` → typed handler → adapter fact → `marketResult` → `addEnd`. |
-| 06-03 | Masked recorded source → duplicate outcome | WIRED | `readScope:206` applies `marketplaceSource`. `addEnd:232` uses the resulting public source. |
-| 06-04 | Typed Update presentations and snapshots → update outcome | WIRED | Adapter captures presentations. `browse.ts:822–848,1326–1332` carries before and after snapshots into `updateEnd`. |
-| 06-04 | Update outcome → bulk plugin vocabulary | WIRED | `market-outcome.ts:484,618` invokes `marketMembers` from `bulk-outcome.ts`. |
-| 06-05 | Layer read → effective setting and flip controls | WIRED | `readScope:195–215` preserves each configured value for `autoupdateOf`, `decidedBy` and `flipCounts`. |
-| 06-05 | Catalog reader → scoped browser entry | WIRED | `offeredPlugins` returns count or unreadable status. `readScope:191–212` spreads it into the entry. |
-| 06-06 | Locked removal → shared plan | WIRED | `runRemoveLockBody:789–805` calls `readMarketplaceRemoval` and compares the expectation before removing plugins. |
-| 06-06 | Preview and confirmation → shared plan | WIRED | `browse.ts:1320` reads the preview, `askMarket` captures it and `browse-market.ts:111` forwards it. |
-| 06-07 | Message Retry → fresh removal question | WIRED | `retry` refreshes and filters `retrySelection`. `startAgain:2427` invokes `askMarket`. |
-| 06-07 | Browser refresh → obsolete pages | WIRED | `renew:3586–3590` passes the saved removal to `withoutMarket`. |
+| 06-03 | Masked recorded source → duplicate outcome | WIRED | `readScope` applies `marketplaceSource`. `addEnd` uses the resulting public source. |
+| 06-04 | Typed Update presentations and snapshots → update outcome | WIRED | Adapter captures presentations. `marketResult` in `browse.ts` carries before and after snapshots into `updateEnd`. |
+| 06-04 | Update outcome → bulk plugin vocabulary | WIRED | `market-outcome.ts` invokes `marketMembers` from `bulk-outcome.ts`. |
+| 06-05 | Layer read → effective setting and flip controls | WIRED | `readScope` preserves each configured value for `autoupdateOf`, `decidedBy` and `flipCounts`. |
+| 06-05 | Catalog reader → scoped browser entry | WIRED | `offeredPlugins` returns count or unreadable status. `readScope` spreads it into the entry. |
+| 06-06 | Locked removal → shared plan | WIRED | `runRemoveLockBody` calls `readMarketplaceRemoval` and compares the expectation before removing plugins. |
+| 06-06 | Preview and confirmation → shared plan | WIRED | `previewMarketplaceRemoval` in `browse.ts` reads the preview, `askMarket` captures it and `browse-market.ts:111` forwards it. |
+| 06-07 | Message Retry → fresh removal question | WIRED | `retry` refreshes and filters `retrySelection`. `startAgain` invokes `askMarket`. |
+| 06-07 | Browser refresh → obsolete pages | WIRED | `renew` passes the saved removal to `withoutMarket`. |
 | 06-08 | Scenario definitions → comparison transition contract | WIRED | `tui-compare.mjs:24` imports cases and journeys. The explicit lengths drive the missing-transition check and the real route matrices. |
-| 06-09 | Browser adapter → typed Bootstrap handler | WIRED | `runMarketCommand:142` passes the explicit browser request through the registered handler and both write gates. |
+| 06-09 | Browser adapter → typed Bootstrap handler | WIRED | `runMarketCommand` passes the explicit browser request through the registered handler and both write gates. |
 | 06-09 | Typed handler → Bootstrap orchestrator | WIRED | `makeBootstrapHandler:82–91` forwards `request` and the existing dependencies to `bootstrapClaudePlugin`. |
 | 06-09 | Bootstrap orchestrator → locked Add | WIRED | `bootstrapClaudePlugin:139–143` maps `onlyIfAbsent` to the official name. `runAddInGuard:1236–1242` checks it before writes or download. |
-| 06-10 | Browser Messages → shown command | WIRED | `PluginBrowser.report:3504` passes selection and outcome. The formatter selects guidance for non-replayable attempts. Retry keeps its own selection. |
-| 06-10 | AD12-message case → evidence audit | WIRED | `tui-browser-cases.mjs:3969` declares the fault and assertion. `tui-browser-evidence.json` records the corresponding clean and injected result. The final replay audit confirmed it. |
+| 06-10 | Browser Messages → shown command | WIRED | `PluginBrowser.report` passes selection and outcome. The formatter selects guidance for non-replayable attempts. Retry keeps its own selection. |
+| 06-10 | AD12-message case → evidence audit | WIRED | `tui-browser-cases.mjs` declares the fault and assertion. `tui-browser-evidence.json` records the corresponding clean and injected result. The final replay audit confirmed it. |
+
+| 06-11 | Browser → Retry eligibility and renewed consent | WIRED | `moveAgain` receives the current eligible selection through `retrySelection` and `remainingChanges`. B10-confirm uses only the remaining targets. |
+| 06-12 | Enable → install ledger → agent conversion | WIRED | `materializeEnableRoot` supplies the installation record and source pin. The ledger stages agents through the current automatic conversion. No mapping flag is needed under D-CPL-08. |
+| 06-13 | Prune → saved-data finalizer | WIRED | `finalizeCommittedMembers` calls `finalizePrunedMembers` for the committed members. The resulting failures feed `notifyCommitted`. |
+| 06-14 | Browser input → shared editor | WIRED | Browser key routing sends Ctrl+A to the active editor during search, and the Selected plugins Space route changes the live selection. |
+| 06-15 | Reinstall handler → shared offer preflight | WIRED | The typed handler forwards `shownOffer`; `reinstall-flow.ts` calls `materializeLatestVersion` before the swap. |
+| 06-16 | Typed bulk outcome → browser Retry | WIRED | `marketResult` projects `flipEnd` and `bulkFlip` into the outcome. `PluginBrowser.report` records narrowed Retry and renders the current extent. |
+| 06-17 | Browse → effective declaration selector | WIRED | `browse.ts` calls `resolveInstallDeclaredEnabled` with the expected patch for the selected layer, including a promotion's write. |
+| 06-18 | Browser confirmation → locked uninstall | WIRED | `RemovalExpectation` travels through `runSelection` and the typed handler. The transaction compares affected keys with `hasNewDependents` before deletion. |
+| 06-19 | Scoped page → offline removal preview | WIRED | `readScope` supplies `retentionKey`; `readRetention` calls the registered preview for that scope. `retentionLines` consumes `kept`, `neededBy` or the blocked fact. |
+| 06-20 | Case catalog → recorded evidence | WIRED | The audit reads the catalog and Cucumber feature steps, compares the ledger, and checks the selected failed assertion and subsequent passing run. |
 
 ### Data flow
 
@@ -358,31 +482,44 @@ The GSD literal checker reported “Target not referenced in source” for all 2
 | Removal confirmation | Scoped records and dependency index → `previewMarketplaceRemoval` → question rows and button availability. The lock-time plan compares the captured expectation. | FLOWING |
 | Work and Messages | Selected action → slot and typed outcomes → `report` and `BrowserSession` → status, reload and Retry. The saved Bootstrap fact and original Add source choose the guidance shown alongside the result. | FLOWING |
 
+| Persistent retention | Fresh scoped record and declarations → shared preview and dependency index → qualified holder rows or unreadable reason on the page and Info. The retained record does not depend on Messages. | FLOWING |
+| Retry scope and omission disclosure | Typed completion facts and current declarations or offers → remaining target and omission calculations → Messages, repeat form and result. | FLOWING |
+| Apply warning | Scoped Base and Local configuration plus the actual promotion or install parameters → effective enabled setting → Cancel-first warning. | FLOWING |
+
 ## Checks and evidence
 
-The final logs record Node v26.15.1 at `5de9ca9d3`. The build-input diff against that commit is empty. The only pre-existing untracked paths are Markdown. `TEST_CONCURRENCY=6 npm run check` exited 0 and covered 535 pairs, 4,003 adapter scenarios and 295 builtin scenarios. The independent browser streams and the replay audit matched 490 adapter and 23 builtin injected failures and clean reruns. The four comparison matrices contained 7,658 folders and 96,360 of 96,360 matching transitions. Logs and matrix paths are in [06-VALIDATION.md](06-VALIDATION.md#gap-closure-evidence).
+The prior gap-closure logs at `5de9ca9d3` recorded 535 direct coverage pairs, 4,003 adapter and 295 builtin scenarios, and 7,658 terminal replay folders. The final logs and matrices identify `bfd38c46e` on Node v26.15.1. The current diff against that commit is empty outside planning Markdown. I read the raw full-check log and the four matrix files, and re-audited the final Cucumber streams and ledger.
+
+- The recorded `TEST_CONCURRENCY=7 npm run check` passed 593 direct coverage records and 5,227 production scenarios, with 4,849 adapter and 378 builtin. The module check and both TUI smoke tests also passed.
+- The matrix union equals the saved inventory. All 8,282 folders are unique, including 16 restored folders, and match all 100,086 planned transitions at the original pin. Q1-box contributes 338 matching transitions across 16 variants.
+- The replayed and stored audits each passed 529 adapter and 24 builtin intended assertion failures and clean reruns. The recorded ledger and regenerated result match byte for byte.
+
+[Full results and local evidence paths](06-VALIDATION.md#combined-verification-on-2026-12-29)
 
 ### Behavioral spot-checks
 
-I ran each named test with `node --import "$PWD/scripts/isolated-pi-home.mjs" --test --test-isolation=none --test-name-pattern '<name>' <file>`. Each result is one named pass. All four finished in under four seconds.
+Each named test passed in under five seconds with `node --import "$PWD/scripts/isolated-pi-home.mjs" --test --test-isolation=none --test-name-pattern '<name>' <file>`.
 
 | Named test | File |
 | --- | --- |
 | Retry skips Bootstrap when Project arrives under the User lock | `test/edge/handlers/plugin/browse-market.test.ts` |
-| typed Bootstrap declares User Base when Project has the official marketplace | `test/orchestrators/plugin/bootstrap.test.ts` |
-| directs the user to the Add form for --local | `test/edge/browser/shown-command.test.ts` |
-| keeps the Bootstrap selection when the browser skips an existing marketplace | `test/edge/browser/plugin-browser.test.ts` |
+| Retry skips a scope that another Pi settled before a second attempt | `test/edge/browser/retry.test.ts` |
+| accepts a new order, fewer dependents and a disabled dependent | `test/orchestrators/marketplace/removal-plan.test.ts` |
+| An unreadable dependency names the record that prevented the check | `test/edge/browser/plugin-browser.test.ts` |
+
+The earlier verification independently ran the typed Bootstrap control, the option-like Add formatter test and the skipped Bootstrap selection test. They retain coverage in the final full-check record.
 
 ### Probe evidence
 
-The final unchanged-input run supplies the broad probe evidence. This re-verification used focused tests.
-
-| Probe | Result at the tested commit |
+| Probe | Result |
 | --- | --- |
-| Pinned reference and real Pi terminal fixture | 3 passes in `probe.log`. |
-| Comparison harness | 39 passes in `self.log`. |
-| Browser evidence audit | 6 self-test passes in `testaudit.log`. Both the replayed and stored case audits passed. |
-| Terminal smoke and shared reference | 2 TUI smoke tests and 277 shared scenarios passed. |
+| `node scripts/tui-browser-cases.mjs --audit-cases /var/tmp/pbt/pbt-20-evidence-Urc2pL` and `--audit-cases` | Both re-audits passed against the saved streams and stored ledger. |
+| `node scripts/tui-browser-cases.mjs --test-audit` | All six self-tests passed. |
+| `node scripts/tui-compare.mjs --self-test` | All 40 self-tests passed. The first sandboxed attempt hit `spawnSync git EPERM`. The approved retry completed with all 40 passing. |
+| Held-out marketplace removal planner and confirmation guard | Called `readMarketplaceRemoval` twice with the same source and Base declarations and different plugin input order. The second plan replaced the version of a plugin that would go, from 1.0.0 to 2.0.0. `checkMarketplaceRemoval` accepted the new plan with the identical removal keys, as did the named order/subset check. |
+| `node scripts/tui-reference.mjs --probe` and `node scripts/tui-scenarios.mjs` | The recorded final run passed 3 reference checks and 323 shared scenarios. |
+
+The final offer-read test at `bfd38c46e` verifies the separate initial detail read and requires exactly one installed read and one offer read on opening the form, in either order. Production uses `Promise.all`; form correctness has no dependency on which read finishes first.
 
 ### Test quality audit
 
@@ -400,25 +537,46 @@ Linked tests are active. The scan found no requirement that depends on a skipped
 
 ## Requirements coverage
 
+The table covers every ID declared in plans 06-01 through 06-20. Cross-phase IDs describe the evidence for the changes made here.
+
 | Requirement | Source plans | Status | Evidence |
 | --- | --- | --- | --- |
-| PBM-01 | 06-01, 06-04, 06-05, 06-08 | SATISFIED | Current scoped page, source, counts, configuration and effective autoupdate. MV1, MV3 and Q1-box. The general unreadable-fact assumption remains open. |
-| PBM-02 | 06-02, 06-03, 06-08, 06-10 | SATISFIED | Supported sources reach typed Add as a raw value. AD7 and AD10 exercise filter preservation. AD12-message distinguishes form input and typed syntax. |
-| PBM-03 | 06-01, 06-03, 06-08, 06-09 | SATISFIED | Locked browser guard and BS4-late cases cover Base, Local and Project with unchanged files, request counts and Messages. |
-| PBM-04 | 06-04, 06-08 | SATISFIED | Named/scoped refresh, plugin outcome grouping, retry targeting and disappearance behavior. MU1–MU7. |
-| PBM-05 | 06-05, 06-08 | SATISFIED | Named and bulk settings follow scope, layer, effective value and declared options. AU1–AU6. A broad concurrent-count assumption and the four-file proof remain open. |
-| PBM-06 | 06-06, 06-07, 06-08 | SATISFIED | Cancel-first scoped preview, shared lock-time checks and cleanup. RM1–RM10. The persistent holder explanation remains a maintainer choice. |
-| PBN-07 | 06-02, 06-08 | SATISFIED | AD2–AD5 and `text-editor.test.ts` cover shared caret and cuts, individual Source keys, Unicode width and paste. |
+| PBM-01 | 06-01, 06-04, 06-05, 06-08, 06-19, 06-20 | SATISFIED | MV1, MV3 and Q1-box cover the scoped page and catalog. RT1 and RT2 cover the current retained reason. The general unreadable-fact assumption remains open. |
+| PBM-02 | 06-02, 06-03, 06-08, 06-10, 06-14, 06-20 | SATISFIED | The form passes supported sources as one argument. AD6, AD7, AD10 and AD12-message cover refusal, filter preservation and copied command syntax. Special files remain a backstop assumption. |
+| PBM-03 | 06-01, 06-03, 06-08, 06-09, 06-18, 06-20 | SATISFIED | BS4 and the named lock-order check cover Base, Local and Project. D-PBT-13 accepts the single Project snapshot. |
+| PBM-04 | 06-04, 06-08, 06-15, 06-16, 06-20 | SATISFIED | MU1–MU7 cover named/scoped refresh, plugin outcomes and Retry. MU6-auto-omissions checks omitted components in a successful automatic operation. |
+| PBM-05 | 06-05, 06-08, 06-16, 06-20 | SATISFIED | AU1–AU8 cover layer and scope, effective settings, completed and unstarted Retry scopes and the result. The first-submission race and AU5 byte evidence remain review items. |
+| PBM-06 | 06-06, 06-07, 06-08, 06-13, 06-18, 06-19, 06-20 | SATISFIED | RM1–RM10, DC3 and RT1/RT2 cover scoped consent, cleanup, stale results and retention. The independent planner check exercises changed order and version. |
+| PBN-07 | 06-02, 06-08, 06-14, 06-20 | SATISFIED | AD2–AD5, editor tests and E-ctrl-a cover shared keys and cuts, Unicode width, paste and active-field Ctrl+A. |
+| PBN-04 | 06-14 | SATISFIED | U5-uncheck and U5-empty check predictable focus, selection and empty-state navigation. |
+| PBN-08 | 06-19 | SATISFIED | The compact retention cases and renderer tests keep actions reachable and allow long details in scrollable Info. |
+| PBC-06 | 06-19 | SATISFIED | Qualified retention labels pass through clean. Rendering tests exercise long and control-bearing names. |
+| PBO-01 | 06-13, 06-15 | SATISFIED | D09-P/U/R/B/M retain the committed outcomes and add warnings. R34-offer and MU6-auto-omissions exercise consent and outcome messages. |
+| PBO-02 | 06-16 | SATISFIED | W5-closed and the operation tests cover work in progress, navigation and late results. |
+| PBO-03 | 06-16 | SATISFIED | W5-closed and fetch/indexed batch paths distinguish in-progress, completed and waiting work using existing cancellation boundaries. |
+| PBO-05 | 06-11, 06-15, 06-16, 06-17, 06-18 | SATISFIED | Y36-confirm, B10-confirm, AU7/AU8, AW2 and RM10 exercise revalidated scope, choices, remaining work and destructive consent. |
+| PBO-07 | 06-16 | SATISFIED | W5-closed and the browser close scenarios return to Pi without duplicate notices and preserve work that continues. |
+| PBL-02 | 06-12, 06-17 | SATISFIED | Disabled and enabled promotion and Apply cases verify saved scope and effective declaration. |
+| PBL-03 | 06-12, 06-15, 06-17 | SATISFIED | H3-model, R34-offer, MU6-auto-omissions and AW cases cover automatic mapping, disclosure and configuration conflicts. |
+| PBL-04 | 06-14 | SATISFIED | The selected list permits deselection in place. U5-uncheck covers the updated batch and its outcome. |
+| PBL-05 | 06-14, 06-17 | SATISFIED | U5-uncheck, U5-empty and AW batch cases account for the remaining targets and retain form choices. |
+| PBL-06 | 06-12, 06-17 | SATISFIED | H3-model and AW1–AW3 show the effective declaring layer and Enable behavior, including the next Apply. |
+| PBL-07 | 06-11, 06-12, 06-13, 06-15 | SATISFIED | R34-offer and R34-long, the dependency promotion checks and D09-R/B trace version, omissions, Keep data, Retry and cleanup. |
+| PBL-08 | 06-13, 06-18 | SATISFIED | D09-U and DC1 exercise successful removal with cleanup warnings and renewed Cancel-first consent for a new dependent. |
+| PBL-09 | 06-11, 06-13 | SATISFIED | P34-changed and D09-P exercise lock-time orphan membership, retained records and honest cleanup reporting. |
+| PBV-01 | 06-20 | SATISFIED | Four matching matrices against the pinned terminal and documented Pi-only continuations for amended paths. |
+| PBV-02 | 06-11, 06-20 | SATISFIED | The production Cucumber catalog and red/green audit cover the nominated amended outcomes in both applicable profiles. |
+| PBV-03 | 06-20 | PHASE 6 CONTRIBUTION VERIFIED | English and Spanish instructions cover the Phase 6 changes. The milestone-wide requirement belongs to Phase 8. |
 
 No Phase 6 requirement is orphaned.
 
 ### Decision Coverage
 
-The decision-coverage gate found all 30 trackable context decisions in the shipped artifacts. That mapping check records where decisions were translated. The recheck of D-17 and the approved replay guidance verifies the two previously failed paths.
+The gate found all 30 trackable context decisions in the shipped artifacts. The maintainer review table traces the seven later decisions from their rulings to production paths and evidence.
 
 ### Anti-patterns
 
-The phase diff from `4b16783b5` has no unresolved `TBD`, `FIXME` or `XXX` markers. Three substring hits came from a Unicode-escape example and temporary directory templates. Empty values in the traced paths are initial state, deliberate empty branches or test doubles. Rendered marketplace data enters through scoped file reads and parsed catalogs. The re-verification found no new blocker in the gap-closure diff.
+The scoped implementation and evidence files have no unresolved debt markers and pass `git diff --check`. The earlier scan's substring hits came from a Unicode-escape example and temporary directory templates. The changed renderers consume real scoped file reads, catalog entries and typed facts. The linked tests contain no skip or todo declarations, and the audited negative assertions use fixed expected observations. No blocker was found.
 
 ## Human verification and maintainer decisions
 
@@ -440,10 +598,10 @@ All 21 plan prohibitions use judgment-tier verification. The observations below 
 | 06-04 | Present an unreached marketplace as current. | MU4, MU4-kept and MU7 exercise failed and missing results. |
 | 06-04 | Omit plugin moves, losses, holds or failures from update results. | MU5 and the result fixture assertions cover these lines. |
 | 06-04 | Re-update a successful catalog on Retry. | MU4 and MU4-closed assert the failed subset behavior. |
-| 06-05 | Write outside the bulk count absent a concurrent change. | AU4-base discloses extra shadowed Base writes and AU5 verifies selected declarations. Review T-06-23 below. |
+| 06-05 | Write outside the bulk count absent a concurrent change. | AU4-base discloses extra shadowed Base writes and AU5 verifies selected declarations. AU7 and AU8 check repeat scope. T-06-23 remains open. |
 | 06-05 | Report an effective value contradicted by another layer. | AU3-now and AU3-already explain the override. Failed refresh leaves the value unknown. |
 | 06-05 | Make an unreadable catalog look empty. | MV3 renders a separate reason and retains maintenance actions. |
-| 06-06 | Delete a plugin, dependency or record outside the preview. | RM6 and the removal expectation tests exercise subset, source and declaration checks. |
+| 06-06 | Delete a plugin, dependency or record outside the preview. | RM6, DC3, the named order test and the held-out version check exercise subset, affected dependents and declaration identity. |
 | 06-06 | Offer Remove without the saved-data warning. | RM1, RM3 and RM9 and the retained-data case exercise the warning. |
 | 06-06 | Treat a read failure as proof of no holders. | RM7-refused/goes distinguish required and optional reads. |
 | 06-07 | Execute a removal Retry before showing a fresh confirmation. | RM10 and the named double-Retry test see one fresh question and no removal. |
@@ -452,22 +610,21 @@ All 21 plan prohibitions use judgment-tier verification. The observations below 
 
 ### Open assumptions and choices
 
-| Item | Check or decision | Evidence limit |
-| --- | --- | --- |
-| PBM-02 backstop | Establish platform-level evidence that typed Add owns the handling of other drive paths and special file types. | Current fixtures use ordinary folders and controlled Git and HTTP hosts. |
-| PBM-01 backstop | Review what remains visible when a marketplace fact cannot be read and confirm the wording distinguishes an unknown fact from a known default. | MV3 proves catalog errors. It does not exercise every read boundary. |
-| PBM-05 backstop | Hold a second writer between the count and the command's locked read and check that the saved state and messages reflect the new state. | AU6 tests named contention cases. |
-| PBM-06 backstop | Change only the order or versions of the members between preview and confirmation. Verify the same removal remains authorized. | The current cohort proves a widened deletion is refused. |
-| T-06-23 | Decide whether AU5 should compare the bytes of all four configuration files, including preservation of unrelated content in changed files. | Three changed files have declaration assertions, and the untouched User Base file has a byte check. |
-| T-06-36 | Decide whether the marketplace page must keep naming the holder after the result notice clears. | The question and the result name the holder. The persistent page shows that no configuration declares the marketplace. |
-| Undeclared record | Accept the visible undeclared state, no Autoupdate and a Remove question that explains what is retained and whether anything can be removed. | The phase used the research answer without a user ruling. MV1-none and RM4 demonstrate it. |
-| Source whitespace | Accept trimming outer blanks for submission while preserving the editable text in the active form. | AD12-blank and the earlier refusal test demonstrate the behavior chosen in research. |
-| Unreadable removal preview | Accept a reason-only question when the typed removal cannot obtain facts it needs. | RM7-refused and RM7-goes show the boundary between required reads and a catalog that can still be removed. |
-| Bootstrap Project snapshot | Accept the one Project snapshot inside the User transaction, or require cross-scope serialization. | The named lock-order test proves Project commits visible before the snapshot. Project can commit later. |
-| Terminal review | Open the scoped page and the long removal question at 60×20, resize while an action is marked, and review readability and notice timing. | The matrix proves captured cell parity and the expected marker. It cannot establish readability in the maintainer's terminal setup. |
+For the [UAT checklist](06-UAT.md), test 2 now has three remaining evidence requests. Test 4 has the single AU5 decision. Test 5 already passed through D-PBT-13. The seven historical UAT software issues have the closure evidence above, and the maintainer can retest them during the terminal walkthrough.
 
-The phase report [06-SECURITY.md](06-SECURITY.md) records the two open medium items. [06-CASES.md](06-CASES.md) lists the flagged assumptions and the cases available for human review.
+| Item | Live check or decision | Current evidence |
+| --- | --- | --- |
+| PBM-02 backstop | Establish that other drive paths and special file sources reach the typed reader under the relevant platform. | Add passes the form value separately. The tests use ordinary local paths and controlled Git and HTTP hosts. |
+| PBM-01 backstop | Review presentation when a marketplace fact cannot be read. Confirm that unreadable facts display as unknown or give their reason. | MV3 checks unreadable catalogs, RT2 checks unreadable holders, and the failed-refresh case checks an unknown Local override. The broader set of read failures remains open. |
+| PBM-05 backstop | Change a saved value in another Pi between the first bulk Autoupdate count and Enter. Check the write and result against that new value. | AU7 and AU8 change a scope before Retry, and the Local-only disappearance scenario changes the target set before the initial submission. These cases establish narrower variations. |
+| T-06-23 | Decide whether AU5 should compare all four configuration files byte for byte, including unrelated content in the three changed files. | AU5 compares the unchanged User Base bytes and the saved declarations in the other three files. AU7 and AU8 have separate assertions for the completed Project scope. |
+| Undeclared record | Decide whether the undeclared page and Remove question give enough guidance about available actions and retained plugins. | MV1-none and RM4 show the research choice. RT1 and RT2 verify the subsequently approved persistent explanation. |
+| Source whitespace | Decide whether trimming Source for submission while preserving the original editor text is the desired behavior. | AD12-blank and the focused Add refusal test demonstrate this choice. |
+| Unreadable removal preview | Decide whether the reason and Cancel give enough guidance when required facts are unavailable. | RM7-refused and RM7-goes distinguish a required read from an unreadable target catalog that can still be removed. |
+| Terminal review | At 60×20, inspect the scoped page and the long removal question, resize with an action marked, and review retention, Retry scope, Reinstall omissions, close guidance and skipped Bootstrap Messages. | The terminal matrix checks captured cells and focus. RT1 also waits for notice expiry. Readability, timing and clarity in a live walkthrough remain human judgments. |
+
+The security audit tracks T-06-23 as open. Its separate finding T-06-36 is closed by RT1 and RT2. [Security audit](06-SECURITY.md), [case index](06-CASES.md)
 
 ---
 
-_Re-verified on 2026-12-28 by the GSD verifier._
+_Initial gap closure verified on 2026-12-28. Maintainer amendments reverified on 2026-12-29 by the GSD verifier._
