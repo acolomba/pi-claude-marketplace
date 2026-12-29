@@ -6017,7 +6017,9 @@ A config that is not valid stops the command before it changes a file, and so do
 
 The command checks the line before it reads a file, and a line that it cannot read is a usage error. It has its own sentences for a first argument that is no reference, for a quote that does not enclose a whole value, for a flag, and for an argument that is no pair. None of them repeats an argument, because an argument can hold a part of a secret (D-PO1-09).
 
-Without pairs, the command lists options for all installed plugins or for the plugin you name. See [Plugin options](#plugin-options-d-po3-05).
+In the terminal, `configure` without pairs opens the marketplace overview or the editor for the named plugin (D-PBT-16). The overview shows states and reasons without values. Only the editor shows ordinary values. It masks secrets and submits only changes. Its footer shows the keys for the current field. A save uses the same result rows as a command with pairs.
+
+For the read-only list, see [Plugin options](#plugin-options-d-po3-05).
 
 For what an option is and where its value is saved, see [Plugin options](env-vars.md#plugin-options). For what works differently in Claude Code, see [Differences from Claude Code](env-vars.md#differences-from-claude-code).
 
@@ -6468,9 +6470,9 @@ An invalid config fails the command closed (D-03): it emits the failed `{invalid
 
 ### Plugin options (D-PO3-05)
 
-Run `/claude:plugin configure` to list all installed plugins that declare options, including disabled plugins. The list groups plugins by marketplace and scope. If none declare options, the command prints `No installed plugins have options.` Add a plugin reference to see just that plugin and the command to set its options.
+In print, JSON and RPC modes, `/claude:plugin configure` requests the read-only list of installed plugins with options. It includes disabled plugins and groups them by marketplace and scope. Add a plugin reference to request only its options. If no installed plugin declares options, the text reads `No installed plugins have options.`
 
-Both forms emit `plugin-options` with severity `info` and no reload hint. They take no lock and write nothing. Each plugin lists its options in manifest order. A default alone counts as `not set`. The list never prints saved values or defaults (D-PO1-09, D-PO7-01).
+The terminal also uses this list when the scope roots share a store, a file of saved values cannot be read or there are no options to edit. The list emits `plugin-options` with severity `info` and no reload hint. It takes no lock and writes nothing. Each plugin lists its options in manifest order. A default alone counts as `not set`. The list never prints saved values or defaults (D-PO1-09, D-PO7-01).
 
 <!-- catalog-state: configure-list -->
 

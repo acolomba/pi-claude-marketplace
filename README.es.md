@@ -343,30 +343,36 @@ Para más información, consulta [Activación de complementos](docs/plugin-enabl
 
 ## Opciones de los complementos
 
-Un complemento puede declarar opciones como la dirección de un servidor o un token de API. Después de instalar el complemento, ejecuta `configure` con el nombre del complemento y su mercado para ver qué opciones tienen un valor asignado.
+Un complemento puede pedir la dirección de un servidor, un token de API u otras opciones. En la terminal, ejecuta `/claude:plugin configure` para ver los complementos instalados por mercado. Selecciona uno con las flechas arriba y abajo y pulsa Enter. También puedes elegir `Configure options` en los detalles del complemento, aunque esté deshabilitado. Para abrir el formulario directamente, indica el nombre del complemento y el del mercado.
 
 ```text
 /claude:plugin install grafana-mcp@claude-plugins-official
 /claude:plugin configure grafana-mcp@claude-plugins-official
 ```
 
-Ejecuta `/claude:plugin configure` sin argumentos para ver las opciones de todos los complementos instalados, agrupadas por mercado. La lista marca los secretos como `sensitive`. Si un valor guardado no es válido, la lista muestra `{invalid}` y explica el motivo. Nunca muestra los valores.
+Si instalas un solo complemento con un comando o desde sus detalles, el formulario solo se abre si alguna opción obligatoria carece tanto de valor guardado como de valor predeterminado. Si no hay opciones obligatorias, la instalación termina sin abrir el formulario. Puedes editarlas después con `configure`.
 
-Para establecer o cambiar opciones, pasa pares `<key>=<value>` a `configure`. Las opciones que omitas conservan sus valores guardados o predeterminados.
+Si ejecutas `enable` o eliges `Enable plugin`, el formulario se abre si queda alguna opción sin asignar, aunque tenga un valor predeterminado. Cuando el formulario se abre automáticamente, solo muestra las opciones sin asignar. Si instalas complementos marcados o pulsas la barra espaciadora en la pestaña `Installed`, el formulario no se abre.
+
+Cada opción indica si es obligatoria (`required`) u opcional (`optional`) y si tiene un valor asignado (`set`) o no (`unset`). Si un valor guardado no es válido (`{invalid}`), el formulario explica el motivo. Usa las flechas arriba y abajo para cambiar de campo. Donde veas flechas, usa las teclas izquierda y derecha para elegir un valor. Enter avanza al campo siguiente y guarda los cambios en el último campo o en `Save`. Si `Save` muestra un error, vuelve al campo indicado y corrígelo. Escape descarta los cambios. El complemento sigue instalado o habilitado.
+
+Para introducir un secreto, asegúrate de que el campo indique `sensitive`. El formulario oculta el valor guardado y enmascara lo que escribes. Deja el campo en blanco para conservar el secreto. Pi solo guarda los campos que cambias.
+
+También puedes pasar pares `<key>=<value>` a `configure` para guardar sin abrir el formulario. Evita escribir secretos en los comandos. El historial de entrada de Pi puede mostrar la línea completa.
 
 ```text
-/claude:plugin configure grafana-mcp@claude-plugins-official grafana_url=https://grafana.example.com grafana_service_account_token=<token>
+/claude:plugin configure grafana-mcp@claude-plugins-official grafana_url=https://grafana.example.com
 ```
 
-También puedes establecer las opciones al instalar el complemento. Usa `--config` una vez por cada opción.
+Para establecer opciones durante la instalación, usa `--config` una vez por cada opción.
 
 ```text
-/claude:plugin install grafana-mcp@claude-plugins-official --config grafana_url=https://grafana.example.com --config grafana_service_account_token=<token>
+/claude:plugin install grafana-mcp@claude-plugins-official --config grafana_url=https://grafana.example.com
 ```
 
-En ambos casos, ejecuta `/reload` para que los cambios surtan efecto.
+Después de guardar cambios en un complemento habilitado, ejecuta `/reload` para que surtan efecto.
 
-Pi guarda tus opciones en el ámbito de usuario aunque instales el complemento en el ámbito del proyecto. Los secretos se guardan por separado.
+Si el mismo complemento aparece dos veces, elige el ámbito que quieras. Si las dos copias proceden del mismo origen, comparten valores. Si proceden de orígenes distintos, cada una conserva sus propios valores. Pi los guarda en el ámbito de usuario, incluso para los complementos del proyecto. Consulta [Opciones de los complementos](docs/env-vars.md#plugin-options).
 
 | Opción      | Ruta del archivo                          |
 | ----------- | ----------------------------------------- |
@@ -581,10 +587,10 @@ Instala un complemento con el formato `<plugin>@<marketplace>`.
 /claude:plugin install context7@context7-marketplace
 ```
 
-Instala un complemento y establece sus [opciones](#opciones-de-los-complementos). Usa `--config` una vez por cada opción.
+Para establecer [opciones](#opciones-de-los-complementos) durante la instalación, usa `--config` una vez por cada opción. Usa el formulario para los secretos.
 
 ```text
-/claude:plugin install grafana-mcp@claude-plugins-official --config grafana_url=https://grafana.example.com --config grafana_service_account_token=<token>
+/claude:plugin install grafana-mcp@claude-plugins-official --config grafana_url=https://grafana.example.com
 ```
 
 Instala en el ámbito del proyecto en lugar del ámbito de usuario.
@@ -597,17 +603,17 @@ Un complemento puede declarar otros complementos que necesita. La instalación t
 
 #### plugin configure
 
-Consulta las opciones de todos los complementos instalados o de uno solo.
+En la terminal, consulta las [opciones de los complementos](#opciones-de-los-complementos) por mercado o abre el formulario de un complemento. En los modos print, JSON y RPC, ambos comandos solicitan una lista de solo lectura.
 
 ```text
 /claude:plugin configure
 /claude:plugin configure grafana-mcp@claude-plugins-official
 ```
 
-Para establecer o cambiar opciones, pasa pares `<key>=<value>` a `configure`. Las opciones que omitas conservan sus valores guardados o predeterminados.
+Pasa pares `<key>=<value>` para guardar sin abrir el formulario. Las opciones que omitas conservan sus valores guardados o predeterminados. Usa el formulario para los secretos.
 
 ```text
-/claude:plugin configure grafana-mcp@claude-plugins-official grafana_url=https://grafana.example.com grafana_service_account_token=<token>
+/claude:plugin configure grafana-mcp@claude-plugins-official grafana_url=https://grafana.example.com
 ```
 
 #### plugin update

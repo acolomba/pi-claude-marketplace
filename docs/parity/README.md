@@ -21,7 +21,7 @@ This page is generated from the ledger files under `parity/`. To change it, edit
 | Area | Open | Works, with a limit | Not possible today | Deferred | Declined | Not applicable | Works |
 | --- | --- | --- | --- | --- | --- | --- | --- |
 | [Agents](agents.md) | 28 | 11 | 0 | 4 | 0 | 11 | 22 |
-| [Commands](commands.md) | 36 | 18 | 0 | 0 | 1 | 9 | 12 |
+| [Commands](commands.md) | 36 | 17 | 0 | 0 | 1 | 9 | 13 |
 | [Hook events](hook-events.md) | 16 | 15 | 0 | 10 | 0 | 0 | 0 |
 | [Hook handlers](hook-handlers.md) | 28 | 22 | 0 | 1 | 0 | 7 | 47 |
 | [Hook input of the other events](hook-input-other-events.md) | 70 | 0 | 0 | 27 | 0 | 0 | 0 |
@@ -31,10 +31,10 @@ This page is generated from the ledger files under `parity/`. To change it, edit
 | [Hook output](hook-output.md) | 47 | 25 | 0 | 4 | 0 | 3 | 16 |
 | [How hooks run](hook-running.md) | 34 | 5 | 0 | 6 | 1 | 1 | 29 |
 | [Tool names and notification types in hooks](hook-tool-names.md) | 19 | 2 | 0 | 35 | 2 | 20 | 9 |
-| [The plugin manifest](manifest.md) | 22 | 5 | 0 | 0 | 2 | 11 | 20 |
+| [The plugin manifest](manifest.md) | 22 | 4 | 0 | 0 | 2 | 11 | 21 |
 | [Marketplaces](marketplaces.md) | 38 | 12 | 0 | 0 | 1 | 13 | 30 |
 | [MCP servers](mcp-servers.md) | 33 | 12 | 0 | 1 | 1 | 1 | 15 |
-| [Components and options of a plugin](plugin-components.md) | 14 | 15 | 0 | 0 | 5 | 1 | 14 |
+| [Components and options of a plugin](plugin-components.md) | 13 | 6 | 0 | 0 | 5 | 1 | 24 |
 | [Settings and environment variables](settings-and-variables.md) | 60 | 7 | 0 | 1 | 16 | 26 | 8 |
 | [Fields of skills and commands](skill-and-command-fields.md) | 12 | 11 | 0 | 0 | 0 | 11 | 32 |
 | [Skills](skills.md) | 25 | 8 | 0 | 2 | 1 | 3 | 23 |
