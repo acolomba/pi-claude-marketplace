@@ -165,11 +165,10 @@ function readLeftOut(offers, step) {
   }
 
   assert.equal(part, 'the file ".claude-plugin/plugin.json"');
-  plugin.partial = true;
   plugin.optionsUnset = Object.entries(file.userConfig)
     .filter(([, option]) => option.required && option.default === undefined)
     .map(([key]) => key);
-  assert.ok(plugin.optionsUnset.length);
+  assert.ok(Object.keys(file.userConfig).length);
 }
 
 /** A plugin of a git repository, which no clone holds yet. Its repository has its name. */
@@ -813,6 +812,51 @@ async function replay(Browser, scenario, ansiPalette) {
 // From these steps on, only Pi can run the scenario. The pin has a Help page and
 // no typed command.
 const firstOnlyInPi = new Map([
+  [
+    "Disabled details open Configure options for the selected scope",
+    'the user presses "Down Enter End Up" in the plugin browser',
+  ],
+  [
+    "Explicit Enable asks even for an unset optional default",
+    "the user presses enter to open the plugin options",
+  ],
+  [
+    "Space enables without a form",
+    'the browser reports "✓ Enabled app." and "❯ ● app (installed)" with reload',
+  ],
+  [
+    "A late result cannot replace another page",
+    "the user confirms while the companion read is pending",
+  ],
+  ["An unset option needs no consent to a partial install", "the plugin browser shows these rows:"],
+  [
+    "A detail install asks for a missing required value",
+    "the user presses enter to open the plugin options",
+  ],
+  [
+    "Optional-only detail install goes straight to Configure options",
+    'the browser reports "✓ Installed app." and "❯ Info" with reload',
+  ],
+  [
+    "A detail install accepts a default for a required value",
+    'the browser reports "✓ Installed app." and "❯ Info" with reload',
+  ],
+  [
+    "A detail install accepts a saved requirement while a sibling is unset",
+    'the browser reports "✓ Installed app." and "❯ Info" with reload',
+  ],
+  [
+    "A detail install skips a requirement declared only by a dependency",
+    'the browser reports "✓ Installed app." and "❯ Info" with reload',
+  ],
+  [
+    "Marked installation never opens Configure",
+    'the browser reports "✓ Installed app." and "No plugins to install." with reload',
+  ],
+  [
+    "Marked installation of several plugins also skips Configure",
+    'the browser reports "✓ Installed 2 plugins." and "No plugins to install." with reload',
+  ],
   ["Retry of a failed removal asks again", "the project scope holds no marketplace record"],
   [
     "Two configurations ask which declaration goes",
@@ -1801,7 +1845,7 @@ const onlyInPi = new Set([
   "An install after the catalog lost the plugin names the plugin and the reason",
   "Info announces no unsupported content for an update that changes nothing",
   "Info of a current plugin names only what its installation does not name",
-  "Info of an update calls an option without a value no missing part",
+  "Info shows the new option of an update without requiring Partial",
   "A fetch after the marketplace is gone names the plugin and the reason",
   "An install after the marketplace is gone names the plugin and the reason",
   "Disabling a plugin whose marketplace is gone names the plugin and the reason",
@@ -1815,7 +1859,6 @@ const onlyInPi = new Set([
   "A question with one answer names no key that chooses",
   "Enabling a plugin without all its parts names what stays out",
   "Retry of the last plugin shows the offer that needs Partial now",
-  "A prune after a dry run removes what is unused then",
   "A prune keeps what the user installed and what a disabled plugin needs",
   "A prune that cannot read a plugin's dependencies removes nothing",
   "A prune while another Pi works changes nothing",
@@ -1903,7 +1946,6 @@ const onlyInPi = new Set([
   "One checked remote plugin is fetched before it is installed",
   "Partial checked before the download does not cover what it finds",
   "Partial covers only the plugins whose content was known",
-  "Partial leaves an option without a value unset",
   "Plugins of a removed marketplace are no longer checked",
   "Print mode leaves both browser commands silent",
   "Reinstall deletes or keeps the saved data as chosen",

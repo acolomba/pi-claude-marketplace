@@ -131,6 +131,7 @@ function setup(
   let frames = 0;
   const browser = new PluginBrowser({
     marketplaces: markets,
+    configure: () => Promise.resolve(undefined),
     theme: { fg: (_color, text) => text, bold: (text) => text, inverse: (text) => text },
     tui: {
       terminal,
@@ -18019,5 +18020,395 @@ test("Install refuses an unreadable scope without exposing the read error", asyn
   assert.deepStrictEqual(
     view.calls.filter(({ action }) => action === "install"),
     [],
+  );
+});
+
+function optionsInfo(status: PluginInfoRow["status"] = "installed"): PluginInfoRow {
+  return {
+    name: "fmt",
+    status,
+    componentsResolved: true,
+    components: {},
+    options: [{ key: "token", title: "Token", required: true, sensitive: true, state: "not-set" }],
+  };
+}
+
+test("Configure options follows Uninstall on an installed plugin", async () => {
+  // arrange
+  const view = setup([market([installed()])], {
+    perform: () => Promise.resolve(outcome({ info: optionsInfo() })),
+  });
+
+  // act
+  const details = await view.press(right, enter, end, up);
+
+  // assert
+  assert.match(details, /Uninstall\n❯ Configure options\nInfo/u);
+});
+
+test("a private editor owns the keys, resize and pointer until it closes", async () => {
+  // arrange
+  const events: string[] = [];
+  const save = delayedCommand<{ text: string; reload: boolean; success: boolean }>();
+  const view = setup([market([disabled])], {
+    perform: () => Promise.resolve(outcome({ info: optionsInfo("disabled") })),
+    async configure(target, origin, mount) {
+      events.push(JSON.stringify({ target, origin }));
+      await mount((_tui, _theme, close) => ({
+        render: (width) => ["Private " + String(width)],
+        handleInput(key) {
+          events.push(key);
+          if (key === enter) {
+            close();
+          }
+        },
+        dispose() {
+          events.push("disposed");
+        },
+        invalidate() {
+          events.push("invalidated");
+        },
+      }));
+      return save.promise;
+    },
+  });
+
+  // act
+  await view.press(right, enter, end, up);
+  const open = await view.press(enter, "?", "\x12");
+  view.browser.invalidate();
+  const mouse = point(view, "press", { x: 4, y: 1 });
+  const pending = await view.press(enter, enter);
+  save.resolve({ text: "Configured fmt. Sync failed.", reload: true, success: true });
+  await setImmediate();
+
+  // assert
+  assert.equal(open, "Private 100");
+  assert.deepStrictEqual(mouse, { handled: true });
+  assert.deepStrictEqual(events, [
+    JSON.stringify({
+      target: { action: "configure", plugin: "fmt", marketplace: "tools", scope: "project" },
+      origin: "manual",
+    }),
+    "?",
+    "\x12",
+    "invalidated",
+    enter,
+    "disposed",
+  ]);
+  assert.match(pending, /Working…/u);
+  assert.match(view.screen(), /❯ Configure options\nInfo\n✓ Configured fmt\. Sync failed\./u);
+  assert.equal(view.session.reloadDue, true);
+  assert.deepStrictEqual(
+    view.session.messages.map(({ lines, commands, mayRetry }) => ({ lines, commands, mayRetry })),
+    [{ lines: ["Configured fmt. Sync failed."], commands: [], mayRetry: false }],
+  );
+});
+
+test("disposing an editor cancels the edit and settles the command", async () => {
+  // arrange
+  const events: string[] = [];
+  const view = setup([market([enabled])], {
+    perform: () => Promise.resolve(outcome({ info: optionsInfo() })),
+    async configure(_target, _origin, mount) {
+      await mount(() => ({
+        render: () => ["Configure fmt"],
+        handleInput() {
+          assert.fail("unexpected input");
+        },
+        dispose() {
+          events.push("disposed");
+        },
+        invalidate() {
+          assert.fail("unexpected resize");
+        },
+      }));
+      events.push("closed");
+      return undefined;
+    },
+  });
+  await view.press(right, enter, end, up, enter);
+
+  // act
+  await view.browser.settle();
+
+  // assert
+  assert.deepStrictEqual(events, ["disposed", "closed"]);
+  assert.deepStrictEqual(view.session.messages, []);
+  assert.equal(view.session.work, undefined);
+});
+
+test("a failed save after close records no private input or retry", async () => {
+  // arrange
+  const saving = delayedCommand<undefined>();
+  const view = setup([market([enabled])], {
+    perform: () => Promise.resolve(outcome({ info: optionsInfo() })),
+    configure: () => saving.promise,
+  });
+  await view.press(right, enter, end, up, enter);
+
+  // act
+  const closed = view.browser.settle();
+  saving.reject(new Error("private input"));
+  await closed;
+
+  // assert
+  assert.equal(view.session.reloadDue, false);
+  assert.deepStrictEqual(
+    view.session.messages.map(({ lines, isError, mayRetry }) => ({ lines, isError, mayRetry })),
+    [{ lines: ["Could not configure plugin options."], isError: true, mayRetry: false }],
+  );
+});
+
+test("moving while a plugin loads keeps its form from taking focus", async () => {
+  // arrange
+  const read = delayedCommand<undefined>();
+  let mounted = false;
+  const view = setup([market([enabled])], {
+    perform: () => Promise.resolve(outcome({ info: optionsInfo() })),
+    async configure(_target, _origin, mount) {
+      await read.promise;
+      await mount(() => {
+        mounted = true;
+        throw new Error("Unexpected editor");
+      });
+      return undefined;
+    },
+  });
+
+  // act
+  await view.press(right, enter, end, up, enter, enter, down);
+  read.resolve(undefined);
+  await setImmediate();
+
+  // assert
+  assert.equal(mounted, false);
+  assert.match(view.screen(), /❯ Info/u);
+  assert.equal(view.session.work, undefined);
+});
+
+for (const { title, status, success, keys, expected } of [
+  {
+    title: "a detail install opens the new installation",
+    status: "installed",
+    success: true,
+    keys: [enter, enter, enter],
+    expected: true,
+  },
+  {
+    title: "a partial detail install opens the new installation",
+    status: "partial",
+    success: true,
+    keys: [enter, enter, enter],
+    expected: true,
+  },
+  {
+    title: "an install that finds an existing record can still ask",
+    status: "already installed",
+    success: false,
+    keys: [enter, enter, enter],
+    expected: true,
+  },
+  {
+    title: "a failed install does not ask even if another writer installed it",
+    status: "failed",
+    success: false,
+    keys: [enter, enter, enter],
+    expected: false,
+  },
+  {
+    title: "an install from one mark remains a batch",
+    status: "installed",
+    success: true,
+    keys: [" ", "i", enter],
+    expected: false,
+  },
+] as const) {
+  test(title, async () => {
+    // arrange
+    const sessions: string[] = [];
+    let installedNow = false;
+    const view = setup([market([offered])], {
+      refresh: () => Promise.resolve([market([enabled])]),
+      perform: ({ action }) => {
+        if (action === "install") {
+          installedNow = true;
+          const ended =
+            status === "partial" ? ({ kind: status, omitted: ["lsp"] } as const) : { kind: status };
+          return Promise.resolve(outcome({ success, outcome: ended }));
+        }
+
+        return Promise.resolve(
+          outcome({ info: optionsInfo(installedNow ? "installed" : "available") }),
+        );
+      },
+      configure(target, origin) {
+        sessions.push(
+          origin + " " + target.plugin + "@" + target.marketplace + " [" + target.scope + "]",
+        );
+        return Promise.resolve(undefined);
+      },
+    });
+
+    // act
+    const page = await view.press(...keys);
+
+    // assert
+    assert.equal(installedNow, true, page);
+    assert.deepStrictEqual(sessions, expected ? ["install fmt@tools [project]"] : []);
+    assert.equal(view.session.messages.length, 1);
+    assert.equal(view.session.work, undefined);
+  });
+}
+
+test("an installed detail ignores an option that only the new offer declares", async () => {
+  // arrange
+  const entry = installed({ status: "upgradable" });
+  const view = setup([market([entry])], {
+    perform: () => Promise.resolve(outcome({ offer: optionsInfo("available") })),
+  });
+
+  // act
+  const details = await view.press(right, enter, end);
+
+  // assert
+  assert.match(details, /Uninstall\n❯ Info/u);
+  assert.doesNotMatch(details, /Configure options/u);
+});
+
+test("a form that has lost its marker cannot ask after installation", async () => {
+  // arrange
+  const pending = delayedCommand();
+  const sessions: string[] = [];
+  const view = setup([market([offered])], {
+    refresh: () => Promise.resolve([market([enabled])]),
+    perform: ({ action }) =>
+      action === "install" ? pending.promise : Promise.resolve(outcome({ info: optionsInfo() })),
+    configure(_target, origin) {
+      sessions.push(origin);
+      return Promise.resolve(undefined);
+    },
+  });
+  await view.press(enter, enter, enter);
+
+  // act
+  view.key(up);
+  pending.resolve(outcome({ outcome: { kind: "installed" } }));
+  await setImmediate();
+
+  // assert
+  assert.match(view.screen(), /✓ Installed fmt\./u);
+  assert.deepStrictEqual(sessions, []);
+});
+
+test("a second installation uses the chosen scope even with the same name in User", async () => {
+  // arrange
+  const user = market([installed({ scope: "user" })], { scope: "user" });
+  const sessions: Scope[] = [];
+  const view = setup([user], {
+    refresh: () => Promise.resolve([user, market([enabled])]),
+    perform: ({ action }) =>
+      Promise.resolve(
+        action === "install"
+          ? outcome({ outcome: { kind: "installed" } })
+          : outcome({ info: optionsInfo() }),
+      ),
+    configure(target) {
+      sessions.push(target.scope);
+      return Promise.resolve(undefined);
+    },
+  });
+
+  // act
+  const detail = await view.press(right, enter, end, up, enter, enter);
+
+  // assert
+  assert.match(detail, /Installed fmt in Project scope/u);
+  assert.deepStrictEqual(sessions, ["project"]);
+});
+
+test("an installation with no options keeps its original result", async () => {
+  // arrange
+  const sessions: Scope[] = [];
+  const view = setup([market([offered])], {
+    refresh: () => Promise.resolve([market([enabled])]),
+    configure(target) {
+      sessions.push(target.scope);
+      return Promise.resolve(undefined);
+    },
+  });
+
+  // act
+  const detail = await view.press(enter, enter, enter);
+
+  // assert
+  assert.match(detail, /❯ Info\n✓ Installed fmt\./u);
+  assert.deepStrictEqual(sessions, []);
+  assert.equal(view.session.messages.length, 1);
+});
+
+for (const { title, keys, success, expected } of [
+  {
+    title: "explicit Enable offers options after the command succeeds",
+    keys: [right, enter, enter],
+    success: true,
+    expected: ["enable"],
+  },
+  {
+    title: "Space on Installed enables without opening options",
+    keys: [right, " "],
+    success: true,
+    expected: [],
+  },
+  {
+    title: "a failed Enable never opens options",
+    keys: [right, enter, enter],
+    success: false,
+    expected: [],
+  },
+] as const) {
+  test(title, async () => {
+    // arrange
+    const sessions: string[] = [];
+    const view = setup([market([disabled])], {
+      refresh: () => Promise.resolve([market([success ? enabled : disabled])]),
+      perform: ({ action }) =>
+        Promise.resolve(outcome({ success: action === "info" || success, info: optionsInfo() })),
+      configure(_target, origin) {
+        sessions.push(origin);
+        return Promise.resolve(undefined);
+      },
+    });
+
+    // act
+    await view.press(...keys);
+
+    // assert
+    assert.equal(view.calls.filter(({ action }) => action === "enable").length, 1);
+    assert.deepStrictEqual(sessions, expected);
+    assert.equal(view.session.work, undefined);
+  });
+}
+
+test("Enable without options keeps its original message", async () => {
+  // arrange
+  const sessions: Scope[] = [];
+  const view = setup([market([disabled])], {
+    refresh: () => Promise.resolve([market([enabled])]),
+    configure(target) {
+      sessions.push(target.scope);
+      return Promise.resolve(undefined);
+    },
+  });
+
+  // act
+  const detail = await view.press(right, enter, enter);
+
+  // assert
+  assert.match(detail, /❯ Disable plugin/u);
+  assert.deepStrictEqual(sessions, []);
+  assert.deepStrictEqual(
+    view.session.messages.map(({ lines }) => lines),
+    [["Enabled fmt."]],
   );
 });

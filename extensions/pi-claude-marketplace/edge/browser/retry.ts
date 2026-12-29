@@ -338,7 +338,10 @@ function addedMarket(
 }
 
 /** What a fresh read found when another command finished the same work. */
-export function retryNotice(selection: Selection, markets: readonly MarketplaceEntry[]): string {
+export function retryNotice(
+  selection: Message["selection"],
+  markets: readonly MarketplaceEntry[],
+): string {
   if (selection.action === "bootstrap" || selection.action === "marketplace add") {
     const record = addedMarket(markets, selection);
     if (record) {
@@ -363,7 +366,10 @@ export function isAdded(
 }
 
 /** Explains when the command must check a whole scope or repeat a batch. */
-export function retryExtent(selection: Selection, unfinished: Message["unfinished"]): string {
+export function retryExtent(
+  selection: Message["selection"],
+  unfinished: Message["unfinished"],
+): string {
   const { action, marketplace, plugin } = selection;
   if (
     !marketplace &&
@@ -433,7 +439,7 @@ export function retrySelection(
   markets: readonly MarketplaceEntry[],
 ): Selection | undefined {
   const { selection, unfinished, mayRetry } = message;
-  if (!mayRetry) {
+  if (!mayRetry || selection.action === "configure") {
     return undefined;
   }
 

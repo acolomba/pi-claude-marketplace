@@ -320,6 +320,10 @@ Feature: Plugin TUI install partial
       """
     Given the marketplace "tools" is added to the project scope
     When the user opens the plugin picker with "/claude:plugin browse" in pi's terminal
+    Then the plugin browser shows these boxes:
+      """
+      ❯ [ ] ○ app (available)  @tools  [project]
+      """
     When the user presses "Enter Enter" in the plugin browser
     Then the plugin browser shows these rows:
       """
@@ -336,7 +340,17 @@ Feature: Plugin TUI install partial
       [ ] Partial (omit unsupported components)
       ❯ Install
       """
-    When the user presses "Enter" in the plugin browser
+    When the user presses enter to open the plugin options
+    Then the plugin options show these rows:
+      """
+      Configure app@tools [project]
+      ❯ Token (token) · required, unset
+      Save
+      The token.
+      ↑↓ Move · Enter Save · Esc Cancel
+      """
+    When the user presses "Escape" in the plugin options
+    Then the plugin options return to the browser
     Then the plugin browser shows these rows:
       """
       ‹ app
@@ -349,11 +363,38 @@ Feature: Plugin TUI install partial
       Update now
       Reinstall
       Uninstall
+      Configure options
       ❯ Info
       ✓ Installed app. 1 userConfig option not yet set (1 required) -- run /claude:plugin configure app@tools KEY=VALUE.
       Changes applied. Reload now ^R
       """
-    When the user presses "Escape Escape" in the plugin browser
+    When the user presses "Up" in the plugin browser
+    When the user presses enter to open the plugin options
+    Then the plugin options show these rows:
+      """
+      Configure app@tools [project]
+      ❯ Token (token) · required, unset
+      Save
+      The token.
+      ↑↓ Move · Enter Save · Esc Cancel
+      """
+    When the user types "ready" in the plugin options
+    When the user presses "Enter" in the plugin options
+    Then the plugin options return to the browser
+    Then the browser reports "✓ Configured app." and "❯ Configure options" with reload
+    When the user presses "Down Enter" in the plugin browser
+    Then the plugin browser shows these rows:
+      """
+      ‹ Info
+      ● app@tools [project]
+      Version: 1.0.0
+      Status: installed
+      No description provided.
+      Skills · supported
+      Option: token (required, set)
+      Changes applied. Reload now ^R
+      """
+    When the user presses "Escape Escape Escape" in the plugin browser
     Then the plugin picker is closed without a duplicate notice
     Then the installation record of the project scope holds these plugins:
       | id        | version | enabled |

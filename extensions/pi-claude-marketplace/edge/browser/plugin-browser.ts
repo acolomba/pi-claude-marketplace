@@ -187,6 +187,7 @@ import type { ChangeOutcome } from "./change-outcome.ts";
 import type { InspectedPlugin } from "./info-rows.ts";
 import type { MarketEnd } from "./market-outcome.ts";
 import type { ChangeProgress, FetchEnd, FetchReport } from "./operation.ts";
+import type { OptionForm } from "./option-form.ts";
 import type { Button, HitTarget } from "./pointer.ts";
 import type { Checked, PluginName } from "./selection.ts";
 import type { Tab } from "./tab-strip.ts";
@@ -408,7 +409,23 @@ export interface BulkCheck {
   readonly onProgress: (event: ChangeProgress) => void;
 }
 
+type OptionPage = Pick<OptionForm, "render" | "handleInput" | "dispose" | "invalidate">;
+type OptionTarget = Parameters<PluginBrowserOptions["configure"]>[0];
+type OptionOrigin = Parameters<PluginBrowserOptions["configure"]>[1];
+
 export interface PluginBrowserOptions {
+  /** Edits only the selected installation. Values stay inside the private form. */
+  readonly configure: (
+    target: Extract<Message["selection"], { action: "configure" }>,
+    origin: "manual" | "install" | "enable",
+    mount: (
+      create: (
+        tui: PluginBrowserOptions["tui"],
+        theme: PluginBrowserOptions["theme"],
+        close: () => void,
+      ) => Pick<OptionForm, "render" | "handleInput" | "dispose" | "invalidate">,
+    ) => Promise<void>,
+  ) => Promise<{ text: string; reload: boolean; success: boolean } | undefined>;
   readonly tui: {
     readonly terminal: { readonly rows: number; readonly columns: number };
     requestRender(): void;
@@ -455,6 +472,8 @@ export interface Outcome
 }
 /** An operation that ended, for the browser that shows its result. */
 export interface EndedOperation {
+  /** Only a submission from a plugin detail can ask about its options. */
+  readonly origin?: "install" | "enable" | undefined;
   readonly command: Command;
   readonly work: Work;
   readonly outcome: Outcome;
@@ -1188,6 +1207,7 @@ export class PluginBrowser {
   /** Whether the last input chose something that waits for the end of the operation. */
   private isRefused = false;
   private pending: Promise<void> | undefined;
+  private optionPage: { page: OptionPage; close: () => void } | undefined;
   /** The operation that this browser started, or whose result it shows. */
   private own: Work | undefined;
   /** The browser that was open before this one. Pi shows it again when this one closes. */
@@ -1228,7 +1248,7 @@ export class PluginBrowser {
     options.session.view = this;
   }
   invalidate(): void {
-    // No cached lines. Pi supplies the current dimensions on its next render.
+    this.optionPage?.page.invalidate();
   }
   dispose(): void {
     // The command of a browser can end after the next browser opened.
@@ -1239,6 +1259,7 @@ export class PluginBrowser {
     const { session } = this.options;
     this.endNotice();
     this.closed = true;
+    this.optionPage?.close();
     this.epoch++;
     // PBO-03: only the user of this browser asked for its operation. That of a
     // browser below it goes on.
@@ -1861,6 +1882,16 @@ export class PluginBrowser {
           : [this.operation(detail, "reinstall", "Reinstall", [p.scope])]),
         this.operation(detail, "uninstall", "Uninstall", [p.scope]),
       );
+      if (detail.info.options?.length) {
+        items.push({
+          label: "Configure options",
+          run: () => {
+            if (!this.refuses()) {
+              this.configure(p, "manual");
+            }
+          },
+        });
+      }
     }
 
     const targets = installScopes(this.markets, p);
@@ -1876,6 +1907,75 @@ export class PluginBrowser {
 
     items.push(this.infoItem(detail));
     return items;
+  }
+  private configure({ name, marketplace, scope }: PluginEntry, origin: OptionOrigin): void {
+    const target: OptionTarget = { action: "configure", plugin: name, marketplace, scope };
+    const work: Work = {
+      target: clean(name),
+      place: "",
+      from: scope,
+      verb: "Configuring",
+      start: this.position,
+      mark: markOf(this.position),
+      isRunning: true,
+    };
+    this.track(work, () => this.editOptions(target, origin, work));
+  }
+  private async editOptions(target: OptionTarget, origin: OptionOrigin, work: Work): Promise<void> {
+    const { session, tui, theme } = this.options;
+    const epoch = this.epoch;
+    const result = await this.options
+      .configure(target, origin, async (create) => {
+        if (
+          session.view !== this ||
+          this.epoch !== epoch ||
+          this.position !== work.start ||
+          markOf(this.position) !== work.mark
+        ) {
+          return;
+        }
+
+        await new Promise<void>((resolve) => {
+          const close = () => {
+            this.optionPage?.page.dispose();
+            this.optionPage = undefined;
+            this.redraw();
+            resolve();
+          };
+
+          this.optionPage = { page: create(tui, theme, close), close };
+          this.redraw();
+        });
+      })
+      .catch(() => ({
+        text: "Could not configure plugin options.",
+        reload: false,
+        success: false,
+      }));
+    if (!result) {
+      return;
+    }
+
+    if (result.reload) {
+      session.changed();
+    }
+
+    const text = shownText(result.text);
+    session.add({
+      lines: [text],
+      commands: [],
+      selection: target,
+      scopes: [target.scope],
+      from: target.scope,
+      mayRetry: false,
+      unfinished: undefined,
+      isError: !result.success,
+    });
+    const { view } = session;
+    if (view) {
+      view.say(text, !result.success);
+      await view.inspectOpen();
+    }
   }
   private infoItem(detail: Detail): Item {
     return {
@@ -3393,11 +3493,14 @@ export class PluginBrowser {
       cancel: command.action === "fetch" ? new AbortController() : undefined,
     };
     this.endNotice();
+    this.track(work, () => this.finish(command, work, run));
+  }
+  private track(work: Work, run: () => Promise<void>): void {
     this.dropFrame();
     const { session } = this.options;
     session.work = work;
     this.own = work;
-    this.pending = this.finish(command, work, run).finally(() => {
+    this.pending = run().finally(() => {
       if (session.work === work) {
         session.work = undefined;
         session.view?.redraw();
@@ -3494,6 +3597,14 @@ export class PluginBrowser {
     const shown = this.tab === "Browse" ? this.scope : undefined;
     return catalog ? marketOf(catalog.page)?.scope : shown;
   }
+  /** Only the page that submitted a command knows whether it came from a detail action. */
+  private optionOrigin({ action }: Command): EndedOperation["origin"] {
+    if (this.page.kind === "form" && (action === "install" || action === "enable")) {
+      return action;
+    }
+
+    return this.page.kind === "detail" && action === "enable" ? "enable" : undefined;
+  }
   /**
    * Runs an operation and shows its result. The session has the message before
    * the lists are read again, so that closing the browser cannot lose it.
@@ -3503,6 +3614,7 @@ export class PluginBrowser {
     work: Work,
     run: (work: Work) => Promise<Outcome | undefined>,
   ): Promise<void> {
+    const origin = this.optionOrigin(submitted);
     const outcome = await run(work);
     work.cancel = undefined;
     if (!outcome) {
@@ -3513,7 +3625,10 @@ export class PluginBrowser {
     // The checks end also when nobody can read the lists again.
     this.options.session.view?.uncheck(outcome.unchecked ?? takenByOne(command, outcome));
     const message = this.report(command, work, outcome);
-    await this.present({ command, work, outcome, message });
+    const ask =
+      origin === command.action &&
+      (outcome.success || outcome.outcome?.kind === "already installed");
+    await this.present({ command, work, outcome, message, origin: ask ? origin : undefined });
   }
   /** Shows a result in the browser that is open now, or in the next one if that closes meanwhile. */
   private async present(ended: EndedOperation): Promise<void> {
@@ -3531,7 +3646,7 @@ export class PluginBrowser {
    * Only a user who still stands where the operation started gets the page of the
    * result. Returns false when this browser closed before the lists were read.
    */
-  async show({ command, work, outcome, message }: EndedOperation): Promise<boolean> {
+  async show({ command, work, outcome, message, origin }: EndedOperation): Promise<boolean> {
     const [result = "", ...causes] = message.lines;
     this.redraw();
     const { details } = outcome;
@@ -3569,7 +3684,11 @@ export class PluginBrowser {
     this.own = work;
     const form = isThere ? this.formToAskAgain(page, outcome) : undefined;
     if (isThere && !form && !this.keepsForm(outcome)) {
-      await this.showResult(command, outcome, { isFresh: markets !== undefined, hasMoved });
+      await this.showResult(command, outcome, {
+        isFresh: markets !== undefined,
+        hasMoved,
+        origin,
+      });
       return true;
     }
 
@@ -3893,7 +4012,15 @@ export class PluginBrowser {
   private async showResult(
     command: Command,
     outcome: Outcome,
-    { isFresh, hasMoved }: { readonly isFresh: boolean; readonly hasMoved: boolean },
+    {
+      isFresh,
+      hasMoved,
+      origin,
+    }: {
+      readonly isFresh: boolean;
+      readonly hasMoved: boolean;
+      readonly origin: EndedOperation["origin"];
+    },
   ): Promise<void> {
     const { page } = this;
     if (hasMoved && page.kind === "root") {
@@ -3950,8 +4077,26 @@ export class PluginBrowser {
       if (isBarred(outcome)) {
         this.stack.push(this.position);
         this.showSupport(detail.plugin, detail.info);
+      } else {
+        this.configureAfter(command, detail, origin, hasMoved);
       }
     });
+  }
+  private configureAfter(
+    { plugin: name, marketplace, scope }: PluginSelection,
+    detail: Detail,
+    origin: EndedOperation["origin"],
+    hasMoved: boolean,
+  ): void {
+    if (!origin || hasMoved) {
+      return;
+    }
+
+    // Installing a second copy keeps the first detail open. The form belongs to the new copy.
+    const target = this.find({ name, marketplace }, scope);
+    if (target?.installed && (scope !== detail.plugin.scope || detail.info.options?.length)) {
+      this.configure(target, origin);
+    }
   }
   private undersized(): boolean {
     const { terminal } = this.options.tui;
@@ -3959,6 +4104,11 @@ export class PluginBrowser {
   }
   handleInput(data: string): void {
     if (this.closed || isKeyRelease(data)) {
+      return;
+    }
+
+    if (this.optionPage) {
+      this.optionPage.page.handleInput(data);
       return;
     }
 
@@ -4000,7 +4150,7 @@ export class PluginBrowser {
     // Pi adds a click event after a release that did not move (TUI-S88).
     const isOther =
       type === "move" || type === "click" || button === "middle" || button === "right";
-    if (this.closed || isOther) {
+    if (this.closed || this.optionPage || isOther) {
       return { handled: true };
     }
 
@@ -5326,6 +5476,10 @@ export class PluginBrowser {
   }
   /** What stands above the range, in at most so many rows. */
   private feedback(most: number): Line[] {
+    if (this.work?.verb === "Configuring") {
+      return ["  Working…"];
+    }
+
     if (this.work) {
       const hint = closeHint(this.work, this.work === this.own);
       return ["  " + this.muted(hint), this.workLine(this.work)];
@@ -5384,6 +5538,10 @@ export class PluginBrowser {
   render(width: number): string[] {
     if (this.closed) {
       return [];
+    }
+
+    if (this.optionPage) {
+      return this.optionPage.page.render(width);
     }
 
     const { columns, rows: height } = this.options.tui.terminal;

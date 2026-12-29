@@ -1339,3 +1339,16 @@ for (const local of [true, false]) {
     );
   });
 }
+
+test("a configuration message cannot repeat a save", () => {
+  // arrange
+  const message = failed(change("install"), {
+    selection: { action: "configure", plugin: "app", marketplace: "tools", scope: "project" },
+  });
+
+  // act
+  const retry = retrySelection(message, [market([plugin()])]);
+
+  // assert
+  assert.equal(retry, undefined);
+});
