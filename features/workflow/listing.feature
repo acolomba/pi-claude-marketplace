@@ -121,6 +121,7 @@ Feature: Workflow listing
       | marketplace name               | fixtures                                               |
       | marketplace scope              | user                                                   |
       | needs reload                   | false                                                  |
+      | plugin component prefix        | tools                                                  |
       | plugin components resolved     | true                                                   |
       | plugin components skills       | demo-skill                                             |
       | plugin components workflows    | tools:hello                                            |
