@@ -261,3 +261,66 @@ Feature: Plugin catalog renames
       | marketplace name | marketplace scope | id            | name | status         | reasons                  | scope   | version |
       | fixtures         | project           | gone@fixtures | gone | will uninstall | removed from marketplace | project | 1.0.0   |
     Then the config and installation record bytes of the project scope are unchanged
+
+  Scenario: Applying removes a plugin that a marketplace with forceRemoveDeletedPlugins dropped, and keeps its data folder
+    Given the user has run "/claude:plugin install gone@fixtures --scope project"
+    Given the plugin "gone@fixtures" has written the file "notes.txt" with the text "kept" to its data directory in the project scope
+    Given the marketplace "fixtures" publishes this manifest:
+      """
+      {
+        "name": "fixtures",
+        "owner": { "name": "features" },
+        "plugins": [{ "name": "new", "source": "./plugins/new", "version": "1.0.0" }],
+        "forceRemoveDeletedPlugins": true
+      }
+      """
+    Given the user has run "/claude:plugin marketplace update fixtures --scope project"
+    When the user runs "/claude:plugin apply --scope project"
+    Then the result has these fields:
+      | kind                | reconcile-applied-cascade |
+      | severity            | info                      |
+      | needs reload        | true                      |
+      | tally label         | Reconcile                 |
+      | tally failures      | 0                         |
+      | tally warnings      | 0                         |
+      | tally success count | 1                         |
+    Then the result lists these plugins:
+      | marketplace name | marketplace scope | id            | name | status      | reasons                             | scope   | version | cause chain                                                                                | cause truncated | leaks | rollback partial |
+      | fixtures         | project           | gone@fixtures | gone | uninstalled | removed from marketplace, data kept | project | 1.0.0   | the marketplace "fixtures" sets "forceRemoveDeletedPlugins" and no longer lists the plugin | false           |       |                  |
+    Then the "claude-plugins.json" file of the project scope declares no plugins
+    Then the installation record of the project scope holds no plugins
+    Then the data directory of "gone@fixtures" in the project scope holds these files:
+      | file      | text |
+      | notes.txt | kept |
+
+  Scenario: A plugin whose catalog entry cannot be read is not removed
+    Given the user has run "/claude:plugin install gone@fixtures --scope project"
+    Given the user has run "/claude:plugin install old@fixtures --scope project"
+    Given the marketplace "fixtures" publishes this manifest:
+      """
+      {
+        "name": "fixtures",
+        "owner": { "name": "features" },
+        "plugins": [
+          { "name": "new", "source": "./plugins/new", "version": "1.0.0" },
+          { "name": "old", "source": 7 },
+          { "source": "./plugins/gone" }
+        ],
+        "forceRemoveDeletedPlugins": true
+      }
+      """
+    Given the user has run "/claude:plugin marketplace update fixtures --scope project"
+    Given the config and installation record bytes of the project scope are remembered
+    When the user runs "/claude:plugin apply --scope project"
+    Then the result has these fields:
+      | kind           | reconcile-applied-cascade           |
+      | severity       | warning                             |
+      | needs reload   | false                               |
+      | summary        | A plugin operation needs attention. |
+      | tally label    | Reconcile                           |
+      | tally failures | 0                                   |
+      | tally warnings | 1                                   |
+    Then the result lists these plugins:
+      | marketplace name | marketplace scope | id            | name | status | reasons         | scope   | cause chain                                       | cause truncated | leaks | rollback partial |
+      | fixtures         | project           | gone@fixtures | gone | failed | not in manifest | project | Plugin "gone" not found in marketplace "fixtures" | false           |       |                  |
+    Then the config and installation record bytes of the project scope are unchanged

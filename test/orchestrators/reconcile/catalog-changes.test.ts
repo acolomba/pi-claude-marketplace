@@ -361,3 +361,94 @@ test("a removal carries the stated cause and drops the only base key", async (t)
   assert.deepEqual(preview.plugins, {});
   assert.equal(changed.pluginsToUninstall[0]?.cause, cause);
 });
+
+const forcePolicy = { renames: {}, forceRemoveDeletedPlugins: true };
+
+test("the flag removes an installed plugin and explains the policy", async (t) => {
+  // arrange
+  const scope = await setup(t, forcePolicy);
+  const cause = new Error(
+    'the marketplace "mp" sets "forceRemoveDeletedPlugins" and no longer lists the plugin',
+  );
+
+  // act
+  const changes = await planCatalogChanges(scope);
+
+  // assert
+  assert.deepEqual(changes, [{ ...removal, cause }]);
+  assert.deepEqual(withCatalogChanges(plan, changes).pluginsToUninstall, [
+    {
+      marketplace: "mp",
+      scope: "project",
+      plugin: "gone",
+      keepData: true,
+      reasons: ["removed from marketplace"],
+      cause,
+    },
+  ]);
+});
+
+for (const [condition, fields] of [
+  ["an entry without a name", { plugins: [{ source: "./gone" }] }],
+  ["a listed entry with an invalid source", { plugins: [{ name: "gone", source: 7 }] }],
+  ["an unresolved rename", { renames: { gone: "missing" } }],
+] as const) {
+  test(`the flag respects ${condition}`, async (t) => {
+    // arrange
+    const scope = await setup(t, { ...forcePolicy, ...fields });
+
+    // act
+    const changes = await planCatalogChanges(scope);
+
+    // assert
+    assert.deepEqual(changes, []);
+  });
+}
+
+test("the flag leaves a misspelled key and an undeclared dependency alone", async (t) => {
+  // arrange
+  const scope = await setup(t, forcePolicy);
+  const merged = mergeScopeConfigs(
+    {
+      marketplaces: { mp: { source: scope.state.marketplaces.mp.marketplaceRoot } },
+      plugins: { "gonne@mp": {} },
+    },
+    {},
+  );
+
+  // act
+  const changes = await planCatalogChanges({ ...scope, merged });
+
+  // assert
+  assert.deepEqual(changes, []);
+});
+
+test("the flag explains an ordinary uninstall and preserves the data folder", async (t) => {
+  // arrange
+  const scope = await setup(t, forcePolicy);
+  const written = {
+    ...plan,
+    pluginsToUninstall: [{ marketplace: "mp", scope: "project", plugin: "gone" }],
+  } as const;
+
+  // act
+  const changes = await planCatalogChanges({
+    ...scope,
+    merged: mergeScopeConfigs({}, {}),
+    plan: written,
+  });
+
+  // assert
+  assert.deepEqual(withCatalogChanges(written, changes).pluginsToUninstall, [
+    {
+      marketplace: "mp",
+      scope: "project",
+      plugin: "gone",
+      keepData: true,
+      reasons: ["removed from marketplace"],
+      cause: new Error(
+        'the marketplace "mp" sets "forceRemoveDeletedPlugins" and no longer lists the plugin',
+      ),
+    },
+  ]);
+});

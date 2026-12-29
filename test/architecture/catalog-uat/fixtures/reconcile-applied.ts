@@ -547,6 +547,48 @@ export const RECONCILE_APPLIED_FIXTURES: FixtureMap = {
         ],
       },
     },
+    "reconcile-removed-from-marketplace": {
+      pi: piWithBothLoaded(),
+      message: {
+        kind: "reconcile-applied-cascade",
+        label: "Reconcile",
+        cardinality: "plural",
+        marketplaces: [
+          {
+            name: "mp",
+            scope: "project",
+            plugins: [
+              {
+                status: "skipped",
+                name: "old-theme",
+                reasons: ["removed from marketplace"],
+                severity: "info",
+                needsReload: false,
+              },
+              {
+                name: "old-kit",
+                version: "1.0.0",
+                status: "uninstalled",
+                reasons: ["removed from marketplace", "data kept"],
+                severity: "info",
+                needsReload: true,
+              },
+              {
+                name: "old-linter",
+                version: "2.0.0",
+                status: "uninstalled",
+                reasons: ["removed from marketplace", "data kept"],
+                severity: "info",
+                needsReload: true,
+                cause: new Error(
+                  'the marketplace "mp" sets "forceRemoveDeletedPlugins" and no longer lists the plugin',
+                ),
+              },
+            ],
+          },
+        ],
+      },
+    },
 
     // D-PG10-25: an enabled plugin whose install record holds options that do
     // not parse. Its option-dependent parts are refused until the record is written again.

@@ -88,6 +88,43 @@ export const PLUGIN_PENDING_FIXTURES: FixtureMap = {
         retainedWorkflows: [{ name: "9f1c4d2a-3b7e", envelopeCount: 2 }],
       },
     },
+    "plugin-pending-removed-from-marketplace": {
+      pi: piWithBothLoaded(),
+      message: {
+        needsApply: true,
+        marketplaces: [
+          {
+            name: "mp",
+            scope: "user",
+            plugins: [
+              {
+                name: "old-kit",
+                version: "1.0.0",
+                status: "will uninstall",
+                reasons: ["removed from marketplace"],
+              },
+              {
+                name: "old-linter",
+                version: "2.0.0",
+                status: "will uninstall",
+                reasons: ["removed from marketplace"],
+                cause: new Error(
+                  'the marketplace "mp" sets "forceRemoveDeletedPlugins" and no longer lists the plugin',
+                ),
+              },
+              {
+                status: "skipped",
+                name: "old-theme",
+                reasons: ["removed from marketplace"],
+                severity: "info",
+                needsReload: false,
+              },
+            ],
+          },
+        ],
+      },
+    },
+
     // D-20: `apply` removes a recorded marketplace no config declares, so its
     // header carries `will remove` above one `(will uninstall)` row per
     // recorded plugin.

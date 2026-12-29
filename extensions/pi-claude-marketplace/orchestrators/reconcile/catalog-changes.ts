@@ -134,13 +134,24 @@ export async function planCatalogChanges(args: {
   for (const entry of entries) {
     // eslint-disable-next-line no-await-in-loop -- reads already started together, preserve config order
     const document = await catalogs.get(entry.marketplace);
-    if (document === undefined || catalogFate(document, entry.from).kind !== "removed") {
+    if (document === undefined) {
       continue;
     }
 
     const installed =
       ownValue(state.marketplaces[entry.marketplace]?.plugins, entry.from) !== undefined;
-    changes.push({ ...entry, installed, reasons: ["removed from marketplace"] });
+    const fate = catalogFate(document, entry.from);
+    const change = { ...entry, installed, reasons: ["removed from marketplace"] } as const;
+    if (fate.kind === "removed") {
+      changes.push(change);
+    } else if (fate.kind === "force-removed" && installed) {
+      changes.push({
+        ...change,
+        cause: new Error(
+          `the marketplace "${entry.marketplace}" sets "forceRemoveDeletedPlugins" and no longer lists the plugin`,
+        ),
+      });
+    }
   }
 
   return protectDependencies(changes, state, locations);

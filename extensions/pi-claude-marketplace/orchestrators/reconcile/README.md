@@ -20,6 +20,8 @@ orchestrators/reconcile/
 ├── convergence.ts           # planConvergenceCascade -- the offline catalog-move planner that pending, the load and apply share
 ├── notify.ts                # pure plan-to-rows + outcomes-to-message projections
 ├── reconcile.messaging.ts   # PENDING_CONTEXT + RECONCILE_APPLIED_CONTEXT row render maps
+├── catalog-changes.ts       # plan removals from cached catalogs and edit the affected config files
+├── catalog-change-step.ts   # write the keys before apply runs the scope plan
 ├── read-pass.ts             # the shared locked, write-free read pass + runScopeIsolated
 ├── delisted-plugins.ts      # the unreadable-declarer, refused-marketplace, and {not in manifest} warnings
 ├── pending.ts               # /claude:plugin pending orchestrator (read-only) + composePendingReport
@@ -46,6 +48,8 @@ The pure planner partitions the union of declared (from `MergedConfig`) and reco
 7. `pluginsToDependencyDisable` -- recorded plugins the load-time check holds down, because a dependency they declare is not satisfied in the same scope (LOAD-01). The satisfaction verdict is an INPUT (D-06-04): establishing it reads plugin manifests, which the planner may not do, so the apply path's read pass computes it inside its own locked closure and passes it in. A caller that omits the argument holds no plugin down.
 8. `pluginsToDependencyInstall` -- missing declared dependencies of an eligible dependent, one entry per dependency key, deduplicated across every declarer that names it (MISS-01, D-09-01, D-09-02, D-09-05). Derived from the same precomputed satisfaction verdict's `missing` arm; a caller that omits the verdict argument plans no install.
 9. `sourceMismatches` -- four per-cause planner diagnostics on one bucket (`source-mismatch`, `unknown-stored`, `dangling-reference`, `malformed-plugin-key`). Each variant carries only the fields its diagnostic actually renders; subjects derive via `types.ts::plannedSourceMismatchSubject` (marketplace name for the first three causes; raw config key for malformed-plugin-key).
+
+The read pass adds `keysToChange` to the plan for plugins that only appear in config. These changes need no uninstall, so they sit outside the nine buckets.
 
 Disabled-entry rule: `enabled === false` excludes the plugin from the desired-materialised set; `enabled === true` and `enabled === undefined` include (D-04 consume-time default -- the absent field includes, only explicit `false` excludes).
 
@@ -74,8 +78,11 @@ The planner and the apply path coordinate via one structural sentinel, plus two 
    - CFG-03 invalid-config arms surface as structured `(failed) {invalid manifest}` rows with the file BASENAME (paths redacted per T-55-02-01) -- the planner is SKIPPED for that scope (invalid input is never coerced to an empty desired-state diff).
    - Otherwise the pure `planReconcile` runs.
    - D-NBC-06: when `claude-plugins.json` is absent and that plan would uninstall a plugin or remove a marketplace (`plan.ts::plansRemovalWithoutBaseConfig`), the scope stops on one `claude-plugins.json (failed) {not found}` row and plans nothing. A plan with no removal runs as before. The load, the autoapply load, `pending`, and `autoapply on|off` stop on the same check.
+   - After this check, `planChangedConfig` plans from both layers without the keys the cached catalogs remove (D-CPL5-09).
 
-2. **Apply pass** with NO outer lock (each driven orchestrator owns its own per-scope critical section -- CR-01 / `proper-lockfile` is not re-entrant). Buckets are driven in fixed order so each step's precondition is established by the previous step:
+2. **Catalog changes**. Under the scope lock, `settleCatalogChanges` reads both config files again and deletes the affected keys. A write failure stops this scope before any uninstall. A catalog removal keeps the plugin data folder.
+
+3. **Apply pass** with NO outer lock (each driven orchestrator owns its own per-scope critical section -- CR-01 / `proper-lockfile` is not re-entrant). Buckets are driven in fixed order so each step's precondition is established by the previous step:
 
    ```text
    uninstall plugins -> remove marketplaces -> add marketplaces
@@ -100,15 +107,19 @@ The planner and the apply path coordinate via one structural sentinel, plus two 
 
    Each driven orchestrator is invoked with `notifications: { mode: "orchestrated" }` and wrapped in a try/catch ladder that translates typed marketplace/plugin throws (`StateLockHeldError`, `PluginShapeError`, the file-shape probe classifiers) into closed-set `Reason` tokens BEFORE they reach the projection (T-55-02-02: raw `error.message` never reaches the rendered output).
 
-3. **Single notify emission per invocation** (IL-2 / RECON-04). An empty-and-clean `apply` reports `Apply: nothing to change.` through the `reconcile-pending-empty` advisory and writes nothing (APL-01 / D-08); an empty-and-clean load stays SILENT (D-05). Post-commit hygiene warnings (data-dir mkdir deferred, etc.) surface through a sanctioned second `notifyDiagnostic` call (the only exception to RECON-04's single-emit rule), mirroring the import cascade's `pushDiagnostic` channel.
+4. **Single notify emission per invocation** (IL-2 / RECON-04). An empty-and-clean `apply` reports `Apply: nothing to change.` through the `reconcile-pending-empty` advisory and writes nothing (APL-01 / D-08); an empty-and-clean load stays SILENT (D-05). Post-commit hygiene warnings (data-dir mkdir deferred, etc.) surface through a sanctioned second `notifyDiagnostic` call (the only exception to RECON-04's single-emit rule), mirroring the import cascade's `pushDiagnostic` channel.
 
 ## Load path
+
+A read-only load lists catalog removals once, just as `pending` does. If an enabled plugin still needs the dependency, the dependency stays and the load warns about it. With `autoapply` on, the load runs the apply steps instead.
 
 `load.ts::createLoadReconcile` builds the load's reconcile step (session start and `/reload`). It changes no installation state (APL-03 / D-02). It first asks `orchestrators/state-generation.ts` which scopes hold another generation, prints one `state-generation-skipped` warning for each, and leaves those scopes out of every later step (GEN-02). Per scope, project first, it runs `read-pass.ts::openScopePass` (the read pass, then the D-PG10-25 option hold-back; the load moves nothing out of `mcp.json`, RMV-03), and then `closeScopePass` (the unreadable-declarer warning, the `{invalid manifest}` warning for each enabled plugin of a marketplace Claude Code refuses (D-PL5-28), the `{not in manifest}` warnings, and the hook routing rebuild). A throw out of the hold-back becomes a failed row in the scope's cascade that names `mcp-adapter.json`, or `state.json` when the scope's state lock is held or its state file no longer parses (NFR-2), and the load and `apply` go on. The hold-back's notices go out through `notification-dispatch.ts::notifyMcpConfigNotices` before the pending block. After both scopes, it builds `pending`'s report with `pending.ts::composePendingReport` over every scope whose read pass did not throw. On a mismatch it prints that block, which ends with the apply trailer and never with the `/reload` hint (D-05, D-06). On a match it prints nothing (RECON-05).
 
 When the load's `scopeRoots` relation is not `distinct`, this project's `.pi` folder is, or may be, the Pi agent folder, so both scopes share one store (ISO-04, D-SI-01). Before anything else the load prints one `scope-roots-shared` warning, then reads that store once, as the user scope, and skips the project scope, in a project Pi trusts or not. It probes the generation of the user scope only and runs the read-only pass over it with no MCP load step. It never runs the apply step, even with autoapply on, so it writes nothing to the shared store, and the pending block still lists what `apply` would change. The extension entry point computes the relation once per `resources_discover`, and the same relation keeps the project scope out of the hooks hydrate, the MCP server refresh, the plugin PATH, the option variables, and resource discovery.
 
 ## Pending path
+
+`planChangedConfig` supplies the same preview as the load. A catalog removal reads `will uninstall` for an installed plugin and `skipped` for a config key alone. Both require `apply`.
 
 `pending.ts::pendingReconcile` is the read-only mirror: NEVER writes (no `tx.save()`, no `saveConfig`), NEVER touches the network (BLOCK F in `eslint.config.js` lints the reconcile `pending.ts`, `plan.ts`, and `notify.ts` for git surface). It runs `loadMergedScopeConfig` per scope, surfaces CFG-03 and state-load throws as structured `(failed)` basename rows, and otherwise calls `planReconcile` against the merged view. When the base config is absent and that plan would uninstall a plugin or remove a marketplace, it lists the scope's `claude-plugins.json (failed) {not found}` block instead of the plan (D-NBC-06). `composePendingReport` builds the report, and the load uses the same function. Per readable scope, it computes the LOAD-01 satisfaction verdict (`dependency-verdict.ts::buildScopeSatisfactionVerdict`) and hands it to the planner, so `pending` lists the dependency disables, lifts and installs that `apply` makes. When the plan installs a missing dependency, `pending` assumes that the install succeeds and re-plans the toggles, as `apply` does (D-09-07). It then runs `convergence.ts::planConvergenceCascade` over the final plan and lists the catalog moves, the held moves and the declined moves after the plan's rows. The moves `apply` defers until after its missing-dependency install (`movesAfterInstalls`) are listed after that install, in the order `stepsAfterInstalls` gives (D-PL2-02). A waiting record's move and its enable list as two rows, in that order (D-PL2-18). A record whose installed copy cannot be used lists the REC-05 row `apply` reports for it, after the plan's rows (D-PL2-25). Each invocation dispatches once: `notify()` with the dedicated `ReconcilePendingEmptyMessage` for the empty-steady-state path, otherwise `notifyPendingReport`, which calls `notifyWithContext` with `PENDING_CONTEXT` over the projection's rows merged with the `(failed)` rows and sorted by `compareByNameThenScope`.
 
