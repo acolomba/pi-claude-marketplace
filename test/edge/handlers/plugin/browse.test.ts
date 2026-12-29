@@ -3187,6 +3187,7 @@ for (const { title, offer, expected } of [
       });
       browser.press(right);
       await browser.choose();
+      assert.deepStrictEqual(reads.splice(0), [undefined]);
       browser.press(down);
 
       // act
@@ -3194,7 +3195,10 @@ for (const { title, offer, expected } of [
 
       // assert
       assert.deepStrictEqual(form.slice(0, 2), ["‹ Update · alpha", expected]);
-      assert.deepStrictEqual(reads, [undefined, undefined, true]);
+      // The form reads the installed record and the local offer concurrently.
+      assert.equal(reads.length, 2);
+      assert.ok(reads.includes(true));
+      assert.ok(reads.includes(undefined));
       await browser.close();
     },
   );
