@@ -454,11 +454,37 @@ Wave 4
   3. The Autoapply matrix shows User and Project rows and Base and Local columns. Each cell shows On, Off or Inherit. The effective value and its source reflect defaults, precedence and project trust.
   4. The matrix and `/claude:plugin autoapply [on|off|inherit] [--scope user|project] [--local]` agree. Inherit removes only the selected key and does nothing if absent. Omitting the value still reads settings. Completion, help and every result mode reflect the same behavior.
 
-**Plans**: TBD
+**Plans**: 12 plans in 7 waves
 **UI hint**: yes
 
 This phase delivers AAPINHERIT-01 under D-PBT-03. The typed command gains
 the same Inherit choice as the prototype’s Autoapply matrix.
+
+**Wave 1**
+- [ ] 07-01-PLAN.md — Clear one Autoapply setting under the existing scope and file locks.
+
+**Wave 2** *(after the previous wave)*
+- [ ] 07-02-PLAN.md — Complete Inherit and update typed help and usage errors.
+- [ ] 07-03-PLAN.md — Open Autoapply in Settings and edit all four cells by keyboard.
+
+**Wave 3** *(after the previous wave)*
+- [ ] 07-04-PLAN.md — Handle pointer edits, trust, overrides and recovery in Settings.
+- [ ] 07-05-PLAN.md — Verify typed results, no-ops and refusals across all output modes.
+
+**Wave 4** *(after the previous wave)*
+- [ ] 07-06-PLAN.md — Recheck reviewed destructive targets inside each Apply scope pass.
+- [ ] 07-07-PLAN.md — Preserve install, fetch and maintenance journeys to Messages.
+- [ ] 07-08-PLAN.md — Preserve marketplace, Configure, Retry and reload journeys.
+
+**Wave 5** *(after the previous wave)*
+- [ ] 07-09-PLAN.md — Show the production Pending plan and apply the selected scopes.
+
+**Wave 6** *(after the previous wave)*
+- [ ] 07-10-PLAN.md — Verify all six tabs and migrate the comparison journeys.
+- [ ] 07-11-PLAN.md — Handle diagnostics, changed plans, partial results, Retry and activation.
+
+**Wave 7** *(after the previous wave)*
+- [ ] 07-12-PLAN.md — Audit scenario evidence and document Pending and Autoapply.
 
 ### Phase 8: Import, Reset and Command Help
 
