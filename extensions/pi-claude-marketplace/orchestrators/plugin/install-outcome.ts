@@ -807,6 +807,7 @@ async function preflightInstallResolve(
   | {
       readonly kind: "ready";
       readonly entry: PluginEntry;
+      readonly mapModel: boolean;
       readonly installable: MaterializablePlugin;
       readonly resolvedSha: string | undefined;
       /** The target record's marketplace root, which bounds an in-place manifest read. */
@@ -831,7 +832,8 @@ async function preflightInstallResolve(
   // other-scope installs do not block this target. D-54-01 / ENBL-02:
   // `allowExistingRecord` skips the throw so the enable path can
   // re-materialize a KEPT disabled record in place.
-  if (ownValue(targetMp.plugins, plugin) !== undefined && opts.allowExistingRecord !== true) {
+  const existing = ownValue(targetMp.plugins, plugin);
+  if (existing !== undefined && opts.allowExistingRecord !== true) {
     // PI-5 (already-installed) and PI-15 (race-at-commit) collapse here;
     // this site surfaces the PI-5 wording and the state-commit phase's
     // defensive throw surfaces PI-15.
@@ -954,6 +956,7 @@ async function preflightInstallResolve(
   return {
     kind: "ready",
     entry,
+    mapModel: opts.mapModel ?? existing?.mapModel ?? false,
     installable: resolved,
     resolvedSha,
     marketplaceRoot: targetMp.marketplaceRoot,
@@ -1539,11 +1542,7 @@ async function runInstallLedgerBody(
         knownSkills: installCtx.stagedSkillNames,
         skillSources: installCtx.stagedSkillRecords,
         referenceNames: generatedNames,
-        // AG-7 opt-in: `--map-model` on /claude:plugin install threads
-        // the flag down to here. When the user did not pass the flag
-        // we explicitly default to false so generated agents omit
-        // `model:` (the default behavior).
-        mapModel: opts.mapModel ?? false,
+        mapModel: preflight.mapModel,
         // MGRT-01: the file gets the active implementation's grant form, and
         // the row stores both forms so a later switch can swap them. The run
         // snapshot is the only source of the active implementation (D-05).
@@ -1806,6 +1805,7 @@ async function runInstallLedgerBody(
       setOwn(mpInner.plugins, installCtx.plugin, {
         version: installCtx.version,
         resolvedSource: installCtx.resolved.pluginRoot,
+        ...(installCtx.stagedAgentNames.length > 0 && { mapModel: preflight.mapModel }),
         // D-77-02 / PURL-09: persist the full 40-hex resolved commit sha for
         // git-source installs (reinstall pins its re-clone checkout to this
         // full sha; clone GC presence-checks it to derive live clone keys).

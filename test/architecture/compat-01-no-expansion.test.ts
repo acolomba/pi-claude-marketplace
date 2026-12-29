@@ -691,6 +691,7 @@ void (true satisfies IsExact<
   | "forkCount"
   | "hookEntries"
   | "installedAt"
+  | "mapModel"
   | "mcpBundle"
   | "mcpServerConfigs"
   | "mcpToolHook"
