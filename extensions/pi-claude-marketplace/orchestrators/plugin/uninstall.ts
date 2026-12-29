@@ -31,10 +31,8 @@
 //                      // after the primary AND every pruned member
 //   })
 //   if (alreadyGone) return  -- PU-5 silent success
-//   POST-state-commit: rm -rf pluginDataDir unless keepData; leaks SWALLOWED per
-//   D-19-01 -- the underlying rm() still runs, only the user-visible
-//   warning surface is gone. The same cleanup then runs once per removed
-//   member with the same `keepData` (D-05-09).
+//   POST-state-commit: remove saved data unless keepData and report any
+//   failures for the named plugin and pruned members (D-PBT-09).
 //   D-PL9-22: the same cleanup then removes the node_modules that the package
 //   step wrote into the removed record's plugin root, unless another record of
 //   the scope still runs from that root.
@@ -46,10 +44,7 @@
 // Each outcome arm emits one notify() call. The success arm's blocks are the
 // named plugin's marketplace first and one block per other marketplace that
 // lost a pruned member, in first-appearance order (PRUNE-04); with nothing
-// pruned that is the one block the plain uninstall renders (D-05-12). Post-state
-// cleanup failures (cache-refresh, data-dir rm) are swallowed: the underlying
-// calls still run; there is no notification shape for "cleanup leak after a
-// successful state mutation".
+// pruned that is the one block the plain uninstall renders (D-05-12). Cache cleanup stays best effort.
 //
 // Cycle break (D-v1.0-01-11): orchestrators/plugin/ may import named exports from
 // orchestrators/marketplace/shared.ts ONLY (NOT from add.ts/remove.ts/etc).
@@ -1193,6 +1188,7 @@ function survivingDependents(
  * is idempotent, so running it per member is correct.
  */
 export async function finalizePrunedMembers(args: {
+  readonly dataWarnings?: string[];
   readonly members: readonly PrunedMember[];
   readonly hooksRouting: UninstallHooksRouting;
   readonly completionCache: CompletionCache;
@@ -1215,6 +1211,7 @@ export async function finalizePrunedMembers(args: {
         plugin: member.plugin,
         keepData: args.keepData,
         pluginRoot: member.pluginRoot,
+        dataWarnings: args.dataWarnings,
       });
     }
   }
@@ -1263,6 +1260,8 @@ function dropCachedHooks(
  * field is a compile error in any double.
  */
 interface PostUninstallCleanupOptions {
+  /** Uninstall collects warnings for its cascade. Prune catches each one separately. */
+  readonly dataWarnings?: string[] | undefined;
   readonly completionCache: CompletionCache;
   readonly locations: ScopedLocations;
   readonly marketplace: string;
@@ -1302,18 +1301,14 @@ async function removeUnusedPackages(
 }
 
 /**
- * The four POST-state-commit cleanups, all of them hygienic and all of them
- * swallowed per D-19-01: the underlying side effect still fires, only the
- * user-visible warning surface is gone, because
- * `MarketplaceNotificationMessage` has no field for a soft warning after a
- * successful state mutation.
+ * D-PBT-09: cleanup runs after the save. Only a failure to remove saved data
+ * reaches the user, after the other cleanup steps have run.
  *
  * D-03-INV: the drop removes the cache file of the marketplace. No row waits
  * for it, because a row reads the install record each time (D-PS-13).
  *
  * PU-2 / D-08: unless keepData is true, the data dir is removed AFTER the save, so an
- * EACCES on `rm` cannot strand state in installed=true. This is where the
- * PU-4 leaked-path warning would surface, and D-19-01 swallows it here.
+ * EACCES on `rm` cannot strand state in installed=true.
  *
  * PURL-05 / D-78-01: the git clone cache is reclaimed once no surviving
  * record references it. The GC derives live keys from the just-committed
@@ -1334,6 +1329,7 @@ async function removeUnusedPackages(
  * reaches them.
  */
 async function runPostUninstallCleanup({
+  dataWarnings,
   completionCache,
   locations,
   marketplace,
@@ -1350,26 +1346,15 @@ async function runPostUninstallCleanup({
     );
   }
 
-  // IN-04: the preserving branch resolves no name-derived path at all, so the
-  // NFR-10 note below is a property of the DELETING branch and lives inside it.
-  // Nothing is written on the preserving branch either, which is why skipping
-  // the assertion costs nothing: the marketplace segment is still asserted by
-  // `pluginCacheFile` above.
+  let dataLeft = false;
   if (!keepData) {
-    // NFR-10: resolve OUTSIDE the try. `pluginDataDir` is not a path join -- it
-    // runs assertSafeName on both segments and assertPathInside on the result,
-    // and a containment failure must propagate rather than be mistaken for an
-    // rm leak. D-19-01 sanctions swallowing the cleanup, not the assertion
-    // guarding it.
+    // A containment refusal must propagate outside the filesystem catch.
     const dataDir = await locations.pluginDataDir(marketplace, plugin);
 
     try {
       await rm(dataDir, { recursive: true, force: true });
-    } catch (err) {
-      // D-19-01: hygienic cleanup never becomes the primary user-facing path.
-      hookDebugLog(
-        `uninstall: plugin data dir removal failed for ${plugin}@${marketplace}: ${errorMessage(err)}`,
-      );
+    } catch {
+      dataLeft = true;
     }
   }
 
@@ -1388,6 +1373,22 @@ async function runPostUninstallCleanup({
   // under any scope root, so nothing else in this cleanup reaches them.
   // Debug-logged, leaks included, and never user-facing (D-19-01).
   await sweepWorkflowsStaging(locations, "uninstall", `${plugin}@${marketplace}`);
+  if (dataLeft) {
+    if (dataWarnings === undefined) {
+      throw new Error("Saved data may remain.");
+    }
+
+    dataWarnings.push(`Saved data may remain for ${plugin}@${marketplace} [${locations.scope}].`);
+  }
+}
+
+/** One warning on the uninstall and one advisory per plugin that may have data left. */
+function removalReport(row: PluginUninstalledMessage, warnings: readonly string[]) {
+  if (warnings.length === 0) {
+    return { row };
+  }
+
+  return { row: { ...row, severity: "warning" as const }, advisories: warnings };
 }
 
 /**
@@ -1828,7 +1829,9 @@ async function runUninstallOutcome(
     });
   }
 
+  const dataWarnings: string[] = [];
   await transaction.runPostCommitCleanup({
+    dataWarnings,
     completionCache,
     locations,
     marketplace,
@@ -1838,6 +1841,7 @@ async function runUninstallOutcome(
     pluginRoot: removedRoot,
   });
   await finalizePrunedMembers({
+    dataWarnings,
     members: prunedMembers,
     hooksRouting,
     completionCache,
@@ -1901,17 +1905,19 @@ async function runUninstallOutcome(
     staleWorkflowCommand: retiredWorkflowCommand,
     workflowKept,
   });
+  const { row, ...report } = removalReport(uninstalledRow, dataWarnings);
   notifyWithContext(
     ctx,
     run,
     UNINSTALL_CONTEXT,
     composeRemovalBlocks({
-      primary: { marketplace, row: uninstalledRow },
+      primary: { marketplace, row },
       members: prunedMembers,
       scope,
     }),
     undefined,
     "single",
+    report,
   );
   notifyMcpConfigNotices(ctx, run, mcpConfigNotices);
   return outcome;

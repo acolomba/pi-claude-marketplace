@@ -274,18 +274,23 @@ export interface RemoveMarketplaceOptions {
   readonly stateTransaction?: LockedStateTransactionDeps;
 }
 
-async function removePath(pathPromise: Promise<string>): Promise<void> {
-  // D-18-01: the cleanup `rm()` call still runs (correctness preserved);
-  // failures are swallowed silently because the
-  // `MarketplaceNotificationMessage` type has no field to surface
-  // "cleanup leak after successful state mutation".
-  // Nothing surfaces these cleanup failures to the user.
+function notifyRemoval(
+  opts: RemoveMarketplaceOptions,
+  rows: Single<MarketplaceRows<RemoveRowMsg>>,
+  warnings: readonly string[],
+): void {
+  const notes = warnings.length > 0 ? { advisories: warnings } : {};
+  notifyWithContext(opts.ctx, opts.run, REMOVE_CONTEXT, rows, undefined, "single", notes);
+}
+
+/** A failed cleanup cannot undo a committed removal. Only failures to delete saved data reach the user. */
+async function removePath(pathPromise: Promise<string>): Promise<boolean> {
   try {
     await rm(await pathPromise, { recursive: true, force: true });
+    return true;
   } catch (err) {
-    // Cleanup is a hygienic concern, not part of the state contract.
-    // Per D-18-01: never the primary user-facing failure path.
     hookDebugLog(`post-remove path cleanup failed: ${errorMessage(err)}`);
+    return false;
   }
 }
 
@@ -389,6 +394,7 @@ function unstagedPluginRow(
  */
 function emitPartialFailure(args: {
   opts: RemoveMarketplaceOptions;
+  dataWarnings: readonly string[];
   orchestrated: boolean;
   resolvedScope: Scope;
   successfullyUnstaged: readonly string[];
@@ -452,7 +458,7 @@ function emitPartialFailure(args: {
         ],
       },
     ];
-    notifyWithContext(opts.ctx, opts.run, REMOVE_CONTEXT, partialRows, undefined, "single");
+    notifyRemoval(opts, partialRows, args.dataWarnings);
     notifyMcpConfigNotices(opts.ctx, opts.run, mcpConfigNotices);
   }
 
@@ -1094,12 +1100,14 @@ async function removeMarketplaceFootprint(
   locations: ScopedLocations,
   name: string,
   sourceKind: RecordedSourceKind | undefined,
-): Promise<void> {
-  await removePath(locations.marketplaceDataDir(name));
+): Promise<boolean> {
+  const removed = await removePath(locations.marketplaceDataDir(name));
 
   if (sourceKind === "github" || sourceKind === "url" || sourceKind === "hosted") {
     await removePath(locations.sourceCloneDir(name));
   }
+
+  return removed;
 }
 
 /**
@@ -1120,15 +1128,25 @@ async function removeCommittedData(
   name: string,
   successfullyUnstaged: readonly string[],
   removal: RemoveLockResult,
-): Promise<void> {
+): Promise<string[]> {
+  const warnings: string[] = [];
   for (const cleaned of successfullyUnstaged) {
     // eslint-disable-next-line no-await-in-loop -- bounded IO: one recursive data-dir delete at a time
-    await removePath(locations.pluginDataDir(name, cleaned));
+    const removed = await removePath(locations.pluginDataDir(name, cleaned));
+    if (!removed && !removal.recordDeleted) {
+      warnings.push(`Saved data may remain for ${cleaned}@${name} [${locations.scope}].`);
+    }
   }
 
-  if (removal.recordDeleted) {
-    await removeMarketplaceFootprint(locations, name, removal.sourceKind);
+  // Removing the entire directory can clear a file that a per-plugin attempt missed.
+  if (
+    removal.recordDeleted &&
+    !(await removeMarketplaceFootprint(locations, name, removal.sourceKind))
+  ) {
+    warnings.push(`Saved data may remain for ${name} [${locations.scope}].`);
   }
+
+  return warnings;
 }
 
 /**
@@ -1282,6 +1300,7 @@ async function runRemoveOutcome(
   const workflowKept: string[] = []; // the ones among them that left a workflow file in place
   const mcpConfigNotices: McpConfigNotice[] = [];
   const hooksDropped: string[] = [];
+  let dataWarnings: readonly string[] = [];
   let removal: RemoveLockResult = { sourceKind: undefined, recordDeleted: false };
 
   // CFG-03 sentinel: a synthetic throw signaling the lock body aborted on an
@@ -1308,7 +1327,12 @@ async function runRemoveOutcome(
           hooksDropped,
           cfgInvalidSentinel,
         });
-        await removeCommittedData(locations, opts.name, successfullyUnstaged, removal);
+        dataWarnings = await removeCommittedData(
+          locations,
+          opts.name,
+          successfullyUnstaged,
+          removal,
+        );
       },
       opts.stateTransaction,
     );
@@ -1345,7 +1369,7 @@ async function runRemoveOutcome(
     const rows: Single<MarketplaceRows<RemoveRowMsg>> = [
       { ...row, plugins: [...completed, ...row.plugins] },
     ];
-    notifyWithContext(opts.ctx, opts.run, REMOVE_CONTEXT, rows, undefined, "single");
+    notifyRemoval(opts, rows, dataWarnings);
     notifyMcpConfigNotices(opts.ctx, opts.run, mcpConfigNotices);
     return {
       status: "failed",
@@ -1369,6 +1393,7 @@ async function runRemoveOutcome(
   if (failedPlugins.length > 0) {
     return emitPartialFailure({
       opts,
+      dataWarnings,
       orchestrated,
       resolvedScope: resolved.scope,
       successfullyUnstaged,
@@ -1379,7 +1404,7 @@ async function runRemoveOutcome(
   }
 
   if (!orchestrated) {
-    emitCleanRemoval(opts, resolved.scope, successfullyUnstaged, workflowKept);
+    emitCleanRemoval(opts, resolved.scope, successfullyUnstaged, workflowKept, dataWarnings);
     notifyMcpConfigNotices(opts.ctx, opts.run, mcpConfigNotices);
   }
 
@@ -1434,14 +1459,16 @@ function emitCleanRemoval(
   scope: Scope,
   successfullyUnstaged: readonly string[],
   workflowKept: readonly string[],
+  dataWarnings: readonly string[],
 ): void {
   const removedRows: Single<MarketplaceRows<RemoveRowMsg>> = [
     {
       name: opts.name,
       scope,
       status: "removed",
+      ...(dataWarnings.length > 0 && { severity: "warning" }),
       plugins: successfullyUnstaged.map((name) => unstagedPluginRow(name, workflowKept)),
     },
   ];
-  notifyWithContext(opts.ctx, opts.run, REMOVE_CONTEXT, removedRows, undefined, "single");
+  notifyRemoval(opts, removedRows, dataWarnings);
 }

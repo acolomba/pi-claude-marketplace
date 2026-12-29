@@ -244,3 +244,84 @@ Feature: Plugin TUI reinstall
       | file | text |
       | app-skill/ | |
       | app-skill/SKILL.md | ---\nname: app-skill\ndescription: A skill of app 1.0.0.\npi-claude-marketplace: {"names":["app:app-skill","app-skill"],"pluginRoot":"{project dir}/.pi/pi-claude-marketplace/plugin-clones/aac23a0f5f30-{app revision 1}","pluginData":"{project dir}/.pi/pi-claude-marketplace/data/gits/app"}\n---\n\nVersion 1.0.0.\n |
+
+  Scenario: Reinstall reports a saved data cleanup failure
+    Given the marketplace "tools" is published as a dir source
+    Given the marketplace "tools" offers these plugins:
+      | name | version |
+      | app  | 1.0.0   |
+    Given the marketplace "tools" is added to the project scope
+    Given the user has run "/claude:plugin install app@tools --scope project"
+    Given the plugin "app@tools" has written the file "notes.txt" with the text "Notes of app" to its data directory in the project scope
+    Given the saved data of "app@tools" in the project scope is read-only
+    Given the marketplace "tools" offers these plugins:
+      | name | version |
+      | app  | 2.0.0   |
+    When the user opens the plugin picker with "/claude:plugin browse" in pi's terminal
+    When the user presses "Right Enter Down Down Enter" in the plugin browser
+    Then the plugin browser shows these rows:
+      """
+      ‹ Reinstall · app
+      Scope: Project (this repository)
+      Configuration: Base
+      ❯ [ ] Keep data
+      Without it, the plugin's saved data is deleted.
+      Reinstall
+      """
+    When the user presses "End Enter" in the plugin browser
+    Then the installation record of the project scope holds these plugins:
+      | id        | version | enabled |
+      | app@tools | 2.0.0   | true    |
+    Then the reinstall has kept the file "notes.txt" with the text "Notes of app" of "app@tools" in the project scope
+    Then the browser reports "✓ Reinstalled app: 1.0.0 → 2.0.0. Saved data may remain." and "Version:      2.0.0" with reload
+    When the user presses "Escape Right Right Enter" in the plugin browser
+    Then the plugin browser shows these rows:
+      """
+      ‹ Message
+      Reinstalled app: 1.0.0 → 2.0.0. Saved data may remain.
+      Scope: [project]
+      /claude:plugin reinstall app@tools --scope project
+      ❯ Open plugin
+      Dismiss message
+      Changes applied. Reload now ^R
+      """
+
+  Scenario: A bulk reinstall reports the plugin whose saved data may remain
+    Given the marketplace "tools" is published as a dir source
+    Given the marketplace "tools" offers these plugins:
+      | name | version |
+      | app  | 1.0.0   |
+      | lib  | 1.0.0   |
+    Given the marketplace "tools" is added to the project scope
+    Given the user has run "/claude:plugin install app@tools --scope project"
+    Given the user has run "/claude:plugin install lib@tools --scope project"
+    Given the plugin "app@tools" has written the file "notes.txt" with the text "Notes of app" to its data directory in the project scope
+    Given the saved data of "app@tools" in the project scope is read-only
+    When the user opens the plugin picker with "/claude:plugin browse" in pi's terminal
+    When the user presses "Right Right Enter Down Down Down Enter" in the plugin browser
+    Then the plugin browser shows these rows:
+      """
+      ‹ Reinstall plugins · tools
+      Scope: Project (this repository)
+      Configurations: (x) All  ( ) Local only
+      ❯ [ ] Keep data
+      Without it, the plugins' saved data is deleted.
+      Reinstall
+      """
+    When the user presses "End Enter" in the plugin browser
+    Then the reinstall has removed the data directory of "lib@tools" from the project scope
+    Then the reinstall has kept the file "notes.txt" with the text "Notes of app" of "app@tools" in the project scope
+    When the user presses "Escape Right Enter" in the plugin browser
+    Then the plugin browser shows these rows:
+      """
+      ‹ Message
+      Reinstalled 2 plugins of tools.
+      app@tools [project]: reinstalled.
+      Saved data may remain
+      lib@tools [project]: reinstalled.
+      Scope: [project]
+      /claude:plugin reinstall @tools --scope project
+      ❯ Open marketplace
+      Dismiss message
+      Changes applied. Reload now ^R
+      """

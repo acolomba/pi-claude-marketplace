@@ -1,5 +1,6 @@
 import assert from "node:assert/strict";
 import {
+  chmod,
   mkdir,
   mkdtemp,
   readFile,
@@ -556,6 +557,45 @@ test("invalidates a partial removal while retaining failed plugin data", async (
       message:
         "Some operations have failed.\n\n⊘ partial-invalidation [project] (failed)\n  ○ alpha (uninstalled)\n  ⊘ beta (failed) {permission denied}\n    cause: beta denied\n\n/reload to pick up changes",
       severity: "error",
+    },
+  ]);
+  notification.verifyInteractions();
+});
+
+test("Marketplace removal warns when saved data from a previous uninstall survives", async (t) => {
+  // arrange
+  const { cwd, locations } = await projectCase(t);
+  await seedMarketplace(locations, { cwd, name: "tools", source: pathSource("./tools") });
+  const directory = await locations.pluginDataDir("tools", "old");
+  await mkdir(directory, { recursive: true });
+  const file = path.join(directory, "notes.txt");
+  await writeFile(file, "notes");
+  const notification = notificationBoundary(1);
+  await chmod(directory, 0o555);
+
+  // act
+  try {
+    await removeMarketplace({
+      hooksRouting,
+      completionCache: createCompletionCache(),
+      ctx: notification.ctx,
+      run: notification.run,
+      name: "tools",
+      scope: "project",
+      cwd,
+    });
+  } finally {
+    await chmod(directory, 0o755);
+  }
+
+  // assert
+  assert.deepStrictEqual((await loadState(locations.extensionRoot)).marketplaces, {});
+  assert.strictEqual(await readFile(file, "utf8"), "notes");
+  assert.deepStrictEqual(notification.calls, [
+    {
+      severity: "warning",
+      message:
+        "A marketplace operation needs attention.\n\n● tools [project] (removed)\n\nSaved data may remain for tools [project].",
     },
   ]);
   notification.verifyInteractions();
@@ -1373,7 +1413,7 @@ test("preserves the state record after state-save failure while retaining commit
   retryNotification.verifyInteractions();
 });
 
-test("keeps exact partial state and silent cleanup residue before retry convergence", async (testContext) => {
+test("reports the removed plugin with residual data before retrying a partial removal", async (testContext) => {
   // arrange
   const { cwd, locations } = await projectCase(testContext);
   const marketplace = "partial-marketplace";
@@ -1488,7 +1528,7 @@ test("keeps exact partial state and silent cleanup residue before retry converge
   assert.deepStrictEqual(firstNotification.calls, [
     {
       message:
-        "Some operations have failed.\n\n⊘ partial-marketplace [project] (failed)\n  ○ alpha (uninstalled)\n  ○ gamma (uninstalled)\n  ⊘ beta (failed) {permission denied}\n    cause: beta cascade denied\n\n/reload to pick up changes",
+        "Some operations have failed.\n\n⊘ partial-marketplace [project] (failed)\n  ○ alpha (uninstalled)\n  ○ gamma (uninstalled)\n  ⊘ beta (failed) {permission denied}\n    cause: beta cascade denied\n\nSaved data may remain for alpha@partial-marketplace [project].\n\n/reload to pick up changes",
       severity: "error",
     },
   ]);

@@ -756,7 +756,11 @@ export function removeEnd(
   fact?: RemoveFact,
   needers?: Needers,
 ): MarketEnd {
-  return withNotices(items, (rows) => removalResult(rows, command, markets, fact, needers));
+  const end = withNotices(items, (rows) => removalResult(rows, command, markets, fact, needers));
+  const warnings = items.flatMap(({ presentation }) =>
+    presentation.kind === "cascade" ? (presentation.advisories ?? []) : [],
+  );
+  return { ...end, text: [end.text, ...warnings.map(shownText)].join(" ") };
 }
 
 function removalResult(

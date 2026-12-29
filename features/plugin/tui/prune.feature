@@ -482,3 +482,53 @@ Feature: Plugin TUI prune
       """
     When the user presses "Escape Escape" in the plugin browser
     Then the plugin picker is closed without a duplicate notice
+
+  Scenario: Prune reports saved data it could not delete
+    Given the marketplace "tools" is published as a dir source
+    Given the marketplace "tools" offers these plugins with dependencies:
+      | name | version | dependencies |
+      | app  | 1.0.0   |              |
+      | gone | 1.0.0   | lib, old     |
+      | lib  | 1.0.0   |              |
+      | old  | 1.0.0   |              |
+    Given the marketplace "tools" is added to the user scope
+    Given the user has run "/claude:plugin install app@tools --scope user"
+    Given the user has run "/claude:plugin install gone@tools --scope user"
+    Given the user has run "/claude:plugin uninstall gone@tools --scope user"
+    Given the plugin "lib@tools" has written the file "notes.txt" with the text "Notes of lib" to its data directory in the user scope
+    Given the plugin "old@tools" has written the file "notes.txt" with the text "Notes of old" to its data directory in the user scope
+    Given the saved data of "lib@tools" in the user scope is read-only
+    When the user opens the plugin picker with "/claude:plugin browse" in pi's terminal
+    When the user presses "Right Ctrl+A End Enter" in the plugin browser
+    Then the plugin browser shows these rows:
+      """
+      ‹ Prune
+      ❯ Scope: ( ) Project (this repository)  (x) User (all projects)
+      [ ] Dry run
+      The saved data of what it removes is deleted.
+      Prune
+      """
+    When the user presses "End Enter" in the plugin browser
+    Then the installation record of the user scope holds these plugins:
+      | id        | version | enabled |
+      | app@tools | 1.0.0   | true    |
+    Then the data directory of "lib@tools" in the user scope holds these files:
+      | file      | text         |
+      | notes.txt | Notes of lib |
+    Then the prune has removed the data directory of "old@tools" from the user scope
+    When the user presses "Escape Escape" in the plugin browser
+    Then the plugin picker is closed without a duplicate notice
+    When the user opens the plugin picker with "/claude:plugin browse" in pi's terminal
+    When the user presses "Right Right Right Enter" in the plugin browser
+    Then the plugin browser shows these rows:
+      """
+      ‹ Message
+      Pruned 2 unused dependencies: lib@tools, old@tools
+      lib@tools [user]: removed.
+      Saved data may remain.
+      old@tools [user]: removed.
+      Scope: [user]
+      /claude:plugin prune --scope user
+      ❯ Dismiss message
+      Changes applied. Reload now ^R
+      """

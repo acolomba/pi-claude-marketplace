@@ -114,11 +114,8 @@ import type { TestContext } from "node:test";
 // Test taxonomy (PRD §5.2.2 PU-1..8):
 //   PU-1: order skills -> commands -> agents -> mcp (covered by end-state assertion;
 //         the order is encoded inside cascadeUnstagePlugin per the D-03 corollary)
-//   PU-2: state commit BEFORE pluginDataDir cleanup (state mutation still asserted;
-//         the warning surface is dropped per D-19-01)
+//   PU-2: state commit before cleanup, with a warning if data survives
 //   PU-3: failures earlier than data-dir cleanup abort the state commit
-//   PU-4: (DROPPED per D-19-01) -- data-dir cleanup leak is not a user surface;
-//         the rm() call still runs.
 //   PU-5: silent converge -- record already absent -> no notification
 //   PU-7: foreign-content propagation; agents-index row retained
 //   PU-8: reload hint per D-16-12 (always emitted on uninstalled variant)
@@ -853,12 +850,34 @@ test("WLIF-03: uninstalling a plugin with an empty workflow inventory touches no
   });
 });
 
-// PU-2 (state commit BEFORE data-dir cleanup; cleanup leaks SWALLOWED
-// per D-19-01 -- the rm() still runs; only the user-visible warning surface
-// is gone). There is no PU-4 warning assertion; PU-2's state-record
-// removal under a cleanup leak is the binding behavior.
+test("Prune receives a safe error for a removed member whose data survived", async (t) => {
+  // arrange
+  const cwd = await mkdtemp(path.join(tmpdir(), "prune-data-"));
+  const locations = locationsFor("project", cwd);
+  const directory = await locations.pluginDataDir("mp", "lib");
+  await mkdir(directory, { recursive: true });
+  await writeFile(path.join(directory, "notes"), "saved");
+  t.after(async () => {
+    await chmod(directory, 0o755);
+    await rm(cwd, { recursive: true, force: true });
+  });
+  await chmod(directory, 0o555);
 
-test("PU-2: pluginDataDir rm failure leaves state record removed; cleanup leak SWALLOWED per D-19-01", async () => {
+  // act
+  const result = REAL_UNINSTALL_TRANSACTION.runPostCommitCleanup({
+    locations,
+    completionCache: createCompletionCache(),
+    marketplace: "mp",
+    plugin: "lib",
+    pluginRoot: undefined,
+    keepData: false,
+  });
+
+  // assert
+  await assert.rejects(result, { message: "Saved data may remain." });
+});
+
+test("Uninstall warns of saved data after committing the removal", async () => {
   await withHermeticHome(async () => {
     const cwd = await mkdtemp(path.join(tmpdir(), "uninstall-pu2-"));
     try {
@@ -866,24 +885,11 @@ test("PU-2: pluginDataDir rm failure leaves state record removed; cleanup leak S
       const locations = locationsFor("project", cwd);
       await seedFullPlugin(locations, "mp", "hello", cwd);
 
-      // Force the pluginDataDir rm to fail: write a file at the dataDir path
-      // (not a directory) and then chmod the parent so rm cannot remove it.
-      // The simplest reproducible failure is to mount a regular FILE at the
-      // expected dir path; `rm({recursive:true})` succeeds on a regular file,
-      // so instead we make the parent read-only AFTER placing a file inside.
-      //
-      // Reliable approach: create the dataDir as a directory containing a
-      // file, then chmod the dataDir to 0o555 (read+execute, no write). On
-      // POSIX this prevents unlink of the contained file -> rm reports EACCES.
       const dataDir = await locations.pluginDataDir("mp", "hello");
       await mkdir(dataDir, { recursive: true });
-      await writeFile(path.join(dataDir, "guard.txt"), "guard");
-      // Chmod the PARENT (the marketplaceDataDir) to 0o555 so unlink of
-      // dataDir/guard.txt fails AND rmdir of dataDir fails. Simpler than
-      // chmod-ing dataDir itself which only blocks the file unlink (rmdir
-      // of an empty dir would still succeed once we chmod it back).
-      const parent = await locations.marketplaceDataDir("mp");
-      await chmod(parent, 0o555);
+      const file = path.join(dataDir, "guard.txt");
+      await writeFile(file, "guard");
+      await chmod(dataDir, 0o555);
 
       const { ctx, run, notifications } = makeCtx();
 
@@ -899,7 +905,7 @@ test("PU-2: pluginDataDir rm failure leaves state record removed; cleanup leak S
         });
       } finally {
         // Restore perms so the tmpdir cleanup works.
-        await chmod(parent, 0o755);
+        await chmod(dataDir, 0o755);
       }
 
       // assert
@@ -907,22 +913,12 @@ test("PU-2: pluginDataDir rm failure leaves state record removed; cleanup leak S
       const after = await loadState(locations.extensionRoot);
       assert.equal("hello" in (after.marketplaces["mp"]?.plugins ?? {}), false);
 
-      // D-19-01: V2 emits EXACTLY one notification -- the success row. The
-      // cleanup leak still occurred (the parent dir is chmod 0o555 so rm
-      // failed) but the warning surface is gone; the rm() call inside
-      // uninstall.ts's try/catch swallowed the error silently.
+      assert.equal(await readFile(file, "utf8"), "guard");
       assert.equal(notifications.length, 1);
       assert.equal(notifications[0]?.severity, "warning");
       assert.equal(
         notifications[0]?.message,
-        "A plugin operation needs attention.\n\n● mp [project]\n  ○ hello v0.0.1 (uninstalled) {stale workflow command}\n\n/reload to pick up changes",
-      );
-      // Defense-in-depth: the dropped warning content (the leaked
-      // dataDir path) MUST NOT appear in any notification.
-      assert.equal(
-        (notifications[0]?.message ?? "").includes(dataDir),
-        false,
-        `D-19-01: dropped warning must not surface the leaked path; got "${notifications[0]?.message ?? ""}"`,
+        "A plugin operation needs attention.\n\n● mp [project]\n  ○ hello v0.0.1 (uninstalled) {stale workflow command}\n\nSaved data may remain for hello@mp [project].\n\n/reload to pick up changes",
       );
     } finally {
       // Tmpdir teardown handles the rest.

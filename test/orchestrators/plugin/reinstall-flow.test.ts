@@ -1389,18 +1389,7 @@ test("PRL-10 / RINST-01: unconditional overwrite of foreign previous agent conte
   });
 });
 
-test("PRL-12: cache and data cleanup failures are SILENTLY swallowed after successful reinstall (V1 warning surface DROPPED per D-19-01)", async () => {
-  // D-19-01 DROPS the two standalone-mode warning surfaces (bridgeWarnings
-  // + maintenanceWarnings) that would otherwise fire after a successful
-  // reinstall when the post-state-commit cache/data cleanup paths failed:
-  // the underlying try/catch is retained (the side effects --
-  // dropMarketplaceCache + rm -- still attempt to run), but the
-  // user-visible warning surface is gone. The primary success
-  // notification still fires.
-  //
-  // The orchestrated-mode `notes` field accumulation is asserted in the
-  // PRL-13-quiet test below; this test asserts the standalone-mode
-  // user-visible flow.
+test("Reinstall warns about saved data without exposing the filesystem error", async () => {
   await withHermeticHome(async () => {
     const cwd = await mkdtemp(path.join(tmpdir(), "reinstall-cleanup-warning-"));
     try {
@@ -1430,15 +1419,13 @@ test("PRL-12: cache and data cleanup failures are SILENTLY swallowed after succe
 
       // assert
       assert.equal(outcome.partition, "reinstalled");
-      // Exactly one notification (the V2 success cascade); zero warnings.
-      assert.equal(notifications.length, 1);
-      assert.equal(errorNotifications(notifications).length, 0);
-      assert.equal(notifications.filter((n) => n.severity === "warning").length, 0);
-      // Defense-in-depth: the dropped warning text MUST NOT leak into the
-      // success notification's message.
-      const body = notifications[0]?.message ?? "";
-      assert.equal(body.includes("cache drop failed"), false);
-      assert.equal(body.includes("data cleanup failed"), false);
+      assert.deepStrictEqual(notifications, [
+        {
+          severity: "warning",
+          message:
+            "A plugin operation needs attention.\n\n● mp [project]\n  ● hello v1.0.0 (reinstalled)\n    cause: Saved data may remain\n\n/reload to pick up changes",
+        },
+      ]);
     } finally {
       await rm(cwd, { recursive: true, force: true });
     }
@@ -1605,7 +1592,6 @@ test("PRL-13 / D-PL1-17: quiet render notes the data cleanup deferral and no cac
         resources: { skill: "old skill" },
         install: true,
       });
-      const dataDir = await locationsFor("project", cwd).pluginDataDir("mp", "hello");
       const { ctx, run, notifications } = makeCtx();
 
       // act
@@ -1627,7 +1613,7 @@ test("PRL-13 / D-PL1-17: quiet render notes the data cleanup deferral and no cac
       assert.equal(outcome.partition, "reinstalled");
       assert.deepEqual(notifications, []);
       assert.deepStrictEqual(outcome.notes, [
-        `warning: Plugin "hello" reinstalled; data cleanup deferred at ${dataDir}: data cleanup failed`,
+        "warning: Saved data may remain for hello@mp [project].",
       ]);
     } finally {
       await rm(cwd, { recursive: true, force: true });
@@ -9086,7 +9072,6 @@ test("retry proof: reinstall: a plugin-data-dir maintenance failure keeps the di
         install: true,
       });
       await writePluginTree(seeded.pluginRoot, "hello", { skill: "new skill" });
-      const dataDir = await locations.pluginDataDir("mp", "hello");
       const firstSchedule: string[] = [];
       const secondSchedule: string[] = [];
       const activeSchedule = { current: firstSchedule };
@@ -9132,7 +9117,7 @@ test("retry proof: reinstall: a plugin-data-dir maintenance failure keeps the di
       // assert
       assert.equal(first.partition, "reinstalled");
       assert.deepStrictEqual(first.notes, [
-        `warning: Plugin "hello" reinstalled; data cleanup deferred at ${dataDir}: data directory removal refused`,
+        "warning: Saved data may remain for hello@mp [project].",
       ]);
       assert.equal(first.discoveryWarnings, undefined);
       assert.equal(second.partition, "reinstalled");
