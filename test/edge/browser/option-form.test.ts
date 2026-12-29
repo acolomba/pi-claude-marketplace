@@ -29,7 +29,9 @@ function open(
   const submissions: (readonly TypedOption[])[] = [];
   const terminal = { rows: 24, columns: 80 };
   const form = new OptionForm({
-    title: "demo@catalog [project]",
+    plugin: "demo",
+    marketplace: "catalog",
+    scope: "project",
     selection: { fields, expected: "identity", preview, unread: [] },
     theme: { fg: (_color, text) => text, bold: (text) => text, inverse: (text) => "|" + text },
     tui: { terminal, requestRender: () => undefined },
@@ -78,6 +80,105 @@ test("Save requires a deliberate choice even when the first choice is visible", 
     "↑↓ Move · Enter Save · Esc Cancel",
   ]);
   assert.deepStrictEqual(submissions, [[{ key: "mode", text: "red" }]]);
+});
+
+test("the focused selector shows the full choice and saves the one on screen", () => {
+  // arrange
+  const prefix = "a".repeat(63);
+  const { press, render, submissions, terminal } = open([
+    { ...MODE, required: true, choices: [prefix + "x", prefix + "y"] },
+  ]);
+  terminal.columns = 60;
+  terminal.rows = 20;
+
+  // act
+  const first = render();
+  press("\x1b[C");
+  const second = render();
+  terminal.columns = 80;
+  const wide = render();
+  press("\r");
+
+  // assert
+  assert.deepStrictEqual(first.slice(2, 5), ["◀ 1 of 2 ▶", "a".repeat(56), "aaaaaaax"]);
+  assert.deepStrictEqual(second.slice(2, 5), ["◀ 2 of 2 ▶", "a".repeat(56), "aaaaaaay"]);
+  assert.deepStrictEqual(wide.slice(1, 3), [
+    "❯ Mode (mode) · required, unset  ◀ 2 of 2 ▶",
+    prefix + "y",
+  ]);
+  assert.deepStrictEqual(submissions, [[{ key: "mode", text: prefix + "y" }]]);
+});
+
+test("a wrapped choice leaves the focused field and its description visible", () => {
+  // arrange
+  const { form, press, terminal } = open([
+    ...Array<OptionField>(5).fill(MODE),
+    { ...MODE, required: true, choices: ["界".repeat(64)] },
+  ]);
+  terminal.columns = 60;
+  terminal.rows = 20;
+
+  // act
+  press(DOWN, DOWN, DOWN, DOWN, DOWN);
+  const frame = form.render(60);
+
+  // assert
+  assert.equal(frame.length, 20);
+  assert.ok(frame.every((line) => visibleWidth(line) <= 60));
+  assert.deepStrictEqual(frame.slice(9, 14), [
+    "  ❯ Mode (mode) · required, unset",
+    "    ◀ 1 of 1 ▶",
+    "    " + "界".repeat(28),
+    "    " + "界".repeat(28),
+    "    " + "界".repeat(8),
+  ]);
+  assert.equal(frame[17], "  Choose a mode.");
+});
+
+for (const { current, key, text } of [
+  { current: "off", key: "\x1b[C", text: "true" },
+  { current: " NO ", key: "\x1b[D", text: "true" },
+  { current: "0", key: "\x1b[C", text: "true" },
+  { current: "FaLsE", key: "\x1b[D", text: "true" },
+  { current: "yes", key: "\x1b[C", text: "false" },
+  { current: "On", key: "\x1b[D", text: "false" },
+]) {
+  test(`one arrow toggles ${current} to ${text}`, () => {
+    // arrange
+    const { press, submissions } = open([{ ...MODE, type: "boolean", state: "set", current }]);
+
+    // act
+    press(key, "\r");
+
+    // assert
+    assert.deepStrictEqual(submissions, [[{ key: "mode", text }]]);
+  });
+}
+
+test("returning to the saved choice preserves its spelling", () => {
+  // arrange
+  const { press, submissions } = open([{ ...MODE, type: "boolean", state: "set", current: "Off" }]);
+
+  // act
+  press("\x1b[D", "\x1b[C", "\r");
+
+  // assert
+  assert.deepStrictEqual(submissions, [[]]);
+});
+
+test("a saved list of booleans stays intact when the user skips it", () => {
+  // arrange
+  const { press, render, submissions } = open([
+    { ...MODE, type: "boolean", state: "set", multiple: true, current: "off,on" },
+  ]);
+
+  // act
+  const lines = render();
+  press("\r");
+
+  // assert
+  assert.equal(lines[1], "❯ Mode (mode) · optional, set  ◀ off,on ▶");
+  assert.deepStrictEqual(submissions, [[]]);
 });
 
 test("the footer shows how to choose a sole option or false", () => {
@@ -294,7 +395,9 @@ for (const color of ["\x1b[97m", "\x1b[30m", ""]) {
         bold: (text: string) => text,
       };
       const form = new OptionForm({
-        title: "demo@catalog",
+        plugin: "demo",
+        marketplace: "catalog",
+        scope: "project",
         theme,
         tui: { terminal: { columns: 60, rows: 20 }, requestRender: () => undefined },
         selection: { fields, preview: () => undefined, expected: "read", unread: [] },

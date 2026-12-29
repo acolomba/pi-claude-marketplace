@@ -3,6 +3,7 @@ import assert from "node:assert/strict";
 import { mkdir, readFile, writeFile } from "node:fs/promises";
 import path from "node:path";
 import { test, type TestContext } from "node:test";
+import { stripVTControlCharacters } from "node:util";
 
 import { It, mock, verify, when } from "strong-mock";
 
@@ -265,6 +266,47 @@ test("selecting a scoped plugin saves only there and restores the overview", asy
   assert.deepStrictEqual(notifications, [
     { message: "● catalog [user]\n  ● demo v1.0.0 (configured)" },
   ]);
+  verifyBoundary();
+});
+
+test("a long name leaves room for both scopes and the selected scope at 60 columns", async (t) => {
+  // arrange
+  const { cwd, project, user, demo } = await seed(t, { name: TEXT });
+  const plugins = { ["a".repeat(56)]: demo };
+  await seedState(project.extensionRoot, stateFor("project", "/sources/catalog", plugins));
+  await seedState(user.extensionRoot, stateFor("user", "/other", plugins));
+  const { ctx, verifyBoundary } = createNotificationBoundary(0, { value: cwd, reads: 1 });
+  const frames: string[][] = [];
+  const mount: Mount = (create) => {
+    const page = create(
+      { ...terminal(), terminal: { columns: 60, rows: 20 } },
+      THEME,
+      () => undefined,
+    );
+    frames.push(
+      page
+        .render(60)
+        .map((line) => stripVTControlCharacters(line).trim())
+        .filter(Boolean),
+    );
+    page.handleInput(frames.length === 1 ? "\r" : "\x1b");
+    return Promise.resolve();
+  };
+
+  // act
+  await runOptionSession({ ctx, run: runWithNothingLoaded(), origin: "manual", mount });
+
+  // assert
+  assert.deepStrictEqual(frames[0], [
+    "Configure plugin options",
+    "catalog",
+    "❯ " + "a".repeat(45) + "… [project]",
+    "name · Name · optional, unset",
+    "a".repeat(48) + "… [user]",
+    "name · Name · optional, unset",
+    "↑↓ Move · Enter Configure · Esc Close",
+  ]);
+  assert.equal(frames[1]?.[0], "Configure " + "a".repeat(29) + "…@catalog [project]");
   verifyBoundary();
 });
 

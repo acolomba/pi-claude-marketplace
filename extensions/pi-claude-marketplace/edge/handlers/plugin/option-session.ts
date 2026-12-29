@@ -126,8 +126,10 @@ async function choose(
         }
 
         const focused = index + offset === cursor;
-        const label = clean(entry.plugin) + " [" + entry.scopes.join(", ") + "]";
-        lines.push(cut((focused ? "  ❯ " : "    ") + label, width));
+        const scopes = " [" + entry.scopes.join(", ") + "]";
+        lines.push(
+          cut((focused ? "  ❯ " : "    ") + clean(entry.plugin), width - scopes.length) + scopes,
+        );
         const details = groups[index + offset];
         assert.ok(details);
         last = Math.max(0, details.length - (room - 2));
@@ -238,11 +240,12 @@ async function edit(
     return "skipped";
   }
 
-  const title = `${entry.plugin}@${entry.marketplace} [${scope}]`;
   let pairs: readonly TypedOption[] = [];
   await mount((tui, theme, close) => {
     const form = new OptionForm({
-      title,
+      plugin: entry.plugin,
+      marketplace: entry.marketplace,
+      scope,
       tui,
       theme,
       selection: { ...selection, fields },
