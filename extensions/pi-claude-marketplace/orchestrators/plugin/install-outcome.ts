@@ -239,6 +239,7 @@ export interface DirectoryPinRange {
 
 /** Inputs consumed by the guard-free install ledger. */
 export interface InstallLedgerOptions {
+  readonly replaces?: { readonly plugin: string };
   /** Context used only by the clone probe's authentication notification seam. */
   readonly ctx: NotificationContext;
   readonly run: NotificationRun;
@@ -1145,11 +1146,7 @@ export async function previewInstall(
   }
 
   const generatedNames = await discoverGeneratedNames(opts.plugin, preflight.installable);
-  assertNoCrossPluginConflicts(
-    opts.scope,
-    generatedNames,
-    removePluginRecord(preview, opts.marketplace, opts.plugin),
-  );
+  assertNoCrossPluginConflicts(opts.scope, generatedNames, withoutPreviewOwners(preview, opts));
   await assertWorkflowFolderFree(
     {
       cwd: opts.cwd,
@@ -1165,9 +1162,17 @@ export async function previewInstall(
     locations,
     { marketplace: opts.marketplace, plugin: opts.plugin },
     generatedNames.agents,
+    opts.replaces?.plugin,
   );
   await assertWorkflowNamesFree(state, locations, opts, generatedNames.workflows);
   return preflight.resolvedSha;
+}
+
+function withoutPreviewOwners(state: ExtensionState, opts: InstallLedgerOptions): ExtensionState {
+  const remaining = removePluginRecord(state, opts.marketplace, opts.plugin);
+  return opts.replaces
+    ? removePluginRecord(remaining, opts.marketplace, opts.replaces.plugin)
+    : remaining;
 }
 
 /**
@@ -1182,7 +1187,13 @@ async function assertWorkflowNamesFree(
   workflows: readonly string[],
 ): Promise<void> {
   const previousNames = await previousWorkflowNamesOf(state, opts);
-  const [taken] = await unownedWorkflowNames(locations, workflows, previousNames ?? []);
+  const outgoing =
+    opts.replaces &&
+    (await previousWorkflowNamesOf(state, { ...opts, plugin: opts.replaces.plugin }));
+  const [taken] = await unownedWorkflowNames(locations, workflows, [
+    ...(previousNames ?? []),
+    ...(outgoing ?? []),
+  ]);
   if (taken !== undefined) {
     throw new WorkflowTargetOccupiedError(taken, await takenWorkflowHolderOf(taken, state, opts));
   }
@@ -1402,7 +1413,7 @@ function takenWorkflowHolderOf(
   return workflowHolderOf(workflow, {
     cwd: opts.cwd,
     scope: opts.scope,
-    state: removePluginRecord(state, opts.marketplace, opts.plugin),
+    state: withoutPreviewOwners(state, opts),
     relate: opts.relateWorkflowDirs,
     readClaims: opts.readWorkflowClaims,
   });
@@ -1560,9 +1571,9 @@ async function runInstallLedgerBody(
         options: declaredOptions(resolveOptions(installCtx.resolved.declaredUserConfig)),
       });
       installCtx.skillsPrep = prep;
-      // Set before commit so undo can remove any dirs that were placed if
-      // commit fails mid-loop (partial rename success leaves K orphans).
-      installCtx.stagedSkillNames = prep.result.recorded.map((r) => r.generatedName);
+      // Rollback owns placed skills and stale directories. A file blocking the next target belongs to the user.
+      const placed: string[] = [];
+      installCtx.stagedSkillNames = placed;
       installCtx.stagedSkillRecords = prep.result.recorded;
       installCtx.forkCount += prep.result.forkCount ?? 0;
       // SKILL-01 / WARN-01: collect per-skill frontmatter degrade records.
@@ -1572,7 +1583,7 @@ async function runInstallLedgerBody(
 
       collectStagingWarnings(installCtx, prep.result.warnings);
 
-      const leak = await commitPreparedSkills(opts.removalOps, prep);
+      const leak = await commitPreparedSkills(opts.removalOps, prep, (name) => placed.push(name));
       if (installCtx.resolved.skillAgentHook === true && installCtx.stagedSkillNames.length > 0) {
         installCtx.agentHookFlags = { ...installCtx.agentHookFlags, skillAgentHook: true };
       }

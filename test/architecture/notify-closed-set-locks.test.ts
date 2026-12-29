@@ -132,6 +132,7 @@ const REASON_ENROLLMENT: Record<Reason, true> = {
   "engines mismatch": true,
   // D-CPL5-09
   "removed from marketplace": true,
+  renamed: true,
 };
 
 const STATUS_TOKEN_ENROLLMENT: Record<StatusToken, true> = {
@@ -240,7 +241,7 @@ const NOTIFICATION_KIND_ENROLLMENT: Record<
   "plugin-search": true,
 };
 
-test("OUT-08: Reason is the closed 89-entry reason set", () => {
+test("OUT-08: Reason is the closed 90-entry reason set", () => {
   // The set is append-only and its declared order is catalog-stable, so this
   // length is a tripwire: an additive drift has to be a deliberate bump made
   // here, in the same edit as the member. The MEMBERSHIP is pinned separately by
@@ -254,7 +255,7 @@ test("OUT-08: Reason is the closed 89-entry reason set", () => {
   const memberCount = Object.keys(REASON_ENROLLMENT).length;
 
   // assert
-  assert.strictEqual(memberCount, 89);
+  assert.strictEqual(memberCount, 90);
 });
 
 test("SNM-02: StatusToken is the closed 27-entry token set", () => {

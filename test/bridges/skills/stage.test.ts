@@ -2584,7 +2584,11 @@ describe("commitPreparedSkills", () => {
       pluginDataDir,
       resolved,
     });
-    const leak = await commitPreparedSkills(createRemovalOps(), prepared);
+    const placed: string[] = [];
+    const leak = await commitPreparedSkills(createRemovalOps(), prepared, (name) =>
+      placed.push(name),
+    );
+    assert.deepEqual(placed, [path.basename(path.dirname(targetFile))]);
     const committedBytes = await readFile(targetFile);
 
     // assert
@@ -2627,7 +2631,10 @@ describe("commitPreparedSkills", () => {
     assert.strictEqual(prepared.kind, "staged");
 
     // act
-    const leak = await commitPreparedSkills(createRemovalOps(), prepared);
+    const owned: string[] = [];
+    const leak = await commitPreparedSkills(createRemovalOps(), prepared, (name) =>
+      owned.push(name),
+    );
     const targetBytes = await readFile(
       path.join(locations.skillsTargetDir, "acme-alpha", "SKILL.md"),
       "utf8",
@@ -2653,6 +2660,7 @@ describe("commitPreparedSkills", () => {
     assert.strictEqual(resourceBytes, "new resource\n");
     assert.strictEqual(previousState, undefined);
     assert.strictEqual(staleState, undefined);
+    assert.deepEqual(owned, ["acme-alpha"]);
     assert.strictEqual(stagingState, undefined);
   });
 

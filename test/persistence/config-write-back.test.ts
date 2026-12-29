@@ -12,6 +12,8 @@ import {
   deleteMarketplaceConfigEntryWithCascade,
   deletePluginConfigEntries,
   deletePluginConfigEntry,
+  renamePluginConfigEntries,
+  withPluginKeyChanges,
   writeAutoapplyConfig,
   writeBatchedConfigEntries,
   writeMarketplaceConfigEntry,
@@ -786,5 +788,62 @@ describe("writeBatchedConfigEntries", () => {
     assert.strictEqual(configBytes, expectedBytes);
     assert.deepStrictEqual(Object.keys(stored.marketplaces ?? {}), expectedMarketplaceKeys);
     assert.deepStrictEqual(Object.keys(stored.plugins ?? {}), expectedPluginKeys);
+  });
+});
+
+test("key changes preserve order and the first declaration of an absent destination", () => {
+  // arrange
+  const entry = { enabled: true, extra: 42 };
+  const plugins = { first: entry, a: {}, middle: entry, b: {}, last: entry };
+  const changes = [
+    { from: "first", to: "one" },
+    { from: "a", to: "one" },
+    { from: "middle", to: "two" },
+    { from: "b", to: "last" },
+    { from: "last", to: "three" },
+  ];
+
+  // act
+  const result = withPluginKeyChanges({ plugins }, changes);
+
+  // assert
+  assert.deepEqual(Object.entries(result.plugins ?? {}), [
+    ["one", entry],
+    ["two", entry],
+    ["three", entry],
+  ]);
+  assert.deepEqual(Object.keys(plugins), ["first", "a", "middle", "b", "last"]);
+  assert.deepEqual(withPluginKeyChanges({}, changes), { plugins: {} });
+});
+
+test("a rename refuses a config outside its scope", async (t) => {
+  // arrange
+  const root = await mkdtemp(path.join(os.tmpdir(), "rename-config-"));
+  t.after(() => rm(root, { recursive: true, force: true }));
+
+  // act & assert
+  await assert.rejects(
+    renamePluginConfigEntries({}, path.join(root, "outside"), path.join(root, "inside"), []),
+    { name: "PathContainmentError" },
+  );
+  assert.deepEqual(await readdir(root), []);
+});
+
+test("one save moves a key and drops another", async (t) => {
+  // arrange
+  const root = await mkdtemp(path.join(os.tmpdir(), "rename-write-"));
+  t.after(() => rm(root, { recursive: true, force: true }));
+  const file = path.join(root, "claude-plugins.json");
+
+  // act
+  await renamePluginConfigEntries({ plugins: { old: { enabled: false }, gone: {} } }, file, root, [
+    { from: "old", to: "next" },
+    { from: "gone" },
+  ]);
+
+  // assert
+  assert.deepEqual(JSON.parse(await readFile(file, "utf8")), {
+    schemaVersion: 1,
+    plugins: { next: { enabled: false } },
   });
 });

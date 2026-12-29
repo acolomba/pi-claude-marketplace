@@ -452,3 +452,123 @@ test("the flag explains an ordinary uninstall and preserves the data folder", as
     },
   ]);
 });
+
+test("a listed successor takes the old key and previews the installed plugin's replacement", async (t) => {
+  // arrange
+  const scope = await setup(t, {
+    plugins: [{ name: "next", source: "./next" }],
+    renames: { gone: "next" },
+  });
+
+  // act
+  const changes = await planCatalogChanges(scope);
+
+  // assert
+  assert.equal(changes[0]?.reasons[0], "renamed");
+});
+
+const successor = { plugins: [{ name: "next", source: "./next" }], renames: { gone: "next" } };
+const nextInstall = {
+  scope: "project",
+  marketplace: "mp",
+  plugin: "next",
+  configSource: "base",
+} as const;
+
+test("a refused successor preserves its alias key and cancels only the proposed pair", async (t) => {
+  // arrange
+  const scope = await setup(t, successor);
+  const merged = mergeScopeConfigs(
+    {
+      marketplaces: { alias: { source: scope.state.marketplaces.mp.marketplaceRoot } },
+      plugins: { "gone@alias": {} },
+    },
+    {},
+  );
+  const input = { ...scope, merged };
+  const other = { ...nextInstall, plugin: "other" };
+  const initial = { ...plan, pluginsToInstall: [nextInstall, other] };
+
+  // act
+  const moves = await planCatalogChanges(input);
+  const accepted = withCatalogChanges(initial, moves);
+  const refused = await planCatalogChanges(input, { refused: new Set(["gone@mp"]) });
+  const after = withCatalogChanges(accepted, refused);
+
+  // assert
+  assert.equal(moves[0]?.newKey, "next@alias");
+  assert.deepEqual(accepted.pluginsToInstall, [{ ...nextInstall, replaces: "gone" }, other]);
+  assert.deepEqual(after.pluginsToUninstall, []);
+  assert.deepEqual(after.pluginsToInstall, [other]);
+  assert.deepEqual(
+    applyCatalogChanges(
+      {
+        merged,
+        base: {
+          status: "valid",
+          filePath: scope.locations.baseConfigJsonPath,
+          config: { plugins: { "gone@alias": {} } },
+        },
+        local: { status: "absent" },
+      },
+      refused,
+    ).plugins,
+    merged.plugins,
+  );
+});
+
+test("a written destination resumes the uninstall while an absent or disabled declaration authorizes no move", async (t) => {
+  // arrange
+  const scope = await setup(t, successor);
+  const pending = {
+    ...plan,
+    pluginsToUninstall: [{ scope: plan.scope, marketplace: "mp", plugin: "gone" }],
+    pluginsToInstall: [nextInstall],
+  };
+  const input = { ...scope, plan: pending };
+  const merged = mergeScopeConfigs({ plugins: { "next@mp": {} } }, {});
+
+  // act
+  const moves = await planCatalogChanges({ ...input, merged });
+  const resumed = withCatalogChanges(pending, moves);
+
+  // assert
+  assert.equal(resumed.pluginsToUninstall[0]?.keepData, true);
+  assert.equal(resumed.pluginsToInstall[0]?.replaces, "gone");
+  assert.deepEqual(await planCatalogChanges({ ...input, merged: mergeScopeConfigs({}, {}) }), []);
+  assert.deepEqual(
+    await planCatalogChanges({
+      ...scope,
+      merged: mergeScopeConfigs(
+        {
+          marketplaces: { mp: { source: scope.state.marketplaces.mp.marketplaceRoot } },
+          plugins: { "gone@mp": { enabled: false } },
+        },
+        {},
+      ),
+    }),
+    [],
+  );
+});
+
+test("a rename writes the successor in the existing file", async (t) => {
+  // arrange
+  const scope = await setup(t, successor);
+  await writeFile(
+    scope.locations.baseConfigJsonPath,
+    JSON.stringify({ plugins: { "gone@mp": { enabled: true } } }),
+  );
+
+  // act
+  const failure = await writeCatalogChanges(scope.locations, await planCatalogChanges(scope));
+
+  // assert
+  assert.equal(failure, undefined);
+  assert.deepEqual(
+    (JSON.parse(await readFile(scope.locations.baseConfigJsonPath, "utf8")) as { plugins: unknown })
+      .plugins,
+    {
+      "next@mp": { enabled: true },
+    },
+  );
+});

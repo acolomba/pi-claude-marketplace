@@ -134,3 +134,12 @@ export function createUpdateDependencyResolver(
     env,
   );
 }
+
+/** Bind the read-only dependency check for a catalog replacement. */
+export function createRenamePreview(
+  transaction: InstallTransaction,
+  hooksRouting: InstallHooksRouting,
+  completionCache: CompletionCache,
+): ReturnType<typeof INSTALL_PLANNING.createRenamePreview> {
+  return INSTALL_PLANNING.createRenamePreview(transaction, hooksRouting, completionCache);
+}

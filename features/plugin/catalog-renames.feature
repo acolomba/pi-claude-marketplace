@@ -413,24 +413,24 @@ Feature: Plugin catalog renames
       }
       """
     Given a config in scope project and layer local, with these marketplaces:
-      | name     | source                              | autoupdate |
-      | fixtures | {home}/marketplaces/fixtures        |            |
+      | name     | source                       | autoupdate |
+      | fixtures | {home}/marketplaces/fixtures |            |
     Given a config in scope project and layer local, with these plugins:
       | marketplace | plugin | enabled |
       | fixtures    | old    | true    |
     Given the config and installation record bytes of the project scope are remembered
     When the user runs "/claude:plugin apply --scope project"
     Then the result has these fields:
-      | kind                | reconcile-applied-cascade |
-      | severity            | error                     |
-      | needs reload        | false                     |
-      | tally label         | Reconcile                 |
-      | tally failures      | 1                         |
-      | tally warnings      | 0                         |
-      | summary             | A plugin operation has failed. |
+      | kind           | reconcile-applied-cascade      |
+      | severity       | error                          |
+      | needs reload   | false                          |
+      | tally label    | Reconcile                      |
+      | tally failures | 1                              |
+      | tally warnings | 0                              |
+      | summary        | A plugin operation has failed. |
     Then the result lists these plugins:
-      | marketplace name | marketplace scope | id           | name | status | reasons        | scope   | version | cause chain                     | cause truncated | leaks | rollback partial |
-      | fixtures         | project           | new@fixtures | new  | failed | source missing | project |         | the plugin "old" stays as it is | false           |       |                  |
+      | marketplace name | marketplace scope | id           | name | status | reasons        | scope   | cause chain                     | cause truncated | leaks | rollback partial |
+      | fixtures         | project           | new@fixtures | new  | failed | source missing | project | the plugin "old" stays as it is | false           |       |                  |
     Then the config and installation record bytes of the project scope are unchanged
     Then the installation record of the project scope holds these plugins:
       | id           | version | enabled |

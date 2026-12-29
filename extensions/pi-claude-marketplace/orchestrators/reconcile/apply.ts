@@ -20,6 +20,7 @@
 //     the missing-dependency install) in fixed order so each step's
 //     precondition is established by the previous step (D-PL2-01):
 //
+//        preview replacements and required dependencies -> write keys ->
 //        uninstall -> remove -> add -> install
 //                  -> [D-09-07 re-plan when a config install landed]
 //                  -> enable -> disable -> dependency-disable (LOAD-01)
@@ -716,7 +717,7 @@ async function applyPluginInstalls(
       // untouched: the install's own precedence gate answers only the absent
       // key. D-NBC-04 / RST-07: the reset rebuild asks for no stamp, so a bare
       // entry installs enabled, as declared, and no config is written.
-      applyDefaultEnabled: opts.installAsDeclared !== true,
+      applyDefaultEnabled: opts.installAsDeclared !== true && op.replaces === undefined,
       // D-NBC-04 / RST-03: the rebuild lands an entry declared `enabled:
       // false` disabled, and writes nothing, since the entry already says so.
       ...(opts.installAsDeclared === true && { honorDeclaredDisabled: true }),
@@ -2689,7 +2690,7 @@ async function applyScopes(
     const convergeFailures: PerEntryOutcome[] = [];
     try {
       // eslint-disable-next-line no-await-in-loop -- each scope's apply edits shared hooks routing
-      readResult = await settleCatalogChanges(opts.cwd, scope, readResult, outcomes);
+      readResult = await settleCatalogChanges(reader, opts, scope, readResult, outcomes);
       // eslint-disable-next-line no-await-in-loop -- run scopes in order under the shared routing lock
       await applyAndConverge(reader, restoreDeferredPin, opts, scope, readResult, {
         outcomes,

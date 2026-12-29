@@ -31,24 +31,24 @@ Feature: Plugin rename preflight
       }
       """
     Given a config in scope project and layer local, with these marketplaces:
-      | name     | source                              | autoupdate |
-      | fixtures | {home}/marketplaces/fixtures        |            |
+      | name     | source                       | autoupdate |
+      | fixtures | {home}/marketplaces/fixtures |            |
     Given a config in scope project and layer local, with these plugins:
       | marketplace | plugin | enabled |
       | fixtures    | old    | true    |
     Given the config and installation record bytes of the project scope are remembered
     When the user runs "/claude:plugin apply --scope project"
     Then the result has these fields:
-      | kind                | reconcile-applied-cascade |
-      | severity            | error                     |
-      | needs reload        | false                     |
-      | tally label         | Reconcile                 |
-      | tally failures      | 1                         |
-      | tally warnings      | 0                         |
-      | summary             | A plugin operation has failed. |
+      | kind           | reconcile-applied-cascade      |
+      | severity       | error                          |
+      | needs reload   | false                          |
+      | tally label    | Reconcile                      |
+      | tally failures | 1                              |
+      | tally warnings | 0                              |
+      | summary        | A plugin operation has failed. |
     Then the result lists these plugins:
-      | marketplace name | marketplace scope | id           | name | status | reasons           | scope   | version | cause chain                                                                                       | cause truncated | leaks | rollback partial |
-      | fixtures         | project           | new@fixtures | new  | failed | dependency failed | project |         | the plugin "old" stays as it is, Dependency "absent@fixtures" is not declared by its marketplace. | false           |       |                  |
+      | marketplace name | marketplace scope | id           | name | status | reasons           | scope   | cause chain                                                                                       | cause truncated | leaks | rollback partial |
+      | fixtures         | project           | new@fixtures | new  | failed | dependency failed | project | the plugin "old" stays as it is, Dependency "absent@fixtures" is not declared by its marketplace. | false           |       |                  |
     Then the config and installation record bytes of the project scope are unchanged
     Then the installation record of the project scope holds these plugins:
       | id           | version | enabled |
@@ -57,6 +57,13 @@ Feature: Plugin rename preflight
       | file      | text |
       | notes.txt | kept |
     When the user reloads pi
+    Then the session reports these results:
+      | kind    | severity | needs reload | needs apply | tally label       | tally failures | tally warnings | tally success count |
+      | cascade | info     | false        | true        | Reconcile pending | 0              | 0              | 2                   |
+    Then the results list these marketplaces and plugins:
+      | marketplace name | marketplace scope | id           | name | status         | reasons | scope   | version | cause chain                                    | cause truncated | leaks | rollback partial |
+      | fixtures         | project           | new@fixtures | new  | will install   |         | project |         |                                                |                 |       |                  |
+      | fixtures         | project           | old@fixtures | old  | will uninstall | renamed | project | 1.0.0   | renamed to "new" in the marketplace "fixtures" | false           |       |                  |
     Then the session offers these skills:
       | command          | description           |
       | /skill:old-skill | A skill of old 1.0.0. |
@@ -85,7 +92,7 @@ Feature: Plugin rename preflight
       """
     Given the user has run "/claude:plugin marketplace update fixtures --scope project"
     Given a config in scope project and layer local, with these marketplaces:
-      | name     | source                              | autoupdate |
+      | name     | source                               | autoupdate |
       | fixtures | https://{git host}/acme/fixtures.git |            |
     Given a config in scope project and layer local, with these plugins:
       | marketplace | plugin | enabled |
@@ -93,16 +100,17 @@ Feature: Plugin rename preflight
     Given the config and installation record bytes of the project scope are remembered
     When the user runs "/claude:plugin apply --scope project"
     Then the result has these fields:
-      | kind                | reconcile-applied-cascade |
-      | severity            | error                     |
-      | needs reload        | false                     |
-      | tally label         | Reconcile                 |
-      | tally failures      | 1                         |
-      | tally warnings      | 0                         |
-      | summary             | A plugin operation has failed. |
+      | kind           | reconcile-applied-cascade      |
+      | severity       | error                          |
+      | needs reload   | false                          |
+      | tally label    | Reconcile                      |
+      | tally failures | 1                              |
+      | tally warnings | 0                              |
+      | summary        | A plugin operation has failed. |
     Then the result lists these plugins:
-      | marketplace name | marketplace scope | id           | name | status | reasons          | scope   | version | cause chain                                                                                                                                                      | cause truncated | leaks | rollback partial |
-      | fixtures         | project           | new@fixtures | new  | failed | engines mismatch | project |         | the plugin "old" stays as it is, "new" 2.0.0 needs Claude Code >=99.0.0. This extension follows Claude Code {claude code release}. Update pi-claude-marketplace. | false           |       |                  |
+      | marketplace name | marketplace scope | id           | name | status | reasons          | scope   | cause chain                                                                                                                                                      | cause truncated | leaks | rollback partial |
+      | fixtures         | project           | new@fixtures | new  | failed | engines mismatch | project | the plugin "old" stays as it is, "new" 2.0.0 needs Claude Code >=99.0.0. This extension follows Claude Code {claude code release}. Update pi-claude-marketplace. | false           |       |                  |
+    Then the git host receives no request
     Then the config and installation record bytes of the project scope are unchanged
     Then the installation record of the project scope holds these plugins:
       | id           | version | enabled |
@@ -111,6 +119,13 @@ Feature: Plugin rename preflight
       | file      | text |
       | notes.txt | kept |
     When the user reloads pi
+    Then the session reports these results:
+      | kind    | severity | needs reload | needs apply | tally label       | tally failures | tally warnings | tally success count |
+      | cascade | info     | false        | true        | Reconcile pending | 0              | 0              | 2                   |
+    Then the results list these marketplaces and plugins:
+      | marketplace name | marketplace scope | id           | name | status         | reasons | scope   | version | cause chain                                    | cause truncated | leaks | rollback partial |
+      | fixtures         | project           | new@fixtures | new  | will install   |         | project |         |                                                |                 |       |                  |
+      | fixtures         | project           | old@fixtures | old  | will uninstall | renamed | project | 1.0.0   | renamed to "new" in the marketplace "fixtures" | false           |       |                  |
     Then the session offers these skills:
       | command          | description           |
       | /skill:old-skill | A skill of old 1.0.0. |
@@ -149,7 +164,7 @@ Feature: Plugin rename preflight
       """
     Given the user has run "/claude:plugin marketplace update fixtures --scope project"
     Given a config in scope project and layer local, with these marketplaces:
-      | name     | source                              | autoupdate |
+      | name     | source                               | autoupdate |
       | fixtures | https://{git host}/acme/fixtures.git |            |
     Given a config in scope project and layer local, with these plugins:
       | marketplace | plugin | enabled |
@@ -157,16 +172,20 @@ Feature: Plugin rename preflight
     Given the config and installation record bytes of the project scope are remembered
     When the user runs "/claude:plugin apply --scope project"
     Then the result has these fields:
-      | kind                | reconcile-applied-cascade |
-      | severity            | error                     |
-      | needs reload        | false                     |
-      | tally label         | Reconcile                 |
-      | tally failures      | 1                         |
-      | tally warnings      | 0                         |
-      | summary             | A plugin operation has failed. |
+      | kind           | reconcile-applied-cascade      |
+      | severity       | error                          |
+      | needs reload   | false                          |
+      | tally label    | Reconcile                      |
+      | tally failures | 1                              |
+      | tally warnings | 0                              |
+      | summary        | A plugin operation has failed. |
     Then the result lists these plugins:
-      | marketplace name | marketplace scope | id           | name | status | reasons           | scope   | version | cause chain                                                                                                                                                      | cause truncated | leaks | rollback partial |
-      | fixtures         | project           | new@fixtures | new  | failed | dependency failed | project |         | the plugin "old" stays as it is, "lib" 2.0.0 needs Claude Code >=99.0.0. This extension follows Claude Code {claude code release}. Update pi-claude-marketplace. | false           |       |                  |
+      | marketplace name | marketplace scope | id           | name | status | reasons           | scope   | cause chain                                                                                                                                                      | cause truncated | leaks | rollback partial |
+      | fixtures         | project           | new@fixtures | new  | failed | dependency failed | project | the plugin "old" stays as it is, "lib" 2.0.0 needs Claude Code >=99.0.0. This extension follows Claude Code {claude code release}. Update pi-claude-marketplace. | false           |       |                  |
+    Then the git host receives these requests:
+      | method | path                                                 | status |
+      | GET    | /acme/fixtures.git/info/refs?service=git-upload-pack | 200    |
+      | POST   | /acme/fixtures.git/git-upload-pack                   | 200    |
     Then the config and installation record bytes of the project scope are unchanged
     Then the installation record of the project scope holds these plugins:
       | id           | version | enabled |
@@ -175,6 +194,13 @@ Feature: Plugin rename preflight
       | file      | text |
       | notes.txt | kept |
     When the user reloads pi
+    Then the session reports these results:
+      | kind    | severity | needs reload | needs apply | tally label       | tally failures | tally warnings | tally success count |
+      | cascade | info     | false        | true        | Reconcile pending | 0              | 0              | 2                   |
+    Then the results list these marketplaces and plugins:
+      | marketplace name | marketplace scope | id           | name | status         | reasons | scope   | version | cause chain                                    | cause truncated | leaks | rollback partial |
+      | fixtures         | project           | new@fixtures | new  | will install   |         | project |         |                                                |                 |       |                  |
+      | fixtures         | project           | old@fixtures | old  | will uninstall | renamed | project | 1.0.0   | renamed to "new" in the marketplace "fixtures" | false           |       |                  |
     Then the session offers these skills:
       | command          | description           |
       | /skill:old-skill | A skill of old 1.0.0. |
@@ -207,9 +233,9 @@ Feature: Plugin rename preflight
     Given the user has run "/claude:plugin marketplace update fixtures --scope project"
     When the user runs "/claude:plugin apply --scope project"
     Then the command reports these results:
-      | kind                      | severity | needs reload | header                                                             | lines                                             |
-      | reconcile-applied-cascade | info     | true         |                                                                    |                                                   |
-      | diagnostic                | warning  | false        | Plugin "new" [project] installed; 1 declared component has a note. | Plugin dependency install failed (npm): no output |
+      | kind                      | severity | needs reload | tally label | tally failures | tally warnings | tally success count | header                                                   | lines                                             |
+      | reconcile-applied-cascade | info     | true         | Reconcile   | 0              | 0              | 2                   |                                                          |                                                   |
+      | diagnostic                | warning  | false        |             |                |                |                     | 1 post-install warning surfaced from reconcile installs. | Plugin dependency install failed (npm): no output |
     Then the results list these marketplaces and plugins:
       | marketplace name | marketplace scope | id           | name | status      | reasons            | scope   | version | cause chain                                    | cause truncated | leaks | rollback partial |
       | fixtures         | project           | old@fixtures | old  | uninstalled | renamed, data kept | project | 1.0.0   | renamed to "new" in the marketplace "fixtures" | false           |       |                  |
@@ -249,17 +275,18 @@ Feature: Plugin rename preflight
       """
     When the user runs "/claude:plugin apply --scope project"
     Then the result has these fields:
-      | kind                | reconcile-applied-cascade |
-      | severity            | error                     |
-      | needs reload        | true                      |
-      | tally label         | Reconcile                 |
-      | tally failures      | 1                         |
-      | tally warnings      | 0                         |
-      | tally success count | 1                         |
+      | kind                | reconcile-applied-cascade      |
+      | severity            | error                          |
+      | needs reload        | true                           |
+      | summary             | A plugin operation has failed. |
+      | tally label         | Reconcile                      |
+      | tally failures      | 1                              |
+      | tally warnings      | 0                              |
+      | tally success count | 1                              |
     Then the result lists these plugins:
       | marketplace name | marketplace scope | id           | name | status      | reasons            | scope   | version | cause chain                                    | cause truncated | leaks | rollback partial |
       | fixtures         | project           | old@fixtures | old  | uninstalled | renamed, data kept | project | 1.0.0   | renamed to "new" in the marketplace "fixtures" | false           |       |                  |
-      | fixtures         | project           | new@fixtures | new  | failed      | unknown            | project |         |                                                |                 |       |                  |
+      | fixtures         | project           | new@fixtures | new  | failed      | source missing     | project |         |                                                |                 |       |                  |
     Then the "claude-plugins.json" file of the project scope declares these plugins:
       | id           |
       | new@fixtures |
@@ -278,8 +305,8 @@ Feature: Plugin rename preflight
       | tally warnings      | 0                         |
       | tally success count | 1                         |
     Then the result lists these plugins:
-      | marketplace name | marketplace scope | id           | name | status    | reasons | scope   | version | cause chain | cause truncated | leaks | rollback partial |
-      | fixtures         | project           | new@fixtures | new  | installed |         | project | 1.0.0   |             |                 |       |                  |
+      | marketplace name | marketplace scope | id           | name | status    | reasons | scope   | version |
+      | fixtures         | project           | new@fixtures | new  | installed |         | project | 1.0.0   |
     Then the installation record of the project scope holds these plugins:
       | id           | version | enabled |
       | new@fixtures | 1.0.0   | true    |

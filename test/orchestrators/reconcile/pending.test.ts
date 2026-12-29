@@ -2131,3 +2131,37 @@ for (const absent of [true, false]) {
     },
   );
 }
+
+test("pending lists both names without checking the new source", async (t) => {
+  // arrange
+  const { cwd, project } = await createHermeticScopes(t, "rename");
+  const offered = { app: { version: "1.0.0" } };
+  const { manifestPath } = await stageDependencyScope(cwd, project, {
+    offered,
+    recorded: offered,
+    declared: [{ key: "app@tools", enabled: true }],
+  });
+  await stageOfferedPlugins(project, offered);
+  await writeUnder(
+    manifestPath,
+    JSON.stringify({
+      name: "tools",
+      owner: { name: "fixtures" },
+      plugins: [{ name: "next", source: "./missing" }],
+      renames: { app: "next" },
+    }),
+  );
+  const { ctx, notifications, verifyBoundary } = createNotificationBoundary(1);
+
+  // act
+  await pendingReconcile({ ctx, run: runWithNothingLoaded(), cwd, scope: "project" });
+
+  // assert
+  assert.deepEqual(notifications, [
+    pendingList([
+      "● next (will install)",
+      '○ app v1.0.0 (will uninstall) {renamed}\n    cause: renamed to "next" in the marketplace "tools"',
+    ]),
+  ]);
+  verifyBoundary();
+});

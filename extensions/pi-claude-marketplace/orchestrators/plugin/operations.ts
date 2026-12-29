@@ -30,6 +30,7 @@ import { createGetPluginInfo } from "./info.ts";
 import {
   createInstallMissingDependency,
   createInstallPlugin,
+  createRenamePreview,
   createUpdateDependencyResolver,
 } from "./install-flow.ts";
 import { runInstallLedger } from "./install-outcome.ts";
@@ -99,6 +100,14 @@ export function createInstallOperation(
   completionCache: CompletionCache,
 ): ReturnType<typeof createInstallPlugin> {
   return createInstallPlugin(INSTALL_TRANSACTION, hooksRouting, completionCache);
+}
+
+/** D-CPL5-09: bind the same owners without executing an install. */
+export function createRenamePreviewOperation(
+  hooksRouting: InstallHooksRouting,
+  completionCache: CompletionCache,
+): ReturnType<typeof createRenamePreview> {
+  return createRenamePreview(INSTALL_TRANSACTION, hooksRouting, completionCache);
 }
 
 /**

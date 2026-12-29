@@ -4,7 +4,7 @@
 
 import { componentPrefix } from "../../domain/name.ts";
 import { locationsFor } from "../../persistence/locations.ts";
-import { loadState } from "../../persistence/state-io.ts";
+import { loadState, type ExtensionState } from "../../persistence/state-io.ts";
 import { errorMessage, EngineRangeError } from "../../shared/errors.ts";
 import { notifyWithContext } from "../../shared/notify-context.ts";
 import { ownValue } from "../../shared/own-key.ts";
@@ -63,6 +63,7 @@ import {
   formatOrchestratedCause,
   withCloneNote,
 } from "./install.messaging.ts";
+import { recordedSourcePin, removePluginRecord } from "./shared.ts";
 import { collectInstallReachableMarketplaces, resolveInstallMarketplaceSource } from "./shared.ts";
 
 import type { ClaudeEnv } from "../../domain/claude-mcp-variables.ts";
@@ -606,9 +607,13 @@ export async function prepareInstallDependencyPlan(args: {
   readonly root: InstallDependencyPlanRoot;
   readonly cloneCandidates: Set<string>;
   readonly cloneProbe: typeof probeInstallClone;
+  readonly replacement?: { readonly state: ExtensionState; readonly plugin: string };
 }): Promise<DependencyPlanPorts> {
   const { owners, target, caller, context, root } = args;
-  const state = await loadState(target.locations.extensionRoot);
+  const { replacement } = args;
+  const state = replacement
+    ? removePluginRecord(replacement.state, root.marketplace, replacement.plugin)
+    : await loadState(target.locations.extensionRoot);
   const recordFor: TargetRecordFor = async (marketplace) =>
     (
       await resolveInstallMarketplaceSource({
@@ -661,7 +666,33 @@ export async function prepareInstallDependencyPlan(args: {
         tagMemo: context.constraintTagMemo,
         marketplaceTagMemo: context.constraintMarketplaceTagMemo,
       }),
-    preview: (member) => previewInstall(state, target.locations, ledgerOptionsFor(member)),
+    preview: (member) => {
+      const opts = ledgerOptionsFor(member);
+      if (replacement && member.key === root.key) {
+        return previewInstall(replacement.state, target.locations, {
+          ...opts,
+          replaces: { plugin: replacement.plugin },
+        });
+      }
+
+      const record =
+        replacement &&
+        ownValue(ownValue(state.marketplaces, member.marketplace)?.plugins, member.name);
+      return previewInstall(
+        state,
+        target.locations,
+        record
+          ? {
+              ...opts,
+              pinVersionOverride: record.version,
+              ...recordedSourcePin(record),
+              allowExistingRecord: true,
+              partial: !record.compatibility.installable,
+              consentView: "none",
+            }
+          : opts,
+      );
+    },
   };
 }
 

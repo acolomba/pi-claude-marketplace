@@ -12,6 +12,7 @@ import { createGitHubCloneNotes } from "../../../extensions/pi-claude-marketplac
 import {
   createInstallMissingDependency,
   createInstallPlugin,
+  createRenamePreview,
   createUpdateDependencyResolver,
 } from "../../../extensions/pi-claude-marketplace/orchestrators/plugin/install-flow.ts";
 import { createCompletionCache } from "../../../extensions/pi-claude-marketplace/shared/completion-cache.ts";
@@ -454,4 +455,22 @@ test("promoting an installed dependency picks up its optional plugins", async ()
     assert.strictEqual(notifications.length, 1);
     assert.match(notifications[0]?.message ?? "", /kit@mp v1.0.0 \(installed\)/u);
   });
+});
+
+test("binding a replacement check opens no transaction", () => {
+  // arrange
+  const transaction: InstallTransaction = {
+    runPhases: () => assert.fail("phase"),
+    withLockedStateTransaction: () => assert.fail("lock"),
+  };
+
+  // act
+  const preview = createRenamePreview(
+    transaction,
+    createHooksRouting(createHooksRuntime(), { readHooksJson }),
+    createCompletionCache(),
+  );
+
+  // assert
+  assert.equal(typeof preview, "function");
 });

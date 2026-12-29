@@ -5800,3 +5800,30 @@ test("the installed release explains the original offer", async (t) => {
     `0.0.1 is the newest release that works with Claude Code ${CLAUDE_CODE_VERSION}. Release 2.0.0 needs Claude Code >99.`,
   );
 });
+
+test("only the outgoing plugin gives up its generated names in a preview", async (t) => {
+  // arrange
+  const { cwd } = await createHermeticEnvironment(t, "rename-preview-");
+  const { state } = await seedPlugin(cwd, {
+    components: { skills: ["tool"], commands: ["deploy"], agents: ["agent"], workflows: ["ship"] },
+  });
+  const locations = locationsFor("project", cwd);
+  const opts = projectInstallOptions(cwd);
+  await runInstallLedger(state, locations, opts);
+  const mp = state.marketplaces.marketplace;
+  assert.ok(mp?.plugins.empty);
+  const renamed = {
+    ...state,
+    marketplaces: { marketplace: { ...mp, plugins: { old: mp.plugins.empty } } },
+  };
+  const before = structuredClone(renamed);
+
+  // act & assert
+  await assert.rejects(previewInstall(renamed, locations, opts), /conflict|colli|already|taken/i);
+  await assert.rejects(
+    previewInstall(renamed, locations, { ...opts, replaces: { plugin: "other" } }),
+    /conflict|colli|already|taken/i,
+  );
+  await previewInstall(renamed, locations, { ...opts, replaces: { plugin: "old" } });
+  assert.deepEqual(renamed, before);
+});

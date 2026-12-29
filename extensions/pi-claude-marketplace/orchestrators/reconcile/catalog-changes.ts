@@ -4,9 +4,13 @@ import { catalogFate } from "../../domain/catalog-renames.ts";
 import { findDependents } from "../../domain/dependency-orphans.ts";
 import { loadMarketplaceManifestDocument } from "../../domain/manifest.ts";
 import { recordedMarketplaceNameRefusal } from "../../domain/name.ts";
-import { loadConfig } from "../../persistence/config-io.ts";
+import { isDeclaredEnabled, loadConfig } from "../../persistence/config-io.ts";
 import { mergeScopeConfigs } from "../../persistence/config-merge.ts";
-import { deletePluginConfigEntries } from "../../persistence/config-write-back.ts";
+import {
+  renamePluginConfigEntries,
+  withPluginKeyChanges,
+  type PluginKeyChange,
+} from "../../persistence/config-write-back.ts";
 import { ownValue } from "../../shared/own-key.ts";
 import { withExistingScopeLock } from "../../transaction/with-state-guard.ts";
 import { buildScopeDeclarationIndex, withoutDisabledHolders } from "../plugin/dependency-index.ts";
@@ -24,6 +28,9 @@ import type { ReconcilePlan } from "./types.ts";
 
 /** D-CPL5-09: only a change with a key edits the configuration. */
 export interface CatalogChange {
+  readonly to?: string;
+  readonly newKey?: string;
+  readonly refused?: true;
   readonly marketplace: string;
   readonly from: string;
   readonly installed: boolean;
@@ -113,13 +120,75 @@ async function protectDependencies(
   });
 }
 
+export interface CatalogChangeRules {
+  readonly refused?: ReadonlySet<string>;
+}
+
+function renameOf(
+  entry: Candidate,
+  installed: boolean,
+  to: string,
+  merged: MergedConfig,
+  rules: CatalogChangeRules,
+): CatalogChange | undefined {
+  const { key, marketplace, from } = entry;
+  const newKey = to + (key === undefined ? "@" + marketplace : key.slice(from.length));
+  // After a completed key write, a retry can still owe the old uninstall.
+  const declaration = ownValue(merged.plugins, key ?? newKey);
+  if (!declaration || !isDeclaredEnabled(declaration.entry)) {
+    return undefined;
+  }
+
+  return {
+    ...entry,
+    installed,
+    to,
+    newKey,
+    reasons: ["renamed"],
+    cause: new Error(`renamed to "${to}" in the marketplace "${marketplace}"`),
+    ...(rules.refused?.has(from + "@" + marketplace) && { refused: true }),
+  };
+}
+
+function whyOf(
+  entry: Candidate,
+  document: NonNullable<Awaited<ReturnType<typeof readCatalog>>>,
+  installed: boolean,
+  merged: MergedConfig,
+  rules: CatalogChangeRules,
+): CatalogChange | undefined {
+  const fate = catalogFate(document, entry.from);
+  if (fate.kind === "renamed") {
+    return renameOf(entry, installed, fate.to, merged, rules);
+  }
+
+  const change = { ...entry, installed, reasons: ["removed from marketplace"] } as const;
+  if (fate.kind === "removed") {
+    return change;
+  }
+
+  if (fate.kind === "force-removed" && installed) {
+    return {
+      ...change,
+      cause: new Error(
+        `the marketplace "${entry.marketplace}" sets "forceRemoveDeletedPlugins" and no longer lists the plugin`,
+      ),
+    };
+  }
+
+  return undefined;
+}
+
 /** Reads each candidate marketplace once, from its recorded path. */
-export async function planCatalogChanges(args: {
-  readonly merged: MergedConfig;
-  readonly state: ExtensionState;
-  readonly locations: ScopedLocations;
-  readonly plan: ReconcilePlan;
-}): Promise<readonly CatalogChange[]> {
+export async function planCatalogChanges(
+  args: {
+    readonly merged: MergedConfig;
+    readonly state: ExtensionState;
+    readonly locations: ScopedLocations;
+    readonly plan: ReconcilePlan;
+  },
+  rules: CatalogChangeRules = {},
+): Promise<readonly CatalogChange[]> {
   const { merged, state, locations, plan } = args;
   const entries = candidates(merged, state, plan);
   const catalogs = new Map<string, ReturnType<typeof readCatalog>>();
@@ -140,25 +209,19 @@ export async function planCatalogChanges(args: {
 
     const installed =
       ownValue(state.marketplaces[entry.marketplace]?.plugins, entry.from) !== undefined;
-    const fate = catalogFate(document, entry.from);
-    const change = { ...entry, installed, reasons: ["removed from marketplace"] } as const;
-    if (fate.kind === "removed") {
+    const change = whyOf(entry, document, installed, merged, rules);
+    if (change) {
       changes.push(change);
-    } else if (fate.kind === "force-removed" && installed) {
-      changes.push({
-        ...change,
-        cause: new Error(
-          `the marketplace "${entry.marketplace}" sets "forceRemoveDeletedPlugins" and no longer lists the plugin`,
-        ),
-      });
     }
   }
 
   return protectDependencies(changes, state, locations);
 }
 
-function changedKeys(changes: readonly CatalogChange[]): string[] {
-  return changes.flatMap((change) => (change.key === undefined ? [] : [change.key]));
+function changedKeys(changes: readonly CatalogChange[]): PluginKeyChange[] {
+  return changes.flatMap(({ key, newKey, refused }) =>
+    key === undefined || refused ? [] : [{ from: key, ...(newKey && { to: newKey }) }],
+  );
 }
 
 /** Preview both layers so a local override cannot expose the old base key. */
@@ -166,21 +229,16 @@ export function applyCatalogChanges(
   config: ScopeLoadOutcome,
   changes: readonly CatalogChange[],
 ): MergedConfig {
-  const keys = new Set(changedKeys(changes));
-  function withoutKeys(layer: ConfigLoadResult): ScopeConfig {
+  const keys = changedKeys(changes);
+  function changedLayer(layer: ConfigLoadResult): ScopeConfig {
     if (layer.status !== "valid") {
       return {};
     }
 
-    return {
-      ...layer.config,
-      plugins: Object.fromEntries(
-        Object.entries(layer.config.plugins ?? {}).filter(([key]) => !keys.has(key)),
-      ),
-    };
+    return withPluginKeyChanges(layer.config, keys);
   }
 
-  return mergeScopeConfigs(withoutKeys(config.base), withoutKeys(config.local));
+  return mergeScopeConfigs(changedLayer(config.base), changedLayer(config.local));
 }
 
 /** Take only the affected keys out of a fresh read under the scope lock. */
@@ -196,21 +254,26 @@ export async function writeCatalogChanges(
   let file = "state.json";
   try {
     await withExistingScopeLock(locations, async (assertLockHeld) => {
-      for (const path of [locations.baseConfigJsonPath, locations.localConfigJsonPath]) {
+      const paths = [locations.baseConfigJsonPath, locations.localConfigJsonPath];
+      const layers = await Promise.all(
+        paths.map(async (path) => ({ path, layer: await loadConfig(path) })),
+      );
+      for (const { path, layer } of layers) {
         file = basename(path);
-        // eslint-disable-next-line no-await-in-loop -- finish the base layer before the local layer
-        const layer = await loadConfig(path);
         if (layer.status === "invalid") {
           throw new Error(layer.error);
         }
+      }
 
+      for (const { path, layer } of layers) {
+        file = basename(path);
         if (
           layer.status === "valid" &&
-          keys.some((key) => Object.hasOwn(layer.config.plugins ?? {}, key))
+          keys.some(({ from: key }) => Object.hasOwn(layer.config.plugins ?? {}, key))
         ) {
           assertLockHeld();
           // eslint-disable-next-line no-await-in-loop -- stop on the first failed write
-          await deletePluginConfigEntries(layer.config, path, locations.scopeRoot, keys);
+          await renamePluginConfigEntries(layer.config, path, locations.scopeRoot, keys);
         }
       }
     });
@@ -233,8 +296,20 @@ export function withCatalogChanges(
   const uninstalls = new Map(
     plan.pluginsToUninstall.map((op) => [`${op.plugin}@${op.marketplace}`, op]),
   );
-  for (const { marketplace, from, installed, neededBy, reasons, cause } of changes) {
+  const replacements = new Map<string, string>();
+  const blocked = new Set<string>();
+  for (const { marketplace, from, installed, neededBy, reasons, cause, to, refused } of changes) {
+    if (refused) {
+      uninstalls.delete(from + "@" + marketplace);
+      blocked.add(`${to}@${marketplace}`);
+      continue;
+    }
+
     if (installed && neededBy === undefined) {
+      if (to !== undefined) {
+        replacements.set(to + "@" + marketplace, from);
+      }
+
       uninstalls.set(`${from}@${marketplace}`, {
         scope: plan.scope,
         marketplace,
@@ -249,6 +324,15 @@ export function withCatalogChanges(
   return {
     ...plan,
     pluginsToUninstall: [...uninstalls.values()],
+    pluginsToInstall: plan.pluginsToInstall.flatMap((op) => {
+      const key = op.plugin + "@" + op.marketplace;
+      const replaces = replacements.get(key);
+      if (blocked.has(key)) {
+        return [];
+      }
+
+      return [replaces ? { ...op, replaces } : op];
+    }),
     ...(keysToChange.length > 0 && { keysToChange }),
   };
 }

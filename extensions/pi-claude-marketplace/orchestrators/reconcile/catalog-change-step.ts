@@ -1,14 +1,132 @@
 import { locationsFor } from "../../persistence/locations.ts";
+import { InvalidGitHubBaseUrlError } from "../../shared/errors.ts";
+import { createRemovalOps } from "../../shared/fs-utils.ts";
+import { withOwnCloneNotes, type PluginTransportContext } from "../github-transport.ts";
+import { rememberedCloneProbe } from "../plugin/install-clone-probe.ts";
+import { previewInstall, type InstallLedgerOptions } from "../plugin/install-outcome.ts";
+import { createRenamePreviewOperation } from "../plugin/operations.ts";
 
-import { writeCatalogChanges } from "./catalog-changes.ts";
-import { readPassFailureOutcome } from "./read-pass.ts";
+import { installFailedOutcomes } from "./apply-outcomes.ts";
+import { planCatalogChanges, writeCatalogChanges } from "./catalog-changes.ts";
+import {
+  readPassForScope,
+  runScopeIsolated,
+  type ReconcileStateReader,
+  readPassFailureOutcome,
+} from "./read-pass.ts";
 
 import type { Scope } from "../../shared/types.ts";
 import type { PerEntryOutcome } from "./apply-outcomes.ts";
-import type { ScopeReadResult } from "./types.ts";
+import type { ApplyReconcileOptions, PlannedPluginInstall, ScopeReadResult } from "./types.ts";
+
+export interface CatalogChangeStepOptions extends ApplyReconcileOptions {
+  readonly transportContext: PluginTransportContext;
+  readonly readWorkflowClaims?: InstallLedgerOptions["readWorkflowClaims"];
+}
+
+async function tryReplacement(
+  reader: ReconcileStateReader,
+  opts: CatalogChangeStepOptions,
+  op: PlannedPluginInstall,
+  plugin: string,
+  outcomes: PerEntryOutcome[],
+): Promise<boolean> {
+  const transportContext = withOwnCloneNotes(opts.transportContext);
+  const { ctx, run, cwd, hooksRouting, completionCache, readWorkflowClaims } = opts;
+  const locations = locationsFor(op.scope, cwd);
+  const caller = {
+    ...op,
+    ctx,
+    run,
+    cwd,
+    transportContext,
+    ...(readWorkflowClaims && { readWorkflowClaims }),
+  };
+  const cloneProbe = rememberedCloneProbe();
+  const cloneCandidates = new Set<string>();
+  try {
+    const state = await reader.loadState(locations.extensionRoot);
+    const rootCommit = await previewInstall(state, locations, {
+      ...caller,
+      replaces: { plugin },
+      consentView: run.softDeps.mcpImplementation,
+      env: process.env,
+      removalOps: createRemovalOps(),
+      cloneProbe,
+      cloneCandidates,
+    });
+    const preview = createRenamePreviewOperation(hooksRouting, completionCache);
+    await preview(caller, {
+      replacement: { state, plugin },
+      cloneProbe,
+      cloneCandidates,
+      rootCommit,
+    });
+    return true;
+  } catch (err) {
+    if (err instanceof InvalidGitHubBaseUrlError) {
+      throw err;
+    }
+
+    const failures = installFailedOutcomes(
+      op,
+      { error: err as Error },
+      outcomes,
+      transportContext.notes,
+    );
+    for (const failure of failures) {
+      outcomes.push({
+        ...failure,
+        cause: new Error(`the plugin "${plugin}" stays as it is`, { cause: failure.cause }),
+      });
+    }
+
+    return false;
+  }
+}
+
+/** Check the new plan too, since another edit can introduce a different replacement. */
+export async function settleCatalogChanges(
+  reader: ReconcileStateReader,
+  opts: CatalogChangeStepOptions,
+  scope: Scope,
+  initial: ScopeReadResult,
+  outcomes: PerEntryOutcome[],
+): Promise<ScopeReadResult> {
+  let current = initial;
+  const refused = new Set<string>();
+  while (current.plan) {
+    const before = refused.size;
+    for (const op of current.plan.pluginsToInstall) {
+      // eslint-disable-next-line no-await-in-loop -- keep refusal rows in install order
+      if (op.replaces && !(await tryReplacement(reader, opts, op, op.replaces, outcomes))) {
+        refused.add(op.replaces + "@" + op.marketplace);
+      }
+    }
+
+    if (refused.size === before) {
+      break;
+    }
+
+    current = { plan: undefined, invalidOutcomes: [] };
+    // eslint-disable-next-line no-await-in-loop -- only the fresh plan can authorize another write
+    await runScopeIsolated(scope, outcomes, async () => {
+      current = await readPassForScope(
+        reader,
+        scope,
+        opts.cwd,
+        opts.run.softDeps.mcpImplementation,
+        (input) => planCatalogChanges(input, { refused }),
+      );
+      outcomes.push(...current.invalidOutcomes);
+    });
+  }
+
+  return commitChanges(opts.cwd, scope, current, outcomes);
+}
 
 /** An unsuccessful config write stops the scope before any uninstall. */
-export async function settleCatalogChanges(
+async function commitChanges(
   cwd: string,
   scope: Scope,
   readResult: ScopeReadResult,

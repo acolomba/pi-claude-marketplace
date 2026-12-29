@@ -13307,3 +13307,61 @@ test("a failed project config write leaves the plugin installed and the user pas
   assert.match(notifications[0]?.message ?? "", /claude-plugins\.json/u);
   verifyBoundary();
 });
+
+for (const missing of [true, false]) {
+  test(`a rename with a ${missing ? "missing" : "usable"} dependency checks the graph before either config changes`, async (t) => {
+    // arrange
+    const { cwd, project, baseBytes } = await seedDeclaredScope(
+      t,
+      "rename",
+      { old: {}, next: {} },
+      { "old@mp": {} },
+      { old: {} },
+    );
+    const root = path.join(cwd, "mp-src");
+    await writeUnder(project.localConfigJsonPath, baseBytes);
+    await writeUnder(
+      path.join(root, ".claude-plugin", "marketplace.json"),
+      JSON.stringify({
+        name: "mp",
+        owner: { name: "fixtures" },
+        plugins: [{ name: "next", source: "./plugins/next" }],
+        renames: { old: "next" },
+      }),
+    );
+    await writeUnder(
+      path.join(root, "plugins", "next", ".claude-plugin", "plugin.json"),
+      JSON.stringify({
+        name: "next",
+        version: "1.0.0",
+        defaultEnabled: false,
+        dependencies: missing ? ["absent"] : [],
+      }),
+    );
+    const { ctx, notifications, verifyBoundary } = createNotificationBoundary(1);
+
+    // act
+    await applyReconcile({ ctx, run: runWithNothingLoaded(), cwd, scope: "project" });
+
+    // assert
+    const state = await loadState(project.extensionRoot);
+    const plugins = state.marketplaces.mp?.plugins;
+    assert.ok(plugins);
+    assert.deepEqual(Object.keys(plugins), [missing ? "old" : "next"]);
+    assert.equal(plugins[missing ? "old" : "next"]?.enabled, true);
+    for (const file of [project.baseConfigJsonPath, project.localConfigJsonPath]) {
+      const bytes = await readFile(file, "utf8");
+      if (missing) {
+        assert.equal(bytes, baseBytes);
+      } else {
+        assert.deepEqual((JSON.parse(bytes) as { plugins: unknown }).plugins, { "next@mp": {} });
+      }
+    }
+
+    assert.match(
+      notifications[0]?.message ?? "",
+      missing ? /stays as it is/ : /renamed, data kept/,
+    );
+    verifyBoundary();
+  });
+}

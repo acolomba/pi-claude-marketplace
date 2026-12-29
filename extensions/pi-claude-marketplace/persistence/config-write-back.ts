@@ -240,3 +240,45 @@ export async function writeBatchedConfigEntries(
   };
   await saveConfig(targetConfigPath, patched, scopeRoot);
 }
+
+/** D-CPL5-09: a missing destination removes only the old declaration. */
+export interface PluginKeyChange {
+  readonly from: string;
+  readonly to?: string;
+}
+
+/** Preserve order, including the position and value of an existing destination. */
+export function withPluginKeyChanges(
+  config: ScopeConfig,
+  changes: readonly PluginKeyChange[],
+): ScopeConfig {
+  let plugins = config.plugins ?? {};
+  for (const { from, to } of changes) {
+    const move = to !== undefined && !Object.hasOwn(plugins, to);
+    plugins = Object.fromEntries(
+      Object.entries(plugins).flatMap(([key, entry]) => {
+        if (key !== from) {
+          return [[key, entry]];
+        }
+
+        return move ? [[to, entry]] : [];
+      }),
+    );
+  }
+
+  return { ...config, plugins };
+}
+
+/** Save every accepted catalog change in this layer together. */
+export async function renamePluginConfigEntries(
+  current: ScopeConfig,
+  targetConfigPath: string,
+  scopeRoot: string,
+  changes: readonly PluginKeyChange[],
+): Promise<void> {
+  await saveConfig(
+    targetConfigPath,
+    { ...withPluginKeyChanges(current, changes), schemaVersion: 1 },
+    scopeRoot,
+  );
+}
