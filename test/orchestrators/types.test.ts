@@ -176,6 +176,7 @@ const PLUGIN_UPDATE_UPDATED_CLEAN = {
 } satisfies PluginUpdateUpdatedOutcome;
 
 const PLUGIN_UPDATE_UPDATED_FULL = {
+  leftOut: "left out: helper@mp",
   engineNote: "Local folder",
   constraint: {
     disclosure: "already the highest version ^1.0.0 admits",

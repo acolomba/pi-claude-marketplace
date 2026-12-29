@@ -460,6 +460,12 @@ export interface PluginUpdateUpdatedOutcome extends PluginUpdateBase, LedgerDegr
    */
   readonly staleWorkflowCommand?: boolean;
   /**
+   * D-CPL5-07: the sentence for the optional dependencies of the new version
+   * that stay out because the user removed or turned them off. The row shows
+   * it behind its other sentences.
+   */
+  readonly leftOut?: string;
+  /**
    * WR-01: the four inherited signals this verb spells elsewhere, pinned to
    * `never` so a producer cannot populate a second spelling of a fact the
    * outcome already carries. `never` still satisfies the inherited optional

@@ -140,7 +140,7 @@ import { degradationFromEnable } from "../plugin/shared.ts";
 import { surfaceCascadeStagingDiagnostics } from "../plugin/staging-diagnostics.ts";
 import { UninstallRefusedError } from "../plugin/uninstall.ts";
 import { DISABLED_PIN_FIELDS } from "../plugin/update-preflight.ts";
-import { leftOutNote } from "../plugin/update-row.ts";
+import { leftOutNote, withRowNote } from "../plugin/update-row.ts";
 
 import {
   carriedMcpConfigNotices,
@@ -1954,7 +1954,74 @@ async function runSteps(
 
     // eslint-disable-next-line no-await-in-loop -- each step locks the scope (retries: 0)
     await runStep(opts, convergePlugin, step, run);
+    // eslint-disable-next-line no-await-in-loop -- each install locks the scope (retries: 0)
+    await bringOptionalOfMove(opts, run, step);
   }
+}
+
+/**
+ * D-CPL5-07: the missing optional dependencies of the version that `step`
+ * landed. Its own row gets the sentence for the ones that stay out by choice,
+ * and their rows follow it. A step that changed no version, or did not land,
+ * brings none, and neither does an enable alone.
+ */
+async function bringOptionalOfMove(
+  opts: ApplyRunOptions,
+  run: CascadeRun,
+  step: CascadeStep,
+): Promise<void> {
+  const report = run.reports.at(-1);
+  if (!report?.rows.some((row) => landedVersion(row, step))) {
+    return;
+  }
+
+  const optional = await installOptionalDependencies({
+    parents: [step.key],
+    install: createDependencyInstallOperation(opts.hooksRouting, opts.completionCache),
+    shared: {
+      ctx: opts.ctx,
+      run: opts.run,
+      scope: run.scope,
+      cwd: opts.cwd,
+      transportContext: withOwnCloneNotes(opts.transportContext),
+      ...claimsReaderOf(opts),
+    },
+  });
+  const note = leftOutNote(optional.declined);
+  run.reports[run.reports.length - 1] = {
+    ...report,
+    rows: [
+      ...report.rows.map((row) =>
+        landedVersion(row, step)
+          ? {
+              ...row,
+              row: withRowNote(row.row, note),
+              ...carriedMcpConfigNotices({
+                mcpConfigNotices: [...(row.mcpConfigNotices ?? []), ...optional.mcpConfigNotices],
+              }),
+            }
+          : row,
+      ),
+      ...optionalDependencyOutcomes(run.scope, optional),
+    ],
+  };
+}
+
+/** The row of a move that landed another version, in either of its two forms. */
+interface LandedMoveOutcome extends PluginConvergedOutcome {
+  readonly row: Extract<
+    PluginConvergedOutcome["row"],
+    { readonly status: "updated" | "partially-installed" }
+  >;
+}
+
+/** Whether `outcome` is the row of the version that the move of `step` landed. */
+function landedVersion(outcome: PerEntryOutcome, step: CascadeStep): outcome is LandedMoveOutcome {
+  return (
+    outcome.kind === "plugin-converged" &&
+    pluginKey(outcome) === step.key &&
+    (outcome.row.status === "updated" || outcome.row.status === "partially-installed")
+  );
 }
 
 /**

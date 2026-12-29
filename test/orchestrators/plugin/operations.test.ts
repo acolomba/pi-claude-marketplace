@@ -550,7 +550,7 @@ test("constructs the enable operation without using its owner or starting asynch
 
   // act
   resources.enable();
-  const setPluginEnabled = createEnableOperation(hooksRouting);
+  const setPluginEnabled = createEnableOperation(hooksRouting, createCompletionCache());
   resources.disable();
 
   // assert

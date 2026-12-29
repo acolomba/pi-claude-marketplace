@@ -58,6 +58,7 @@ import {
 import { asAbsolutePluginRoot } from "../../../../extensions/pi-claude-marketplace/domain/plugin-root.ts";
 import { resolveOptions } from "../../../../extensions/pi-claude-marketplace/domain/user-config.ts";
 import { makeEnableDisableHandler } from "../../../../extensions/pi-claude-marketplace/edge/handlers/plugin/enable-disable.ts";
+import { createCompletionCache } from "../../../../extensions/pi-claude-marketplace/shared/completion-cache.ts";
 import { InvalidGitHubBaseUrlError } from "../../../../extensions/pi-claude-marketplace/shared/errors.ts";
 import { createHermeticEnvironment } from "../../../platform/hermetic-environment.ts";
 import { runWithNothingLoaded } from "../../../shared/notification-run-seeds.ts";
@@ -346,6 +347,7 @@ function makeHandlerUnderTest(enable: boolean): ReturnType<typeof makeEnableDisa
   return makeEnableDisableHandler(
     enable,
     createHooksRouting(createHooksRuntime(), { readHooksJson }),
+    enable ? createCompletionCache() : undefined,
   );
 }
 
@@ -877,3 +879,24 @@ for (const mode of ["json", "rpc"] as const) {
     });
   }
 }
+
+test("enable reports the missing optional plugin through the bound installer", async (t) => {
+  // arrange
+  const workspace = await createHermeticWorkspace(t, "optional");
+  await seedBothScopes(workspace, true);
+  await writeFile(
+    path.join(workspace.cwd, "mp-src", "alpha", ".claude-plugin", "plugin.json"),
+    JSON.stringify({ name: "alpha", version: "1.0.0", optionalDependencies: ["gone"] }),
+  );
+  const { ctx, notifications, verifyBoundary } = createNotificationBoundary(1, {
+    value: workspace.cwd,
+    reads: 1,
+  });
+
+  // act
+  await makeHandlerUnderTest(true)("alpha@mp --scope user", ctx, runWithNothingLoaded());
+
+  // assert
+  assert.match(notifications[0]?.message ?? "", /gone@mp/u);
+  verifyBoundary();
+});

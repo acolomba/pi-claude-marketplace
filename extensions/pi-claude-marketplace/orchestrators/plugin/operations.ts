@@ -118,11 +118,22 @@ export function createDependencyInstallOperation(
  * Composes the enable/disable operation from its production transaction owners
  * and the caller's routing owner. Constructing the operation runs no work of
  * its own -- only invoking the returned operation does.
+ *
+ * D-CPL5-07: with `completionCache`, a typed enable also installs the missing
+ * optional dependencies of what it enabled. An enable that `apply` or `import`
+ * makes installs none, so those callers leave it out.
  */
 export function createEnableOperation(
   hooksRouting: EnableDisableHooksRouting,
+  completionCache?: CompletionCache,
 ): SetPluginEnabledOperation {
-  return createSetPluginEnabled(ENABLE_DISABLE_TRANSACTION, hooksRouting);
+  return createSetPluginEnabled(
+    ENABLE_DISABLE_TRANSACTION,
+    hooksRouting,
+    undefined,
+    undefined,
+    completionCache && createDependencyInstallOperation(hooksRouting, completionCache),
+  );
 }
 
 /**
@@ -241,6 +252,8 @@ export function createUpdateOperations(
     undefined,
     process.env,
     createUpdateDependencyResolver(INSTALL_TRANSACTION, hooksRouting, completionCache),
+    undefined,
+    createDependencyInstallOperation(hooksRouting, completionCache),
   );
 }
 

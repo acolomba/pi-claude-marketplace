@@ -1722,6 +1722,44 @@ for (const mode of ["json", "rpc"] as const) {
     verifyRegistrar();
   });
 
+  test(`only a fresh enable attempts a missing optional dependency in ${mode}`, async (t) => {
+    // arrange
+    const { cwd } = await createHermeticScope(t, "enable-optional");
+    const state = await seedPrunableScope("project", cwd);
+    const plugin = state.marketplaces.mp!.plugins.orphan!;
+    await writeFile(
+      path.join(plugin.resolvedSource, ".claude-plugin", "plugin.json"),
+      JSON.stringify({ name: "orphan", version: "1.0.0", optionalDependencies: ["gone"] }),
+    );
+    const capture = createJsonCapture();
+    const { registration, verifyRegistrar } = registerCommandUnderTest({
+      runs: 2,
+      capture,
+      appendAttempts: 2,
+    });
+    const ctx = {
+      mode,
+      hasUI: mode === "rpc",
+      cwd,
+      get ui() {
+        return capture.ui;
+      },
+    };
+
+    // act
+    await Reflect.apply(registration.handler, undefined, [
+      "disable orphan@mp --scope project",
+      ctx,
+    ]);
+    await Reflect.apply(registration.handler, undefined, ["enable orphan@mp --scope project", ctx]);
+
+    // assert
+    assert.doesNotMatch(JSON.stringify(capture.entries[0]), /gone@mp/u);
+    assert.match(JSON.stringify(capture.entries[1]), /gone@mp/u);
+    capture.assertValid();
+    verifyRegistrar();
+  });
+
   test(`keeps the enable origin through delegated installation in ${mode}`, async (t) => {
     // arrange
     const { cwd } = await createHermeticScope(t, "enable-delegation");

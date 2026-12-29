@@ -18,25 +18,30 @@ import {
 import { narrowUnsupportedKinds, SOURCE_DIR_MISSING_NOTE } from "../../shared/probe-classifiers.ts";
 
 import { withCloneNote } from "./install.messaging.ts";
+import { leftOutNote, withRowNote } from "./update-row.ts";
 
 import type { CommandContext } from "../../shared/notify-context.ts";
 import type { Scope } from "../../shared/types.ts";
 import type { GitHubCloneNotes } from "../github-transport.ts";
+import type { OptionalDependencyRow } from "../types.ts";
+import type { OptionalDependencyRows } from "./optional-dependencies.ts";
 
 /**
  * enable's private status set: a fresh `installed` row, a fresh
  * `partially-installed` row (ENBL-07 re-materialized a soft-degraded record
  * through the partial gate), a `skipped` row (already-enabled / not-installed),
- * or a `failed` row.
+ * or a `failed` row. A `disabled` row is an optional dependency that the enable
+ * installed and that is off by default (D-CPL5-07).
  */
-type EnableStatus = "installed" | "partially-installed" | "skipped" | "failed";
+type EnableStatus = "installed" | "partially-installed" | "disabled" | "skipped" | "failed";
 
 /** enable's row message union. */
 export type EnableMsg =
   | PluginInstalledMessage
   | PluginPartiallyInstalledMessage
   | PluginSkippedMessage
-  | PluginFailedMessage;
+  | PluginFailedMessage
+  | OptionalDependencyRow;
 
 /**
  * disable's private status set: a fresh `disabled` row, a `skipped` row
@@ -53,6 +58,7 @@ export const ENABLE_CONTEXT = {
   rowPolicies: {
     installed: { markers: true, contentReasons: true },
     "partially-installed": { markers: true, contentReasons: true },
+    disabled: { markers: false, contentReasons: true },
     skipped: { markers: false, contentReasons: true },
     failed: { markers: false, contentReasons: true },
   },
@@ -89,6 +95,10 @@ export type EnableCascadeMemberRow = PluginInstalledMessage | PluginSkippedMessa
  * failed row names that member's clone instead, labelled with the key: the
  * failure shows no member row, and the root, whose phase runs after every
  * member's, cloned nothing of its own.
+ *
+ * D-CPL5-07: `optional` holds the finished rows of the optional dependencies,
+ * which join the block, and the ones that stay out by the user's choice, which
+ * the row of the plugin that lists them names.
  */
 export function composeEnableCascadeRows(args: {
   readonly scope: Scope;
@@ -99,8 +109,11 @@ export function composeEnableCascadeRows(args: {
     readonly rootSubject: string;
     readonly failingMember?: string;
   };
+  readonly optional?: Pick<OptionalDependencyRows, "rows" | "declined"> & {
+    readonly rootKey: string;
+  };
 }): readonly EnableMsg[] {
-  const { clones } = args;
+  const { clones, optional } = args;
   const rows: EnableMsg[] =
     clones === undefined
       ? [args.rootRow, ...args.members]
@@ -108,12 +121,29 @@ export function composeEnableCascadeRows(args: {
           withRootCloneNote(args.rootRow, clones),
           ...args.members.map((member) => withEnableCloneNote(member, clones.notes, member.name)),
         ];
-  return [...rows].sort((a, b) =>
+  return withOptionalRows(rows, optional).sort((a, b) =>
     compareByNameThenScope(
       { name: a.name, scope: args.scope },
       { name: b.name, scope: args.scope },
     ),
   );
+}
+
+/** D-CPL5-07: `rows`, the root's first, with the optional dependencies of the enable. */
+function withOptionalRows(
+  rows: readonly EnableMsg[],
+  optional: Parameters<typeof composeEnableCascadeRows>[0]["optional"],
+): EnableMsg[] {
+  if (optional === undefined) {
+    return [...rows];
+  }
+
+  const noted = rows.map((row, index) => {
+    const key = index === 0 ? optional.rootKey : row.name;
+    // A skipped row turned nothing on, so the step read no list of it.
+    return row.status === "skipped" ? row : withRowNote(row, leftOutNote(optional.declined, key));
+  });
+  return [...noted, ...optional.rows];
 }
 
 /**
