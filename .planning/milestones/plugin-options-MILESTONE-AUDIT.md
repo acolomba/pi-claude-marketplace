@@ -1,10 +1,10 @@
 ---
 milestone: plugin-options
-audited: 2026-12-28T18:18:55Z
+audited: 2026-12-29T03:15:12Z
 status: tech_debt
 scores:
   requirements: 27/27
-  phases: 6/6
+  phases: 7/7
   integration: 30/30
   flows: 24/24
 gaps:
@@ -27,7 +27,7 @@ tech_debt:
       - "SHAREDROOTEMPTY-01: a shared store can start an enabled server with an empty option"
       - "MCPOPTFALLBACK-01, HOOKOPTFAIL-01 (older than the milestone)"
 nyquist:
-  compliant_phases: ["01", "02", "03", "04", "05", "06"]
+  compliant_phases: ["01", "02", "03", "04", "05", "06", "07"]
   partial_phases: []
   not_validated_phases: []
   missing_phases: []
@@ -38,7 +38,7 @@ nyquist:
 
 **Status: tech_debt.** Nothing blocks the close. All 27 requirements are satisfied, and each known rest has a backlog entry.
 
-All six phases passed re-verification at `a6875744e`. The handoff records a passing `npm run check` at `37f59de8`. Only Markdown changed between those commits.
+The original six phases passed re-verification at `a6875744e`. The handoff records a passing `npm run check` at `37f59de8`. Only Markdown changed between those commits.
 
 The original audit preceded the merge of `main` (`a5e2ca23`) into the branch at `e833a01fb`.
 
@@ -46,12 +46,16 @@ The original audit preceded the merge of `main` (`a5e2ca23`) into the branch at 
 
 The maintainer accepted phase 5 and reviewed the decisions that needed attention. The remaining implementation choices stand without individual sign-off.
 
-- Users can type secrets into commands (0.1). The README explains where the text can remain.
+- Users can type secrets into commands (0.1). [The environment guide](../../docs/env-vars.md) explains where the text can remain.
 - Keep the project’s server override when the plugin belongs to the user scope (1.42, OPTENABLE-01).
 - If another extension edits tool arguments after the first hook pass, honor a denial on the second pass and ignore a second argument edit (5.101).
 - For entries left by an earlier release, run `/claude:plugin reinstall <plugin>@<marketplace> --keep-data`, then `/reload` (1.47). To rebuild a scope, use `/claude:plugin reset --keep-data`, then `/reload`.
 
 All 16 GitHub checks passed. SonarCloud passed on `fb78f08a8` with zero open issues, 100% coverage on new code and no duplicated new lines.
+
+## Phase 7 follow-up
+
+[Phase 7 verification](plugin-options-phases/07-list-installed-plugin-options/07-VERIFICATION.md) extends OPTCMD-04. The overview uses the existing read path for each installed plugin with options. The original 30 connections and 24 flows remain the baseline. The local full check passed on `b560d279d`. The GitHub and SonarCloud results above predate this change.
 
 ## Requirements
 
@@ -75,7 +79,7 @@ All 16 GitHub checks passed. SonarCloud passed on `fb78f08a8` with zero open iss
 | OPTCMD-01 | 3 | satisfied | not listed | `[x]` | satisfied |
 | OPTCMD-02 | 3 | satisfied | not listed | `[x]` | satisfied |
 | OPTCMD-03 | 1 | satisfied | listed | `[x]` | satisfied |
-| OPTCMD-04 | 3 | satisfied | not listed | `[x]` | satisfied |
+| OPTCMD-04 | 3, 7 | satisfied | listed in 7 | `[x]` | satisfied |
 | OPTCMD-05 | 3 | satisfied | not listed | `[x]` | satisfied |
 | OPTCMD-06 | 4 | satisfied | not listed | `[x]` | satisfied |
 | OPTREQ-01 | 3 | satisfied | not listed | `[x]` | satisfied |

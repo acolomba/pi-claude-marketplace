@@ -2,7 +2,7 @@
 
 ## Milestones
 
-- ✅ **plugin-options** Plugin Options — completed 2026-12-28 on branch `claude/zealous-carson-o7n21a` ([PR #399](https://github.com/acolomba/pi-claude-marketplace/pull/399)). All 6 phases and 27 requirements are complete.
+- ✅ **plugin-options** Plugin Options — completed 2026-12-28 on branch `claude/zealous-carson-o7n21a` ([PR #399](https://github.com/acolomba/pi-claude-marketplace/pull/399)). All 7 phases and 27 requirements are complete.
 
 ### Completed milestones
 
@@ -98,7 +98,7 @@ maintainer chose both routes on 2026-12-26 (D-PO-04).
 - [x] **Phase 4: Secrets File and Lifecycle** - Secrets sit in a file that only the user can read, and no uninstall deletes a saved value (D-PO-05) (completed 2026-12-27)
 - [x] **Phase 5: Secrets in MCP Servers** - A server that needs a secret connects with it under both MCP implementations, and the secret stays out of Pi's environment (completed 2026-12-28)
 - [x] **Phase 6: Documents** - The documents describe how to set options, where the values are stored, and each difference from Claude Code (completed 2026-12-28)
-- [ ] **Phase 7: List installed plugin options** (follow-up to OPTCMD-04)
+- [x] **Phase 7: List installed plugin options** (follow-up to OPTCMD-04)
 
 #### Phase 1: Saved Values in Hooks and MCP Servers
 
@@ -349,7 +349,7 @@ Plans:
 **Requirements**: OPTCMD-04 (extended by D-PO7-01)
 **Success criteria**: The read-only overview covers both scopes, keeps disabled plugins, and groups shared installations. Single-plugin reads and writes keep their JSON contracts. Terminal output uses the layout of `list` and marks validation failures with `{invalid}`.
 
-- [ ] [07-01-PLAN.md](plugin-options-phases/07-list-installed-plugin-options/07-01-PLAN.md) — Implement, document and verify both lists.
+- [x] [07-01-PLAN.md](plugin-options-phases/07-list-installed-plugin-options/07-01-PLAN.md) — Implement, document and verify both lists.
 
 <details>
 <summary>✅ foreground-child-hooks — Foreground Child Hooks — COMPLETED 2026-12-25</summary>
@@ -508,7 +508,7 @@ Plans:
 | 4. Secrets File and Lifecycle | 9/9 | Complete    | 2026-12-27 |
 | 5. Secrets in MCP Servers | 13/13 | Complete    | 2026-12-28 |
 | 6. Documents | 2/2 | Complete    | 2026-12-28 |
-| 7. List installed plugin options | 0/1 | In progress | - |
+| 7. List installed plugin options | 1/1 | Complete | 2026-12-28 |
 
 ## Carried Forward
 

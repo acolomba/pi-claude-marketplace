@@ -50,7 +50,7 @@ The form in the terminal is not part of it (D-PO-08).
 - [x] **OPTCMD-01**: A user can set options at install with `--config KEY=VALUE`, once for each option.
 - [x] **OPTCMD-02**: A `--config` key that the plugin does not declare, or a value that its schema refuses, is not saved. The plugin still installs, and the result says which value was not applied and why.
 - [x] **OPTCMD-03**: A user can set options of an installed plugin with `/claude:plugin configure <plugin>@<marketplace> KEY=VALUE`. A refused key or value saves nothing and reports the reason, and options left out keep their values.
-- [x] **OPTCMD-04**: Where no dialog can open, `configure` with no value lists each option as required or optional, sensitive or not, and set or not set.
+- [x] **OPTCMD-04**: `configure` lists options for all installed plugins or a named plugin, grouped by marketplace and scope. Each option shows its title, whether it is required, sensitive and set, and why a saved value is invalid. Values stay hidden.
 - [x] **OPTCMD-05**: `info` shows which options of a plugin are set, and tab completion offers `configure`, the installed plugins that declare options, and their option keys.
 - [x] **OPTCMD-06**: `--config` and `configure` accept a sensitive option. Phase research first checks whether Pi writes a typed line to disk. If it does, the maintainer decides before this is built. A line that stays in memory only is accepted.
 
@@ -116,7 +116,7 @@ gate passes on the final tree.
 | OPTCMD-01   | Phase 3 | Complete |
 | OPTCMD-02   | Phase 3 | Complete |
 | OPTCMD-03   | Phase 1 | Complete |
-| OPTCMD-04   | Phase 3 | Complete |
+| OPTCMD-04   | Phases 3 and 7 | Complete |
 | OPTCMD-05   | Phase 3 | Complete |
 | OPTCMD-06   | Phase 4 | Complete |
 | OPTREQ-01   | Phase 3 | Complete |
