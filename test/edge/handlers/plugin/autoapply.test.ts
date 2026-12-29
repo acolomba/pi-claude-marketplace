@@ -1,9 +1,8 @@
 // Owner for edge/handlers/plugin/autoapply.ts.
 //
-// AAP-04 / AAP-D2: the handler delegates the bare form to the show and an
-// `on` or `off` to the set, each over a case-owned hermetic tree, and rejects
-// every other argument before it reads the context's `cwd`. The show and set
-// themselves are proved in test/orchestrators/reconcile/autoapply-setting.test.ts.
+// AAP-04 / AAP-D2: the bare form shows the setting. On and Off set it,
+// and Inherit clears it. The handler rejects invalid arguments before it
+// reads the context's `cwd`.
 
 import assert from "node:assert/strict";
 import { mkdir, readFile, writeFile } from "node:fs/promises";
@@ -142,8 +141,41 @@ for (const { args, scope, local, value } of [
   });
 }
 
+test("inherit clears the project local file when both flags come first", async (t) => {
+  // arrange
+  const { cwd } = await createHermeticEnvironment(t, "autoapply-handler-clear-");
+  const project = locationsFor("project", cwd);
+  await mkdir(project.scopeRoot, { recursive: true });
+  await writeFile(project.localConfigJsonPath, '{"autoapply":false}');
+  await writeFile(project.baseConfigJsonPath, '{"autoapply":true}');
+  const { ctx, notifications, verifyBoundary } = createNotificationBoundary(1, {
+    value: cwd,
+    reads: 1,
+  });
+  when(() => ctx.isProjectTrusted())
+    .thenReturn(true)
+    .times(1);
+
+  // act
+  await makeAutoapplyHandler()("--scope project --local inherit", ctx, runWithNothingLoaded());
+
+  // assert
+  assert.deepStrictEqual(notifications, [
+    {
+      message:
+        "Autoapply: on (claude-plugins.json [project])\n\n" +
+        "claude-plugins.local.json [project]: not set",
+      severity: "info",
+    },
+  ]);
+  assert.strictEqual(await readFile(project.localConfigJsonPath, "utf8"), "{}\n");
+  assert.strictEqual(await readFile(project.baseConfigJsonPath, "utf8"), '{"autoapply":true}');
+  verifyBoundary();
+});
+
 for (const { args, message } of [
   { args: "yes", message: 'Unknown argument "yes".' },
+  { args: "inherit off", message: "Too many arguments." },
   { args: "on off", message: "Too many arguments." },
   { args: "--bogus", message: 'Unknown flag: "--bogus".' },
   {

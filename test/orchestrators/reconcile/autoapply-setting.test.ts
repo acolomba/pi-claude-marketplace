@@ -186,6 +186,40 @@ test("AAP-04 / D-03: show with an invalid config reports it as the load does and
   verifyBoundary();
 });
 
+test("inherit reports the user base value when Pi does not trust the project", async (t) => {
+  // arrange
+  const tree = await createTree(t, "inherit");
+  await writeUnder(tree.project.baseConfigJsonPath, '{"autoapply":true}');
+  await writeUnder(tree.user.baseConfigJsonPath, '{"autoapply":false}');
+  await writeUnder(tree.user.localConfigJsonPath, '{"autoapply":true,"schemaVersion":1}');
+  const { ctx, notifications, verifyBoundary } = createNotificationBoundary(1);
+
+  // act
+  await setAutoapply({
+    ctx,
+    run: runWithNothingLoaded(),
+    cwd: tree.cwd,
+    projectTrusted: false,
+    local: true,
+    enabled: "inherit",
+  });
+
+  // assert
+  assert.deepStrictEqual(notifications, [
+    {
+      message:
+        "Autoapply: off (claude-plugins.json [user])\n\n" +
+        "claude-plugins.local.json [user]: not set",
+      severity: "info",
+    },
+  ]);
+  assert.strictEqual(
+    await readFile(tree.user.localConfigJsonPath, "utf8"),
+    '{\n  "schemaVersion": 1\n}\n',
+  );
+  verifyBoundary();
+});
+
 test("AAP-04: set with no scope or layer writes the user base config and shows it", async (t) => {
   // arrange
   const tree = await createTree(t, "set-default");
