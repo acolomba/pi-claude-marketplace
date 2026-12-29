@@ -748,7 +748,7 @@ const PLUGIN_OPTION_GROUP_FIELDS = {
   ),
 };
 
-/** A targeted list keeps its original shape. Only the overview has `plugins`. */
+/** A targeted list names one plugin. An overview holds `plugins`. */
 const PLUGIN_OPTIONS_PAYLOAD = Type.Union([
   Type.Object(
     {

@@ -3181,10 +3181,10 @@ test("configure groups plugin options by marketplace and orders project before u
   } as const satisfies ResolvedRawSurface;
 
   // act
-  const result = formatRawSurface(surface, "/reload");
+  const notifyArguments = formatRawSurface(surface, "/reload");
 
   // assert
-  assert.deepStrictEqual(result, [
+  assert.deepStrictEqual(notifyArguments, [
     "● tools [project]\n  ● beta\n    ● depth (optional, not set)\n      Depth\n\n" +
       "● tools [user]\n  ● alpha\n    ● url (required, set)\n      Server URL\n" +
       "  ● delta\n    ● depth (optional, not set)\n      Depth\n\n" +
@@ -3205,10 +3205,10 @@ test("configure gives one correction for the unread file across all plugins", ()
   } as const satisfies ResolvedRawSurface;
 
   // act
-  const result = formatRawSurface(surface, "/reload");
+  const notifyArguments = formatRawSurface(surface, "/reload");
 
   // assert
-  assert.deepStrictEqual(result, [
+  assert.deepStrictEqual(notifyArguments, [
     "● tools [user]\n  ● alpha\n" +
       "    ● depth (optional, claude-plugins.json cannot be read)\n      Depth\n" +
       "  ● beta\n    ● depth (optional, claude-plugins.json cannot be read)\n      Depth\n\n" +
@@ -3222,10 +3222,10 @@ test("configure reports an empty overview without a save command", () => {
   const surface = { kind: "plugin-options", unread: [], plugins: [] } as const;
 
   // act
-  const result = formatRawSurface(surface, "/reload");
+  const notifyArguments = formatRawSurface(surface, "/reload");
 
   // assert
-  assert.deepStrictEqual(result, ["No installed plugins have options.", "info"]);
+  assert.deepStrictEqual(notifyArguments, ["No installed plugins have options.", "info"]);
 });
 
 // RAWS-01 / D-06: nonempty usage joins the message with one blank line.
