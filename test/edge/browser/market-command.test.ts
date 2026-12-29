@@ -108,6 +108,14 @@ for (const { action, expected } of [
   });
 }
 
+test("PBM-05: a bulk retry in User keeps Local only and names no marketplace", () => {
+  // act
+  const args = marketArgs({ action: "marketplace noautoupdate", scope: "user", local: true });
+
+  // assert
+  assert.equal(args, "--scope user --local");
+});
+
 test("PBM-04: an update names the marketplace before its scope", () => {
   // act
   const args = marketArgs({ action: "marketplace update", marketplace: "tools", scope: "project" });

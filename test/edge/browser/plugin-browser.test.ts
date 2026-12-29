@@ -10043,6 +10043,7 @@ describe("Retry of a fetch", () => {
     await view.press(down, enter);
 
     // assert
+    assert.match(opened, /Retry repeats the entire batch\./u);
     assert.deepStrictEqual(messageMenuOf(opened), [
       "❯ Open marketplace",
       "Retry",

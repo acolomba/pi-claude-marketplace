@@ -6,7 +6,7 @@ import { parsePluginSource } from "../../domain/source.ts";
 
 import { caption } from "./browser-text.ts";
 import { isInstallable } from "./install-form.ts";
-import { autoupdateOf } from "./market-autoupdate.ts";
+import { autoupdateOf, flipPlace } from "./market-autoupdate.ts";
 import {
   isMarketCommand,
   type MarketCommand,
@@ -362,6 +362,27 @@ export function isAdded(
   return addedMarket(markets, command) !== undefined;
 }
 
+/** Explains when the command must check a whole scope or repeat a batch. */
+export function retryExtent(selection: Selection, unfinished: Message["unfinished"]): string {
+  const { action, marketplace, plugin } = selection;
+  if (
+    !marketplace &&
+    (action === "marketplace autoupdate" || action === "marketplace noautoupdate")
+  ) {
+    return "Retry checks all declarations in " + flipPlace(selection) + ".";
+  }
+
+  if (
+    plugin === undefined &&
+    !unfinished &&
+    (action === "fetch" || action === "update" || action === "reinstall")
+  ) {
+    return "Retry repeats the entire batch.";
+  }
+
+  return "";
+}
+
 function retryMarket(
   selection: Exclude<MarketCommand, MarketUpdate | MarketRemove>,
   markets: readonly MarketplaceEntry[],
@@ -373,13 +394,20 @@ function retryMarket(
   const { marketplace, scope, local, action } = selection;
   const on = action === "marketplace autoupdate";
   if (!marketplace) {
-    const pending = markets.some(
+    const pending = markets.filter(
       (m) =>
         (!scope || m.scope === scope) &&
         ((!local && isDeclared(m, false) && autoupdateOf(m, true) !== on) ||
           (isDeclared(m, true) && autoupdateOf(m) !== on)),
     );
-    return pending ? selection : undefined;
+    const [first] = pending;
+    if (!first) {
+      return undefined;
+    }
+
+    return pending.some((m) => m.scope !== first.scope)
+      ? selection
+      : { ...selection, scope: first.scope };
   }
 
   const market = markets.find((m) => m.name === marketplace && m.scope === scope);

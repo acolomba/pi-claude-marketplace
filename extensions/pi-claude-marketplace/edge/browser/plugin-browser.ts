@@ -120,6 +120,7 @@ import {
   isPending,
   isSameOffer,
   offerIn,
+  retryExtent,
   retryNotice,
   retrySelection,
   same,
@@ -4661,7 +4662,10 @@ export class PluginBrowser {
     return this.scroller ? this.withScrollbar(visible, this.scroller) : visible;
   }
   private message(message: Message, room: number): Line[] {
-    const text = this.messagePage(message, this.width - 9);
+    const page = this.messagePage(message, this.width - 9);
+    const selection = this.retrySelection(message, this.markets);
+    const extent = selection && retryExtent(message.selection, message.unfinished);
+    const text = extent ? [...page, ...proseRows(extent, this.width - 9)] : page;
     const sheet = { text: text.length, actions: this.items.length, room };
     this.sheet = sheet;
     this.place(this.position, sheet);

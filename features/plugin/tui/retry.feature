@@ -4,6 +4,35 @@ Feature: Plugin TUI retry
   A loopback https git host serves the plugin repositories and refuses some of them. A process of the test holds the
   state lock where another Pi would hold it.
 
+  Scenario: Autoupdate Retry keeps a scope that never started
+    Given the marketplace "tools" is published as a dir source
+    Given the marketplace "tools" offers these plugins:
+      | name | version |
+      | app  | 1.0.0   |
+    Given the marketplace "tools" is added to the project scope
+    Given the marketplace "tools" is added to the user scope
+    Given another process holds the state lock of the project scope
+    When the user opens the plugin picker with "/claude:plugin browse" in pi's terminal
+    When the user presses "Right Right Ctrl+A Down Enter Down Down" in the plugin browser
+    Then the browser reports "❯ Enable autoupdate (2)" and "Scope: (x) All" without reload
+    When the user presses "Enter" in the plugin browser
+    Then the browser reports "Enable autoupdate failed in Project scope" and "Not started: User scope." without reload
+    When the user presses "Escape Escape Right Enter" in the plugin browser
+    Then the browser reports "Retry checks all declarations in both scopes." and "❯ Retry" without reload
+    When the user presses "Enter" in the plugin browser
+    Then the tab strip names "Messages (2)"
+    When the user presses "Enter" in the plugin browser
+    Then the browser reports "Retry checks all declarations in both scopes." and "❯ Retry" without reload
+    When the other process releases the state lock of the project scope
+    When the user has run "/claude:plugin marketplace autoupdate tools --scope project"
+    When the config bytes of the project scope are remembered
+    When the user presses "Enter" in the plugin browser
+    Then the browser reports "❯ ✓ Enabled autoupdate in User scope.  [user]" and "/claude:plugin marketplace autoupdate --scope user" without reload
+    Then the config bytes of the project scope are unchanged
+    Then the "claude-plugins.json" file of the user scope declares these marketplaces:
+      | name  | source                    | autoupdate |
+      | tools | {home}/marketplaces/tools | true       |
+
   Scenario: Retry fetches the plugin that could not be fetched
     Given the git repository "ghp" holds these plugins:
       | name | version | path |
@@ -655,6 +684,7 @@ Feature: Plugin TUI retry
     When the installation record of the project scope is rewritten as release "0.23.0" wrote it
     When the user presses "Enter" in the plugin browser
     When the user presses "Escape Right Enter" in the plugin browser
+    Then the browser reports "Retry repeats the entire batch." and "/claude:plugin fetch @gits --scope project" without reload
     Then the message offers these actions:
       """
       ❯ Open marketplace

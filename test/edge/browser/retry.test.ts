@@ -13,6 +13,7 @@ import {
   isDependencyIn,
   isPending,
   isSameOffer,
+  retryExtent,
   retryNotice,
   retrySelection,
   same,
@@ -1220,6 +1221,61 @@ for (const local of [false, true]) {
   });
 }
 
+test("Retry names the scope and configuration of a bulk switch", () => {
+  // arrange
+  const command = { action: "marketplace noautoupdate", scope: "user", local: true } as const;
+
+  // act
+  const local = retryExtent(command, undefined);
+  const all = retryExtent({ action: "marketplace autoupdate" }, undefined);
+  const named = retryExtent({ ...command, marketplace: "tools" }, undefined);
+
+  // assert
+  assert.equal(local, "Retry checks all declarations in User scope (Local).");
+  assert.equal(all, "Retry checks all declarations in both scopes.");
+  assert.equal(named, "");
+});
+
+for (const command of [
+  { action: "fetch" },
+  { action: "update" },
+  { action: "reinstall" },
+] as const) {
+  test("Retry warns about a full batch when " + command.action + " reported no progress", () => {
+    // arrange
+    const target = { plugin: "app", marketplace: "tools", scope: "project" } as const;
+
+    // act
+    const all = retryExtent(command, undefined);
+    const remaining = retryExtent(command, [target]);
+    const single = retryExtent({ ...command, ...target }, undefined);
+
+    // assert
+    assert.equal(all, "Retry repeats the entire batch.");
+    assert.equal(remaining, "");
+    assert.equal(single, "");
+  });
+}
+
+test("PBM-05: Retry skips a scope that another Pi settled before a second attempt", () => {
+  // arrange
+  const command = { action: "marketplace noautoupdate", local: true } as const;
+  const message = failed(command);
+  const project = market([], { layer: "both", autoupdateIn: { base: true, local: false } });
+  const user = inUser([], { layer: "local", autoupdateIn: { local: true } });
+
+  // act
+  const pending = retrySelection(message, [project, user]);
+  const both = retrySelection(message, [
+    market([], { layer: "local", autoupdateIn: { local: true } }),
+    user,
+  ]);
+
+  // assert
+  assert.deepStrictEqual(pending, { ...command, scope: "user" });
+  assert.deepStrictEqual(both, command);
+});
+
 test("PBM-05: Retry of a bulk switch checks each declaration the command can write", () => {
   // arrange
   const command = { action: "marketplace autoupdate" } as const;
@@ -1229,18 +1285,21 @@ test("PBM-05: Retry of a bulk switch checks each declaration the command can wri
   const done = market([], { layer: "both", autoupdateIn: { base: true, local: true } });
   const baseLeft = market([], { layer: "both", autoupdateIn: { local: true } });
   const localLeft = market([], { layer: "local" });
+  const baseSaved = market([], { layer: "both", autoupdateIn: { base: true, local: false } });
 
   // act
   const hidden = retrySelection(both, [baseLeft]);
   const skipped = retrySelection(local, [baseLeft]);
   const pending = retrySelection(both, [localLeft]);
+  const partial = retrySelection(both, [baseSaved, inUser([])]);
   const elsewhere = retrySelection(user, [localLeft]);
   const finished = retrySelection(both, [done, market([], { layer: "none" })]);
 
   // assert
-  assert.deepStrictEqual(hidden, command);
+  assert.deepStrictEqual(hidden, { ...command, scope: "project" });
   assert.equal(skipped, undefined);
-  assert.deepStrictEqual(pending, command);
+  assert.deepStrictEqual(pending, { ...command, scope: "project" });
+  assert.deepStrictEqual(partial, command);
   assert.equal(elsewhere, undefined);
   assert.equal(finished, undefined);
 });
