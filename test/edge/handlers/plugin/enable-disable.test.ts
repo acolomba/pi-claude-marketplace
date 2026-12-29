@@ -58,7 +58,9 @@ import {
 import { asAbsolutePluginRoot } from "../../../../extensions/pi-claude-marketplace/domain/plugin-root.ts";
 import { resolveOptions } from "../../../../extensions/pi-claude-marketplace/domain/user-config.ts";
 import { makeEnableDisableHandler } from "../../../../extensions/pi-claude-marketplace/edge/handlers/plugin/enable-disable.ts";
+import { runOptionSession } from "../../../../extensions/pi-claude-marketplace/edge/handlers/plugin/option-session.ts";
 import { InvalidGitHubBaseUrlError } from "../../../../extensions/pi-claude-marketplace/shared/errors.ts";
+import { marketplaceRecord, pluginRecord } from "../../../orchestrators/scope-state-seeds.ts";
 import { createHermeticEnvironment } from "../../../platform/hermetic-environment.ts";
 import { runWithNothingLoaded } from "../../../shared/notification-run-seeds.ts";
 import {
@@ -386,6 +388,44 @@ test("passes the resolved project to Configure only after the root is enabled", 
     userLocal: undefined,
   });
   assert.deepStrictEqual(sessions, ["enable"]);
+  verifyBoundary();
+});
+
+test("Enable keeps its success notice and refuses to open a replacement source", async (t) => {
+  // arrange
+  const workspace = await createHermeticWorkspace(t, "enable-replacement");
+  await seedBothScopes(workspace, true);
+  const { ctx, notifications, verifyBoundary } = createNotificationBoundary(
+    2,
+    { value: workspace.cwd, reads: 2 },
+    3,
+  );
+  const routing = createHooksRouting(createHooksRuntime(), { readHooksJson });
+  const enable = makeEnableDisableHandler(true, routing, async (session) => {
+    assert.deepStrictEqual(await readEnabledFlags(workspace.projectRoot), ALPHA_ON);
+    const alpha = {
+      ...pluginRecord("/replacement/alpha", true),
+      userConfig: { name: { type: "string", title: "Name", description: "Your name." } },
+    };
+    await mergeMarketplaceIntoState(
+      path.join(workspace.projectRoot, "pi-claude-marketplace"),
+      "mp",
+      marketplaceRecord("mp", "project", "/replacement", { alpha }),
+    );
+    return runOptionSession({
+      ...session,
+      mount: () => assert.fail("opened the replacement editor"),
+    });
+  });
+
+  // act
+  await enable("alpha@mp", ctx, runWithNothingLoaded());
+
+  // assert
+  assert.deepStrictEqual(notifications[0], {
+    message: "● mp [project]\n  ● alpha v1.0.0 (installed)\n\n/reload to pick up changes",
+  });
+  assert.match(notifications[1]?.message ?? "", /The installation or its options changed/);
   verifyBoundary();
 });
 

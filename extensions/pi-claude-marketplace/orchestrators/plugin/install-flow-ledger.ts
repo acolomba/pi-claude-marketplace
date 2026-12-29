@@ -67,6 +67,7 @@ import {
 import { installedPluginOutcome, previewInstall } from "./install-outcome.ts";
 import { withCloneNote, withConfigSaveReason } from "./install.messaging.ts";
 import { mcpDependencyOf } from "./mcp-verdict.ts";
+import { optionSourceCheck } from "./option-list.ts";
 import {
   ledgerHookReasons,
   loadTargetLayers,
@@ -269,6 +270,8 @@ export interface InstallPluginOptions {
    * and no import can set an option.
    */
   readonly optionValues?: InstallOptionValues;
+  /** Captures the root's source under the lock for a later Configure session. */
+  readonly onOptionSource?: (ownsOptions: ReturnType<typeof optionSourceCheck>) => void;
   /**
    * UPD-DEP-D1 / MISS-01: a later step of the caller installs the dependencies
    * a moved dependency's new version needs, so the dependency plan installs
@@ -642,6 +645,14 @@ function landingVerdict(
   return { stampDisabled, landedDisabled: stampDisabled || declaredDisabled };
 }
 
+/** The root record exists before a repeat install and after a fresh install. */
+function captureOptionSource(opts: InstallPluginOptions, state: ExtensionState): void {
+  const origin = ownValue(state.marketplaces, opts.marketplace);
+  if (origin && ownValue(origin.plugins, opts.plugin)) {
+    opts.onOptionSource?.(optionSourceCheck(origin));
+  }
+}
+
 /**
  * PI-1..15 entrypoint. The function never re-throws -- failures surface
  * via a single `notify()` call carrying a `PluginFailedMessage`
@@ -808,6 +819,7 @@ async function installPluginWithTransaction(
           return refusal;
         }
 
+        captureOptionSource(opts, state);
         const declared = await declareInstalledPlugin({
           opts,
           state,
@@ -953,6 +965,8 @@ async function installPluginWithTransaction(
         if (installed.kind !== "installed") {
           return installed;
         }
+
+        captureOptionSource(opts, state);
 
         // AFILE-04: the cascade has rewritten the MCP config files, and the
         // config write-back and the state save below can still throw.

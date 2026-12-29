@@ -107,6 +107,7 @@ import {
 } from "./enable-disable.messaging.ts";
 import { installDisplayCause, withCloneNote } from "./install.messaging.ts";
 import { mcpDependencyOf } from "./mcp-verdict.ts";
+import { optionSourceCheck } from "./option-list.ts";
 import {
   absentTargetReasons,
   applyPartialCascadeFold,
@@ -312,7 +313,7 @@ export interface EnableDisablePluginOptions {
    */
   readonly notifications?: EnableDisablePluginNotifications;
   /** Reports a completed standalone root enable after the transaction releases its lock. */
-  readonly onEnabled?: (scope: Scope) => void;
+  readonly onEnabled?: (scope: Scope, ownsOptions: ReturnType<typeof optionSourceCheck>) => void;
   /**
    * D-SG-19: the run's GitHub transport context, which `apply` and `import`
    * pass so one run probes once. Omitted, the enable makes one for the
@@ -2581,6 +2582,7 @@ async function runSetEnabledOutcome(
   const sink: McpConfigNoticeSink = { mcpConfigNotices: [] };
 
   let outcome: SetEnabledOutcome;
+  let completed: (() => void) | undefined;
   const write: EnabledFlagWriteTarget = {
     marketplace,
     plugin,
@@ -2628,6 +2630,14 @@ async function runSetEnabledOutcome(
         const installed = ownValue(mp?.plugins, plugin);
         if (mp === undefined || installed === undefined) {
           return { kind: "not-recorded" };
+        }
+
+        const { onEnabled } = opts;
+        if (onEnabled) {
+          const ownsOptions = optionSourceCheck(mp);
+          completed = () => {
+            onEnabled(scope, ownsOptions);
+          };
         }
 
         refuseOtherLayerDeclaration(selection, write);
@@ -2823,7 +2833,7 @@ async function runSetEnabledOutcome(
     surfaceEnableStagingWarnings({ ctx, run, plugin, scope, enable, outcome, sink });
     // AFILE-04: the notices follow the rows, on success and on failure.
     notifyMcpConfigNotices(ctx, run, sink.mcpConfigNotices);
-    reportCompletedEnable(opts, scope, outcome);
+    reportCompletedEnable(opts, completed, outcome);
   }
 
   return outcomeToTypedResult({
@@ -2839,11 +2849,11 @@ async function runSetEnabledOutcome(
 /** Only the root's outcome counts, even if a cascade member succeeded. */
 function reportCompletedEnable(
   opts: EnableDisablePluginOptions,
-  scope: Scope,
+  completed: (() => void) | undefined,
   outcome: SetEnabledOutcome,
 ): void {
   if (opts.enable && outcome.kind === "fresh") {
-    opts.onEnabled?.(scope);
+    completed?.();
   }
 }
 
