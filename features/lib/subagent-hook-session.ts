@@ -35,7 +35,8 @@
  * is not a real pi-subagents launch: `features/lib/real-subagent-child.ts`
  * runs the installed companion.
  *
- * Every wait is bounded by `STAGE_TIMEOUT_MS`. `close()` stops every Pi that
+ * The first request allows two stage intervals for cold compilation. Other
+ * waits use `STAGE_TIMEOUT_MS`. `close()` stops every Pi that
  * the session started and kills the process group of every hook script of
  * the sandbox that still runs with its dispatch marker and the sandbox HOME,
  * so a failed assertion leaves no process behind.
@@ -524,8 +525,13 @@ export function createSubagentHookSession(
   // start, so that its lifecycle hook scripts run (D-BG-12).
   let hookGate: Promise<HookGate> | undefined;
 
+  // The first Pi compiles the extension into the shared jiti cache before answering.
+  let requestTimeout = 2 * STAGE_TIMEOUT_MS;
+
   async function expectSuccess(pi: PiProcess, request: RpcRequest): Promise<void> {
-    const { response } = await within(pi.request(request), STAGE_TIMEOUT_MS, request.type);
+    const timeout = requestTimeout;
+    requestTimeout = STAGE_TIMEOUT_MS;
+    const { response } = await within(pi.request(request), timeout, request.type);
     assert.strictEqual(response.success, true, JSON.stringify(response));
   }
 
