@@ -31,7 +31,7 @@ import { savedHookNameFacts } from "./hook-names.ts";
 import { CASCADE_CONTEXT, composeCascadeMemberRows } from "./install-cascade.messaging.ts";
 import { runInstallCascade, runInstallCascadeOrPlanMoves } from "./install-cascade.ts";
 import { rememberedCloneProbe } from "./install-clone-probe.ts";
-import { resolveInstallDeclaredEnabled } from "./install-declared-enabled.ts";
+import { resolveInstallDeclaredEnabled, turnedOnPatch } from "./install-declared-enabled.ts";
 import { composeInstallDisableCascade } from "./install-disable-cascade.ts";
 import {
   addedMarketplaceNames,
@@ -61,7 +61,7 @@ import {
   promotedRowOutcome,
   standaloneMarketplaceRefusal,
   writeOrchestratedDeclarations,
-  writeReEnabledCascadeMemberConfigEntries,
+  writeTurnedOnConfigEntries,
 } from "./install-flow-results.ts";
 import { installedPluginOutcome, previewInstall } from "./install-outcome.ts";
 import { withCloneNote } from "./install.messaging.ts";
@@ -1006,7 +1006,7 @@ async function installPluginWithTransaction(
         // DFEN-04 / DFEN-05: the install stamps itself disabled only when all
         // three hold -- the caller opted in, the user has stated NO opinion in
         // EITHER of the scope's two physical config files (an explicit `enabled`
-        // wins in either direction and is never overwritten; `isDeclaredEnabled`
+        // wins over the declared default in either direction; `isDeclaredEnabled`
         // answers "is it enabled", which is a different question), and the plugin's resolved
         // declaration says false. `defaultEnabled` is a plain boolean on the
         // materializable arms, so there is no `?? true` fallback to re-derive
@@ -1087,11 +1087,8 @@ async function installPluginWithTransaction(
         // landed disabled -- the first field this patch has ever carried. That
         // includes the D-102-02 window where the disable cascade FAILED: the
         // declaration states what the plugin should be, and it is what lets a
-        // later reconcile pass retry the disable. It stays `{}` otherwise,
-        // because the entry shape carries no other
-        // install-time field beyond the implicit declaration and D-04 keeps the
-        // "enabled" default at consume time. The patch merges over the existing
-        // entry, so no key the user already wrote is disturbed.
+        // later reconcile pass retry the disable. A local install can also
+        // override a base refusal without changing the project's file.
         //
         // CR-02 / LAYER-06: when the target layer does not declare the
         // marketplace -- the CMP-3 fallback added it to THIS scope through the
@@ -1116,13 +1113,10 @@ async function installPluginWithTransaction(
             plugin,
             locations,
             targetIsLocal,
-            // DFEN-04: the plugin key alone unless the install stamped itself
-            // disabled, in which case the declaration carries it through.
-            // D-04-02: no dependency plugin gets a key -- the config names only
-            // the plugins the user asked for by name, and each dependency's
-            // record carries `provenance: "dependency"`, which D-04-05's
-            // reconcile exemption reads on the next reload.
-            pluginPatch: { ...(stampDisabled && { enabled: false }) },
+            // D-04-02: installing a dependency adds no key for it.
+            pluginPatch: stampDisabled
+              ? { enabled: false }
+              : turnedOnPatch({ current, other, targetIsLocal, key: rootKey }),
             // LAYER-07 / D-MF-04: the config does declare every marketplace the
             // install added to the scope, a dependency's included, so the
             // desired state names what the scope now owns.
@@ -1130,7 +1124,11 @@ async function installPluginWithTransaction(
               .map((added) => added.marketplace)
               .filter((name) => name !== marketplace),
           });
-          await writeReEnabledCascadeMemberConfigEntries(locations, installed.members);
+          await writeTurnedOnConfigEntries(locations, installed.members, {
+            key: rootKey,
+            stampDisabled,
+            targetIsLocal,
+          });
         } else {
           await writeOrchestratedDeclarations({
             current,

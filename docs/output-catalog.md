@@ -1442,7 +1442,7 @@ A plugin that declares `dependencies` installs as a CASCADE: the requesting plug
 
 **Cardinality.** The cascade emits `single`, not `plural`: the user named ONE plugin, and the members are that install's transitive consequence rather than a bulk operation. So no trailing tally line appears, and a plugin that declares nothing renders exactly as it always did.
 
-**Optional dependencies.** After the required cascade, Pi installs optional plugins one at a time. Each row uses the full key in the same block. A missing optional plugin never fails the parent install.
+**Optional dependencies.** After an install, an update or a fresh `enable`, Pi tries each missing optional plugin separately. Each row uses the full key in the same block. During `apply`, a move to another version also brings optional plugins. Their rows use the bare plugin name. An optional plugin that fails to install leaves its parent in place.
 
 **Failure attribution.** One failing required dependency fails the whole install, and the row that carries the reason is the DEPENDENCY's, never only the requesting plugin's. The requesting plugin still gets its own row, stamped `{dependency failed}`, so the command the user typed is visibly accounted for. Every other dependency the install would have installed, and did not, because it was rolled back or never reached, also gets a `{dependency failed}` row with no cause line, as Claude Code names every member on success (CAS-01, D-PL3-01). A dependency that was already installed and is left alone gets no row, and a dependency that a moved row already reports gets no second row. Every row stamps `error`, so the summary line counts each one. The requesting plugin's own ledger failure, a dependency plan-step failure, and a catalog failure during the walk carry the ordered members resolved before the failure (CAS-08). No cascade row interpolates a filesystem path: every rendered value is a token-allowlisted key, a bounded rendered constraint, a recorded version, or a closed-set reason.
 
@@ -1823,6 +1823,20 @@ Same row as the plain success case with the `data kept` reason added (DATA-01 / 
 ```
 
 The `uninstalled` variant has no `dependencies` field by construction (D-15-02 / MSG-SD-3); soft-dep markers cannot appear on uninstall rows. The byte form is identical to the plain success case above -- there is no way to expose a soft-dep here structurally.
+
+### Removal that the config cannot remember
+
+<!-- catalog-state: uninstall-optional-dependency-not-remembered -->
+
+```text
+● official [user]
+  ○ helper v1.0.0 (uninstalled)
+    cause: app@official lists it as optional and can bring it back, because claude-plugins.json cannot declare its marketplace
+
+/reload to pick up changes
+```
+
+The removal succeeded, so the severity is `info`. Reload to drop the plugin. The next update of `app` can install it again.
 
 ### Success when the removal retired a workflow command (WLIF-06)
 
@@ -2672,7 +2686,7 @@ ______________________________________________________________________
 
 Multi-plugin cascade. Same shape as `reinstall` with version-arrow rows (`v<from> → v<to>`) per D-15-04 and `composeVersionArrow`. When the version did not move but the commit did, the arrow carries each side's short commit (UPR-02). A `partially-installed` row, and a `failed` row that failed after its candidate was derived, show the arrow from the installed version too (UPR-03).
 
-An update changes the installation and its record only. It writes no declaration to either layer, so an updated dependency stays undeclared (LAYER-04 / D-MF-03). A named `update <plugin>@<marketplace>` acts on the base layer, or on the local layer with `--local`. It refuses a plugin that only the other layer declares, and a layer config it cannot read, with the rows of the `uninstall-plugin-in-local-layer-only` state under `/claude:plugin uninstall`, before it looks for a new version. The forms that name no plugin cover the plugins of both layers. With `--local`, they cover the plugins the local layer declares and the dependencies those plugins need, but not a dependency that only base-layer plugins need. When they cannot read the dependencies of one of those plugins, they change nothing and fail with one `{unreadable}` row whose cause names that plugin.
+An update leaves the updated plugin's declaration alone, so an undeclared dependency stays undeclared (LAYER-04 / D-MF-03). If the update installs or re-enables a required dependency, it replaces that dependency's existing `false` entries with `true` (D-CPL5-07). A named `update <plugin>@<marketplace>` acts on the base layer, or on the local layer with `--local`. It refuses a plugin that only the other layer declares, and a layer config it cannot read, with the rows of the `uninstall-plugin-in-local-layer-only` state under `/claude:plugin uninstall`, before it looks for a new version. The forms that name no plugin cover the plugins of both layers. With `--local`, they cover the plugins the local layer declares and the dependencies those plugins need, but not a dependency that only base-layer plugins need. When they cannot read the dependencies of one of those plugins, they change nothing and fail with one `{unreadable}` row whose cause names that plugin.
 
 ### Single marketplace, mixed
 
@@ -2792,6 +2806,36 @@ Plugin update: 1 updated
 ```
 
 D-78-06 / PURL-06: a git-source update swaps the recorded commit, so both `from` and `to` are git-source commit versions (GV-01; the fixture uses `a1b2c3d4e5f6` -> `222233334445`). Each renders through the SAME `composeVersionArrow` -> `renderVersion` -> `formatShaVersionForDisplay` path the hash-version arrow uses, so it shortens to its git-style 7-hex form with a `v#` prefix (`v#a1b2c3d`, `v#2222333`) -- no new render grammar. Persistence keeps the full recorded version on both sides. Severity: info. Reload-hint fires because `git-plugin` was updated.
+
+### Update that installs an optional dependency
+
+<!-- catalog-state: update-optional-dependency-installed -->
+
+```text
+● official [user]
+  ● app v1.0.0 → v2.0.0 (updated)
+  ● helper@official v1.0.0 (installed)
+
+Plugin update: 2 successes
+
+/reload to pick up changes
+```
+
+Pi installed the optional plugin after the update. Both rows have severity `info`. Reload to use both plugins.
+
+### Update that respects an earlier removal
+
+<!-- catalog-state: update-optional-dependency-left-out -->
+
+```text
+● official [user]
+  ● app v1.0.0 → v2.0.0 (updated)
+    cause: left out: helper@official, uninstalled or turned off earlier; install it by name to get it back
+
+/reload to pick up changes
+```
+
+Pi left out the plugin you removed or turned off. The update has severity `info`. Reload to use the new version.
 
 ### Same-version update to a new commit (UPR-02)
 

@@ -1162,17 +1162,18 @@ export async function writeAdoptingConfigEntries(opts: {
 }
 
 /**
- * CR-06: overwrite an existing `enabled: false` entry of a cascade member
- * re-enabled through its state record, the divergence `disable <dep>` creates
- * and D-04-07 already corrects for the root. Members are not named by the
- * user, so no layer rule applies to them: each layer of the scope that holds
- * `enabled: false` for the member gets `enabled: true`, through the atomic
- * config writer. A layer that is absent, invalid, or holds no such entry is
- * not rewritten (WR-02). A member the config does not mention at all stays
- * untouched (D-04-02: the config names only what the user asked for by name).
+ * CR-06: overwrite an existing `enabled: false` entry of a plugin that a
+ * command turned on, the divergence `disable <dep>` creates. Cascade members
+ * are not named by the user, so no layer rule applies to them, and the plugin
+ * that a typed install names follows the same rule (D-CPL5-07): each layer of
+ * the scope that holds `enabled: false` for the key gets `enabled: true`,
+ * through the atomic config writer. A layer that is absent, invalid, or holds
+ * no such entry is not rewritten (WR-02). A plugin the config does not mention
+ * at all stays untouched (D-04-02: the config names only what the user asked
+ * for by name).
  *
- * Shared by the enable cascade's EDEP-01 arm and the install cascade's
- * EDEP-03 re-enable arm.
+ * Shared by the enable cascade's EDEP-01 arm and the install family's
+ * `writeTurnedOnConfigEntries`.
  */
 export async function overwriteDisabledMemberEntries(args: {
   readonly locations: ScopedLocations;

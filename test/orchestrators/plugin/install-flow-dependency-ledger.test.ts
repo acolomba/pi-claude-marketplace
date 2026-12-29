@@ -1,5 +1,5 @@
 import assert from "node:assert/strict";
-import { access, mkdir, mkdtemp, rm, writeFile } from "node:fs/promises";
+import { access, mkdir, mkdtemp, readFile, rm, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import path from "node:path";
 import { describe, test, type TestContext } from "node:test";
@@ -354,6 +354,37 @@ describe("dependency planning operations", () => {
       assert.strictEqual(judged.ok, false);
       assert.strictEqual(memberPreview, undefined);
       assert.strictEqual(preview, undefined);
+    });
+  });
+
+  test("a new required dependency replaces an earlier refusal when the update writes config", async (t) => {
+    await withHermeticHome(async (owner) => {
+      // arrange
+      const { cwd } = await catalog(t, owner.root, {
+        app: { version: "2.0.0", dependencies: ["dep"] },
+        dep: { version: "1.0.0" },
+      });
+      const args = planning(owner, cwd);
+      const file = args.target.locations.baseConfigJsonPath;
+      await writeFile(
+        file,
+        JSON.stringify({ schemaVersion: 1, plugins: { "dep@mp": { enabled: false } } }),
+      );
+
+      // act
+      const initial = await runInstallDependencyPlanCascade({
+        ...args,
+        kind: "initial",
+        carried: [],
+        writesConfig: true,
+      });
+
+      // assert
+      assert.equal(initial.kind, "installed");
+      assert.deepStrictEqual(JSON.parse(await readFile(file, "utf8")), {
+        schemaVersion: 1,
+        plugins: { "dep@mp": { enabled: true } },
+      });
     });
   });
 

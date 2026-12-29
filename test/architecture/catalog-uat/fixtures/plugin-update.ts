@@ -331,6 +331,67 @@ export const PLUGIN_UPDATE_FIXTURES: FixtureMap = {
       },
     },
 
+    "update-optional-dependency-installed": {
+      pi: piWithBothLoaded(),
+      message: {
+        marketplaces: [
+          {
+            name: "official",
+            scope: "user",
+            plugins: [
+              {
+                status: "updated",
+                name: "app",
+                from: "1.0.0",
+                to: "2.0.0",
+                dependencies: [],
+                severity: "info",
+                needsReload: true,
+              },
+              {
+                status: "installed",
+                name: "helper@official",
+                version: "1.0.0",
+                dependencies: [],
+                severity: "info",
+                needsReload: true,
+              },
+            ],
+          },
+        ],
+        label: "Plugin update",
+        cardinality: "plural",
+      },
+    },
+
+    "update-optional-dependency-left-out": {
+      pi: piWithBothLoaded(),
+      message: {
+        marketplaces: [
+          {
+            name: "official",
+            scope: "user",
+            plugins: [
+              {
+                status: "updated",
+                name: "app",
+                from: "1.0.0",
+                to: "2.0.0",
+                dependencies: [],
+                cause: new Error(
+                  "left out: helper@official, uninstalled or turned off earlier; install it by name to get it back",
+                ),
+                severity: "info",
+                needsReload: true,
+              },
+            ],
+          },
+        ],
+        label: "Plugin update",
+        cardinality: "single",
+      },
+    },
+
     // UPR-02: a same-version move to a new commit names both short commits.
     "update-same-version-new-commit": {
       pi: piWithBothLoaded(),
