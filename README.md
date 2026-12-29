@@ -343,30 +343,36 @@ For more information, see [Plugin enablement](docs/plugin-enablement.md).
 
 ## Plugin options
 
-A plugin can declare options such as a server address or an API token. After you install the plugin, run `configure` with its name and marketplace to see which options are set.
+A plugin can ask for a server address, an API token or other options. In the terminal, run `/claude:plugin configure` to browse installed plugins by marketplace. Use Up and Down to select a plugin, then press Enter. You can also choose `Configure options` in the plugin's details, even if the plugin is disabled. To open the form directly, give the plugin and marketplace names.
 
 ```text
 /claude:plugin install grafana-mcp@claude-plugins-official
 /claude:plugin configure grafana-mcp@claude-plugins-official
 ```
 
-Run `/claude:plugin configure` without arguments to list options for all installed plugins, grouped by marketplace. The list marks secrets as `sensitive`. If a saved value fails validation, the list shows `{invalid}` and explains why. It never displays the values.
+If you install a single plugin by command or from its details, the form opens only when a required option has neither a saved value nor a default. If all options are optional, the install finishes without a form. You can edit them later with `configure`.
 
-To set or change options, pass `<key>=<value>` pairs to `configure`. Options you omit keep their saved values or their defaults.
+If you run `enable` or choose `Enable plugin`, the form opens for any unset option, even one with a default. When the form opens automatically, it shows only unset options. Installing marked plugins or pressing Space on the Installed tab skips the form.
+
+Each option says `required` or `optional` and `set` or `unset`. If a saved value is `{invalid}`, the form explains why. Use Up and Down to move between fields. Where you see arrows, use Left and Right to choose a value. Enter moves to the next field and saves on the last field or on `Save`. If `Save` shows an error, go back and correct the field it names. Escape discards your edits. The plugin stays installed or enabled.
+
+For a secret, make sure that the field says `sensitive`. The form hides the saved value and masks what you type. Leave the field blank to keep the secret. Pi saves only the fields you change.
+
+You can also pass `<key>=<value>` pairs to `configure` to save without opening the form. Keep secrets out of typed commands. Pi's input history can show the whole line.
 
 ```text
-/claude:plugin configure grafana-mcp@claude-plugins-official grafana_url=https://grafana.example.com grafana_service_account_token=<token>
+/claude:plugin configure grafana-mcp@claude-plugins-official grafana_url=https://grafana.example.com
 ```
 
-You can also set options when you install the plugin. Use `--config` once per option.
+To set options during installation, use `--config` once per option.
 
 ```text
-/claude:plugin install grafana-mcp@claude-plugins-official --config grafana_url=https://grafana.example.com --config grafana_service_account_token=<token>
+/claude:plugin install grafana-mcp@claude-plugins-official --config grafana_url=https://grafana.example.com
 ```
 
-In either case, run `/reload` for the changes to take effect.
+After you save changes for an enabled plugin, run `/reload` to use them.
 
-Pi saves your options in the user scope even if you install the plugin in the project scope. Secrets are stored separately.
+If the same plugin appears twice, choose the scope you want. Copies from the same marketplace source share values. Different sources keep separate values. Pi stores both sets in the user scope, even for project plugins. See [Plugin options](docs/env-vars.md#plugin-options).
 
 | Option        | File path                                 |
 | ------------- | ----------------------------------------- |
@@ -581,10 +587,10 @@ Install a plugin with the `<plugin>@<marketplace>` format.
 /claude:plugin install context7@context7-marketplace
 ```
 
-Install a plugin and set its [options](#plugin-options). Use `--config` once per option.
+To set [options](#plugin-options) during installation, use `--config` once per option. Use the form for secrets.
 
 ```text
-/claude:plugin install grafana-mcp@claude-plugins-official --config grafana_url=https://grafana.example.com --config grafana_service_account_token=<token>
+/claude:plugin install grafana-mcp@claude-plugins-official --config grafana_url=https://grafana.example.com
 ```
 
 Install in the project scope instead of the user scope.
@@ -597,17 +603,17 @@ A plugin can declare other plugins it needs. The install adds them too, into the
 
 #### plugin configure
 
-List options for all installed plugins or just one.
+In the terminal, browse [plugin options](#plugin-options) by marketplace or open one plugin's form. In print, JSON and RPC modes, both commands request a read-only list.
 
 ```text
 /claude:plugin configure
 /claude:plugin configure grafana-mcp@claude-plugins-official
 ```
 
-Set or change options by passing `<key>=<value>` pairs to `configure`. Options you omit keep their saved values or their defaults.
+Pass `<key>=<value>` pairs to save without opening the form. Options you omit keep their saved values or defaults. Use the form for secrets.
 
 ```text
-/claude:plugin configure grafana-mcp@claude-plugins-official grafana_url=https://grafana.example.com grafana_service_account_token=<token>
+/claude:plugin configure grafana-mcp@claude-plugins-official grafana_url=https://grafana.example.com
 ```
 
 #### plugin update
