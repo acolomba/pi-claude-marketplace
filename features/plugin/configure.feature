@@ -80,6 +80,51 @@ Feature: Plugin configure
     When the user presses "Escape" in the plugin options
     Then the plugin options close
 
+  Scenario: Configure saves paths without changing a saved list
+    Given the published plugin "demo" of the marketplace "fixtures" has the file ".claude-plugin/plugin.json" with this text:
+      """
+      {
+        "name": "demo",
+        "version": "1.0.0",
+        "userConfig": {
+          "file": { "type": "file", "title": "File", "description": "Input file." },
+          "tags": { "type": "string", "title": "Tags", "description": "Tags.", "multiple": true },
+          "folder": { "type": "directory", "title": "Folder", "description": "Output folder." }
+        }
+      }
+      """
+    Given a config in scope user and layer base, with this text:
+      """
+      { "pluginConfigs": { "demo@{home}/marketplaces/fixtures": { "marketplace": "fixtures", "options": { "tags": ["a,b", "c"] } } } }
+      """
+    Given the marketplace "fixtures" is added to the user scope
+    Given the user has run "/claude:plugin install demo@fixtures"
+    When the user runs "/claude:plugin configure demo@fixtures" in pi's terminal
+    Then the plugin options show these rows:
+      """
+      Configure demo@fixtures [user]
+      ❯ File (file) · optional, unset
+      Tags (tags) · optional, set  a,b,c
+      Folder (folder) · optional, unset
+      Save
+      Input file.
+      ↑↓ Move · Enter Next · Esc Cancel
+      """
+    When the user types "~/report.txt" in the plugin options
+    When the user presses "Enter Enter" in the plugin options
+    When the user types "~/output" in the plugin options
+    When the user presses "Enter" in the plugin options
+    Then the plugin options close
+    Then the "claude-plugins.json" file of the user scope holds this "pluginConfigs" member:
+      """
+      {
+        "demo@{home}/marketplaces/fixtures": {
+          "marketplace": "fixtures",
+          "options": { "tags": ["a,b", "c"], "file": "~/report.txt", "folder": "~/output" }
+        }
+      }
+      """
+
   Scenario: Save names the first invalid option until corrected
     Given the marketplace "fixtures" is added to the project scope
     Given the user has run "/claude:plugin install demo@fixtures --scope project"
