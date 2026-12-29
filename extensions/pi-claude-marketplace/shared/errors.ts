@@ -1140,6 +1140,7 @@ export function manualRecoveryLeaks(err: unknown): readonly string[] {
  * exact byte-equal forms (preserved so existing
  * `err.message.includes("is not installable")` / regex assertions stay green):
  *
+ *   not-in-manifest:        With a rename, append ` It is now "<new>@<marketplace>".`
  *   not-in-manifest:        `Plugin "<plugin>" not found in marketplace "<marketplace>".`
  *   already-installed:      `Plugin "<plugin>" is already installed in marketplace "<marketplace>".`
  *   not-installable:        `Plugin "<plugin>" is not installable: <reasons.join("; ")>`
@@ -1165,7 +1166,12 @@ export function manualRecoveryLeaks(err: unknown): readonly string[] {
  * `causeChainTrailer` walker still surfaces the originating error.
  */
 export type PluginShapeErrorShape =
-  | { readonly kind: "not-in-manifest"; readonly plugin: string; readonly marketplace: string }
+  | {
+      readonly kind: "not-in-manifest";
+      readonly plugin: string;
+      readonly marketplace: string;
+      readonly renamedTo?: string;
+    }
   | { readonly kind: "already-installed"; readonly plugin: string; readonly marketplace: string }
   | {
       readonly kind: "not-installable";
@@ -1231,8 +1237,13 @@ export class PluginShapeError extends Error {
 
 function buildPluginShapeMessage(shape: PluginShapeErrorShape): string {
   switch (shape.kind) {
-    case "not-in-manifest":
-      return `Plugin "${shape.plugin}" not found in marketplace "${shape.marketplace}".`;
+    case "not-in-manifest": {
+      const message = `Plugin "${shape.plugin}" not found in marketplace "${shape.marketplace}".`;
+      return shape.renamedTo === undefined
+        ? message
+        : `${message} It is now "${shape.renamedTo}@${shape.marketplace}".`;
+    }
+
     case "already-installed":
       return `Plugin "${shape.plugin}" is already installed in marketplace "${shape.marketplace}".`;
     case "not-installable":

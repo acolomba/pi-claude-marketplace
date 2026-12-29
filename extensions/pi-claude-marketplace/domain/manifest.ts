@@ -42,6 +42,8 @@ const MARKETPLACE_SCHEMA = Type.Object({
       pluginRoot: Type.Optional(Type.String()),
     }),
   ),
+  // Any value passes so a bad map cannot refuse the catalog. See catalog-renames.ts (D-CPL5-08, D-CPL5-09).
+  renames: Type.Optional(Type.Unknown()),
   forceRemoveDeletedPlugins: Type.Optional(Type.Boolean()),
   allowCrossMarketplaceDependenciesOn: Type.Optional(Type.Array(Type.String())),
 });

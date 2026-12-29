@@ -100,6 +100,7 @@ import {
   unownedWorkflowNames,
   unstagePluginWorkflows,
 } from "../../bridges/workflows/index.ts";
+import { catalogFate } from "../../domain/catalog-renames.ts";
 import {
   refusedListedSkillPathMessages,
   shadowedFolderDiscoveryWarnings,
@@ -116,7 +117,7 @@ import {
 } from "../../domain/dependency-range.ts";
 import { earlierReleaseNote, type PassedOverRelease } from "../../domain/engine-range.ts";
 import { sourceManifestBoundary } from "../../domain/manifest-containment.ts";
-import { loadMarketplaceManifest } from "../../domain/manifest.ts";
+import { loadMarketplaceManifestDocument } from "../../domain/manifest.ts";
 import { assertRecordedMarketplaceName, componentPrefix } from "../../domain/name.ts";
 import {
   requirePartialInstallable,
@@ -199,7 +200,7 @@ import type { PreparedWorkflowsStaging } from "../../bridges/workflows/index.ts"
 import type { ClaudeEnv } from "../../domain/claude-mcp-variables.ts";
 import type { PluginEntry } from "../../domain/components/plugin.ts";
 import type { ManifestBoundary } from "../../domain/manifest-containment.ts";
-import type { MarketplaceManifest } from "../../domain/manifest.ts";
+import type { MarketplaceManifestDocument } from "../../domain/manifest.ts";
 import type { ActiveMcpImplementation, McpToolHookFlags } from "../../domain/mcp-implementation.ts";
 import type { MaterializablePlugin, ResolveContext } from "../../domain/resolver-types.ts";
 import type { ScopedLocations } from "../../persistence/locations.ts";
@@ -560,8 +561,24 @@ interface InstallLedgerContext {
  * the path-source marketplace's manifest. Either way the bytes are on disk
  * before install runs.
  */
-async function loadCachedMarketplaceManifest(manifestPath: string): Promise<MarketplaceManifest> {
-  return loadMarketplaceManifest(manifestPath);
+async function loadCachedMarketplaceManifest(
+  manifestPath: string,
+): Promise<MarketplaceManifestDocument> {
+  return loadMarketplaceManifestDocument(manifestPath);
+}
+
+function notInManifestError(
+  document: MarketplaceManifestDocument,
+  plugin: string,
+  marketplace: string,
+): PluginShapeError {
+  const fate = catalogFate(document, plugin);
+  return new PluginShapeError({
+    kind: "not-in-manifest",
+    plugin,
+    marketplace,
+    ...(fate.kind === "renamed" ? { renamedTo: fate.to } : {}),
+  });
 }
 
 /**
@@ -738,9 +755,9 @@ async function requireListedBeforeAdd(
   plugin: string,
   marketplace: string,
 ): Promise<void> {
-  const manifest = await loadCachedMarketplaceManifest(sourceRecord.manifestPath);
-  if (!manifest.plugins.some((entry) => entry.name === plugin)) {
-    throw new PluginShapeError({ kind: "not-in-manifest", plugin, marketplace });
+  const document = await loadCachedMarketplaceManifest(sourceRecord.manifestPath);
+  if (!document.manifest.plugins.some((entry) => entry.name === plugin)) {
+    throw notInManifestError(document, plugin, marketplace);
   }
 }
 
@@ -849,14 +866,15 @@ async function preflightInstallResolve(
 
   // PI-2 cached-manifest read -- NO network, no gitOps. PI-3: the entry must
   // exist in the manifest plugins[] array.
-  const manifest = await loadCachedMarketplaceManifest(targetMp.manifestPath);
+  const document = await loadCachedMarketplaceManifest(targetMp.manifestPath);
+  const { manifest } = document;
   // D-PL5-28: Claude Code installs nothing from a marketplace it refuses.
   assertRecordedMarketplaceName(targetMp.name, targetMp.source as ParsedSource, manifest.name);
   // The loader validated every entry against PLUGIN_ENTRY_SCHEMA as part of
   // MARKETPLACE_SCHEMA, so the chosen entry needs no second check.
   const entry = manifest.plugins.find((p) => p.name === plugin);
   if (entry === undefined) {
-    throw new PluginShapeError({ kind: "not-in-manifest", plugin, marketplace });
+    throw notInManifestError(document, plugin, marketplace);
   }
 
   // PURL-01..04 / PURL-09 / D-77-01..06: the clone-materializing

@@ -164,6 +164,7 @@ interface SeedOptions {
    * back to the user-scope source and adopt a clone of it.
    */
   readonly marketplaceScope?: "user" | "project";
+  readonly renames?: Record<string, string | null>;
   /**
    * A git-backed `source` for the manifest entry. The plugin tree then lives at
    * `<cwd>/repo-fixture` -- where a clone would put it -- rather than under the
@@ -200,6 +201,7 @@ async function seedPlugin(
   const manifestText = JSON.stringify({
     name: marketplaceName,
     owner: { name: "fixtures" },
+    renames: options.renames,
     plugins: [{ name: pluginName, source: options.gitSource ?? "./plugins/empty" }],
   });
   await writeFile(manifestPath, manifestText);
@@ -1624,6 +1626,38 @@ test("throws already-installed when a target-scope record exists and the caller 
   // the fixture seeded, untouched.
   assert.equal(seeded.state.marketplaces.marketplace?.plugins.empty?.version, "recorded");
 });
+
+for (const marketplaceScope of ["project", "user"] as const) {
+  for (const target of ["empty", null]) {
+    test(`rejects an old name mapped to ${target} in the ${marketplaceScope} catalog`, async (t) => {
+      // arrange
+      const environment = await createHermeticEnvironment(t, "install-renames-");
+      const seeded = await seedPlugin(environment.cwd, {
+        marketplaceScope,
+        renames: { ghost: target },
+      });
+      const locations = locationsFor("project", environment.cwd);
+
+      // act
+      const operation = runInstallLedger(seeded.state, locations, {
+        ...projectInstallOptions(environment.cwd),
+        plugin: "ghost",
+      });
+
+      // assert
+      await assert.rejects(operation, (error: unknown) => {
+        assert.ok(error instanceof PluginShapeError);
+        assert.deepStrictEqual(error.shape, {
+          kind: "not-in-manifest",
+          plugin: "ghost",
+          marketplace: "marketplace",
+          ...(target === null ? {} : { renamedTo: "empty" }),
+        });
+        return true;
+      });
+    });
+  }
+}
 
 test("throws not-in-manifest for a plugin the cached manifest does not carry", async (t) => {
   // arrange

@@ -3267,6 +3267,25 @@ describe("PluginShapeError", () => {
     });
   }
 
+  test("names the listed replacement of a missing plugin", () => {
+    // arrange
+    const shape: PluginShapeErrorShape = {
+      kind: "not-in-manifest",
+      marketplace: "official",
+      plugin: "old",
+      renamedTo: "new",
+    };
+
+    // act
+    const error = new PluginShapeError(shape);
+
+    // assert
+    assert.equal(
+      error.message,
+      'Plugin "old" not found in marketplace "official". It is now "new@official".',
+    );
+  });
+
   test("exposes the complete not-in-manifest arm", () => {
     // arrange
     const shape = {
