@@ -52,16 +52,13 @@
         "features/plugin/tui/install.feature :: Repeated confirmation installs the plugin once",
         "features/plugin/tui/installed.feature :: Space changes only the selected installation",
         "features/plugin/tui/installed.feature :: Enabling a plugin names the dependencies that came back with it",
-        "features/plugin/tui/uninstall.feature :: Removing one installed plugin leaves its other scope intact"
+        "features/plugin/tui/uninstall.feature :: Removing one installed plugin leaves its other scope intact",
+        "features/plugin/tui/configure.feature :: Disabled details open Configure options for the selected scope"
       ],
       "limits": [
         {
           "text": "The panel has no view of load errors or of the use of each skill.",
           "requirement": "PCMD-03"
-        },
-        {
-          "text": "The panel cannot set the options of a plugin.",
-          "requirement": "POPT-01"
         }
       ],
       "note": "The command here is `/claude:plugin browse`, or `/claude:plugin` with no more words.",
@@ -153,18 +150,17 @@
     {
       "id": "cli.plugin.configure",
       "capability": "Lists the options of an installed plugin and says which ones are set, and in a session opens a dialog to change them.",
-      "state": "shipped-with-limit",
+      "state": "shipped",
       "claudeCode": "2.1.358",
       "source": "https://code.claude.com/docs/en/plugins/cli-reference#plugin-configure",
       "scenarios": [
-        "features/plugin/configure.feature :: Configure with only a plugin lists its options (D-PO3-05)"
+        "features/plugin/configure.feature :: Configure with only a plugin lists its options (D-PO3-05)",
+        "features/plugin/configure.feature :: Choose the disabled plugin under the intended marketplace",
+        "features/plugin/configure.feature :: Direct Configure edits one value and keeps the others",
+        "features/plugin/configure.feature :: Configure saves each kind of value as its JSON type (D-PO1-02)",
+        "features/plugin/configure.feature :: Configure keeps its noninteractive contracts"
       ],
-      "limits": [
-        {
-          "text": "The command accepts KEY=VALUE pairs. It opens no dialog.",
-          "requirement": "POPT-01"
-        }
-      ]
+      "note": "In Pi, bare `configure` groups installed plugins by marketplace. Use `configure <plugin>@<marketplace>` to edit one directly or add `KEY=VALUE` pairs to save without opening the form (D-PBT-16)."
     },
     {
       "id": "cli.plugin.configure.json",

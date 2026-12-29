@@ -509,20 +509,18 @@
     {
       "id": "manifest.plugin.userConfig",
       "capability": "Declares the options that a plugin asks its user for when it is enabled, such as an address or a token.",
-      "state": "shipped-with-limit",
+      "state": "shipped",
       "scenarios": [
         "features/plugin/options.feature :: A hook receives the declared default of an option of <declaration>",
         "features/plugin/options.feature :: Info shows a plugin as unavailable when its option declares <fault>",
-        "features/plugin/configure.feature :: Configure saves each kind of value as its JSON type (D-PO1-02)"
-      ],
-      "limits": [
-        {
-          "text": "The user sets values with configure or install --config. Pi opens no dialog.",
-          "requirement": "POPT-01"
-        }
+        "features/plugin/configure.feature :: Configure saves each kind of value as its JSON type (D-PO1-02)",
+        "features/plugin/install-options.feature :: Typed install opens Configure for a missing required value",
+        "features/plugin/install-options.feature :: Typed optional install finishes before on-demand Configure",
+        "features/plugin/enable.feature :: Typed Enable asks for every unset option"
       ],
       "claudeCode": "2.1.358",
-      "source": "https://code.claude.com/docs/en/plugins/manifest-reference#user-configuration"
+      "source": "https://code.claude.com/docs/en/plugins/manifest-reference#user-configuration",
+      "note": "A single interactive install opens Configure if a required option has no saved value or default. Explicit Enable opens it for any unset option. Both show only unset options (D-PBT-17)."
     },
     {
       "id": "manifest.plugin.version",
