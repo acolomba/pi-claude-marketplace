@@ -14,6 +14,10 @@ interface OptionWorld extends ScenarioWorld {
   optionMark?: number;
 }
 
+When("the user presses enter to open the plugin options", function (this: ScenarioWorld) {
+  this.requireTuiSession().typeText(pickerKeys.Enter);
+});
+
 When("the user starts recording the plugin options", async function (this: OptionWorld) {
   const tui = this.startedTuiSession() ?? (await this.startTuiSession());
   this.optionMark = tui.markOutput();

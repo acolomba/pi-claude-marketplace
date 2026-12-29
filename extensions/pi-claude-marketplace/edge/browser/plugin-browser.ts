@@ -459,6 +459,8 @@ export interface Outcome
 }
 /** An operation that ended, for the browser that shows its result. */
 export interface EndedOperation {
+  /** Only a submission from a plugin detail can ask about its options. */
+  readonly origin?: "install" | "enable" | undefined;
   readonly command: Command;
   readonly work: Work;
   readonly outcome: Outcome;
@@ -3506,6 +3508,9 @@ export class PluginBrowser {
     work: Work,
     run: (work: Work) => Promise<Outcome | undefined>,
   ): Promise<void> {
+    // An install of one marked plugin runs the same command as a detail install.
+    const origin =
+      this.page.kind === "form" && this.page.operation === "install" ? "install" : undefined;
     const outcome = await run(work);
     work.cancel = undefined;
     if (!outcome) {
@@ -3516,7 +3521,10 @@ export class PluginBrowser {
     // The checks end also when nobody can read the lists again.
     this.options.session.view?.uncheck(outcome.unchecked ?? takenByOne(command, outcome));
     const message = this.report(command, work, outcome);
-    await this.present({ command, work, outcome, message });
+    const ask =
+      origin === command.action &&
+      (outcome.success || outcome.outcome?.kind === "already installed");
+    await this.present({ command, work, outcome, message, origin: ask ? origin : undefined });
   }
   /** Shows a result in the browser that is open now, or in the next one if that closes meanwhile. */
   private async present(ended: EndedOperation): Promise<void> {
@@ -3534,7 +3542,7 @@ export class PluginBrowser {
    * Only a user who still stands where the operation started gets the page of the
    * result. Returns false when this browser closed before the lists were read.
    */
-  async show({ command, work, outcome, message }: EndedOperation): Promise<boolean> {
+  async show({ command, work, outcome, message, origin }: EndedOperation): Promise<boolean> {
     const [result = "", ...causes] = message.lines;
     this.redraw();
     const { details } = outcome;
@@ -3572,7 +3580,11 @@ export class PluginBrowser {
     this.own = work;
     const form = isThere ? this.formToAskAgain(page, outcome) : undefined;
     if (isThere && !form && !this.keepsForm(outcome)) {
-      await this.showResult(command, outcome, { isFresh: markets !== undefined, hasMoved });
+      await this.showResult(command, outcome, {
+        isFresh: markets !== undefined,
+        hasMoved,
+        origin,
+      });
       return true;
     }
 
@@ -3896,7 +3908,15 @@ export class PluginBrowser {
   private async showResult(
     command: Command,
     outcome: Outcome,
-    { isFresh, hasMoved }: { readonly isFresh: boolean; readonly hasMoved: boolean },
+    {
+      isFresh,
+      hasMoved,
+      origin,
+    }: {
+      readonly isFresh: boolean;
+      readonly hasMoved: boolean;
+      readonly origin: EndedOperation["origin"];
+    },
   ): Promise<void> {
     const { page } = this;
     if (hasMoved && page.kind === "root") {
@@ -3953,8 +3973,26 @@ export class PluginBrowser {
       if (isBarred(outcome)) {
         this.stack.push(this.position);
         this.showSupport(detail.plugin, detail.info);
+      } else {
+        this.configureAfter(command, detail, origin, hasMoved);
       }
     });
+  }
+  private configureAfter(
+    { plugin: name, marketplace, scope }: PluginSelection,
+    detail: Detail,
+    origin: EndedOperation["origin"],
+    hasMoved: boolean,
+  ): void {
+    if (!origin || hasMoved) {
+      return;
+    }
+
+    // Installing a second copy keeps the first detail open. The form belongs to the new copy.
+    const target = this.find({ name, marketplace }, scope);
+    if (target?.installed && (scope !== detail.plugin.scope || detail.info.options?.length)) {
+      this.configure(target, origin);
+    }
   }
   private undersized(): boolean {
     const { terminal } = this.options.tui;

@@ -18060,3 +18060,163 @@ test("moving while a plugin loads keeps its form from taking focus", async () =>
   assert.match(view.screen(), /❯ Info/u);
   assert.equal(view.session.work, undefined);
 });
+
+for (const { title, status, success, keys, expected } of [
+  {
+    title: "a detail install opens the new installation",
+    status: "installed",
+    success: true,
+    keys: [enter, enter, enter],
+    expected: true,
+  },
+  {
+    title: "a partial detail install opens the new installation",
+    status: "partial",
+    success: true,
+    keys: [enter, enter, enter],
+    expected: true,
+  },
+  {
+    title: "an install that finds an existing record can still ask",
+    status: "already installed",
+    success: false,
+    keys: [enter, enter, enter],
+    expected: true,
+  },
+  {
+    title: "a failed install does not ask even if another writer installed it",
+    status: "failed",
+    success: false,
+    keys: [enter, enter, enter],
+    expected: false,
+  },
+  {
+    title: "an install from one mark remains a batch",
+    status: "installed",
+    success: true,
+    keys: [" ", "i", enter],
+    expected: false,
+  },
+] as const) {
+  test(title, async () => {
+    // arrange
+    const sessions: string[] = [];
+    let installedNow = false;
+    const view = setup([market([offered])], {
+      refresh: () => Promise.resolve([market([enabled])]),
+      perform: ({ action }) => {
+        if (action === "install") {
+          installedNow = true;
+          const ended =
+            status === "partial" ? ({ kind: status, omitted: ["lsp"] } as const) : { kind: status };
+          return Promise.resolve(outcome({ success, outcome: ended }));
+        }
+
+        return Promise.resolve(
+          outcome({ info: optionsInfo(installedNow ? "installed" : "available") }),
+        );
+      },
+      configure(target, origin) {
+        sessions.push(
+          origin + " " + target.plugin + "@" + target.marketplace + " [" + target.scope + "]",
+        );
+        return Promise.resolve(undefined);
+      },
+    });
+
+    // act
+    const page = await view.press(...keys);
+
+    // assert
+    assert.equal(installedNow, true, page);
+    assert.deepStrictEqual(sessions, expected ? ["install fmt@tools [project]"] : []);
+    assert.equal(view.session.messages.length, 1);
+    assert.equal(view.session.work, undefined);
+  });
+}
+
+test("an installed detail ignores an option that only the new offer declares", async () => {
+  // arrange
+  const entry = installed({ status: "upgradable" });
+  const view = setup([market([entry])], {
+    perform: () => Promise.resolve(outcome({ offer: optionsInfo("available") })),
+  });
+
+  // act
+  const details = await view.press(right, enter, end);
+
+  // assert
+  assert.match(details, /Uninstall\n❯ Info/u);
+  assert.doesNotMatch(details, /Configure options/u);
+});
+
+test("a form that has lost its marker cannot ask after installation", async () => {
+  // arrange
+  const pending = delayedCommand();
+  const sessions: string[] = [];
+  const view = setup([market([offered])], {
+    refresh: () => Promise.resolve([market([enabled])]),
+    perform: ({ action }) =>
+      action === "install" ? pending.promise : Promise.resolve(outcome({ info: optionsInfo() })),
+    configure(_target, origin) {
+      sessions.push(origin);
+      return Promise.resolve(undefined);
+    },
+  });
+  await view.press(enter, enter, enter);
+
+  // act
+  view.key(up);
+  pending.resolve(outcome({ outcome: { kind: "installed" } }));
+  await setImmediate();
+
+  // assert
+  assert.match(view.screen(), /✓ Installed fmt\./u);
+  assert.deepStrictEqual(sessions, []);
+});
+
+test("a second installation uses the chosen scope even with the same name in User", async () => {
+  // arrange
+  const user = market([installed({ scope: "user" })], { scope: "user" });
+  const sessions: Scope[] = [];
+  const view = setup([user], {
+    refresh: () => Promise.resolve([user, market([enabled])]),
+    perform: ({ action }) =>
+      Promise.resolve(
+        action === "install"
+          ? outcome({ outcome: { kind: "installed" } })
+          : outcome({ info: optionsInfo() }),
+      ),
+    configure(target) {
+      sessions.push(target.scope);
+      return Promise.resolve(undefined);
+    },
+  });
+
+  // act
+  const detail = await view.press(right, enter, end, up, enter, enter);
+
+  // assert
+  assert.match(detail, /Installed fmt in Project scope/u);
+  assert.deepStrictEqual(sessions, ["project"]);
+});
+
+test("an installation with no options keeps its original result", async () => {
+  // arrange
+  const sessions: Scope[] = [];
+  const view = setup([market([offered])], {
+    refresh: () => Promise.resolve([market([enabled])]),
+    configure(target) {
+      sessions.push(target.scope);
+      return Promise.resolve(undefined);
+    },
+  });
+
+  // act
+  const detail = await view.press(enter, enter, enter);
+
+  // assert
+  assert.match(detail, /❯ Info\n✓ Installed fmt\./u);
+  assert.deepStrictEqual(sessions, []);
+  assert.equal(view.session.messages.length, 1);
+});
