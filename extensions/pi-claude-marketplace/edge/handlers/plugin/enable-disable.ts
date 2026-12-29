@@ -22,6 +22,7 @@ import { extractLocalFlag } from "../shared.ts";
 import { parseRequiredPluginMarketplaceRef } from "./shared.ts";
 
 import type { EnableDisableHooksRouting } from "../../../orchestrators/plugin/enable-disable.ts";
+import type { CompletionCache } from "../../../shared/completion-cache.ts";
 import type { SubcommandHandler } from "../../router.ts";
 
 function usageFor(enable: boolean): string {
@@ -30,12 +31,17 @@ function usageFor(enable: boolean): string {
     : "Usage: /claude:plugin disable <plugin>@<marketplace> [--scope user|project] [--local]";
 }
 
+/**
+ * D-CPL5-07: `enable` gets the completion cache, because it installs the
+ * missing optional dependencies of what it enables.
+ */
 export function makeEnableDisableHandler(
   enable: boolean,
   hooksRouting: EnableDisableHooksRouting,
+  completionCache?: CompletionCache,
 ): SubcommandHandler {
   const usage = usageFor(enable);
-  const setPluginEnabled = createEnableOperation(hooksRouting);
+  const setPluginEnabled = createEnableOperation(hooksRouting, completionCache);
   return async (args, ctx, run): Promise<void> => {
     const localFlag = extractLocalFlag(args, { ctx, run, usage });
     if (localFlag === undefined) {

@@ -35,7 +35,13 @@ import type { ContentReason } from "../../../extensions/pi-claude-marketplace/sh
 test("exports the complete enable and disable command contexts", () => {
   // arrange
   const expectedDisableRenderKeys = ["disabled", "failed", "skipped"];
-  const expectedEnableRenderKeys = ["failed", "installed", "partially-installed", "skipped"];
+  const expectedEnableRenderKeys = [
+    "disabled",
+    "failed",
+    "installed",
+    "partially-installed",
+    "skipped",
+  ];
 
   // act
   const contextKeys = Object.keys(DISABLE_CONTEXT);
@@ -703,6 +709,7 @@ test("ENABLE_CONTEXT declares complete row policies", () => {
   assert.deepStrictEqual(policies, {
     installed: { markers: true, contentReasons: true },
     "partially-installed": { markers: true, contentReasons: true },
+    disabled: { markers: false, contentReasons: true },
     skipped: { markers: false, contentReasons: true },
     failed: { markers: false, contentReasons: true },
   });
@@ -1079,4 +1086,43 @@ test("enableFailureReasons identifies an incompatible release", () => {
 
   // assert
   assert.deepEqual(reasons, ["engines mismatch"]);
+});
+
+test("orders optional rows with the enable and names omissions only on newly enabled plugins", () => {
+  // arrange
+  const rootRow = {
+    status: "installed",
+    name: "app",
+    dependencies: [],
+    severity: "info",
+    needsReload: true,
+  } as const;
+  const member = { ...rootRow, name: "lib@mp", reasons: ["dependency enabled"] } as const;
+  const skipped = {
+    status: "skipped",
+    name: "old@mp",
+    reasons: ["already enabled"],
+    severity: "info",
+    needsReload: false,
+  } as const;
+  const declined = ["app@mp", "lib@mp", "old@mp"].map((declarer) => ({ declarer, key: "gone@mp" }));
+
+  // act
+  const rows = composeEnableCascadeRows({
+    scope: "project",
+    rootRow,
+    members: [skipped, member],
+    optional: { rootKey: "app@mp", declined, rows: [{ ...rootRow, name: "helper@mp" }] },
+  });
+
+  // assert
+  const cause = new Error(
+    "left out: gone@mp, uninstalled or turned off earlier; install it by name to get it back",
+  );
+  assert.deepStrictEqual(rows, [
+    { ...rootRow, cause },
+    { ...rootRow, name: "helper@mp" },
+    { ...member, cause },
+    skipped,
+  ]);
 });

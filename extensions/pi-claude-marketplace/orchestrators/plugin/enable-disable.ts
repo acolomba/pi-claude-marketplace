@@ -110,6 +110,7 @@ import {
 import { savedHookNameFacts } from "./hook-names.ts";
 import { installDisplayCause, withCloneNote } from "./install.messaging.ts";
 import { mcpDependencyOf } from "./mcp-verdict.ts";
+import { installOptionalDependencies } from "./optional-dependencies.ts";
 import {
   absentTargetReasons,
   applyPartialCascadeFold,
@@ -161,6 +162,7 @@ import type {
   InstallLedgerSummary,
   runInstallLedger,
 } from "./install-outcome.ts";
+import type { OptionalDependencyArgs, OptionalDependencyRows } from "./optional-dependencies.ts";
 
 /**
  * RECON-03: controls how `setPluginEnabled` surfaces
@@ -336,6 +338,8 @@ export interface EnableDisablePluginOptions {
 interface SetEnabledRunOptions extends EnableDisablePluginOptions {
   readonly env: ClaudeEnv;
   readonly transportContext: PluginTransportContext;
+  /** D-CPL5-07: installs one missing optional dependency; absent, an enable installs none. */
+  readonly installMissing: OptionalDependencyArgs["install"] | undefined;
 }
 
 /** Owns only the semantic transaction steps composed by enable and disable. */
@@ -2789,21 +2793,14 @@ async function runSetEnabledOutcome(
 
   rethrowInvalidGitHubBaseUrlUnlessLeftBehind(outcome, sink.mcpConfigNotices);
   if (!orchestrated) {
-    dispatchOutcome({
-      ctx,
-      run,
-      marketplace,
+    await reportTypedOutcome({
+      opts,
       scope,
-      plugin,
-      enable,
       configBasename,
       outcome,
       cascadeRows: enableCascadeRows,
-      notes: opts.transportContext.notes,
+      sink,
     });
-    surfaceEnableStagingWarnings({ ctx, run, plugin, scope, enable, outcome, sink });
-    // AFILE-04: the notices follow the rows, on success and on failure.
-    notifyMcpConfigNotices(ctx, run, sink.mcpConfigNotices);
   }
 
   return outcomeToTypedResult({
@@ -2814,6 +2811,77 @@ async function runSetEnabledOutcome(
     mcpConfigNotices: sink.mcpConfigNotices,
     stagingWarnings: sink.stagingWarnings ?? [],
   });
+}
+
+/**
+ * D-CPL5-07: the missing optional dependencies of what a typed enable turned
+ * on, the plugin and each dependency it enabled with it. An enable that found
+ * the plugin on, or that failed, turned nothing on.
+ */
+async function installEnabledOptional(
+  opts: SetEnabledRunOptions,
+  scope: Scope,
+  outcome: SetEnabledOutcome,
+  cascadeRows: readonly EnableCascadeMemberRow[],
+): Promise<OptionalDependencyRows | undefined> {
+  const { ctx, run, cwd, installMissing, readWorkflowClaims, transportContext } = opts;
+  if (installMissing === undefined || !opts.enable || outcome.kind !== "fresh") {
+    return undefined;
+  }
+
+  return installOptionalDependencies({
+    parents: [
+      `${opts.plugin}@${opts.marketplace}`,
+      ...cascadeRows.filter((row) => row.status === "installed").map((row) => row.name),
+    ],
+    install: installMissing,
+    shared: {
+      ctx,
+      run,
+      scope,
+      cwd,
+      transportContext,
+      ...(readWorkflowClaims !== undefined && { readWorkflowClaims }),
+    },
+  });
+}
+
+/**
+ * The report of a typed enable or disable: the one notification with every row,
+ * and then the discovery warnings and the MCP config notices. The optional
+ * dependencies are installed before it, so their rows stand in the same block.
+ */
+async function reportTypedOutcome(args: {
+  readonly opts: SetEnabledRunOptions;
+  readonly scope: Scope;
+  readonly configBasename: string;
+  readonly outcome: SetEnabledOutcome;
+  readonly cascadeRows: readonly EnableCascadeMemberRow[];
+  readonly sink: McpConfigNoticeSink;
+}): Promise<void> {
+  const { opts, scope, configBasename, outcome, cascadeRows, sink } = args;
+  const { ctx, run, marketplace, plugin, enable } = opts;
+  const optional = await installEnabledOptional(opts, scope, outcome, cascadeRows);
+  dispatchOutcome({
+    ctx,
+    run,
+    marketplace,
+    scope,
+    plugin,
+    enable,
+    configBasename,
+    outcome,
+    cascadeRows,
+    optional,
+    notes: opts.transportContext.notes,
+  });
+  surfaceEnableStagingWarnings({ ctx, run, plugin, scope, enable, outcome, sink });
+  surfaceStagingDiagnostics(ctx, run, optional?.stagingDiagnostics ?? []);
+  // AFILE-04: the notices follow the rows, on success and on failure.
+  notifyMcpConfigNotices(ctx, run, [
+    ...sink.mcpConfigNotices,
+    ...(optional?.mcpConfigNotices ?? []),
+  ]);
 }
 
 /** Bind enable/disable orchestration to one required semantic transaction owner. */
@@ -2828,13 +2896,16 @@ export interface SetPluginEnabledOperation {
  * D-08-06: `env` is the environment the enable branch stages MCP servers with.
  * It defaults to Pi's process environment here, at the entry point, the way
  * `createGetPluginInfo` binds it. D-SG-19: `newTransportContext` makes the
- * command's one transport context when the caller gives none.
+ * command's one transport context when the caller gives none. D-CPL5-07:
+ * `installMissing` installs one missing optional dependency of what a typed
+ * enable turned on.
  */
 export function createSetPluginEnabled(
   transaction: EnableDisableTransaction,
   hooksRouting: EnableDisableHooksRouting,
   env: ClaudeEnv = process.env,
   newTransportContext: () => PluginTransportContext = defaultPluginTransportContext,
+  installMissing?: OptionalDependencyArgs["install"],
 ): SetPluginEnabledOperation {
   function configuredSetPluginEnabled(
     opts: EnableDisablePluginOptions & { notifications: { mode: "orchestrated" } },
@@ -2849,6 +2920,7 @@ export function createSetPluginEnabled(
       ...opts,
       env,
       transportContext: opts.transportContext ?? newTransportContext(),
+      installMissing,
     });
   }
 
@@ -3207,6 +3279,8 @@ function dispatchOutcome(args: {
   readonly outcome: SetEnabledOutcome;
   /** EDEP-01: the enable cascade's classified member rows; empty for `disable`. */
   readonly cascadeRows: readonly EnableCascadeMemberRow[];
+  /** D-CPL5-07: the optional dependencies that a typed enable brought or left out. */
+  readonly optional?: OptionalDependencyRows | undefined;
   /**
    * D-SG-22: the command's clone notes, which the enable rows read by subject;
    * absent where the command reached no plugin.
@@ -3223,6 +3297,7 @@ function dispatchOutcome(args: {
     configBasename,
     outcome,
     cascadeRows,
+    optional,
     notes,
   } = args;
   // SEV-01 / D-05: the row composer stamps severity from the run's snapshot,
@@ -3252,7 +3327,7 @@ function dispatchOutcome(args: {
     // branch only ever yields an `EnableMsg` (its `fresh` arm emits `installed`
     // or `partially-installed`, never `disabled`), so narrowing to the
     // ENABLE_CONTEXT row type is sound.
-    const enableRow = row as EnableMsg;
+    const enableRow = row;
     // EDEP-01 / D-08-03: the full closure's rows ride the SAME single
     // notification -- root plus every classified member, sorted. A
     // one-element sort is a no-op, so a root with no members composes to
@@ -3265,6 +3340,9 @@ function dispatchOutcome(args: {
       scope,
       rootRow: enableRow,
       members: cascadeRows,
+      ...(optional !== undefined && {
+        optional: { ...optional, rootKey: `${plugin}@${marketplace}` },
+      }),
       ...(notes !== undefined && {
         clones: {
           notes,

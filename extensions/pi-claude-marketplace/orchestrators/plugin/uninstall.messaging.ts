@@ -6,6 +6,8 @@ import {
   type PluginUninstallSkippedMessage,
 } from "../../shared/notification-types.ts";
 
+import { noteCause } from "./update-row.ts";
+
 import type { CommandContext, MarketplaceRows } from "../../shared/notify-context.ts";
 import type { Scope } from "../../shared/types.ts";
 
@@ -168,6 +170,21 @@ function renderDependents(dependents: readonly string[]): string {
 }
 
 /**
+ * D-CPL5-07: the sentence for a plugin that can come back, because the config
+ * could not record that the user removed it, or nothing. `listers` are the
+ * plugins that list it as optional, and `configFile` is the base name of the
+ * file.
+ */
+export function forgottenNote(listers: readonly string[], configFile: string): string | undefined {
+  if (listers.length === 0) {
+    return undefined;
+  }
+
+  const verb = listers.length === 1 ? "lists" : "list";
+  return `${renderDependents(listers)} ${verb} it as optional and can bring it back, because ${configFile} cannot declare its marketplace`;
+}
+
+/**
  * The named plugin's success row. It stays an `info` row with its reload stamp
  * whatever the brace says: the uninstall was carried out in full, which is the
  * info arm of the severity model. The consequence for the dependents is not
@@ -184,6 +201,8 @@ export function composeUninstalledRow(args: {
   readonly keepData: boolean;
   /** Sorted `name@marketplace` keys of the records that still declare the plugin. */
   readonly dependents: readonly string[];
+  /** D-CPL5-07: the sentence of `forgottenNote`, behind the dependents. */
+  readonly note?: string | undefined;
   /**
    * WLIF-06: the cascade took at least one workflow envelope off disk. The host
    * exposes no unregister call, so the command that envelope registered stays
@@ -208,7 +227,10 @@ export function composeUninstalledRow(args: {
     name: args.plugin,
     ...(args.version !== undefined && { version: args.version }),
     ...(reasons !== undefined && { reasons }),
-    ...(hasDependents && { cause: new Error(`required by ${renderDependents(args.dependents)}`) }),
+    ...noteCause(
+      hasDependents ? `required by ${renderDependents(args.dependents)}` : undefined,
+      args.note,
+    ),
     // D-03/D-06: a realized uninstall transition reloads Pi resources. WLIF-06:
     // it is `info` when the removal reached the desired state and `warning`
     // when it was carried out but a retired command lingers. The data

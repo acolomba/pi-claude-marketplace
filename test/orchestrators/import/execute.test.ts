@@ -7628,3 +7628,70 @@ for (const refused of [true, false]) {
     },
   );
 }
+
+test("remembers only listed optional plugins turned off in the same scope with a declared marketplace", async (t) => {
+  // arrange
+  const { cwd, project, user } = await createHermeticScopes(t, "import-off");
+  const { ctx, verifyBoundary } = createNotificationBoundary(1);
+  await createScopeRoots(project);
+  await writeFile(
+    project.baseConfigJsonPath,
+    configBytes({
+      marketplaces: { mp: { source: "owner/mp" } },
+      plugins: { "keep@mp": { enabled: true } },
+    }),
+  );
+
+  // act
+  await importClaudeSettings({
+    ctx,
+    run: runWithNothingLoaded(),
+    cwd,
+    deps: collaborators({
+      addMarketplace: () => Promise.resolve(addedOutcome("mp")),
+      installPlugin: ({ scope }) =>
+        Promise.resolve({
+          declaresAgents: false,
+          declaresMcp: false,
+          declaresWorkflows: false,
+          resourcesChanged: true,
+          status: "installed",
+          version: "1.0.0",
+          leftOut: "left out",
+          leftOutKeys:
+            scope === "project"
+              ? ["kit@mp", "keep@mp", "unknown@other", "unrelated@mp"]
+              : ["user@mp"],
+        }),
+      loadSettings: () =>
+        Promise.resolve(
+          claudeSettings({
+            enabledPlugins: {
+              "app@mp": true,
+              "keep@mp": false,
+              "kit@mp": false,
+              "unknown@other": false,
+              "unused@mp": false,
+              "user@mp": false,
+            },
+            extraKnownMarketplaces: { mp: { github: { repo: "owner/mp" } } },
+          }),
+        ),
+      loadState: () => Promise.resolve(recordedState([])),
+    }),
+    hooksRouting: createHooksRouting(createHooksRuntime(), { readHooksJson }),
+    selectedScopes: ["user", "project"],
+  });
+
+  // assert
+  assert.deepStrictEqual(
+    (JSON.parse(await readFile(project.baseConfigJsonPath, "utf8")) as { plugins: unknown })
+      .plugins,
+    { "keep@mp": { enabled: true }, "app@mp": {}, "kit@mp": { enabled: false } },
+  );
+  assert.deepStrictEqual(
+    (JSON.parse(await readFile(user.baseConfigJsonPath, "utf8")) as { plugins: unknown }).plugins,
+    { "app@mp": {}, "user@mp": { enabled: false } },
+  );
+  verifyBoundary();
+});

@@ -482,3 +482,423 @@ Feature: Plugin optional dependencies
       | id           | version | enabled |
       | app@tools    | 1.0.0   | true    |
       | helper@tools | 1.0.0   | false   |
+
+  Scenario: Updating a plugin installs an optional dependency that its new version lists
+    Given the marketplace "tools" offers these plugins:
+      | name   | version |
+      | app    | 1.0.0   |
+      | helper | 1.0.0   |
+    Given the marketplace "tools" is added to the project scope
+    Given the user has run "/claude:plugin install app@tools --scope project"
+    Given the marketplace "tools" offers these plugins:
+      | name   | version |
+      | app    | 2.0.0   |
+      | helper | 1.0.0   |
+    Given the published plugin "app" of the marketplace "tools" has the file ".claude-plugin/plugin.json" with this text:
+      """
+      { "name": "app", "version": "2.0.0", "optionalDependencies": ["helper"] }
+      """
+    When the user runs "/claude:plugin update app@tools --scope project"
+    Then the result has these fields:
+      | kind         | cascade |
+      | severity     | info    |
+      | needs reload | true    |
+    Then the result lists these plugins:
+      | marketplace name | marketplace scope | id           | name         | status    | reasons | scope   | version | from  | to    |
+      | tools            | project           | app@tools    | app          | updated   |         | project |         | 1.0.0 | 2.0.0 |
+      | tools            | project           | helper@tools | helper@tools | installed |         | project | 1.0.0   |       |       |
+    Then the installation record of the project scope holds these plugins:
+      | id           | version | enabled |
+      | app@tools    | 2.0.0   | true    |
+      | helper@tools | 1.0.0   | true    |
+    Then the "claude-plugins.json" file of the project scope declares these plugins:
+      | id        |
+      | app@tools |
+
+  Scenario: Applying the move to a newer version installs an optional dependency that it lists
+    Given the marketplace "tools" offers these plugins:
+      | name   | version |
+      | app    | 1.0.0   |
+      | helper | 1.0.0   |
+    Given the marketplace "tools" is added to the project scope
+    Given the user has run "/claude:plugin install app@tools --scope project"
+    Given the marketplace "tools" offers these plugins:
+      | name   | version |
+      | app    | 2.0.0   |
+      | helper | 1.0.0   |
+    Given the published plugin "app" of the marketplace "tools" has the file ".claude-plugin/plugin.json" with this text:
+      """
+      { "name": "app", "version": "2.0.0", "optionalDependencies": ["helper"] }
+      """
+    When the user runs "/claude:plugin apply --scope project"
+    Then the result has these fields:
+      | kind                | reconcile-applied-cascade |
+      | severity            | info                      |
+      | needs reload        | true                      |
+      | tally label         | Reconcile                 |
+      | tally failures      | 0                         |
+      | tally warnings      | 0                         |
+      | tally success count | 2                         |
+    Then the result lists these plugins:
+      | marketplace name | marketplace scope | id           | name         | status    | reasons | scope   | version | from  | to    |
+      | tools            | project           | app@tools    | app          | updated   |         | project |         | 1.0.0 | 2.0.0 |
+      | tools            | project           | helper@tools | helper       | installed | dependency installed | project | 1.0.0   |       |       |
+    Then the installation record of the project scope holds these plugins:
+      | id           | version | enabled |
+      | app@tools    | 2.0.0   | true    |
+      | helper@tools | 1.0.0   | true    |
+
+  Scenario: Enabling a plugin installs an optional dependency that is missing
+    Given the marketplace "tools" offers these plugins:
+      | name | version |
+      | app  | 1.0.0   |
+    Given the published plugin "app" of the marketplace "tools" has the file ".claude-plugin/plugin.json" with this text:
+      """
+      { "name": "app", "version": "1.0.0", "optionalDependencies": ["helper"] }
+      """
+    Given the marketplace "tools" is added to the project scope
+    Given the user has run "/claude:plugin install app@tools --scope project", which warned
+    Given the user has run "/claude:plugin disable app@tools --scope project"
+    Given the marketplace "tools" offers these plugins:
+      | name   | version |
+      | app    | 1.0.0   |
+      | helper | 1.0.0   |
+    Given the published plugin "app" of the marketplace "tools" has the file ".claude-plugin/plugin.json" with this text:
+      """
+      { "name": "app", "version": "1.0.0", "optionalDependencies": ["helper"] }
+      """
+    When the user runs "/claude:plugin enable app@tools --scope project"
+    Then the result has these fields:
+      | kind         | cascade |
+      | severity     | info    |
+      | needs reload | true    |
+    Then the result lists these plugins:
+      | marketplace name | marketplace scope | id           | name         | status    | reasons | scope   | version |
+      | tools            | project           | app@tools    | app          | installed |         | project | 1.0.0   |
+      | tools            | project           | helper@tools | helper@tools | installed |         | project | 1.0.0   |
+    Then the installation record of the project scope holds these plugins:
+      | id           | version | enabled |
+      | app@tools    | 1.0.0   | true    |
+      | helper@tools | 1.0.0   | true    |
+
+  Scenario: An enable that apply makes installs no optional dependency
+    Given the marketplace "tools" offers these plugins:
+      | name | version |
+      | app  | 1.0.0   |
+    Given the published plugin "app" of the marketplace "tools" has the file ".claude-plugin/plugin.json" with this text:
+      """
+      { "name": "app", "version": "1.0.0", "optionalDependencies": ["helper"] }
+      """
+    Given the marketplace "tools" is added to the project scope
+    Given the user has run "/claude:plugin install app@tools --scope project", which warned
+    Given the user has run "/claude:plugin disable app@tools --scope project"
+    Given the marketplace "tools" offers these plugins:
+      | name   | version |
+      | app    | 1.0.0   |
+      | helper | 1.0.0   |
+    Given the published plugin "app" of the marketplace "tools" has the file ".claude-plugin/plugin.json" with this text:
+      """
+      { "name": "app", "version": "1.0.0", "optionalDependencies": ["helper"] }
+      """
+    Given a config in scope project and layer base, with these plugins:
+      | marketplace | plugin | enabled |
+      | tools       | app    | true    |
+    When the user runs "/claude:plugin apply --scope project"
+    Then the result has these fields:
+      | kind                | reconcile-applied-cascade |
+      | severity            | info                      |
+      | needs reload        | true                      |
+      | tally label         | Reconcile                 |
+      | tally failures      | 0                         |
+      | tally warnings      | 0                         |
+      | tally success count | 1                         |
+    Then the result lists these plugins:
+      | marketplace name | marketplace scope | id        | name | status    | reasons | scope   | version |
+      | tools            | project           | app@tools | app  | installed |         | project | 1.0.0   |
+    Then the installation record of the project scope holds these plugins:
+      | id        | version | enabled |
+      | app@tools | 1.0.0   | true    |
+
+  Scenario: Uninstalling an optional dependency writes it as off, and the next update of its plugin leaves it out
+    Given the marketplace "tools" offers these plugins:
+      | name   | version |
+      | app    | 1.0.0   |
+      | helper | 1.0.0   |
+    Given the published plugin "app" of the marketplace "tools" has the file ".claude-plugin/plugin.json" with this text:
+      """
+      { "name": "app", "version": "1.0.0", "optionalDependencies": ["helper"] }
+      """
+    Given the marketplace "tools" is added to the project scope
+    Given the user has run "/claude:plugin install app@tools --scope project"
+    Given the marketplace "tools" offers these plugins:
+      | name   | version |
+      | app    | 2.0.0   |
+      | helper | 1.0.0   |
+    Given the published plugin "app" of the marketplace "tools" has the file ".claude-plugin/plugin.json" with this text:
+      """
+      { "name": "app", "version": "2.0.0", "optionalDependencies": ["helper"] }
+      """
+    When the user runs "/claude:plugin uninstall helper@tools --scope project"
+    Then the result has these fields:
+      | kind         | cascade |
+      | severity     | info    |
+      | needs reload | true    |
+    Then the result lists these plugins:
+      | marketplace name | marketplace scope | id           | name   | status      | reasons | scope   | version |
+      | tools            | project           | helper@tools | helper | uninstalled |         | project | 1.0.0   |
+    Then the "claude-plugins.json" file of the project scope declares these plugins:
+      | id           | enabled |
+      | app@tools    |         |
+      | helper@tools | false   |
+    When the user runs "/claude:plugin update app@tools --scope project"
+    Then the result has these fields:
+      | kind         | cascade |
+      | severity     | info    |
+      | needs reload | true    |
+    Then the result lists these plugins:
+      | marketplace name | marketplace scope | id        | name | status  | reasons | scope   | from  | to    | cause chain                                                                                  | cause truncated | leaks | rollback partial |
+      | tools            | project           | app@tools | app  | updated |         | project | 1.0.0 | 2.0.0 | left out: helper@tools, uninstalled or turned off earlier; install it by name to get it back | false           |       |                  |
+    Then the installation record of the project scope holds these plugins:
+      | id        | version | enabled |
+      | app@tools | 2.0.0   | true    |
+
+  Scenario: Uninstalling an optional dependency of a plugin that is turned off writes it as off
+    Given the marketplace "tools" offers these plugins:
+      | name   | version |
+      | app    | 1.0.0   |
+      | helper | 1.0.0   |
+    Given the published plugin "app" of the marketplace "tools" has the file ".claude-plugin/plugin.json" with this text:
+      """
+      { "name": "app", "version": "1.0.0", "optionalDependencies": ["helper"] }
+      """
+    Given the marketplace "tools" is added to the project scope
+    Given the user has run "/claude:plugin install app@tools --scope project"
+    Given the user has run "/claude:plugin disable app@tools --scope project"
+    Given the user has run "/claude:plugin uninstall helper@tools --scope project"
+    When the user runs "/claude:plugin enable app@tools --scope project"
+    Then the result has these fields:
+      | kind         | cascade |
+      | severity     | info    |
+      | needs reload | true    |
+    Then the result lists these plugins:
+      | marketplace name | marketplace scope | id        | name | status    | reasons | scope   | version | cause chain                                                                                  | cause truncated | leaks | rollback partial |
+      | tools            | project           | app@tools | app  | installed |         | project | 1.0.0   | left out: helper@tools, uninstalled or turned off earlier; install it by name to get it back | false           |       |                  |
+    Then the "claude-plugins.json" file of the project scope declares these plugins:
+      | id           | enabled |
+      | app@tools    | true    |
+      | helper@tools | false   |
+
+  Scenario: Uninstalling an optional dependency with the local option declares its marketplace in the local file
+    Given the marketplace "tools" offers these plugins:
+      | name   | version |
+      | app    | 1.0.0   |
+      | helper | 1.0.0   |
+    Given the published plugin "app" of the marketplace "tools" has the file ".claude-plugin/plugin.json" with this text:
+      """
+      { "name": "app", "version": "1.0.0", "optionalDependencies": ["helper"] }
+      """
+    Given the marketplace "tools" is added to the project scope
+    Given the user has run "/claude:plugin install app@tools --scope project"
+    When the user runs "/claude:plugin uninstall helper@tools --scope project --local"
+    Then the result has these fields:
+      | kind         | cascade |
+      | severity     | info    |
+      | needs reload | true    |
+    Then the result lists these plugins:
+      | marketplace name | marketplace scope | id           | name   | status      | reasons | scope   | version |
+      | tools            | project           | helper@tools | helper | uninstalled |         | project | 1.0.0   |
+    Then the "claude-plugins.local.json" file of the project scope declares these marketplaces:
+      | name  | source                    |
+      | tools | {home}/marketplaces/tools |
+    Then the "claude-plugins.local.json" file of the project scope declares these plugins:
+      | id           | enabled |
+      | helper@tools | false   |
+    Then the "claude-plugins.json" file of the project scope declares these plugins:
+      | id        |
+      | app@tools |
+
+  Scenario: Uninstalling an optional dependency whose marketplace the file cannot declare says that it can come back
+    Given the marketplace "tools" offers these plugins:
+      | name   | version |
+      | app    | 1.0.0   |
+      | helper | 1.0.0   |
+    Given the published plugin "app" of the marketplace "tools" has the file ".claude-plugin/plugin.json" with this text:
+      """
+      { "name": "app", "version": "1.0.0", "optionalDependencies": ["helper"] }
+      """
+    Given the user has run "/claude:plugin marketplace add {home}/marketplaces/tools --scope project --local"
+    Given the user has run "/claude:plugin install app@tools --scope project --local"
+    When the user runs "/claude:plugin uninstall helper@tools --scope project"
+    Then the result has these fields:
+      | kind         | cascade |
+      | severity     | info    |
+      | needs reload | true    |
+    Then the result lists these plugins:
+      | marketplace name | marketplace scope | id           | name   | status      | reasons | scope   | version | cause chain                                                                                                            | cause truncated | leaks | rollback partial |
+      | tools            | project           | helper@tools | helper | uninstalled |         | project | 1.0.0   | app@tools lists it as optional and can bring it back, because claude-plugins.json cannot declare its marketplace | false           |       |                  |
+    Then the "claude-plugins.local.json" file of the project scope declares these plugins:
+      | id        |
+      | app@tools |
+
+  Scenario: Uninstalling an optional dependency that another plugin requires writes nothing, and apply brings it back
+    Given the marketplace "tools" offers these plugins with dependencies:
+      | name   | version | dependencies |
+      | app    | 1.0.0   |              |
+      | web    | 1.0.0   | helper       |
+      | helper | 1.0.0   |              |
+    Given the published plugin "app" of the marketplace "tools" has the file ".claude-plugin/plugin.json" with this text:
+      """
+      { "name": "app", "version": "1.0.0", "optionalDependencies": ["helper"] }
+      """
+    Given the marketplace "tools" is added to the project scope
+    Given the user has run "/claude:plugin install app@tools --scope project"
+    Given the user has run "/claude:plugin install web@tools --scope project"
+    Given the user has run "/claude:plugin install helper@tools --scope project"
+    When the user runs "/claude:plugin uninstall helper@tools --scope project"
+    Then the result has these fields:
+      | kind         | cascade |
+      | severity     | info    |
+      | needs reload | true    |
+    Then the result lists these plugins:
+      | marketplace name | marketplace scope | id           | name   | status      | reasons                | scope   | version | cause chain           | cause truncated | leaks | rollback partial |
+      | tools            | project           | helper@tools | helper | uninstalled | dependents unsatisfied | project | 1.0.0   | required by web@tools | false           |       |                  |
+    Then the "claude-plugins.json" file of the project scope declares these plugins:
+      | id        |
+      | app@tools |
+      | web@tools |
+    When the user runs "/claude:plugin apply --scope project"
+    Then the result lists these plugins:
+      | marketplace name | marketplace scope | id           | name   | status    | reasons              | scope   | version |
+      | tools            | project           | helper@tools | helper | installed | dependency installed | project | 1.0.0   |
+    Then the installation record of the project scope holds these plugins:
+      | id           | version | enabled |
+      | app@tools    | 1.0.0   | true    |
+      | helper@tools | 1.0.0   | true    |
+      | web@tools    | 1.0.0   | true    |
+
+  Scenario: Importing writes an optional dependency that the Claude Code settings turn off as off, and the next update leaves it out
+    Given the marketplace "tools" offers these plugins:
+      | name   | version |
+      | app    | 1.0.0   |
+      | helper | 1.0.0   |
+    Given the published plugin "app" of the marketplace "tools" has the file ".claude-plugin/plugin.json" with this text:
+      """
+      { "name": "app", "version": "1.0.0", "optionalDependencies": ["helper"] }
+      """
+    Given the claude code settings file of the project scope holds this text:
+      """
+      {
+        "enabledPlugins": { "app@tools": true, "helper@tools": false, "other@tools": false },
+        "extraKnownMarketplaces": {
+          "tools": { "source": { "source": "directory", "path": "{home}/marketplaces/tools" } }
+        }
+      }
+      """
+    Given the user has run "/claude:plugin import --scope project"
+    Given the marketplace "tools" offers these plugins:
+      | name   | version |
+      | app    | 2.0.0   |
+      | helper | 1.0.0   |
+    Given the published plugin "app" of the marketplace "tools" has the file ".claude-plugin/plugin.json" with this text:
+      """
+      { "name": "app", "version": "2.0.0", "optionalDependencies": ["helper"] }
+      """
+    When the user runs "/claude:plugin update app@tools --scope project"
+    Then the result has these fields:
+      | kind         | cascade |
+      | severity     | info    |
+      | needs reload | true    |
+    Then the result lists these plugins:
+      | marketplace name | marketplace scope | id        | name | status  | reasons | scope   | from  | to    | cause chain                                                                                  | cause truncated | leaks | rollback partial |
+      | tools            | project           | app@tools | app  | updated |         | project | 1.0.0 | 2.0.0 | left out: helper@tools, uninstalled or turned off earlier; install it by name to get it back | false           |       |                  |
+    Then the "claude-plugins.json" file of the project scope declares these plugins:
+      | id           | enabled |
+      | app@tools    |         |
+      | helper@tools | false   |
+
+  Scenario: Installing a plugin that requires a removed optional dependency turns the dependency on again
+    Given the marketplace "tools" offers these plugins with dependencies:
+      | name   | version | dependencies |
+      | app    | 1.0.0   |              |
+      | web    | 1.0.0   | helper       |
+      | helper | 1.0.0   |              |
+    Given the published plugin "app" of the marketplace "tools" has the file ".claude-plugin/plugin.json" with this text:
+      """
+      { "name": "app", "version": "1.0.0", "optionalDependencies": ["helper"] }
+      """
+    Given the marketplace "tools" is added to the project scope
+    Given the user has run "/claude:plugin install app@tools --scope project"
+    Given the user has run "/claude:plugin uninstall helper@tools --scope project"
+    When the user runs "/claude:plugin install web@tools --scope project"
+    Then the result has these fields:
+      | kind         | cascade |
+      | severity     | info    |
+      | needs reload | true    |
+    Then the result lists these plugins:
+      | marketplace name | marketplace scope | id           | name         | status    | reasons | scope   | version |
+      | tools            | project           | helper@tools | helper@tools | installed |         | project | 1.0.0   |
+      | tools            | project           | web@tools    | web          | installed |         | project | 1.0.0   |
+    Then the "claude-plugins.json" file of the project scope declares these plugins:
+      | id           | enabled |
+      | app@tools    |         |
+      | helper@tools | true    |
+      | web@tools    |         |
+
+  Scenario: Installing a removed optional dependency by name brings it back enabled
+    Given the marketplace "tools" offers these plugins:
+      | name   | version |
+      | app    | 1.0.0   |
+      | helper | 1.0.0   |
+    Given the published plugin "app" of the marketplace "tools" has the file ".claude-plugin/plugin.json" with this text:
+      """
+      { "name": "app", "version": "1.0.0", "optionalDependencies": ["helper"] }
+      """
+    Given the marketplace "tools" is added to the project scope
+    Given the user has run "/claude:plugin install app@tools --scope project"
+    Given the user has run "/claude:plugin uninstall helper@tools --scope project"
+    When the user runs "/claude:plugin install helper@tools --scope project"
+    Then the result has these fields:
+      | kind         | cascade |
+      | severity     | info    |
+      | needs reload | true    |
+    Then the result lists these plugins:
+      | marketplace name | marketplace scope | id           | name   | status    | reasons | scope   | version |
+      | tools            | project           | helper@tools | helper | installed |         | project | 1.0.0   |
+    Then the "claude-plugins.json" file of the project scope declares these plugins:
+      | id           | enabled |
+      | app@tools    |         |
+      | helper@tools | true    |
+    When the user runs "/claude:plugin apply --scope project"
+    Then the installation record of the project scope holds these plugins:
+      | id           | version | enabled |
+      | app@tools    | 1.0.0   | true    |
+      | helper@tools | 1.0.0   | true    |
+
+  Scenario: Installing a plugin by name that the config turns off writes true in each file that says false
+    Given the marketplace "tools" offers these plugins:
+      | name   | version |
+      | app    | 1.0.0   |
+    Given the marketplace "tools" is added to the project scope
+    Given a config in scope project and layer base, with these plugins:
+      | marketplace | plugin | enabled |
+      | tools       | app    | false   |
+    Given a config in scope project and layer local, with these marketplaces:
+      | name  | source                    | autoupdate |
+      | tools | {home}/marketplaces/tools |            |
+    Given a config in scope project and layer local, with these plugins:
+      | marketplace | plugin | enabled |
+      | tools       | app    | false   |
+    When the user runs "/claude:plugin install app@tools --scope project"
+    Then the result has these fields:
+      | kind         | cascade |
+      | severity     | info    |
+      | needs reload | true    |
+    Then the result lists these plugins:
+      | marketplace name | marketplace scope | id        | name | status    | reasons | scope   | version |
+      | tools            | project           | app@tools | app  | installed |         | project | 1.0.0   |
+    Then the "claude-plugins.json" file of the project scope declares these plugins:
+      | id        | enabled |
+      | app@tools | true    |
+    Then the "claude-plugins.local.json" file of the project scope declares these plugins:
+      | id        | enabled |
+      | app@tools | true    |

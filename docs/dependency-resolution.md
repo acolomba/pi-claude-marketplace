@@ -139,11 +139,13 @@ Some plugins carry no real semantic version. This extension then records a conte
 
 A dependency installs into the same scope as the plugin that asked for it. `/claude:plugin install formatter --scope project` puts every plugin `formatter` needs into the project scope. It never writes into the user scope.
 
-The base and local configs name only the plugins you asked for by name. This extension does not ADD a dependency to the base config (`claude-plugins.json`) or the local config (`claude-plugins.local.json`). Only a required dependency can overwrite an existing entry as described above. Its install record says that it arrived through another plugin. `/claude:plugin apply` keeps the dependency because its record says so, not because the configuration names it.
+The base and local configs name the plugins you asked for and the optional plugins you removed. When Pi installs a dependency, the installation record tells `apply` to keep it. If an install or update needs a plugin you removed, Pi installs it again and changes its existing `enabled: false` to `true`.
 
 The dependency's marketplace follows a different rule. A dependency can come from a marketplace you added at user scope while the plugin that needs it installs at project scope. The install then adds that marketplace to the project scope, as `marketplace add --scope project` would. The project gets its own record of the marketplace and, for a git source, its own clone. A standalone install also declares the marketplace in the layer it writes, unless that layer already declares it, because each layer declares the marketplace of every plugin it declares (LAYER-06). An install that `/claude:plugin apply` runs adds the marketplace but writes no config. `apply` keeps that marketplace record while a dependency is recorded under it. `apply` still removes any other plugin under it that the configuration does not name, as under any other marketplace.
 
 ## Installing a dependency by name
+
+When you install a plugin by name, Pi writes `enabled: true` in each config file that turns it off. With `--local`, Pi writes only the local file. Its `true` overrides a `false` in the base file.
 
 A plugin you install by name is recorded as one you asked for, even if another plugin also needs it. A later install of a plugin that needs it does not change that record. The move only goes the other way: when you install a dependency by name later, its record changes to say that you asked for it, and the row reads `{already installed, dependency promoted}`. This is a promotion. It changes nothing else about the record, and it writes the plugin's key into the target layer, as a fresh install by name does. If the dependency was disabled, the same command enables it, because a plugin you ask for by name is enabled. `reinstall` and `update` never promote: they replace files and versions and leave the record's origin as it is, and an update's version choice is bounded by what depends on the plugin.
 
@@ -162,9 +164,25 @@ After the plugin installs, Pi tries each missing optional dependency separately.
 - A plugin with `defaultEnabled: false` installs turned off. If one of its required dependencies is already off, Pi skips the optional plugin.
 - If Pi cannot install a plugin, the skipped row tells you why. This includes an unreadable config file and a listing that pins a commit with `sha`. The parent stays installed. If Pi cannot undo part of the failed install, the failed row lists what remains.
 
+An update also installs missing optional plugins, even in the background or when `apply` moves a plugin to another version. Running `/claude:plugin enable` on a plugin that is off does the same. A reinstall, an enable during `apply`, or an enable of a plugin already on installs none.
+
+When you uninstall an optional plugin, Pi saves `enabled: false` in the target config file. Even a plugin that is off counts if it lists the plugin you removed in the same scope. A later update shows what Pi left out.
+
+```text
+● official [user]
+  ● app v1.0.0 → v2.0.0 (updated)
+    cause: left out: helper@official, uninstalled or turned off earlier; install it by name to get it back
+
+/reload to pick up changes
+```
+
+Run `/claude:plugin install helper@official` to get it back. Pi cannot remember a removal before any installed plugin lists it, or when the target file cannot declare its marketplace. In the latter case, the uninstall row explains why the plugin can return. A `reset` installs a remembered plugin again but leaves it off.
+
 You can disable or remove an optional plugin on its own. Its absence does not turn off the parent or appear in `pending`. A reload installs nothing. The optional range does not restrict later updates.
 
 ## What an update does to the dependencies of the new version
+
+Pi tries the new version's optional dependencies after the update succeeds. A failed optional install leaves the update in place.
 
 An update is an install of a newer version, so the new version gets its dependencies the way an install gets them (UPD-DEP-D1). Before the update replaces the plugin, it reads what the new version declares. A dependency that is not installed is installed. A disabled dependency is turned back on. An installed dependency outside the new version's range moves into it first, as described in [What happens to a dependency you already installed](#what-happens-to-a-dependency-you-already-installed). Each dependency it changes gets its own row beside the plugin's `(updated)` row. This applies to `update <plugin>`, `update <marketplace>`, a bare `update`, and the background `autoupdate` cascade.
 
@@ -238,7 +256,7 @@ An installed plugin keeps running. Startup and `/reload` leave it in place. You 
 
 ## Removing a plugin other plugins need
 
-Only required dependencies count here.
+Only required dependencies count toward the removal checks below. If an enabled plugin requires the plugin you remove, Pi saves no `enabled: false` for it, even if another plugin lists it as optional. The next `apply` installs that required dependency again.
 
 `uninstall` removes a plugin that a layer declares even while another installed plugin in the same scope declares it as a dependency. Only an enabled plugin counts as a dependent here, as in Claude Code: a disabled plugin needs nothing while it is off (UNI-01). The row reads `{dependents unsatisfied}`, and its `cause:` line names each enabled dependent as `name@marketplace`. When only disabled plugins declare it, the row is the plain `(uninstalled)` one; enabling such a plugin later is refused until you install the dependency again. The plugin, its files and its record are gone when the command returns.
 

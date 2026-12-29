@@ -9272,11 +9272,13 @@ async function seedConvergenceScope(
   for (const plugin of plugins) {
     const version = seed.offered?.[plugin] ?? "1.0.0";
     const dependencies = seed.dependencies?.[plugin];
+    const optionalDependencies = seed.trees[plugin]?.optionalDependencies;
     await writeFile(
       path.join(marketplaceRoot, "plugins", plugin, ".claude-plugin", "plugin.json"),
       JSON.stringify({
         name: plugin,
         version,
+        optionalDependencies,
         ...(dependencies !== undefined && { dependencies }),
       }),
     );
@@ -13195,3 +13197,37 @@ test("a config install names a declined dependency on both enabled and disabled 
   assert.equal(notifications[0]?.message.match(/left out: extra@mp/gu)?.length, 2);
   verifyBoundary();
 });
+
+for (const lsp of [false, true]) {
+  test(`a version move brings missing optional plugins and names declined ones (lsp: ${lsp})`, async (t) => {
+    // arrange
+    const { cwd, project, marketplaceRoot } = await seedConvergenceScope(t, "optional-move", {
+      trees: {
+        app: { skill: "clean", lsp, optionalDependencies: ["extra", "kit"] },
+        kit: { skill: "clean" },
+      },
+      supported: { app: ["skills"] },
+      records: { app: lsp ? { installable: false, unsupported: ["lspServers"] } : {} },
+      offered: { app: "2.0.0" },
+    });
+    await withoutRecords(project, ["kit"]);
+    await writeUnder(
+      project.baseConfigJsonPath,
+      configBytes({
+        marketplaces: { mp: { source: marketplaceRoot } },
+        plugins: { "app@mp": {}, "extra@mp": { enabled: false } },
+      }),
+    );
+    const { ctx, notifications, verifyBoundary } = createNotificationBoundary(1);
+    const { gitOps } = createOfflineGitOps();
+
+    // act
+    await applyReconcile({ ctx, run: runWithNothingLoaded(), cwd, scope: "project", gitOps });
+
+    // assert
+    assert.equal((await recordFor(project, "mp", "kit"))?.provenance, "dependency");
+    assert.match(notifications[0]?.message ?? "", /left out: extra@mp/u);
+    assert.match(notifications[0]?.message ?? "", lsp ? /partially-installed/u : /updated/u);
+    verifyBoundary();
+  });
+}

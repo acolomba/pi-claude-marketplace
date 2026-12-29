@@ -196,7 +196,7 @@ export function registerClaudePluginCommand(
   const uninstall = makeUninstallHandler(hooksRouting, deps.completionCache);
   const prune = makePruneHandler(hooksRouting, deps.completionCache);
   const pluginInfo = makePluginInfoHandler(deps.mcpStatus);
-  const enable = makeEnableDisableHandler(true, hooksRouting);
+  const enable = makeEnableDisableHandler(true, hooksRouting, deps.completionCache);
   const disable = makeEnableDisableHandler(false, hooksRouting);
   const list = makeListHandler(deps.completionCache);
   const browse = makeBrowseHandler(

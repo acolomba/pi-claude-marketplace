@@ -25,7 +25,7 @@ import {
   optionalDependenciesMember,
   standaloneMarketplaceRefusal,
   writeOrchestratedDeclarations,
-  writeReEnabledCascadeMemberConfigEntries,
+  writeTurnedOnConfigEntries,
 } from "../../../extensions/pi-claude-marketplace/orchestrators/plugin/install-flow-results.ts";
 import { locationsFor } from "../../../extensions/pi-claude-marketplace/persistence/locations.ts";
 import { STATE_SCHEMA_VERSION } from "../../../extensions/pi-claude-marketplace/persistence/state-io.ts";
@@ -1434,30 +1434,55 @@ describe("declaration policy", () => {
     assert.deepStrictEqual(outcomes, [undefined, undefined, undefined, undefined, undefined]);
   });
 
-  test("rewrites only re-enabled member declarations", async (t) => {
-    // arrange
-    const { locations } = await tempLocations(t, "install-results-reenabled-");
-    await mkdir(path.dirname(locations.baseConfigJsonPath), { recursive: true });
-    await writeFile(
-      locations.baseConfigJsonPath,
-      JSON.stringify({
+  for (const mode of ["update", "named", "stamped", "local"] as const) {
+    test(`turns on new and re-enabled dependencies and respects the root declaration (${mode})`, async (t) => {
+      // arrange
+      const { locations } = await tempLocations(t, "install-turned-on-");
+      await mkdir(locations.scopeRoot, { recursive: true });
+      const off = { enabled: false };
+      const on = { enabled: true };
+      const before = {
         schemaVersion: 1,
-        plugins: { "dep@mp": { enabled: false }, "kept@mp": { enabled: false } },
-      }),
-    );
+        plugins: { "dep@mp": off, "new@mp": off, "root@mp": off, "unrelated@mp": off },
+      };
+      await writeFile(locations.baseConfigJsonPath, JSON.stringify(before));
+      await writeFile(locations.localConfigJsonPath, JSON.stringify(before));
+      const root =
+        mode === "update"
+          ? undefined
+          : { key: "root@mp", stampDisabled: mode === "stamped", targetIsLocal: mode === "local" };
 
-    // act
-    await writeReEnabledCascadeMemberConfigEntries(locations, [
-      cascadeMember({ reEnabledFromRecord: true }),
-      cascadeMember({ key: "kept@mp", name: "kept", reEnabledFromRecord: false }),
-    ]);
+      // act
+      await writeTurnedOnConfigEntries(
+        locations,
+        [
+          cascadeMember({ reEnabledFromRecord: true }),
+          cascadeMember({ key: "new@mp", name: "new", reEnabledFromRecord: false }),
+          ...(root ? [cascadeMember({ key: root.key, name: "root" })] : []),
+        ],
+        root,
+      );
 
-    // assert
-    assert.deepStrictEqual(JSON.parse(await readFile(locations.baseConfigJsonPath, "utf8")), {
-      schemaVersion: 1,
-      plugins: { "dep@mp": { enabled: true }, "kept@mp": { enabled: false } },
+      // assert
+      const expected = {
+        schemaVersion: 1,
+        plugins: {
+          "dep@mp": on,
+          "new@mp": on,
+          "root@mp": mode === "named" ? on : off,
+          "unrelated@mp": off,
+        },
+      };
+      assert.deepStrictEqual(
+        JSON.parse(await readFile(locations.baseConfigJsonPath, "utf8")),
+        expected,
+      );
+      assert.deepStrictEqual(
+        JSON.parse(await readFile(locations.localConfigJsonPath, "utf8")),
+        expected,
+      );
     });
-  });
+  }
 });
 
 describe("caught failures", () => {
@@ -1967,6 +1992,7 @@ test("an orchestrated install carries optional rows and the note of a declined p
   // assert
   assert.deepStrictEqual(facts, {
     optionalRows: rows,
+    leftOutKeys: ["lib@mp"],
     leftOut:
       "left out: lib@mp, uninstalled or turned off earlier; install it by name to get it back",
   });

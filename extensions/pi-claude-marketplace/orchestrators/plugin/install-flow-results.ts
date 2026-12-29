@@ -27,6 +27,7 @@ import {
   composeCascadeMemberRow,
   composeCascadeMemberRows,
 } from "./install-cascade.messaging.ts";
+import { turnedOnPatch } from "./install-declared-enabled.ts";
 import { runInstallLedger } from "./install-outcome.ts";
 import {
   classifyEntityShapeError,
@@ -386,7 +387,10 @@ export async function promoteDependencyRecord(
 
   record.provenance = "explicit";
   if (!isRecordedButDisabled(record)) {
-    await declarePromotedPlugin(args, {});
+    await declarePromotedPlugin(
+      args,
+      turnedOnPatch({ ...args.config, key: `${plugin}@${marketplace}` }),
+    );
     return {
       version: record.version,
       declaresAgents: needsPiSubagents(
@@ -476,28 +480,47 @@ async function declarePromotedPlugin(
     targetIsLocal: args.config.targetIsLocal,
     pluginPatch,
   });
+  // D-CPL5-07: a promotion turns the plugin on, or finds it on.
+  if (!args.config.targetIsLocal) {
+    await overwriteDisabledMemberEntries({
+      locations: args.locations,
+      keys: [`${args.opts.plugin}@${args.opts.marketplace}`],
+    });
+  }
 }
 
 /**
- * CR-01 / CR-06: mirrors `enable-disable.ts::writeReEnabledMemberConfigEntries`
- * for the install cascade's own re-enable arm (EDEP-03). A re-enabled member
- * whose key the target-scope config ALREADY declares with `enabled: false`
- * -- exactly what `disable <dep>` writes -- is patched to `true`.
+ * CR-06, widened by D-CPL5-07, which also amends DFEN-05: every plugin that a
+ * typed install or update put on disk or turned on again is on now, so each
+ * layer that says `enabled: false` of it gets `true`. `disable` writes such an
+ * entry, and so does the uninstall of an optional dependency. Left in place, it
+ * would make the next `apply` turn the plugin off again, and with it each
+ * plugin that needs it.
+ *
  * `overwriteDisabledMemberEntries` overwrites the entry in every layer that
- * holds it, whatever flag the caller typed for the root, so a base-layer
- * entry is found even under `--local`. A member the config does not mention at
- * all stays untouched (D-04-02: the config names only what the user asked for
- * by name). Called only when the install's own root write-back also runs
- * (never orchestrated), and at the SAME point in the lock -- a config write
- * is not undone by `runPhases`.
+ * holds it, whatever flag the caller typed, so a base-layer entry is found even
+ * under `--local`. A plugin the config does not mention stays untouched
+ * (D-04-02: the config names only what the user asked for by name). The root,
+ * which the user named, follows the flag: under `--local` only the local file
+ * speaks for it (`turnedOnPatch`). A root whose `false` the install stamped
+ * itself stays off (DFEN-04). Called only when the install's own root
+ * write-back also runs (never orchestrated), and at the SAME point in the lock
+ * -- a config write is not undone by `runPhases`.
  */
-export async function writeReEnabledCascadeMemberConfigEntries(
+export async function writeTurnedOnConfigEntries(
   locations: ScopedLocations,
   members: readonly CascadeMemberOutcome[],
+  root?: {
+    readonly key: string;
+    readonly stampDisabled: boolean;
+    readonly targetIsLocal: boolean;
+  },
 ): Promise<void> {
+  const settled =
+    root !== undefined && (root.stampDisabled || root.targetIsLocal) ? root.key : undefined;
   await overwriteDisabledMemberEntries({
     locations,
-    keys: members.filter((member) => member.reEnabledFromRecord).map((member) => member.key),
+    keys: members.map((member) => member.key).filter((key) => key !== settled),
   });
 }
 
@@ -1210,10 +1233,11 @@ export type InstallTransactionOutcome =
 export function optionalDependenciesMember(optional: OptionalDependencyRows): {
   readonly optionalRows?: readonly OptionalDependencyRow[];
   readonly leftOut?: string;
+  readonly leftOutKeys?: readonly string[];
 } {
   const leftOut = leftOutNote(optional.declined);
   return {
     ...(optional.rows.length > 0 && { optionalRows: optional.rows }),
-    ...(leftOut !== undefined && { leftOut }),
+    ...(leftOut !== undefined && { leftOut, leftOutKeys: optional.declined.map(({ key }) => key) }),
   };
 }

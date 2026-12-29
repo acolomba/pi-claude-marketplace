@@ -16780,3 +16780,156 @@ for (const refused of [false, true]) {
     });
   });
 }
+
+test("autoupdate checks the new plugin and settled dependencies and preserves the swap on optional failure", async (t) => {
+  await withHermeticHome(async () => {
+    // arrange
+    const cwd = await createCaseDir("optional-update-");
+    t.after(() => rm(cwd, { recursive: true, force: true }));
+    const marketplaceRoot = path.join(cwd, "mp-src");
+    await seedPathMarketplace({
+      cwd,
+      marketplaceRoot,
+      marketplaceName: "mp",
+      manifestPlugins: {
+        app: { version: "2.0.0" },
+        lib: { version: "1.0.0" },
+        dep: { version: "1.0.0" },
+      },
+      installedVersions: { app: "1.0.0", lib: "1.0.0", dep: "1.0.0" },
+    });
+    for (const [name, optionalDependencies] of Object.entries({
+      app: ["off", "gone"],
+      lib: ["off"],
+      dep: ["extra"],
+    })) {
+      await writeFile(
+        path.join(marketplaceRoot, "plugins", name, ".claude-plugin", "plugin.json"),
+        JSON.stringify({ name, version: name === "app" ? "2.0.0" : "1.0.0", optionalDependencies }),
+      );
+    }
+
+    await writeFile(
+      locationsFor("project", cwd).baseConfigJsonPath,
+      JSON.stringify({
+        marketplaces: { mp: { source: marketplaceRoot } },
+        plugins: { "off@mp": { enabled: false } },
+      }),
+    );
+    const calls: string[] = [];
+    const notice = { kind: "comments-dropped", scope: "project", file: "mcp.json" } as const;
+    const warnings = [{ kind: "discovery", message: "extra warning" }] as const;
+    const installed = {
+      status: "installed",
+      name: "dep@mp",
+      dependencies: [],
+      severity: "info",
+      needsReload: true,
+    } as const;
+    const operations = createPluginUpdateOperations(
+      createHooksRouting(createHooksRuntime(), { readHooksJson }),
+      createCompletionCache(),
+      undefined,
+      process.env,
+      () =>
+        Promise.resolve({
+          kind: "settled",
+          rows: [
+            { ...installed, name: "lib@mp", status: "updated", from: "0.9.0", to: "1.0.0" },
+            installed,
+          ],
+        }),
+      undefined,
+      ({ plugin }) => {
+        calls.push(plugin);
+        if (plugin === "gone") {
+          return Promise.resolve({
+            status: "failed",
+            error: new Error("absent"),
+            cause: "absent",
+            reasons: ["not in manifest"],
+          });
+        }
+
+        return Promise.resolve({
+          status: "installed",
+          members: [
+            {
+              key: "extra@mp",
+              name: plugin,
+              marketplace: "mp",
+              requiredBy: undefined,
+              version: "1.0.0",
+              declaresAgents: false,
+              declaresMcp: false,
+              declaresWorkflows: false,
+              pluginRoot: path.join(marketplaceRoot, plugin),
+              hasStagedHooks: false,
+              options: resolveOptions(undefined),
+              fellBackToCurrentCopy: false,
+              reEnabledFromRecord: false,
+            },
+          ],
+          stagingWarnings: warnings,
+          mcpConfigNotices: [notice],
+        });
+      },
+    );
+
+    // act
+    const run = operations.beginPluginUpdateRun(commandNotification());
+    const outcome = await inCwd(t, cwd, () => run("app", "mp", "project"));
+    const unchanged = await run("app", "mp", "project");
+    const absent = await run("missing", "mp", "project");
+
+    // assert
+    assert.equal(outcome.partition, "updated");
+    assert.match(outcome.leftOut ?? "", /off@mp/u);
+    assert.deepEqual(
+      outcome.dependencyRows?.map((row) => row.name),
+      ["lib@mp", "dep@mp", "extra@mp", "gone@mp"],
+    );
+    assert.match(outcome.dependencyRows?.[0]?.cause?.message ?? "", /off@mp/u);
+    assert.deepEqual(outcome.mcpConfigNotices, [notice]);
+    assert.deepEqual(outcome.dependencyStagingDiagnostics, [
+      { plugin: "extra", scope: "project", verb: "installed", warnings },
+    ]);
+    assert.notEqual(unchanged.partition, "updated");
+    assert.notEqual(absent.partition, "updated");
+    assert.deepEqual(calls, ["gone", "extra"]);
+  });
+});
+
+test("an update without dependencies adds no optional rows or notes", async (t) => {
+  await withHermeticHome(async () => {
+    // arrange
+    const cwd = await createCaseDir("optional-empty-");
+    t.after(() => rm(cwd, { recursive: true, force: true }));
+    await seedPathMarketplace({
+      cwd,
+      marketplaceRoot: path.join(cwd, "mp-src"),
+      marketplaceName: "mp",
+      manifestPlugins: { app: { version: "2.0.0" } },
+      installedVersions: { app: "1.0.0" },
+    });
+    const operations = createPluginUpdateOperations(
+      createHooksRouting(createHooksRuntime(), { readHooksJson }),
+      createCompletionCache(),
+      undefined,
+      process.env,
+      undefined,
+      undefined,
+      () => assert.fail("unexpected install"),
+    );
+
+    // act
+    const outcome = await inCwd(t, cwd, () =>
+      operations.beginPluginUpdateRun(commandNotification())("app", "mp", "project"),
+    );
+
+    // assert
+    assert.equal(outcome.partition, "updated");
+    assert.equal(outcome.dependencyRows, undefined);
+    assert.equal(outcome.leftOut, undefined);
+  });
+});

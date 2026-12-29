@@ -54,7 +54,7 @@ import {
   marketplaceBlockClone,
   movedMember,
   movedRows,
-  writeReEnabledCascadeMemberConfigEntries,
+  writeTurnedOnConfigEntries,
 } from "./install-flow-results.ts";
 import { DEFAULT_MARKETPLACE_ADD, previewInstall, previewRelease } from "./install-outcome.ts";
 import {
@@ -726,7 +726,7 @@ async function saveInstallDependencyPlanClosure(
   tx: LockedStateTransaction,
 ): Promise<SettleCascadeRun> {
   if (args.writesConfig) {
-    await writeReEnabledCascadeMemberConfigEntries(args.target.locations, settled.members);
+    await writeTurnedOnConfigEntries(args.target.locations, settled.members);
   }
 
   await tx.save();

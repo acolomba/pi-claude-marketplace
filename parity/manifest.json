@@ -434,9 +434,25 @@
     {
       "id": "manifest.plugin.optionalDependencies",
       "capability": "Lists plugins that are installed with this one, and that the user can turn off or remove alone.",
-      "state": "open",
-      "requirement": "PMNF-03",
-      "note": "Today the field is ignored, so the listed plugins are not installed.",
+      "state": "shipped-with-limit",
+      "scenarios": [
+        "features/plugin/optional-dependencies.feature :: Installing a plugin installs its optional dependencies after it",
+        "features/plugin/optional-dependencies.feature :: A disabled optional dependency does not turn its plugin off",
+        "features/plugin/optional-dependencies.feature :: Updating a plugin installs an optional dependency that its new version lists",
+        "features/plugin/optional-dependencies.feature :: Enabling a plugin installs an optional dependency that is missing",
+        "features/plugin/optional-dependencies.feature :: Uninstalling an optional dependency writes it as off, and the next update of its plugin leaves it out",
+        "features/plugin/optional-dependencies.feature :: Installing a removed optional dependency by name brings it back enabled"
+      ],
+      "limits": [
+        {
+          "text": "A plugin that you uninstalled before any installed plugin listed it as optional is not remembered, so a later install, update, or enable can bring it. The same holds when the config file cannot declare its marketplace, and the command then says so.",
+          "requirement": "PLDG-09"
+        },
+        {
+          "text": "`reset` installs a removed optional dependency again, turned off.",
+          "requirement": "PLDG-09"
+        }
+      ],
       "claudeCode": "2.1.358",
       "source": "https://code.claude.com/docs/en/changelog#2-1-331"
     },

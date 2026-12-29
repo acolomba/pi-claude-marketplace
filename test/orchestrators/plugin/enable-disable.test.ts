@@ -11874,3 +11874,130 @@ test("D-SG-22: a disable whose transaction fails keeps its failed row, whatever 
     ]);
   });
 });
+
+test("only a fresh typed enable installs optional plugins and reports their warnings and notices", async () => {
+  await withHermeticHome(async ({ cwd, home }) => {
+    // arrange
+    const { mpRoot, statePath } = await seedRealDisabledMarketplace(home, {
+      marketplaceName: "mp",
+      pluginName: "foo",
+      version: "1.0.0",
+    });
+    await writeFile(
+      path.join(mpRoot, "plugins", "foo", ".claude-plugin", "plugin.json"),
+      JSON.stringify({ name: "foo", version: "1.0.0", optionalDependencies: ["kit", "gone"] }),
+    );
+    const calls: string[] = [];
+    const enable = createSetPluginEnabled(
+      REAL_ENABLE_DISABLE_TRANSACTION,
+      createHooksRouting(createHooksRuntime(), { readHooksJson }),
+      undefined,
+      undefined,
+      ({ plugin }) => {
+        calls.push(plugin);
+        if (plugin === "gone") {
+          return Promise.resolve({
+            status: "failed",
+            error: new Error("missing"),
+            cause: "missing",
+            reasons: ["not in manifest"],
+          });
+        }
+
+        return Promise.resolve({
+          status: "installed",
+          members: [
+            {
+              key: "kit@mp",
+              name: "kit",
+              marketplace: "mp",
+              requiredBy: undefined,
+              version: "1.0.0",
+              declaresAgents: false,
+              declaresMcp: false,
+              declaresWorkflows: false,
+              pluginRoot: path.join(mpRoot, "kit"),
+              hasStagedHooks: false,
+              options: resolveOptions(undefined),
+              fellBackToCurrentCopy: false,
+              reEnabledFromRecord: false,
+            },
+          ],
+          stagingWarnings: [{ kind: "discovery", message: "kit warning" }],
+          mcpConfigNotices: [{ kind: "comments-dropped", scope: "user", file: "mcp-adapter.json" }],
+        });
+      },
+    );
+    const { ctx, notifications } = makeCtx(cwd);
+    const request = {
+      ctx,
+      run: runWithNothingLoaded(),
+      cwd,
+      marketplace: "mp",
+      plugin: "foo",
+      scope: "user",
+      enable: true,
+    } as const;
+
+    // act
+    await enable(request);
+    const committed = JSON.parse(await readFile(statePath, "utf8")) as {
+      marketplaces: { mp: { plugins: { foo: { enabled: boolean } } } };
+    };
+    await enable(request);
+    await enable({ ...request, enable: false });
+    await enable({ ...request, notifications: { mode: "orchestrated" } });
+
+    // assert
+    assert.equal(committed.marketplaces.mp.plugins.foo.enabled, true);
+    assert.deepEqual(calls, ["kit", "gone"]);
+    assert.equal(notifications[0]?.severity, "warning");
+    assert.match(notifications[0]?.message ?? "", /gone@mp.*skipped/u);
+    assert.match(notifications[0]?.message ?? "", /kit@mp.*installed/u);
+    assert.match(notifications[1]?.message ?? "", /kit warning/u);
+    assert.deepEqual(notifications[2], USER_COMMENTS_DROPPED_NOTICE);
+  });
+});
+
+test("a fresh enable checks optional plugins of the dependency it turned on", async () => {
+  await withHermeticHome(async ({ cwd, home }) => {
+    // arrange
+    await seedEnableCascadeFixture(home, { declareDependency: true, dependencyEnabled: false });
+    await writeFile(
+      path.join(home, "tools-src", "plugins", "formatter", ".claude-plugin", "plugin.json"),
+      JSON.stringify({ name: "formatter", version: "2.1.0", optionalDependencies: ["gone"] }),
+    );
+    const enable = createSetPluginEnabled(
+      REAL_ENABLE_DISABLE_TRANSACTION,
+      createHooksRouting(createHooksRuntime(), { readHooksJson }),
+      undefined,
+      undefined,
+      ({ readWorkflowClaims }) =>
+        Promise.resolve({
+          status: "failed",
+          error: new Error(
+            readWorkflowClaims === claimsGreet ? "missing formatter tool" : "lost claims",
+          ),
+          cause: "missing",
+          reasons: ["not in manifest"],
+        }),
+    );
+    const { ctx, notifications } = makeCtx(cwd);
+
+    // act
+    await enable({
+      ctx,
+      cwd,
+      enable: true,
+      marketplace: "official",
+      plugin: "helper",
+      scope: "user",
+      run: runWithNothingLoaded(),
+      readWorkflowClaims: claimsGreet,
+    });
+
+    // assert
+    assert.match(notifications[0]?.message ?? "", /gone@tools.*skipped/u);
+    assert.match(notifications[0]?.message ?? "", /missing formatter tool/u);
+  });
+});

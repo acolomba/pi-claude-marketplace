@@ -9002,3 +9002,92 @@ for (const mode of ["keep", "refuse", "plain"] as const) {
     });
   });
 }
+
+const optionalMarket = { mp: { source: "./mp" } };
+const emptyLayer = configText({ schemaVersion: 1 });
+const marketLayer = configText({ schemaVersion: 1, marketplaces: optionalMarket });
+const declaresX = configText({
+  schemaVersion: 1,
+  marketplaces: optionalMarket,
+  plugins: { "x@mp": {} },
+});
+const droppedX = configText({ schemaVersion: 1, marketplaces: optionalMarket, plugins: {} });
+const declaresWeb = configText({
+  schemaVersion: 1,
+  marketplaces: optionalMarket,
+  plugins: { "web@mp": {} },
+});
+
+for (const [mode, base, local, expectedBase, kept] of [
+  ["both", declaresX, declaresX, droppedX, true],
+  ["other", emptyLayer, declaresX, emptyLayer, true],
+  ["needed", declaresWeb, emptyLayer, declaresWeb, true],
+  ["apply", emptyLayer, emptyLayer, emptyLayer, false],
+  ["sweep", emptyLayer, marketLayer, emptyLayer, false],
+  ["local-only", emptyLayer, marketLayer, emptyLayer, false],
+  ["other scope", emptyLayer, emptyLayer, emptyLayer, false],
+  ["unreadable", emptyLayer, emptyLayer, emptyLayer, false],
+  ["refused sweep", emptyLayer, emptyLayer, emptyLayer, true],
+  ["required", declaresX, emptyLayer, droppedX, false],
+] as const) {
+  test(`an optional listing respects the uninstall layer and scope (${mode})`, async () => {
+    await withHermeticEnvironment("optional-layers-", async ({ cwd }) => {
+      // arrange
+      const locations = locationsFor("project", cwd);
+      const required = mode === "needed" || mode === "required";
+      const sweep = mode === "sweep";
+      await seedDeclaringMarketplace(
+        locations,
+        "mp",
+        {
+          x: {},
+          ...(mode !== "other scope" && { app: { provenance: sweep ? "dependency" : "explicit" } }),
+          ...(required && { web: { dependencies: ["x"] } }),
+        },
+        cwd,
+      );
+      if (mode === "other scope") {
+        await seedDeclaringMarketplace(locationsFor("user", cwd), "mp", { app: {} }, cwd);
+      }
+
+      const copy = path.join(cwd, "mp", "installed", "app");
+      await mkdir(copy, { recursive: true });
+      await writeFile(
+        path.join(copy, "plugin.json"),
+        mode === "unreadable" || mode === "refused sweep"
+          ? "{"
+          : JSON.stringify({ optionalDependencies: ["x"] }),
+      );
+
+      await writeLayerConfigs(locations, { base, local });
+      const { ctx, run, notifications } = makeCtx();
+
+      // act
+      await uninstallWithFreshOwner({
+        ctx,
+        run,
+        cwd,
+        scope: "project",
+        marketplace: "mp",
+        plugin: "x",
+        prune: sweep || mode === "refused sweep",
+        ...(mode === "apply" && { notifications: { mode: "orchestrated" as const } }),
+      });
+      const files = await readScopeFiles(locations);
+
+      // assert
+      assert.equal(files.local, local);
+      assert.equal(files.base, expectedBase);
+      const inventory = await recordedInventory(locations);
+      assert.equal(Object.hasOwn(inventory, "x@mp"), kept);
+      if (sweep) {
+        assert.deepEqual(inventory, {});
+        assert.doesNotMatch(notifications[0]?.message ?? "", /bring it back/u);
+      }
+
+      if (mode === "local-only") {
+        assert.match(notifications[0]?.message ?? "", /app@mp lists it as optional/u);
+      }
+    });
+  });
+}

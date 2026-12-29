@@ -1267,3 +1267,32 @@ test("a declined optional dependency follows the other notes on its parent's row
   assert.strictEqual(release.message, "release");
   assert.deepStrictEqual(release.cause, new Error(single));
 });
+
+for (const disclosed of [false, true]) {
+  test(`shows declined optional plugins last (earlier notes: ${disclosed})`, () => {
+    // arrange
+    const outcome = {
+      ...updatedOutcomeOver({ fromVersion: "1", toVersion: "2" }),
+      leftOut: "left out: helper@mp",
+      ...(disclosed && {
+        engineNote: "Local folder",
+        constraint: { disclosure: "Limited", fellBackToCurrentCopy: false },
+      }),
+    };
+
+    // act
+    const row = updatedRowFromOutcome(outcome, "project", {
+      partiallyInstalled: "info",
+      updated: "info",
+    });
+
+    // assert
+    const note = new Error("left out: helper@mp");
+    assert.deepEqual(
+      row.cause,
+      disclosed
+        ? new Error("Limited", { cause: new Error("Local folder", { cause: note }) })
+        : note,
+    );
+  });
+}

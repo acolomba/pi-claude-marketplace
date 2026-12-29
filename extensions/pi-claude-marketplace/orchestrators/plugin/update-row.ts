@@ -165,7 +165,10 @@ export function updatedRowFromOutcome(
     outcome.declaresMcp,
     outcome.declaresWorkflows,
   );
-  const cause = updateCause(constraintCauseFor(outcome), outcome.engineNote);
+  const cause = withRowNote(
+    updateCause(constraintCauseFor(outcome), outcome.engineNote),
+    outcome.leftOut,
+  );
   const dropped = outcome.partialDegrade;
   const names =
     outcome.componentNames === undefined ? {} : { componentNames: outcome.componentNames };

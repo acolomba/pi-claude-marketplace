@@ -2225,7 +2225,8 @@ test("OUT-04 / WARN-01 / FSTAT-07: the install-disabled row names the degradatio
 
 // ───────────────────────────────────────────────────────────────────────────
 // DFEN-05 -- an explicit `enabled` in the user's config wins over the plugin
-// author's `defaultEnabled`, in either direction, and is never rewritten.
+// author's `defaultEnabled`, in either direction. An install by name turns the
+// plugin on, so it writes `true` over a `false` (D-CPL5-07).
 //
 // The gate is a THREE-valued read of one key: `true`, `false`, and ABSENT. Only
 // the absent value is the manifest's to answer, which is why the question is
@@ -2241,9 +2242,9 @@ test("OUT-04 / WARN-01 / FSTAT-07: the install-disabled row names the degradatio
 //
 // `seedLocal` puts the declaration in `claude-plugins.local.json`. LAYER-09
 // reads `enabled` field by field, local first, whatever the write target is, so
-// the gate has to read both layers. Every install here is flagless, so it
-// writes the base layer (LAYER-04). `expectOtherEntryAfter` pins what the
-// base layer holds afterwards in the local-seeded rows.
+// the gate has to read both layers. An install writes the base layer (LAYER-04)
+// unless the row types `--local`. `expectOtherEntryAfter` pins what the other
+// layer holds afterwards.
 // ───────────────────────────────────────────────────────────────────────────
 
 interface DfenPrecedenceCase {
@@ -2265,14 +2266,8 @@ interface DfenPrecedenceCase {
    * write target chosen by file identity from one chosen by the caller's flag.
    */
   readonly alsoSeedOtherEntry?: Record<string, unknown>;
-  /**
-   * D-103-03: run ONE reconcile pass after the install and assert it drives the
-   * record to disabled and drops the artifacts, leaving `expectEntryAfter`
-   * byte-identical. Opt-in per case: only the row whose install deliberately
-   * lands ENABLED under a declaration saying otherwise has a divergence to
-   * close, and the other rows would be asserting a no-op pass.
-   */
-  readonly expectReconcileConverges?: boolean;
+  /** Type `--local`, so the install writes the local layer. */
+  readonly local?: true;
 }
 
 const DFEN_PRECEDENCE_CASES: readonly DfenPrecedenceCase[] = [
@@ -2286,44 +2281,52 @@ const DFEN_PRECEDENCE_CASES: readonly DfenPrecedenceCase[] = [
     expectEntryAfter: { enabled: true },
   },
   {
-    // The mirror of the case above, and the direction that matters most: the
-    // manifest says `true` and the user said `false`. The install verb still
-    // materializes -- running `install` IS the user asking for the install --
-    // so the contract asserted here is the CONFIG one DFEN-05 actually states:
-    // the entry the user wrote comes back byte-for-byte.
-    //
-    // To the reader about to make the two directions symmetric: that edit is
-    // the one this comment exists to stop. The symmetric shape is to widen the
-    // landed-disabled verdict so it ALSO fires on an explicit `enabled: false`,
-    // letting the config value decide in both directions at the install
-    // boundary. DFEN-08 forbids it (D-103-01). That requirement demands that a
-    // plugin whose manifest declares `defaultEnabled: true`, and a plugin whose
-    // manifest never mentions the field at all, behave and render
-    // byte-identically to the pre-`defaultEnabled` releases across install,
-    // update, reinstall, list, info and reconcile. Widening changes `install`
-    // for the silent manifests: a config `enabled: false` with no declaration
-    // anywhere would begin installing disabled. Gating the widening on the
-    // manifest declaring the field does not rescue it -- `defaultEnabled: true`
-    // plus a config `false` is exactly this row, and it would change too. There
-    // is no form of the widening that leaves DFEN-08 intact, so the verdict
-    // keeps firing only on the ABSENT value.
-    //
-    // What makes the asymmetry tolerable rather than merely deliberate is that
-    // the divergence it leaves -- a materialized, enabled record under a
-    // declaration saying otherwise -- is TRANSIENT by construction.
-    // `expectReconcileConverges` proves it below: one reconcile pass drives the
-    // record to disabled and removes the artifacts, and it does so by acting on
-    // the RECORD. The user's entry is still byte-identical afterwards; a pass
-    // that "fixed" the config instead would be the overwrite DFEN-05 forbids.
+    // The mirror of the case above: the user said `false`, and now types the
+    // install. The verdict fires only on the ABSENT value (DFEN-08), so the
+    // plugin lands on, and the declaration follows it. A `false` left in place
+    // would make the next `apply` turn the plugin off again.
+    label: "D-CPL5-07: an install by name turns an explicit `enabled: false` into `true`",
+    tmpPrefix: "install-dfen05-false-turned-on-",
+    seededEntry: { enabled: false },
+    manifestDefaultEnabled: true,
+    expectRecordEnabled: true,
+    expectArtifacts: true,
+    expectEntryAfter: { enabled: true },
+  },
+  {
     label:
-      "an explicit `enabled: false` is not rewritten by a defaultEnabled-true manifest (DFEN-08), and the next pass converges the record",
-    tmpPrefix: "install-dfen05-false-kept-",
+      "D-CPL5-07: an install by name turns on a plugin that the config and the manifest turn off",
+    tmpPrefix: "install-dfen05-both-false-",
+    seededEntry: { enabled: false },
+    manifestDefaultEnabled: false,
+    expectRecordEnabled: true,
+    expectArtifacts: true,
+    expectEntryAfter: { enabled: true },
+  },
+  {
+    label: "D-CPL5-07: an install by name writes `true` in both layers that say `false`",
+    tmpPrefix: "install-dfen05-both-layers-false-",
+    seedLocal: true,
+    seededEntry: { enabled: false },
+    alsoSeedOtherEntry: { enabled: false },
+    manifestDefaultEnabled: true,
+    expectRecordEnabled: true,
+    expectArtifacts: true,
+    expectEntryAfter: { enabled: true },
+    expectOtherEntryAfter: { enabled: true },
+  },
+  {
+    // The base file belongs to the project, and `--local` speaks for this user
+    // alone. The local `true` wins over the base `false` (LAYER-09).
+    label: "D-CPL5-07: an install with --local writes `true` in the local layer only",
+    tmpPrefix: "install-dfen05-local-turned-on-",
+    local: true,
     seededEntry: { enabled: false },
     manifestDefaultEnabled: true,
     expectRecordEnabled: true,
     expectArtifacts: true,
     expectEntryAfter: { enabled: false },
-    expectReconcileConverges: true,
+    expectOtherEntryAfter: { enabled: true },
   },
   {
     // The only case the manifest gets to answer, and the one that separates
@@ -2443,6 +2446,7 @@ for (const precedence of DFEN_PRECEDENCE_CASES) {
           marketplace: "mp",
           plugin: "hello",
           applyDefaultEnabled: true,
+          ...(precedence.local === true && { local: true }),
         });
 
         // assert
@@ -2476,67 +2480,6 @@ for (const precedence of DFEN_PRECEDENCE_CASES) {
             assert.deepEqual(
               otherCfg.config.plugins?.["hello@mp"],
               precedence.expectOtherEntryAfter,
-            );
-          }
-        }
-
-        if (precedence.expectReconcileConverges === true) {
-          const { loadMergedScopeConfig } =
-            await import("../../../extensions/pi-claude-marketplace/persistence/config-merge.ts");
-          const { planReconcile } =
-            await import("../../../extensions/pi-claude-marketplace/orchestrators/reconcile/plan.ts");
-          const { createApplyReconcile } =
-            await import("../../../extensions/pi-claude-marketplace/orchestrators/reconcile/apply.ts");
-          const applyReconcile = createApplyReconcile({ loadState });
-
-          // Two fixture preconditions, asserted rather than assumed, because
-          // either one silently turns the pass below into a no-op that would
-          // "prove" convergence by never planning anything. The config must
-          // declare the MARKETPLACE -- an entry naming an undeclared one is a
-          // dangling reference and gets no disable -- and the merged read must
-          // not be an invalid arm, which aborts the pass under CFG-03 before
-          // the planner runs at all.
-          const { merged } = await loadMergedScopeConfig(locations);
-          const planned = planReconcile(merged, after, "project");
-          assert.deepEqual(
-            planned.sourceMismatches,
-            [],
-            "the marketplace must be declared -- a dangling reference plans no disable",
-          );
-          assert.deepEqual(planned.pluginsToDisable, [
-            { scope: "project", plugin: "hello", marketplace: "mp" },
-          ]);
-
-          const reload = makeCtx();
-          await applyReconcile({
-            ctx: reload.ctx,
-            run: runWithNothingLoaded(),
-            cwd,
-            scope: "project",
-            completionCache: createCompletionCache(),
-            hooksRouting: createHooksRouting(createHooksRuntime(), { readHooksJson }),
-          });
-          assert.deepEqual(
-            reload.notifications.filter((n) => n.severity === "error"),
-            [],
-          );
-
-          // The record moved to match the declaration, and a disable is
-          // materially the artifacts leaving disk.
-          const converged = await loadState(locations.extensionRoot);
-          assert.equal(converged.marketplaces["mp"]?.plugins["hello"]?.enabled, false);
-          await assert.rejects(stat(skillDir), "the disable must remove the staged skill");
-
-          // The half that makes the divergence defensible rather than merely
-          // temporary: convergence acted on the RECORD. The entry the user
-          // wrote is still the whole object it was, so nothing rewrote a value
-          // it does not own.
-          const cfgConverged = await loadConfig(seededPath);
-          assert.equal(cfgConverged.status, "valid");
-          if (cfgConverged.status === "valid") {
-            assert.deepEqual(
-              cfgConverged.config.plugins?.["hello@mp"],
-              precedence.expectEntryAfter,
             );
           }
         }
