@@ -4,6 +4,7 @@ import { setImmediate } from "node:timers/promises";
 
 import {
   afterRun,
+  approvedSteps,
   batchPlace,
   batchScopes,
   batchText,
@@ -253,6 +254,22 @@ const change = (name: string, changes = {}) => ({
   scope: "project" as const,
   local: false,
   ...changes,
+});
+
+test("approvedSteps keeps consent with the right marketplace of two same-named plugins", () => {
+  // arrange
+  const extra = plugin("app", { marketplace: "extras" });
+  const markets = [market("project", [app]), market("project", [extra], { name: "extras" })];
+  const steps = planBatch(markets, [app, extra], chosen);
+
+  // act
+  const approved = approvedSteps(steps, [{ key: "app@extras", layer: "Local" }]);
+
+  // assert
+  assert.deepStrictEqual(
+    approved.map(({ check }) => check.disablingLayer),
+    [undefined, "Local"],
+  );
 });
 
 describe("planBatch", () => {

@@ -17968,12 +17968,26 @@ test("Install asks again when Base replaces Local before confirmation", async ()
   );
 });
 
+test("A batch asks before it installs any plugin that Apply will disable", async () => {
+  // arrange
+  const view = setup([market([plugin(), plugin({ name: "kit" })])], {
+    previewInstall: () => Promise.resolve([{ key: "kit@tools", layer: "Base" }]),
+  });
+
+  // act
+  const warning = await view.press(" ", down, " ", "i", enter);
+
+  // assert
+  assert.match(warning, /kit@tools \(Base\)/u);
+  assert.deepStrictEqual(view.calls, []);
+});
+
 test("Escape discards a late install warning", async () => {
   // arrange
   const pending = delayedCommand<readonly []>();
   const view = setup([market()], { previewInstall: () => pending.promise });
   const detail = await view.press(enter);
-  await view.press(enter, enter);
+  const checking = await view.press(enter, enter, enter);
 
   // act
   await view.press(escape);
@@ -17981,6 +17995,7 @@ test("Escape discards a late install warning", async () => {
   await setImmediate();
 
   // assert
+  assert.match(checking, /\nChecking configuration…\n/u);
   assert.equal(view.screen(), detail);
   assert.deepStrictEqual(
     view.calls.filter(({ action }) => action === "install"),

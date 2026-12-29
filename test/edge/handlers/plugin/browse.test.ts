@@ -5095,9 +5095,15 @@ for (const { title, row, partial = [], isChanged = false, message, lines } of [
     await browser.choose();
     browser.press(...partial);
     await seedMarketplace(cwd, "official", dependencyPlugin());
+    const config = locationsFor("project", cwd).localConfigJsonPath;
     if (isChanged) {
-      const config = locationsFor("project", cwd).localConfigJsonPath;
       await writeFile(config, JSON.stringify({ marketplaces: { official: { source: cwd } } }));
+    } else {
+      // A promotion writes enabled even when Apply would disable a fresh install.
+      await writeFile(
+        config,
+        JSON.stringify({ plugins: { "alpha@official": { enabled: false } } }),
+      );
     }
 
     // act
@@ -5456,15 +5462,11 @@ for (const { title, keys = [], source, layer = {}, message } of [
 for (const [fault, commands, message] of [
   [undefined, 2, "✓ Installed 2 plugins."],
   ["installed", 1, "✓ Installed beta. Already installed: alpha."],
-  [
-    "unreadable",
-    0,
-    "⊘ Nothing installed. Failed: alpha, beta. Could not refresh the browser. Close it and try again. See Messages.",
-  ],
+  ["unreadable", 0, "⊘ Cannot read project configuration."],
   ["changed", 0, "⊘ Nothing installed. Failed: alpha, beta."],
 ] as const) {
-  const title = fault === undefined ? "" : " when the target scope is " + fault;
-  test("PBL-05: reads each checked plugin once, before the first install" + title, async (t) => {
+  const title = fault ?? "readable";
+  test("PBL-05: checks a batch before install when the target scope is " + title, async (t) => {
     // arrange
     const cwd = await seedOffer(t);
     await mkdir(path.join(cwd, "marketplaces", "official", "plugins", "beta"));
@@ -5514,7 +5516,8 @@ for (const [fault, commands, message] of [
     assert.ok(screen.includes(message), screen.join("\n"));
     const installs = ["alpha@official --scope project", "beta@official --scope project"];
     // The reads run side by side, so either one can come first.
-    assert.deepStrictEqual(new Set(events.slice(0, 2)), new Set(["read alpha", "read beta"]));
+    const reads = fault === "unreadable" ? [] : ["read alpha", "read beta"];
+    assert.deepStrictEqual(new Set(events.slice(0, 2)), new Set(reads));
     assert.deepStrictEqual(events.slice(2), installs.slice(2 - commands));
     await browser.close();
   });
@@ -5575,32 +5578,40 @@ test("Install asks before Apply disables a plugin in the selected scope", async 
   await browser.close();
 });
 
-test("Install stops when a new Local setting arrives during the final offer read", async (t) => {
-  // arrange
-  const cwd = await seedOffer(t);
-  const paths = locationsFor("project", cwd);
-  let changed = false;
-  const browser = await mount(cwd, {
-    async pluginInfo(args, ctx, run) {
-      if (changed) {
-        const config = { plugins: { "alpha@official": { enabled: false } } };
-        await writeFile(paths.localConfigJsonPath, JSON.stringify(config));
-      }
+for (const [title, payload, refusal] of [
+  [
+    "Local would disable the plugin",
+    JSON.stringify({ plugins: { "alpha@official": { enabled: false } } }),
+    "The configuration changed. Check it again.",
+  ],
+  ["Local becomes unreadable", "{", "Cannot read project configuration."],
+] as const) {
+  test("Install stops when " + title + " during the final offer read", async (t) => {
+    // arrange
+    const cwd = await seedOffer(t);
+    const paths = locationsFor("project", cwd);
+    let changed = false;
+    const browser = await mount(cwd, {
+      async pluginInfo(args, ctx, run) {
+        if (changed) {
+          await writeFile(paths.localConfigJsonPath, payload);
+        }
 
-      await inspect(args, ctx, run);
-    },
+        await inspect(args, ctx, run);
+      },
+    });
+    await browser.choose();
+    await browser.choose();
+    changed = true;
+
+    // act
+    const screen = await browser.choose();
+
+    // assert
+    assert.ok(screen.join("\n").includes(refusal), screen.join("\n"));
+    await browser.close();
   });
-  await browser.choose();
-  await browser.choose();
-  changed = true;
-
-  // act
-  const refusal = await browser.choose();
-
-  // assert
-  assert.match(refusal.join("\n"), /The configuration changed\. Check it again\./u);
-  await browser.close();
-});
+}
 
 test("Install warns about Base when Local leaves enabled unset", async (t) => {
   // arrange

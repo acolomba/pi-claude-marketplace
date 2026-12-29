@@ -1333,3 +1333,73 @@ Feature: Plugin TUI install many
       | one@gits   | 1.0.0   | true    |
       | three@gits | 1.0.0   | true    |
       | two@gits   | 1.0.0   | true    |
+
+  Scenario: A batch identifies the plugins Apply would disable
+    Given the marketplace "tools" is published as a dir source
+    Given the marketplace "tools" offers these plugins:
+      | name | version |
+      | app  | 1.0.0   |
+      | kit  | 1.0.0   |
+      | lint | 1.0.0   |
+    Given the marketplace "tools" is added to the user scope
+    Given a config in scope user and layer local, with these marketplaces:
+      | name  | source                    | autoupdate |
+      | tools | {home}/marketplaces/tools | false      |
+    Given a config in scope user and layer local, with these plugins:
+      | marketplace | plugin | enabled |
+      | tools       | app    | false   |
+      | tools       | kit    | false   |
+    Given a config in scope project and layer base, with these marketplaces:
+      | name  | source                    | autoupdate |
+      | tools | {home}/marketplaces/tools | false      |
+    Given a config in scope project and layer base, with these plugins:
+      | marketplace | plugin | enabled |
+      | tools       | lint   | false   |
+    When the user opens the plugin picker with "/claude:plugin browse" in pi's terminal
+    When the user presses "Space Down Space Down Space" in the plugin browser
+    When the user types "/" in the plugin browser
+    When the user types "i" in the plugin browser
+    When the user presses "Down i" in the plugin browser
+    When the user presses "Enter" in the plugin browser
+    Then the plugin browser shows these rows:
+      """
+      ‹ Install anyway?
+      Apply will disable these plugins in User scope.
+      app@tools (Local)
+      kit@tools (Local)
+      Cancel    Install
+      """
+    When the user presses "Escape Home Right End Enter" in the plugin browser
+    Then the plugin browser shows these rows:
+      """
+      ‹ Install anyway?
+      Apply will disable these plugins in Project scope.
+      lint@tools (Base)
+      Cancel    Install
+      """
+    When the user presses "Escape Home Left End Up Enter Down Space Escape Down Enter" in the plugin browser
+    Then the plugin browser shows these rows:
+      """
+      ‹ Install anyway?
+      Apply will disable these plugins in User scope.
+      app@tools (Local)
+      Cancel    Install
+      """
+    When the user presses "Right Enter Escape Escape" in the plugin browser
+    Then the plugin picker is closed without a duplicate notice
+    Then the installation record of the user scope holds these plugins:
+      | id         | version | enabled |
+      | app@tools  | 1.0.0   | true    |
+      | lint@tools | 1.0.0   | true    |
+    Then the "claude-plugins.json" file of the user scope declares these plugins:
+      | id         |
+      | app@tools  |
+      | lint@tools |
+    Then the "claude-plugins.local.json" file of the user scope declares these plugins:
+      | id        | enabled |
+      | app@tools | false   |
+      | kit@tools | false   |
+    Then the project scope has no browser installation record
+    Then the "claude-plugins.json" file of the project scope declares these plugins:
+      | id         | enabled |
+      | lint@tools | false   |

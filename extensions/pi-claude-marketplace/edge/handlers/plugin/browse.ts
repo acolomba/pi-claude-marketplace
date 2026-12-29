@@ -1013,13 +1013,22 @@ async function previewInstall(
   scope: Scope,
   commands: readonly PluginChange[],
 ): Promise<ApplyConflict[]> {
-  const layers = await loadTargetLayers({ cwd, scope, local: false });
+  const [layers, records] = await Promise.all([
+    loadTargetLayers({ cwd, scope, local: false }),
+    loadVisibleMarketplaces({ cwd, scope }),
+  ]);
   if (layers.kind === "unreadable") {
     throw new Error("Cannot read " + scope + " configuration.");
   }
 
   const conflicts: ApplyConflict[] = [];
   for (const { plugin, marketplace } of commands) {
+    // A promotion declares the dependency enabled. Other installed copies cannot install again.
+    const own = records.find(({ record }) => record.name === marketplace);
+    if (ownValue(own?.record.plugins, plugin)) {
+      continue;
+    }
+
     const key = plugin + "@" + marketplace;
     const layer = disablingLayer(layers, key);
     if (layer) {

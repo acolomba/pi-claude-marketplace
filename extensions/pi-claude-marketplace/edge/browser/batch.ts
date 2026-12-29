@@ -20,6 +20,7 @@ import type { Scope } from "../../shared/types.ts";
 import type { ConfirmedOffer } from "./browser-session.ts";
 import type { FetchEnd, Progress } from "./operation.ts";
 import type {
+  ApplyConflict,
   BrowserResult,
   BulkInstall,
   MarketplaceEntry,
@@ -149,6 +150,18 @@ export function planBatch(
       check: { target: scope, source },
       lacksPartial: !partial && entry !== undefined && needsPartial(entry.status),
     };
+  });
+}
+
+/** Keeps the warning that the user accepted with the member that it named. */
+export function approvedSteps(
+  steps: readonly BatchStep[],
+  conflicts: readonly ApplyConflict[],
+): readonly BatchStep[] {
+  return steps.map((step) => {
+    const { plugin, marketplace } = step.command;
+    const conflict = conflicts.find(({ key }) => key === plugin + "@" + marketplace);
+    return conflict ? { ...step, check: { ...step.check, disablingLayer: conflict.layer } } : step;
   });
 }
 

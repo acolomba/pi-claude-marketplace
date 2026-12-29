@@ -8,6 +8,7 @@ import { marketplaceDescription } from "../marketplace-counts.ts";
 
 import {
   afterRun,
+  approvedSteps,
   type BatchStep,
   batchPlace,
   batchScopes,
@@ -1183,7 +1184,7 @@ export class PluginBrowser {
   private epoch = 0;
   /** How many plugins this browser began to read. A read keeps its number. */
   private reads = 0;
-  private reading = false;
+  private reading: boolean | "configuration" = false;
   /** Whether the last input chose something that waits for the end of the operation. */
   private isRefused = false;
   private pending: Promise<void> | undefined;
@@ -2257,11 +2258,23 @@ export class PluginBrowser {
       noteOffers(planned, await this.readOffers(planned)),
     );
   }
-  /** Installs several plugins, each with its own command. `prepare` runs before the first one. */
   private beginBatch(
     planned: readonly BatchStep[],
     scope: Scope,
     place: string,
+    prepare?: () => Promise<readonly BatchStep[]>,
+  ): void {
+    const commands = planned.filter(runs).map(({ command }) => command);
+    void this.reviewInstall(scope, commands, (conflicts) => {
+      this.runInstalls(planned, scope, place, conflicts, prepare);
+    });
+  }
+  /** Installs several plugins, each with its own command. `prepare` runs before the first one. */
+  private runInstalls(
+    planned: readonly BatchStep[],
+    scope: Scope,
+    place: string,
+    conflicts: readonly ApplyConflict[],
     prepare?: () => Promise<readonly BatchStep[]>,
   ): void {
     const commandOf = (steps: readonly BatchStep[]): BulkInstall => {
@@ -2288,7 +2301,7 @@ export class PluginBrowser {
         steps = await Promise.race([prepare(), stop]);
       }
 
-      const { ends: ran, steps: taken } = await runBatch(steps, {
+      const { ends: ran, steps: taken } = await runBatch(approvedSteps(steps, conflicts), {
         // The signal is for the run alone. A command with a control is a fetch.
         perform: (change, check) => this.options.perform(change, check),
         signal: control.signal,
@@ -3199,7 +3212,7 @@ export class PluginBrowser {
     approved: readonly ApplyConflict[] = [],
   ): Promise<void> {
     const epoch = ++this.epoch;
-    this.reading = true;
+    this.reading = "configuration";
     this.dropFrame();
     const conflicts = await this.options.previewInstall(scope, commands).catch(() => undefined);
     if (epoch !== this.epoch) {
@@ -4019,7 +4032,7 @@ export class PluginBrowser {
    */
   private isWaiting(): boolean {
     const { notice } = this;
-    return this.reading || (!this.editing && notice?.waits === true && !notice.presented);
+    return this.reading !== false || (!this.editing && notice?.waits === true && !notice.presented);
   }
   private point({ type, x, y, wheelDelta = 0 }: TuiMouseEvent): void {
     const { scroller } = this;
@@ -5319,7 +5332,7 @@ export class PluginBrowser {
     }
 
     if (this.reading) {
-      return ["  Working…"];
+      return [this.reading === "configuration" ? "  Checking configuration…" : "  Working…"];
     }
 
     if (this.notice) {
