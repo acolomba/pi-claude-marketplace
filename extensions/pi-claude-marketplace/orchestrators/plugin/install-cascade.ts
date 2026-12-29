@@ -430,6 +430,7 @@ interface MemberConstraintOptions {
   readonly alreadyInstalled: readonly ClosureMember[];
   /** D-CPL5-07: whether a skipped member that is off fails the cascade. */
   readonly refuseDisabledDependencies: true | undefined;
+  readonly declinedDependency: InstallCascadeOptions["declinedDependency"];
   readonly tagProbe: CascadeTagProbe;
   readonly tagMemo: CascadeTagMemo;
   /**
@@ -579,6 +580,7 @@ export interface InstallCascadeOptions {
    * an optional dependency sets it.
    */
   readonly refuseDisabledDependencies?: true;
+  readonly declinedDependency?: ((key: string) => boolean) | undefined;
   /**
    * UPD-DEP-D1: recorded ENABLED keys a dependency plan moves. The walk reads
    * through each one, from the declarations of the version its move lands
@@ -1297,6 +1299,19 @@ function checkRecordedMembers(options: MemberConstraintOptions): {
 async function resolveMemberConstraints(
   options: MemberConstraintOptions,
 ): Promise<MemberConstraintResolution> {
+  const { declinedDependency } = options;
+  if (declinedDependency) {
+    const refused = [...options.alreadyInstalled, ...options.closure].find((member) =>
+      declinedDependency(member.key),
+    );
+    if (refused) {
+      return {
+        ok: false,
+        failure: { kind: "dependency-off", key: refused.key, requiredBy: refused.requiredBy },
+      };
+    }
+  }
+
   const recorded = checkRecordedMembers(options);
   if (recorded.failure !== undefined) {
     return { ok: false, failure: recorded.failure };
@@ -1776,6 +1791,7 @@ function constraintOptions(
     readThrough: options.readThrough ?? new Set<string>(),
     chosen: releases.chosen,
     refuseDisabledDependencies: options.refuseDisabledDependencies,
+    declinedDependency: options.declinedDependency,
     tagProbe: options.tagProbe ?? probeDependencyTags,
     tagMemo: options.tagMemo ?? releases.tagMemo,
     marketplaceTagMemo: options.marketplaceTagMemo ?? releases.marketplaceTagMemo,

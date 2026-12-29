@@ -167,6 +167,8 @@ export interface InstallMissingDependencyOptions {
    * dependency lands enabled and is installed in either case.
    */
   readonly optional?: true;
+  /** A required member that a config or imported setting turns off. */
+  readonly declinedDependency?: (key: string) => boolean;
 }
 
 /**
@@ -431,7 +433,10 @@ async function installMissingDependencyWithTransaction(
           // D-09-04: a disabled recorded dependency is a wall on this path,
           // never a read-through member.
           treatDisabledAsWall: true,
-          ...(opts.optional === true && { refuseDisabledDependencies: true }),
+          ...(opts.optional === true && {
+            refuseDisabledDependencies: true,
+            declinedDependency: opts.declinedDependency,
+          }),
           // D-04-01: every member of this cascade, root included, exists to
           // satisfy a declaration.
           ledgerOptionsFor: dependencyLedgerOptions(opts, env, {

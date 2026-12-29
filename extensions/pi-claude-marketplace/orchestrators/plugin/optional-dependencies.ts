@@ -98,6 +98,7 @@ interface RoundScope {
   readonly locations: ScopedLocations;
   readonly state: ExtensionState;
   readonly config: ScopeLoadOutcome;
+  readonly disabled: ReadonlySet<string>;
 }
 
 /** What the rounds collect. */
@@ -245,6 +246,7 @@ function collectInstalled(
 /** Installs one listed plugin and answers the keys that this put on disk. */
 async function installListed(
   args: OptionalDependencyArgs,
+  scope: RoundScope,
   listed: Listed,
   collected: Collected,
 ): Promise<readonly string[]> {
@@ -260,6 +262,7 @@ async function installListed(
     declarers: listed.listings.map((listing) => listing.declarer),
     requirers: ranged.map((listing) => listing.declarer),
     optional: true,
+    declinedDependency: (key) => scope.disabled.has(key) || args.standing?.(key) === "off",
   });
   switch (outcome.status) {
     case "skipped":
@@ -296,8 +299,7 @@ async function settleListed(
     return [];
   }
 
-  const configured = ownValue(scope.config.merged.plugins, listed.key);
-  const declaredOff = configured !== undefined && !isDeclaredEnabled(configured.entry);
+  const declaredOff = scope.disabled.has(listed.key);
   if (declaredOff && args.declaredOffFollows === true) {
     return [];
   }
@@ -317,7 +319,7 @@ async function settleListed(
   }
 
   try {
-    return await installListed(args, listed, collected);
+    return await installListed(args, scope, listed, collected);
   } catch (error) {
     // GHB-03: the plugin itself is installed, so an invalid GitHub base URL
     // leaves out this dependency and does not fail the command.
@@ -339,7 +341,12 @@ async function runRound(
     loadState(locations.extensionRoot),
     loadMergedScopeConfig(locations),
   ]);
-  const scope: RoundScope = { locations, state, config };
+  const disabled = new Set(
+    Object.entries(config.merged.plugins).flatMap(([key, declared]) =>
+      isDeclaredEnabled(declared.entry) ? [] : [key],
+    ),
+  );
+  const scope: RoundScope = { locations, state, config, disabled };
   const next: string[] = [];
   for (const listed of await readListed(scope, parents)) {
     if (collected.seen.has(listed.key)) {

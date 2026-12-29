@@ -168,7 +168,10 @@ describe("D-CPL5-07: what the step installs", () => {
 
       // assert
       assert.deepStrictEqual(
-        calls.map(({ ctx: _ctx, run: _run, ...options }) => options),
+        calls.map(({ ctx: _ctx, run: _run, declinedDependency, ...options }) => ({
+          ...options,
+          declined: declinedDependency?.("lib@mp"),
+        })),
         [
           {
             scope: "project",
@@ -180,6 +183,7 @@ describe("D-CPL5-07: what the step installs", () => {
             declarers: ["app@mp", "kit@mp"],
             requirers: ["kit@mp"],
             optional: true,
+            declined: false,
           },
           {
             scope: "project",
@@ -191,6 +195,7 @@ describe("D-CPL5-07: what the step installs", () => {
             declarers: ["app@mp"],
             requirers: ["app@mp"],
             optional: true,
+            declined: false,
           },
         ],
       );
@@ -355,6 +360,32 @@ describe("D-CPL5-07: what the step leaves alone", () => {
           { key: "settings-off@mp", declarer: "app@mp" },
         ],
       });
+    });
+  });
+
+  test("passes config and imported refusals to each optional graph", async () => {
+    await withScope(async ({ cwd, record, configure }) => {
+      // arrange
+      await record({ app: { optional: ["helper"] } });
+      await configure(
+        JSON.stringify({
+          marketplaces: { mp: { source: "./mp" } },
+          plugins: { "lib@mp": { enabled: false }, "other@mp": { enabled: true } },
+        }),
+      );
+
+      // act
+      const { calls } = await runStep(cwd, ["app@mp"], installs, {
+        standing: (key) => (key === "off@mp" ? "off" : undefined),
+      });
+
+      // assert
+      const declined = calls[0]?.declinedDependency;
+      assert.ok(declined);
+      assert.deepStrictEqual(
+        ["lib@mp", "off@mp", "other@mp"].map((key) => declined(key)),
+        [true, true, false],
+      );
     });
   });
 

@@ -5933,6 +5933,37 @@ test("a failed walk never searches a recorded parent or a dependency being moved
   assert.deepStrictEqual(previews, []);
 });
 
+test("an optional root refuses a declined fresh dependency before materializing anything", async (t) => {
+  // arrange
+  const { cwd } = await createHermeticEnvironment(t, "optional-fresh-off-");
+  const state = await seedMarketplace(cwd, ["foo", "lib"]);
+  const key = `lib@${MARKETPLACE}`;
+  const rootKey = `foo@${MARKETPLACE}`;
+
+  // act
+  const result = await runInstallCascade({
+    state,
+    locations: locationsFor("project", cwd),
+    rootKey,
+    lookup: catalog({ [rootKey]: [{ name: "lib" }], [key]: [] }),
+    ledgerOptionsFor: ledgerOptionsFor(cwd),
+    rootAllowedMarketplaces: new Set<string>(),
+    installedKeys: new Set(),
+    knownMarketplaces: new Set([MARKETPLACE]),
+    treatDisabledAsWall: true,
+    refuseDisabledDependencies: true,
+    declinedDependency: (name) => name === key,
+  });
+
+  // assert
+  assert.strictEqual(result.kind, "constraint-failed");
+  assert.strictEqual(result.failure.kind, "dependency-off");
+  assert.strictEqual(result.failure.key, key);
+  assert.strictEqual(result.failure.requiredBy, rootKey);
+  assert.strictEqual(state.marketplaces[MARKETPLACE]?.plugins.lib, undefined);
+  assert.strictEqual(state.marketplaces[MARKETPLACE]?.plugins.foo, undefined);
+});
+
 test("an optional root refuses a disabled dependency before materializing anything", async (t) => {
   // arrange
   const { cwd } = await createHermeticEnvironment(t, "optional-off-");
@@ -5952,6 +5983,7 @@ test("an optional root refuses a disabled dependency before materializing anythi
     knownMarketplaces: new Set([MARKETPLACE]),
     treatDisabledAsWall: true,
     refuseDisabledDependencies: true,
+    declinedDependency: () => false,
   });
 
   // assert

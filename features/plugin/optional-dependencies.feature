@@ -299,6 +299,39 @@ Feature: Plugin optional dependencies
       | command          | description           |
       | /skill:app-skill | A skill of app 1.0.0. |
 
+  Scenario: Installing a plugin leaves out an optional dependency that requires a removed optional library
+    Given the marketplace "tools" offers these plugins with dependencies:
+      | name   | version | dependencies |
+      | app    | 1.0.0   |              |
+      | owner  | 1.0.0   |              |
+      | helper | 1.0.0   | lib          |
+      | lib    | 1.2.0   |              |
+    Given the published plugin "app" of the marketplace "tools" has the file ".claude-plugin/plugin.json" with this text:
+      """
+      { "name": "app", "version": "1.0.0", "optionalDependencies": ["helper"] }
+      """
+    Given the published plugin "owner" of the marketplace "tools" has the file ".claude-plugin/plugin.json" with this text:
+      """
+      { "name": "owner", "version": "1.0.0", "optionalDependencies": ["lib"] }
+      """
+    Given the marketplace "tools" is added to the project scope
+    Given the user has run "/claude:plugin install owner@tools --scope project"
+    Given the user has run "/claude:plugin uninstall lib@tools --scope project"
+    When the user runs "/claude:plugin install app@tools --scope project"
+    Then the result has these fields:
+      | kind         | cascade                             |
+      | severity     | warning                             |
+      | needs reload | true                                |
+      | summary      | A plugin operation needs attention. |
+    Then the result lists these plugins:
+      | marketplace name | marketplace scope | id           | name         | status    | reasons                | scope   | version | cause chain                                                                                                                                                                | cause truncated | leaks | rollback partial |
+      | tools            | project           | app@tools    | app          | installed |                        | project | 1.0.0   |                                                                                                                                                                            |                 |       |                  |
+      | tools            | project           | helper@tools | helper@tools | skipped   | dependency unsatisfied | project |         | app@tools lists it as optional, Dependency "lib@tools", which "helper@tools" needs, is turned off. Enable "lib@tools", then install "helper@tools" by name. | false           |       |                  |
+    Then the installation record of the project scope holds these plugins:
+      | id        | version | enabled |
+      | app@tools | 1.0.0   | true    |
+      | owner@tools | 1.0.0 | true |
+
   Scenario: Installing a plugin leaves out an optional dependency whose own dependency is turned off
     Given the marketplace "tools" offers these plugins with dependencies:
       | name   | version | dependencies |
