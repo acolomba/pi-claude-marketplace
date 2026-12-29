@@ -326,8 +326,6 @@ export type Reason =
   // D-SI-02 / WISO-04: a removal kept a workflow file, because another scope's
   // records claim it too.
   | "workflow kept"
-  // D-CPL5-06: the plugin needs another Claude Code release.
-  | "engines mismatch"
   // D-CPL5-09: apply drops the config key and keeps installed data.
   | "removed from marketplace"
   // D-CPL5-09: the catalog names a successor.

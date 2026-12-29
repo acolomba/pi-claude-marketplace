@@ -7,8 +7,8 @@
   - One bad entry no longer stops a whole marketplace. Its plugin reads `(unavailable) {invalid manifest}`, `info` and `install` name the field, and the other plugins install.
   - An installed plugin keeps running if its entry or its `plugin.json` turns invalid. `update` skips it and names the field.
   - Skills, commands and workflows now use the name in `plugin.json`. Replace old names such as `/acme-tools:deploy` with `/tools:deploy` because the old names stop working.
-  - `update`, `reinstall` and `enable` show the old and new prefixes. Run `/claude:plugin update` to switch an installed plugin to its new names, even at the same version.
-  - When plugins share a name in `plugin.json`, only one runs its hooks. The user scope comes first, then the earliest install.
+  - `update`, `reinstall` and `enable` show the old and new prefixes. Updates warn you to check references, agent memory and MCP settings. Run `/claude:plugin update` to switch an installed plugin to its new names, even at the same version.
+  - When plugins share a name in `plugin.json`, only one runs its hooks. The user scope comes first, then the earliest install. Pi warns at startup when a conflict appears or changes.
   - `/claude:plugin info` shows which plugin runs its hooks instead. To switch, disable or uninstall the copy you do not need.
   - As in Claude Code, `update` now waits for a new version when a git plugin declares one. Run `/claude:plugin reinstall` to take a newer commit at the same version.
   - At startup and on `/reload`, Pi lists plugins that need new component names. `/claude:plugin pending` shows the same list. Run `/claude:plugin apply` to change the names.
@@ -35,10 +35,10 @@
   - `marketplace info` shows the catalog version, who maintains it and how many entries Pi left out.
   - Descriptions and versions with escape sequences or line breaks now appear on one plain line in the terminal and JSON output.
   - A `settings.json` without a usable `agent` or `subagentStatusLine` no longer requires `--partial`. If that file was the only reason for a partial install, `reinstall` or the next version removes the partial mark.
-  - If the latest plugin needs another Claude Code release, Pi can install an earlier version and explain why. In that search, a manual update requires a newer version. Reinstall also accepts the installed version.
+  - Pi ignores `engines.claude-code`. Plugin dependency ranges still apply.
   - `info` now names fields in `plugin.json` that have no effect, such as a misspelled field.
   - Pi installs the plugins that `plugin.json` lists under `optionalDependencies` and explains why it skips any it cannot install. You can turn off each one separately.
-  - When you uninstall an optional dependency, `uninstall` writes `"enabled": false` in your config so it stays away. Install it by name to get it back.
+  - When you uninstall an optional dependency, Pi remembers your choice in that scope across updates and resets. Install it by name to get it back.
   - An install by name now turns on a plugin that your config turns off. The next `apply` keeps it on.
   - If a marketplace renames a plugin, `install`, `update`, `reinstall`, `list` and `info` show the new name. Except for `install`, these commands also report removals.
   - `/claude:plugin apply` uninstalls plugins that a marketplace removes with `renames` or drops with `forceRemoveDeletedPlugins`. It removes their config keys and keeps their data. Use `pending` to preview the changes.

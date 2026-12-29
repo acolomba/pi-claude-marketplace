@@ -115,7 +115,6 @@ import {
   recordedVersionSatisfies,
   truncateForRefusal,
 } from "../../domain/dependency-range.ts";
-import { earlierReleaseNote, type PassedOverRelease } from "../../domain/engine-range.ts";
 import { sourceManifestBoundary } from "../../domain/manifest-containment.ts";
 import { loadMarketplaceManifestDocument } from "../../domain/manifest.ts";
 import {
@@ -177,7 +176,6 @@ import { assertWorkflowFolderFree, workflowHolderOf, workflowKeepFor } from "../
 
 import { materializeMarketplaceTagClone } from "./clone-cache.ts";
 import { discoverGeneratedNames, type DiscoveredGeneratedNames } from "./discover-names.ts";
-import { judgeEngines } from "./engine-check.ts";
 import { probeInstallClone, type InstallCloneCacheSeam } from "./install-clone-probe.ts";
 import { mcpDependencyOf } from "./mcp-verdict.ts";
 import {
@@ -288,8 +286,6 @@ export interface InstallLedgerOptions {
    * re-materializing a kept record passes the record's own value back.
    */
   readonly resolvedVersion?: string;
-  /** D-CPL5-06: the newer release that does not fit, when the search chose this one. */
-  readonly passedOver?: PassedOverRelease;
   /**
    * D-04-01: how THIS member got here -- `"explicit"` for the plugin the user
    * named, `"dependency"` for a member its closure pulled in. The install
@@ -404,7 +400,6 @@ export interface AgentForeignFailureRow {
 
 /** Readonly facts exposed after a completed ledger run. */
 export interface InstallLedgerSummary extends AgentHookFlags, McpToolHookFlags {
-  readonly engineNote?: string;
   readonly componentNames?: ComponentNames;
   readonly locations: ScopedLocations;
   readonly cwd: string;
@@ -480,7 +475,6 @@ export type InstallLedgerResult =
  * orchestration callers consume that result instead.
  */
 interface InstallLedgerContext {
-  readonly engineNote?: string;
   componentNames?: ComponentNames | undefined;
   readonly locations: ScopedLocations;
   readonly cwd: string;
@@ -848,7 +842,6 @@ async function preflightInstallResolve(
   | { readonly kind: "marketplace-absent" }
   | {
       readonly kind: "ready";
-      readonly engineNote?: string;
       readonly entry: PluginEntry;
       readonly installable: MaterializablePlugin;
       readonly resolvedSha: string | undefined;
@@ -990,12 +983,6 @@ async function preflightInstallResolve(
     );
   }
 
-  const localNote = await checkInstallEngines(targetMp, { opts, entry, resolved, resolvedSha });
-  const engineNote =
-    opts.passedOver !== undefined && opts.resolvedVersion !== undefined
-      ? earlierReleaseNote(opts.resolvedVersion, opts.passedOver)
-      : localNote;
-
   // After the gate `resolved` is narrowed to the materializable union
   // (`installable | partially-available`); pluginRoot etc. are reachable.
   // The `partially-available` arm carries only supported kinds in
@@ -1005,62 +992,10 @@ async function preflightInstallResolve(
     kind: "ready",
     entry,
     installable: resolved,
-    ...(engineNote !== undefined && { engineNote }),
     resolvedSha,
     marketplaceRoot: targetMp.marketplaceRoot,
   };
 }
-
-/** D-CPL5-06: an extension downgrade must still let the user enable the recorded release. */
-async function checkInstallEngines(
-  targetMp: MarketplaceRecordLike,
-  copy: {
-    readonly opts: InstallLedgerOptions;
-    readonly entry: PluginEntry;
-    readonly resolved: MaterializablePlugin;
-    readonly resolvedSha: string | undefined;
-  },
-): Promise<string | undefined> {
-  const { opts, entry, resolved, resolvedSha } = copy;
-  const answer = await judgeEngines({
-    entry,
-    resolved,
-    marketplace: {
-      marketplaceRoot: targetMp.marketplaceRoot,
-      marketplaceSource: targetMp.source,
-    },
-    sourcePin: opts.sourcePinOverride,
-    releaseVersion: opts.resolvedVersion,
-  });
-  if (answer === undefined) {
-    return undefined;
-  }
-
-  const kept = ownValue(targetMp.plugins, entry.name);
-  if (opts.allowExistingRecord === true && kept !== undefined) {
-    if (kept.resolvedSha !== undefined || resolvedSha !== undefined) {
-      if (kept.resolvedSha === resolvedSha) {
-        return undefined;
-      }
-    } else {
-      const version = await resolvePluginVersion(entry, resolved, {
-        marketplaceName: targetMp.name,
-        marketplaceRoot: targetMp.marketplaceRoot,
-      });
-      if (version === kept.version) {
-        return undefined;
-      }
-    }
-  }
-
-  if (answer.kind === "noted") {
-    return answer.note;
-  }
-
-  throw answer.error;
-}
-
-type MarketplaceRecordLike = ExtensionState["marketplaces"][string];
 
 /** Cuts a directory-pin refusal field as Claude Code does (D-PL3-09). */
 function cutPinField(text: string): string {
@@ -1097,45 +1032,6 @@ async function assertDirectoryPinSatisfied(
 }
 
 /**
- * A copy of `state` that a preview may resolve against, with the user scope's
- * record of a marketplace that the target scope does not record (D-MF-04).
- */
-async function previewState(
-  state: ExtensionState,
-  opts: InstallLedgerOptions,
-): Promise<ExtensionState> {
-  const preview = structuredClone(state);
-  if (ownValue(preview.marketplaces, opts.marketplace) === undefined) {
-    const source = await resolveInstallMarketplaceSource({
-      targetScope: opts.scope,
-      cwd: opts.cwd,
-      marketplace: opts.marketplace,
-      targetState: state,
-    });
-    if (source !== undefined) {
-      setOwn(preview.marketplaces, opts.marketplace, source.sourceRecord);
-    }
-  }
-
-  return preview;
-}
-
-/**
- * D-CPL5-06: the plugin root of the copy a ledger would install, resolved with
- * no write. It throws what the preflight of the ledger would throw, an
- * `EngineRangeError` included. `undefined` means that neither scope records
- * the marketplace.
- */
-export async function previewRelease(
-  state: ExtensionState,
-  locations: ScopedLocations,
-  opts: InstallLedgerOptions,
-): Promise<string | undefined> {
-  const preflight = await preflightInstallResolve(await previewState(state, opts), locations, opts);
-  return preflight.kind === "ready" ? preflight.installable.pluginRoot : undefined;
-}
-
-/**
  * UPD-DEP-D1: whether the ledger would install one plugin, decided with no
  * write: the PI-15 / PI-3 / PI-4 preflight behind the same installability
  * gate, then the PI-6 name check, then the D-SI-02 refusal of a project
@@ -1155,7 +1051,19 @@ export async function previewInstall(
   locations: ScopedLocations,
   opts: InstallLedgerOptions,
 ): Promise<string | undefined> {
-  const preview = await previewState(state, opts);
+  const preview = structuredClone(state);
+  if (ownValue(preview.marketplaces, opts.marketplace) === undefined) {
+    const source = await resolveInstallMarketplaceSource({
+      targetScope: opts.scope,
+      cwd: opts.cwd,
+      marketplace: opts.marketplace,
+      targetState: state,
+    });
+    if (source !== undefined) {
+      setOwn(preview.marketplaces, opts.marketplace, source.sourceRecord);
+    }
+  }
+
   const preflight = await preflightInstallResolve(preview, locations, opts);
   if (preflight.kind === "marketplace-absent") {
     return undefined;
@@ -1371,7 +1279,6 @@ function toInstallLedgerSummary(
     plugin: context.plugin,
     resolved: resolutionFor(context.resolved, active),
     version: context.version,
-    ...(context.engineNote !== undefined && { engineNote: context.engineNote }),
     ...(context.componentNames !== undefined && { componentNames: context.componentNames }),
     pluginDataDir: context.pluginDataDir,
     frontmatterDegradations: context.frontmatterDegradations,
@@ -1583,7 +1490,6 @@ async function runInstallLedgerBody(
   // local to this owner (single consumer); promoting to orchestrators/
   // types.ts would be premature.
   const ctxLocal: InstallLedgerContext = {
-    ...(preflight.engineNote !== undefined && { engineNote: preflight.engineNote }),
     locations,
     cwd,
     marketplace,
@@ -2021,10 +1927,7 @@ async function runInstallLedgerBody(
           resolvedVersion: installCtx.resolvedVersion,
         }),
         ...(existing?.heldSha !== undefined &&
-          existing.resolvedSha === installCtx.resolvedSha && {
-            heldSha: existing.heldSha,
-            ...(existing.heldFor !== undefined && { heldFor: existing.heldFor }),
-          }),
+          existing.resolvedSha === installCtx.resolvedSha && { heldSha: existing.heldSha }),
         ...(installCtx.resolved.manifestName !== undefined && {
           manifestName: installCtx.resolved.manifestName,
         }),
@@ -2183,7 +2086,6 @@ export function installedPluginOutcome(
   return {
     status: "installed",
     version: summary.version,
-    ...(summary.engineNote !== undefined && { engineNote: summary.engineNote }),
     resourcesChanged: !landedDisabled && stagedAny,
     declaresAgents: needsPiSubagents(
       summary.stagedAgentNames.length,

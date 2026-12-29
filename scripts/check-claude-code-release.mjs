@@ -18,8 +18,6 @@ import { readLedger, rowProblems } from "./parity-ledger.mjs";
  * capabilities. A red run is the whole signal (D-CPL3-01). A person then reads the summary, adds or
  * corrects the rows, and raises the baseline in `scripts/claude-code-release.json`. The skill
  * `claude-code-compat-research` holds the steps (D-CPL3-02).
- * Set CLAUDE_CODE_VERSION in extensions/pi-claude-marketplace/domain/claude-code-version.ts
- * to the same release. npm run check:parity fails until both agree. Record the raise in the changelog.
  *
  * It uses the network, so it is no part of `npm run check` (D-CPL3-07). `--root` names another folder
  * with `parity/` and the baseline. `--save` keeps the sources of a run in a folder, and `--sources`

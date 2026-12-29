@@ -5,7 +5,7 @@
 import { componentPrefix } from "../../domain/name.ts";
 import { locationsFor } from "../../persistence/locations.ts";
 import { loadState, type ExtensionState } from "../../persistence/state-io.ts";
-import { errorMessage, EngineRangeError } from "../../shared/errors.ts";
+import { errorMessage } from "../../shared/errors.ts";
 import { notifyWithContext } from "../../shared/notify-context.ts";
 import { ownValue } from "../../shared/own-key.ts";
 import { hygieneWarning } from "../../shared/staging-warnings.ts";
@@ -14,7 +14,6 @@ import { foldUnstageNotices } from "../marketplace/shared.ts";
 import { carryUnsavedAdds } from "./carried-marketplace-adds.ts";
 import { readCandidateDeclaration } from "./dependency-declaration-read.ts";
 import { judgeDependencyMove } from "./dependency-move.ts";
-import { searchesReleases } from "./engine-release-search.ts";
 import {
   CASCADE_CONTEXT,
   cascadeFailureCause,
@@ -23,7 +22,6 @@ import {
   composeUnmaterializedRows,
 } from "./install-cascade.messaging.ts";
 import {
-  createReleaseSearch,
   runDependencyCascade,
   runDependencyCascadeOrPlanMoves,
   runInstallCascade,
@@ -58,7 +56,7 @@ import {
   movedRows,
   writeTurnedOnConfigEntries,
 } from "./install-flow-results.ts";
-import { DEFAULT_MARKETPLACE_ADD, previewInstall, previewRelease } from "./install-outcome.ts";
+import { DEFAULT_MARKETPLACE_ADD, previewInstall } from "./install-outcome.ts";
 import {
   classifyEntityShapeError,
   composeInstallFailureMessage,
@@ -664,7 +662,6 @@ export async function prepareInstallDependencyPlan(args: {
     cwd: target.cwd,
     targetState: state,
   });
-  const releaseSearch = createReleaseSearch();
   return {
     judge: (request) => judgeDependencyMove(request, context),
     walk: (moving) =>
@@ -684,7 +681,6 @@ export async function prepareInstallDependencyPlan(args: {
         readThrough: new Set(moving.keys()),
         knownMarketplaces,
         ledgerOptionsFor,
-        ...(searchesReleases(caller.run) && { previewRelease, releaseSearch }),
         tagMemo: context.constraintTagMemo,
         marketplaceTagMemo: context.constraintMarketplaceTagMemo,
       }),
@@ -720,8 +716,6 @@ export async function prepareInstallDependencyPlan(args: {
 
 /**
  * Previews the requested plugin before a dependency plan moves anything.
- * D-CPL5-06: a plugin that does not fit answers no commit, because the plan's
- * walk judges it and can take an earlier release of it.
  */
 export async function previewInstallDependencyPlanRoot(args: {
   readonly owners: InstallPlanningOwners;
@@ -731,34 +725,26 @@ export async function previewInstallDependencyPlanRoot(args: {
   readonly cloneProbe: typeof probeInstallClone;
 }): Promise<Awaited<ReturnType<typeof previewInstall>>> {
   const { owners, opts, target } = args;
-  try {
-    return await previewInstall(
-      await loadState(target.locations.extensionRoot),
-      target.locations,
-      buildInstallLedgerOptions(
-        opts,
-        owners.env,
-        {
-          scope: target.scope,
-          cwd: target.cwd,
-          marketplace: opts.marketplace,
-          plugin: opts.plugin,
-          ...(opts.pinVersionOverride !== undefined && { pinVersion: opts.pinVersionOverride }),
-          marketplaceAdd: DEFAULT_MARKETPLACE_ADD,
-          addedMarketplaces: [],
-          cloneCandidates: args.cloneCandidates,
-          cloneProbe: args.cloneProbe,
-        },
-        owners.fileCapabilities.removalOps,
-      ),
-    );
-  } catch (err) {
-    if (err instanceof EngineRangeError) {
-      return undefined;
-    }
-
-    throw err;
-  }
+  return previewInstall(
+    await loadState(target.locations.extensionRoot),
+    target.locations,
+    buildInstallLedgerOptions(
+      opts,
+      owners.env,
+      {
+        scope: target.scope,
+        cwd: target.cwd,
+        marketplace: opts.marketplace,
+        plugin: opts.plugin,
+        ...(opts.pinVersionOverride !== undefined && { pinVersion: opts.pinVersionOverride }),
+        marketplaceAdd: DEFAULT_MARKETPLACE_ADD,
+        addedMarketplaces: [],
+        cloneCandidates: args.cloneCandidates,
+        cloneProbe: args.cloneProbe,
+      },
+      owners.fileCapabilities.removalOps,
+    ),
+  );
 }
 
 /** The stable inputs shared by the first cascade and each planned closure slice. */

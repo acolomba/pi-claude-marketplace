@@ -6,30 +6,6 @@ import type { FixtureMap } from "../fixture-types.ts";
 /** Catalog fixtures for the plugin uninstall command surface. */
 export const PLUGIN_UNINSTALL_FIXTURES: FixtureMap = {
   "/claude:plugin uninstall <plugin>@<marketplace>": {
-    "uninstall-optional-dependency-not-remembered": {
-      pi: piWithBothLoaded(),
-      message: {
-        marketplaces: [
-          {
-            name: "official",
-            scope: "user",
-            plugins: [
-              {
-                status: "uninstalled",
-                name: "helper",
-                version: "1.0.0",
-                cause: new Error(
-                  "app@official lists it as optional and can bring it back, because claude-plugins.json cannot declare its marketplace",
-                ),
-                severity: "info",
-                needsReload: true,
-              },
-            ],
-          },
-        ],
-      },
-    },
-
     success: {
       pi: piWithBothLoaded(),
       message: {

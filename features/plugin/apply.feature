@@ -1353,16 +1353,16 @@ Feature: Plugin apply
       """
     When the user runs "/claude:plugin apply --scope project"
     Then the result has these fields:
-      | kind                | reconcile-applied-cascade |
-      | severity            | info                      |
-      | needs reload        | true                      |
-      | tally label         | Reconcile                 |
-      | tally failures      | 0                         |
-      | tally warnings      | 0                         |
-      | tally success count | 1                         |
+      | kind           | reconcile-applied-cascade           |
+      | severity       | warning                             |
+      | needs reload   | true                                |
+      | tally label    | Reconcile                           |
+      | tally failures | 0                                   |
+      | tally warnings | 1                                   |
+      | summary        | A plugin operation needs attention. |
     Then the result lists these plugins:
-      | marketplace name | marketplace scope | id            | name | status  | reasons | scope   | from  | to    | component names from | component names to |
-      | fixtures         | project           | demo@fixtures | demo | updated |         | project | 1.0.0 | 1.0.0 | demo                 | tools              |
+      | marketplace name | marketplace scope | id            | name | status  | reasons | scope   | from  | to    | component names from | component names to | cause chain                                                                                               | cause truncated | leaks | rollback partial |
+      | fixtures         | project           | demo@fixtures | demo | updated |         | project | 1.0.0 | 1.0.0 | demo                 | tools              | Update references to the old names. Check agent memory folders and disabled MCP servers before reloading. | false           |       |                  |
     When the user runs "/claude:plugin pending --scope project"
     Then the result has these fields:
       | kind         | reconcile-pending-empty |

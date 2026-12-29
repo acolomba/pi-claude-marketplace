@@ -10,11 +10,9 @@ import { notifyMcpConfigNotices } from "../../shared/notification-dispatch.ts";
 
 import { removeAddedClones, reusingCarriedAdds } from "./carried-marketplace-adds.ts";
 import { readDependencyDeclaration } from "./dependency-declaration-read.ts";
-import { searchesReleases } from "./engine-release-search.ts";
 import { cascadeFailureCause } from "./install-cascade.messaging.ts";
 import { runInstallCascade } from "./install-cascade.ts";
 import { probeInstallClone, rememberedCloneProbe } from "./install-clone-probe.ts";
-import { previewRelease } from "./install-outcome.ts";
 import { DEFAULT_MARKETPLACE_ADD, resolveTargetScopeMarketplace } from "./install-outcome.ts";
 import { collectInstallReachableMarketplaces, resolveInstallMarketplaceSource } from "./shared.ts";
 
@@ -24,7 +22,6 @@ import type {
   ClosureLookupResult,
   ClosureSubject,
 } from "../../domain/dependency-closure.ts";
-import type { PassedOverRelease } from "../../domain/engine-range.ts";
 import type { ScopedLocations } from "../../persistence/locations.ts";
 import type { ExtensionState, PluginInstallRecord } from "../../persistence/state-io.ts";
 import type { NotificationContext } from "../../platform/pi-api.ts";
@@ -134,8 +131,6 @@ export function buildInstallLedgerOptions(
     resolvedVersion?: string;
     /** The caller's `pinVersionOverride`, for the member the caller named. */
     pinVersion?: string;
-    /** D-CPL5-06: the newer release that THIS member's release stands in for. */
-    passedOver?: PassedOverRelease;
     /** GV-01: the range THIS plugin directory member's listed copy must satisfy. */
     directoryPin?: DirectoryPinRange;
     /** D-04-01: whether THIS member is the plugin the caller named. */
@@ -160,7 +155,6 @@ export function buildInstallLedgerOptions(
     plugin: core.plugin,
     ...(core.sourcePin !== undefined && { sourcePinOverride: core.sourcePin }),
     ...(core.resolvedVersion !== undefined && { resolvedVersion: core.resolvedVersion }),
-    ...(core.passedOver !== undefined && { passedOver: core.passedOver }),
     ...(core.directoryPin !== undefined && { directoryPin: core.directoryPin }),
     ...(core.provenance !== undefined && { provenance: core.provenance }),
     ...(opts.partial !== undefined && { partial: opts.partial }),
@@ -506,7 +500,6 @@ export type SharedCascadeOptions = Pick<
   | "transaction"
   | "tagProbe"
   | "marketplaceTagProbe"
-  | "previewRelease"
 >;
 
 /**
@@ -593,7 +586,6 @@ export async function sharedCascadeOptions(args: {
     }),
     capture: args.capture,
     transaction: args.transaction,
-    ...(searchesReleases(opts.run) && { previewRelease }),
     ...(opts.tagProbe !== undefined && { tagProbe: opts.tagProbe }),
     ...(opts.marketplaceTagProbe !== undefined && {
       marketplaceTagProbe: opts.marketplaceTagProbe,
@@ -614,13 +606,11 @@ export async function sharedCascadeOptions(args: {
 export function memberLedgerPin(member: ResolvedCascadeMember): {
   readonly sourcePin?: string;
   readonly resolvedVersion?: string;
-  readonly passedOver?: PassedOverRelease;
 } {
   if (member.pin !== undefined) {
     return {
       sourcePin: member.pin.oid,
       resolvedVersion: member.pin.version,
-      ...(member.passedOver !== undefined && { passedOver: member.passedOver }),
     };
   }
 
@@ -644,7 +634,7 @@ export function dependencyLedgerOptions(
     readonly adds: InstallAdds;
     readonly removalOps: RemovalOps;
     readonly cloneCandidates?: Set<string>;
-    /** D-CPL5-06: the remembered probe of the operation; absent, the members share a new one. */
+    /** The remembered probe of the operation; absent, the members share a new one. */
     readonly cloneProbe?: InstallLedgerOptions["cloneProbe"];
   },
 ): (member: ResolvedCascadeMember) => InstallLedgerOptions {

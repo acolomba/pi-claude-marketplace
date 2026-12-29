@@ -30,12 +30,13 @@ Feature: Plugin update
       """
     When the user runs "/claude:plugin update acme-tools@fixtures --scope project"
     Then the result has these fields:
-      | kind         | cascade |
-      | severity     | info    |
-      | needs reload | true    |
+      | kind         | cascade                             |
+      | severity     | warning                             |
+      | needs reload | true                                |
+      | summary      | A plugin operation needs attention. |
     Then the result lists these plugins:
-      | marketplace name | marketplace scope | id                  | name       | status  | reasons | scope   | from  | to    | component names from | component names to |
-      | fixtures         | project           | acme-tools@fixtures | acme-tools | updated |         | project | 1.0.0 | 1.0.0 | tools                | kit                |
+      | marketplace name | marketplace scope | id                  | name       | status  | reasons | scope   | from  | to    | component names from | component names to | cause chain                                                                                               | cause truncated | leaks | rollback partial |
+      | fixtures         | project           | acme-tools@fixtures | acme-tools | updated |         | project | 1.0.0 | 1.0.0 | tools                | kit                | Update references to the old names. Check agent memory folders and disabled MCP servers before reloading. | false           |       |                  |
     When the user reloads pi
     Then the session offers these skills:
       | command                     | description                  |
@@ -53,12 +54,13 @@ Feature: Plugin update
       """
     When the user runs "/claude:plugin update demo@fixtures --scope project"
     Then the result has these fields:
-      | kind         | cascade |
-      | severity     | info    |
-      | needs reload | true    |
+      | kind         | cascade                             |
+      | severity     | warning                             |
+      | needs reload | true                                |
+      | summary      | A plugin operation needs attention. |
     Then the result lists these plugins:
-      | marketplace name | marketplace scope | id            | name | status  | reasons | scope   | from  | to    | component names from | component names to |
-      | fixtures         | project           | demo@fixtures | demo | updated |         | project | 1.0.0 | 1.0.0 | demo                 | tools              |
+      | marketplace name | marketplace scope | id            | name | status  | reasons | scope   | from  | to    | component names from | component names to | cause chain                                                                                               | cause truncated | leaks | rollback partial |
+      | fixtures         | project           | demo@fixtures | demo | updated |         | project | 1.0.0 | 1.0.0 | demo                 | tools              | Update references to the old names. Check agent memory folders and disabled MCP servers before reloading. | false           |       |                  |
     When the user reloads pi
     Then the session offers these skills:
       | command                 | description            |
@@ -1121,5 +1123,5 @@ Feature: Plugin update
       | needs reload | true                                |
       | summary      | A plugin operation needs attention. |
     Then the result lists these plugins:
-      | marketplace name | marketplace scope | id           | name  | status  | reasons | scope | from  | to    | component names from | component names to | cause chain                                                                                                                        | cause truncated | leaks | rollback partial |
-      | shared           | user              | audit@shared | audit | updated |         | user  | 1.0.0 | 1.1.0 | audit                | demo               | the hooks of demo@fixtures [project] no longer run: "demo" is also the name of this plugin, and one plugin per name runs its hooks | false           |       |                  |
+      | marketplace name | marketplace scope | id           | name  | status  | reasons | scope | from  | to    | component names from | component names to | cause chain                                                                                                                                                                                                                                     | cause truncated | leaks | rollback partial |
+      | shared           | user              | audit@shared | audit | updated |         | user  | 1.0.0 | 1.1.0 | audit                | demo               | Update references to the old names. Check agent memory folders and disabled MCP servers before reloading., the hooks of demo@fixtures [project] no longer run: "demo" is also the name of this plugin, and one plugin per name runs its hooks | false           |       |                  |

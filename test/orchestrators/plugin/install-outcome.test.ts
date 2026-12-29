@@ -4,16 +4,13 @@ import { createRequire, syncBuiltinESMExports } from "node:module";
 import path from "node:path";
 import test from "node:test";
 
-import { CLAUDE_CODE_VERSION } from "../../../extensions/pi-claude-marketplace/domain/claude-code-version.ts";
 import { canonicalCloneUrl } from "../../../extensions/pi-claude-marketplace/domain/clone-key.ts";
 import { pathSource } from "../../../extensions/pi-claude-marketplace/domain/source.ts";
-import { computeHashVersion } from "../../../extensions/pi-claude-marketplace/domain/version.ts";
 import { defaultPluginTransportContext } from "../../../extensions/pi-claude-marketplace/orchestrators/marketplace/shared.ts";
 import {
   installedPluginOutcome,
   ledgerDegradationSignals,
   previewInstall,
-  previewRelease,
   runInstallLedger,
 } from "../../../extensions/pi-claude-marketplace/orchestrators/plugin/install-outcome.ts";
 import { loadAgentsIndex } from "../../../extensions/pi-claude-marketplace/persistence/agents-index-io.ts";
@@ -37,7 +34,6 @@ import {
   InstallMarketplaceAddError,
   InvalidMarketplaceManifestError,
   ManualRecoveryError,
-  EngineRangeError,
   PluginShapeError,
   ReservedMarketplaceNameError,
   serializeCauseChain,
@@ -4542,12 +4538,8 @@ test("ANAME-03: an install whose two servers share one key refuses before any wr
 /** A full 40-hex commit id, so the 12-hex commit version (GV-01) has real bytes to cut. */
 const RESOLVED_SHA = "0123456789abcdef0123456789abcdef01234567";
 
-for (const [sameCommit, heldFor] of [
-  [true, undefined],
-  [true, "2.1.0"],
-  [false, "2.1.0"],
-] as const) {
-  test(`enable with heldFor ${heldFor} ${sameCommit ? "keeps a judged pin at the installed commit" : "drops a judged pin at another commit"}`, async (t) => {
+for (const sameCommit of [true, false]) {
+  test(`enable ${sameCommit ? "keeps a judged pin at the installed commit" : "drops a judged pin at another commit"}`, async (t) => {
     // arrange
     const { cwd } = await createHermeticEnvironment(t, "enable-pin-");
     const { state, pluginRoot } = await seedPlugin(cwd, {
@@ -4559,9 +4551,6 @@ for (const [sameCommit, heldFor] of [
     existing.enabled = false;
     existing.resolvedSha = sameCommit ? RESOLVED_SHA : "b".repeat(40);
     existing.heldSha = "c".repeat(40);
-    if (heldFor !== undefined) {
-      existing.heldFor = heldFor;
-    }
 
     // act
     const outcome = await runInstallLedger(state, locationsFor("project", cwd), {
@@ -4578,7 +4567,6 @@ for (const [sameCommit, heldFor] of [
     assert.equal(outcome.kind, "installed");
     const record = state.marketplaces.marketplace?.plugins.empty;
     assert.equal(record?.resolvedSha, RESOLVED_SHA);
-    assert.equal(record?.heldFor, sameCommit ? heldFor : undefined);
     assert.equal(record?.heldSha, sameCommit ? "c".repeat(40) : undefined);
   });
 }
@@ -5133,10 +5121,6 @@ test("UPD-DEP-D1: previewInstall leaves a marketplace neither scope records to t
 
   // act
   const commit = await previewInstall(state, locations, projectInstallOptions(environment.cwd));
-  assert.equal(
-    await previewRelease(state, locations, projectInstallOptions(environment.cwd)),
-    undefined,
-  );
 
   // assert
   assert.strictEqual(commit, undefined);
@@ -5657,154 +5641,6 @@ for (const [command, previous] of [
     assert.partialDeepStrictEqual(doc, { mcpServers: { plugin_tools_srv_: { disabled: true } } });
   });
 }
-
-const remoteTools = { kind: "github", raw: "org/tools", owner: "org", repo: "tools" } as const;
-const incompatibleEngines = { "claude-code": ">99" };
-
-for (const install of [previewInstall, previewRelease, runInstallLedger]) {
-  test(install.name + " refuses incompatible engines before writing", async (t) => {
-    // arrange
-    const { cwd } = await createHermeticEnvironment(t, "engine-refusal-");
-    const { state } = await seedPlugin(cwd, {
-      marketplaceSource: remoteTools,
-      pluginJson: { engines: incompatibleEngines },
-      components: { skills: ["tool"] },
-    });
-    const locations = locationsFor("project", cwd);
-    const before = structuredClone(state);
-    const bytes = await readFile(locations.stateJsonPath);
-
-    // act
-    const operation = install(state, locations, projectInstallOptions(cwd));
-
-    // assert
-    await assert.rejects(operation, EngineRangeError);
-    assert.deepEqual(state, before);
-    assert.deepEqual(await readFile(locations.stateJsonPath), bytes);
-    await assert.rejects(readdir(locations.skillsTargetDir), { code: "ENOENT" });
-  });
-}
-
-for (const identity of ["commit", "version", "hash"]) {
-  for (const same of [true, false]) {
-    test(
-      "enable " +
-        (same ? "accepts the recorded " : "refuses another ") +
-        identity +
-        " when engines do not fit",
-      async (t) => {
-        // arrange
-        const { cwd } = await createHermeticEnvironment(t, "engine-enable-");
-        const { state, pluginRoot } = await seedPlugin(cwd, {
-          preinstalled: true,
-          marketplaceSource: remoteTools,
-          pluginJson: {
-            version: identity === "hash" ? undefined : "2",
-            engines: incompatibleEngines,
-          },
-          ...(identity === "commit" && {
-            gitSource: { source: "url", url: "https://example.com/org/repo", sha: RESOLVED_SHA },
-          }),
-        });
-        const record = state.marketplaces.marketplace?.plugins.empty;
-        assert.ok(record);
-        record.enabled = false;
-        if (identity === "commit") {
-          record.resolvedSha = same ? RESOLVED_SHA : "b".repeat(40);
-        } else if (same) {
-          record.version = identity === "hash" ? await computeHashVersion(pluginRoot) : "2";
-        }
-
-        // act
-        const operation = runInstallLedger(state, locationsFor("project", cwd), {
-          ...projectInstallOptions(cwd),
-          allowExistingRecord: true,
-          cloneProbe: () =>
-            Promise.resolve({
-              result: { kind: "materialized", pluginRoot, resolvedSha: RESOLVED_SHA },
-              resolvedSha: RESOLVED_SHA,
-            }),
-        });
-
-        // assert
-        if (same) {
-          const outcome = await operation;
-          assert.equal(outcome.kind, "installed");
-          assert.equal(Object.hasOwn(outcome.summary, "engineNote"), false);
-        } else {
-          await assert.rejects(operation, EngineRangeError);
-        }
-      },
-    );
-  }
-}
-
-for (const range of ["*", ">99"]) {
-  test("a local install reports engines only for an incompatible range " + range, async (t) => {
-    // arrange
-    const { cwd } = await createHermeticEnvironment(t, "engine-local-");
-    const { state } = await seedPlugin(cwd, { pluginJson: { engines: { "claude-code": range } } });
-
-    // act
-    const outcome = await runInstallLedger(
-      state,
-      locationsFor("project", cwd),
-      projectInstallOptions(cwd),
-    );
-
-    // assert
-    assert.equal(outcome.kind, "installed");
-    const installed = installedPluginOutcome(outcome.summary, [], false);
-    assert.equal(installed.status, "installed");
-    if (range === "*") {
-      assert.equal(Object.hasOwn(installed, "engineNote"), false);
-    } else {
-      assert.match(installed.engineNote ?? "", /^"empty" 0\.0\.1 needs Claude Code >99\./u);
-      assert.equal(installed.engineNote, outcome.summary.engineNote);
-    }
-  });
-}
-
-test("a release preview reads the user marketplace without changing project state", async (t) => {
-  // arrange
-  const environment = await createHermeticEnvironment(t, "release-preview-");
-  const seeded = await seedPlugin(environment.cwd, {
-    marketplaceScope: "user",
-    components: { skills: ["alpha"] },
-  });
-  const before = structuredClone(seeded.state);
-
-  // act
-  const root = await previewRelease(
-    seeded.state,
-    locationsFor("project", environment.cwd),
-    projectInstallOptions(environment.cwd),
-  );
-
-  // assert
-  assert.equal(root, seeded.pluginRoot);
-  assert.deepStrictEqual(seeded.state, before);
-});
-
-test("the installed release explains the original offer", async (t) => {
-  // arrange
-  const { cwd } = await createHermeticEnvironment(t, "engine-earlier-");
-  const { state } = await seedPlugin(cwd, {});
-
-  // act
-  const outcome = await runInstallLedger(state, locationsFor("project", cwd), {
-    ...projectInstallOptions(cwd),
-    resolvedVersion: "0.0.1",
-    passedOver: { version: "2.0.0", misfit: { range: ">99", needsNewer: true } },
-  });
-
-  // assert
-  assert.equal(outcome.kind, "installed");
-  assert.equal(
-    outcome.summary.engineNote,
-    `0.0.1 is the newest release that works with Claude Code ${CLAUDE_CODE_VERSION}. Release 2.0.0 needs Claude Code >99.`,
-  );
-});
 
 test("a repeated preview keeps its names but a different owner blocks the incoming plugin", async (t) => {
   // arrange

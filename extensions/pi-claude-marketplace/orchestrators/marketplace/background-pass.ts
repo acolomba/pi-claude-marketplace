@@ -430,7 +430,7 @@ export function createBackgroundPass(
 
     const run: NotificationRun = {
       ...openNotificationSnapshot(deps.pi),
-      origin: { kind: "load", background: true },
+      origin: { kind: "load" },
       entrySink: SILENT_SINK,
     };
     // D-10-18: one plugin update run, so one tag memo pair, per pass. D-SG-18:

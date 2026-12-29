@@ -1,4 +1,3 @@
-import { engineRangeError } from "../../../../extensions/pi-claude-marketplace/domain/engine-range.ts";
 import { narrowUnsupportedKinds } from "../../../../extensions/pi-claude-marketplace/shared/probe-classifiers.ts";
 import {
   piWithAllLoaded,
@@ -1088,33 +1087,6 @@ export const RECONCILE_APPLIED_FIXTURES: FixtureMap = {
                 cause: new Error("app@mp lists it as optional", {
                   cause: new Error('Plugin "gone" not found in marketplace "mp".'),
                 }),
-              },
-            ],
-          },
-        ],
-      },
-    },
-
-    "apply-update-held-by-engines": {
-      pi: piWithBothLoaded(),
-      expectedSeverity: "warning",
-      message: {
-        kind: "reconcile-applied-cascade",
-        label: "Reconcile",
-        cardinality: "plural",
-        marketplaces: [
-          {
-            name: "tools",
-            scope: "project",
-            plugins: [
-              {
-                status: "skipped",
-                name: "tool",
-                version: "1.0.0",
-                reasons: ["engines mismatch"],
-                cause: engineRangeError("tool", "2.0.0", { range: ">=2.1.400", needsNewer: true }),
-                severity: "warning",
-                needsReload: false,
               },
             ],
           },

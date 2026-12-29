@@ -1,9 +1,4 @@
 import {
-  earlierReleaseNote,
-  engineRangeError,
-  localFolderEngineNote,
-} from "../../../../extensions/pi-claude-marketplace/domain/engine-range.ts";
-import {
   SubmoduleCheckError,
   SubmoduleCommitMismatchError,
 } from "../../../../extensions/pi-claude-marketplace/shared/errors.ts";
@@ -256,58 +251,6 @@ export const PLUGIN_INSTALL_FIXTURES: FixtureMap = {
                 version: "1.0.0",
                 cause: new Error(
                   'the hooks do not run: "tools" is also the name of core@other [user], and one plugin per name runs its hooks',
-                ),
-              },
-            ],
-          },
-        ],
-      },
-    },
-    "success-with-engines-note": {
-      pi: piWithBothLoaded(),
-      message: {
-        marketplaces: [
-          {
-            name: "tools",
-            scope: "project",
-            plugins: [
-              {
-                name: "tool",
-                severity: "info",
-                needsReload: true,
-                dependencies: [],
-                status: "installed",
-                version: "2.0.0",
-                cause: new Error(
-                  localFolderEngineNote("tool", "2.0.0", { range: ">=2.1.400", needsNewer: true }),
-                ),
-              },
-            ],
-          },
-        ],
-      },
-    },
-
-    "success-with-earlier-release": {
-      pi: piWithBothLoaded(),
-      message: {
-        marketplaces: [
-          {
-            name: "tools",
-            scope: "project",
-            plugins: [
-              {
-                name: "tool",
-                severity: "info",
-                needsReload: true,
-                dependencies: [],
-                status: "installed",
-                version: "1.1.0-0123456789ab",
-                cause: new Error(
-                  earlierReleaseNote("1.1.0", {
-                    version: "2.0.0",
-                    misfit: { range: ">=2.1.400", needsNewer: true },
-                  }),
                 ),
               },
             ],
@@ -749,51 +692,6 @@ export const PLUGIN_INSTALL_FIXTURES: FixtureMap = {
                 name: "helper",
                 reasons: ["unreadable"],
                 cause: new SubmoduleCheckError("blocked", "vendor/toolkit"),
-              },
-            ],
-          },
-        ],
-      },
-    },
-    "failure-engines-mismatch": {
-      pi: piWithBothLoaded(),
-      expectedSeverity: "error",
-      message: {
-        marketplaces: [
-          {
-            name: "tools",
-            scope: "project",
-            plugins: [
-              {
-                name: "tool",
-                severity: "error",
-                needsReload: false,
-                status: "failed",
-                reasons: ["engines mismatch"],
-                cause: engineRangeError("tool", "2.0.0", { range: ">=2.1.400", needsNewer: true }),
-              },
-            ],
-          },
-        ],
-      },
-    },
-
-    "failure-engines-mismatch-below": {
-      pi: piWithBothLoaded(),
-      expectedSeverity: "error",
-      message: {
-        marketplaces: [
-          {
-            name: "tools",
-            scope: "project",
-            plugins: [
-              {
-                name: "tool",
-                severity: "error",
-                needsReload: false,
-                status: "failed",
-                reasons: ["engines mismatch"],
-                cause: engineRangeError("tool", "2.0.0", { range: "<2.1.0", needsNewer: false }),
               },
             ],
           },

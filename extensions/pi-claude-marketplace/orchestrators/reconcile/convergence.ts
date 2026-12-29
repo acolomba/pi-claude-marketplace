@@ -21,9 +21,7 @@
 // resolves through `resolveListCandidate`, whose git path uses the fs-only
 // presence probe. Never writes a file.
 
-import { CLAUDE_CODE_VERSION } from "../../domain/claude-code-version.ts";
 import { PLUGIN_ENTRY_VALIDATOR } from "../../domain/components/plugin.ts";
-import { engineMisfit } from "../../domain/engine-range.ts";
 import { lookupDeclaredPlugin } from "../../domain/manifest-lookup.ts";
 import { loadMarketplaceManifest } from "../../domain/manifest.ts";
 import { resolutionFor } from "../../domain/plugin-resolver.ts";
@@ -50,7 +48,6 @@ import {
   readRecordDeclarations,
   unusableDeclaration,
 } from "../plugin/dependency-index.ts";
-import { judgeEngines } from "../plugin/engine-check.ts";
 import { resolveListCandidate } from "../plugin/list-candidate-version.ts";
 import { readRecordMcpVerdict } from "../plugin/mcp-verdict-read.ts";
 import { degradeBaselineOf, newlyDroppedKinds } from "../plugin/mcp-verdict.ts";
@@ -386,8 +383,7 @@ async function pathOffer(
 /**
  * D-CPL5-12: offline, list an unknown pin once. At the recorded pin the
  * entry version still counts. At a judged pin even a different entry
- * version can be masked by plugin.json. An engine refusal expires when the
- * extension follows another Claude Code release.
+ * version can be masked by plugin.json, so wait for update to read it again.
  */
 function coldGitOffer(
   source: GitBackedSource,
@@ -395,11 +391,7 @@ function coldGitOffer(
   record: PluginRecord,
   marketplaceName: string,
 ): Offer | undefined {
-  if (
-    source.sha !== undefined &&
-    source.sha === record.heldSha &&
-    (record.heldFor === undefined || record.heldFor === CLAUDE_CODE_VERSION)
-  ) {
+  if (source.sha !== undefined && source.sha === record.heldSha) {
     return undefined;
   }
 
@@ -456,28 +448,6 @@ async function gitOffer(
     revisionChanged: !heldPin && !isSameRevision(record, toVersion, resolvedSha),
     resolved,
   };
-}
-
-/** A cold commit can override the entry range, but only a run that fetches it can tell. */
-async function refusesEngines(
-  entry: PluginEntry,
-  offer: Offer,
-  record: PluginRecord,
-  marketplace: OfferMarketplace,
-): Promise<boolean> {
-  if (
-    !offer.revisionChanged &&
-    (offer.toCommit === undefined || offer.toCommit === record.resolvedSha)
-  ) {
-    return false;
-  }
-
-  if (offer.resolved === undefined) {
-    return engineMisfit(undefined, entry.engines) !== undefined;
-  }
-
-  const answer = await judgeEngines({ entry, resolved: offer.resolved, marketplace });
-  return answer?.kind === "refused";
 }
 
 /** What a move's candidate drops, when it drops nothing. */
@@ -556,10 +526,6 @@ async function recordMove(
   const resolved = offer.resolved;
   const grew = supportedSetGrew(record, offer);
   if (!offer.revisionChanged && !grew && offer.componentNames === undefined) {
-    return undefined;
-  }
-
-  if (await refusesEngines(entry, offer, record, marketplace)) {
     return undefined;
   }
 

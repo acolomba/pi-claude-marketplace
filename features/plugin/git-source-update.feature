@@ -342,16 +342,16 @@ Feature: Plugin git source update
     Then the git host receives no request
     When the user runs "/claude:plugin apply --scope project"
     Then the result has these fields:
-      | kind                | reconcile-applied-cascade |
-      | severity            | info                      |
-      | needs reload        | true                      |
-      | tally label         | Reconcile                 |
-      | tally failures      | 0                         |
-      | tally warnings      | 0                         |
-      | tally success count | 1                         |
+      | kind           | reconcile-applied-cascade           |
+      | severity       | warning                             |
+      | needs reload   | true                                |
+      | tally label    | Reconcile                           |
+      | tally failures | 0                                   |
+      | tally warnings | 1                                   |
+      | summary        | A plugin operation needs attention. |
     Then the result lists these plugins:
-      | marketplace name | marketplace scope | id       | name | status  | reasons | scope   | from  | to    | component names from | component names to |
-      | gits             | project           | ghp@gits | ghp  | updated |         | project | 1.0.0 | 1.0.0 | ghp                  | tools              |
+      | marketplace name | marketplace scope | id       | name | status  | reasons | scope   | from  | to    | component names from | component names to | cause chain                                                                                               | cause truncated | leaks | rollback partial |
+      | gits             | project           | ghp@gits | ghp  | updated |         | project | 1.0.0 | 1.0.0 | ghp                  | tools              | Update references to the old names. Check agent memory folders and disabled MCP servers before reloading. | false           |       |                  |
     Then the git host receives no request
 
   Scenario: Pending previews a git-source plugin whose catalog pins a commit it has not cloned without a request
@@ -613,12 +613,13 @@ Feature: Plugin git source update
     Given the installation record of the plugin "dirp@anthropic-plugin-directory" in the project scope lacks its "manifestName" member
     When the user runs "/claude:plugin update dirp@anthropic-plugin-directory --scope project"
     Then the result has these fields:
-      | kind         | cascade |
-      | severity     | info    |
-      | needs reload | true    |
+      | kind         | cascade                             |
+      | severity     | warning                             |
+      | needs reload | true                                |
+      | summary      | A plugin operation needs attention. |
     Then the result lists these plugins:
-      | marketplace name           | marketplace scope | id                              | name | status  | reasons | scope   | from                    | to                      | component names from | component names to |
-      | anthropic-plugin-directory | project           | dirp@anthropic-plugin-directory | dirp | updated |         | project | 1.0.0-{dirp revision 1} | 1.0.0-{dirp revision 1} | dirp                 | tools              |
+      | marketplace name           | marketplace scope | id                              | name | status  | reasons | scope   | from                    | to                      | component names from | component names to | cause chain                                                                                               | cause truncated | leaks | rollback partial |
+      | anthropic-plugin-directory | project           | dirp@anthropic-plugin-directory | dirp | updated |         | project | 1.0.0-{dirp revision 1} | 1.0.0-{dirp revision 1} | dirp                 | tools              | Update references to the old names. Check agent memory folders and disabled MCP servers before reloading. | false           |       |                  |
     When the user reloads pi
     Then the session offers these skills:
       | command                 | description            |

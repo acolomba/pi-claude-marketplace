@@ -214,7 +214,7 @@ test("WDEP-02: an update that declares no workflow carries no host-engine depend
   assert.deepStrictEqual(row.dependencies, []);
 });
 
-test("keeps an empty partial degradation on the updated row", () => {
+test("warns when only the component names change on an updated row", () => {
   // arrange
   const outcome = {
     constraint: undefined,
@@ -242,9 +242,12 @@ test("keeps an empty partial degradation on the updated row", () => {
     from: "5.0.0",
     name: "epsilon",
     componentNames: { from: "old", to: "tools" },
+    cause: new Error(
+      "Update references to the old names. Check agent memory folders and disabled MCP servers before reloading.",
+    ),
     needsReload: true,
     scope: "user",
-    severity: "info",
+    severity: "warning",
     status: "updated",
     to: "5.1.0",
   });
@@ -283,6 +286,9 @@ test("preserves orphan, malformed, and dropped reason order on a partial row", (
     dependencies: ["agents", { kind: "mcp", runEvery: "adapter" }],
     name: "zeta",
     componentNames: { from: "old", to: "tools" },
+    cause: new Error(
+      "Update references to the old names. Check agent memory folders and disabled MCP servers before reloading.",
+    ),
     needsReload: true,
     reasons: [
       "orphan rewake",
@@ -1221,27 +1227,13 @@ test("noteCause keeps a missing note absent and wraps a present one", () => {
   assert.deepEqual(present, { cause: new Error(note) });
 });
 
-test("joins the notes of an update skipped for incompatible engines", () => {
-  // arrange
-  const outcome = skippedOutcome({
-    reasons: ["engines mismatch"],
-    notes: ["needs", "a newer engine"],
-  });
-
-  // act
-  const cause = constraintCauseFor(outcome);
-
-  // assert
-  assert.deepEqual(cause, new Error("needs a newer engine"));
-});
-
 for (const partial of [false, true]) {
   for (const disclosed of [false, true]) {
-    test(`shows the engine note after any constraint (partial ${partial}, disclosure ${disclosed})`, () => {
+    test(`shows the name warning after any constraint (partial ${partial}, disclosure ${disclosed})`, () => {
       // arrange
       const outcome = {
         ...updatedOutcomeOver({ fromVersion: "1", toVersion: "2" }),
-        engineNote: "Local folder",
+        componentNames: { from: "app", to: "tools" },
         ...(partial && { partialDegrade: { kinds: ["lsp"], newlyDegraded: false } }),
         ...(disclosed && { constraint: { disclosure: "Limited", fellBackToCurrentCopy: false } }),
       };
@@ -1251,7 +1243,9 @@ for (const partial of [false, true]) {
       const row = updatedRowFromOutcome(outcome, "project", severity);
 
       // assert
-      const note = new Error("Local folder");
+      const note = new Error(
+        "Update references to the old names. Check agent memory folders and disabled MCP servers before reloading.",
+      );
       assert.deepEqual(row.cause, disclosed ? new Error("Limited", { cause: note }) : note);
     });
   }
@@ -1264,7 +1258,7 @@ test("a declined optional dependency follows the other notes on its parent's row
     { key: "one@mp", declarer: "kit@mp" },
     { key: "two@mp", declarer: "kit@mp" },
   ];
-  const row = noteCause("engine", undefined, "release");
+  const row = noteCause("name", undefined, "release");
 
   // act
   const single = leftOutNote(declined, "app@mp");
@@ -1285,7 +1279,7 @@ test("a declined optional dependency follows the other notes on its parent's row
   );
   assert.strictEqual(leftOutNote(declined, "other@mp"), undefined);
   assert.strictEqual(withRowNote(row, undefined), row);
-  assert.strictEqual(noted.cause?.message, "engine");
+  assert.strictEqual(noted.cause?.message, "name");
   const release = noted.cause?.cause;
   assert.ok(release instanceof Error);
   assert.strictEqual(release.message, "release");
@@ -1299,7 +1293,7 @@ for (const disclosed of [false, true]) {
       ...updatedOutcomeOver({ fromVersion: "1", toVersion: "2" }),
       leftOut: "left out: helper@mp",
       ...(disclosed && {
-        engineNote: "Local folder",
+        componentNames: { from: "app", to: "tools" },
         constraint: { disclosure: "Limited", fellBackToCurrentCopy: false },
       }),
     };
@@ -1315,7 +1309,12 @@ for (const disclosed of [false, true]) {
     assert.deepEqual(
       row.cause,
       disclosed
-        ? new Error("Limited", { cause: new Error("Local folder", { cause: note }) })
+        ? new Error("Limited", {
+            cause: new Error(
+              "Update references to the old names. Check agent memory folders and disabled MCP servers before reloading.",
+              { cause: note },
+            ),
+          })
         : note,
     );
   });

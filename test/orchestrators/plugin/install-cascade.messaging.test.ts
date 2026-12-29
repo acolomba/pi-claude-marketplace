@@ -16,7 +16,6 @@ import {
   DirectoryPinUnsatisfiedError,
   GitCommandError,
   InstallMarketplaceAddError,
-  EngineRangeError,
   WorkflowFolderSharedError,
 } from "../../../extensions/pi-claude-marketplace/shared/errors.ts";
 import { notifyWithContext } from "../../../extensions/pi-claude-marketplace/shared/notify-context.ts";
@@ -1598,36 +1597,6 @@ describe("composeCascadeFailureMessage", () => {
     });
   });
 
-  test("reports the range refusal on the install-cascade row", () => {
-    // arrange
-    const subject: CascadeFailureSubject = {
-      kind: "member",
-      key: "formatter@tools",
-      error: new EngineRangeError("needs another release", {
-        plugin: "formatter",
-        version: undefined,
-        misfit: { range: ">99", needsNewer: true },
-      }),
-      rollbackPartials: [],
-    };
-
-    // act
-    const emitted = emit(failureRows(subject), PROBE_BOTH_LOADED);
-
-    // assert
-    assert.deepStrictEqual(emitted, {
-      severity: "error",
-      message: [
-        "Some plugin operations have failed.",
-        "",
-        "● official [user]",
-        "  ⊘ formatter@tools (failed) {engines mismatch}",
-        "    cause: needs another release",
-        "  ⊘ helper (failed) {dependency failed}",
-      ].join("\n"),
-    });
-  });
-
   test("WISO-01: a member whose workflow folder is refused reads the refusal's reason", () => {
     // arrange
     const subject: CascadeFailureSubject = {
@@ -2211,19 +2180,6 @@ describe("D-SG-22: clone notes on the cascade's rows", () => {
   });
 });
 
-test("only the dependency with an engine note has a cause", () => {
-  // arrange
-  const dependency = member({ engineNote: "local copy" });
-
-  // act
-  const noted = composeCascadeMemberRow(dependency, PROBE_BOTH_LOADED);
-  const plain = composeCascadeMemberRow(member(), PROBE_BOTH_LOADED);
-
-  // assert
-  assert.equal(noted.cause?.message, "local copy");
-  assert.equal(Object.hasOwn(plain, "cause"), false);
-});
-
 test("sorts optional rows among the other cascade members", () => {
   // arrange
   const optional = { declined: [], rows: [{ ...ROOT_ROW, name: "guest@tools" }] } as const;
@@ -2265,6 +2221,28 @@ for (const requiredBy of [undefined, "mid@tools"]) {
     assert.ok(cause.message.includes(`which "${requiredBy ?? ROOT_KEY}" needs, is turned off`));
   });
 }
+
+test("a removed dependency needs an install before the optional plugin can use it", () => {
+  // arrange
+  const subject: CascadeFailureSubject = {
+    kind: "constraint",
+    failure: {
+      kind: "dependency-removed",
+      key: "lib@tools",
+      requiredBy: ROOT_KEY,
+      unmaterialized: [],
+    },
+  };
+
+  // act
+  const cause = cascadeFailureCause(subject, ROOT_KEY);
+
+  // assert
+  assert.equal(
+    cause.message,
+    'Dependency "lib@tools", which "helper@official" needs, was removed. Install "lib@tools", then install "helper@official" by name.',
+  );
+});
 
 test("left-out notes follow the declaring root, member and moved dependency", () => {
   // arrange

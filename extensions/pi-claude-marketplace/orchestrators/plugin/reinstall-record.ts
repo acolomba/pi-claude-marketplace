@@ -114,7 +114,6 @@ export function reinstallOutcomeFromRun(
         ...(run.degradedKinds !== undefined && { degradedKinds: run.degradedKinds }),
         ...(run.staleWorkflowCommand === true && { staleWorkflowCommand: true }),
         ...(run.partialDegrade !== undefined && { partialDegrade: run.partialDegrade }),
-        ...(run.engineNote !== undefined && { engineNote: run.engineNote }),
         ...(run.constraint !== undefined && { constraint: run.constraint }),
       };
     case "unchanged":

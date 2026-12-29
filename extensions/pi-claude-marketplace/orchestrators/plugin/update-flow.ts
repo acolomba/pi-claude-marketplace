@@ -141,7 +141,7 @@ import {
   surfaceStagingDiagnostics,
 } from "./staging-diagnostics.ts";
 import { composeUpdateCascade } from "./update-cascade.ts";
-import { updateMaterialization } from "./update-preflight.ts";
+import { UPDATE_MATERIALIZATION } from "./update-preflight.ts";
 import { leftOutNote, revisionVersionSlot, withRowNote } from "./update-row.ts";
 import { UPDATE_CONTEXT } from "./update.messaging.ts";
 
@@ -1683,12 +1683,9 @@ const CONVERGE_MATERIALIZATION: MaterializationPolicy = {
 };
 
 /** Refuses a named update the other layer owns, then runs the shared materialization leaf. */
-async function runPluginUpdate(
-  args: ThreePhaseArgs,
-  policy: MaterializationPolicy,
-): Promise<UpdateRunOutcome> {
+async function runPluginUpdate(args: ThreePhaseArgs): Promise<UpdateRunOutcome> {
   await refuseOtherLayerUpdate(args);
-  return materializeLatestVersion(args, policy);
+  return materializeLatestVersion(args, UPDATE_MATERIALIZATION);
 }
 
 /**
@@ -1815,6 +1812,7 @@ export function createPluginUpdateOperations(
   const bindings: UpdateBindings = { hooksRouting, completionCache, env };
   const withStateTransaction = (runner: UpdatePluginRunner): UpdatePluginRunner =>
     stateTransaction === undefined ? runner : (args) => runner({ ...args, stateTransaction });
+  const run = withStateTransaction(runPluginUpdate);
   const converge = withStateTransaction(runPluginConverge);
   const rematerialize = withStateTransaction(runPluginRematerialize);
   // UPD-DEP-D1: `update` and the autoupdate cascade settle the closure of the
@@ -1823,8 +1821,6 @@ export function createPluginUpdateOperations(
   // moves the dependencies first, as `pending` previews them.
   // The optional dependencies follow the swap. Apply runs that step for its own moves.
   const settling = (notification: UpdateNotification): UpdatePluginRunner => {
-    const policy = updateMaterialization(notification.run);
-    const run = withStateTransaction((args) => runPluginUpdate(args, policy));
     const runner: UpdatePluginRunner =
       resolveDependencies === undefined
         ? run

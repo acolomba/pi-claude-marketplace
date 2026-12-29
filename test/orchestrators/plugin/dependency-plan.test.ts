@@ -87,10 +87,7 @@ function request(
 }
 
 /** A walk that failed on `key`'s contradictory ranges, which `declarers` declare. */
-function contradiction(
-  declarers: readonly string[],
-  key = "fff@mp",
-): Extract<GraphWalkFailure, { kind: "constraint-failed" }> {
+function contradiction(declarers: readonly string[], key = "fff@mp"): GraphWalkFailure {
   return {
     kind: "constraint-failed",
     failure: {
@@ -1001,46 +998,4 @@ describe("plannedRangeVersion", () => {
     // assert
     assert.deepStrictEqual(versions, ["2.0.0", "1.0.0", "1.0.0"]);
   });
-});
-
-test("a replacement root must pass the name checks before a move", async () => {
-  // arrange
-  const error = new Error("conflict");
-  const root = {
-    ...member("app"),
-    pin: { oid: "one", version: "1.0.0" },
-    passedOver: { version: "2.0.0", misfit: { range: ">99", needsNewer: true } },
-  };
-  const bound = ports({
-    walks: { "": { ...graph([], []), root } },
-    preview: () => Promise.reject(error),
-  });
-
-  // act
-  const plan = await planDependencyGraph(bound, { deferMoveDependencies: false });
-
-  // assert
-  assert.deepStrictEqual(bound.calls.previewed, ["app@mp"]);
-  assert.deepStrictEqual(plan, {
-    ok: false,
-    subject: { kind: "member", key: "app@mp", error, rollbackPartials: [] },
-  });
-});
-
-test("a walk reports the member whose engines refused the install", async () => {
-  // arrange
-  const error = new Error("engines");
-  const failure = { key: "lib@mp", error, rollbackPartials: [], unmaterialized: ["helper@mp"] };
-  const bound = ports({
-    walks: {
-      "": { ...failure, kind: "member-failed", mcpConfigNotices: [], declarers: ["app@mp"] },
-    },
-  });
-
-  // act
-  const plan = await planDependencyGraph(bound, { deferMoveDependencies: false });
-
-  // assert
-  assert.deepStrictEqual(plan, { ok: false, subject: { kind: "member", ...failure } });
-  assert.deepStrictEqual(bound.calls.judged, []);
 });

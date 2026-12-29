@@ -4,7 +4,6 @@ import {
   DependencyCascadeError,
   DirectoryPinUnsatisfiedError,
   InstallMarketplaceAddError,
-  EngineRangeError,
   WorkflowPlacementRefusedError,
 } from "../../shared/errors.ts";
 import { classifyGitHostFailure } from "../../shared/git-failure-classifiers.ts";
@@ -23,7 +22,7 @@ import {
 
 import { INSTALL_CONTEXT, withCloneNote } from "./install.messaging.ts";
 import { ledgerHookReasons } from "./shared.ts";
-import { noteCause, leftOutNote, withRowNote } from "./update-row.ts";
+import { leftOutNote, withRowNote } from "./update-row.ts";
 
 import type { DependencyClosureResult } from "../../domain/dependency-closure.ts";
 import type { SoftDepStatus } from "../../platform/pi-api.ts";
@@ -145,7 +144,6 @@ export interface CascadeInstalledRow extends Pick<
   "orphanRewake" | "hookTypeMismatch" | "hookMatcherMismatch" | "degradedKinds"
 > {
   readonly componentNames?: ComponentNames;
-  readonly engineNote?: string;
   readonly key: string;
   readonly version: string;
   /** Unsupported kinds omitted by this member's partial installation. */
@@ -264,7 +262,6 @@ export function composeCascadeMemberRow(
   const row: PluginInstalledMessage = {
     status: "installed",
     name: member.key,
-    ...noteCause(member.engineNote),
     dependencies: stagedDependencies(member),
     version: member.version,
     ...(member.componentNames !== undefined && { componentNames: member.componentNames }),
@@ -534,14 +531,17 @@ function constraintFailureFacts(
           failure.key,
         ),
       };
+    case "dependency-removed":
     case "dependency-off": {
       // The fault is the declarer's: the plugin that is off did nothing wrong.
       const declarer = failure.requiredBy ?? rootKey;
+      const remedy =
+        failure.kind === "dependency-removed" ? "was removed. Install" : "is turned off. Enable";
       return {
         key: declarer,
         reasons: ["dependency unsatisfied"],
         cause: new DependencyCascadeError(
-          `Dependency "${failure.key}", which "${declarer}" needs, is turned off. Enable "${failure.key}", then install "${rootKey}" by name.`,
+          `Dependency "${failure.key}", which "${declarer}" needs, ${remedy} "${failure.key}", then install "${rootKey}" by name.`,
           failure.key,
         ),
       };
@@ -638,10 +638,6 @@ function memberReasons(
   // GV-01: a plugin directory copy outside its dependents' range.
   if (subject.error instanceof DirectoryPinUnsatisfiedError) {
     return ["version conflict"];
-  }
-
-  if (subject.error instanceof EngineRangeError) {
-    return ["engines mismatch"];
   }
 
   const gitReason = classifyGitHostFailure(subject.error);

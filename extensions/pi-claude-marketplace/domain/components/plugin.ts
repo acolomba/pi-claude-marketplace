@@ -97,7 +97,6 @@ export const PLUGIN_ENTRY_SCHEMA = Type.Object({
 
   // optional dependencies (MM-2 / PI-13: opaque, surfaces as warning)
   dependencies: Type.Optional(Type.Unknown()),
-  engines: Type.Optional(Type.Unknown()),
 });
 
 export type PluginEntry = Type.Static<typeof PLUGIN_ENTRY_SCHEMA>;

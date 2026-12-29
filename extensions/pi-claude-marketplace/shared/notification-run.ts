@@ -38,7 +38,7 @@ export type NotificationOrigin =
       readonly commandId: string;
       readonly invocationId: string;
     }
-  | { readonly kind: "load"; readonly background?: true }
+  | { readonly kind: "load" }
   | { readonly kind: "hook" };
 
 /** Adds notes that depend on the effects of the whole command. */

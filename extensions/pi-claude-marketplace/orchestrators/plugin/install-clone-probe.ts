@@ -117,7 +117,7 @@ export async function probeInstallClone(options: InstallCloneProbeOptions): Prom
 }
 
 /**
- * D-CPL5-06: the clone probe of one operation, which asks each source once. An
+ * The clone probe of one operation, which asks each source once. An
  * install judges the copy of a plugin before it installs it, so a second look
  * at the same source answers the same copy, the same commit, or the same
  * error, with no second request.

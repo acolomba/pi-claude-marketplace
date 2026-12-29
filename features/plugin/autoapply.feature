@@ -358,11 +358,11 @@ Feature: Plugin autoapply
       """
     When the user reloads pi
     Then the session reports these results:
-      | kind                      | severity | needs reload | tally label | tally failures | tally warnings | tally success count |
-      | reconcile-applied-cascade | info     | true         | Reconcile   | 0              | 0              | 1                   |
+      | kind                      | severity | needs reload | tally label | tally failures | tally warnings | summary                             |
+      | reconcile-applied-cascade | warning  | true         | Reconcile   | 0              | 1              | A plugin operation needs attention. |
     Then the results list these marketplaces and plugins:
-      | marketplace name | marketplace scope | id            | name | status  | reasons | scope   | from  | to    | component names from | component names to |
-      | fixtures         | project           | demo@fixtures | demo | updated |         | project | 1.0.0 | 1.0.0 | demo                 | tools              |
+      | marketplace name | marketplace scope | id            | name | status  | reasons | scope   | from  | to    | component names from | component names to | cause chain                                                                                               | cause truncated | leaks | rollback partial |
+      | fixtures         | project           | demo@fixtures | demo | updated |         | project | 1.0.0 | 1.0.0 | demo                 | tools              | Update references to the old names. Check agent memory folders and disabled MCP servers before reloading. | false           |       |                  |
     Then the session offers these skills:
       | command                 | description            |
       | /skill:tools-demo-skill | A skill of demo 1.0.0. |

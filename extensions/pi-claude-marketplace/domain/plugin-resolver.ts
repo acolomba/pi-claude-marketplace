@@ -188,7 +188,6 @@ function unavailable(
  */
 interface PluginMetadata {
   readonly texts: Pick<ResolvedPluginInstallable, "manifestDisplay">;
-  readonly ownEngines: Pick<ResolvedPluginInstallable, "manifestEngines">;
   readonly ownName: Pick<ResolvedPluginInstallable, "manifestName">;
   readonly defaultEnabled: boolean;
   readonly description: string | undefined;
@@ -225,7 +224,6 @@ function materializableFields(
     ...(partial.mcpBundle !== undefined && { mcpBundle: partial.mcpBundle }),
     ...(partial.hooksValue !== undefined && { hooksValue: partial.hooksValue }),
     ...metadata.ownName,
-    ...metadata.ownEngines,
     ...agentHookFlags,
     ...mcpToolHookFlags,
     ...(partial.skillHttpHookHosts !== undefined && {
@@ -751,10 +749,6 @@ async function preflightStages(
     partial,
     metadata: {
       texts,
-      ownEngines:
-        manifestResult.manifest !== null && Object.hasOwn(manifestResult.manifest, "engines")
-          ? { manifestEngines: manifestResult.manifest.engines }
-          : {},
       ownName: resolveManifestName(entry, manifestResult.manifest),
       defaultEnabled: resolveDefaultEnabled(entry, manifestResult.manifest),
       description: resolveDescription(entry, manifestResult.manifest),

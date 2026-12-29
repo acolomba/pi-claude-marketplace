@@ -111,28 +111,24 @@ import {
 import { otherGenerationScopes } from "../state-generation.ts";
 import { otherScopePlacingPlugins } from "../workflow-claims.ts";
 
+import { warnHookConflicts } from "./hook-conflicts.ts";
 import { composePendingReport, notifyPendingReport } from "./pending.ts";
 import { closeScopePass, notifyScopeOutcomes, openScopePass } from "./read-pass.ts";
 
 import type { DirectoryRelation } from "../../platform/directory-identity.ts";
-import type { NotificationContext } from "../../platform/pi-api.ts";
 import type { SubagentChildEnv } from "../../platform/subagent-child.ts";
 import type { CompletionCache } from "../../shared/completion-cache.ts";
-import type { NotificationRun } from "../../shared/notification-run.ts";
 import type { ScopeRootsOverlap } from "../../shared/notification-types.ts";
 import type { Scope } from "../../shared/types.ts";
+import type { HookNameReader } from "../plugin/hook-names.ts";
 import type { InstallHooksRouting } from "../plugin/install-disable-cascade.ts";
 import type { ScopeRootsRelation } from "../scope-roots.ts";
 import type { PerEntryOutcome } from "./apply-outcomes.ts";
+import type { HookConflictLoad } from "./hook-conflicts.ts";
 import type { ReconcileStateReader, ScopePassAccumulators } from "./read-pass.ts";
 import type { ApplyReconcileOptions, McpLoadStep } from "./types.ts";
 
-export interface LoadReconcileOptions {
-  readonly ctx: NotificationContext;
-  /** D-05 / D-07: the load's run, opened once per `resources_discover`. */
-  readonly run: NotificationRun;
-  /** Project-scope cwd (ignored for the user scope). */
-  readonly cwd: string;
+export interface LoadReconcileOptions extends HookConflictLoad {
   /** D-LOC-01: whether Pi trusts the project at `cwd` (`ctx.isProjectTrusted()`). */
   readonly projectTrusted: boolean;
   /**
@@ -148,7 +144,7 @@ export interface LoadReconcileOptions {
    */
   readonly workflowDirs: DirectoryRelation;
   /** Lifecycle-owned route effects shared with registered hook callbacks. */
-  readonly hooksRouting: InstallHooksRouting;
+  readonly hooksRouting: InstallHooksRouting & HookNameReader;
   /** AAP-02: the completion cache an autoapply load hands the apply step. */
   readonly completionCache: CompletionCache;
   /**
@@ -271,7 +267,9 @@ async function loadReconcileWithReader(
   opts: LoadReconcileOptions,
   skipped: readonly Scope[],
 ): Promise<void> {
+  const before = opts.hooksRouting.hookNameClaims();
   await readOnlyPass(reader, await autoapplyScopes(applyReconcile, opts, skipped), opts);
+  await warnHookConflicts(opts, before, without(opts.projectTrusted ? SCOPES : USER_ONLY, skipped));
 }
 
 /**

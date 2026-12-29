@@ -333,8 +333,6 @@ const EXPECTED_REASONS = [
   "workflow name taken",
   // D-SI-02 / WISO-04: a removal kept a workflow file that the other scope also claims.
   "workflow kept",
-  // D-CPL5-06
-  "engines mismatch",
   // D-CPL5-09
   "removed from marketplace",
   "renamed",
@@ -686,7 +684,7 @@ type IsExact<Actual, Expected> = [Actual] extends [Expected]
 // D-PG10-23 adds the optional `userConfig` the same way, and D-RG6-07 the
 // optional `forkCount`. D-RG13-04 adds the optional `agentHook` and `skillAgentHook`,
 // and D-RG14-04 the optional `mcpToolHook` and `skillMcpToolHook`.
-// D-CPL5-12 adds the optional `heldSha`, D-CPL5-06 its optional `heldFor`.
+// D-CPL5-12 adds the optional `heldSha`.
 void (true satisfies IsExact<
   keyof PluginInstallRecord,
   | "agentHook"
@@ -695,7 +693,6 @@ void (true satisfies IsExact<
   | "dependencyDisabled"
   | "enabled"
   | "forkCount"
-  | "heldFor"
   | "heldSha"
   | "hookEntries"
   | "installedAt"

@@ -568,7 +568,6 @@ for (const { title, kinds, expectedReasons } of malformedReasonCases) {
   });
 }
 
-void ("engines mismatch" satisfies FailureReason);
 // @ts-expect-error D-CPL5-09: an explicit removal succeeds.
 void ("removed from marketplace" satisfies FailureReason);
 // @ts-expect-error D-CPL5-09: a rename succeeds.

@@ -34,7 +34,6 @@ import {
   PluginShapeError,
   StateLockHeldError,
   withoutCleanupLeaks,
-  EngineRangeError,
   WorkflowPlacementRefusedError,
 } from "../../shared/errors.ts";
 import { classifyGitHostFailure } from "../../shared/git-failure-classifiers.ts";
@@ -168,7 +167,6 @@ export interface PluginInstalledOutcome
       "orphanRewake" | "hookTypeMismatch" | "hookMatcherMismatch" | "degradedKinds"
     > {
   readonly kind: "plugin-installed";
-  readonly engineNote?: string;
   readonly componentNames?: ComponentNames;
   readonly version?: string;
   readonly dependencies: readonly Dependency[];
@@ -405,7 +403,6 @@ export interface PluginEnableFailedOutcome extends PluginOutcomeBase, CloneNoted
  */
 export interface PluginDisabledOutcome extends PluginOutcomeBase, CloneNoted {
   readonly kind: "plugin-disabled";
-  readonly engineNote?: string;
   readonly version?: string;
   /**
    * DFEN-04 / OUT-01: the author-declared cause, named exactly as the
@@ -879,10 +876,6 @@ export function classifyOrchestratorThrow(err: unknown): ContentReason {
     return "lock held";
   }
 
-  if (err instanceof EngineRangeError) {
-    return "engines mismatch";
-  }
-
   if (err instanceof DirectoryPinUnsatisfiedError) {
     return "version conflict";
   }
@@ -1003,7 +996,6 @@ function installFailureCause(error: Error): Error | undefined {
   }
 
   if (
-    error instanceof EngineRangeError ||
     error instanceof DirectoryPinUnsatisfiedError ||
     error instanceof WorkflowPlacementRefusedError
   ) {

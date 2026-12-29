@@ -467,8 +467,8 @@ export function blockedMoveOutcomes(convergence: ConvergencePlan): PluginConverg
  *
  *  - `updated`: update's row, without the range disclosure, because the
  *    catalog chose the version (D-23). A record already installed partial that
- *    drops a kind takes the `(partially-installed)` form. Both stay `info`: the
- *    move carried out what the catalog offers. A package note rides along as
+ *    drops a kind takes the `(partially-installed)` form. Both warn when the
+ *    component prefix changes. A package note rides along as
  *    a post-install warning (PKD-02).
  *  - `skipped`: a block the runner met that the planner did not, such as a
  *    dependent installed in between; it takes the blocked rows above.
@@ -1032,7 +1032,7 @@ function installedRowFromOutcome(outcome: PluginInstalledOutcome): PluginInstall
     status: "installed",
     name: outcome.plugin,
     ...carriedClone(outcome),
-    ...noteCause(outcome.engineNote, outcome.leftOut),
+    ...noteCause(outcome.leftOut),
     ...(outcome.componentNames !== undefined && { componentNames: outcome.componentNames }),
     ...(outcome.version !== undefined && { version: outcome.version }),
     dependencies: outcome.dependencies,
@@ -1603,7 +1603,7 @@ function pluginRowFromOutcome(outcome: PluginSubjectOutcome): ReconcileAppliedMs
       return enabledRowFromOutcome(outcome);
     case "plugin-disabled":
       return {
-        ...noteCause(outcome.engineNote, outcome.leftOut),
+        ...noteCause(outcome.leftOut),
         status: "disabled",
         name: outcome.plugin,
         ...(outcome.version !== undefined && { version: outcome.version }),

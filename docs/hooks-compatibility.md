@@ -1639,7 +1639,7 @@ The user scope comes first, even when you installed the same plugin in the proje
 
 Disable or uninstall the plugin that holds the name and the next copy runs its hooks at the next event. The same happens when an update changes the holder's name. Claude Code needs `/reload-plugins`. Enabling a copy again keeps its install time, but a fresh install after uninstall or a `reset` gives it a new time and can change which copy runs.
 
-The command that installs, updates or enables a plugin warns if its hooks do not run or if another plugin's hooks stop. The `cause:` line names the other plugin and its scope. A background update and the first load after upgrading this extension show no such row. Run `/claude:plugin info <plugin>@<marketplace>` on the waiting copy to see which plugin runs its hooks instead and how to switch.
+The command that installs, updates or enables a plugin warns if its hooks do not run or if another plugin's hooks stop. The `cause:` line names the other plugin and its scope. At startup and on reload, Pi warns when it first sees a conflict, including after an upgrade. It warns again if the active or waiting plugin changes or a resolved conflict returns. Run `/claude:plugin info <plugin>@<marketplace>` on the waiting copy to see which plugin runs its hooks instead and how to switch.
 
 ### Skill hooks
 

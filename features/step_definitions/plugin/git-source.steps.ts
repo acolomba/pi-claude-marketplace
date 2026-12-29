@@ -76,51 +76,31 @@ async function refusalMessage(call: Promise<void>, code: string, syscall: string
   return message;
 }
 
-async function changePublishedManifest(
-  world: ScenarioWorld,
-  plugin: string,
-  name: string,
-  change: (manifest: Record<string, unknown>) => void,
-): Promise<void> {
-  const repository = world.requireGitRepository(name);
-  const offered = repository.plugins.find((candidate) => candidate.name === plugin);
-  assert.ok(offered !== undefined, `the git repository ${name} holds no plugin ${plugin}`);
-  const manifestFile = path.join(
-    repository.workTree,
-    offered.path,
-    ".claude-plugin",
-    "plugin.json",
-  );
-  const manifest = JSON.parse(await readFile(manifestFile, "utf8")) as Record<string, unknown>;
-  change(manifest);
-  await writeFile(manifestFile, JSON.stringify(manifest));
-  await pushGitRepository(repository.workTree, repository.gitHome);
-  const revision = await runGit(repository.workTree, repository.gitHome, "rev-parse", "HEAD");
-  world.recordGitRepository({ ...repository, revisions: [...repository.revisions, revision] });
-  const published = await runGit(
-    repository.bareRepository,
-    repository.gitHome,
-    "show",
-    `main:${path.posix.join(offered.path, ".claude-plugin", "plugin.json")}`,
-  );
-  assert.deepStrictEqual(JSON.parse(published), manifest);
-}
-
 Given(
   "the git-source plugin {string} of the git repository {string} declares no version",
   async function (this: ScenarioWorld, plugin: string, name: string) {
-    await changePublishedManifest(this, plugin, name, (manifest) => {
-      delete manifest.version;
-    });
-  },
-);
-
-Given(
-  "the git-source plugin {string} of the git repository {string} declares the claude code range {string}",
-  async function (this: ScenarioWorld, plugin: string, name: string, range: string) {
-    await changePublishedManifest(this, plugin, name, (manifest) => {
-      manifest.engines = { "claude-code": range };
-    });
+    const repository = this.requireGitRepository(name);
+    const offered = repository.plugins.find((candidate) => candidate.name === plugin);
+    assert.ok(offered !== undefined, `the git repository ${name} holds no plugin ${plugin}`);
+    const manifestFile = path.join(
+      repository.workTree,
+      offered.path,
+      ".claude-plugin",
+      "plugin.json",
+    );
+    const manifest = JSON.parse(await readFile(manifestFile, "utf8")) as Record<string, unknown>;
+    const { version: _version, ...unversioned } = manifest;
+    await writeFile(manifestFile, JSON.stringify(unversioned));
+    await pushGitRepository(repository.workTree, repository.gitHome);
+    const revision = await runGit(repository.workTree, repository.gitHome, "rev-parse", "HEAD");
+    this.recordGitRepository({ ...repository, revisions: [...repository.revisions, revision] });
+    const published = await runGit(
+      repository.bareRepository,
+      repository.gitHome,
+      "show",
+      `main:${path.posix.join(offered.path, ".claude-plugin", "plugin.json")}`,
+    );
+    assert.deepStrictEqual(JSON.parse(published), unversioned);
   },
 );
 

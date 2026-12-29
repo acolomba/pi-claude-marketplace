@@ -1031,7 +1031,6 @@ function applyPerBridgeResources(
 function applyAllSuccessRecordFields(sRecord: PluginStateRecord, preflight: PluginPreflight): void {
   const { installable, toVersion, resolvedSha } = preflight;
   delete sRecord.heldSha;
-  delete sRecord.heldFor;
   sRecord.version = toVersion;
   // MREC-01 / D-P3-02: the swap records the neutral verdict for `toVersion`.
   replaceCompatibility(sRecord, {
@@ -1954,7 +1953,6 @@ export async function swapPluginUpdate(
     // spelled `undefined`, not an omitted key. This literal is the SINGLE
     // justified consumer of `PreparedPluginUpdate.constraint`.
     constraint: preflight.constraint,
-    ...preflightEngineNote(preflight),
     declaresWorkflows: handles.workflows.result.stagedNames.length > 0,
     resourcesChanged: stagedResourcesChanged(preflight.record.resources, [
       handles.skills.result.stagedNames,
@@ -1992,12 +1990,6 @@ export async function swapPluginUpdate(
     // routes these through `notifyMcpConfigNotices`.
     ...(mcpConfigNotices.length > 0 && { mcpConfigNotices }),
   };
-}
-
-function preflightEngineNote({ engineNote }: PreparedPluginUpdate): {
-  readonly engineNote?: string;
-} {
-  return engineNote === undefined ? {} : { engineNote };
 }
 
 /**

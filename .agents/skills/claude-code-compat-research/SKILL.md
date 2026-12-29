@@ -124,7 +124,7 @@ Then read the entries under "For a person to read". They come from the changelog
 When each finding has its answer:
 
 1. Raise the numbers in `AREAS` of `scripts/check-parity-ledger.mjs` for the new rows. Run `npm run parity:render`, then `npm run check:parity`.
-2. Set `claudeCode` and `sdk` in `scripts/claude-code-release.json` to the release that you read, and `read` to the day on which you read it. Set `CLAUDE_CODE_VERSION` in `extensions/pi-claude-marketplace/domain/claude-code-version.ts` to the same release. `npm run check:parity` fails until both agree. Record the raise in the changelog. Raise `claudeCode` of a row only when you checked that row against the release.
+2. Set `claudeCode` and `sdk` in `scripts/claude-code-release.json` to the release that you read, and `read` to the day on which you read it. Raise `claudeCode` of a row only when you checked that row against the release.
 3. Run `npm run check:claude-code-release` again. It is green now, or a finding has no answer yet.
 
 A green run can say that the baseline can be raised. Read the changelog entries first in that case too, because the next run begins after the new baseline. When the run says that you must not raise it yet, the changelog of the newest release is not out or could not be read. Start the check again later.

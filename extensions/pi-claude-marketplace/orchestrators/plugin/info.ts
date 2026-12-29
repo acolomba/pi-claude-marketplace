@@ -55,7 +55,6 @@ import {
   parseDeclaredDependencies,
   type DeclaredDependency,
 } from "../../domain/dependencies.ts";
-import { engineMisfit, engineInfoNote } from "../../domain/engine-range.ts";
 import { forkFrontmatterOf } from "../../domain/fork-plan.ts";
 import { httpHookHosts } from "../../domain/hooks-resolution.ts";
 import {
@@ -1345,7 +1344,7 @@ function probeErrorRow(err: unknown, pluginName: string, version: string | undef
 
 interface InfoDisplay {
   readonly fields?: PluginDisplay;
-  readonly notes?: readonly string[];
+  readonly note?: string | undefined;
 }
 
 /**
@@ -1474,49 +1473,14 @@ async function buildBlock(args: {
           marketplaceRoot: mpRecord.marketplaceRoot,
           pluginClonesDir: locations.pluginClonesDir,
         });
-  async function shownDisplay(
+  function shownDisplay(
     source: Readonly<Record<string, unknown>> | undefined,
     shown: Readonly<Record<string, unknown>> | undefined,
-    offeredRoot?: string,
-  ): Promise<InfoDisplay> {
-    const notes = new Set<string>();
-    const record = installed?.record;
-    const running = record !== undefined && !isRecordedButDisabled(record);
-    function checkCopy(
-      manifest: Readonly<Record<string, unknown>> | undefined,
-      fallback: unknown,
-    ): void {
-      const misfit = engineMisfit(manifest?.engines, source?.engines);
-      if (misfit !== undefined) {
-        const version =
-          typeof manifest?.version === "string" && manifest.version !== ""
-            ? manifest.version
-            : fallback;
-        notes.add(
-          engineInfoNote(typeof version === "string" ? version : undefined, misfit, running),
-        );
-      }
-    }
-
-    // With no offered tree the display reader already chose the installed copy.
-    checkCopy(
-      shown,
-      offeredRoot === undefined && record !== undefined ? record.version : source?.version,
-    );
-    if (
-      offeredRoot !== undefined &&
-      record !== undefined &&
-      record.resolvedSource !== offeredRoot
-    ) {
-      checkCopy(await readShownManifest(manifestReader, undefined, installedCopy), record.version);
-    }
-
-    const unused = shown === undefined ? undefined : noEffectFieldsNote(shown, marketplace);
-    if (unused !== undefined) {
-      notes.add(unused);
-    }
-
-    return { fields: pluginDisplay(source, shown), notes: [...notes] };
+  ): InfoDisplay {
+    return {
+      fields: pluginDisplay(source, shown),
+      note: shown === undefined ? undefined : noEffectFieldsNote(shown, marketplace),
+    };
   }
 
   const lookup = lookupDeclaredPlugin(document.manifest, pluginName);
@@ -1529,10 +1493,7 @@ async function buildBlock(args: {
         scope,
         marketplaceDetails,
         applyRecordRowShape(stateOnly.row, installed.record),
-        await shownDisplay(
-          undefined,
-          await readShownManifest(manifestReader, undefined, installedCopy),
-        ),
+        shownDisplay(undefined, await readShownManifest(manifestReader, undefined, installedCopy)),
         stateOnly,
         skipReasonFor(installed.record, true),
       );
@@ -1573,7 +1534,7 @@ async function buildBlock(args: {
       marketplaceDetails,
       entry,
       installed,
-      display: await shownDisplay(
+      display: shownDisplay(
         entry,
         await readShownManifest(manifestReader, undefined, installedCopy),
       ),
@@ -1595,20 +1556,13 @@ async function buildBlock(args: {
       source: parsedSource,
       locations,
     });
-    return boundary === undefined
-      ? undefined
-      : { root: boundary.pluginRoot, read: await readBoundedManifest(manifestReader, boundary) };
+    return boundary === undefined ? undefined : readBoundedManifest(manifestReader, boundary);
   }
 
-  const initialCopy = await offeredCopy();
-  const ownManifest = initialCopy?.read;
+  const ownManifest = await offeredCopy();
   async function displayAfter(context?: InfoFetchContext): Promise<InfoDisplay> {
-    const offered = context === undefined ? initialCopy : await offeredCopy();
-    return shownDisplay(
-      entry,
-      await readShownManifest(manifestReader, offered?.read, installedCopy),
-      offered?.root,
-    );
+    const offered = context === undefined ? ownManifest : await offeredCopy();
+    return shownDisplay(entry, await readShownManifest(manifestReader, offered, installedCopy));
   }
 
   const declared =
@@ -1891,8 +1845,7 @@ function wrapBlock(
           : {
               ...plugin,
               ...display.fields,
-              ...(display.notes !== undefined &&
-                display.notes.length > 0 && { notes: [...(plugin.notes ?? []), ...display.notes] }),
+              ...(display.note !== undefined && { notes: [...(plugin.notes ?? []), display.note] }),
             },
     },
     mcpDependency: needs.mcpDependency,

@@ -241,18 +241,9 @@
     {
       "id": "manifest.plugin.engines",
       "capability": "Says which versions of Claude Code a plugin works with; on any other version it is not installed, updated, or loaded.",
-      "state": "shipped-with-limit",
-      "scenarios": [
-        "features/plugin/engine-range.feature :: Installing a plugin whose engines ask for a newer Claude Code release is refused and names the range and the way out",
-        "features/plugin/engine-range.feature :: Updating a plugin whose newest release does not fit leaves it in place and says why",
-        "features/plugin/engine-range.feature :: Info on an installed plugin whose engines no longer fit says so, and the plugin keeps working after a reload"
-      ],
-      "limits": [
-        {
-          "text": "An installed plugin whose range no longer fits keeps running, and `info` says so. Claude Code does not load it.",
-          "requirement": "PLDG-09"
-        }
-      ],
+      "state": "declined",
+      "decision": "D-CPL5-06",
+      "note": "Pi ignores the Claude Code version range. It never searches for an earlier release to satisfy that range.",
       "claudeCode": "2.1.358",
       "source": "https://code.claude.com/docs/en/plugins/manifest-reference#fields"
     },
@@ -440,16 +431,13 @@
         "features/plugin/optional-dependencies.feature :: A disabled optional dependency does not turn its plugin off",
         "features/plugin/optional-dependencies.feature :: Updating a plugin installs an optional dependency that its new version lists",
         "features/plugin/optional-dependencies.feature :: Enabling a plugin installs an optional dependency that is missing",
-        "features/plugin/optional-dependencies.feature :: Uninstalling an optional dependency writes it as off, and the next update of its plugin leaves it out",
-        "features/plugin/optional-dependencies.feature :: Installing a removed optional dependency by name brings it back enabled"
+        "features/plugin/optional-dependencies.feature :: Updating a plugin leaves out an optional dependency the user removed",
+        "features/plugin/optional-dependencies.feature :: Installing a removed optional dependency by name brings it back enabled",
+        "features/plugin/optional-dependencies.feature :: Reset leaves a removed optional dependency uninstalled and restores a disabled one"
       ],
       "limits": [
         {
-          "text": "A plugin that you uninstalled before any installed plugin listed it as optional is not remembered, so a later install, update, or enable can bring it. The same holds when the config file cannot declare its marketplace, and the command then says so.",
-          "requirement": "PLDG-09"
-        },
-        {
-          "text": "`reset` installs a removed optional dependency again, turned off.",
+          "text": "A plugin that you uninstalled before any installed plugin listed it as optional is not remembered, so a later install, update, or enable can bring it.",
           "requirement": "PLDG-09"
         }
       ],

@@ -32,7 +32,7 @@ type Installed = Readonly<Record<string, { readonly optional?: unknown; readonly
 interface Scope {
   readonly cwd: string;
   /** Records `plugins` with a copy on the disk, as an install leaves them. */
-  readonly record: (plugins: Installed) => Promise<void>;
+  readonly record: (plugins: Installed, declined?: string[]) => Promise<void>;
   readonly configure: (text: string) => Promise<void>;
 }
 
@@ -44,7 +44,7 @@ async function withScope(run: (scope: Scope) => Promise<void>): Promise<void> {
     const records: Record<string, PluginInstallRecord> = {};
     await run({
       cwd,
-      record: async (plugins) => {
+      record: async (plugins, declined) => {
         for (const [name, { optional, off }] of Object.entries(plugins)) {
           const pluginRoot = path.join(marketplaceRoot, "plugins", name);
           await mkdir(path.join(pluginRoot, ".claude-plugin"), { recursive: true });
@@ -57,6 +57,7 @@ async function withScope(run: (scope: Scope) => Promise<void>): Promise<void> {
 
         await seedState(locations.extensionRoot, {
           schemaVersion: STATE_SCHEMA_VERSION,
+          ...(declined !== undefined && { declinedOptionalDependencies: declined }),
           marketplaces: { mp: marketplaceRecord("mp", "project", marketplaceRoot, records) },
         });
       },
@@ -369,6 +370,25 @@ describe("D-CPL5-07: what the step leaves alone", () => {
           { key: "settings-off@mp", declarer: "app@mp" },
         ],
       });
+    });
+  });
+
+  test("reset reports the optional dependency the user removed and installs the others", async () => {
+    await withScope(async ({ cwd, record }) => {
+      // arrange
+      await record({ app: { optional: ["lib", "helper"] } }, ["lib@mp"]);
+
+      // act
+      const { calls, result } = await runStep(cwd, ["app@mp"], installs, {
+        declaredOffFollows: true,
+      });
+
+      // assert
+      assert.deepStrictEqual(
+        calls.map(({ plugin }) => plugin),
+        ["helper"],
+      );
+      assert.deepStrictEqual(result.declined, [{ key: "lib@mp", declarer: "app@mp" }]);
     });
   });
 

@@ -90,7 +90,6 @@ export interface ReinstallReinstalledOutcome extends ReinstallOutcomeBase {
    * unconstrained reinstall (NREG-01).
    */
   readonly constraint?: UpdateConstraintDisclosure;
-  readonly engineNote?: string;
   /**
    * D-99-02c: the GENERATED NAMES the reinstall staged. The `Names`
    * suffix keeps them spelled apart from the same-subject presence FLAGS on
@@ -555,7 +554,6 @@ export interface PluginUpdateUpdatedOutcome extends PluginUpdateBase, LedgerDegr
    * row (D-10-15).
    */
   readonly constraint: UpdateConstraintDisclosure | undefined;
-  readonly engineNote?: string;
   /**
    * AFILE-04 / AFILE-02: the MCP config file notices from this update's MCP
    * commit. The outcome carries them because the rows render after the
@@ -876,7 +874,6 @@ export type PluginConvergeFn = (target: PluginConvergeTarget) => Promise<PluginU
 export type InstallPluginOutcome =
   | ({
       readonly status: "installed";
-      readonly engineNote?: string;
       readonly componentNames?: ComponentNames;
       readonly resourcesChanged: boolean;
       readonly declaresAgents: boolean;

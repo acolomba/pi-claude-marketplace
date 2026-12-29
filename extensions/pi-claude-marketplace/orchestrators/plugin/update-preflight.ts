@@ -1,7 +1,4 @@
 import { catalogFate, catalogFateNote } from "../../domain/catalog-renames.ts";
-import { CLAUDE_CODE_VERSION } from "../../domain/claude-code-version.ts";
-import { fromRelease } from "../../domain/dependency-range.ts";
-import { earlierReleaseNote } from "../../domain/engine-range.ts";
 import { lookupDeclaredPlugin } from "../../domain/manifest-lookup.ts";
 import { loadMarketplaceManifestDocument } from "../../domain/manifest.ts";
 import {
@@ -15,7 +12,6 @@ import { holdsListedDirectoryPin, withoutTagCommit } from "../../domain/version.
 import {
   isRecordedButDisabled,
   loadState,
-  rangeVersionOf,
   mcpServerConfigsOf,
   replaceCompatibility,
   replaceUserConfig,
@@ -53,16 +49,8 @@ import {
   resolveGitSubdirRoot,
   resolvePluginPin,
 } from "./clone-cache.ts";
-import { admitResolvedVersion, admitsRange, evaluateCatalogConstraint } from "./constraint-fold.ts";
+import { admitResolvedVersion, evaluateCatalogConstraint } from "./constraint-fold.ts";
 import { installedCopyReadOptions, readInstalledCopyName } from "./dependency-declaration-read.ts";
-import { readReleaseDeclaration } from "./dependency-declaration-read.ts";
-import { judgeEngines } from "./engine-check.ts";
-import {
-  findEarlierRelease,
-  MAX_RELEASE_TRIES,
-  offersEarlierReleases,
-  searchesReleases,
-} from "./engine-release-search.ts";
 import { newlyDroppedKinds } from "./mcp-verdict.ts";
 import { DEFAULT_PACKAGE_INSTALL_OPS, removeInstalledPackages } from "./package-install.ts";
 import {
@@ -88,7 +76,6 @@ import type { ScopedLocations } from "../../persistence/locations.ts";
 import type { ExtensionState } from "../../persistence/state-io.ts";
 import type { RemoteTag } from "../../platform/git.ts";
 import type { NotificationContext } from "../../platform/pi-api.ts";
-import type { EngineRangeError } from "../../shared/errors.ts";
 import type { NotificationRun } from "../../shared/notification-run.ts";
 import type { ContentReason } from "../../shared/notification-types.ts";
 import type { Scope } from "../../shared/types.ts";
@@ -159,8 +146,9 @@ export interface PreparedPluginUpdate {
   readonly toVersion: string;
   readonly resolvedSha?: string;
   /**
-   * GV-01: Dependency ranges use the selected tag's version. The display
-   * version in `toVersion` also includes the commit.
+   * GV-01: the semver of the release tag the dependents' combined range
+   * selected, recorded beside a `toVersion` that carries the tag's commit and
+   * read by dependency ranges; absent when no tag pins the candidate.
    */
   readonly resolvedVersion?: string;
   /**
@@ -175,7 +163,6 @@ export interface PreparedPluginUpdate {
    * slot. A second consumer re-opens D-10-17a.
    */
   readonly constraint: UpdateConstraintDisclosure | undefined;
-  readonly engineNote?: string;
 }
 
 /**
@@ -208,8 +195,6 @@ export interface MaterializationPolicy {
    * names, with no tag listing, so `apply` takes what `pending` previewed.
    */
   readonly searchReleaseTags: boolean;
-  /** Skip the search after an engine mismatch. */
-  readonly newestOnly?: true;
 }
 
 /**
@@ -217,19 +202,12 @@ export interface MaterializationPolicy {
  * never overwrites, and lets a range pick a release tag. A dependency move
  * runs under it too (UPD-DEP-D1).
  */
-const UPDATE_MATERIALIZATION: MaterializationPolicy = {
+export const UPDATE_MATERIALIZATION: MaterializationPolicy = {
   refreshSource: true,
   skipSameRevision: true,
   overwrite: false,
   searchReleaseTags: true,
 };
-
-/** A background update still resolves dependency ranges but skips the search for an earlier release. */
-export function updateMaterialization(run: Pick<NotificationRun, "origin">): MaterializationPolicy {
-  return searchesReleases(run)
-    ? UPDATE_MATERIALIZATION
-    : { ...UPDATE_MATERIALIZATION, newestOnly: true };
-}
 
 /** Inputs required to classify and prepare one installed plugin update. */
 export interface PreparePluginUpdateOptions {
@@ -957,7 +935,6 @@ async function refreshDisabledRecord(
       }
 
       delete record.heldSha;
-      delete record.heldFor;
       record.version = preflight.toVersion;
       record.resolvedSource = preflight.installable.pluginRoot;
       // WR-01: a re-resolution that produced no pin (a `path` source with no
@@ -1045,6 +1022,52 @@ async function refreshDisabledPluginUpdate(
   };
 }
 
+/** What candidate resolution reaches once a pin (if any) has been threaded through it. */
+interface PinnedUpdateCandidateResolution {
+  readonly candidate: MaterializablePlugin | PluginUpdateSkippedOutcome | PreflightFailedOutcome;
+  readonly resolvedSha: string | undefined;
+  readonly pin: UpdateTagPin | undefined;
+}
+
+/**
+ * Wraps `resolveUpdateCandidate`, threading the gate verdict's own pin (D-10-17)
+ * into it. Every constraint-specific branch stays here, out of
+ * `preparePluginUpdate`, which is already close to ESLint's and fallow's
+ * cognitive-complexity cap (D-10-02).
+ */
+async function resolvePinnedUpdateCandidate(
+  entry: PluginEntry,
+  marketplace: ExtensionState["marketplaces"][string],
+  clone: UpdateCloneProbe,
+  verdict: UpdateConstraintVerdict,
+  base: {
+    readonly plugin: string;
+    readonly fromVersion: string;
+    readonly partial: boolean;
+    readonly mcpImplementation: ActiveMcpImplementation;
+    readonly record: PluginStateRecord;
+    readonly readRecordDegradeBaseline: RecordDegradeBaselineReader | undefined;
+    readonly locations: ScopedLocations;
+    readonly cloneCandidates?: Set<string>;
+  },
+  pathPinProbe: typeof materializeMarketplaceTagClone | undefined,
+): Promise<PinnedUpdateCandidateResolution> {
+  // D-10-17: the `admits` arm's own pin -- a tag oid and the version it
+  // names -- threads into candidate resolution below; `unconstrained` and a
+  // no-satisfying-tag `admits` both carry no pin.
+  const pin = verdict.kind === "admits" ? verdict.pin : undefined;
+  const resolution = await resolveUpdateCandidate(entry, marketplace, clone, {
+    ...base,
+    ...(pin !== undefined && { pin }),
+    ...(pathPinProbe !== undefined && { pathPinProbe }),
+  });
+  return {
+    candidate: resolution.candidate,
+    resolvedSha: clone.resolvedSha() ?? resolution.pathResolvedSha,
+    pin,
+  };
+}
+
 /**
  * UPDT-01 / UPDT-02 / D-10-01 stage two: a verdict that admitted with NO
  * pin (a no-tag repository, or a path source that fell back to the
@@ -1053,43 +1076,37 @@ async function refreshDisabledPluginUpdate(
  * that actually landed against the SAME range and returns a `skipped`
  * outcome when it is held, or `undefined` to let the caller continue. A
  * pinned verdict skips the check entirely: the tag was already selected
- * FROM the range, so it would always pass.
+ * FROM the range, so it would always pass. Kept out of
+ * `preparePluginUpdate`'s own body for the same cognitive-complexity reason
+ * as `resolvePinnedUpdateCandidate` above.
  */
-function rangeHold(
+function postFetchGuard(
   verdict: UpdateConstraintVerdict,
-  offer: ReleaseOffer,
+  candidate: { readonly toVersion: string; readonly resolvedSha: string | undefined },
   base: { readonly plugin: string; readonly fromVersion: string },
-): PluginUpdateSkippedOutcome | undefined {
+  expectVersion: string | undefined,
+): PluginUpdateSkippedOutcome | PreflightFailedOutcome | undefined {
+  const { toVersion, resolvedSha } = candidate;
+  // UPD-DEP-D1: a dependency plan judged this move at `expectVersion`; any
+  // other candidate is a version the plan never judged, so the move fails.
+  if (expectVersion !== undefined && toVersion !== expectVersion) {
+    const mismatch = `version ${toVersion} is not version ${expectVersion}`;
+    const note = `${mismatch}, which the dependency plan chose`;
+    return failedCandidate(base, [note], [], new Error(note));
+  }
+
   if (verdict.kind !== "admits" || verdict.pin !== undefined) {
     return undefined;
   }
 
   // GV-01: the range reads the declared version, never the commit a pinned
   // `anthropic-plugin-directory` plugin's recorded version carries.
-  const stageTwo = admitResolvedVersion(
-    verdict,
-    withoutTagCommit(offer.toVersion, offer.resolvedSha),
-  );
-  return stageTwo.kind === "admitted"
-    ? undefined
-    : skippedCandidate(base, [stageTwo.cause], ["dependents constrain"]);
-}
-
-/**
- * UPD-DEP-D1: a dependency plan judged this move at `expectVersion`; any
- * other candidate is a version the plan never judged, so the move fails.
- */
-function unplannedVersion(
-  expectVersion: string | undefined,
-  toVersion: string,
-  base: { readonly plugin: string; readonly fromVersion: string },
-): PreflightFailedOutcome | undefined {
-  if (expectVersion === undefined || toVersion === expectVersion) {
+  const stageTwo = admitResolvedVersion(verdict, withoutTagCommit(toVersion, resolvedSha));
+  if (stageTwo.kind === "admitted") {
     return undefined;
   }
 
-  const note = `version ${toVersion} is not version ${expectVersion}, which the dependency plan chose`;
-  return failedCandidate(base, [note], [], new Error(note));
+  return skippedCandidate(base, [stageTwo.cause], ["dependents constrain"]);
 }
 
 /**
@@ -1170,7 +1187,12 @@ function constraintFromVerdict(
     : undefined;
 }
 
-/** Shares the requesters, exclusions and tag listings across all offers. */
+/**
+ * Builds the constraint gate's own options, threading the run-scoped tag
+ * memos in only when the caller supplied them (D-10-18) -- kept out of
+ * `preparePluginUpdate`'s own body for the same cognitive-complexity reason
+ * as `resolvePinnedUpdateCandidate` above.
+ */
 function constraintGateOptions(
   options: PreparePluginUpdateOptions,
   base: Omit<UpdateConstraintOptions, "marketplaceTagMemo" | "requesters" | "seam" | "tagMemo">,
@@ -1186,7 +1208,11 @@ function constraintGateOptions(
   };
 }
 
-/** D-23: Use the supplied gate or the one the policy selects. */
+/**
+ * D-23: the gate a caller injected, else the one its policy selects. Kept out
+ * of `preparePluginUpdate`'s own body for the same cognitive-complexity reason
+ * as `resolvePinnedUpdateCandidate` above.
+ */
 function selectConstraintGate(
   options: PreparePluginUpdateOptions,
 ): typeof evaluateUpdateConstraint {
@@ -1197,58 +1223,22 @@ function selectConstraintGate(
   return options.policy.searchReleaseTags ? evaluateUpdateConstraint : evaluateCatalogConstraint;
 }
 
-/** The record and marketplace entry for one update. */
-interface UpdateSubject {
-  readonly state: ExtensionState;
-  readonly marketplace: ExtensionState["marketplaces"][string];
-  readonly entry: PluginEntry;
-  readonly record: PluginStateRecord;
-}
-
-/** One release and its resolved files. */
-interface ReleaseOffer {
-  readonly candidate: MaterializablePlugin;
-  readonly toVersion: string;
-  readonly resolvedSha: string | undefined;
-  readonly pin: UpdateTagPin | undefined;
-}
-
-/** The selected release and the explanation for its row. */
-interface SettledOffer {
-  readonly offer: ReleaseOffer;
-  readonly engineNote?: string;
-  /** Set when the release is not the highest that the dependents admit. */
-  readonly belowCeiling?: true;
-}
-
-function isRecordedOffer(
-  options: PreparePluginUpdateOptions,
-  record: PluginStateRecord,
-  offer: ReleaseOffer,
-): boolean {
-  return isRecordedCandidate(record, {
-    toVersion: offer.toVersion,
-    resolvedSha: offer.resolvedSha,
-    pluginRoot: offer.candidate.pluginRoot,
-    resolvedVersion: offer.pin?.version,
-    searchedReleaseTags: options.policy.searchReleaseTags,
-  });
-}
-
 function heldCommitOf(
   options: PreparePluginUpdateOptions,
   record: PluginStateRecord,
-  offer: ReleaseOffer,
+  candidate: MaterializablePlugin,
+  revision: Parameters<typeof isRecordedCandidate>[1],
 ): string | undefined {
+  const { resolvedSha } = revision;
   return options.policy.skipSameRevision &&
-    offer.resolvedSha !== undefined &&
-    offer.resolvedSha !== record.resolvedSha &&
-    isSameRevision(record, offer.toVersion, offer.resolvedSha, {
-      resolvedVersion: offer.pin?.version,
+    resolvedSha !== undefined &&
+    resolvedSha !== record.resolvedSha &&
+    isSameRevision(record, revision.toVersion, resolvedSha, {
+      resolvedVersion: revision.resolvedVersion,
       searched: options.policy.searchReleaseTags,
     }) &&
-    (isRecordedButDisabled(record) || carriesPrefix(record, options.plugin, offer.candidate))
-    ? offer.resolvedSha
+    (isRecordedButDisabled(record) || carriesPrefix(record, options.plugin, candidate))
+    ? resolvedSha
     : undefined;
 }
 
@@ -1257,18 +1247,13 @@ async function settleHeldCommit(
   compared: PluginStateRecord,
   entry: PluginEntry,
   heldSha: string,
-  heldFor?: string,
 ): Promise<void> {
   if (options.judgeOnly === true) {
     return;
   }
 
   const source = parseEntrySource(entry.source);
-  if (
-    "sha" in source &&
-    isPinnedSource(source) &&
-    (compared.heldSha !== heldSha || compared.heldFor !== heldFor)
-  ) {
+  if ("sha" in source && isPinnedSource(source) && compared.heldSha !== heldSha) {
     try {
       await withLockedStateTransaction(
         options.locations,
@@ -1280,15 +1265,9 @@ async function settleHeldCommit(
           if (
             record?.version === compared.version &&
             record.resolvedSha === compared.resolvedSha &&
-            (record.heldSha !== heldSha || record.heldFor !== heldFor)
+            record.heldSha !== heldSha
           ) {
             record.heldSha = heldSha;
-            if (heldFor === undefined) {
-              delete record.heldFor;
-            } else {
-              record.heldFor = heldFor;
-            }
-
             await transaction.save();
           }
         },
@@ -1311,269 +1290,31 @@ async function settleHeldCommit(
   }
 }
 
-/** Keep the declared ranges but drop the claim that this release is the highest they admit. */
-function withoutPin(verdict: UpdateConstraintVerdict): UpdateConstraintVerdict {
-  return verdict.kind === "admits" ? admitsRange(verdict.range, verdict.holders) : verdict;
-}
-
-/** D-10-17: the release tag a verdict chose, if it chose one. */
-function pinOf(verdict: UpdateConstraintVerdict): UpdateTagPin | undefined {
-  return verdict.kind === "admits" ? verdict.pin : undefined;
-}
-
-/** What the plugin's dependents hold it to, inside `releaseBounds` for a search. */
-function judgeRanges(
+async function canSkipCandidate(
   options: PreparePluginUpdateOptions,
-  subject: UpdateSubject,
-  releaseBounds?: readonly string[],
-): Promise<UpdateConstraintVerdict> {
-  return selectConstraintGate(options)(
-    constraintGateOptions(options, {
-      plugin: options.plugin,
-      marketplace: options.marketplace,
-      entry: subject.entry,
-      marketplaceRoot: subject.marketplace.marketplaceRoot,
-      marketplaceSource: subject.marketplace.source,
-      state: subject.state,
-      locations: options.locations,
-      ...(releaseBounds !== undefined && { releaseBounds }),
-    }),
-  );
-}
-
-/** Each offer needs its own clone probe because the probe remembers the commit it reached. */
-async function readOffer(
-  options: PreparePluginUpdateOptions,
-  subject: UpdateSubject,
-  pin: UpdateTagPin | undefined,
-): Promise<ReleaseOffer | PluginUpdateSkippedOutcome | PreflightFailedOutcome> {
-  const { entry, marketplace, record } = subject;
-  const clone = makeUpdateCloneProbe(
-    options.cloneCacheSeam ?? {
-      resolvePluginPin,
-      materializePluginClone,
-      materializeOrRefreshPluginMirror,
-      materializePluginCommitCopy,
-    },
-    options.locations,
-    options.policy.refreshSource,
-    options.cloneCandidates,
-    updateCloneTransport(options),
-  );
-  const { candidate, pathResolvedSha } = await resolveUpdateCandidate(entry, marketplace, clone, {
-    plugin: options.plugin,
-    fromVersion: record.version,
-    partial: options.partial === true || widensPartialGate(record),
-    mcpImplementation: options.mcpImplementation,
-    record,
-    readRecordDegradeBaseline: options.readRecordDegradeBaseline,
-    locations: options.locations,
-    ...(options.cloneCandidates !== undefined && { cloneCandidates: options.cloneCandidates }),
-    ...(options.pathPinProbe !== undefined && { pathPinProbe: options.pathPinProbe }),
-    ...(pin !== undefined && { pin }),
-  });
-  if ("partition" in candidate) {
-    return candidate;
-  }
-
-  const resolvedSha = clone.resolvedSha() ?? pathResolvedSha;
-  const toVersion = await deriveUpdateToVersion(
-    entry,
-    candidate,
-    { marketplaceName: options.marketplace, marketplaceRoot: marketplace.marketplaceRoot },
-    resolvedSha,
-    pin,
-  );
-  return { candidate, toVersion, resolvedSha, pin };
-}
-
-function judgeOfferEngines(
-  subject: UpdateSubject,
-  offer: ReleaseOffer,
-): ReturnType<typeof judgeEngines> {
-  return judgeEngines({
-    entry: subject.entry,
-    resolved: offer.candidate,
-    marketplace: {
-      marketplaceRoot: subject.marketplace.marketplaceRoot,
-      marketplaceSource: subject.marketplace.source,
-    },
-    sourcePin: offer.pin?.oid,
-    releaseVersion: offer.pin?.version,
-  });
-}
-
-/** Skip unusable copies. A download failure ends the search. */
-async function takeEarlierOffer(
-  options: PreparePluginUpdateOptions,
-  subject: UpdateSubject,
-  pin: UpdateTagPin,
-): Promise<ReleaseOffer | undefined> {
-  const offer = await readOffer(options, subject, pin);
-  if ("partition" in offer) {
-    if ("cause" in offer) {
-      throw offer.cause;
-    }
-
-    return undefined;
-  }
-
-  const declared = await readReleaseDeclaration(offer.candidate.pluginRoot, pin.version);
-  return declared === undefined || (await judgeOfferEngines(subject, offer)) !== undefined
-    ? undefined
-    : offer;
-}
-
-/** D-CPL5-06: An update must advance. Reinstall also accepts the installed version. */
-async function findEarlierOffer(
-  options: PreparePluginUpdateOptions,
-  subject: UpdateSubject,
-  newest: EngineRangeError,
-): Promise<SettledOffer | undefined> {
-  const floor = fromRelease(rangeVersionOf(subject.record), !options.policy.skipSameRevision);
-  if (
-    floor === undefined ||
-    options.policy.newestOnly === true ||
-    !options.policy.searchReleaseTags ||
-    !offersEarlierReleases(options.marketplace, {
-      source: parseEntrySource(subject.entry.source),
-      marketplaceSource: subject.marketplace.source,
-    })
-  ) {
-    return undefined;
-  }
-
-  const { found } = await findEarlierRelease({
-    newest,
-    tries: MAX_RELEASE_TRIES,
-    pick: async (below) =>
-      pinOf(await judgeRanges(options, subject, below === undefined ? [floor] : [floor, below])),
-    take: (pin) => takeEarlierOffer(options, subject, pin),
-  });
-  return found === undefined
-    ? undefined
-    : {
-        offer: found.value,
-        engineNote: earlierReleaseNote(found.pin.version, found.passedOver),
-        belowCeiling: true,
-      };
-}
-
-async function settleEngines(
-  options: PreparePluginUpdateOptions,
-  subject: UpdateSubject,
-  offer: ReleaseOffer,
-): Promise<SettledOffer | PluginUpdateSkippedOutcome> {
-  const { record } = subject;
-  if (offer.resolvedSha === record.resolvedSha && isRecordedOffer(options, record, offer)) {
-    return { offer };
-  }
-
-  const answer = await judgeOfferEngines(subject, offer);
-  if (answer === undefined) {
-    return { offer };
-  }
-
-  if (answer.kind === "noted") {
-    return { offer, engineNote: answer.note };
-  }
-
-  const earlier = await findEarlierOffer(options, subject, answer.error);
-  if (earlier !== undefined) {
-    return earlier;
-  }
-
-  if (offer.resolvedSha !== undefined) {
-    await settleHeldCommit(
-      options,
-      subject.record,
-      subject.entry,
-      offer.resolvedSha,
-      CLAUDE_CODE_VERSION,
-    );
-  }
-
-  return skippedCandidate(
-    { plugin: options.plugin, fromVersion: record.version },
-    [answer.error.message],
-    ["engines mismatch"],
-  );
-}
-
-/** The release to go on with, or the row of a plugin that stays as it is. */
-async function settleOffer(
-  options: PreparePluginUpdateOptions,
-  subject: UpdateSubject,
-  verdict: UpdateConstraintVerdict,
-  first: ReleaseOffer,
-): Promise<SettledOffer | UpdatePreflightOutcome> {
-  const base = { plugin: options.plugin, fromVersion: subject.record.version };
-  const hold = rangeHold(verdict, first, base);
-  if (hold !== undefined) {
-    return hold;
-  }
-
-  const heldSha = heldCommitOf(options, subject.record, first);
-  const settled =
-    heldSha === undefined ? await settleEngines(options, subject, first) : { offer: first };
-  if ("partition" in settled) {
-    return settled;
-  }
-
-  const unplanned = unplannedVersion(options.expectVersion, settled.offer.toVersion, base);
-  if (unplanned !== undefined) {
-    return unplanned;
-  }
-
+  entry: PluginEntry,
+  record: PluginStateRecord,
+  candidate: MaterializablePlugin,
+  revision: Parameters<typeof isRecordedCandidate>[1],
+): Promise<boolean> {
+  const heldSha = heldCommitOf(options, record, candidate, revision);
   if (heldSha !== undefined) {
-    await settleHeldCommit(options, subject.record, subject.entry, heldSha);
-    return unchangedOutcome(options, subject.record, first, verdict);
+    await settleHeldCommit(options, record, entry, heldSha);
+    return true;
   }
 
-  const { record } = subject;
-  const { offer } = settled;
-  if (
+  return (
     options.policy.skipSameRevision &&
     !isRecordedButDisabled(record) &&
-    isRecordedOffer(options, record, offer) &&
-    carriesPrefix(record, options.plugin, offer.candidate)
-  ) {
-    return unchangedOutcome(options, record, offer, verdict);
-  }
-
-  return settled;
-}
-
-function unchangedOutcome(
-  options: PreparePluginUpdateOptions,
-  record: PluginStateRecord,
-  offer: ReleaseOffer,
-  verdict: UpdateConstraintVerdict,
-): PluginUpdateUnchangedOutcome {
-  return {
-    partition: "unchanged",
-    name: options.plugin,
-    fromVersion: record.version,
-    toVersion: offer.toVersion,
-    declaresAgents: false,
-    declaresMcp: false,
-    // D-10-13: the ceiling disclosure, read from the SAME verdict the
-    // preflight already holds -- never routed through `prepared`.
-    constraint: constraintFromVerdict(verdict),
-    declaresWorkflows: false,
-  };
+    isRecordedCandidate(record, revision) &&
+    carriesPrefix(record, options.plugin, candidate)
+  );
 }
 
 /** Resolves, validates, and classifies one plugin before any staged replacement. */
 export async function preparePluginUpdate(
-  input: PreparePluginUpdateOptions,
+  options: PreparePluginUpdateOptions,
 ): Promise<PreparedPluginUpdate | UpdatePreflightOutcome> {
-  const options = {
-    ...input,
-    constraintTagMemo: input.constraintTagMemo ?? new Map<string, readonly RemoteTag[]>(),
-    constraintMarketplaceTagMemo:
-      input.constraintMarketplaceTagMemo ?? new Map<string, readonly ReleaseTagCandidate[]>(),
-  };
   const state = await loadState(options.locations.extensionRoot);
   const marketplace = ownValue(state.marketplaces, options.marketplace);
   if (marketplace === undefined) {
@@ -1590,19 +1331,28 @@ export async function preparePluginUpdate(
     return triaged;
   }
 
-  const { record, entry } = triaged;
-  const subject = { state, marketplace, record, entry };
-  options.onRecord?.(record.version);
+  options.onRecord?.(triaged.record.version);
 
   // D-10-03: the gate runs after triage (there must be a record and a
   // manifest entry to constrain) and before candidate resolution (a held
   // verdict must never reach the clone probe). Every other constraint branch
   // stays inside the leaf -- `preparePluginUpdate` is already close to
   // ESLint's cognitive-complexity cap.
-  const verdict = await judgeRanges(options, subject);
+  const constraintGate = selectConstraintGate(options);
+  const verdict = await constraintGate(
+    constraintGateOptions(options, {
+      plugin: options.plugin,
+      marketplace: options.marketplace,
+      entry: triaged.entry,
+      marketplaceRoot: marketplace.marketplaceRoot,
+      marketplaceSource: marketplace.source,
+      state,
+      locations: options.locations,
+    }),
+  );
   if (verdict.kind === "held") {
     return skippedCandidate(
-      { plugin: options.plugin, fromVersion: record.version },
+      { plugin: options.plugin, fromVersion: triaged.record.version },
       [verdict.cause],
       ["dependents constrain"],
     );
@@ -1613,37 +1363,97 @@ export async function preparePluginUpdate(
     return listedAtRecord;
   }
 
-  const first = await readOffer(options, subject, pinOf(verdict));
-  if ("partition" in first) {
-    return first;
-  }
-
-  const settled = await settleOffer(options, subject, verdict, first);
-  if ("partition" in settled) {
-    return settled;
-  }
-
-  const { offer, engineNote } = settled;
-  const constraint = constraintFromVerdict(
-    settled.belowCeiling === true ? withoutPin(verdict) : verdict,
+  const clone = makeUpdateCloneProbe(
+    options.cloneCacheSeam ?? {
+      resolvePluginPin,
+      materializePluginClone,
+      materializeOrRefreshPluginMirror,
+      materializePluginCommitCopy,
+    },
+    options.locations,
+    options.policy.refreshSource,
+    options.cloneCandidates,
+    updateCloneTransport(options),
   );
+  const { candidate, resolvedSha, pin } = await resolvePinnedUpdateCandidate(
+    triaged.entry,
+    marketplace,
+    clone,
+    verdict,
+    {
+      plugin: options.plugin,
+      fromVersion: triaged.record.version,
+      partial: options.partial === true || widensPartialGate(triaged.record),
+      mcpImplementation: options.mcpImplementation,
+      record: triaged.record,
+      readRecordDegradeBaseline: options.readRecordDegradeBaseline,
+      locations: options.locations,
+      ...(options.cloneCandidates !== undefined && {
+        cloneCandidates: options.cloneCandidates,
+      }),
+    },
+    options.pathPinProbe,
+  );
+  if ("partition" in candidate) {
+    return candidate;
+  }
+
+  const toVersion = await deriveUpdateToVersion(
+    triaged.entry,
+    candidate,
+    { marketplaceName: options.marketplace, marketplaceRoot: marketplace.marketplaceRoot },
+    resolvedSha,
+    pin,
+  );
+
+  const stageTwoHold = postFetchGuard(
+    verdict,
+    { toVersion, resolvedSha },
+    { plugin: options.plugin, fromVersion: triaged.record.version },
+    options.expectVersion,
+  );
+  if (stageTwoHold !== undefined) {
+    return stageTwoHold;
+  }
+
+  const revision = {
+    toVersion,
+    resolvedSha,
+    pluginRoot: candidate.pluginRoot,
+    resolvedVersion: pin?.version,
+    searchedReleaseTags: options.policy.searchReleaseTags,
+  };
+  if (await canSkipCandidate(options, triaged.entry, triaged.record, candidate, revision)) {
+    return {
+      partition: "unchanged",
+      name: options.plugin,
+      fromVersion: triaged.record.version,
+      toVersion,
+      declaresAgents: false,
+      declaresMcp: false,
+      // D-10-13: the ceiling disclosure, read from the SAME `verdict` local
+      // this function already holds -- never routed through `prepared`.
+      constraint: constraintFromVerdict(verdict),
+      declaresWorkflows: false,
+    };
+  }
+
   const prepared: PreparedPluginUpdate = {
     state,
-    record,
-    entry,
-    installable: offer.candidate,
-    fromVersion: record.version,
-    toVersion: offer.toVersion,
+    record: triaged.record,
+    entry: triaged.entry,
+    installable: candidate,
+    fromVersion: triaged.record.version,
+    toVersion,
     // D-10-17a: the ONE consumer of this slot is `update-swap.ts`'s
     // `updated`-outcome literal -- the prepared update is its only channel
     // back to the verdict this preflight already evaluated.
-    constraint,
-    ...(offer.resolvedSha !== undefined && { resolvedSha: offer.resolvedSha }),
-    ...(offer.pin !== undefined && { resolvedVersion: offer.pin.version }),
-    ...(engineNote !== undefined && { engineNote }),
+    constraint: constraintFromVerdict(verdict),
+    ...(resolvedSha !== undefined && { resolvedSha }),
+    ...(pin !== undefined && { resolvedVersion: pin.version }),
   };
-  return isRecordedButDisabled(record) && options.judgeOnly !== true
-    ? finishDisabledPreflight(options, prepared, constraint)
+  return isRecordedButDisabled(triaged.record) && options.judgeOnly !== true
+    ? finishDisabledPreflight(options, prepared, constraintFromVerdict(verdict))
     : prepared;
 }
 

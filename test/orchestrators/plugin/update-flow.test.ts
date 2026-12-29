@@ -10121,7 +10121,7 @@ test("D-10-18: two updatePlugins runs through one binding do not share a memo", 
       // act -- two SEPARATE single-plugin runs.
       await operations.updatePlugins({
         ctx,
-        run: { ...run, origin: { kind: "load", background: true } },
+        run,
         scope: "project",
         cwd,
         target: { kind: "plugin", plugin: "gitfoo", marketplace: "mp" },
@@ -16681,105 +16681,6 @@ test("D-SG-22: an autoupdate names each dependency row by the clone of its own k
     );
   });
 });
-
-for (const refused of [false, true]) {
-  test(`an update settles the compatible tag's dependencies before the swap (refused: ${refused})`, async (t) => {
-    await withHermeticHome(async () => {
-      // arrange
-      const cwd = await createCaseDir("compatible-update-");
-      t.after(() => rm(cwd, { recursive: true, force: true }));
-      const tag = path.join(cwd, "compatible");
-      const latest = path.join(cwd, "latest");
-      await seedConstrainedGitSiblings(cwd, "https://example.com/org/repo", tag);
-      await cp(tag, latest, { recursive: true });
-      await mkdir(path.join(tag, ".claude-plugin"));
-      await mkdir(path.join(latest, ".claude-plugin"));
-      await writeFile(
-        path.join(latest, ".claude-plugin", "plugin.json"),
-        JSON.stringify({
-          name: "gitfoo",
-          version: "1.2.0",
-          dependencies: ["new"],
-          engines: { "claude-code": ">=99.0.0" },
-        }),
-      );
-      await writeFile(
-        path.join(tag, ".claude-plugin", "plugin.json"),
-        JSON.stringify({ name: "gitfoo", version: "1.1.0", dependencies: ["old"] }),
-      );
-      const git = await installTagListingGit(t, [
-        `${SHA_NEW}\trefs/tags/gitfoo--v1.2.0`,
-        `${SHA_OLD}\trefs/tags/gitfoo--v1.1.0`,
-      ]);
-      const { ctx, run, notifications } = makeCtx();
-      const roots: string[] = [];
-      const operations = createPluginUpdateOperations(
-        createHooksRouting(createHooksRuntime(), { readHooksJson }),
-        createCompletionCache(),
-        undefined,
-        {},
-        (_args, prepared) => {
-          roots.push(prepared.installable.pluginRoot);
-          return Promise.resolve({
-            ...(refused
-              ? { kind: "refused" as const, cause: new Error("move refused") }
-              : { kind: "settled" as const }),
-            rows: [
-              {
-                status: "installed",
-                name: "old@mp",
-                version: "1.0.0-0123456789ab",
-                severity: "info",
-                needsReload: true,
-                dependencies: [],
-                cause: new Error("Earlier dependency release."),
-              },
-            ],
-          });
-        },
-      );
-
-      // act
-      await operations.updatePlugins({
-        ctx,
-        run,
-        scope: "project",
-        cwd,
-        target: { kind: "plugin", plugin: "gitfoo", marketplace: "mp" },
-        cloneCacheSeam: {
-          ...seamWith(createGitOps({ fixtureSourceDir: tag }).gitOps),
-          materializePluginClone: ({ pin }) => Promise.resolve(pin === SHA_NEW ? latest : tag),
-        },
-      });
-
-      // assert
-      assert.deepEqual(roots, [tag]);
-      assert.equal(await git.listings(), 1);
-      const state = await loadState(locationsFor("project", cwd).extensionRoot);
-      assert.equal(
-        state.marketplaces.mp?.plugins.gitfoo?.version,
-        refused ? "0.9.0" : "1.1.0-111111111111",
-      );
-      const message = notifications[0]?.message ?? "";
-      assert.ok(
-        message.includes(
-          "old@mp v1.0.0-0123456789ab (installed)\n    cause: Earlier dependency release.",
-        ),
-        message,
-      );
-      if (refused) {
-        assert.match(message, /gitfoo v0.9.0 \(failed\) \{dependency failed\}/);
-      } else {
-        assert.ok(
-          message.includes(
-            'constrained to the combined range (^1.0.0) -- required by "app@mp" -> 1.1.0 is the newest release that works with Claude Code',
-          ),
-          message,
-        );
-      }
-    });
-  });
-}
 
 test("autoupdate checks the new plugin and settled dependencies and preserves the swap on optional failure", async (t) => {
   await withHermeticHome(async () => {

@@ -12,8 +12,6 @@
 import { readFile, stat } from "node:fs/promises";
 import path from "node:path";
 
-import { valid } from "semver";
-
 import {
   parseDeclaredDependencies,
   parseOptionalDependencies,
@@ -304,24 +302,4 @@ export async function readInstalledCopyOptional(
     kind: "found",
     dependencies: parseOptionalDependencies(manifest, marketplace),
   }));
-}
-
-/** Reads only the tagged copy's own declaration inside its plugin directory. */
-export async function readReleaseDeclaration(
-  pluginRoot: string,
-  tagVersion: string,
-  reader: DependencyDeclarationReader = REAL_DEPENDENCY_DECLARATION_READER,
-): Promise<DeclarationLookupResult | undefined> {
-  const own = await readBoundedManifest(reader, copyManifestBoundary(pluginRoot));
-  if (own.kind !== "readable") {
-    return undefined;
-  }
-
-  const { version, dependencies } = own.manifest;
-  if (version !== undefined && (typeof version !== "string" || valid(version) !== tagVersion)) {
-    return undefined;
-  }
-
-  const declared = toClosureLookupResult(parseDeclaredDependencies(dependencies));
-  return declared.kind === "found" ? declared : undefined;
 }

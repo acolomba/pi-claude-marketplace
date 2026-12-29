@@ -9027,6 +9027,7 @@ for (const [mode, base, local, expectedBase, kept] of [
   ["apply", emptyLayer, emptyLayer, emptyLayer, false],
   ["sweep", emptyLayer, marketLayer, emptyLayer, false],
   ["local-only", emptyLayer, marketLayer, emptyLayer, false],
+  ["explicit", declaresX, emptyLayer, droppedX, false],
   ["other scope", emptyLayer, emptyLayer, emptyLayer, false],
   ["unreadable", emptyLayer, emptyLayer, emptyLayer, false],
   ["refused sweep", emptyLayer, emptyLayer, emptyLayer, true],
@@ -9087,9 +9088,11 @@ for (const [mode, base, local, expectedBase, kept] of [
         assert.doesNotMatch(notifications[0]?.message ?? "", /bring it back/u);
       }
 
-      if (mode === "local-only") {
-        assert.match(notifications[0]?.message ?? "", /app@mp lists it as optional/u);
-      }
+      const state = await loadState(locations.extensionRoot);
+      assert.deepStrictEqual(
+        state.declinedOptionalDependencies,
+        mode === "local-only" || mode === "explicit" || sweep ? ["x@mp"] : undefined,
+      );
     });
   });
 }

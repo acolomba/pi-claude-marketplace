@@ -102,11 +102,7 @@ import { loadMergedScopeConfig } from "../../persistence/config-merge.ts";
 import { locationsFor } from "../../persistence/locations.ts";
 import { declaredDependencies } from "../../shared/concerns/soft-dep.ts";
 import { hookDebugLog } from "../../shared/debug-log.ts";
-import {
-  EngineRangeError,
-  errorMessage,
-  WorkflowPlacementRefusedError,
-} from "../../shared/errors.ts";
+import { errorMessage, WorkflowPlacementRefusedError } from "../../shared/errors.ts";
 import {
   notify,
   notifyDiagnostic,
@@ -828,7 +824,6 @@ function pushInstallOutcomes(
     // other reconcile disable uses.
     outcomes.push({
       kind: "plugin-disabled",
-      ...(result.engineNote !== undefined && { engineNote: result.engineNote }),
       scope: op.scope,
       marketplace: op.marketplace,
       plugin: op.plugin,
@@ -1164,7 +1159,7 @@ interface PluginToggleAxes {
 type InstalledRowFacts = Pick<
   EnableDegradationSignals,
   "orphanRewake" | "hookTypeMismatch" | "hookMatcherMismatch" | "degradedKinds"
-> & { readonly componentNames?: ComponentNames; readonly engineNote?: string };
+> & { readonly componentNames?: ComponentNames };
 
 /**
  * SURF-05 / D-63-08 / WARN-01 / D-86-03: the component names and degradation signals an install
@@ -1178,7 +1173,6 @@ type InstalledRowFacts = Pick<
  */
 function installedRowFacts(result: InstalledRowFacts): InstalledRowFacts {
   return {
-    ...(result.engineNote !== undefined && { engineNote: result.engineNote }),
     ...(result.componentNames !== undefined && { componentNames: result.componentNames }),
     ...(result.orphanRewake === true && { orphanRewake: true }),
     ...(result.hookTypeMismatch === true && { hookTypeMismatch: true }),
@@ -1212,7 +1206,6 @@ function toggleFailureFields(result: {
   }
 
   const cause =
-    result.error instanceof EngineRangeError ||
     result.error instanceof WorkflowPlacementRefusedError
       ? result.error
       : redactedGitFailure(result.error);
@@ -2143,7 +2136,7 @@ async function runStep(
   });
   const clone = cloneNoteOf(transportContext.notes, pluginKey(move));
   const enable = step.enable;
-  if (enable === undefined || (!moveLanded(result, true) && !engineRefusal(result))) {
+  if (!moveLanded(result, enable !== undefined) || enable === undefined) {
     const landed = moveLanded(result, false);
     if (!landed) {
       run.failed.all.add(step.key);
@@ -2182,10 +2175,6 @@ async function runStep(
   });
 }
 
-function engineRefusal(outcome: PluginUpdateOutcome): boolean {
-  return outcome.partition === "skipped" && outcome.reasons.includes("engines mismatch");
-}
-
 function deferredStepRows(
   step: CascadeStep,
   move: PlannedMove,
@@ -2193,10 +2182,6 @@ function deferredStepRows(
   enabled: readonly PerEntryOutcome[],
   landed: boolean,
 ): readonly PerEntryOutcome[] {
-  if (engineRefusal(result)) {
-    return [...convergedMoveOutcomes(move, result), ...enabled];
-  }
-
   if (result.partition === "unchanged" && move.toCommit !== move.fromCommit) {
     // The pin did not move. Only the enable has a result to report.
     return enabled;

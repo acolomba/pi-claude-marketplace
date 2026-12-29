@@ -10,7 +10,6 @@ import { chmod, mkdir, rm, symlink, writeFile } from "node:fs/promises";
 import path from "node:path";
 import { test } from "node:test";
 
-import { CLAUDE_CODE_VERSION } from "../../../extensions/pi-claude-marketplace/domain/claude-code-version.ts";
 import { pluginCloneKey } from "../../../extensions/pi-claude-marketplace/domain/clone-key.ts";
 import {
   installedCopyReader,
@@ -728,14 +727,6 @@ const COLD_MOVES: readonly {
   readonly move: Partial<PlannedMove>;
 }[] = [
   {
-    title: "a pin whose entry range fits moves to the pin",
-    entry: {
-      source: { source: "url", url: DEMO_URL, sha: PINNED_COMMIT },
-      engines: { "claude-code": ">=1.0.0" },
-    },
-    move: { toVersion: "bbbbbbbbbbbb", toCommit: PINNED_COMMIT },
-  },
-  {
     title: "a changed commit pin moves to the version the entry declares",
     entry: { source: { source: "url", url: DEMO_URL, sha: PINNED_COMMIT }, version: "2.0.0" },
     move: { toVersion: "2.0.0", toCommit: PINNED_COMMIT },
@@ -775,58 +766,16 @@ for (const { title, entry, move } of COLD_MOVES) {
   });
 }
 
-test("offers a pin refused for an earlier Claude Code release again", async (t) => {
-  // arrange
-  const fixture = await createFixture(t, "new-engine");
-  const state = await stageGitDemo(
-    fixture,
-    { source: { source: "url", url: DEMO_URL, sha: PINNED_COMMIT } },
-    RECORDED_COMMIT,
-    { heldSha: PINNED_COMMIT, heldFor: "1.0.0" },
-  );
-
-  // act
-  const plan = await plannedMoves({
-    scope: "project",
-    state,
-    locations: fixture.locations,
-    mcpImplementation: "adapter",
-  });
-
-  // assert
-  assert.deepEqual(plan, {
-    moves: [
-      demoMove({ fromCommit: RECORDED_COMMIT, toCommit: PINNED_COMMIT, toVersion: "bbbbbbbbbbbb" }),
-    ],
-    holds: [],
-    declines: [],
-  });
-});
-
 const COLD_STAYS: readonly {
   readonly title: string;
   readonly entry: Record<string, unknown>;
   readonly heldSha?: string;
-  readonly heldFor?: string;
 }[] = [
-  {
-    title: "a pin refused for the followed release",
-    entry: { source: { source: "url", url: DEMO_URL, sha: PINNED_COMMIT } },
-    heldSha: PINNED_COMMIT,
-    heldFor: CLAUDE_CODE_VERSION,
-  },
   ...[undefined, "1.0.0", "2.0.0"].map((version) => ({
     title: `a judged pin with ${version ?? "no entry version"}`,
     entry: { source: { source: "url", url: DEMO_URL, sha: PINNED_COMMIT }, version },
     heldSha: PINNED_COMMIT,
   })),
-  {
-    title: "a pin whose entry needs a newer engine",
-    entry: {
-      source: { source: "url", url: DEMO_URL, sha: PINNED_COMMIT },
-      engines: { "claude-code": ">=99.0.0" },
-    },
-  },
   {
     title: "the recorded commit pin and version",
     entry: { source: { source: "url", url: DEMO_URL, sha: RECORDED_COMMIT }, version: "1.0.0" },
@@ -837,13 +786,12 @@ const COLD_STAYS: readonly {
   },
 ];
 
-for (const { title, entry, heldSha, heldFor } of COLD_STAYS) {
+for (const { title, entry, heldSha } of COLD_STAYS) {
   test(`D-11: with no cached tree, an entry naming ${title} is not a move`, async (t) => {
     // arrange
     const fixture = await createFixture(t, "git-cold-stay");
     const state = await stageGitDemo(fixture, entry, RECORDED_COMMIT, {
       ...(heldSha !== undefined && { heldSha }),
-      ...(heldFor !== undefined && { heldFor }),
     });
 
     // act
@@ -3447,102 +3395,3 @@ test("D-PL2-18: a waiting record's move whose enable did not come is still a ste
     { key: "bapp@tools", move: toolsMove("bapp") },
   ]);
 });
-
-const NEW_ENGINE = { "claude-code": ">=99.0.0" };
-
-for (const [label, source, manifest, expected] of [
-  ["a manifest that needs a newer release", "https://example.com/tools.git", NEW_ENGINE, false],
-  ["an entry that needs a newer release", "https://example.com/tools.git", undefined, false],
-  ["a compatible manifest", "https://example.com/tools.git", { "claude-code": ">=1.0.0" }, true],
-  ["a local marketplace", "./tools", NEW_ENGINE, true],
-] as const) {
-  test(`plans the path update according to the engines of ${label}`, async (t) => {
-    // arrange
-    const fixture = await createFixture(t, "path-engines");
-    const mp = await stageMarketplace(fixture, "tools", [
-      { name: "demo", source: "./demo", engines: NEW_ENGINE },
-    ]);
-    const root = path.join(mp.marketplaceRoot, "demo");
-    await writeUnder(
-      path.join(root, ".claude-plugin", "plugin.json"),
-      JSON.stringify({ name: "demo", version: "1.1.0", engines: manifest }),
-    );
-    const state = stateOf({ ...mp, source, plugins: { demo: pluginRecord(root) } });
-
-    // act
-    const plan = await plannedMoves({
-      scope: "project",
-      state,
-      locations: fixture.locations,
-      mcpImplementation: "adapter",
-    });
-
-    // assert
-    assert.deepEqual(plan, { moves: expected ? [demoMove()] : [], holds: [], declines: [] });
-  });
-}
-
-test("a dependent does not hold a release whose engines already rule it out", async (t) => {
-  // arrange
-  const fixture = await createFixture(t, "engine-before-hold");
-  const state = await stageTools(fixture, APP_HOLDS_LIB);
-  await writeUnder(
-    path.join(marketplaceRootOf(fixture, "tools"), "lib", ".claude-plugin", "plugin.json"),
-    JSON.stringify({ name: "lib", version: "2.0.0", engines: NEW_ENGINE }),
-  );
-
-  // act
-  const plan = await plannedMoves({
-    scope: "project",
-    state,
-    locations: fixture.locations,
-    mcpImplementation: "adapter",
-  });
-
-  // assert
-  assert.deepEqual(plan, { moves: [], holds: [], declines: [] });
-});
-
-for (const recorded of [true, false]) {
-  test(`checks mirror engines only for a different release (recorded ${recorded})`, async (t) => {
-    // arrange
-    const fixture = await createFixture(t, "mirror-engines");
-    const { head, mirrorDirectory } = await seedWarmMirror(fixture.locations, DEMO_URL, {
-      name: "demo",
-      version: recorded ? "1.0.0" : "2.0.0",
-      engines: NEW_ENGINE,
-    });
-    await stageComponents(mirrorDirectory, ["skills"]);
-    const state = await stageGitDemo(
-      fixture,
-      { source: { source: "url", url: DEMO_URL } },
-      recorded ? head : RECORDED_COMMIT,
-      { compatibility: { installable: true, notes: [], supported: [], unsupported: ["skills"] } },
-    );
-
-    // act
-    const plan = await plannedMoves({
-      scope: "project",
-      state,
-      locations: fixture.locations,
-      mcpImplementation: "adapter",
-    });
-
-    // assert
-    assert.deepEqual(plan, {
-      moves: recorded
-        ? [
-            demoMove({
-              fromCommit: head,
-              toCommit: head,
-              toVersion: "1.0.0",
-              revisionChanged: false,
-              grew: true,
-            }),
-          ]
-        : [],
-      holds: [],
-      declines: [],
-    });
-  });
-}

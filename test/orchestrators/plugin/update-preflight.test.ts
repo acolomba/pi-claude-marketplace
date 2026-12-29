@@ -7,14 +7,11 @@ import test from "node:test";
 
 import lockfile from "proper-lockfile";
 
-import { CLAUDE_CODE_VERSION } from "../../../extensions/pi-claude-marketplace/domain/claude-code-version.ts";
-import { recordedVersionSatisfies } from "../../../extensions/pi-claude-marketplace/domain/dependency-range.ts";
 import { pathSource } from "../../../extensions/pi-claude-marketplace/domain/source.ts";
 import { createPluginTransportContext } from "../../../extensions/pi-claude-marketplace/orchestrators/github-transport.ts";
 import {
   isUpdatePreflightOutcome,
   preparePluginUpdate,
-  updateMaterialization,
 } from "../../../extensions/pi-claude-marketplace/orchestrators/plugin/update-preflight.ts";
 import { locationsFor } from "../../../extensions/pi-claude-marketplace/persistence/locations.ts";
 import {
@@ -48,13 +45,6 @@ import type { GitFailure } from "../../../extensions/pi-claude-marketplace/share
 import type { TestContext } from "node:test";
 
 type PluginRecord = ExtensionState["marketplaces"][string]["plugins"][string];
-
-const NEWER_ENGINE = { engines: { "claude-code": ">=99.0.0" } };
-const REMOTE_MARKETPLACE = {
-  kind: "url",
-  raw: "https://example.com/tools.git",
-  url: "https://example.com/tools.git",
-};
 
 /** `update`'s knobs on the shared runner (D-18-04). */
 const UPDATE_POLICY = {
@@ -548,12 +538,7 @@ test("UPDT-01: a no-tag repository is still gated by the post-fetch guard", asyn
   // arrange -- the manifest and the plugin's own materialized version both
   // resolve to "5.0.0", outside the range a no-satisfying-tag `admits`
   // verdict (no `pin`) folds from its declared dependents.
-  const seed = await seedUpdate({
-    installed: installedRecord("1.0.0"),
-    version: "5.0.0",
-    marketplaceSource: REMOTE_MARKETPLACE,
-    pluginJson: NEWER_ENGINE,
-  });
+  const seed = await seedUpdate({ installed: installedRecord("1.0.0"), version: "5.0.0" });
   t.after(() => rm(seed.cwd, { force: true, recursive: true }));
   const constraintGate: PreparePluginUpdateOptions["constraintGate"] = () =>
     Promise.resolve({
@@ -2355,6 +2340,27 @@ test("D-10-18: the run-scoped tag memos reach the gate as the SAME objects the c
   assert.strictEqual(received[0]?.marketplaceTagMemo, constraintMarketplaceTagMemo);
 });
 
+test("the constraint gate call omits both tag memos when the caller supplies neither", async (t) => {
+  // arrange -- the conditional spread in `constraintGateOptions` must add
+  // NOTHING when no memo was threaded, exactly like every other optional
+  // field on this call.
+  const seed = await seedUpdate({ installed: installedRecord("1.0.0") });
+  t.after(() => rm(seed.cwd, { force: true, recursive: true }));
+  const received: unknown[] = [];
+  const constraintGate: PreparePluginUpdateOptions["constraintGate"] = (gateOptions) => {
+    received.push(gateOptions);
+    return Promise.resolve({ kind: "unconstrained" });
+  };
+
+  // act
+  await prepare(seed, { constraintGate });
+
+  // assert -- `received[0]` is always the object literal `constraintGate`
+  // pushed above, never anything else.
+  assert.strictEqual(Object.hasOwn(received[0] as object, "tagMemo"), false);
+  assert.strictEqual(Object.hasOwn(received[0] as object, "marketplaceTagMemo"), false);
+});
+
 test("UPD-DEP-D1: the requesters reach the constraint gate as the caller supplied them", async (t) => {
   // arrange
   const seed = await seedUpdate({ installed: installedRecord("1.0.0") });
@@ -2818,7 +2824,6 @@ test("swallows disabled clone cleanup failure after persisting the new pin", asy
   const sha = "3333333333333333333333333333333333333333";
   const record = {
     heldSha: "a".repeat(40),
-    heldFor: "2.1.0",
     ...installedRecord("000000000000", false),
     resolvedSha: "0".repeat(40),
   };
@@ -2847,7 +2852,6 @@ test("swallows disabled clone cleanup failure after persisting the new pin", asy
   const refreshed = (await loadState(seed.locations.extensionRoot)).marketplaces.mp?.plugins.hello;
   assert.strictEqual(refreshed?.resolvedSha, sha);
   assert.equal(refreshed?.heldSha, undefined);
-  assert.equal(refreshed?.heldFor, undefined);
   assert.strictEqual(refreshed?.version, "2.0.0");
 });
 
@@ -3585,442 +3589,3 @@ test("D-SG-19: an update source with no transport context plans every clone step
     })),
   );
 });
-
-for (const [label, version, enabled] of [
-  ["new version", "1.0.0", true],
-  ["new root", "2.0.0", true],
-  ["disabled plugin", "1.0.0", false],
-] as const) {
-  test(`refuses incompatible engines for a ${label} and keeps the installation`, async (t) => {
-    // arrange
-    const seed = await seedUpdate({
-      installed: installedRecord(version, enabled),
-      marketplaceSource: REMOTE_MARKETPLACE,
-      pluginJson: NEWER_ENGINE,
-    });
-    t.after(() => rm(seed.cwd, { recursive: true, force: true }));
-    const before = await readFile(seed.locations.stateJsonPath, "utf8");
-
-    // act
-    const outcome = await prepare(seed, { constraintGate: ADMITTING_GATE });
-
-    // assert
-    assert.ok("partition" in outcome && outcome.partition === "skipped");
-    assert.deepEqual(outcome.reasons, ["engines mismatch"]);
-    assert.equal(outcome.fromVersion, version);
-    assert.match(outcome.notes.join(" "), /"hello" 2.0.0 needs Claude Code >=99.0.0/);
-    assert.equal(await readFile(seed.locations.stateJsonPath, "utf8"), before);
-    assert.ok(fs.existsSync(seed.pluginRoot));
-  });
-}
-
-for (const [label, policy, renamed, expected] of [
-  ["an update", UPDATE_POLICY, false, "unchanged"],
-  ["a reinstall", REINSTALL_POLICY, false, undefined],
-  ["a name change", UPDATE_POLICY, true, undefined],
-] as const) {
-  test(`ignores incompatible engines at the recorded release for ${label}`, async (t) => {
-    // arrange
-    const seed = await seedUpdate({
-      installed: (resolvedSource) => ({
-        ...installedRecord("2.0.0"),
-        resolvedSource,
-        ...(renamed && { manifestName: "old" }),
-      }),
-      marketplaceSource: REMOTE_MARKETPLACE,
-      pluginJson: NEWER_ENGINE,
-    });
-    t.after(() => rm(seed.cwd, { recursive: true, force: true }));
-
-    // act
-    const outcome = await prepare(seed, { policy });
-
-    // assert
-    assert.equal("partition" in outcome ? outcome.partition : undefined, expected);
-    assert.equal("engineNote" in outcome, false);
-  });
-}
-
-test("names the release tag when the offered copy needs a newer engine", async (t) => {
-  // arrange
-  const seed = await seedUpdate({
-    installed: installedRecord("1.0.0"),
-    marketplaceSource: REMOTE_MARKETPLACE,
-    version: "1.2.0",
-    pluginJson: NEWER_ENGINE,
-  });
-  t.after(() => rm(seed.cwd, { recursive: true, force: true }));
-
-  // act
-  const outcome = await prepare(seed, {
-    constraintGate: pathPinGate,
-    pathPinProbe: () =>
-      Promise.resolve({
-        kind: "materialized",
-        pluginRoot: seed.pluginRoot,
-        resolvedSha: "path-tag-oid",
-      }),
-  });
-
-  // assert
-  assert.ok("partition" in outcome && outcome.partition === "skipped");
-  assert.match(outcome.notes.join(" "), /"hello" 1.2.0 needs Claude Code/);
-});
-
-for (const range of [">=99.0.0", ">=1.0.0"]) {
-  test(`prepares a local update with a note only for an incompatible range (${range})`, async (t) => {
-    // arrange
-    const seed = await seedUpdate({
-      installed: installedRecord("1.0.0"),
-      pluginJson: { engines: { "claude-code": range } },
-    });
-    t.after(() => rm(seed.cwd, { recursive: true, force: true }));
-
-    // act
-    const outcome = await prepare(seed);
-
-    // assert
-    assert.ok(!("partition" in outcome));
-    if (range === ">=99.0.0") {
-      assert.match(outcome.engineNote ?? "", /marketplace is a local folder/);
-    } else {
-      assert.equal("engineNote" in outcome, false);
-    }
-  });
-}
-
-for (const situation of [
-  "new pin",
-  "unpinned",
-  "dependency preview",
-  "lock held",
-  "previous release",
-  "already judged",
-  "same version",
-] as const) {
-  test(`settles a git offer with incompatible engines in a local marketplace (${situation})`, async (t) => {
-    // arrange
-    const sha = "1".repeat(40);
-    const url = "https://example.com/hello";
-    const pinned = situation !== "unpinned";
-    const same = situation === "same version";
-    const previous = same || situation === "previous release";
-    const preview = situation === "dependency preview";
-    const seed = await seedUpdate({
-      installed: {
-        ...installedRecord(same ? "2.0.0" : "1.0.0"),
-        resolvedSha: "0".repeat(40),
-        ...(previous && { heldSha: sha, heldFor: "1.0.0" }),
-        ...(situation === "already judged" && { heldSha: sha, heldFor: CLAUDE_CODE_VERSION }),
-      },
-      source: { source: "url", url, ...(pinned && { sha }) },
-      pluginJson: NEWER_ENGINE,
-    });
-    t.after(() => rm(seed.cwd, { recursive: true, force: true }));
-    const before = await loadState(seed.locations.extensionRoot);
-    const bytes = JSON.stringify(before);
-    await writeFile(seed.locations.stateJsonPath, bytes);
-    if (situation === "lock held") {
-      const unlock = await lockfile.lock(seed.locations.extensionRoot, {
-        lockfilePath: seed.locations.stateLockFile,
-        realpath: false,
-      });
-      t.after(() => unlock());
-    }
-
-    const cloneCacheSeam: UpdateCloneCacheSeam = {
-      resolvePluginPin: () => Promise.resolve({ cloneUrl: url, pin: sha }),
-      materializePluginClone: () => Promise.resolve(seed.pluginRoot),
-      materializeOrRefreshPluginMirror: () =>
-        Promise.resolve({ pluginRoot: seed.pluginRoot, resolvedSha: sha }),
-      materializePluginCommitCopy: () => Promise.resolve(seed.pluginRoot),
-    };
-
-    // act
-    const outcome = await prepare(seed, {
-      constraintGate: ADMITTING_GATE,
-      cloneCacheSeam,
-      ...(preview && { judgeOnly: true }),
-      cleanupClones: () => rm(seed.pluginRoot, { recursive: true }),
-    });
-
-    // assert
-    assert.ok("partition" in outcome);
-    assert.equal(outcome.partition, same ? "unchanged" : "skipped");
-    if (outcome.partition === "skipped") {
-      assert.deepEqual(outcome.reasons, ["engines mismatch"]);
-    }
-
-    assert.equal(fs.existsSync(seed.pluginRoot), preview);
-    if (!pinned || preview || situation === "lock held" || situation === "already judged") {
-      assert.equal(await readFile(seed.locations.stateJsonPath, "utf8"), bytes);
-    } else {
-      const record = before.marketplaces.mp?.plugins.hello;
-      assert.ok(record);
-      record.heldSha = sha;
-      if (same) {
-        delete record.heldFor;
-      } else {
-        record.heldFor = CLAUDE_CODE_VERSION;
-      }
-
-      assert.deepEqual(await loadState(seed.locations.extensionRoot), before);
-    }
-  });
-}
-
-for (const [label, policy, installed] of [
-  ["background", updateMaterialization({ origin: { kind: "load", background: true } }), "1.0.0"],
-  ["catalog", { ...UPDATE_POLICY, searchReleaseTags: false }, "1.0.0"],
-  ["unknown version", UPDATE_POLICY, "unknown"],
-] as const) {
-  test(`an engine refusal makes no further probe for ${label}`, async (t) => {
-    // arrange
-    const seed = await seedUpdate({
-      installed: installedRecord(installed),
-      marketplaceSource: REMOTE_MARKETPLACE,
-      pluginJson: NEWER_ENGINE,
-    });
-    t.after(() => rm(seed.cwd, { recursive: true, force: true }));
-    let calls = 0;
-
-    // act
-    const outcome = await prepare(seed, {
-      policy,
-      constraintGate: () => {
-        calls += 1;
-        return Promise.resolve({ kind: "unconstrained" });
-      },
-    });
-
-    // assert
-    assert.equal(calls, 1);
-    assert.ok("partition" in outcome && outcome.partition === "skipped");
-    assert.deepEqual(outcome.reasons, ["engines mismatch"]);
-  });
-}
-
-for (const [label, good, expected, attempts] of [
-  ["fifth release", 5, "1.1.0-oid1", 5],
-  ["sixth release", 6, "skipped", 5],
-  ["failed download", 0, "skipped", 1],
-  ["changed plan", 1, "failed", 1],
-  ["matching plan", 1, "1.5.0-oid5", 1],
-] as const) {
-  test(`a bounded search checks the actual tag before a move (${label})`, async (t) => {
-    // arrange
-    const seed = await seedUpdate({
-      installed: installedRecord("1.0.0"),
-      marketplaceSource: REMOTE_MARKETPLACE,
-      pluginJson: NEWER_ENGINE,
-    });
-    t.after(() => rm(seed.cwd, { recursive: true, force: true }));
-    const tag = path.join(seed.cwd, "tag");
-    await cp(seed.pluginRoot, tag, { recursive: true });
-    const memos = new Set<unknown>();
-    const bounds: (readonly string[])[] = [];
-    const clones = new Set<string>();
-    let downloads = 0;
-
-    // act
-    const outcome = await prepare(seed, {
-      policy: updateMaterialization({ origin: { kind: "load" } }),
-      move: { expectVersion: label === "changed plan" ? "1.5.0-other" : expected },
-      cloneCandidates: clones,
-      constraintGate: (gate) => {
-        memos.add(gate.marketplaceTagMemo);
-        if (gate.releaseBounds === undefined) {
-          return Promise.resolve({ kind: "unconstrained" });
-        }
-
-        bounds.push(gate.releaseBounds);
-        const n = 6 - bounds.length;
-        return Promise.resolve({
-          kind: "admits",
-          range: "^1.0.0",
-          holders: [],
-          pin: { oid: `oid${n}`, version: `1.${n}.0` },
-          fellBackToCurrentCopy: false,
-          disclosure: "internal",
-        });
-      },
-      pathPinProbe: async ({ tagOid, onCloneCreated }) => {
-        downloads += 1;
-        if (good === 0) {
-          throw new Error("offline");
-        }
-
-        onCloneCreated?.(tagOid);
-        if (downloads === 2) {
-          return {
-            kind: "materialized",
-            pluginRoot: path.join(seed.cwd, "absent"),
-            resolvedSha: tagOid,
-          };
-        }
-
-        const version = downloads === good ? `1.${6 - downloads}.0` : "0.0.1";
-        await writeFile(
-          path.join(tag, ".claude-plugin", "plugin.json"),
-          JSON.stringify({ name: "earlier", version, dependencies: ["old"] }),
-        );
-        return { kind: "materialized", pluginRoot: tag, resolvedSha: tagOid };
-      },
-    });
-
-    // assert
-    assert.equal(downloads, attempts);
-    assert.equal(memos.size, 1);
-    assert.equal(memos.has(undefined), false);
-    assert.deepEqual(bounds[0], [">1.0.0", "<2.0.0-0"]);
-    assert.equal("partition" in outcome ? outcome.partition : outcome.toVersion, expected);
-    if (!("partition" in outcome)) {
-      assert.equal(outcome.installable.pluginRoot, tag);
-      assert.equal(outcome.installable.manifestName, "earlier");
-      assert.equal(outcome.constraint, undefined);
-      assert.match(outcome.engineNote ?? "", /Release 2.0.0 needs Claude Code/);
-      assert.equal(clones.size, attempts);
-    }
-  });
-}
-
-test("a git release below the dependent's ceiling keeps its own commit and the real constraint", async (t) => {
-  // arrange
-  const url = "https://example.com/tagged";
-  const seed = await seedUpdate({
-    installed: installedRecord("1.0.0"),
-    source: { source: "url", url },
-    pluginJson: NEWER_ENGINE,
-  });
-  t.after(() => rm(seed.cwd, { recursive: true, force: true }));
-  const tag = path.join(seed.cwd, "tag");
-  await cp(seed.pluginRoot, tag, { recursive: true });
-  await writeFile(
-    path.join(tag, ".claude-plugin", "plugin.json"),
-    JSON.stringify({ name: "hello", version: "1.1.0" }),
-  );
-  const pins: string[] = [];
-
-  // act
-  const prepared = await prepare(seed, {
-    constraintGate: ({ releaseBounds }) =>
-      Promise.resolve({
-        kind: "admits",
-        range: "^1.0.0",
-        holders: [{ key: "app@mp", range: "^1.0.0", disabled: false }],
-        pin:
-          releaseBounds === undefined
-            ? { oid: "new", version: "1.2.0" }
-            : { oid: "old", version: "1.1.0" },
-        fellBackToCurrentCopy: false,
-        disclosure: "highest",
-      }),
-    cloneCacheSeam: {
-      resolvePluginPin: ({ source }) => Promise.resolve({ cloneUrl: url, pin: source.sha }),
-      materializePluginClone: ({ pin }) => {
-        pins.push(pin);
-        return Promise.resolve(pin === "new" ? seed.pluginRoot : tag);
-      },
-      materializeOrRefreshPluginMirror: () => Promise.reject(new Error("unexpected mirror")),
-      materializePluginCommitCopy: () => Promise.reject(new Error("unexpected copy")),
-    },
-  });
-
-  // assert
-  assert.deepEqual(pins, ["new", "old"]);
-  assert.ok(!("partition" in prepared));
-  assert.equal(prepared.resolvedSha, "old");
-  assert.equal(
-    prepared.constraint?.disclosure,
-    'constrained to the combined range (^1.0.0) -- required by "app@mp"',
-  );
-  assert.match(prepared.engineNote ?? "", /Release 1.2.0 needs Claude Code/);
-});
-
-test("an offer without a version leaves only the installed floor for the first probe", async (t) => {
-  // arrange
-  const seed = await seedUpdate({
-    installed: installedRecord("1.0.0"),
-    marketplaceSource: REMOTE_MARKETPLACE,
-    pluginJson: { ...NEWER_ENGINE, version: undefined },
-  });
-  t.after(() => rm(seed.cwd, { recursive: true, force: true }));
-  const catalog = path.join(seed.cwd, "marketplace", ".claude-plugin", "marketplace.json");
-  await writeFile(catalog, (await readFile(catalog, "utf8")).replace(',"version":"2.0.0"', ""));
-  const probes: (readonly string[] | undefined)[] = [];
-
-  // act
-  const outcome = await prepare(seed, {
-    constraintGate: ({ releaseBounds }) => {
-      probes.push(releaseBounds);
-      return Promise.resolve({ kind: "unconstrained" });
-    },
-  });
-
-  // assert
-  assert.deepEqual(probes, [undefined, [">1.0.0"]]);
-  assert.ok("partition" in outcome && outcome.partition === "skipped");
-});
-
-for (const [label, policy, installed, enabled, bound, selected] of [
-  ["update at equality", UPDATE_POLICY, "1.2.0", true, ">1.2.0", false],
-  ["reinstall at equality", REINSTALL_POLICY, "1.2.0", true, ">=1.2.0", true],
-  ["reinstall below the record", REINSTALL_POLICY, "1.5.0", true, ">=1.5.0", false],
-  ["disabled upgrade", UPDATE_POLICY, "1.0.0", false, ">1.0.0", true],
-  ["disabled refusal", UPDATE_POLICY, "1.5.0", false, ">1.5.0", false],
-] as const) {
-  test(`the recorded tag sets the lower bound for a ${label}`, async (t) => {
-    // arrange
-    const seed = await seedUpdate({
-      installed: {
-        ...installedRecord(`${installed}-0123456789ab`, enabled),
-        resolvedVersion: installed,
-        resolvedSha: "0123456789ab".repeat(3) + "0123",
-      },
-      marketplaceSource: REMOTE_MARKETPLACE,
-      pluginJson: NEWER_ENGINE,
-    });
-    t.after(() => rm(seed.cwd, { recursive: true, force: true }));
-    const before = await readFile(seed.locations.stateJsonPath, "utf8");
-    const tag = path.join(seed.cwd, "tag");
-    await cp(seed.pluginRoot, tag, { recursive: true });
-    await writeFile(
-      path.join(tag, ".claude-plugin", "plugin.json"),
-      JSON.stringify({ name: "hello", version: "1.2.0" }),
-    );
-    const bounds: (readonly string[])[] = [];
-
-    // act
-    const outcome = await prepare(seed, {
-      policy,
-      constraintGate: (gate) => {
-        if (gate.releaseBounds === undefined) {
-          return ADMITTING_GATE(gate);
-        }
-
-        bounds.push(gate.releaseBounds);
-        return recordedVersionSatisfies("1.2.0", gate.releaseBounds.join(" "))
-          ? pathPinGate(gate)
-          : ADMITTING_GATE(gate);
-      },
-      pathPinProbe: ({ tagOid }) =>
-        Promise.resolve({ kind: "materialized", pluginRoot: tag, resolvedSha: tagOid }),
-    });
-
-    // assert
-    assert.deepEqual(bounds, [[bound, "<2.0.0-0"]]);
-    if (!selected) {
-      assert.ok("partition" in outcome && outcome.partition === "skipped");
-      assert.deepEqual(outcome.reasons, ["engines mismatch"]);
-      assert.equal(await readFile(seed.locations.stateJsonPath, "utf8"), before);
-    } else if (enabled) {
-      assert.ok(!("partition" in outcome));
-      assert.equal(outcome.resolvedVersion, "1.2.0");
-    } else {
-      const record = (await loadState(seed.locations.extensionRoot)).marketplaces.mp?.plugins.hello;
-      assert.equal(record?.enabled, false);
-      assert.equal(record?.resolvedVersion, "1.2.0");
-      assert.equal(record?.resolvedSha, "path-tag-oid");
-    }
-  });
-}

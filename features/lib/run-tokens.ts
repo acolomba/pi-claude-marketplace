@@ -7,7 +7,7 @@
  * tokens are replaced does not matter. A typed command has
  * each token expanded to its value, and a result value is projected back to
  * the token by exact substring, so only that exact value reads as the token
- * (D-03). `{claude code release}` stands for the release the extension follows.
+ * (D-03).
  * `{scenario time}` stands for any timestamp inside the scenario's window,
  * from the world's construction to the check (D-05). A revision token such as
  * `{ghp revision 1}` stands for the first 12 hex digits of the commit of a
@@ -45,7 +45,6 @@
 
 import path from "node:path";
 
-import { CLAUDE_CODE_VERSION } from "../../extensions/pi-claude-marketplace/domain/claude-code-version.ts";
 import { STATE_SCHEMA_VERSION } from "../../extensions/pi-claude-marketplace/persistence/state-io.ts";
 
 /** The values the tokens stand for in one scenario. */
@@ -79,11 +78,6 @@ const PROJECT_DIR_TOKEN = "{project dir}";
 const AGENT_DIR_TOKEN = "{agent dir}";
 const GIT_HOST_TOKEN = "{git host}";
 const SCENARIO_TIME_TOKEN = "{scenario time}";
-const CLAUDE_CODE_RELEASE = new RegExp(
-  String.raw`\bClaude Code ${CLAUDE_CODE_VERSION.replaceAll(".", "\\.")}(?![\w+-]|\.\w)`,
-  "gu",
-);
-
 const NEWER_SCHEMA_VERSION_TOKEN = "{newer schema version}";
 // The generation after this build's, as a warning or refusal text names it.
 const NEWER_SCHEMA_VERSION_TEXT = new RegExp(
@@ -245,7 +239,6 @@ export function projectGitOutputLines(text: string): string {
  * Projects the result value `value` of the field `key` back to tokens. A
  * `lastUpdatedAt` inside the scenario's window becomes `{scenario time}`. A
  * `found` that is the generation after this build's becomes
- * `{claude code release}` replaces the exact followed release after Claude Code.
  * `{newer schema version}`, the value the newer-schema step writes, which
  * moves whenever the generation is raised (GEN-02), and so does that
  * generation in the words `schema version <generation>` of any other value.
@@ -279,7 +272,6 @@ export function projectTokens(key: string, value: string, tokens: RunTokens): st
     NEWER_SCHEMA_VERSION_TEXT,
     `schema version ${NEWER_SCHEMA_VERSION_TOKEN}`,
   );
-  projected = projected.replaceAll(CLAUDE_CODE_RELEASE, "Claude Code {claude code release}");
   for (const [token, standsFor] of tokens.errors) {
     projected = projected
       .replaceAll(standsFor, token)

@@ -77,8 +77,6 @@ export interface UpdateConstraintOptions {
   readonly requesters?: readonly ConstraintRequester[];
   /** WR-1: the versions a dependency plan ruled out for the move. */
   readonly excludedVersions?: readonly string[] | undefined;
-  /** D-CPL5-06: the ranges a search for an earlier release stays inside. */
-  readonly releaseBounds?: readonly string[];
 }
 
 // D-PL2-06: the holders are read from their installed copies, so an update is

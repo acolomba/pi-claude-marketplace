@@ -193,8 +193,6 @@ const EXPECTED_REASONS = [
   "workflow folder shared",
   "workflow name taken",
   "workflow kept",
-  // D-CPL5-06
-  "engines mismatch",
   // D-CPL5-09
   "removed from marketplace",
   "renamed",

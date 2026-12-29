@@ -1,8 +1,3 @@
-import {
-  earlierReleaseNote,
-  engineRangeError,
-  localFolderEngineNote,
-} from "../../../../extensions/pi-claude-marketplace/domain/engine-range.ts";
 import { UPDATE_CONTEXT } from "../../../../extensions/pi-claude-marketplace/orchestrators/plugin/update.messaging.ts";
 import { presentUpdateNoOp } from "../../../../extensions/pi-claude-marketplace/shared/notification-present.ts";
 import { notifyUpdateNoOpWithContext } from "../../../../extensions/pi-claude-marketplace/shared/notify-context.ts";
@@ -395,6 +390,7 @@ export const PLUGIN_UPDATE_FIXTURES: FixtureMap = {
     // UPR-02: a same-version move to a new commit names both short commits.
     "update-same-version-new-commit": {
       pi: piWithBothLoaded(),
+      expectedSeverity: "warning",
       message: {
         label: "Plugin update",
         cardinality: "plural",
@@ -406,7 +402,10 @@ export const PLUGIN_UPDATE_FIXTURES: FixtureMap = {
             plugins: [
               {
                 status: "updated",
-                severity: "info",
+                severity: "warning",
+                cause: new Error(
+                  "Update references to the old names. Check agent memory folders and disabled MCP servers before reloading.",
+                ),
                 needsReload: true,
                 name: "git-plugin",
                 from: "1.0.0",
@@ -426,6 +425,7 @@ export const PLUGIN_UPDATE_FIXTURES: FixtureMap = {
 
     "update-component-names": {
       pi: piWithBothLoaded(),
+      expectedSeverity: "warning",
       message: {
         label: "Plugin update",
         cardinality: "plural",
@@ -437,7 +437,10 @@ export const PLUGIN_UPDATE_FIXTURES: FixtureMap = {
             plugins: [
               {
                 status: "updated",
-                severity: "info",
+                severity: "warning",
+                cause: new Error(
+                  "Update references to the old names. Check agent memory folders and disabled MCP servers before reloading.",
+                ),
                 needsReload: true,
                 name: "acme-tools",
                 from: "1.0.0",
@@ -447,7 +450,10 @@ export const PLUGIN_UPDATE_FIXTURES: FixtureMap = {
               },
               {
                 status: "updated",
-                severity: "info",
+                severity: "warning",
+                cause: new Error(
+                  "Update references to the old names. Check agent memory folders and disabled MCP servers before reloading.",
+                ),
                 needsReload: true,
                 name: "demo",
                 from: "1.0.0",
@@ -768,97 +774,6 @@ export const PLUGIN_UPDATE_FIXTURES: FixtureMap = {
       },
     },
 
-    "update-held-by-engines": {
-      pi: piWithBothLoaded(),
-      expectedSeverity: "warning",
-      message: {
-        label: "Plugin update",
-        cardinality: "single",
-        marketplaces: [
-          {
-            name: "tools",
-            scope: "project",
-            plugins: [
-              {
-                status: "skipped",
-                severity: "warning",
-                needsReload: false,
-                name: "tool",
-                version: "1.0.0",
-                reasons: ["engines mismatch"],
-                cause: engineRangeError("tool", "2.0.0", { range: ">=2.1.400", needsNewer: true }),
-              },
-            ],
-          },
-        ],
-      },
-    },
-
-    "update-with-engines-note": {
-      pi: piWithBothLoaded(),
-      message: {
-        label: "Plugin update",
-        cardinality: "single",
-        marketplaces: [
-          {
-            name: "tools",
-            scope: "project",
-            plugins: [
-              {
-                status: "updated",
-                severity: "info",
-                needsReload: true,
-                name: "tool",
-                from: "1.0.0",
-                to: "2.0.0",
-                dependencies: [],
-
-                cause: new Error(
-                  localFolderEngineNote("tool", "2.0.0", { range: ">=2.1.400", needsNewer: true }),
-                ),
-              },
-            ],
-          },
-        ],
-      },
-    },
-
-    "update-with-earlier-release": {
-      pi: piWithBothLoaded(),
-      message: {
-        label: "Plugin update",
-        cardinality: "single",
-        marketplaces: [
-          {
-            name: "tools",
-            scope: "project",
-            plugins: [
-              {
-                status: "updated",
-                severity: "info",
-                needsReload: true,
-                name: "lib",
-                from: "1.0.0",
-                to: "1.1.0-0123456789ab",
-                dependencies: [],
-                cause: new Error(
-                  'constrained to the combined range (^1.1.0) -- required by "app@tools"',
-                  {
-                    cause: new Error(
-                      earlierReleaseNote("1.1.0", {
-                        version: "1.2.0",
-                        misfit: { range: ">=2.1.400", needsNewer: true },
-                      }),
-                    ),
-                  },
-                ),
-              },
-            ],
-          },
-        ],
-      },
-    },
-
     // D-CPL5-08: the plugin stays installed, and the cause names the field and the rule.
     "update-refused-marketplace-entry": {
       pi: piWithBothLoaded(),
@@ -965,7 +880,12 @@ export const PLUGIN_UPDATE_FIXTURES: FixtureMap = {
                 to: "1.1.0",
                 componentNames: { from: "acme-tools", to: "tools" },
                 cause: new Error(
-                  'the hooks of core@other [project] no longer run: "tools" is also the name of this plugin, and one plugin per name runs its hooks',
+                  "Update references to the old names. Check agent memory folders and disabled MCP servers before reloading.",
+                  {
+                    cause: new Error(
+                      'the hooks of core@other [project] no longer run: "tools" is also the name of this plugin, and one plugin per name runs its hooks',
+                    ),
+                  },
                 ),
               },
             ],

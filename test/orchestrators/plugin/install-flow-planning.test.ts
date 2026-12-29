@@ -16,7 +16,7 @@ import { createUpdateDependencyResolver as createPublicUpdateDependencyResolver 
 import {
   isUpdatePreflightOutcome,
   preparePluginUpdate,
-  updateMaterialization,
+  UPDATE_MATERIALIZATION,
 } from "../../../extensions/pi-claude-marketplace/orchestrators/plugin/update-preflight.ts";
 import { locationsFor } from "../../../extensions/pi-claude-marketplace/persistence/locations.ts";
 import {
@@ -119,7 +119,7 @@ async function preparedUpdate(cwd: string, plugin: string): Promise<PreparedPlug
     marketplace: "mp",
     scope: "project",
     locations: locationsFor("project", cwd),
-    policy: updateMaterialization(makeCtx().run),
+    policy: UPDATE_MATERIALIZATION,
     cleanupClones: () => Promise.resolve(),
     mcpImplementation: "none",
   });
@@ -838,7 +838,7 @@ describe("createUpdateDependencyResolver", () => {
       const settlement = await settle(
         updateArgs(owner, cwd, "widget"),
         await preparedUpdate(cwd, "widget"),
-        { ctx, run: { ...run, origin: { kind: "load", background: true } } },
+        { ctx, run },
       );
 
       // assert

@@ -576,7 +576,6 @@ describe("reinstallOutcomeFromRun", () => {
       declaresAgents: false,
       declaresMcp: false,
       declaresWorkflows: false,
-      engineNote: "Local folder",
       constraint: {
         disclosure: 'constrained to the combined range (^1.0.0) -- required by "app@mp"',
         fellBackToCurrentCopy: true,
@@ -602,7 +601,6 @@ describe("reinstallOutcomeFromRun", () => {
       declaresMcp: false,
       declaresWorkflows: false,
       partialDegrade: { kinds: ["lspServers"], newlyDegraded: true },
-      engineNote: "Local folder",
       constraint: {
         disclosure: 'constrained to the combined range (^1.0.0) -- required by "app@mp"',
         fellBackToCurrentCopy: true,

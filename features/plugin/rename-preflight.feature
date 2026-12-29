@@ -242,7 +242,7 @@ Feature: Plugin rename preflight
       | command          | description           |
       | /skill:old-skill | A skill of old 1.0.0. |
 
-  Scenario: Applying a rename checks the engines of the offered plugin before changing either key
+  Scenario: Applying a rename ignores the Claude Code version of the replacement
     Given the marketplace "fixtures" is published as a url source
     Given the marketplace "fixtures" offers these plugins:
       | name | version |
@@ -271,40 +271,35 @@ Feature: Plugin rename preflight
     Given a config in scope project and layer local, with these plugins:
       | marketplace | plugin | enabled |
       | fixtures    | old    | true    |
-    Given the config and installation record bytes of the project scope are remembered
     When the user runs "/claude:plugin apply --scope project"
     Then the result has these fields:
-      | kind           | reconcile-applied-cascade      |
-      | severity       | error                          |
-      | needs reload   | false                          |
-      | tally label    | Reconcile                      |
-      | tally failures | 1                              |
-      | tally warnings | 0                              |
-      | summary        | A plugin operation has failed. |
+      | kind                | reconcile-applied-cascade |
+      | severity            | info                      |
+      | needs reload        | true                      |
+      | tally label         | Reconcile                 |
+      | tally failures      | 0                         |
+      | tally warnings      | 0                         |
+      | tally success count | 2                         |
     Then the result lists these plugins:
-      | marketplace name | marketplace scope | id           | name | status | reasons          | scope   | cause chain                                                                                                                                                      | cause truncated | leaks | rollback partial |
-      | fixtures         | project           | new@fixtures | new  | failed | engines mismatch | project | the plugin "old" stays as it is, "new" 2.0.0 needs Claude Code >=99.0.0. This extension follows Claude Code {claude code release}. Update pi-claude-marketplace. | false           |       |                  |
+      | marketplace name | marketplace scope | id           | name | status      | reasons            | scope   | version | cause chain                                    | cause truncated | leaks | rollback partial |
+      | fixtures         | project           | old@fixtures | old  | uninstalled | renamed, data kept | project | 1.0.0   | renamed to "new" in the marketplace "fixtures" | false           |       |                  |
+      | fixtures         | project           | new@fixtures | new  | installed   |                    | project | 2.0.0   |                                                |                 |       |                  |
     Then the git host receives no request
-    Then the config and installation record bytes of the project scope are unchanged
+    Then the "claude-plugins.json" file of the project scope declares these plugins:
+      | id           |
+      | new@fixtures |
     Then the installation record of the project scope holds these plugins:
       | id           | version | enabled |
-      | old@fixtures | 1.0.0   | true    |
+      | new@fixtures | 2.0.0   | true    |
     Then the data directory of "old@fixtures" in the project scope holds these files:
       | file      | text |
       | notes.txt | kept |
     When the user reloads pi
-    Then the session reports these results:
-      | kind    | severity | needs reload | needs apply | tally label       | tally failures | tally warnings | tally success count |
-      | cascade | info     | false        | true        | Reconcile pending | 0              | 0              | 2                   |
-    Then the results list these marketplaces and plugins:
-      | marketplace name | marketplace scope | id           | name | status         | reasons | scope   | version | cause chain                                    | cause truncated | leaks | rollback partial |
-      | fixtures         | project           | new@fixtures | new  | will install   |         | project |         |                                                |                 |       |                  |
-      | fixtures         | project           | old@fixtures | old  | will uninstall | renamed | project | 1.0.0   | renamed to "new" in the marketplace "fixtures" | false           |       |                  |
     Then the session offers these skills:
       | command          | description           |
-      | /skill:old-skill | A skill of old 1.0.0. |
+      | /skill:new-skill | A skill of new 2.0.0. |
 
-  Scenario: Applying a rename checks the engines of a required dependency before uninstalling
+  Scenario: Applying a rename checks the manifest of a required dependency before uninstalling
     Given the marketplace "fixtures" is published as a url source
     Given the marketplace "fixtures" offers these plugins:
       | name | version |
@@ -325,7 +320,7 @@ Feature: Plugin rename preflight
       """
     Given the published plugin "lib" of the marketplace "fixtures" has the file ".claude-plugin/plugin.json" with this text:
       """
-      {"name":"lib","version":"2.0.0","engines":{"claude-code":">=99.0.0"}}
+      {"name":"lib","version":"2.0.0","skills":"invalid"}
       """
     Given the marketplace "fixtures" publishes this manifest:
       """
@@ -354,12 +349,9 @@ Feature: Plugin rename preflight
       | tally warnings | 0                              |
       | summary        | A plugin operation has failed. |
     Then the result lists these plugins:
-      | marketplace name | marketplace scope | id           | name | status | reasons           | scope   | cause chain                                                                                                                                                      | cause truncated | leaks | rollback partial |
-      | fixtures         | project           | new@fixtures | new  | failed | dependency failed | project | the plugin "old" stays as it is, "lib" 2.0.0 needs Claude Code >=99.0.0. This extension follows Claude Code {claude code release}. Update pi-claude-marketplace. | false           |       |                  |
-    Then the git host receives these requests:
-      | method | path                                                 | status |
-      | GET    | /acme/fixtures.git/info/refs?service=git-upload-pack | 200    |
-      | POST   | /acme/fixtures.git/git-upload-pack                   | 200    |
+      | marketplace name | marketplace scope | id           | name | status | reasons           | scope   | cause chain                                                                                                           | cause truncated | leaks | rollback partial |
+      | fixtures         | project           | new@fixtures | new  | failed | dependency failed | project | the plugin "old" stays as it is, Plugin "lib" is not installable: malformed plugin.json: skills: must start with "./" | false           |       |                  |
+    Then the git host receives no request
     Then the config and installation record bytes of the project scope are unchanged
     Then the installation record of the project scope holds these plugins:
       | id           | version | enabled |

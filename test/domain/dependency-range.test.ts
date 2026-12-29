@@ -2,8 +2,6 @@ import assert from "node:assert/strict";
 import { describe, test } from "node:test";
 
 import {
-  belowRelease,
-  fromRelease,
   excludingRange,
   intersectDependencyRanges,
   isUnconstrainedRange,
@@ -429,35 +427,4 @@ describe("truncateForRefusal", () => {
     // assert
     assert.equal(cut, `${"a".repeat(62)}\u{1F600}\u2026`);
   });
-});
-
-test("the bound excludes the rejected release and its entire prerelease series", () => {
-  // arrange
-  const versions = ["2.0.0", "v2.0.0-alpha.1", "2.0.0+build", "unknown"];
-
-  // act
-  const bounds = versions.map(belowRelease);
-
-  // assert
-  assert.deepStrictEqual(bounds, ["<2.0.0-0", "<2.0.0-0", "<2.0.0-0", undefined]);
-});
-
-test("the installed release sets an exclusive update floor and an inclusive reinstall floor", () => {
-  // arrange
-  const versions = ["1.0.0", "v2.0.0+build", "1.2.3-beta.1", "", "unknown"];
-
-  // act
-  const bounds = versions.map((version) => [
-    fromRelease(version, false),
-    fromRelease(version, true),
-  ]);
-
-  // assert
-  assert.deepStrictEqual(bounds, [
-    [">1.0.0", ">=1.0.0"],
-    [">2.0.0", ">=2.0.0"],
-    [">1.2.3-beta.1", ">=1.2.3-beta.1"],
-    [undefined, undefined],
-    [undefined, undefined],
-  ]);
 });

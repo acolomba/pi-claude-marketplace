@@ -51,7 +51,6 @@ import {
   PluginShapeError,
   serializeCauseChain,
   StateLockHeldError,
-  EngineRangeError,
   WorkflowFolderSharedError,
 } from "../../../extensions/pi-claude-marketplace/shared/errors.ts";
 import {
@@ -1640,25 +1639,6 @@ describe("installFailedOutcomes", () => {
       ["other@mp"],
     );
     assert.deepStrictEqual(requested.mcpConfigNotices, failedInstall.mcpConfigNotices);
-  });
-
-  test("keeps the engine refusal and its reason on the install row", () => {
-    // arrange
-    const error = new EngineRangeError("incompatible", {
-      plugin: "app",
-      version: "2",
-      misfit: { range: ">99", needsNewer: true },
-    });
-
-    // act
-    const reason = classifyOrchestratorThrow(error);
-    const rows = installFailedOutcomes(op, { error }, [], notesOf({}));
-
-    // assert
-    assert.equal(reason, "engines mismatch");
-    assert.deepEqual(rows, [
-      { kind: "plugin-install-failed", ...op, reason: "engines mismatch", cause: error },
-    ]);
   });
 
   test("WISO-01: a refused workflow folder is one row with the refusal as its cause", () => {

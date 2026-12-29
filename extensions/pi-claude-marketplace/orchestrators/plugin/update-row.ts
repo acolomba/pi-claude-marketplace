@@ -117,7 +117,7 @@ export interface UpdatedRowSeverity {
  * orphan rewake, then hook type mismatch, then hook matcher mismatch, then
  * malformed kinds, then dropped kinds (`docs/output-catalog.md`,
  * `enable-orphan-rewake`), then the stale-command token. A clean update composes
- * no reasons and keeps the caller's severity (NREG-01).
+ * no reasons and keeps the caller's severity unless component names change.
  *
  * CMC-13 / MSG-SD-3: `dependencies` carries the declared kinds that drive the
  * `{requires pi-subagents}` / `{requires pi-mcp-adapter}` /
@@ -154,19 +154,24 @@ export function updatedRowFromOutcome(
     ...(outcome.hookMatcherMismatch === true ? (["hook matcher mismatch"] as const) : []),
     ...malformed,
   ];
-  // WLIF-06: the tail token on both row forms, and the second axis that moves
+  // WLIF-06: the tail token on both row forms, and one condition that raises
   // the severity channel. Computed by the producing verb, never here -- the
   // composer holds no pre-update record to take a difference against.
   const stale: readonly ContentReason[] =
     outcome.staleWorkflowCommand === true ? (["stale workflow command"] as const) : [];
-  const raised = malformed.length > 0 || stale.length > 0;
+  const raised = malformed.length > 0 || stale.length > 0 || outcome.componentNames !== undefined;
   const dependencies = outcomeDependencies(
     outcome.declaresAgents,
     outcome.declaresMcp,
     outcome.declaresWorkflows,
   );
   const cause = withRowNote(
-    updateCause(constraintCauseFor(outcome), outcome.engineNote),
+    updateCause(
+      constraintCauseFor(outcome),
+      outcome.componentNames === undefined
+        ? undefined
+        : "Update references to the old names. Check agent memory folders and disabled MCP servers before reloading.",
+    ),
     outcome.leftOut,
   );
   const dropped = outcome.partialDegrade;
@@ -201,7 +206,7 @@ export function updatedRowFromOutcome(
     // brace-less bytes because the key is ABSENT, not `undefined` (NREG-01).
     ...(cleanFormReasons.length > 0 && { reasons: cleanFormReasons }),
     ...cause,
-    // Two axes move the severity channel, for two different reasons. The
+    // A prefix change breaks references to the old component names. The
     // MALFORMED axis names a component the update wrote in degraded form; the
     // STALE-COMMAND axis names a shortfall in what the update achieved -- it was
     // carried out, but the desired state is not reached until the reload. An
@@ -307,7 +312,7 @@ function outcomeDependencies(
 /**
  * UPDT-02 / D-10-11 / D-10-13: the constraint gate's cause line, read off
  * whichever partition carries it. The `skipped` arm carries the held-update
- * cause for dependents or incompatible engines on `notes`; the `unchanged` and `updated` arms carry the gate's
+ * cause for dependents on `notes`; the `unchanged` and `updated` arms carry the gate's
  * disclosure on `constraint` (D-10-17a). A skipped plugin that can no longer be
  * installed carries the text that says why on `refusal` (D-CPL5-08).
  * `undefined` for every other outcome, so its row carries no cause line.
@@ -326,7 +331,7 @@ export function constraintCauseFor(
   return skippedCause(outcome.reasons, outcome.notes, outcome.catalogNote);
 }
 
-/** Carries a catalog note, dependent constraint or engine refusal on a skipped row. */
+/** Carries a catalog note or dependent constraint on a skipped row. */
 export function skippedCause(
   reasons: readonly ContentReason[],
   notes: readonly string[],
@@ -336,10 +341,7 @@ export function skippedCause(
     return new Error(catalogNote);
   }
 
-  if (
-    (!reasons.includes("dependents constrain") && !reasons.includes("engines mismatch")) ||
-    notes.length === 0
-  ) {
+  if (!reasons.includes("dependents constrain") || notes.length === 0) {
     return undefined;
   }
 
@@ -357,8 +359,8 @@ export function disclosureCause(
   return constraint === undefined ? undefined : new Error(constraint.disclosure);
 }
 
-/** Places the local folder note after any disclosure of a dependent's range. */
-export function updateCause(
+/** Places a component name warning after any disclosure of a dependent's range. */
+function updateCause(
   disclosure: Error | undefined,
   note: string | undefined,
 ): { readonly cause?: Error } {

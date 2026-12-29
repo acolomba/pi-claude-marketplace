@@ -122,8 +122,6 @@ An `updated`, `reinstalled`, `installed` or `partially-installed` row can show t
 
 `{renamed}` or `{removed from marketplace}` appears on `(will uninstall)` in the preview and before `data kept` on `(uninstalled)` after apply. If only the config key changes, both show `(skipped)` with the same reason.
 
-`{engines mismatch}` marks a failed install or enable, including a dependency or an install from import, apply or reset. On `update`, `marketplace update`, `reinstall` and `apply`, the same reason marks a skipped move. The cause gives the plugin's range, the Claude Code release this extension follows and which software to update. A successful install can also have a cause. It explains why Pi installed an earlier release or why it installed a local plugin despite its range.
-
 Reasons render inside a single `{}` block, comma-space separated. Each reason is 1-3 words lowercase, hyphenated where natural (`{up-to-date}`, `{rollback partial}`, `{not in manifest}`). Typed-kind carve-outs render `{lsp}` for `lspServers`. HOOK-04 / D-58-02: `{unsupported hooks}` is a normal 2-word reason: the `hooks` component kind is supported, and the reason is sourced through `shared/probe-classifiers.ts::narrowResolverNotes` against `parseHooksConfig` prefix tokens. The `Reason` union in `extensions/pi-claude-marketplace/shared/notification-types.ts` defines the closed set. `test/architecture/notify-closed-set-locks.test.ts` pins its size, and `test/architecture/compat-01-no-expansion.test.ts` pins its membership. `{unsupported mcp}` (ANAME-07) is the one aggregate reason for a plugin whose MCP server uses a Claude Code feature that the active MCP implementation cannot run. Like `{unsupported hooks}`, it comes from a typed kind (`mcpServers`), not from a resolver note. `{options not set}` (D-PG10-06) is the reason for a plugin with a required option that has no default. It comes from the typed kind `userConfig`, and the option keys ride the resolver note and the `info` surface, because a reason token cannot hold a key. `{git missing}` (D-SG-07) is the reason for a git-source operation that found no usable git on PATH, and the requirement text rides the row's cause line. `{workflow folder shared}` (D-SI-02 / WISO-01) is the reason for a project command that would place a workflow while this project's saved workflow folder is, or may be, the user's; it rides a `(failed)` plugin row of install, import, enable, update, marketplace update, reinstall, apply, and reset. `{workflow name taken}` (D-SI-02 / WISO-02) is the reason for a placement whose target name holds another installation's file or a file that no installation record claims; it rides a `(failed)` plugin row of the same commands. `{workflow kept}` (D-SI-02 / WISO-04) marks a removal that kept a workflow file in a shared workflow folder because the other scope, or the project in the home folder, also claims it; it rides an `(uninstalled)` or `(disabled)` row of uninstall, prune, disable, marketplace remove, apply, and reset. While the other side's records cannot be read, a removal refuses the plugin instead, with a `(failed)` `{unreadable}` row, whose `cause:` line names the installation record to repair. `workflows` carries no unsupported-kind carve-out: the kind is a fully supported bridge, not a probed carve-out like `lspServers`.
 
 An `unavailable` row takes its reasons from the resolver notes through `narrowResolverNotes`. When every note names an unsupported kind, the plugin is unavailable only because it has no supported component, and the row shows each kind's own token through `narrowKindNotes` (D-NSC-01). On such a row, `{unsupported hooks}`, `{unsupported mcp}`, and `{options not set}` come from the notes. A kind note beside a structural note reads `{unsupported source}` (D-90-05). Partial rows derive typed unsupported kinds through `narrowUnsupportedKinds`.
@@ -219,8 +217,8 @@ A `search` row can carry every token that a `list` plugin row can carry except `
 | `(unavailable)`          | ⊘    | Plugin row -- install / reinstall / import / list / info surfaces for a plugin that cannot be installed, for one of two causes. A structural defect (a malformed hooks.json, a component path with the wrong prefix or suffix, a marketplace entry with an unknown hook event or a field of a wrong type or a `plugin.json` with a refused `name` or a field of a wrong type -> `{invalid manifest}`, a `plugin.json` with a syntax error -> `{unparseable}` (D-CPL5-02 / D-CPL5-08), unreadable source, an `mcpServers` path that starts with `./` and leaves the plugin root, also through a symbolic link, or a server config written inline in `plugin.json` or the marketplace entry that Claude Code's schema rejects -> `{malformed mcp}`. A missing, unreadable, or unparseable MCP file, and a rejected server inside a file, are skipped silently (D-CF6-02)) carries the structural reasons. Unsupported components with no supported component (D-NSC-01) carry each kind's own reason: `{lsp}`, `{unsupported hooks}`, `{unsupported mcp}`, `{options not set}`, or `{unsupported component}`. `--partial` installs neither.                                                                                                                                                                                                                                                                                                                              |
 | `(upgradable)`           | ●    | Plugin row -- plugin-list surface only (advisory).                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                     |
 | `(partially-upgradable)` | ●    | Plugin row -- list inventory surface AND the manual update-decline surface (XSURF-03) for a currently-clean installed plugin whose newer no-network cache candidate would NEWLY degrade it (FSTAT-04 / D-66-02). REUSES `●` rather than `◉` because the row is clean today -- only its candidate would degrade. The decline row carries the update-worded `--partial` hint trailer; the inventory row renders byte-frozen. `pending`, the load's block and `apply` show the same decline for a catalog move that needs consent (D-12), with the catalog hint naming `update --partial` (D-24).                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                         |
-| `(failed)`               | ⊘    | Plugin row -- any failure variant, including `{engines mismatch}` on install and enable rows (also for dependencies, import, apply and reset); carries `reasons`, optional `cause:` trailer, optional `rollbackPartial` children. Install, import, enable, update, marketplace update, reinstall, apply, and reset rows admit `{workflow folder shared}` and `{workflow name taken}`, and `{unreadable}` when the records of the other scope, or of the project in the home folder, cannot be read (D-SI-02). Uninstall, prune, disable, marketplace remove, and apply rows admit that `{unreadable}` too, for an enabled plugin that has workflows; nothing of that plugin changes. An update or reinstall row with `{workflow name taken}` also means that nothing of the plugin changed, unless its `cause:` line starts with `Plugin "<name>" failed during physical replace.`: another process then took the name during the update, and the line names the `reinstall` that repairs the plugin.                                                                                                                                                                                                                                                                                                                                                                                                                                                                  |
-| `(skipped)`              | ⊘    | Plugin row -- per-plugin skip inside cascades; carries `reasons` (e.g. `{up-to-date}`, `{already installed}`). `pending`, the load's block and `apply` show update's range-hold row, `{dependents constrain}` with its cause line, for a catalog move a dependent's range does not admit (D-12). `update`, `marketplace update`, `reinstall` and `apply` show `{engines mismatch}` when the offered release does not fit. A config key alone shows `{removed from marketplace}` or `{renamed}`.                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                        |
+| `(failed)`               | ⊘    | Plugin row -- any failure variant; carries `reasons`, optional `cause:` trailer, optional `rollbackPartial` children. Install, import, enable, update, marketplace update, reinstall, apply, and reset rows admit `{workflow folder shared}` and `{workflow name taken}`, and `{unreadable}` when the records of the other scope, or of the project in the home folder, cannot be read (D-SI-02). Uninstall, prune, disable, marketplace remove, and apply rows admit that `{unreadable}` too, for an enabled plugin that has workflows; nothing of that plugin changes. An update or reinstall row with `{workflow name taken}` also means that nothing of the plugin changed, unless its `cause:` line starts with `Plugin "<name>" failed during physical replace.`: another process then took the name during the update, and the line names the `reinstall` that repairs the plugin.                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                              |
+| `(skipped)`              | ⊘    | Plugin row -- per-plugin skip inside cascades; carries `reasons` (e.g. `{up-to-date}`, `{already installed}`). `pending`, the load's block and `apply` show update's range-hold row, `{dependents constrain}` with its cause line, for a catalog move a dependent's range does not admit (D-12). A config key alone shows `{removed from marketplace}` or `{renamed}`.                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                 |
 | `(manual recovery)`      | ⊘    | Plugin row -- per-plugin manual-recovery anchor inside a marketplace block; status discriminator includes the space literally.                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                         |
 | `(will install)`         | ●    | Plugin row -- `/claude:plugin pending` pending-tense install (DIFF-02).                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                |
 | `(will uninstall)`       | ○    | Plugin row -- `/claude:plugin pending` pending-tense uninstall; the pre-transition analog of the realized `(uninstalled)` row. A catalog removal shows `{removed from marketplace}` and a rename shows `{renamed}`.                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                    |
@@ -1075,30 +1073,6 @@ A plugin operation needs attention.
 /reload to pick up changes
 ```
 
-### A local plugin installs despite its range
-
-<!-- catalog-state: success-with-engines-note -->
-
-```text
-● tools [project]
-  ● tool v2.0.0 (installed)
-    cause: "tool" 2.0.0 needs Claude Code >=2.1.400. This extension follows Claude Code 2.1.358. It is installed anyway, because its marketplace is a local folder.
-
-/reload to pick up changes
-```
-
-### An earlier release works with Claude Code
-
-<!-- catalog-state: success-with-earlier-release -->
-
-```text
-● tools [project]
-  ● tool v1.1.0-0123456789ab (installed)
-    cause: 1.1.0 is the newest release that works with Claude Code 2.1.358. Release 2.0.0 needs Claude Code >=2.1.400.
-
-/reload to pick up changes
-```
-
 ### Partial-install success with a soft-dep marker (WR-03)
 
 <!-- catalog-state: success-partially-installed-with-soft-dep -->
@@ -1330,30 +1304,6 @@ A plugin operation has failed.
 ● official [user]
   ⊘ helper (failed) {unreadable}
     cause: This extension could not confirm that the repository's submodules are at the commits the repository records, so it does not use the repository. To see why, start Pi with PI_CLAUDE_MARKETPLACE_DEBUG=1. Then run the command again.
-```
-
-### The plugin needs a newer Claude Code release
-
-<!-- catalog-state: failure-engines-mismatch -->
-
-```text
-A plugin operation has failed.
-
-● tools [project]
-  ⊘ tool (failed) {engines mismatch}
-    cause: "tool" 2.0.0 needs Claude Code >=2.1.400. This extension follows Claude Code 2.1.358. Update pi-claude-marketplace.
-```
-
-### The plugin supports only older Claude Code releases
-
-<!-- catalog-state: failure-engines-mismatch-below -->
-
-```text
-A plugin operation has failed.
-
-● tools [project]
-  ⊘ tool (failed) {engines mismatch}
-    cause: "tool" 2.0.0 needs Claude Code <2.1.0. This extension follows Claude Code 2.1.358. A newer version of the plugin may fit.
 ```
 
 ### Failure -- marketplace not added (ATTR-01 / ATTR-08)
@@ -1856,20 +1806,6 @@ Same row as the plain success case with the `data kept` reason added (DATA-01 / 
 ```
 
 The `uninstalled` variant has no `dependencies` field by construction (D-15-02 / MSG-SD-3); soft-dep markers cannot appear on uninstall rows. The byte form is identical to the plain success case above -- there is no way to expose a soft-dep here structurally.
-
-### Removal that the config cannot remember
-
-<!-- catalog-state: uninstall-optional-dependency-not-remembered -->
-
-```text
-● official [user]
-  ○ helper v1.0.0 (uninstalled)
-    cause: app@official lists it as optional and can bring it back, because claude-plugins.json cannot declare its marketplace
-
-/reload to pick up changes
-```
-
-The removal succeeded, so the severity is `info`. Reload to drop the plugin. The next update of `app` can install it again.
 
 ### Success when the removal retired a workflow command (WLIF-06)
 
@@ -2591,32 +2527,6 @@ A plugin operation needs attention.
 
 A reinstall installs the version the marketplace offers now, so it runs the same dependency constraint gate as `update`. When an installed dependent's range does not admit the offered version and no tag the range admits can be installed instead, the reinstall is skipped and changes nothing. The cause line names the dependents that reject the offered version and the ranges they declared, separated by commas as Claude Code prints them (INR-05), composed by the same `describeConstraint` composer the `update-held-out-of-range` state uses. Severity `warning`: the reinstall was not carried out, and the user can act by updating or removing the dependent. No reload-hint (nothing changed on disk). When the range admits a tag, the reinstall installs that tag and renders an ordinary `(reinstalled)` row at the version Claude Code records there: the declared version with the tag commit's first 12 hex chars appended (GV-01).
 
-### Reinstall skips an incompatible release
-
-Reinstall checks a different release. You can still reinstall the recorded release.
-
-<!-- catalog-state: reinstall-held-by-engines -->
-
-```text
-A plugin operation needs attention.
-
-● tools [project]
-  ⊘ tool (skipped) {engines mismatch}
-    cause: "tool" 2.0.0 needs Claude Code >=2.1.400. This extension follows Claude Code 2.1.358. Update pi-claude-marketplace.
-```
-
-### Reinstall at the same compatible tag
-
-<!-- catalog-state: reinstall-with-earlier-release -->
-
-```text
-● tools [project]
-  ● tool v1.1.0-0123456789ab (reinstalled)
-    cause: 1.1.0 is the newest release that works with Claude Code 2.1.358. Release 2.0.0 needs Claude Code >=2.1.400.
-
-/reload to pick up changes
-```
-
 ### Reinstall of a plugin the marketplace no longer offers in an installable form
 
 <!-- catalog-state: reinstall-runner-skips -->
@@ -2875,11 +2785,14 @@ Pi left out the plugin you removed or turned off. The update has severity `info`
 <!-- catalog-state: update-same-version-new-commit -->
 
 ```text
+A plugin operation needs attention.
+
 ● official [user]
   ● git-plugin v1.0.0 (a1b2c3d) → v1.0.0 (2222333) (updated)
     component names: git-plugin: → tools:
+    cause: Update references to the old names. Check agent memory folders and disabled MCP servers before reloading.
 
-Plugin update: 1 updated
+Plugin update: 1 warning, 1 updated
 
 /reload to pick up changes
 ```
@@ -2891,13 +2804,17 @@ A declared version holds a git plugin at its installed commit (D-CPL5-12). Here 
 <!-- catalog-state: update-component-names -->
 
 ```text
+Some plugin operations need attention.
+
 ● official [user]
   ● acme-tools v1.0.0 (updated)
     component names: acme-tools: → tools:
+    cause: Update references to the old names. Check agent memory folders and disabled MCP servers before reloading.
   ● demo v1.0.0 → v2.0.0 (updated)
     component names: demo: → kit:
+    cause: Update references to the old names. Check agent memory folders and disabled MCP servers before reloading.
 
-Plugin update: 2 updated
+Plugin update: 2 warnings, 2 updated
 
 /reload to pick up changes
 ```
@@ -3053,46 +2970,6 @@ A plugin operation needs attention.
     cause: Renamed to "code-formatter" in the "official" marketplace
 ```
 
-### Update skips an incompatible release
-
-The plugin stays at its installed version.
-
-<!-- catalog-state: update-held-by-engines -->
-
-```text
-A plugin operation needs attention.
-
-● tools [project]
-  ⊘ tool v1.0.0 (skipped) {engines mismatch}
-    cause: "tool" 2.0.0 needs Claude Code >=2.1.400. This extension follows Claude Code 2.1.358. Update pi-claude-marketplace.
-```
-
-### Update from a local folder
-
-A relative path in a local marketplace allows the update. The note explains why.
-
-<!-- catalog-state: update-with-engines-note -->
-
-```text
-● tools [project]
-  ● tool v1.0.0 → v2.0.0 (updated)
-    cause: "tool" 2.0.0 needs Claude Code >=2.1.400. This extension follows Claude Code 2.1.358. It is installed anyway, because its marketplace is a local folder.
-
-/reload to pick up changes
-```
-
-### Update within a dependent's range
-
-<!-- catalog-state: update-with-earlier-release -->
-
-```text
-● tools [project]
-  ● lib v1.0.0 → v1.1.0-0123456789ab (updated)
-    cause: constrained to the combined range (^1.1.0) -- required by "app@tools" -> 1.1.0 is the newest release that works with Claude Code 2.1.358. Release 1.2.0 needs Claude Code >=2.1.400.
-
-/reload to pick up changes
-```
-
 ### The marketplace entry of an installed plugin is refused (D-CPL5-08)
 
 <!-- catalog-state: update-refused-marketplace-entry -->
@@ -3145,7 +3022,7 @@ A plugin operation needs attention.
 ● acme [user]
   ● acme-tools v1.0.0 → v1.1.0 (updated)
     component names: acme-tools: → tools:
-    cause: the hooks of core@other [project] no longer run: "tools" is also the name of this plugin, and one plugin per name runs its hooks
+    cause: Update references to the old names. Check agent memory folders and disabled MCP servers before reloading. -> the hooks of core@other [project] no longer run: "tools" is also the name of this plugin, and one plugin per name runs its hooks
 
 /reload to pick up changes
 ```
@@ -3975,8 +3852,6 @@ Pi strips escape sequences, flattens controls and line breaks, and limits each t
 
 Shared workflow folder note (WISO-05, D-SI-02, closed-catalog amendment): the block of an enabled project plugin that has workflows ends its record notes with one `note:` line while this project's `.pi/workflows` folder is your user workflow folder. The line reads `workflows show in every project: this project's .pi/workflows folder is your user workflow folder. To fix it, uninstall the plugin at project scope and install it at user scope.` When the extension cannot tell whether the two are one folder, the line starts with `workflows may show in every project: it is not clear whether this project's .pi/workflows folder is your user workflow folder.` and gives the same fix. The line comes from the installation record, after the note about unset required options, so it also shows for a plugin that the marketplace no longer lists. A user-scope, disabled, or not installed plugin never shows it. It does not change the severity.
 
-Engines note (D-CPL5-06, closed-catalog amendment): `info` shows the incompatible range of the offered copy and of a separate installed copy. It shows equal notes once. The note says when the installed plugin keeps running. It precedes the note about fields with no effect.
-
 Fields with no effect (D-CPL5-10, closed-catalog amendment): the last note of `info` names unused top-level fields of the same `plugin.json` that supplies the display fields. The offered copy takes precedence, including after `--fetch`. When no offered copy is present, the installed copy counts. A failed row or a row without a readable manifest has no such note. The note skips fields the plugin uses, fields another line explains, and fields Claude Code accepts silently, including directory metadata. It names `settings` when the object has no usable `agent` or `subagentStatusLine`, and `binaries` outside Anthropic's marketplaces. It shows up to ten names in file order, each on one line with at most 40 characters. Empty names do not count. Extra names appear as `, and 2 more` for two more fields. For one field the note reads `plugin.json has a field that has no effect here: logo`. Reasons and severity stay the same.
 
 Companion line (ADET-01, closed-catalog amendment): a resolved row whose components need a companion shows a `requires: <list>` line at 4-space indent. Agents need `pi-subagents`, MCP servers need the implementation that runs every server (`mcp` for either, `pi-mcp-adapter`, or `builtin mcp`), and workflows need `pi-dynamic-workflows`. These names are the same names that the `{requires <name>}` markers on `install` and `list` use. The line sits after the per-kind component lines and before the `dependencies:` line, so `dependencies:` stays the last data line and every `note:` line still follows it. The companions are sorted by name (so `builtin mcp` and `mcp` come before the `pi-` names), and each one shows at most once. A companion that the soft-dependency probe does not find loaded carries a `(missing)` tag after its name. The MCP entry carries the tag exactly when the row's D-MB-07 marker would show. A plugin whose every server both implementations block gets no MCP entry. The line does not show when no component needs a companion, and it never shows on a `components: not resolved` row. It still shows on a `(disabled)` row, because a disabled record keeps its component inventory (ENBL-18): the line states what the plugin needs, and not whether its runtime is running. The plugin row carries no `{requires ...}` brace, and the `(missing)` tag does not change the severity of any state. The info command takes the probe and stamps the entries on the row; the renderer only formats them.
@@ -4225,18 +4100,6 @@ The plugin is not installed. Its marketplace entry sets `strict: false` and hold
     Checks the style of each file.
     skills: lint
     note: plugin.json has fields that have no effect here: category, logo, scripts
-```
-
-### Info on an installed plugin whose engines no longer fit
-
-<!-- catalog-state: installed-with-engines-note -->
-
-```text
-● tools [project] <no autoupdate>
-  ● tool v2.0.0 (installed)
-    skills: lint
-    note: version 2.0.0 needs Claude Code >=2.1.400. This extension follows Claude Code 2.1.358. Update pi-claude-marketplace. The installed plugin keeps running.
-    note: plugin.json has a field that has no effect here: logo
 ```
 
 ### Info -- a marketplace entry that is refused (D-CPL5-08)
@@ -4929,9 +4792,7 @@ A marketplace with two plugin children: one newly enabled in config (`will enabl
 
 For an enabled plugin that the marketplace still lists, `pending` and a load compare the revision, supported components and component names. A path source changes revision when its version or plugin root changes (D-10, D-18-11). A git source is judged from the clone cache, offline (D-11, NFR-5). For a cached tree, the version in `plugin.json` takes precedence over the entry version. If neither names a version, the commit supplies it. A different version means a new revision. The mirror and the installed copy have different roots by design (GIT-01).
 
-An incompatible release is no pending change. Without a cached tree, the planner checks the range in the entry. If only `plugin.json` rules out the commit, the pin can appear once. When a run reads and refuses it, the record stores the commit in `heldSha` and the followed Claude Code release in `heldFor`. The planner omits that pin until the extension follows another release.
-
-For other offers without a cached tree, the planner lists a new pin as `(will update)` with the entry version or the short commit as the target. It skips a pin that a previous run already judged equal in version, even if the entry version later changes. At the recorded pin or without a pin, a different entry version still counts. When `apply` clones a new pin and finds the installed version and component names, it keeps the installed copy and remembers the pin. Later blocks omit that pin (D-CPL5-12). Disabled and delisted plugins, plugins the same plan uninstalls or disables, and candidates that cannot be read are never moves. A scope whose dependency declarations cannot be read previews no move at all (D-05-07). Severity `info`; no reload-hint; the apply trailer.
+For offers without a cached tree, the planner lists a new pin as `(will update)` with the entry version or the short commit as the target. It skips a pin that a previous run already judged equal in version, even if the entry version later changes. At the recorded pin or without a pin, a different entry version still counts. When `apply` clones a new pin and finds the installed version and component names, it keeps the installed copy and remembers the pin. Later blocks omit that pin (D-CPL5-12). Disabled and delisted plugins, plugins the same plan uninstalls or disables, and candidates that cannot be read are never moves. A scope whose dependency declarations cannot be read previews no move at all (D-05-07). Severity `info`; no reload-hint; the apply trailer.
 
 <!-- catalog-state: plugin-pending-update -->
 
@@ -5435,7 +5296,7 @@ Reconcile: 2 successes
 
 ### Apply kept the old plugin after the replacement failed its checks (D-CPL5-09)
 
-The source is missing. A name conflict, an incompatible Claude Code range or a required dependency that fails its checks also leaves both keys and the installed plugin alone. If the replacement needs `--partial`, install it by hand. Do the same when its offered release needs a different Claude Code version but an earlier release fits. Uninstall the old plugin first if the names clash.
+The source is missing. A name conflict or a required dependency that fails its checks also leaves both keys and the installed plugin alone. If the replacement needs `--partial`, install it by hand. Uninstall the old plugin first if the names clash.
 
 <!-- catalog-state: reconcile-rename-refused -->
 
@@ -5641,22 +5502,6 @@ Reconcile: 1 warning, 2 successes
 /reload to pick up changes
 ```
 
-### Apply skips an incompatible pin
-
-Only the manifest at the new commit names the range. Later previews omit this pin.
-
-<!-- catalog-state: apply-update-held-by-engines -->
-
-```text
-A plugin operation needs attention.
-
-● tools [project]
-  ⊘ tool v1.0.0 (skipped) {engines mismatch}
-    cause: "tool" 2.0.0 needs Claude Code >=2.1.400. This extension follows Claude Code 2.1.358. Update pi-claude-marketplace.
-
-Reconcile: 1 warning
-```
-
 ### Apply kept a move that needs consent (APL-02 / D-12 / D-24)
 
 A clean record whose catalog candidate resolves `partially-available` stays put, because the move would drop components without consent (WCONV-01). `apply` reports the decline row `pending` lists, with the hint naming the per-plugin consent command, since `apply` takes no `--partial` (D-24). Severity `warning`; summary line prepended; no reload-hint.
@@ -5695,7 +5540,7 @@ ______________________________________________________________________
 
 ## `/claude:plugin reset`
 
-D-NBC-01 / D-NBC-04 / D-NBC-05: `reset` deletes the derived files of a scope and rebuilds them from the scope's config. It sweeps each selected scope first, project before user, or user before project when both are of another generation: under the scope's lock it removes the scope's derived files in the D-NBC-05 order, `state.json` last. Then it rebuilds the user scope, then the project scope, through `apply`'s step code, because a project rebuild reads the user scope's records. The sweep writes a missing `claude-plugins.json` from the records (RST-06). The rebuild changes or removes keys only for plugins that their marketplace renamed or removed. It installs each plugin as declared (D-NBC-04, D-CPL5-09). `--scope` resets that scope alone. With no `--scope`, `reset` runs on the scopes whose `state.json` is of another generation, or on both scopes when neither is (GEN-02). The generation gate lets `reset` run while a scope is of another generation (GEN-03).
+D-NBC-01 / D-NBC-04 / D-NBC-05: `reset` deletes the derived files of a scope and rebuilds them from the scope's config. It sweeps each selected scope first, project before user, or user before project when both are of another generation: under the scope's lock it removes the scope's derived files in the D-NBC-05 order, clearing the installation records last. If the scope has declined optional dependencies, `state.json` keeps those choices (D-CPL5-07). Then it rebuilds the user scope, then the project scope, through `apply`'s step code, because a project rebuild reads the user scope's records. The sweep writes a missing `claude-plugins.json` from the records (RST-06). The rebuild changes or removes keys only for plugins that their marketplace renamed or removed. It installs each plugin as declared (D-NBC-04, D-CPL5-09). `--scope` resets that scope alone. With no `--scope`, `reset` runs on the scopes whose `state.json` is of another generation, or on both scopes when neither is (GEN-02). The generation gate lets `reset` run while a scope is of another generation (GEN-03).
 
 Reset reports one `reconcile-applied-cascade` under the tally label `Reset`. Its rows are `apply`'s rows, under `apply`'s row policies, which `RESET_APPLIED_CONTEXT` shares. Besides the rows of what the rebuild brings back, the report holds the rows the rebuild leaves out: an `(installed) {dependency installed}` row for each dependency the install step brought in, and an `(uninstalled)` or `(removed)` row for each plugin or marketplace recorded before the sweep that the rebuild did not bring back (RST-07). The `(uninstalled)` row says when the marketplace renamed or removed the plugin. The `/reload to pick up changes` trailer follows the tally whenever a row stamps a reload. A JSON consumer tells a reset report from an `apply` report by `origin.commandId`, which is `plugin reset`.
 

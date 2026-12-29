@@ -107,6 +107,7 @@ interface RoundScope {
   readonly state: ExtensionState;
   readonly config: ScopeLoadOutcome;
   readonly disabled: ReadonlySet<string>;
+  readonly declined: ReadonlySet<string>;
 }
 
 /** What the rounds collect. */
@@ -313,7 +314,7 @@ async function settleListed(
     return [];
   }
 
-  if (standing === "off" || declaredOff) {
+  if (standing === "off" || declaredOff || scope.declined.has(listed.key)) {
     for (const { declarer } of listed.listings) {
       collected.declined.push({ key: listed.key, declarer });
     }
@@ -359,7 +360,13 @@ async function runRound(
     }
   }
 
-  const scope: RoundScope = { locations, state, config, disabled };
+  const scope: RoundScope = {
+    locations,
+    state,
+    config,
+    disabled,
+    declined: new Set(state.declinedOptionalDependencies),
+  };
   const next: string[] = [];
   for (const listed of await readListed(scope, parents)) {
     if (collected.seen.has(listed.key)) {

@@ -104,11 +104,14 @@ Feature: Hook agent hooks
     Given the marketplace "fixtures" is added to the project scope
     Given the user has run "/claude:plugin install demo@fixtures --scope user"
     Given the user has run "/claude:plugin install demo@fixtures --scope project", which warned
-    Given the user has reloaded pi
     Given the scripted model plays these steps:
       | reply | tool | arguments                   |
       |       | bash | {"command":"touch blocked"} |
       | Done. |      |                             |
+    When the user reloads pi
+    Then the session reports these results:
+      | kind       | severity | needs reload | header                                  | lines                                                                                           |
+      | diagnostic | warning  | false        | Plugin hooks blocked by a name conflict | demo@fixtures [project] does not run its hooks. demo@fixtures [user] runs the hooks for "demo". |
     When the user prompts "create the file"
     Then the agent hook sends these messages to one structured child:
       | key   | model       | index | overflow | wrapped | tools                                           | role | text                                                                                                                                                                                                            |

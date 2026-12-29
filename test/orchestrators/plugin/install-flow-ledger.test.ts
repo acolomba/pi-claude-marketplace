@@ -9466,6 +9466,76 @@ async function seedDependencyInstalled(
   return { before, ctx, run, notifications };
 }
 
+test("installing by name clears only the named plugin from the declined dependencies", async () => {
+  await withHermeticHome(async ({ installPlugin }) => {
+    const cwd = await mkdtemp(path.join(tmpdir(), "install-declined-"));
+    try {
+      // arrange
+      const { extensionRoot } = locationsFor("project", cwd);
+      await seedPathMarketplaceWithPlugin({
+        cwd,
+        marketplaceRoot: path.join(cwd, "mp-src"),
+        marketplaceName: "mp",
+        pluginName: "hello",
+      });
+      await saveState(extensionRoot, {
+        ...(await loadState(extensionRoot)),
+        declinedOptionalDependencies: ["hello@mp", "hello@elsewhere"],
+      });
+      const { ctx, run } = makeCtx();
+
+      // act
+      const outcome = await installPlugin({
+        ctx,
+        run,
+        scope: "project",
+        cwd,
+        marketplace: "mp",
+        plugin: "hello",
+      });
+
+      // assert
+      assert.equal(outcome.status, "installed");
+      assert.deepStrictEqual((await loadState(extensionRoot)).declinedOptionalDependencies, [
+        "hello@elsewhere",
+      ]);
+    } finally {
+      await rm(cwd, { recursive: true, force: true });
+    }
+  });
+});
+
+test("promoting a required dependency by name clears its earlier decline", async () => {
+  await withHermeticHome(async ({ installPlugin }) => {
+    const cwd = await mkdtemp(path.join(tmpdir(), "promote-declined-"));
+    try {
+      // arrange
+      const { extensionRoot } = locationsFor("project", cwd);
+      const { before, ctx, run } = await seedDependencyInstalled(cwd, installPlugin);
+      await saveState(extensionRoot, {
+        ...before,
+        declinedOptionalDependencies: ["some-other-plugin@mp"],
+      });
+
+      // act
+      const outcome = await installPlugin({
+        ctx,
+        run,
+        scope: "project",
+        cwd,
+        marketplace: "mp",
+        plugin: "some-other-plugin",
+      });
+
+      // assert
+      assert.equal(outcome.status, "installed");
+      assert.equal((await loadState(extensionRoot)).declinedOptionalDependencies, undefined);
+    } finally {
+      await rm(cwd, { recursive: true, force: true });
+    }
+  });
+});
+
 test("D-04-07: installing a dependency by name flips its provenance and nothing else in the state document", async () => {
   await withHermeticHome(async ({ installPlugin }) => {
     const cwd = await mkdtemp(path.join(tmpdir(), "install-d0407-record-"));
@@ -20072,54 +20142,6 @@ test("NFR-10: a staged copy that a symlink leads out of the hooks directory is a
       "hooks staged copy contains symlink evil -> outside (parent: hooks, target: hooks.json).",
   ]);
 });
-
-for (const enabled of [true, false]) {
-  test(
-    "a local install shows its engine note when defaultEnabled is " + String(enabled),
-    async () => {
-      await withHermeticHome(async ({ installPlugin }) => {
-        // arrange
-        const cwd = await mkdtemp(path.join(tmpdir(), "local-engine-"));
-        try {
-          const marketplaceRoot = path.join(cwd, "mp-src");
-          await seedPathMarketplaceWithPlugin({
-            cwd,
-            marketplaceRoot,
-            marketplaceName: "mp",
-            pluginName: "hello",
-            skills: [{ sourceName: "tool" }],
-            entryDefaultEnabled: enabled,
-          });
-          await writeFile(
-            path.join(marketplaceRoot, "plugins", "hello", ".claude-plugin", "plugin.json"),
-            JSON.stringify({ name: "hello", version: "2", engines: { "claude-code": ">99" } }),
-          );
-          const { ctx, run, notifications } = makeCtx();
-
-          // act
-          await installPlugin({
-            ctx,
-            run,
-            scope: "project",
-            cwd,
-            marketplace: "mp",
-            plugin: "hello",
-            applyDefaultEnabled: true,
-          });
-
-          // assert
-          assert.match(
-            notifications[0]?.message ?? "",
-            /cause: "hello" 2 needs Claude Code >99\./u,
-          );
-          assert.ok(notifications[0]?.message.includes(enabled ? "(installed)" : "(disabled)"));
-        } finally {
-          await rm(cwd, { recursive: true, force: true });
-        }
-      });
-    },
-  );
-}
 
 for (const orchestrated of [true, false]) {
   test(`a ${orchestrated ? "silent" : "standalone"} install saves the parent before any optional transaction`, async () => {

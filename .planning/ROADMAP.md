@@ -352,13 +352,13 @@ Plans:
 **Goal**: What an author writes in `plugin.json` and `marketplace.json` has the effect that it has in Claude Code, and the user can read it.
 **Depends on**: Phase 3
 **Requirements**: PMNF-01, PMNF-02, PMNF-03, PMNF-04, PMNF-05, PMNF-06, PMNF-07, PHRN-06
-**Decision first**: PMNF-02 renames the components of an installed plugin when its two names differ, so ask for the rule and the command that moves it. PMNF-06 comes after the phase looked for the contract. `binaries` needs the network (C-21, NFR-5). Ask too which Claude Code version the extension says that it matches for `engines` (M-18), and which commands can remove or rename a plugin that the catalog dropped or renamed, because a load changes nothing (K-11, K-13, APL-D1).
+**Maintainer decisions (2026-12-29)**: Use manifest names, honor explicit marketplace removals and renames, and retain ordinary orphans. Ignore Claude Code version requirements. Keep strict validation and versioned updates. Preserve optional dependency refusals across reset. Warn when a hook conflict appears or changes.
 **Trial first**: No.
 **Notes**: PHRN-06 is here because it uses the same fact as PMNF-02: two plugins can have one manifest name. PMNF-05 builds the reader of a plugin's `settings.json`, and Phase 16 reads the `agent` key with it.
 **Success Criteria** (what must be TRUE):
   1. `list`, `info`, and `browse` show the display name, author, links, license, keywords, category, and tags of a plugin where Claude Code shows them, and the value of the catalog entry wins (PMNF-01).
-  2. The components of a plugin carry the manifest name, one documented command moves an installed plugin to it, and of two enabled plugins with one manifest name the hooks of one run. If the maintainer declines the rename, PMNF-02 has a decision ID (PMNF-02, PHRN-06).
-  3. A plugin whose `engines` range does not fit is not installed or updated, and an older release that fits is taken. An optional dependency installs with its plugin, and the user can remove it alone (PMNF-03).
+  2. The components of a plugin carry the manifest name, one documented command moves an installed plugin to it, and of two enabled plugins with one manifest name the hooks of one run. Updates warn when component names change. Startup warns once per new or changed hook conflict (PMNF-02, PHRN-06).
+  3. Pi ignores Claude Code version requirements and makes no tag requests for them. An optional dependency installs with its plugin. Removing it keeps it out across updates and resets (PMNF-03).
   4. One bad entry leaves the rest of the catalog usable, a renamed plugin moves to its new name, and `marketplace info` shows the catalog's own description and version (PMNF-04).
   5. A plugin with an unrelated `settings.json` installs without `--partial`, `info` names each manifest field that nothing reads, and `binaries` has its effect or a decision ID (PMNF-05, PMNF-06).
   6. `update` leaves a git plugin alone while the version that it names stays the same, and moves one that names none (PMNF-07).

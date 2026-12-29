@@ -8,7 +8,6 @@ import {
   composePrunedRow,
   composeRemovalBlocks,
   composeUninstalledRow,
-  forgottenNote,
   UNINSTALL_CONTEXT,
 } from "../../../extensions/pi-claude-marketplace/orchestrators/plugin/uninstall.messaging.ts";
 import { composePluginLines } from "../../../extensions/pi-claude-marketplace/shared/notification-grammar.ts";
@@ -685,36 +684,4 @@ test("PRUNE-04: composeRemovalBlocks groups members under their marketplaces in 
     { name: "official", scope: "project", plugins: [primaryRow, sharedLibRow] },
     { name: "community", scope: "project", plugins: [toolingRow, failedRow] },
   ]);
-});
-
-test("names optional dependents safely after the required ones when removal cannot be remembered", () => {
-  // arrange
-  const file = "claude-plugins.local.json";
-  const ending =
-    "it as optional and can bring it back, because claude-plugins.local.json cannot declare its marketplace";
-
-  // act
-  const none = forgottenNote([], file);
-  const one = forgottenNote(["app@mp"], file);
-  const two = forgottenNote(["app@mp", "web@mp"], file);
-  const unsafe = forgottenNote(["bad\nname@mp"], file);
-  const row = composeUninstalledRow({
-    staleWorkflowCommand: false,
-    workflowKept: false,
-    plugin: "kit",
-    version: "1.0.0",
-    keepData: false,
-    dependents: ["required@mp"],
-    note: one,
-  });
-
-  // assert
-  assert.equal(none, undefined);
-  assert.equal(one, "app@mp lists " + ending);
-  assert.equal(two, "app@mp, web@mp list " + ending);
-  assert.equal(unsafe, "1 other plugin lists " + ending);
-  assert.deepStrictEqual(
-    row.cause,
-    new Error("required by required@mp", { cause: new Error(one) }),
-  );
 });

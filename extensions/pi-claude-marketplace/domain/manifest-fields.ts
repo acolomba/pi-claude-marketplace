@@ -25,8 +25,9 @@ const SILENT_FIELDS: ReadonlySet<string> = new Set([
   "repository",
   "license",
   "keywords",
-  "engines",
   "optionalDependencies",
+  // Pi runs plugins independently of the Claude Code version.
+  "engines",
   // Unsupported components explained by the row.
   "lspServers",
   "monitors",

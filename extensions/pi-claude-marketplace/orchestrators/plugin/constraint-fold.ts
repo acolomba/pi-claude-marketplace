@@ -314,7 +314,6 @@ export function foldDeclaredConstraint(
   marketplace: string,
   requesters: readonly ConstraintRequester[] = [],
   excludedVersions: readonly string[] = [],
-  releaseBounds: readonly string[] = [],
 ): UpdateConstraintVerdict {
   const holders = collectHolders(declarations, state, recordKey(plugin, marketplace), requesters);
   // A declaration HOLDS the key whatever it names, but only a declared RANGE
@@ -323,7 +322,6 @@ export function foldDeclaredConstraint(
   const ranges = [
     ...holders.flatMap((holder) => (holder.range === undefined ? [] : [holder.range])),
     ...excludedVersions.flatMap((version) => excludingRange(version) ?? []),
-    ...releaseBounds,
   ];
   const fold = intersectDependencyRanges(ranges);
   if (!fold.ok) {
@@ -391,8 +389,6 @@ export interface CatalogConstraintOptions {
   readonly requesters?: readonly ConstraintRequester[];
   /** WR-1: the versions a dependency plan ruled out for the move. */
   readonly excludedVersions?: readonly string[] | undefined;
-  /** D-CPL5-06: the ranges a search for an earlier release stays inside. */
-  readonly releaseBounds?: readonly string[];
 }
 
 const REAL_CATALOG_CONSTRAINT_SEAM: CatalogConstraintSeam = Object.freeze({
@@ -430,6 +426,5 @@ export async function evaluateCatalogConstraint(
     options.marketplace,
     options.requesters,
     options.excludedVersions,
-    options.releaseBounds,
   );
 }

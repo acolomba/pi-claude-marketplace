@@ -20,7 +20,7 @@ import { runDependencySteps, settleDependencies } from "./dependency-settle.ts";
 import { cascadeFailureCause } from "./install-cascade.messaging.ts";
 import { rememberedCloneProbe } from "./install-clone-probe.ts";
 import { addedMarketplaceNames } from "./install-flow-cascade-context.ts";
-import { updateMaterialization } from "./update-preflight.ts";
+import { UPDATE_MATERIALIZATION } from "./update-preflight.ts";
 import { assertUpdateNamesFree } from "./update-swap.ts";
 
 import type { ClaudeEnv } from "../../domain/claude-mcp-variables.ts";
@@ -123,7 +123,6 @@ interface InstallPlanningLedgerPort {
     readonly context: DependencyMoveContext;
     readonly root: PlanRoot;
     readonly cloneCandidates: Set<string>;
-    /** D-CPL5-06: asks each source once for the whole plan. */
     readonly replacement?: { readonly state: ExtensionState; readonly plugin: string };
     readonly previewOwners?: Map<string, string>;
     readonly cloneProbe: typeof probeInstallClone;
@@ -414,7 +413,7 @@ async function settleUpdateDependencies(
     owners,
     target,
     caller,
-    policy: updateMaterialization(input.notification.run),
+    policy: UPDATE_MATERIALIZATION,
     memos,
     cloneCandidates,
   });

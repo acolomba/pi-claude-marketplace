@@ -873,7 +873,6 @@ for (const { move, subject } of [
 
 for (const [reason, note] of [
   ["dependents constrain", "no version satisfies ^1.0.0 (app@mp)"],
-  ["engines mismatch", "needs a newer engine"],
   ["not in manifest", 'Renamed to "new" in the "mp" marketplace'],
 ] as const) {
   test(`a ${reason} skip names the cause when it has notes`, () => {
@@ -1485,45 +1484,6 @@ test("D-10-15 / D-18-07: a reinstall that landed the marketplace's current copy 
     needsReload: true,
   });
 });
-
-for (const disclosed of [true, false]) {
-  test(`a reinstall gives the engine note after any dependent range (disclosure ${disclosed})`, () => {
-    // arrange
-    const disclosure = 'constrained to the combined range (^1.0.0) -- required by "app@tools"';
-    const outcome: ReinstallReinstalledOutcome = {
-      partition: "reinstalled",
-      resourcesChanged: true,
-      name: "lib",
-      marketplace: "tools",
-      scope: "project",
-      version: "1.0.0",
-      fromVersion: "1.0.0",
-      stagedAgentNames: [],
-      stagedMcpServerNames: [],
-      declaresAgents: false,
-      declaresMcp: false,
-      declaresWorkflows: false,
-      engineNote: "Local folder",
-      ...(disclosed && { constraint: { disclosure, fellBackToCurrentCopy: false } }),
-    };
-
-    // act
-    const row = reinstalledRowFromOutcome(outcome, undefined, runWithNothingLoaded().softDeps);
-
-    // assert
-    assert.deepStrictEqual(row, {
-      status: "reinstalled",
-      name: "lib",
-      dependencies: [],
-      version: "1.0.0",
-      cause: disclosed
-        ? new Error(disclosure, { cause: new Error("Local folder") })
-        : new Error("Local folder"),
-      severity: "info",
-      needsReload: true,
-    });
-  });
-}
 
 test("REINSTALL_CONTEXT declares complete row policies", () => {
   // arrange

@@ -209,19 +209,9 @@ export function renderRequestedRanges(requesters: readonly GraphRequester[]): st
 }
 
 function walkRefusal(failure: CascadeResolutionFailure): Refusal {
-  switch (failure.kind) {
-    case "closure-failed":
-      return { ok: false, subject: { kind: "closure", failure: failure.failure } };
-    case "constraint-failed":
-      return { ok: false, subject: { kind: "constraint", failure: failure.failure } };
-    case "member-failed": {
-      const { key, error, rollbackPartials, unmaterialized } = failure;
-      return {
-        ok: false,
-        subject: { kind: "member", key, error, rollbackPartials, unmaterialized },
-      };
-    }
-  }
+  return failure.kind === "closure-failed"
+    ? { ok: false, subject: { kind: "closure", failure: failure.failure } }
+    : { ok: false, subject: { kind: "constraint", failure: failure.failure } };
 }
 
 function satisfiesAll(version: string, ranges: readonly string[]): boolean {
@@ -466,25 +456,23 @@ async function previewFresh<P extends PlannedCandidate>(
   ports: DependencyPlanPorts<P>,
 ): Promise<Refusal | Map<string, string>> {
   const commits = new Map<string, string>();
-  // D-CPL5-06: the caller previewed the newest release of the root. An earlier
-  // one that the walk took in its place has names of its own.
-  const members = [
-    ...graph.nodes.flatMap((node) => (node.kind === "fresh" ? [node.member] : [])),
-    ...(graph.root?.passedOver === undefined ? [] : [graph.root]),
-  ];
-  for (const member of members) {
+  for (const node of graph.nodes) {
+    if (node.kind !== "fresh") {
+      continue;
+    }
+
     try {
       // eslint-disable-next-line no-await-in-loop -- the first refusal ends the plan
-      const commit = await ports.preview(member);
+      const commit = await ports.preview(node.member);
       if (commit !== undefined) {
-        commits.set(member.key, commit);
+        commits.set(node.member.key, commit);
       }
     } catch (err) {
       return {
         ok: false,
         subject: {
           kind: "member",
-          key: member.key,
+          key: node.member.key,
           error: err as Error,
           rollbackPartials: [],
         },

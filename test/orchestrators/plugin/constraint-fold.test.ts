@@ -167,27 +167,6 @@ describe("foldDeclaredConstraint", () => {
     });
   });
 
-  test("release bounds narrow a standalone search without adding a holder", () => {
-    // arrange
-    const state = stateOf({ mp: {} });
-
-    // act
-    const verdict = foldDeclaredConstraint(
-      new Map(),
-      state,
-      "target",
-      "mp",
-      [],
-      [],
-      [">1.0.0", "<2.0.0-0"],
-    );
-
-    // assert
-    assert.strictEqual(verdict.kind, "admits");
-    assert.strictEqual(verdict.range, ">1.0.0 <2.0.0-0");
-    assert.deepStrictEqual(verdict.holders, []);
-  });
-
   test("WR-1: a version the plan ruled out narrows the range and no cause line names it", () => {
     // arrange
     const declarations = new Map<string, readonly AddressedDependency[]>();
@@ -200,13 +179,12 @@ describe("foldDeclaredConstraint", () => {
       "mp",
       [{ key: "app@mp", ranges: ["^2.0.0"] }],
       ["2.0.0", "release-7"],
-      ["<2.4.0-0"],
     );
 
     // assert
     assert.deepStrictEqual(verdict, {
       kind: "admits",
-      range: ">=2.0.0 <3.0.0-0 >2.0.0 <2.4.0-0",
+      range: ">=2.0.0 <3.0.0-0 >2.0.0",
       holders: [{ key: "app@mp", range: "^2.0.0", disabled: false }],
       fellBackToCurrentCopy: false,
       disclosure: 'constrained to the combined range (^2.0.0) -- required by "app@mp"',

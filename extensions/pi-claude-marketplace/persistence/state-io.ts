@@ -112,9 +112,6 @@ const PLUGIN_INSTALL_RECORD_SCHEMA = Type.Object({
   // clears it. Like resolvedSha this is additive, with no schemaVersion bump
   // (GEN-01).
   heldSha: Type.Optional(Type.String()),
-  // D-CPL5-06: the Claude Code release for which heldSha did not fit. Absent
-  // for a pin at the installed version. Additive under GEN-01.
-  heldFor: Type.Optional(Type.String()),
   // The installed plugin.json name when it differs from the record key.
   // Absence means the key. Like resolvedSha, this optional field needs
   // no schemaVersion bump (GEN-01, D-CPL5-01).
@@ -484,6 +481,9 @@ const STATE_SCHEMA = Type.Object({
   // it stays readable, with no migration, so a file that carries it loads and
   // saves byte-stable.
   lastReconciledExtensionVersion: Type.Optional(Type.String()),
+  // D-CPL5-07: keys the user removed while a plugin listed them as optional.
+  // Reset keeps this choice even when it clears every installed plugin.
+  declinedOptionalDependencies: Type.Optional(Type.Array(Type.String())),
   marketplaces: Type.Record(Type.String(), MARKETPLACE_RECORD_SCHEMA),
 });
 
@@ -654,20 +654,18 @@ export async function loadState(extensionRoot: string): Promise<ExtensionState> 
     }
   }
 
-  // BFILL-02 / D-68-01 / D-13: thread the optional stamp from the parsed root
-  // onto the rebuilt object. The rebuild keeps { schemaVersion, marketplaces }
-  // and would otherwise SILENTLY DROP this top-level field, so a file that
-  // carries it would lose it on the next save. Only a string is carried
-  // through; a non-string or absent stamp is ignored.
+  // D-13: ignore a malformed legacy reconciliation stamp. A malformed
+  // decline list must fail validation so an update cannot forget a choice.
   const reconciliationStamp = parsed.lastReconciledExtensionVersion;
-  const normalized: unknown =
-    typeof reconciliationStamp === "string"
-      ? {
-          schemaVersion: STATE_SCHEMA_VERSION,
-          lastReconciledExtensionVersion: reconciliationStamp,
-          marketplaces,
-        }
-      : { schemaVersion: STATE_SCHEMA_VERSION, marketplaces };
+  const declined = parsed.declinedOptionalDependencies;
+  const normalized: unknown = {
+    schemaVersion: STATE_SCHEMA_VERSION,
+    ...(typeof reconciliationStamp === "string" && {
+      lastReconciledExtensionVersion: reconciliationStamp,
+    }),
+    ...(declined !== undefined && { declinedOptionalDependencies: declined }),
+    marketplaces,
+  };
 
   assertStateShape(stateJsonPath, normalized);
   return normalized;

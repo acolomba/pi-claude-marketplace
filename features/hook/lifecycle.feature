@@ -161,11 +161,16 @@ Feature: Hook lifecycle
       | watch | PreToolUse | Bash    |
     Given the marketplace "shared" is added to the project scope
     Given the user has run "/claude:plugin install audit@shared --scope project", which did not fail
-    Given the user has reloaded pi
     Given the scripted model plays these steps:
       | reply | tool | arguments                      |
       |       | bash | {"command": "echo from-model"} |
       | Done. |      |                                |
+    When the user reloads pi
+    Then the session reports these results:
+      | kind       | severity | needs reload | header                                  | lines                                                                                             |
+      | diagnostic | warning  | false        | Plugin hooks blocked by a name conflict | audit@shared [project] does not run its hooks. demo@fixtures [project] runs the hooks for "demo". |
+    When the user reloads pi
+    Then the session reports no results
     When the user prompts "run the echo"
     Then the hooks record these runs:
       | event      | session | tool name | tool use id  | tool input                    | cwd           | transcript path | arguments | CLAUDE_PROJECT_DIR | CLAUDE_PLUGIN_ROOT                        | CLAUDE_PLUGIN_DATA                                         | CLAUDE_CODE_SESSION_ID | CLAUDE_SESSION_ID | CLAUDECODE | CLAUDE_CODE_CHILD_SESSION | CLAUDE_PID |
@@ -211,11 +216,14 @@ Feature: Hook lifecycle
   Scenario: The user scope's copy wins over an earlier project copy
     Given the marketplace "fixtures" is added to the user scope
     Given the user has run "/claude:plugin install demo@fixtures --scope user", which did not fail
-    Given the user has reloaded pi
     Given the scripted model plays these steps:
       | reply | tool | arguments                      |
       |       | bash | {"command": "echo from-model"} |
       | Done. |      |                                |
+    When the user reloads pi
+    Then the session reports these results:
+      | kind       | severity | needs reload | header                                  | lines                                                                                           |
+      | diagnostic | warning  | false        | Plugin hooks blocked by a name conflict | demo@fixtures [project] does not run its hooks. demo@fixtures [user] runs the hooks for "demo". |
     When the user prompts "run the echo"
     Then the hooks record these runs:
       | event      | session | tool name | tool use id  | tool input                    | cwd           | transcript path | arguments | CLAUDE_PROJECT_DIR | CLAUDE_PLUGIN_ROOT                        | CLAUDE_PLUGIN_DATA                                   | CLAUDE_CODE_SESSION_ID | CLAUDE_SESSION_ID | CLAUDECODE | CLAUDE_CODE_CHILD_SESSION | CLAUDE_PID |
@@ -271,12 +279,15 @@ Feature: Hook lifecycle
     Given the marketplace "shared" is added to the project scope
     Given the user has run "/claude:plugin install audit@shared --scope project", which did not fail
     Given the user has run "/claude:plugin install probe@shared --scope project", which did not fail
-    Given the user has reloaded pi
     Given the scripted model plays these steps:
       | reply | tool | arguments                      |
       | Done. |      |                                |
       |       | bash | {"command": "echo from-model"} |
       | Done. |      |                                |
+    When the user reloads pi
+    Then the session reports these results:
+      | kind       | severity | needs reload | header                                  | lines                                                                                             |
+      | diagnostic | warning  | false        | Plugin hooks blocked by a name conflict | probe@shared [project] does not run its hooks. audit@shared [project] runs the hooks for "tools". |
     When the user prompts "/skill:tools-lint"
     Then the hooks record no runs
     When the user prompts "/skill:tools-scan"

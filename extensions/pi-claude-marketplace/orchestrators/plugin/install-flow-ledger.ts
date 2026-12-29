@@ -16,7 +16,7 @@ import { asAbsolutePluginRoot } from "../../domain/plugin-root.ts";
 import { parseEntrySource } from "../../domain/source.ts";
 import { locationsFor } from "../../persistence/locations.ts";
 import { hookDebugLog } from "../../shared/debug-log.ts";
-import { EngineRangeError, errorMessage } from "../../shared/errors.ts";
+import { errorMessage } from "../../shared/errors.ts";
 import { notify } from "../../shared/notification-dispatch.ts";
 import { notifyWithContext } from "../../shared/notify-context.ts";
 import { companionSeverity, malformedReasonsForKinds } from "../../shared/notify-reasons.ts";
@@ -75,7 +75,6 @@ import {
   writeAdoptingConfigEntries,
 } from "./shared.ts";
 import { surfaceDiscoveryWarnings, surfaceStagingDiagnostics } from "./staging-diagnostics.ts";
-import { noteCause } from "./update-row.ts";
 
 import type { ClaudeEnv } from "../../domain/claude-mcp-variables.ts";
 import type { ExtensionState } from "../../persistence/state-io.ts";
@@ -339,8 +338,7 @@ async function needsRootDeclarationPreview(
 /**
  * Materializes a cold root before the filesystem-only dependency walk. The
  * members of the cascade share `cloneProbe`, so the root's ledger installs
- * this very copy. D-CPL5-06: a root that does not fit is no failure here,
- * because the cascade can take an earlier release of it.
+ * this very copy.
  */
 export async function materializeColdRoot(args: {
   readonly state: ExtensionState;
@@ -355,33 +353,27 @@ export async function materializeColdRoot(args: {
     return;
   }
 
-  try {
-    await previewInstall(
-      args.state,
-      args.locations,
-      buildInstallLedgerOptions(
-        args.opts,
-        args.env,
-        {
-          scope: args.opts.scope,
-          cwd: args.opts.cwd,
-          marketplace: args.opts.marketplace,
-          plugin: args.opts.plugin,
-          ...(args.opts.pinVersionOverride !== undefined && {
-            pinVersion: args.opts.pinVersionOverride,
-          }),
-          marketplaceAdd: args.adds.marketplaceAdd,
-          addedMarketplaces: args.adds.addedMarketplaces,
-          cloneProbe: args.cloneProbe,
-        },
-        args.removalOps,
-      ),
-    );
-  } catch (err) {
-    if (!(err instanceof EngineRangeError)) {
-      throw err;
-    }
-  }
+  await previewInstall(
+    args.state,
+    args.locations,
+    buildInstallLedgerOptions(
+      args.opts,
+      args.env,
+      {
+        scope: args.opts.scope,
+        cwd: args.opts.cwd,
+        marketplace: args.opts.marketplace,
+        plugin: args.opts.plugin,
+        ...(args.opts.pinVersionOverride !== undefined && {
+          pinVersion: args.opts.pinVersionOverride,
+        }),
+        marketplaceAdd: args.adds.marketplaceAdd,
+        addedMarketplaces: args.adds.addedMarketplaces,
+        cloneProbe: args.cloneProbe,
+      },
+      args.removalOps,
+    ),
+  );
 }
 
 /**
@@ -700,6 +692,21 @@ function landingVerdict(
   return { stampDisabled, landedDisabled: stampDisabled || declaredDisabled };
 }
 
+/** A successful install by name cancels only that plugin's earlier removal. */
+function forgetDecline(state: ExtensionState, key: string, orchestrated: boolean): void {
+  const declined = state.declinedOptionalDependencies;
+  if (orchestrated || declined === undefined) {
+    return;
+  }
+
+  const remaining = declined.filter((entry) => entry !== key);
+  if (remaining.length === 0) {
+    delete state.declinedOptionalDependencies;
+  } else {
+    state.declinedOptionalDependencies = remaining;
+  }
+}
+
 /**
  * PI-1..15 entrypoint. The function never re-throws -- failures surface
  * via a single `notify()` call carrying a `PluginFailedMessage`
@@ -881,6 +888,7 @@ async function installPluginWithTransaction(
           removalOps: fileCapabilities.removalOps,
         });
         if (promotion !== undefined) {
+          forgetDecline(state, rootKey, orchestrated);
           await tx.save();
           // Hydrated after the save like the cascade's members are; the list
           // is empty unless the promotion re-materialized a disabled record.
@@ -1146,6 +1154,7 @@ async function installPluginWithTransaction(
         // promotion above), and it saves explicitly. State persists AFTER the
         // config write-back, so a write-back throw aborts the save and the
         // state snapshot is discarded.
+        forgetDecline(state, rootKey, orchestrated);
         await tx.save();
 
         if (removeDisabledRoutesAfterSave) {
@@ -1502,20 +1511,17 @@ async function installPluginWithTransaction(
                 scope,
                 rootKey,
                 notes,
-                rootRow: {
-                  ...noteCause(installCtx.engineNote),
-                  ...(landedDisabled
-                    ? disableCascade.composeDisabledRow({
-                        plugin: installCtx.plugin,
-                        version: installCtx.version,
-                        resolution: {
-                          state: installCtx.resolved.state,
-                          unsupported: installCtx.resolved.unsupported,
-                        },
-                        frontmatterDegradations: installCtx.frontmatterDegradations,
-                      })
-                    : composeInstalledRow(installCtx, softDepProbe)),
-                },
+                rootRow: landedDisabled
+                  ? disableCascade.composeDisabledRow({
+                      plugin: installCtx.plugin,
+                      version: installCtx.version,
+                      resolution: {
+                        state: installCtx.resolved.state,
+                        unsupported: installCtx.resolved.unsupported,
+                      },
+                      frontmatterDegradations: installCtx.frontmatterDegradations,
+                    })
+                  : composeInstalledRow(installCtx, softDepProbe),
                 optional,
                 installed: outcome.members,
                 alreadyInstalled: outcome.alreadyInstalled,
