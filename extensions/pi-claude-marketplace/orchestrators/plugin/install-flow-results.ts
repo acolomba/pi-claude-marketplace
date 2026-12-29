@@ -41,6 +41,7 @@ import {
   localOnlyMarketplaceRefusal,
   overwriteDisabledMemberEntries,
   pluginLayerVerdict,
+  recordedSourcePin,
   undeclarableMarketplaceRefusal,
   sweepWorkflowsStaging,
   writeAdoptingConfigEntries,
@@ -536,7 +537,7 @@ async function materializePromotedRecord(
       marketplace: opts.marketplace,
       plugin: opts.plugin,
       pinVersionOverride: record.version,
-      ...(record.resolvedVersion !== undefined && { resolvedVersion: record.resolvedVersion }),
+      ...recordedSourcePin(record),
       allowExistingRecord: true,
       partial: !record.compatibility.installable,
       // D-P3-13 / D-MB-06: a promotion re-materializes a kept record, so a

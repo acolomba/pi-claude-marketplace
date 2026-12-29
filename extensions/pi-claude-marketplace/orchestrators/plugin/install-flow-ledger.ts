@@ -5,7 +5,6 @@
 // clone probing, declared enablement, disable cascade, outcome projection,
 // locking, and exact notification behavior.
 
-import assert from "node:assert/strict";
 import { mkdir } from "node:fs/promises";
 import path from "node:path";
 
@@ -17,7 +16,7 @@ import { asAbsolutePluginRoot } from "../../domain/plugin-root.ts";
 import { parseEntrySource } from "../../domain/source.ts";
 import { locationsFor } from "../../persistence/locations.ts";
 import { hookDebugLog } from "../../shared/debug-log.ts";
-import { errorMessage } from "../../shared/errors.ts";
+import { EngineRangeError, errorMessage } from "../../shared/errors.ts";
 import { notify } from "../../shared/notification-dispatch.ts";
 import { notifyWithContext } from "../../shared/notify-context.ts";
 import { companionSeverity, malformedReasonsForKinds } from "../../shared/notify-reasons.ts";
@@ -27,11 +26,11 @@ import { cascadeUnstagePlugin, crossScopeFlag, foldUnstageNotices } from "../mar
 import { planWorkflowUndo } from "../workflow-claims.ts";
 
 import { carryUnsavedAdds } from "./carried-marketplace-adds.ts";
-import { filledCommitCopy } from "./clone-cache.ts";
 import { makePresenceProbe } from "./git-source-probe.ts";
 import { savedHookNameFacts } from "./hook-names.ts";
 import { CASCADE_CONTEXT, composeCascadeMemberRows } from "./install-cascade.messaging.ts";
 import { runInstallCascade, runInstallCascadeOrPlanMoves } from "./install-cascade.ts";
+import { rememberedCloneProbe } from "./install-clone-probe.ts";
 import { resolveInstallDeclaredEnabled } from "./install-declared-enabled.ts";
 import { composeInstallDisableCascade } from "./install-disable-cascade.ts";
 import {
@@ -103,7 +102,7 @@ import type {
   PlannedClosure,
   RootCascadeResult,
 } from "./install-cascade.ts";
-import type { InstallCloneCacheSeam } from "./install-clone-probe.ts";
+import type { InstallCloneCacheSeam, probeInstallClone } from "./install-clone-probe.ts";
 import type { InstallHooksRouting } from "./install-disable-cascade.ts";
 import type { CascadeFailureSink, InstallAdds } from "./install-flow-cascade-context.ts";
 import type { HydratableMember, InstallTransactionOutcome } from "./install-flow-results.ts";
@@ -326,63 +325,51 @@ async function needsRootDeclarationPreview(
 }
 
 /**
- * Reads the clone that the root preview just materialized without another
- * network call: the copy with filled submodules when the preview made one
- * (D-SG-36), else the per-commit copy or clone at the commit.
+ * Materializes a cold root before the filesystem-only dependency walk. The
+ * members of the cascade share `cloneProbe`, so the root's ledger installs
+ * this very copy. D-CPL5-06: a root that does not fit is no failure here,
+ * because the cascade can take an earlier release of it.
  */
-function previewedRootCloneProbe(
-  resolvedSha: string,
-): NonNullable<InstallLedgerOptions["cloneProbe"]> {
-  return async ({ source, locations }) => {
-    const result =
-      (await filledCommitCopy(locations, source, resolvedSha)) ??
-      (await makePresenceProbe(locations)({ ...source, sha: resolvedSha }));
-    return { result, resolvedSha };
-  };
-}
-
-interface RootDeclarationPreview {
-  readonly commit: string;
-  readonly cloneProbe: NonNullable<InstallLedgerOptions["cloneProbe"]>;
-}
-
-/** Materializes a cold root before the filesystem-only dependency walk. */
-async function prepareRootDeclarationPreview(args: {
+async function materializeColdRoot(args: {
   readonly state: ExtensionState;
   readonly locations: ReturnType<typeof locationsFor>;
   readonly opts: InstallPluginOptions;
   readonly env: ClaudeEnv;
   readonly adds: Pick<InstallAdds, "marketplaceAdd" | "addedMarketplaces">;
   readonly removalOps: RemovalOps;
-}): Promise<RootDeclarationPreview | undefined> {
+  readonly cloneProbe: typeof probeInstallClone;
+}): Promise<void> {
   if (!(await needsRootDeclarationPreview(args.state, args.locations, args.opts))) {
-    return undefined;
+    return;
   }
 
-  // needsRootDeclarationPreview found a git entry in a recorded marketplace,
-  // so previewInstall resolves a commit instead of the marketplace-absent arm.
-  const commit = await previewInstall(
-    args.state,
-    args.locations,
-    buildInstallLedgerOptions(
-      args.opts,
-      args.env,
-      {
-        scope: args.opts.scope,
-        cwd: args.opts.cwd,
-        marketplace: args.opts.marketplace,
-        plugin: args.opts.plugin,
-        ...(args.opts.pinVersionOverride !== undefined && {
-          pinVersion: args.opts.pinVersionOverride,
-        }),
-        marketplaceAdd: args.adds.marketplaceAdd,
-        addedMarketplaces: args.adds.addedMarketplaces,
-      },
-      args.removalOps,
-    ),
-  );
-  assert.ok(commit !== undefined, "a cold git root preview must resolve a commit");
-  return { commit, cloneProbe: previewedRootCloneProbe(commit) };
+  try {
+    await previewInstall(
+      args.state,
+      args.locations,
+      buildInstallLedgerOptions(
+        args.opts,
+        args.env,
+        {
+          scope: args.opts.scope,
+          cwd: args.opts.cwd,
+          marketplace: args.opts.marketplace,
+          plugin: args.opts.plugin,
+          ...(args.opts.pinVersionOverride !== undefined && {
+            pinVersion: args.opts.pinVersionOverride,
+          }),
+          marketplaceAdd: args.adds.marketplaceAdd,
+          addedMarketplaces: args.adds.addedMarketplaces,
+          cloneProbe: args.cloneProbe,
+        },
+        args.removalOps,
+      ),
+    );
+  } catch (err) {
+    if (!(err instanceof EngineRangeError)) {
+      throw err;
+    }
+  }
 }
 
 /**
@@ -831,13 +818,15 @@ async function installPluginWithTransaction(
         // GITROOTDEPS-01: the dependency walk reads only materialized plugin
         // roots. Preview a cold git root when its marketplace entry omits the
         // dependency field, so its own manifest can answer the walk.
-        const rootPreview = await prepareRootDeclarationPreview({
+        const cloneProbe = rememberedCloneProbe();
+        await materializeColdRoot({
           state,
           locations,
           opts,
           env,
           adds,
           removalOps: fileCapabilities.removalOps,
+          cloneProbe,
         });
 
         // RESV-01: the cascade, not a single ledger call. It drives the
@@ -885,7 +874,6 @@ async function installPluginWithTransaction(
           // plugin's version string.
           ledgerOptionsFor: (member) => {
             const isRoot = member.key === rootKey;
-            const memberPin = memberLedgerPin(member);
             const pinVersion =
               member.pin === undefined && isRoot ? opts.pinVersionOverride : undefined;
             return buildInstallLedgerOptions(
@@ -896,11 +884,8 @@ async function installPluginWithTransaction(
                 cwd,
                 marketplace: member.marketplace,
                 plugin: member.name,
-                ...memberPin,
-                ...(memberPin.sourcePin === undefined &&
-                  isRoot &&
-                  rootPreview !== undefined && { sourcePin: rootPreview.commit }),
-                ...(isRoot && rootPreview !== undefined && { cloneProbe: rootPreview.cloneProbe }),
+                ...memberLedgerPin(member),
+                cloneProbe,
                 ...(member.directoryPin !== undefined && { directoryPin: member.directoryPin }),
                 ...(pinVersion !== undefined && { pinVersion }),
                 // D-04-01: the root is the one member the closure walk never

@@ -283,12 +283,12 @@ Feature: Plugin github transport
       | -G git@github.com                                                                   |
     Then the git host receives these requests:
       | method | path                                            | status |
-      | GET    | /acme/ghd.git/info/refs?service=git-upload-pack | 200    |
-      | POST   | /acme/ghd.git/git-upload-pack                   | 200    |
-      | POST   | /acme/ghd.git/git-upload-pack                   | 200    |
       | GET    | /acme/ghp.git/info/refs?service=git-upload-pack | 200    |
       | POST   | /acme/ghp.git/git-upload-pack                   | 200    |
       | POST   | /acme/ghp.git/git-upload-pack                   | 200    |
+      | GET    | /acme/ghd.git/info/refs?service=git-upload-pack | 200    |
+      | POST   | /acme/ghd.git/git-upload-pack                   | 200    |
+      | POST   | /acme/ghd.git/git-upload-pack                   | 200    |
 
   Scenario: A constrained github dependency lists its release tags over ssh
     Given the git repository "ghd" holds these plugins:
@@ -317,9 +317,9 @@ Feature: Plugin github transport
       | argv                                                                                                                |
       | -o BatchMode=yes -o StrictHostKeyChecking=yes -o SendEnv=GIT_PROTOCOL git@github.com git-upload-pack 'acme/ghd.git' |
       | -T -o BatchMode=yes -o ConnectTimeout=2 -o StrictHostKeyChecking=yes git@github.com                                 |
-      | -o BatchMode=yes -o StrictHostKeyChecking=yes -o SendEnv=GIT_PROTOCOL git@github.com git-upload-pack 'acme/ghd.git' |
-      | -o BatchMode=yes -o StrictHostKeyChecking=yes -o SendEnv=GIT_PROTOCOL git@github.com git-upload-pack 'acme/ghd.git' |
       | -o BatchMode=yes -o StrictHostKeyChecking=yes -o SendEnv=GIT_PROTOCOL git@github.com git-upload-pack 'acme/ghp.git' |
+      | -o BatchMode=yes -o StrictHostKeyChecking=yes -o SendEnv=GIT_PROTOCOL git@github.com git-upload-pack 'acme/ghd.git' |
+      | -o BatchMode=yes -o StrictHostKeyChecking=yes -o SendEnv=GIT_PROTOCOL git@github.com git-upload-pack 'acme/ghd.git' |
     Then the git host receives no request
     Then the installation record of the project scope holds these plugins:
       | id       | version                | enabled |
@@ -415,15 +415,15 @@ Feature: Plugin github transport
       | method | path                                            | status |
       | GET    | /acme/ghd.git/info/refs?service=git-upload-pack | 200    |
       | POST   | /acme/ghd.git/git-upload-pack                   | 200    |
-      | GET    | /acme/ghd.git/info/refs?service=git-upload-pack | 200    |
-      | POST   | /acme/ghd.git/git-upload-pack                   | 200    |
-      | POST   | /acme/ghd.git/git-upload-pack                   | 200    |
-      | GET    | /acme/ghd.git/info/refs?service=git-upload-pack | 200    |
-      | POST   | /acme/ghd.git/git-upload-pack                   | 200    |
-      | POST   | /acme/ghd.git/git-upload-pack                   | 200    |
       | GET    | /acme/ghp.git/info/refs?service=git-upload-pack | 200    |
       | POST   | /acme/ghp.git/git-upload-pack                   | 200    |
       | POST   | /acme/ghp.git/git-upload-pack                   | 200    |
+      | GET    | /acme/ghd.git/info/refs?service=git-upload-pack | 200    |
+      | POST   | /acme/ghd.git/git-upload-pack                   | 200    |
+      | POST   | /acme/ghd.git/git-upload-pack                   | 200    |
+      | GET    | /acme/ghd.git/info/refs?service=git-upload-pack | 200    |
+      | POST   | /acme/ghd.git/git-upload-pack                   | 200    |
+      | POST   | /acme/ghd.git/git-upload-pack                   | 200    |
     Then the installation record of the project scope holds these plugins:
       | id       | version                | enabled |
       | ghd@gits | 2.0.0-{ghd revision 2} | true    |
@@ -457,15 +457,15 @@ Feature: Plugin github transport
       | method | path                                            | status |
       | GET    | /acme/ghd.git/info/refs?service=git-upload-pack | 200    |
       | POST   | /acme/ghd.git/git-upload-pack                   | 200    |
-      | GET    | /acme/ghd.git/info/refs?service=git-upload-pack | 200    |
-      | POST   | /acme/ghd.git/git-upload-pack                   | 200    |
-      | POST   | /acme/ghd.git/git-upload-pack                   | 200    |
-      | GET    | /acme/ghd.git/info/refs?service=git-upload-pack | 200    |
-      | POST   | /acme/ghd.git/git-upload-pack                   | 200    |
-      | POST   | /acme/ghd.git/git-upload-pack                   | 200    |
       | GET    | /acme/ghp.git/info/refs?service=git-upload-pack | 200    |
       | POST   | /acme/ghp.git/git-upload-pack                   | 200    |
       | POST   | /acme/ghp.git/git-upload-pack                   | 200    |
+      | GET    | /acme/ghd.git/info/refs?service=git-upload-pack | 200    |
+      | POST   | /acme/ghd.git/git-upload-pack                   | 200    |
+      | POST   | /acme/ghd.git/git-upload-pack                   | 200    |
+      | GET    | /acme/ghd.git/info/refs?service=git-upload-pack | 200    |
+      | POST   | /acme/ghd.git/git-upload-pack                   | 200    |
+      | POST   | /acme/ghd.git/git-upload-pack                   | 200    |
     Then the installation record of the project scope holds these plugins:
       | id       | version                | enabled |
       | ghd@gits | 2.0.0-{ghd revision 2} | true    |

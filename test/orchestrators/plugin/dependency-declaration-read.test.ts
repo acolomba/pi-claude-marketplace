@@ -8,6 +8,7 @@ import test, { type TestContext } from "node:test";
 import {
   installedCopyReadOptions,
   readCandidateDeclaration,
+  readReleaseDeclaration,
   readDependencyDeclaration,
   readInstalledCopyDeclaration,
   readInstalledCopyName,
@@ -1505,4 +1506,33 @@ test("UPD-DEP-D1: the production reader reads a candidate's manifest off real di
 
   // assert
   assert.deepStrictEqual(read, dependsOn("disk"));
+});
+
+test("a tag needs a readable declaration with no conflicting version", async () => {
+  // arrange
+  const files = [
+    "{}",
+    '{"version":"v1.0.0","dependencies":["lib"]}',
+    '{"version":"2.0.0"}',
+    '{"version":42}',
+    '{"dependencies":true}',
+    "{",
+  ];
+
+  // act
+  const declarations = await Promise.all(
+    files.map((text) =>
+      readReleaseDeclaration(PLUGIN_ROOT, "1.0.0", buildReader({ files: { [WRAPPED]: text } })),
+    ),
+  );
+
+  // assert
+  assert.deepStrictEqual(declarations, [
+    { kind: "found", dependencies: [] },
+    { kind: "found", dependencies: [{ name: "lib" }] },
+    undefined,
+    undefined,
+    undefined,
+    undefined,
+  ]);
 });

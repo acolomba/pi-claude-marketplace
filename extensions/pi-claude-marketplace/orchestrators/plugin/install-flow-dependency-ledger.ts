@@ -4,6 +4,7 @@
 
 import { locationsFor } from "../../persistence/locations.ts";
 import { loadState } from "../../persistence/state-io.ts";
+import { EngineRangeError } from "../../shared/errors.ts";
 import { notifyWithContext } from "../../shared/notify-context.ts";
 import { ownValue } from "../../shared/own-key.ts";
 import { hygieneWarning } from "../../shared/staging-warnings.ts";
@@ -11,6 +12,7 @@ import { hygieneWarning } from "../../shared/staging-warnings.ts";
 import { carryUnsavedAdds } from "./carried-marketplace-adds.ts";
 import { readCandidateDeclaration } from "./dependency-declaration-read.ts";
 import { judgeDependencyMove } from "./dependency-move.ts";
+import { searchesReleases } from "./engine-release-search.ts";
 import {
   CASCADE_CONTEXT,
   cascadeFailureCause,
@@ -18,6 +20,7 @@ import {
   composeUnmaterializedRows,
 } from "./install-cascade.messaging.ts";
 import {
+  createReleaseSearch,
   runDependencyCascade,
   runDependencyCascadeOrPlanMoves,
   runInstallCascade,
@@ -46,7 +49,7 @@ import {
   movedRows,
   writeReEnabledCascadeMemberConfigEntries,
 } from "./install-flow-results.ts";
-import { DEFAULT_MARKETPLACE_ADD, previewInstall } from "./install-outcome.ts";
+import { DEFAULT_MARKETPLACE_ADD, previewInstall, previewRelease } from "./install-outcome.ts";
 import { formatOrchestratedCause, withCloneNote } from "./install.messaging.ts";
 import { collectInstallReachableMarketplaces, resolveInstallMarketplaceSource } from "./shared.ts";
 
@@ -76,7 +79,7 @@ import type {
   InstallCascadeOptions,
   PlannedClosure,
 } from "./install-cascade.ts";
-import type { InstallCloneCacheSeam } from "./install-clone-probe.ts";
+import type { InstallCloneCacheSeam, probeInstallClone } from "./install-clone-probe.ts";
 import type { InstallHooksRouting } from "./install-disable-cascade.ts";
 import type { CascadeFailureSink, TargetRecordFor } from "./install-flow-cascade-context.ts";
 import type {
@@ -462,6 +465,7 @@ export async function prepareInstallDependencyPlan(args: {
   // fallow-ignore-next-line private-type-leak -- The root adapts this operation structurally; its root stays private.
   readonly root: InstallDependencyPlanRoot;
   readonly cloneCandidates: Set<string>;
+  readonly cloneProbe: typeof probeInstallClone;
 }): Promise<DependencyPlanPorts> {
   const { owners, target, caller, context, root } = args;
   const state = await loadState(target.locations.extensionRoot);
@@ -481,6 +485,7 @@ export async function prepareInstallDependencyPlan(args: {
     adds: trackInstallAdds(owners.transaction, undefined),
     removalOps: owners.fileCapabilities.removalOps,
     cloneCandidates: args.cloneCandidates,
+    cloneProbe: args.cloneProbe,
   });
   const rootAllowedMarketplaces = await loadInstallRootAllowlist(
     recordFor,
@@ -492,6 +497,7 @@ export async function prepareInstallDependencyPlan(args: {
     cwd: target.cwd,
     targetState: state,
   });
+  const releaseSearch = createReleaseSearch();
   return {
     judge: (request) => judgeDependencyMove(request, context),
     walk: (moving) =>
@@ -511,6 +517,7 @@ export async function prepareInstallDependencyPlan(args: {
         readThrough: new Set(moving.keys()),
         knownMarketplaces,
         ledgerOptionsFor,
+        ...(searchesReleases(caller.run) && { previewRelease, releaseSearch }),
         tagMemo: context.constraintTagMemo,
         marketplaceTagMemo: context.constraintMarketplaceTagMemo,
       }),
@@ -518,33 +525,47 @@ export async function prepareInstallDependencyPlan(args: {
   };
 }
 
-/** Previews the requested plugin before a dependency plan moves anything. */
+/**
+ * Previews the requested plugin before a dependency plan moves anything.
+ * D-CPL5-06: a plugin that does not fit answers no commit, because the plan's
+ * walk judges it and can take an earlier release of it.
+ */
 export async function previewInstallDependencyPlanRoot(args: {
   readonly owners: InstallPlanningOwners;
   readonly opts: InstallPluginOptions;
   readonly target: DependencyTarget;
   readonly cloneCandidates: Set<string>;
+  readonly cloneProbe: typeof probeInstallClone;
 }): Promise<Awaited<ReturnType<typeof previewInstall>>> {
   const { owners, opts, target } = args;
-  return previewInstall(
-    await loadState(target.locations.extensionRoot),
-    target.locations,
-    buildInstallLedgerOptions(
-      opts,
-      owners.env,
-      {
-        scope: target.scope,
-        cwd: target.cwd,
-        marketplace: opts.marketplace,
-        plugin: opts.plugin,
-        ...(opts.pinVersionOverride !== undefined && { pinVersion: opts.pinVersionOverride }),
-        marketplaceAdd: DEFAULT_MARKETPLACE_ADD,
-        addedMarketplaces: [],
-        cloneCandidates: args.cloneCandidates,
-      },
-      owners.fileCapabilities.removalOps,
-    ),
-  );
+  try {
+    return await previewInstall(
+      await loadState(target.locations.extensionRoot),
+      target.locations,
+      buildInstallLedgerOptions(
+        opts,
+        owners.env,
+        {
+          scope: target.scope,
+          cwd: target.cwd,
+          marketplace: opts.marketplace,
+          plugin: opts.plugin,
+          ...(opts.pinVersionOverride !== undefined && { pinVersion: opts.pinVersionOverride }),
+          marketplaceAdd: DEFAULT_MARKETPLACE_ADD,
+          addedMarketplaces: [],
+          cloneCandidates: args.cloneCandidates,
+          cloneProbe: args.cloneProbe,
+        },
+        owners.fileCapabilities.removalOps,
+      ),
+    );
+  } catch (err) {
+    if (err instanceof EngineRangeError) {
+      return undefined;
+    }
+
+    throw err;
+  }
 }
 
 /** The stable inputs shared by the first cascade and each planned closure slice. */

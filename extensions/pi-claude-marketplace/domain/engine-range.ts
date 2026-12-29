@@ -10,6 +10,12 @@ import type { EngineMisfit } from "../shared/errors.ts";
 const KEY = "claude-code";
 const MAX_RANGE = 4096;
 
+/** The original offer that an earlier release replaces. */
+export interface PassedOverRelease {
+  readonly version: string | undefined;
+  readonly misfit: EngineMisfit;
+}
+
 function usable(engines: unknown): string | undefined {
   if (
     typeof engines !== "object" ||
@@ -66,6 +72,18 @@ export function engineRangeError(
     version,
     misfit,
   });
+}
+
+/** Explains why the installed tag differs from the original offer. */
+export function earlierReleaseNote(
+  installedVersion: string,
+  passedOver: PassedOverRelease,
+): string {
+  const offer =
+    passedOver.version === undefined
+      ? "The release that the marketplace offers"
+      : `Release ${displayText(passedOver.version, 64)}`;
+  return `${displayText(installedVersion, 64)} is the newest release that works with Claude Code ${CLAUDE_CODE_VERSION}. ${offer} needs Claude Code ${passedOver.misfit.range}.`;
 }
 
 /** Explains why an incompatible local plugin still installs. */

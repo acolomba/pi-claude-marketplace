@@ -18,6 +18,7 @@ import { freshDependencyMoveMemos, runDependencyMove } from "./dependency-move.t
 import { planDependencyGraph } from "./dependency-plan.ts";
 import { runDependencySteps, settleDependencies } from "./dependency-settle.ts";
 import { cascadeFailureCause } from "./install-cascade.messaging.ts";
+import { rememberedCloneProbe } from "./install-clone-probe.ts";
 import { addedMarketplaceNames } from "./install-flow-cascade-context.ts";
 import { UPDATE_MATERIALIZATION } from "./update-preflight.ts";
 import { assertUpdateNamesFree } from "./update-swap.ts";
@@ -36,6 +37,7 @@ import type { DependencyPlan, DependencyPlanPorts } from "./dependency-plan.ts";
 import type { DependencyStepPorts, SettleCascadeRun } from "./dependency-settle.ts";
 import type { CascadeFailureSubject } from "./install-cascade.messaging.ts";
 import type { CascadePlan, PlannedCascadeMember, RootCascadeResult } from "./install-cascade.ts";
+import type { probeInstallClone } from "./install-clone-probe.ts";
 import type { InstallHooksRouting } from "./install-disable-cascade.ts";
 import type {
   InstallAfterPlan,
@@ -120,12 +122,15 @@ interface InstallPlanningLedgerPort {
     readonly context: DependencyMoveContext;
     readonly root: PlanRoot;
     readonly cloneCandidates: Set<string>;
+    /** D-CPL5-06: asks each source once for the whole plan. */
+    readonly cloneProbe: typeof probeInstallClone;
   }) => Promise<DependencyPlanPorts>;
   readonly previewRoot: (args: {
     readonly owners: InstallPlanningOwners;
     readonly opts: InstallPluginOptions;
     readonly target: DependencyTarget;
     readonly cloneCandidates: Set<string>;
+    readonly cloneProbe: typeof probeInstallClone;
   }) => Promise<string | undefined>;
   readonly runCascade: {
     (args: RootCascade & { readonly kind: "initial" }): Promise<SettleCascadeRun | CascadePlan>;
@@ -340,14 +345,16 @@ async function planInstallMoves(args: {
   readonly cloneCandidates: Set<string>;
 }): Promise<InstallPlanResult> {
   const { ledger, owners, opts, target } = args;
+  const cloneProbe = rememberedCloneProbe();
   try {
     const rootCommit = await ledger.previewRoot({
       owners,
       opts,
       target,
       cloneCandidates: args.cloneCandidates,
+      cloneProbe,
     });
-    const ports = await ledger.preparePlan({ ...args, caller: opts });
+    const ports = await ledger.preparePlan({ ...args, caller: opts, cloneProbe });
     const plan = await planDependencyGraph(ports, {
       deferMoveDependencies: args.defers,
       ...(rootCommit !== undefined && { rootCommit }),
@@ -421,6 +428,7 @@ async function settleUpdateDependencies(
             context,
             root,
             cloneCandidates,
+            cloneProbe: rememberedCloneProbe(),
           }),
           {
             deferMoveDependencies: false,

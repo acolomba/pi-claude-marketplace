@@ -15,7 +15,7 @@
 // accumulates the ranges, decides what a failure means for its cascade, and
 // owns every lookup.
 
-import { coerce, minVersion, satisfies, valid, validRange } from "semver";
+import { coerce, minVersion, parse, satisfies, valid, validRange } from "semver";
 
 /**
  * The total characters admitted across ALL declared ranges of one dependency,
@@ -278,6 +278,15 @@ export function recordedVersionSatisfies(recorded: string, range: string): boole
 export function excludingRange(version: string): string | undefined {
   const exact = valid(version);
   return exact === null ? undefined : `<${exact} || >${exact}`;
+}
+
+/**
+ * D-CPL5-06: the range below the release that `version` belongs to, its
+ * pre-releases left out too, or `undefined` for a version with no semver form.
+ */
+export function belowRelease(version: string): string | undefined {
+  const release = parse(version);
+  return release === null ? undefined : `<${release.major}.${release.minor}.${release.patch}-0`;
 }
 
 /**

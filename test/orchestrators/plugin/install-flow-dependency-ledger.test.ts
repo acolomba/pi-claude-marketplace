@@ -10,6 +10,7 @@ import {
   INSTALL_MOVE_MATERIALIZATION,
 } from "../../../extensions/pi-claude-marketplace/orchestrators/plugin/dependency-bindings.ts";
 import { freshDependencyMoveMemos } from "../../../extensions/pi-claude-marketplace/orchestrators/plugin/dependency-move.ts";
+import { rememberedCloneProbe } from "../../../extensions/pi-claude-marketplace/orchestrators/plugin/install-clone-probe.ts";
 import {
   createInstallMissingDependencyLedger,
   prepareInstallDependencyPlan,
@@ -28,6 +29,7 @@ import {
   saveState,
   STATE_SCHEMA_VERSION,
 } from "../../../extensions/pi-claude-marketplace/persistence/state-io.ts";
+import { EngineRangeError } from "../../../extensions/pi-claude-marketplace/shared/errors.ts";
 
 import {
   makeCtx,
@@ -85,6 +87,7 @@ function planning(owner: InstallTestOwner, cwd: string) {
   return {
     caller,
     cloneCandidates,
+    cloneProbe: rememberedCloneProbe(),
     memos,
     owners,
     root,
@@ -342,6 +345,7 @@ describe("dependency planning operations", () => {
         },
         target: args.target,
         cloneCandidates: args.cloneCandidates,
+        cloneProbe: args.cloneProbe,
       });
 
       // assert
@@ -717,5 +721,58 @@ describe("dependency planning operations", () => {
       "  ⊘ app (failed) {dependency failed}",
       "  ⊘ fresh@mp (failed) {dependency failed}",
     ]);
+  });
+});
+
+test("a root preview defers an engine refusal to the graph and propagates other errors", async (t) => {
+  await withHermeticHome(async (owner) => {
+    // arrange
+    const { cwd, marketplaceRoot } = await catalog(t, owner.root, { app: { version: "2.0.0" } });
+    const args = planning(owner, cwd);
+    await writeFile(
+      path.join(marketplaceRoot, ".claude-plugin", "marketplace.json"),
+      JSON.stringify({
+        name: "mp",
+        owner: { name: "fixtures" },
+        plugins: [
+          { name: "app", source: { source: "url", url: "https://example.com/app", ref: "main" } },
+        ],
+      }),
+    );
+    const preview = (error: Error) =>
+      previewInstallDependencyPlanRoot({
+        ...args,
+        opts: { ...args.caller, scope: "project", cwd, marketplace: "mp", plugin: "app" },
+        cloneProbe: () => Promise.reject(error),
+      });
+    const misfit = new EngineRangeError("engines mismatch", {
+      plugin: "app",
+      version: "2.0.0",
+      misfit: { range: ">99", needsNewer: true },
+    });
+    const other = new Error("offline");
+
+    // act
+    const commit = await preview(misfit);
+    const background = await prepareInstallDependencyPlan({
+      ...args,
+      caller: {
+        ...args.caller,
+        run: { ...args.caller.run, origin: { kind: "load", background: true } },
+      },
+      cloneProbe: () => Promise.reject(misfit),
+    });
+    const backgroundWalk = await background.walk(new Map());
+    const direct = await prepareInstallDependencyPlan({
+      ...args,
+      cloneProbe: () => Promise.reject(misfit),
+    });
+    const directWalk = await direct.walk(new Map());
+
+    // assert
+    assert.equal(commit, undefined);
+    await assert.rejects(preview(other), other);
+    assert.equal(backgroundWalk.kind, "graph");
+    assert.equal(directWalk.kind, "member-failed");
   });
 });

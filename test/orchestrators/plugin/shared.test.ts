@@ -16,6 +16,7 @@ import {
 } from "../../../extensions/pi-claude-marketplace/domain/source.ts";
 import {
   applyPartialCascadeFold,
+  recordedSourcePin,
   assertNoCrossPluginConflicts,
   collectInstallReachableMarketplaces,
   absentTargetReasons,
@@ -4181,4 +4182,25 @@ describe("stagedHooksPath", () => {
       );
     });
   });
+});
+
+test("a recorded source preserves its commit and tag independently", () => {
+  // arrange
+  const records = [
+    {},
+    { resolvedSha: "abc" },
+    { resolvedVersion: "1.0.0" },
+    { resolvedSha: "abc", resolvedVersion: "1.0.0" },
+  ];
+
+  // act
+  const pins = records.map(recordedSourcePin);
+
+  // assert
+  assert.deepStrictEqual(pins, [
+    {},
+    { sourcePinOverride: "abc" },
+    { resolvedVersion: "1.0.0" },
+    { sourcePinOverride: "abc", resolvedVersion: "1.0.0" },
+  ]);
 });

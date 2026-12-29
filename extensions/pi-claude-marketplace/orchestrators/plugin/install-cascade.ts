@@ -110,26 +110,34 @@ import {
   rangeVersionOf,
   toDisabledRecord,
 } from "../../persistence/state-io.ts";
-import { DependencyCascadeError } from "../../shared/errors.ts";
+import { DependencyCascadeError, EngineRangeError } from "../../shared/errors.ts";
 import { ownValue, setOwn } from "../../shared/own-key.ts";
 import { runPhases } from "../../transaction/phase-ledger.ts";
 import { cascadeUnstagePlugin, foldUnstageNotices } from "../marketplace/shared.ts";
 import { planWorkflowUndo } from "../workflow-claims.ts";
 
+import { readReleaseDeclaration } from "./dependency-declaration-read.ts";
 import { probeDependencyTags } from "./dependency-tag-probe.ts";
+import {
+  findEarlierRelease,
+  MAX_RELEASE_TRIES,
+  offersEarlierReleases,
+} from "./engine-release-search.ts";
 import { ledgerDegradationSignals, runInstallLedger } from "./install-outcome.ts";
 import { probeMarketplaceTags } from "./marketplace-tag-probe.ts";
 import { mcpDependencyOf } from "./mcp-verdict.ts";
-import { applyPartialCascadeFold } from "./shared.ts";
+import { applyPartialCascadeFold, recordedSourcePin } from "./shared.ts";
 
 import type {
   ClosureLookup,
   ClosureMember,
+  DeclarationLookupResult,
   DependencyClosureResult,
 } from "../../domain/dependency-closure.ts";
 import type { DependencyRangeIntersection } from "../../domain/dependency-range.ts";
+import type { PassedOverRelease } from "../../domain/engine-range.ts";
 import type { ReleaseTagCandidate } from "../../domain/release-tag.ts";
-import type { GitBackedSource } from "../../domain/source.ts";
+import type { GitBackedSource, ParsedSource } from "../../domain/source.ts";
 import type { ResolvedOptions } from "../../domain/user-config.ts";
 import type { ScopedLocations } from "../../persistence/locations.ts";
 import type { ExtensionState, PluginInstallRecord } from "../../persistence/state-io.ts";
@@ -142,6 +150,7 @@ import type {
   DependencyTagListingFailureReason,
   DependencyTagProbeOptions,
 } from "./dependency-tag-probe.ts";
+import type { EarlierRelease, ReleasePin } from "./engine-release-search.ts";
 import type {
   DirectoryPinRange,
   InstallFailureCapture,
@@ -149,6 +158,7 @@ import type {
   InstallLedgerResult,
   InstallLedgerSummary,
   InstallLedgerTransaction,
+  previewRelease,
 } from "./install-outcome.ts";
 import type { MarketplaceTagProbeOptions } from "./marketplace-tag-probe.ts";
 import type { LedgerDegradationSignals } from "./shared.ts";
@@ -327,6 +337,11 @@ export interface ResolvedCascadeMember extends ClosureMember {
    * it installs what the plan previewed and resolves the source once.
    */
   readonly previewedCommit?: string;
+  /**
+   * D-CPL5-06: the newer release that needs another Claude Code release, when
+   * `pin` is an earlier release that the search chose in its place.
+   */
+  readonly passedOver?: PassedOverRelease;
 }
 
 /**
@@ -396,10 +411,7 @@ interface MemberConstraintOptions {
    */
   readonly closure: readonly ClosureMember[];
   /** What each plugin the walk found declares, as `recordingLookup` recorded it. */
-  readonly declared: ReadonlyMap<
-    string,
-    readonly { readonly key: string; readonly range?: string }[]
-  >;
+  readonly declared: DeclaredEdges;
   /** UPD-DEP-D1: the recorded ENABLED keys a dependency plan moves. */
   readonly readThrough: ReadonlySet<string>;
   /**
@@ -426,6 +438,8 @@ interface MemberConstraintOptions {
    * when every reachable marketplace is already recorded in the target scope.
    */
   readonly marketplaceRecordFor?: CascadeMarketplaceLookup;
+  /** D-CPL5-06: the earlier releases the run chose so far, by key. */
+  readonly chosen: ReadonlyMap<string, ChosenRelease>;
 }
 
 /** One member the cascade itself materialized, in install order. */
@@ -582,6 +596,16 @@ export interface InstallCascadeOptions {
    */
   readonly marketplaceTagProbe?: CascadeMarketplaceTagProbe;
   /**
+   * D-CPL5-06: resolves the copy a member would install, with no write, and
+   * throws what its ledger would throw. With it, the run judges every plugin
+   * it installs fresh before it writes anything, and takes an earlier release
+   * of one whose newest release needs another Claude Code release. Absent,
+   * the run searches nothing.
+   */
+  readonly previewRelease?: typeof previewRelease;
+  /** One set of choices and budgets across the graph walks of a move plan. */
+  readonly releaseSearch?: ReleaseSearch;
+  /**
    * How a member's marketplace name resolves to the record its source is read
    * from. The caller passes the SAME resolution its `lookup` uses, so the walk
    * and the pin probe cannot disagree about which source backs a member.
@@ -724,7 +748,7 @@ export interface DependencyGraph {
 /** The arms a cascade reaches when its closure or a constraint fails, before any write. */
 export type CascadeResolutionFailure = Extract<
   InstallCascadeResult,
-  { readonly kind: "closure-failed" | "constraint-failed" }
+  { readonly kind: "closure-failed" | "constraint-failed" | "member-failed" }
 >;
 
 /**
@@ -813,6 +837,7 @@ type MemberTagSource =
   | { readonly kind: "git"; readonly source: GitBackedSource }
   | {
       readonly kind: "path";
+      readonly source: ParsedSource;
       readonly marketplaceRoot: string;
       readonly marketplaceSource: unknown;
     }
@@ -844,6 +869,7 @@ async function resolveMemberTagSource(
   if (parsed.kind === "path") {
     return {
       kind: "path",
+      source: parsed,
       marketplaceRoot: record.marketplaceRoot,
       marketplaceSource: record.source,
     };
@@ -905,6 +931,37 @@ function toMemberConstraintOutcome(
   };
 }
 
+/** Lists the tags of a path-source member's marketplace, and selects inside `range`. */
+function probePathTags(
+  options: MemberConstraintOptions,
+  member: ClosureMember,
+  tagSource: Extract<MemberTagSource, { readonly kind: "path" }>,
+  range: string,
+): ReturnType<CascadeMarketplaceTagProbe> {
+  return (options.marketplaceTagProbe ?? probeMarketplaceTags)({
+    pluginName: member.name,
+    marketplaceRoot: tagSource.marketplaceRoot,
+    marketplaceSource: tagSource.marketplaceSource,
+    range,
+    tagMemo: options.marketplaceTagMemo,
+  });
+}
+
+/** Lists the tags of a git-source member's repository, and selects inside `range`. */
+function probeGitTags(
+  options: MemberConstraintOptions,
+  member: ClosureMember,
+  tagSource: Extract<MemberTagSource, { readonly kind: "git" }>,
+  range: string,
+): ReturnType<CascadeTagProbe> {
+  return options.tagProbe({
+    pluginName: member.name,
+    source: tagSource.source,
+    range,
+    tagMemo: options.tagMemo,
+  });
+}
+
 /**
  * Query a constrained member's release tags and turn the answer into a pin.
  *
@@ -930,14 +987,7 @@ async function probeMemberPin(
   if (tagSource.kind === "path") {
     // TAGS-01/03: a satisfying tag pins the member exactly like a git-backed
     // source does.
-    const marketplaceTagProbe = options.marketplaceTagProbe ?? probeMarketplaceTags;
-    const probed = await marketplaceTagProbe({
-      pluginName: member.name,
-      marketplaceRoot: tagSource.marketplaceRoot,
-      marketplaceSource: tagSource.marketplaceSource,
-      range,
-      tagMemo: options.marketplaceTagMemo,
-    });
+    const probed = await probePathTags(options, member, tagSource, range);
 
     // TAGS-02 / D-07-07: no tag satisfies the constraint, or the
     // listing could not even be read (an unreadable listing and an empty one
@@ -953,13 +1003,11 @@ async function probeMemberPin(
     return toMemberConstraintOutcome(member, declared, probed);
   }
 
-  const probed = await options.tagProbe({
-    pluginName: member.name,
-    source: tagSource.source,
-    range,
-    tagMemo: options.tagMemo,
-  });
-  return toMemberConstraintOutcome(member, declared, probed);
+  return toMemberConstraintOutcome(
+    member,
+    declared,
+    await probeGitTags(options, member, tagSource, range),
+  );
 }
 
 /**
@@ -1233,6 +1281,13 @@ async function resolveMemberConstraints(
       continue;
     }
 
+    const chosen = options.chosen.get(member.key);
+    if (chosen !== undefined) {
+      const { pin, passedOver } = chosen;
+      members.push({ kind: "install", member: { ...member, pin, passedOver } });
+      continue;
+    }
+
     // eslint-disable-next-line no-await-in-loop -- the first unresolvable member ends the cascade plan
     const outcome = await resolveOneMember(options, member);
     if (outcome.kind === "failed") {
@@ -1477,7 +1532,7 @@ function buildReEnableMemberPhase(
         {
           ...options.ledgerOptionsFor(member),
           pinVersionOverride: record.version,
-          ...(record.resolvedVersion !== undefined && { resolvedVersion: record.resolvedVersion }),
+          ...recordedSourcePin(record),
           allowExistingRecord: true,
           partial: !record.compatibility.installable,
           // D-P3-13 / D-MB-06: a re-enabled member re-materializes its kept
@@ -1626,21 +1681,88 @@ function plannedCascade(options: InstallCascadeOptions, planned: PlannedClosure)
 }
 
 /**
+ * What a walk does with a recorded member outside its range (UPD-DEP-D1 /
+ * RESV-05): fail, answer that a plan must move it, or note it and go on.
+ */
+type OutOfRangeRule = "fail" | "plan" | "note";
+
+/**
  * Walks the requested plugin's dependency closure and decides every member's
- * constraint, with no write. With `moveOutOfRange` (UPD-DEP-D1 / RESV-05), a
- * recorded member whose version the range rejects is noted for a move
- * instead of failing the cascade. A cascade carrying out a plan walks nothing.
+ * constraint, with no write. A cascade carrying out a plan walks nothing.
+ *
+ * D-CPL5-06: with `previewRelease`, it also judges every plugin the run would
+ * install fresh, and walks again when a plugin takes an earlier release, whose
+ * own dependencies then count.
  */
 async function resolveCascade(
   options: InstallCascadeOptions,
-  moveOutOfRange: boolean,
+  outOfRange: OutOfRangeRule,
   declared: DeclaredEdges,
 ): Promise<ResolvedCascade | CascadeResolutionFailure> {
   if (options.planned !== undefined) {
     return plannedCascade(options, options.planned);
   }
 
-  const readThrough = options.readThrough ?? new Set<string>();
+  const releases = options.releaseSearch ?? createReleaseSearch();
+  for (;;) {
+    declared.clear();
+    const constraints = constraintOptions(options, outOfRange, declared, releases);
+    // eslint-disable-next-line no-await-in-loop -- each walk reads the releases the last one chose
+    const walked = await walkCascade(options, constraints, declared, releases);
+    if (
+      options.previewRelease === undefined ||
+      (walked.kind === "resolved" && walked.outOfRange && outOfRange === "plan")
+    ) {
+      return walked;
+    }
+
+    // eslint-disable-next-line no-await-in-loop -- the releases of one walk are judged before the next
+    const settled = await settleReleases(options, constraints, walked, releases);
+    if (settled !== "again") {
+      return settled;
+    }
+  }
+}
+
+/** The constraint inputs that every walk of one run shares. */
+type WalkConstraints = Omit<MemberConstraintOptions, "closure" | "alreadyInstalled">;
+
+/** The constraint inputs of one run. */
+function constraintOptions(
+  options: InstallCascadeOptions,
+  outOfRange: OutOfRangeRule,
+  declared: DeclaredEdges,
+  releases: ReleaseSearch,
+): WalkConstraints {
+  return {
+    state: options.state,
+    rootKey: options.rootKey,
+    declared,
+    readThrough: options.readThrough ?? new Set<string>(),
+    chosen: releases.chosen,
+    tagProbe: options.tagProbe ?? probeDependencyTags,
+    tagMemo: options.tagMemo ?? releases.tagMemo,
+    marketplaceTagMemo: options.marketplaceTagMemo ?? releases.marketplaceTagMemo,
+    ...(options.rootRanges !== undefined && { rootRanges: options.rootRanges }),
+    ...(options.rootRequiredBy !== undefined && { rootRequiredBy: options.rootRequiredBy }),
+    ...(outOfRange !== "fail" && { moveOutOfRange: true }),
+    ...(options.marketplaceTagProbe !== undefined && {
+      marketplaceTagProbe: options.marketplaceTagProbe,
+    }),
+    ...(options.marketplaceRecordFor !== undefined && {
+      marketplaceRecordFor: options.marketplaceRecordFor,
+    }),
+  };
+}
+
+/** One walk of the closure, over the releases the run chose so far. */
+async function walkCascade(
+  options: InstallCascadeOptions,
+  constraintInputs: WalkConstraints,
+  declared: DeclaredEdges,
+  releases: ReleaseSearch,
+): Promise<ResolvedCascade | CascadeResolutionFailure> {
+  const readThrough = constraintInputs.readThrough;
   // EDEP-03: a disabled record is not a wall by default. The walk reads
   // through it, so its own dependencies -- disabled or never installed -- are
   // members of this closure with their ranges merged across every declaring
@@ -1652,7 +1774,10 @@ async function resolveCascade(
   const walls = options.treatDisabledAsWall === true ? options.installedKeys : live;
   const closure = await resolveDependencyClosure({
     rootKey: options.rootKey,
-    lookup: recordingLookup(options.lookup, declared),
+    lookup: recordingLookup(async (subject) => {
+      const chosen = releases.chosen.get(subject.key);
+      return chosen === undefined ? options.lookup(subject) : chosen.value;
+    }, declared),
     installedKeys: new Set([...walls].filter((key) => !readThrough.has(key))),
     knownMarketplaces: options.knownMarketplaces,
     // XMKT-02: only an enabled record is exempt from the root's allowlist, as
@@ -1672,29 +1797,11 @@ async function resolveCascade(
   }
 
   // RESV-03 / RESV-05: decided here, between the walk and the phase array, so
-  // every constraint verdict lands while nothing is materialized. ONE memo is
-  // allocated per run and threaded through every member, so a graph whose
-  // dependencies share a repository lists that repository once.
+  // every constraint verdict lands while nothing is materialized.
   const constraints = await resolveMemberConstraints({
-    state: options.state,
-    rootKey: options.rootKey,
+    ...constraintInputs,
     closure: closure.closure,
-    declared,
-    readThrough,
     alreadyInstalled: closure.alreadyInstalled,
-    tagProbe: options.tagProbe ?? probeDependencyTags,
-    tagMemo: options.tagMemo ?? new Map<string, readonly RemoteTag[]>(),
-    marketplaceTagMemo:
-      options.marketplaceTagMemo ?? new Map<string, readonly ReleaseTagCandidate[]>(),
-    ...(options.rootRanges !== undefined && { rootRanges: options.rootRanges }),
-    ...(options.rootRequiredBy !== undefined && { rootRequiredBy: options.rootRequiredBy }),
-    ...(moveOutOfRange && { moveOutOfRange: true }),
-    ...(options.marketplaceTagProbe !== undefined && {
-      marketplaceTagProbe: options.marketplaceTagProbe,
-    }),
-    ...(options.marketplaceRecordFor !== undefined && {
-      marketplaceRecordFor: options.marketplaceRecordFor,
-    }),
   });
   if (!constraints.ok) {
     const failing = [constraints.failure.key];
@@ -1714,6 +1821,244 @@ async function resolveCascade(
     members: constraints.members,
     outOfRange: constraints.outOfRange,
   };
+}
+
+/** D-CPL5-06: an earlier release, what it declares, and the ranges it was chosen inside. */
+export interface ChosenRelease extends EarlierRelease<DeclarationLookupResult> {
+  readonly ranges: string;
+}
+
+/** D-CPL5-06: what one run knows about the releases of the plugins it installs. */
+export interface ReleaseSearch {
+  readonly chosen: Map<string, ChosenRelease>;
+  /**
+   * How many releases the run may still try for one plugin. It counts over
+   * every walk of the run, so releases that keep changing what the others
+   * need cannot make it walk for ever.
+   */
+  readonly triesLeft: Map<string, number>;
+  readonly tagMemo: CascadeTagMemo;
+  readonly marketplaceTagMemo: CascadeMarketplaceTagMemo;
+}
+
+/** Keeps release choices and remaining attempts for one operation. */
+export function createReleaseSearch(): ReleaseSearch {
+  return {
+    chosen: new Map(),
+    triesLeft: new Map(),
+    // ONE memo per run serves every member of every walk, so a graph whose
+    // dependencies share a repository lists that repository once.
+    tagMemo: new Map<string, readonly RemoteTag[]>(),
+    marketplaceTagMemo: new Map<string, readonly ReleaseTagCandidate[]>(),
+  };
+}
+
+/**
+ * D-CPL5-06: judges the plugins one walk would install fresh. It answers the
+ * walk when every one fits, `again` when one changed its release, or the
+ * refusal of one with no release that fits. A plugin is judged before what it
+ * needs, because its release decides what that is. A walk that failed judges
+ * the plugins whose declarations the failure involves, because an earlier
+ * release of one may not declare them.
+ */
+async function settleReleases(
+  options: InstallCascadeOptions,
+  walkConstraints: WalkConstraints,
+  walked: ResolvedCascade | CascadeResolutionFailure,
+  releases: ReleaseSearch,
+): Promise<ResolvedCascade | CascadeResolutionFailure | "again"> {
+  const constraints = { ...walkConstraints, closure: [], alreadyInstalled: [] };
+  if (walked.kind !== "closure-failed" && dropChangedRanges(constraints, releases)) {
+    return "again";
+  }
+
+  const members =
+    walked.kind === "resolved"
+      ? walked.members
+          .flatMap((entry) => (entry.kind === "install" ? [entry.member] : []))
+          .reverse()
+      : await involvedMembers(options, constraints, walked);
+  for (const member of members) {
+    if (releases.chosen.has(member.key) || options.installedKeys.has(member.key)) {
+      continue;
+    }
+
+    // eslint-disable-next-line no-await-in-loop -- a plugin's release decides what the next ones are
+    const misfit = await misfitOf(options, member);
+    if (misfit === "unknown") {
+      return walked;
+    }
+
+    if (misfit !== undefined) {
+      // eslint-disable-next-line no-await-in-loop -- the first misfit ends this walk
+      return (await chooseEarlierRelease(options, constraints, member, misfit, releases))
+        ? "again"
+        : {
+            kind: "member-failed",
+            key: member.key,
+            error: misfit,
+            rollbackPartials: [],
+            mcpConfigNotices: [],
+            ...unmaterialized(
+              options.rootKey,
+              [member.key],
+              constraints.declared,
+              constraints.readThrough,
+            ),
+          };
+    }
+  }
+
+  return walked;
+}
+
+/**
+ * Drops every release that was chosen inside other ranges than the whole
+ * graph now declares, because the newest release that fits can be another
+ * one. A walk that ended early has not read every range.
+ */
+function dropChangedRanges(constraints: MemberConstraintOptions, releases: ReleaseSearch): boolean {
+  let dropped = false;
+  for (const [key, chosen] of releases.chosen) {
+    if (chosen.ranges !== declaredRanges(constraints.declared, key)) {
+      dropped = releases.chosen.delete(key);
+    }
+  }
+
+  return dropped;
+}
+
+/** Every range the graph declares for `key`, in one order. */
+function declaredRanges(declared: DeclaredEdges, key: string): string {
+  return JSON.stringify(
+    requestersOf(declared, key)
+      .flatMap((requester) => requester.ranges)
+      .sort((left, right) => left.localeCompare(right)),
+  );
+}
+
+/** The plugins that a failed walk involves and that the run would install fresh. */
+async function involvedMembers(
+  options: InstallCascadeOptions,
+  constraints: MemberConstraintOptions,
+  failure: CascadeResolutionFailure,
+): Promise<readonly ResolvedCascadeMember[]> {
+  const members: ResolvedCascadeMember[] = [];
+  const involved = new Set(failureDeclarers(failure, constraints.declared));
+  for (const key of involved) {
+    for (const requester of requestersOf(constraints.declared, key)) {
+      involved.add(requester.key);
+    }
+  }
+
+  for (const key of [...involved].reverse()) {
+    const at = key.lastIndexOf("@");
+    const requesters = requestersOf(constraints.declared, key);
+    const member: ClosureMember = {
+      key,
+      name: key.slice(0, at),
+      marketplace: key.slice(at + 1),
+      requiredBy: requesters[0]?.key,
+      ranges: requesters.flatMap((requester) => requester.ranges),
+    };
+    if (
+      constraints.readThrough.has(key) ||
+      options.installedKeys.has(key) ||
+      constraints.chosen.has(key)
+    ) {
+      continue;
+    }
+
+    // eslint-disable-next-line no-await-in-loop -- one tag listing at a time, as the walk itself does
+    const outcome = await resolveOneMember(constraints, member);
+    if (outcome.kind === "resolved") {
+      members.push(outcome.member);
+    }
+  }
+
+  return members;
+}
+
+/** The refusal of a release that does not fit, or `unknown` for an error that is no misfit. */
+async function misfitOf(
+  options: InstallCascadeOptions,
+  member: ResolvedCascadeMember,
+): Promise<EngineRangeError | "unknown" | undefined> {
+  try {
+    await previewOf(options, member);
+    return undefined;
+  } catch (err) {
+    return err instanceof EngineRangeError ? err : "unknown";
+  }
+}
+
+/** The plugin root of the copy a member would install, with no write. */
+async function previewOf(
+  options: InstallCascadeOptions,
+  member: ResolvedCascadeMember,
+): Promise<string | undefined> {
+  return options.previewRelease?.(
+    options.state,
+    options.locations,
+    options.ledgerOptionsFor(member),
+  );
+}
+
+/** Searches the releases below the one that does not fit, and keeps the first that fits. */
+async function chooseEarlierRelease(
+  options: InstallCascadeOptions,
+  constraints: MemberConstraintOptions,
+  member: ResolvedCascadeMember,
+  newest: EngineRangeError,
+  releases: ReleaseSearch,
+): Promise<boolean> {
+  const tagSource = await resolveMemberTagSource(constraints, member);
+  if (tagSource.kind === "absent" || !offersEarlierReleases(member.marketplace, tagSource)) {
+    return false;
+  }
+
+  const { found, triesLeft } = await findEarlierRelease({
+    newest,
+    tries: releases.triesLeft.get(member.key) ?? MAX_RELEASE_TRIES,
+    pick: (below) => pickRelease(constraints, member, tagSource, below),
+    take: async (pin) => {
+      const { key, name, marketplace, requiredBy, ranges } = member;
+      const root = await previewOf(options, { key, name, marketplace, requiredBy, ranges, pin });
+      return root === undefined ? undefined : readReleaseDeclaration(root, pin.version);
+    },
+  });
+  releases.triesLeft.set(member.key, triesLeft);
+  if (found === undefined) {
+    return false;
+  }
+
+  releases.chosen.set(member.key, {
+    ...found,
+    ranges: declaredRanges(constraints.declared, member.key),
+  });
+  return true;
+}
+
+/** The highest release tag inside a member's ranges and below `below`, if any. */
+async function pickRelease(
+  constraints: MemberConstraintOptions,
+  member: ClosureMember,
+  tagSource: Exclude<MemberTagSource, { readonly kind: "absent" }>,
+  below: string | undefined,
+): Promise<ReleasePin | undefined> {
+  const intersected = intersectDependencyRanges([
+    ...effectiveRanges(constraints, member),
+    ...(below === undefined ? [] : [below]),
+  ]);
+  if (!intersected.ok) {
+    return undefined;
+  }
+
+  const probed =
+    tagSource.kind === "path"
+      ? await probePathTags(constraints, member, tagSource, intersected.range)
+      : await probeGitTags(constraints, member, tagSource, intersected.range);
+  return probed.kind === "pinned" ? { oid: probed.oid, version: probed.version } : undefined;
 }
 
 /**
@@ -1777,7 +2122,7 @@ async function materializeCascade(
 export async function runInstallCascade(
   options: InstallCascadeOptions,
 ): Promise<RootCascadeResult> {
-  const resolved = await resolveCascade(options, false, new Map());
+  const resolved = await resolveCascade(options, "fail", new Map());
   return resolved.kind === "resolved"
     ? rootCascadeResult(options, await materializeCascade(options, resolved, false))
     : resolved;
@@ -1790,7 +2135,7 @@ export async function runInstallCascade(
 export async function runInstallCascadeOrPlanMoves(
   options: InstallCascadeOptions,
 ): Promise<RootCascadeResult | CascadePlan> {
-  const resolved = await resolveCascade(options, true, new Map());
+  const resolved = await resolveCascade(options, "plan", new Map());
   if (resolved.kind !== "resolved") {
     return resolved;
   }
@@ -1808,7 +2153,7 @@ export async function runInstallCascadeOrPlanMoves(
 export async function runDependencyCascade(
   options: InstallCascadeOptions,
 ): Promise<DependencyCascadeResult> {
-  const resolved = await resolveCascade(options, false, new Map());
+  const resolved = await resolveCascade(options, "fail", new Map());
   return resolved.kind === "resolved"
     ? dependencyCascadeResult(options, await materializeCascade(options, resolved, true))
     : resolved;
@@ -1821,7 +2166,7 @@ export async function runDependencyCascade(
 export async function runDependencyCascadeOrPlanMoves(
   options: InstallCascadeOptions,
 ): Promise<DependencyCascadeResult | CascadePlan> {
-  const resolved = await resolveCascade(options, true, new Map());
+  const resolved = await resolveCascade(options, "plan", new Map());
   if (resolved.kind !== "resolved") {
     return resolved;
   }
@@ -1892,6 +2237,10 @@ function requestersOf(
 function failureDeclarers(failure: CascadeResolutionFailure, declared: DeclaredEdges): string[] {
   const declarersOf = (key: string): string[] =>
     requestersOf(declared, key).map((requester) => requester.key);
+  if (failure.kind === "member-failed") {
+    return declarersOf(failure.key);
+  }
+
   if (failure.kind === "constraint-failed") {
     return failure.failure.kind === "tag-listing-failed" ? [] : declarersOf(failure.failure.key);
   }
@@ -1958,7 +2307,7 @@ export async function walkDependencyGraph(
   options: InstallCascadeOptions,
 ): Promise<DependencyGraph | GraphWalkFailure> {
   const declared: DeclaredEdges = new Map();
-  const resolved = await resolveCascade(options, true, declared);
+  const resolved = await resolveCascade(options, "note", declared);
   if (resolved.kind !== "resolved") {
     return { ...resolved, declarers: failureDeclarers(resolved, declared) };
   }

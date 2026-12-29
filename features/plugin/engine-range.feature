@@ -48,6 +48,14 @@ Feature: Plugin engine range
 
   Scenario: Installing a plugin whose required dependency has no release that fits is refused, and names the dependency
     Given the marketplace "tools" is published as a url source
+    Given the marketplace "tools" offers these plugins:
+      | name | version |
+      | lib  | 1.0.0   |
+    Given the published plugin "lib" of the marketplace "tools" has the file ".claude-plugin/plugin.json" with this text:
+      """
+      { "name": "lib", "version": "1.0.0", "engines": { "claude-code": ">=90.0.0" } }
+      """
+    Given the marketplace "tools" tags its current commit "lib--v1.0.0"
     Given the marketplace "tools" offers these plugins with dependencies:
       | name | version | dependencies |
       | app  | 1.0.0   | lib          |
@@ -556,3 +564,283 @@ Feature: Plugin engine range
       | needs reload | false                   |
     Then the git host receives no request
     Then the git-source plugin "ghp" installed in the project scope runs revision 1 of its repository
+
+  Scenario: Installing a plugin from a git marketplace takes the newest release whose engines fit
+    Given the marketplace "tools" is published as a url source
+    Given the marketplace "tools" offers these plugins:
+      | name | version |
+      | tool | 1.0.0   |
+    Given the marketplace "tools" tags its current commit "tool--v1.0.0"
+    Given the marketplace "tools" offers these plugins:
+      | name | version |
+      | tool | 1.1.0   |
+    Given the published plugin "tool" of the marketplace "tools" has the file ".claude-plugin/plugin.json" with this text:
+      """
+      { "name": "tool", "version": "1.1.0", "engines": { "claude-code": "<99.0.0" } }
+      """
+    Given the marketplace "tools" tags its current commit "tool--v1.1.0"
+    Given the marketplace "tools" offers these plugins:
+      | name | version |
+      | tool | 2.0.0   |
+    Given the published plugin "tool" of the marketplace "tools" has the file ".claude-plugin/plugin.json" with this text:
+      """
+      { "name": "tool", "version": "2.0.0", "engines": { "claude-code": ">=99.0.0" } }
+      """
+    Given the marketplace "tools" is added to the project scope
+    When the user runs "/claude:plugin install tool@tools --scope project"
+    Then the result has these fields:
+      | kind         | cascade |
+      | severity     | info    |
+      | needs reload | true    |
+    Then the result lists these plugins:
+      | marketplace name | marketplace scope | id         | name | status    | reasons | scope   | version                             | cause chain                                                                                                              | cause truncated | leaks | rollback partial |
+      | tools            | project           | tool@tools | tool | installed |         | project | 1.1.0-{tools revision tool--v1.1.0} | 1.1.0 is the newest release that works with Claude Code {claude code release}. Release 2.0.0 needs Claude Code >=99.0.0. | false           |       |                  |
+    Then the installation record of the project scope holds these plugins:
+      | id         | version                             | enabled |
+      | tool@tools | 1.1.0-{tools revision tool--v1.1.0} | true    |
+    When the user reloads pi
+    Then the session reports no results
+    Then the session offers these skills:
+      | command           | description            |
+      | /skill:tool-skill | A skill of tool 1.1.0. |
+
+  Scenario: Installing a plugin whose five highest releases do not fit is refused
+    Given the marketplace "tools" is published as a url source
+    Given the marketplace "tools" offers these plugins:
+      | name | version |
+      | tool | 1.0.0   |
+    Given the marketplace "tools" tags its current commit "tool--v1.0.0"
+    Given the published plugin "tool" of the marketplace "tools" has the file ".claude-plugin/plugin.json" with this text:
+      """
+      { "name": "tool", "version": "1.1.0", "engines": { "claude-code": ">=91.0.0" } }
+      """
+    Given the marketplace "tools" tags its current commit "tool--v1.1.0"
+    Given the published plugin "tool" of the marketplace "tools" has the file ".claude-plugin/plugin.json" with this text:
+      """
+      { "name": "tool", "version": "1.2.0", "engines": { "claude-code": ">=92.0.0" } }
+      """
+    Given the marketplace "tools" tags its current commit "tool--v1.2.0"
+    Given the published plugin "tool" of the marketplace "tools" has the file ".claude-plugin/plugin.json" with this text:
+      """
+      { "name": "tool", "version": "1.3.0", "engines": { "claude-code": ">=93.0.0" } }
+      """
+    Given the marketplace "tools" tags its current commit "tool--v1.3.0"
+    Given the published plugin "tool" of the marketplace "tools" has the file ".claude-plugin/plugin.json" with this text:
+      """
+      { "name": "tool", "version": "1.4.0", "engines": { "claude-code": ">=94.0.0" } }
+      """
+    Given the marketplace "tools" tags its current commit "tool--v1.4.0"
+    Given the published plugin "tool" of the marketplace "tools" has the file ".claude-plugin/plugin.json" with this text:
+      """
+      { "name": "tool", "version": "1.5.0", "engines": { "claude-code": ">=95.0.0" } }
+      """
+    Given the marketplace "tools" tags its current commit "tool--v1.5.0"
+    Given the marketplace "tools" offers these plugins:
+      | name | version |
+      | tool | 2.0.0   |
+    Given the published plugin "tool" of the marketplace "tools" has the file ".claude-plugin/plugin.json" with this text:
+      """
+      { "name": "tool", "version": "2.0.0", "engines": { "claude-code": ">=99.0.0" } }
+      """
+    Given the marketplace "tools" is added to the project scope
+    When the user runs "/claude:plugin install tool@tools --scope project"
+    Then the result has these fields:
+      | kind         | cascade                        |
+      | severity     | error                          |
+      | needs reload | false                          |
+      | summary      | A plugin operation has failed. |
+    Then the result lists these plugins:
+      | marketplace name | marketplace scope | id         | name | status | reasons          | scope   | cause chain | cause truncated | leaks | rollback partial |
+      | tools            | project           | tool@tools | tool | failed | engines mismatch | project | "tool" 2.0.0 needs Claude Code >=99.0.0. This extension follows Claude Code {claude code release}. Update pi-claude-marketplace. | false           |       |                  |
+    Then the installation record of the project scope holds no plugins
+
+  Scenario: Installing a plugin whose source names a ref is refused without a tag read
+    Given the git repository "tool" holds these plugins:
+      | name | version | path |
+      | tool | 2.0.0   |      |
+    Given the git repository "tool" has a revision only the tag "tool--v1.0.0" reaches, holding these plugins:
+      | name | version | path |
+      | tool | 1.0.0   |      |
+    Given the git-source plugin "tool" of the git repository "tool" declares the claude code range ">=99.0.0"
+    Given the marketplace "tools" is published as a url source
+    Given the marketplace "tools" offers these plugins from git repositories:
+      | name | source kind | repository | pinned |
+      | tool | url         | tool       | false  |
+    Given the marketplace "tools" names the ref "main" for the plugin "tool"
+    Given the marketplace "tools" is added to the project scope
+    When the user runs "/claude:plugin install tool@tools --scope project"
+    Then the result has these fields:
+      | kind         | cascade                        |
+      | severity     | error                          |
+      | needs reload | false                          |
+      | summary      | A plugin operation has failed. |
+    Then the result lists these plugins:
+      | marketplace name | marketplace scope | id         | name | status | reasons          | scope   | cause chain | cause truncated | leaks | rollback partial |
+      | tools            | project           | tool@tools | tool | failed | engines mismatch | project | "tool" 2.0.0 needs Claude Code >=99.0.0. This extension follows Claude Code {claude code release}. Update pi-claude-marketplace. | false           |       |                  |
+    Then the git host receives these requests:
+      | method | path                                              | status |
+      | GET    | /acme/tool.git/info/refs?service=git-upload-pack | 200    |
+      | POST   | /acme/tool.git/git-upload-pack                   | 200    |
+      | POST   | /acme/tool.git/git-upload-pack                   | 200    |
+    Then the installation record of the project scope holds no plugins
+
+  Scenario: Installing a plugin while the git host fails the tag listing names the engines and no git error
+    Given the marketplace "tools" is published as a url source
+    Given the marketplace "tools" offers these plugins:
+      | name | version |
+      | tool | 1.0.0   |
+    Given the marketplace "tools" tags its current commit "tool--v1.0.0"
+    Given the marketplace "tools" offers these plugins:
+      | name | version |
+      | tool | 2.0.0   |
+    Given the published plugin "tool" of the marketplace "tools" has the file ".claude-plugin/plugin.json" with this text:
+      """
+      { "name": "tool", "version": "2.0.0", "engines": { "claude-code": ">=99.0.0" } }
+      """
+    Given the marketplace "tools" is added to the project scope
+    Given the git host drops the connection for the marketplace "tools"
+    When the user runs "/claude:plugin install tool@tools --scope project"
+    Then the result has these fields:
+      | kind         | cascade                        |
+      | severity     | error                          |
+      | needs reload | false                          |
+      | summary      | A plugin operation has failed. |
+    Then the result lists these plugins:
+      | marketplace name | marketplace scope | id         | name | status | reasons          | scope   | cause chain | cause truncated | leaks | rollback partial |
+      | tools            | project           | tool@tools | tool | failed | engines mismatch | project | "tool" 2.0.0 needs Claude Code >=99.0.0. This extension follows Claude Code {claude code release}. Update pi-claude-marketplace. | false           |       |                  |
+    Then the installation record of the project scope holds no plugins
+
+  Scenario: Installing a plugin takes an earlier release of its dependency that fits
+    Given the marketplace "tools" is published as a url source
+    Given the marketplace "tools" offers these plugins with dependencies:
+      | name | version | dependencies |
+      | app  | 1.0.0   | lib          |
+      | lib  | 1.0.0   |              |
+    Given the marketplace "tools" tags its current commit "lib--v1.0.0"
+    Given the marketplace "tools" offers these plugins with dependencies:
+      | name | version | dependencies |
+      | app  | 1.0.0   | lib          |
+      | lib  | 2.0.0   |              |
+    Given the published plugin "lib" of the marketplace "tools" has the file ".claude-plugin/plugin.json" with this text:
+      """
+      { "name": "lib", "version": "2.0.0", "engines": { "claude-code": ">=99.0.0" } }
+      """
+    Given the marketplace "tools" is added to the project scope
+    When the user runs "/claude:plugin install app@tools --scope project"
+    Then the result has these fields:
+      | kind         | cascade |
+      | severity     | info    |
+      | needs reload | true    |
+    Then the result lists these plugins:
+      | marketplace name | marketplace scope | id        | name      | status    | reasons | scope   | version                            | cause chain                                                                                                              | cause truncated | leaks | rollback partial |
+      | tools            | project           | app@tools | app       | installed |         | project | 1.0.0                              |                                                                                                                          |                 |       |                  |
+      | tools            | project           | lib@tools | lib@tools | installed |         | project | 1.0.0-{tools revision lib--v1.0.0} | 1.0.0 is the newest release that works with Claude Code {claude code release}. Release 2.0.0 needs Claude Code >=99.0.0. | false           |       |                  |
+    Then the installation record of the project scope holds these plugins:
+      | id        | version                            | enabled |
+      | app@tools | 1.0.0                              | true    |
+      | lib@tools | 1.0.0-{tools revision lib--v1.0.0} | true    |
+
+  Scenario: Installing a plugin whose dependency falls back installs what the earlier release needs
+    Given the marketplace "tools" is published as a url source
+    Given the marketplace "tools" offers these plugins with dependencies:
+      | name | version | dependencies |
+      | app  | 1.0.0   | lib          |
+      | lib  | 1.0.0   | old          |
+      | new  | 1.0.0   |              |
+      | old  | 1.0.0   |              |
+    Given the marketplace "tools" tags its current commit "lib--v1.0.0"
+    Given the marketplace "tools" offers these plugins with dependencies:
+      | name | version | dependencies |
+      | app  | 1.0.0   | lib          |
+      | lib  | 2.0.0   | new          |
+      | new  | 1.0.0   |              |
+      | old  | 1.0.0   |              |
+    Given the published plugin "lib" of the marketplace "tools" has the file ".claude-plugin/plugin.json" with this text:
+      """
+      { "name": "lib", "version": "2.0.0", "engines": { "claude-code": ">=99.0.0" }, "dependencies": ["new"] }
+      """
+    Given the marketplace "tools" is added to the project scope
+    When the user runs "/claude:plugin install app@tools --scope project"
+    Then the result has these fields:
+      | kind         | cascade |
+      | severity     | info    |
+      | needs reload | true    |
+    Then the result lists these plugins:
+      | marketplace name | marketplace scope | id        | name      | status    | reasons | scope   | version                            | cause chain                                                                                                              | cause truncated | leaks | rollback partial |
+      | tools            | project           | app@tools | app       | installed |         | project | 1.0.0                              |                                                                                                                          |                 |       |                  |
+      | tools            | project           | lib@tools | lib@tools | installed |         | project | 1.0.0-{tools revision lib--v1.0.0} | 1.0.0 is the newest release that works with Claude Code {claude code release}. Release 2.0.0 needs Claude Code >=99.0.0. | false           |       |                  |
+      | tools            | project           | old@tools | old@tools | installed |         | project | 1.0.0                              |                                                                                                                          |                 |       |                  |
+    Then the installation record of the project scope holds these plugins:
+      | id        | version                            | enabled |
+      | app@tools | 1.0.0                              | true    |
+      | lib@tools | 1.0.0-{tools revision lib--v1.0.0} | true    |
+      | old@tools | 1.0.0                              | true    |
+
+  Scenario: Installing a plugin turns its disabled dependency on again at the release that is installed
+    Given the marketplace "tools" is published as a url source
+    Given the marketplace "tools" offers these plugins with dependencies:
+      | name | version | dependencies |
+      | app  | 1.0.0   | lib          |
+      | lib  | 1.0.0   |              |
+    Given the marketplace "tools" tags its current commit "lib--v1.0.0"
+    Given the marketplace "tools" offers these plugins with dependencies:
+      | name | version | dependencies |
+      | app  | 1.0.0   | lib          |
+      | lib  | 2.0.0   |              |
+    Given the published plugin "lib" of the marketplace "tools" has the file ".claude-plugin/plugin.json" with this text:
+      """
+      { "name": "lib", "version": "2.0.0", "engines": { "claude-code": ">=99.0.0" } }
+      """
+    Given the marketplace "tools" is added to the project scope
+    Given the user has run "/claude:plugin install lib@tools --scope project"
+    Given the user has run "/claude:plugin disable lib@tools --scope project"
+    When the user runs "/claude:plugin install app@tools --scope project"
+    Then the result has these fields:
+      | kind         | cascade |
+      | severity     | info    |
+      | needs reload | true    |
+    Then the result lists these plugins:
+      | marketplace name | marketplace scope | id        | name      | status    | reasons | scope   | version                            |
+      | tools            | project           | app@tools | app       | installed |                                       | project | 1.0.0                              |
+      | tools            | project           | lib@tools | lib@tools | installed | already installed, dependency enabled | project | 1.0.0-{tools revision lib--v1.0.0} |
+    Then the installation record of the project scope holds these plugins:
+      | id        | version                            | enabled |
+      | app@tools | 1.0.0                              | true    |
+      | lib@tools | 1.0.0-{tools revision lib--v1.0.0} | true    |
+
+  Scenario: Installing a disabled dependency by its name turns it on at the release that is installed
+    Given the marketplace "tools" is published as a url source
+    Given the marketplace "tools" offers these plugins with dependencies:
+      | name | version | dependencies |
+      | app  | 1.0.0   | lib          |
+      | lib  | 1.0.0   |              |
+    Given the marketplace "tools" tags its current commit "lib--v1.0.0"
+    Given the marketplace "tools" offers these plugins with dependencies:
+      | name | version | dependencies |
+      | app  | 1.0.0   | lib          |
+      | lib  | 2.0.0   |              |
+    Given the published plugin "lib" of the marketplace "tools" has the file ".claude-plugin/plugin.json" with this text:
+      """
+      { "name": "lib", "version": "2.0.0", "engines": { "claude-code": ">=99.0.0" } }
+      """
+    Given the marketplace "tools" is added to the project scope
+    Given the user has run "/claude:plugin install app@tools --scope project"
+    Given the user has run "/claude:plugin disable app@tools --scope project"
+    Given the user has run "/claude:plugin disable lib@tools --scope project"
+    When the user runs "/claude:plugin install lib@tools --scope project"
+    Then the result has these fields:
+      | kind         | cascade |
+      | severity     | info    |
+      | needs reload | true    |
+    Then the result lists these plugins:
+      | marketplace name | marketplace scope | id        | name | status    | reasons | scope   | version                            |
+      | tools            | project           | lib@tools | lib  | installed | already installed, dependency promoted | project | 1.0.0-{tools revision lib--v1.0.0} |
+    Then the installation record of the project scope holds these plugins:
+      | id        | version                            | enabled |
+      | app@tools | 1.0.0                              | false   |
+      | lib@tools | 1.0.0-{tools revision lib--v1.0.0} | true    |
+    When the user reloads pi
+    Then the session reports no results
+    Then the session offers these skills:
+      | command          | description           |
+      | /skill:lib-skill | A skill of lib 1.0.0. |
