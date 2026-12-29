@@ -13178,6 +13178,71 @@ for (const mode of ["enabled", "disabled", "dependency", "enable"]) {
   });
 }
 
+test("a warning from the second of two optional plugins with the same name stays on its marketplace row", async (t) => {
+  // arrange
+  const { cwd, project } = await createHermeticScopes(t, "optional-same-name");
+  const one = await writeMarketplaceSource(
+    cwd,
+    "one",
+    "one",
+    {
+      app: { dependencies: ["lib"], skill: "clean" },
+      lib: { skill: "clean", optionalDependencies: ["helper", "helper@two"] },
+      helper: { command: true },
+    },
+    ["two"],
+  );
+  const two = await writeMarketplaceSource(cwd, "two", "two", { helper: { skill: "malformed" } });
+  await writeUnder(
+    project.baseConfigJsonPath,
+    configBytes({
+      marketplaces: { one: { source: one.marketplaceRoot }, two: { source: two.marketplaceRoot } },
+      plugins: { "app@one": {} },
+    }),
+  );
+  await seedState(project, {
+    schemaVersion: STATE_SCHEMA_VERSION,
+    marketplaces: {
+      one: marketplaceRecord({
+        ...one,
+        cwd,
+        scope: "project",
+        marketplace: "one",
+        rawSource: one.marketplaceRoot,
+        plugins: {
+          app: pluginRecord({
+            supported: ["skills"],
+            pluginRoot: path.join(one.marketplaceRoot, "plugins", "app"),
+          }),
+        },
+      }),
+      two: marketplaceRecord({
+        ...two,
+        cwd,
+        scope: "project",
+        marketplace: "two",
+        rawSource: two.marketplaceRoot,
+      }),
+    },
+  });
+
+  // act
+  const { outcomes } = await rebuildProjectScope(cwd);
+
+  // assert
+  assert.deepStrictEqual(
+    outcomes.flatMap((row) =>
+      row.kind === "plugin-converged" && row.plugin === "helper"
+        ? [[row.marketplace, row.stagingWarnings?.map((warning) => warning.kind)]]
+        : [],
+    ),
+    [
+      ["one", undefined],
+      ["two", ["hygiene"]],
+    ],
+  );
+});
+
 test("a missing dependency brings its optional plugins and reports one declined in config", async (t) => {
   // arrange
   const { cwd, project } = await createHermeticScopes(t, "optional-missing");

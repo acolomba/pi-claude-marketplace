@@ -705,6 +705,47 @@ Feature: Plugin optional dependencies
       | app@tools    | 2.0.0   | true    |
       | helper@tools | 1.0.0   | true    |
 
+  Scenario: Applying a missing dependency reports same-named optional plugins in marketplace order
+    Given the marketplace "other" is published as a dir source
+    Given the marketplace "other" offers these plugins:
+      | name   | version |
+      | helper | 1.0.0   |
+      | kit    | 1.0.0   |
+    Given the published plugin "helper" of the marketplace "other" has a skill with malformed frontmatter
+    Given the published plugin "kit" of the marketplace "other" has a skill with malformed frontmatter
+    Given the marketplace "tools" offers these plugins:
+      | name | version |
+      | app  | 1.0.0   |
+    Given the marketplace "tools" is added to the project scope
+    Given the marketplace "other" is added to the project scope
+    Given the user has run "/claude:plugin install app@tools --scope project"
+    Given the marketplace "tools" offers these plugins with dependencies:
+      | name   | version | dependencies |
+      | app    | 1.0.0   | lib          |
+      | lib    | 1.0.0   |              |
+      | helper | 1.0.0   |              |
+    Given the marketplace "tools" allows dependencies on the marketplace "other"
+    Given the published plugin "lib" of the marketplace "tools" has the file ".claude-plugin/plugin.json" with this text:
+      """
+      { "name": "lib", "version": "1.0.0", "optionalDependencies": ["helper", "helper@other", "kit@other"] }
+      """
+    Given the published plugin "helper" of the marketplace "tools" has the file ".claude-plugin/plugin.json" with this text:
+      """
+      { "name": "clean", "version": "1.0.0" }
+      """
+    When the user runs "/claude:plugin apply --scope project"
+    Then the command reports these results:
+      | kind                      | severity | needs reload | summary                                | tally label | tally failures | tally warnings | tally success count | header                                                  | lines                                                                                                          |
+      | reconcile-applied-cascade | warning  | true         | Some plugin operations need attention. | Reconcile   | 0              | 2              | 2                   |                                                         |                                                                                                                |
+      | diagnostic                | warning  | false        |                                        |             |                |                |                     | Plugin "helper" [project] installed; 1 staging warning. | helper/helper-skill: Unexpected scalar at node end at line 1, column 13:\n\nname: 'one' two\n            ^^^\n |
+      | diagnostic                | warning  | false        |                                        |             |                |                |                     | Plugin "kit" [project] installed; 1 staging warning.    | kit/kit-skill: Unexpected scalar at node end at line 1, column 13:\n\nname: 'one' two\n            ^^^\n       |
+    Then the results list these marketplaces and plugins:
+      | marketplace name | marketplace scope | id           | name   | status    | reasons                               | scope   | version |
+      | other            | project           | helper@other | helper | installed | dependency installed, malformed skill | project | 1.0.0   |
+      | other            | project           | kit@other    | kit    | installed | dependency installed, malformed skill | project | 1.0.0   |
+      | tools            | project           | lib@tools    | lib    | installed | dependency installed                  | project | 1.0.0   |
+      | tools            | project           | helper@tools | helper | installed | dependency installed                  | project | 1.0.0   |
+
   Scenario: Enabling a plugin installs an optional dependency that is missing
     Given the marketplace "tools" offers these plugins:
       | name | version |

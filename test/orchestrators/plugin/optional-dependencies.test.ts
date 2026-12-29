@@ -268,8 +268,14 @@ describe("D-CPL5-07: what the step installs", () => {
         postCommitWarnings: ["of helper", "of dep"],
         mcpConfigNotices: [notice],
         stagingDiagnostics: [
-          { plugin: "dep", scope: "project", verb: "installed", warnings: discoveryWarnings },
-          { plugin: "helper", scope: "project", verb: "installed", warnings },
+          {
+            key: "dep@mp",
+            plugin: "dep",
+            scope: "project",
+            verb: "installed",
+            warnings: discoveryWarnings,
+          },
+          { key: "helper@mp", plugin: "helper", scope: "project", verb: "installed", warnings },
         ],
       });
     });

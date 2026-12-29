@@ -193,7 +193,10 @@ import type { GitHubCloneNotes, PluginTransportContext } from "../github-transpo
 import type { IndexFailure } from "../plugin/dependency-index.ts";
 import type { EnableDegradationSignals } from "../plugin/enable-disable.ts";
 import type { InstallMissingDependencyOutcome } from "../plugin/install-flow-dependency-ledger.ts";
-import type { OptionalDependencyRows } from "../plugin/optional-dependencies.ts";
+import type {
+  OptionalDependencyRows,
+  OptionalStagingDiagnostic,
+} from "../plugin/optional-dependencies.ts";
 import type { UninstallPluginOperation } from "../plugin/uninstall.ts";
 import type {
   InstallPluginOutcome,
@@ -652,12 +655,15 @@ function optionalDependencyOutcomes(
   scope: Scope,
   { rows, stagingDiagnostics }: Pick<OptionalDependencyRows, "rows" | "stagingDiagnostics">,
 ): PluginConvergedOutcome[] {
-  // The diagnostics are in row order and name a plugin by its bare name.
-  const diagnostics = [...stagingDiagnostics];
+  const diagnostics = new Map<string, OptionalStagingDiagnostic>();
+  for (const diagnostic of stagingDiagnostics) {
+    diagnostics.set(diagnostic.key, diagnostic);
+  }
+
   return rows.map((row) => {
     const at = row.name.lastIndexOf("@");
     const plugin = row.name.slice(0, at);
-    const own = diagnostics[0]?.plugin === plugin ? diagnostics.shift() : undefined;
+    const own = diagnostics.get(row.name);
     return {
       kind: "plugin-converged",
       scope,

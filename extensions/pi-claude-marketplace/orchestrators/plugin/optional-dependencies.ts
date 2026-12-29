@@ -64,6 +64,11 @@ export interface OptionalDependencyArgs {
   readonly declaredOffFollows?: true;
 }
 
+/** The full key joins a warning to its row when marketplaces share a plugin name. */
+export interface OptionalStagingDiagnostic extends DependencyStagingDiagnostic {
+  readonly key: string;
+}
+
 /** What one run of the step reports. */
 export interface OptionalDependencyRows {
   /** The finished rows, first the installed ones and then the ones left out. */
@@ -79,7 +84,7 @@ export interface OptionalDependencyRows {
   readonly postCommitWarnings: readonly string[];
   readonly mcpConfigNotices: readonly McpConfigNotice[];
   /** The same warnings by plugin, in row order, for a caller that prints them itself. */
-  readonly stagingDiagnostics: readonly DependencyStagingDiagnostic[];
+  readonly stagingDiagnostics: readonly OptionalStagingDiagnostic[];
 }
 
 /** One installed plugin that lists another one as optional. */
@@ -112,7 +117,7 @@ interface Collected {
   readonly declined: DeclinedDependency[];
   readonly postCommitWarnings: string[];
   readonly mcpConfigNotices: McpConfigNotice[];
-  readonly stagingDiagnostics: DependencyStagingDiagnostic[];
+  readonly stagingDiagnostics: OptionalStagingDiagnostic[];
 }
 
 type InstalledOutcome = Extract<InstallMissingDependencyOutcome, { readonly status: "installed" }>;
@@ -234,6 +239,7 @@ function collectInstalled(
     const warnings = member.key === key ? outcome.stagingWarnings : member.discoveryWarnings;
     if (warnings !== undefined && warnings.length > 0) {
       collected.stagingDiagnostics.push({
+        key: member.key,
         plugin: member.name,
         scope,
         verb: "installed",
