@@ -627,7 +627,7 @@ Feature: Plugin TUI install many
     Then the plugin browser shows these rows:
       """
       No plugins to install. Ctrl+F shows installed and unavailable plugins.
-      ✓ Installed 2 plugins.
+      ✓ ⚠ Content left out. Installed 2 plugins.
       Changes applied. Reload now ^R
       """
     Then the "claude-plugins.local.json" file of the user scope declares these plugins:
@@ -909,7 +909,7 @@ Feature: Plugin TUI install many
     Then the plugin browser shows these rows:
       """
       ❯ [x] ⊖ ghp (partially-available)  @gits  [project]
-      ✓ Installed part. Needs Partial: ghp.
+      ✓ ⚠ Content left out. Installed part. Needs Partial: ghp.
       1\u20131 of 1   Changes applied. Reload now ^R
       """
     Then the installation record of the project scope holds these plugins:
@@ -922,7 +922,7 @@ Feature: Plugin TUI install many
     Then the plugin browser shows these rows:
       """
       ‹ Message
-      Installed part. Needs Partial: ghp.
+      ⚠ Content left out. Installed part. Needs Partial: ghp.
       ghp@gits: needs Partial (unsupported mcp).
       part@tools: Omitted: unsupported component.
       Scope: [project]
@@ -1187,12 +1187,12 @@ Feature: Plugin TUI install many
     Given the marketplace "tools" is added to the project scope
     When the user opens the plugin picker with "/claude:plugin browse" in pi's terminal
     When the user presses "Space Down Space i Up Up Up Space End Enter" in the plugin browser
-    Then the plugin browser waits until it says "⊘ Installed app. Installed as a dependency: fan. See Messages."
+    Then the plugin browser waits until it says "⊘ ⚠ Content left out. Installed app. Installed as a dependency: fan. See Messages."
     When the user presses "Left Left Enter" in the plugin browser
     Then the plugin browser shows these rows:
       """
       ‹ Message
-      Installed app. Installed as a dependency: fan.
+      ⚠ Content left out. Installed app. Installed as a dependency: fan.
       app@tools: fan@tools: Omitted: unsupported hooks.
       fan@tools: installed as a dependency of another plugin.
       fan@tools: needs Partial.
@@ -1241,7 +1241,7 @@ Feature: Plugin TUI install many
       """
     Then the project scope has no installed plugins
     When the user presses "Enter" in the plugin browser
-    Then the plugin browser waits until it says "✓ Installed 2 plugins."
+    Then the plugin browser waits until it says "✓ ⚠ Content left out. Installed 2 plugins."
     Then the installation record of the project scope holds these plugins:
       | id        | version | enabled |
       | fan@tools | 1.0.0   | true    |

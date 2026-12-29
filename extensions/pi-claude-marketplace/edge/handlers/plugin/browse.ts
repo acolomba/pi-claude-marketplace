@@ -589,15 +589,30 @@ function changeFailure(
   return { ...fallback, notes: otherNotes(target, others), failure: named };
 }
 
+/** Only content lost in a completed operation counts, including a dependency's. */
+function hasOmissions(facts: readonly (CommandRow | string)[]): boolean {
+  return facts.some(
+    (fact) =>
+      typeof fact !== "string" &&
+      ["installed", "partially-installed", "updated", "reinstalled"].includes(fact.row.status) &&
+      fact.row.reasons.some((reason) => lostParts.includes(reason)),
+  );
+}
+
 /** The notes of a plugin that is there now. What Pi left out comes first. */
 function partialNotes(target: CommandRow, facts: readonly (CommandRow | string)[]): string[] {
   const { row } = target;
-  const outcome = installOutcome(row.status, row.reasons);
-  const omitted = outcome?.kind === "partial" ? outcome.omitted : [];
-  const reasons = row.reasons.filter((reason) => !omitted.includes(reason));
+  const omitted = omissions.filter((reason) => row.reasons.includes(reason));
+  const reasons = row.reasons.filter(
+    (reason) => reason !== "data kept" && !omitted.includes(reason),
+  );
   const kept = { ...target, row: { ...row, reasons } };
   const others = facts.map((fact) => (fact === target ? kept : fact));
-  return [...omissionNotes(omitted), ...actionNotes(others, kept)];
+  return [
+    ...omissionNotes(omitted),
+    ...(row.reasons.includes("data kept") ? ["Data kept."] : []),
+    ...actionNotes(others, kept),
+  ];
 }
 
 /** Reads the row of an install. Only this function says how an install ended (PBL-01). */
@@ -611,9 +626,13 @@ function installResult(
   const ended = { ...fallback, outcome };
   switch (outcome?.kind) {
     case "installed":
-      return { ...ended, success: true, notes: actionNotes(facts, target) };
     case "partial":
-      return { ...ended, success: true, notes: partialNotes(target, facts) };
+      return {
+        ...ended,
+        success: true,
+        hasOmissions: hasOmissions(facts),
+        notes: partialNotes(target, facts),
+      };
 
     case "unavailable":
       return {
@@ -707,23 +726,6 @@ function refusedResult(
     : undefined;
 }
 
-/** What a reinstall left out and what it kept, before what else its command said. */
-function reinstallNotes(target: CommandRow, facts: readonly (CommandRow | string)[]): string[] {
-  const { row } = target;
-  const omitted = omissions.filter((reason) => row.reasons.includes(reason));
-  const reasons = row.reasons.filter(
-    (reason) => reason !== "data kept" && !omitted.includes(reason),
-  );
-  const hasParts = omitted.some((reason) => lostParts.includes(reason));
-  return [
-    ...(hasParts ? ["Unsupported content left out; see Info."] : []),
-    ...omissionNotes(omitted.filter((reason) => reason === "options not set")),
-    ...(row.reasons.includes("data kept") ? ["Data kept."] : []),
-    ...targetNotes({ ...row, reasons }),
-    ...otherNotes(target, facts),
-  ];
-}
-
 /**
  * Reads the row of an Update or a Reinstall. Another row of the command never decides.
  * `recorded` is the version of the record after the command, once somebody read it.
@@ -741,9 +743,9 @@ function moveResult(
   // UPDT-02: names the plugin whose range held the move back, or chose an older version.
   const causes = row.failure?.cause?.causeChain ?? [];
   if (change?.kind === "updated" || change?.kind === "reinstalled") {
-    const done = isUpdate ? partialNotes(target, facts) : reinstallNotes(target, facts);
+    const done = partialNotes(target, facts);
     const notes = [...done, ...causes.map((cause) => cause + ".")];
-    return { ...fallback, change, success: true, notes };
+    return { ...fallback, change, success: true, hasOmissions: hasOmissions(facts), notes };
   }
 
   if (change) {

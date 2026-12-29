@@ -5,7 +5,7 @@ import { redactCredentials } from "../../shared/redact-credentials.ts";
 
 import { listOf } from "./batch.ts";
 import { caption } from "./browser-text.ts";
-import { marketMembers } from "./bulk-outcome.ts";
+import { marketMembers, omissionWarning } from "./bulk-outcome.ts";
 import { failureOf } from "./change-outcome.ts";
 import { omissionNotes } from "./install-outcome.ts";
 import { flipLabel, flipPlace } from "./market-autoupdate.ts";
@@ -269,13 +269,13 @@ function withPlugins(end: MarketEnd, members: readonly BulkMember[], named: bool
   const held = of("held");
   const groups = [
     ["Plugins updated", changes],
-    ["Content left out", members.filter(({ isPartial }) => isPartial)],
     ["Also installed", of("dependency")],
     ["No longer offered", of("gone")],
     ["Plugins held", held],
     ["Plugins failed", failed],
   ] as const;
   const text = [
+    ...omissionWarning(members),
     end.text,
     ...groups
       .filter(([, plugins]) => plugins.length)

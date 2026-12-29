@@ -202,7 +202,7 @@ Feature: Plugin TUI reinstall
       ❯ Reinstall
       Uninstall
       Info
-      ✓ Reinstalled lib: 1.0.0 → 2.0.0. Unsupported content left out; see Info. Data kept.
+      ✓ Reinstalled lib: 1.0.0 → 2.0.0. Omitted: unsupported hooks. Data kept.
       Changes applied. Reload now ^R
       """
     Then the installation record of the project scope holds these plugins:

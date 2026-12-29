@@ -1171,14 +1171,14 @@ Feature: Plugin TUI retry
     Then the git host is holding a request for "far"
     When the user presses "Ctrl+X" while the browser works and sees "Canceling…"
     When the git host gives its answer for the plugin "far"
-    Then the plugin browser waits until it says "⊘ Installed app in Project scope. Installed as a dependency: kit, lib. See Messages."
+    Then the plugin browser waits until it says "⊘ ⚠ Content left out. Installed app in Project scope. Installed as a dependency: kit, lib. See Messages."
     When the user presses "Left Left Enter Down Enter" in the plugin browser
     Then the plugin browser waits until it says "✓ Installed 2 plugins in Project scope."
     Then the plugin browser shows these rows:
       """
       ❯ ✓ Installed 2 plugins in Project scope.  [project]
       /claude:plugin install kit@tools --scope project --partial  +1 more
-      ⊘ Installed app in Project scope. Installed as a dependency: kit, lib.  [project]
+      ⊘ ⚠ Content left out. Installed app in Project scope. Installed as a dependency: kit, lib.  [project]
       /claude:plugin install app@tools --scope project --partial  +2 more
       ✓ Installed 2 plugins in Project scope.
       1\u20132 of 2   Changes applied. Reload now ^R
@@ -1473,7 +1473,7 @@ Feature: Plugin TUI retry
       Dismiss message
       """
     When the user presses "Escape Left Left Left i Down Space End Enter" in the plugin browser
-    Then the plugin browser waits until it says "✓ Installed 3 plugins."
+    Then the plugin browser waits until it says "✓ ⚠ Content left out. Installed 3 plugins."
     Then the installation record of the project scope holds these plugins:
       | id         | version | enabled |
       | app@tools  | 1.0.0   | true    |

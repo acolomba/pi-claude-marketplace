@@ -715,13 +715,13 @@ Feature: Plugin TUI messages
       ❯ Update plugins
       Reinstall plugins
       Prune unused dependencies
-      ✓ Updated 5 plugins. Content left out: lint, web, app and 1 more.
+      ✓ ⚠ Content left out: lint, web, app and 1 more. Updated 5 plugins.
       Changes applied. Reload now ^R
       """
     When the user presses "Escape Right Right" in the plugin browser
     Then the plugin browser shows these rows:
       """
-      ❯ ✓ Updated 5 plugins. Content left out: lint, web, app and 1 more.  [project] [user]
+      ❯ ✓ ⚠ Content left out: lint, web, app and 1 more. Updated 5 plugins.  [project] [user]
       /claude:plugin update --partial
       ✓ Updated 1 plugin of extras.  [user]
       /claude:plugin update @extras --scope user
@@ -731,7 +731,7 @@ Feature: Plugin TUI messages
     Then the plugin browser shows these rows:
       """
       ‹ Message
-      Updated 5 plugins. Content left out: lint, web, app and 1 more.
+      ⚠ Content left out: lint, web, app and 1 more. Updated 5 plugins.
       lint@more [user]: 1.0.0 → 2.0.0. Content left out (unsupported hooks).
       web@more [user]: 1.0.0 → 2.0.0. Content left out (unsupported hooks).
       app@tools [project]: 1.0.0 → 2.0.0. Content left out (unsupported hooks).

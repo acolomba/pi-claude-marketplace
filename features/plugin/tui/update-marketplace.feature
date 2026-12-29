@@ -124,6 +124,61 @@ Feature: Plugin TUI update marketplace
     When the user presses "Escape" in the plugin browser
     Then the plugin picker is closed without a duplicate notice
 
+  Scenario: A successful automatic update warns about every omitted component
+    Given the marketplace "tools" is published as a dir source
+    Given the marketplace "tools" offers these plugins:
+      | name | version |
+      | app  | 1.0.0   |
+      | lib  | 1.0.0   |
+    Given the marketplace "tools" is added to the user scope
+    Given the user has run "/claude:plugin install app@tools --scope user"
+    Given the user has run "/claude:plugin install lib@tools --scope user"
+    Given the user has run "/claude:plugin marketplace autoupdate tools --scope user"
+    Given the marketplace "tools" offers these plugins:
+      | name | version |
+      | app  | 2.0.0   |
+      | lib  | 1.0.0   |
+    Given the published plugin "app" of the marketplace "tools" has an output style
+    Given the published plugin "app" of the marketplace "tools" has these hooks, each recording its runs:
+      | name   | event        | matcher |
+      | notice | ConfigChange |         |
+      | folder | CwdChanged   |         |
+    When the user opens the plugin picker with "/claude:plugin browse" in pi's terminal, 240 columns wide
+    When the user presses "Right Right Enter Down" in the plugin browser
+    Then the plugin browser shows these rows:
+      """
+      ‹ tools [user]
+      Source:      {home}/marketplaces/tools
+      Available:   2 plugins
+      Installed:   app, lib
+      Autoupdate:  on
+      Browse plugins (2)
+      ❯ Update marketplace
+      Update plugins
+      Reinstall plugins
+      Disable autoupdate
+      Remove marketplace
+      """
+    When the user presses "Enter" in the plugin browser
+    Then the browser reports "✓ ⚠ Content left out: app. Updated marketplace tools. Plugins updated: app 1.0.0 → 2.0.0." and "❯ Update marketplace" with reload
+    Then the installation record of the user scope holds these plugins:
+      | id        | version | enabled |
+      | app@tools | 2.0.0   | true    |
+      | lib@tools | 1.0.0   | true    |
+    When the user presses "Escape Right Enter" in the plugin browser
+    Then the plugin browser shows these rows:
+      """
+      ‹ Message
+      ⚠ Content left out: app. Updated marketplace tools. Plugins updated: app 1.0.0 → 2.0.0.
+      app@tools [user]: 1.0.0 → 2.0.0. Content left out (unsupported component, unsupported hooks).
+      lib@tools [user]: already up to date.
+      Scope: [user]
+      /claude:plugin marketplace update tools --scope user
+      ❯ Open marketplace
+      Dismiss message
+      Changes applied. Reload now ^R
+      """
+
   Scenario: A marketplace update names what happened to its plugins
     Given the marketplace "tools" is published as a dir source
     Given the marketplace "tools" offers these plugins:
@@ -145,12 +200,12 @@ Feature: Plugin TUI update marketplace
       """
     When the user opens the plugin picker with "/claude:plugin browse" in pi's terminal, 240 columns wide
     When the user presses "Right Right Enter Down Enter" in the plugin browser
-    Then the browser reports "✓ Updated marketplace tools. Plugins updated: app 1.0.0 → 2.0.0, lib 1.0.0 → 2.0.0. Content left out: lib. Also installed: extra@tools." and "❯ Update marketplace" with reload
+    Then the browser reports "✓ ⚠ Content left out: lib. Updated marketplace tools. Plugins updated: app 1.0.0 → 2.0.0, lib 1.0.0 → 2.0.0. Also installed: extra@tools." and "❯ Update marketplace" with reload
     When the user presses "Escape Right Enter" in the plugin browser
     Then the plugin browser shows these rows:
       """
       ‹ Message
-      Updated marketplace tools. Plugins updated: app 1.0.0 → 2.0.0, lib 1.0.0 → 2.0.0. Content left out: lib. Also installed: extra@tools.
+      ⚠ Content left out: lib. Updated marketplace tools. Plugins updated: app 1.0.0 → 2.0.0, lib 1.0.0 → 2.0.0. Also installed: extra@tools.
       app@tools [user]: 1.0.0 → 2.0.0.
       extra@tools [user]: installed.
       lib@tools [user]: 1.0.0 → 2.0.0. Content left out (lsp).

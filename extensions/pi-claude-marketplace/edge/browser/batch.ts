@@ -270,6 +270,7 @@ export interface BatchEnd {
   /** What its message says about it. */
   readonly lines: readonly string[];
   readonly reload: boolean;
+  readonly hasOmissions?: boolean;
 }
 
 /**
@@ -306,7 +307,14 @@ function endOf(plugin: PluginName, result: BrowserResult): BatchEnd {
   const known = outcome?.kind === "partial" ? "installed" : (outcome?.kind ?? "failed");
   const kind = problem === "installed" ? "already installed" : known;
   const lines = memberLines(plugin, kind, result);
-  return { plugin, kind, reason: failure?.reason ?? "", lines, reload };
+  return {
+    plugin,
+    kind,
+    reason: failure?.reason ?? "",
+    lines,
+    reload,
+    ...(result.hasOmissions && { hasOmissions: true }),
+  };
 }
 
 /** Said of an offer whose marketplace is gone, or has another source than the user saw. */
@@ -561,6 +569,7 @@ export function batchText(
     ["Not started", notStarted],
   ] as const;
   const text = [
+    ...(ends.some((member) => member.hasOmissions) ? ["⚠ Content left out."] : []),
     installed.length ? "Installed " + what + place + "." : nothing,
     ...groups
       .filter(([, plugins]) => plugins.length)

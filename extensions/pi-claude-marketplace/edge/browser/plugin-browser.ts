@@ -343,6 +343,8 @@ export interface BrowserResult {
   readonly offer?: PluginInfoRow | undefined;
   readonly success: boolean;
   readonly reload: boolean;
+  /** The command left out content from this plugin or one of its dependencies. */
+  readonly hasOmissions?: boolean;
   readonly notes?: readonly string[];
   readonly declaration?: "added" | "removed";
   /** Whether there was nothing to do, which `text` says and which is no error. */
@@ -1163,6 +1165,7 @@ export class PluginBrowser {
     | {
         readonly text: string;
         readonly isError: boolean;
+        readonly hasOmissions?: boolean;
         /** Whether the message of the result offers a new attempt. */
         readonly pointer: boolean;
         /** Whether other rows stand under the marker, so that input waits for a frame. */
@@ -3449,7 +3452,14 @@ export class PluginBrowser {
     const hasReasons = message.isError && isBulkChange(command);
     text += hasReasons ? " See Messages." : "";
     const pointer = !hasReasons && this.retrySelection(message, this.markets) !== undefined;
-    this.notice = { text, isError: message.isError, pointer, waits, presented: false };
+    this.notice = {
+      text,
+      isError: message.isError,
+      hasOmissions: outcome.hasOmissions === true,
+      pointer,
+      waits,
+      presented: false,
+    };
     work.isRunning = false;
     this.own = work;
     const form = isThere ? this.formToAskAgain(page, outcome) : undefined;
@@ -5226,6 +5236,7 @@ export class PluginBrowser {
       const rows = noticeRows({
         text,
         isError,
+        hasOmissions: this.notice.hasOmissions === true,
         pointer,
         width: this.width,
         rows: Math.min(2, most),

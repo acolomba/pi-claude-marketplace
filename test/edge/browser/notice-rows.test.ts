@@ -126,4 +126,22 @@ describe("noticeRows", () => {
     assert.ok(over[0]?.startsWith("✓ See Messages."), over[0]);
     assert.ok(over.every((row) => visibleWidth(row) <= 57));
   });
+
+  test("keeps the warning when the plugin name pushes omissions past the last row", () => {
+    // arrange
+    const text = "Reinstalled " + "a".repeat(80) + ". Omitted: unsupported hooks.";
+
+    // act
+    const rows = noticeRows({
+      text,
+      hasOmissions: true,
+      isError: false,
+      pointer: false,
+      width: 60,
+      rows: 2,
+    });
+
+    // assert
+    assert.ok(rows[0]?.startsWith("✓ ⚠ Content left out. See Messages."), rows[0]);
+  });
 });
