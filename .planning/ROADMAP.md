@@ -355,7 +355,7 @@ Plans:
   5. Remove previews affected plugins, retained declarations and dependencies with Cancel focused. Confirmation preserves other scopes and clears obsolete rows and retries.
   6. The comparison route Q1-box runs to its full length. It ends early in Phase 5, because the prototype’s marketplace page has rows of this phase there.
 
-**Plans**: 12/20 plans executed. The review adds waves 11 through 18.
+**Plans**: 14/20 plans executed. The review adds waves 11 through 18.
 **UI hint**: yes
 
 Plans:
@@ -396,8 +396,8 @@ Plans:
 - [x] 06-12-PLAN.md — Restore model mapping on Enable and verify promoted versions.
 
 **Wave 12**
-- [ ] 06-13-PLAN.md — Report saved data cleanup failures.
-- [ ] 06-14-PLAN.md — Uncheck selected plugins and edit search text with Ctrl+A.
+- [x] 06-13-PLAN.md — Report saved data cleanup failures.
+- [x] 06-14-PLAN.md — Uncheck selected plugins and edit search text with Ctrl+A.
 
 **Wave 13**
 - [ ] 06-15-PLAN.md — Protect Reinstall consent and flag component loss.
@@ -457,7 +457,7 @@ the same Inherit choice as the prototype’s Autoapply matrix.
 | 3. Fetch, Messages and Reload | 8/8 | Complete    | 2026-12-25 |
 | 4. Compatibility and Batch Installs | 8/8 | Complete    | 2026-12-26 |
 | 5. Installed Plugin Management | 9/9 | Complete    | 2026-12-27 |
-| 6. Marketplace Management | 12/20 | In Progress | - |
+| 6. Marketplace Management | 14/20 | In Progress | - |
 | 7. Pending and Autoapply | 0/TBD | Not started | - |
 | 8. Import, Reset and Command Help | 0/TBD | Not started | - |
 
