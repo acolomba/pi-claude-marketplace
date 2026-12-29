@@ -396,7 +396,7 @@ Feature: Plugin TUI prune
     When the user presses "Escape Escape" in the plugin browser
     Then the plugin picker is closed without a duplicate notice
 
-  Scenario: A prune after a dry run removes what is unused then
+  Scenario: Prune refuses a new orphan after a dry run
     Given the marketplace "tools" is published as a dir source
     Given the marketplace "tools" offers these plugins with dependencies:
       | name  | version | dependencies |
@@ -410,6 +410,8 @@ Feature: Plugin TUI prune
     Given the user has run "/claude:plugin install tool@tools --scope user"
     Given the user has run "/claude:plugin install gone@tools --scope user"
     Given the user has run "/claude:plugin uninstall gone@tools --scope user"
+    Given the plugin "old@tools" has written the file "notes.txt" with the text "Notes of old" to its data directory in the user scope
+    Given the plugin "fresh@tools" has written the file "notes.txt" with the text "Notes of fresh" to its data directory in the user scope
     When the user opens the plugin picker with "/claude:plugin browse" in pi's terminal
     When the user presses "Right Ctrl+A End Enter Down Space End Enter" in the plugin browser
     Then the plugin browser shows these rows:
@@ -420,8 +422,35 @@ Feature: Plugin TUI prune
       ❯ Prune unused dependencies
       ✓ Would prune 1 unused dependency: old@tools
       """
-    When the user has run "/claude:plugin install old@tools --scope user"
     When the user has run "/claude:plugin uninstall tool@tools --scope user"
+    When the files of the user scope are remembered
+    When the user presses "Enter End Enter" in the plugin browser
+    Then the plugin browser shows these rows:
+      """
+      ‹ Prune
+      Scope: ( ) Project (this repository)  (x) User (all projects)
+      [ ] Dry run
+      The saved data of what it removes is deleted.
+      ❯ Prune
+      ⊘ More dependencies are unused. Run Dry run again. See Messages.
+      """
+    Then the files of the user scope are unchanged
+    Then the installation record of the user scope holds these plugins:
+      | id          | version | enabled |
+      | app@tools   | 1.0.0   | true    |
+      | fresh@tools | 1.0.0   | true    |
+      | old@tools   | 1.0.0   | true    |
+    Then the prune has kept the file "notes.txt" with the text "Notes of old" of "old@tools" in the user scope
+    Then the prune has kept the file "notes.txt" with the text "Notes of fresh" of "fresh@tools" in the user scope
+    When the user presses "Up Space End Enter" in the plugin browser
+    Then the plugin browser shows these rows:
+      """
+      ‹ Plugin actions
+      Update plugins
+      Reinstall plugins
+      ❯ Prune unused dependencies
+      ✓ Would prune 2 unused dependencies: fresh@tools, old@tools
+      """
     When the user presses "Enter End Enter" in the plugin browser
     Then the plugin browser shows these rows:
       """
@@ -429,18 +458,18 @@ Feature: Plugin TUI prune
       Update plugins
       Reinstall plugins
       ❯ Prune unused dependencies
-      ✓ Pruned 1 unused dependency: fresh@tools
+      ✓ Pruned 2 unused dependencies: fresh@tools, old@tools
       Changes applied. Reload now ^R
       """
     Then the installation record of the user scope holds these plugins:
       | id        | version | enabled |
       | app@tools | 1.0.0   | true    |
-      | old@tools | 1.0.0   | true    |
+    Then the prune has removed the data directory of "old@tools" from the user scope
+    Then the prune has removed the data directory of "fresh@tools" from the user scope
     Then the user scope stages these skills and prompts:
       | kind  | name      |
       | skill | app-skill |
-      | skill | old-skill |
-    When the user presses "Escape Right Right Down Enter" in the plugin browser
+    When the user presses "Escape Right Right End Enter" in the plugin browser
     Then the plugin browser shows these rows:
       """
       ‹ Message
