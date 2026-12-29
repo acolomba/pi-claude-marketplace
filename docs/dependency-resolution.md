@@ -256,6 +256,8 @@ An installed plugin keeps running. Startup and `/reload` leave it in place. You 
 
 ## Removing a plugin other plugins need
 
+If a marketplace renames or removes a plugin, `apply` keeps it while an enabled plugin in the same scope still needs the old name. Each load and each `apply` warns you and names that plugin. Once no enabled plugin needs the old name, the next `apply` makes the change. If you reset the scope, the old plugin is gone before the rebuild. A plugin that still requires it then fails with `{dependency failed}`.
+
 Only required dependencies count toward the removal checks below. If an enabled plugin requires the plugin you remove, Pi saves no `enabled: false` for it, even if another plugin lists it as optional. The next `apply` installs that required dependency again.
 
 `uninstall` removes a plugin that a layer declares even while another installed plugin in the same scope declares it as a dependency. Only an enabled plugin counts as a dependent here, as in Claude Code: a disabled plugin needs nothing while it is off (UNI-01). The row reads `{dependents unsatisfied}`, and its `cause:` line names each enabled dependent as `name@marketplace`. When only disabled plugins declare it, the row is the plain `(uninstalled)` one; enabling such a plugin later is refused until you install the dependency again. The plugin, its files and its record are gone when the command returns.
