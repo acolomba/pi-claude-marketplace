@@ -4052,7 +4052,7 @@ export class PluginBrowser {
       this.escape();
     } else if (key === "ctrl+r" && this.options.session.reloadDue) {
       this.reloadNow();
-    } else if (control) {
+    } else if (control && !(this.editing && key === "ctrl+a")) {
       this.editor.endChain();
       control.run();
     } else if (this.sourceField) {
@@ -4200,6 +4200,13 @@ export class PluginBrowser {
   private pressSpace(p: PluginEntry): void {
     if (this.page.kind === "root" && this.tab === "Installed") {
       this.toggle(p);
+    } else if (this.page.kind === "members") {
+      this.check(p);
+      this.page.form.partial = false;
+      // Removing a plugin can give the form another scope choice above this row.
+      this.markAction(at(this.stack, -1), "selected");
+      this.dropFrame();
+      this.followChecks();
     } else if (this.hasBoxes() && isAddable(p)) {
       this.check(p);
     }
@@ -5076,7 +5083,7 @@ export class PluginBrowser {
   }
   private recordHint(record: ListRecord, wide: boolean): string {
     if (this.page.kind === "members") {
-      return " · Enter select";
+      return " · Space deselect · Enter details";
     }
 
     const search = " · type to search";

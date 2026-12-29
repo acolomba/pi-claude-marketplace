@@ -4232,7 +4232,7 @@ const pointerTargets = [
     title: "Actions beside the marketplace search",
     text: "Actions ^A",
     route: [right, right, "t"],
-    keys: [actionsKey],
+    keys: [down, actionsKey],
   },
   {
     title: "marked Autoupdate action",
@@ -8007,22 +8007,42 @@ describe("Fetch", () => {
     });
   }
 
-  test("PBC-05: Ctrl+A opens the actions from the search field, and moves the caret in Browse", async () => {
+  test("PBC-05: Ctrl+A moves the caret until the search ends", async () => {
     // arrange
     const inInstalled = setup([market([held])]);
     const inBrowse = setup([market([plugin()])]);
-    await inInstalled.press(right, "h", "e");
+    await inInstalled.press(right, "e", "l");
     await inBrowse.press("h", "e");
 
     // act
-    const opened = await inInstalled.press(actionsKey);
+    const edited = await inInstalled.press(actionsKey, "h");
+    const opened = await inInstalled.press(down, actionsKey);
     const closed = await inInstalled.press(escape);
     const moved = await inBrowse.press(actionsKey, "x");
 
     // assert
+    assert.equal(fieldRow(edited), "❯ ⌕ hel");
     assert.ok(opened.includes(updateAlone), opened);
-    assert.equal(fieldRow(closed), "⌕ he");
+    assert.equal(fieldRow(closed), "⌕ hel");
     assert.equal(fieldRow(moved), "❯ ⌕ xhe");
+  });
+
+  test("PBC-05: Ctrl+A keeps an empty marketplace search open across a resize", async () => {
+    // arrange
+    const view = setup([market([held])]);
+    await view.press(right, right, "/", actionsKey, "東", "京");
+    view.terminal.columns = 50;
+    view.key(actionsKey);
+    view.terminal.columns = 80;
+
+    // act
+    const after = await view.press("\x1b[97;5:3u", "x");
+    const prefixed = await view.press(actionsKey, "y");
+
+    // assert
+    assert.equal(fieldRow(after), "❯ ⌕ 東京x");
+    assert.equal(fieldRow(prefixed), "❯ ⌕ y東京x");
+    assert.deepStrictEqual(view.calls, []);
   });
 
   for (const { title, markets, rows, stops } of [
@@ -16279,6 +16299,52 @@ describe("checked plugins", () => {
       return { view, change };
     }
 
+    test("PBL-05: removing a project offer keeps the marker and clears Partial", async () => {
+      // arrange
+      const other = market([plugin({ name: "app", marketplace: "extras", scope: "user" })], {
+        name: "extras",
+        scope: "user",
+      });
+      const view = setup([names("app"), other], { perform: answer });
+      await view.press(...checkAll(2), "i", end, up, up, up, " ", down, down, enter);
+
+      // act
+      const after = await view.press(" ");
+      const form = await view.press(escape);
+
+      // assert
+      assert.equal(focusedRow(after), "❯ ○ app@extras");
+      assert.equal(focusedRow(form), "❯ Selected plugins (1)");
+      assert.match(form, /○ app@extras\nStatus: available/u);
+      assert.match(form, /\[ \] Partial /u);
+      assert.deepStrictEqual(
+        view.calls.map(({ action }) => action),
+        ["info"],
+      );
+    });
+
+    test("PBL-05: removing the last row returns to the list without submitting", async () => {
+      // arrange
+      const view = setup([names("app", "kit")]);
+      view.terminal.columns = 60;
+      view.terminal.rows = 20;
+      await view.press(...checkAll(2), ...toList);
+      click(view, "kit@tools");
+
+      // act
+      const before = await view.press("\x1b[32;1:3u");
+      const one = await view.press(" ");
+      const empty = await view.press(" ", "\x1b[13;1:3u");
+
+      // assert
+      assert.equal(focusedRow(before), "❯ ○ kit@tools");
+      assert.match(before, /Space deselect · Enter details/u);
+      assert.equal(focusedRow(one), "❯ ○ app@tools");
+      assert.equal(focusedRow(empty), "❯ ○ kit  @tools  [project]");
+      assert.doesNotMatch(empty, /i install/u);
+      assert.deepStrictEqual(view.calls, []);
+    });
+
     test("PBL-05: one plugin has the row and the list too", async () => {
       // arrange
       const view = setup([names("app", "lib")], { perform: answer });
@@ -16294,7 +16360,7 @@ describe("checked plugins", () => {
         "❯ ○ app@tools",
         "Code formatter",
         "1\u20131 of 1",
-        "↑ ↓ navigate · Enter select",
+        "↑ ↓ navigate · Space deselect · Enter details",
         "Esc back",
       ]);
     });
@@ -16454,16 +16520,19 @@ describe("checked plugins", () => {
       });
     }
 
-    test("PBL-05: Space opens and changes nothing in the list", async () => {
+    test("PBL-05: Space removes the marked plugin and focuses its successor", async () => {
       // arrange
-      const view = setup([names("app", "kit")]);
-      const list = await view.press(" ", down, " ", ...toList);
+      const view = setup([names("app", "kit", "lint")]);
+      await view.press(...checkAll(3), ...toList, down);
 
       // act
       const after = await view.press(" ");
+      const form = await view.press(escape);
 
       // assert
-      assert.equal(after, list);
+      assert.equal(focusedRow(after), "❯ ○ lint@tools");
+      assert.doesNotMatch(after, /kit@tools/u);
+      assert.equal(focusedRow(form), "❯ Selected plugins (2)");
       assert.deepStrictEqual(view.calls, []);
     });
 

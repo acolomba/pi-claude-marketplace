@@ -2,6 +2,64 @@ Feature: Plugin TUI selection
 
   A box stands before each plugin that the browser can install, and `i` installs the checked ones.
 
+  Scenario: Removing the last selected plugin leaves no install action
+    Given the marketplace "tools" is published as a dir source
+    Given the marketplace "tools" offers these plugins:
+      | name | version |
+      | app  | 1.0.0   |
+    Given the marketplace "tools" is added to the project scope
+    Given the marketplace "extras" is published as a dir source
+    Given the marketplace "extras" offers these plugins:
+      | name | version |
+      | app  | 2.0.0   |
+    Given the marketplace "extras" is added to the user scope
+    Given both scopes' declarations and staged files are remembered
+    When the user opens the plugin picker with "/claude:plugin browse" in pi's terminal
+    When the user types "app" in the plugin browser
+    When the user presses "Down Space Down Space i Up Up Up Space Down Down Enter" in the plugin browser
+    Then the plugin browser marks the row "○ app@tools"
+    When the user presses "Space" in the plugin browser
+    Then the plugin browser shows these rows:
+      """
+      ‹ Selected plugins
+      ❯ ○ app@extras
+      1\u20131 of 1
+      """
+    When the user presses "Escape" in the plugin browser
+    Then the plugin browser shows these rows:
+      """
+      ‹ Install · 1 plugin
+      ○ app@extras
+      Status: available · Version: 2.0.0
+      Skills · supported
+      No description provided.
+      ⚠ Plugins can run code on your computer.
+      Install only plugins that you trust.
+      Scope: (x) Project (this repository)  ( ) User (all projects)
+      Configuration: (x) Base  ( ) Local
+      [ ] Partial (omit unsupported components)
+      [ ] Map model (Claude to Pi)
+      ❯ Selected plugins (1)
+      Install 1 plugin
+      """
+    When the user presses "Enter Space" in the plugin browser
+    Then the search field keeps "app"
+    Then the plugin browser shows these boxes:
+      """
+        [ ] ○ app (available)  @extras  [user]
+      ❯ [ ] ○ app (available)  @tools  [project]
+      """
+    Then the plugin browser shows these hints:
+      """
+      ↑ ↓ navigate · Space select · Enter details · type to search
+      ← → tabs · Esc clear search
+      """
+    When the user presses "Enter" in the plugin browser
+    Then the plugin browser marks the row "Install"
+    When the user presses "Escape Escape Escape" in the plugin browser
+    Then the plugin picker is closed without a duplicate notice
+    Then both scopes' declarations and staged files are unchanged
+
   Scenario: A box stands before each plugin that can be installed
     Given the marketplace "tools" is published as a dir source
     Given the marketplace "tools" offers these plugins:
