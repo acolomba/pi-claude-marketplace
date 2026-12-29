@@ -2052,3 +2052,82 @@ test("I5 / T-53-02-02: an unreadable config's cause names its basename and no ab
     },
   ]);
 });
+
+for (const installed of [true, false]) {
+  test(`pending previews a catalog removal for a plugin that is ${installed ? "installed" : "only configured"}`, async (t) => {
+    // arrange
+    const { cwd, project } = await createHermeticScopes(t, "removal");
+    const offered = { app: { version: "1.0.0" } };
+    const { manifestPath } = await stageDependencyScope(cwd, project, {
+      offered,
+      recorded: installed ? offered : {},
+      declared: [{ key: "app@tools", enabled: true }],
+    });
+    await stageOfferedPlugins(project, offered);
+    await writeUnder(
+      manifestPath,
+      JSON.stringify({
+        name: "tools",
+        owner: { name: "fixtures" },
+        plugins: [],
+        renames: { app: null },
+      }),
+    );
+    const { ctx, notifications, verifyBoundary } = createNotificationBoundary(1);
+
+    // act
+    await pendingReconcile({ ctx, run: runWithNothingLoaded(), cwd, scope: "project" });
+
+    // assert
+    assert.deepEqual(notifications, [
+      pendingList([
+        installed
+          ? "○ app v1.0.0 (will uninstall) {removed from marketplace}"
+          : "⊘ app (skipped) {removed from marketplace}",
+      ]),
+    ]);
+    verifyBoundary();
+  });
+}
+
+for (const absent of [true, false]) {
+  test(
+    absent
+      ? "a missing base blocks the plan before catalog removals"
+      : "an unreadable catalog leaves the pending list empty",
+    async (t) => {
+      // arrange
+      const { cwd, project } = await createHermeticScopes(t, "catalog-guard");
+      const offered = { app: { version: "1.0.0" } };
+      const { manifestPath } = await stageDependencyScope(cwd, project, {
+        offered,
+        recorded: offered,
+        declared: [{ key: "app@tools", enabled: true }],
+      });
+      await stageOfferedPlugins(project, offered);
+      if (absent) {
+        await fs.unlink(project.baseConfigJsonPath);
+        await writeUnder(
+          manifestPath,
+          JSON.stringify({
+            name: "tools",
+            owner: { name: "fixtures" },
+            plugins: [],
+            renames: { app: null },
+          }),
+        );
+      } else {
+        await writeUnder(manifestPath, "{");
+      }
+
+      const { ctx, notifications, verifyBoundary } = createNotificationBoundary(1);
+
+      // act
+      await pendingReconcile({ ctx, run: runWithNothingLoaded(), cwd, scope: "project" });
+
+      // assert
+      assert.deepEqual(notifications, [absent ? MISSING_BASE_CONFIG_BLOCK : PENDING_EMPTY]);
+      verifyBoundary();
+    },
+  );
+}

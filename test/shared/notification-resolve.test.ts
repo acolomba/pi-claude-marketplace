@@ -926,6 +926,29 @@ describe("resolveRows", () => {
       },
     },
     {
+      title: "serializes the catalog cause of a will-uninstall row",
+      row: {
+        status: "will uninstall",
+        severity: "info",
+        needsReload: false,
+        name: "alpha",
+        reasons: ["removed from marketplace"],
+        cause: new Error("catalog policy"),
+      },
+      expectedRow: {
+        status: "will uninstall",
+        severity: "info",
+        needsReload: false,
+        name: "alpha",
+        reasons: ["removed from marketplace"],
+        failure: {
+          cause: { causeChain: ["catalog policy"], truncated: false },
+          leaks: [],
+          rollbackPartial: [],
+        },
+      },
+    },
+    {
       title: "serializes the held-update cause of a skipped row",
       row: {
         status: "skipped",

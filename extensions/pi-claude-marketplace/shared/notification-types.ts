@@ -327,7 +327,9 @@ export type Reason =
   // records claim it too.
   | "workflow kept"
   // D-CPL5-06: the plugin needs another Claude Code release.
-  | "engines mismatch";
+  | "engines mismatch"
+  // D-CPL5-09: apply drops the config key and keeps installed data.
+  | "removed from marketplace";
 
 /** Reasons that describe a content row rather than marketplace absence. */
 export type ContentReason = Exclude<
@@ -827,6 +829,7 @@ export interface PluginWillInstallMessage extends MessageBase {
 /** Pending plugin-uninstall row. */
 export interface PluginWillUninstallMessage extends MessageBase {
   readonly status: "will uninstall";
+  readonly cause?: Error;
   readonly name: string;
   readonly version?: string;
   readonly scope?: Scope;

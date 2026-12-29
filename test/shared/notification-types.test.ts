@@ -195,6 +195,8 @@ const EXPECTED_REASONS = [
   "workflow kept",
   // D-CPL5-06
   "engines mismatch",
+  // D-CPL5-09
+  "removed from marketplace",
 ] as const;
 
 const EXPECTED_STATUS_TOKENS = [
@@ -982,7 +984,12 @@ describe("pluginVersion", () => {
     },
     {
       title: "returns the recorded version of a will-uninstall row",
-      row: { status: "will uninstall", name: "a", version: "1.2.0" },
+      row: {
+        status: "will uninstall",
+        name: "a",
+        version: "1.2.0",
+        cause: new Error("catalog policy"),
+      },
       expectedVersion: "1.2.0",
     },
     {

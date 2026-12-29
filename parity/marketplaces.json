@@ -464,9 +464,17 @@
     {
       "id": "marketplace.field.forceRemoveDeletedPlugins",
       "capability": "Uninstalls a plugin from users' machines after its author took it out of the catalog.",
-      "state": "open",
-      "requirement": "PMNF-04",
-      "note": "Today such a plugin stays installed, and each load warns that the catalog no longer lists it.",
+      "state": "shipped-with-limit",
+      "scenarios": [
+        "features/plugin/catalog-renames.feature :: Applying removes a plugin that a marketplace with forceRemoveDeletedPlugins dropped, and keeps its data folder",
+        "features/plugin/catalog-renames.feature :: A plugin whose catalog entry cannot be read is not removed"
+      ],
+      "limits": [
+        {
+          "text": "A session start lists the removal, and `/claude:plugin apply` makes it. A dependency that no config file names stays until `/claude:plugin prune`.",
+          "requirement": "PLDG-09"
+        }
+      ],
       "claudeCode": "2.1.358",
       "source": "https://code.claude.com/docs/en/plugins/marketplace-reference#top-level-fields"
     },

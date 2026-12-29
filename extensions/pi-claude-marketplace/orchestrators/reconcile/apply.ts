@@ -12,6 +12,7 @@
 //     LAYER-06, the LOAD-01 verdict, the plan, and the D-NBC-06 guard that
 //     stops a scope with no base config whose plan removes something).
 //     It writes no config, and state.json bytes + mtime stay untouched.
+//   - D-CPL5-09: write the catalog changes before running the scope plan.
 //   - Per-scope APPLY PASS with NO outer lock (CR-01 lesson preserved): for
 //     each scope's plan (skip when invalid-config aborted the read pass),
 //     drive the orchestrators (uninstallPlugin, removeMarketplace,
@@ -153,6 +154,7 @@ import {
   stagingDiagnosticsOf,
   withMoveClone,
 } from "./apply-outcomes.ts";
+import { settleCatalogChanges } from "./catalog-change-step.ts";
 import {
   cascadeDependencies,
   dependenciesFirst,
@@ -480,6 +482,7 @@ async function applyOnePluginUninstall(
 ): Promise<PerEntryOutcome | undefined> {
   try {
     const result = await uninstallPlugin({
+      ...(op.keepData && { keepData: true }),
       ctx: opts.ctx,
       run: opts.run,
       scope: op.scope,
@@ -493,11 +496,11 @@ async function applyOnePluginUninstall(
     }
 
     if (result.status === "uninstalled") {
+      const { keepData, ...subject } = op;
       return {
         kind: "plugin-uninstalled",
-        scope: op.scope,
-        marketplace: op.marketplace,
-        plugin: op.plugin,
+        ...subject,
+        ...(keepData && { dataKept: true }),
         ...(result.version !== undefined && { version: result.version }),
         ...carriedWorkflowKept(result),
         ...carriedMcpConfigNotices(result),
@@ -2671,7 +2674,7 @@ async function applyScopes(
     // this scope with its rows and never the sibling scope; the MCP load step
     // runs before the plan is applied (`openScopePass`).
     // eslint-disable-next-line no-await-in-loop -- each scope's pass edits shared hooks routing
-    const readResult = await openScopePass({
+    let readResult = await openScopePass({
       ...accumulators,
       reader,
       scope,
@@ -2686,6 +2689,8 @@ async function applyScopes(
     const convergeFailures: PerEntryOutcome[] = [];
     try {
       // eslint-disable-next-line no-await-in-loop -- each scope's apply edits shared hooks routing
+      readResult = await settleCatalogChanges(opts.cwd, scope, readResult, outcomes);
+      // eslint-disable-next-line no-await-in-loop -- run scopes in order under the shared routing lock
       await applyAndConverge(reader, restoreDeferredPin, opts, scope, readResult, {
         outcomes,
         convergeFailures,

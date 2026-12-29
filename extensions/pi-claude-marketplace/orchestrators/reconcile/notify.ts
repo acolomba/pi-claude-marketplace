@@ -115,7 +115,7 @@ import type {
 } from "./apply-outcomes.ts";
 import type { CascadeStep, ConvergencePlan, PlannedMove } from "./convergence.ts";
 import type { PendingMsg, ReconcileAppliedMsg } from "./reconcile.messaging.ts";
-import type { PlannedPluginInstall, ReconcilePlan } from "./types.ts";
+import type { PlannedPluginInstall, PlannedPluginUninstall, ReconcilePlan } from "./types.ts";
 
 /**
  * S8 (PR #51): `status` is narrowed to the closed set the pending /
@@ -289,7 +289,13 @@ function pushMarketplaceRemoveCascade(
   const block = ensureMarketplaceBlock(byMp, o.scope, o.marketplace);
   block.status = "will remove";
   for (const pluginName of o.plugins) {
-    block.plugins.push(willUninstallRow(recordedVersions, o.scope, o.marketplace, pluginName));
+    block.plugins.push(
+      willUninstallRow(recordedVersions, {
+        scope: o.scope,
+        marketplace: o.marketplace,
+        plugin: pluginName,
+      }),
+    );
   }
 }
 
@@ -587,15 +593,36 @@ function convergedOutcome(
 
 const NO_CONVERGENCE: ConvergencePlan = Object.freeze({ moves: [], holds: [], declines: [] });
 
+function pushPendingRemovals(
+  byMp: Map<string, MarketplaceBlock<PendingMsg>>,
+  plan: ReconcilePlan,
+  recordedVersions: ReadonlyMap<string, string>,
+): void {
+  for (const o of plan.pluginsToUninstall) {
+    const block = ensureMarketplaceBlock(byMp, o.scope, o.marketplace);
+    block.plugins.push(willUninstallRow(recordedVersions, o));
+  }
+
+  for (const change of plan.keysToChange ?? []) {
+    const block = ensureMarketplaceBlock(byMp, plan.scope, change.marketplace);
+    block.plugins.push(changedKeyRow(change.from, change));
+  }
+}
+
 /** PRN-02: a `will uninstall` row naming the plugin's recorded version. */
 function willUninstallRow(
   recordedVersions: ReadonlyMap<string, string>,
-  scope: Scope,
-  marketplace: string,
-  plugin: string,
+  op: PlannedPluginUninstall,
 ): PendingMsg {
+  const { scope, marketplace, plugin, reasons, cause } = op;
   const version = recordedVersions.get(forceInstallKey(scope, marketplace, plugin));
-  return { status: "will uninstall", name: plugin, ...(version !== undefined && { version }) };
+  return {
+    status: "will uninstall",
+    name: plugin,
+    ...(version !== undefined && { version }),
+    ...(reasons && { reasons }),
+    ...(cause && { cause }),
+  };
 }
 
 /**
@@ -826,10 +853,7 @@ export function buildReconcilePendingNotification(
       });
     }
 
-    for (const o of plan.pluginsToUninstall) {
-      const block = ensureMarketplaceBlock(byMp, o.scope, o.marketplace);
-      block.plugins.push(willUninstallRow(recordedVersions, o.scope, o.marketplace, o.plugin));
-    }
+    pushPendingRemovals(byMp, plan, recordedVersions);
 
     // LOAD-01 / WR-02: the held-down bucket previews the same action the
     // config-driven disable bucket does, so both feed one loop and one token.
@@ -930,6 +954,7 @@ export function planListNeedsApply(plans: readonly ReconcilePlan[]): boolean {
       p.marketplacesToRemove.length > 0 ||
       p.pluginsToInstall.length > 0 ||
       p.pluginsToUninstall.length > 0 ||
+      (p.keysToChange?.length ?? 0) > 0 ||
       p.pluginsToEnable.length > 0 ||
       p.pluginsToDisable.length > 0 ||
       p.pluginsToDependencyDisable.length > 0 ||
@@ -1484,6 +1509,7 @@ type PluginSubjectOutcome = Extract<
     kind:
       | "plugin-installed"
       | "plugin-backfilled"
+      | "plugin-key-changed"
       | "plugin-uninstalled"
       | "plugin-enabled"
       | "plugin-disabled"
@@ -1496,6 +1522,35 @@ type PluginSubjectOutcome = Extract<
       | "plugin-converged";
   }
 >;
+
+function uninstalledRow(
+  outcome: Extract<PluginSubjectOutcome, { kind: "plugin-uninstalled" }>,
+): ReconcileAppliedMsg {
+  return {
+    ...(outcome.reasons && { reasons: outcome.reasons }),
+    ...(outcome.cause && { cause: outcome.cause }),
+    status: "uninstalled",
+    name: outcome.plugin,
+    ...(outcome.version !== undefined && { version: outcome.version }),
+    // D-03/D-06: realized uninstall transition -> info, reloads.
+    severity: "info",
+    needsReload: true,
+  };
+}
+
+function changedKeyRow(
+  name: string,
+  change: { readonly reasons: readonly ContentReason[]; readonly cause?: Error },
+) {
+  return {
+    status: "skipped",
+    name,
+    reasons: change.reasons,
+    ...(change.cause && { cause: change.cause }),
+    severity: "info",
+    needsReload: false,
+  } as const;
+}
 
 /**
  * The one row of a PLUGIN-subject outcome.
@@ -1520,15 +1575,10 @@ function pluginRowFromOutcome(outcome: PluginSubjectOutcome): ReconcileAppliedMs
       // degraded) renders a `partially-installed` row. Both fold into THIS single
       // applied cascade -- no second notify() (RECON-04).
       return backfilledRowFromOutcome(outcome);
+    case "plugin-key-changed":
+      return changedKeyRow(outcome.plugin, outcome);
     case "plugin-uninstalled":
-      return {
-        status: "uninstalled",
-        name: outcome.plugin,
-        ...(outcome.version !== undefined && { version: outcome.version }),
-        // D-03/D-06: realized uninstall transition -> info, reloads.
-        severity: "info",
-        needsReload: true,
-      };
+      return uninstalledRow(outcome);
     case "plugin-enabled":
       // Reuse existing transition tokens (no new closed-set literal). The
       // enable branch re-materializes via runInstallLedger so the realized

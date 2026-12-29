@@ -190,7 +190,8 @@
                           "workflow folder shared",
                           "workflow name taken",
                           "workflow kept",
-                          "engines mismatch"
+                          "engines mismatch",
+                          "removed from marketplace"
                         ]
                       }
                     },
@@ -378,7 +379,8 @@
                     "workflow folder shared",
                     "workflow name taken",
                     "workflow kept",
-                    "engines mismatch"
+                    "engines mismatch",
+                    "removed from marketplace"
                   ]
                 }
               },
@@ -598,7 +600,8 @@
                           "workflow folder shared",
                           "workflow name taken",
                           "workflow kept",
-                          "engines mismatch"
+                          "engines mismatch",
+                          "removed from marketplace"
                         ]
                       }
                     },
@@ -786,7 +789,8 @@
                     "workflow folder shared",
                     "workflow name taken",
                     "workflow kept",
-                    "engines mismatch"
+                    "engines mismatch",
+                    "removed from marketplace"
                   ]
                 }
               },
@@ -1082,7 +1086,8 @@
                       "workflow folder shared",
                       "workflow name taken",
                       "workflow kept",
-                      "engines mismatch"
+                      "engines mismatch",
+                      "removed from marketplace"
                     ]
                   }
                 },
@@ -1321,7 +1326,8 @@
                       "workflow folder shared",
                       "workflow name taken",
                       "workflow kept",
-                      "engines mismatch"
+                      "engines mismatch",
+                      "removed from marketplace"
                     ]
                   }
                 },
@@ -1645,7 +1651,8 @@
                             "workflow folder shared",
                             "workflow name taken",
                             "workflow kept",
-                            "engines mismatch"
+                            "engines mismatch",
+                            "removed from marketplace"
                           ]
                         }
                       },
@@ -1892,7 +1899,8 @@
                             "workflow folder shared",
                             "workflow name taken",
                             "workflow kept",
-                            "engines mismatch"
+                            "engines mismatch",
+                            "removed from marketplace"
                           ]
                         }
                       },
@@ -2073,7 +2081,8 @@
               "workflow folder shared",
               "workflow name taken",
               "workflow kept",
-              "engines mismatch"
+              "engines mismatch",
+              "removed from marketplace"
             ]
           }
         }
@@ -2404,7 +2413,8 @@
                     "workflow folder shared",
                     "workflow name taken",
                     "workflow kept",
-                    "engines mismatch"
+                    "engines mismatch",
+                    "removed from marketplace"
                   ]
                 }
               },
@@ -2609,7 +2619,8 @@
                           "workflow folder shared",
                           "workflow name taken",
                           "workflow kept",
-                          "engines mismatch"
+                          "engines mismatch",
+                          "removed from marketplace"
                         ]
                       }
                     },
@@ -2797,7 +2808,8 @@
                     "workflow folder shared",
                     "workflow name taken",
                     "workflow kept",
-                    "engines mismatch"
+                    "engines mismatch",
+                    "removed from marketplace"
                   ]
                 }
               },

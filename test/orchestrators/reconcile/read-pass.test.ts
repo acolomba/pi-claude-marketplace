@@ -1301,6 +1301,56 @@ describe("closeScopePass", () => {
     verify(hooksRouting);
   });
 
+  test("a removal in the preview suppresses the delisted warning", async (t) => {
+    // arrange
+    const scope = await createProjectScope(t, "close-removal");
+    const state = recordedState(scope);
+    const recorded = state.marketplaces["mp"];
+    assert.ok(recorded);
+    const installed = withEnabledPlugin(state, recorded, scope.marketplaceRoot, "gone");
+    await mkdir(scope.project.extensionRoot, { recursive: true });
+    await saveState(scope.project.extensionRoot, installed);
+    await writeUnder(
+      recorded.manifestPath,
+      JSON.stringify({
+        name: "mp",
+        owner: { name: "fixtures" },
+        plugins: [],
+        renames: { gone: null },
+      }),
+    );
+    const hooksRouting = mock<InstallHooksRouting>({ exactParams: true, name: "hooks routing" });
+    when(() => hooksRouting.rebuildRoutingTables)
+      .thenReturn(() => undefined)
+      .times(1);
+    const outcomes: PerEntryOutcome[] = [];
+
+    // act
+    await closeScopePass(
+      "project",
+      {
+        plan: planOf({}),
+        invalidOutcomes: [],
+        state: installed,
+        catalogChanges: [
+          {
+            marketplace: "mp",
+            from: "gone",
+            installed: true,
+            reasons: ["removed from marketplace"],
+          },
+        ],
+      },
+      scope.cwd,
+      hooksRouting,
+      outcomes,
+    );
+
+    // assert
+    assert.deepEqual(outcomes, []);
+    verify(hooksRouting);
+  });
+
   test("D-PL5-28: reports a plugin of a refused marketplace before the delisted check, which then skips it", async (t) => {
     // arrange
     const scope = await createProjectScope(t, "close-refused");
@@ -1497,4 +1547,50 @@ describe("notifyScopePasses", () => {
     assert.deepStrictEqual(notifications, [{ message: "● mp [user] (added)\n\nReset: 1 success" }]);
     verifyBoundary();
   });
+});
+
+test("the read pass previews the key removal and leaves both layers untouched", async (t) => {
+  // arrange
+  const scope = await createProjectScope(t, "catalog");
+  await seedRecordedState(scope);
+  const bytes = declaring({ mp: scope.marketplaceRoot }, { "gone@mp": {} });
+  await writeUnder(scope.project.baseConfigJsonPath, bytes);
+  await writeUnder(scope.project.localConfigJsonPath, bytes);
+  const changes = [
+    {
+      marketplace: "mp",
+      from: "gone",
+      installed: false,
+      key: "gone@mp",
+      reasons: ["removed from marketplace"],
+    },
+  ] as const;
+
+  // act
+  const plain = await readPassForScope(reader, "project", scope.cwd, "adapter");
+  const preview = await readPassForScope(reader, "project", scope.cwd, "adapter", () =>
+    Promise.resolve(changes),
+  );
+
+  // assert
+  assert.equal(plain.plan?.pluginsToInstall.length, 1);
+  assert.deepEqual(preview.plan, planOf({ keysToChange: changes }));
+  assert.deepEqual(preview.catalogChanges, changes);
+  assert.equal(await readFile(scope.project.baseConfigJsonPath, "utf8"), bytes);
+  assert.equal(await readFile(scope.project.localConfigJsonPath, "utf8"), bytes);
+});
+
+test("an absent base config blocks a removal before the catalog can change the plan", async (t) => {
+  // arrange
+  const scope = await createProjectScope(t, "catalog-guard");
+  await seedRecordedState(scope);
+  const changesOf = t.mock.fn(() => Promise.resolve([]));
+
+  // act
+  const read = await readPassForScope(reader, "project", scope.cwd, "adapter", changesOf);
+
+  // assert
+  assert.equal(changesOf.mock.callCount(), 0);
+  assert.equal(read.plan, undefined);
+  assert.equal(read.invalidOutcomes[0]?.kind, "invalid-block");
 });

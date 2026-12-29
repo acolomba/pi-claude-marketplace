@@ -584,7 +584,7 @@ function resolveRow(row: PluginNotificationMessage, compose: ReasonComposer): Re
     };
   }
 
-  if (row.status === "uninstalled") {
+  if (row.status === "uninstalled" || row.status === "will uninstall") {
     const { reasons, cause, ...rest } = row;
     return { ...rest, reasons: compose(reasons, undefined), ...remedyFailure(cause) };
   }

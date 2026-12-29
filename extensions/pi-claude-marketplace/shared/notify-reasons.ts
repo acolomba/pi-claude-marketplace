@@ -465,4 +465,6 @@ type CommandPrivateReason =
   // the next load, so nothing is written. They ride a `failed` row: the
   // command was not carried out.
   | "disabled in local layer"
-  | "enabled in local layer";
+  | "enabled in local layer"
+  // D-CPL5-09: apply drops the config key and keeps installed data.
+  | "removed from marketplace";

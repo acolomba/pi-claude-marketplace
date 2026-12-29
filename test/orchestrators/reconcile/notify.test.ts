@@ -211,6 +211,33 @@ function appliedOutcomeRows(): AppliedOutcomeRows {
         ],
       },
     },
+    "plugin-key-changed": {
+      outcome: {
+        kind: "plugin-key-changed",
+        scope: "project",
+        marketplace: "mp",
+        plugin: "cr",
+        reasons: ["removed from marketplace"],
+      },
+      expected: {
+        kind: "reconcile-applied-cascade",
+        marketplaces: [
+          {
+            name: "mp",
+            scope: "project",
+            plugins: [
+              {
+                status: "skipped",
+                name: "cr",
+                reasons: ["removed from marketplace"],
+                severity: "info",
+                needsReload: false,
+              },
+            ],
+          },
+        ],
+      },
+    },
     "plugin-uninstalled": {
       outcome: {
         kind: "plugin-uninstalled",
@@ -655,6 +682,57 @@ describe("buildReconcileAppliedCascade", () => {
       );
     });
   }
+
+  test("a changed key carries the catalog cause", () => {
+    // arrange
+    const cause = new Error("catalog policy");
+
+    // act
+    const cascade = buildReconcileAppliedCascade([
+      {
+        kind: "plugin-key-changed",
+        marketplace: "mp",
+        scope: "project",
+        plugin: "gone",
+        reasons: ["removed from marketplace"],
+        cause,
+      },
+    ]);
+
+    // assert
+    assert.partialDeepStrictEqual(cascade.marketplaces[0]?.plugins, [
+      { name: "gone", status: "skipped", cause },
+    ]);
+  });
+  test("an uninstall explains the catalog removal before data retention", () => {
+    // arrange
+    const cause = new Error("catalog policy");
+
+    // act
+    const cascade = buildReconcileAppliedCascade([
+      {
+        kind: "plugin-uninstalled",
+        marketplace: "mp",
+        scope: "project",
+        plugin: "gone",
+        dataKept: true,
+        reasons: ["removed from marketplace"],
+        cause,
+      },
+    ]);
+
+    // assert
+    assert.deepEqual(cascade.marketplaces[0]?.plugins, [
+      {
+        name: "gone",
+        status: "uninstalled",
+        reasons: ["removed from marketplace", "data kept"],
+        cause,
+        severity: "info",
+        needsReload: true,
+      },
+    ]);
+  });
 
   test("WISO-04 / DATA-01: an outcome marked both ways says data kept, then workflow kept", () => {
     // arrange
@@ -3009,6 +3087,38 @@ describe("buildReconcilePendingNotification", () => {
         },
       ],
     });
+  });
+
+  test("a key alone needs apply, and follows an uninstall with a cause", () => {
+    // arrange
+    const cause = new Error("catalog policy");
+    const reasons = ["removed from marketplace"] as const;
+    const plan = {
+      ...reconcilePlan("project"),
+      keysToChange: [{ marketplace: "mp", from: "old", installed: false, reasons }],
+    };
+
+    // act
+    const needsApply = planListNeedsApply([plan]);
+    const pending = buildReconcilePendingNotification(
+      [
+        {
+          ...plan,
+          pluginsToUninstall: [
+            { marketplace: "mp", plugin: "gone", scope: "project", reasons, cause },
+          ],
+        },
+      ],
+      new Set(),
+      new Map(),
+    );
+
+    // assert
+    assert.equal(needsApply, true);
+    assert.deepEqual(pending.marketplaces[0]?.plugins, [
+      { status: "will uninstall", name: "gone", reasons, cause },
+      { status: "skipped", name: "old", reasons, severity: "info", needsReload: false },
+    ]);
   });
 
   test("PRN-02: each will-uninstall row names the version its scope recorded", () => {

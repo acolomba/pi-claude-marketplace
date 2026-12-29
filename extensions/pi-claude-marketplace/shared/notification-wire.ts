@@ -169,6 +169,8 @@ const REASONS = {
   "workflow kept": true,
   // D-CPL5-06: the plugin needs another Claude Code release.
   "engines mismatch": true,
+  // D-CPL5-09
+  "removed from marketplace": true,
 } as const satisfies Record<Reason, true>;
 
 const SEVERITIES = {
