@@ -201,6 +201,7 @@ describe("isWorkRow", () => {
   for (const row of [
     ...rows.flatMap((text) => ["  " + text, "  " + text + "    "]),
     "  Working…",
+    "  Checking configuration…",
     "  Installing app…",
     "  Uninstalling a-long-na…",
     "  Fetching app…",

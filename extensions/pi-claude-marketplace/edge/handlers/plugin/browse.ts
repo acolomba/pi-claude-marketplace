@@ -17,6 +17,7 @@ import {
   recordedManifestPath,
   runWithGitAbortSignal,
 } from "../../../orchestrators/marketplace/shared.ts";
+import { resolveInstallDeclaredEnabled } from "../../../orchestrators/plugin/install-declared-enabled.ts";
 import { loadPluginListPayload } from "../../../orchestrators/plugin/list-flow.ts";
 import { readDependents } from "../../../orchestrators/plugin/removal-preview.ts";
 import { loadTargetLayers, type TargetLayers } from "../../../orchestrators/plugin/shared.ts";
@@ -68,6 +69,7 @@ import { marketplaceSource } from "../../browser/marketplace-source.ts";
 import { fetchReport, type UnreadCatalog } from "../../browser/operation.ts";
 import {
   PluginBrowser,
+  type ApplyConflict,
   type BulkChange,
   type BulkCheck,
   type OfferCheck,
@@ -995,8 +997,56 @@ interface TargetProblem {
   readonly text: string;
 }
 
+// An explicit false survives a manual install in either layer. With no opinion,
+// a plugin that defaults to disabled also installs disabled, so Apply agrees.
+function disablingLayer(layers: Layers, key: string): ApplyConflict["layer"] | undefined {
+  const declared = resolveInstallDeclaredEnabled({ ...layers, key });
+  if (declared !== false) {
+    return undefined;
+  }
+
+  return ownValue(layers.other.plugins, key)?.enabled === undefined ? "Base" : "Local";
+}
+
+async function previewInstall(
+  cwd: string,
+  scope: Scope,
+  commands: readonly PluginChange[],
+): Promise<ApplyConflict[]> {
+  const [layers, records] = await Promise.all([
+    loadTargetLayers({ cwd, scope, local: false }),
+    // The command gate explains an incompatible generation and how to reset it.
+    loadVisibleMarketplaces({ cwd, scope }).catch(() => undefined),
+  ]);
+  if (layers.kind === "unreadable") {
+    throw new Error("Cannot read " + scope + " configuration.");
+  }
+
+  if (!records) {
+    return [];
+  }
+
+  const conflicts: ApplyConflict[] = [];
+  for (const { plugin, marketplace } of commands) {
+    // A promotion declares the dependency enabled. Other installed copies cannot install again.
+    const own = records.find(({ record }) => record.name === marketplace);
+    if (ownValue(own?.record.plugins, plugin)) {
+      continue;
+    }
+
+    const key = plugin + "@" + marketplace;
+    const layer = disablingLayer(layers, key);
+    if (layer) {
+      conflicts.push({ key, layer });
+    }
+  }
+
+  return conflicts;
+}
+
 /** What the check before an installation found. */
 interface TargetCheck {
+  readonly disablingLayer?: ApplyConflict["layer"] | undefined;
   readonly problem?: TargetProblem;
   /** The version of the dependency that the target scope has, which an install makes explicit. */
   readonly dependency?: string | undefined;
@@ -1020,8 +1070,7 @@ async function checkTarget(
 
   const own = records.find((m) => m.scope === target && m.record.name === marketplace);
   const resolved = own ?? records.find((m) => m.scope === "user" && m.record.name === marketplace);
-  const record =
-    own && Object.hasOwn(own.record.plugins, plugin) ? own.record.plugins[plugin] : undefined;
+  const record = ownValue(own?.record.plugins, plugin);
   if (record && record.provenance !== "dependency") {
     const text = "Already installed in " + target + " scope: " + plugin + ".";
     return { problem: { kind: "installed", text } };
@@ -1049,7 +1098,10 @@ async function checkTarget(
     return { problem: { kind: "changed", text } };
   }
 
-  return { dependency: record?.version };
+  return {
+    dependency: record?.version,
+    disablingLayer: record ? undefined : disablingLayer(layers, plugin + "@" + marketplace),
+  };
 }
 
 /** Runs a fetch and keeps its events, because the rows leave out what a stop ended. */
@@ -1151,7 +1203,7 @@ export function makeBrowseHandler(
         return { result: reason ? { ...read, failure: { reason, causes: [] } } : read };
       }
 
-      const { problem, dependency } = await checkTarget(cwd, selection, check);
+      const { problem, dependency, disablingLayer } = await checkTarget(cwd, selection, check);
       if (problem) {
         const { kind, text } = problem;
         const ended = { success: false, reload: false, ...read, info: undefined };
@@ -1160,6 +1212,13 @@ export function makeBrowseHandler(
 
       if (read && isRead) {
         return { result: read };
+      }
+
+      if (disablingLayer && disablingLayer !== check.disablingLayer) {
+        const text = "The configuration changed. Check it again.";
+        return {
+          result: { success: false, reload: false, info: undefined, text, problem: "changed" },
+        };
       }
 
       return !read || isDeepStrictEqual(confirmed, read.info)
@@ -1330,6 +1389,7 @@ export function makeBrowseHandler(
             tui,
             theme,
             marketplaces,
+            previewInstall: (scope, commands) => previewInstall(cwd, scope, commands),
             previewRemoval: ({ marketplace: name, scope, local }) =>
               previewMarketplaceRemoval({ name, scope, local, cwd: ctx.cwd }),
             async refresh() {

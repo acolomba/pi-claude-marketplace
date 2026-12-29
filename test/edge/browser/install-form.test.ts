@@ -4,6 +4,7 @@ import { stripVTControlCharacters } from "node:util";
 
 import {
   afterDownload,
+  applyWarning,
   chosenOptions,
   isInstallable,
   needsPartial,
@@ -12,6 +13,25 @@ import {
   selectedLabel,
   selectedRows,
 } from "../../../extensions/pi-claude-marketplace/edge/browser/install-form.ts";
+
+test("An install warns again only when a different declaration disables a plugin", () => {
+  // arrange
+  const prior = [{ key: "app@tools", layer: "Base" }] as const;
+  const current = [{ key: "app@tools", layer: "Local" }] as const;
+
+  // act
+  const changed = applyWarning("user", current, prior);
+  const same = applyWarning("user", current, current);
+  const enabled = applyWarning("user", [], prior);
+
+  // assert
+  assert.deepStrictEqual(changed, [
+    "Apply will disable these plugins in User scope.",
+    "app@tools (Local)",
+  ]);
+  assert.deepStrictEqual(same, []);
+  assert.deepStrictEqual(enabled, []);
+});
 
 for (const { status, needs, item } of [
   { status: "available", needs: false, item: 4 },

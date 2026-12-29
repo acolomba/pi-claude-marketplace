@@ -2138,3 +2138,64 @@ Feature: Plugin TUI retry
       | own@tools | 1.0.0   | true    |
     When the user presses "Escape" in the plugin browser
     Then the plugin picker is closed without a duplicate notice
+
+  Scenario: Retry asks again when Local would undo the install
+    Given the marketplace "tools" is published as a dir source
+    Given the marketplace "tools" offers these plugins:
+      | name | version |
+      | app  | 1.0.0   |
+    Given the marketplace "tools" is added to the user scope
+    Given a config in scope user and layer local, with these marketplaces:
+      | name  | source                    | autoupdate |
+      | tools | {home}/marketplaces/tools | false      |
+    Given another process holds the state lock of the user scope
+    When the user opens the plugin picker with "/claude:plugin browse" in pi's terminal
+    When the user presses "Enter Enter Up Space End Enter" in the plugin browser
+    Then the plugin browser shows these rows:
+      """
+      ‹ app
+      Status:       ○ available
+      Marketplace:  tools
+      Version:      1.0.0
+      Components: Skills
+      ❯ Install
+      Info
+      ⊘ Install failed for app: lock held. See Messages.
+      """
+    When the user presses "Escape Right Right Right Enter" in the plugin browser
+    Then the plugin browser marks the row "Open plugin"
+    When the other process releases the state lock of the user scope
+    When a config in scope user and layer local, with these plugins:
+      | marketplace | plugin | enabled |
+      | tools       | app    | false   |
+    When the user presses "Down Enter" in the plugin browser
+    Then the plugin browser shows these rows:
+      """
+      ‹ Install anyway?
+      Apply will disable these plugins in User scope.
+      app@tools (Local)
+      Cancel    Install
+      """
+    When the user presses "Escape" in the plugin browser
+    Then the installation record of the user scope holds no plugins
+    When the user presses "Enter Down Enter Right Enter" in the plugin browser
+    Then the plugin browser shows these rows:
+      """
+      ❯ ✓ Installed app.  [user]
+      /claude:plugin install app@tools --scope user --partial
+      ⊘ Install failed for app: lock held.  [user]
+      /claude:plugin install app@tools --scope user --partial
+      ✓ Installed app.
+      1\u20132 of 2   Changes applied. Reload now ^R
+      """
+    When the user presses "Escape" in the plugin browser
+    Then the plugin picker is closed without a duplicate notice
+    Then the installation record of the user scope holds these plugins:
+      | id        | version | enabled |
+      | app@tools | 1.0.0   | true    |
+    Then the "claude-plugins.json" file of the user scope declares these plugins:
+      | id        |
+      | app@tools |
+    Then the "claude-plugins.local.json" file of the user scope declares these plugins:
+      | id        | enabled |
+      | app@tools | false   |

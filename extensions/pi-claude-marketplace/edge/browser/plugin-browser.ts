@@ -8,6 +8,7 @@ import { marketplaceDescription } from "../marketplace-counts.ts";
 
 import {
   afterRun,
+  approvedSteps,
   type BatchStep,
   batchPlace,
   batchScopes,
@@ -54,6 +55,7 @@ import {
 } from "./info-rows.ts";
 import {
   afterDownload,
+  applyWarning,
   chosenOptions,
   type InstallOptions,
   isInstallable,
@@ -368,8 +370,15 @@ export interface BrowserResult {
   readonly ran?: PluginChange | BulkInstall | MarketCommand;
 }
 
+/** A pending declaration that will disable a manual install on Apply. */
+export interface ApplyConflict {
+  readonly key: string;
+  readonly layer: "Base" | "Local";
+}
+
 /** The source may belong to User even when Project owns the new installation. */
 export interface OfferCheck {
+  readonly disablingLayer?: ApplyConflict["layer"] | undefined;
   readonly kind?: undefined;
   readonly target: Scope;
   readonly source: MarketplaceEntry;
@@ -407,6 +416,10 @@ export interface PluginBrowserOptions {
   readonly theme: Pick<Theme, "fg" | "inverse" | "bold">;
   readonly marketplaces: readonly MarketplaceEntry[];
   readonly refresh: () => Promise<readonly MarketplaceEntry[]>;
+  readonly previewInstall: (
+    scope: Scope,
+    commands: readonly PluginChange[],
+  ) => Promise<readonly ApplyConflict[]>;
   readonly previewRemoval: (command: MarketRemove) => Promise<MarketRemovalPreview>;
   /** Runs a command. A fetch gets a control, which nothing else may have (PBO-03). */
   readonly perform: (
@@ -531,7 +544,13 @@ interface RemoveQuestion {
   readonly command: MarketRemove;
   readonly preview: MarketRemovalPreview;
 }
+interface ApplyWarning {
+  readonly kind: "apply-warning";
+  readonly lines: readonly string[];
+  readonly install: () => void;
+}
 type Page =
+  | ApplyWarning
   | RemoveQuestion
   | { kind: "root" }
   | { kind: "filters" }
@@ -1023,13 +1042,22 @@ function questionKeys(answers: number): string[] {
   return answers > 1 ? ["Tab/←→ choose", "Enter select"] : ["Enter select"];
 }
 
-/** Whether a page asks before it removes something. Its first button is Cancel (TUI-S44). */
-function isQuestion(page: Page): page is Extract<Page, Removal | Clearing | RemoveQuestion> {
-  return page.kind === "remove" || page.kind === "clear" || page.kind === "market-remove";
+type Question = Extract<Page, Removal | Clearing | RemoveQuestion | ApplyWarning>;
+
+/** Whether a page asks for confirmation. Its first button is Cancel (TUI-S44). */
+function isQuestion(page: Page): page is Question {
+  return (
+    page.kind === "remove" ||
+    page.kind === "clear" ||
+    page.kind === "market-remove" ||
+    page.kind === "apply-warning"
+  );
 }
 
-function questionTitle(page: Extract<Page, Removal | Clearing | RemoveQuestion>): string {
+function questionTitle(page: Question): string {
   switch (page.kind) {
+    case "apply-warning":
+      return "Install anyway?";
     case "remove":
       return "Uninstall " + clean(page.detail.plugin.name) + "?";
     case "market-remove":
@@ -1156,7 +1184,7 @@ export class PluginBrowser {
   private epoch = 0;
   /** How many plugins this browser began to read. A read keeps its number. */
   private reads = 0;
-  private reading = false;
+  private reading: boolean | "configuration" = false;
   /** Whether the last input chose something that waits for the end of the operation. */
   private isRefused = false;
   private pending: Promise<void> | undefined;
@@ -2230,11 +2258,23 @@ export class PluginBrowser {
       noteOffers(planned, await this.readOffers(planned)),
     );
   }
-  /** Installs several plugins, each with its own command. `prepare` runs before the first one. */
   private beginBatch(
     planned: readonly BatchStep[],
     scope: Scope,
     place: string,
+    prepare?: () => Promise<readonly BatchStep[]>,
+  ): void {
+    const commands = planned.filter(runs).map(({ command }) => command);
+    void this.reviewInstall(scope, commands, (conflicts) => {
+      this.runInstalls(planned, scope, place, conflicts, prepare);
+    });
+  }
+  /** Installs several plugins, each with its own command. `prepare` runs before the first one. */
+  private runInstalls(
+    planned: readonly BatchStep[],
+    scope: Scope,
+    place: string,
+    conflicts: readonly ApplyConflict[],
     prepare?: () => Promise<readonly BatchStep[]>,
   ): void {
     const commandOf = (steps: readonly BatchStep[]): BulkInstall => {
@@ -2261,7 +2301,7 @@ export class PluginBrowser {
         steps = await Promise.race([prepare(), stop]);
       }
 
-      const { ends: ran, steps: taken } = await runBatch(steps, {
+      const { ends: ran, steps: taken } = await runBatch(approvedSteps(steps, conflicts), {
         // The signal is for the run alone. A command with a control is a fetch.
         perform: (change, check) => this.options.perform(change, check),
         signal: control.signal,
@@ -2692,6 +2732,8 @@ export class PluginBrowser {
     }
 
     switch (page.kind) {
+      case "apply-warning":
+        return this.heldItems(this.confirmation("Install", page.install));
       case "message":
         return this.messageItems(this.current(page.message));
       case "market":
@@ -3162,6 +3204,44 @@ export class PluginBrowser {
       this.start(command, detail, subject);
     }
   }
+  /** Reads the target configuration before starting an install. Escape cancels the read. */
+  private async reviewInstall(
+    scope: Scope,
+    commands: readonly PluginChange[],
+    start: (conflicts: readonly ApplyConflict[]) => void,
+    approved: readonly ApplyConflict[] = [],
+  ): Promise<void> {
+    const epoch = ++this.epoch;
+    this.reading = "configuration";
+    this.dropFrame();
+    const conflicts = await this.options.previewInstall(scope, commands).catch(() => undefined);
+    if (epoch !== this.epoch) {
+      return;
+    }
+
+    this.reading = false;
+    if (!conflicts) {
+      this.say("Cannot read " + scope + " configuration.", true);
+      this.redraw();
+      return;
+    }
+
+    const lines = applyWarning(scope, conflicts, approved);
+    if (lines.length) {
+      this.push({
+        kind: "apply-warning",
+        lines,
+        install: () => {
+          this.back();
+          void this.reviewInstall(scope, commands, start, conflicts);
+        },
+      });
+    } else {
+      start(conflicts);
+    }
+
+    this.redraw();
+  }
   /** PBL-03: an install without the consent that it needs runs no command. The form stays. */
   private refuseInstall(command: PluginChange, subject: Subject): void {
     const { lines } = this.report(command, subject, {
@@ -3183,20 +3263,28 @@ export class PluginBrowser {
       return;
     }
 
-    if (command.action === "install" && !this.findMarket(plugin.marketplace, plugin.scope)) {
+    if (command.action !== "install") {
+      this.begin(command, subject, (work) => this.execute(command, work));
+      return;
+    }
+
+    if (!this.findMarket(plugin.marketplace, plugin.scope)) {
       this.say(marketChangedText, true);
       return;
     }
 
-    const check =
-      command.action === "install"
-        ? { ...this.offerCheck(plugin, command.scope), confirmed: info }
-        : undefined;
-    this.begin(command, subject, (work) =>
-      check && info.status === "remote"
-        ? this.installRemote(command, work, check)
-        : this.execute(command, work, check),
-    );
+    void this.reviewInstall(command.scope, [command], ([conflict]) => {
+      const check = {
+        ...this.offerCheck(plugin, command.scope),
+        confirmed: info,
+        disablingLayer: conflict?.layer,
+      };
+      this.begin(command, subject, (work) =>
+        info.status === "remote"
+          ? this.installRemote(command, work, check)
+          : this.execute(command, work, check),
+      );
+    });
   }
   /**
    * Installs a plugin whose source is not here yet (PBL-01). The typed fetch gets
@@ -3208,7 +3296,12 @@ export class PluginBrowser {
   private async installRemote(
     { partial: _, ...command }: PluginChange,
     work: Work,
-    { target, source, confirmed: seen }: OfferCheck & { readonly confirmed: PluginInfoRow },
+    {
+      target,
+      source,
+      confirmed: seen,
+      disablingLayer,
+    }: OfferCheck & { readonly confirmed: PluginInfoRow },
   ): Promise<Outcome> {
     const ended = {
       text: "Command failed unexpectedly.",
@@ -3260,7 +3353,12 @@ export class PluginBrowser {
 
     work.preparingInstall = false;
     this.options.session.view?.renderOpen();
-    const installed = await this.execute(command, work, { target, source, confirmed: offer });
+    const installed = await this.execute(command, work, {
+      target,
+      source,
+      confirmed: offer,
+      disablingLayer,
+    });
     return { ...installed, ran: command };
   }
   private subject(command: PluginSelection, plugin: PluginEntry): Subject {
@@ -3934,7 +4032,7 @@ export class PluginBrowser {
    */
   private isWaiting(): boolean {
     const { notice } = this;
-    return this.reading || (!this.editing && notice?.waits === true && !notice.presented);
+    return this.reading !== false || (!this.editing && notice?.waits === true && !notice.presented);
   }
   private point({ type, x, y, wheelDelta = 0 }: TuiMouseEvent): void {
     const { scroller } = this;
@@ -4737,6 +4835,8 @@ export class PluginBrowser {
         return [...this.details(page, space), ...this.buttons()];
       case "market":
         return this.marketRows(page, space);
+      case "apply-warning":
+        return this.question(page.lines, space);
       case "clear":
         return this.question(clearQuestion(this.options.session.messages.length), space);
     }
@@ -5232,7 +5332,7 @@ export class PluginBrowser {
     }
 
     if (this.reading) {
-      return ["  Working…"];
+      return [this.reading === "configuration" ? "  Checking configuration…" : "  Working…"];
     }
 
     if (this.notice) {

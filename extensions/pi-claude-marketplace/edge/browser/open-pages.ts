@@ -44,6 +44,7 @@ interface OtherPage {
     | "filters"
     | "message"
     | "clear"
+    | "apply-warning"
     | "document"
     | "market-actions"
     | "market-scopes"
