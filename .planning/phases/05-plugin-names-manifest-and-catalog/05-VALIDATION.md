@@ -144,3 +144,9 @@ Reconstructed from all 27 plans and execution summaries. The final combined chec
 At `85c108b84`, the retry test in `test/orchestrators/reconcile/apply.test.ts` and the blocked-skill case in `features/plugin/rename-preflight.feature` verify that the new plugin stays enabled after a failed rename even when its default is off. Both failed before the fix. The failed local write scenario in `features/plugin/catalog-renames.feature` now restores the local file and checks a second reset, both config layers and the rebuilt records.
 
 Node 26.15.1 ran `TEST_CONCURRENCY=4 timeout 2400 npm run check:merge` and `npm run test:cucumber` on the same clean commit. Both exited 0. Direct coverage produced 528 records. The adapter profile passed 3,998 scenarios with seed 594051. The built-in profile passed 290 with seed 16917. Together they exercised 57,779 steps.
+
+## Final checks after maintainer review
+
+The implementation landed in `a343747c7`. The first full adapter run exposed a setup step that assumed a silent rename. Commit `860a829d5` checks the warning separately and verifies that the renamed MCP server remains disabled and receives no messages. Both focused scenarios passed.
+
+On clean `0c4ff44ea857241047e538a6262851dcd5f2c32a` with Node v26.15.1, `TEST_CONCURRENCY=4 timeout 2400 npm run check:merge` exited 0, including integration tests and 525 direct coverage records. Then `npm run test:cucumber` exited 0 with an isolated temporary directory. The adapter profile passed 3,970 scenarios and 53,436 steps with seed 63308. The built-in profile passed 290 scenarios and 3,931 steps with seed 68967. All 4,260 scenarios and 57,367 steps passed.

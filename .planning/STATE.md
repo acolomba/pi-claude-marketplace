@@ -6,10 +6,10 @@ current_phase: 5
 current_phase_name: Plugin Names, Manifest, and Catalog
 status: executing
 stopped_at: All 27 plans implemented. Resume with $gsd-verify-work 05 for seven human checks.
-last_updated: "2026-12-29T17:28:25.173Z"
+last_updated: "2026-12-29T23:35:48.203Z"
 last_activity: 2026-12-29
-last_activity_desc: All 4,288 scenarios passed on 85c108b84. Seven human checks remain in 05-UAT.md.
-state_head: 85c108b8450b35a994c47394666b2c606df178b6
+last_activity_desc: The seven product decisions are settled. All 4,260 scenarios passed on 0c4ff44ea. Seven human checks remain in 05-UAT.md.
+state_head: 0c4ff44ea857241047e538a6262851dcd5f2c32a
 progress:
   total_phases: 24
   completed_phases: 4
@@ -34,7 +34,7 @@ component as a working Pi artifact.
 Phase: 5 — Plugin Names, Manifest, and Catalog
 Plan: 27 of 27, human verification pending
 Status: Awaiting human verification
-Last activity: 2026-12-29 — All 4,288 scenarios passed on 85c108b84. Seven human checks remain in 05-UAT.md.
+Last activity: 2026-12-29 — The seven product decisions are settled. All 4,260 scenarios passed on 0c4ff44ea. Seven human checks remain in 05-UAT.md.
 
 
 ## Known Snags for the Next Close
@@ -145,6 +145,6 @@ Entries of closed milestones are in [STATE-ARCHIVE.md](STATE-ARCHIVE.md).
 
 ## Session Continuity
 
-Last session: 2026-12-29T17:28:25.173Z
+Last session: 2026-12-29T23:35:48.203Z
 Stopped at: All 27 plans implemented. Resume with $gsd-verify-work 05 for seven human checks.
 Resume file: .planning/phases/05-plugin-names-manifest-and-catalog/05-UAT.md
