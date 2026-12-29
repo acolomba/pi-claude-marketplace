@@ -12296,6 +12296,7 @@ async function routeGitHubToLocalHost(
   t: TestContext,
   repo: string,
   incompatible = false,
+  sharedHost?: string,
 ): Promise<string> {
   const source = await createGitTestRepository(t, { boundary: "local" });
   const pin = await source.commit(
@@ -12312,7 +12313,7 @@ async function routeGitHubToLocalHost(
     ],
     "plugin",
   );
-  const host = await createGitTestDirectory(t, { boundary: "local" });
+  const host = sharedHost ?? (await createGitTestDirectory(t, { boundary: "local" }));
   await source.cloneBare(path.join(host, `${repo}.git`));
   const variables = {
     GIT_CONFIG_COUNT: "1",
@@ -13362,6 +13363,138 @@ for (const missing of [true, false]) {
       notifications[0]?.message ?? "",
       missing ? /stays as it is/ : /renamed, data kept/,
     );
+    verifyBoundary();
+  });
+}
+
+async function seedPinnedRename(t: TestContext, mode: string) {
+  setGitHubBaseUrl(t, undefined);
+  const retry = mode === "retry";
+  const paired = mode === "two moves" || mode === "second failure";
+  const spare = mode === "uninstall" || mode === "both" || retry;
+  const { cwd, project } = await seedDeclaredScope(
+    t,
+    "preview-clone",
+    { old: {}, spare: {} },
+    { [retry ? "ghp@mp" : "old@mp"]: {}, ...(paired && { "spare@mp": {} }) },
+    { old: {}, ...((spare || paired) && { spare: {} }) },
+  );
+  const host = await createGitTestDirectory(t, { boundary: "local" });
+  const pin = await routeGitHubToLocalHost(t, "acme/ghp", mode === "refusal", host);
+  const second = paired ? await routeGitHubToLocalHost(t, "acme/ghq", false, host) : undefined;
+  await writeFile(
+    path.join(cwd, "mp-src", ".claude-plugin", "marketplace.json"),
+    JSON.stringify({
+      name: "mp",
+      owner: { name: "fixtures" },
+      plugins: [
+        {
+          name: "ghp",
+          version: mode === "refusal" ? "2.0.0" : "1.0.0",
+          source: { source: "github", repo: "acme/ghp", sha: pin },
+        },
+        paired
+          ? {
+              name: "ghq",
+              version: "1.0.0",
+              source: { source: "github", repo: "acme/ghq", sha: second },
+            }
+          : { name: "spare", source: "./plugins/spare" },
+      ],
+      renames: { old: "ghp", ...(paired && { spare: "ghq" }) },
+    }),
+  );
+
+  return { cwd, project, pin, second, paired };
+}
+
+for (const mode of [
+  "uninstall",
+  "retry",
+  "cascade",
+  "both",
+  "late failure",
+  "refusal",
+  "two moves",
+  "second failure",
+]) {
+  test(`a pinned rename keeps its preview across ${mode}`, async (t) => {
+    // arrange
+    const { cwd, project, pin, second, paired } = await seedPinnedRename(t, mode);
+    if (mode === "cascade" || mode === "both") {
+      const { marketplaceRoot, manifestPath } = await writeMarketplaceSource(
+        cwd,
+        "other-src",
+        "other",
+        { unused: {} },
+      );
+      const state = await loadState(project.extensionRoot);
+      await seedState(project, {
+        ...state,
+        marketplaces: {
+          ...state.marketplaces,
+          other: marketplaceRecord({
+            cwd,
+            scope: "project",
+            marketplace: "other",
+            rawSource: marketplaceRoot,
+            marketplaceRoot,
+            manifestPath,
+            plugins: {
+              unused: pluginRecord({ pluginRoot: path.join(marketplaceRoot, "plugins", "unused") }),
+            },
+          }),
+        },
+      });
+    }
+
+    if (mode === "late failure") {
+      await writeUnder(path.join(project.skillsTargetDir, "ghp-tool"), "kept");
+    }
+
+    if (mode === "second failure") {
+      await writeUnder(path.join(project.skillsTargetDir, "ghq-tool"), "kept");
+    }
+
+    const probes = { count: 0 };
+    const apply = applyWithTransport(() =>
+      countingTransportContext(probes, () => Promise.resolve("not-configured")),
+    );
+    const { ctx, notifications, verifyBoundary } = createNotificationBoundary(1);
+    // act
+    await apply({ ctx, run: runWithNothingLoaded(), cwd, scope: "project" });
+    // assert
+    const message = notifications[0]?.message ?? "";
+    assert.equal(
+      message.split("SSH not configured, cloning via HTTPS: https://github.com/acme/ghp.git")
+        .length,
+      2,
+      message,
+    );
+    const after = await loadState(project.extensionRoot);
+    assert.equal(after.marketplaces.other, undefined);
+    assert.equal(after.marketplaces.mp?.plugins.spare, undefined);
+    assert.equal(Boolean(after.marketplaces.mp?.plugins.old), mode === "refusal", message);
+    if (paired) {
+      assert.match(
+        message,
+        /ghq [^\n]*\n {4}SSH not configured, cloning via HTTPS: https:\/\/github\.com\/acme\/ghq\.git/u,
+      );
+      assert.equal(
+        after.marketplaces.mp?.plugins.ghq?.resolvedSha,
+        mode === "second failure" ? undefined : second,
+        message,
+      );
+    }
+
+    if (mode === "late failure" || mode === "refusal") {
+      assert.equal(after.marketplaces.mp?.plugins.ghp, undefined, message);
+      assert.deepEqual(await readdir(project.pluginClonesDir), []);
+    } else {
+      assert.equal(after.marketplaces.mp?.plugins.ghp?.resolvedSha, pin, message);
+      assert.match(message, /ghp v1\.0\.0 \(installed\)\n {4}SSH not configured/u);
+    }
+
     verifyBoundary();
   });
 }

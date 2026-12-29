@@ -572,3 +572,60 @@ test("a rename writes the successor in the existing file", async (t) => {
     },
   );
 });
+
+test("an installed disabled destination keeps its setting when the old key is enabled", async (t) => {
+  // arrange
+  const scope = await setup(t, successor);
+  const plugins = scope.state.marketplaces.mp.plugins;
+  assert.ok(plugins.gone);
+  plugins.next = { ...plugins.gone, enabled: false };
+  // act
+  const changes = await planCatalogChanges(scope);
+  // assert
+  assert.equal(changes[0]?.newKey, undefined);
+  assert.equal(changes[0]?.to, "next");
+});
+
+for (const layer of ["base", "local", "split"] as const) {
+  test(`two declarations moving to one name respect the first key in each layer (${layer})`, async (t) => {
+    // arrange
+    const scope = await setup(t, { ...successor, renames: { gone: "next", other: "next" } });
+    const first = { "gone@mp": { enabled: true } };
+    const second = { "other@mp": {} };
+    const both = { ...first, ...second };
+    const base = {
+      marketplaces: { mp: { source: scope.state.marketplaces.mp.marketplaceRoot } },
+      plugins: { base: both, local: {}, split: first }[layer],
+    };
+    const local = { plugins: { base: {}, local: both, split: second }[layer] };
+    const merged = mergeScopeConfigs(base, local);
+    const config = {
+      merged,
+      base: { status: "valid", filePath: "base", config: base },
+      local: { status: "valid", filePath: "local", config: local },
+    } as const;
+    // act
+    const moves = await planCatalogChanges({ ...scope, merged });
+    const result = applyCatalogChanges(config, moves);
+    const pair = withCatalogChanges(
+      { ...plan, pluginsToInstall: [nextInstall] },
+      moves.map((move) => ({ ...move, installed: true })),
+    );
+    assert.equal(pair.pluginsToInstall[0]?.replaces, "gone");
+    // assert
+    assert.deepEqual(result.plugins["next@mp"]?.entry, { enabled: true });
+    assert.deepEqual(Object.keys(result.plugins), ["next@mp"]);
+    assert.equal(
+      withCatalogChanges(
+        plan,
+        moves.map((m) => ({ ...m, refused: true })),
+      ).keysToChange,
+      undefined,
+    );
+    const plugins = scope.state.marketplaces.mp.plugins;
+    assert.ok(plugins.gone);
+    plugins.next = { ...plugins.gone, enabled: false };
+    const changes = await planCatalogChanges({ ...scope, merged });
+    assert.deepEqual(applyCatalogChanges(config, changes).plugins, {});
+  });
+}

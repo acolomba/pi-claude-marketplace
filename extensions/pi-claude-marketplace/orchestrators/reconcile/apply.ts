@@ -129,7 +129,7 @@ import { carriedClone, cloneNoteOf, withOwnCloneNotes } from "../github-transpor
 import { addMarketplace } from "../marketplace/add.ts";
 import { MarketplaceRemoveFailureError, removeMarketplace } from "../marketplace/remove.ts";
 import { defaultPluginTransportContext } from "../marketplace/shared.ts";
-import { collectPluginClonesLocked } from "../plugin/clone-gc.ts";
+import { collectPluginClonesLocked, withDeferredCloneCollection } from "../plugin/clone-gc.ts";
 import {
   createConvergeOperation,
   createDependencyInstallOperation,
@@ -235,6 +235,7 @@ const APPLY_REPORT = { context: RECONCILE_APPLIED_CONTEXT, mcpConfigNotices: [] 
  * each run, so no two runs share one (T-04-48).
  */
 type ApplyRunOptions = ApplyReconcileOptions & {
+  readonly previewTransports?: Map<string, PluginTransportContext>;
   readonly transportContext: PluginTransportContext;
   /**
    * D-NBC-04 / RST-07: the reset rebuild installs each declared plugin as
@@ -697,7 +698,8 @@ async function applyPluginInstalls(
   const named = new Set(installs.map((op) => pluginKey(op)));
   let installed = false;
   for (const op of installs) {
-    const transportContext = withOwnCloneNotes(opts.transportContext);
+    const transportContext =
+      opts.previewTransports?.get(pluginKey(op)) ?? withOwnCloneNotes(opts.transportContext);
     // eslint-disable-next-line no-await-in-loop -- each install locks the scope (retries: 0)
     const result = await installPlugin({
       ctx: opts.ctx,
@@ -2688,14 +2690,26 @@ async function applyScopes(
     }
 
     const convergeFailures: PerEntryOutcome[] = [];
-    try {
-      // eslint-disable-next-line no-await-in-loop -- each scope's apply edits shared hooks routing
-      readResult = await settleCatalogChanges(reader, opts, scope, readResult, outcomes);
-      // eslint-disable-next-line no-await-in-loop -- run scopes in order under the shared routing lock
-      await applyAndConverge(reader, restoreDeferredPin, opts, scope, readResult, {
+    const initial = readResult;
+    const applyScope = async (cloneCandidates?: Set<string>) => {
+      const scoped = cloneCandidates
+        ? { ...opts, cloneCandidates, previewTransports: new Map<string, PluginTransportContext>() }
+        : opts;
+      readResult = await settleCatalogChanges(reader, scoped, scope, initial, outcomes);
+      await applyAndConverge(reader, restoreDeferredPin, scoped, scope, readResult, {
         outcomes,
         convergeFailures,
       });
+    };
+
+    try {
+      if (initial.plan?.pluginsToInstall.some((op) => op.replaces)) {
+        // eslint-disable-next-line no-await-in-loop -- finish one scope before collecting its clones
+        await withDeferredCloneCollection(locationsFor(scope, opts.cwd), applyScope);
+      } else {
+        // eslint-disable-next-line no-await-in-loop -- each scope edits shared routing
+        await applyScope();
+      }
     } finally {
       // REC-05 / DLS-01 / DISP-02: after the convergence, so a failed move for
       // the same plugin suppresses the unreadable-declarer row as an apply-pass

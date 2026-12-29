@@ -163,7 +163,13 @@ test("a refused preview and failed second read each report once and stop the sco
   };
 
   // act
-  const result = await settleCatalogChanges(reader, options(cwd), "project", proposed, outcomes);
+  const result = await settleCatalogChanges(
+    reader,
+    options(cwd),
+    "project",
+    { plan: proposed.plan, invalidOutcomes: [] },
+    outcomes,
+  );
 
   // assert
   assert.equal(result.plan, undefined);
@@ -191,6 +197,8 @@ for (const missing of [true, false]) {
     const outcomes: PerEntryOutcome[] = [];
     const opts = {
       ...options(cwd),
+      cloneCandidates: new Set<string>(),
+      previewTransports: new Map<string, ReturnType<typeof defaultPluginTransportContext>>(),
       readWorkflowClaims: () =>
         Promise.resolve({ kind: "read" as const, names: new Set<string>() }),
     };
@@ -206,6 +214,7 @@ for (const missing of [true, false]) {
       outcomes,
     );
     // assert
+    assert.equal(opts.previewTransports.has("next@mp"), !missing);
     const after = await readFile(loc.baseConfigJsonPath, "utf8");
     if (missing) {
       assert.equal(after, bytes);

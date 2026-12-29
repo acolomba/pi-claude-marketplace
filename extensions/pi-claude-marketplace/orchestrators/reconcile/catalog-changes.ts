@@ -179,6 +179,27 @@ function whyOf(
   return undefined;
 }
 
+/** A move cannot switch an existing destination on or off. */
+function destinationFor(
+  change: CatalogChange,
+  merged: MergedConfig,
+  state: ExtensionState,
+): CatalogChange {
+  const { newKey, ...rest } = change;
+  const { key, to, marketplace } = rest;
+  if (!newKey || !key || !to) {
+    return change;
+  }
+
+  const destination = ownValue(state.marketplaces[marketplace]?.plugins, to);
+  const previous = ownValue(merged.plugins, key);
+  if (destination && previous && destination.enabled !== isDeclaredEnabled(previous.entry)) {
+    return rest;
+  }
+
+  return change;
+}
+
 /** Reads each candidate marketplace once, from its recorded path. */
 export async function planCatalogChanges(
   args: {
@@ -211,7 +232,7 @@ export async function planCatalogChanges(
       ownValue(state.marketplaces[entry.marketplace]?.plugins, entry.from) !== undefined;
     const change = whyOf(entry, document, installed, merged, rules);
     if (change) {
-      changes.push(change);
+      changes.push(destinationFor(change, merged, state));
     }
   }
 
@@ -292,7 +313,7 @@ export function withCatalogChanges(
     return plan;
   }
 
-  const keysToChange = changes.filter((change) => !change.installed);
+  const keysToChange = changes.filter((change) => !change.installed && !change.refused);
   const uninstalls = new Map(
     plan.pluginsToUninstall.map((op) => [`${op.plugin}@${op.marketplace}`, op]),
   );
@@ -307,7 +328,8 @@ export function withCatalogChanges(
 
     if (installed && neededBy === undefined) {
       if (to !== undefined) {
-        replacements.set(to + "@" + marketplace, from);
+        const target = to + "@" + marketplace;
+        replacements.set(target, replacements.get(target) ?? from);
       }
 
       uninstalls.set(`${from}@${marketplace}`, {

@@ -20,6 +20,8 @@ import type { PerEntryOutcome } from "./apply-outcomes.ts";
 import type { ApplyReconcileOptions, PlannedPluginInstall, ScopeReadResult } from "./types.ts";
 
 export interface CatalogChangeStepOptions extends ApplyReconcileOptions {
+  readonly cloneCandidates?: Set<string>;
+  readonly previewTransports?: Map<string, PluginTransportContext>;
   readonly transportContext: PluginTransportContext;
   readonly readWorkflowClaims?: InstallLedgerOptions["readWorkflowClaims"];
 }
@@ -31,7 +33,9 @@ async function tryReplacement(
   plugin: string,
   outcomes: PerEntryOutcome[],
 ): Promise<boolean> {
-  const transportContext = withOwnCloneNotes(opts.transportContext);
+  const key = op.plugin + "@" + op.marketplace;
+  const transportContext =
+    opts.previewTransports?.get(key) ?? withOwnCloneNotes(opts.transportContext);
   const { ctx, run, cwd, hooksRouting, completionCache, readWorkflowClaims } = opts;
   const locations = locationsFor(op.scope, cwd);
   const caller = {
@@ -43,7 +47,7 @@ async function tryReplacement(
     ...(readWorkflowClaims && { readWorkflowClaims }),
   };
   const cloneProbe = rememberedCloneProbe();
-  const cloneCandidates = new Set<string>();
+  const cloneCandidates = opts.cloneCandidates ?? new Set<string>();
   try {
     const state = await reader.loadState(locations.extensionRoot);
     const rootCommit = await previewInstall(state, locations, {
@@ -62,6 +66,7 @@ async function tryReplacement(
       cloneCandidates,
       rootCommit,
     });
+    opts.previewTransports?.set(key, transportContext);
     return true;
   } catch (err) {
     if (err instanceof InvalidGitHubBaseUrlError) {
@@ -85,6 +90,19 @@ async function tryReplacement(
   }
 }
 
+/** One failed destination protects every old key that would move there. */
+function refuseOtherKeys(
+  current: ScopeReadResult,
+  op: PlannedPluginInstall,
+  refused: Set<string>,
+): void {
+  for (const change of current.catalogChanges ?? []) {
+    if (change.to === op.plugin && change.marketplace === op.marketplace) {
+      refused.add(change.from + "@" + op.marketplace);
+    }
+  }
+}
+
 /** Check the new plan too, since another edit can introduce a different replacement. */
 export async function settleCatalogChanges(
   reader: ReconcileStateReader,
@@ -101,6 +119,7 @@ export async function settleCatalogChanges(
       // eslint-disable-next-line no-await-in-loop -- keep refusal rows in install order
       if (op.replaces && !(await tryReplacement(reader, opts, op, op.replaces, outcomes))) {
         refused.add(op.replaces + "@" + op.marketplace);
+        refuseOtherKeys(current, op, refused);
       }
     }
 
