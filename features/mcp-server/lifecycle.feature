@@ -2362,6 +2362,31 @@ Feature: MCP server lifecycle
       """
 
   @adapter-only
+  Scenario: An update that renames a disabled server warns the user to check its new name
+    Given the user has run "/claude:plugin install demo@fixtures --scope user"
+    Given the user has disabled the mcp server "plugin_demo_stub_" in the mcp-adapter.json file of the user scope
+    Given the marketplace "fixtures" offers these plugins:
+      | name | version |
+      | demo | 1.1.0   |
+    Given the published plugin "demo" of the marketplace "fixtures" has the file ".claude-plugin/plugin.json" with this text:
+      """
+      {"name": "tools", "version": "1.1.0"}
+      """
+    Given the published plugin "demo" of the marketplace "fixtures" has the file ".mcp.json" with these stub mcp servers:
+      """
+      {"stub": {"stub": {"plugin": "tools"}}}
+      """
+    When the user runs "/claude:plugin update demo@fixtures --scope user"
+    Then the result has these fields:
+      | kind         | cascade                             |
+      | severity     | warning                             |
+      | needs reload | true                                |
+      | summary      | A plugin operation needs attention. |
+    Then the result lists these plugins:
+      | marketplace name | marketplace scope | id            | name | status  | reasons | scope   | from  | to    | component names from | component names to | cause chain                                                                                               | cause truncated | leaks | rollback partial |
+      | fixtures         | user              | demo@fixtures | demo | updated |         | user    | 1.0.0 | 1.1.0 | demo                 | tools              | Update references to the old names. Check agent memory folders and disabled MCP servers before reloading. | false           |       |                  |
+
+  @adapter-only
   Scenario: A user's disabled choice for a plugin server survives a new plugin.json name
     Given the user has run "/claude:plugin install demo@fixtures --scope user"
     Given the user has disabled the mcp server "plugin_demo_stub_" in the mcp-adapter.json file of the user scope
@@ -2376,7 +2401,7 @@ Feature: MCP server lifecycle
       """
       {"stub": {"stub": {"plugin": "tools"}}}
       """
-    Given the user has run "/claude:plugin update demo@fixtures --scope user"
+    Given the user has run "/claude:plugin update demo@fixtures --scope user", which did not fail
     Given pi runs with the scripted model and these companions:
       | companion      |
       | pi-mcp-adapter |
