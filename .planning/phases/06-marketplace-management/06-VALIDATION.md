@@ -130,8 +130,8 @@ The earlier counts apply to the pre-review tree. Each task in the linked plans s
 
 | Plan | Decision | Observable check | Result |
 | --- | --- | --- | --- |
-| [06-11](06-11-PLAN.md) | D-PBT-09 | Cancel a destructive Retry and add an orphan after preview. Neither deletes unexpected data. | Pending |
-| [06-12](06-12-PLAN.md) | D-PBT-11 | Toggle a mapped agent and promote a disabled dependency after changing its source. Check loaded files and recorded version. | Pending |
+| [06-11](06-11-PLAN.md) | D-PBT-09 | Cancel a destructive Retry and add an orphan after preview. Neither deletes unexpected data. | Passed |
+| [06-12](06-12-PLAN.md) | D-PBT-11 | Toggle a mapped agent and promote a disabled dependency after changing its source. Check loaded files and recorded version. | Passed |
 | [06-13](06-13-PLAN.md) | D-PBT-09 | Inject a saved data cleanup error and check the visible warning after removal. | Pending |
 | [06-14](06-14-PLAN.md) | D-PBT-15 | Uncheck the last selected item and move the caret in a populated search. | Pending |
 | [06-15](06-15-PLAN.md) | D-PBT-10 | Introduce omissions after inspection and compare manual and automatic outcomes. | Pending |
@@ -140,3 +140,5 @@ The earlier counts apply to the pre-review tree. Each task in the linked plans s
 | [06-18](06-18-PLAN.md) | D-PBT-13 | Add a dependent after the preview and check both removal paths refuse before mutation. | Pending |
 | [06-19](06-19-PLAN.md) | D-PBT-14 | Dismiss the result and reopen the retained marketplace. Check current ownership. | Pending |
 | [06-20](06-20-PLAN.md) | D-PBT-15 | Audit all seven rulings against the live browser, reference, documentation and final gates. | Pending |
+
+Plans 11 and 12 passed on `87c648abb` with Node v26.15.1. `npm run check:merge` and focused scenarios exited 0 (535 direct pairs, 537 adapter and 17 builtin). Logs in `/var/tmp/pbt/review-11-FNc6Z4`. The prune preview also needed the session and browse handler pairs. The new optional mapping key required the exact architecture key list.
