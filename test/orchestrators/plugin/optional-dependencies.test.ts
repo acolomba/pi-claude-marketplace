@@ -139,6 +139,7 @@ function installedRow(name: string) {
 
 const NOTHING: OptionalDependencyRows = {
   rows: [],
+  declined: [],
   postCommitWarnings: [],
   mcpConfigNotices: [],
   stagingDiagnostics: [],
@@ -158,7 +159,7 @@ describe("D-CPL5-07: what the step installs", () => {
     await withScope(async ({ cwd, record }) => {
       // arrange
       await record({
-        app: { optional: ["app", "helper", { name: "ranged", version: "^1.0.0" }] },
+        app: { optional: ["helper", { name: "ranged", version: "^1.0.0" }] },
         kit: { optional: [{ name: "helper", version: ">=1.0.0" }] },
       });
 
@@ -178,6 +179,7 @@ describe("D-CPL5-07: what the step installs", () => {
             requiredBy: "app@mp",
             declarers: ["app@mp", "kit@mp"],
             requirers: ["kit@mp"],
+            optional: true,
           },
           {
             scope: "project",
@@ -188,6 +190,7 @@ describe("D-CPL5-07: what the step installs", () => {
             requiredBy: "app@mp",
             declarers: ["app@mp"],
             requirers: ["app@mp"],
+            optional: true,
           },
         ],
       );
@@ -198,16 +201,51 @@ describe("D-CPL5-07: what the step installs", () => {
     });
   });
 
-  test("shows the row of a plugin that was installed, its warnings, and its notices", async () => {
+  test("goes on with the plugins that an installed one lists, and ends a circle", async () => {
     await withScope(async ({ cwd, record }) => {
       // arrange
       await record({ app: { optional: ["helper"] } });
+      const answer: Answer = async ({ plugin }) => {
+        await record({ [plugin]: { optional: ["extra", "app", "helper"] }, dep: {} });
+        return { status: "installed", members: [member("dep"), member(plugin)] };
+      };
+
+      // act
+      const { calls, result } = await runStep(cwd, ["app@mp"], answer);
+
+      // assert
+      assert.deepStrictEqual(
+        calls.map(({ plugin, requiredBy }) => [plugin, requiredBy]),
+        [
+          ["helper", "app@mp"],
+          ["extra", "helper@mp"],
+        ],
+      );
+      assert.deepStrictEqual(
+        result.rows.map((row) => row.name),
+        ["dep@mp", "helper@mp", "dep@mp", "extra@mp"],
+      );
+    });
+  });
+
+  test("shows the row of a plugin that landed off, its warnings, and its notices", async () => {
+    await withScope(async ({ cwd, record }) => {
+      // arrange
+      await record({ app: { optional: ["helper"] } });
+      const disabledRow = {
+        status: "disabled" as const,
+        name: "helper@mp",
+        reasons: ["installs disabled" as const],
+        severity: "info" as const,
+        needsReload: false,
+      };
       const warnings = [{ kind: "discovery", message: "of helper" }] as const;
       const discoveryWarnings = [{ kind: "discovery", message: "of dep" }] as const;
       const notice = { kind: "comments-dropped", scope: "project", file: "mcp.json" } as const;
       const answer: Answer = () => ({
         status: "installed",
         members: [member("dep", { discoveryWarnings }), member("plain"), member("helper")],
+        disabledRow,
         stagingWarnings: warnings,
         postCommitWarnings: ["of helper", "of dep"],
         mcpConfigNotices: [notice],
@@ -218,7 +256,8 @@ describe("D-CPL5-07: what the step installs", () => {
 
       // assert
       assert.deepStrictEqual(result, {
-        rows: [installedRow("dep"), installedRow("plain"), installedRow("helper")],
+        rows: [installedRow("dep"), installedRow("plain"), disabledRow],
+        declined: [],
         postCommitWarnings: ["of helper", "of dep"],
         mcpConfigNotices: [notice],
         stagingDiagnostics: [
@@ -239,12 +278,7 @@ describe("D-CPL5-07: what the step installs", () => {
       notes.record("gone@mp", note);
       const answer: Answer = (options) =>
         options.plugin === "gone"
-          ? {
-              status: "failed",
-              error: new Error("no"),
-              cause: "no",
-              reasons: ["dependency failed"],
-            }
+          ? { status: "failed", error: new Error("no"), cause: "no", reasons: ["not in manifest"] }
           : installs(options);
 
       // act
@@ -291,6 +325,86 @@ describe("D-CPL5-07: what the step leaves alone", () => {
       assert.deepStrictEqual(result, NOTHING);
     });
   });
+
+  test("hands back the plugins that the config or the caller turns off", async () => {
+    await withScope(async ({ cwd, record, configure }) => {
+      // arrange
+      await record({
+        app: { optional: ["config-off", "settings-off", "own"] },
+        kit: { optional: ["config-off"] },
+      });
+      await configure(
+        JSON.stringify({
+          marketplaces: { mp: { source: "./mp" } },
+          plugins: { "config-off@mp": { enabled: false } },
+        }),
+      );
+      const standing = (key: string) =>
+        ({ "settings-off@mp": "off", "own@mp": "own" })[key] as "own" | "off" | undefined;
+
+      // act
+      const { calls, result } = await runStep(cwd, ["app@mp", "kit@mp"], installs, { standing });
+
+      // assert
+      assert.deepStrictEqual(calls, []);
+      assert.deepStrictEqual(result, {
+        ...NOTHING,
+        declined: [
+          { key: "config-off@mp", declarer: "app@mp" },
+          { key: "config-off@mp", declarer: "kit@mp" },
+          { key: "settings-off@mp", declarer: "app@mp" },
+        ],
+      });
+    });
+  });
+
+  test("puts the sentence on the row of an installed dependency that lists it", async () => {
+    await withScope(async ({ cwd, record, configure }) => {
+      // arrange
+      await record({ app: { optional: ["helper"] } });
+      await configure(
+        JSON.stringify({
+          marketplaces: { mp: { source: "./mp" } },
+          plugins: { "extra@mp": { enabled: false } },
+        }),
+      );
+      const answer: Answer = async (options) => {
+        await record({ helper: { optional: ["extra"] } });
+        return await installs(options);
+      };
+
+      // act
+      const { result } = await runStep(cwd, ["app@mp"], answer);
+
+      // assert
+      assert.deepStrictEqual(result.declined, []);
+      assert.deepStrictEqual(chain(result.rows[0]), [
+        "left out: extra@mp, uninstalled or turned off earlier; install it by name to get it back",
+      ]);
+    });
+  });
+
+  test("D-NBC-04: says nothing about a plugin that reset installs turned off itself", async () => {
+    await withScope(async ({ cwd, record, configure }) => {
+      // arrange
+      await record({ app: { optional: ["helper"] } });
+      await configure(
+        JSON.stringify({
+          marketplaces: { mp: { source: "./mp" } },
+          plugins: { "helper@mp": { enabled: false } },
+        }),
+      );
+
+      // act
+      const { calls, result } = await runStep(cwd, ["app@mp"], installs, {
+        declaredOffFollows: true,
+      });
+
+      // assert
+      assert.deepStrictEqual(calls, []);
+      assert.deepStrictEqual(result, NOTHING);
+    });
+  });
 });
 
 describe("D-CPL5-07: what cannot be installed", () => {
@@ -305,7 +419,7 @@ describe("D-CPL5-07: what cannot be installed", () => {
               status: "failed",
               error: new Error("not found"),
               cause: "not found",
-              reasons: ["dependency failed"],
+              reasons: ["not in manifest"],
               mcpConfigNotices: [notice],
             }
           : installs(options);
@@ -322,7 +436,7 @@ describe("D-CPL5-07: what cannot be installed", () => {
         {
           status: "skipped",
           name: "gone@mp",
-          reasons: ["dependency failed"],
+          reasons: ["not in manifest"],
           cause: undefined,
           severity: "warning",
           needsReload: false,
@@ -377,8 +491,41 @@ describe("D-CPL5-07: what cannot be installed", () => {
         assert.deepStrictEqual(chain(result.rows[0]), ["app@mp lists it as optional", message]);
         assert.deepStrictEqual(
           result.rows.map(({ status, reasons }) => ({ status, reasons })),
-          [{ status: "skipped", reasons: ["dependency failed"] }],
+          [{ status: "skipped", reasons: [] }],
         );
+      });
+    });
+  }
+
+  for (const { title, optional, config, message } of [
+    {
+      title: "names a commit",
+      optional: [{ name: "helper", sha: "0123456789abcdef0123456789abcdef01234567" }],
+      config: undefined,
+      message: 'Dependency "helper@mp" names a commit, and sha pinning is not supported.',
+    },
+    {
+      title: "stands beside a config that cannot be read",
+      optional: ["helper"],
+      config: "{ broken",
+      message: "The config files of the scope failed schema validation.",
+    },
+  ]) {
+    test(`leaves one out before its install when it ${title}`, async () => {
+      await withScope(async ({ cwd, record, configure }) => {
+        // arrange
+        await record({ app: { optional } });
+        if (config !== undefined) {
+          await configure(config);
+        }
+
+        // act
+        const { calls, result } = await runStep(cwd, ["app@mp"], installs);
+
+        // assert
+        assert.deepStrictEqual(calls, []);
+        assert.deepStrictEqual(chain(result.rows[0]), ["app@mp lists it as optional", message]);
+        assert.deepStrictEqual(result.rows[0]?.reasons, ["invalid manifest"]);
       });
     });
   }

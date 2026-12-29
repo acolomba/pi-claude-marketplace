@@ -23,7 +23,7 @@ import {
 
 import { INSTALL_CONTEXT, withCloneNote } from "./install.messaging.ts";
 import { ledgerHookReasons } from "./shared.ts";
-import { noteCause } from "./update-row.ts";
+import { noteCause, leftOutNote, withRowNote } from "./update-row.ts";
 
 import type { DependencyClosureResult } from "../../domain/dependency-closure.ts";
 import type { SoftDepStatus } from "../../platform/pi-api.ts";
@@ -31,6 +31,7 @@ import type { Dependency, McpDependency } from "../../shared/concerns/soft-dep.t
 import type {
   ComponentNames,
   ContentReason,
+  PluginDisabledMessage,
   PluginFailedMessage,
   PluginInstalledMessage,
   PluginPartiallyInstalledMessage,
@@ -314,8 +315,9 @@ export function composeCascadeMemberRow(
 export function composeCascadeMemberRows(args: {
   readonly scope: Scope;
   readonly rootKey: string;
-  readonly rootRow: InstallMsg;
-  readonly optional?: Pick<OptionalDependencyRows, "rows">;
+  readonly rootRow:
+    PluginInstalledMessage | PluginPartiallyInstalledMessage | PluginDisabledMessage;
+  readonly optional?: Pick<OptionalDependencyRows, "rows" | "declined">;
   readonly installed: readonly CascadeInstalledRow[];
   readonly alreadyInstalled: readonly CascadeSkippedMember[];
   readonly probe: SoftDepStatus;
@@ -324,14 +326,26 @@ export function composeCascadeMemberRows(args: {
   /** D-SG-22: the command's clone notes, by `<plugin>@<marketplace>`. */
   readonly notes?: GitHubCloneNotes | undefined;
 }): readonly CascadeMsg[] {
-  const rootRow = withCloneNote(args.rootRow, args.notes, args.rootKey);
-  const rows: CascadeMsg[] = [rootRow, ...(args.moved ?? []), ...(args.optional?.rows ?? [])];
+  const { rows: optionalRows, declined } = args.optional ?? { rows: [], declined: [] };
+  const noted = <R extends { readonly cause?: Error }>(row: R, key: string): R =>
+    withRowNote(row, leftOutNote(declined, key));
+  const rows: CascadeMsg[] = [
+    withCloneNote(noted(args.rootRow, args.rootKey), args.notes, args.rootKey),
+    ...(args.moved ?? []).map((row) => noted(row, row.name)),
+    ...optionalRows,
+  ];
   for (const member of args.installed) {
     if (member.key === args.rootKey) {
       continue;
     }
 
-    rows.push(withCloneNote(composeCascadeMemberRow(member, args.probe), args.notes, member.key));
+    rows.push(
+      withCloneNote(
+        noted(composeCascadeMemberRow(member, args.probe), member.key),
+        args.notes,
+        member.key,
+      ),
+    );
   }
 
   // UPD-DEP-D1: a dependency moved into range reports its move, not a skip.
@@ -520,6 +534,19 @@ function constraintFailureFacts(
           failure.key,
         ),
       };
+    case "dependency-off": {
+      // The fault is the declarer's: the plugin that is off did nothing wrong.
+      const declarer = failure.requiredBy ?? rootKey;
+      return {
+        key: declarer,
+        reasons: ["dependency unsatisfied"],
+        cause: new DependencyCascadeError(
+          `Dependency "${failure.key}", which "${declarer}" needs, is turned off. Enable "${failure.key}", then install "${rootKey}" by name.`,
+          failure.key,
+        ),
+      };
+    }
+
     case "tag-listing-failed":
       return {
         key: failure.key,
@@ -656,6 +683,20 @@ function failureFacts(subject: CascadeFailureSubject, rootKey: string): CascadeF
  */
 export function cascadeFailureCause(subject: CascadeFailureSubject, rootKey: string): Error {
   return failureFacts(subject, rootKey).cause;
+}
+
+/**
+ * D-CPL5-07: the brace of the row of an optional dependency that was left out.
+ * A fault of the dependency itself reads the reasons that its own failed
+ * install reads. A fault of a plugin below it reads `dependency failed`, and the
+ * cause names that plugin.
+ */
+export function cascadeFailureReasons(
+  subject: CascadeFailureSubject,
+  rootKey: string,
+): readonly ContentReason[] {
+  const facts = failureFacts(subject, rootKey);
+  return facts.key === rootKey ? facts.reasons : ["dependency failed"];
 }
 
 /** CAS-01: the members a subject lists as never installed; none when it carries no list. */

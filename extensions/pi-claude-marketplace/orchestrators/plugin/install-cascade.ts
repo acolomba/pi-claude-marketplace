@@ -278,6 +278,15 @@ export type CascadeConstraintFailure =
       readonly detail: string;
     }
   | { readonly kind: "no-matching-tag"; readonly key: string; readonly range: string }
+  /**
+   * D-CPL5-07: a required dependency of an optional one is recorded and off.
+   * Claude Code leaves such an optional dependency out.
+   */
+  | {
+      readonly kind: "dependency-off";
+      readonly key: string;
+      readonly requiredBy: string | undefined;
+    }
   | {
       readonly kind: "tag-listing-failed";
       readonly key: string;
@@ -419,6 +428,8 @@ interface MemberConstraintOptions {
    * and never installed.
    */
   readonly alreadyInstalled: readonly ClosureMember[];
+  /** D-CPL5-07: whether a skipped member that is off fails the cascade. */
+  readonly refuseDisabledDependencies: true | undefined;
   readonly tagProbe: CascadeTagProbe;
   readonly tagMemo: CascadeTagMemo;
   /**
@@ -562,6 +573,12 @@ export interface InstallCascadeOptions {
    * keep EDEP-03's read-through.
    */
   readonly treatDisabledAsWall?: true;
+  /**
+   * D-CPL5-07: refuse the run when a wall of `treatDisabledAsWall` is recorded
+   * and off, instead of installing the root on top of it. Only the install of
+   * an optional dependency sets it.
+   */
+  readonly refuseDisabledDependencies?: true;
   /**
    * UPD-DEP-D1: recorded ENABLED keys a dependency plan moves. The walk reads
    * through each one, from the declarations of the version its move lands
@@ -1213,6 +1230,23 @@ function checkInstalledMember(
 }
 
 /**
+ * D-CPL5-07: an optional dependency is never installed on top of a plugin that
+ * is off, as in Claude Code. The user turned that plugin off, and only the user
+ * turns it on again.
+ */
+function disabledDependencyFailure(
+  options: MemberConstraintOptions,
+  member: ClosureMember,
+): CascadeConstraintFailure | undefined {
+  const recorded = recordOf(options.state, member);
+  return options.refuseDisabledDependencies === true &&
+    recorded !== undefined &&
+    isRecordedButDisabled(recorded)
+    ? { kind: "dependency-off", key: member.key, requiredBy: member.requiredBy }
+    : undefined;
+}
+
+/**
  * RESV-05 over every recorded member -- the enabled ones the walk skipped,
  * the disabled ones it walked, and the ones a plan moves -- none of which
  * needs a query. UPD-DEP-D1: with `moveOutOfRange`, a member whose recorded
@@ -1230,7 +1264,8 @@ function checkRecordedMembers(options: MemberConstraintOptions): {
   );
   let outOfRange = false;
   for (const member of [...options.alreadyInstalled, ...walked]) {
-    const failure = checkInstalledMember(options.state, member);
+    const failure =
+      disabledDependencyFailure(options, member) ?? checkInstalledMember(options.state, member);
     if (failure === undefined) {
       continue;
     }
@@ -1740,6 +1775,7 @@ function constraintOptions(
     declared,
     readThrough: options.readThrough ?? new Set<string>(),
     chosen: releases.chosen,
+    refuseDisabledDependencies: options.refuseDisabledDependencies,
     tagProbe: options.tagProbe ?? probeDependencyTags,
     tagMemo: options.tagMemo ?? releases.tagMemo,
     marketplaceTagMemo: options.marketplaceTagMemo ?? releases.marketplaceTagMemo,

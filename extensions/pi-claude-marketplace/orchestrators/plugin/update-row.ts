@@ -18,6 +18,7 @@
 // gate leaf: the autoupdate cascade must not gain a static edge onto a
 // module that imports the declaration index and the tag probes.
 
+import { renderDependentKeys } from "../../domain/dependencies.ts";
 import { type ContentReason } from "../../shared/notification-types.ts";
 import {
   type PluginPartiallyInstalledMessage,
@@ -371,7 +372,50 @@ export function appendCause(cause: Error | undefined, note: string): Error {
   });
 }
 
-/** Carries an install note on the existing cause line. */
-export function noteCause(note: string | undefined): { readonly cause?: Error } {
-  return note === undefined ? {} : { cause: new Error(note) };
+/** The cause line of a row that succeeded, one link for each sentence, or none. */
+export function noteCause(...notes: readonly (string | undefined)[]): { readonly cause?: Error } {
+  const cause = notes.reduce<Error | undefined>(
+    (chain, note) => (note === undefined ? chain : appendCause(chain, note)),
+    undefined,
+  );
+  return cause === undefined ? {} : { cause };
+}
+
+/** `row` with `note` behind the other sentences of its cause line, if there is a note. */
+export function withRowNote<R extends { readonly cause?: Error }>(
+  row: R,
+  note: string | undefined,
+): R {
+  return note === undefined ? row : { ...row, cause: appendCause(row.cause, note) };
+}
+
+/** One optional dependency that the user turned off, with the plugin that lists it. */
+export interface DeclinedDependency {
+  readonly key: string;
+  readonly declarer: string;
+}
+
+/**
+ * D-CPL5-07: the sentence for the optional dependencies that the user removed or
+ * turned off, or `undefined` when there is none. It stands on the row of the
+ * plugin that lists them, `declarer`; a caller with one row for a whole install
+ * leaves `declarer` out. It is the user's own choice and no warning.
+ */
+export function leftOutNote(
+  declined: readonly DeclinedDependency[],
+  declarer?: string,
+): string | undefined {
+  const keys = [
+    ...new Set(
+      declined
+        .filter((entry) => declarer === undefined || entry.declarer === declarer)
+        .map((entry) => entry.key),
+    ),
+  ];
+  if (keys.length === 0) {
+    return undefined;
+  }
+
+  const it = keys.length === 1 ? "it" : "them";
+  return `left out: ${renderDependentKeys(keys)}, uninstalled or turned off earlier; install ${it} by name to get ${it} back`;
 }

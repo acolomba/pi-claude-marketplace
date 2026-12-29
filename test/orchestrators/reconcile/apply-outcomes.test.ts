@@ -1971,3 +1971,47 @@ describe("withMoveClone", () => {
     assert.notStrictEqual(moved, outcomes);
   });
 });
+
+test("optional dependency diagnostics use the install verb even when disabled", () => {
+  // arrange
+  const warnings = [hygieneWarning("notice")];
+  const common = {
+    kind: "plugin-converged",
+    scope: "project",
+    marketplace: "mp",
+    plugin: "kit",
+    stagingWarnings: warnings,
+  } as const;
+  const outcomes: PerEntryOutcome[] = [
+    {
+      ...common,
+      row: {
+        name: "kit",
+        status: "installed",
+        dependencies: [],
+        severity: "info",
+        needsReload: true,
+      },
+    },
+    {
+      ...common,
+      plugin: "lib",
+      row: {
+        name: "lib",
+        status: "disabled",
+        reasons: ["installs disabled"],
+        severity: "info",
+        needsReload: false,
+      },
+    },
+  ];
+
+  // act
+  const diagnostics = stagingDiagnosticsOf(outcomes);
+
+  // assert
+  assert.deepStrictEqual(
+    diagnostics,
+    ["kit", "lib"].map((plugin) => ({ plugin, scope: "project", verb: "installed", warnings })),
+  );
+});

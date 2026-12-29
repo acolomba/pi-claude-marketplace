@@ -54,6 +54,7 @@ import {
   handleCaughtInstallFailure,
   landedMoves,
   marketplaceBlockClone,
+  optionalDependenciesMember,
   movedMember,
   movedRows,
   promoteDependencyRecord,
@@ -107,7 +108,7 @@ import type {
   RootCascadeResult,
 } from "./install-cascade.ts";
 import type { InstallCloneCacheSeam, probeInstallClone } from "./install-clone-probe.ts";
-import type { InstallHooksRouting } from "./install-disable-cascade.ts";
+import type { InstallDisableCascadeOwner, InstallHooksRouting } from "./install-disable-cascade.ts";
 import type { CascadeFailureSink, InstallAdds } from "./install-flow-cascade-context.ts";
 import type { HydratableMember, InstallTransactionOutcome } from "./install-flow-results.ts";
 import type {
@@ -116,7 +117,11 @@ import type {
   InstallLedgerSummary,
   InstallPluginNotifications,
 } from "./install-outcome.ts";
-import type { OptionalDependencyArgs, OptionalDependencyRows } from "./optional-dependencies.ts";
+import type {
+  OptionalStanding,
+  OptionalDependencyArgs,
+  OptionalDependencyRows,
+} from "./optional-dependencies.ts";
 
 /**
  * Controls how `installPlugin` surfaces notifications.
@@ -137,6 +142,7 @@ import type { OptionalDependencyArgs, OptionalDependencyRows } from "./optional-
  *   is INTENTIONAL and consistent with D-19-01.
  */
 export interface InstallPluginOptions {
+  readonly optionalStanding?: OptionalStanding;
   readonly ctx: NotificationContext;
   /**
    * D-05 / D-07: the command's run, or the composer's run when import or
@@ -549,6 +555,34 @@ export function collectInstallPostCommitWarnings(
   });
 }
 
+/**
+ * The disable cascade both install ledgers run on the plugin they installed.
+ * Its unstage reads the workflow claims with the caller's own reader, because
+ * the rebuild of reset reads them with reset's (D-SI-02).
+ */
+export function composeLedgerDisableCascade(
+  hooksRouting: InstallHooksRouting,
+  opts: {
+    readonly cwd: string;
+    readonly readWorkflowClaims?: Parameters<typeof cascadeUnstagePlugin>[6];
+  },
+): InstallDisableCascadeOwner {
+  return composeInstallDisableCascade({
+    hooksRouting,
+    now: () => new Date().toISOString(),
+    unstagePlugin: (plugin, marketplace, locations, record) =>
+      cascadeUnstagePlugin(
+        plugin,
+        marketplace,
+        locations,
+        record,
+        opts.cwd,
+        planWorkflowUndo,
+        opts.readWorkflowClaims,
+      ),
+  });
+}
+
 /** The dependency-planning leaf operations used by the install ledger root. */
 export interface InstallPlanning {
   readonly routeInstallCascade: (
@@ -599,15 +633,6 @@ function installOptionalOf(
   parents: readonly string[],
 ): Promise<OptionalDependencyRows> {
   const { ctx, run, scope, cwd } = opts;
-  if (opts.notifications?.mode === "orchestrated") {
-    return Promise.resolve({
-      rows: [],
-      postCommitWarnings: [],
-      mcpConfigNotices: [],
-      stagingDiagnostics: [],
-    });
-  }
-
   return installOptionalDependencies({
     parents,
     install: composition.installMissing,
@@ -627,6 +652,8 @@ function installOptionalOf(
       }),
       ...(opts.marketplaceAdd !== undefined && { marketplaceAdd: opts.marketplaceAdd }),
     },
+    ...(opts.optionalStanding !== undefined && { standing: opts.optionalStanding }),
+    ...(opts.honorDeclaredDisabled === true && { declaredOffFollows: true }),
   });
 }
 
@@ -719,20 +746,7 @@ async function installPluginWithTransaction(
   const { moved, carried, runCascade } = installRun(afterPlan);
   const priorNotices = afterPlan?.mcpConfigNotices ?? [];
   const locations = locationsFor(scope, cwd);
-  const disableCascade = composeInstallDisableCascade({
-    hooksRouting,
-    now: () => new Date().toISOString(),
-    unstagePlugin: (name, owner, pluginLocations, record) =>
-      cascadeUnstagePlugin(
-        name,
-        owner,
-        pluginLocations,
-        record,
-        cwd,
-        planWorkflowUndo,
-        opts.readWorkflowClaims,
-      ),
-  });
+  const disableCascade = composeLedgerDisableCascade(hooksRouting, opts);
 
   // Captured-on-throw context for the catch block (populated by
   // `runInstallLedger` BEFORE its rethrow). `capture.rollbackPartials`
@@ -1540,6 +1554,7 @@ async function installPluginWithTransaction(
         ),
         ...movedMember(landed),
         ...dependencyInstallsMember(moved, outcome.members, rootKey, run.softDeps),
+        ...optionalDependenciesMember(optional),
       };
       notices = [...priorNotices, ...outcome.mcpConfigNotices, ...optional.mcpConfigNotices];
       break;

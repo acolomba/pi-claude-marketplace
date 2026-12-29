@@ -10,11 +10,10 @@ import { applyPartialCascadeFold } from "./shared.ts";
 import type { HooksRouting } from "../../bridges/hooks/index.ts";
 import type { ScopedLocations } from "../../persistence/locations.ts";
 import type { ExtensionState } from "../../persistence/state-io.ts";
-import type { McpConfigNotice } from "../../shared/notification-types.ts";
+import type { McpConfigNotice, PluginDisabledMessage } from "../../shared/notification-types.ts";
 import type { DegradeKind } from "../../shared/notify-reasons.ts";
 import type { Scope } from "../../shared/types.ts";
 import type { UnstageOutcome } from "../marketplace/shared.ts";
-import type { InstallMsg } from "./install.messaging.ts";
 
 /** Hooks route effects required by install at its durable-state boundary. */
 export type InstallHooksRouting = Pick<
@@ -66,7 +65,7 @@ export interface InstallDisabledRowOptions {
 export interface InstallDisableCascadeOwner {
   disableFreshInstall(options: FreshInstallDisableOptions): Promise<FreshInstallDisableResult>;
   dropRoutesAfterSave(scope: Scope, marketplace: string, plugin: string): void;
-  composeDisabledRow(options: InstallDisabledRowOptions): InstallMsg;
+  composeDisabledRow(options: InstallDisabledRowOptions): PluginDisabledMessage;
 }
 
 type MarketplaceStateRecord = ExtensionState["marketplaces"][string];
@@ -118,7 +117,7 @@ function foldFailedDisableCascade(
   };
 }
 
-function disabledRow(options: InstallDisabledRowOptions): InstallMsg {
+function disabledRow(options: InstallDisabledRowOptions): PluginDisabledMessage {
   const malformedReasons = malformedReasonsForKinds(
     options.frontmatterDegradations.map((degradation) => degradation.kind),
   );
@@ -207,7 +206,7 @@ export function composeInstallDisableCascade(dependencies: {
       }
     },
 
-    composeDisabledRow(options): InstallMsg {
+    composeDisabledRow(options): PluginDisabledMessage {
       return disabledRow(options);
     },
   };

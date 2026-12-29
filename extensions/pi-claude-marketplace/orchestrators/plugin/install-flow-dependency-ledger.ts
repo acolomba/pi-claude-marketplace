@@ -2,12 +2,14 @@
 //
 // Missing-dependency transaction and dependency-planning ledger operations.
 
+import { componentPrefix } from "../../domain/name.ts";
 import { locationsFor } from "../../persistence/locations.ts";
 import { loadState } from "../../persistence/state-io.ts";
-import { EngineRangeError } from "../../shared/errors.ts";
+import { errorMessage, EngineRangeError } from "../../shared/errors.ts";
 import { notifyWithContext } from "../../shared/notify-context.ts";
 import { ownValue } from "../../shared/own-key.ts";
 import { hygieneWarning } from "../../shared/staging-warnings.ts";
+import { foldUnstageNotices } from "../marketplace/shared.ts";
 
 import { carryUnsavedAdds } from "./carried-marketplace-adds.ts";
 import { readCandidateDeclaration } from "./dependency-declaration-read.ts";
@@ -16,6 +18,7 @@ import { searchesReleases } from "./engine-release-search.ts";
 import {
   CASCADE_CONTEXT,
   cascadeFailureCause,
+  cascadeFailureReasons,
   composeCascadeMemberRow,
   composeUnmaterializedRows,
 } from "./install-cascade.messaging.ts";
@@ -40,7 +43,11 @@ import {
   unwrapCascade,
   withMcpConfigNotices,
 } from "./install-flow-cascade-context.ts";
-import { collectInstallPostCommitWarnings, hydrateInstalledHooks } from "./install-flow-ledger.ts";
+import {
+  collectInstallPostCommitWarnings,
+  composeLedgerDisableCascade,
+  hydrateInstalledHooks,
+} from "./install-flow-ledger.ts";
 import {
   addedMarketplaceBlocks,
   handleCaughtInstallFailure,
@@ -50,15 +57,26 @@ import {
   writeReEnabledCascadeMemberConfigEntries,
 } from "./install-flow-results.ts";
 import { DEFAULT_MARKETPLACE_ADD, previewInstall, previewRelease } from "./install-outcome.ts";
-import { formatOrchestratedCause, withCloneNote } from "./install.messaging.ts";
+import {
+  classifyEntityShapeError,
+  composeInstallFailureMessage,
+  formatOrchestratedCause,
+  withCloneNote,
+} from "./install.messaging.ts";
 import { collectInstallReachableMarketplaces, resolveInstallMarketplaceSource } from "./shared.ts";
 
 import type { ClaudeEnv } from "../../domain/claude-mcp-variables.ts";
 import type { ClosureLookup, ClosureSubject } from "../../domain/dependency-closure.ts";
+import type { ScopedLocations } from "../../persistence/locations.ts";
 import type { NotificationContext } from "../../platform/pi-api.ts";
 import type { CompletionCache } from "../../shared/completion-cache.ts";
 import type { NotificationRun } from "../../shared/notification-run.ts";
-import type { McpConfigNotice, PluginFailedMessage } from "../../shared/notification-types.ts";
+import type {
+  ContentReason,
+  McpConfigNotice,
+  PluginDisabledMessage,
+  PluginFailedMessage,
+} from "../../shared/notification-types.ts";
 import type { StagingWarning } from "../../shared/staging-warnings.ts";
 import type { Scope } from "../../shared/types.ts";
 import type { RollbackPartial } from "../../transaction/phase-ledger.ts";
@@ -80,7 +98,7 @@ import type {
   PlannedClosure,
 } from "./install-cascade.ts";
 import type { InstallCloneCacheSeam, probeInstallClone } from "./install-clone-probe.ts";
-import type { InstallHooksRouting } from "./install-disable-cascade.ts";
+import type { InstallDisableCascadeOwner, InstallHooksRouting } from "./install-disable-cascade.ts";
 import type { CascadeFailureSink, TargetRecordFor } from "./install-flow-cascade-context.ts";
 import type {
   InstallFileCapabilities,
@@ -100,8 +118,7 @@ import type { PreparedPluginUpdate } from "./update-preflight.ts";
  * one dependency and its own closure. No `notifications` field -- the entry
  * point never notifies (RECON-04's single `notify()` belongs to
  * `applyReconcile`) -- and no `applyDefaultEnabled`, `local`, `partial` or
- * `pinVersionOverride`: none of DFEN-04's landed-disabled arm, D-04-02's
- * config write, or a caller-supplied version pin applies on this path.
+ * `pinVersionOverride`. Only an optional dependency can land disabled.
  */
 export interface InstallMissingDependencyOptions {
   readonly ctx: NotificationContext;
@@ -140,6 +157,13 @@ export interface InstallMissingDependencyOptions {
   readonly readWorkflowClaims?: InstallLedgerOptions["readWorkflowClaims"];
   /** LAYER-07: the `marketplace add` seam, as on `InstallPluginOptions`. */
   readonly marketplaceAdd?: InstallLedgerOptions["marketplaceAdd"];
+  /**
+   * D-CPL5-07: the dependency is an optional one. One that its author ships
+   * off (`defaultEnabled: false`) lands off, and one whose own required
+   * dependency is off is refused, as Claude Code does both. A required
+   * dependency lands enabled and is installed in either case.
+   */
+  readonly optional?: true;
 }
 
 /**
@@ -158,6 +182,8 @@ export type InstallMissingDependencyOutcome =
       readonly stagingWarnings?: readonly StagingWarning[];
       /** AFILE-04: the cascade's MCP config notices; omitted when none (NREG-01). */
       readonly mcpConfigNotices?: readonly McpConfigNotice[];
+      /** D-CPL5-07: the row of an optional dependency that landed off. */
+      readonly disabledRow?: PluginDisabledMessage;
     }
   | { readonly status: "skipped" }
   | {
@@ -165,6 +191,8 @@ export type InstallMissingDependencyOutcome =
       readonly error: Error;
       readonly cause: string;
       readonly reason?: "cross-marketplace";
+      /** D-CPL5-07: the brace of the row of an optional dependency. */
+      readonly reasons?: readonly ContentReason[];
       /**
        * REC-06: the undo steps the failed install's own ledger could not
        * finish. Omitted when every undo finished (NREG-01).
@@ -185,7 +213,84 @@ type InstallMissingDependencyTransactionOutcome =
       readonly root: InstallLedgerSummary;
       readonly members: readonly CascadeMemberOutcome[];
       readonly mcpConfigNotices: readonly McpConfigNotice[];
+      readonly landedDisabled: boolean;
     };
+
+/**
+ * D-CPL5-07: turns an optional dependency off that its author ships off, after
+ * its own ledger wrote it and before the save, as DFEN-04 does for a plugin
+ * that the user installs. No config file gets a key (D-04-02). A cascade that
+ * could not finish leaves the shrunken record for the save, and the failure is
+ * thrown after it.
+ */
+async function landOptional(args: {
+  readonly opts: InstallMissingDependencyOptions;
+  readonly disableCascade: InstallDisableCascadeOwner;
+  readonly tx: LockedStateTransaction;
+  readonly locations: ScopedLocations;
+  readonly root: InstallLedgerSummary;
+  readonly notices: readonly McpConfigNotice[];
+}): Promise<{
+  readonly landedDisabled: boolean;
+  readonly removeRoutes: boolean;
+  readonly notices: readonly McpConfigNotice[];
+  readonly failure?: Error;
+}> {
+  const { opts, disableCascade, tx, locations, root, notices } = args;
+  if (opts.optional !== true || root.resolved.defaultEnabled) {
+    return { landedDisabled: false, removeRoutes: false, notices };
+  }
+
+  const disabled = await disableCascade.disableFreshInstall({
+    state: tx.state,
+    locations,
+    marketplace: opts.marketplace,
+    plugin: opts.plugin,
+  });
+  const folded = [...notices];
+  foldUnstageNotices(folded, {
+    scope: locations.scope,
+    plugin: opts.plugin,
+    prefix: componentPrefix(opts.plugin, root.resolved),
+    droppedServers: disabled.droppedMcpServers,
+    notices: disabled.mcpConfigNotices,
+  });
+  return {
+    landedDisabled: true,
+    removeRoutes: disabled.removeRoutes,
+    notices: folded,
+    ...(!disabled.ok && { failure: disabled.cause }),
+  };
+}
+
+/**
+ * D-CPL5-07: the brace that the row of an optional dependency reads for a
+ * failed install: the subject the cascade left, else the row a direct install
+ * of the plugin would compose for the same error.
+ */
+function optionalFailureReasons(args: {
+  readonly err: unknown;
+  readonly opts: InstallMissingDependencyOptions;
+  readonly rootKey: string;
+  readonly cascadeFailure: CascadeFailureSink;
+  readonly capture: InstallFailureCapture;
+}): readonly ContentReason[] {
+  const { err, opts, rootKey, cascadeFailure, capture } = args;
+  const { marketplace, plugin, scope } = opts;
+  if (cascadeFailure.subject !== undefined) {
+    return cascadeFailureReasons(cascadeFailure.subject, rootKey);
+  }
+
+  return composeInstallFailureMessage({
+    err,
+    plugin,
+    scope,
+    version: capture.version,
+    rolledBackPartial: false,
+    rollbackPartials: [],
+    entityErrorRow: classifyEntityShapeError(err, { plugin, marketplace, scope }),
+  }).reasons;
+}
 
 /**
  * Evidence-backed type narrowing only, on the file's own
@@ -204,14 +309,9 @@ function assertOrchestratedFailedOutcome(
  * MISS-01 / D-09-05: the orchestrated-only entry point beside `installPlugin`
  * for a reload's missing-dependency step. It runs the SAME locked transaction,
  * catalog lookup, marketplace resolution and hooks hydration `installPlugin`
- * runs for a plugin's own cascade, minus every arm that names a config file or
- * a disabled landing: there is no `loadTargetLayers`, no
- * `promoteDependencyRecord`, no `resolveInstallDeclaredEnabled`, no disable
- * cascade, no `writeAdoptingConfigEntries` and no
- * `writeOrchestratedDeclarations` (D-04-02, D-04-07, DFEN-04). A
- * dependency-provenance record is declared in neither config file and lands
- * enabled whatever its own `defaultEnabled` says, because it exists to
- * satisfy a declaration (ENBL-DEP-01). It never notifies and never re-throws,
+ * runs for a plugin's own cascade. It never declares the dependency in
+ * config. Required dependencies land enabled (ENBL-DEP-01). Only an optional
+ * dependency can land disabled. It never notifies and never re-throws,
  * the same contract `installPlugin` documents, so `apply.ts` reads its
  * outcome without a guard. GHB-03: the one exception is an
  * `InvalidGitHubBaseUrlError`, which it rethrows so the whole reconcile pass
@@ -236,6 +336,7 @@ async function installMissingDependencyWithTransaction(
   const cascadeFailure: CascadeFailureSink = { mcpConfigNotices: [] };
   const rootKey = `${plugin}@${marketplace}`;
   const adds = trackInstallAdds(transaction, opts.marketplaceAdd);
+  const disableCascade = composeLedgerDisableCascade(hooksRouting, opts);
 
   let outcome: InstallMissingDependencyTransactionOutcome;
   try {
@@ -314,6 +415,7 @@ async function installMissingDependencyWithTransaction(
           // D-09-04: a disabled recorded dependency is a wall on this path,
           // never a read-through member.
           treatDisabledAsWall: true,
+          ...(opts.optional === true && { refuseDisabledDependencies: true }),
           // D-04-01: every member of this cascade, root included, exists to
           // satisfy a declaration.
           ledgerOptionsFor: dependencyLedgerOptions(opts, env, {
@@ -344,20 +446,42 @@ async function installMissingDependencyWithTransaction(
 
         // AFILE-04: the cascade has rewritten the MCP config files.
         cascadeFailure.mcpConfigNotices = installed.mcpConfigNotices;
+        const landing = await landOptional({
+          opts,
+          disableCascade,
+          tx,
+          locations,
+          root: installed.root,
+          notices: installed.mcpConfigNotices,
+        });
+        cascadeFailure.mcpConfigNotices = landing.notices;
         await tx.save();
-        // No `landedDisabled` filter -- nothing lands disabled here.
+        if (landing.removeRoutes) {
+          disableCascade.dropRoutesAfterSave(scope, marketplace, plugin);
+        }
+
         await hydrateInstalledHooks({
           state: tx.state,
           hooksRouting,
           scope,
           cwd,
-          members: installed.members,
+          members: installed.members.filter(
+            (member) => !(landing.landedDisabled && member.key === rootKey),
+          ),
         });
+        if (landing.failure !== undefined) {
+          capture.rollbackPartials = [
+            { phase: "disable", cause: landing.failure, msg: errorMessage(landing.failure) },
+          ];
+          throw landing.failure;
+        }
+
         return {
           kind: "installed",
           root: installed.root,
           members: installed.members,
-          mcpConfigNotices: installed.mcpConfigNotices,
+          mcpConfigNotices: landing.notices,
+          landedDisabled: landing.landedDisabled,
         };
       },
     );
@@ -376,9 +500,14 @@ async function installMissingDependencyWithTransaction(
     });
     const subject = cascadeFailure.subject;
     assertOrchestratedFailedOutcome(failed);
+    const reasons =
+      opts.optional === true
+        ? optionalFailureReasons({ err, opts, rootKey, cascadeFailure, capture })
+        : [];
     const failedWithNotices = {
       ...failed,
       ...installMcpConfigNoticesMember(cascadeFailure.mcpConfigNotices),
+      ...(reasons.length > 0 && { reasons }),
     };
     return subject?.kind === "closure" && subject.failure.reason === "cross-marketplace"
       ? { ...failedWithNotices, reason: "cross-marketplace" }
@@ -409,6 +538,17 @@ async function installMissingDependencyWithTransaction(
     ...(warnings.length > 0 && { postCommitWarnings: warnings }),
     ...(stagingWarnings.length > 0 && { stagingWarnings }),
     ...installMcpConfigNoticesMember(outcome.mcpConfigNotices),
+    ...(outcome.landedDisabled && {
+      disabledRow: disableCascade.composeDisabledRow({
+        plugin: rootKey,
+        version: outcome.root.version,
+        resolution: {
+          state: outcome.root.resolved.state,
+          unsupported: outcome.root.resolved.unsupported,
+        },
+        frontmatterDegradations: outcome.root.frontmatterDegradations,
+      }),
+    }),
   };
 }
 

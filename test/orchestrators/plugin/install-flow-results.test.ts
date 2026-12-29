@@ -22,6 +22,7 @@ import {
   movedRows,
   promoteDependencyRecord,
   promotedRowOutcome,
+  optionalDependenciesMember,
   standaloneMarketplaceRefusal,
   writeOrchestratedDeclarations,
   writeReEnabledCascadeMemberConfigEntries,
@@ -64,6 +65,7 @@ import type {
 import type { SoftDepStatus } from "../../../extensions/pi-claude-marketplace/platform/pi-api.ts";
 
 const NO_OPTIONAL: OptionalDependencyRows = {
+  declined: [],
   rows: [],
   postCommitWarnings: [],
   mcpConfigNotices: [],
@@ -1946,5 +1948,26 @@ describe("D-SG-22 / D-MF-04: the blocks of the marketplaces an install added", (
       "● tools [project]",
       "  Cloning via HTTPS: https://github.com/acme/tools.git",
     ]);
+  });
+});
+
+test("an orchestrated install carries optional rows and the note of a declined plugin", () => {
+  // arrange
+  const rows = [
+    { name: "kit@mp", status: "installed", dependencies: [], severity: "info", needsReload: true },
+  ] as const;
+
+  // act
+  const facts = optionalDependenciesMember({
+    ...NO_OPTIONAL,
+    rows,
+    declined: [{ key: "lib@mp", declarer: "app@mp" }],
+  });
+
+  // assert
+  assert.deepStrictEqual(facts, {
+    optionalRows: rows,
+    leftOut:
+      "left out: lib@mp, uninstalled or turned off earlier; install it by name to get it back",
   });
 });

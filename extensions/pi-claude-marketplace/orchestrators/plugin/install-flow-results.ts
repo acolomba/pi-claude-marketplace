@@ -48,6 +48,7 @@ import {
   type TargetLayers,
 } from "./shared.ts";
 import { surfaceStagingDiagnostics } from "./staging-diagnostics.ts";
+import { leftOutNote } from "./update-row.ts";
 
 import type { ClaudeEnv } from "../../domain/claude-mcp-variables.ts";
 import type { PluginConfigEntry, ScopeConfig } from "../../persistence/config-io.ts";
@@ -67,7 +68,12 @@ import type {
 import type { DiscoveryWarning } from "../../shared/staging-warnings.ts";
 import type { Scope } from "../../shared/types.ts";
 import type { GitHubCloneNotes } from "../github-transport.ts";
-import type { InstallPluginOutcome, MovedDependency, UpdateDependencyRow } from "../types.ts";
+import type {
+  InstallPluginOutcome,
+  MovedDependency,
+  OptionalDependencyRow,
+  UpdateDependencyRow,
+} from "../types.ts";
 import type { CascadeFailureSubject, CascadeInstalledRow } from "./install-cascade.messaging.ts";
 import type { CascadeMemberOutcome, CascadeSkippedMember } from "./install-cascade.ts";
 import type { CascadeFailureSink } from "./install-flow-cascade-context.ts";
@@ -593,6 +599,7 @@ export function promotedRowOutcome(args: {
     declaresMcp: promotion.declaresMcp,
     declaresWorkflows: promotion.declaresWorkflows,
     promoted: true,
+    ...optionalDependenciesMember(optional),
     ...(optional.postCommitWarnings.length > 0 && {
       postCommitWarnings: optional.postCommitWarnings,
     }),
@@ -1194,3 +1201,19 @@ export type InstallTransactionOutcome =
       alreadyInstalled: readonly CascadeSkippedMember[];
       mcpConfigNotices: readonly McpConfigNotice[];
     };
+
+/**
+ * D-CPL5-07: the outcome members for an orchestrated caller's rows, each present
+ * only when it says something. The install's own warnings and notices hold those
+ * of the step already.
+ */
+export function optionalDependenciesMember(optional: OptionalDependencyRows): {
+  readonly optionalRows?: readonly OptionalDependencyRow[];
+  readonly leftOut?: string;
+} {
+  const leftOut = leftOutNote(optional.declined);
+  return {
+    ...(optional.rows.length > 0 && { optionalRows: optional.rows }),
+    ...(leftOut !== undefined && { leftOut }),
+  };
+}

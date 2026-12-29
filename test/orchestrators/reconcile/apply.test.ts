@@ -398,6 +398,7 @@ interface PluginTree {
    * whichever the offline read reaches first (D-05-06).
    */
   readonly dependencies?: readonly string[];
+  readonly optionalDependencies?: readonly string[];
 }
 
 function hooksConfigOf(tree: PluginTree): object | undefined {
@@ -454,6 +455,7 @@ async function writePluginTree(
     JSON.stringify({
       name: plugin,
       version: "1.0.0",
+      optionalDependencies: tree.optionalDependencies,
       ...(tree.dependencies !== undefined && { dependencies: tree.dependencies }),
     }),
   );
@@ -13093,3 +13095,103 @@ for (const mode of ["enabled", "disabled", "dependency", "enable"]) {
     verifyBoundary();
   });
 }
+
+test("a missing dependency brings its optional plugins and reports one declined in config", async (t) => {
+  // arrange
+  const { cwd, project } = await createHermeticScopes(t, "optional-missing");
+  const { manifestPath, marketplaceRoot } = await writeMarketplaceSource(cwd, "mp-src", "mp", {
+    app: { dependencies: ["lib"], skill: "clean" },
+    lib: { skill: "clean", optionalDependencies: ["kit", "extra", "gone"] },
+    kit: { skill: "malformed" },
+    extra: { skill: "clean" },
+  });
+  await writeUnder(
+    project.baseConfigJsonPath,
+    configBytes({
+      marketplaces: { mp: { source: marketplaceRoot } },
+      plugins: { "app@mp": {}, "extra@mp": { enabled: false } },
+    }),
+  );
+  await seedState(project, {
+    schemaVersion: STATE_SCHEMA_VERSION,
+    marketplaces: {
+      mp: marketplaceRecord({
+        cwd,
+        scope: "project",
+        marketplace: "mp",
+        rawSource: marketplaceRoot,
+        manifestPath,
+        marketplaceRoot,
+        plugins: {
+          app: pluginRecord({
+            supported: ["skills"],
+            pluginRoot: path.join(marketplaceRoot, "plugins", "app"),
+          }),
+        },
+      }),
+    },
+  });
+  const { ctx, notifications, verifyBoundary } = createNotificationBoundary(2);
+  const { gitOps } = createOfflineGitOps();
+
+  // act
+  await applyReconcile({ ctx, run: runWithNothingLoaded(), cwd, scope: "project", gitOps });
+
+  // assert
+  assert.strictEqual((await recordFor(project, "mp", "kit"))?.provenance, "dependency");
+  assert.strictEqual((await recordFor(project, "mp", "app"))?.enabled, true);
+  assert.match(notifications[0]?.message ?? "", /left out: extra@mp/u);
+  assert.match(notifications[0]?.message ?? "", /Reconcile: 2 warnings, 1 success/u);
+  assert.match(notifications[1]?.message ?? "", /installed; 1 staging warning/u);
+  verifyBoundary();
+});
+
+test("a rebuild reports a skipped optional dependency and installs the named one separately", async (t) => {
+  // arrange
+  const { cwd, project } = await seedDeclaredScope(
+    t,
+    "optional-rebuild",
+    {
+      app: { skill: "clean", optionalDependencies: ["named", "quiet", "kit", "gone"] },
+      kit: { skill: "clean" },
+      quiet: { skill: "clean", entryDefaultEnabled: false },
+      named: { skill: "clean" },
+    },
+    { "app@mp": {}, "named@mp": {} },
+  );
+  // act
+  const { outcomes } = await rebuildProjectScope(cwd);
+  // assert
+  assert.deepStrictEqual(
+    outcomes.map((o) => (o.kind === "plugin-converged" ? [o.plugin, o.row.status] : o.kind)),
+    [
+      "plugin-installed",
+      ["quiet", "disabled"],
+      ["kit", "installed"],
+      ["gone", "skipped"],
+      "plugin-installed",
+    ],
+  );
+  assert.equal((await recordFor(project, "mp", "quiet"))?.enabled, false);
+  assert.equal((await recordFor(project, "mp", "named"))?.provenance, "explicit");
+});
+
+test("a config install names a declined dependency on both enabled and disabled rows", async (t) => {
+  // arrange
+  const { cwd } = await seedDeclaredScope(
+    t,
+    "optional-config",
+    {
+      app: { skill: "clean", optionalDependencies: ["extra"] },
+      quiet: { skill: "clean", entryDefaultEnabled: false, optionalDependencies: ["extra"] },
+      extra: { skill: "clean" },
+    },
+    { "app@mp": {}, "quiet@mp": {}, "extra@mp": { enabled: false } },
+  );
+  const { ctx, notifications, verifyBoundary } = createNotificationBoundary(1);
+  // act
+  await applyReconcile({ ctx, run: runWithNothingLoaded(), cwd, scope: "project" });
+  // assert
+  assert.equal(notifications[0]?.message.match(/left out: extra@mp/gu)?.length, 2);
+  verifyBoundary();
+});

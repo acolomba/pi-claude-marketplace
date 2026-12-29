@@ -20217,7 +20217,7 @@ for (const orchestrated of [true, false]) {
 
       // assert
       assert.strictEqual(result.status, "installed");
-      assert.deepStrictEqual(seen, orchestrated ? [[]] : [[], ["app"]]);
+      assert.deepStrictEqual(seen, [[], ["app"]]);
       assert.strictEqual(notifications.length, orchestrated ? 0 : 1);
     });
   });

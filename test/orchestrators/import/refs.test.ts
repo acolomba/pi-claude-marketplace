@@ -339,6 +339,7 @@ test("extractEnabledPluginRefs preserves enabled-ref and diagnostic order across
 
   // assert
   assert.deepStrictEqual(extracted, {
+    turnedOff: ["disabled@marketplace"],
     diagnostics: [
       {
         code: "malformed-plugin-ref",

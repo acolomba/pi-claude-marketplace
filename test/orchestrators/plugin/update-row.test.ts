@@ -3,6 +3,8 @@ import test from "node:test";
 
 import {
   appendCause,
+  leftOutNote,
+  withRowNote,
   noteCause,
   constraintCauseFor,
   revisionCommits,
@@ -1230,3 +1232,38 @@ for (const partial of [false, true]) {
     });
   }
 }
+
+test("a declined optional dependency follows the other notes on its parent's row", () => {
+  // arrange
+  const declined = [
+    { key: "one@mp", declarer: "app@mp" },
+    { key: "one@mp", declarer: "kit@mp" },
+    { key: "two@mp", declarer: "kit@mp" },
+  ];
+  const row = noteCause("engine", undefined, "release");
+
+  // act
+  const single = leftOutNote(declined, "app@mp");
+  const noted = withRowNote(row, single);
+
+  // assert
+  assert.strictEqual(
+    single,
+    "left out: one@mp, uninstalled or turned off earlier; install it by name to get it back",
+  );
+  assert.strictEqual(
+    leftOutNote(declined),
+    "left out: one@mp, two@mp, uninstalled or turned off earlier; install them by name to get them back",
+  );
+  assert.strictEqual(
+    leftOutNote([{ key: "bad\nkey", declarer: "app@mp" }]),
+    "left out: 1 other plugin, uninstalled or turned off earlier; install it by name to get it back",
+  );
+  assert.strictEqual(leftOutNote(declined, "other@mp"), undefined);
+  assert.strictEqual(withRowNote(row, undefined), row);
+  assert.strictEqual(noted.cause?.message, "engine");
+  const release = noted.cause?.cause;
+  assert.ok(release instanceof Error);
+  assert.strictEqual(release.message, "release");
+  assert.deepStrictEqual(release.cause, new Error(single));
+});

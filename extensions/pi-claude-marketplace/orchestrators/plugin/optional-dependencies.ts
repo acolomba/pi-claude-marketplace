@@ -10,6 +10,8 @@
 // surface. A failure takes back that one dependency and nothing else.
 
 import { renderDependentKeys } from "../../domain/dependencies.ts";
+import { isDeclaredEnabled } from "../../persistence/config-io.ts";
+import { hasInvalidConfigLayer, loadMergedScopeConfig } from "../../persistence/config-merge.ts";
 import { locationsFor } from "../../persistence/locations.ts";
 import { loadState } from "../../persistence/state-io.ts";
 import { hookDebugLog } from "../../shared/debug-log.ts";
@@ -20,7 +22,9 @@ import { redactedRollbackPartials } from "../../shared/redact-absolute-paths.ts"
 import { readRecordOptionalDependencies } from "./dependency-index.ts";
 import { composeCascadeMemberRow } from "./install-cascade.messaging.ts";
 import { installDisplayCause, withCloneNote } from "./install.messaging.ts";
+import { leftOutNote, withRowNote } from "./update-row.ts";
 
+import type { ScopeLoadOutcome } from "../../persistence/config-merge.ts";
 import type { ScopedLocations } from "../../persistence/locations.ts";
 import type { ExtensionState } from "../../persistence/state-io.ts";
 import type { ContentReason, McpConfigNotice } from "../../shared/notification-types.ts";
@@ -30,6 +34,14 @@ import type {
   InstallMissingDependencyOptions,
   InstallMissingDependencyOutcome,
 } from "./install-flow-dependency-ledger.ts";
+import type { DeclinedDependency } from "./update-row.ts";
+
+/**
+ * What the caller knows about a listed plugin beyond the config of the scope:
+ * `own` when this run installs it by name itself, `off` when the user turned
+ * it off in the settings the caller reads, and nothing otherwise.
+ */
+export type OptionalStanding = (key: string) => "own" | "off" | undefined;
 
 /** Inputs of one run of the step. */
 export interface OptionalDependencyArgs {
@@ -41,14 +53,25 @@ export interface OptionalDependencyArgs {
   ) => Promise<InstallMissingDependencyOutcome>;
   readonly shared: Omit<
     InstallMissingDependencyOptions,
-    "marketplace" | "plugin" | "ranges" | "requiredBy" | "declarers" | "requirers"
+    "marketplace" | "plugin" | "ranges" | "requiredBy" | "declarers" | "requirers" | "optional"
   >;
+  readonly standing?: OptionalStanding;
+  /**
+   * D-NBC-04: the run installs each plugin that the config turns off itself,
+   * as the rebuild of reset does, so the step says nothing about it.
+   */
+  readonly declaredOffFollows?: true;
 }
 
 /** What one run of the step reports. */
 export interface OptionalDependencyRows {
   /** The finished rows, first the installed ones and then the ones left out. */
   readonly rows: readonly OptionalDependencyRow[];
+  /**
+   * The keys that the user turned off and a parent lists, with that parent, for
+   * the sentence on its row. A row of the step's own has its sentence already.
+   */
+  readonly declined: readonly DeclinedDependency[];
   /** The texts of the warnings of the installed ones, for an orchestrated caller. */
   readonly postCommitWarnings: readonly string[];
   readonly mcpConfigNotices: readonly McpConfigNotice[];
@@ -74,6 +97,7 @@ interface Listed {
 interface RoundScope {
   readonly locations: ScopedLocations;
   readonly state: ExtensionState;
+  readonly config: ScopeLoadOutcome;
 }
 
 /** What the rounds collect. */
@@ -81,6 +105,7 @@ interface Collected {
   readonly seen: Set<string>;
   readonly installed: OptionalDependencyRow[];
   readonly leftOut: OptionalDependencyRow[];
+  readonly declined: DeclinedDependency[];
   readonly postCommitWarnings: string[];
   readonly mcpConfigNotices: McpConfigNotice[];
   readonly stagingDiagnostics: DependencyStagingDiagnostic[];
@@ -166,6 +191,28 @@ function leftOutRow(
       };
 }
 
+/** The first fault that keeps a listed plugin out before anything is installed. */
+function refusalBeforeInstall(
+  scope: RoundScope,
+  listed: Listed,
+): OptionalDependencyRow | undefined {
+  if (hasInvalidConfigLayer(scope.config)) {
+    return leftOutRow(
+      listed,
+      ["invalid manifest"],
+      new Error("The config files of the scope failed schema validation."),
+    );
+  }
+
+  return listed.listings.some((listing) => listing.dependency.sha !== undefined)
+    ? leftOutRow(
+        listed,
+        ["invalid manifest"],
+        new Error(`Dependency "${listed.key}" names a commit, and sha pinning is not supported.`),
+      )
+    : undefined;
+}
+
 /** The rows, the warnings, and the diagnostics of one installed listing. */
 function collectInstalled(
   args: OptionalDependencyArgs,
@@ -175,7 +222,10 @@ function collectInstalled(
 ): readonly string[] {
   const { run, scope, transportContext } = args.shared;
   for (const member of outcome.members) {
-    const row = composeCascadeMemberRow(member, run.softDeps);
+    const row: OptionalDependencyRow =
+      member.key === key && outcome.disabledRow !== undefined
+        ? outcome.disabledRow
+        : composeCascadeMemberRow(member, run.softDeps);
     collected.installed.push(withCloneNote(row, transportContext?.notes, member.key));
     const warnings = member.key === key ? outcome.stagingWarnings : member.discoveryWarnings;
     if (warnings !== undefined && warnings.length > 0) {
@@ -209,6 +259,7 @@ async function installListed(
     requiredBy: listed.listings[0].declarer,
     declarers: listed.listings.map((listing) => listing.declarer),
     requirers: ranged.map((listing) => listing.declarer),
+    optional: true,
   });
   switch (outcome.status) {
     case "skipped":
@@ -220,7 +271,7 @@ async function installListed(
       collected.mcpConfigNotices.push(...(outcome.mcpConfigNotices ?? []));
       collected.leftOut.push(
         withCloneNote(
-          leftOutRow(listed, ["dependency failed"], outcome.error, outcome.rollbackPartials),
+          leftOutRow(listed, outcome.reasons ?? [], outcome.error, outcome.rollbackPartials),
           args.shared.transportContext?.notes,
           listed.key,
         ),
@@ -240,7 +291,28 @@ async function settleListed(
     ownValue(scope.state.marketplaces, listed.marketplace)?.plugins,
     listed.plugin,
   );
-  if (recorded !== undefined) {
+  const standing = args.standing?.(listed.key);
+  if (recorded !== undefined || standing === "own") {
+    return [];
+  }
+
+  const configured = ownValue(scope.config.merged.plugins, listed.key);
+  const declaredOff = configured !== undefined && !isDeclaredEnabled(configured.entry);
+  if (declaredOff && args.declaredOffFollows === true) {
+    return [];
+  }
+
+  if (standing === "off" || declaredOff) {
+    for (const { declarer } of listed.listings) {
+      collected.declined.push({ key: listed.key, declarer });
+    }
+
+    return [];
+  }
+
+  const refusal = refusalBeforeInstall(scope, listed);
+  if (refusal !== undefined) {
+    collected.leftOut.push(refusal);
     return [];
   }
 
@@ -250,11 +322,7 @@ async function settleListed(
     // GHB-03: the plugin itself is installed, so an invalid GitHub base URL
     // leaves out this dependency and does not fail the command.
     collected.leftOut.push(
-      leftOutRow(
-        listed,
-        ["dependency failed"],
-        error instanceof Error ? error : new Error(errorMessage(error)),
-      ),
+      leftOutRow(listed, [], error instanceof Error ? error : new Error(errorMessage(error))),
     );
     return [];
   }
@@ -267,8 +335,11 @@ async function runRound(
   collected: Collected,
 ): Promise<readonly string[]> {
   const locations = locationsFor(args.shared.scope, args.shared.cwd);
-  const state = await loadState(locations.extensionRoot);
-  const scope: RoundScope = { locations, state };
+  const [state, config] = await Promise.all([
+    loadState(locations.extensionRoot),
+    loadMergedScopeConfig(locations),
+  ]);
+  const scope: RoundScope = { locations, state, config };
   const next: string[] = [];
   for (const listed of await readListed(scope, parents)) {
     if (collected.seen.has(listed.key)) {
@@ -295,18 +366,30 @@ export async function installOptionalDependencies(
     seen: new Set(args.parents),
     installed: [],
     leftOut: [],
+    declined: [],
     postCommitWarnings: [],
     mcpConfigNotices: [],
     stagingDiagnostics: [],
   };
   try {
-    await runRound(args, args.parents, collected);
+    let parents: readonly string[] = [...new Set(args.parents)];
+    while (parents.length > 0) {
+      // eslint-disable-next-line no-await-in-loop -- a round reads what the round before it installed
+      parents = await runRound(args, parents, collected);
+    }
   } catch (error) {
     hookDebugLog(`optional dependencies not installed: ${errorMessage(error)}`, "install");
   }
 
+  const parents = new Set(args.parents);
   return {
-    rows: [...collected.installed, ...collected.leftOut],
+    rows: [
+      ...collected.installed.map((row) =>
+        withRowNote(row, leftOutNote(collected.declined, row.name)),
+      ),
+      ...collected.leftOut,
+    ],
+    declined: collected.declined.filter((entry) => parents.has(entry.declarer)),
     postCommitWarnings: collected.postCommitWarnings,
     mcpConfigNotices: collected.mcpConfigNotices,
     stagingDiagnostics: collected.stagingDiagnostics,
