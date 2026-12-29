@@ -32,6 +32,7 @@ This Pi extension installs plugins from Claude plugin marketplaces that contain 
 - Hooks. Partial support. A plugin's hook can send data to a URL or call a model, which can cost money. For more information, see [Hook compatibility](docs/hooks-compatibility.md).
 - MCP servers. Uses Pi's built-in MCP or, for more MCP features, [pi-mcp-adapter](https://pi.dev/packages/pi-mcp-adapter). For more information, see [MCP compatibility](docs/mcp-compatibility.md).
 - Workflows. Requires [@quintinshaw/pi-dynamic-workflows](https://pi.dev/packages/@quintinshaw/pi-dynamic-workflows). For more information, see [Workflow compatibility](docs/workflows-compatibility.md).
+- [User configuration](https://code.claude.com/docs/en/plugins/manifest-reference#user-configuration) as [plugin options](#plugin-options).
 
 Plugins that contain both supported and unsupported components can be partially installed. A partially installed plugin may fail to work as intended.
 
