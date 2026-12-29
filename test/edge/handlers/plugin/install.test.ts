@@ -115,6 +115,7 @@ import {
 } from "../../notification-boundary.ts";
 import { mergeMarketplaceIntoState } from "../marketplace-seed.ts";
 
+import type { OptionSession } from "../../../../extensions/pi-claude-marketplace/edge/handlers/plugin/option-session.ts";
 import type { ScopeConfig } from "../../../../extensions/pi-claude-marketplace/persistence/config-io.ts";
 import type { Scope } from "../../../../extensions/pi-claude-marketplace/shared/types.ts";
 
@@ -130,12 +131,55 @@ import type { Scope } from "../../../../extensions/pi-claude-marketplace/shared/
 const MAP_MODEL_FLAG = "--map-model";
 const PARTIAL_FLAG = "--partial";
 
-function makeInstallHandler(): ReturnType<typeof makeRuntimeInstallHandler> {
+function makeInstallHandler(
+  open?: Parameters<typeof makeRuntimeInstallHandler>[2],
+): ReturnType<typeof makeRuntimeInstallHandler> {
   return makeRuntimeInstallHandler(
     createHooksRouting(createHooksRuntime(), { readHooksJson }),
     createCompletionCache(),
+    open,
   );
 }
+
+test("checks the requested project after install and again when already installed", async (t) => {
+  // arrange
+  const workspace = await createHermeticWorkspace(t, "follow-up");
+  await seedBothScopes(workspace);
+  const { ctx, notifications, verifyBoundary } = createNotificationBoundary(
+    4,
+    { value: workspace.cwd, reads: 4 },
+    8,
+  );
+  const run = runWithNothingLoaded();
+  const sessions: OptionSession[] = [];
+  const notices: number[] = [];
+  const install = makeInstallHandler((session) => {
+    assert.equal(session.ctx, ctx);
+    assert.equal(session.run, run);
+    sessions.push(session);
+    notices.push(notifications.length);
+    return Promise.resolve("skipped");
+  });
+
+  // act
+  await install("alpha@mp --scope project", ctx, run);
+  await install("alpha@mp --scope project", ctx, run);
+  await install("missing@mp", ctx, run);
+  await install("degraded@mp --partial", ctx, run);
+
+  // assert
+  const project = { plugin: "alpha", marketplace: "mp", scope: "project" };
+  assert.deepStrictEqual(
+    sessions.map(({ origin, target }) => ({ origin, target })),
+    [
+      { origin: "install", target: project },
+      { origin: "install", target: project },
+      { origin: "install", target: { plugin: "degraded", marketplace: "mp", scope: "user" } },
+    ],
+  );
+  assert.deepStrictEqual(notices, [1, 2, 4]);
+  verifyBoundary();
+});
 
 /** The prefix that finds the `originalModel` field of a generated agent (AG-7). */
 const MODEL_FIELD_PREFIX = "  originalModel: ";

@@ -3172,6 +3172,67 @@ test("D-PL2-10: the registered marketplace update runs the supplied missing-depe
   owner.verifyRegistrar();
 });
 
+for (const declaresOptions of [false, true]) {
+  test(
+    declaresOptions
+      ? "typed Enable offers an optional field after its one completion notice"
+      : "typed install and Enable keep their single notices for a plugin without options",
+    async (t) => {
+      // arrange
+      const { cwd } = await createHermeticScope(t, "enable-options");
+      await seedProjectMarketplace(cwd, "mp");
+      await seedSseMarketplaceTree(cwd, "mp");
+      if (declaresOptions) {
+        const manifest = path.join(cwd, "marketplaces", "mp", "plugins", "plain", ".claude-plugin");
+        await mkdir(manifest);
+        await writeFile(
+          path.join(manifest, "plugin.json"),
+          JSON.stringify({
+            name: "plain",
+            version: "1.0.0",
+            userConfig: { name: { type: "string", title: "Name", description: "Your name." } },
+          }),
+        );
+      }
+
+      const { registration, verifyRegistrar } = registerCommandUnderTest({ runs: 3 });
+      const events: string[] = [];
+      const ctx = {
+        mode: "tui",
+        cwd,
+        ui: {
+          notify(message: string) {
+            events.push(message);
+          },
+          custom() {
+            events.push("Configure");
+            return Promise.resolve(null);
+          },
+        },
+      };
+
+      // act
+      await Reflect.apply(registration.handler, undefined, [
+        "install plain@mp --scope project",
+        ctx,
+      ]);
+      await Reflect.apply(registration.handler, undefined, ["disable plain@mp", ctx]);
+      await Reflect.apply(registration.handler, undefined, ["enable plain@mp", ctx]);
+
+      // assert
+      assert.deepStrictEqual(events, [
+        declaresOptions
+          ? "● mp [project]\n  ● plain v1.0.0 (installed)\n\n1 userConfig option not yet set -- run /claude:plugin configure plain@mp KEY=VALUE.\n\n/reload to pick up changes"
+          : "● mp [project]\n  ● plain v1.0.0 (installed)\n\n/reload to pick up changes",
+        "● mp [project]\n  ◍ plain v1.0.0 (disabled)\n\n/reload to pick up changes",
+        "● mp [project]\n  ● plain v1.0.0 (installed)\n\n/reload to pick up changes",
+        ...(declaresOptions ? ["Configure"] : []),
+      ]);
+      verifyRegistrar();
+    },
+  );
+}
+
 test("a registered install drops the cache of its marketplace, and the next completions show the plugin as installed", async (t) => {
   // arrange
   const { cwd } = await createHermeticScope(t, "install-completion-owner");
@@ -3216,14 +3277,13 @@ test("a registered install drops the cache of its marketplace, and the next comp
   const ctx = mock<ExtensionCommandContext>({ exactParams: true, name: "command context" });
   const ui = mock<NotificationUi>({ exactParams: true, name: "command UI" });
   const notifications: Notification[] = [];
-  // ISO-03, GEN-03: the scope-roots check and the generation check read the
-  // working directory, then the handler.
+  // Both gates, the install handler and its options check read the working directory.
   when(() => ctx.cwd)
     .thenReturn(cwd)
-    .times(3);
+    .times(4);
   when(() => ctx.mode)
     .thenReturn("tui")
-    .times(3);
+    .times(4);
   when(() => ctx.ui)
     .thenReturn(ui)
     .times(1);
@@ -3336,14 +3396,13 @@ test("one soft-dep snapshot drives both the severity stamp and the markers of a 
   const ctx = mock<ExtensionCommandContext>({ exactParams: true, name: "command context" });
   const ui = mock<NotificationUi>({ exactParams: true, name: "command UI" });
   const notifications: Notification[] = [];
-  // ISO-03, GEN-03: the scope-roots check and the generation check read the
-  // working directory, then the handler.
+  // Both gates, the install handler and its options check read the working directory.
   when(() => ctx.cwd)
     .thenReturn(cwd)
-    .times(3);
+    .times(4);
   when(() => ctx.mode)
     .thenReturn("tui")
-    .times(3);
+    .times(4);
   when(() => ctx.ui)
     .thenReturn(ui)
     .times(1);

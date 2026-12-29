@@ -1,7 +1,7 @@
 Feature: Plugin enable
 
   Enabling a plugin acts on the layer the command names and materializes the plugin again.
-  The scenarios run the real extension in a headless Pi, read its JSON results,
+  The scenarios run the extension in Pi's terminal and in headless modes,
   and use a local marketplace in place of a published one.
 
   Background:
@@ -674,3 +674,213 @@ Feature: Plugin enable
     Then the "claude-plugins.json" file of the project scope declares these plugins:
       | id        |
       | app@tools |
+
+  Scenario: Typed Enable leaves a dependency's options for Configure
+    Given the marketplace "fixtures" offers these plugins with dependencies:
+      | name | version | dependencies |
+      | app  | 1.0.0   | lib          |
+      | lib  | 1.2.0   |              |
+    Given the published plugin "lib" of the marketplace "fixtures" has the file ".claude-plugin/plugin.json" with this text:
+      """
+      { "name": "lib", "version": "1.2.0", "userConfig": {
+        "mode": { "type": "string", "title": "Mode", "description": "The mode." }
+      } }
+      """
+    Given the user has run "/claude:plugin install app@fixtures --scope project"
+    Given the user has run "/claude:plugin disable app@fixtures --scope project"
+    Given the user has run "/claude:plugin disable lib@fixtures --scope project"
+    When the user runs "/claude:plugin enable app@fixtures" in pi's terminal
+    Then pi's terminal shows this result of the command:
+      """
+      ● fixtures [project]
+        ● app v1.0.0 (installed)
+        ● lib@fixtures v1.2.0 (installed) {dependency enabled}
+
+      /reload to pick up changes
+      """
+    Then the installation record of the project scope holds these plugins:
+      | id           | version | enabled |
+      | app@fixtures | 1.0.0   | true    |
+      | lib@fixtures | 1.2.0   | true    |
+
+  Rule: An explicit Enable asks for missing options only in the terminal
+
+    Background:
+      Given the published plugin "demo" of the marketplace "fixtures" has the file ".claude-plugin/plugin.json" with this text:
+        """
+        { "name": "demo", "version": "1.0.0", "userConfig": {
+          "name": { "type": "string", "title": "Name", "description": "Your name.", "required": true },
+          "key": { "type": "string", "title": "Key", "description": "Private key.", "sensitive": true },
+          "mode": { "type": "string", "title": "Mode", "description": "The mode.", "default": "fast" }
+        } }
+        """
+
+    Scenario: Typed Enable asks for every unset option
+      Given the user has run "/claude:plugin install demo@fixtures --scope project --config name=Robin"
+      Given the user has run "/claude:plugin disable demo@fixtures --scope project"
+      When the user runs "/claude:plugin enable demo@fixtures" in pi's terminal
+      Then the plugin options show these rows:
+        """
+        Configure demo@fixtures [project]
+        ❯ Key (key) · optional, sensitive, unset
+        Mode (mode) · optional, unset
+        Save
+        Private key.
+        ↑↓ Move · Enter Next · Esc Cancel
+        """
+      When the user presses "Enter" in the plugin options
+      When the user types "slow" in the plugin options
+      When the user presses "Enter" in the plugin options
+      Then the plugin options close
+      Then the "claude-plugins.json" file of the user scope holds this "pluginConfigs" member:
+        """
+        { "demo@{home}/marketplaces/fixtures": { "marketplace": "fixtures", "options": { "name": "Robin", "mode": "slow" } } }
+        """
+
+    Scenario: Cancel leaves the plugin enabled
+      Given the user has run "/claude:plugin install demo@fixtures --scope project --config name=Robin"
+      Given the user has run "/claude:plugin disable demo@fixtures --scope project"
+      Given the user has written the secrets file of the user scope by hand with the mode 600 and this text:
+        """
+        { "pluginSecrets": {} }
+        """
+      Given the config bytes of the user scope are remembered
+      When the user starts recording the plugin options
+      When the user types "/claude:plugin enable demo@fixtures --scope project" in pi's terminal and presses "Enter"
+      Then the plugin options show these rows:
+        """
+        Configure demo@fixtures [project]
+        ❯ Key (key) · optional, sensitive, unset
+        Mode (mode) · optional, unset
+        Save
+        Private key.
+        ↑↓ Move · Enter Next · Esc Cancel
+        """
+      When the user types "J7qx96" in the plugin options
+      When the user presses "Enter" in the plugin options
+      When the user types "discard" in the plugin options
+      When the user presses "Escape" in the plugin options
+      Then the plugin options close
+      Then no terminal frame or output contains "J7qx96 J7q x96"
+      Then pi's terminal shows this result of the command:
+        """
+        ● fixtures [project]
+          ● demo v1.0.0 (installed)
+
+        /reload to pick up changes
+        """
+      Then the installation record of the project scope holds these plugins:
+        | id            | version | enabled |
+        | demo@fixtures | 1.0.0   | true    |
+      Then the config bytes of the user scope are unchanged
+      Then the secrets file of the user scope has the mode 600 and this text:
+        """
+        { "pluginSecrets": {} }
+        """
+
+    Scenario: Typed Enable skips Configure if every field has a value
+      Given the user has run "/claude:plugin install demo@fixtures --scope project --config name=Robin --config mode=fast --config key=dummy-key"
+      Given the user has run "/claude:plugin disable demo@fixtures --scope project"
+      When the user runs "/claude:plugin enable demo@fixtures" in pi's terminal
+      Then pi's terminal shows this result of the command:
+        """
+        ● fixtures [project]
+          ● demo v1.0.0 (installed)
+
+        /reload to pick up changes
+        """
+      Then the installation record of the project scope holds these plugins:
+        | id            | version | enabled |
+        | demo@fixtures | 1.0.0   | true    |
+
+    Scenario: Typed Enable leaves a refused plugin disabled
+      Given the user has run "/claude:plugin install demo@fixtures --scope project --local"
+      Given the user has run "/claude:plugin disable demo@fixtures --scope project --local"
+      When the user runs "/claude:plugin enable demo@fixtures --scope project" in pi's terminal
+      Then pi's terminal shows this result of the command:
+        """
+        Error: A plugin operation has failed.
+
+        ● fixtures [project]
+          ⊘ demo (failed) {plugin in local layer only}
+            cause: The plugin demo@fixtures is declared only in the local config (claude-plugins.local.json). Run the command
+        again with --local.
+        """
+      Then the installation record of the project scope holds these plugins:
+        | id            | version | enabled |
+        | demo@fixtures | 1.0.0   | false   |
+
+    Scenario: Noninteractive install and Enable keep their results in print mode
+      Given pi runs with the scripted model and saves its session
+      When the user runs "/claude:plugin install demo@fixtures --scope project --config mode=slow" in pi's print mode
+      Then pi's print mode exits with code 0 and prints nothing
+      When the user runs "/claude:plugin disable demo@fixtures --scope project" in pi's print mode
+      Then pi's print mode exits with code 0 and prints nothing
+      Then the installation record of the project scope holds these plugins:
+        | id            | version | enabled |
+        | demo@fixtures | 1.0.0   | false   |
+      When the user runs "/claude:plugin enable demo@fixtures --scope project" in pi's print mode
+      Then pi's print mode exits with code 0 and prints nothing
+      Then the installation record of the project scope holds these plugins:
+        | id            | version | enabled |
+        | demo@fixtures | 1.0.0   | true    |
+
+    Scenario: Noninteractive install and Enable keep their results in rpc mode
+      Given pi runs with the scripted model and saves its session
+      When the user runs "/claude:plugin install demo@fixtures --scope project --config mode=slow"
+      Then the result has these fields:
+        | kind                   | cascade                                                                                                                     |
+        | severity               | info                                                                                                                        |
+        | needs reload           | true                                                                                                                        |
+        | unset options count    | 2                                                                                                                           |
+        | unset options required | 1                                                                                                                           |
+        | advisories             | Configuration saved., 2 userConfig options not yet set (1 required) -- run /claude:plugin configure demo@fixtures KEY=VALUE. |
+      Then the result lists these plugins:
+        | marketplace name | marketplace scope | id            | name | status    | reasons | scope   | version |
+        | fixtures         | project           | demo@fixtures | demo | installed |         | project | 1.0.0   |
+      When the user runs "/claude:plugin disable demo@fixtures --scope project"
+      Then the result has these fields:
+        | kind         | cascade |
+        | severity     | info    |
+        | needs reload | true    |
+      Then the result lists these plugins:
+        | marketplace name | marketplace scope | id            | name | status   | reasons | scope   | version |
+        | fixtures         | project           | demo@fixtures | demo | disabled |         | project | 1.0.0   |
+      When the user runs "/claude:plugin enable demo@fixtures --scope project"
+      Then the result has these fields:
+        | kind         | cascade |
+        | severity     | info    |
+        | needs reload | true    |
+      Then the result lists these plugins:
+        | marketplace name | marketplace scope | id            | name | status    | reasons | scope   | version |
+        | fixtures         | project           | demo@fixtures | demo | installed |         | project | 1.0.0   |
+
+    Scenario: Noninteractive install and Enable keep their results in json mode
+      Given pi runs with the scripted model and saves its session
+      When the user runs "/claude:plugin install demo@fixtures --scope project --config mode=slow" in pi's json mode
+      Then the result has these fields:
+        | kind                   | cascade                                                                                                                     |
+        | severity               | info                                                                                                                        |
+        | needs reload           | true                                                                                                                        |
+        | unset options count    | 2                                                                                                                           |
+        | unset options required | 1                                                                                                                           |
+        | advisories             | Configuration saved., 2 userConfig options not yet set (1 required) -- run /claude:plugin configure demo@fixtures KEY=VALUE. |
+      Then the result lists these plugins:
+        | marketplace name | marketplace scope | id            | name | status    | reasons | scope   | version |
+        | fixtures         | project           | demo@fixtures | demo | installed |         | project | 1.0.0   |
+      When the user runs "/claude:plugin disable demo@fixtures --scope project"
+      Then the result has these fields:
+        | kind         | cascade |
+        | severity     | info    |
+        | needs reload | true    |
+      Then the result lists these plugins:
+        | marketplace name | marketplace scope | id            | name | status   | reasons | scope   | version |
+        | fixtures         | project           | demo@fixtures | demo | disabled |         | project | 1.0.0   |
+      When the user runs "/claude:plugin enable demo@fixtures --scope project" in pi's json mode
+      Then the result has these fields:
+        | kind         | cascade |
+        | severity     | info    |
+        | needs reload | true    |
+      Then the result lists these plugins:
+        | marketplace name | marketplace scope | id            | name | status    | reasons | scope   | version |
+        | fixtures         | project           | demo@fixtures | demo | installed |         | project | 1.0.0   |

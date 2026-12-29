@@ -363,6 +363,25 @@ test("a plugin that moved before selection opens no editor", async (t) => {
   verifyBoundary();
 });
 
+test("an unreadable store leaves the install notice alone", async (t) => {
+  // arrange
+  const { cwd, user } = await seed(t, { name: REQUIRED });
+  await writeFile(user.secretsJsonPath, "{");
+  const { ctx, verifyBoundary } = createNotificationBoundary(0, { value: cwd, reads: 1 });
+
+  // act
+  const outcome = await runOptionSession({
+    ctx,
+    run: runWithNothingLoaded(),
+    target: TARGET,
+    origin: "install",
+  });
+
+  // assert
+  assert.equal(outcome, "skipped");
+  verifyBoundary();
+});
+
 for (const empty of [false, true]) {
   test(
     empty
