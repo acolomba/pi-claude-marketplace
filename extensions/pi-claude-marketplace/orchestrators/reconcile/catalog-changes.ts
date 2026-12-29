@@ -122,6 +122,7 @@ async function protectDependencies(
 
 export interface CatalogChangeRules {
   readonly refused?: ReadonlySet<string>;
+  readonly swept?: ReadonlySet<string>;
 }
 
 function renameOf(
@@ -167,7 +168,10 @@ function whyOf(
     return change;
   }
 
-  if (fate.kind === "force-removed" && installed) {
+  if (
+    fate.kind === "force-removed" &&
+    (installed || rules.swept?.has(entry.from + "@" + entry.marketplace))
+  ) {
     return {
       ...change,
       cause: new Error(

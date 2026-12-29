@@ -1689,3 +1689,60 @@ test("WISO-05: names the enabled project plugins with workflows from the project
   assert.deepStrictEqual(await scopeFiles(scope.project), before);
   verifyBoundary();
 });
+
+for (const autoapply of [true, false]) {
+  test(`a load with autoapply=${autoapply} leaves both files to the apply step for a disabled rename`, async (t) => {
+    // arrange
+    const scope = await createLoadScope(t, "load-rename");
+    const { marketplaceRoot, project, cwd } = scope;
+    await seedInstalled(scope, project, { hello: { enabled: false } }, ["next"]);
+    await writeUnder(
+      path.join(marketplaceRoot, ".claude-plugin", "marketplace.json"),
+      JSON.stringify({
+        name: "mp",
+        owner: { name: "fixtures" },
+        plugins: [{ name: "next", source: "./plugins/next" }],
+        renames: { hello: "next" },
+      }),
+    );
+    await writeUnder(
+      project.baseConfigJsonPath,
+      declaringAutoapply(marketplaceRoot, { "hello@mp": { enabled: false } }, autoapply),
+    );
+    const local = declaring(marketplaceRoot, { "hello@mp": { enabled: false } });
+    await writeUnder(project.localConfigJsonPath, local);
+    const before = await scopeFiles(project);
+    const { loadReconcile, applied } = recordingLoad();
+    const { ctx, notifications, verifyBoundary } = createNotificationBoundary(autoapply ? 0 : 1);
+
+    // act
+    await loadReconcile({
+      ctx,
+      cwd,
+      run: runWithNothingLoaded(),
+      projectTrusted: true,
+      scopeRoots: DISTINCT,
+      workflowDirs: DISTINCT,
+      hooksRouting: createHooksRouting(createHooksRuntime(), { readHooksJson }),
+      completionCache: createCompletionCache(),
+    });
+
+    // assert
+    assert.equal(applied.length, autoapply ? 1 : 0);
+    assert.deepEqual(
+      notifications,
+      autoapply
+        ? []
+        : [
+            {
+              message:
+                '● mp [project]\n  ● next (will install)\n  ○ hello v1.0.0 (will uninstall) {renamed}\n    cause: renamed to "next" in the marketplace "mp"\n\nReconcile pending: 2 successes' +
+                APPLY_TRAILER,
+            },
+          ],
+    );
+    assert.deepEqual(await scopeFiles(project), before);
+    assert.equal(await readFile(project.localConfigJsonPath, "utf8"), local);
+    verifyBoundary();
+  });
+}

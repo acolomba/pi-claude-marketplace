@@ -21,7 +21,7 @@
 //     precondition is established by the previous step (D-PL2-01):
 //
 //        preview replacements and required dependencies -> write keys ->
-//        uninstall -> remove -> add -> install
+//        uninstall -> remove -> add -> read new catalogs and write keys -> install
 //                  -> [D-09-07 re-plan when a config install landed]
 //                  -> enable -> disable -> dependency-disable (LOAD-01)
 //                  -> source-mismatch (report-only)
@@ -155,7 +155,7 @@ import {
   stagingDiagnosticsOf,
   withMoveClone,
 } from "./apply-outcomes.ts";
-import { settleCatalogChanges } from "./catalog-change-step.ts";
+import { installsAfterAdds, settleCatalogChanges } from "./catalog-change-step.ts";
 import {
   cascadeDependencies,
   dependenciesFirst,
@@ -239,10 +239,11 @@ type ApplyRunOptions = ApplyReconcileOptions & {
   readonly transportContext: PluginTransportContext;
   /**
    * D-NBC-04 / RST-07: the reset rebuild installs each declared plugin as
-   * declared and writes no config file, so it asks no install for the
+   * declared after the catalog key changes (D-CPL5-09). It skips the
    * DFEN-04 default-enabled stamp. The `apply` command leaves it unset.
    */
   readonly installAsDeclared?: boolean;
+  readonly sweptPlugins?: ReadonlySet<string>;
   /**
    * D-SI-02: how every placement and removal of the run reads the workflow
    * names that the other claimants hold. The reset rebuild passes reset's own
@@ -1521,7 +1522,8 @@ async function applyPlan(
   await applyPluginUninstalls(opts, plan, outcomes);
   await applyMarketplaceRemoves(opts, plan, outcomes);
   await applyMarketplaceAdds(opts, plan, outcomes);
-  const installed = await applyPluginInstalls(opts, plan.pluginsToInstall, outcomes);
+  const installs = await installsAfterAdds(reader, opts, plan, outcomes);
+  const installed = await applyPluginInstalls(opts, installs, outcomes);
   const installedDisabled = await applyDeclaredDisabledInstalls(reader, opts, plan.scope, outcomes);
   const toggles =
     installed || installedDisabled
@@ -2853,7 +2855,8 @@ export function createApplyReconcile(
  * `apply`'s per-scope steps -- the read pass, the plan with its marketplace
  * adds and its installs with their dependency cascade, the toggles, the
  * convergence, and the close -- into the caller's accumulators, and sends no
- * notification: the caller reports through `reportApplyPasses`. Its installs
+ * notification: the caller reports through `reportApplyPasses`. The rebuild
+ * writes the changed keys before the installs (D-CPL5-09). Its installs
  * install as declared and write no config (RST-07). A throw reaches the
  * caller, which reports what the pass collected and rethrows (APPLYTHROW-01).
  * The caller passes the run's one transport context in `opts` (D-SG-18), and the
@@ -2866,6 +2869,7 @@ export function createRebuildScopePass(
   opts: ApplyReconcileOptions & {
     readonly transportContext: PluginTransportContext;
     readonly readWorkflowClaims: typeof otherScopeWorkflowClaims;
+    readonly sweptPlugins?: ReadonlySet<string>;
   },
   scope: Scope,
   accumulators: ScopePassAccumulators,

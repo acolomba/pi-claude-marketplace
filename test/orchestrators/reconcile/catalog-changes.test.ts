@@ -674,3 +674,28 @@ for (const layer of ["base", "local", "split"] as const) {
     assert.deepEqual(applyCatalogChanges(config, changes).plugins, {});
   });
 }
+
+test("a forced removal needs a swept record from the same marketplace", async (t) => {
+  // arrange
+  const scope = await setup(t, forcePolicy);
+  const merged = mergeScopeConfigs(
+    {
+      marketplaces: { mp: { source: scope.state.marketplaces.mp.marketplaceRoot } },
+      plugins: { "old@mp": {} },
+    },
+    {},
+  );
+  const input = { ...scope, merged };
+
+  // act
+  const absent = await planCatalogChanges(input);
+  const other = await planCatalogChanges(input, { swept: new Set(["old@other"]) });
+  const swept = await planCatalogChanges(input, { swept: new Set(["old@mp"]) });
+
+  // assert
+  assert.deepEqual(absent, []);
+  assert.deepEqual(other, []);
+  assert.partialDeepStrictEqual(swept, [
+    { installed: false, key: "old@mp", reasons: ["removed from marketplace"] },
+  ]);
+});

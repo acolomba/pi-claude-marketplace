@@ -17,9 +17,15 @@ import {
 
 import type { Scope } from "../../shared/types.ts";
 import type { PerEntryOutcome } from "./apply-outcomes.ts";
-import type { ApplyReconcileOptions, PlannedPluginInstall, ScopeReadResult } from "./types.ts";
+import type {
+  ApplyReconcileOptions,
+  PlannedPluginInstall,
+  ReconcilePlan,
+  ScopeReadResult,
+} from "./types.ts";
 
 export interface CatalogChangeStepOptions extends ApplyReconcileOptions {
+  readonly sweptPlugins?: ReadonlySet<string>;
   readonly cloneCandidates?: Set<string>;
   readonly previewTransports?: Map<string, PluginTransportContext>;
   readonly transportContext: PluginTransportContext;
@@ -174,4 +180,59 @@ async function commitChanges(
   }
 
   return readResult;
+}
+
+/** D-CPL5-09: only a newly available catalog can explain an old key after a reset. */
+export async function installsAfterAdds(
+  reader: ReconcileStateReader,
+  opts: CatalogChangeStepOptions,
+  plan: ReconcilePlan,
+  outcomes: PerEntryOutcome[],
+): Promise<readonly PlannedPluginInstall[]> {
+  const { scope, pluginsToInstall } = plan;
+  if (plan.marketplacesToAdd.length === 0) {
+    return pluginsToInstall;
+  }
+
+  let installs = pluginsToInstall;
+  await runScopeIsolated(scope, outcomes, async () => {
+    const fresh = await readPassForScope(
+      reader,
+      scope,
+      opts.cwd,
+      opts.run.softDeps.mcpImplementation,
+      async (input) => {
+        const changes = await planCatalogChanges(
+          input,
+          opts.sweptPlugins ? { swept: opts.sweptPlugins } : {},
+        );
+        // No replacement preview ran for a marketplace added again from another source.
+        return changes.filter((change) => !change.installed);
+      },
+    );
+    outcomes.push(...fresh.invalidOutcomes);
+    if (!fresh.catalogChanges) {
+      return;
+    }
+
+    const written = await commitChanges(opts.cwd, scope, fresh, outcomes);
+    if (!written.plan) {
+      installs = [];
+      return;
+    }
+
+    // The uninstall already ran. A fresh plan alone loses the disabled
+    // replacements and the defaultEnabled policy of the other replacements.
+    const checked = pluginsToInstall.filter((op) => op.replaces);
+    installs = [
+      ...checked,
+      ...written.plan.pluginsToInstall.filter(
+        (op) =>
+          !checked.some(
+            (prior) => prior.marketplace === op.marketplace && prior.plugin === op.plugin,
+          ),
+      ),
+    ];
+  });
+  return installs;
 }

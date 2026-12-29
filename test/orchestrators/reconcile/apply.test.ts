@@ -12696,6 +12696,39 @@ const RESET_LABELLED_CONTEXT = {
 };
 
 describe("createRebuildScopePass", () => {
+  test("the rebuild adds the marketplace and changes the key before installing", async (t) => {
+    // arrange
+    const { cwd, project } = await createHermeticScopes(t, "rebuild-rename");
+    const { manifestPath, marketplaceRoot } = await writeMarketplaceSource(cwd, "mp-src", "mp", {
+      next: {},
+    });
+    await writeUnder(
+      manifestPath,
+      JSON.stringify({
+        name: "mp",
+        owner: { name: "fixtures" },
+        plugins: [{ name: "next", source: "./plugins/next" }],
+        renames: { old: "next" },
+      }),
+    );
+    await writeUnder(
+      project.baseConfigJsonPath,
+      configBytes({ marketplaces: { mp: { source: marketplaceRoot } }, plugins: { "old@mp": {} } }),
+    );
+
+    // act
+    const { outcomes } = await rebuildProjectScope(cwd);
+
+    // assert
+    assert.deepEqual(
+      outcomes.map((row) => row.kind),
+      ["mp-added", "plugin-key-changed", "plugin-installed"],
+    );
+    assert.equal((await recordFor(project, "mp", "next"))?.enabled, true);
+    const bytes = await readFile(project.baseConfigJsonPath, "utf8");
+    assert.deepEqual((JSON.parse(bytes) as { plugins: unknown }).plugins, { "next@mp": {} });
+  });
+
   test("RST-07: a bare entry whose manifest defaults to disabled installs enabled, keeps the config bytes, and notifies nothing", async (t) => {
     // arrange
     const { cwd, project, baseBytes } = await seedDeclaredScope(
