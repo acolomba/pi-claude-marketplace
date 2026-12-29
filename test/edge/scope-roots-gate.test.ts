@@ -111,6 +111,8 @@ const WRITING_ROUTES: readonly GatedRoute[] = [
   { commandId: "plugin info", args: '"--fetch" demo@fixtures' },
   { commandId: "plugin autoapply", args: "on" },
   { commandId: "plugin autoapply", args: "off --scope user" },
+  { commandId: "plugin autoapply", args: "inherit" },
+  { commandId: "plugin autoapply", args: "--local --scope project inherit" },
   { commandId: "plugin configure", args: "demo@fixtures mode=slow" },
   { commandId: "plugin configure", args: "demo@fixtures mode" },
   { commandId: "plugin configure", args: "", writeIntent: true },

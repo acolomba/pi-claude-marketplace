@@ -43,13 +43,13 @@ const READ_ONLY_COMMAND_IDS: ReadonlySet<CommandId> = new Set<CommandId>([
 ]);
 
 // The commands that only read unless one of their tokens asks for a write:
-// `info --fetch` fills the clone cache, and `autoapply on|off` writes a config.
+// `info --fetch` fills the clone cache, and `autoapply on|off|inherit` changes a setting.
 const WRITING_TOKENS: ReadonlyMap<CommandId, ReadonlySet<string>> = new Map<
   CommandId,
   ReadonlySet<string>
 >([
   ["plugin info", new Set(["--fetch"])],
-  ["plugin autoapply", new Set(["on", "off"])],
+  ["plugin autoapply", new Set(["on", "off", "inherit"])],
 ]);
 
 // With zero or one token, `configure` only lists options.
