@@ -440,7 +440,7 @@ describe("readNeeders", () => {
       needers: [],
     });
   });
-  test("an unreadable holder warns when the command needs no index", async (t) => {
+  test("an unreadable holder blocks even a full removal", async (t) => {
     // arrange
     const { locations, state, record } = await fixture(t, { app: {} });
     const other = marketplaceRecord("spare", "project", record.marketplaceRoot, {
@@ -463,18 +463,11 @@ describe("readNeeders", () => {
     });
 
     // assert
-    assert.deepStrictEqual(preview, {
-      kind: "known",
-      sourceKey: sourceDigest([record.source, record.marketplaceRoot]),
-      declarations: [{ layer: "Base", sourceKey: undefined, plugins: [] }],
-      layerOnly: false,
-      undeclared: true,
-      held: [],
-      removed: ["app@tools"],
-      kept: [],
-      unused: [],
-      unsure: { kind: "unknown", declarer: "one@spare" },
-    });
+    assert.deepStrictEqual(preview, { kind: "blocked", declarer: "one@spare" });
+    assert.deepStrictEqual(
+      await readNeeders({ scope: "project", cwd: record.marketplaceRoot, names: ["app@tools"] }),
+      { kind: "unknown", declarer: "one@spare" },
+    );
   });
   for (const disabled of [true, false]) {
     test(

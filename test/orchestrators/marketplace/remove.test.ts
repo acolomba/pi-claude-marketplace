@@ -3722,7 +3722,7 @@ test("the saved fact includes an installation in a layer added after confirmatio
 for (const dependency of [false, true]) {
   for (const broken of ["neither", "tools", "spare"]) {
     test(
-      "PBM-06: preview agrees with removal for dependency " +
+      "PBM-06: browser and typed removal check dependency " +
         String(dependency) +
         " and broken catalog " +
         broken,
@@ -3779,12 +3779,13 @@ for (const dependency of [false, true]) {
 
         // assert
         const blocked = dependency && broken !== "neither";
-        assert.equal(preview.kind, blocked ? "blocked" : "known");
+        assert.equal(preview.kind, blocked || broken === "spare" ? "blocked" : "known");
         assert.equal(after.marketplaces.tools !== undefined, blocked);
         assert.ok(after.marketplaces.spare);
         if (preview.kind === "known") {
           assert.deepEqual(preview.removed, ["app@tools"]);
-          assert.equal(preview.unsure?.declarer, broken === "spare" ? "one@spare" : undefined);
+        } else {
+          assert.equal(preview.declarer, broken === "spare" ? "one@spare" : "app@tools");
         }
 
         notification.verifyInteractions();

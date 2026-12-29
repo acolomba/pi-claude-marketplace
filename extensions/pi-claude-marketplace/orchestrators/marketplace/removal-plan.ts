@@ -376,7 +376,6 @@ export type MarketRemovalPreview =
       readonly undeclared?: true;
       readonly held: readonly HeldRemoval[];
       readonly unused: readonly string[];
-      readonly unsure?: Extract<Needers, { kind: "unknown" }>;
     });
 
 /** Reads the same plan without a lock. The command decides again with the lock held. */
@@ -409,10 +408,10 @@ export async function previewMarketplaceRemoval({
       marketplace: name,
       targetIsLocal: local,
       orchestrated: false,
+      checkDependents: true,
       target: cfg.status === "valid" ? cfg.config : { schemaVersion: 1 },
     });
-    const { layerOnly, removed, kept, held } = plan;
-    const read = await readNeeders({ cwd, scope, names: held.length ? [] : removed });
+    const { layerOnly, removed, kept, held, needers } = plan;
 
     return {
       kind: "known",
@@ -426,9 +425,7 @@ export async function previewMarketplaceRemoval({
         ? { undeclared: true as const }
         : {}),
       unused: removed.slice(plan.entries.length),
-      ...(read.kind === "unknown"
-        ? { unsure: read }
-        : read.needers.length > 0 && { needers: read.needers }),
+      ...(needers && { needers }),
     };
   } catch (error: unknown) {
     hookDebugLog("marketplace removal preview: " + errorMessage(error), "browse");
