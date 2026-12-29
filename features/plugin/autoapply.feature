@@ -751,3 +751,124 @@ Feature: Plugin autoapply
     Then the results list these marketplaces and plugins:
       | marketplace name | marketplace scope | id            | name | status    | reasons | scope   | version |
       | fixtures         | project           | demo@fixtures | demo | installed |         | project | 1.0.0   |
+
+  Rule: Inherit reports the setting that takes effect after each clear
+
+    Background:
+      Given pi runs with the scripted model and saves its session
+      Given a config in scope user and layer base, with this text:
+        """
+        {"autoapply":true}
+        """
+      Given a config in scope project and layer local, with this text:
+        """
+        {"autoapply":false,"future":"private-marker"}
+        """
+
+    Scenario: Inherit reports the resulting setting in the terminal
+      When the user runs "/claude:plugin autoapply --scope project inherit --local" in pi's terminal
+      Then pi's terminal shows this result of the command:
+        """
+        Autoapply: on (claude-plugins.json [user])
+
+        claude-plugins.local.json [project]: not set
+        """
+      When the user types "/claude:plugin autoapply inherit" in pi's terminal and presses "Enter"
+      Then pi's terminal shows this result of the command:
+        """
+        Autoapply: off (default)
+
+        claude-plugins.json [user]: not set
+        """
+
+    Scenario: Inherit reports no output in print mode and clears each setting
+      When the user runs "/claude:plugin autoapply --local inherit --scope project" in pi's print mode
+      Then pi's print mode exits with code 0 and prints nothing
+      Then the "claude-plugins.local.json" file of the project scope holds this text:
+        """
+        {
+          "future": "private-marker"
+        }
+
+        """
+      Then the "claude-plugins.json" file of the user scope holds this text:
+        """
+        {"autoapply":true}
+        """
+      When the user runs "/claude:plugin autoapply inherit" in pi's print mode
+      Then pi's print mode exits with code 0 and prints nothing
+      Then the "claude-plugins.json" file of the user scope holds this text:
+        """
+        {}
+
+        """
+
+    Scenario: Inherit reports the resulting setting in rpc mode
+      When the user runs "/claude:plugin autoapply inherit --scope project --local"
+      Then the result comes from the autoapply command
+      Then the result has these fields:
+        | kind         | autoapply-status                                         |
+        | severity     | info                                                     |
+        | needs reload | false                                                    |
+        | enabled      | true                                                     |
+        | source scope | user                                                     |
+        | source file  | claude-plugins.json                                      |
+        | files        | [{"scope":"project","file":"claude-plugins.local.json"}] |
+      When the user runs "/claude:plugin autoapply inherit"
+      Then the result comes from the autoapply command
+      Then the result has these fields:
+        | kind         | autoapply-status                                |
+        | severity     | info                                            |
+        | needs reload | false                                           |
+        | enabled      | false                                           |
+        | files        | [{"scope":"user","file":"claude-plugins.json"}] |
+
+    Scenario: Inherit reports the resulting setting in json mode
+      When the user runs "/claude:plugin autoapply --local --scope project inherit" in pi's json mode
+      Then the result comes from the autoapply command
+      Then the result has these fields:
+        | kind         | autoapply-status                                         |
+        | severity     | info                                                     |
+        | needs reload | false                                                    |
+        | enabled      | true                                                     |
+        | source scope | user                                                     |
+        | source file  | claude-plugins.json                                      |
+        | files        | [{"scope":"project","file":"claude-plugins.local.json"}] |
+      When the user runs "/claude:plugin autoapply inherit" in pi's json mode
+      Then the result comes from the autoapply command
+      Then the result has these fields:
+        | kind         | autoapply-status                                |
+        | severity     | info                                            |
+        | needs reload | false                                           |
+        | enabled      | false                                           |
+        | files        | [{"scope":"user","file":"claude-plugins.json"}] |
+
+    Scenario: An absent Autoapply key leaves both a missing file and an existing file untouched
+      Given a config in scope user and layer local, with this text:
+        """
+        {  "future": "private-marker" }
+        """
+      Given the config bytes of the user scope are remembered
+      Given the config bytes of the project scope are remembered
+      When the user runs "/claude:plugin autoapply inherit --scope project" in pi's json mode
+      Then the result comes from the autoapply command
+      Then the result has these fields:
+        | kind         | autoapply-status                                   |
+        | severity     | info                                               |
+        | needs reload | false                                              |
+        | enabled      | false                                              |
+        | source scope | project                                            |
+        | source file  | claude-plugins.local.json                          |
+        | files        | [{"scope":"project","file":"claude-plugins.json"}] |
+      When the user runs "/claude:plugin autoapply --local inherit"
+      Then the result comes from the autoapply command
+      Then the result has these fields:
+        | kind         | autoapply-status                                      |
+        | severity     | info                                                  |
+        | needs reload | false                                                 |
+        | enabled      | false                                                 |
+        | source scope | project                                               |
+        | source file  | claude-plugins.local.json                             |
+        | files        | [{"scope":"user","file":"claude-plugins.local.json"}] |
+      Then the config bytes of the user scope are unchanged
+      Then the config bytes of the project scope are unchanged
