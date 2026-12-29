@@ -7,6 +7,8 @@ import { describe, test, type TestContext } from "node:test";
 import { pathSource } from "../../../extensions/pi-claude-marketplace/domain/source.ts";
 import { resolveOptions } from "../../../extensions/pi-claude-marketplace/domain/user-config.ts";
 import { createGitHubCloneNotes } from "../../../extensions/pi-claude-marketplace/orchestrators/github-transport.ts";
+import { defaultPluginTransportContext } from "../../../extensions/pi-claude-marketplace/orchestrators/marketplace/shared.ts";
+import { resolvePluginPin } from "../../../extensions/pi-claude-marketplace/orchestrators/plugin/clone-cache.ts";
 import {
   addedMarketplaceBlocks,
   cascadeStagingDiagnostics,
@@ -779,14 +781,86 @@ describe("promotion", () => {
     assert.match(await readFile(locations.baseConfigJsonPath, "utf8"), /"app@mp": \{\}/u);
   });
 
-  test("D-PG10-10: re-materializes a disabled dependency and carries its resolved version and options", async (t) => {
+  for (const tag of [{}, { resolvedVersion: "1.2.3" }]) {
+    test(`promotion pins the installed commit and retains the release tag for ${JSON.stringify(tag)}`, async (t) => {
+      // arrange
+      const { cwd, locations } = await tempLocations(t, "install-results-promotion-git-");
+      const { ctx, run } = makeCtx();
+      const transportContext = defaultPluginTransportContext({});
+      const sha = "a".repeat(40);
+      const record = pluginRecord({
+        provenance: "dependency",
+        enabled: false,
+        resolvedSha: sha,
+        ...tag,
+      });
+      const marketplace = await seedMarketplaceRecord({
+        cwd,
+        marketplace: "mp",
+        plugins: { app: record },
+        scope: "project",
+      });
+      const source = { source: "github", repo: "acme/app" };
+      await writeFile(
+        marketplace.manifestPath,
+        JSON.stringify({ name: "mp", plugins: [{ name: "app", source }] }),
+      );
+      const root = path.join(marketplace.marketplaceRoot, "plugins", "app");
+
+      // act
+      const promotion = await promoteDependencyRecord({
+        opts: {
+          ctx,
+          run,
+          scope: "project",
+          cwd,
+          marketplace: "mp",
+          plugin: "app",
+          transportContext,
+          cloneCacheSeam: {
+            resolvePluginPin,
+            materializePluginClone: ({ pin, transport }) => {
+              assert.strictEqual(pin, sha);
+              assert.strictEqual(transport.notes, transportContext.notes);
+              assert.strictEqual(transport.subject, "app@mp");
+              return Promise.resolve(root);
+            },
+            materializeOrRefreshPluginMirror: () =>
+              Promise.reject(new Error("Unexpected mirror refresh")),
+            materializePluginCommitCopy: () => Promise.reject(new Error("Unexpected mirror copy")),
+          },
+        },
+        state: { schemaVersion: STATE_SCHEMA_VERSION, marketplaces: { mp: marketplace } },
+        locations,
+        orchestrated: true,
+        config: {
+          current: { schemaVersion: 1 },
+          other: { schemaVersion: 1 },
+          targetIsLocal: false,
+        },
+        capture: { rollbackPartials: [], version: undefined },
+        transaction: { runPhases, withLockedStateTransaction },
+        sink: { mcpConfigNotices: [] },
+        env: {},
+        removalOps: REMOVAL_OPS,
+      });
+
+      // assert
+      const installed = marketplace.plugins.app;
+      assert.strictEqual(promotion?.version, "1.2.3");
+      assert.strictEqual(installed?.resolvedSha, sha);
+      assert.strictEqual(installed?.resolvedVersion, tag.resolvedVersion);
+      assert.strictEqual(installed?.resolvedSource, root);
+    });
+  }
+
+  test("promoting a disabled path dependency records its current manifest version and options", async (t) => {
     // arrange
     const { cwd, locations } = await tempLocations(t, "install-results-promotion-disabled-");
     const { ctx, run } = makeCtx();
     const record = pluginRecord({
       provenance: "dependency",
       enabled: false,
-      resolvedVersion: "1.2.3",
     });
     const marketplaceRoot = path.join(cwd, "market");
     record.resolvedSource = path.join(marketplaceRoot, "plugins", "app");
@@ -801,7 +875,7 @@ describe("promotion", () => {
     } as const;
     await writeFile(
       path.join(record.resolvedSource, ".claude-plugin", "plugin.json"),
-      JSON.stringify({ name: "app", version: "1.2.3", userConfig }),
+      JSON.stringify({ name: "app", version: "2.0.0", userConfig }),
     );
     const state: ExtensionState = {
       schemaVersion: STATE_SCHEMA_VERSION,
@@ -844,7 +918,8 @@ describe("promotion", () => {
       })),
       [{ key: "app@mp", options: resolveOptions(userConfig), hasStagedHooks: false }],
     );
-    assert.strictEqual(promotion?.version, "1.2.3");
+    assert.strictEqual(promotion?.version, "2.0.0");
+    assert.strictEqual(state.marketplaces.mp?.plugins.app?.version, "2.0.0");
     assert.deepStrictEqual(sink.mcpConfigNotices, []);
   });
 

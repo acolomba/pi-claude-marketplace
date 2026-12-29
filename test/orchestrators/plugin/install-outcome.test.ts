@@ -556,6 +556,57 @@ test("unwinds when the marketplace disappears before state commit", async (t) =>
   assert.deepStrictEqual(capture, { rollbackPartials: [], version: "0.0.1" });
 });
 
+for (const { name, stored, choice, expected } of [
+  { name: "a new install", stored: undefined, choice: { mapModel: true }, expected: true },
+  { name: "a disabled plugin", stored: { mapModel: true }, choice: {}, expected: true },
+  {
+    name: "a new choice",
+    stored: { mapModel: true },
+    choice: { mapModel: false },
+    expected: false,
+  },
+  { name: "an older record", stored: {}, choice: {}, expected: false },
+]) {
+  test(`records the model mapping used to stage an agent for ${name}`, async (t) => {
+    // arrange
+    const { cwd } = await createHermeticEnvironment(t, "install-model-");
+    const seeded = await seedPlugin(cwd, {
+      preinstalled: stored !== undefined,
+      components: { agents: ["helper"] },
+    });
+    const plugins = seeded.state.marketplaces.marketplace?.plugins;
+    assert.ok(plugins);
+    if (plugins.empty !== undefined && stored !== undefined) {
+      Object.assign(plugins.empty, stored);
+    }
+
+    await writeFile(
+      path.join(seeded.pluginRoot, "agents", "helper.md"),
+      "---\nname: helper\ndescription: Helps.\nmodel: sonnet\n---\n\nBody.\n",
+    );
+    const locations = locationsFor("project", cwd);
+
+    // act
+    const result = await runInstallLedger(seeded.state, locations, {
+      ...skillsLedgerOptions(cwd),
+      allowExistingRecord: plugins.empty !== undefined,
+      ...choice,
+    });
+
+    // assert
+    assert.strictEqual(result.kind, "installed");
+    assert.strictEqual(plugins.empty?.mapModel, expected);
+    const file = await readFile(
+      path.join(locations.agentsDir, "pi-claude-marketplace-empty-helper.md"),
+      "utf8",
+    );
+    assert.deepStrictEqual(
+      file.match(/^model: .*$/gm),
+      expected ? ["model: claude-sonnet-5-5"] : null,
+    );
+  });
+}
+
 test("preserves installedAt while replacing an existing disabled record", async (t) => {
   // arrange
   const environment = await createHermeticEnvironment(t, "install-outcome-existing-");
@@ -1252,6 +1303,8 @@ test("a failed install commit leaves the old record without either agent require
   });
   const plugins = seeded.state.marketplaces.marketplace?.plugins;
   assert.ok(plugins !== undefined);
+  assert.ok(plugins.empty);
+  plugins.empty.mapModel = true;
   const previous = structuredClone(plugins);
   Object.freeze(plugins);
   const locations = locationsFor("project", environment.cwd);

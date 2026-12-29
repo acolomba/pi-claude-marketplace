@@ -107,6 +107,8 @@ const PLUGIN_INSTALL_RECORD_SCHEMA = Type.Object({
   // carries the tag's commit. OPTIONAL and additive -- NO schemaVersion bump
   // (the resolvedSha precedent). Absent when no range selected a tag.
   resolvedVersion: Type.Optional(Type.String()),
+  // Older records carry no choice. Enable then uses the agent bridge's default.
+  mapModel: Type.Optional(Type.Boolean()),
   // D-RG6-07 / HMAT-01: how many staged skills and commands of the plugin
   // fork, so a row names pi-subagents when it is missing. OPTIONAL and
   // additive -- NO schemaVersion bump (the resolvedSha precedent, GEN-01).

@@ -4,6 +4,94 @@ Feature: Plugin model tools
   and neither tool changes anything. A scripted model stands in for the model and calls the tools, and
   local marketplaces and a loopback git host stand in for published ones.
 
+  Scenario: A mapped agent keeps its model after disable and enable
+    Given pi runs with the scripted model and these companions:
+      | companion    |
+      | pi-subagents |
+    Given pi-subagents hides its builtin agents
+    Given the marketplace "fixtures" is published as a dir source
+    Given the marketplace "fixtures" offers these plugins:
+      | name  | version |
+      | demo  | 1.0.0   |
+      | plain | 1.0.0   |
+    Given the published plugin "demo" of the marketplace "fixtures" has these agents:
+      | file      | name   | description          | model  | body             |
+      | helper.md | helper | Helps with the task. | sonnet | Answer the task. |
+    Given the published plugin "plain" of the marketplace "fixtures" has these agents:
+      | file      | name   | description          | model  | body             |
+      | helper.md | helper | Helps with the task. | sonnet | Answer the task. |
+    Given the marketplace "fixtures" is added to the user scope
+    Given the user has run "/claude:plugin install demo@fixtures --scope user --map-model"
+    Given the user has run "/claude:plugin install plain@fixtures --scope user"
+    Given the user has run "/claude:plugin disable demo@fixtures --scope user"
+    Given the user has run "/claude:plugin disable plain@fixtures --scope user"
+    Given the user has run "/claude:plugin enable demo@fixtures --scope user"
+    Given the user has run "/claude:plugin enable plain@fixtures --scope user"
+    Given the scripted model plays these steps:
+      | reply                  | tool            | arguments                |
+      |                        | subagent_agents | {"agent":"demo:helper"}  |
+      |                        | subagent_agents | {"agent":"plain:helper"} |
+      | The agents are listed. |                 |                          |
+    When the user reloads pi
+    Then the agents folder of the user scope holds the file "pi-claude-marketplace-demo-helper.md" with this text:
+      """
+      ---
+      name: demo:helper
+      description: Helps with the task.
+      aliases: pi-claude-marketplace-demo-helper
+      model: claude-sonnet-5-5
+      allowNestedSubagents: true
+      systemPromptMode: replace
+      inheritProjectContext: true
+      inheritSkills: true
+      advertise: true
+      provenance:
+        generatedBy: pi-claude-marketplace
+        sourcePlugin: demo
+        sourceAgent: helper
+        sourcePath: {home}/marketplaces/fixtures/plugins/demo/agents/helper.md
+        originalModel: sonnet
+        droppedFields: []
+        droppedTools: []
+        warnings: []
+      ---
+
+      Answer the task.
+      """
+    Then the agents folder of the user scope holds the file "pi-claude-marketplace-plain-helper.md" with this text:
+      """
+      ---
+      name: plain:helper
+      description: Helps with the task.
+      aliases: pi-claude-marketplace-plain-helper
+      allowNestedSubagents: true
+      systemPromptMode: replace
+      inheritProjectContext: true
+      inheritSkills: true
+      advertise: true
+      provenance:
+        generatedBy: pi-claude-marketplace
+        sourcePlugin: plain
+        sourceAgent: helper
+        sourcePath: {home}/marketplaces/fixtures/plugins/plain/agents/helper.md
+        droppedFields: []
+        droppedTools: []
+        warnings: []
+      ---
+
+      Answer the task.
+      """
+    When the user prompts "List the agents."
+    Then the model call 3 receives these messages:
+      | role        | text                                                                                                                                                                                                                                                                                                                   |
+      | user        | List the agents.                                                                                                                                                                                                                                                                                                       |
+      | assistant   | tool call subagent_agents {"agent":"demo:helper"}                                                                                                                                                                                                                                                                      |
+      | tool result | subagent_agents returned: agent demo:helper\npath {agent dir}/agents/pi-claude-marketplace-demo-helper.md\ndescription Helps with the task.\naliases pi-claude-marketplace-demo-helper\nmodel claude-sonnet-5-5\nsystem prompt mode replace\ninherit project context true\ninherit skills true\nsystem prompt:\nAnswer the task. |
+      | assistant   | tool call subagent_agents {"agent":"plain:helper"}                                                                                                                                                                                                                                                                     |
+      | tool result | subagent_agents returned: agent plain:helper\npath {agent dir}/agents/pi-claude-marketplace-plain-helper.md\ndescription Helps with the task.\naliases pi-claude-marketplace-plain-helper\nsystem prompt mode replace\ninherit project context true\ninherit skills true\nsystem prompt:\nAnswer the task.             |
+
+  Rule: List tools report the marketplaces and plugins without changing them
+
   Background:
     Given pi runs with the scripted model
     Given the git repository "ghp" holds these plugins:

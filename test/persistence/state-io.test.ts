@@ -1724,6 +1724,12 @@ test("ignores a non-string reconciliation stamp", async (t) => {
 
 for (const { name, plugin, expectedError } of [
   {
+    name: "a non-boolean model mapping",
+    expectedError:
+      "saveState refused: in-memory state failed schema validation: /marketplaces/catalog/plugins/plugin/mapModel: must be boolean",
+    plugin: { ...storedPlugin({ mcpServerConfigs: [], userConfig: null }), mapModel: "true" },
+  },
+  {
     name: "a plugin without hooks",
     expectedError:
       "saveState refused: in-memory state failed schema validation: /marketplaces/catalog/plugins/plugin/resources: must have required properties hooks",
@@ -1917,6 +1923,27 @@ function stateWithPlugin(plugin: PluginInstallRecord): ExtensionState {
       },
     },
   };
+}
+
+for (const mapping of [{}, { mapModel: true }, { mapModel: false }]) {
+  test(`loads the stored model choice unchanged for ${JSON.stringify(mapping)}`, async (t) => {
+    // arrange
+    const root = await createExtensionRoot(t, "state-io-model-");
+    const stored = stateWithPlugin({
+      ...storedPlugin({ mcpServerConfigs: [], userConfig: null }),
+      ...mapping,
+    });
+    const file = path.join(root, "state.json");
+    const bytes = JSON.stringify(stored);
+    await writeFile(file, bytes);
+
+    // act
+    const loaded = await loadState(root);
+
+    // assert
+    assert.deepStrictEqual(loaded, stored);
+    assert.strictEqual(await readFile(file, "utf8"), bytes);
+  });
 }
 
 function storedPlugin(
