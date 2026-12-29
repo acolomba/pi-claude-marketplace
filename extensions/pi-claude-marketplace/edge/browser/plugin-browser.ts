@@ -3499,6 +3499,14 @@ export class PluginBrowser {
     const shown = this.tab === "Browse" ? this.scope : undefined;
     return catalog ? marketOf(catalog.page)?.scope : shown;
   }
+  /** Only the page that submitted a command knows whether it came from a detail action. */
+  private optionOrigin({ action }: Command): EndedOperation["origin"] {
+    if (this.page.kind === "form" && (action === "install" || action === "enable")) {
+      return action;
+    }
+
+    return this.page.kind === "detail" && action === "enable" ? "enable" : undefined;
+  }
   /**
    * Runs an operation and shows its result. The session has the message before
    * the lists are read again, so that closing the browser cannot lose it.
@@ -3508,9 +3516,7 @@ export class PluginBrowser {
     work: Work,
     run: (work: Work) => Promise<Outcome | undefined>,
   ): Promise<void> {
-    // An install of one marked plugin runs the same command as a detail install.
-    const origin =
-      this.page.kind === "form" && this.page.operation === "install" ? "install" : undefined;
+    const origin = this.optionOrigin(submitted);
     const outcome = await run(work);
     work.cancel = undefined;
     if (!outcome) {

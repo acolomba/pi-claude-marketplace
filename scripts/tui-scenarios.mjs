@@ -812,6 +812,22 @@ async function replay(Browser, scenario, ansiPalette) {
 // From these steps on, only Pi can run the scenario. The pin has a Help page and
 // no typed command.
 const firstOnlyInPi = new Map([
+  [
+    "Disabled details open Configure options for the selected scope",
+    'the user presses "Down Enter End Up" in the plugin browser',
+  ],
+  [
+    "Explicit Enable asks even for an unset optional default",
+    "the user presses enter to open the plugin options",
+  ],
+  [
+    "Space enables without a form",
+    'the browser reports "✓ Enabled app." and "❯ ● app (installed)" with reload',
+  ],
+  [
+    "A late result cannot replace another page",
+    "the user confirms while the companion read is pending",
+  ],
   ["An unset option needs no consent to a partial install", "the plugin browser shows these rows:"],
   [
     "A detail install asks for a missing required value",

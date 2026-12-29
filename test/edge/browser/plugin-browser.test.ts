@@ -18220,3 +18220,69 @@ test("an installation with no options keeps its original result", async () => {
   assert.deepStrictEqual(sessions, []);
   assert.equal(view.session.messages.length, 1);
 });
+
+for (const { title, keys, success, expected } of [
+  {
+    title: "explicit Enable offers options after the command succeeds",
+    keys: [right, enter, enter],
+    success: true,
+    expected: ["enable"],
+  },
+  {
+    title: "Space on Installed enables without opening options",
+    keys: [right, " "],
+    success: true,
+    expected: [],
+  },
+  {
+    title: "a failed Enable never opens options",
+    keys: [right, enter, enter],
+    success: false,
+    expected: [],
+  },
+] as const) {
+  test(title, async () => {
+    // arrange
+    const sessions: string[] = [];
+    const view = setup([market([disabled])], {
+      refresh: () => Promise.resolve([market([success ? enabled : disabled])]),
+      perform: ({ action }) =>
+        Promise.resolve(outcome({ success: action === "info" || success, info: optionsInfo() })),
+      configure(_target, origin) {
+        sessions.push(origin);
+        return Promise.resolve(undefined);
+      },
+    });
+
+    // act
+    await view.press(...keys);
+
+    // assert
+    assert.equal(view.calls.filter(({ action }) => action === "enable").length, 1);
+    assert.deepStrictEqual(sessions, expected);
+    assert.equal(view.session.work, undefined);
+  });
+}
+
+test("Enable without options keeps its original message", async () => {
+  // arrange
+  const sessions: Scope[] = [];
+  const view = setup([market([disabled])], {
+    refresh: () => Promise.resolve([market([enabled])]),
+    configure(target) {
+      sessions.push(target.scope);
+      return Promise.resolve(undefined);
+    },
+  });
+
+  // act
+  const detail = await view.press(right, enter, enter);
+
+  // assert
+  assert.match(detail, /❯ Disable plugin/u);
+  assert.deepStrictEqual(sessions, []);
+  assert.deepStrictEqual(
+    view.session.messages.map(({ lines }) => lines),
+    [["Enabled fmt."]],
+  );
+});

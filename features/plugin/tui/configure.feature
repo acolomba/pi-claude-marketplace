@@ -89,6 +89,10 @@ Feature: Plugin TUI configure
     When the user presses "Enter" in the plugin options
     Then the plugin options return to the browser
     Then the browser reports "✓ Configured app." and "❯ Configure options" with reload
+    When the user presses "Home Enter" in the plugin browser
+    Then the browser reports "✓ Disabled app." and "❯ Enable plugin" with reload
+    When the user presses "Enter" in the plugin browser
+    Then the browser reports "✓ Enabled app." and "❯ Disable plugin" with reload
     When the user presses "Escape Escape" in the plugin browser
     Then the plugin picker is closed without a duplicate notice
     Then the installation record of the project scope holds these plugins:
@@ -295,3 +299,220 @@ Feature: Plugin TUI configure
       | id        | version | enabled |
       | app@tools | 1.0.0   | true    |
       | lib@tools | 1.0.0   | true    |
+
+  Scenario: Disabled details open Configure options for the selected scope
+    Given the marketplace "tools" is published as a dir source
+    Given the marketplace "tools" offers these plugins:
+      | name | version |
+      | app  | 1.0.0   |
+    Given the published plugin "app" of the marketplace "tools" has the file ".claude-plugin/plugin.json" with this text:
+      """
+      {
+        "name": "app",
+        "version": "1.0.0",
+        "userConfig": {
+          "mode": { "type": "string", "title": "Mode", "description": "The mode." },
+          "token": { "type": "string", "title": "Token", "description": "The token.", "sensitive": true }
+        }
+      }
+      """
+    Given the marketplace "tools" is added to the user scope
+    Given the user has run "/claude:plugin install app@tools --scope user"
+    Given the user has run "/claude:plugin disable app@tools --scope user"
+    Given the user has run "/claude:plugin install app@tools --scope project"
+    Given the user has run "/claude:plugin configure app@tools token=old-J7qx96"
+    When the user opens the plugin picker with "/claude:plugin browse" in pi's terminal
+    When the user presses "Right" in the plugin browser
+    Then the plugin browser shows these rows:
+      """
+      ❯ ● app (installed)  @tools  [project]
+      ◍ app (disabled)  @tools  [user]
+      1\u20132 of 2
+      """
+    When the user presses "Down Enter End Up" in the plugin browser
+    When the user starts recording the plugin options
+    When the user presses enter to open the plugin options
+    Then the plugin options show these rows:
+      """
+      Configure app@tools [user]
+      ❯ Mode (mode) · optional, unset
+      Token (token) · optional, sensitive, set  (unchanged)
+      Save
+      The mode.
+      ↑↓ Move · Enter Next · Esc Cancel
+      """
+    When the user types "steady" in the plugin options
+    When the user presses "Enter" in the plugin options
+    When the user types "K79pxY" in the plugin options
+    Then the plugin options show these rows:
+      """
+      Configure app@tools [user]
+      Mode (mode) · optional, unset  steady
+      ❯ Token (token) · optional, sensitive, set  ******
+      Save
+      The token.
+      ↑↓ Move · Enter Save · Esc Cancel
+      """
+    When the user presses "Ctrl+U Ctrl+Y Enter" in the plugin options
+    Then the plugin options return to the browser
+    Then the browser reports "✓ Configured app." and "❯ Configure options" with reload
+    When the user presses "Escape Right Right Enter" in the plugin browser
+    Then the plugin browser shows these rows:
+      """
+      ‹ Message
+      Configured app.
+      Scope: [user]
+      ❯ Open plugin
+      Dismiss message
+      Changes applied. Reload now ^R
+      """
+    When the user presses "Escape Left Left" in the plugin browser
+    When the user types "a" in the plugin browser
+    When the user presses "Ctrl+Y" in the search field
+    Then the search field shows "a|"
+    When the user presses "Escape Escape Escape" in the plugin browser
+    Then the plugin picker is closed without a duplicate notice
+    Then no terminal frame or output contains "old-J7qx96 J7qx96 K79pxY K79 pxY"
+    Then of all files below the home, the agent folder, and the project, these hold "K79pxY":
+      | file                                    |
+      | {agent dir}/claude-plugins.secrets.json |
+    Then the "claude-plugins.json" file of the user scope holds this "pluginConfigs" member:
+      """
+      { "app@{home}/marketplaces/tools": { "marketplace": "tools", "options": { "mode": "steady" } } }
+      """
+
+  Scenario: Explicit Enable asks even for an unset optional default
+    Given the marketplace "tools" is published as a dir source
+    Given the marketplace "tools" offers these plugins:
+      | name | version |
+      | app  | 1.0.0   |
+    Given the published plugin "app" of the marketplace "tools" has the file ".claude-plugin/plugin.json" with this text:
+      """
+      {
+        "name": "app",
+        "version": "1.0.0",
+        "userConfig": {
+          "mode": { "type": "string", "title": "Mode", "description": "The mode.", "default": "fast" },
+          "token": { "type": "string", "title": "Token", "description": "The token.", "sensitive": true }
+        }
+      }
+      """
+    Given the marketplace "tools" is added to the project scope
+    Given the user has run "/claude:plugin install app@tools --scope project"
+    Given the user has run "/claude:plugin disable app@tools --scope project"
+    Given the user has written the secrets file of the user scope by hand with the mode 600 and this text:
+      """
+      { "pluginSecrets": { "app@{home}/marketplaces/tools": { "options": { "token": "dummy-value-7" } } } }
+      """
+    Given the config bytes of the user scope are remembered
+    When the user opens the plugin picker with "/claude:plugin browse" in pi's terminal
+    When the user presses "Right" in the plugin browser
+    Then the plugin browser shows these rows:
+      """
+      ❯ ◍ app (disabled)  @tools  [project]
+      1\u20131 of 1
+      """
+    When the user presses "Enter" in the plugin browser
+    When the user presses enter to open the plugin options
+    Then the plugin options show these rows:
+      """
+      Configure app@tools [project]
+      ❯ Mode (mode) · optional, unset
+      Save
+      The mode.
+      ↑↓ Move · Enter Save · Esc Cancel
+      """
+    When the user types "cancelled" in the plugin options
+    When the user presses "Escape" in the plugin options
+    Then the plugin options return to the browser
+    Then the browser reports "✓ Enabled app." and "❯ Disable plugin" with reload
+    When the user presses "Escape Escape" in the plugin browser
+    Then the plugin picker is closed without a duplicate notice
+    Then the installation record of the project scope holds these plugins:
+      | id        | version | enabled |
+      | app@tools | 1.0.0   | true    |
+    Then the config bytes of the user scope are unchanged
+    Then the secrets file of the user scope has the mode 600 and this text:
+      """
+      { "pluginSecrets": { "app@{home}/marketplaces/tools": { "options": { "token": "dummy-value-7" } } } }
+      """
+
+  Scenario: Space enables without a form
+    Given the marketplace "tools" is published as a dir source
+    Given the marketplace "tools" offers these plugins:
+      | name | version |
+      | app  | 1.0.0   |
+    Given the published plugin "app" of the marketplace "tools" has the file ".claude-plugin/plugin.json" with this text:
+      """
+      {
+        "name": "app",
+        "version": "1.0.0",
+        "userConfig": {
+          "mode": { "type": "string", "title": "Mode", "description": "The mode.", "required": true }
+        }
+      }
+      """
+    Given the marketplace "tools" is added to the project scope
+    Given the user has run "/claude:plugin install app@tools --scope project"
+    Given the user has run "/claude:plugin disable app@tools --scope project"
+    When the user opens the plugin picker with "/claude:plugin browse" in pi's terminal
+    When the user presses "Right" in the plugin browser
+    Then the plugin browser shows these rows:
+      """
+      ❯ ◍ app (disabled)  @tools  [project]
+      1\u20131 of 1
+      """
+    When the user presses "Space" in the plugin browser
+    Then the browser reports "✓ Enabled app." and "❯ ● app (installed)" with reload
+    When the user presses "Enter End Up" in the plugin browser
+    When the user presses enter to open the plugin options
+    Then the plugin options show these rows:
+      """
+      Configure app@tools [project]
+      ❯ Mode (mode) · required, unset
+      Save
+      The mode.
+      ↑↓ Move · Enter Save · Esc Cancel
+      """
+    When the user presses "Escape" in the plugin options
+    Then the plugin options return to the browser
+    When the user presses "Escape Escape" in the plugin browser
+    Then the plugin picker is closed without a duplicate notice
+    Then the installation record of the project scope holds these plugins:
+      | id        | version | enabled |
+      | app@tools | 1.0.0   | true    |
+
+  Scenario: A late result cannot replace another page
+    Given the marketplace "tools" is published as a dir source
+    Given the marketplace "tools" offers these plugins:
+      | name | version |
+      | app  | 1.0.0   |
+    Given the published plugin "app" of the marketplace "tools" has the file ".claude-plugin/plugin.json" with this text:
+      """
+      {
+        "name": "app",
+        "version": "1.0.0",
+        "userConfig": {
+          "mode": { "type": "string", "title": "Mode", "description": "The mode.", "required": true }
+        }
+      }
+      """
+    Given the marketplace "tools" is added to the project scope
+    When the user opens the plugin picker with "/claude:plugin browse" in pi's terminal
+    Then the plugin browser shows these boxes:
+      """
+      ❯ [ ] ○ app (available)  @tools  [project]
+      """
+    When the user presses "Enter Enter" in the plugin browser
+    When the user confirms while the companion read is pending
+    Then the browser says "Installing app…" above its hints
+    When the user presses "Escape" while the browser works and sees "‹ app"
+    When the user presses "Escape" while the browser works and sees "❯ ○ app (available)  @tools  [project]"
+    When the user presses "Right" while the browser works and sees "No plugins installed. Install one from Browse."
+    When the pending browser read finishes
+    Then the browser reports "✓ Installed app." and "❯ ● app (installed)" with reload
+    When the user presses "Escape" in the plugin browser
+    Then the plugin picker is closed without a duplicate notice
+    Then the installation record of the project scope holds these plugins:
+      | id        | version | enabled |
+      | app@tools | 1.0.0   | true    |
