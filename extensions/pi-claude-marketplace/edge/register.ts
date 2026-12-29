@@ -84,6 +84,7 @@ import { makeImportHandler } from "./handlers/plugin/import.ts";
 import { makePluginInfoHandler } from "./handlers/plugin/info.ts";
 import { makeInstallHandler } from "./handlers/plugin/install.ts";
 import { makeListHandler } from "./handlers/plugin/list.ts";
+import { runOptionSession } from "./handlers/plugin/option-session.ts";
 import { makePendingHandler } from "./handlers/plugin/pending.ts";
 import { makePruneHandler } from "./handlers/plugin/prune.ts";
 import { makeReinstallHandler } from "./handlers/plugin/reinstall.ts";
@@ -248,7 +249,7 @@ export function registerClaudePluginCommand(
 
   const handlers: SubcommandHandlers = {
     bootstrap,
-    install,
+    install: makeInstallHandler(hooksRouting, deps.completionCache, runOptionSession),
     uninstall,
     prune,
     update,

@@ -3216,14 +3216,13 @@ test("a registered install drops the cache of its marketplace, and the next comp
   const ctx = mock<ExtensionCommandContext>({ exactParams: true, name: "command context" });
   const ui = mock<NotificationUi>({ exactParams: true, name: "command UI" });
   const notifications: Notification[] = [];
-  // ISO-03, GEN-03: the scope-roots check and the generation check read the
-  // working directory, then the handler.
+  // Both gates, the install handler and its options check read the working directory.
   when(() => ctx.cwd)
     .thenReturn(cwd)
-    .times(3);
+    .times(4);
   when(() => ctx.mode)
     .thenReturn("tui")
-    .times(3);
+    .times(4);
   when(() => ctx.ui)
     .thenReturn(ui)
     .times(1);
@@ -3336,14 +3335,13 @@ test("one soft-dep snapshot drives both the severity stamp and the markers of a 
   const ctx = mock<ExtensionCommandContext>({ exactParams: true, name: "command context" });
   const ui = mock<NotificationUi>({ exactParams: true, name: "command UI" });
   const notifications: Notification[] = [];
-  // ISO-03, GEN-03: the scope-roots check and the generation check read the
-  // working directory, then the handler.
+  // Both gates, the install handler and its options check read the working directory.
   when(() => ctx.cwd)
     .thenReturn(cwd)
-    .times(3);
+    .times(4);
   when(() => ctx.mode)
     .thenReturn("tui")
-    .times(3);
+    .times(4);
   when(() => ctx.ui)
     .thenReturn(ui)
     .times(1);

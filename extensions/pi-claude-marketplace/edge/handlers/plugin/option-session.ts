@@ -281,7 +281,10 @@ export async function runOptionSession(
       ...request,
       async interactive(entries, unread) {
         if (!entries.length || unread.length) {
-          await listPluginOptions(request);
+          if (origin === "manual") {
+            await listPluginOptions(request);
+          }
+
           return;
         }
 
