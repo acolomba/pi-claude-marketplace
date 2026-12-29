@@ -577,8 +577,17 @@
     {
       "id": "plugin.behavior.release-whose-engines-do-not-fit",
       "capability": "Passes over a release whose `engines` range leaves out the user's version of Claude Code, and installs an earlier release that fits.",
-      "state": "open",
-      "requirement": "PMNF-03",
+      "state": "shipped",
+      "scenarios": [
+        "features/plugin/engine-range.feature :: Installing a plugin from a git marketplace takes the newest release whose engines fit",
+        "features/plugin/engine-range.feature :: Installing a plugin takes an earlier release of its dependency that fits",
+        "features/plugin/engine-range.feature :: Installing a plugin whose dependency falls back installs what the earlier release needs",
+        "features/plugin/engine-range.feature :: Updating a plugin takes an earlier release that fits and is newer",
+        "features/plugin/engine-range.feature :: Updating a plugin never moves it down to an earlier release that fits",
+        "features/plugin/engine-range.feature :: Reinstalling a plugin that was installed at an earlier release writes that release again",
+        "features/plugin/engine-range.feature :: Updating a plugin moves its dependency to the newest release that fits",
+        "features/plugin/engine-range.feature :: Updating a plugin installs the newest release of a new dependency that fits"
+      ],
       "claudeCode": "2.1.358",
       "source": "https://code.claude.com/docs/en/plugins/publish#offer-an-earlier-compatible-release"
     },

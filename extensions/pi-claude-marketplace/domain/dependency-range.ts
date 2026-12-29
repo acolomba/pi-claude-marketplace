@@ -289,6 +289,16 @@ export function belowRelease(version: string): string | undefined {
   return release === null ? undefined : `<${release.major}.${release.minor}.${release.patch}-0`;
 }
 
+/** The lower bound for an earlier release, if the installed version is comparable. */
+export function fromRelease(version: string, included: boolean): string | undefined {
+  const exact = valid(version);
+  if (exact === null) {
+    return undefined;
+  }
+
+  return included ? `>=${exact}` : `>${exact}`;
+}
+
 /**
  * Bounds a text for a refusal as Claude Code bounds a range list (D-PL3-10):
  * at most `MAX_RENDERED_RANGE_CHARS`, cut before a quoted range the bound

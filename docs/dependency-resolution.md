@@ -171,11 +171,13 @@ Network use follows NFR-5 (D-03-03 and D-CPL5-06). Even with a wildcard, install
 
 ## What happens when an update is constrained by other plugins
 
-An update never moves a plugin outside the range the installed plugins that declare it hold it to. When those ranges leave room, the update takes the highest version inside their intersection. When they leave none, that plugin's update is skipped and its row names who is holding it, and every other plugin in the same run updates as before. This applies to `update <plugin>`, `update <marketplace>`, a bare `update`, and to the background `autoupdate` cascade -- all four reach the same check.
+An update respects the ranges that installed plugins require. If the ranges have no version in common, Pi skips the plugin and names the dependents that hold it back. Other plugins can still update. This rule applies to `update <plugin>`, `update <marketplace>`, a bare `update`, and background updates.
+
+Pi checks the highest version within all those ranges first. If it excludes the Claude Code release this extension follows, a manual update can take an earlier version.
 
 Every installed plugin in the same scope constrains, enabled or disabled. A disabled plugin keeps its declarations exactly as it keeps its files, so a plugin briefly turned off still holds the things it needs. Constraints are scope-local: a project-scope update reads project-scope declarations, and a bare `update` across both scopes evaluates each independently.
 
-To choose a version, this extension first searches the plugin's release tags for the highest one inside the combined range -- the source repository's tags for a git-source plugin, the marketplace repository's own `<name>--v<version>` tags for a plugin whose entry is a relative path. When a tag is found, the update takes it, and the record stores the version Claude Code records at that tag and the version the tag names, as an install does. When no tag is found -- including a repository with no release tags at all, and a marketplace whose tag list cannot be read -- the update resolves as it otherwise would, and the version that comes out is then measured against the same range. In range it proceeds; out of range it is skipped.
+To choose a version, this extension first searches the plugin's release tags for the highest one inside the combined range -- the source repository's tags for a git-source plugin, the marketplace repository's own `<name>--v<version>` tags for a plugin whose entry is a relative path. For a compatible tag, Pi records both the version with its commit suffix and the tag version, as it does on install. When no tag is found -- including a repository with no release tags at all, and a marketplace whose tag list cannot be read -- the update resolves as it otherwise would, and the version that comes out is then measured against the same range. In range it proceeds; out of range it is skipped.
 
 An update that finds no tag compares versions as Claude Code does: the recorded version against the one that resolved. A plugin recorded at a tag's commit, `1.2.0-a1b2c3d4e5f6`, therefore moves once to `1.2.0` at the same commit when no range picks that tag any more, and the record drops the tag's version. The next update finds `1.2.0` and changes nothing. `apply` reads no tags (D-23), so it never makes this move.
 
@@ -211,7 +213,11 @@ If Pi cannot find a suitable release, it refuses the install and shows `{engines
 
 When you add a marketplace from a local folder, its relative paths can point to plugins you are developing. Pi installs, updates or reinstalls those plugins with a note about the range. Git sources in the same marketplace still have to fit.
 
-If the offered release does not fit, `update`, `marketplace update` and `reinstall` skip it and explain why. This also protects disabled plugins during an update. The background update skips the release silently. You can always reinstall the recorded release. If an install or update needs an installed dependency to move, an incompatible release blocks that operation. The dependency row names the range.
+A manual `update` or `marketplace update` can use the same five attempts to find a release newer than the installed one. `reinstall` can also use the same version. Neither search takes a lower version. Pi compares the version on the installed tag without the commit suffix. If Pi cannot determine a semantic version for the installation, it skips the search. You can still reinstall the recorded copy.
+
+If no release fits, Pi keeps the installation, even for a disabled plugin. The row explains why the first offer failed. When a dependency must move, the same checks apply. If the move fails, the parent operation fails too. A dependency installed for the first time gets the same search as a new plugin.
+
+A background update still checks dependency ranges. It silently skips an incompatible release without looking for an earlier one. `apply` can search for a new dependency but uses the catalog alone to move an installed one.
 
 `pending`, startup and `apply` ignore incompatible releases they can identify offline. For a pinned commit outside the cache, only the marketplace entry is available. If only `plugin.json` excludes the release, the commit can appear once. After `apply` or an update reads and refuses it, previews omit that commit until this extension follows another Claude Code release.
 

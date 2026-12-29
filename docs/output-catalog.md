@@ -2511,6 +2511,18 @@ A plugin operation needs attention.
     cause: "tool" 2.0.0 needs Claude Code >=2.1.400. This extension follows Claude Code 2.1.358. Update pi-claude-marketplace.
 ```
 
+### Reinstall at the same compatible tag
+
+<!-- catalog-state: reinstall-with-earlier-release -->
+
+```text
+● tools [project]
+  ● tool v1.1.0-0123456789ab (reinstalled)
+    cause: 1.1.0 is the newest release that works with Claude Code 2.1.358. Release 2.0.0 needs Claude Code >=2.1.400.
+
+/reload to pick up changes
+```
+
 ### Reinstall of a plugin the marketplace no longer offers in an installable form
 
 <!-- catalog-state: reinstall-runner-skips -->
@@ -2927,6 +2939,18 @@ A relative path in a local marketplace allows the update. The note explains why.
 ● tools [project]
   ● tool v1.0.0 → v2.0.0 (updated)
     cause: "tool" 2.0.0 needs Claude Code >=2.1.400. This extension follows Claude Code 2.1.358. It is installed anyway, because its marketplace is a local folder.
+
+/reload to pick up changes
+```
+
+### Update within a dependent's range
+
+<!-- catalog-state: update-with-earlier-release -->
+
+```text
+● tools [project]
+  ● lib v1.0.0 → v1.1.0-0123456789ab (updated)
+    cause: constrained to the combined range (^1.1.0) -- required by "app@tools" -> 1.1.0 is the newest release that works with Claude Code 2.1.358. Release 1.2.0 needs Claude Code >=2.1.400.
 
 /reload to pick up changes
 ```

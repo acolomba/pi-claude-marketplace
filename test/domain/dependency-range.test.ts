@@ -3,6 +3,7 @@ import { describe, test } from "node:test";
 
 import {
   belowRelease,
+  fromRelease,
   excludingRange,
   intersectDependencyRanges,
   isUnconstrainedRange,
@@ -439,4 +440,24 @@ test("the bound excludes the rejected release and its entire prerelease series",
 
   // assert
   assert.deepStrictEqual(bounds, ["<2.0.0-0", "<2.0.0-0", "<2.0.0-0", undefined]);
+});
+
+test("the installed release sets an exclusive update floor and an inclusive reinstall floor", () => {
+  // arrange
+  const versions = ["1.0.0", "v2.0.0+build", "1.2.3-beta.1", "", "unknown"];
+
+  // act
+  const bounds = versions.map((version) => [
+    fromRelease(version, false),
+    fromRelease(version, true),
+  ]);
+
+  // assert
+  assert.deepStrictEqual(bounds, [
+    [">1.0.0", ">=1.0.0"],
+    [">2.0.0", ">=2.0.0"],
+    [">1.2.3-beta.1", ">=1.2.3-beta.1"],
+    [undefined, undefined],
+    [undefined, undefined],
+  ]);
 });
