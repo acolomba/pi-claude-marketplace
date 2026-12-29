@@ -329,7 +329,9 @@ export type Reason =
   // D-CPL5-06: the plugin needs another Claude Code release.
   | "engines mismatch"
   // D-CPL5-09: apply drops the config key and keeps installed data.
-  | "removed from marketplace";
+  | "removed from marketplace"
+  // D-CPL5-09: the catalog names a successor.
+  | "renamed";
 
 /** Reasons that describe a content row rather than marketplace absence. */
 export type ContentReason = Exclude<

@@ -10,6 +10,8 @@ import {
   pluginCloneKey,
   pluginMirrorKey,
 } from "../../../extensions/pi-claude-marketplace/domain/clone-key.ts";
+import { rememberedCloneProbe } from "../../../extensions/pi-claude-marketplace/orchestrators/plugin/install-clone-probe.ts";
+import { createRenamePreview } from "../../../extensions/pi-claude-marketplace/orchestrators/plugin/install-flow.ts";
 import { createUpdateDependencyResolver as createPublicUpdateDependencyResolver } from "../../../extensions/pi-claude-marketplace/orchestrators/plugin/install-flow.ts";
 import {
   isUpdatePreflightOutcome,
@@ -1268,5 +1270,106 @@ describe("createUpdateDependencyResolver", () => {
         [["installed", "zcore@mp"]],
       );
     });
+  });
+});
+
+for (const dependency of ["absent", "app", "lib@^2.0.0", "lib", "old"]) {
+  test(`checking a replacement that requires ${dependency} writes no record`, async () => {
+    await withHermeticHome(async (owner) => {
+      // arrange
+      const { cwd, marketplaceRoot } = await seedCatalogScope(owner.root, {
+        app: { version: "1.0.0", dependencies: [dependency] },
+        lib: { version: "1.0.0" },
+        old: { version: "1.0.0" },
+      });
+      await installed(owner, cwd, "old");
+      await installed(owner, cwd, "lib");
+      const locations = locationsFor("project", cwd);
+      const state = await loadState(locations.extensionRoot);
+      const mp = state.marketplaces.mp;
+      assert.ok(mp?.plugins.lib);
+      if (dependency === "lib") {
+        mp.plugins.lib = toDisabledRecord(mp.plugins.lib, "2026-01-01T00:00:00.000Z");
+      }
+
+      if (dependency === "old") {
+        await publishCatalog(marketplaceRoot, {
+          app: { version: "1.0.0", dependencies: ["old"] },
+          lib: { version: "1.0.0" },
+        });
+      }
+
+      const before = structuredClone(state);
+      const { ctx, run } = makeCtx();
+      const preview = createRenamePreview(
+        owner.transaction,
+        owner.hooksRouting,
+        owner.completionCache,
+      );
+      owner.transactionControl.runPhases = () => assert.fail("preview executed a phase");
+
+      // act
+      const result = preview(
+        { ctx, run, cwd, marketplace: "mp", plugin: "app", scope: "project" },
+        {
+          replacement: { state, plugin: "old" },
+          cloneProbe: rememberedCloneProbe(),
+          cloneCandidates: new Set(),
+          rootCommit: undefined,
+        },
+      );
+
+      // assert
+      if (dependency === "lib") {
+        await result;
+      } else {
+        await assert.rejects(result, DependencyCascadeError);
+      }
+
+      assert.deepEqual(state, before);
+      assert.deepEqual(await recordedVersions(cwd), { old: ["1.0.0", true], lib: ["1.0.0", true] });
+    });
+  });
+}
+
+test("a replacement checks new children of a proposed dependency move without executing it", async () => {
+  await withHermeticHome(async (owner) => {
+    // arrange
+    const { cwd, marketplaceRoot } = await seedCatalogScope(owner.root, {
+      lib: { version: "1.0.0" },
+      child: { version: "1.0.0" },
+    });
+    await installed(owner, cwd, "lib");
+    await publishCatalog(marketplaceRoot, {
+      app: { version: "1.0.0", dependencies: ["lib@^2.0.0"] },
+      lib: { version: "2.0.0", dependencies: ["child"] },
+      child: { version: "1.0.0" },
+    });
+    const state = await loadState(locationsFor("project", cwd).extensionRoot);
+    const { ctx, run } = makeCtx();
+    const preview = createRenamePreview(
+      owner.transaction,
+      owner.hooksRouting,
+      owner.completionCache,
+    );
+    const call = () =>
+      preview(
+        { ctx, run, cwd, marketplace: "mp", plugin: "app", scope: "project" },
+        {
+          replacement: { state, plugin: "old" },
+          cloneProbe: rememberedCloneProbe(),
+          cloneCandidates: new Set(),
+          rootCommit: undefined,
+        },
+      );
+    // act
+    await call();
+    await publishCatalog(marketplaceRoot, {
+      app: { version: "1.0.0", dependencies: ["lib@^2.0.0"] },
+      lib: { version: "2.0.0", dependencies: ["absent"] },
+    });
+    // assert
+    await assert.rejects(call(), /absent/u);
+    assert.deepEqual(await recordedVersions(cwd), { lib: ["1.0.0", true] });
   });
 });

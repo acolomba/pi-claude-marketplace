@@ -218,3 +218,24 @@ test("D-PL4-04: refuses an occupied target behind a free one", async (t) => {
     assertOccupiedRefusal(target),
   );
 });
+
+test("a replacement can claim only its predecessor's unedited agent", async (t) => {
+  // arrange
+  const locations = await createScope(t);
+  const target = path.join(locations.agentsDir, GENERATED_NAME + ".md");
+  await seedIndexRow(locations, "catalog", target);
+  await writeFile(target, OWNED_BYTES);
+  const owner = { marketplace: "catalog", plugin: "new" };
+
+  // act & assert
+  await assert.rejects(
+    assertAgentTargetsFree(locations, owner, [GENERATED_NAME], "third"),
+    AgentOwnershipConflictError,
+  );
+  await assertAgentTargetsFree(locations, owner, [GENERATED_NAME], "acme");
+  await writeFile(target, USER_BYTES);
+  await assert.rejects(
+    assertAgentTargetsFree(locations, owner, [GENERATED_NAME], "acme"),
+    assertOccupiedRefusal(target),
+  );
+});

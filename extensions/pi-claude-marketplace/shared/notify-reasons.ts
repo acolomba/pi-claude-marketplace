@@ -467,4 +467,6 @@ type CommandPrivateReason =
   | "disabled in local layer"
   | "enabled in local layer"
   // D-CPL5-09: apply drops the config key and keeps installed data.
-  | "removed from marketplace";
+  | "removed from marketplace"
+  // D-CPL5-09: the catalog names a successor.
+  | "renamed";

@@ -125,6 +125,29 @@ export const PLUGIN_PENDING_FIXTURES: FixtureMap = {
       },
     },
 
+    "plugin-pending-renamed": {
+      pi: piWithBothLoaded(),
+      message: {
+        needsApply: true,
+        marketplaces: [
+          {
+            name: "mp",
+            scope: "user",
+            plugins: [
+              { name: "deploy-tools", status: "will install" },
+              {
+                name: "deploy-kit",
+                version: "1.0.0",
+                status: "will uninstall",
+                reasons: ["renamed"],
+                cause: new Error('renamed to "deploy-tools" in the marketplace "mp"'),
+              },
+            ],
+          },
+        ],
+      },
+    },
+
     // D-20: `apply` removes a recorded marketplace no config declares, so its
     // header carries `will remove` above one `(will uninstall)` row per
     // recorded plugin.

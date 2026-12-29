@@ -42,6 +42,7 @@
   - An install by name now turns on a plugin that your config turns off. The next `apply` keeps it on.
   - If a marketplace renames a plugin, `install`, `update`, `reinstall`, `list` and `info` show the new name. Except for `install`, these commands also report removals.
   - `/claude:plugin apply` uninstalls plugins that a marketplace removes with `renames` or drops with `forceRemoveDeletedPlugins`. It removes their config keys and keeps their data. Use `pending` to preview the changes.
+  - `/claude:plugin apply` checks a renamed plugin and its required dependencies before changing your config. If those checks fail, the old plugin stays. If installation fails after uninstall, fix the error and run `apply` again.
 
 - Claude model names, path rules, and plugin sources now work as in Claude Code, and an agent runs on its own model. After you upgrade, run `/claude:plugin reinstall --keep-data` once, then `/reload`. (#398)
 

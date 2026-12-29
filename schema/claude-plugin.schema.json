@@ -191,7 +191,8 @@
                           "workflow name taken",
                           "workflow kept",
                           "engines mismatch",
-                          "removed from marketplace"
+                          "removed from marketplace",
+                          "renamed"
                         ]
                       }
                     },
@@ -380,7 +381,8 @@
                     "workflow name taken",
                     "workflow kept",
                     "engines mismatch",
-                    "removed from marketplace"
+                    "removed from marketplace",
+                    "renamed"
                   ]
                 }
               },
@@ -601,7 +603,8 @@
                           "workflow name taken",
                           "workflow kept",
                           "engines mismatch",
-                          "removed from marketplace"
+                          "removed from marketplace",
+                          "renamed"
                         ]
                       }
                     },
@@ -790,7 +793,8 @@
                     "workflow name taken",
                     "workflow kept",
                     "engines mismatch",
-                    "removed from marketplace"
+                    "removed from marketplace",
+                    "renamed"
                   ]
                 }
               },
@@ -1087,7 +1091,8 @@
                       "workflow name taken",
                       "workflow kept",
                       "engines mismatch",
-                      "removed from marketplace"
+                      "removed from marketplace",
+                      "renamed"
                     ]
                   }
                 },
@@ -1327,7 +1332,8 @@
                       "workflow name taken",
                       "workflow kept",
                       "engines mismatch",
-                      "removed from marketplace"
+                      "removed from marketplace",
+                      "renamed"
                     ]
                   }
                 },
@@ -1652,7 +1658,8 @@
                             "workflow name taken",
                             "workflow kept",
                             "engines mismatch",
-                            "removed from marketplace"
+                            "removed from marketplace",
+                            "renamed"
                           ]
                         }
                       },
@@ -1900,7 +1907,8 @@
                             "workflow name taken",
                             "workflow kept",
                             "engines mismatch",
-                            "removed from marketplace"
+                            "removed from marketplace",
+                            "renamed"
                           ]
                         }
                       },
@@ -2082,7 +2090,8 @@
               "workflow name taken",
               "workflow kept",
               "engines mismatch",
-              "removed from marketplace"
+              "removed from marketplace",
+              "renamed"
             ]
           }
         }
@@ -2414,7 +2423,8 @@
                     "workflow name taken",
                     "workflow kept",
                     "engines mismatch",
-                    "removed from marketplace"
+                    "removed from marketplace",
+                    "renamed"
                   ]
                 }
               },
@@ -2620,7 +2630,8 @@
                           "workflow name taken",
                           "workflow kept",
                           "engines mismatch",
-                          "removed from marketplace"
+                          "removed from marketplace",
+                          "renamed"
                         ]
                       }
                     },
@@ -2809,7 +2820,8 @@
                     "workflow name taken",
                     "workflow kept",
                     "engines mismatch",
-                    "removed from marketplace"
+                    "removed from marketplace",
+                    "renamed"
                   ]
                 }
               },

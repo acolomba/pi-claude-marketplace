@@ -334,6 +334,12 @@ describe("dependency planning operations", () => {
         recordedVersion: "1.0.0",
         requesters: [],
       });
+      const state = await loadState(args.target.locations.extensionRoot);
+      const replacement = await prepareInstallDependencyPlan({
+        ...args,
+        replacement: { state, plugin: "old" },
+      });
+      const rootPreview = await replacement.preview(graph.root);
       const memberPreview = await ports.preview(graph.root);
       const preview = await previewInstallDependencyPlanRoot({
         owners: args.owners,
@@ -352,6 +358,7 @@ describe("dependency planning operations", () => {
 
       // assert
       assert.strictEqual(judged.ok, false);
+      assert.strictEqual(rootPreview, undefined);
       assert.strictEqual(memberPreview, undefined);
       assert.strictEqual(preview, undefined);
     });
@@ -917,5 +924,45 @@ test("optional failures keep the direct install reason even without a cascade su
     assert.deepStrictEqual(absent.reasons, ["dependency marketplace not added"]);
     assert.strictEqual(busy.status, "failed");
     assert.strictEqual(busy.reasons, undefined);
+  });
+});
+
+test("a replacement previews a recorded child at its saved version", async (t) => {
+  await withHermeticHome(async (owner) => {
+    // arrange
+    const { cwd } = await catalog(t, owner.root, {
+      app: { version: "1.0.0", dependencies: ["dep"] },
+      dep: { version: "1.0.0" },
+    });
+    const args = planning(owner, cwd);
+    const state = await loadState(args.target.locations.extensionRoot);
+    const ports = await prepareInstallDependencyPlan({
+      ...args,
+      replacement: { state, plugin: "old" },
+    });
+    const graph = await ports.walk(new Map());
+    assert.equal(graph.kind, "graph");
+    const child = graph.nodes[0];
+    assert.ok(child?.kind === "fresh");
+    assert.equal(await ports.preview(child.member), undefined);
+    await owner.installPlugin({
+      ...args.caller,
+      scope: "project",
+      cwd,
+      marketplace: "mp",
+      plugin: "dep",
+    });
+    const recorded = await loadState(args.target.locations.extensionRoot);
+    const kept = await prepareInstallDependencyPlan({
+      ...args,
+      replacement: { state: recorded, plugin: "old" },
+    });
+
+    // act
+    const commit = await kept.preview(child.member);
+
+    // assert
+    assert.equal(commit, undefined);
+    assert.deepEqual(await loadState(args.target.locations.extensionRoot), recorded);
   });
 });

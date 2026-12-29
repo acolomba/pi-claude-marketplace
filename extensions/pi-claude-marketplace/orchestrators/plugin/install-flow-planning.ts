@@ -24,6 +24,7 @@ import { updateMaterialization } from "./update-preflight.ts";
 import { assertUpdateNamesFree } from "./update-swap.ts";
 
 import type { ClaudeEnv } from "../../domain/claude-mcp-variables.ts";
+import type { ExtensionState } from "../../persistence/state-io.ts";
 import type { NotificationContext } from "../../platform/pi-api.ts";
 import type { CompletionCache } from "../../shared/completion-cache.ts";
 import type { NotificationRun } from "../../shared/notification-run.ts";
@@ -123,6 +124,7 @@ interface InstallPlanningLedgerPort {
     readonly root: PlanRoot;
     readonly cloneCandidates: Set<string>;
     /** D-CPL5-06: asks each source once for the whole plan. */
+    readonly replacement?: { readonly state: ExtensionState; readonly plugin: string };
     readonly cloneProbe: typeof probeInstallClone;
   }) => Promise<DependencyPlanPorts>;
   readonly previewRoot: (args: {
@@ -327,6 +329,17 @@ function resolvedPlanMemberKeys(
   ];
 }
 
+function checkGraph(
+  ports: DependencyPlanPorts,
+  deferMoveDependencies: boolean,
+  rootCommit: string | undefined,
+): Promise<DependencyPlan> {
+  return planDependencyGraph(ports, {
+    deferMoveDependencies,
+    ...(rootCommit !== undefined && { rootCommit }),
+  });
+}
+
 /**
  * The plan of an install: the plugin the user named first, then the whole
  * graph. D-PL4-01: the plugin the user named installs the commit its preview
@@ -355,10 +368,7 @@ async function planInstallMoves(args: {
       cloneProbe,
     });
     const ports = await ledger.preparePlan({ ...args, caller: opts, cloneProbe });
-    const plan = await planDependencyGraph(ports, {
-      deferMoveDependencies: args.defers,
-      ...(rootCommit !== undefined && { rootCommit }),
-    });
+    const plan = await checkGraph(ports, args.defers, rootCommit);
     return plan.ok
       ? plan
       : {
@@ -444,6 +454,19 @@ async function settleUpdateDependencies(
 
 /** The planning operations the public root binds to transaction owners. */
 interface InstallPlanningComposition extends InstallPlanning {
+  readonly createRenamePreview: (
+    transaction: InstallTransaction,
+    hooksRouting: InstallHooksRouting,
+    completionCache: CompletionCache,
+  ) => (
+    opts: InstallPluginOptions,
+    preview: {
+      readonly replacement: { readonly state: ExtensionState; readonly plugin: string };
+      readonly cloneProbe: typeof probeInstallClone;
+      readonly cloneCandidates: Set<string>;
+      readonly rootCommit: string | undefined;
+    },
+  ) => Promise<void>;
   readonly createUpdateDependencyResolver: (
     transaction: InstallTransaction,
     hooksRouting: InstallHooksRouting,
@@ -462,6 +485,49 @@ export function createInstallPlanning(
   return {
     routeInstallCascade,
     installAfterMoves: (args) => installAfterMoves(ledger, args),
+    createRenamePreview: (transaction, hooksRouting, completionCache) => async (opts, preview) => {
+      const owners = {
+        transaction,
+        hooksRouting,
+        completionCache,
+        env: process.env,
+        fileCapabilities,
+      };
+      const { marketplace, plugin, scope, cwd } = opts;
+      const target = { scope, cwd, locations: locationsFor(scope, cwd) };
+      const root = { marketplace, plugin, key: plugin + "@" + marketplace };
+      const context = dependencyMoveContext({
+        owners,
+        target,
+        caller: opts,
+        policy: RECONCILE_MOVE_MATERIALIZATION,
+        memos: freshDependencyMoveMemos(),
+        cloneCandidates: preview.cloneCandidates,
+      });
+      const ports = await ledger.preparePlan({
+        owners,
+        target,
+        caller: opts,
+        root,
+        context,
+        ...preview,
+      });
+      const plan = await checkGraph(ports, false, preview.rootCommit);
+      if (!plan.ok) {
+        throw cascadeFailureCause(plan.subject, root.key);
+      }
+
+      const members = [
+        ...plan.steps.flatMap((step) => (step.kind === "materialize" ? step.members : [])),
+        ...plan.final.members,
+      ];
+      for (const entry of members) {
+        if (entry.kind === "re-enable") {
+          // eslint-disable-next-line no-await-in-loop -- stop at the first unusable recorded copy
+          await ports.preview(entry.member);
+        }
+      }
+    },
     createUpdateDependencyResolver:
       (
         transaction: InstallTransaction,

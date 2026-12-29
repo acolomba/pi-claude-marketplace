@@ -15,11 +15,13 @@ import {
 } from "../../../extensions/pi-claude-marketplace/bridges/hooks/index.ts";
 import { pluginCloneKey } from "../../../extensions/pi-claude-marketplace/domain/clone-key.ts";
 import { pathSource } from "../../../extensions/pi-claude-marketplace/domain/source.ts";
+import { rememberedCloneProbe } from "../../../extensions/pi-claude-marketplace/orchestrators/plugin/install-clone-probe.ts";
 import {
   createConvergeOperation,
   createDependencyInstallOperation,
   createEnableOperation,
   createInstallOperation,
+  createRenamePreviewOperation,
   createPruneOperation,
   createReinstallOperation,
   createUninstallOperation,
@@ -1248,4 +1250,32 @@ test("loadPluginDetails reads the selected folder", async (t) => {
 
   // assert
   assert.deepEqual(details, { description: "Format." });
+});
+
+test("a production rename preview reads the declared graph without installing its root", async (t) => {
+  // arrange
+  const { cwd } = await createHermeticEnvironment(t, "preview-operation-");
+  await seedHooksDeclaringPlugin({ cwd, marketplace: "mp", plugin: "dep", hooksJson: {} });
+  const locations = locationsFor("project", cwd);
+  const state = await loadState(locations.extensionRoot);
+  const preview = createRenamePreviewOperation(
+    createHooksRouting(createHooksRuntime(), { readHooksJson }),
+    createCompletionCache(),
+  );
+  const { ctx, run } = makeCtx();
+
+  // act
+  await preview(
+    { cwd, scope: "project", marketplace: "mp", plugin: "dep", ctx, run },
+    {
+      replacement: { state, plugin: "old" },
+      cloneProbe: rememberedCloneProbe(),
+      cloneCandidates: new Set(),
+      rootCommit: undefined,
+    },
+  );
+
+  // assert
+  assert.deepEqual(await loadState(locations.extensionRoot), state);
+  assert.deepEqual(state.marketplaces.mp?.plugins, {});
 });

@@ -78,9 +78,9 @@ The planner and the apply path coordinate via one structural sentinel, plus two 
    - CFG-03 invalid-config arms surface as structured `(failed) {invalid manifest}` rows with the file BASENAME (paths redacted per T-55-02-01) -- the planner is SKIPPED for that scope (invalid input is never coerced to an empty desired-state diff).
    - Otherwise the pure `planReconcile` runs.
    - D-NBC-06: when `claude-plugins.json` is absent and that plan would uninstall a plugin or remove a marketplace (`plan.ts::plansRemovalWithoutBaseConfig`), the scope stops on one `claude-plugins.json (failed) {not found}` row and plans nothing. A plan with no removal runs as before. The load, the autoapply load, `pending`, and `autoapply on|off` stop on the same check.
-   - After this check, `planChangedConfig` plans from both layers without the keys the cached catalogs remove (D-CPL5-09).
+   - After this check, `planChangedConfig` plans from both layers with the key changes the cached catalogs propose (D-CPL5-09).
 
-2. **Catalog changes**. Under the scope lock, `settleCatalogChanges` reads both config files again and deletes the affected keys. A write failure stops this scope before any uninstall. A catalog removal keeps the plugin data folder.
+2. **Catalog changes**. Before it changes either key, `settleCatalogChanges` checks each replacement and its required dependencies. A refusal keeps the old plugin and triggers another read and plan without that move. Under the scope lock, apply reads both layers again and writes the base file, then the local file. Each write is atomic. A write failure stops this scope before uninstall. Apply keeps the old data, uninstalls the old plugin and installs the replacement. If staging fails, fix the cause and run `apply` again. The new key requests the missing install. All clone collection in that scope, including marketplace removal, waits until the last install attempt so it cannot discard a preview clone.
 
 3. **Apply pass** with NO outer lock (each driven orchestrator owns its own per-scope critical section -- CR-01 / `proper-lockfile` is not re-entrant). Buckets are driven in fixed order so each step's precondition is established by the previous step:
 

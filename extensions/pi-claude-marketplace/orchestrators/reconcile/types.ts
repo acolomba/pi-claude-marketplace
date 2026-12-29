@@ -97,6 +97,7 @@ export interface PlannedMarketplaceRemove {
 
 /** Planned install of a plugin declared+enabled in config but not recorded. */
 export interface PlannedPluginInstall {
+  readonly replaces?: string;
   readonly scope: Scope;
   readonly plugin: string;
   readonly marketplace: string;

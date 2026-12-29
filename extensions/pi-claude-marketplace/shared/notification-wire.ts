@@ -171,6 +171,8 @@ const REASONS = {
   "engines mismatch": true,
   // D-CPL5-09
   "removed from marketplace": true,
+  // D-CPL5-09: the catalog names a successor.
+  renamed: true,
 } as const satisfies Record<Reason, true>;
 
 const SEVERITIES = {

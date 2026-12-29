@@ -324,3 +324,397 @@ Feature: Plugin catalog renames
       | marketplace name | marketplace scope | id            | name | status | reasons         | scope   | cause chain                                       | cause truncated | leaks | rollback partial |
       | fixtures         | project           | gone@fixtures | gone | failed | not in manifest | project | Plugin "gone" not found in marketplace "fixtures" | false           |       |                  |
     Then the config and installation record bytes of the project scope are unchanged
+
+  Scenario: Applying moves a renamed plugin to its new name and keeps the old data folder
+    Given the user has run "/claude:plugin install old@fixtures --scope project"
+    Given the plugin "old@fixtures" has written the file "notes.txt" with the text "kept" to its data directory in the project scope
+    Given the marketplace "fixtures" publishes this manifest:
+      """
+      {
+        "name": "fixtures",
+        "owner": { "name": "features" },
+        "plugins": [{"name":"new","source":"./plugins/new","version":"1.0.0"}],
+        "renames": {"old":"new"}
+      }
+      """
+    When the user runs "/claude:plugin apply --scope project"
+    Then the result has these fields:
+      | kind                | reconcile-applied-cascade |
+      | severity            | info                      |
+      | needs reload        | true                      |
+      | tally label         | Reconcile                 |
+      | tally failures      | 0                         |
+      | tally warnings      | 0                         |
+      | tally success count | 2                         |
+    Then the result lists these plugins:
+      | marketplace name | marketplace scope | id           | name | status      | reasons            | scope   | version | cause chain                                    | cause truncated | leaks | rollback partial |
+      | fixtures         | project           | old@fixtures | old  | uninstalled | renamed, data kept | project | 1.0.0   | renamed to "new" in the marketplace "fixtures" | false           |       |                  |
+      | fixtures         | project           | new@fixtures | new  | installed   |                    | project | 1.0.0   |                                                |                 |       |                  |
+    Then the "claude-plugins.json" file of the project scope declares these plugins:
+      | id           |
+      | new@fixtures |
+    Then the installation record of the project scope holds these plugins:
+      | id           | version | enabled |
+      | new@fixtures | 1.0.0   | true    |
+    Then the data directory of "old@fixtures" in the project scope holds these files:
+      | file      | text |
+      | notes.txt | kept |
+    When the user reloads pi
+    Then the session offers these skills:
+      | command          | description           |
+      | /skill:new-skill | A skill of new 1.0.0. |
+
+  Scenario: Loading and pending list the move and change nothing
+    Given the user has run "/claude:plugin install old@fixtures --scope project"
+    Given the marketplace "fixtures" publishes this manifest:
+      """
+      {
+        "name": "fixtures",
+        "owner": { "name": "features" },
+        "plugins": [{"name":"new","source":"./plugins/new","version":"1.0.0"}],
+        "renames": {"old":"new"}
+      }
+      """
+    Given the config and installation record bytes of the project scope are remembered
+    When the user runs "/claude:plugin pending --scope project"
+    Then the result has these fields:
+      | kind                | cascade           |
+      | severity            | info              |
+      | needs reload        | false             |
+      | needs apply         | true              |
+      | tally label         | Reconcile pending |
+      | tally failures      | 0                 |
+      | tally warnings      | 0                 |
+      | tally success count | 2                 |
+    Then the result lists these plugins:
+      | marketplace name | marketplace scope | id           | name | status         | reasons | scope   | version | cause chain                                    | cause truncated | leaks | rollback partial |
+      | fixtures         | project           | new@fixtures | new  | will install   |         | project |         |                                                |                 |       |                  |
+      | fixtures         | project           | old@fixtures | old  | will uninstall | renamed | project | 1.0.0   | renamed to "new" in the marketplace "fixtures" | false           |       |                  |
+    Then the config and installation record bytes of the project scope are unchanged
+    When the user reloads pi
+    Then the session reports these results:
+      | kind    | severity | needs reload | needs apply | tally label       | tally failures | tally warnings | tally success count |
+      | cascade | info     | false        | true        | Reconcile pending | 0              | 0              | 2                   |
+    Then the results list these marketplaces and plugins:
+      | marketplace name | marketplace scope | id           | name | status         | reasons | scope   | version | cause chain                                    | cause truncated | leaks | rollback partial |
+      | fixtures         | project           | new@fixtures | new  | will install   |         | project |         |                                                |                 |       |                  |
+      | fixtures         | project           | old@fixtures | old  | will uninstall | renamed | project | 1.0.0   | renamed to "new" in the marketplace "fixtures" | false           |       |                  |
+    Then the config and installation record bytes of the project scope are unchanged
+
+  Scenario: Applying a rename that cannot install the new plugin keeps the old one
+    Given the user has run "/claude:plugin install old@fixtures --scope project"
+    Given the marketplace "fixtures" publishes this manifest:
+      """
+      {
+        "name": "fixtures",
+        "owner": { "name": "features" },
+        "plugins": [{"name":"new","source":"./plugins/absent","version":"1.0.0"}],
+        "renames": {"old":"new"}
+      }
+      """
+    Given a config in scope project and layer local, with these marketplaces:
+      | name     | source                       | autoupdate |
+      | fixtures | {home}/marketplaces/fixtures |            |
+    Given a config in scope project and layer local, with these plugins:
+      | marketplace | plugin | enabled |
+      | fixtures    | old    | true    |
+    Given the config and installation record bytes of the project scope are remembered
+    When the user runs "/claude:plugin apply --scope project"
+    Then the result has these fields:
+      | kind           | reconcile-applied-cascade      |
+      | severity       | error                          |
+      | needs reload   | false                          |
+      | tally label    | Reconcile                      |
+      | tally failures | 1                              |
+      | tally warnings | 0                              |
+      | summary        | A plugin operation has failed. |
+    Then the result lists these plugins:
+      | marketplace name | marketplace scope | id           | name | status | reasons        | scope   | cause chain                     | cause truncated | leaks | rollback partial |
+      | fixtures         | project           | new@fixtures | new  | failed | source missing | project | the plugin "old" stays as it is | false           |       |                  |
+    Then the config and installation record bytes of the project scope are unchanged
+    Then the installation record of the project scope holds these plugins:
+      | id           | version | enabled |
+      | old@fixtures | 1.0.0   | true    |
+
+  Scenario: Applying moves a renamed plugin whose plugin.json keeps the old name
+    Given the published plugin "old" of the marketplace "fixtures" has the agent "reviewer"
+    Given the published plugin "old" of the marketplace "fixtures" has the slash command "deploy" described as "Deploy" with this body:
+      """
+      Deploy.
+      """
+    Given the published plugin "old" of the marketplace "fixtures" has the workflow "ship" described as "Ship" that returns "done"
+    Given the user has run "/claude:plugin install old@fixtures --scope project", which warned
+    Given the published plugin "new" of the marketplace "fixtures" has the agent "reviewer"
+    Given the published plugin "new" of the marketplace "fixtures" has the slash command "deploy" described as "Deploy" with this body:
+      """
+      Deploy.
+      """
+    Given the published plugin "new" of the marketplace "fixtures" has the workflow "ship" described as "Ship" that returns "done"
+    Given the published plugin "new" of the marketplace "fixtures" has the file ".claude-plugin/plugin.json" with this text:
+      """
+      {"name":"old","version":"1.0.0"}
+      """
+    Given the marketplace "fixtures" publishes this manifest:
+      """
+      {
+        "name": "fixtures",
+        "owner": { "name": "features" },
+        "plugins": [{"name":"new","source":"./plugins/new","version":"1.0.0"}],
+        "renames": {"old":"new"}
+      }
+      """
+    When the user runs "/claude:plugin apply --scope project"
+    Then the result has these fields:
+      | kind                | reconcile-applied-cascade |
+      | severity            | info                      |
+      | needs reload        | true                      |
+      | tally label         | Reconcile                 |
+      | tally failures      | 0                         |
+      | tally warnings      | 0                         |
+      | tally success count | 2                         |
+    Then the result lists these plugins:
+      | marketplace name | marketplace scope | id           | name | status      | reasons                                              | scope   | version | cause chain                                    | cause truncated | leaks | rollback partial |
+      | fixtures         | project           | old@fixtures | old  | uninstalled | renamed, data kept                                   | project | 1.0.0   | renamed to "new" in the marketplace "fixtures" | false           |       |                  |
+      | fixtures         | project           | new@fixtures | new  | installed   | requires pi-subagents, requires pi-dynamic-workflows | project | 1.0.0   |                                                |                 |       |                  |
+    Then the "claude-plugins.json" file of the project scope declares these plugins:
+      | id           |
+      | new@fixtures |
+    Then the installation record of the project scope holds these plugins:
+      | id           | version | enabled |
+      | new@fixtures | 1.0.0   | true    |
+
+
+
+  Scenario: Applying follows a chain of renames
+    Given the user has run "/claude:plugin install old@fixtures --scope project"
+    Given the marketplace "fixtures" publishes this manifest:
+      """
+      {
+        "name": "fixtures",
+        "owner": { "name": "features" },
+        "plugins": [{"name":"new","source":"./plugins/new","version":"1.0.0"}],
+        "renames": {"old":"between","between":"new"}
+      }
+      """
+    When the user runs "/claude:plugin apply --scope project"
+    Then the result has these fields:
+      | kind                | reconcile-applied-cascade |
+      | severity            | info                      |
+      | needs reload        | true                      |
+      | tally label         | Reconcile                 |
+      | tally failures      | 0                         |
+      | tally warnings      | 0                         |
+      | tally success count | 2                         |
+    Then the result lists these plugins:
+      | marketplace name | marketplace scope | id           | name | status      | reasons            | scope   | version | cause chain                                    | cause truncated | leaks | rollback partial |
+      | fixtures         | project           | old@fixtures | old  | uninstalled | renamed, data kept | project | 1.0.0   | renamed to "new" in the marketplace "fixtures" | false           |       |                  |
+      | fixtures         | project           | new@fixtures | new  | installed   |                    | project | 1.0.0   |                                                |                 |       |                  |
+    Then the "claude-plugins.json" file of the project scope declares these plugins:
+      | id           |
+      | new@fixtures |
+    Then the installation record of the project scope holds these plugins:
+      | id           | version | enabled |
+      | new@fixtures | 1.0.0   | true    |
+
+  Scenario Outline: Applying a rename whose chain does not end at a listed plugin changes nothing
+    Given the user has run "/claude:plugin install old@fixtures --scope project"
+    Given the marketplace "fixtures" publishes this manifest:
+      """
+      {
+        "name": "fixtures",
+        "owner": { "name": "features" },
+        "plugins": [{"name":"new","source":"./plugins/new","version":"1.0.0"}],
+        "renames": <map>
+      }
+      """
+    Given the config and installation record bytes of the project scope are remembered
+    When the user runs "/claude:plugin apply --scope project"
+    Then the result has these fields:
+      | kind           | reconcile-applied-cascade           |
+      | severity       | warning                             |
+      | needs reload   | false                               |
+      | summary        | A plugin operation needs attention. |
+      | tally label    | Reconcile                           |
+      | tally failures | 0                                   |
+      | tally warnings | 1                                   |
+    Then the result lists these plugins:
+      | marketplace name | marketplace scope | id           | name | status | reasons         | scope   | cause chain                                      | cause truncated | leaks | rollback partial |
+      | fixtures         | project           | old@fixtures | old  | failed | not in manifest | project | Plugin "old" not found in marketplace "fixtures" | false           |       |                  |
+    Then the config and installation record bytes of the project scope are unchanged
+
+    Examples:
+      | map                         |
+      | {"old":"gone","gone":"old"} |
+      | {"old":"gone"}              |
+      | {"old":7}                   |
+      | ["old","new"]               |
+
+  Scenario: Applying a rename replaces the key in both config files of a project
+    Given the user has run "/claude:plugin install old@fixtures --scope project"
+    Given the marketplace "fixtures" publishes this manifest:
+      """
+      {
+        "name": "fixtures",
+        "owner": { "name": "features" },
+        "plugins": [{"name":"new","source":"./plugins/new","version":"1.0.0"}],
+        "renames": {"old":"new"}
+      }
+      """
+    Given a config in scope project and layer local, with these marketplaces:
+      | name     | source                       | autoupdate |
+      | fixtures | {home}/marketplaces/fixtures |            |
+    Given a config in scope project and layer local, with these plugins:
+      | marketplace | plugin | enabled |
+      | fixtures    | old    | true    |
+    When the user runs "/claude:plugin apply --scope project"
+    Then the result has these fields:
+      | kind                | reconcile-applied-cascade |
+      | severity            | info                      |
+      | needs reload        | true                      |
+      | tally label         | Reconcile                 |
+      | tally failures      | 0                         |
+      | tally warnings      | 0                         |
+      | tally success count | 2                         |
+    Then the result lists these plugins:
+      | marketplace name | marketplace scope | id           | name | status      | reasons            | scope   | version | cause chain                                    | cause truncated | leaks | rollback partial |
+      | fixtures         | project           | old@fixtures | old  | uninstalled | renamed, data kept | project | 1.0.0   | renamed to "new" in the marketplace "fixtures" | false           |       |                  |
+      | fixtures         | project           | new@fixtures | new  | installed   |                    | project | 1.0.0   |                                                |                 |       |                  |
+    Then the "claude-plugins.json" file of the project scope declares these plugins:
+      | id           |
+      | new@fixtures |
+    Then the "claude-plugins.local.json" file of the project scope declares these plugins:
+      | id           | enabled |
+      | new@fixtures | true    |
+    Then the installation record of the project scope holds these plugins:
+      | id           | version | enabled |
+      | new@fixtures | 1.0.0   | true    |
+
+  Scenario: Applying a rename whose new name the config holds already drops the old key only
+    Given the user has run "/claude:plugin install old@fixtures --scope project"
+    Given the user has run "/claude:plugin install new@fixtures --scope project"
+    Given the marketplace "fixtures" publishes this manifest:
+      """
+      {
+        "name": "fixtures",
+        "owner": { "name": "features" },
+        "plugins": [{"name":"new","source":"./plugins/new","version":"1.0.0"}],
+        "renames": {"old":"new"}
+      }
+      """
+    When the user runs "/claude:plugin apply --scope project"
+    Then the result has these fields:
+      | kind                | reconcile-applied-cascade |
+      | severity            | info                      |
+      | needs reload        | true                      |
+      | tally label         | Reconcile                 |
+      | tally failures      | 0                         |
+      | tally warnings      | 0                         |
+      | tally success count | 1                         |
+    Then the result lists these plugins:
+      | marketplace name | marketplace scope | id           | name | status      | reasons            | scope   | version | cause chain                                    | cause truncated | leaks | rollback partial |
+      | fixtures         | project           | old@fixtures | old  | uninstalled | renamed, data kept | project | 1.0.0   | renamed to "new" in the marketplace "fixtures" | false           |       |                  |
+    Then the "claude-plugins.json" file of the project scope declares these plugins:
+      | id           |
+      | new@fixtures |
+    Then the installation record of the project scope holds these plugins:
+      | id           | version | enabled |
+      | new@fixtures | 1.0.0   | true    |
+
+  Scenario: Applying a config with an old name in a project with no installed plugin
+    Given a config in scope project and layer base, with these plugins:
+      | marketplace | plugin | enabled |
+      | fixtures    | old    | true    |
+    Given the marketplace "fixtures" publishes this manifest:
+      """
+      {
+        "name": "fixtures",
+        "owner": { "name": "features" },
+        "plugins": [{"name":"new","source":"./plugins/new","version":"1.0.0"}],
+        "renames": {"old":"new"}
+      }
+      """
+    When the user runs "/claude:plugin pending --scope project"
+    Then the result has these fields:
+      | kind                | cascade           |
+      | severity            | info              |
+      | needs reload        | false             |
+      | needs apply         | true              |
+      | tally label         | Reconcile pending |
+      | tally failures      | 0                 |
+      | tally warnings      | 0                 |
+      | tally success count | 2                 |
+    Then the result lists these plugins:
+      | marketplace name | marketplace scope | id           | name | status       | reasons | scope   | cause chain                                    | cause truncated | leaks | rollback partial |
+      | fixtures         | project           | new@fixtures | new  | will install |         | project |                                                |                 |       |                  |
+      | fixtures         | project           | old@fixtures | old  | skipped      | renamed | project | renamed to "new" in the marketplace "fixtures" | false           |       |                  |
+    When the user runs "/claude:plugin apply --scope project"
+    Then the result has these fields:
+      | kind                | reconcile-applied-cascade |
+      | severity            | info                      |
+      | needs reload        | true                      |
+      | tally label         | Reconcile                 |
+      | tally failures      | 0                         |
+      | tally warnings      | 0                         |
+      | tally success count | 2                         |
+    Then the result lists these plugins:
+      | marketplace name | marketplace scope | id           | name | status    | reasons | scope   | version | cause chain                                    | cause truncated | leaks | rollback partial |
+      | fixtures         | project           | old@fixtures | old  | skipped   | renamed | project |         | renamed to "new" in the marketplace "fixtures" | false           |       |                  |
+      | fixtures         | project           | new@fixtures | new  | installed |         | project | 1.0.0   |                                                |                 |       |                  |
+    Then the "claude-plugins.json" file of the project scope declares these plugins:
+      | id           | enabled |
+      | new@fixtures | true    |
+    Then the installation record of the project scope holds these plugins:
+      | id           | version | enabled |
+      | new@fixtures | 1.0.0   | true    |
+
+  Scenario: Applying a rename to a plugin from a git repository clones it once
+    Given the user has run "/claude:plugin install old@fixtures --scope project"
+    Given the git repository "renamed" holds these plugins:
+      | name | version | path |
+      | new  | 1.0.0   |      |
+    Given the marketplace "fixtures" publishes this manifest:
+      """
+      {
+        "name": "fixtures",
+        "owner": { "name": "features" },
+        "plugins": [],
+        "renames": {"old":"new"}
+      }
+      """
+    Given the marketplace "fixtures" offers these plugins from git repositories:
+      | name | source kind | repository | pinned |
+      | new  | url         | renamed    | true   |
+    When the user runs "/claude:plugin apply --scope project"
+    Then the result has these fields:
+      | kind                | reconcile-applied-cascade |
+      | severity            | info                      |
+      | needs reload        | true                      |
+      | tally label         | Reconcile                 |
+      | tally failures      | 0                         |
+      | tally warnings      | 0                         |
+      | tally success count | 2                         |
+    Then the result lists these plugins:
+      | marketplace name | marketplace scope | id           | name | status      | reasons            | scope   | version | cause chain                                    | cause truncated | leaks | rollback partial |
+      | fixtures         | project           | old@fixtures | old  | uninstalled | renamed, data kept | project | 1.0.0   | renamed to "new" in the marketplace "fixtures" | false           |       |                  |
+      | fixtures         | project           | new@fixtures | new  | installed   |                    | project | 1.0.0   |                                                |                 |       |                  |
+    Then the git host receives these requests:
+      | method | path                                                | status |
+      | GET    | /acme/renamed.git/info/refs?service=git-upload-pack | 200    |
+      | POST   | /acme/renamed.git/git-upload-pack                   | 200    |
+      | POST   | /acme/renamed.git/git-upload-pack                   | 200    |
+      | GET    | /acme/renamed.git/info/refs?service=git-upload-pack | 200    |
+      | POST   | /acme/renamed.git/git-upload-pack                   | 200    |
+      | POST   | /acme/renamed.git/git-upload-pack                   | 200    |
+    Then the project scope holds these git clones:
+      | clone  | origin                              | revision             |
+      | plugin | https://{git host}/acme/renamed.git | {renamed revision 1} |
+    Then the "claude-plugins.json" file of the project scope declares these plugins:
+      | id           |
+      | new@fixtures |
+    Then the installation record of the project scope holds these plugins:
+      | id           | version | enabled |
+      | new@fixtures | 1.0.0   | true    |
+    When the user reloads pi
+    Then the session offers these skills:
+      | command          | description           |
+      | /skill:new-skill | A skill of new 1.0.0. |

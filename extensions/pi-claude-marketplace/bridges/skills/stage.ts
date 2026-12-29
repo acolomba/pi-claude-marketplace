@@ -578,6 +578,7 @@ export async function prepareStageSkills(
 export async function commitPreparedSkills(
   ops: RemovalOps,
   prepared: PreparedSkillsStaging,
+  onOwned?: (name: string) => void,
 ): Promise<string | undefined> {
   if (prepared.kind === "noop") {
     return undefined;
@@ -608,27 +609,8 @@ export async function commitPreparedSkills(
   // dir at pair.to is an orphan safe to discard.
   await mkdir(prepared.locations.skillsTargetDir, { recursive: true });
   for (const pair of prepared._renamePairs) {
-    // If a stale directory exists at the target (e.g. orphaned from a previous
-    // failed uninstall), remove it before renaming -- POSIX rename(2) fails with
-    // ENOTEMPTY on non-empty directories. Only remove if it is a directory; a
-    // file at pair.to is unexpected and should surface as a commit error (ENOTDIR).
-    // PI-6 cross-plugin conflict guard already ran before staging, so any
-    // pre-existing directory here is an orphan safe to discard.
-    try {
-      // eslint-disable-next-line no-await-in-loop -- the first failed pair stops the remaining renames
-      const targetStat = await stat(pair.to);
-      if (targetStat.isDirectory()) {
-        // eslint-disable-next-line no-await-in-loop -- the first failed pair stops the remaining renames
-        await rm(pair.to, { recursive: true, force: true });
-      }
-    } catch (e) {
-      if ((e as NodeJS.ErrnoException).code !== "ENOENT") {
-        throw e;
-      }
-    }
-
-    // eslint-disable-next-line no-await-in-loop -- the first failed pair stops the remaining renames
-    await rename(pair.from, pair.to);
+    // eslint-disable-next-line no-await-in-loop -- stop at the first failed placement
+    await placeSkill(pair, onOwned);
   }
 
   // Step 4: best-effort cleanup of the staging UUID dir.
@@ -650,4 +632,35 @@ export async function abortPreparedSkills(
   }
 
   return cleanupStaging(ops, prepared.stagingRoot, "skills staging directory");
+}
+
+async function placeSkill(
+  pair: { from: string; to: string },
+  onOwned?: (name: string) => void,
+): Promise<void> {
+  // If a stale directory exists at the target (e.g. orphaned from a previous
+  // failed uninstall), remove it before renaming -- POSIX rename(2) fails with
+  // ENOTEMPTY on non-empty directories. Only remove if it is a directory; a
+  // file at pair.to is unexpected and should surface as a commit error (ENOTDIR).
+  // PI-6 cross-plugin conflict guard already ran before staging, so any
+  // pre-existing directory here is an orphan safe to discard.
+  let orphan = false;
+  try {
+    const targetStat = await stat(pair.to);
+    if (targetStat.isDirectory()) {
+      // Undo also retries removal of an orphan if this first cleanup fails.
+      orphan = true;
+      onOwned?.(path.basename(pair.to));
+      await rm(pair.to, { recursive: true, force: true });
+    }
+  } catch (e) {
+    if ((e as NodeJS.ErrnoException).code !== "ENOENT") {
+      throw e;
+    }
+  }
+
+  await rename(pair.from, pair.to);
+  if (!orphan) {
+    onOwned?.(path.basename(pair.to));
+  }
 }

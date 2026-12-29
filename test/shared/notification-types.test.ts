@@ -197,6 +197,7 @@ const EXPECTED_REASONS = [
   "engines mismatch",
   // D-CPL5-09
   "removed from marketplace",
+  "renamed",
 ] as const;
 
 const EXPECTED_STATUS_TOKENS = [
