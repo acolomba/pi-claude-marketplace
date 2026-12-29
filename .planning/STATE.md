@@ -5,16 +5,16 @@ milestone_name: Claude Code Parity Ledger
 current_phase: 5
 current_phase_name: Plugin Names, Manifest, and Catalog
 status: executing
-stopped_at: Completed 05-19. Next is 05-20 of 27.
-last_updated: "2026-12-29T00:02:00Z"
+stopped_at: Completed 05-20. Next is 05-21 of 27.
+last_updated: "2026-12-29T01:14:22Z"
 last_activity: 2026-12-28
-last_activity_desc: Verified engine holds and reinstalls with 376 adapter scenarios. The merge gate passed on 77a04c68a with Node 26.15.1.
-state_head: 77a04c68ac885ab4709d3333083977ce1bb343f5
+last_activity_desc: Verified compatible release installs with 325 adapter and 6 built-in scenarios. The merge gate passed on 593998d9f with Node 26.15.1.
+state_head: 593998d9f8363dcf8675429951aa20a4cc9f48ed
 progress:
   total_phases: 24
   completed_phases: 4
   total_plans: 65
-  completed_plans: 57
+  completed_plans: 58
   percent: 17
 ---
 
@@ -32,9 +32,9 @@ component as a working Pi artifact.
 ## Current Position
 
 Phase: 5 — Plugin Names, Manifest, and Catalog
-Plan: 05-20 of 27
+Plan: 05-21 of 27
 Status: In progress
-Last activity: 2026-12-28 — Verified engine holds and reinstalls with 376 adapter scenarios. The merge gate passed on 77a04c68a with Node 26.15.1.
+Last activity: 2026-12-28 — Verified compatible release installs with 325 adapter and 6 built-in scenarios. The merge gate passed on 593998d9f with Node 26.15.1.
 
 
 ## Known Snags for the Next Close
@@ -145,6 +145,6 @@ Entries of closed milestones are in [STATE-ARCHIVE.md](STATE-ARCHIVE.md).
 
 ## Session Continuity
 
-Last session: 2026-12-29T00:02:00Z
-Stopped at: Completed 05-19. Next is 05-20 of 27.
+Last session: 2026-12-29T01:14:22Z
+Stopped at: Completed 05-20. Next is 05-21 of 27.
 Resume file: None
