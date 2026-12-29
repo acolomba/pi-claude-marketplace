@@ -468,7 +468,11 @@ function readAutoapply(fixture, step, title) {
   const config = /^a config in scope (user|project) and layer (base|local), with this text:$/.exec(
     step.text,
   );
-  if (config && title === "Autoapply keeps the winning file under an override") {
+  if (step.text === 'pi runs with the scripted model in a project the user marked "do not trust"') {
+    fixture.projectTrusted = false;
+  }
+
+  if (config && title?.startsWith("Autoapply ")) {
     const { autoapply } = JSON.parse(step.argument.docString.content);
     assert.equal(typeof autoapply, "boolean");
     fixture.autoapply ??= {};
@@ -891,6 +895,17 @@ async function replay(Browser, example, ansiPalette) {
 // From these steps on, only Pi can run the scenario. The pin has a Help page and
 // no typed command.
 const firstOnlyInPi = new Map([
+  ["Autoapply changes only the clicked cell", "the git host receives no request"],
+  ["Autoapply ignores a canceled or misplaced click", "the git host receives no request"],
+  [
+    "Autoapply ignores Project until Pi trusts it",
+    'the "claude-plugins.local.json" file of the project scope sets autoapply to on and holds nothing else',
+  ],
+  // D-PBT-03 gives Inherit its typed command in Messages.
+  [
+    "Autoapply reports a shadowed save in Messages",
+    'the user presses "Space Escape Left" in the plugin browser',
+  ],
   ...[
     "Autoapply shows the winning file after each change",
     "Autoapply keeps the winning file under an override",
@@ -2024,6 +2039,13 @@ async function replayEntry(Browser, fixture, size, steps, setup, palette) {
 // These scenarios need Pi's own modes, files, processes or errors. The
 // prototype models none of them.
 const onlyInPi = new Set([
+  "An Autoapply edit waits until the next load",
+  "Autoapply preserves the files after a refusal for a malformed sibling",
+  "Autoapply preserves the files after a refusal for a locked target",
+  "Autoapply preserves the files after a refusal for a changed generation",
+  "Autoapply preserves the files after a refusal for shared roots",
+  "Autoapply keeps a late save out of another page",
+  "Autoapply recovers after a failed refresh",
   "Retry recognizes a GitHub repository added under its short name",
   "Retry adds a different folder with the same relative path",
   "Retry repairs the missing checkout of a declared marketplace",

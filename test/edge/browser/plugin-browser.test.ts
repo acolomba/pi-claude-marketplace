@@ -377,6 +377,35 @@ test("TUI-S116: Autoapply opens on User Base without changing a setting", async 
   assert.deepEqual(view.calls, []);
 });
 
+test("A click on either edge of a cell selects its scope and layer", async () => {
+  // arrange
+  const changes: string[] = [];
+  const view = setup(undefined, {
+    changeAutoapply: (args) => {
+      changes.push(args);
+      return Promise.resolve(undefined);
+    },
+  });
+  await view.press(left, enter);
+  const { x, y } = cellOf(view, "Project     Inherit");
+
+  // act
+  for (const offset of [10, 18, 19, 22, 23, 31, 32]) {
+    frameOf(view);
+    clickAt(view, { x: x + offset, y });
+    await setImmediate();
+  }
+
+  // assert
+  assert.match(view.screen(), /Project +Inherit +❯ Inherit/u);
+  assert.deepEqual(changes, [
+    "on --scope project",
+    "on --scope project",
+    "on --scope project --local",
+    "on --scope project --local",
+  ]);
+});
+
 test("Autoapply cycles the focused cell and preserves a due reload", async () => {
   // arrange
   const changes: string[] = [];

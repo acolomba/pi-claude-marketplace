@@ -1,6 +1,7 @@
 /** @fileoverview Input while an operation of the plugin browser runs, and the row that names the operation. */
 
 import assert from "node:assert/strict";
+import path from "node:path";
 import { setTimeout as delay } from "node:timers/promises";
 
 import { Then, When } from "@cucumber/cucumber";
@@ -80,6 +81,21 @@ When(
   async function (this: HeldWorld, key: string) {
     const { manifestPath } = this.requirePublished("tools");
     this.releaseRead = await holdPickerRead(this.requireTuiSession(), manifestPath, inputOf(key));
+    this.onRelease(async () => this.releaseRead?.());
+  },
+);
+
+When(
+  "the user starts the autoapply save while its {word} read is pending",
+  async function (this: HeldWorld, stage: string) {
+    assert.ok(stage === "first" || stage === "result");
+    const file = path.join(this.scopeRoot("project"), "claude-plugins.json");
+    this.releaseRead = await holdPickerRead(
+      this.requireTuiSession(),
+      file,
+      inputOf("Enter"),
+      stage === "result" ? "result" : false,
+    );
     this.onRelease(async () => this.releaseRead?.());
   },
 );

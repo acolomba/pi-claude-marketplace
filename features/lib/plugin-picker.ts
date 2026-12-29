@@ -110,6 +110,18 @@ export interface PointerCell {
  * screen once. A button of a question is looked up on its own row.
  */
 export function pointerCell(lines: readonly string[], text: string): PointerCell {
+  const setting = /^Autoapply (User|Project) (Base|Local|gutter)$/u.exec(text);
+  if (setting) {
+    const [, scope, column] = setting;
+    assert.ok(scope);
+    const heading = pointerCell(lines, "Scope       Base         Local");
+    const row = lines.findIndex((line) => line.trimStart().startsWith(scope + " "));
+    assert.ok(row > heading.y, targetProblem(text, 0, lines));
+    const cell = column === "Base" ? 12 : 25;
+    const offset = column === "gutter" ? 20 : cell;
+    return { x: heading.x + offset, y: row };
+  }
+
   const buttons = lines.findIndex((line) => questionButton(line) !== undefined);
   const onButtons = buttons >= 0 && ["Cancel", questionButton(lines[buttons] ?? "")].includes(text);
   const cells: PointerCell[] = [];
@@ -487,7 +499,7 @@ export function currentPickerScreen(tui: PiTuiSession): string[] {
  * the same words, but it starts further to the right.
  */
 export function isWorkRow(line: string): boolean {
-  return /^ {2}(?:Working…|Checking configuration…|Canceling…|(?:Install|Enabl|Disabl|Uninstall|Updat|Reinstall|Prun|Add|Remov)ing .*…|Still (?:install|enabl|disabl|uninstall|updat|reinstall|prun|add|remov)ing .+\.|Fetching .+…(?: {3}Cancel \^X)?|(?:Fetch|Install)ing .+: \d+ of \d+ done(?: {3}Cancel \^X)?|(?:Updat|Reinstall)ing .+: \d+ of \d+ done|Still (?:fetch|install)ing\. Wait for it to finish\. {3}Cancel \^X) *$/u.test(
+  return /^ {2}(?:Working…|Checking configuration…|Canceling…|(?:Configur|Install|Enabl|Disabl|Uninstall|Updat|Reinstall|Prun|Add|Remov)ing .*…|Still (?:configur|install|enabl|disabl|uninstall|updat|reinstall|prun|add|remov)ing .+\.|Fetching .+…(?: {3}Cancel \^X)?|(?:Fetch|Install)ing .+: \d+ of \d+ done(?: {3}Cancel \^X)?|(?:Updat|Reinstall)ing .+: \d+ of \d+ done|Still (?:fetch|install)ing\. Wait for it to finish\. {3}Cancel \^X) *$/u.test(
     line,
   );
 }
@@ -820,7 +832,7 @@ export async function holdPickerRead(
   tui: PiTuiSession,
   file: string,
   keys: string,
-  holdTargetCheck = false,
+  holdTargetCheck: boolean | "result" = false,
   isHeld = (lines: readonly string[]) => isBrowser(lines) && isWorking(lines),
 ): Promise<() => Promise<void>> {
   const original = await readFile(file);
@@ -831,7 +843,8 @@ export async function holdPickerRead(
   tui.typeText(keys);
   const until = Date.now() + 7000;
   // The Apply preview and Info each read configuration before the final target check.
-  let readsToSkip = holdTargetCheck ? 2 : 0;
+  const beforeTarget = holdTargetCheck ? 2 : 0;
+  let readsToSkip = holdTargetCheck === "result" ? 1 : beforeTarget;
   for (;;) {
     try {
       const writer = await open(file, constants.O_WRONLY | constants.O_NONBLOCK);

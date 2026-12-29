@@ -5268,10 +5268,17 @@ export class PluginBrowser {
         const text = value === undefined ? "Inherit" : own;
         const marked = scope === page.scope && local === page.local;
         const label = marked ? this.accent("❯ " + text) : "  " + text;
-        return local ? label : label + " ".repeat(11 - text.length);
+        return {
+          text: label + " ".repeat(7 - text.length),
+          run: () => {
+            page.scope = scope;
+            page.local = local;
+            this.cycleAutoapply(page);
+          },
+        };
       };
 
-      return "    " + caption(scope).padEnd(10) + cell(false) + cell(true);
+      return rowOf("    " + caption(scope).padEnd(10), cell(false), "    ", cell(true));
     };
 
     return [
