@@ -1798,6 +1798,7 @@ export class PluginBrowser {
           ? {
               layerOnly: preview.layerOnly,
               removed: preview.removed,
+              ...(preview.needers && { needers: preview.needers }),
               kept: preview.kept,
               sourceKey: preview.sourceKey,
               declarations: preview.declarations,

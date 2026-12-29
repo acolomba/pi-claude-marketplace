@@ -12451,6 +12451,7 @@ describe("Every end of a change has a message", () => {
         Promise.resolve({
           kind: "known",
           removed: [++reads === 1 ? "app@tools" : "lib@tools"],
+          needers: [{ key: reads === 1 ? "first@spare" : "next@spare", enabled: true }],
           undeclared: true,
           kept: [],
           held: [],
@@ -12478,7 +12479,11 @@ describe("Every end of a change has a message", () => {
 
     // assert
     assert.match(view.screen(), /lib@tools/u);
-    assert.doesNotMatch(view.screen(), /app@tools/u);
+    assert.doesNotMatch(view.screen(), /app@tools|first@spare/u);
+    assert.match(view.screen(), /next@spare/u);
+    const command = view.calls[0];
+    assert.ok(command?.action === "marketplace remove");
+    assert.deepStrictEqual(command.expected?.needers, [{ key: "first@spare", enabled: true }]);
     assert.equal(reads, 2);
     assert.match(await view.press(enter), /❯ ⊘ Remove marketplace failed/u);
     assert.equal(view.calls.length, 1);

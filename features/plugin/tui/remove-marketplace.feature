@@ -97,7 +97,7 @@ Feature: Plugin TUI remove marketplace
       | zeta  | {home}/marketplaces/zeta  |
 
 
-  Scenario: The question names a plugin of another marketplace that still needs one
+  Scenario: Removing a marketplace asks again for a new dependent
     Given the marketplace "tools" is published as a dir source
     Given the marketplace "tools" offers these plugins:
       | name | version |
@@ -130,7 +130,29 @@ Feature: Plugin TUI remove marketplace
       Reload after removal to update the active session.
       Cancel    Remove
       """
+    Then the removal question highlights "Cancel"
     When the user has run "/claude:plugin install two@spare --scope project"
+    When both scopes' declarations and staged files are remembered
+    When the user presses "Right Enter" in the plugin browser
+    Then the plugin browser shows these rows:
+      """
+      ‹ Remove marketplace tools?
+      Project / Base · tools
+      Applies to this repository. User installations are unchanged.
+      Remove the final marketplace declaration and its plugin declarations from both Base and Local.
+      Will uninstall:
+      lib@tools
+      Still needed by:
+      one@spare
+      two@spare
+      Delete all marketplace data, including plugin data kept with --keep-data. No Keep data option.
+      Plugins that still need them keep loading. The next /claude:plugin apply disables them while tools is missing.
+      Reload after removal to update the active session.
+      Cancel    Remove
+      ⊘ Removal preview changed. Review it again. See Messages.
+      """
+    Then the removal question highlights "Cancel"
+    Then both scopes' declarations and staged files are unchanged
     When the user presses "Right Enter" in the plugin browser
     Then the browser reports "✓ Removed marketplace tools and uninstalled lib." and "Still needed by one@spare, two@spare." with reload
     When the user presses "Ctrl+R" in the plugin browser, which reloads pi

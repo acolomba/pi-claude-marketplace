@@ -3501,6 +3501,53 @@ test("PBM-06: refuses a new plugin under the lock before deleting any data", asy
   notification.verifyInteractions();
 });
 
+for (const [title, declarationIndex, reason] of [
+  [
+    "another plugin needs a removal target",
+    syntheticIndex({ "one@spare": ["app@tools"] }),
+    /concurrently updated/u,
+  ],
+  ["a declaration becomes unreadable", unreadableIndex, /unreadable/u],
+] as const) {
+  test("a full removal stops before unstaging when " + title, async (t) => {
+    // arrange
+    const { cwd, locations } = await projectCase(t);
+    await seedMarketplace(locations, {
+      cwd,
+      name: "tools",
+      source: pathSource("./tools"),
+      plugins: { app: pluginRecord() },
+    });
+    await saveConfig(locations.baseConfigJsonPath, removalConfig(["app"]), locations.scopeRoot);
+    const query = { name: "tools", scope: "project", cwd, local: false } as const;
+    const expected = await previewMarketplaceRemoval(query);
+    assert.equal(expected.kind, "known");
+    const before = await readFile(locations.stateJsonPath);
+    const base = await readFile(locations.baseConfigJsonPath);
+    const notification = notificationBoundary(1);
+    const unstaged: string[] = [];
+
+    // act
+    await removeMarketplace({
+      ...query,
+      expected,
+      declarationIndex,
+      cascade: recordingCascade(unstaged),
+      hooksRouting,
+      completionCache: createCompletionCache(),
+      ctx: notification.ctx,
+      run: notification.run,
+    });
+
+    // assert
+    assert.match(notification.calls[0]?.message ?? "", reason);
+    assert.deepStrictEqual(unstaged, []);
+    assert.deepStrictEqual(await readFile(locations.stateJsonPath), before);
+    assert.deepStrictEqual(await readFile(locations.baseConfigJsonPath), base);
+    notification.verifyInteractions();
+  });
+}
+
 test("a narrower final sweep preserves unrelated edits from the cascade", async (t) => {
   // arrange
   const { cwd, locations } = await projectCase(t);

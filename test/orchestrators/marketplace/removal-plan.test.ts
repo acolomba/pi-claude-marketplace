@@ -79,6 +79,32 @@ function sourceDigest(source: unknown): string {
 const declarationKey = createHash("sha256").update("./tools").digest("hex");
 
 describe("readMarketplaceRemoval", () => {
+  test("a full removal checks surviving holders even when the target catalog is broken", async (t) => {
+    // arrange
+    const args = await fixture(t, { app: {} });
+    await writeFile(args.record.manifestPath, "{");
+    const root = path.join(args.record.marketplaceRoot, "spare");
+    const spare = marketplaceRecord("spare", "project", root, {
+      one: pluginRecord(path.join(root, "one"), false),
+    });
+    await mkdir(path.dirname(spare.manifestPath), { recursive: true });
+    await writeFile(
+      spare.manifestPath,
+      JSON.stringify({
+        name: "spare",
+        plugins: [{ name: "one", source: "./one", dependencies: ["app@tools"] }],
+      }),
+    );
+    const state = { ...args.state, marketplaces: { ...args.state.marketplaces, spare } };
+
+    // act
+    const plan = await readMarketplaceRemoval({ ...args, state, checkDependents: true });
+
+    // assert
+    assert.deepStrictEqual(plan.needers, [{ key: "one@spare", enabled: false }]);
+    assert.deepStrictEqual(Object.keys(state.marketplaces.tools.plugins), ["app"]);
+  });
+
   test("an undeclared record and a reconcile both take every explicit plugin", async (t) => {
     const args = await fixture(t, { app: {} });
     for (const orchestrated of [true, false]) {
@@ -270,6 +296,44 @@ describe("previewMarketplaceRemoval", () => {
 });
 
 describe("checkMarketplaceRemoval", () => {
+  const first = { key: "one@spare", enabled: true };
+  const second = { key: "two@spare", enabled: false };
+  const confirmed = {
+    sourceKey: "tools",
+    declarations: [],
+    layerOnly: false,
+    removed: ["lib@tools"],
+    kept: [],
+    needers: [first, second],
+  };
+
+  for (const [title, needers] of [
+    ["a dependent in another marketplace", [first, { ...second, key: "two@other" }]],
+    ["a dependent enabled again", [first, { ...second, enabled: true }]],
+    ["an extra disabled dependent", [first, second, { ...second, key: "three@spare" }]],
+  ] as const) {
+    test("refuses " + title, () => {
+      // arrange
+      const current = { ...confirmed, needers };
+
+      // act & assert
+      assert.throws(() => {
+        checkMarketplaceRemoval(current, confirmed);
+      }, RemovalChangedError);
+    });
+  }
+
+  test("accepts a new order, fewer dependents and a disabled dependent", () => {
+    // arrange
+    const disabled = { ...first, enabled: false };
+
+    // act & assert
+    for (const needers of [[second, first], [first], [disabled], []]) {
+      assert.doesNotThrow(() => {
+        checkMarketplaceRemoval({ ...confirmed, needers }, confirmed);
+      });
+    }
+  });
   test("only the same source and a subset of the accepted physical declarations may go", () => {
     // arrange
     const base = {
