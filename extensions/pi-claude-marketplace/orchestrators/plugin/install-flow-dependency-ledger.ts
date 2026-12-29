@@ -608,6 +608,7 @@ export async function prepareInstallDependencyPlan(args: {
   readonly cloneCandidates: Set<string>;
   readonly cloneProbe: typeof probeInstallClone;
   readonly replacement?: { readonly state: ExtensionState; readonly plugin: string };
+  readonly previewOwners?: Map<string, string>;
 }): Promise<DependencyPlanPorts> {
   const { owners, target, caller, context, root } = args;
   const { replacement } = args;
@@ -667,7 +668,7 @@ export async function prepareInstallDependencyPlan(args: {
         marketplaceTagMemo: context.constraintMarketplaceTagMemo,
       }),
     preview: (member) => {
-      const opts = ledgerOptionsFor(member);
+      const opts = { ...ledgerOptionsFor(member), previewOwners: args.previewOwners };
       if (replacement && member.key === root.key) {
         return previewInstall(replacement.state, target.locations, {
           ...opts,

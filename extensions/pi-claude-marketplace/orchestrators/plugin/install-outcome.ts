@@ -134,6 +134,7 @@ import {
 } from "../../shared/errors-bridges.ts";
 import {
   ConcurrentInstallError,
+  CrossPluginConflictError,
   DirectoryPinUnsatisfiedError,
   errorMessage,
   errorWithManualRecovery,
@@ -170,7 +171,7 @@ import { WorkflowsUnstageFailureError } from "../marketplace/shared.ts";
 import { assertWorkflowFolderFree, workflowHolderOf, workflowKeepFor } from "../workflow-claims.ts";
 
 import { materializeMarketplaceTagClone } from "./clone-cache.ts";
-import { discoverGeneratedNames } from "./discover-names.ts";
+import { discoverGeneratedNames, type DiscoveredGeneratedNames } from "./discover-names.ts";
 import { judgeEngines } from "./engine-check.ts";
 import { probeInstallClone, type InstallCloneCacheSeam } from "./install-clone-probe.ts";
 import { mcpDependencyOf } from "./mcp-verdict.ts";
@@ -240,6 +241,8 @@ export interface DirectoryPinRange {
 /** Inputs consumed by the guard-free install ledger. */
 export interface InstallLedgerOptions {
   readonly replaces?: { readonly plugin: string };
+  /** Names reserved by the replacements in the current scope plan. */
+  readonly previewOwners?: Map<string, string> | undefined;
   /** Context used only by the clone probe's authentication notification seam. */
   readonly ctx: NotificationContext;
   readonly run: NotificationRun;
@@ -1173,7 +1176,31 @@ export async function previewInstall(
     opts.replaces?.plugin,
   );
   await assertWorkflowNamesFree(state, locations, opts, generatedNames.workflows);
+  if (opts.previewOwners) {
+    reservePreviewNames(opts.previewOwners, `${opts.plugin}@${opts.marketplace}`, generatedNames);
+  }
+
   return preflight.resolvedSha;
+}
+
+function reservePreviewNames(
+  owners: Map<string, string>,
+  plugin: string,
+  names: DiscoveredGeneratedNames,
+): void {
+  for (const kind of ["skills", "commands", "agents", "workflows"] as const) {
+    for (const name of names[kind]) {
+      const key = kind + ":" + name;
+      const owner = owners.get(key);
+      if (owner !== undefined && owner !== plugin) {
+        throw new CrossPluginConflictError([
+          `${kind.slice(0, -1)} "${name}" already claimed by plugin "${owner}"`,
+        ]);
+      }
+
+      owners.set(key, plugin);
+    }
+  }
 }
 
 function withoutPreviewOwners(state: ExtensionState, opts: InstallLedgerOptions): ExtensionState {

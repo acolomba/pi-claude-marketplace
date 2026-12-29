@@ -37,6 +37,7 @@ async function tryReplacement(
   opts: CatalogChangeStepOptions,
   op: PlannedPluginInstall,
   plugin: string,
+  previewOwners: Map<string, string>,
   outcomes: PerEntryOutcome[],
 ): Promise<boolean> {
   const key = op.plugin + "@" + op.marketplace;
@@ -59,6 +60,7 @@ async function tryReplacement(
     const rootCommit = await previewInstall(state, locations, {
       ...caller,
       replaces: { plugin },
+      previewOwners,
       consentView: run.softDeps.mcpImplementation,
       env: process.env,
       removalOps: createRemovalOps(),
@@ -68,6 +70,7 @@ async function tryReplacement(
     const preview = createRenamePreviewOperation(hooksRouting, completionCache);
     await preview(caller, {
       replacement: { state, plugin },
+      previewOwners,
       cloneProbe,
       cloneCandidates,
       rootCommit,
@@ -121,11 +124,18 @@ export async function settleCatalogChanges(
   const refused = new Set<string>();
   while (current.plan) {
     const before = refused.size;
+    const previewOwners = new Map<string, string>();
     for (const op of current.plan.pluginsToInstall) {
+      if (!op.replaces) {
+        continue;
+      }
+
       // eslint-disable-next-line no-await-in-loop -- keep refusal rows in install order
-      if (op.replaces && !(await tryReplacement(reader, opts, op, op.replaces, outcomes))) {
+      if (!(await tryReplacement(reader, opts, op, op.replaces, previewOwners, outcomes))) {
         refused.add(op.replaces + "@" + op.marketplace);
         refuseOtherKeys(current, op, refused);
+        // Discard all reservations from the refused graph before checking another move.
+        break;
       }
     }
 

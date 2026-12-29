@@ -3,6 +3,132 @@ Feature: Plugin rename preflight
   Apply checks a replacement before it removes the old plugin.
   Local folders, a git host and an npm registry stand in for publishers.
 
+  Scenario: Applying a rename keeps the old plugin when it and its dependency would install the same skill
+    Given the marketplace "fixtures" is published as a dir source
+    Given the marketplace "fixtures" offers these plugins:
+      | name | version |
+      | old  | 1.0.0   |
+      | new  | 1.0.0   |
+      | mid  | 1.0.0   |
+    Given the marketplace "fixtures" is added to the project scope
+    Given the user has run "/claude:plugin install old@fixtures --scope project"
+    Given the plugin "old@fixtures" has written the file "notes.txt" with the text "kept" to its data directory in the project scope
+    Given the published plugin "new" of the marketplace "fixtures" has the file ".claude-plugin/plugin.json" with this text:
+      """
+      {"name":"shared","version":"1.0.0","dependencies":["mid"]}
+      """
+    Given the published plugin "mid" of the marketplace "fixtures" has the file ".claude-plugin/plugin.json" with this text:
+      """
+      {"name":"shared","version":"1.0.0"}
+      """
+    Given the published plugin "new" of the marketplace "fixtures" has the skill "check" described as "Check." with this body:
+      """
+      Check.
+      """
+    Given the published plugin "mid" of the marketplace "fixtures" has the skill "check" described as "Check." with this body:
+      """
+      Check.
+      """
+    Given the marketplace "fixtures" publishes this manifest:
+      """
+      {
+        "name": "fixtures",
+        "owner": { "name": "features" },
+        "plugins": [{"name":"new","source":"./plugins/new","version":"1.0.0"},{"name":"mid","source":"./plugins/mid","version":"1.0.0"}],
+        "renames": {"old":"new"}
+      }
+      """
+    Given a config in scope project and layer local, with these marketplaces:
+      | name     | source                       | autoupdate |
+      | fixtures | {home}/marketplaces/fixtures |            |
+    Given a config in scope project and layer local, with these plugins:
+      | marketplace | plugin | enabled |
+      | fixtures    | old    | true    |
+    Given the config and installation record bytes of the project scope are remembered
+    When the user runs "/claude:plugin apply --scope project"
+    Then the result has these fields:
+      | kind           | reconcile-applied-cascade      |
+      | severity       | error                          |
+      | needs reload   | false                          |
+      | tally label    | Reconcile                      |
+      | tally failures | 1                              |
+      | tally warnings | 0                              |
+      | summary        | A plugin operation has failed. |
+    Then the result lists these plugins:
+      | marketplace name | marketplace scope | id           | name | status | reasons           | scope   | cause chain                                                                                                                     | cause truncated | leaks | rollback partial |
+      | fixtures         | project           | new@fixtures | new  | failed | dependency failed | project | the plugin "old" stays as it is, Cross-plugin name conflict:\n  - skill "shared-check" already claimed by plugin "new@fixtures" | false           |       |                  |
+    Then the config and installation record bytes of the project scope are unchanged
+    Then the installation record of the project scope holds these plugins:
+      | id           | version | enabled |
+      | old@fixtures | 1.0.0   | true    |
+    Then the data directory of "old@fixtures" in the project scope holds these files:
+      | file      | text |
+      | notes.txt | kept |
+
+  Scenario: Applying two renames to the same skill keeps the second old plugin
+    Given the marketplace "fixtures" is published as a dir source
+    Given the marketplace "fixtures" offers these plugins:
+      | name | version |
+      | last | 1.0.0   |
+      | old  | 1.0.0   |
+      | new  | 1.0.0   |
+      | mid  | 1.0.0   |
+    Given the marketplace "fixtures" is added to the project scope
+    Given the user has run "/claude:plugin install old@fixtures --scope project"
+    Given the user has run "/claude:plugin install last@fixtures --scope project"
+    Given the plugin "last@fixtures" has written the file "notes.txt" with the text "kept" to its data directory in the project scope
+    Given the published plugin "new" of the marketplace "fixtures" has the file ".claude-plugin/plugin.json" with this text:
+      """
+      {"name":"shared","version":"1.0.0"}
+      """
+    Given the published plugin "mid" of the marketplace "fixtures" has the file ".claude-plugin/plugin.json" with this text:
+      """
+      {"name":"shared","version":"1.0.0"}
+      """
+    Given the published plugin "new" of the marketplace "fixtures" has the skill "check" described as "Check." with this body:
+      """
+      Check.
+      """
+    Given the published plugin "mid" of the marketplace "fixtures" has the skill "check" described as "Check." with this body:
+      """
+      Check.
+      """
+    Given the marketplace "fixtures" publishes this manifest:
+      """
+      {
+        "name": "fixtures",
+        "owner": { "name": "features" },
+        "plugins": [{"name":"new","source":"./plugins/new","version":"1.0.0"},{"name":"mid","source":"./plugins/mid","version":"1.0.0"}],
+        "renames": {"old":"new","last":"mid"}
+      }
+      """
+    When the user runs "/claude:plugin apply --scope project"
+    Then the result has these fields:
+      | kind                | reconcile-applied-cascade      |
+      | severity            | error                          |
+      | needs reload        | true                           |
+      | tally label         | Reconcile                      |
+      | tally failures      | 1                              |
+      | tally warnings      | 0                              |
+      | summary             | A plugin operation has failed. |
+      | tally success count | 2                              |
+    Then the result lists these plugins:
+      | marketplace name | marketplace scope | id           | name | status      | reasons            | scope   | version | cause chain                                    | cause truncated | leaks | rollback partial |
+      | fixtures         | project           | mid@fixtures | mid  | failed      | unreadable         | project |         | the plugin "last" stays as it is               | false           |       |                  |
+      | fixtures         | project           | old@fixtures | old  | uninstalled | renamed, data kept | project | 1.0.0   | renamed to "new" in the marketplace "fixtures" | false           |       |                  |
+      | fixtures         | project           | new@fixtures | new  | installed   |                    | project | 1.0.0   |                                                |                 |       |                  |
+    Then the "claude-plugins.json" file of the project scope declares these plugins:
+      | id            |
+      | new@fixtures  |
+      | last@fixtures |
+    Then the installation record of the project scope holds these plugins:
+      | id            | version | enabled |
+      | last@fixtures | 1.0.0   | true    |
+      | new@fixtures  | 1.0.0   | true    |
+    Then the data directory of "last@fixtures" in the project scope holds these files:
+      | file      | text |
+      | notes.txt | kept |
+
   Scenario: Applying a rename keeps the old plugin when a required dependency is missing
     Given the marketplace "fixtures" is published as a dir source
     Given the marketplace "fixtures" offers these plugins:

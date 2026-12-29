@@ -5805,6 +5805,24 @@ test("the installed release explains the original offer", async (t) => {
   );
 });
 
+test("a repeated preview keeps its names but a different owner blocks the incoming plugin", async (t) => {
+  // arrange
+  const { cwd } = await createHermeticEnvironment(t, "reserved-preview-");
+  const { state } = await seedPlugin(cwd, { components: { skills: ["tool"] } });
+  const locations = locationsFor("project", cwd);
+  const previewOwners = new Map<string, string>();
+  const opts = { ...projectInstallOptions(cwd), previewOwners };
+
+  // act
+  await previewInstall(state, locations, opts);
+  await previewInstall(state, locations, opts);
+
+  // assert
+  assert.deepStrictEqual([...previewOwners], [["skills:empty-tool", "empty@marketplace"]]);
+  previewOwners.set("skills:empty-tool", "empty@other");
+  await assert.rejects(previewInstall(state, locations, opts), CrossPluginConflictError);
+});
+
 test("only the outgoing plugin gives up its generated names in a preview", async (t) => {
   // arrange
   const { cwd } = await createHermeticEnvironment(t, "rename-preview-");

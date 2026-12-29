@@ -125,6 +125,7 @@ interface InstallPlanningLedgerPort {
     readonly cloneCandidates: Set<string>;
     /** D-CPL5-06: asks each source once for the whole plan. */
     readonly replacement?: { readonly state: ExtensionState; readonly plugin: string };
+    readonly previewOwners?: Map<string, string>;
     readonly cloneProbe: typeof probeInstallClone;
   }) => Promise<DependencyPlanPorts>;
   readonly previewRoot: (args: {
@@ -462,6 +463,7 @@ interface InstallPlanningComposition extends InstallPlanning {
     opts: InstallPluginOptions,
     preview: {
       readonly replacement: { readonly state: ExtensionState; readonly plugin: string };
+      readonly previewOwners?: Map<string, string>;
       readonly cloneProbe: typeof probeInstallClone;
       readonly cloneCandidates: Set<string>;
       readonly rootCommit: string | undefined;
