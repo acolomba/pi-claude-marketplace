@@ -874,6 +874,7 @@ for (const { move, subject } of [
 for (const [reason, note] of [
   ["dependents constrain", "no version satisfies ^1.0.0 (app@mp)"],
   ["engines mismatch", "needs a newer engine"],
+  ["not in manifest", 'Renamed to "new" in the "mp" marketplace'],
 ] as const) {
   test(`a ${reason} skip names the cause when it has notes`, () => {
     // arrange
@@ -893,7 +894,9 @@ for (const [reason, note] of [
         name: "hello",
         marketplace: "mp",
         scope: "project",
-        notes: [note],
+        ...(reason === "not in manifest"
+          ? { catalogNote: note, notes: [reason] }
+          : { notes: [note] }),
         reasons: [reason],
       },
     ];

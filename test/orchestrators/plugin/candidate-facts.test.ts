@@ -693,6 +693,32 @@ const MISSING_FOLDER_FACT: PluginFact = {
 };
 
 describe("readCatalogFacts", () => {
+  for (const cached of [true, false]) {
+    test(`reads rename notes from the catalog with cache enabled: ${cached}`, async (t) => {
+      // arrange
+      const marketplace = await clonedMarketplace(t, []);
+      await writeFile(
+        marketplace.marketplace.manifestPath,
+        JSON.stringify({
+          name: "tools",
+          owner: { name: "fixtures" },
+          plugins: [{ name: "good", source: "./plugins/good" }],
+          renames: { old: "good" },
+        }),
+      );
+
+      // act
+      const { noteOf } = await readCatalogFacts({
+        ...marketplace,
+        completionCache: cached ? createCompletionCache() : undefined,
+      });
+
+      // assert
+      assert.equal(noteOf("old"), 'Renamed to "good" in the "tools" marketplace');
+      assert.equal(noteOf("good"), undefined);
+    });
+  }
+
   test("SCACHE-02: serves a fact it read once after the plugin's folder is gone", async (testContext) => {
     // arrange
     const marketplace = await clonedMarketplace(testContext, [

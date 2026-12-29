@@ -45,6 +45,7 @@ export type InstalledListRow =
 
 /** Facts required to project one recorded plugin into its list inventory row. */
 export interface ComposeInstalledListRowOptions {
+  readonly catalogNote?: string;
   readonly pluginName: string;
   readonly pluginScope: Scope;
   readonly marketplaceScope: Scope;
@@ -248,6 +249,10 @@ export async function composeInstalledListRow(
   return withUnreadableOptions(await composeRecordRow(options), rowSource(options).record);
 }
 
+function catalogCause(note: string | undefined): { cause?: Error } {
+  return note === undefined ? {} : { cause: new Error(note) };
+}
+
 async function composeRecordRow(
   options: ComposeInstalledListRowOptions,
 ): Promise<InstalledListRow> {
@@ -266,7 +271,10 @@ async function composeRecordRow(
   };
 
   const view = await classifySource(source, { ...options, factOf });
-  const texts = manifestEntry === undefined ? {} : await readRowTexts(manifestEntry, factOf);
+  const texts =
+    manifestEntry === undefined
+      ? catalogCause(options.catalogNote)
+      : await readRowTexts(manifestEntry, factOf);
 
   if (view.kind === "disabled") {
     return {

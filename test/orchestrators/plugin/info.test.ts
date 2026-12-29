@@ -412,7 +412,11 @@ interface SeedPathMarketplaceOpts {
   readonly scopeRoot: string;
   readonly cwd: string;
   readonly mpName: string;
-  readonly manifest: { name: string; plugins: readonly Record<string, unknown>[] };
+  readonly manifest: {
+    name: string;
+    renames?: Record<string, string | null>;
+    plugins: readonly Record<string, unknown>[];
+  };
   /** The record's stored source; defaults to a path source. */
   readonly source?: ParsedSource;
   /**
@@ -1269,6 +1273,46 @@ test("D-03: absent from BOTH scopes with no --scope renders `(failed) {marketpla
 });
 
 // ---------------------------------------------------------------------------
+for (const installed of [true, false]) {
+  test(`puts the rename first on a missing plugin with installation: ${installed}`, async () => {
+    await withHermeticHome(async ({ home, cwd }) => {
+      // arrange
+      const scopeRoot = path.join(home, ".pi", "agent");
+      const resolvedSource = path.join(scopeRoot, "marketplaces", "mp", "alpha");
+      await seedPathMarketplace({
+        scope: "user",
+        scopeRoot,
+        cwd,
+        mpName: "mp",
+        manifest: {
+          name: "mp",
+          plugins: [{ name: "new", source: "./new" }],
+          renames: { alpha: "new" },
+        },
+        ...(installed && { installed: { alpha: { version: "1.0.0", resolvedSource } } }),
+      });
+      await mkdir(resolvedSource, { recursive: true });
+      await writeFile(
+        path.join(resolvedSource, "plugin.json"),
+        JSON.stringify({ name: "alpha", version: "1.0.0", engines: { "claude-code": ">99" } }),
+      );
+      const { ctx, run, notifications } = makeCtx();
+
+      // act
+      await getPluginInfo({ ctx, run, marketplace: "mp", plugin: "alpha", scope: "user", cwd });
+
+      // assert
+      const text = notifications[0]?.message ?? "";
+      const notes = text.split("\n").filter((line) => line.includes("note:"));
+      assert.equal(notes[0]?.trim(), 'note: Renamed to "new" in the "mp" marketplace', text);
+      assert.equal(notes.length, installed ? 2 : 1, text);
+      if (installed) {
+        assert.match(notes[1] ?? "", /needs Claude Code/u);
+      }
+    });
+  });
+}
+
 // (h) missing plugin in known marketplace -> `{not in manifest}` row.
 // ---------------------------------------------------------------------------
 

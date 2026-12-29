@@ -125,6 +125,7 @@ interface SeedOptions {
   /** A function receives the seeded plugin root, for a record at the candidate's own root. */
   readonly installed?: PluginRecord | ((pluginRoot: string) => PluginRecord);
   readonly declared?: boolean;
+  readonly renames?: Record<string, string | null>;
   readonly version?: string;
   readonly source?: unknown;
   readonly marketplaceName?: string;
@@ -158,9 +159,12 @@ async function seedUpdate(options: SeedOptions = {}): Promise<{
   const catalog = JSON.stringify({
     name: marketplaceName,
     owner: { name: "fixtures" },
+    renames: options.renames,
     plugins:
       options.declared === false
-        ? []
+        ? options.renames === undefined
+          ? []
+          : [{ name: "new", source: "./new" }]
         : [
             {
               name: "hello",
@@ -315,6 +319,30 @@ test("UPR-04: a target with no install record fails as not installed before the 
     declaresWorkflows: false,
   });
 });
+
+for (const [target, catalogNote] of [
+  ["new", 'Renamed to "new" in the "mp" marketplace'],
+  [null, 'Removed from the "mp" marketplace'],
+] as const) {
+  test(`reports a skipped plugin mapped to ${target} without changing its notes`, async (t) => {
+    // arrange
+    const seed = await seedUpdate({
+      declared: false,
+      installed: installedRecord("1.0.0"),
+      renames: { hello: target },
+    });
+    t.after(() => rm(seed.cwd, { force: true, recursive: true }));
+
+    // act
+    const outcome = await prepare(seed);
+
+    // assert
+    assert.ok("partition" in outcome);
+    assert.equal(outcome.partition, "skipped");
+    assert.equal(outcome.catalogNote, catalogNote);
+    assert.deepEqual(outcome.notes, ["not in manifest"]);
+  });
+}
 
 test("retains the recorded version when the refreshed manifest drops the plugin", async (t) => {
   // arrange

@@ -27,12 +27,13 @@
 // reinstall without `--keep-data` deletes the plugin's data. Its option-dependent parts are refused
 // meanwhile.
 
+import { catalogFate, catalogFateNote } from "../../domain/catalog-renames.ts";
 import { lookupDeclaredPlugin } from "../../domain/manifest-lookup.ts";
-import { loadMarketplaceManifest } from "../../domain/manifest.ts";
+import { loadMarketplaceManifestDocument } from "../../domain/manifest.ts";
 import { recordedMarketplaceNameRefusal } from "../../domain/name.ts";
 import { unreadableUserConfigOf } from "../../persistence/state-io.ts";
 
-import type { MarketplaceManifest } from "../../domain/manifest.ts";
+import type { MarketplaceManifestDocument } from "../../domain/manifest.ts";
 import type { ParsedSource } from "../../domain/source.ts";
 import type { ExtensionState } from "../../persistence/state-io.ts";
 import type { Scope } from "../../shared/types.ts";
@@ -172,9 +173,9 @@ export function reportDeclarerFailure(
 
 /** A manifest that loaded, or `undefined` for one that did not. */
 async function loadOrUndefined(
-  loadManifest: typeof loadMarketplaceManifest,
+  loadManifest: typeof loadMarketplaceManifestDocument,
   manifestPath: string,
-): Promise<MarketplaceManifest | undefined> {
+): Promise<MarketplaceManifestDocument | undefined> {
   try {
     return await loadManifest(manifestPath);
   } catch {
@@ -185,18 +186,18 @@ async function loadOrUndefined(
 /** Every marketplace `state` records, with its loaded manifest or `undefined`. */
 async function loadedMarketplaces(
   state: ExtensionState | undefined,
-  loadManifest: typeof loadMarketplaceManifest,
+  loadManifest: typeof loadMarketplaceManifestDocument,
 ): Promise<
   {
     marketplace: ExtensionState["marketplaces"][string];
-    manifest: MarketplaceManifest | undefined;
+    document: MarketplaceManifestDocument | undefined;
   }[]
 > {
   const marketplaces = Object.values(state?.marketplaces ?? {});
   const manifests = await Promise.all(
     marketplaces.map((marketplace) => loadOrUndefined(loadManifest, marketplace.manifestPath)),
   );
-  return marketplaces.map((marketplace, index) => ({ marketplace, manifest: manifests[index] }));
+  return marketplaces.map((marketplace, index) => ({ marketplace, document: manifests[index] }));
 }
 
 /**
@@ -210,13 +211,13 @@ export async function reportRefusedMarketplaces(
   scope: Scope,
   state: ExtensionState | undefined,
   outcomes: PerEntryOutcome[],
-  loadManifest: typeof loadMarketplaceManifest = loadMarketplaceManifest,
+  loadManifest: typeof loadMarketplaceManifestDocument = loadMarketplaceManifestDocument,
 ): Promise<void> {
-  for (const { marketplace, manifest } of await loadedMarketplaces(state, loadManifest)) {
+  for (const { marketplace, document } of await loadedMarketplaces(state, loadManifest)) {
     const refusal = recordedMarketplaceNameRefusal(
       marketplace.name,
       marketplace.source as ParsedSource,
-      manifest?.name,
+      document?.manifest.name,
     );
     if (refusal === undefined) {
       continue;
@@ -251,17 +252,17 @@ export async function reportDelistedPlugins(
   scope: Scope,
   state: ExtensionState | undefined,
   outcomes: PerEntryOutcome[],
-  loadManifest: typeof loadMarketplaceManifest = loadMarketplaceManifest,
+  loadManifest: typeof loadMarketplaceManifestDocument = loadMarketplaceManifestDocument,
 ): Promise<void> {
-  for (const { marketplace, manifest } of await loadedMarketplaces(state, loadManifest)) {
-    if (manifest === undefined) {
+  for (const { marketplace, document } of await loadedMarketplaces(state, loadManifest)) {
+    if (document === undefined) {
       continue;
     }
 
     for (const [plugin, record] of Object.entries(marketplace.plugins)) {
       if (
         record.enabled &&
-        lookupDeclaredPlugin(manifest, plugin).kind === "absent" &&
+        lookupDeclaredPlugin(document.manifest, plugin).kind === "absent" &&
         !hasRowOfKinds(DELISTED_SUPPRESSING_KINDS, outcomes, scope, marketplace.name, plugin)
       ) {
         outcomes.push({
@@ -270,7 +271,10 @@ export async function reportDelistedPlugins(
           marketplace: marketplace.name,
           plugin,
           reason: "not in manifest",
-          cause: new Error(`Plugin "${plugin}" not found in marketplace "${marketplace.name}"`),
+          cause: new Error(
+            catalogFateNote(catalogFate(document, plugin), marketplace.name) ??
+              `Plugin "${plugin}" not found in marketplace "${marketplace.name}"`,
+          ),
         });
       }
     }

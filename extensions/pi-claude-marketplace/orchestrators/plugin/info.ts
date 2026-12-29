@@ -29,6 +29,7 @@ import path from "node:path";
 
 import { discoverPluginAgents } from "../../bridges/agents/index.ts";
 import { discoverPluginWorkflows } from "../../bridges/workflows/index.ts";
+import { catalogFate, catalogFateNote } from "../../domain/catalog-renames.ts";
 import {
   scanClaudeServerVariables,
   type ClaudeEnv,
@@ -63,7 +64,11 @@ import {
 } from "../../domain/manifest-containment.ts";
 import { noEffectFieldsNote } from "../../domain/manifest-fields.ts";
 import { lookupDeclaredPlugin } from "../../domain/manifest-lookup.ts";
-import { loadMarketplaceManifest, type MarketplaceManifest } from "../../domain/manifest.ts";
+import {
+  loadMarketplaceManifestDocument,
+  type MarketplaceManifest,
+  type MarketplaceManifestDocument,
+} from "../../domain/manifest.ts";
 import { hasMcpToolHook, profileFor } from "../../domain/mcp-implementation.ts";
 import { type DroppedMcpServer } from "../../domain/mcp-server-features.ts";
 import {
@@ -1131,6 +1136,15 @@ function writtenMcpServers(
   return Object.entries(declared).filter(([server]) => !leftOut.has(server));
 }
 
+function catalogNotes(
+  document: MarketplaceManifestDocument,
+  plugin: string,
+  marketplace: string,
+): readonly string[] {
+  const note = catalogFateNote(catalogFate(document, plugin), marketplace);
+  return note === undefined ? [] : [note];
+}
+
 /**
  * WR-09: the advisory field, carried only when there is something to say.
  *
@@ -1403,11 +1417,15 @@ async function buildBlock(args: {
   // no per-kind lines) -- a failure row is its own structural signal;
   // INFO-05's marker is reserved for the external-source row of a plugin
   // that is not installed.
-  let manifest: MarketplaceManifest;
+  let document: MarketplaceManifestDocument;
   try {
-    manifest = await loadMarketplaceManifest(mpRecord.manifestPath);
+    document = await loadMarketplaceManifestDocument(mpRecord.manifestPath);
     // D-PL5-28: a marketplace Claude Code refuses fails as an invalid manifest.
-    assertRecordedMarketplaceName(mpRecord.name, mpRecord.source as ParsedSource, manifest.name);
+    assertRecordedMarketplaceName(
+      mpRecord.name,
+      mpRecord.source as ParsedSource,
+      document.manifest.name,
+    );
   } catch (err) {
     return wrapBlock(
       marketplace,
@@ -1501,10 +1519,11 @@ async function buildBlock(args: {
     return { fields: pluginDisplay(source, shown), notes: [...notes] };
   }
 
-  const lookup = lookupDeclaredPlugin(manifest, pluginName);
+  const lookup = lookupDeclaredPlugin(document.manifest, pluginName);
   if (lookup.kind === "absent") {
+    const notes = catalogNotes(document, pluginName, marketplace);
     if (installed !== undefined) {
-      const stateOnly = buildStateOnlyInstalledRow(pluginName, installed);
+      const stateOnly = buildStateOnlyInstalledRow(pluginName, installed, notes);
       return wrapBlock(
         marketplace,
         scope,
@@ -1527,6 +1546,7 @@ async function buildBlock(args: {
         status: "failed",
         name: pluginName,
         reasons: ["not in manifest"],
+        ...advisoryFields(notes),
         componentsResolved: true,
         components: {},
       },
@@ -2108,6 +2128,7 @@ function skipReasonFor(
 function buildStateOnlyInstalledRow(
   pluginName: string,
   installed: InstalledRecordView,
+  notes: readonly string[],
 ): ComposedRow {
   const { unsupported } = installed.verdict.effective;
   return recordInstalledRow(
@@ -2119,7 +2140,7 @@ function buildStateOnlyInstalledRow(
       // producer of the kind tokens (the same ordering rule
       // `list-installed-row.ts::composeInstalledListRow` implements).
       reasons: ["not in manifest", ...narrowUnsupportedKinds(unsupported)],
-      notes: [],
+      notes,
     },
     installed.inventory,
   );

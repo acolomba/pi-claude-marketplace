@@ -75,3 +75,17 @@ export function catalogFate(document: MarketplaceManifestDocument, plugin: strin
     ? { kind: "force-removed" }
     : { kind: "unknown" };
 }
+
+/** Describes an explicit rename or removal in the recorded marketplace. */
+export function catalogFateNote(fate: CatalogFate, marketplace: string): string | undefined {
+  switch (fate.kind) {
+    case "renamed":
+      return `Renamed to "${fate.to}" in the "${marketplace}" marketplace`;
+    case "removed":
+    case "force-removed":
+      return `Removed from the "${marketplace}" marketplace`;
+    case "listed":
+    case "unknown":
+      return undefined;
+  }
+}

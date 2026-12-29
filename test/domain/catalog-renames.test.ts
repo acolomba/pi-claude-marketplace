@@ -1,9 +1,33 @@
 import assert from "node:assert/strict";
 import { describe, test } from "node:test";
 
-import { catalogFate } from "../../extensions/pi-claude-marketplace/domain/catalog-renames.ts";
+import {
+  catalogFate,
+  catalogFateNote,
+} from "../../extensions/pi-claude-marketplace/domain/catalog-renames.ts";
 
 import type { MarketplaceManifestDocument } from "../../extensions/pi-claude-marketplace/domain/manifest.ts";
+
+describe("catalogFateNote", () => {
+  for (const [fate, expected] of [
+    [{ kind: "renamed", to: "new" }, 'Renamed to "new" in the "mp" marketplace'],
+    [{ kind: "removed" }, 'Removed from the "mp" marketplace'],
+    [{ kind: "force-removed" }, 'Removed from the "mp" marketplace'],
+    [{ kind: "listed" }, undefined],
+    [{ kind: "unknown" }, undefined],
+  ] as const) {
+    test(`reports the catalog note for ${fate.kind}`, () => {
+      // arrange
+      const marketplace = "mp";
+
+      // act
+      const message = catalogFateNote(fate, marketplace);
+
+      // assert
+      assert.equal(message, expected);
+    });
+  }
+});
 
 describe("catalogFate", () => {
   const unknown = { kind: "unknown" };

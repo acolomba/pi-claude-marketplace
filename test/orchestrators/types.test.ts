@@ -76,6 +76,7 @@ const REINSTALL_SKIPPED = {
   partition: "skipped",
   scope: "project",
 } satisfies ReinstallSkippedOutcome;
+void ({ ...REINSTALL_SKIPPED, catalogNote: "Removed" } satisfies ReinstallSkippedOutcome);
 
 const REINSTALL_FAILED_CLEAN = {
   marketplace: "official",
@@ -224,6 +225,10 @@ const PLUGIN_UPDATE_SKIPPED_CLEAN = {
   partition: "skipped",
   reasons: [],
 } satisfies PluginUpdateSkippedOutcome;
+void ({
+  ...PLUGIN_UPDATE_SKIPPED_CLEAN,
+  catalogNote: "Removed",
+} satisfies PluginUpdateSkippedOutcome);
 
 const PLUGIN_UPDATE_SKIPPED_FULL = {
   declaresAgents: true,
