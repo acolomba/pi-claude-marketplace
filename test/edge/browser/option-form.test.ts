@@ -80,6 +80,30 @@ test("Save requires a deliberate choice even when the first choice is visible", 
   assert.deepStrictEqual(submissions, [[{ key: "mode", text: "red" }]]);
 });
 
+test("the footer shows how to choose a sole option or false", () => {
+  // arrange
+  const { press, render, submissions } = open([
+    { ...MODE, required: true, choices: ["red"] },
+    { ...MODE, key: "flag", type: "boolean", required: true },
+  ]);
+
+  // act
+  const choice = render();
+  press("\x1b[C", "\r");
+  const flag = render();
+  press("\x1b[C", "\x1b[C", "\r");
+
+  // assert
+  assert.equal(choice.at(-1), "↑↓ Move · ←→ Choose · Enter Next · Esc Cancel");
+  assert.equal(flag.at(-1), "↑↓ Move · ←→ Choose · Enter Save · Esc Cancel");
+  assert.deepStrictEqual(submissions, [
+    [
+      { key: "mode", text: "red" },
+      { key: "flag", text: "false" },
+    ],
+  ]);
+});
+
 test("moves through the fields and submits just the change from the last row", () => {
   // arrange
   const { render, press, submissions } = open([

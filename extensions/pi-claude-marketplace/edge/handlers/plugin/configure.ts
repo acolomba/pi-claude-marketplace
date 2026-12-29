@@ -8,17 +8,14 @@
 // `=` can be the rest of a secret that the user did not quote (D-PO1-09). A key
 // ends at the first `=`, so a value can hold more of them.
 
-import assert from "node:assert/strict";
-
 import { configurePlugin } from "../../../orchestrators/plugin/configure.ts";
 import { listPluginOptions } from "../../../orchestrators/plugin/option-list.ts";
 import { notifyUsageError } from "../../../shared/notification-dispatch.ts";
 import { tokenizeArgs } from "../../args.ts";
-import { OptionForm, type FormOptions } from "../../browser/option-form.ts";
 import { holdsConfigFlag, isConfigFlag } from "../../flag-catalog.ts";
 
-import { runThroughGates } from "./browse-market.ts";
 import { QUOTE_REFUSED, quotesEncloseWholeValues, splitOptionPair } from "./option-pairs.ts";
+import { runOptionSession, type OptionSession } from "./option-session.ts";
 import { splitPluginMarketplaceRef, type PluginMarketplaceRef } from "./shared.ts";
 
 import type { TypedOption } from "../../../orchestrators/plugin/option-save.ts";
@@ -99,80 +96,20 @@ export function makeConfigureHandler(): SubcommandHandler {
     // The runtime context is read only once the arguments are valid.
     const { line } = parsed;
     if (line === undefined || line.pairs.length === 0) {
-      // ISO-01: a shared store is read once, as the user scope.
-      const scopes: readonly Scope[] = view === undefined ? ["project", "user"] : [view.scope];
-      const request = { ctx, run, cwd: ctx.cwd, target: line, scopes };
-      if (ctx.mode !== "tui" || !line || view) {
-        await listPluginOptions(request);
-        return;
+      if (ctx.mode === "tui" && !view) {
+        const session: OptionSession = {
+          ctx,
+          run,
+          origin: "manual",
+          ...(line ? { target: line } : {}),
+        };
+        await runOptionSession(session);
+      } else {
+        // ISO-01: a shared store is read once, as the user scope.
+        const scopes: readonly Scope[] = view === undefined ? ["project", "user"] : [view.scope];
+        await listPluginOptions({ ctx, run, cwd: ctx.cwd, target: line, scopes });
       }
 
-      await listPluginOptions({
-        ...request,
-        async interactive(entries, unread) {
-          const [entry] = entries;
-          assert.ok(entry);
-          const scope = entry.scopes[0];
-          assert.ok(scope);
-          if (entries.length !== 1) {
-            await listPluginOptions(request);
-            return;
-          }
-
-          const selection = await entry.open(scope);
-          if (!selection?.fields.length || unread.length) {
-            await listPluginOptions(request);
-            return;
-          }
-
-          const title = `${entry.plugin}@${entry.marketplace} [${scope}]`;
-          const pairs = await ctx.ui.custom<readonly TypedOption[]>(
-            (tui, theme, _kb, done) => {
-              const options: FormOptions = { tui, theme, title, selection, finish: done };
-              const form = new OptionForm(options);
-              return {
-                render: (width) => form.render(width),
-                handleInput: (key) => {
-                  form.handleInput(key);
-                },
-                invalidate: () => {
-                  form.invalidate();
-                },
-                dispose: () => {
-                  form.dispose();
-                },
-              };
-            },
-            {
-              overlay: true,
-              overlayOptions: { width: "100%", maxHeight: "100%", anchor: "top-left" },
-            },
-          );
-          if (pairs.length) {
-            await runThroughGates(
-              {
-                commandId: "plugin configure",
-                args: "",
-                writeIntent: true,
-                async handler() {
-                  await configurePlugin({
-                    ...line,
-                    ctx,
-                    run,
-                    cwd: request.cwd,
-                    projectTrusted: ctx.isProjectTrusted(),
-                    scope,
-                    expected: selection.expected,
-                    pairs,
-                  });
-                },
-              },
-              ctx,
-              run,
-            );
-          }
-        },
-      });
       return;
     }
 

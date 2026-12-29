@@ -53,7 +53,7 @@ Then("the plugin options show these rows:", async function (this: ScenarioWorld,
   const tui = this.requireTuiSession();
   const rows = pickerText(expected).split("\n");
   await tui.waitForScreen(
-    (lines) => lines.some((line) => line.trim().startsWith("Configure ")),
+    (lines) => lines.some((line) => line.trim() === rows[0]),
     DEADLINE,
     "plugin options",
   );
