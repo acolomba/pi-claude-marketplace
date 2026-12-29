@@ -31,7 +31,7 @@ In the browser, a new install defaults to User and Base when those choices are a
 
 Before a single or batch install, the browser lists these conflicts under `Install anyway?` with the scope, plugin and deciding layer. Cancel starts selected. To keep the plugin enabled, change the setting in that layer before installing. The browser checks again on Retry. Typed installs keep their existing behavior and skip the warning.
 
-The warning excludes installed copies and dependencies that you install by name. An enabled dependency keeps its files. For a disabled dependency, Pi restores its recorded git commit when available. A mutable folder can supply a newer version. The installation record reports the version Pi actually loaded.
+When you install a dependency by name, the browser checks whether a disabling setting will survive the change. If it will, the same warning appears. An enabled dependency keeps its files. For a disabled dependency, Pi restores its recorded git commit when available. A mutable folder can supply a newer version. The installation record reports the version Pi actually loaded.
 
 On Installed, Space changes Local when the layers disagree. Disabling and enabling a plugin preserves its agents' declared models automatically. The [model rules](agents-compatibility.md#model) also apply to restored dependencies. To fill in missing [plugin options](../README.md#plugin-options) on enable, choose `Enable plugin` or run `/claude:plugin enable <plugin>@<marketplace>` in the terminal. Space changes the state without opening the form.
 
