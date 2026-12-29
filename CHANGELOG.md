@@ -2,21 +2,27 @@
 
 ## [Unreleased]
 
-- The `/claude:plugin` browser now stays open while you install, update, reinstall, enable, disable, and uninstall plugins. Its tabs list what you can install, what is installed, and your marketplaces.
+- The `/claude:plugin` browser now stays open while you install, configure, update, reinstall, enable, disable or uninstall plugins.
 
-  - Type on a list to search it, and choose the scopes, statuses, and marketplaces that it shows.
+  - Type to search a list and press Ctrl+A to move to the start of the line.
   - The page keys move through long lists, and the mouse works when Pi runs in fullscreen mode.
   - **Info** says which parts of a plugin Pi runs, which parts it leaves out, and why.
   - Fetch plugins from their git repositories, follow the progress, and press Ctrl+X to cancel.
   - **Install** shows what Pi leaves out of a plugin, and installs the rest after you check **Partial**.
-  - Check several plugins with Space and press `i` to install them with one form. Ctrl+X stops before the next plugin.
-  - **Update now**, **Reinstall** and **Uninstall** are on the page of an installed plugin. Ctrl+A on **Installed** updates or reinstalls several plugins, and prunes unused dependencies.
-  - An update asks you again when Pi leaves out a part of the new version that the browser did not name.
-  - **Reinstall** deletes the saved data of a plugin unless you check **Keep data**.
-  - **Uninstall** lists every plugin that goes, and says what happens to the saved data.
-  - **Messages** keeps the results of the session, and **Retry** repeats what failed.
+  - Mark plugins with Space and press `i` to install them together. To remove one from **Selected plugins**, press Space again.
+  - **Install** warns you if the next `/claude:plugin apply` will disable a plugin.
+  - In the terminal, `/claude:plugin configure` groups installed plugins by marketplace and opens a form that masks secrets and saves only your edits.
+  - A single install opens the form only if a required option lacks both a saved value and a default.
+  - **Enable plugin** opens the same form for any unset option.
+  - Ctrl+A on the **Installed** list opens **Actions** to update or reinstall several plugins or prune unused dependencies.
+  - **Update now** and **Reinstall** ask again before they leave out parts of a plugin that the form and **Info** missed.
+  - **Reinstall** deletes saved data unless you select **Keep data**, and **Retry** asks again before repeating the deletion.
+  - After **Dry run**, the browser stops if another dependency qualifies for removal. Run **Dry run** again to review it.
+  - **Uninstall** and **Remove marketplace** ask again if another plugin will lose a dependency.
+  - **Messages** warns about omitted components, saved data that Pi cannot delete and retries that repeat a whole command.
   - **Bootstrap** adds the official Claude Code marketplace, and Ctrl+N on **Marketplaces** lets you add your own.
-  - Update marketplaces or change autoupdate by scope, and see which plugins will lose their saved data before you remove a marketplace.
+  - When you change autoupdate across scopes, **Retry** skips the scopes that succeeded.
+  - If a dependency keeps a marketplace listed, its page names the plugin that needs it.
   - **Reload now** (Ctrl+R) loads your changes from inside the browser.
 
 - New `/claude:plugin configure <plugin>@<marketplace> KEY=VALUE` command sets the options of an installed plugin. (#399)
