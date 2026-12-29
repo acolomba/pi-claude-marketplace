@@ -1967,6 +1967,7 @@ test("an orchestrated install carries optional rows and the note of a declined p
   // assert
   assert.deepStrictEqual(facts, {
     optionalRows: rows,
+    leftOutKeys: ["lib@mp"],
     leftOut:
       "left out: lib@mp, uninstalled or turned off earlier; install it by name to get it back",
   });

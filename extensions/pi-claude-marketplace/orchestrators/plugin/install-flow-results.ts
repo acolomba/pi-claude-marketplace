@@ -1210,10 +1210,11 @@ export type InstallTransactionOutcome =
 export function optionalDependenciesMember(optional: OptionalDependencyRows): {
   readonly optionalRows?: readonly OptionalDependencyRow[];
   readonly leftOut?: string;
+  readonly leftOutKeys?: readonly string[];
 } {
   const leftOut = leftOutNote(optional.declined);
   return {
     ...(optional.rows.length > 0 && { optionalRows: optional.rows }),
-    ...(leftOut !== undefined && { leftOut }),
+    ...(leftOut !== undefined && { leftOut, leftOutKeys: optional.declined.map(({ key }) => key) }),
   };
 }

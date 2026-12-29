@@ -376,6 +376,8 @@ const INSTALL_INSTALLED_CLEAN = {
 } satisfies InstallPluginOutcome;
 
 const INSTALL_INSTALLED_FULL = {
+  leftOut: "left out: kit@mp",
+  leftOutKeys: ["kit@mp"],
   declaresAgents: true,
   declaresMcp: { kind: "mcp", runEvery: "adapter" },
   declaresWorkflows: false,

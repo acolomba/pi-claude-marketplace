@@ -170,6 +170,8 @@ export interface PluginInstalledOutcome extends CloneNoted {
   readonly promoted?: true;
   /** D-CPL5-07: the sentence for the optional dependencies that the user turned off. */
   readonly leftOut?: string;
+  /** The keys that `leftOut` names, for the config (`turnedOffOptional`). */
+  readonly leftOutKeys?: readonly string[];
   /**
    * D-04-07: the promoted record was disabled, so the promotion re-materialized
    * it and enabled it, as the enable verb does. The post-pass then declares it
@@ -1288,7 +1290,7 @@ async function installOnePlannedPlugin(
         ...(promoting !== undefined && isRecordedButDisabled(promoting) && { reenabled: true }),
         declaresWorkflows: outcome.declaresWorkflows,
         ...clone,
-        ...(outcome.leftOut !== undefined && { leftOut: outcome.leftOut }),
+        ...importOptionalNote(outcome),
       });
       result.changedResources ||= outcome.resourcesChanged;
       for (const w of outcome.postCommitWarnings ?? []) {
@@ -2278,7 +2280,7 @@ function buildRepairPatchForScope(
     });
   }
 
-  const plugins: Record<string, Record<string, never>> = {};
+  const plugins = turnedOffOptional(result, scopePlan);
   for (const skipped of result.skippedExistingPlugins) {
     if (skipped.scope !== scopePlan.scope) {
       continue;
@@ -2288,6 +2290,34 @@ function buildRepairPatchForScope(
   }
 
   return { marketplaces, plugins };
+}
+
+function importOptionalNote(
+  outcome: Pick<PluginInstalledOutcome, "leftOut" | "leftOutKeys">,
+): Pick<PluginInstalledOutcome, "leftOut" | "leftOutKeys"> {
+  return {
+    ...(outcome.leftOut !== undefined && { leftOut: outcome.leftOut }),
+    ...(outcome.leftOutKeys !== undefined && { leftOutKeys: outcome.leftOutKeys }),
+  };
+}
+
+/**
+ * D-CPL5-07: the optional dependencies that the settings turn off, as the
+ * config remembers them: `enabled: false`, so the next update of the plugin
+ * that lists them leaves them out too. Only the ones that an imported plugin
+ * lists get a key; the import says nothing about any other plugin that the
+ * settings turn off.
+ */
+function turnedOffOptional(
+  result: MutableImportResult,
+  scopePlan: ScopedImportPlan,
+): Record<string, Partial<PluginConfigEntry>> {
+  const off = new Set(scopePlan.pluginsTurnedOff);
+  const keys = result.installedPlugins
+    .filter((installed) => installed.scope === scopePlan.scope)
+    .flatMap((installed) => installed.leftOutKeys ?? [])
+    .filter((key) => off.has(key));
+  return Object.fromEntries(keys.map((key) => [key, { enabled: false }]));
 }
 
 interface LoadedConfig {

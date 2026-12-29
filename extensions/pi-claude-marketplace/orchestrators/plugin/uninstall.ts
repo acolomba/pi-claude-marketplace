@@ -122,10 +122,13 @@ import {
   applyPartialCascadeFold,
   configOrEmpty,
   emitMarketplaceNotAdded,
+  localOnlyMarketplaceRefusal,
   missIsNotInstalled,
   pluginLayerVerdict,
   resolveCrossScopePluginTarget,
   sweepWorkflowsStaging,
+  undeclarableMarketplaceRefusal,
+  writeAdoptingConfigEntries,
 } from "./shared.ts";
 import {
   composeDependencyRefusalCause,
@@ -134,6 +137,7 @@ import {
   composePrunedRow,
   composeRemovalBlocks,
   composeUninstalledRow,
+  forgottenNote,
   UNINSTALL_CONTEXT,
 } from "./uninstall.messaging.ts";
 
@@ -496,6 +500,104 @@ async function deleteTargetDeclaration(
     target.plugin,
     target.marketplace,
   );
+}
+
+/** What the two steps behind a removal read of the plugin that was removed. */
+interface RemovedDeclarationArgs {
+  readonly layers: Extract<UninstallLayers, { kind: "readable" }>;
+  readonly state: ExtensionState;
+  readonly locations: ScopedLocations;
+  readonly targetIsLocal: boolean;
+  readonly marketplace: string;
+  readonly plugin: string;
+  /** The enabled plugins of the scope that require it (D-06-06). */
+  readonly dependents: readonly string[];
+}
+
+/**
+ * D-CPL5-07: what the target layer keeps of the plugin that was removed. When
+ * an installed plugin of the scope lists it as optional, one that is off
+ * included, the layer keeps its key with `enabled: false`, so no later install,
+ * update, or enable brings it back. Every other plugin loses its key
+ * (LAYER-05), and a reconcile-driven uninstall, which read no other layer,
+ * writes nothing (WR-09).
+ *
+ * A plugin that an enabled one requires loses its key too: `apply` installs a
+ * required dependency again (MISS-01), and a `false` would make the `apply`
+ * after it turn both off.
+ *
+ * Answers the plugins that can still bring it back: the ones that list it,
+ * when the layer cannot declare its marketplace.
+ */
+async function settleTargetDeclaration(
+  transaction: UninstallTransaction,
+  layerPaths: UninstallLayerPaths,
+  args: RemovedDeclarationArgs,
+): Promise<readonly string[]> {
+  const { marketplace, plugin, state, locations } = args;
+  const { other } = args.layers;
+  const listers =
+    other === undefined || args.dependents.length > 0
+      ? []
+      : await optionalListers(state, locations, `${plugin}@${marketplace}`);
+  if (
+    other !== undefined &&
+    listers.length > 0 &&
+    (await writeRemovedDeclaration({ ...args, other }))
+  ) {
+    return [];
+  }
+
+  await deleteTargetDeclaration(transaction, layerPaths, locations, { plugin, marketplace });
+  return listers;
+}
+
+/**
+ * D-CPL5-07: keep the key of the removed plugin with `enabled: false`. The
+ * write also declares the marketplace when the layer lacks it, because a key
+ * with no marketplace is a broken reference. Answers whether the layer could
+ * declare it (FIX-03, LAYER-06).
+ */
+async function writeRemovedDeclaration(
+  args: RemovedDeclarationArgs & { readonly other: ScopeConfig },
+): Promise<boolean> {
+  const { layers, other, state, locations, targetIsLocal, marketplace, plugin } = args;
+  const selection = { targetIsLocal, current: layers.target, other };
+  if (
+    localOnlyMarketplaceRefusal(selection, marketplace) !== undefined ||
+    undeclarableMarketplaceRefusal(selection, state, marketplace) !== undefined
+  ) {
+    return false;
+  }
+
+  await writeAdoptingConfigEntries({
+    ...selection,
+    state,
+    marketplace,
+    plugin,
+    locations,
+    pluginPatch: { enabled: false },
+  });
+  return true;
+}
+
+/**
+ * D-CPL5-07: the installed plugins of the scope that list `key` as optional. A
+ * copy that cannot be read lists nothing here: the uninstall was carried out,
+ * and only the memory of it is at stake.
+ */
+async function optionalListers(
+  state: ExtensionState,
+  locations: ScopedLocations,
+  key: string,
+): Promise<readonly string[]> {
+  const optional = await buildOptionalHolderIndex({ state, locations, exclude: key });
+  if (optional.ok) {
+    return findDependents(key, optional.index);
+  }
+
+  hookDebugLog(`the optional listings of the scope cannot be read: ${optional.cause.message}`);
+  return [];
 }
 
 /** Which layers declare a key, from the target layer's side. */
@@ -1614,6 +1716,8 @@ async function runUninstallOutcome(
   // of the guard closure the way `removedVersion` already is, so the success
   // emission can name them without re-reading state outside the lock.
   let dependents: readonly string[] = [];
+  // D-CPL5-07: the plugins that can bring the removed one back, for its row.
+  let forgottenBy: readonly string[] = [];
   // AFILE-04: the MCP config notices of every cascade this command ran, the
   // primary's first and then each pruned member's, hoisted so the failure
   // arms and the success emission can all report them.
@@ -1720,7 +1824,15 @@ async function runUninstallOutcome(
 
       transaction.commitPluginRemoval(mp, { plugin });
 
-      await deleteTargetDeclaration(transaction, layerPaths, locations, { plugin, marketplace });
+      forgottenBy = await settleTargetDeclaration(transaction, layerPaths, {
+        layers,
+        state,
+        locations,
+        targetIsLocal: local,
+        marketplace,
+        plugin,
+        dependents,
+      });
 
       // D-05-03 / D-05-10: the sweep runs on THIS arm only -- the named plugin
       // is off disk and out of the snapshot -- and before the one save, so the
@@ -1742,6 +1854,7 @@ async function runUninstallOutcome(
           })),
         );
         dependents = survivingDependents(dependents, prunedMembers);
+        forgottenBy = survivingDependents(forgottenBy, prunedMembers);
         mcpConfigNotices.push(...prunedMembers.flatMap((member) => member.mcpConfigNotices));
       }
 
@@ -1886,6 +1999,7 @@ async function runUninstallOutcome(
     ...(removedVersion !== undefined && { version: removedVersion }),
     keepData,
     dependents,
+    note: forgottenNote(forgottenBy, path.basename(layerPaths.target)),
     staleWorkflowCommand: retiredWorkflowCommand,
     workflowKept,
   });
