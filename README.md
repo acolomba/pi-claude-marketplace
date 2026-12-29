@@ -35,7 +35,7 @@ This Pi extension installs plugins from Claude plugin marketplaces that contain 
 
 Plugins that contain both supported and unsupported components can be partially installed. A partially installed plugin may fail to work as intended.
 
-The `/claude:plugin` command manages Claude marketplaces and plugins, like Claude Code's `/plugin`. Desired-state configs, `claude-plugins.json` and `claude-plugins.local.json`, make plugin installations automatic and repeatable. You can share these configs across machines or team members. The user configs can also hold [plugin option](#plugin-options) values, sometimes a token, so check them before you share them.
+Use `/claude:plugin` to manage Claude marketplaces and plugins, much like `/plugin` in Claude Code. Share `claude-plugins.json` with your team to install the same plugins. Keep your own changes in `claude-plugins.local.json`.
 
 ## Prerequisites
 
@@ -167,7 +167,7 @@ This extension does not add an alias that is the name of another Pi command. If 
 
 #### MCP servers
 
-The model sees each tool of a plugin MCP server as `mcp__plugin_<plugin>_<server>__<tool>`. This is the name that Claude Code gives the tool. The name of the server depends on the MCP implementation that Pi runs:
+The model usually sees the same tool name as in Claude Code, `mcp__plugin_<plugin>_<server>__<tool>`. The server name depends on the MCP implementation that Pi runs.
 
 | MCP implementation | Server name                 |
 | ------------------ | --------------------------- |
@@ -187,10 +187,6 @@ These examples are for a plugin named `foo`:
 | `api`            | `plugin_foo_api`   | `plugin_foo_api_`   | `mcp__plugin_foo_api__<tool>`                                                                |
 | `my.db`          | `plugin_foo_my_db` | `plugin_foo_my_db_` | `mcp__plugin_foo_my_db__<tool>`                                                              |
 | `my-db`          | `plugin_foo_my-db` | `plugin_foo_my-db_` | `mcp__plugin_foo_my_db__<tool>` (built-in), `mcp__plugin_foo_my-db__<tool>` (pi-mcp-adapter) |
-
-There is one exception. Under pi-mcp-adapter, a server that uses a secret in its command, arguments, or address has other tool names in Pi. For more information, see [Servers that use a secret](docs/mcp-compatibility.md#servers-that-use-a-secret).
-
-Plugin hooks see the server part of a tool name as Claude Code writes it. For more information, see [Server and tool names](docs/mcp-compatibility.md#server-and-tool-names), [Name length](docs/mcp-compatibility.md#name-length), and [Tool name mapping](docs/hooks-compatibility.md#tool-name-mapping).
 
 ### Scoping
 
@@ -220,7 +216,7 @@ Install a partially available plugin. Put `--partial` first to enable argument c
 
 ## Plugin configuration files
 
-This extension tracks marketplaces and plugins in desired-state configuration files. A configuration file lists the marketplaces and plugins that you want installed. Commands such as `marketplace add` and `install` update the config, and you can also edit it by hand. Each scope, user and project, has its own config, and the config of the user scope also holds the values that you save for [plugin options](#plugin-options):
+Each scope has a configuration file that lists the marketplaces and plugins you want installed. Commands such as `marketplace add` and `install` update the file. You can also edit it by hand.
 
 | Scope     | File path                         |
 | --------- | --------------------------------- |
@@ -250,8 +246,6 @@ For example:
 
 You can commit the project config to version control. Then you can install a standard set of plugins in a fresh checkout of the project.
 
-A load is the start of a session or a `/reload`. By default, a load does not install or remove anything.
-
 To see the changes that your configs need, run `/claude:plugin pending`. To apply them, run `/claude:plugin apply`. Then run `/reload` so that Pi loads the result.
 
 ```text
@@ -262,7 +256,7 @@ To see the changes that your configs need, run `/claude:plugin pending`. To appl
 
 ### Autoapply
 
-To apply the configs at each load, turn on `autoapply`:
+By default, starting a session or running `/reload` does not install or remove plugins. To apply your configuration automatically at those times, turn on `autoapply`.
 
 ```text
 /claude:plugin autoapply on
@@ -294,7 +288,7 @@ Each scope has two layers. The base layer is `claude-plugins.json`. The local la
 | `user`    | `~/.pi/agent/claude-plugins.local.json` |
 | `project` | `<cwd>/.pi/claude-plugins.local.json`   |
 
-The desired state of a scope is its two configs merged. A value in the local config overrides the same value in the base config. Option values are the exception: of these configs, only the base config of the user scope can give them.
+Pi combines the two layers in each scope. Local values override the corresponding base values. Pi ignores plugin options in local files and project files.
 
 Commands write the base config of the user scope by default. To write the project scope, add `--scope project`. To write the local config, add `--local`:
 
@@ -315,9 +309,9 @@ In a project, commit the base config, `.pi/claude-plugins.json`. Then each colla
 .pi/claude-plugins.local.json
 ```
 
-Option values in a project config have no effect, so each collaborator saves their own. The generated files in `.pi/agents/` can hold option values as text. For more information, see [Values in a shared project](docs/agents-compatibility.md#values-in-a-shared-project).
+Each collaborator sets their own plugin options. The files Pi generates in `.pi/agents/` can contain those values in plain text. See [Values in a shared project](docs/agents-compatibility.md#values-in-a-shared-project).
 
-If you keep the configs of the user scope in a repository, leave out `claude-plugins.secrets.json`. The base config, `claude-plugins.json`, holds your other option values as text, sometimes a token. The generated files in `~/.pi/agent/agents/` can repeat these values. Check these files before you commit them.
+If you keep your user configuration in a repository, exclude `claude-plugins.secrets.json`. Check `claude-plugins.json` and the generated files in `~/.pi/agent/agents/` before you commit them. Both can contain option values in plain text.
 
 ### Plugin enablement
 
@@ -343,51 +337,42 @@ For more information, see [Plugin enablement](docs/plugin-enablement.md).
 
 ## Plugin options
 
-A plugin can declare options, such as a server address or an API key. You can save values while you install the plugin, with one `--config` for each option:
+A plugin can declare options such as a server address or an API token. After you install the plugin, run `configure` to list its options and see which ones are set. The list marks secrets as `sensitive`.
 
 ```text
-/claude:plugin install my-plugin@my-marketplace --config mode=fast --config limit=5
+/claude:plugin install grafana-mcp@claude-plugins-official
+/claude:plugin configure grafana-mcp@claude-plugins-official
 ```
 
-For an installed plugin, use `configure`:
+To set or change options, pass `<key>=<value>` pairs to `configure`. Options you omit keep their saved values or defaults.
 
 ```text
-/claude:plugin configure my-plugin@my-marketplace mode=fast limit=5
+/claude:plugin configure grafana-mcp@claude-plugins-official grafana_url=https://grafana.example.com grafana_service_account_token=<token>
 ```
 
-The plugin gets the saved values at the next `/reload`.
-
-To see the options of a plugin and which ones are set, leave out the values:
+You can also set options when you install the plugin. Use `--config` once per option.
 
 ```text
-/claude:plugin configure my-plugin@my-marketplace
+/claude:plugin install grafana-mcp@claude-plugins-official --config grafana_url=https://grafana.example.com --config grafana_service_account_token=<token>
 ```
 
-Claude Code opens a form for options. This extension does not, so use these commands.
+In either case, run `/reload` for the changes to take effect.
 
-The values are saved in the user scope, also for a plugin in the project scope:
+Pi saves your options in the user scope even if you install the plugin in the project scope. The plugin declares which options are sensitive.
 
-| Values            | File path                                 |
-| ----------------- | ----------------------------------------- |
-| Secrets           | `~/.pi/agent/claude-plugins.secrets.json` |
-| All other options | `~/.pi/agent/claude-plugins.json`         |
-
-The plugin decides which options are secrets, and the list marks them as `sensitive`. Look for the mark before you save a token. Without it, the token goes into `claude-plugins.json`. A token that you saved before the plugin marked its option stays in `claude-plugins.json` until you save it again. For a plugin that is not installed, `/claude:plugin info` shows the same marks. If the plugin is not downloaded yet, add `--fetch`.
+| Option values | File path                                 |
+| ------------- | ----------------------------------------- |
+| Non-sensitive | `~/.pi/agent/claude-plugins.json`         |
+| Sensitive     | `~/.pi/agent/claude-plugins.secrets.json` |
 
 > [!WARNING]
 > Do not commit, share, or sync `claude-plugins.secrets.json`. It holds your secrets as plain text. Any program that runs as you can read it. Before you type a secret, read [Where a typed secret can stay](docs/env-vars.md#where-a-typed-secret-can-stay).
 
-The skills, commands, and agents of a plugin get its options, but not its secrets. Its command hooks and MCP servers get both. Save a secret only for a plugin that you trust.
-
-Saved values belong to the plugin and the source of its marketplace. A plugin of the same name from another source does not get them. No command deletes them, and an uninstall keeps them. To remove them, see [Saved options after an uninstall](docs/env-vars.md#saved-options-after-an-uninstall).
-
-Under pi-mcp-adapter, an MCP server that uses a secret in its command, arguments, or address connects at the start of each session, without asking you. For more information, see [Servers that use a secret](docs/mcp-compatibility.md#servers-that-use-a-secret).
-
-For the values that an option takes, see [Plugin options](docs/env-vars.md#plugin-options). For what works differently in Claude Code, see [Differences from Claude Code](docs/env-vars.md#differences-from-claude-code).
+If an enabled MCP server uses a secret in its command, arguments, or URL, pi-mcp-adapter connects to it automatically at the start of each session. These servers use different tool names in Pi. See [Servers that use a secret](docs/mcp-compatibility.md#servers-that-use-a-secret).
 
 ## Command reference
 
-This extension mirrors Claude Code's `/plugin` command. Use `/claude:plugin` in Pi for marketplace and plugin operations. After you install, uninstall, update, or reinstall plugins, reload Pi. Then Pi discovers the changed resources. In Pi's terminal, run `/reload`. Over RPC, which has no `/reload`, run `/claude:plugin reload`. A one-shot run, such as `pi -p`, needs no reload, because the next run loads the change. If you edit a config by hand, run `/claude:plugin apply` before you reload. A changed option value needs only the reload.
+This extension mirrors Claude Code's `/plugin` command. Use `/claude:plugin` in Pi for marketplace and plugin operations. After you install, uninstall, update, or reinstall plugins, reload Pi. Then Pi discovers the changed resources. In Pi's terminal, run `/reload`. Over RPC, which has no `/reload`, run `/claude:plugin reload`. A one-shot run, such as `pi -p`, needs no reload, because the next run loads the change. If you edit a config by hand, run `/claude:plugin apply` before you reload. If you change only plugin options, reload Pi without running `apply`.
 
 ### Marketplace
 
@@ -534,7 +519,7 @@ Similar to `list`, filter the search results by plugin status, installed, availa
 
 #### plugin info
 
-Show details for one plugin, with its options and which ones are set.
+Show plugin details, including the available options and which ones are set.
 
 ```text
 /claude:plugin info context7@context7-marketplace
@@ -548,7 +533,7 @@ Install a plugin with the `<plugin>@<marketplace>` format.
 /claude:plugin install context7@context7-marketplace
 ```
 
-Install a plugin and save the values of its [options](#plugin-options). Use `--config` once for each option.
+Install a plugin and set its [options](#plugin-options). Use `--config` once per option.
 
 ```text
 /claude:plugin install my-plugin@my-marketplace --config mode=fast
@@ -564,7 +549,7 @@ A plugin can declare other plugins it needs. The install adds them too, into the
 
 #### plugin configure
 
-Save values for the [options](#plugin-options) of an installed plugin. With no value, the command lists the options.
+Set [options](#plugin-options) for an installed plugin. To list the options, omit the values.
 
 ```text
 /claude:plugin configure my-plugin@my-marketplace
@@ -609,7 +594,7 @@ Limit reinstall to one scope with `--scope user` or `--scope project`. The flag 
 
 #### plugin uninstall
 
-Uninstall a plugin. The values that you saved for its options are kept.
+Uninstall a plugin. Pi keeps your saved option values.
 
 ```text
 /claude:plugin uninstall context7@context7-marketplace
@@ -714,13 +699,13 @@ By default, the import adds each marketplace and plugin to the same scope it has
 /claude:plugin import --scope project
 ```
 
-The import does not copy the option values that you saved in Claude Code. Save them again with `configure`.
+Import skips the plugin options you saved in Claude Code. Set them in Pi with `configure`.
 
 The import skips plugins that Pi cannot install because of unsupported components. It shows a warning for each one.
 
 ### Reset
 
-Reset builds a scope again from its config files. Run it after an extension upgrade that changes how the extension represents plugin components, or when the extension's files are corrupt. Reset deletes everything that the extension built for the scope, then adds every marketplace and plugin that the scope's config files declare. Your own agents, MCP servers, and workflows stay, and so do the values that you saved for plugin options.
+Reset builds a scope again from its config files. Run it after an extension upgrade that changes how the extension represents plugin components, or when the extension's files are corrupt. Reset deletes everything that the extension built for the scope, then adds every marketplace and plugin that the scope's config files declare. Reset keeps your own agents, MCP servers, workflows, and saved plugin options.
 
 ```text
 /claude:plugin reset
