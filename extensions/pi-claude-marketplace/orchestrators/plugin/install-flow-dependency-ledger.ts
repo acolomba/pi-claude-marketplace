@@ -29,6 +29,7 @@ import {
   runInstallCascade,
   walkDependencyGraph,
 } from "./install-cascade.ts";
+import { rememberedCloneProbe } from "./install-clone-probe.ts";
 import {
   authorizeMissingDependency,
   buildInstallLedgerOptions,
@@ -47,6 +48,7 @@ import {
   collectInstallPostCommitWarnings,
   composeLedgerDisableCascade,
   hydrateInstalledHooks,
+  materializeColdRoot,
 } from "./install-flow-ledger.ts";
 import {
   addedMarketplaceBlocks,
@@ -396,6 +398,19 @@ async function installMissingDependencyWithTransaction(
           throw cascadeFailureCause(cascadeFailure.subject, rootKey);
         }
 
+        const cloneProbe = rememberedCloneProbe();
+        if (opts.optional) {
+          await materializeColdRoot({
+            state,
+            locations,
+            opts,
+            env,
+            adds,
+            removalOps: fileCapabilities.removalOps,
+            cloneProbe,
+          });
+        }
+
         const cascade = await runInstallCascade({
           ...(await sharedCascadeOptions({
             opts,
@@ -422,6 +437,7 @@ async function installMissingDependencyWithTransaction(
           ledgerOptionsFor: dependencyLedgerOptions(opts, env, {
             scope,
             cwd,
+            cloneProbe,
             adds,
             removalOps: fileCapabilities.removalOps,
           }),

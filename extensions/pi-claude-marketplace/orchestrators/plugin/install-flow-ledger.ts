@@ -342,7 +342,7 @@ async function needsRootDeclarationPreview(
  * this very copy. D-CPL5-06: a root that does not fit is no failure here,
  * because the cascade can take an earlier release of it.
  */
-async function materializeColdRoot(args: {
+export async function materializeColdRoot(args: {
   readonly state: ExtensionState;
   readonly locations: ReturnType<typeof locationsFor>;
   readonly opts: InstallPluginOptions;

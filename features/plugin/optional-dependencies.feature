@@ -80,6 +80,130 @@ Feature: Plugin optional dependencies
       | { "name": "old", "version": "^9.0.0" } | old@tools  | no matching version | Dependency "old@tools" has no release tag satisfying ^9.0.0.                                                                                                                                                                                                                       |
       | "lib@other"                            | lib@other  | cross-marketplace   | Dependency "lib@other", declared by "app@tools", is from marketplace "other", which root marketplace "tools" does not allow. Install "lib@other" manually first, or add "other" to allowCrossMarketplaceDependenciesOn in the marketplace.json for root marketplace "tools". |
 
+  Scenario: Installing a plugin brings the library of an uncached optional git plugin
+    Given the git repository "helper" holds these plugins:
+      | name   | version | path | dependencies |
+      | helper | 1.0.0   |      | lib          |
+    Given the marketplace "tools" offers these plugins:
+      | name | version |
+      | app  | 1.0.0   |
+      | lib  | 1.0.0   |
+    Given the marketplace "tools" offers these plugins from git repositories:
+      | name   | source kind | repository | pinned |
+      | helper | url         | helper     | true   |
+    Given the published plugin "app" of the marketplace "tools" has the file ".claude-plugin/plugin.json" with this text:
+      """
+      { "name": "app", "version": "1.0.0", "optionalDependencies": ["helper"] }
+      """
+    Given the marketplace "tools" is added to the project scope
+    When the user runs "/claude:plugin install app@tools --scope project"
+    Then the result has these fields:
+      | kind         | cascade |
+      | severity     | info    |
+      | needs reload | true    |
+    Then the result lists these plugins:
+      | marketplace name | marketplace scope | id           | name         | status    | reasons | scope   | version |
+      | tools            | project           | app@tools    | app          | installed |         | project | 1.0.0   |
+      | tools            | project           | helper@tools | helper@tools | installed |         | project | 1.0.0   |
+      | tools            | project           | lib@tools    | lib@tools    | installed |         | project | 1.0.0   |
+    Then the installation record of the project scope holds these plugins:
+      | id           | version | enabled |
+      | app@tools    | 1.0.0   | true    |
+      | helper@tools | 1.0.0   | true    |
+      | lib@tools    | 1.0.0   | true    |
+
+  Scenario: Installing a plugin brings the library of a fetched optional git plugin
+    Given the git repository "helper" holds these plugins:
+      | name   | version | path | dependencies |
+      | helper | 1.0.0   |      | lib          |
+    Given the marketplace "tools" offers these plugins:
+      | name | version |
+      | app  | 1.0.0   |
+      | lib  | 1.0.0   |
+    Given the marketplace "tools" offers these plugins from git repositories:
+      | name   | source kind | repository | pinned |
+      | helper | url         | helper     | true   |
+    Given the published plugin "app" of the marketplace "tools" has the file ".claude-plugin/plugin.json" with this text:
+      """
+      { "name": "app", "version": "1.0.0", "optionalDependencies": ["helper"] }
+      """
+    Given the marketplace "tools" is added to the project scope
+    Given the user has run "/claude:plugin fetch helper@tools --scope project"
+    When the user runs "/claude:plugin install app@tools --scope project"
+    Then the result has these fields:
+      | kind         | cascade |
+      | severity     | info    |
+      | needs reload | true    |
+    Then the result lists these plugins:
+      | marketplace name | marketplace scope | id           | name         | status    | reasons | scope   | version |
+      | tools            | project           | app@tools    | app          | installed |         | project | 1.0.0   |
+      | tools            | project           | helper@tools | helper@tools | installed |         | project | 1.0.0   |
+      | tools            | project           | lib@tools    | lib@tools    | installed |         | project | 1.0.0   |
+    Then the installation record of the project scope holds these plugins:
+      | id           | version | enabled |
+      | app@tools    | 1.0.0   | true    |
+      | helper@tools | 1.0.0   | true    |
+      | lib@tools    | 1.0.0   | true    |
+
+  Scenario: Installing a plugin leaves out an uncached optional git plugin with a missing library
+    Given the git repository "helper" holds these plugins:
+      | name   | version | path | dependencies |
+      | helper | 1.0.0   |      | lib          |
+    Given the marketplace "tools" offers these plugins:
+      | name | version |
+      | app  | 1.0.0   |
+    Given the marketplace "tools" offers these plugins from git repositories:
+      | name   | source kind | repository | pinned |
+      | helper | url         | helper     | true   |
+    Given the published plugin "app" of the marketplace "tools" has the file ".claude-plugin/plugin.json" with this text:
+      """
+      { "name": "app", "version": "1.0.0", "optionalDependencies": ["helper"] }
+      """
+    Given the marketplace "tools" is added to the project scope
+    When the user runs "/claude:plugin install app@tools --scope project"
+    Then the result has these fields:
+      | kind         | cascade                             |
+      | severity     | warning                             |
+      | needs reload | true                                |
+      | summary      | A plugin operation needs attention. |
+    Then the result lists these plugins:
+      | marketplace name | marketplace scope | id           | name         | status    | reasons           | scope   | version | cause chain                                                                                | cause truncated | leaks | rollback partial |
+      | tools            | project           | app@tools    | app          | installed |                   | project | 1.0.0   |                                                                                            |                 |       |                  |
+      | tools            | project           | helper@tools | helper@tools | skipped   | dependency failed | project |         | app@tools lists it as optional, Dependency "lib@tools" is not declared by its marketplace. | false           |       |                  |
+    Then the installation record of the project scope holds these plugins:
+      | id        | version | enabled |
+      | app@tools | 1.0.0   | true    |
+
+  Scenario: Installing a plugin leaves out a fetched optional git plugin with a missing library
+    Given the git repository "helper" holds these plugins:
+      | name   | version | path | dependencies |
+      | helper | 1.0.0   |      | lib          |
+    Given the marketplace "tools" offers these plugins:
+      | name | version |
+      | app  | 1.0.0   |
+    Given the marketplace "tools" offers these plugins from git repositories:
+      | name   | source kind | repository | pinned |
+      | helper | url         | helper     | true   |
+    Given the published plugin "app" of the marketplace "tools" has the file ".claude-plugin/plugin.json" with this text:
+      """
+      { "name": "app", "version": "1.0.0", "optionalDependencies": ["helper"] }
+      """
+    Given the marketplace "tools" is added to the project scope
+    Given the user has run "/claude:plugin fetch helper@tools --scope project"
+    When the user runs "/claude:plugin install app@tools --scope project"
+    Then the result has these fields:
+      | kind         | cascade                             |
+      | severity     | warning                             |
+      | needs reload | true                                |
+      | summary      | A plugin operation needs attention. |
+    Then the result lists these plugins:
+      | marketplace name | marketplace scope | id           | name         | status    | reasons           | scope   | version | cause chain                                                                                | cause truncated | leaks | rollback partial |
+      | tools            | project           | app@tools    | app          | installed |                   | project | 1.0.0   |                                                                                            |                 |       |                  |
+      | tools            | project           | helper@tools | helper@tools | skipped   | dependency failed | project |         | app@tools lists it as optional, Dependency "lib@tools" is not declared by its marketplace. | false           |       |                  |
+    Then the installation record of the project scope holds these plugins:
+      | id        | version | enabled |
+      | app@tools | 1.0.0   | true    |
+
   Scenario: Installing a plugin leaves out an optional dependency that the config turns off
     Given the marketplace "tools" offers these plugins:
       | name   | version |
