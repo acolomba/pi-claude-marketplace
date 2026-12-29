@@ -984,7 +984,12 @@ describe("pluginVersion", () => {
     },
     {
       title: "returns the recorded version of a will-uninstall row",
-      row: { status: "will uninstall", name: "a", version: "1.2.0" },
+      row: {
+        status: "will uninstall",
+        name: "a",
+        version: "1.2.0",
+        cause: new Error("catalog policy"),
+      },
       expectedVersion: "1.2.0",
     },
     {

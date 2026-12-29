@@ -134,6 +134,14 @@ function appliedOutcomes(): readonly PerEntryOutcome[] {
 
 function pendingPlan(): ReconcilePlan {
   return {
+    keysToChange: [
+      {
+        marketplace: "pending-mp",
+        from: "old",
+        installed: false,
+        reasons: ["removed from marketplace"],
+      },
+    ],
     marketplacesToAdd: [
       {
         configSource: "base",

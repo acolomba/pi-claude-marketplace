@@ -3089,6 +3089,38 @@ describe("buildReconcilePendingNotification", () => {
     });
   });
 
+  test("a key alone needs apply, and follows an uninstall with a cause", () => {
+    // arrange
+    const cause = new Error("catalog policy");
+    const reasons = ["removed from marketplace"] as const;
+    const plan = {
+      ...reconcilePlan("project"),
+      keysToChange: [{ marketplace: "mp", from: "old", installed: false, reasons }],
+    };
+
+    // act
+    const needsApply = planListNeedsApply([plan]);
+    const pending = buildReconcilePendingNotification(
+      [
+        {
+          ...plan,
+          pluginsToUninstall: [
+            { marketplace: "mp", plugin: "gone", scope: "project", reasons, cause },
+          ],
+        },
+      ],
+      new Set(),
+      new Map(),
+    );
+
+    // assert
+    assert.equal(needsApply, true);
+    assert.deepEqual(pending.marketplaces[0]?.plugins, [
+      { status: "will uninstall", name: "gone", reasons, cause },
+      { status: "skipped", name: "old", reasons, severity: "info", needsReload: false },
+    ]);
+  });
+
   test("PRN-02: each will-uninstall row names the version its scope recorded", () => {
     // arrange
     const plugin = (

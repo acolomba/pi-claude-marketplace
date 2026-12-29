@@ -244,13 +244,13 @@ export async function reportRefusedMarketplaces(
 /**
  * Pushes one `{not in manifest}` warning for every enabled record in `state`
  * (the read-pass snapshot) whose loaded manifest does not list it, unless this
- * pass already reported, uninstalled, or disabled that plugin. The row reuses
+ * pass lists its removal or already reported, uninstalled, or disabled it. The row reuses
  * the walk's `plugin-declarer-unreadable` shape (REC-05: `(failed)` at
  * `warning`, with a cause), carrying upstream's words as its cause.
  */
 export async function reportDelistedPlugins(
   scope: Scope,
-  state: ExtensionState | undefined,
+  { state, catalogChanges }: Pick<ScopeReadResult, "state" | "catalogChanges">,
   outcomes: PerEntryOutcome[],
   loadManifest: typeof loadMarketplaceManifestDocument = loadMarketplaceManifestDocument,
 ): Promise<void> {
@@ -262,6 +262,12 @@ export async function reportDelistedPlugins(
     for (const [plugin, record] of Object.entries(marketplace.plugins)) {
       if (
         record.enabled &&
+        !catalogChanges?.some(
+          (change) =>
+            change.marketplace === marketplace.name &&
+            change.from === plugin &&
+            change.neededBy === undefined,
+        ) &&
         lookupDeclaredPlugin(document.manifest, plugin).kind === "absent" &&
         !hasRowOfKinds(DELISTED_SUPPRESSING_KINDS, outcomes, scope, marketplace.name, plugin)
       ) {

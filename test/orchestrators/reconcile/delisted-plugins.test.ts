@@ -224,6 +224,31 @@ describe("reportRefusedMarketplaces", () => {
 });
 
 describe("reportDelistedPlugins", () => {
+  test("only the plugin that a holder keeps still needs a delisting warning", async () => {
+    // arrange
+    const tools = marketplaceRecord("tools", ["gone", "lib"]);
+    const outcomes: PerEntryOutcome[] = [];
+    const change = {
+      marketplace: "tools",
+      from: "gone",
+      installed: true,
+      reasons: ["removed from marketplace"],
+    } as const;
+
+    // act
+    await reportDelistedPlugins(
+      "project",
+      {
+        state: stateOf(tools),
+        catalogChanges: [change, { ...change, from: "lib", neededBy: "app@tools" }],
+      },
+      outcomes,
+      manifestLoader({ [tools.manifestPath]: manifestListing("tools", []) }),
+    );
+
+    // assert
+    assert.deepEqual(outcomes, [delistedRow("tools", "lib")]);
+  });
   for (const [renames, leftOutEntries, expected] of [
     [{ app: "new" }, 0, 'Renamed to "new" in the "tools" marketplace'],
     [{ app: null }, 0, 'Removed from the "tools" marketplace'],
@@ -246,7 +271,7 @@ describe("reportDelistedPlugins", () => {
       );
 
       // act
-      await reportDelistedPlugins("project", stateOf(tools), outcomes, load);
+      await reportDelistedPlugins("project", { state: stateOf(tools) }, outcomes, load);
 
       // assert
       assert.deepEqual(outcomes, [{ ...delistedRow("tools", "app"), cause: new Error(expected) }]);
@@ -262,7 +287,7 @@ describe("reportDelistedPlugins", () => {
     // act
     await reportDelistedPlugins(
       "project",
-      stateOf(tools, kit),
+      { state: stateOf(tools, kit) },
       outcomes,
       manifestLoader({
         [tools.manifestPath]: manifestListing("tools", ["lib"]),
@@ -280,7 +305,7 @@ describe("reportDelistedPlugins", () => {
     const outcomes: PerEntryOutcome[] = [];
 
     // act
-    await reportDelistedPlugins("project", stateOf(tools), outcomes, manifestLoader({}));
+    await reportDelistedPlugins("project", { state: stateOf(tools) }, outcomes, manifestLoader({}));
 
     // assert
     assert.deepStrictEqual(outcomes, []);
@@ -302,7 +327,7 @@ describe("reportDelistedPlugins", () => {
     // act
     await reportDelistedPlugins(
       "project",
-      stateOf(tools),
+      { state: stateOf(tools) },
       outcomes,
       manifestLoader({ [tools.manifestPath]: manifestListing("tools", []) }),
     );
@@ -333,7 +358,7 @@ describe("reportDelistedPlugins", () => {
     // act
     await reportDelistedPlugins(
       "project",
-      stateOf(tools),
+      { state: stateOf(tools) },
       outcomes,
       manifestLoader({ [tools.manifestPath]: manifestListing("tools", []) }),
     );
@@ -347,7 +372,7 @@ describe("reportDelistedPlugins", () => {
     const outcomes: PerEntryOutcome[] = [];
 
     // act
-    await reportDelistedPlugins("project", undefined, outcomes, manifestLoader({}));
+    await reportDelistedPlugins("project", {}, outcomes, manifestLoader({}));
 
     // assert
     assert.deepStrictEqual(outcomes, []);
@@ -370,7 +395,7 @@ describe("reportDelistedPlugins", () => {
     const outcomes: PerEntryOutcome[] = [];
 
     // act
-    await reportDelistedPlugins("project", stateOf(tools), outcomes);
+    await reportDelistedPlugins("project", { state: stateOf(tools) }, outcomes);
 
     // assert
     assert.deepStrictEqual(outcomes, [delistedRow("tools", "app")]);

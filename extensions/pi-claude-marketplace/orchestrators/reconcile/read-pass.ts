@@ -76,6 +76,7 @@ import type { CommandContext } from "../../shared/notify-context.ts";
 import type { Scope } from "../../shared/types.ts";
 import type { InstallHooksRouting } from "../plugin/install-disable-cascade.ts";
 import type { PerEntryOutcome } from "./apply-outcomes.ts";
+import type { CatalogChange } from "./catalog-changes.ts";
 import type { ScopeSatisfactionVerdict } from "./dependency-verdict.ts";
 import type { McpLoadStep, McpLoadStepInput, ReconcilePlan, ScopeReadResult } from "./types.ts";
 
@@ -94,7 +95,7 @@ const OFFICIAL_CLAUDE_MARKETPLACE_SOURCE = "anthropics/claude-plugins-official";
  * source as a fallback, so that declaration is already current regardless of
  * the source the record carries.
  */
-export function withMarketplaceSourceRepairs(
+function withMarketplaceSourceRepairs(
   merged: MergedConfig,
   state: ExtensionState,
   plan: ReconcilePlan,
@@ -272,13 +273,20 @@ export async function readPlainPlanForScope(
 }
 
 /** D-NBC-06 judges the files as written, before a catalog can remove any keys. */
-async function planChangedConfig(args: {
+export async function planChangedConfig(args: {
   readonly config: ScopeLoadOutcome;
   readonly state: ExtensionState;
   readonly locations: ScopedLocations;
   readonly verdict: ScopeSatisfactionVerdict;
   readonly changesOf?: typeof planCatalogChanges | undefined;
-}) {
+}): Promise<
+  | {
+      readonly merged: MergedConfig;
+      readonly changes: readonly CatalogChange[];
+      readonly planFrom: (verdict: ScopeSatisfactionVerdict) => ReconcilePlan;
+    }
+  | undefined
+> {
   const { config, state, locations, verdict, changesOf } = args;
   const build = (view: MergedConfig, from: ScopeSatisfactionVerdict): ReconcilePlan =>
     withMarketplaceSourceRepairs(view, state, planReconcile(view, state, locations.scope, from));
@@ -649,7 +657,7 @@ export async function closeScopePass(
 ): Promise<void> {
   reportUnreadableDeclarer(scope, readResult, outcomes);
   await reportRefusedMarketplaces(scope, readResult.state, outcomes);
-  await reportDelistedPlugins(scope, readResult.state, outcomes);
+  await reportDelistedPlugins(scope, readResult, outcomes);
   reportUnreadableOptions(scope, readResult.state, outcomes);
   await rebuildScopeRoutingTableIsolated(scope, cwd, hooksRouting, outcomes);
 }

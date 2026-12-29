@@ -196,6 +196,19 @@ Feature: Plugin catalog renames
       }
       """
     Given the user has run "/claude:plugin marketplace update fixtures --scope project"
+    When the user runs "/claude:plugin pending --scope project"
+    Then the result has these fields:
+      | kind                | cascade           |
+      | severity            | info              |
+      | needs reload        | false             |
+      | needs apply         | true              |
+      | tally label         | Reconcile pending |
+      | tally failures      | 0                 |
+      | tally warnings      | 0                 |
+      | tally success count | 1                 |
+    Then the result lists these plugins:
+      | marketplace name | marketplace scope | id            | name | status  | reasons                  | scope   |
+      | fixtures         | project           | gone@fixtures | gone | skipped | removed from marketplace | project |
     When the user runs "/claude:plugin apply --scope project"
     Then the result has these fields:
       | kind                | reconcile-applied-cascade |
@@ -212,3 +225,39 @@ Feature: Plugin catalog renames
       | id           | enabled |
       | new@fixtures | false   |
     Then the installation record of the project scope holds no plugins
+
+  Scenario: Loading and pending list a removal and change nothing
+    Given the user has run "/claude:plugin install gone@fixtures --scope project"
+    Given the marketplace "fixtures" publishes this manifest:
+      """
+      {
+        "name": "fixtures",
+        "owner": { "name": "features" },
+        "plugins": [{ "name": "new", "source": "./plugins/new", "version": "1.0.0" }],
+        "renames": { "gone": null }
+      }
+      """
+    Given the user has run "/claude:plugin marketplace update fixtures --scope project"
+    Given the config and installation record bytes of the project scope are remembered
+    When the user runs "/claude:plugin pending --scope project"
+    Then the result has these fields:
+      | kind                | cascade           |
+      | severity            | info              |
+      | needs reload        | false             |
+      | needs apply         | true              |
+      | tally label         | Reconcile pending |
+      | tally failures      | 0                 |
+      | tally warnings      | 0                 |
+      | tally success count | 1                 |
+    Then the result lists these plugins:
+      | marketplace name | marketplace scope | id            | name | status         | reasons                  | scope   | version |
+      | fixtures         | project           | gone@fixtures | gone | will uninstall | removed from marketplace | project | 1.0.0   |
+    Then the config and installation record bytes of the project scope are unchanged
+    When the user reloads pi
+    Then the session reports these results:
+      | kind    | severity | needs reload | needs apply | tally label       | tally failures | tally warnings | tally success count |
+      | cascade | info     | false        | true        | Reconcile pending | 0              | 0              | 1                   |
+    Then the results list these marketplaces and plugins:
+      | marketplace name | marketplace scope | id            | name | status         | reasons                  | scope   | version |
+      | fixtures         | project           | gone@fixtures | gone | will uninstall | removed from marketplace | project | 1.0.0   |
+    Then the config and installation record bytes of the project scope are unchanged
