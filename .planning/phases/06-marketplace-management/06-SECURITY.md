@@ -9,7 +9,7 @@ created: "2026-12-28"
 
 # Marketplace management security audit
 
-The high threshold counts 28 high threats. All have verified mitigations. T-06-23 remains open below the threshold. No risk acceptance has been inferred.
+The high threshold counts 28 high threats. All have verified mitigations. The maintainer accepted the AU5 evidence limit for T-06-23.
 
 ## Trust boundaries
 
@@ -43,7 +43,7 @@ The twenty plans repeat T-06-SC. The table counts it once. Test identifiers refe
 | T-06-20 | Denial of service | A host that does not answer | medium | mitigate | git-process.ts enforces a deadline and browse-market.ts continues serially. MU4 and MU4-closed. | closed |
 | T-06-21 | Information disclosure | Causes of several hosts in one message | medium | mitigate | market-outcome.ts filters causes before grouping. A two-host probe checked the result. See CR-14. | closed |
 | T-06-22 | Spoofing | A page that says off while on applies | high | mitigate | market-autoupdate.ts shares the effective value and origin with the page. AU3-now and AU3-already. | closed |
-| T-06-23 | Tampering | A bulk flip that changes more than it counts | medium | mitigate | AU4-base discloses additional Base writes. AU5 compares User Base bytes and checks parsed declarations in three changed files. The four-file byte comparison remains open. | open |
+| T-06-23 | Tampering | A bulk flip that changes more than it counts | medium | mitigate | AU4-base discloses additional Base writes. AU5 compares User Base bytes and checks parsed declarations in three changed files. The maintainer accepted the existing evidence on 2026-12-29. | accepted |
 | T-06-24 | Repudiation | A flip that stopped halfway | medium | mitigate | autoupdate.ts reports completed writes per layer. AU6 and AU6-partial. | closed |
 | T-06-25 | Information disclosure | The reason of a broken catalog | medium | mitigate | marketplace-counts.ts uses the closed set in probe-classifiers.ts. MV3. | closed |
 | T-06-26 | Tampering | More goes than the question named | high | mitigate | removal-plan.ts checks source, layers and keys under lock. remove.ts rechecks the files and deletes data before unlocking. RM6, RM6-config and CR-18 to CR-19. | closed |
@@ -77,7 +77,7 @@ The twenty plans repeat T-06-SC. The table counts it once. Test identifiers refe
 
 ## Accepted risks log
 
-None.
+T-06-23. AU5 checks the bytes of untouched User Base and the declarations in the three changed files. The maintainer accepted this coverage on 2026-12-29. The choice does not authorize changes to unrelated settings.
 
 ## Security audit trail
 
@@ -104,3 +104,7 @@ The follow-up audit at `5de9ca9d3` also checked CR-21. Skipped Bootstrap results
 | Threats found | 53 |
 | Closed | 52 |
 | Open | 1 |
+
+## Final disposition
+
+The maintainer accepted T-06-23 after the last audit. Of 53 findings, 52 have verified mitigations and one has an accepted evidence limit. None remain open.

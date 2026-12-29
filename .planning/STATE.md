@@ -2,20 +2,20 @@
 gsd_state_version: "1.0"
 milestone: plugin-browser-tui
 milestone_name: Plugin Browser TUI
-current_phase: 6
-current_phase_name: Marketplace Management
-status: verifying
-stopped_at: Phases 6 and 6.1 await human acceptance before Phase 7.
-last_updated: 2026-12-29T17:30:35.820295+00:00
+current_phase: 7
+current_phase_name: Pending and Autoapply
+status: planning
+stopped_at: Phase 06.1 complete, ready to plan Phase 7
+last_updated: "2026-12-29T21:33:12.287Z"
 last_activity: 2026-12-29
-last_activity_desc: Phases 6 and 6.1 await human acceptance before Phase 7.
-state_head: bfd38c46e32da49f4000d290aa98eeb59b17ee2f
+last_activity_desc: Phase 06.1 complete, transitioned to Phase 7
+state_head: 00c4c90892b7593acbdccbb47b917f2c1c29d44c
 progress:
   total_phases: 9
-  completed_phases: 5
+  completed_phases: 7
   total_plans: 76
   completed_plans: 76
-  percent: 63
+  percent: 78
 ---
 
 # Project State
@@ -27,16 +27,16 @@ See: .planning/PROJECT.md (updated 2026-12-23 for plugin-browser-tui)
 **Core value:** A Pi user can install a Claude plugin and load each supported
 component as a working Pi artifact.
 
-**Current focus:** Phase 06 — Marketplace Management
+**Current focus:** Phase 07 — Pending and Autoapply
 
 ## Current Position
 
-Phase: 06 — Marketplace Management
-Plan: 20 of 20
-Status: Awaiting human verification of the browser and Configure
-Last activity: 2026-12-29 — Phases 6 and 6.1 await human acceptance before Phase 7.
+Phase: 7 — Pending and Autoapply
+Plan: Not started
+Status: Ready to plan
+Last activity: 2026-12-29 — Phase 06.1 complete, transitioned to Phase 7
 
-Progress: [██████░░░░] 63% of the milestone (5 of 9 phases complete)
+Progress: [████████░░] 78% of the milestone (7 of 9 phases complete)
 
 ## Known Snags for the Next Close
 
@@ -106,7 +106,7 @@ Earlier quick tasks are in [STATE-ARCHIVE.md](STATE-ARCHIVE.md).
 
 ## Operator Next Steps
 
-Verify the [browser changes](phases/06-marketplace-management/06-UAT.md) before Phase 7.
+Continue Phase 7 with Pending, Apply and Autoapply.
 
 After this milestone:
 
@@ -133,7 +133,7 @@ Entries of closed milestones are in [STATE-ARCHIVE.md](STATE-ARCHIVE.md).
 
 ## Current Verification Checkpoint
 
-The combined checks passed on `bfd38c46e`. [Marketplace Management](phases/06-marketplace-management/06-VERIFICATION.md) verified 106 of 109 checks. [Plugin Options](phases/06.1-plugin-options-in-the-terminal/06.1-VERIFICATION.md) verified 21 of 21. Both need human acceptance. Use [the grouped review](phases/06-marketplace-management/06-UAT.md#review-after-the-fixes) and the [Configure walkthrough](phases/06.1-plugin-options-in-the-terminal/06.1-UAT.md).
+The combined checks passed on `bfd38c46e`. [Marketplace Management](phases/06-marketplace-management/06-VERIFICATION.md) verified 106 of 109 checks. [Plugin Options](phases/06.1-plugin-options-in-the-terminal/06.1-VERIFICATION.md) verified 21 of 21. The maintainer accepted both phases on 2026-12-29. See [the grouped review](phases/06-marketplace-management/06-UAT.md#review-after-the-fixes) and the [Configure walkthrough](phases/06.1-plugin-options-in-the-terminal/06.1-UAT.md).
 
 ### Earlier checkpoint
 
@@ -154,10 +154,6 @@ in 6,090 cells. Both browser profiles passed all 413 scenarios.
 
 ### Blockers/Concerns
 
-- Phase 6 implements D-PBT-09 through D-PBT-15. Before review the verifier confirmed 75 of
-  79 checks. The maintainer's [acceptance checklist](phases/06-marketplace-management/06-UAT.md)
-  now covers three evidence limits, the interaction choices and the terminal walkthrough.
-
 - [runtime-gaps `01/`] Open for the maintainer: the reinstall row and
   import's install row carry no `{hook type mismatch}` (IN-01); no scenario
   pins `CLAUDE_PID` in a pi-subagents child (IN-06); threat T-01-22 (low) is
@@ -168,5 +164,5 @@ in 6,090 cells. Both browser profiles passed all 413 scenarios.
 ## Session Continuity
 
 Last session: 2026-12-29T17:30:35.820295+00:00
-Stopped at: Phases 6 and 6.1 await human acceptance before Phase 7.
-Resume file: .planning/phases/06-marketplace-management/06-UAT.md
+Stopped at: Phase 06.1 complete, ready to plan Phase 7
+Resume file: .planning/ROADMAP.md

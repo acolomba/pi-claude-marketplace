@@ -82,7 +82,7 @@ The production extension must work independently of files in `.planning/`.
 - [x] **PBN-04**: Returning, refreshing or resizing keeps each view’s search, filters, selection and focus on the same surviving item or a predictable neighbor. An empty list has no hidden action.
 - [x] **PBN-05**: All, Project and User appear in that order wherever both scopes are valid. New menus start on All. Each tab remembers its own filter. A single record retains its scope. Base and Local stay separate from scope.
 - [x] **PBN-06**: Long lists and text support keyboard paging, bounds, visible ranges and the prototype’s mouse controls. A canceled click, drag, key release or resize cannot trigger an unintended action.
-- [ ] **PBN-07**: Search and source fields accept the prototype’s caret, paste, cut and restore commands, including Unicode text. Pasted text cannot submit an action. The Source field arrives with its form in Phase 6.
+- [x] **PBN-07**: Search and source fields accept the prototype’s caret, paste, cut and restore commands, including Unicode text. Pasted text cannot submit an action. The Source field arrives with its form in Phase 6.
 - [x] **PBN-08**: At 60×20 and above, focus, controls, text and contextual hints fit the viewport. Compact navigation, wrapped choices, the logo, status glyphs and monochrome cues match the reference. Smaller terminals block hidden actions and recover on resize.
 - [ ] **PBN-09**: Help and the command reference are reachable from the appropriate contexts. They describe the available keys, actual flags and ways back. Each actionable command has a working route.
 
@@ -120,23 +120,23 @@ The production extension must work independently of files in `.planning/`.
 
 ### Marketplace management (PBM)
 
-- [ ] **PBM-01**: Users can search marketplaces, inspect source, configuration, counts and effective autoupdate, and browse the selected marketplace’s scoped catalog.
-- [ ] **PBM-02**: Users can add supported sources to a valid scope and layer. Validation failures retain editable input. Success reveals the resulting record without resetting unrelated filters.
-- [ ] **PBM-03**: Bootstrap adds the official marketplace in User only when absent. A stale retry cannot add it twice.
-- [ ] **PBM-04**: Marketplace Update refreshes a named catalog or the chosen scopes and shows actual changes and failures. Plugin updates and source fetches remain distinct.
-- [ ] **PBM-05**: Named and bulk Autoupdate controls reflect current effective values and counts. Changing scope or configuration updates the eligible actions and writes only the intended declarations.
-- [ ] **PBM-06**: Removing a marketplace previews actual affected plugins, retained declarations and dependencies with Cancel selected. The browser preserves other scopes and retires stale catalog rows and retries.
+- [x] **PBM-01**: Users can search marketplaces, inspect source, configuration, counts and effective autoupdate, and browse the selected marketplace’s scoped catalog.
+- [x] **PBM-02**: Users can add supported sources to a valid scope and layer. Validation failures retain editable input. Success reveals the resulting record without resetting unrelated filters.
+- [x] **PBM-03**: Bootstrap adds the official marketplace in User only when absent. A stale retry cannot add it twice.
+- [x] **PBM-04**: Marketplace Update refreshes a named catalog or the chosen scopes and shows actual changes and failures. Plugin updates and source fetches remain distinct.
+- [x] **PBM-05**: Named and bulk Autoupdate controls reflect current effective values and counts. Changing scope or configuration updates the eligible actions and writes only the intended declarations.
+- [x] **PBM-06**: Removing a marketplace previews actual affected plugins, retained declarations and dependencies with Cancel selected. The browser preserves other scopes and retires stale catalog rows and retries.
 
 ### Plugin options in the terminal (OPTFORM-01)
 
-- [ ] **OPTDLG-01**: In the terminal, `/claude:plugin configure <plugin>@<marketplace>` opens a form that shows the title, description, and current value of each option.
-- [ ] **OPTDLG-02**: The form masks the input of a sensitive option and never shows a saved secret.
-- [ ] **OPTDLG-03**: The form checks each value against its declared type, limits, and fixed choices, and it accepts no empty value for a required option.
-- [ ] **OPTDLG-04**: A single interactive install, typed or from details, opens the same form as Configure when a required option has no default and no value. An explicit Enable opens it for any unset option. Show only unset options on these paths. Batch selection, a Space toggle and noninteractive installs do not prompt.
-- [ ] **OPTDLG-05**: A user can cancel the form. Cancel saves nothing, and the install or enable that opened it stays done.
-- [ ] **OPTDLG-06**: The plugin browser has a Configure action for an installed plugin that declares options.
-- [ ] **OPTDLG-07**: In interactive mode, bare Configure lists installed plugins with options by marketplace, including disabled ones. Select one to edit. Distinguish required and optional, set and unset, and explain invalid values without exposing secrets.
-- [ ] **OPTDLG-08**: Save only edited values through the command's option validation and storage. Preserve untouched values and stored secrets. Keep typed assignments, print, RPC and JSON behavior intact.
+- [x] **OPTDLG-01**: In the terminal, `/claude:plugin configure <plugin>@<marketplace>` opens a form that shows the title, description, and current value of each option.
+- [x] **OPTDLG-02**: The form masks the input of a sensitive option and never shows a saved secret.
+- [x] **OPTDLG-03**: The form checks each value against its declared type, limits, and fixed choices, and it accepts no empty value for a required option.
+- [x] **OPTDLG-04**: A single interactive install, typed or from details, opens the same form as Configure when a required option has no default and no value. An explicit Enable opens it for any unset option. Show only unset options on these paths. Batch selection, a Space toggle and noninteractive installs do not prompt.
+- [x] **OPTDLG-05**: A user can cancel the form. Cancel saves nothing, and the install or enable that opened it stays done.
+- [x] **OPTDLG-06**: The plugin browser has a Configure action for an installed plugin that declares options.
+- [x] **OPTDLG-07**: In interactive mode, bare Configure lists installed plugins with options by marketplace, including disabled ones. Select one to edit. Distinguish required and optional, set and unset, and explain invalid values without exposing secrets.
+- [x] **OPTDLG-08**: Save only edited values through the command's option validation and storage. Preserve untouched values and stored secrets. Keep typed assignments, print, RPC and JSON behavior intact.
 
 ### Pending and settings (PBS)
 
@@ -191,7 +191,7 @@ The production extension must work independently of files in `.planning/`.
 | PBN-04 | Phase 2 | Complete |
 | PBN-05 | Phase 2 | Complete |
 | PBN-06 | Phase 2 | Complete |
-| PBN-07 | Phase 6 | Pending |
+| PBN-07 | Phase 6 | Complete |
 | PBN-08 | Phase 2 | Complete |
 | PBN-09 | Phase 8 | Pending |
 | PBC-01 | Phase 1 | Complete |
@@ -217,20 +217,20 @@ The production extension must work independently of files in `.planning/`.
 | PBL-07 | Phase 5 | Complete |
 | PBL-08 | Phase 5 | Complete |
 | PBL-09 | Phase 5 | Complete |
-| PBM-01 | Phase 6 | Pending |
-| PBM-02 | Phase 6 | Pending |
-| PBM-03 | Phase 6 | Pending |
-| PBM-04 | Phase 6 | Pending |
-| PBM-05 | Phase 6 | Pending |
-| PBM-06 | Phase 6 | Pending |
-| OPTDLG-01 | Phase 6.1 | Pending |
-| OPTDLG-02 | Phase 6.1 | Pending |
-| OPTDLG-03 | Phase 6.1 | Pending |
-| OPTDLG-04 | Phase 6.1 | Pending |
-| OPTDLG-05 | Phase 6.1 | Pending |
-| OPTDLG-06 | Phase 6.1 | Pending |
-| OPTDLG-07 | Phase 6.1 | Pending |
-| OPTDLG-08 | Phase 6.1 | Pending |
+| PBM-01 | Phase 6 | Complete |
+| PBM-02 | Phase 6 | Complete |
+| PBM-03 | Phase 6 | Complete |
+| PBM-04 | Phase 6 | Complete |
+| PBM-05 | Phase 6 | Complete |
+| PBM-06 | Phase 6 | Complete |
+| OPTDLG-01 | Phase 6.1 | Complete |
+| OPTDLG-02 | Phase 6.1 | Complete |
+| OPTDLG-03 | Phase 6.1 | Complete |
+| OPTDLG-04 | Phase 6.1 | Complete |
+| OPTDLG-05 | Phase 6.1 | Complete |
+| OPTDLG-06 | Phase 6.1 | Complete |
+| OPTDLG-07 | Phase 6.1 | Complete |
+| OPTDLG-08 | Phase 6.1 | Complete |
 | PBS-01 | Phase 7 | Pending |
 | PBS-02 | Phase 7 | Pending |
 | PBS-03 | Phase 7 | Pending |

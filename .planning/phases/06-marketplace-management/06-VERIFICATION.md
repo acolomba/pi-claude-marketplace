@@ -1,7 +1,7 @@
 ---
 phase: 06-marketplace-management
 verified: 2026-12-29T17:24:37Z
-status: human_needed
+status: passed
 score: 106/109 must-haves verified
 covered_files:
   - ".planning/phases/06-marketplace-management/06-01-PLAN.md"
@@ -223,7 +223,8 @@ backstop_items:
   - truth: "PBM-05 reflects the saved result when another Pi changes an autoupdate value between the displayed count and the first confirmation."
     reason: insufficient_spec
 unverified_prohibitions: 21
-human_verification:
+human_verification: []
+reviewed_items:
   - test: "Judge the 21 prohibitions in the report, grouped by marketplace action."
     expected: "Accept or reject each prohibition using the cited code, scenarios and outcomes."
     why_human: "The plans require judgment for these prohibitions."
@@ -628,3 +629,7 @@ The security audit tracks T-06-23 as open. Its separate finding T-06-36 is close
 ---
 
 _Initial gap closure verified on 2026-12-28. Maintainer amendments reverified on 2026-12-29 by the GSD verifier._
+
+## Human acceptance on 2026-12-29
+
+The maintainer accepted the 60×20 layout from the displayed terminal excerpts and authorized Phase 7. The first bulk Autoupdate submission uses current eligible declarations. The count is a preview. The maintainer accepted AU5 coverage as written. Special paths, unreadable facts and concurrent edits remain evidence limits. The seven reported issues have verified fixes. The automated score above records the verification before acceptance.

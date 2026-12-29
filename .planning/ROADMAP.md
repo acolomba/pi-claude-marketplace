@@ -45,8 +45,8 @@ batches, maintenance and recovery. Phase numbering starts again at 1.
 - [x] **Phase 3: Fetch, Messages and Reload** - Follow slow operations, recover from failures and activate real changes. (completed 2026-12-25)
 - [x] **Phase 4: Compatibility and Batch Installs** - Review the offered version and install selected plugins with explicit choices. (completed 2026-12-26)
 - [x] **Phase 5: Installed Plugin Management** - Change installed records and review the consequences of removing plugins or dependencies. (completed 2026-12-27)
-- [ ] **Phase 6: Marketplace Management** - Add, inspect, refresh and remove marketplaces in the intended scopes.
-- [ ] **Phase 06.1: Plugin Options in the Terminal**
+- [x] **Phase 6: Marketplace Management** - Add, inspect, refresh and remove marketplaces in the intended scopes. (completed 2026-12-29)
+- [x] **Phase 06.1: Plugin Options in the Terminal** (completed 2026-12-29)
 - [ ] **Phase 7: Pending and Autoapply** - Apply a complete scoped plan and control which settings Pi inherits.
 - [ ] **Phase 8: Import, Reset and Command Help** - Bring in existing plugins, recover incompatible scopes and follow the shipped help.
 
@@ -356,7 +356,7 @@ Plans:
   5. Remove previews affected plugins, retained declarations and dependencies with Cancel focused. Confirmation preserves other scopes and clears obsolete rows and retries.
   6. The comparison route Q1-box runs to its full length. It ends early in Phase 5, because the prototype’s marketplace page has rows of this phase there.
 
-**Plans**: 20/20 plans executed. The review adds waves 11 through 18.
+**Plans**: 20/20 plans complete. The review adds waves 11 through 18.
 **UI hint**: yes
 
 Plans:
@@ -428,7 +428,7 @@ Plans:
   3. Install and Enable prompt for unset options in the cases documented in the [Claude Code study](../docs/research/claude-plugin-options-form.md). Cancel leaves the completed operation intact.
   4. Live terminal tests verify editing, invalid values, secrets and cancellation. Existing typed, print, JSON and RPC scenarios continue to pass.
 **Depends on:** Plugin options (5b300912b) and Phase 6 through 06-14. Run the independent form work alongside the remaining browser fixes. Verify the combined browser before Phase 7.
-**Plans:** 5 plans
+**Plans:** 5/5 plans complete
 
 Wave 1
 - [x] 06.1-01-PLAN.md — Read installed options and guard saves against source changes.
@@ -483,8 +483,8 @@ the same Inherit choice as the prototype’s Autoapply matrix.
 | 3. Fetch, Messages and Reload | 8/8 | Complete    | 2026-12-25 |
 | 4. Compatibility and Batch Installs | 8/8 | Complete    | 2026-12-26 |
 | 5. Installed Plugin Management | 9/9 | Complete    | 2026-12-27 |
-| 6. Marketplace Management | 20/20 | Verifying | - |
-| 6.1. Plugin Options in the Terminal | 5/5 | Verifying | - |
+| 6. Marketplace Management | 20/20 | Complete | 2026-12-29 |
+| 6.1. Plugin Options in the Terminal | 5/5 | Complete | 2026-12-29 |
 | 7. Pending and Autoapply | 0/TBD | Not started | - |
 | 8. Import, Reset and Command Help | 0/TBD | Not started | - |
 
