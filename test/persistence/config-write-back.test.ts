@@ -794,10 +794,10 @@ describe("writeBatchedConfigEntries", () => {
 test("key changes preserve order and the first declaration of an absent destination", () => {
   // arrange
   const entry = { enabled: true, extra: 42 };
-  const plugins = { first: entry, a: {}, middle: entry, b: {}, last: entry };
+  const plugins = { first: entry, a: {}, untouched: {}, middle: entry, b: {}, last: entry };
   const changes = [
-    { from: "first", to: "one" },
     { from: "a", to: "one" },
+    { from: "first", to: "one" },
     { from: "middle", to: "two" },
     { from: "b", to: "last" },
     { from: "last", to: "three" },
@@ -809,10 +809,11 @@ test("key changes preserve order and the first declaration of an absent destinat
   // assert
   assert.deepEqual(Object.entries(result.plugins ?? {}), [
     ["one", entry],
+    ["untouched", {}],
     ["two", entry],
     ["three", entry],
   ]);
-  assert.deepEqual(Object.keys(plugins), ["first", "a", "middle", "b", "last"]);
+  assert.deepEqual(Object.keys(plugins), ["first", "a", "untouched", "middle", "b", "last"]);
   assert.deepEqual(withPluginKeyChanges({}, changes), { plugins: {} });
 });
 

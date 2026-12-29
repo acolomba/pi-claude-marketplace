@@ -252,21 +252,23 @@ export function withPluginKeyChanges(
   config: ScopeConfig,
   changes: readonly PluginKeyChange[],
 ): ScopeConfig {
-  let plugins = config.plugins ?? {};
-  for (const { from, to } of changes) {
-    const move = to !== undefined && !Object.hasOwn(plugins, to);
-    plugins = Object.fromEntries(
-      Object.entries(plugins).flatMap(([key, entry]) => {
-        if (key !== from) {
-          return [[key, entry]];
-        }
-
-        return move ? [[to, entry]] : [];
-      }),
-    );
+  const original = config.plugins ?? {};
+  const bySource = new Map(changes.map((change) => [change.from, change]));
+  const plugins = new Map<string, PluginConfigEntry>();
+  for (const [key, entry] of Object.entries(original)) {
+    const change = bySource.get(key);
+    if (!change) {
+      plugins.set(key, entry);
+    } else if (
+      change.to !== undefined &&
+      !Object.hasOwn(original, change.to) &&
+      !plugins.has(change.to)
+    ) {
+      plugins.set(change.to, entry);
+    }
   }
 
-  return { ...config, plugins };
+  return { ...config, plugins: Object.fromEntries(plugins) };
 }
 
 /** Save every accepted catalog change in this layer together. */

@@ -671,6 +671,52 @@ Feature: Plugin catalog renames
       | id           | version | enabled |
       | new@fixtures | 1.0.0   | true    |
 
+  Scenario: Applying a shared rename keeps the first declaration in each file
+    Given the user has run "/claude:plugin install old@fixtures --scope project"
+    Given a config in scope project and layer base, with these plugins:
+      | marketplace | plugin | enabled |
+      | fixtures    | old    | true    |
+      | fixtures    | gone   | false   |
+    Given a config in scope project and layer local, with these marketplaces:
+      | name     | source                       | autoupdate |
+      | fixtures | {home}/marketplaces/fixtures |            |
+    Given a config in scope project and layer local, with these plugins:
+      | marketplace | plugin | enabled |
+      | fixtures    | gone   | false   |
+      | fixtures    | old    | true    |
+    Given the marketplace "fixtures" publishes this manifest:
+      """
+      {
+        "name": "fixtures",
+        "owner": { "name": "features" },
+        "plugins": [{"name":"new","source":"./plugins/new","version":"1.0.0"}],
+        "renames": {"old":"new","gone":"new"}
+      }
+      """
+    When the user runs "/claude:plugin apply --scope project"
+    Then the result has these fields:
+      | kind                | reconcile-applied-cascade |
+      | severity            | info                      |
+      | needs reload        | true                      |
+      | tally label         | Reconcile                 |
+      | tally failures      | 0                         |
+      | tally warnings      | 0                         |
+      | tally success count | 3                         |
+    Then the result lists these plugins:
+      | marketplace name | marketplace scope | id            | name | status      | reasons            | scope   | version | cause chain                                    | cause truncated | leaks | rollback partial |
+      | fixtures         | project           | gone@fixtures | gone | skipped     | renamed            | project |         | renamed to "new" in the marketplace "fixtures" | false           |       |                  |
+      | fixtures         | project           | old@fixtures  | old  | uninstalled | renamed, data kept | project | 1.0.0   | renamed to "new" in the marketplace "fixtures" | false           |       |                  |
+      | fixtures         | project           | new@fixtures  | new  | disabled    |                    | project | 1.0.0   |                                                |                 |       |                  |
+    Then the "claude-plugins.json" file of the project scope declares these plugins:
+      | id           | enabled |
+      | new@fixtures | true    |
+    Then the "claude-plugins.local.json" file of the project scope declares these plugins:
+      | id           | enabled |
+      | new@fixtures | false   |
+    Then the installation record of the project scope holds these plugins:
+      | id           | version | enabled |
+      | new@fixtures | 1.0.0   | false   |
+
   Scenario: Applying a rename whose new name the config holds already drops the old key only
     Given the user has run "/claude:plugin install old@fixtures --scope project"
     Given the user has run "/claude:plugin install new@fixtures --scope project"
