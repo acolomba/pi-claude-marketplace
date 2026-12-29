@@ -8366,6 +8366,47 @@ describe("Prune", () => {
     return lines.slice(lines.indexOf(title));
   };
 
+  test("PBL-09: an empty preview survives closing and applies only to its scope until success", async () => {
+    // arrange
+    const first = pruning(endedAs());
+    await first.press(...toPrune, down, " ", end, enter, escape, escape);
+    const view = setup([inUser(held)], {
+      session: first.session,
+      perform: () => Promise.resolve(outcome({ reload: false, ...endedAs() })),
+    });
+
+    // act
+    await view.press(...toPrune, " ", end, enter);
+    await view.press(enter, end, enter);
+    await view.press(enter, end, enter);
+
+    // assert
+    const user = { action: "prune", scope: "user" };
+    assert.deepStrictEqual(view.calls, [
+      { action: "prune", scope: "project" },
+      { ...user, expectedOrphans: new Set<string>() },
+      user,
+    ]);
+  });
+
+  test("PBL-09: a failed prune keeps its own preview on Retry", async () => {
+    // arrange
+    const view = pruning(endedAs({ ...member, kind: "failed", reasons: ["lock held"] }));
+    view.session.prunePreviews.set("user", new Set(["lib@tools", "old@tools"]));
+    await view.press(...toPrune, end, enter, escape, escape, right, right, enter);
+    view.session.prunePreviews.set("user", new Set(["lib@tools", "fresh@tools"]));
+
+    // act
+    await view.press(enter);
+
+    // assert
+    const user = { action: "prune", scope: "user" };
+    assert.deepStrictEqual(view.calls, [
+      { ...user, expectedOrphans: new Set(["lib@tools", "old@tools"]) },
+      { ...user, expectedOrphans: new Set(["lib@tools"]) },
+    ]);
+  });
+
   for (const { title, markets, rows } of [
     { title: "both scopes", markets: [market([held]), inUser(held)], rows: formOf("( )", "(x)") },
     {
@@ -8440,6 +8481,12 @@ describe("Prune", () => {
       changes: endedAs(),
       text: "\u2713 No unused dependencies to prune.",
       page: "‹ Plugin actions",
+    },
+    {
+      title: "that would remove more asks for another dry run",
+      changes: endedAs({ ...member, kind: "failed", reasons: ["concurrently updated"] }),
+      text: "⊘ More dependencies are unused. Run Dry run again. See Messages.",
+      page: "‹ Prune",
     },
     {
       title: "that failed keeps its form",

@@ -787,6 +787,17 @@ function endOf(command: Command, target: string, outcome: Outcome): FetchEnd {
   }
 
   if (bulk && isBulkChange(command)) {
+    if (
+      command.action === "prune" &&
+      bulk.members.some(({ reasons }) => reasons.includes("concurrently updated"))
+    ) {
+      return {
+        text: "More dependencies are unused. Run Dry run again.",
+        causes: [],
+        isError: true,
+      };
+    }
+
     return bulkText(bulk, command, market);
   }
 
@@ -3021,8 +3032,26 @@ export class PluginBrowser {
 
     this.redraw();
   }
+  /** A retry must respect both its own preview and any newer one. */
+  private boundPrune(command: BulkChange): BulkChange {
+    if (command.action !== "prune" || command.dryRun) {
+      return command;
+    }
+
+    assert.ok(command.scope);
+    const preview = this.options.session.prunePreviews.get(command.scope);
+    if (!preview) {
+      return command;
+    }
+
+    const expectedOrphans = command.expectedOrphans
+      ? new Set([...command.expectedOrphans].filter((key) => preview.has(key)))
+      : preview;
+    return { ...command, expectedOrphans };
+  }
   /** Runs a change of several plugins, as its form asks for it or once more. */
-  private runSeveral(command: BulkChange): void {
+  private runSeveral(selection: BulkChange): void {
+    const command = this.boundPrune(selection);
     const target = "unused dependencies" + (command.dryRun ? " (dry run)" : "");
     const subject =
       command.action === "prune"
@@ -3573,6 +3602,16 @@ export class PluginBrowser {
     }
 
     const { isError, ...end } = endOf(command, target + place, outcome);
+    if (command.action === "prune" && !isError && outcome.bulk) {
+      const { scope } = command;
+      assert.ok(scope);
+      if (command.dryRun) {
+        session.prunePreviews.set(scope, new Set(outcome.bulk.members.map(({ name }) => name)));
+      } else {
+        session.prunePreviews.delete(scope);
+      }
+    }
+
     const { plugin: name, marketplace } = command;
     const isStillDependency =
       command.action === "install" &&

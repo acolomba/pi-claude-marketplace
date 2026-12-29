@@ -72,6 +72,8 @@ export interface Message {
 }
 
 export interface BrowserSession {
+  /** The last successful dry run in each scope, until its prune succeeds. */
+  readonly prunePreviews: Map<Scope, ReadonlySet<string>>;
   /** Whether a change waits for a reload of Pi. */
   readonly reloadDue: boolean;
   /** Every result, newest first. Each change makes a new list. */
@@ -102,6 +104,7 @@ export function createBrowserSession(): BrowserSession {
   let messages: readonly Message[] = [];
   let nextId = 0;
   return {
+    prunePreviews: new Map(),
     get reloadDue() {
       return reloadDue;
     },

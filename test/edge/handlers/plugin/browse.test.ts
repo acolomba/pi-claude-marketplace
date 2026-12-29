@@ -2134,6 +2134,13 @@ async function retryRest(
   browser.press(right, right, right);
   await browser.choose();
   browser.press(enter);
+  if (selection.action === "reinstall" && !selection.keepData) {
+    const rows = await browser.settle();
+    assert.ok(rows.includes("❯ [ ] Keep data"));
+    assert.deepStrictEqual(calls, []);
+    browser.press(end, enter);
+  }
+
   await started.promise;
   await meanwhile?.(browser, cwd, () => {
     isOver = true;
