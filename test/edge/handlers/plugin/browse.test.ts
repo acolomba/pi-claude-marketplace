@@ -5575,6 +5575,33 @@ test("Install asks before Apply disables a plugin in the selected scope", async 
   await browser.close();
 });
 
+test("Install stops when a new Local setting arrives during the final offer read", async (t) => {
+  // arrange
+  const cwd = await seedOffer(t);
+  const paths = locationsFor("project", cwd);
+  let changed = false;
+  const browser = await mount(cwd, {
+    async pluginInfo(args, ctx, run) {
+      if (changed) {
+        const config = { plugins: { "alpha@official": { enabled: false } } };
+        await writeFile(paths.localConfigJsonPath, JSON.stringify(config));
+      }
+
+      await inspect(args, ctx, run);
+    },
+  });
+  await browser.choose();
+  await browser.choose();
+  changed = true;
+
+  // act
+  const refusal = await browser.choose();
+
+  // assert
+  assert.match(refusal.join("\n"), /The configuration changed\. Check it again\./u);
+  await browser.close();
+});
+
 test("Install warns about Base when Local leaves enabled unset", async (t) => {
   // arrange
   const cwd = await seedOffer(t);

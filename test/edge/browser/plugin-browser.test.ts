@@ -17948,6 +17948,26 @@ test("Install keeps the selected layer and Partial after confirmation", async ()
   );
 });
 
+test("Install asks again when Base replaces Local before confirmation", async () => {
+  // arrange
+  let layer: "Local" | "Base" = "Local";
+  const view = setup([market()], {
+    previewInstall: () => Promise.resolve([{ key: "fmt@tools", layer }]),
+  });
+  await view.press(enter, enter, enter);
+  layer = "Base";
+
+  // act
+  const warning = await view.press(right, enter);
+
+  // assert
+  assert.match(warning, /fmt@tools \(Base\)/u);
+  assert.deepStrictEqual(
+    view.calls.filter(({ action }) => action === "install"),
+    [],
+  );
+});
+
 test("Escape discards a late install warning", async () => {
   // arrange
   const pending = delayedCommand<readonly []>();

@@ -1,10 +1,30 @@
 /** @fileoverview What the form of an installation asks beside its scope and its configuration. */
 
+import { isDeepStrictEqual } from "node:util";
+
 import { visibleWidth } from "@earendil-works/pi-tui";
 
-import { cut, proseRows } from "./browser-text.ts";
+import { caption, clean, cut, proseRows } from "./browser-text.ts";
 
 import type { PluginStatus } from "../../shared/notification-types.ts";
+import type { Scope } from "../../shared/types.ts";
+import type { ApplyConflict } from "./plugin-browser.ts";
+
+/** Lists the declarations that Apply will enforce unless this install already disclosed them. */
+export function applyWarning(
+  scope: Scope,
+  conflicts: readonly ApplyConflict[],
+  approved: readonly ApplyConflict[],
+): string[] {
+  if (!conflicts.length || isDeepStrictEqual(conflicts, approved)) {
+    return [];
+  }
+
+  return [
+    "Apply will disable these plugins in " + caption(scope) + " scope.",
+    ...conflicts.map(({ key, layer }) => clean(key) + " (" + layer + ")"),
+  ];
+}
 
 /** The options of an installation. The user turns them on for one plugin and one offer. */
 export interface InstallOptions {

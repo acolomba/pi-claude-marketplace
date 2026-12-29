@@ -1032,6 +1032,7 @@ async function previewInstall(
 
 /** What the check before an installation found. */
 interface TargetCheck {
+  readonly disablingLayer?: ApplyConflict["layer"] | undefined;
   readonly problem?: TargetProblem;
   /** The version of the dependency that the target scope has, which an install makes explicit. */
   readonly dependency?: string | undefined;
@@ -1055,8 +1056,7 @@ async function checkTarget(
 
   const own = records.find((m) => m.scope === target && m.record.name === marketplace);
   const resolved = own ?? records.find((m) => m.scope === "user" && m.record.name === marketplace);
-  const record =
-    own && Object.hasOwn(own.record.plugins, plugin) ? own.record.plugins[plugin] : undefined;
+  const record = ownValue(own?.record.plugins, plugin);
   if (record && record.provenance !== "dependency") {
     const text = "Already installed in " + target + " scope: " + plugin + ".";
     return { problem: { kind: "installed", text } };
@@ -1084,7 +1084,10 @@ async function checkTarget(
     return { problem: { kind: "changed", text } };
   }
 
-  return { dependency: record?.version };
+  return {
+    dependency: record?.version,
+    disablingLayer: record ? undefined : disablingLayer(layers, plugin + "@" + marketplace),
+  };
 }
 
 /** Runs a fetch and keeps its events, because the rows leave out what a stop ended. */
@@ -1186,7 +1189,7 @@ export function makeBrowseHandler(
         return { result: reason ? { ...read, failure: { reason, causes: [] } } : read };
       }
 
-      const { problem, dependency } = await checkTarget(cwd, selection, check);
+      const { problem, dependency, disablingLayer } = await checkTarget(cwd, selection, check);
       if (problem) {
         const { kind, text } = problem;
         const ended = { success: false, reload: false, ...read, info: undefined };
@@ -1195,6 +1198,13 @@ export function makeBrowseHandler(
 
       if (read && isRead) {
         return { result: read };
+      }
+
+      if (disablingLayer && disablingLayer !== check.disablingLayer) {
+        const text = "The configuration changed. Check it again.";
+        return {
+          result: { success: false, reload: false, info: undefined, text, problem: "changed" },
+        };
       }
 
       return !read || isDeepStrictEqual(confirmed, read.info)

@@ -54,6 +54,7 @@ import {
 } from "./info-rows.ts";
 import {
   afterDownload,
+  applyWarning,
   chosenOptions,
   type InstallOptions,
   isInstallable,
@@ -376,6 +377,7 @@ export interface ApplyConflict {
 
 /** The source may belong to User even when Project owns the new installation. */
 export interface OfferCheck {
+  readonly disablingLayer?: ApplyConflict["layer"] | undefined;
   readonly kind?: undefined;
   readonly target: Scope;
   readonly source: MarketplaceEntry;
@@ -3186,16 +3188,15 @@ export class PluginBrowser {
     if (!options.partial && needsPartial(detail.info.status)) {
       this.refuseInstall(command, subject);
     } else {
-      void this.reviewInstall(scope, [command], () => {
-        this.start(command, detail, subject);
-      });
+      this.start(command, detail, subject);
     }
   }
   /** Reads the target configuration before starting an install. Escape cancels the read. */
   private async reviewInstall(
     scope: Scope,
     commands: readonly PluginChange[],
-    start: () => void,
+    start: (conflicts: readonly ApplyConflict[]) => void,
+    approved: readonly ApplyConflict[] = [],
   ): Promise<void> {
     const epoch = ++this.epoch;
     this.reading = true;
@@ -3208,21 +3209,22 @@ export class PluginBrowser {
     this.reading = false;
     if (!conflicts) {
       this.say("Cannot read " + scope + " configuration.", true);
-    } else if (conflicts.length) {
-      const lines = [
-        "Apply will disable these plugins in " + caption(scope) + " scope.",
-        ...conflicts.map(({ key, layer }) => clean(key) + " (" + layer + ")"),
-      ];
+      this.redraw();
+      return;
+    }
+
+    const lines = applyWarning(scope, conflicts, approved);
+    if (lines.length) {
       this.push({
         kind: "apply-warning",
         lines,
         install: () => {
           this.back();
-          start();
+          void this.reviewInstall(scope, commands, start, conflicts);
         },
       });
     } else {
-      start();
+      start(conflicts);
     }
 
     this.redraw();
@@ -3248,20 +3250,28 @@ export class PluginBrowser {
       return;
     }
 
-    if (command.action === "install" && !this.findMarket(plugin.marketplace, plugin.scope)) {
+    if (command.action !== "install") {
+      this.begin(command, subject, (work) => this.execute(command, work));
+      return;
+    }
+
+    if (!this.findMarket(plugin.marketplace, plugin.scope)) {
       this.say(marketChangedText, true);
       return;
     }
 
-    const check =
-      command.action === "install"
-        ? { ...this.offerCheck(plugin, command.scope), confirmed: info }
-        : undefined;
-    this.begin(command, subject, (work) =>
-      check && info.status === "remote"
-        ? this.installRemote(command, work, check)
-        : this.execute(command, work, check),
-    );
+    void this.reviewInstall(command.scope, [command], ([conflict]) => {
+      const check = {
+        ...this.offerCheck(plugin, command.scope),
+        confirmed: info,
+        disablingLayer: conflict?.layer,
+      };
+      this.begin(command, subject, (work) =>
+        info.status === "remote"
+          ? this.installRemote(command, work, check)
+          : this.execute(command, work, check),
+      );
+    });
   }
   /**
    * Installs a plugin whose source is not here yet (PBL-01). The typed fetch gets
@@ -3273,7 +3283,12 @@ export class PluginBrowser {
   private async installRemote(
     { partial: _, ...command }: PluginChange,
     work: Work,
-    { target, source, confirmed: seen }: OfferCheck & { readonly confirmed: PluginInfoRow },
+    {
+      target,
+      source,
+      confirmed: seen,
+      disablingLayer,
+    }: OfferCheck & { readonly confirmed: PluginInfoRow },
   ): Promise<Outcome> {
     const ended = {
       text: "Command failed unexpectedly.",
@@ -3325,7 +3340,12 @@ export class PluginBrowser {
 
     work.preparingInstall = false;
     this.options.session.view?.renderOpen();
-    const installed = await this.execute(command, work, { target, source, confirmed: offer });
+    const installed = await this.execute(command, work, {
+      target,
+      source,
+      confirmed: offer,
+      disablingLayer,
+    });
     return { ...installed, ran: command };
   }
   private subject(command: PluginSelection, plugin: PluginEntry): Subject {
