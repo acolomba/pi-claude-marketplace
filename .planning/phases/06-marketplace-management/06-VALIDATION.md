@@ -136,7 +136,7 @@ The earlier counts apply to the pre-review tree. Each task in the linked plans s
 | [06-14](06-14-PLAN.md) | D-PBT-15 | Uncheck the last selected item and move the caret in a populated search. | Passed |
 | [06-15](06-15-PLAN.md) | D-PBT-10 | Introduce omissions after inspection and compare manual and automatic outcomes. | Passed |
 | [06-16](06-16-PLAN.md) | D-PBT-12 | Fail one scope, change the other and retry. Check which scope was written and what continues after close. | Passed |
-| [06-17](06-17-PLAN.md) | D-PBT-11 | Compare the manual install warning with the real Apply result in both configurations. | Pending |
+| [06-17](06-17-PLAN.md) | D-PBT-11 | Compare the manual install warning with the real Apply result in both configurations. | Passed |
 | [06-18](06-18-PLAN.md) | D-PBT-13 | Add a dependent after the preview and check both removal paths refuse before mutation. | Pending |
 | [06-19](06-19-PLAN.md) | D-PBT-14 | Dismiss the result and reopen the retained marketplace. Check current ownership. | Pending |
 | [06-20](06-20-PLAN.md) | D-PBT-15 | Audit all seven rulings against the live browser, reference, documentation and final gates. | Pending |
@@ -146,3 +146,5 @@ Plans 11 and 12 passed on `87c648abb` with Node v26.15.1. `npm run check:merge` 
 Plans 13 and 14 passed on `3ff648f49` with Node v26.15.1. `npm run check:merge` and focused scenarios exited 0 (535 pairs, 322 adapter and 6 builtin). Logs in `/var/tmp/pbt/review-12-yAHAKu`. Cleanup also needed the saved-data fixture, result type and typed notification composer.
 
 Plans 15 and 16 passed on `7d490a4a2` with Node v26.15.1. `npm run check:merge` and focused scenarios exited 0 (591 direct records, 668 adapter and 67 builtin scenarios). Logs in `/var/tmp/pbt/review-14-F5TGPE`. test:tui and test:modules also passed. The original V11 fixture treated unset options as omitted components. V11 now uses unsupported hooks.
+
+Plans 17 passed on `d60dd9673` with Node v26.15.1. `npm run check:merge` and focused scenarios exited 0 (593 direct records, 262 adapter and 19 builtin scenarios). Logs in `/var/tmp/pbt/review-15-BtgRVY`. test:tui passed in both themes.
