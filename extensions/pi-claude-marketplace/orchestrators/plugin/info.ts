@@ -140,7 +140,7 @@ import {
   marketplaceNotAddedMessage,
 } from "../marketplace/shared.ts";
 import { recordedServersSourceFor, recordedMcpServers } from "../mcp/recorded-servers.ts";
-import { optionFaultReasonOf, refusedOptionSentences } from "../reconcile/delisted-plugins.ts";
+import { optionFaultReasonsOf, refusedOptionSentences } from "../reconcile/delisted-plugins.ts";
 import { collectMarketplaceRecordsByScope, type ScopedMarketplaceRecord } from "../scope-fanout.ts";
 
 import {
@@ -2059,20 +2059,19 @@ function applyDisabledRowShape(
 }
 
 /**
- * D-PG10-25 / D-PO1-08: the row of an installation record. The reason of its
- * options goes last in its reasons, once, and the disabled shape keeps it, so
- * every arm that sees a record shows the fault.
+ * D-PG10-25 / D-PO1-08: the row of an installation record. The reasons for its
+ * options go last in its reasons, once, and the disabled shape keeps them.
  */
 function applyRecordRowShape(
   row: PluginInfoRow,
   { record, options }: Pick<InstalledRecordView, "record" | "options">,
 ): PluginInfoRow {
-  const reason = optionFaultReasonOf(options);
-  if (reason === undefined) {
+  const optionReasons = optionFaultReasonsOf(options);
+  if (optionReasons.length === 0) {
     return applyDisabledRowShape(row, record);
   }
 
-  const reasons = new Set<ContentReason>([...(row.reasons ?? []), reason]);
+  const reasons = new Set<ContentReason>([...(row.reasons ?? []), ...optionReasons]);
   return applyDisabledRowShape({ ...row, reasons: [...reasons] }, record);
 }
 

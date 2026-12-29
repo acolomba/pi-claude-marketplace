@@ -9,7 +9,7 @@ import { savedOptionsIn } from "../../../extensions/pi-claude-marketplace/domain
 import { pathSource } from "../../../extensions/pi-claude-marketplace/domain/source.ts";
 import { resolveOptions } from "../../../extensions/pi-claude-marketplace/domain/user-config.ts";
 import {
-  optionFaultReasonOf,
+  optionFaultReasonsOf,
   refusedOptionSentences,
   reportDeclarerFailure,
   reportDelistedPlugins,
@@ -671,19 +671,19 @@ const FILE_FAULTS = [
   readonly remedies: readonly string[];
 }[];
 
-describe("optionFaultReasonOf", () => {
+describe("optionFaultReasonsOf", () => {
   test("a required option with a false default needs no configuration", () => {
     // arrange
     const options = resolveOptions({ loud: { ...DECLARED.loud, required: true } });
 
     // act
-    const shownReason = optionFaultReasonOf(options);
+    const shownReasons = optionFaultReasonsOf(options);
 
     // assert
-    assert.strictEqual(shownReason, undefined);
+    assert.deepStrictEqual(shownReasons, []);
   });
 
-  test("a refused saved value takes precedence over a missing required option", () => {
+  test("a refused saved value and a missing required option give both reasons", () => {
     // arrange
     const options = resolveOptions(
       { ...DECLARED, token: { ...DECLARED.token, required: true } },
@@ -691,10 +691,10 @@ describe("optionFaultReasonOf", () => {
     );
 
     // act
-    const shownReason = optionFaultReasonOf(options);
+    const shownReasons = optionFaultReasonsOf(options);
 
     // assert
-    assert.strictEqual(shownReason, "invalid options");
+    assert.deepStrictEqual(shownReasons, ["invalid options", "requires config"]);
   });
 
   test("a required option without a value requires configuration", () => {
@@ -702,10 +702,10 @@ describe("optionFaultReasonOf", () => {
     const options = resolveOptions({ token: { ...DECLARED.token, required: true } });
 
     // act
-    const shownReason = optionFaultReasonOf(options);
+    const shownReasons = optionFaultReasonsOf(options);
 
     // assert
-    assert.strictEqual(shownReason, "requires config");
+    assert.deepStrictEqual(shownReasons, ["requires config"]);
   });
 
   for (const { label, saved, reason } of [
@@ -731,19 +731,19 @@ describe("optionFaultReasonOf", () => {
       const options = resolveOptions(DECLARED, saved);
 
       // act
-      const shownReason = optionFaultReasonOf(options);
+      const shownReasons = optionFaultReasonsOf(options);
 
       // assert
-      assert.strictEqual(shownReason, reason);
+      assert.deepStrictEqual(shownReasons, reason === undefined ? [] : [reason]);
     });
   }
 
   test("D-PG10-25: gives unreadable for a record whose options do not parse", () => {
     // act
-    const shownReason = optionFaultReasonOf({ ...resolveOptions({}), unreadable: true });
+    const shownReasons = optionFaultReasonsOf({ ...resolveOptions({}), unreadable: true });
 
     // assert
-    assert.strictEqual(shownReason, "unreadable");
+    assert.deepStrictEqual(shownReasons, ["unreadable"]);
   });
 });
 

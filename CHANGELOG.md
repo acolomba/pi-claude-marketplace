@@ -2,7 +2,7 @@
 
 ## [Unreleased]
 
-- `list`, `search`, and `info` show `{requires config}` when a required plugin option has no saved value or default. (#407)
+- `list`, `search`, and `info` show `{requires config}` when a required option lacks a value or default, even alongside `{invalid options}`. (#407)
 
 - New `/claude:plugin configure <plugin>@<marketplace> KEY=VALUE` command sets the options of an installed plugin. (#399)
 

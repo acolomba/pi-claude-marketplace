@@ -2768,13 +2768,13 @@ for (const { title, saved, disabled, lines } of [
     ],
   },
   {
-    title: "keeps the reason, the options, and the note of a disabled plugin",
-    saved: { options: { count: 987654, token: "dummy-token" } },
+    title: "keeps both option reasons, the options, and the note of a disabled plugin",
+    saved: { options: { count: 987654 } },
     disabled: true,
     lines: [
-      "  ◍ p v1.0.0 (disabled) {not in manifest, invalid options}",
+      "  ◍ p v1.0.0 (disabled) {not in manifest, invalid options, requires config}",
       "    skills: a",
-      "    options: count (optional, not usable), mode (optional, not set), token (required, set)",
+      "    options: count (optional, not usable), mode (optional, not set), token (required, not set)",
       "    note: count: It takes a number between 1 and 5.",
     ],
   },

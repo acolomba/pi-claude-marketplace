@@ -438,7 +438,7 @@ Feature: Plugin options
       | marketplace name | marketplace scope | id            | name | status    | reasons    | scope   | version |
       | fixtures         | project           | demo@fixtures | demo | installed | unreadable | project | 1.0.0   |
 
-  Scenario: The plugin list shows a plugin with a refused option value as invalid options (D-PO1-08)
+  Scenario: The plugin list shows invalid options and also flags a missing required value (D-PO1-08)
     Given the marketplace "fixtures" offers these plugins:
       | name  | version |
       | demo  | 1.0.0   |
@@ -459,6 +459,7 @@ Feature: Plugin options
         "name": "other",
         "version": "1.0.0",
         "userConfig": {
+          "team": { "type": "string", "title": "Team", "description": "The team.", "required": true },
           "count": { "type": "number", "title": "Count", "description": "The count.", "min": 1, "max": 5, "default": 2 }
         }
       }
@@ -478,9 +479,9 @@ Feature: Plugin options
     Given the user has run "/claude:plugin disable other@fixtures --scope project"
     When the user runs "/claude:plugin list --scope project"
     Then the result lists these plugins:
-      | marketplace name | marketplace scope | id             | name  | status    | reasons         | scope   | version |
-      | fixtures         | project           | demo@fixtures  | demo  | installed | invalid options | project | 1.0.0   |
-      | fixtures         | project           | other@fixtures | other | disabled  | invalid options | project | 1.0.0   |
+      | marketplace name | marketplace scope | id             | name  | status    | reasons                          | scope   | version |
+      | fixtures         | project           | demo@fixtures  | demo  | installed | invalid options                  | project | 1.0.0   |
+      | fixtures         | project           | other@fixtures | other | disabled  | invalid options, requires config | project | 1.0.0   |
 
   Scenario: Info shows a plugin whose recorded options do not parse as unreadable (D-PG10-25)
     Given the published plugin "demo" of the marketplace "fixtures" has the file ".claude-plugin/plugin.json" with this text:
