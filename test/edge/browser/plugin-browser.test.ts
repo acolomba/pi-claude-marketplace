@@ -17710,6 +17710,37 @@ test("PBM-05: the Marketplace actions open a bulk autoupdate form", async () => 
   assert.doesNotMatch(page, /Disable autoupdate/u);
 });
 
+test("PBM-05: Retry keeps only User after Project succeeds but history shows both", async () => {
+  // arrange
+  const text = "Failed in User scope.";
+  const retryFlip = { action: "marketplace noautoupdate", scope: "user", local: true } as const;
+  const markets = [
+    market([], { layer: "both", autoupdateIn: { local: true } }),
+    market([], { scope: "user", layer: "both", autoupdateIn: { local: true } }),
+  ];
+  const view = setup(markets, {
+    perform: () =>
+      Promise.resolve(
+        outcome({
+          success: false,
+          reload: false,
+          text,
+          market: { text, causes: [], isError: true, mayRetry: true, retryFlip },
+        }),
+      ),
+  });
+
+  // act
+  await view.press(...toFlips, down, enter, end, enter);
+
+  // assert
+  const [message] = view.session.messages;
+  assert.ok(message);
+  assert.deepStrictEqual(message.selection, retryFlip);
+  assert.deepStrictEqual(message.scopes, ["project", "user"]);
+  assert.deepStrictEqual(message.commands, ["/claude:plugin marketplace noautoupdate --local"]);
+});
+
 test("PBM-05: an empty choice explains why neither direction is available", async () => {
   // arrange
   const view = setup([market()]);

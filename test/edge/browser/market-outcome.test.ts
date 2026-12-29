@@ -1374,10 +1374,13 @@ describe("PBM-05: changing all marketplaces", () => {
       isError: true,
       mayRetry: true,
     });
-    assert.equal(
-      done.text,
-      "Enabled autoupdate in Project scope. Failed in User scope: lock held.",
-    );
+    assert.deepStrictEqual(done, {
+      text: "Enabled autoupdate in Project scope. Failed in User scope: lock held.",
+      causes: ["Busy."],
+      isError: true,
+      mayRetry: true,
+      retryFlip: { ...command, scope: "user" },
+    });
     assert.equal(one.text, "Enable autoupdate failed in User scope: lock held.");
     assert.equal(
       unknown.text,

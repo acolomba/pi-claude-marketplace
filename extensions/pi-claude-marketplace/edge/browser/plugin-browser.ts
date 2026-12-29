@@ -822,9 +822,13 @@ function isBulkChange(command: Command): command is BulkChange {
 }
 
 /** What a retry needs of a command. The preview of a removal is not part of it. */
-function selectionOf(command: Command): Selection {
+function selectionOf(command: Command, market?: MarketEnd): Selection {
+  if (market?.retry) {
+    return { action: "marketplace update", only: market.retry };
+  }
+
   if (command.plugin === undefined) {
-    return command;
+    return market?.retryFlip ?? command;
   }
 
   const { action, plugin, marketplace, scope, local = false } = command;
@@ -3626,9 +3630,7 @@ export class PluginBrowser {
       isError,
       scopes: scopesOf(command),
       commands: shownCommands(command, outcome.market),
-      selection: outcome.market?.retry
-        ? { action: "marketplace update", only: outcome.market.retry }
-        : selectionOf(command),
+      selection: selectionOf(command, outcome.market),
       from,
       mayRetry: isError && isRepeatable(command, outcome),
       unfinished: outcome.unfinished,

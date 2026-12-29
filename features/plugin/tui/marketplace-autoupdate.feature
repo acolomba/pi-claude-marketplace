@@ -422,7 +422,7 @@ Feature: Plugin TUI marketplace autoupdate
     Then the browser reports "/claude:plugin marketplace autoupdate" and "❯ Retry" without reload
     When the other process releases the state lock of the user scope
     When the user presses "Enter" in the plugin browser
-    Then the browser reports "❯ ✓ Enabled autoupdate in both scopes.  [project] [user]" and "Failed in User scope: lock held." without reload
+    Then the browser reports "❯ ✓ Enabled autoupdate in User scope.  [user]" and "Failed in User scope: lock held." without reload
     When the user presses "Escape" in the plugin browser
     Then the plugin picker is closed without a duplicate notice
     Then the "claude-plugins.json" file of the project scope declares these marketplaces:
@@ -431,6 +431,59 @@ Feature: Plugin TUI marketplace autoupdate
     Then the "claude-plugins.json" file of the user scope declares these marketplaces:
       | name  | source                    | autoupdate |
       | tools | {home}/marketplaces/tools | true       |
+
+  Scenario Outline: Autoupdate Retry skips a successful scope that changed again
+    Given the marketplace "tools" is published as a dir source
+    Given the marketplace "tools" offers these plugins:
+      | name | version |
+      | app  | 1.0.0   |
+    Given the marketplace "tools" is added to the project scope
+    Given the marketplace "tools" is added to the user scope
+    Given the user has run "/claude:plugin marketplace add {home}/marketplaces/tools --scope project --local"
+    Given the user has run "/claude:plugin marketplace add {home}/marketplaces/tools --scope user --local"
+    Given the user has run "/claude:plugin marketplace autoupdate tools --scope project --local"
+    Given the user has run "/claude:plugin marketplace autoupdate tools --scope user --local"
+    Given the user has run "/claude:plugin marketplace <initial> tools --scope project --local"
+    Given the user has run "/claude:plugin marketplace <initial> tools --scope user --local"
+    Given the user has run "/claude:plugin marketplace autoupdate tools --scope project"
+    Given the user has run "/claude:plugin marketplace autoupdate tools --scope user"
+    Given the user has run "/claude:plugin marketplace <initial> tools --scope project"
+    Given the user has run "/claude:plugin marketplace <initial> tools --scope user"
+    Given another process holds the state lock of the user scope
+    When the user opens the plugin picker with "/claude:plugin browse" in pi's terminal
+    When the user presses "Right Right Ctrl+A Down Enter Down <keys>" in the plugin browser
+    Then the browser reports "❯ <action> autoupdate (2)" and "Scope: (x) All" without reload
+    When the user presses "Enter" in the plugin browser
+    Then the browser reports "<change> autoupdate in Project scope" and "Failed in User scope: lock held." without reload
+    When the user presses "Escape Escape Right Enter" in the plugin browser
+    Then the browser reports "Scope: [project] [user]" and "❯ Retry" without reload
+    When the user has run "/claude:plugin marketplace <initial> --scope project"
+    When the config bytes of the project scope are remembered
+    When the other process releases the state lock of the user scope
+    When the user presses "Enter" in the plugin browser
+    Then the config bytes of the project scope are unchanged
+    When the user presses "Enter" in the plugin browser
+    Then the plugin browser shows these rows:
+      """
+      ‹ Message
+      <change> autoupdate in User <where>.
+      Scope: [user]
+      /claude:plugin marketplace <command> --scope <flags>
+      ❯ Dismiss message
+      """
+    Then the "claude-plugins.json" file of the user scope declares these marketplaces:
+      | name  | source                    | autoupdate |
+      | tools | {home}/marketplaces/tools | <base>     |
+    Then the "claude-plugins.local.json" file of the user scope declares these marketplaces:
+      | name  | source                    | autoupdate |
+      | tools | {home}/marketplaces/tools | <local>    |
+
+    Examples:
+      | initial      | keys       | action  | change   | base  | local | where         | command      | flags        |
+      | noautoupdate | Down       | Enable  | Enabled  | true  | true  | scope         | autoupdate   | user         |
+      | noautoupdate | Enter Down | Enable  | Enabled  | false | true  | scope (Local) | autoupdate   | user --local |
+      | autoupdate   | Down       | Disable | Disabled | false | false | scope         | noautoupdate | user         |
+      | autoupdate   | Enter Down | Disable | Disabled | true  | false | scope (Local) | noautoupdate | user --local |
 
   Scenario: A switch of autoupdate that ends late leaves the page of another marketplace alone
     Given the marketplace "tools" is published as a dir source
