@@ -29,7 +29,9 @@ function open(
   const submissions: (readonly TypedOption[])[] = [];
   const terminal = { rows: 24, columns: 80 };
   const form = new OptionForm({
-    title: "demo@catalog [project]",
+    plugin: "demo",
+    marketplace: "catalog",
+    scope: "project",
     selection: { fields, expected: "identity", preview, unread: [] },
     theme: { fg: (_color, text) => text, bold: (text) => text, inverse: (text) => "|" + text },
     tui: { terminal, requestRender: () => undefined },
@@ -294,7 +296,9 @@ for (const color of ["\x1b[97m", "\x1b[30m", ""]) {
         bold: (text: string) => text,
       };
       const form = new OptionForm({
-        title: "demo@catalog",
+        plugin: "demo",
+        marketplace: "catalog",
+        scope: "project",
         theme,
         tui: { terminal: { columns: 60, rows: 20 }, requestRender: () => undefined },
         selection: { fields, preview: () => undefined, expected: "read", unread: [] },

@@ -9,11 +9,14 @@ import { rangeText, windowOf } from "./viewport.ts";
 
 import type { OptionField, OptionSelection } from "../../orchestrators/plugin/option-list.ts";
 import type { TypedOption } from "../../orchestrators/plugin/option-save.ts";
+import type { Scope } from "../../shared/types.ts";
 import type { PluginBrowserOptions } from "./plugin-browser.ts";
 
 /** Supplies the host and one private selection for the editor. */
 export interface FormOptions extends Pick<PluginBrowserOptions, "theme" | "tui"> {
-  readonly title: string;
+  readonly plugin: string;
+  readonly marketplace: string;
+  readonly scope: Scope;
   readonly selection: OptionSelection;
   readonly finish: (pairs: readonly TypedOption[]) => void;
 }
@@ -38,6 +41,19 @@ function draft(field: OptionField): Draft {
 
   editor.open(field.current ?? "");
   return { field, editor };
+}
+
+function heading(
+  { plugin, marketplace, scope }: FormOptions,
+  range: string,
+  width: number,
+): string {
+  const prefix = "  Configure ";
+  const suffix = ` [${scope}]${range}`;
+  const room = width - visibleWidth(prefix + suffix) - 1;
+  const name = clean(plugin);
+  const market = cut(clean(marketplace), Math.max(Math.floor(room / 2), room - visibleWidth(name)));
+  return prefix + cut(name, room - visibleWidth(market)) + "@" + market + suffix;
 }
 
 function caption(field: OptionField, width: number): string {
@@ -233,7 +249,7 @@ export class OptionForm {
       return [];
     }
 
-    const { theme, title, tui } = this.options;
+    const { theme, tui } = this.options;
     this.width = width;
     if (this.tooSmall()) {
       return [cut("Resize to at least 60 columns × 20 rows. Escape closes.", width)];
@@ -257,7 +273,7 @@ export class OptionForm {
     const enter = this.cursor >= this.rows.length - 1 ? "Save" : "Next";
     const lines = [
       "",
-      theme.fg("accent", cut("  Configure " + clean(title) + range, width)),
+      theme.fg("accent", heading(this.options, range, width)),
       "",
       ...this.rows
         .slice(offset, end)
