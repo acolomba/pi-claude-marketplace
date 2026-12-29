@@ -17,7 +17,11 @@ import {
   type MarketTarget,
 } from "../../browser/market-command.ts";
 import { marketplaceUsage } from "../../router.ts";
-import { generationProbeFor, runThroughScopeRootsGate } from "../../scope-roots-gate.ts";
+import {
+  generationProbeFor,
+  runThroughScopeRootsGate,
+  type GatedCommandRoute,
+} from "../../scope-roots-gate.ts";
 import { runThroughStateGenerationGate } from "../../state-generation-gate.ts";
 
 import type { AddFact } from "../../../orchestrators/marketplace/add.ts";
@@ -25,7 +29,7 @@ import type { PartialAutoupdate } from "../../../orchestrators/marketplace/autou
 import type { ExtensionCommandContext } from "../../../platform/pi-api.ts";
 import type { NotificationRun } from "../../../shared/notification-run.ts";
 import type { MarketItem } from "../../browser/market-outcome.ts";
-import type { SelectedCommandRoute, SubcommandHandler } from "../../router.ts";
+import type { SubcommandHandler } from "../../router.ts";
 import type { AddHandler } from "../marketplace/add.ts";
 import type { AutoupdateHandler } from "../marketplace/autoupdate.ts";
 import type { RemoveHandler } from "../marketplace/remove.ts";
@@ -44,7 +48,7 @@ export interface MarketActionHandlers {
 
 /** Runs a handler behind the same gates as a typed command (ISO-01, GEN-03). */
 export async function runThroughGates(
-  route: Extract<SelectedCommandRoute, { readonly handler: SubcommandHandler }>,
+  route: Extract<GatedCommandRoute, { readonly handler: SubcommandHandler }>,
   ctx: ExtensionCommandContext,
   run: NotificationRun,
 ): Promise<void> {

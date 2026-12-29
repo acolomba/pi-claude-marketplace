@@ -99,6 +99,40 @@ async function configure(
   return notification;
 }
 
+test("reports a stale selection to the editor and leaves the settings alone", async (t) => {
+  // arrange
+  const tree = await createTree(t, "stale");
+  await seedDemo(tree.user, OPTIONS);
+  const before = await writeUserConfig(tree, DECLARED);
+  const { ctx, notifications, verifyBoundary } = createNotificationBoundary(1);
+
+  // act
+  const outcome = await configurePlugin({
+    ctx,
+    run: runWithNothingLoaded(),
+    cwd: tree.cwd,
+    projectTrusted: true,
+    plugin: "demo",
+    marketplace: "catalog",
+    scope: "user",
+    expected: "stale",
+    pairs: [{ key: "token", text: MARKED }],
+  });
+
+  // assert
+  assert.strictEqual(outcome, "refused");
+  assert.deepStrictEqual(notifications, [
+    {
+      message:
+        "A plugin operation has failed.\n\n● catalog [user]\n  ⊘ demo (failed) {source mismatch}\n    cause: The installation or its options changed. Open Configure again.",
+      severity: "error",
+    },
+  ]);
+  assert.strictEqual(await readFile(tree.user.baseConfigJsonPath, "utf8"), before);
+  await assert.rejects(readFile(tree.user.secretsJsonPath, "utf8"), { code: "ENOENT" });
+  verifyBoundary();
+});
+
 test("saves the values of a user plugin and reports the version and the reload", async (t) => {
   // arrange
   const tree = await createTree(t, "user");

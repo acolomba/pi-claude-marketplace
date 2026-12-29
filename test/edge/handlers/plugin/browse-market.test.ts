@@ -31,7 +31,10 @@ import {
 } from "../../../../extensions/pi-claude-marketplace/persistence/state-io.ts";
 import { createCompletionCache } from "../../../../extensions/pi-claude-marketplace/shared/completion-cache.ts";
 import { pathExists } from "../../../../extensions/pi-claude-marketplace/shared/fs-utils.ts";
-import { notify } from "../../../../extensions/pi-claude-marketplace/shared/notification-dispatch.ts";
+import {
+  captureTuiPresentations,
+  notify,
+} from "../../../../extensions/pi-claude-marketplace/shared/notification-dispatch.ts";
 import { marketplaceRecord, pluginRecord } from "../../../orchestrators/scope-state-seeds.ts";
 import { createHermeticEnvironment } from "../../../platform/hermetic-environment.ts";
 import { runWithNothingLoaded } from "../../../shared/notification-run-seeds.ts";
@@ -276,6 +279,63 @@ test("a read behind the gates gets the view of the only store", async (t) => {
   // assert
   verify(handler);
   verify(ui);
+});
+
+test("refuses an empty Configure save after the roots join", async (t) => {
+  // arrange
+  const { cwd, ctx, agentDir } = await arrange(t);
+  const calls: string[] = [];
+  const handler: SubcommandHandler = (args) => {
+    calls.push(args);
+    return Promise.resolve();
+  };
+
+  const route = { commandId: "plugin configure", args: "", handler } as const;
+  await runThroughGates(route, ctx, runWithNothingLoaded());
+  await symlink(agentDir, path.join(cwd, ".pi"));
+
+  // act
+  const notifications = await captureTuiPresentations(ctx, runWithNothingLoaded(), (run) =>
+    runThroughGates({ ...route, writeIntent: true }, ctx, run),
+  );
+
+  // assert
+  assert.deepStrictEqual(calls, [""]);
+  assert.deepStrictEqual(
+    notifications.map(({ severity }) => severity),
+    ["error"],
+  );
+});
+
+test("checks both generations before an empty Configure save", async (t) => {
+  // arrange
+  const { cwd, ctx } = await arrange(t);
+  const calls: string[] = [];
+  const handler: SubcommandHandler = (args) => {
+    calls.push(args);
+    return Promise.resolve();
+  };
+
+  const route = { commandId: "plugin configure", args: "", handler, writeIntent: true } as const;
+  await runThroughGates(route, ctx, runWithNothingLoaded());
+  const project = locationsFor("project", cwd);
+  await mkdir(project.extensionRoot, { recursive: true });
+  await writeFile(
+    project.stateJsonPath,
+    JSON.stringify({ schemaVersion: STATE_SCHEMA_VERSION + 1 }),
+  );
+
+  // act
+  const notifications = await captureTuiPresentations(ctx, runWithNothingLoaded(), (run) =>
+    runThroughGates(route, ctx, run),
+  );
+
+  // assert
+  assert.deepStrictEqual(calls, [""]);
+  assert.deepStrictEqual(
+    notifications.map(({ severity }) => severity),
+    ["error"],
+  );
 });
 
 test("PBM-04: Update sends its name and scope to the typed handler", async (t) => {

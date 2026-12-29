@@ -13,11 +13,17 @@
 //
 // NFR-5: offline. It names no git surface.
 
+import assert from "node:assert/strict";
 import { isDeepStrictEqual } from "node:util";
 
 import { optionStatesOf } from "../../domain/option-state.ts";
 import { unreadFilesOf } from "../../domain/option-values.ts";
-import { parseUserConfig, type UserConfigSchema } from "../../domain/user-config.ts";
+import {
+  parseUserConfig,
+  resolveOptions,
+  type UserConfigOption,
+  type UserConfigSchema,
+} from "../../domain/user-config.ts";
 import { locationsFor } from "../../persistence/locations.ts";
 import { optionOwnerOf } from "../../persistence/option-owner.ts";
 import { readSavedOptions } from "../../persistence/saved-options.ts";
@@ -32,14 +38,23 @@ import { notifyWriteRefusal } from "../reconcile/config-setting.ts";
 import { unreadableOptionsCause } from "../reconcile/delisted-plugins.ts";
 
 import { CONFIGURE_CONTEXT, configureFailedRow } from "./configure.messaging.ts";
-import { installedPlugins } from "./option-save.ts";
+import {
+  installedPlugins,
+  optionExpectation,
+  optionPreview,
+  privateOptionReason,
+} from "./option-save.ts";
 
-import type { OptionOwner } from "../../domain/option-values.ts";
+import type { OptionOwner, SavedPluginOptions } from "../../domain/option-values.ts";
 import type { NotificationContext } from "../../platform/pi-api.ts";
 import type { NotificationRun } from "../../shared/notification-run.ts";
-import type { PluginOptionGroup } from "../../shared/notification-types.ts";
+import type {
+  PluginOptionGroup,
+  PluginOptionList,
+  PluginOptionState,
+} from "../../shared/notification-types.ts";
 import type { Scope } from "../../shared/types.ts";
-import type { InstalledPlugin } from "./option-save.ts";
+import type { DeclaringPlugin, InstalledPlugin } from "./option-save.ts";
 
 type Target = NonNullable<OptionListRequest["target"]>;
 
@@ -53,10 +68,41 @@ export interface OptionListRequest {
   readonly target: { readonly plugin: string; readonly marketplace: string } | undefined;
   /** The scopes to read, in the order of their lists. */
   readonly scopes: readonly Scope[];
+  /** Receives the overview in place of a public list. */
+  readonly interactive?: (
+    entries: readonly OptionEntry[],
+    unread: readonly OptionStoreFile[],
+  ) => Promise<void>;
+}
+
+/** One row in the overview. Only opening a row reads values for display. */
+export interface OptionEntry extends PluginOptionList {
+  readonly plugin: string;
+  readonly marketplace: string;
+  readonly open: (scope: Scope) => Promise<OptionSelection | undefined>;
+}
+
+/** A field in manifest order. Only ordinary fields can carry display text. */
+export type OptionField = PluginOptionState & {
+  readonly type: UserConfigOption["type"];
+  readonly description: string;
+  readonly multiple: boolean;
+  readonly hasDefault: boolean;
+  readonly choices?: readonly string[];
+  readonly defaultText?: string;
+  readonly current?: string;
+};
+
+/** The editor's private read of one installation. */
+export interface OptionSelection {
+  readonly expected: string;
+  readonly fields: readonly OptionField[];
+  readonly unread: readonly OptionStoreFile[];
+  readonly preview: ReturnType<typeof optionPreview>;
 }
 
 /** The options that the record of each scope in `scopes` declares, and whose values they get. */
-interface Declaration {
+interface Declaration extends Target {
   readonly scopes: Scope[];
   readonly owner: OptionOwner;
   readonly schema: UserConfigSchema;
@@ -156,7 +202,7 @@ function groupDeclarations(
       (other) => other.owner.key === owner.key && isDeepStrictEqual(other.schema, schema),
     );
     if (equal === undefined) {
-      declarations.push({ scopes: [scope], owner, schema });
+      declarations.push({ plugin, marketplace, scopes: [scope], owner, schema });
       groups.set(id, declarations);
     } else {
       equal.scopes.push(scope);
@@ -166,24 +212,118 @@ function groupDeclarations(
   return groups;
 }
 
-/** Lists one plugin or all installed plugins from a single read of the user's saved options. */
-export async function listPluginOptions(request: OptionListRequest): Promise<void> {
-  const { ctx, run, cwd, target } = request;
+async function collect(
+  request: OptionListRequest,
+): Promise<ReadonlyMap<string, Declaration[]> | undefined> {
   const installed = await readInstallations(request);
-  if (installed === undefined) {
-    return;
+  return installed === undefined ? undefined : groupDeclarations(request, installed);
+}
+
+function protectedStates(
+  selected: Declaration,
+  declarations: readonly Declaration[],
+  saved: SavedPluginOptions,
+): readonly PluginOptionState[] {
+  const sensitive = new Set(
+    declarations
+      .filter(({ owner }) => owner.key === selected.owner.key)
+      .flatMap(({ schema }) => [...resolveOptions(schema, saved).sensitive]),
+  );
+  return optionStatesOf(selected.schema, saved).map((state) => {
+    if (!sensitive.has(state.key)) {
+      return state;
+    }
+
+    return {
+      ...state,
+      sensitive: true,
+      ...("reason" in state ? { reason: privateOptionReason(state.key, state.reason) } : {}),
+    };
+  });
+}
+
+async function readSelection(
+  request: OptionListRequest,
+  target: Target,
+  ownerKey: string,
+  scope: Scope,
+): Promise<OptionSelection | undefined> {
+  const groups = await collect({ ...request, target });
+  if (groups === undefined) {
+    return undefined;
   }
 
-  const groups = groupDeclarations(request, installed);
+  const declarations = groups.get(`${target.plugin}@${target.marketplace}`) ?? [];
+  const matching = declarations.filter(({ owner }) => owner.key === ownerKey);
+  const selected = matching.find(({ scopes }) => scopes.includes(scope));
+  if (selected === undefined) {
+    notifyRefusal(request, target, scope, "not installed");
+    return undefined;
+  }
+
+  const store = await readSavedOptions(locationsFor("user", request.cwd));
+  const saved = store.of(selected.owner);
+  const { values } = resolveOptions(selected.schema, saved);
+  const fields = protectedStates(selected, matching, saved).map((state): OptionField => {
+    // optionStatesOf returns exactly the keys in this schema.
+    const option = selected.schema[state.key];
+    assert.ok(option);
+    const current = values.get(state.key);
+    return {
+      ...state,
+      type: option.type,
+      description: option.description,
+      multiple: option.multiple === true,
+      hasDefault: option.default !== undefined,
+      ...(!state.sensitive && option.options !== undefined ? { choices: option.options } : {}),
+      ...(!state.sensitive && option.default !== undefined
+        ? { defaultText: String(option.default) }
+        : {}),
+      ...(!state.sensitive && state.state === "set" && current !== undefined ? { current } : {}),
+    };
+  });
+  const installed: DeclaringPlugin[] = matching.flatMap(({ schema, scopes }) =>
+    scopes.map((name) => ({ scope: name, options: schema })),
+  );
+  return {
+    fields,
+    unread: unreadFilesOf(saved),
+    preview: optionPreview(installed, saved),
+    expected: optionExpectation(selected.owner, scope, installed, saved.secrets),
+  };
+}
+
+/** Keep the store and the declarations out of the callback that goes to the terminal. */
+function entryFor(
+  request: OptionListRequest,
+  { plugin, marketplace, scopes, owner: { key } }: Declaration,
+  options: readonly PluginOptionState[],
+): OptionEntry {
+  return {
+    plugin,
+    marketplace,
+    scopes,
+    options,
+    open: (scope) => readSelection(request, { plugin, marketplace }, key, scope),
+  };
+}
+
+/** Lists one plugin or all installed plugins from a single read of the user's saved options. */
+export async function listPluginOptions(request: OptionListRequest): Promise<void> {
+  const { ctx, run, cwd, target, interactive } = request;
+
+  const groups = await collect(request);
   if (groups === undefined) {
     return;
   }
 
   if (groups.size === 0) {
-    if (target === undefined) {
-      notifyPluginOptions(ctx, run, { kind: "plugin-options", plugins: [], unread: [] });
-    } else {
+    if (target !== undefined) {
       notifyRefusal(request, target, "user", "not installed");
+    } else if (interactive !== undefined) {
+      await interactive([], []);
+    } else {
+      notifyPluginOptions(ctx, run, { kind: "plugin-options", plugins: [], unread: [] });
     }
 
     return;
@@ -192,21 +332,30 @@ export async function listPluginOptions(request: OptionListRequest): Promise<voi
   const store = await readSavedOptions(locationsFor("user", cwd));
   const files = new Set<OptionStoreFile>();
   const plugins: PluginOptionGroup[] = [];
+  const entries: OptionEntry[] = [];
   for (const [plugin, declarations] of groups) {
-    const lists = declarations.map(({ scopes, owner, schema }) => {
+    const lists = declarations.map((declaration) => {
+      const { scopes, owner, schema } = declaration;
       const saved = store.of(owner);
       for (const file of unreadFilesOf(saved)) {
         files.add(file);
       }
 
-      return { scopes, options: optionStatesOf(schema, saved) };
+      const options =
+        interactive === undefined
+          ? optionStatesOf(schema, saved)
+          : protectedStates(declaration, declarations, saved);
+      entries.push(entryFor(request, declaration, options));
+      return { scopes, options };
     });
     plugins.push({ plugin, lists });
   }
 
   const unread = OPTION_STORE_FILES.filter((file) => files.has(file));
   const [first] = plugins;
-  if (target !== undefined && first !== undefined) {
+  if (interactive !== undefined) {
+    await interactive(entries, unread);
+  } else if (target !== undefined && first !== undefined) {
     notifyPluginOptions(ctx, run, { kind: "plugin-options", ...first, unread });
   } else {
     notifyPluginOptions(ctx, run, { kind: "plugin-options", plugins, unread });
