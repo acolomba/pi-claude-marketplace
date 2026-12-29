@@ -1,8 +1,8 @@
 ---
 phase: "5"
 slug: "plugin-names-manifest-and-catalog"
-status: partial
-nyquist_compliant: false
+status: validated
+nyquist_compliant: true
 wave_0_complete: true
 created: "2026-12-29"
 ---
@@ -125,3 +125,9 @@ The phase has automated checks for each requirement. The outstanding maintainer 
 ## Validation Audit 2026-12-29
 
 Reconstructed from all 27 plans and execution summaries. The final combined check also exercises fixes to the built-in prefix expectation, cold profile startup and the standalone prune fixture. The phase verification report records the final gate results.
+
+## Verification follow-up
+
+At `85c108b84`, the retry test in `test/orchestrators/reconcile/apply.test.ts` and the blocked-skill case in `features/plugin/rename-preflight.feature` verify that the new plugin stays enabled after a failed rename even when its default is off. Both failed before the fix. The failed local write scenario in `features/plugin/catalog-renames.feature` now restores the local file and checks a second reset, both config layers and the rebuilt records.
+
+Node 26.15.1 ran `TEST_CONCURRENCY=4 timeout 2400 npm run check:merge` and `npm run test:cucumber` on the same clean commit. Both exited 0. Direct coverage produced 528 records. The adapter profile passed 3,998 scenarios with seed 594051. The built-in profile passed 290 with seed 16917. Together they exercised 57,779 steps.
