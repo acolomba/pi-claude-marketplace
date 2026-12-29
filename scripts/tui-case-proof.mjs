@@ -191,6 +191,26 @@ async function changeRecord(root, fault) {
 const boxRow = /^( {2}[❯ ] )\[([ x])\]/u;
 
 const rowFaults = {
+  "missing reinstall question": (lines) =>
+    lines.filter((line) => !line.includes("Without it, the plugin")),
+  "missing prune refusal": (lines) =>
+    lines.filter((line) => !line.includes("More dependencies are unused.")),
+  "missing cleanup warning": (lines) =>
+    lines.filter((line) => !line.includes("Saved data may remain")),
+  "wrong selection": (lines) =>
+    lines.map((line) =>
+      line
+        .replace("lint@tools", "kit@tools")
+        .replace("Selected plugins (1)", "Selected plugins (2)"),
+    ),
+  "missing Apply warning": (lines) => lines.filter((line) => !line.includes("Apply will disable")),
+  "missing new dependent": (lines) => lines.filter((line) => !line.includes("two@spare")),
+  "missing retention after notice expires": (lines) =>
+    lines.filter((line) => !line.includes("Kept because top@spare")),
+  "missing second holder": (lines) => lines.filter((line) => !line.includes("two@spare")),
+  "missing option": (lines) =>
+    lines.filter((line) => !line.includes(" · required,") && !line.includes(" · optional,")),
+  "exposed secret": (lines) => lines.map((line) => line.replace("******", "leaked")),
   "missing saved data warning": (lines) => lines.filter((line) => !line.includes("--keep-data")),
   "missing unused dependency": (lines) =>
     lines.filter((line) => !line.includes("lib@tools (unused dependency)")),
@@ -242,7 +262,7 @@ const rowFaults = {
   "missing fact": (lines) =>
     lines.filter(
       (line) =>
-        !/ (?:⊘ source missing|required option |\{requires |Runtime: |Dependencies: |Required by: )/u.test(
+        !/ (?:⊘ source missing|Option: |\{requires |Runtime: |Dependencies: |Required by: )/u.test(
           line,
         ),
     ),
@@ -384,7 +404,7 @@ const rowFaults = {
     return lines.toSpliced(row, 1);
   },
   "false loss": (lines) => {
-    const row = lines.findIndex((line) => line.includes("so it is not set"));
+    const row = lines.findIndex((line) => line.includes("Option: key (required, not set)"));
     assert.ok(row >= 0, "no option without a value");
     return lines.toSpliced(row, 0, "    The offered version leaves out:");
   },
@@ -883,6 +903,7 @@ async function inject(world, fault, text) {
     case "wrong plugin key":
     case "wrote other layer":
       return changeLocalPlugins(root, fault);
+    case "changed project":
     case "write on cancel":
       await mkdir(root, { recursive: true });
       return replace(path.join(root, "claude-plugins.json"), {

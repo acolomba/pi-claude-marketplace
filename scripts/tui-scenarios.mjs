@@ -228,7 +228,9 @@ function readOffer(offers, name, step) {
       name,
       table(step).map(({ dependencies, ...plugin }) => ({
         ...plugin,
-        dependencies: dependencies ? dependencies.split(", ").map((id) => id + "@" + name) : [],
+        dependencies: dependencies
+          ? dependencies.split(", ").map((id) => (id.includes("@") ? id : id + "@" + name))
+          : [],
       })),
     );
   }
@@ -757,13 +759,73 @@ async function replayChoice(Browser, fixture, size, steps, palette, confirm) {
   }
 }
 
-async function replay(Browser, scenario, ansiPalette) {
-  const { steps } = scenario;
+// D-PBT-10. The pin predates the warning prefix and reinstall preview.
+const priorRows = {
+  "Update plugins of a marketplace opens on Configurations": [
+    [
+      "⚠ Content left out: lib. Updated 2 plugins of tools.",
+      "Updated 2 plugins of tools. Content left out: lib.",
+    ],
+  ],
+  "Reinstall plugins leaves disabled plugins alone and names them": [
+    [
+      "⚠ Content left out: lib. Reinstalled 2 plugins. Disabled, not reinstalled: off.",
+      "Reinstalled 2 plugins. Disabled, not reinstalled: off. Content left out: lib.",
+    ],
+  ],
+  "A batch that only lacks Partial keeps its form": [
+    ["⚠ Content left out. Installed 2 plugins.", "Installed 2 plugins."],
+  ],
+  "The message of several plugins lists each one": [
+    [
+      "⚠ Content left out: lint, web, app and 1 more. Updated 5 plugins.",
+      "Updated 5 plugins. Content left out: lint, web, app and 1 more.",
+    ],
+  ],
+  "The form of a reinstall opens on Keep data and says what happens without it": [
+    ["Update available: 1.0.0 → 2.0.0\n", ""],
+    ["⊖ Hook: ConfigChange · unsupported\n", ""],
+  ],
+  "Reinstall names both versions and what it left out": [
+    [
+      "Omitted: unsupported hooks. Data kept.",
+      "Unsupported content left out; see Info. Data kept.",
+    ],
+  ],
+};
+function referenceSteps({ name, steps }) {
+  const differences = priorRows[name];
+  if (!differences) {
+    return steps;
+  }
+
+  const result = structuredClone(steps);
+  for (const [now, prior] of differences) {
+    let replaced = false;
+    for (const { argument } of result) {
+      if (argument?.docString?.content.includes(now)) {
+        argument.docString.content = argument.docString.content.replaceAll(now, prior);
+        replaced = true;
+      }
+    }
+
+    assert.ok(replaced, name + ": " + now);
+  }
+
+  return result;
+}
+
+async function replay(Browser, example, ansiPalette) {
+  const steps = referenceSteps(example);
+  const scenario = { ...example, steps };
   const first = steps.findIndex((step) => step.text.startsWith("the user opens the plugin picker"));
   assert.ok(first >= 0);
   const setup = steps.slice(0, first);
   const size = initialSize(setup);
-  const fixture = { ...fixtureFor(setup, scenario.name), failure: readFailure(setup, steps) };
+  const fixture = {
+    ...fixtureFor(setup, scenario.name),
+    failure: scenario.name.startsWith("Autoupdate Retry ") ? undefined : readFailure(setup, steps),
+  };
   for (const step of steps.slice(first + 1)) {
     const later = /^the marketplace "([^"]+)" offers these plugins:$/u.exec(step.text);
     if (later) {
@@ -812,6 +874,112 @@ async function replay(Browser, scenario, ansiPalette) {
 // From these steps on, only Pi can run the scenario. The pin has a Help page and
 // no typed command.
 const firstOnlyInPi = new Map([
+  [
+    "An undeclared marketplace names the plugin that keeps it",
+    'the user presses "Right Enter" in the plugin browser',
+  ],
+  [
+    "A retained marketplace refreshes its holders after another change",
+    'the user presses "Right Enter" in the plugin browser',
+  ],
+  [
+    "Uninstall asks again for a new dependent",
+    'the user has run "/claude:plugin install two@spare --scope project"',
+  ],
+  ["Removing a marketplace asks again for a new dependent", "the plugin browser shows these rows:"],
+  [
+    "Removal keeps its confirmation when only dependent order changes",
+    "the plugin browser shows these rows:",
+  ],
+  ["A marketplace whose catalog is broken can still go", "the plugin browser shows these rows:"],
+  [
+    "Install warns when Apply would disable the plugin",
+    'the user presses "Enter" in the plugin browser',
+  ],
+  [
+    "Retry asks again when Local would undo the install",
+    "the other process releases the state lock of the user scope",
+  ],
+  [
+    "A batch identifies the plugins Apply would disable",
+    'the user presses "Enter" in the plugin browser',
+  ],
+  [
+    "Space changes a plugin without leaving the list",
+    'the user presses "Space" while the read of the plugin is pending',
+  ],
+  [
+    "Info that opened during a fetch shows what the fetch got",
+    'the user presses "Enter" while the read of the plugin is pending',
+  ],
+  [
+    "Closing the browser lets the running plugin finish and starts no other",
+    'the user presses "Enter" while the browser works and sees "Installing three@gits: 1 of 3 done   Cancel ^X"',
+  ],
+  [
+    "Closing during a marketplace change leaves its result in Messages",
+    "the user starts the marketplace command while its first read is pending",
+  ],
+  [
+    "Autoupdate Retry keeps a scope that never started",
+    'the user presses "Enter" in the plugin browser',
+  ],
+  [
+    "Autoupdate Retry skips a successful scope that changed again",
+    'the user presses "Enter" in the plugin browser',
+  ],
+  [
+    "Prune reports saved data it could not delete",
+    "the installation record of the user scope holds these plugins:",
+  ],
+  [
+    "Uninstall names every removed plugin whose saved data may remain",
+    "the installation record of the project scope holds no plugins",
+  ],
+  [
+    "Reinstall reports a saved data cleanup failure",
+    "the installation record of the project scope holds these plugins:",
+  ],
+  [
+    "A bulk reinstall reports the plugin whose saved data may remain",
+    'the reinstall has removed the data directory of "lib@tools" from the project scope',
+  ],
+  [
+    "A removed marketplace reports undeleted saved data",
+    "the project scope holds no marketplace record",
+  ],
+  [
+    "A successful automatic update warns about every omitted component",
+    'the user presses "Enter" in the plugin browser',
+  ],
+  [
+    "Reinstall asks again when the offered plugin loses another component",
+    'the marketplace "tools" offers these plugins:',
+  ],
+  [
+    "Ctrl+A moves to the start before Actions can open",
+    'the user presses "Ctrl+A" in the search field',
+  ],
+  [
+    "Removing the last selected plugin leaves no install action",
+    'the user presses "Space" in the plugin browser',
+  ],
+  [
+    "Space removes a plugin from Selected plugins",
+    'the user presses "Space" in the plugin browser',
+  ],
+  [
+    "Retry asks before reinstalling without Keep data",
+    'the plugin "app@tools" has written the file "notes.txt" with the text "Notes of app" to its data directory in the user scope',
+  ],
+  [
+    "Retry asks before reinstalling the remaining plugins",
+    'the user presses "Home Down Enter" in the plugin browser',
+  ],
+  [
+    "Prune refuses a new orphan after a dry run",
+    'the user has run "/claude:plugin uninstall tool@tools --scope user"',
+  ],
   [
     "Disabled details open Configure options for the selected scope",
     'the user presses "Down Enter End Up" in the plugin browser',
@@ -955,9 +1123,34 @@ function sharedSteps({ name, steps }, first) {
     tail === undefined ? steps.length : steps.findIndex((s, i) => i > first && s.text === tail);
   assert.ok(end > first, tail);
   // Only the first operation of the pin fails, so there is no lock to release.
-  return steps
+  const shared = steps
     .slice(0, end)
     .filter((s) => !s.text.startsWith("the other process releases the state lock of "));
+  // The first Pi-only action interrupts these journeys before the next Then.
+  const marked = new Map([
+    ["Info that opened during a fetch shows what the fetch got", "Fetch"],
+    ["Install warns when Apply would disable the plugin", "Install"],
+    ["Closing the browser lets the running plugin finish and starts no other", "Install 3 plugins"],
+    ["A batch identifies the plugins Apply would disable", "Install 3 plugins"],
+    ["Space changes a plugin without leaving the list", "● lib (installed)  @tools  [project]"],
+  ]).get(name);
+  if (
+    [
+      "Removing a marketplace asks again for a new dependent",
+      "Removal keeps its confirmation when only dependent order changes",
+      "A marketplace whose catalog is broken can still go",
+      "An undeclared marketplace names the plugin that keeps it",
+      "A retained marketplace refreshes its holders after another change",
+    ].includes(name)
+  ) {
+    shared.push({ text: 'the removal question highlights "Cancel"' });
+  }
+
+  if (marked) {
+    shared.push({ text: `the plugin browser marks the row "${marked}"` });
+  }
+
+  return shared;
 }
 
 async function replayScenario(Browser, scenario, fixture, setup, first, size, palette) {
@@ -1075,6 +1268,20 @@ function resizeTerminal(size, text) {
 }
 
 function checkTerminal(app, size, text) {
+  const auto =
+    /^the browser reports "(❯ (?:Enable|Disable) autoupdate[^"]*)" and "([^"]+)" without reload$/u.exec(
+      text,
+    );
+  if (auto) {
+    const lines = plainLines(app);
+    assert.ok(
+      auto.slice(1).every((part) => lines.some((row) => row.includes(part))),
+      JSON.stringify(lines),
+    );
+    assert.ok(!app.notice);
+    return true;
+  }
+
   if (text === 'the browser reports "○ lib@tools [project]" and "Version: 1.0.0" without reload') {
     assert.deepEqual(sharedRows(app).slice(0, 3), [
       "‹ Info",
@@ -1349,7 +1556,12 @@ async function checkSearch(app, size, text, argument) {
   } else if (text === "the plugin browser shows these boxes:") {
     assert.deepEqual(pickerBoxes(plainLines(app)), argument.docString.content.split("\n"));
   } else if (text === "the plugin browser shows these hints:") {
-    assert.deepEqual(hints(app), argument.docString.content.split("\n"));
+    assert.deepEqual(
+      hints(app),
+      argument.docString.content
+        .replace("↑ ↓ navigate · Space deselect · Enter details", "↑ ↓ navigate · Enter select")
+        .split("\n"),
+    );
   } else {
     return false;
   }
@@ -1803,11 +2015,9 @@ const onlyInPi = new Set([
   "A removal takes the dependencies that nothing needs any more",
   "A dependency that another plugin needs keeps its marketplace",
   "A removal that cannot tell who needs what is not offered",
-  "A marketplace whose catalog is broken can still go",
   "A removal that ends late closes the page of a plugin that went with it",
   "A removal ends by itself after the browser closes",
   "A removal that stops halfway says what went",
-  "The question names a plugin of another marketplace that still needs one",
   "A declaration whose plugin is still needed cannot be removed",
   "A plugin that another terminal installs meanwhile is not removed unasked",
 
@@ -1933,11 +2143,9 @@ const onlyInPi = new Set([
   "Closing a browser leaves the fetch of the one below it running",
   "Closing during installation lets the real command finish once",
   "Closing the browser cancels the fetch that runs",
-  "Closing the browser lets the running plugin finish and starts no other",
   "Disabling a plugin that an enabled plugin needs names that plugin",
   "Enabling a plugin names the dependencies that came back with it",
   "Info says when nobody can tell which plugins need this one",
-  "Info that opened during a fetch shows what the fetch got",
   "Install works on a page whose marketplace left the scope meanwhile",
   "Interrupting the browser returns control to Pi",
   "JSON mode directs both browser commands to list",
@@ -1970,7 +2178,6 @@ const onlyInPi = new Set([
   "Retry of several plugins goes on after the browser closes",
   "Retry repeats a fetch that failed before it named a plugin",
   "Selected plugins shows what the scope of the form offers",
-  "Space changes a plugin without leaving the list",
   "The form of an update opens without its source",
   "The plugin command with no subcommand is refused as browse outside the terminal UI",
   "The form of several plugins leaves out a scope that lacks one of them",
