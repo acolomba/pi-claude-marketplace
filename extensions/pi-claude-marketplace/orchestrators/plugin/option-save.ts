@@ -49,6 +49,7 @@ import {
   type OptionOwner,
   type OptionRule,
   type OptionValue,
+  type SavedPluginOptions,
   type TypedOptionValue,
 } from "../../domain/option-values.ts";
 import {
@@ -183,8 +184,9 @@ export interface InstalledPlugin {
   readonly owner: OptionOwner;
 }
 
-/** An installation whose recorded options parse. */
-interface DeclaringPlugin extends InstalledPlugin {
+/** The option rules that one scope contributes to the same saved entry. */
+export interface DeclaringPlugin {
+  readonly scope: Scope;
   readonly options: UserConfigSchema;
 }
 
@@ -268,6 +270,33 @@ function judgePair(
     const option = ownValue(options, pair.key);
     return option === undefined ? [] : [{ scope, typed: judgeText(pair, option, files) }];
   });
+}
+
+/** Previews edits with the same rules as a save. Keep only file names for each saved key. */
+export function optionPreview(
+  installed: readonly DeclaringPlugin[],
+  saved: SavedPluginOptions,
+): (pair: TypedOption) => string | undefined {
+  const files = filesByKey(saved, saved.secrets);
+  const rules = installed.map(({ scope, options }) => ({
+    scope,
+    options: Object.fromEntries(
+      Object.entries(options).map(([key, option]) => {
+        const rule = { ...option };
+        delete rule.default;
+        return [key, rule];
+      }),
+    ),
+  }));
+  return (pair) => {
+    for (const { typed } of judgePair(rules, pair, files)) {
+      if (!typed.ok) {
+        return typed.reason;
+      }
+    }
+
+    return undefined;
+  };
 }
 
 /**
@@ -383,19 +412,24 @@ function unreadableReasons(
 }
 
 /** Finds the files that hold a value of an option of the plugin (D-PO4-02). */
-function savedFilesOf(
-  current: ScopeConfig,
-  secretsFile: SecretsFile,
-  owner: OptionOwner,
+function filesByKey(
+  options: SavedPluginOptions,
+  secrets: SavedPluginOptions["secrets"],
 ): SavedFiles {
   const stores = [
-    { file: "claude-plugins.json", saved: savedOptionsIn(current).of(owner) },
-    { file: "claude-plugins.secrets.json", saved: secretsOf(secretsFile, owner) },
+    { file: "claude-plugins.json", saved: options },
+    { file: "claude-plugins.secrets.json", saved: secrets },
   ] as const;
-  return (key) =>
-    stores.flatMap(({ file, saved }) =>
-      saved?.kind === "values" && saved.values.has(key) ? [file] : [],
-    );
+  const files = new Map<string, OptionStoreFile[]>();
+  for (const { file, saved } of stores) {
+    if (saved?.kind === "values") {
+      for (const key of saved.values.keys()) {
+        files.set(key, [...(files.get(key) ?? []), file]);
+      }
+    }
+  }
+
+  return (key) => files.get(key) ?? [];
 }
 
 /** The two files that a save changes, as it found them under its lock, and the check of that lock. */
@@ -536,10 +570,10 @@ async function saveOptions(
       return refusedIn(scope, "unreadable", [cause.message]);
     }
 
-    declaring.push({ ...installation, options: declared.schema });
+    declaring.push({ scope, options: declared.schema });
   }
 
-  const savedFiles = savedFilesOf(current, secretsFile, owner);
+  const savedFiles = filesByKey(savedOptionsIn(current).of(owner), secretsOf(secretsFile, owner));
   const judged = judgePairs(declaring, request, savedFiles);
   if (!judged.ok) {
     return refusedIn(judged.scope, "invalid options", judged.reasons);

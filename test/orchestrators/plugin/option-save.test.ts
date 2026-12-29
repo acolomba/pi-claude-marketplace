@@ -12,6 +12,7 @@ import { test } from "node:test";
 import lockfile from "proper-lockfile";
 
 import {
+  optionPreview,
   savePluginOptions,
   type OptionSaveAnswer,
   type OptionSaveRequest,
@@ -75,6 +76,31 @@ async function createTree(t: TestContext, label: string): Promise<Tree> {
  * name `CLAUDE_PLUGIN_OPTION_MODE`, `=`, and the null byte, it has 131,072 bytes.
  */
 const LONGEST_WORD = `${"漢".repeat(43_681)}ab`;
+
+test("previews a shared option against both rules and the files that hold it", () => {
+  // arrange
+  const mode = { type: "string", title: "Mode", description: "The mode." } as const;
+  const preview = optionPreview(
+    [
+      { scope: "project", options: { mode } },
+      { scope: "user", options: { mode: { ...mode, options: ["slow", "fast"] } } },
+    ],
+    { kind: "values", values: new Map([["mode", "slow"]]) },
+  );
+
+  // act
+  const reasons = ["fast", "other", "", LONGEST_WORD + "z"].map((text) =>
+    preview({ key: "mode", text }),
+  );
+
+  // assert
+  assert.deepStrictEqual(reasons, [
+    undefined,
+    "mode must be one of: slow, fast",
+    'mode must not be empty. To remove a saved value, delete its key from the entry of the plugin in "pluginConfigs" in claude-plugins.json.',
+    "mode is too long for an environment variable (over 128 KB).",
+  ]);
+});
 
 /**
  * Records the plugin `demo@catalog` with `userConfig` in the scope of `loc`,

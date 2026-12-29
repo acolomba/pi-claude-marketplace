@@ -9,7 +9,11 @@ import path from "node:path";
 import { test } from "node:test";
 
 import { configurePlugin } from "../../../extensions/pi-claude-marketplace/orchestrators/plugin/configure.ts";
-import { listPluginOptions } from "../../../extensions/pi-claude-marketplace/orchestrators/plugin/option-list.ts";
+import {
+  listPluginOptions,
+  type OptionEntry,
+} from "../../../extensions/pi-claude-marketplace/orchestrators/plugin/option-list.ts";
+import { savePluginOptions } from "../../../extensions/pi-claude-marketplace/orchestrators/plugin/option-save.ts";
 import { locationsFor } from "../../../extensions/pi-claude-marketplace/persistence/locations.ts";
 import { createNotificationBoundary } from "../../edge/notification-boundary.ts";
 import { createHermeticEnvironment } from "../../platform/hermetic-environment.ts";
@@ -42,6 +46,7 @@ const SECOND_SOURCE = "/sources/second";
 const SECOND_KEY = savedKey("demo@catalog", SECOND_SOURCE);
 
 const BOTH_SCOPES: readonly Scope[] = ["project", "user"];
+const TARGET = { plugin: "demo", marketplace: "catalog" };
 const SET_LINE = "Set values with /claude:plugin configure demo@catalog KEY=VALUE.";
 
 interface Tree {
@@ -72,6 +77,192 @@ async function seedDemo(
 async function writeText(filePath: string, text: string): Promise<void> {
   await mkdir(path.dirname(filePath), { recursive: true });
   await writeFile(filePath, text, "utf8");
+}
+
+async function browse({ cwd }: Tree, emissions = 0) {
+  const { ctx, verifyBoundary } = createNotificationBoundary(emissions);
+  const entries: OptionEntry[] = [];
+  const unread: string[] = [];
+  await listPluginOptions({
+    cwd,
+    ctx,
+    run: runWithNothingLoaded(),
+    scopes: BOTH_SCOPES,
+    target: undefined,
+    interactive: (rows, files) => {
+      entries.push(...rows);
+      unread.push(...files);
+      return Promise.resolve();
+    },
+  });
+  return { entries, unread, verifyBoundary };
+}
+
+test("reads a project option privately and opens the saved edit afresh", async (t) => {
+  // arrange
+  const tree = await createTree(t);
+  await seedDemo(tree.project, URL_OPTION, false);
+  await writeText(
+    tree.user.baseConfigJsonPath,
+    JSON.stringify({ pluginConfigs: { [DEMO_KEY]: { options: { url: "original" } } } }),
+  );
+  const { ctx, notifications, verifyBoundary } = createNotificationBoundary(0);
+  const entries: OptionEntry[] = [];
+  const pair = { key: "url", text: "changed" };
+
+  // act
+  await listPluginOptions({
+    cwd: tree.cwd,
+    ctx,
+    run: runWithNothingLoaded(),
+    scopes: BOTH_SCOPES,
+    target: TARGET,
+    interactive: (rows) => {
+      entries.push(...rows);
+      return Promise.resolve();
+    },
+  });
+
+  // assert
+  assert.deepStrictEqual(notifications, []);
+  verifyBoundary();
+  const [entry] = entries;
+  assert.ok(entry);
+  const { open, ...summary } = entry;
+  const state = {
+    key: "url",
+    title: "Server URL",
+    required: false,
+    sensitive: false,
+    state: "set",
+  };
+  assert.deepStrictEqual(summary, { ...TARGET, scopes: ["project"], options: [state] });
+  const selection = await open("project");
+  assert.ok(selection);
+  const field = {
+    ...state,
+    type: "string",
+    description: "The server.",
+    multiple: false,
+    hasDefault: false,
+  };
+  assert.deepStrictEqual(selection.fields, [{ ...field, current: "original" }]);
+  assert.strictEqual(selection.preview(pair), undefined);
+  const saved = await savePluginOptions({
+    ...TARGET,
+    cwd: tree.cwd,
+    scope: "project",
+    projectTrusted: true,
+    pairs: [pair],
+  });
+  assert.strictEqual(saved.kind, "saved");
+  assert.deepStrictEqual((await open("project"))?.fields, [{ ...field, current: "changed" }]);
+  for (const messages of [await list(tree), await overview(tree)]) {
+    assert.doesNotMatch(JSON.stringify(messages), /original|changed/);
+  }
+});
+
+test("offers an empty overview when no installed plugin has options", async (t) => {
+  // arrange
+  const tree = await createTree(t);
+
+  // act
+  const { entries, unread, verifyBoundary } = await browse(tree);
+
+  // assert
+  assert.deepStrictEqual({ entries, unread }, { entries: [], unread: [] });
+  verifyBoundary();
+});
+
+test("shows defaults separately and checks both scopes of one source", async (t) => {
+  // arrange
+  const tree = await createTree(t);
+  await seedDemo(tree.project, {
+    url: { ...URL_OPTION.url, options: ["one", "two"], default: "one" },
+    depth: { ...DEPTH_OPTION.depth, default: 0 },
+    ...TOKEN_OPTION,
+  });
+  await seedDemo(tree.user, { depth: { ...DEPTH_OPTION.depth, min: 2 } });
+  await writeText(tree.user.secretsJsonPath, "broken");
+
+  // act
+  const { entries, unread, verifyBoundary } = await browse(tree);
+  const selected = await entries[0]?.open("project");
+
+  // assert
+  assert.deepStrictEqual(
+    entries.map(({ scopes }) => scopes),
+    [["project"], ["user"]],
+  );
+  assert.deepStrictEqual(unread, ["claude-plugins.secrets.json"]);
+  assert.ok(selected);
+  assert.deepStrictEqual(selected.unread, unread);
+  assert.deepStrictEqual(
+    selected.fields.map(({ key, state, choices, defaultText, hasDefault, current }) => ({
+      key,
+      state,
+      choices,
+      defaultText,
+      hasDefault,
+      current,
+    })),
+    [
+      {
+        key: "url",
+        state: "not-set",
+        choices: ["one", "two"],
+        defaultText: "one",
+        hasDefault: true,
+        current: undefined,
+      },
+      {
+        key: "depth",
+        state: "not-set",
+        choices: undefined,
+        defaultText: "0",
+        hasDefault: true,
+        current: undefined,
+      },
+      {
+        key: "token",
+        state: "unreadable",
+        choices: undefined,
+        defaultText: undefined,
+        hasDefault: false,
+        current: undefined,
+      },
+    ],
+  );
+  assert.strictEqual(
+    selected.preview({ key: "depth", text: "1" }),
+    "depth: It takes a number between 2 and ∞.",
+  );
+  verifyBoundary();
+});
+
+for (const { label, replacement } of [
+  { label: "malformed", replacement: "broken" },
+  { label: "missing", replacement: undefined },
+  { label: "from another source", replacement: URL_OPTION },
+]) {
+  test(`refuses to open a record that is now ${label}`, async (t) => {
+    // arrange
+    const tree = await createTree(t);
+    await seedDemo(tree.project, URL_OPTION);
+    const { entries, verifyBoundary } = await browse(tree, 1);
+    if (replacement === undefined) {
+      await seedState(tree.project.extensionRoot, stateFor("project", SECOND_SOURCE, {}));
+    } else {
+      await seedDemo(tree.project, replacement, true, SECOND_SOURCE);
+    }
+
+    // act
+    const selected = await entries[0]?.open("project");
+
+    // assert
+    assert.strictEqual(selected, undefined);
+    verifyBoundary();
+  });
 }
 
 /** Lists the options of `demo@catalog` and gives the one notification. */
