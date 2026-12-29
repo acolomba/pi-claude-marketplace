@@ -1,0 +1,46 @@
+---
+phase: "07"
+slug: pending-and-autoapply
+status: draft
+nyquist_compliant: false
+wave_0_complete: false
+created: "2026-12-29"
+---
+
+# Phase 7 — Validation Strategy
+
+## Test Infrastructure
+
+Use node:test, paired direct coverage, cucumber.json, both MCP profiles, pinned replay and real Pi. Set TMPDIR=/var/tmp/pbt. A quick check is `npm run test:coverage:direct -- test/edge/handlers/plugin/autoapply.test.ts`. Substitute the changed pair. Allow two minutes for focused feedback and several hours for the complete matrix and full check.
+
+## Sampling Rate
+
+- For each task, demonstrate the new scenario failing before implementation and passing afterwards. Run the changed owner tests and focused scenarios. Run the project hooks on every commit.
+- For each merged wave run `npm run check:merge` and focused scenarios. Check shared interactions with `node scripts/tui-scenarios.mjs` and compare the changed cases on the pin and Pi at normal and compact sizes.
+- For the final tree run `npm run check`, reusing the last wave plus `npm run test:cucumber` when inputs match. Run `npm run test:modules`, `npm run test:tui`, the comparison and audit self-tests, both profiles with faults and clean, the evidence audit and all comparison journeys including restored sizes. Preserve the command, revision, Node version and artifacts.
+
+## Per-Task Verification Map
+
+Run each named feature with `npm run test:cucumber:profile -- --profile adapter <path>` and repeat for applicable builtin cases. Use the plan tasks for exact paths, threat IDs and focused commands. See 07-RESEARCH.md for example inputs and independent assertions.
+
+| Requirement | Automated check | Required result | Status |
+|---|---|---|---|
+| PBN-03 | navigation.feature and shared replay | Six tabs via keyboard and pointer, resize, back and retained routes | Pending |
+| PBS-01 | pending.feature and paired report tests | Real scope differences independent of Browse marks. Failures remain visible | Pending |
+| PBS-02 | pending.feature and real file assertions | Only actionable scopes run. Expanded destructive work returns to review. Check failures, retry and reload | Pending |
+| PBS-03 | Matrix scenarios and paired view tests | Four cells, effective value, trust, default and source | Pending |
+| PBS-04 | Command and matrix scenarios plus handler coverage | Same writes, unchanged absent files, unrelated keys preserved, refusals, completion, help and all output modes | Pending |
+
+## Wave 0 Requirements
+
+Existing tools cover the phase. Add feature fixtures, case records and fault controls with their owning tasks.
+
+## Manual-Only Verifications
+
+Review any unresolved compact layout or interaction differences using paired frames and the steps in 07-RESEARCH.md.
+
+## Validation Sign-Off
+
+- [ ] Every task has automated coverage and runs without watch mode.
+- [ ] Both profiles, independent effects, negative controls and replay evidence pass.
+- [ ] Record any remaining review items and validate the map before phase verification.

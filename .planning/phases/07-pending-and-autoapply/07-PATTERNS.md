@@ -54,7 +54,7 @@ These are ownership candidates. Reuse an existing source entry point when it alr
 
 ## No Analog Found
 
-The four-cell Autoapply editor and explicit consent before a Pending Apply are new surfaces. Reuse Settings controls and existing scope-aware confirmation conventions, backed by the production setting and reconcile APIs described above.
+The four-cell Autoapply editor and Pending Apply are new surfaces. Reuse Settings controls and the production APIs above. Choosing Apply starts the reviewed plan immediately. If destructive targets change, refresh the preview before proceeding.
 
 ## Metadata
 
