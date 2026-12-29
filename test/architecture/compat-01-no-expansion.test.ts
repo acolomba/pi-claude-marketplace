@@ -334,6 +334,7 @@ const EXPECTED_REASONS = [
   // D-PO1-08: a saved option value, or in the result of configure a key or a value, that does not
   // fit the options of the plugin.
   "invalid options",
+  "requires config",
 ] as const;
 
 const EXPECTED_STATUS_TOKENS = [

@@ -754,6 +754,7 @@ export const PLUGIN_INFO_FIXTURES: FixtureMap = {
         marketplaceDetails: { autoupdate: false },
         plugin: {
           status: "installed",
+          reasons: ["requires config"],
           name: "deploy-kit",
           version: "1.0.0",
           description: "Deployment tools for everyday releases.",

@@ -6,10 +6,10 @@ current_phase: 5
 current_phase_name: Plugin Names, Manifest, and Catalog
 status: planning
 stopped_at: Phase 04 complete, ready to plan Phase 5
-last_updated: "2026-12-27T17:48:56.121Z"
+last_updated: "2026-12-29T12:39:48.395Z"
 last_activity: 2026-12-27
 last_activity_desc: Phase 04 complete, transitioned to Phase 5
-state_head: 047b525f1e07336fd331641b5250631132a121c0
+state_head: ac6d4c721c6a9da70d78d636b45eb0c6ff1cefb0
 progress:
   total_phases: 24
   completed_phases: 4
@@ -34,7 +34,7 @@ component as a working Pi artifact.
 Phase: 5 — Plugin Names, Manifest, and Catalog
 Plan: Not started
 Status: Ready to plan
-Last activity: 2026-12-27 — Phase 04 complete, transitioned to Phase 5
+Last activity: 2026-12-29 - Completed quick task 261229-8wt: Flag missing required plugin options in list and info (#407)
 
 
 ## Known Snags for the Next Close
@@ -100,6 +100,7 @@ Earlier quick tasks are in [STATE-ARCHIVE.md](STATE-ARCHIVE.md).
 | 77 | Publish a prebuilt bundle so Pi starts faster (PR #393, outside GSD; D-BND-01, D-BND-02) | 2026-12-25 | 744f1c72 | — | — |
 | 78 | Suggest skill aliases before the user types a colon (PR #392, outside GSD; D-ALM-01) | 2026-12-25 | 18371541 | — | — |
 | 79 | Run a complete plugin command as typed on Enter (PR #394, outside GSD; D-CMR-01) | 2026-12-25 | 79954da0 | — | — |
+| 261229-8wt | Flag missing required plugin options in list and info (#407) | 2026-12-29 | ac6d4c721 | complete | [261229-8wt-show-requires-config-on-list-and-info-fo](./quick/261229-8wt-show-requires-config-on-list-and-info-fo/) |
 
 ## Operator Next Steps
 

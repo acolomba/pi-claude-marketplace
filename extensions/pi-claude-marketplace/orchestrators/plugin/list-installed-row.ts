@@ -9,7 +9,7 @@ import { locationsFor } from "../../persistence/locations.ts";
 import { isRecordedButDisabled, recordedOptionsOf } from "../../persistence/state-io.ts";
 import { narrowUnsupportedKinds } from "../../shared/probe-classifiers.ts";
 import { recordedServersSourceFor } from "../mcp/recorded-servers.ts";
-import { optionFaultReasonOf } from "../reconcile/delisted-plugins.ts";
+import { optionFaultReasonsOf } from "../reconcile/delisted-plugins.ts";
 
 import { readRecordMcpVerdict } from "./mcp-verdict-read.ts";
 import { recordMcpDependency } from "./mcp-verdict.ts";
@@ -227,7 +227,7 @@ async function classifySource(
 }
 
 /**
- * D-PG10-25 / D-PO1-08: `row` with the reason of its options last in its
+ * D-PG10-25 / D-PO1-08: `row` with the reasons for its options last in its
  * reasons, whatever the row's status, so the inventory shows the fault until
  * the user corrects it.
  */
@@ -236,8 +236,8 @@ function withOptionFault<R extends { readonly reasons?: readonly ContentReason[]
   record: PluginInstallRecord,
   saved: SavedPluginOptions,
 ): R {
-  const reason = optionFaultReasonOf(recordedOptionsOf(record, saved));
-  return reason === undefined ? row : { ...row, reasons: [...(row.reasons ?? []), reason] };
+  const reasons = optionFaultReasonsOf(recordedOptionsOf(record, saved));
+  return reasons.length === 0 ? row : { ...row, reasons: [...(row.reasons ?? []), ...reasons] };
 }
 
 /**

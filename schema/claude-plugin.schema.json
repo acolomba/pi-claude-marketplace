@@ -190,7 +190,8 @@
                           "workflow folder shared",
                           "workflow name taken",
                           "workflow kept",
-                          "invalid options"
+                          "invalid options",
+                          "requires config"
                         ]
                       }
                     },
@@ -370,7 +371,8 @@
                     "workflow folder shared",
                     "workflow name taken",
                     "workflow kept",
-                    "invalid options"
+                    "invalid options",
+                    "requires config"
                   ]
                 }
               },
@@ -599,7 +601,8 @@
                           "workflow folder shared",
                           "workflow name taken",
                           "workflow kept",
-                          "invalid options"
+                          "invalid options",
+                          "requires config"
                         ]
                       }
                     },
@@ -779,7 +782,8 @@
                     "workflow folder shared",
                     "workflow name taken",
                     "workflow kept",
-                    "invalid options"
+                    "invalid options",
+                    "requires config"
                   ]
                 }
               },
@@ -1062,7 +1066,8 @@
                       "workflow folder shared",
                       "workflow name taken",
                       "workflow kept",
-                      "invalid options"
+                      "invalid options",
+                      "requires config"
                     ]
                   }
                 },
@@ -1305,7 +1310,8 @@
                       "workflow folder shared",
                       "workflow name taken",
                       "workflow kept",
-                      "invalid options"
+                      "invalid options",
+                      "requires config"
                     ]
                   }
                 },
@@ -1622,7 +1628,8 @@
                             "workflow folder shared",
                             "workflow name taken",
                             "workflow kept",
-                            "invalid options"
+                            "invalid options",
+                            "requires config"
                           ]
                         }
                       },
@@ -1873,7 +1880,8 @@
                             "workflow folder shared",
                             "workflow name taken",
                             "workflow kept",
-                            "invalid options"
+                            "invalid options",
+                            "requires config"
                           ]
                         }
                       },
@@ -2059,7 +2067,8 @@
               "workflow folder shared",
               "workflow name taken",
               "workflow kept",
-              "invalid options"
+              "invalid options",
+              "requires config"
             ]
           }
         }
@@ -2390,7 +2399,8 @@
                     "workflow folder shared",
                     "workflow name taken",
                     "workflow kept",
-                    "invalid options"
+                    "invalid options",
+                    "requires config"
                   ]
                 }
               },
@@ -2588,7 +2598,8 @@
                           "workflow folder shared",
                           "workflow name taken",
                           "workflow kept",
-                          "invalid options"
+                          "invalid options",
+                          "requires config"
                         ]
                       }
                     },
@@ -2768,7 +2779,8 @@
                     "workflow folder shared",
                     "workflow name taken",
                     "workflow kept",
-                    "invalid options"
+                    "invalid options",
+                    "requires config"
                   ]
                 }
               },

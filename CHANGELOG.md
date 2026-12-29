@@ -2,6 +2,8 @@
 
 ## [Unreleased]
 
+- `list`, `search`, and `info` show `{requires config}` when a required option lacks a value or default, even alongside `{invalid options}`. (#407)
+
 - New `/claude:plugin configure <plugin>@<marketplace> KEY=VALUE` command sets the options of an installed plugin. (#399)
 
   - `install --config KEY=VALUE` sets options while a plugin installs. A refused value does not stop the install.
