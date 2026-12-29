@@ -4,17 +4,17 @@ milestone: plugin-browser-tui
 milestone_name: Plugin Browser TUI
 current_phase: 6
 current_phase_name: Marketplace Management
-status: executing
-stopped_at: Review changes through plan 06-19 verified on the combined tree.
-last_updated: 2026-12-29T08:18:09.037979+00:00
+status: verifying
+stopped_at: Phase 6 and 6.1 code passed combined checks. Phase verification in progress.
+last_updated: 2026-12-29T17:12:58.592413+00:00
 last_activity: 2026-12-29
-last_activity_desc: Review changes through plan 06-19 verified on the combined tree.
-state_head: 11eea84093cf8a466d41e7b5b72c364aaba08ac4
+last_activity_desc: Phase 6 and 6.1 code passed combined checks. Phase verification in progress.
+state_head: bfd38c46e32da49f4000d290aa98eeb59b17ee2f
 progress:
   total_phases: 9
   completed_phases: 5
   total_plans: 76
-  completed_plans: 75
+  completed_plans: 76
   percent: 63
 ---
 
@@ -33,8 +33,8 @@ component as a working Pi artifact.
 
 Phase: 06 — Marketplace Management
 Plan: 20 of 20
-Status: Executing changes from maintainer review
-Last activity: 2026-12-29 — Review changes through plan 06-19 verified on the combined tree.
+Status: Verifying the reviewed browser and options
+Last activity: 2026-12-29 — Phase 6 and 6.1 code passed combined checks. Phase verification in progress.
 
 Progress: [██████░░░░] 63% of the milestone (5 of 9 phases complete)
 
@@ -106,8 +106,7 @@ Earlier quick tasks are in [STATE-ARCHIVE.md](STATE-ARCHIVE.md).
 
 ## Operator Next Steps
 
-Plan and execute [Phase 6, Marketplace Management](ROADMAP.md#phase-6-marketplace-management),
-one plan at a time: `/gsd-autonomous --from 6`.
+Verify the [browser changes](phases/06-marketplace-management/06-UAT.md) before Phase 7.
 
 After this milestone:
 
@@ -125,7 +124,7 @@ Entries of closed milestones are in [STATE-ARCHIVE.md](STATE-ARCHIVE.md).
 
 ## Decisions
 
-For plugin-browser-tui, see D-PBT-01 through D-PBT-08 in [PROJECT.md](PROJECT.md).
+For plugin-browser-tui, see D-PBT-01 through D-PBT-18 in [PROJECT.md](PROJECT.md).
 Use the approved interactions through TUI-S119, compare each interaction
 with the pinned prototype and prove every branch in production Cucumber.
 Phase 7 includes AAPINHERIT-01 for both the matrix and typed command.
@@ -133,6 +132,10 @@ Phase 7 includes AAPINHERIT-01 for both the matrix and typed command.
 Entries of closed milestones are in [STATE-ARCHIVE.md](STATE-ARCHIVE.md).
 
 ## Current Verification Checkpoint
+
+The combined checks passed on `bfd38c46e`. See [the validation record](phases/06-marketplace-management/06-VALIDATION.md).
+
+### Earlier checkpoint
 
 The maintainer [accepted 24 of 25 points](phases/05-installed-plugin-management/05-UAT.md)
 on 2026-12-27 and changed one, the label of the components (D-PBT-08).
@@ -151,7 +154,7 @@ in 6,090 cells. Both browser profiles passed all 413 scenarios.
 
 ### Blockers/Concerns
 
-- Phase 6 needs D-PBT-09 through D-PBT-15. Before review the verifier confirmed 75 of
+- Phase 6 implements D-PBT-09 through D-PBT-15. Before review the verifier confirmed 75 of
   79 checks. The maintainer's [acceptance checklist](phases/06-marketplace-management/06-UAT.md)
   covers the four evidence limits, judgment items and open choices.
 
@@ -164,6 +167,6 @@ in 6,090 cells. Both browser profiles passed all 413 scenarios.
 
 ## Session Continuity
 
-Last session: 2026-12-29T08:18:09.037979+00:00
-Stopped at: Review changes through plan 06-19 verified on the combined tree.
-Resume file: .planning/phases/06-marketplace-management/06-20-PLAN.md
+Last session: 2026-12-29T17:12:58.592413+00:00
+Stopped at: Phase 6 and 6.1 code passed combined checks. Phase verification in progress.
+Resume file: .planning/phases/06-marketplace-management/06-UAT.md

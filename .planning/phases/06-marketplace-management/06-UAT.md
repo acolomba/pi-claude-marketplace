@@ -3,7 +3,7 @@ status: testing
 phase: 06-marketplace-management
 source: [06-VERIFICATION.md]
 started: 2026-12-28T23:33:30.799277+00:00
-updated: 2026-12-29T01:57:20.343777+00:00
+updated: 2026-12-29T17:12:58.589441+00:00
 ---
 
 ## Current Test
@@ -16,7 +16,7 @@ awaiting: user response
 
 ## Maintainer review, 2026-12-28
 
-The maintainer approved the seven recommendations in [D-PBT-09 through D-PBT-15](../../PROJECT.md#key-decisions). These amend earlier acceptance where the behavior conflicts. Retest after implementation. The earlier verification score describes the tree before this review.
+The maintainer approved the seven recommendations in [D-PBT-09 through D-PBT-15](../../PROJECT.md#key-decisions). These amend earlier acceptance where the behavior conflicts. The fixes are ready for retest. See [the combined results](06-20-SUMMARY.md) and [review fixes](06-REVIEW-FIX-6.md). Historical issues below record what triggered the changes. The earlier verification score describes the tree before this review.
 
 ## Tests
 

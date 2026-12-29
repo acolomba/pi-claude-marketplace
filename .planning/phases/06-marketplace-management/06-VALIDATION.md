@@ -1,8 +1,8 @@
 ---
 phase: "06"
 slug: marketplace-management
-status: draft
-nyquist_compliant: false
+status: complete
+nyquist_compliant: true
 wave_0_complete: true
 created: "2026-12-27"
 ---
@@ -139,7 +139,7 @@ The earlier counts apply to the pre-review tree. Each task in the linked plans s
 | [06-17](06-17-PLAN.md) | D-PBT-11 | Compare the manual install warning with the real Apply result in both configurations. | Passed |
 | [06-18](06-18-PLAN.md) | D-PBT-13 | Add a dependent after the preview and check both removal paths refuse before mutation. | Passed |
 | [06-19](06-19-PLAN.md) | D-PBT-14 | Dismiss the result and reopen the retained marketplace. Check current ownership. | Passed |
-| [06-20](06-20-PLAN.md) | D-PBT-15 | Audit all seven rulings against the live browser, reference, documentation and final gates. | Pending |
+| [06-20](06-20-PLAN.md) | D-PBT-15 | Audit all seven rulings against the live browser, reference, documentation and final gates. | Passed |
 
 Plans 11 and 12 passed on `87c648abb` with Node v26.15.1. `npm run check:merge` and focused scenarios exited 0 (535 direct pairs, 537 adapter and 17 builtin). Logs in `/var/tmp/pbt/review-11-FNc6Z4`. The prune preview also needed the session and browse handler pairs. The new optional mapping key required the exact architecture key list.
 
@@ -147,8 +147,22 @@ Plans 13 and 14 passed on `3ff648f49` with Node v26.15.1. `npm run check:merge` 
 
 Plans 15 and 16 passed on `7d490a4a2` with Node v26.15.1. `npm run check:merge` and focused scenarios exited 0 (591 direct records, 668 adapter and 67 builtin scenarios). Logs in `/var/tmp/pbt/review-14-F5TGPE`. test:tui and test:modules also passed. The original V11 fixture treated unset options as omitted components. V11 now uses unsupported hooks.
 
-Plans 17 passed on `d60dd9673` with Node v26.15.1. `npm run check:merge` and focused scenarios exited 0 (593 direct records, 262 adapter and 19 builtin scenarios). Logs in `/var/tmp/pbt/review-15-BtgRVY`. test:tui passed in both themes.
+Plan 17 passed on `d60dd9673` with Node v26.15.1. `npm run check:merge` and focused scenarios exited 0 (593 direct records, 262 adapter and 19 builtin scenarios). Logs in `/var/tmp/pbt/review-15-BtgRVY`. test:tui passed in both themes.
 
-Plans 18 passed on `e277d1ef9` with Node v26.15.1. `npm run check:merge` and focused scenarios exited 0 (593 direct records, 715 adapter and 34 builtin scenarios). Logs in `/var/tmp/pbt/review-16-SZFEX9`. test:tui and test:modules passed.
+Plan 18 passed on `e277d1ef9` with Node v26.15.1. `npm run check:merge` and focused scenarios exited 0 (593 direct records, 715 adapter and 34 builtin scenarios). Logs in `/var/tmp/pbt/review-16-SZFEX9`. test:tui and test:modules passed.
 
-Plans 19 passed on `11eea8409` with Node v26.15.1. `npm run check:merge` and focused scenarios exited 0 (593 direct records, 238 adapter and 4 builtin scenarios). Logs in `/var/tmp/pbt/review-17-w1yePp`. test:tui and test:modules also passed.
+Plan 19 passed on `11eea8409` with Node v26.15.1. `npm run check:merge` and focused scenarios exited 0 (593 direct records, 238 adapter and 4 builtin scenarios). Logs in `/var/tmp/pbt/review-17-w1yePp`. test:tui and test:modules also passed.
+
+## Combined verification on 2026-12-29
+
+All final checks used `bfd38c46e` on Node v26.15.1 (Homebrew revision 3), with isolated Pi homes. All paths below are local. Planning Markdown follows this commit.
+
+- `TEST_CONCURRENCY=7 npm run check`, `npm run test:modules` and `npm run test:tui` exited 0. The full gate includes the merge checks, 593 direct coverage records, 4,849 adapter scenarios (71,019 steps) and 378 builtin scenarios (5,606 steps). Both TUI smoke tests passed. Logs in `/var/tmp/pbt/pbt-20-full-ZQuPUa`.
+- `node scripts/tui-scenarios.mjs` passed 323 shared scenarios. The reference probe passed 3 tests, the comparison self-test 40 and the audit self-test 6. All exited 0. The focused comparison in `/var/tmp/pbt/pi-tui-compare-o8cAPJ` covers RM4, RM5-warns, AU6, AU8, R31-form, R34-offer and R34-long.
+- The four `node scripts/tui-compare.mjs --case` runs in `/var/tmp/pbt/pbt-20-matrix-8Fv4rg` exited 0. The union of the four reports equals the sorted inventory with no duplicates. All 8,266 primary journeys and 16 restored journeys matched all 100,086 planned transitions. The 517 visual cases retain the archived reference at `a0b0e3cbfb846f1d7d836abd227ca34d931dd849`. Another 14 admission cases run outside the visual comparison.
+- Both injected Cucumber profiles exited 1 as intended. All 529 adapter and 24 builtin assertions failed at the selected step and passed with faults disabled (exit 0). The regenerated ledger matches `scripts/tui-browser-evidence.json` byte for byte. The stored and replay audits both exited 0. See `/var/tmp/pbt/pbt-20-evidence-Urc2pL` and [the case index](../06-marketplace-management/06-CASES.md).
+- The final run supersedes an interrupted replay when Homebrew replaced Node revision 2. The update handler test originally required a fixed order for two concurrent reads. It now checks the first detail read separately and requires exactly one installed read and one offer read on the form. The production calls still run concurrently.
+
+## Validation Audit 2026-12-29
+
+The table above covers D-PBT-09 through D-PBT-15. The replay checks the reviewed actions and outcomes. All ten review plans have automated evidence. No missing automated task remains. Human judgment of the prohibitions and T-06-23 remains in the acceptance checklist.
