@@ -658,6 +658,22 @@ Plugin list: 1 success
 
 A degraded record that is ALSO absent from a manifest that loaded prepends `not in manifest` to the dropped-component kinds (INV-02). The absence reason comes first because it describes the record's relationship to the marketplace, and the kinds describe the install itself; `narrowUnsupportedKinds` stays the sole producer of the kind tokens. The row keeps the `◉` glyph and the `partially-installed` token -- manifest absence is a separate axis from degradation and never changes the status. Severity `info`; no reload-hint (inventory row).
 
+### Manifest-absent rows that say what the catalog says (D-CPL5-09)
+
+For an installed, partially installed or disabled plugin, the cause gives the new name or says the marketplace removed it. Search shows the same cause.
+
+<!-- catalog-state: manifest-absent-renamed-inventory -->
+
+```text
+● official [user] <autoupdate>
+  ● formatter v1.0.0 (installed) {not in manifest}
+    cause: Renamed to "code-formatter" in the "official" marketplace
+  ◍ old-linter v2.0.0 (disabled) {not in manifest}
+    cause: Removed from the "official" marketplace
+
+Plugin list: 2 successes
+```
+
 ______________________________________________________________________
 
 ## `/claude:plugin search <term>...`
@@ -1379,6 +1395,20 @@ A marketplace operation has failed.
 A marketplace operation has failed.
 
 ⊘ mp [project] (failed) {marketplace not added to project scope}
+```
+
+### Failure -- the marketplace renamed the plugin (D-CPL5-09)
+
+If you install a plugin by its old name, the error names the replacement. If the marketplace removed the plugin, the message ends after `"official".`
+
+<!-- catalog-state: failure-plugin-renamed -->
+
+```text
+A plugin operation has failed.
+
+● official [user]
+  ⊘ formatter (failed) {not in manifest}
+    cause: Plugin "formatter" not found in marketplace "official". It is now "code-formatter@official".
 ```
 
 ### Failure -- the marketplace is declared only in the local layer (FIX-03 / D-MF-02)
@@ -2598,7 +2628,7 @@ Some plugin operations need attention.
 Plugin reinstall: 2 warnings
 ```
 
-The reinstall resolves the entry the marketplace offers now, through the same candidate resolution `update` uses. `{no longer installable}` means only that the resolver refuses the entry: a field of a wrong type (D-CPL5-08), an unsupported source, a git path the clone does not hold, a partial candidate without `--partial`, an entry with no supported component (D-NSC-01), or a refused `plugin.json` (D-CPL5-02 / D-CPL5-08). A `plugin.json` with a syntax error gives `{unparseable}`. A missing source directory, or a fetch the git host refuses on a cache miss, fails the reinstall instead, with the rows of the `update-source-missing` and `update-host-failure` states under `/claude:plugin update`. `{not in manifest}` means the cached marketplace manifest no longer declares the plugin. Either way nothing is staged and the record is unchanged. Severity `warning` per row; no reload-hint.
+The reinstall resolves the entry the marketplace offers now, through the same candidate resolution `update` uses. `{no longer installable}` means only that the resolver refuses the entry: a field of a wrong type (D-CPL5-08), an unsupported source, a git path the clone does not hold, a partial candidate without `--partial`, an entry with no supported component (D-NSC-01), or a refused `plugin.json` (D-CPL5-02 / D-CPL5-08). A `plugin.json` with a syntax error gives `{unparseable}`. A missing source directory, or a fetch the git host refuses on a cache miss, fails the reinstall instead, with the rows of the `update-source-missing` and `update-host-failure` states under `/claude:plugin update`. `{not in manifest}` means the cached marketplace manifest no longer declares the plugin. For a rename or removal, see `update-renamed-plugin` for the cause. Either way nothing is staged and the record is unchanged. Severity `warning` per row; no reload-hint.
 
 ### Reinstall whose dependency walk cannot read a record (D-18-17)
 
@@ -3005,6 +3035,20 @@ A plugin operation needs attention.
 ```
 
 Stage one's tag probe found no satisfying tag, so the candidate resolves exactly as it does today and `preparePluginUpdate` re-checks the derived version against the SAME intersected range `admitResolvedVersion` (`constraint-fold.ts`) already computed. Here the fetched `2.0.0` falls outside `<=1.5.0`, so the update is held -- naming ONLY `alpha@mp`, the holder whose OWN declared range rejects `2.0.0`, and printing only that holder's declared range; a second, satisfied holder is absent from the line, which is the whole point of the state (naming a holder the fetched version DOES satisfy would send the user to the wrong plugin). The same `{dependents constrain}` token carries this arm too (D-10-10: one token, four arms now, distinguished on the cause line). A verdict carrying a `pin` never reaches this check -- the tag was already selected FROM the range. Single cardinality, so no trailing tally. No reload-hint (nothing changed on disk).
+
+### The marketplace renamed or removed the plugin (D-CPL5-09)
+
+If the marketplace renamed an installed plugin, the update skips it and names the replacement. For a removal, the cause reads `Removed from the "official" marketplace`. Reinstall shows the same row without the version. Neither command changes the installation.
+
+<!-- catalog-state: update-renamed-plugin -->
+
+```text
+A plugin operation needs attention.
+
+● official [user]
+  ⊘ formatter v1.0.0 (skipped) {not in manifest}
+    cause: Renamed to "code-formatter" in the "official" marketplace
+```
 
 ### Update skips an incompatible release
 
@@ -4293,6 +4337,19 @@ The marketplace manifest loads correctly, but it does not declare the plugin. An
     skills: alpha-skill
 ```
 
+### Success -- the catalog names the new name of an installed plugin (D-CPL5-09)
+
+If the marketplace renamed an installed plugin, the first note gives the new name. For a removal, it reads `Removed from the "mp" marketplace`. The installed copy supplies the component names.
+
+<!-- catalog-state: state-only-installed-renamed -->
+
+```text
+● mp [user] <no autoupdate>
+  ● alpha v1.0.0 (installed) {not in manifest}
+    skills: alpha-skill
+    note: Renamed to "beta" in the "mp" marketplace
+```
+
 ### Success -- workflows listed from the installation record (WFLW-04)
 
 The marketplace manifest no longer declares the plugin, so the row reads its whole component inventory from the installation record. The `workflows:` line shows the generated names that the install wrote, exactly as the record holds them, sorted by the same rule the other name-list kinds use. This arm runs no discovery: it reads no plugin source and it opens no script file, so the names come from the record and from nowhere else. If the record holds no workflow names, the `workflows:` line does not show. Severity `info`; no reload-hint (read-only surface).
@@ -4672,6 +4729,20 @@ A plugin operation has failed.
 
 ● mp [user] <no autoupdate>
   ⊘ ghost-plugin (failed) {not in manifest}
+```
+
+### Failure -- the marketplace renamed the plugin (D-CPL5-09)
+
+If you ask about an old name with no installation record, the lookup fails. The note gives the new name or reads `Removed from the "mp" marketplace`.
+
+<!-- catalog-state: missing-plugin-renamed -->
+
+```text
+A plugin operation has failed.
+
+● mp [user] <no autoupdate>
+  ⊘ alpha (failed) {not in manifest}
+    note: Renamed to "beta" in the "mp" marketplace
 ```
 
 ### Failure -- missing marketplace (no `--scope` filter)
@@ -5255,6 +5326,22 @@ A plugin operation needs attention.
 ● mp [project]
   ⊘ deploy-kit (failed) {not in manifest}
     cause: Plugin "deploy-kit" not found in marketplace "mp"
+
+Reconcile: 1 warning
+```
+
+### Load or apply warning, a plugin its marketplace renamed or removed (D-CPL5-09)
+
+If the catalog names a replacement, the warning gives its name. For a removal, the cause reads `Removed from the "mp" marketplace`. The plugin keeps running.
+
+<!-- catalog-state: reconcile-plugin-renamed -->
+
+```text
+A plugin operation needs attention.
+
+● mp [project]
+  ⊘ deploy-kit (failed) {not in manifest}
+    cause: Renamed to "deploy-tools" in the "mp" marketplace
 
 Reconcile: 1 warning
 ```
@@ -5976,7 +6063,7 @@ A plugin operation needs attention.
   ⊘ hello (skipped) {not in manifest}
 ```
 
-LIFE-06 / D-98-13: the refreshed `marketplace.json` no longer lists an installed record's entry, so the shared update preflight stamps `partition: "skipped"` with `reasons: ["not in manifest"]` and `cascadeAutoupdates` passes that outcome through untouched (only a THROW is caught and converted). The cascade row carries NO version token, and the omission is deliberate: `outcomeToCascadePluginMessage`'s `skipped` arm forwards name, scope and reasons only, while the single-plugin `update` surface renders the SAME skip as `⊘ hello v1.0.0 (skipped) {not in manifest}`. Both forms are byte-pinned -- the cascade one in `test/orchestrators/marketplace/update.test.ts`, the version-carrying one in `test/orchestrators/plugin/update-flow.test.ts` -- so adding a version here would move a locked contract rather than correct a rendering bug. `not in manifest` is failure-class and not idempotent, so `skipSeverity` stamps the row `warning` and the cascade prepends the `A plugin operation needs attention.` summary line. The marketplace header keeps `(updated)`: a `skipped` outcome is not `unchanged`, so it leaves the all-unchanged no-op gate (UXG-05) exactly as the disabled re-pin above does. The record is left untouched -- a skipped plugin is a fixed point for the cascade, so a repeated `marketplace update` renders byte-identically. No reload-hint: a `skipped` plugin row materialized nothing (SNM-33 / D-22-01).
+LIFE-06 / D-98-13: the refreshed `marketplace.json` no longer lists an installed record's entry, so the shared update preflight stamps `partition: "skipped"` with `reasons: ["not in manifest"]` and `cascadeAutoupdates` passes that outcome through untouched (only a THROW is caught and converted). The cascade row carries NO version token, and the omission is deliberate: `outcomeToCascadePluginMessage`'s `skipped` arm forwards name, scope and reasons. For a rename or removal, it also forwards the cause shown in `update-renamed-plugin`. The single-plugin `update` surface includes the version and renders the skip above as `⊘ hello v1.0.0 (skipped) {not in manifest}`. Both forms are byte-pinned -- the cascade one in `test/orchestrators/marketplace/update.test.ts`, the version-carrying one in `test/orchestrators/plugin/update-flow.test.ts` -- so adding a version here would move a locked contract rather than correct a rendering bug. `not in manifest` is failure-class and not idempotent, so `skipSeverity` stamps the row `warning` and the cascade prepends the `A plugin operation needs attention.` summary line. The marketplace header keeps `(updated)`: a `skipped` outcome is not `unchanged`, so it leaves the all-unchanged no-op gate (UXG-05) exactly as the disabled re-pin above does. The record is left untouched -- a skipped plugin is a fixed point for the cascade, so a repeated `marketplace update` renders byte-identically. No reload-hint: a `skipped` plugin row materialized nothing (SNM-33 / D-22-01).
 
 ### Autoupdate-on cascade -- a plugin held by its dependents' declared range (D-10-12)
 

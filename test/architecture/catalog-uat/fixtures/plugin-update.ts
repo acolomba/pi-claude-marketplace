@@ -742,6 +742,32 @@ export const PLUGIN_UPDATE_FIXTURES: FixtureMap = {
       },
     },
 
+    "update-renamed-plugin": {
+      pi: piWithBothLoaded(),
+      expectedSeverity: "warning",
+      message: {
+        label: "Plugin update",
+        cardinality: "single",
+        marketplaces: [
+          {
+            name: "official",
+            scope: "user",
+            plugins: [
+              {
+                status: "skipped",
+                name: "formatter",
+                version: "1.0.0",
+                severity: "warning",
+                needsReload: false,
+                reasons: ["not in manifest"],
+                cause: new Error('Renamed to "code-formatter" in the "official" marketplace'),
+              },
+            ],
+          },
+        ],
+      },
+    },
+
     "update-held-by-engines": {
       pi: piWithBothLoaded(),
       expectedSeverity: "warning",
