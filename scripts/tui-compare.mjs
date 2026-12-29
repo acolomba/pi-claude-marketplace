@@ -1099,22 +1099,22 @@ const lengths = {
   "R12-disabled": 8,
   "R13-overflow": 14,
   D6: 7,
-  "H1-partial": 20,
+  "H1-partial": 19,
   "H1-refused": 8,
-  "H3-model": 14,
+  "H3-model": 11,
   "H4-long": 11,
-  "H5-scope": 19,
+  "H5-scope": 17,
   "H6-second": 9,
   "U31-form": 20,
   "U32-unknown": 11,
-  "U33-info": 16,
+  "U33-info": 15,
   "U34-plain": 10,
   "U34-same": 8,
   "U35-current": 8,
   "U36-partial": 13,
   "U37-omits": 10,
-  "U38-moved": 12,
-  "U38-grown": 11,
+  "U38-moved": 10,
+  "U38-grown": 10,
   "U38-fewer": 13,
   "U38-unknown": 11,
   "U38-disabled": 9,
@@ -1122,7 +1122,7 @@ const lengths = {
   "U40-held": 8,
   "U40-locked": 14,
   "U41-same": 12,
-  "U41-none": 12,
+  "U41-none": 11,
   "U42-off": 11,
   "U43-gone": 10,
   "U44-path": 12,
@@ -1137,10 +1137,9 @@ const lengths = {
   "R32-keep": 13,
   "R32-failed": 14,
   "X32-closed": 7,
-  "H7-offer": 13,
-  "H8-options": 6,
+  "H7-offer": 11,
   D7: 13,
-  D8: 4,
+  D8: 7,
   D9: 9,
   "D9-variables": 7,
   "D9-state": 8,
@@ -1346,16 +1345,18 @@ const lengths = {
   "AD8-folder": 6,
   "AD8-repair": 6,
   RM3: 9,
-  RM4: 9,
+  RM4: 10,
+  RT1: 7,
+  RT2: 7,
   "RM7-refused": 9,
-  "RM7-goes": 10,
+  "RM7-goes": 7,
   "RM8-left": 12,
   RM10: 23,
   "RM10-closed": 10,
   "RM10-part": 9,
   RM8: 22,
   "RM8-twin": 26,
-  "RM5-warns": 10,
+  "RM5-warns": 7,
   "RM5-refused": 14,
   RM6: 9,
   RM2: 15,
@@ -1366,7 +1367,7 @@ const lengths = {
   "AU4-scope": 13,
   "AU4-local": 20,
   AU5: 11,
-  AU6: 11,
+  AU6: 8,
   "AU1-left": 13,
   "AU3-now": 12,
   "AU3-already": 12,
@@ -1398,17 +1399,17 @@ const lengths = {
   "U1-two": 11,
   "U2-one": 15,
   "U3-scope": 10,
-  "U5-list": 24,
-  "U6-follow": 31,
+  "U5-list": 23,
+  "U6-follow": 30,
   "U4-fail": 12,
   "U7-mixed": 10,
-  "U8-partial": 19,
+  "U8-partial": 15,
   "U9-none": 8,
   "U10-names": 18,
   "U11-known": 10,
   "U12-dependency": 7,
-  "U13-message": 16,
-  "U14-omits": 10,
+  "U13-message": 12,
+  "U14-omits": 9,
   "U15-progress": 9,
   "U16-cancel": 11,
   "U17-closed": 10,
@@ -1419,11 +1420,11 @@ const lengths = {
   "U22-lacks": 8,
   "U23-scoped": 19,
   "U24-nofit": 11,
-  "U25-late": 12,
-  "U26-held": 12,
+  "U25-late": 11,
+  "U26-held": 11,
   "U26-part": 10,
   "V1-again": 21,
-  "V2-rest": 15,
+  "V2-rest": 12,
   "V3-other": 13,
   "V4-declared": 12,
   "V6-more": 16,
@@ -1433,7 +1434,6 @@ const lengths = {
   "V9-user": 9,
   "V9-project": 10,
   "V10-parts": 15,
-  "V11-option": 16,
   "V12-off": 9,
   "V13-version": 16,
   "V14-open": 11,
@@ -1443,11 +1443,11 @@ const lengths = {
   "V18-newer": 13,
   "V5-journey": 13,
   "J1-remote": 11,
-  "J2-omits": 19,
+  "J2-omits": 18,
   "J3-unavailable": 10,
   "J4-fail": 15,
   "J5-cancel": 6,
-  "J6-consent": 10,
+  "J6-consent": 9,
   "J8-named": 12,
   "J9-broken": 9,
   "J7-moved": 12,
@@ -1497,7 +1497,7 @@ const lengths = {
   "B7-none": 25,
   "B10-thrown": 8,
   "B10-again": 10,
-  "B11-option": 14,
+  "B11-option": 13,
   "B8-installed": 14,
   "B8-market": 15,
   "B9-disabled": 20,
@@ -1508,13 +1508,51 @@ const lengths = {
   "P33-kept": 9,
   "P34-locked": 10,
   "P34-unreadable": 13,
-  "P34-changed": 15,
+  "P34-changed": 9,
+  "AU7-enable-base": 8,
+  "AU7-enable-local": 9,
+  "AU7-disable-base": 8,
+  "AU7-disable-local": 9,
+  AU8: 8,
+  "W5-closed": 6,
+  DC3: 7,
+  DC1: 8,
+  "D09-P": 7,
+  "D09-U": 10,
+  "D09-R": 8,
+  "D09-B": 10,
+  "D09-M": 8,
+  "Y36-confirm": 12,
+  "B10-confirm": 7,
+  "R34-offer": 7,
+  "MU6-auto-omissions": 5,
+  OC1: 3,
+  OC2: 3,
+  OC3: 3,
+  OC4: 3,
+  OC5: 3,
+  OC6: 3,
+  OC7: 3,
+  OC8: 5,
+  OC9: 3,
+  OC10: 2,
+  OC11: 3,
+  OC12: 3,
+  "U5-uncheck": 13,
+  "U5-empty": 12,
+  "E-ctrl-a": 3,
+  "AW1-local": 3,
+  "AW1-base": 3,
+  "AW1-both": 3,
+  AW2: 12,
+  AW3: 10,
+  "V11-hooks": 14,
 };
 for (const [target, install, second, pending] of [
-  ["user-base", 7, 9, 10],
-  ["user-local", 11, 12, 6],
-  ["project-base", 7, 12, 9],
-  ["project-local", 10, 9, 6],
+  ["user-base", 7, 9, 7],
+  ["user-local", 11, 12, 3],
+  ["project-base", 7, 12, 6],
+  ["project-local", 10, 9, 3],
 ]) {
   lengths["I2-" + target] = install;
   lengths["I7-" + target] = second;
@@ -2755,6 +2793,48 @@ if (mode === "--negative") {
       }
     });
   });
+  test("a missing removal question or an extra action fails the reviewed comparison", async () => {
+    const route = cases.find(({ id }) => id === "RM5-warns");
+    await withPin(async (open) => {
+      const app = open(route.fixture);
+      for (const event of route.events) {
+        if (!event.open) {
+          app.handleInput(event.text);
+        }
+
+        app.render();
+      }
+
+      assert.equal(app.page, "removal");
+      const lines = plainRows(app);
+      const title = lines.indexOf("  ‹ Remove marketplace tools?");
+      const actions = lines.findIndex((line) => line.includes("Cancel    Remove"));
+      assert.ok(title >= 0 && actions > title);
+      assert.ok(lines.includes("      one@spare"));
+      assert.ok(!lines.includes("      two@spare"));
+      const context = {
+        ...route,
+        unshipped: [],
+        step: route.events.at(-1),
+        index: route.events.length - 1,
+      };
+      const styled = app.render();
+      const expected = await draw(100, 32, styled.slice(1));
+      assert.equal(compareCells(expected, expected, context).failure, undefined);
+      for (const changed of [
+        styled.with(title, ""),
+        styled.with(actions, styled[actions] + "    Install"),
+      ]) {
+        const actual = await draw(100, 32, changed.slice(1));
+        assert.equal(compareCells(expected, actual, context).failure?.kind, "cell");
+      }
+
+      assert.throws(
+        () => checkRoute({ ...route, events: route.events.slice(0, -1) }),
+        /missing transition/u,
+      );
+    });
+  });
   test("an empty list points to updating a marketplace", async () => {
     const { fixture } = cases.find(({ id }) => id === "E3");
     await withPin((open) => {
@@ -3087,7 +3167,9 @@ if (mode === "--negative") {
       "Z3",
       "Z4",
       "Z5",
-      ...["H1", "H3", "H4", "H5", "H6", "H7", "H8"],
+      ...["H1", "H3", "H4", "H5", "H6", "H7"],
+      ...["OC1", "OC2", "OC3", "OC4", "OC5", "OC6", "OC7", "OC8", "OC9", "OC10", "OC11", "OC12"],
+      ...["DC1", "DC3", "D09", "AU7", "AU8", "AW1", "AW2", "AW3", "B10", "Y36", "U5", "E"],
       ...["J1", "J2", "J3", "J4", "J5", "J6", "J7", "J8", "J9"],
       ...["Q1", "Q2", "Q3", "U1", "U2", "V5", "V30"],
       ...["R31", "R32", "R33", "R34"],
@@ -3113,6 +3195,8 @@ if (mode === "--negative") {
         "AD11",
         "RM3",
         "RM4",
+        "RT1",
+        "RT2",
         "RM7",
         "RM8",
         "RM10",

@@ -26,7 +26,7 @@ import {
   rewriteMarketplaceRecord,
 } from "../features/lib/installation-record.ts";
 import { writeLayerMarketplaces, writeLayerPlugins } from "../features/lib/layer-config.ts";
-import { writeMarketplace } from "../features/lib/path-marketplace.ts";
+import { writeDependencyAllowance, writeMarketplace } from "../features/lib/path-marketplace.ts";
 import { piArguments } from "../features/lib/pi-rpc.ts";
 import { hasTuiFrame, PiTuiSession } from "../features/lib/pi-tui.ts";
 import { publishOutputStyle } from "../features/lib/published-marketplace.ts";
@@ -119,6 +119,7 @@ function currentOffer(plugin, installations) {
     version: candidateVersion,
     components: candidateComponents ?? plugin.components,
     partial: candidatePartial ?? plugin.partial,
+    ...(record.candidateOptions && { userConfig: record.candidateOptions }),
   };
 }
 
@@ -267,6 +268,11 @@ export function seed(app, fixture) {
     notify(text, error, command, isRefused ? refusal : intent, scope);
   };
 
+  if (fixture.terminalComparison) {
+    reviewedNotices(app);
+    reviewedForms(app);
+  }
+
   nameAutoupdate(app);
   describeBaseWrites(app);
   nameComponents(app);
@@ -275,7 +281,7 @@ export function seed(app, fixture) {
   wordUpdate(app);
   wordBulkUpdate(app);
   useDeclaredModels(app);
-  wordReinstall(app);
+  wordReinstall(app, fixture.terminalComparison);
   wordBulkReinstall(app);
   wordPrune(app);
   addressOfficial(app);
@@ -304,6 +310,68 @@ export function seed(app, fixture) {
       }
     }
   }
+}
+
+// D-PBT-10. The scenario replay still checks the original wording. In the
+// paired terminals give the pin the reviewed notice before it lays out rows.
+function reviewedNotices(app) {
+  const notify = app.notify.bind(app);
+  const bothPartial = app.plugins.length === 2 && app.plugins.every((plugin) => plugin.partial);
+  app.notify = (text, error, command, intent, ...args) => {
+    if (!error) {
+      text = text.replace(/^(Updated .*|Reinstalled .*) (Content left out: [^.]+\.)$/u, "⚠ $2 $1");
+      if (bothPartial && text === "Installed 2 plugins.") {
+        text = "⚠ Content left out. " + text;
+      }
+    }
+
+    notify(text, error, command, intent, ...args);
+  };
+}
+
+// D-PBT-15 changes only the footer of Selected plugins. D-PBT-16 adds the
+// declared options to the offer. Leave wrapping, scrolling and focus to the pin.
+function reviewedForms(app) {
+  const footer = app.footer.bind(app);
+  app.footer = (...args) => {
+    const rows = footer(...args);
+    if (app.page === "targets") {
+      rows[0] = rows[0].replace(" · Enter select", " · Space deselect · Enter details");
+    }
+
+    return rows;
+  };
+
+  const facts = (plugin) =>
+    Object.entries(plugin.candidateOptions ?? plugin.userConfig ?? {}).map(
+      ([key, { required, sensitive }]) => {
+        const state = key === "mode" && plugin.savedMode ? "set" : "not set";
+        return `Option: ${key} (${required ? "required" : "optional"}${sensitive ? ", sensitive" : ""}, ${state})`;
+      },
+    );
+  const info = app.pluginInfo.bind(app);
+  app.pluginInfo = (plugin) => {
+    const detail = info(plugin);
+    detail.paragraphs.push(...facts(plugin));
+    return detail;
+  };
+
+  const install = app.installInfo.bind(app);
+  app.installInfo = (...args) => {
+    const { subject } = app.detail;
+    const plugin = Array.isArray(subject) ? subject[0] : subject;
+    if (!plugin.userConfig) {
+      return install(...args);
+    }
+
+    const description = plugin.description;
+    try {
+      plugin.description = [...facts(plugin), description || "No description provided."].join("\n");
+      return install(...args);
+    } finally {
+      plugin.description = description;
+    }
+  };
 }
 
 // D-CPL4-01 makes model selection automatic. Remove only the obsolete control from the pin.
@@ -490,6 +558,31 @@ function wordRemoval(app) {
         !plan.error && !plan.retained.length && !app.layers(plan.market).includes(plan.other);
       const warning =
         "Delete all marketplace data, including plugin data kept with --keep-data. No Keep data option.";
+      // D-PBT-13. On full removal Pi names the surviving dependents of an
+      // explicit installation. The pin retains it. Compare the question only.
+      const crossMarket = app.markets.some((market) => market.allows === plan.market.name);
+      if (crossMarket && plan.retained.some((record) => !record.autoInstalled)) {
+        assert.deepEqual(
+          plan.retained.map((record) => app.pluginId(record)),
+          ["lib@tools"],
+        );
+        assert.deepEqual(plan.lines.slice(3), ["Will retain:", "  lib@tools"]);
+        const { holders } = leftBy(app, plan.retained[0]);
+        return {
+          ...plan,
+          lines: [
+            ...plan.lines.slice(0, 3),
+            "Will uninstall:",
+            "  lib@tools",
+            "Still needed by:",
+            ...holders.map(({ id }) => "  " + id),
+            warning,
+            "Plugins that still need them keep loading. The next /claude:plugin apply disables them while tools is missing.",
+            "Reload after removal to update the active session.",
+          ],
+        };
+      }
+
       const lines = plan.lines
         .filter((line) => !/^(Dependency installations|Plugins that lose)/u.test(line))
         .map((line) => {
@@ -498,7 +591,17 @@ function wordRemoval(app) {
           }
 
           const names = (p) => line === "  " + app.pluginId(p);
-          if (plan.retained.some(names)) {
+          const retained = plan.retained.find(names);
+          if (crossMarket && retained?.autoInstalled) {
+            const removed = plan.removed.map((plugin) => app.pluginId(plugin));
+            const remaining = leftBy(app, retained).holders.filter(
+              ({ id }) => !removed.includes(id),
+            );
+            assert.ok(remaining.length);
+            return line + " (needed by " + remaining.map(({ id }) => id).join(", ") + ")";
+          }
+
+          if (retained) {
             return line + " (declared in " + other + ")";
           }
 
@@ -675,7 +778,7 @@ function omittedWords({ candidatePartial, candidateComponents }) {
  * configuration alone. Only Pi asks about the data first, says what the offered version leaves
  * out, and names in the result what it kept.
  */
-function wordReinstall(app) {
+function wordReinstall(app, reviewed) {
   const isForm = ({ operation } = {}) => operation === "reinstall";
   const items = app.items.bind(app);
   app.items = () => {
@@ -694,6 +797,17 @@ function wordReinstall(app) {
         ? [app.reference("The offered version leaves parts out: " + words.join(", ") + ".")]
         : []),
     ];
+    if (reviewed && words.length) {
+      rows.unshift(
+        app.reference("Update available: " + subject.version + " → " + subject.candidateVersion),
+      );
+      for (const part of subject.candidateComponents.filter(
+        (part) => part.state === "unsupported",
+      )) {
+        added.push(app.reference("⊖ " + part.kind + " · unsupported"));
+      }
+    }
+
     // Without a subject each scope runs the command, so no action follows the choices.
     return rows.toSpliced(subject ? -1 : rows.length, 0, ...added);
   };
@@ -719,6 +833,14 @@ function wordReinstall(app) {
     const { name, market } = intent.detail.subject;
     keepRecorded(app, name + "@" + market);
     const kept = app.target.keep ? " Data kept." : "";
+    if (reviewed && text.endsWith(" Unsupported content left out; see Info.")) {
+      const words = omittedWords(intent.detail.subject);
+      text = text.replace(
+        " Unsupported content left out; see Info.",
+        " Omitted: " + words.join(", ") + ".",
+      );
+    }
+
     notify(text + kept, error, command, intent, ...args);
   };
 }
@@ -1283,13 +1405,18 @@ async function publishComponents(folder, plugin) {
     await writeFile(path.join(root, "hooks", "hooks.json"), JSON.stringify({ hooks }));
   }
 
-  if (plugin.optionsUnset) {
+  if (plugin.userConfig) {
     const file = path.join(root, ".claude-plugin", "plugin.json");
     const manifest = JSON.parse(await readFile(file, "utf8"));
     manifest.userConfig = Object.fromEntries(
-      plugin.optionsUnset.map((name) => [
+      Object.entries(plugin.userConfig).map(([name, option]) => [
         name,
-        { type: "string", title: name, description: "The " + name + ".", required: true },
+        {
+          type: "string",
+          title: name[0].toUpperCase() + name.slice(1),
+          description: "The " + name + ".",
+          ...option,
+        },
       ]),
     );
     await writeFile(file, JSON.stringify(manifest));
@@ -1306,7 +1433,7 @@ async function publishComponents(folder, plugin) {
     await rm(root, { recursive: true });
   }
 
-  if (plugin.partial && !server && !events.length && !plugin.optionsUnset) {
+  if (plugin.partial && !server && !events.length && !plugin.userConfig) {
     await publishOutputStyle({ kind: "dir", root: folder }, plugin.name);
   }
 
@@ -1389,7 +1516,7 @@ export async function publishNext(home, { markets }) {
 }
 
 async function setup({ tui, sandbox }, fixture) {
-  async function command(line, result, market, scope) {
+  async function command(line, result, market, scope, prompt) {
     const label = market + " [" + scope + "]";
     // On a second install Pi can repaint just the scope and reuse the status row.
     const acknowledged = (lines) =>
@@ -1397,6 +1524,18 @@ async function setup({ tui, sandbox }, fixture) {
     assert.ok(!acknowledged(tui.screenLines()), "ambiguous prior fixture result: " + line);
     const mark = tui.markOutput();
     tui.sendLine("/claude:plugin " + line);
+    if (prompt) {
+      // D-PBT-17. Setup installs through an interactive terminal. Cancel
+      // the required-option editor to leave the installation unconfigured.
+      const title = "Configure " + prompt + "@" + label;
+      await tui.waitForScreen(
+        (lines, output) => hasTuiFrame(output, mark) && lines.some((row) => row.includes(title)),
+        60_000,
+        title,
+      );
+      tui.typeText("\x1b");
+    }
+
     await tui.waitForScreen(
       (lines, output) => hasTuiFrame(output, mark) && acknowledged(lines),
       60_000,
@@ -1429,6 +1568,21 @@ async function setup({ tui, sandbox }, fixture) {
   }
 
   const flags = (record) => " --scope " + record.scope + (record.local ? " --local" : "");
+  await setupMarketplaces(fixture, command, sandbox, flags);
+  await installFixtures(fixture.installations, command, sandbox, flags);
+  await setupDeclarations(fixture, sandbox);
+  for (const id of fixture.uninstalled ?? []) {
+    const [name, market] = id.split("@");
+    const { scope } = fixture.markets.find((m) => m.name === market);
+    const target = id + " --scope " + scope;
+    await command("install " + target, name + " v1.0.0 (installed)", market, scope);
+    await command("uninstall " + target, name + " v1.0.0 (uninstalled)", market, scope);
+  }
+
+  await publishUpdates(sandbox?.home, fixture);
+}
+
+async function setupMarketplaces(fixture, command, sandbox, flags) {
   for (const market of fixture.markets) {
     const folder = path.join(sandbox.home, "marketplaces", market.name);
     const plugins = fixture.plugins.filter(
@@ -1437,6 +1591,12 @@ async function setup({ tui, sandbox }, fixture) {
     const isOfficial = market.name === officialName;
     if (!isOfficial) {
       await publishMarketplace(folder, sandbox.home, market.name, plugins);
+      if (market.allows) {
+        await writeDependencyAllowance(
+          path.join(folder, ".claude-plugin", "marketplace.json"),
+          market.allows,
+        );
+      }
     }
 
     await command(
@@ -1461,17 +1621,33 @@ async function setup({ tui, sandbox }, fixture) {
       });
     }
   }
+}
 
-  await installFixtures(fixture.installations, command, sandbox, flags);
-  for (const id of fixture.uninstalled ?? []) {
-    const [name, market] = id.split("@");
-    const { scope } = fixture.markets.find((m) => m.name === market);
-    const target = id + " --scope " + scope;
-    await command("install " + target, name + " v1.0.0 (installed)", market, scope);
-    await command("uninstall " + target, name + " v1.0.0 (uninstalled)", market, scope);
+async function setupDeclarations({ pending = [], plugins: offers = [] }, sandbox) {
+  for (const { scope, local, plugins } of pending) {
+    const root = scope === "user" ? sandbox.agentDir : path.join(sandbox.cwd, ".pi");
+    const file = path.join(root, local ? "claude-plugins.local.json" : "claude-plugins.json");
+    const source = path.join(sandbox.home, "marketplaces", "tools");
+    await writeLayerMarketplaces(file, [{ name: "tools", entry: { source, autoupdate: false } }]);
+    if (plugins) {
+      await writeLayerPlugins(
+        file,
+        Object.entries(plugins).map(([name, enabled]) => ({
+          key: name + "@tools",
+          entry: { enabled },
+        })),
+      );
+    }
   }
 
-  await publishUpdates(sandbox?.home, fixture);
+  for (const plugin of offers.filter((plugin) => plugin.savedMode)) {
+    const config = path.join(sandbox.agentDir, "claude-plugins.json");
+    const key = plugin.name + "@" + path.join(sandbox.home, "marketplaces", plugin.market);
+    const pluginConfigs = {
+      [key]: { marketplace: plugin.market, options: { mode: plugin.savedMode } },
+    };
+    await writeFile(config, JSON.stringify({ pluginConfigs }));
+  }
 }
 
 /**
@@ -1524,7 +1700,13 @@ async function installFixtures(installations, command, sandbox, flags) {
     )
       ? record.name + " v1.0.0 (installed)"
       : "(installed)";
-    await command("install " + target, result, record.market, record.scope);
+    await command(
+      "install " + target,
+      result,
+      record.market,
+      record.scope,
+      record.prompt && record.name,
+    );
     if (record.layers) {
       await setupLayerFixture(command, sandbox, record, target);
     }
@@ -1575,6 +1757,7 @@ export function withPair(source, fixture, options, run) {
         path.join(root, "fixture.json"),
         JSON.stringify({
           ...fixture,
+          terminalComparison: true,
           plugins,
           markets,
           marketRoot,
