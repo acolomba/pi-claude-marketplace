@@ -6437,7 +6437,9 @@ The byte form is locked by per-surface unit tests (NOT by `test/architecture/cat
 
 ### Autoapply status (AAP-04 / AAP-D2)
 
-`/claude:plugin autoapply [on|off] [--scope user|project] [--local]` emits the `autoapply-status` kind. The bare form shows the effective value with the most specific config file that sets it, or `(default)` when none does, then the own value of each config file the filter keeps, user base first and project local last. With no filter it lists all four. `--scope` keeps that scope's two files and `--local` keeps the local files; no flag selects the base layer alone, so a show without `--local` lists both layers. Severity `info`; no reload-hint.
+`/claude:plugin autoapply [on|off|inherit] [--scope user|project] [--local]` reports the setting in effect and the file that determines it. Pi uses the most specific file that sets `autoapply`. It ignores project settings in a project it does not trust. If no setting applies, Pi shows `off (default)`. A successful command sends one `autoapply-status` result with severity `info` and no reload hint. Pi's print mode shows no output on success.
+
+Without a value, the command reads the settings. It lists each file's own value from user base to project local. With no flags it lists all four files. `--scope` limits the list to one scope, and `--local` limits it to local files. Without `--local`, the list includes both layers.
 
 <!-- catalog-state: autoapply-show -->
 
@@ -6458,7 +6460,9 @@ Autoapply: off (default)
 claude-plugins.local.json [project]: not set
 ```
 
-`on` or `off` writes the value into one config file, the user base config unless `--scope` or `--local` picks another, as `enable` and `disable` do. The set names the write first, then shows that file and the effective value, which a more specific file can keep different. A set never runs `apply` and suggests nothing: the next load reads the new value.
+With `on`, `off`, or `inherit`, the command selects one file. It selects the user base file unless `--scope` or `--local` picks another. Changing the setting never runs `apply`. The next load reads the new value.
+
+`on` and `off` write a boolean value. The first line says what the command wrote. A more specific file can still determine the setting in effect.
 
 <!-- catalog-state: autoapply-set -->
 
@@ -6470,7 +6474,29 @@ Autoapply: off (claude-plugins.json [project])
 claude-plugins.json [user]: on
 ```
 
-An invalid config fails the command closed (D-03): it emits the failed `{invalid manifest}` block the load and `pending` print for that config (see `/claude:plugin pending`), shows no value, and a set then writes nothing, whichever config is invalid. A set that cannot take the scope's state lock, or cannot write the file, emits one failed row named by the file, such as `{lock held}`. The byte forms are locked by `test/shared/notification-grammar.test.ts` and `test/orchestrators/reconcile/autoapply-setting.test.ts`.
+`inherit` removes only the selected file's `autoapply` key. It leaves a missing file or key alone. Either way, the selected file reads `not set`. For example, the project local file sets Autoapply to off and the user base file sets it to on. No other file sets it. Run `/claude:plugin autoapply inherit --scope project --local` to use the user setting.
+
+<!-- catalog-state: autoapply-inherit -->
+
+```text
+Autoapply: on (claude-plugins.json [user])
+
+claude-plugins.local.json [project]: not set
+```
+
+Run `/claude:plugin autoapply inherit` next to clear the last setting. Running it again gives the same result without writing the file.
+
+<!-- catalog-state: autoapply-inherit-default -->
+
+```text
+Autoapply: off (default)
+
+claude-plugins.json [user]: not set
+```
+
+If any of the four files is invalid, `on`, `off`, and `inherit` write nothing, even in a project Pi does not trust (D-03). The command shows the same `{invalid manifest}` error as `/claude:plugin pending` and shows no value. A read checks the files that can affect the setting. If the command cannot take the scope's state lock or save the file, one failed row names the file and the reason, such as `{lock held}`.
+
+`test/shared/notification-grammar.test.ts`, `test/orchestrators/reconcile/autoapply-setting.test.ts`, and `features/plugin/autoapply.feature` check the text.
 
 ### Plugin options (D-PO3-05)
 
