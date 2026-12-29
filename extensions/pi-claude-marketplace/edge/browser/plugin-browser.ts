@@ -1043,9 +1043,38 @@ function marketTitle({ name, scope, layer }: MarketplaceEntry): string {
   return clean(name) + " [" + scope + "]" + layerLabels[layer];
 }
 
-function marketWarnings({ layer, unreadable, retention = [] }: MarketplaceEntry): string[] {
+function retentionLines(preview: MarketRemovalPreview, market: MarketplaceEntry): string[] {
+  if (preview.kind === "blocked") {
+    return [
+      preview.declarer
+        ? "Cannot read the dependencies of " + clean(preview.declarer) + "."
+        : "Cannot read the records for this marketplace.",
+    ];
+  }
+
+  if (!preview.undeclared || preview.sourceKey !== market.retentionKey) {
+    return ["The marketplace changed. Reopen the browser."];
+  }
+
+  return preview.kept.flatMap(({ key, neededBy }) =>
+    neededBy.map((holder) => "Kept because " + clean(holder) + " needs " + clean(key) + "."),
+  );
+}
+
+function longRetention({ retention = [] }: MarketplaceEntry, width: number): boolean {
+  return retention.some((line) => visibleWidth(line) > width - 5);
+}
+
+function marketWarnings(market: MarketplaceEntry, width = Infinity, room = Infinity): string[] {
+  const { layer, unreadable, retention = [] } = market;
   const lines = unreadable ? ["⊘ Catalog cannot be read: " + unreadable + "."] : [];
-  if (layer === "none") {
+  if (layer !== "none") {
+    return lines;
+  }
+
+  if (longRetention(market, width) || lines.length + retention.length + 1 > room) {
+    lines.push("Undeclared. See Info for dependencies.");
+  } else {
     lines.push("No configuration declares this marketplace.", ...retention);
   }
 
@@ -1729,7 +1758,9 @@ export class PluginBrowser {
     ];
     if (
       visibleWidth(clean(market.source)) > this.width - 16 ||
-      visibleWidth(marketTitle(market)) > this.width - 5
+      visibleWidth(marketTitle(market)) > this.width - 5 ||
+      (market.retention?.length ?? 0) > 1 ||
+      longRetention(market, this.width)
     ) {
       items.push({
         label: "Info",
@@ -2091,7 +2122,7 @@ export class PluginBrowser {
     const isRead = source && offer && same(source, offer) && source.scope === offer.scope;
     return isRead ? undefined : source;
   }
-  /** A marketplace can outlive its last declaration when another plugin needs it. */
+  /** Reads current holders when the marketplace outlives its last declaration. */
   private async readRetention(page: MarketPage): Promise<void> {
     const { market } = page;
     const epoch = ++this.epoch;
@@ -2108,15 +2139,15 @@ export class PluginBrowser {
     }
 
     this.reading = false;
-    const retention =
-      preview.kind === "known" && preview.sourceKey === market.retentionKey && preview.undeclared
-        ? preview.kept.flatMap(({ key, neededBy }) =>
-            neededBy.map(
-              (holder) => "Kept because " + clean(holder) + " needs " + clean(key) + ".",
-            ),
-          )
-        : [];
+    if (this.page !== page) {
+      this.redraw();
+      return;
+    }
+
+    const mark = idOf(this.actions(page)[this.position.cursor]);
+    const retention = retentionLines(preview, market);
     this.position.page = { ...page, market: { ...market, retention } };
+    this.markAction(this.position, mark);
     this.redraw();
   }
   /** Reads the facts that the open page needs after its plugins or their sources changed. */
@@ -3849,8 +3880,13 @@ export class PluginBrowser {
         return isOutdated(outcome) && this.find(page.detail.plugin, page.scope)?.installed === true;
     }
   }
-  /** Goes back from the form that led to the operation. */
+  /** Returns from the operation's form or refreshes the marketplace that ran it directly. */
   private leaveForm(): void {
+    if (this.page.kind === "market") {
+      this.readMissing();
+      return;
+    }
+
     while (isForm(this.page) || this.page.kind === "scopes" || this.page.kind === "market-scopes") {
       this.back();
     }
@@ -4991,7 +5027,9 @@ export class PluginBrowser {
       ["Installed", installed.join(", ") || "none"],
       ["Autoupdate", autoupdateText(market)],
     ];
-    const warnings = marketWarnings(market).map((line) => "    " + line);
+    const warnings = marketWarnings(market, this.width, space - this.items.length - 2).map(
+      (line) => "    " + line,
+    );
     const tall = space - this.items.length - warnings.length - 1 >= fields.length;
     const rows = tall
       ? this.fields(fields)
