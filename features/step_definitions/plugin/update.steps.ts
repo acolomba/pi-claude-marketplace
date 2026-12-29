@@ -4,14 +4,24 @@
  */
 
 import assert from "node:assert/strict";
-import { mkdir, readFile, stat, writeFile } from "node:fs/promises";
+import { lstat, mkdir, readFile, rename, stat, writeFile } from "node:fs/promises";
 import path from "node:path";
 
-import { type DataTable, Given, Then } from "@cucumber/cucumber";
+import { type DataTable, Given, Then, When } from "@cucumber/cucumber";
 
 import { writePublishedPluginFile } from "../../lib/published-marketplace.ts";
 
 import type { ScenarioWorld } from "../../support/world.ts";
+
+function skillTarget(world: ScenarioWorld, scope: string, plugin: string, skill: string): string {
+  return path.join(
+    world.scopeRoot(scope),
+    "pi-claude-marketplace",
+    "resources",
+    "skills",
+    `${plugin}-${skill}`,
+  );
+}
 
 Given(
   "the published plugin {string} of the marketplace {string} adds the skill {string} over a file in the {word} scope",
@@ -29,17 +39,26 @@ Given(
       path.join("skills", skill, "SKILL.md"),
       text,
     );
-    const targetDirectory = path.join(
-      this.scopeRoot(scope),
-      "pi-claude-marketplace",
-      "resources",
-      "skills",
-    );
-    const target = path.join(targetDirectory, `${plugin}-${skill}`);
-    await mkdir(targetDirectory, { recursive: true });
+    const target = skillTarget(this, scope, plugin, skill);
+    await mkdir(path.dirname(target), { recursive: true });
     await writeFile(target, "User-owned skill notes.\n", { flag: "wx" });
     assert.strictEqual(await readFile(source, "utf8"), text);
     assert.strictEqual((await stat(target)).isFile(), true);
+  },
+);
+
+When(
+  "the user moves the file blocking the skill {string} of the plugin {string} in the {word} scope aside",
+  async function (this: ScenarioWorld, skill: string, plugin: string, scope: string) {
+    const target = skillTarget(this, scope, plugin, skill);
+    const aside = path.join(this.scopeRoot(scope), "skill-notes.txt");
+    assert.ok((await lstat(target)).isFile());
+    const notes = "User-owned skill notes.\n";
+    assert.equal(await readFile(target, "utf8"), notes);
+    await assert.rejects(lstat(aside), { code: "ENOENT" });
+    await rename(target, aside);
+    await assert.rejects(lstat(target), { code: "ENOENT" });
+    assert.equal(await readFile(aside, "utf8"), notes);
   },
 );
 
