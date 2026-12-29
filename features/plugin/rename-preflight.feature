@@ -443,7 +443,7 @@ Feature: Plugin rename preflight
       {
         "name": "fixtures",
         "owner": { "name": "features" },
-        "plugins": [{"name":"new","source":"./plugins/new","version":"1.0.0"}],
+        "plugins": [{"name":"new","source":"./plugins/new","version":"1.0.0","defaultEnabled":false}],
         "renames": {"old":"new"}
       }
       """
@@ -481,6 +481,9 @@ Feature: Plugin rename preflight
     Then the result lists these plugins:
       | marketplace name | marketplace scope | id           | name | status    | reasons | scope   | version |
       | fixtures         | project           | new@fixtures | new  | installed |         | project | 1.0.0   |
+    Then the "claude-plugins.json" file of the project scope declares these plugins:
+      | id           |
+      | new@fixtures |
     Then the installation record of the project scope holds these plugins:
       | id           | version | enabled |
       | new@fixtures | 1.0.0   | true    |

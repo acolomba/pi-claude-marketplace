@@ -508,6 +508,18 @@ function classifyDeclaredPlugin(
   }
 
   const recorded = recordedKeys.has(recordKey);
+  const owner = ownValue(state.marketplaces, marketplace);
+  if (!recorded && owner?.pendingReplacements?.includes(plugin)) {
+    acc.install.push({
+      scope,
+      plugin,
+      marketplace,
+      configSource: declared.source,
+      retryReplacement: true,
+      ...(enabledExplicitFalse && { disabledKey: key }),
+    });
+    return;
+  }
 
   if (enabledExplicitFalse) {
     // WR-05 convergence: the terminal state of a successful disable is
@@ -522,17 +534,7 @@ function classifyDeclaredPlugin(
     // is NOT already disabled (artifacts still materialised) needs the action --
     // symmetric with the enable branch's "recorded + enabled" steady state
     // below.
-    const owner = ownValue(state.marketplaces, marketplace);
     const record = ownValue(owner?.plugins, plugin);
-    if (!recorded && owner?.pendingReplacements?.includes(plugin)) {
-      acc.install.push({
-        scope,
-        plugin,
-        marketplace,
-        configSource: declared.source,
-        disabledKey: key,
-      });
-    }
 
     if (recorded && record !== undefined && !isRecordedButDisabled(record)) {
       // Declared-disabled but still materialised: drop artifacts without
@@ -557,7 +559,7 @@ function classifyDeclaredPlugin(
   // consequence-disable is structurally indistinguishable from an ordinary
   // declared-enabled / recorded-disabled divergence, so without it every
   // reload would re-enable a record the same reload then disables again.
-  const record = ownValue(ownValue(state.marketplaces, marketplace)?.plugins, plugin);
+  const record = ownValue(owner?.plugins, plugin);
   if (
     record !== undefined &&
     isRecordedButDisabled(record) &&

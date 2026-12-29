@@ -13551,6 +13551,47 @@ for (const missing of [true, false]) {
   });
 }
 
+test("retrying a rename keeps a bare declaration enabled despite the new default", async (t) => {
+  // arrange
+  const { cwd, project } = await seedDeclaredScope(
+    t,
+    "retry-default",
+    { old: { skill: "clean" }, next: { skill: "clean" } },
+    { "old@mp": {} },
+    { old: {} },
+  );
+  await writeUnder(
+    path.join(cwd, "mp-src", ".claude-plugin", "marketplace.json"),
+    JSON.stringify({
+      name: "mp",
+      owner: { name: "fixtures" },
+      plugins: [{ name: "next", source: "./plugins/next", defaultEnabled: false }],
+      renames: { old: "next" },
+    }),
+  );
+  const blocker = path.join(project.skillsTargetDir, "next-tool");
+  await writeUnder(blocker, "kept");
+  const { ctx, verifyBoundary } = createNotificationBoundary(2);
+
+  // act
+  await applyReconcile({ ctx, run: runWithNothingLoaded(), cwd, scope: "project" });
+  const interrupted = (await loadState(project.extensionRoot)).marketplaces.mp;
+  await rm(blocker);
+  await applyReconcile({ ctx, run: runWithNothingLoaded(), cwd, scope: "project" });
+
+  // assert
+  assert.deepEqual(interrupted?.plugins, {});
+  assert.deepEqual(interrupted?.pendingReplacements, ["next"]);
+  const rebuilt = (await loadState(project.extensionRoot)).marketplaces.mp;
+  assert.equal(rebuilt?.plugins.next?.enabled, true);
+  assert.deepEqual(rebuilt?.pendingReplacements, []);
+  const config = JSON.parse(await readFile(project.baseConfigJsonPath, "utf8")) as {
+    plugins: unknown;
+  };
+  assert.deepEqual(config.plugins, { "next@mp": {} });
+  verifyBoundary();
+});
+
 async function seedPinnedRename(t: TestContext, mode: string) {
   setGitHubBaseUrl(t, undefined);
   const retry = mode === "retry";

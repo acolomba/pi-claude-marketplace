@@ -459,8 +459,8 @@ const MARKETPLACE_RECORD_SCHEMA = Type.Object({
   // SPLIT-01 / D-12: `autoupdate` field REMOVED from MARKETPLACE_RECORD_SCHEMA.
   // It lives in CONFIG_SCHEMA (per-marketplace config entry) now.
   plugins: Type.Record(Type.String(), PLUGIN_INSTALL_RECORD_SCHEMA),
-  // A disabled declaration alone cannot distinguish an interrupted move
-  // from a plugin the user has never installed.
+  // Retry interrupted moves as declared, even when a bare entry would
+  // otherwise take the replacement's default or a disabled one would be skipped.
   pendingReplacements: Type.Optional(Type.Array(Type.String())),
 });
 

@@ -493,7 +493,7 @@ async function applyOnePluginUninstall(
   try {
     const result = await uninstallPlugin({
       ...(op.keepData && { keepData: true }),
-      ...(replacement?.disabledKey && { pendingReplacement: replacement.plugin }),
+      ...(replacement && { pendingReplacement: replacement.plugin }),
       ctx: opts.ctx,
       run: opts.run,
       scope: op.scope,
@@ -736,7 +736,9 @@ async function applyPluginInstalls(
       // untouched: the install's own precedence gate answers only the absent
       // key. D-NBC-04 / RST-07: the reset rebuild asks for no stamp, so a bare
       // entry installs enabled, as declared, and no config is written.
-      applyDefaultEnabled: opts.installAsDeclared !== true && op.replaces === undefined,
+      // A retry is still a rename even after the old record has gone.
+      applyDefaultEnabled:
+        opts.installAsDeclared !== true && op.replaces === undefined && !op.retryReplacement,
       // D-NBC-04 / RST-03: the rebuild lands an entry declared `enabled:
       // false` disabled. A replacement honors the same choice (D-CPL5-09).
       ...(op.disabledKey && { declaredKey: op.disabledKey }),

@@ -1010,6 +1010,32 @@ Feature: Plugin catalog renames
       | id           |
       | old@fixtures |
     Then the installation record of the project scope holds no plugins
+    When the user moves the local config back into the project scope after the failed reset
+    When the user runs "/claude:plugin reset --scope project"
+    Then the result has these fields:
+      | kind                | reconcile-applied-cascade |
+      | severity            | info                      |
+      | needs reload        | true                      |
+      | tally label         | Reset                     |
+      | tally failures      | 0                         |
+      | tally warnings      | 0                         |
+      | tally success count | 4                         |
+    Then the results list these marketplaces and plugins:
+      | marketplace name | marketplace scope | marketplace status | id            | name | status    | reasons | scope   | version | cause chain                                    | cause truncated | leaks | rollback partial |
+      | fixtures         | project           | added              | old@fixtures  | old  | skipped   | renamed | project |         | renamed to "new" in the marketplace "fixtures" | false           |       |                  |
+      | fixtures         | project           | added              | new@fixtures  | new  | installed |         | project | 1.0.0   |                                                |                 |       |                  |
+      | fixtures         | project           | added              | gone@fixtures | gone | disabled  |         | project | 1.0.0   |                                                |                 |       |                  |
+    Then the "claude-plugins.json" file of the project scope declares these plugins:
+      | id            | enabled |
+      | new@fixtures  |         |
+      | gone@fixtures | false   |
+    Then the "claude-plugins.local.json" file of the project scope declares these plugins:
+      | id           |
+      | new@fixtures |
+    Then the installation record of the project scope holds these plugins:
+      | id            | version | enabled |
+      | gone@fixtures | 1.0.0   | false   |
+      | new@fixtures  | 1.0.0   | true    |
 
   Scenario: Resetting installs a renamed plugin under its new name
     Given the user has run "/claude:plugin install old@fixtures --scope project"

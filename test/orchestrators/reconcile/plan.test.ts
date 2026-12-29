@@ -891,6 +891,7 @@ describe("planReconcile", () => {
         plugin: "next",
         marketplace: "marketplace",
         configSource: "base",
+        retryReplacement: true,
         disabledKey: "next@alias",
       },
     ]);
