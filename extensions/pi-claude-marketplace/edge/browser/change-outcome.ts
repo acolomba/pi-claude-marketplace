@@ -53,7 +53,7 @@ export type ReinstallOutcome =
     }
   /** A reinstall leaves a disabled plugin as it is (ENBL-05). */
   | { readonly kind: "disabled" }
-  | Extract<UpdateOutcome, { readonly kind: "held" | "gone" }>;
+  | Extract<UpdateOutcome, { readonly kind: "held" | "gone" | "offer-changed" }>;
 
 export type ChangeOutcome = Refusal | UpdateOutcome | ReinstallOutcome;
 
@@ -173,7 +173,9 @@ export function reinstallOutcome(
   }
 
   const stayed = updateOutcome(row, recorded);
-  return stayed?.kind === "held" || stayed?.kind === "gone" ? stayed : undefined;
+  return stayed?.kind === "held" || stayed?.kind === "gone" || stayed?.kind === "offer-changed"
+    ? stayed
+    : undefined;
 }
 
 /** Whether a plugin stayed as it was and its row does not say at which version. */

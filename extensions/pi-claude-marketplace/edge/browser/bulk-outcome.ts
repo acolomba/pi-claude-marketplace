@@ -116,7 +116,9 @@ function memberOf({ row, scope }: CommandRow, id: string, endOf = updateEnd): Bu
     name: row.name,
     kind,
     reasons: row.reasons,
-    isPartial: kind === "done" && lostParts.some((reason) => row.reasons.includes(reason)),
+    isPartial:
+      (kind === "done" || row.status === "installed") &&
+      lostParts.some((reason) => row.reasons.includes(reason)),
     lines: kind === "current" ? [] : [id + " [" + scope + "]: " + text, ...causes],
   };
 }
@@ -472,6 +474,12 @@ function leadText(report: BulkReport, command: BulkChange, market: string): stri
     : idleText(report, command, market);
 }
 
+/** Puts the warning before names and versions can fill both rows of the notice. */
+export function omissionWarning(members: readonly BulkMember[]): string[] {
+  const partial = members.filter(({ isPartial }) => isPartial);
+  return partial.length ? ["⚠ Content left out: " + listOf(partial) + "."] : [];
+}
+
 /**
  * The result of a command on several plugins, as a line and what its message adds.
  * `market` is the marketplace that the command names, with its scope where another one
@@ -489,7 +497,6 @@ export function bulkText(report: BulkReport, command: BulkChange, market: string
     ["Needs Partial", of("needs-partial")],
     ["Disabled, not installed", of("recorded")],
     ["Disabled, not reinstalled", isAllDisabled(report) ? [] : of("disabled")],
-    ["Content left out", of("done").filter(({ isPartial }) => isPartial)],
     ["No longer offered", of("gone")],
     ["Held", of("held")],
     ["Failed", failed],
@@ -497,6 +504,7 @@ export function bulkText(report: BulkReport, command: BulkChange, market: string
   ] as const;
   return {
     text: [
+      ...omissionWarning(members),
       leadText(report, command, market),
       ...groups
         .filter(([, plugins]) => plugins.length)

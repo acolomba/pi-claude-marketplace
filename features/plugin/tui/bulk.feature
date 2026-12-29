@@ -172,7 +172,7 @@ Feature: Plugin TUI bulk
       Reinstall plugins
       Enable autoupdate
       Remove marketplace
-      ✓ Updated 2 plugins of tools. Content left out: lib.
+      ✓ ⚠ Content left out: lib. Updated 2 plugins of tools.
       Changes applied. Reload now ^R
       """
     Then the installation record of the user scope holds these plugins:
@@ -194,7 +194,7 @@ Feature: Plugin TUI bulk
     Then the plugin browser shows these rows:
       """
       ‹ Message
-      Updated 2 plugins of tools. Content left out: lib.
+      ⚠ Content left out: lib. Updated 2 plugins of tools.
       app@tools [user]: 1.0.0 → 2.0.0.
       lib@tools [user]: 1.0.0 → 2.0.0. Content left out (unsupported hooks).
       Scope: [user]
@@ -755,7 +755,7 @@ Feature: Plugin TUI bulk
       Update plugins
       ❯ Reinstall plugins
       Prune unused dependencies
-      ✓ Reinstalled 2 plugins. Disabled, not reinstalled: off. Content left out: lib.
+      ✓ ⚠ Content left out: lib. Reinstalled 2 plugins. Disabled, not reinstalled: off.
       Changes applied. Reload now ^R
       """
     Then the installation record of the project scope holds these plugins:
@@ -779,7 +779,7 @@ Feature: Plugin TUI bulk
     Then the plugin browser shows these rows:
       """
       ‹ Message
-      Reinstalled 2 plugins. Disabled, not reinstalled: off. Content left out: lib.
+      ⚠ Content left out: lib. Reinstalled 2 plugins. Disabled, not reinstalled: off.
       app@tools [project]: reinstalled.
       lib@tools [project]: 1.0.0 → 2.0.0. Content left out (unsupported hooks).
       off@tools [project]: disabled. Nothing reinstalled.

@@ -14,12 +14,15 @@ import { cut, safeProse } from "./browser-text.ts";
 export function noticeRows({
   text,
   isError,
+  hasOmissions,
   pointer,
   width,
   rows,
 }: {
   readonly text: string;
   readonly isError: boolean;
+  /** Put the warning before the name and versions when the notes might be cut. */
+  readonly hasOmissions?: boolean;
   /** Whether the message of the result offers a new attempt. */
   readonly pointer: boolean;
   /** The columns of the terminal. */
@@ -28,7 +31,8 @@ export function noticeRows({
 }): string[] {
   const wrap = (value: string) => wrapTextWithAnsi(value, width - 5);
   const full = wrap(text);
-  const lines = full.length > 2 ? wrap("See Messages. " + text) : full;
+  const warning = hasOmissions && full.length > rows ? "⚠ Content left out. " : "";
+  const lines = warning || full.length > 2 ? wrap(warning + "See Messages. " + text) : full;
   const whole = lines.slice(0, rows - 1);
   const rest = lines.slice(rows - 1).join(" ");
   const mark = isError ? "⊘ " : "✓ ";

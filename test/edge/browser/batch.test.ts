@@ -803,6 +803,29 @@ describe("runBatch", () => {
   });
 
   const gone = { success: false, reload: false, outcome: undefined } as const;
+  test("an install with omissions warns even when all the plugins were installed", async () => {
+    // arrange
+    const steps = planBatch([project], [app, kit], chosen);
+    const partial = result({
+      hasOmissions: true,
+      outcome: { kind: "partial", omitted: ["unsupported hooks"] },
+      notes: ["Omitted: unsupported hooks."],
+    });
+
+    // act
+    const ends = await runAll(steps, ({ plugin }) =>
+      Promise.resolve(plugin === "app" ? partial : result()),
+    );
+    const report = batchText(ends, "project", "", () => true);
+
+    // assert
+    assert.deepEqual(report, {
+      text: "⚠ Content left out. Installed 2 plugins.",
+      causes: ["app@tools: Omitted: unsupported hooks."],
+      isError: false,
+    });
+  });
+
   for (const { title, first, kind, lines, reason = "" } of [
     { title: "installed", first: result(), kind: "installed", lines: [] },
     {

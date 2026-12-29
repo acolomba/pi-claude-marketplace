@@ -756,6 +756,35 @@ describe("PBM-04: a named marketplace update", () => {
     });
   });
 
+  test("warns before the list of automatic updates without retrying a successful plugin", async () => {
+    // arrange
+    const plugins = [
+      {
+        name: "app",
+        status: "partially-installed",
+        from: "1.0.0",
+        version: "2.0.0",
+        reasons: ["unsupported hooks", "unsupported component"],
+        severity: "warning",
+        needsReload: true,
+      },
+    ] as const;
+    const items = await saying([{ ...updated, plugins }]);
+
+    // act
+    const result = updateEnd(items, command, [record], [record]);
+
+    // assert
+    assert.deepEqual(result, {
+      text: "⚠ Content left out: app. Updated marketplace tools. Plugins updated: app 1.0.0 → 2.0.0.",
+      causes: [
+        "app@tools [user]: 1.0.0 → 2.0.0. Content left out (unsupported component, unsupported hooks).",
+      ],
+      isError: false,
+      mayRetry: false,
+    });
+  });
+
   test("shortens a list of names but keeps a line for every plugin", async () => {
     // arrange
     const plugins = ["a", "b", "c", "d"].map(
@@ -776,9 +805,54 @@ describe("PBM-04: a named marketplace update", () => {
     // assert
     assert.equal(
       result.text,
-      "Updated marketplace tools. Plugins updated: a, b, c and 1 more. Content left out: a, b, c and 1 more.",
+      "⚠ Content left out: a, b, c and 1 more. Updated marketplace tools. Plugins updated: a, b, c and 1 more.",
     );
     assert.equal(result.causes.length, 4);
+  });
+
+  test("keeps Retry for a failure beside a partial success and a full success", async () => {
+    // arrange
+    const plugins = [
+      {
+        name: "opt",
+        status: "updated",
+        from: "1.0.0",
+        to: "2.0.0",
+        dependencies: [],
+        severity: "info",
+        needsReload: true,
+      },
+      {
+        name: "lib",
+        status: "partially-installed",
+        reasons: ["unsupported mcp"],
+        severity: "warning",
+        needsReload: true,
+      },
+      {
+        name: "broken",
+        status: "failed",
+        reasons: ["source missing"],
+        severity: "error",
+        needsReload: false,
+      },
+    ] as const;
+    const items = await saying([{ ...updated, plugins }]);
+
+    // act
+    const result = updateEnd(items, command, [record], [record]);
+
+    // assert
+    assert.deepEqual(result, {
+      text: "⚠ Content left out: lib. Updated marketplace tools. Plugins updated: opt 1.0.0 → 2.0.0, lib. Plugins failed: broken.",
+      causes: [
+        "opt@tools [user]: 1.0.0 → 2.0.0.",
+        "lib@tools [user]: updated. Content left out (unsupported mcp).",
+        "broken@tools [user]: source missing.",
+      ],
+      isError: true,
+      mayRetry: true,
+    });
   });
 
   test("a held plugin needs attention but cannot be retried", async () => {

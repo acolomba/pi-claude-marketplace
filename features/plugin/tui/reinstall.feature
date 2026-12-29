@@ -75,11 +75,13 @@ Feature: Plugin TUI reinstall
     Then the plugin browser shows these rows:
       """
       ‹ Reinstall · lib
+      Update available: 1.0.0 → 2.0.0
       Scope: Project (this repository)
       Configuration: Base
       ❯ [ ] Keep data
       Without it, the plugin's saved data is deleted.
       The offered version leaves parts out: unsupported hooks.
+      ⊖ Hook: ConfigChange · unsupported
       Reinstall
       """
     Then both scopes' declarations and staged files are unchanged
@@ -200,12 +202,92 @@ Feature: Plugin TUI reinstall
       ❯ Reinstall
       Uninstall
       Info
-      ✓ Reinstalled lib: 1.0.0 → 2.0.0. Unsupported content left out; see Info. Data kept.
+      ✓ Reinstalled lib: 1.0.0 → 2.0.0. Omitted: unsupported hooks. Data kept.
       Changes applied. Reload now ^R
       """
     Then the installation record of the project scope holds these plugins:
       | id        | version | enabled |
       | lib@tools | 2.0.0   | true    |
+
+  Scenario: Reinstall asks again when the offered plugin loses another component
+    Given the marketplace "tools" is published as a dir source
+    Given the marketplace "tools" offers these plugins:
+      | name | version |
+      | app  | 1.0.0   |
+    Given the marketplace "tools" is added to the project scope
+    Given the user has run "/claude:plugin install app@tools --scope project"
+    Given the plugin "app@tools" has written the file "notes.txt" with the text "Notes of app" to its data directory in the project scope
+    When the user opens the plugin picker with "/claude:plugin browse" in pi's terminal
+    When the user presses "Right Enter Down Down Enter Space" in the plugin browser
+    Then the plugin browser shows these rows:
+      """
+      ‹ Reinstall · app
+      Scope: Project (this repository)
+      Configuration: Base
+      ❯ [x] Keep data
+      Without it, the plugin's saved data is deleted.
+      Reinstall
+      """
+    When the marketplace "tools" offers these plugins:
+      | name | version |
+      | app  | 2.0.0   |
+    When the published plugin "app" of the marketplace "tools" has these hooks, each recording its runs:
+      | name   | event        | matcher |
+      | notice | ConfigChange |         |
+    When the user notes both scopes' declarations and staged files
+    When the user presses "End Enter" in the plugin browser
+    Then the plugin browser shows these rows:
+      """
+      ‹ Reinstall · app
+      Update available: 1.0.0 → 2.0.0
+      Scope: Project (this repository)
+      Configuration: Base
+      ❯ [x] Keep data
+      Without it, the plugin's saved data is deleted.
+      The offered version leaves parts out: unsupported hooks.
+      ⊖ Hook: ConfigChange · unsupported
+      Reinstall
+      ⊘ The offer changed. Check it again.
+      """
+    When the user presses "Escape" in the plugin browser
+    Then both scopes' declarations and staged files are unchanged
+    Then the installation record of the project scope holds these plugins:
+      | id        | version | enabled |
+      | app@tools | 1.0.0   | true    |
+    When another process holds the state lock of the project scope
+    When the user presses "Enter Space End Enter" in the plugin browser
+    Then the plugin browser waits until it says "⊘ Reinstall failed for app: lock held. See Messages."
+    When the user presses "Escape Right Right Enter" in the plugin browser
+    When the other process releases the state lock of the project scope
+    When the marketplace "tools" offers these plugins:
+      | name | version |
+      | app  | 3.0.0   |
+    When the published plugin "app" of the marketplace "tools" has these hooks, each recording its runs:
+      | name   | event        | matcher |
+      | notice | ConfigChange |         |
+      | folder | CwdChanged   |         |
+    When the user presses "Down Enter" in the plugin browser
+    Then the plugin browser shows these rows:
+      """
+      ‹ Reinstall · app
+      Update available: 1.0.0 → 3.0.0
+      Scope: Project (this repository)
+      Configuration: Base
+      ❯ [x] Keep data
+      Without it, the plugin's saved data is deleted.
+      The offered version leaves parts out: unsupported hooks.
+      ⊖ Hook: ConfigChange · unsupported
+      ⊖ Hook: CwdChanged · unsupported
+      Reinstall
+      ⊘ The offer changed. Check it again.
+      """
+    Then both scopes' declarations and staged files are unchanged
+    Then the reinstall has kept the file "notes.txt" with the text "Notes of app" of "app@tools" in the project scope
+    When the user presses "End Enter" in the plugin browser
+    Then the installation record of the project scope holds these plugins:
+      | id        | version | enabled |
+      | app@tools | 3.0.0   | true    |
+    Then the reinstall has kept the file "notes.txt" with the text "Notes of app" of "app@tools" in the project scope
 
   Scenario: Reinstall needs no network
     Given the git repository "app" holds these plugins:

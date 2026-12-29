@@ -137,8 +137,8 @@ describe("The result of an update of several plugins", () => {
         moved("app"),
       ],
       text:
-        "Updated 2 plugins. Needs Partial: lib. Disabled, not installed: off. " +
-        "Content left out: fan. No longer offered: gone. Held: dep. Failed: bad.",
+        "⚠ Content left out: fan. Updated 2 plugins. Needs Partial: lib. Disabled, not installed: off. " +
+        "No longer offered: gone. Held: dep. Failed: bad.",
       isError: true,
       causes: [
         "bad@tools [project]: source missing.",
@@ -157,7 +157,7 @@ describe("The result of an update of several plugins", () => {
         ...["one", "two", "three"].map((name) => partly(name, "lsp")),
         ...["four", "five"].map((name) => inUser(partly(name, "lsp"))),
       ],
-      text: "Updated 5 plugins. Content left out: one, two, three and 2 more.",
+      text: "⚠ Content left out: one, two, three and 2 more. Updated 5 plugins.",
       causes: [
         "one@tools [project]: 1.0.0 \u2192 2.0.0. Content left out (lsp).",
         "two@tools [project]: 1.0.0 \u2192 2.0.0. Content left out (lsp).",
@@ -279,7 +279,7 @@ describe("The result of an update of several plugins", () => {
       ],
       events: eventsOf([target("app")]),
       notes: ["A notice of the command."],
-      text: "Updated 1 plugin.",
+      text: "⚠ Content left out: new@tools. Updated 1 plugin.",
       causes: [
         app,
         "new@tools [project]: installed. Content left out (lsp).",
@@ -631,7 +631,7 @@ describe("The result of a reinstall of several plugins", () => {
     {
       title: "five plugins that lost content",
       rows: fails.map((name) => again(name, "2.0.0", "unsupported hooks")),
-      text: "Reinstalled 5 plugins. Content left out: one, two, three and 2 more.",
+      text: "⚠ Content left out: one, two, three and 2 more. Reinstalled 5 plugins.",
       causes: fails.map(
         (name) =>
           name + "@tools [project]: 1.0.0 \u2192 2.0.0. Content left out (unsupported hooks).",
@@ -753,7 +753,7 @@ describe("The commands of a new attempt together", () => {
     {
       title: "that all did it",
       ends: [ended("app", moved("app")), ended("kit", partly("kit", "unsupported hooks"))],
-      text: "Updated 2 plugins. Content left out: kit.",
+      text: "⚠ Content left out: kit. Updated 2 plugins.",
       causes: [
         app,
         "kit@tools [project]: 1.0.0 \u2192 2.0.0. Content left out (unsupported hooks).",

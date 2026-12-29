@@ -93,6 +93,7 @@ import type {
   ReinstallReinstalledOutcome,
 } from "../types.ts";
 import type { CandidateReport } from "./materialize-latest.ts";
+import type { ShownOffer } from "./omitted-parts.ts";
 import type { ReinstallPhaseFailure } from "./reinstall-record.ts";
 import type { ReinstallPluginsTarget, ReinstallTargetSelection } from "./reinstall-targets.ts";
 import type { StagingDiagnostic } from "./staging-diagnostics.ts";
@@ -134,6 +135,7 @@ export interface ReinstallPluginOptions {
    * other caller that omits it, is never refused.
    */
   readonly named?: boolean;
+  readonly shownOffer?: ShownOffer;
   /** D-RG17-17: keep the plugin's data directory. Omission is the deletion default. */
   readonly keepData?: boolean;
   /**
@@ -170,6 +172,7 @@ export interface ReinstallPluginsOptions {
   readonly scope?: Scope;
   readonly cwd: string;
   readonly target: ReinstallPluginsTarget;
+  readonly shownOffer?: ShownOffer;
   readonly local?: boolean;
   /** D-RG17-17: `--keep-data`, forwarded to every per-plugin reinstall. */
   readonly keepData?: boolean;
@@ -578,6 +581,7 @@ async function reinstallPluginsWith(
       render: "none",
       ...(opts.local === true && { local: true }),
       ...(opts.target.kind === "plugin" && { named: true }),
+      ...(opts.shownOffer !== undefined && { shownOffer: opts.shownOffer }),
       ...(opts.keepData === true && { keepData: true }),
       transportContext: targetContext,
       ...(opts.stateTransaction !== undefined && { stateTransaction: opts.stateTransaction }),

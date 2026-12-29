@@ -101,6 +101,7 @@ import type { CommandRow, RestEnd } from "../../browser/bulk-outcome.ts";
 import type { SubcommandHandler } from "../../router.ts";
 import type { FetchHandler } from "./fetch.ts";
 import type { PruneHandler } from "./prune.ts";
+import type { ReinstallHandler } from "./reinstall.ts";
 import type { UninstallHandler } from "./uninstall.ts";
 import type { UpdateHandler } from "./update.ts";
 import type { TuiMouseEvent } from "@earendil-works/pi-tui";
@@ -120,7 +121,7 @@ export interface BrowseActionHandlers extends MarketActionHandlers {
   readonly enable: SubcommandHandler;
   readonly disable: SubcommandHandler;
   readonly update: UpdateHandler;
-  readonly reinstall: SubcommandHandler;
+  readonly reinstall: ReinstallHandler;
   readonly fetch: FetchHandler;
   readonly prune: PruneHandler;
   readonly reload: SubcommandHandler;
@@ -302,6 +303,11 @@ function selectedHandler(
     };
     return (input, context, capture, view) =>
       handlers.update(input, context, capture, view, browser);
+  }
+
+  if (selection.action === "reinstall" && shownOffer !== "any") {
+    return (input, context, capture, view) =>
+      handlers.reinstall(input, context, capture, view, { shownOffer });
   }
 
   return handlers[selection.action];
@@ -582,15 +588,30 @@ function changeFailure(
   return { ...fallback, notes: otherNotes(target, others), failure: named };
 }
 
+/** Only content lost in a completed operation counts, including a dependency's. */
+function hasOmissions(facts: readonly (CommandRow | string)[]): boolean {
+  return facts.some(
+    (fact) =>
+      typeof fact !== "string" &&
+      ["installed", "partially-installed", "updated", "reinstalled"].includes(fact.row.status) &&
+      fact.row.reasons.some((reason) => lostParts.includes(reason)),
+  );
+}
+
 /** The notes of a plugin that is there now. What Pi left out comes first. */
 function partialNotes(target: CommandRow, facts: readonly (CommandRow | string)[]): string[] {
   const { row } = target;
-  const outcome = installOutcome(row.status, row.reasons);
-  const omitted = outcome?.kind === "partial" ? outcome.omitted : [];
-  const reasons = row.reasons.filter((reason) => !omitted.includes(reason));
+  const omitted = lostParts.filter((reason) => row.reasons.includes(reason));
+  const reasons = row.reasons.filter(
+    (reason) => reason !== "data kept" && !omitted.includes(reason),
+  );
   const kept = { ...target, row: { ...row, reasons } };
   const others = facts.map((fact) => (fact === target ? kept : fact));
-  return [...omissionNotes(omitted), ...actionNotes(others, kept)];
+  return [
+    ...omissionNotes(omitted),
+    ...(row.reasons.includes("data kept") ? ["Data kept."] : []),
+    ...actionNotes(others, kept),
+  ];
 }
 
 /** Reads the row of an install. Only this function says how an install ended (PBL-01). */
@@ -604,9 +625,13 @@ function installResult(
   const ended = { ...fallback, outcome };
   switch (outcome?.kind) {
     case "installed":
-      return { ...ended, success: true, notes: actionNotes(facts, target) };
     case "partial":
-      return { ...ended, success: true, notes: partialNotes(target, facts) };
+      return {
+        ...ended,
+        success: true,
+        hasOmissions: hasOmissions(facts),
+        notes: partialNotes(target, facts),
+      };
 
     case "unavailable":
       return {
@@ -700,21 +725,6 @@ function refusedResult(
     : undefined;
 }
 
-/** What a reinstall left out and what it kept, before what else its command said. */
-function reinstallNotes(target: CommandRow, facts: readonly (CommandRow | string)[]): string[] {
-  const { row } = target;
-  const omitted = lostParts.filter((reason) => row.reasons.includes(reason));
-  const reasons = row.reasons.filter(
-    (reason) => reason !== "data kept" && !omitted.includes(reason),
-  );
-  return [
-    ...(omitted.length ? ["Unsupported content left out; see Info."] : []),
-    ...(row.reasons.includes("data kept") ? ["Data kept."] : []),
-    ...targetNotes({ ...row, reasons }),
-    ...otherNotes(target, facts),
-  ];
-}
-
 /**
  * Reads the row of an Update or a Reinstall. Another row of the command never decides.
  * `recorded` is the version of the record after the command, once somebody read it.
@@ -732,9 +742,9 @@ function moveResult(
   // UPDT-02: names the plugin whose range held the move back, or chose an older version.
   const causes = row.failure?.cause?.causeChain ?? [];
   if (change?.kind === "updated" || change?.kind === "reinstalled") {
-    const done = isUpdate ? partialNotes(target, facts) : reinstallNotes(target, facts);
+    const done = partialNotes(target, facts);
     const notes = [...done, ...causes.map((cause) => cause + ".")];
-    return { ...fallback, change, success: true, notes };
+    return { ...fallback, change, success: true, hasOmissions: hasOmissions(facts), notes };
   }
 
   if (change) {
@@ -1214,7 +1224,7 @@ export function makeBrowseHandler(
     }
 
     /**
-     * Runs an update against the offer that its form showed, or a reinstall. A row that says
+     * Checks an update or reinstall against the offer its form showed. A row that says
      * why the plugin stayed can leave out the version, so the record tells it. That read uses
      * no network.
      */
@@ -1294,7 +1304,7 @@ export function makeBrowseHandler(
       }
 
       if (selection.action !== "update") {
-        const items = await runSelection(handlers, selection, ctx, run);
+        const items = await runSelection(handlers, selection, ctx, run, { shownOffer: "any" });
         return selection.action === "prune"
           ? pruneResult(items, selection.dryRun === true)
           : reinstallResult(items);
@@ -1352,16 +1362,12 @@ export function makeBrowseHandler(
                 return inspectPlugin(selection, check !== undefined);
               }
 
-              if (selection.action === "update") {
+              if (selection.action === "update" || selection.action === "reinstall") {
                 assert(check?.kind === "update");
                 return movePlugin(selection, check.shownOffer);
               }
 
               assert(check?.kind === undefined);
-              if (selection.action === "reinstall") {
-                return movePlugin(selection);
-              }
-
               const checked = check && (await checkOffer(selection, check));
               if (checked?.result) {
                 return checked.result;

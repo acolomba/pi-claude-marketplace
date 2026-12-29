@@ -125,7 +125,7 @@ function optionRows({ options = [] }: PluginInfoRow): string[] {
 }
 
 /** The hooks and servers that Pi leaves out, one on each row. */
-function omissionRows(info: PluginInfoRow): string[] {
+export function omissionRows(info: PluginInfoRow): string[] {
   return leftOut(info).map(
     ({ name, feature }) =>
       "⊖ " + name + " · unsupported" + (feature === undefined ? "" : " \u2014 " + feature),

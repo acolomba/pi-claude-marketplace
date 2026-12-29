@@ -10978,7 +10978,7 @@ describe("Retry of an update or a reinstall", () => {
       offer: undefined,
       first: [...toReinstall, " ", up, right, end, enter],
       selection: { action: "reinstall", ...key, local: true, keepData: true },
-      check: undefined,
+      check: { kind: "update", shownOffer: {} },
     },
   ]) {
     test("PBL-07: repeats " + title + ", also a second time", async () => {
@@ -11041,8 +11041,40 @@ describe("Retry of an update or a reinstall", () => {
       form,
       /❯ \[ \] Keep data\nWithout it, the plugin's saved data is deleted\.\nReinstall/u,
     );
-    const attempt = [{ action: "reinstall", ...key, local: false }, undefined];
+    const attempt = [
+      { action: "reinstall", ...key, local: false },
+      { kind: "update", shownOffer: {} },
+    ];
     assert.deepStrictEqual(ran, [attempt, attempt, attempt]);
+  });
+
+  test("Retry checks the first reinstall offer and waits for approval of any new loss", async () => {
+    // arrange
+    const text = "The offer changed. Check it again.";
+    const { view, ran, state } = mover(inPart, locked, {
+      change: { kind: "offer-changed" },
+      text,
+      success: false,
+      reload: false,
+    });
+    await view.press(...toReinstall, " ", end, enter, ...toMessage);
+    const third = offered({ status: "partially-available", version: "3.0.0" });
+    state.read = () => Promise.resolve(outcome({ info: facts, offer: third }));
+
+    // act
+    const form = await view.press(down, enter);
+    await view.press(escape);
+
+    // assert
+    const attempt = [
+      { action: "reinstall", ...key, local: false, keepData: true },
+      { kind: "update", shownOffer: { row: inPart } },
+    ];
+    assert.deepEqual(ran, [attempt, attempt]);
+    assert.match(form, /‹ Reinstall · fmt\nUpdate available: 1\.0\.0 → 3\.0\.0/u);
+    assert.equal(focusedRow(form), "❯ [x] Keep data");
+    assert.ok(form.includes("⊘ " + text), form);
+    assert.equal(view.session.messages[0]?.mayRetry, false);
   });
 
   test("PBL-07: Retry gives the consent of the first form, and not to an offer it reads itself", async () => {
@@ -13306,6 +13338,20 @@ describe("Retry of a change of several plugins", () => {
     assert.equal(view.session.work, undefined);
   });
 
+  test("the last plugin of a bulk reinstall keeps bulk consent after a new data choice", async () => {
+    // arrange
+    const selection = { action: "reinstall" } as const;
+    const { view, ran } = retrying(selection, [targetOf("fmt")], have("fmt"), outcome());
+
+    // act
+    await view.press(...toFirstMessage, enter, end, enter);
+
+    // assert
+    assert.deepEqual(ran, [
+      [command("reinstall", "fmt", { local: false }), { kind: "update", shownOffer: "any" }],
+    ]);
+  });
+
   test("PBL-07: the last plugin of a bulk reinstall runs with the same choice", async () => {
     // arrange
     const selection = { action: "reinstall", keepData: true } as const;
@@ -13315,7 +13361,9 @@ describe("Retry of a change of several plugins", () => {
     await view.press(...toFirstMessage, enter);
 
     // assert
-    assert.deepStrictEqual(ran, [[command("reinstall", "fmt", { keepData: true }), undefined]]);
+    assert.deepStrictEqual(ran, [
+      [command("reinstall", "fmt", { keepData: true }), { kind: "update", shownOffer: "any" }],
+    ]);
   });
 
   test("PBO-05: a new attempt that ends without a report keeps what was left", async () => {

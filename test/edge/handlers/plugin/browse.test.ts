@@ -2415,6 +2415,7 @@ async function reinstallOfSeveral(
   const handlers = {
     reinstall: (...given: Parameters<typeof reinstall>) => {
       calls.push(given[0]);
+      assert.equal(given[4], undefined);
       return reinstall(...given);
     },
   };
@@ -2967,7 +2968,8 @@ async function reinstallOfAlpha(
   const calls: string[] = [];
   const browser = await mount(cwd, {
     pluginInfo,
-    reinstall: (args, ctx, run) => {
+    reinstall: (args, ctx, run, _view, browserOffer) => {
+      assert.deepEqual(browserOffer, { shownOffer: {} });
       calls.push(args);
       notify(ctx, run, { marketplaces: [{ name: "official", scope: "project", plugins: rows }] });
       return Promise.resolve();
@@ -3026,8 +3028,7 @@ for (const { title, row, expected } of [
       version: "2.0.0",
       reasons: ["data kept", "unsupported hooks", "lsp"],
     },
-    expected:
-      "✓ Reinstalled alpha: 1.0.0 → 2.0.0. Unsupported content left out; see Info. Data kept.",
+    expected: "✓ Reinstalled alpha: 1.0.0 → 2.0.0. Omitted: lsp, unsupported hooks. Data kept.",
   },
   {
     title: "the other reasons of its row after the data",
@@ -3514,7 +3515,7 @@ for (const [row, message] of [
   });
 }
 
-for (const { row, others, lines, isError, reload, mayRetry = false } of [
+for (const { row, others, lines, isError, reload, mayRetry = false, warns = false } of [
   {
     row: {
       name: "alpha",
@@ -3542,6 +3543,7 @@ for (const { row, others, lines, isError, reload, mayRetry = false } of [
     lines: [
       "Installed alpha. Omitted: unsupported hooks, unsupported mcp. Running agents requires pi-subagents. Install pi-subagents to use them. ⚠ Warning hook",
     ],
+    warns: true,
     isError: false,
     reload: true,
   },
@@ -3566,6 +3568,7 @@ for (const { row, others, lines, isError, reload, mayRetry = false } of [
     lines: [
       "Installed alpha. beta@official: Omitted: lsp, unsupported hooks. Running agents requires pi-subagents. Install pi-subagents to use them. ⚠ Warning hook",
     ],
+    warns: true,
     isError: false,
     reload: true,
   },
@@ -3665,6 +3668,10 @@ for (const { row, others, lines, isError, reload, mayRetry = false } of [
       [{ lines, isError, mayRetry }],
     );
     assert.equal(session.reloadDue, reload);
+    assert.equal(
+      browser.view.render(60).join("\n").includes("✓ ⚠ Content left out. See Messages."),
+      warns,
+    );
     await browser.close();
   });
 }
@@ -5290,7 +5297,7 @@ for (const scope of ["project", "user"] as const) {
       assert.equal(
         session.messages[0]?.lines[0],
         own.length > 0
-          ? "Installed beta. Needs Partial: alpha."
+          ? "⚠ Content left out. Installed beta. Needs Partial: alpha."
           : "Needs Partial: alpha, beta. See Selected plugins.",
       );
     });
