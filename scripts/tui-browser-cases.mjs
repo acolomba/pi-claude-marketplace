@@ -443,6 +443,40 @@ const everyStatus = catalog(
 
 const fmt = { market: "extras", name: "fmt", version: "1.0.0" };
 const twoLayers = ["base", "local"];
+const spare = { ...tools(project), name: "spare", allows: "tools" };
+const holders = ["one", "two"].map((name) => ({
+  ...app,
+  name,
+  market: "spare",
+  dependencies: ["lib@tools"],
+}));
+function withHolders(count) {
+  return catalog(
+    [spare, tools(project)],
+    [lib, ...holders],
+    [lib, ...holders.slice(0, count)].map((plugin) => held(project, false, plugin)),
+  );
+}
+
+function retainedDependency(twin) {
+  const dependents = twin ? holders : [{ ...holders[0], name: "top" }];
+  return {
+    ...catalog(
+      [spare, tools(project), ...(twin ? [tools(user)] : [])],
+      [{ ...app, dependencies: ["lib@tools"] }, lib, ...dependents],
+      [
+        held(project),
+        held(project, false, dependents[0]),
+        { ...held(project, false, lib), ...unasked },
+      ],
+    ),
+    sharedCatalog: twin ? "tools" : undefined,
+  };
+}
+
+const firstQuestion = "X Right Right Down Enter End Enter";
+const retrySwitch = "X Right Right Ctrl+A Down Enter Down ";
+const applyWarning = "D-PBT-11. Only Pi checks the declarations before submitting the install.";
 const twoResults = catalog(
   [
     { name: "extras", scope: user },
@@ -467,6 +501,7 @@ const selectedOffers = [
   },
   lintOffer,
 ];
+const review = catalog([tools(user)], [app, kit, lintOffer]);
 const twoOfUser = catalog(
   [{ name: "extras", scope: user }],
   [fmt, lastLib],
@@ -573,6 +608,21 @@ const oneUnused = {
   ),
   uninstalled: ["gone@tools"],
 };
+const fresh = { ...app, name: "fresh" };
+const savedData =
+  "D-PBT-09. Pi denies the cleanup, checks the files and names the affected plugin in Messages.";
+const option = { ...app, name: "opt" };
+const required = { required: true };
+const mode = { ...app, userConfig: { mode: required } };
+const optionalToken = { sensitive: true };
+const disabledMode = (plugin) =>
+  catalog(
+    [tools(project)],
+    [plugin],
+    [{ ...held(project, false, plugin, false), prompt: !!plugin.userConfig.mode.required }],
+  );
+const configure =
+  "D-PBT-16 to D-PBT-18. Only Pi can open Configure options and read or write the selected installation's settings.";
 
 /** Pi leaves out these hooks. */
 const withoutHooks = (events, description) => ({
@@ -663,6 +713,7 @@ function ignored(key) {
 }
 
 const slash = typed("/");
+const checked = ["X Space Down Space Down Space", slash, typed("i"), "Down i"];
 
 // A pointer event names its target. Each program draws its own frame, so the
 // comparison looks the target up in the last frame of the side that gets the report.
@@ -741,9 +792,9 @@ function targets(scope) {
       ),
       route(
         "I8-" + key,
-        fixture,
-        "B Enter Enter " + (local ? "" : choose) + "Enter Back Exit",
-        "Pending override precedence and original " + key + " bytes",
+        { ...fixture, pending: [{ scope, local, plugins: { app: false, later: undefined } }] },
+        "B Enter Enter" + (local ? "" : " " + choose.trimEnd()),
+        applyWarning + " Confirm with Right Enter and check the original " + key + " bytes.",
       ),
       route(
         "I9-" + key,
@@ -984,8 +1035,36 @@ cases.push(
   route(
     "AU6",
     catalog(both, scopedApps),
-    "X Right Right Ctrl+A Down Enter Down Down Enter Back Exit",
-    "A lock held by a second process during the switch",
+    retrySwitch + "Down",
+    "D-PBT-12. Only Pi locks User after Project succeeds and retries User alone.",
+  ),
+  ...["enable", "disable"].flatMap((action) =>
+    ["base", "local"].map((layer) => {
+      const auto = action === "disable";
+      const markets = both.map((market) => ({
+        ...market,
+        layers: twoLayers,
+        autoLayers: { base: auto, local: auto },
+      }));
+      return route(
+        "AU7-" + action + "-" + layer,
+        catalog(markets, scopedApps),
+        retrySwitch + (layer === "local" ? "Enter Down" : "Down"),
+        "D-PBT-12. Only Pi locks User and changes Project between attempts.",
+      );
+    }),
+  ),
+  route(
+    "AU8",
+    catalog(both, scopedApps),
+    retrySwitch + "Down",
+    "D-PBT-12. Only Pi can hold the Project lock and leave User unstarted.",
+  ),
+  route(
+    "W5-closed",
+    repository,
+    "X Right Right Enter End Up",
+    "D-PBT-12. Only Pi can hold the write until the browser closes and inspect Messages later.",
   ),
   route(
     "AU1-left",
@@ -1149,12 +1228,21 @@ cases.push(
   ),
   route(
     "RM4",
-    needed([
-      ["app", ["lib"]],
-      ["lib", [], unasked],
-    ]),
-    "X Right Right Enter End Enter Back Back Exit",
-    "A plugin of another marketplace keeps the dependency and its record in Pi.",
+    retainedDependency(false),
+    firstQuestion + " Back Back Exit",
+    "Pi confirms instead of cancelling and verifies the retained dependency and its record.",
+  ),
+  route(
+    "RT1",
+    retainedDependency(false),
+    firstQuestion,
+    "D-PBT-14. Only Pi removes the last declaration and preserves the reason after clearing Messages and reopening.",
+  ),
+  route(
+    "RT2",
+    retainedDependency(true),
+    firstQuestion,
+    "D-PBT-14. Only Pi refreshes the undeclared Project record after another terminal changes the dependents.",
   ),
   route(
     "RM7-refused",
@@ -1167,9 +1255,13 @@ cases.push(
   ),
   route(
     "RM7-goes",
-    catalog([{ name: "spare", scope: project }, tools(project)], [app], [held(project)]),
-    "X Right Right Down Enter End Enter Right Enter Exit",
-    "Only Pi can fail to inspect holders outside the marketplace.",
+    catalog(
+      [{ ...tools(project), name: "spare" }, tools(project)],
+      [app, { ...app, name: "one", market: "spare" }],
+      [held(project), held(project, false, { name: "one", market: "spare" })],
+    ),
+    firstQuestion,
+    "D-PBT-13. Only Pi can break both manifests, refuse removal and retry after repair.",
   ),
   route(
     "RM8-left",
@@ -1229,13 +1321,21 @@ cases.push(
   ),
   route(
     "RM5-warns",
-    catalog(
-      [{ name: "spare", scope: project }, tools(project)],
-      [lib],
-      [held(project, false, lib)],
-    ),
-    "X Right Right Down Enter End Enter Back Back Exit",
-    "Another terminal installs a second plugin that still needs lib.",
+    withHolders(1),
+    firstQuestion,
+    "D-PBT-13. A second Pi installs two@spare. Confirm twice, reload and verify Apply in Pi.",
+  ),
+  route(
+    "DC3",
+    withHolders(2),
+    firstQuestion,
+    "D-PBT-13. Only Pi reorders and shrinks the dependents before confirmation.",
+  ),
+  route(
+    "DC1",
+    withHolders(1),
+    removeFirst.trimEnd(),
+    "D-PBT-13. Only Pi adds two@spare after the first uninstall question.",
   ),
   route(
     "RM5-refused",
@@ -1739,8 +1839,7 @@ cases.push(
   route(
     "H1-partial",
     catalog([tools(project)], [appInPart]),
-    form +
-      " End Enter Up Up Space End Enter Back Right Right Right Enter Back Down Enter Back Exit",
+    form + " End Enter Up Space End Enter Back Right Right Right Enter Back Down Enter Back Exit",
   ),
   route(
     "H1-refused",
@@ -1750,9 +1849,9 @@ cases.push(
   ),
   route(
     "H3-model",
-    catalog([tools(project)], [app]),
+    catalog([tools(project)], [withAgent]),
     form + " Enter Back Right Right Right Enter Back Exit",
-    "Only Pi writes the file of the agent. R11-agent compares the warning about the companion.",
+    "D-PBT-11. Only Pi writes the agent and preserves its model provenance.",
   ),
   route("H4-long", catalog([tools(project)], [withoutHooks(sixEvents, numberedWords(500))]), [
     form + " PgDn",
@@ -1762,7 +1861,7 @@ cases.push(
   route(
     "H5-scope",
     catalog([tools(user)], [withoutHooks(["ConfigChange"])]),
-    form + " End Up Space Up Space Home Left End Enter Back Right Right Right Enter Back Exit",
+    form + " End Up Space Home Left End Enter Back Right Right Right Enter Back Exit",
     "Only Pi compares the records of both scopes.",
   ),
   route(
@@ -1796,7 +1895,7 @@ cases.push(
   route(
     "U33-info",
     catalog([tools(project)], [lib], [{ ...held(project, false, lib), ...newerInPart }]),
-    "X Right Enter End Enter Back Home Down Enter Down Down Enter Back Back Back Exit",
+    "X Right Enter End Enter Back Home Down Enter Down Enter Back Back Back Exit",
   ),
   route(
     "U34-plain",
@@ -1827,13 +1926,13 @@ cases.push(
   route(
     "U38-moved",
     catalog([tools(project)], [lib], [{ ...held(project, false, lib), ...newerInPart }]),
-    "X Right Enter Down Enter Space Down Space End Back Back Exit",
+    "X Right Enter Down Enter Space End Back Back Exit",
     "Only Pi has a source that moves while the form is open. The comparison ends in the form.",
   ),
   route(
     "U38-grown",
     catalog([tools(project)], [lib], [{ ...held(project, false, lib), ...newerInPart }]),
-    "X Right Enter Down Enter Space Space End Back Back Exit",
+    "X Right Enter Down Enter Space End Back Back Exit",
     "Only Pi has a source that moves while the form is open. The comparison ends in the form.",
   ),
   route(
@@ -1887,7 +1986,7 @@ cases.push(
   route(
     "U41-none",
     catalog([tools(project)], [lib], [{ ...held(project, false, lib), ...newerInPart }]),
-    "X Right Enter Down Enter Down Down Enter Back Back Back Exit",
+    "X Right Enter Down Enter Down Enter Back Back Back Exit",
     "Only Pi has a plugin without a version. The comparison has two versions.",
   ),
   route(
@@ -1916,9 +2015,13 @@ cases.push(
   ),
   route(
     "U46-option",
-    catalog([tools(project)], [app], [{ ...held(project), ...newer }]),
+    catalog(
+      [tools(project)],
+      [option],
+      [{ ...held(project, false, option), ...newer, candidateOptions: { key: required } }],
+    ),
     "X Right Enter Down Enter Up Enter Back Back Back Exit",
-    "The pin has no plugin with options. The comparison updates one without any.",
+    "D-PO-03. Pi discovers the new requirement from the offered manifest.",
   ),
   route(
     "U47-words",
@@ -2046,9 +2149,13 @@ cases.push(
   ),
   route(
     "B11-option",
-    catalog([tools(project)], [app], [held(project)]),
-    "X Right Ctrl+A Down Enter Enter Home Enter Back Right Right Enter Back Exit",
-    "The pin has no plugin with options. The comparison reinstalls one without any.",
+    catalog(
+      [tools(project)],
+      [{ ...option, userConfig: { key: required } }],
+      [{ ...outdated(option), prompt: true }],
+    ),
+    "X Right Ctrl+A Down Enter Home Enter Back Right Right Enter Back Exit",
+    "D-PBT-10. Pi verifies that an unset option is not an omission.",
   ),
   route(
     "B8-installed",
@@ -2149,9 +2256,93 @@ cases.push(
   ),
   route(
     "P34-changed",
-    oneUnused,
-    "X Right Ctrl+A End Enter Down Space End Enter Back Right Right Enter Back Exit",
-    "No other Pi works beside the pin, so the comparison ends after the dry run.",
+    {
+      ...catalog(
+        [tools(user)],
+        [
+          app,
+          fresh,
+          { ...app, name: "gone", dependencies: ["old@tools"] },
+          old,
+          { ...app, name: "tool", dependencies: ["fresh@tools"] },
+        ],
+        [
+          held(user),
+          held(user, false, { ...app, name: "tool" }),
+          ...[fresh, old].map((plugin) => ({ ...held(user, false, plugin), ...unasked })),
+        ],
+      ),
+      uninstalled: ["gone@tools"],
+    },
+    "X Right Ctrl+A End Enter Down Space End Enter",
+    "D-PBT-09. Only Pi can uninstall tool after the dry run and require review of fresh.",
+  ),
+  route(
+    "D09-P",
+    {
+      ...catalog(
+        [tools(user)],
+        [app, { ...app, name: "gone", dependencies: ["lib@tools", "old@tools"] }, lib, old],
+        [held(user), ...[lib, old].map((plugin) => ({ ...held(user, false, plugin), ...unasked }))],
+      ),
+      uninstalled: ["gone@tools"],
+    },
+    "X Right Ctrl+A End Enter End Enter",
+    savedData,
+  ),
+  route(
+    "D09-U",
+    needed([
+      ["app", ["lib"]],
+      ["lib", [], unasked],
+    ]),
+    removeFirst + "Right Enter",
+    savedData,
+  ),
+  route(
+    "D09-R",
+    catalog([tools(project)], [app], [outdated(app)]),
+    openReinstall + "End Enter",
+    savedData,
+  ),
+  route("D09-B", twoHeld, "X Right Right Enter Down Down Down Enter End Enter", savedData),
+  route(
+    "D09-M",
+    { ...catalog(both, [app], [held(user), held(project)]), sharedCatalog: "tools" },
+    "X Right Right Enter End Enter Right Enter",
+    savedData,
+  ),
+  route(
+    "Y36-confirm",
+    { ...catalog([tools(user)], [app], [held(user)]), failure: lockHeld("Reinstall", user) },
+    [openReinstall + "End", fails, "Back Right Right Enter"],
+    "D-PBT-09. Pi creates saved data, releases the lock and checks that Retry asks before deletion.",
+  ),
+  route(
+    "B10-confirm",
+    catalog(
+      [tools(project, true)],
+      [app, kit, lib],
+      [app, kit, lib].map((plugin) => held(project, true, plugin)),
+    ),
+    "X Right Ctrl+A Down Enter Up Space",
+    "D-PBT-09. Only Pi can fail two Local reinstalls and disable one before Retry.",
+  ),
+  route(
+    "R34-offer",
+    installedRepository,
+    openReinstall + "Space",
+    "D-PBT-10. Only Pi can change the offer twice and require fresh confirmation of both lost hooks.",
+  ),
+  route(
+    "MU6-auto-omissions",
+    catalog(
+      [{ ...tools(user), autoLayers: { base: true } }],
+      [app, lib],
+      [{ ...held(user), ...newerInPart }, held(user, false, lib)],
+    ),
+    "X Right Right Enter Down",
+    "D-PBT-10. Pi runs the automatic update and lists both unsupported hooks and the output style.",
   ),
   route(
     "X32-closed",
@@ -2165,14 +2356,84 @@ cases.push(
       [tools(project), tools(user)],
       [project, user].map((scope) => ({ ...withoutHooks(["ConfigChange"]), scope })),
     ),
-    form + " End Up Space Up Space Home Left " + cancel,
+    form + " End Up Space Home Left " + cancel,
     "The pin keeps one offer for both scopes, so here both scopes have the same one.",
   ),
   route(
-    "H8-options",
-    catalog([tools(project)], [{ ...app, partial: true, optionsUnset: ["token"] }]),
-    "X Enter Down Up Back Exit",
-    "The pin words unset options differently, so the comparison ends before the form.",
+    "OC1",
+    catalog([tools(project)], [{ ...app, userConfig: { token: required } }]),
+    form,
+    configure,
+  ),
+  route(
+    "OC2",
+    catalog(
+      [tools(user)],
+      [
+        {
+          ...app,
+          userConfig: { mode: required, token: optionalToken, host: { default: "local" } },
+        },
+      ],
+    ),
+    form,
+    configure,
+  ),
+  route("OC3", catalog([tools(project)], [{ ...app, userConfig: { mode: {} } }]), form, configure),
+  route(
+    "OC4",
+    catalog(
+      [tools(project)],
+      [{ ...app, userConfig: { mode: { required: true, default: "fast" } } }],
+    ),
+    form,
+    configure,
+  ),
+  route(
+    "OC5",
+    catalog(
+      [tools(project)],
+      [{ ...app, userConfig: { mode: required, token: optionalToken }, savedMode: "fast" }],
+    ),
+    form,
+    configure,
+  ),
+  route(
+    "OC6",
+    catalog(
+      [tools(project)],
+      [
+        { ...app, dependencies: ["lib"] },
+        { ...lib, userConfig: mode.userConfig },
+      ],
+    ),
+    form,
+    configure,
+  ),
+  route("OC7", catalog([tools(project)], [mode]), "X Space i", configure),
+  route("OC8", catalog([tools(project)], [mode, lib]), "X Space Down Space i", configure),
+  route(
+    "OC9",
+    catalog(
+      [tools(user)],
+      [{ ...app, userConfig: { mode: {}, token: optionalToken } }],
+      [held(user, false, app, false), held(project)],
+    ),
+    "X Right Down",
+    configure,
+  ),
+  route(
+    "OC10",
+    disabledMode({ ...app, userConfig: { mode: { default: "fast" }, token: optionalToken } }),
+    "X Right",
+    configure,
+  ),
+  route("OC11", disabledMode(mode), "X Right Space", configure),
+  route(
+    "OC12",
+    catalog([tools(project)], [mode]),
+    form,
+    "D-PBT-17. Only Pi can delay the result while the user leaves the page.",
   ),
   route(
     "D7",
@@ -2181,9 +2442,9 @@ cases.push(
   ),
   route(
     "D8",
-    catalog([tools(project)], [{ ...app, partial: true, optionsUnset: ["token"] }]),
-    "X Enter Back Exit",
-    "The pin words unset options differently, so the comparison ends before Info.",
+    catalog([tools(project)], [{ ...app, userConfig: { token: required } }]),
+    "X Enter End Enter Back Back Exit",
+    "D-PBT-16. Pi reads the option facts from the manifest.",
   ),
   route("D9", catalog([tools(project)], [withAgent]), form + " Back End Enter " + cancel),
   route(
@@ -2356,7 +2617,7 @@ cases.push(
   route(
     "J2-omits",
     catalog([gits(project)], [ghpInPart]),
-    form + " Enter Up Up Space End Enter Back Right Right Right Enter Back Down Enter Back Exit",
+    form + " Enter Up Space End Enter Back Right Right Right Enter Back Down Enter Back Exit",
   ),
   route(
     "J3-unavailable",
@@ -2383,7 +2644,7 @@ cases.push(
   route(
     "J6-consent",
     catalog([gits(project)], [ghpInPart]),
-    form + " Up Up Space End " + cancel,
+    form + " Up Space End " + cancel,
     "Only Pi asks again. The comparison ends before the download.",
   ),
   route(
@@ -2469,8 +2730,58 @@ cases.push(
     catalog([tools(user)], [app, kit]),
     "X Space Down Space i Home Left End Enter Exit",
   ),
+  route(
+    "U5-uncheck",
+    review,
+    [...checked, "Up Enter Down"],
+    "D-PBT-15. Only Pi removes the focused plugin on Space.",
+  ),
+  route(
+    "U5-empty",
+    catalog([tools(project), extras], [app, { ...app, market: "extras", version: "2.0.0" }]),
+    ["X", typed("app"), "Down Space Down Space i Up Up Space Down Enter"],
+    "D-PBT-15. Only Pi can deselect the last plugin from the review page.",
+  ),
+  route(
+    "E-ctrl-a",
+    catalog([tools(project)], [lintOffer], [held(project, false, lintOffer)]),
+    ["X Right", typed("int")],
+    "D-PBT-15. In Pi Ctrl+A moves to line start while editing. Down then Ctrl+A opens Actions.",
+  ),
+  ...["local", "base", "both"].map((layer) =>
+    route(
+      "AW1-" + layer,
+      {
+        ...personal,
+        pending: [
+          { scope: user, plugins: { app: layer === "local" } },
+          { scope: user, local: true, plugins: { app: layer === "base" ? undefined : false } },
+        ],
+      },
+      form,
+      applyWarning,
+    ),
+  ),
+  route(
+    "AW2",
+    { ...personal, pending: [{ scope: user, local: true }], failure: lockHeld("Install", user) },
+    [form + " Up Space End", fails, "Back Right Right Right Enter"],
+    "D-PBT-11. Only Pi changes Local after the failed install and checks it again on Retry.",
+  ),
+  route(
+    "AW3",
+    {
+      ...review,
+      pending: [
+        { scope: user, local: true, plugins: { app: false, kit: false } },
+        { scope: project, plugins: { lint: false } },
+      ],
+    },
+    checked,
+    applyWarning,
+  ),
   route("U5-list", catalog([tools(user)], selectedOffers), [
-    "X Space Down Space Down Space i Home Down Down Space Down Down Enter",
+    "X Space Down Space Down Space i Home Down Down Space Down Enter",
     { name: "Compact list", columns: 60, rows: 20 },
     "Down Enter Down Enter Back Back Back Back Exit",
   ]),
@@ -2489,7 +2800,7 @@ cases.push(
   route(
     "U6-follow",
     catalog([tools(user)], [app, kit, lintOffer]),
-    "X Space Down Space Down Space i Home Down Down Space Down Down Enter " +
+    "X Space Down Space Down Space i Home Down Down Space Down Enter " +
       "Enter Enter Enter Back Back Enter Enter Enter Enter Back Back " +
       "Enter Enter Enter Enter Back Exit",
   ),
@@ -2508,7 +2819,7 @@ cases.push(
   route(
     "U8-partial",
     catalog([tools(user)], [{ ...app, partial: true, reasons: ["unsupported hooks"] }, kitInPart]),
-    "X Space Down Space i Down Right Down Down Space End Enter Up Up Up Space End Enter Exit",
+    "X Space Down Space i Down Right End Enter Up Up Space End Enter Exit",
   ),
   route(
     "U9-none",
@@ -2550,7 +2861,7 @@ cases.push(
   route(
     "U13-message",
     catalog([tools(user)], [app, kit]),
-    "X Space Down Space i Up Up Space End Enter Right Right Right Enter Back Exit",
+    "X Space Down Space i Enter Right Right Right Enter Back Exit",
   ),
   route(
     "U14-omits",
@@ -2561,7 +2872,7 @@ cases.push(
         { ...lib, partial: true, reasons: ["unsupported hooks"] },
       ],
     ),
-    form + " Up Up Space End " + cancel,
+    form + " Up Space End " + cancel,
     "The pin has no parts of a dependency, so the comparison ends before the install.",
   ),
   // The pin downloads at once, so nothing can stop it there.
@@ -2601,7 +2912,7 @@ cases.push(
       [tools(project)],
       [{ ...app, dependencies: ["fan"] }, remotely({ ...app, name: "fan" })],
     ),
-    "X Space Down Space i Up Up Up Space End Back Exit",
+    "X Space Down Space i Up Up Space End Back Exit",
     "The pin has no download that finds a part to leave out after another plugin.",
   ),
   route(
@@ -2610,7 +2921,7 @@ cases.push(
       [tools(project)],
       [remotely({ ...app, name: "fan" }), { ...kit, dependencies: ["fan"] }],
     ),
-    "X Space Down Space i Up Up Up Space End Back Exit",
+    "X Space Down Space i Up Up Space End Back Exit",
     "The pin has no download that finds a part to leave out before the next plugin.",
   ),
   route(
@@ -2641,7 +2952,7 @@ cases.push(
   route(
     "V2-rest",
     catalog([gits(user)], remotes("one", "two")),
-    "X Space Down Space i Home Left Down Right Down Down Space End Back Exit",
+    "X Space Down Space i Home Left Down Right End Back Exit",
     "Only Pi has a batch that fails in part. The comparison ends before the run.",
   ),
   route(
@@ -2711,13 +3022,16 @@ cases.push(
     "Only Pi can stop a batch. The comparison ends before it.",
   ),
   route(
-    "V11-option",
+    "V11-hooks",
     {
-      ...catalog([tools(project)], [withoutHooks(["ConfigChange"]), kitInPart]),
+      ...catalog(
+        [tools(project)],
+        [withoutHooks(["ConfigChange"]), { ...withoutHooks(["ConfigChange"]), name: "kit" }],
+      ),
       failure: lockHeld("Install", project),
     },
-    ["X Space Down Space i Down Space End", fails, "Back Right Right Right Enter Back Exit"],
-    "Only Pi reads a plugin again for Retry. The comparison ends before it.",
+    ["X Space Down Space i Down Space End", fails, "Back Right Right Right Enter"],
+    "D-PBT-10. Only Pi releases the lock and adds CwdChanged to kit before Retry.",
   ),
   route(
     "V13-version",
@@ -4068,7 +4382,7 @@ const branches = [
   [
     "marketplace-autoupdate",
     "A scope that fails is named beside the one that is done",
-    [["AU6", [], 10, "lost result"]],
+    [["AU6", [], 15, "lost result"]],
   ],
   [
     "marketplace-autoupdate",
@@ -4186,6 +4500,16 @@ const branches = [
     [["RM4", [], 13, "missing retention reason"]],
   ],
   [
+    "marketplace",
+    "An undeclared marketplace names the plugin that keeps it",
+    [["RT1", [], 15, "missing retention after notice expires"]],
+  ],
+  [
+    "remove-marketplace",
+    "A retained marketplace refreshes its holders after another change",
+    [["RT2", [], 17, "missing second holder"]],
+  ],
+  [
     "remove-marketplace",
     "A removal that cannot tell who needs what is not offered",
     [["RM7-refused", [], 9, "missing dependency error"]],
@@ -4193,7 +4517,7 @@ const branches = [
   [
     "remove-marketplace",
     "A marketplace whose catalog is broken can still go",
-    [["RM7-goes", [], 13, "missing holder warning"]],
+    [["RM7-goes", [], 14, "missing holder warning"]],
   ],
   [
     "remove-marketplace",
@@ -4223,8 +4547,8 @@ const branches = [
   ],
   [
     "remove-marketplace",
-    "The question names a plugin of another marketplace that still needs one",
-    [["RM5-warns", [], 13, "missing needer"]],
+    "Removing a marketplace asks again for a new dependent",
+    [["RM5-warns", [], 18, "missing new dependent"]],
   ],
   [
     "remove-marketplace",
@@ -5226,7 +5550,7 @@ const branches = [
   [
     "install-partial",
     "An install keeps the agent's model in its provenance",
-    [["H3-model", [], 14, "lost model"]],
+    [["H3-model", [], 12, "lost model"]],
   ],
   [
     "install-partial",
@@ -5235,8 +5559,8 @@ const branches = [
   ],
   [
     "install-partial",
-    "Partial leaves an option without a value unset",
-    [["H8-options", [], 9, "lost omission"]],
+    "An unset option needs no consent to a partial install",
+    [["OC1", [], 10, "missing option"]],
   ],
   [
     "install-partial",
@@ -5423,7 +5747,7 @@ const branches = [
   [
     "install-many",
     "Closing the browser lets the running plugin finish and starts no other",
-    [["U17-closed", [], 20, "lost retry"]],
+    [["U17-closed", [], 21, "lost retry"]],
   ],
   [
     "retry",
@@ -5489,7 +5813,7 @@ const branches = [
   [
     "retry",
     "Retry installs nothing in part when one plugin would lose more",
-    [["V11-option", [], 14, "false success"]],
+    [["V11-hooks", [], 14, "false success"]],
   ],
   [
     "retry",
@@ -5633,7 +5957,7 @@ const branches = [
   ],
   [
     "update",
-    "Info of an update calls an option without a value no missing part",
+    "Info shows the new option of an update without requiring Partial",
     [["U46-option", [], 9, "false loss"]],
   ],
   [
@@ -5983,7 +6307,7 @@ const branches = [
   [
     "retry",
     "Retry repeats a fetch that failed before it named a plugin",
-    [["Y9-refused", [], 11, "lost retry"]],
+    [["Y9-refused", [], 11, "lost result"]],
   ],
   ["messages", "Messages says that there are none yet", [["G1-empty", [], 8, "lost row"]]],
   [
@@ -6192,8 +6516,216 @@ const branches = [
   ],
   [
     "prune",
-    "A prune after a dry run removes what is unused then",
-    [["P34-changed", [], 14, "wrong reason"]],
+    "Prune refuses a new orphan after a dry run",
+    [["P34-changed", [], 16, "missing prune refusal"]],
+  ],
+  [
+    "bulk",
+    "Retry asks before reinstalling the remaining plugins",
+    [["B10-confirm", [], 19, "missing reinstall question"]],
+  ],
+  [
+    "configure",
+    "A detail install asks for a missing required value",
+    [["OC2", [], 9, "missing option"]],
+  ],
+  [
+    "configure",
+    "Optional-only detail install goes straight to Configure options",
+    [["OC3", [], 8, "lost result"]],
+  ],
+  [
+    "configure",
+    "A detail install accepts a default for a required value",
+    [["OC4", [], 8, "lost result"]],
+  ],
+  [
+    "configure",
+    "A detail install accepts a saved requirement while a sibling is unset",
+    [["OC5", [], 9, "lost result"]],
+  ],
+  [
+    "configure",
+    "A detail install skips a requirement declared only by a dependency",
+    [["OC6", [], 8, "lost result"]],
+  ],
+  ["configure", "Marked installation never opens Configure", [["OC7", [], 8, "lost result"]]],
+  [
+    "configure",
+    "Marked installation of several plugins also skips Configure",
+    [["OC8", [], 8, "lost result"]],
+  ],
+  [
+    "configure",
+    "Disabled details open Configure options for the selected scope",
+    [["OC9", [], 19, "exposed secret"]],
+  ],
+  [
+    "configure",
+    "Explicit Enable asks even for an unset optional default",
+    [["OC10", [], 14, "missing option"]],
+  ],
+  ["configure", "Space enables without a form", [["OC11", [], 11, "lost result"]]],
+  ["configure", "A late result cannot replace another page", [["OC12", [], 14, "lost result"]]],
+  [
+    "install-configuration",
+    "Install warns when Apply would disable the plugin",
+    [
+      ["AW1-local", ["true", "false", "Local", '{"enabled":false}'], 12, "missing Apply warning"],
+      ["AW1-base", ["false", "", "Base", "{}"], 12, "missing Apply warning"],
+      ["AW1-both", ["false", "false", "Local", '{"enabled":false}'], 12, "missing Apply warning"],
+    ],
+  ],
+  [
+    "install-many",
+    "Space removes a plugin from Selected plugins",
+    [["U5-uncheck", [], 13, "wrong selection"]],
+  ],
+  [
+    "install-many",
+    "A batch identifies the plugins Apply would disable",
+    [["AW3", [], 18, "missing Apply warning"]],
+  ],
+  [
+    "marketplace-autoupdate",
+    "Autoupdate Retry skips a successful scope that changed again",
+    [
+      [
+        "AU7-enable-base",
+        [
+          "noautoupdate",
+          "Down",
+          "Enable",
+          "Enabled",
+          "true",
+          "true",
+          "scope",
+          "autoupdate",
+          "user",
+        ],
+        27,
+        "changed project",
+      ],
+      [
+        "AU7-enable-local",
+        [
+          "noautoupdate",
+          "Enter Down",
+          "Enable",
+          "Enabled",
+          "false",
+          "true",
+          "scope (Local)",
+          "autoupdate",
+          "user --local",
+        ],
+        27,
+        "changed project",
+      ],
+      [
+        "AU7-disable-base",
+        [
+          "autoupdate",
+          "Down",
+          "Disable",
+          "Disabled",
+          "false",
+          "false",
+          "scope",
+          "noautoupdate",
+          "user",
+        ],
+        27,
+        "changed project",
+      ],
+      [
+        "AU7-disable-local",
+        [
+          "autoupdate",
+          "Enter Down",
+          "Disable",
+          "Disabled",
+          "true",
+          "false",
+          "scope (Local)",
+          "noautoupdate",
+          "user --local",
+        ],
+        27,
+        "changed project",
+      ],
+    ],
+  ],
+  [
+    "operations",
+    "Closing during a marketplace change leaves its result in Messages",
+    [["W5-closed", [], 10, "lost result"]],
+  ],
+  [
+    "prune",
+    "Prune reports saved data it could not delete",
+    [["D09-P", [], 21, "missing cleanup warning"]],
+  ],
+  [
+    "reinstall",
+    "Reinstall asks again when the offered plugin loses another component",
+    [["R34-offer", [], 25, "lost omission"]],
+  ],
+  [
+    "reinstall",
+    "Reinstall reports a saved data cleanup failure",
+    [["D09-R", [], 16, "missing cleanup warning"]],
+  ],
+  [
+    "reinstall",
+    "A bulk reinstall reports the plugin whose saved data may remain",
+    [["D09-B", [], 15, "missing cleanup warning"]],
+  ],
+  [
+    "remove-marketplace",
+    "A removed marketplace reports undeleted saved data",
+    [["D09-M", [], 20, "missing cleanup warning"]],
+  ],
+  [
+    "remove-marketplace",
+    "Removal keeps its confirmation when only dependent order changes",
+    [["DC3", [], 20, "lost result"]],
+  ],
+  ["retry", "Autoupdate Retry keeps a scope that never started", [["AU8", [], 12, "lost result"]]],
+  [
+    "retry",
+    "Retry asks before reinstalling without Keep data",
+    [["Y36-confirm", [], 13, "missing reinstall question"]],
+  ],
+  [
+    "retry",
+    "Retry asks again when Local would undo the install",
+    [["AW2", [], 14, "missing Apply warning"]],
+  ],
+  [
+    "selection",
+    "Removing the last selected plugin leaves no install action",
+    [["U5-empty", [], 15, "wrong selection"]],
+  ],
+  [
+    "text-editing",
+    "Ctrl+A moves to the start before Actions can open",
+    [["E-ctrl-a", [], 11, "wrong caret"]],
+  ],
+  [
+    "uninstall",
+    "Uninstall names every removed plugin whose saved data may remain",
+    [["D09-U", [], 17, "missing cleanup warning"]],
+  ],
+  [
+    "uninstall",
+    "Uninstall asks again for a new dependent",
+    [["DC1", [], 18, "missing new dependent"]],
+  ],
+  [
+    "update-marketplace",
+    "A successful automatic update warns about every omitted component",
+    [["MU6-auto-omissions", [], 14, "lost result"]],
   ],
 ];
 
