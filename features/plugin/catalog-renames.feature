@@ -967,6 +967,50 @@ Feature: Plugin catalog renames
       | id           | version | enabled |
       | new@fixtures | 1.0.0   | true    |
 
+  Scenario: Resetting stops before disabled installs when a local rename fails
+    Given a config in scope project and layer base, with these plugins:
+      | marketplace | plugin | enabled |
+      | fixtures    | old    |         |
+      | fixtures    | gone   | false   |
+    Given a config in scope project and layer local, with these marketplaces:
+      | name     | source                       | autoupdate |
+      | fixtures | {home}/marketplaces/fixtures |            |
+    Given a config in scope project and layer local, with these plugins:
+      | marketplace | plugin | enabled |
+      | fixtures    | old    |         |
+    Given the local config links to a file outside the project scope before the reset
+    Given the marketplace "fixtures" publishes this manifest:
+      """
+      {
+        "name": "fixtures",
+        "owner": { "name": "features" },
+        "plugins": [{"name":"new","source":"./plugins/new"},{"name":"gone","source":"./plugins/gone"}],
+        "renames": {"old":"new"}
+      }
+      """
+    When the user runs "/claude:plugin reset --scope project"
+    Then the result has these fields:
+      | kind                | reconcile-applied-cascade    |
+      | severity            | error                        |
+      | needs reload        | false                        |
+      | summary             | Some operations have failed. |
+      | tally label         | Reset                        |
+      | tally failures      | 2                            |
+      | tally warnings      | 0                            |
+      | tally success count | 1                            |
+    Then the results list these marketplaces and plugins:
+      | marketplace name          | marketplace scope | marketplace status | marketplace reasons | id                                                  | name                      | status | reasons    | scope   | cause chain                                                                                                             | cause truncated | leaks | rollback partial |
+      | claude-plugins.local.json | project           | failed             | unreadable          | claude-plugins.local.json@claude-plugins.local.json | claude-plugins.local.json | failed | unreadable | project | saveConfig contains symlink claude-plugins.local.json -> outside.json (parent: .pi, target: claude-plugins.local.json). | false           |       |                  |
+      | fixtures                  | project           | added              |                     |                                                     |                           |        |            |         |                                                                                                                         |                 |       |                  |
+    Then the "claude-plugins.json" file of the project scope declares these plugins:
+      | id            | enabled |
+      | new@fixtures  |         |
+      | gone@fixtures | false   |
+    Then the "claude-plugins.local.json" file of the project scope declares these plugins:
+      | id           |
+      | old@fixtures |
+    Then the installation record of the project scope holds no plugins
+
   Scenario: Resetting installs a renamed plugin under its new name
     Given the user has run "/claude:plugin install old@fixtures --scope project"
     Given the plugin "old@fixtures" has written the file "notes.txt" with the text "kept" to its data directory in the project scope

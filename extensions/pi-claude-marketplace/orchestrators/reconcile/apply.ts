@@ -1528,12 +1528,16 @@ async function applyPlan(
   opts: ApplyRunOptions,
   round1: TogglePlan,
   outcomes: PerEntryOutcome[],
-): Promise<TogglePlan> {
+): Promise<TogglePlan | undefined> {
   const plan = round1.plan;
   await applyPluginUninstalls(opts, plan, outcomes);
   await applyMarketplaceRemoves(opts, plan, outcomes);
   await applyMarketplaceAdds(opts, plan, outcomes);
   const installs = await installsAfterAdds(reader, opts, plan, outcomes);
+  if (!installs) {
+    return undefined;
+  }
+
   const installed = await applyPluginInstalls(opts, installs, outcomes);
   const installedDisabled = await applyDeclaredDisabledInstalls(reader, opts, plan.scope, outcomes);
   const toggles =
@@ -2759,6 +2763,10 @@ async function applyAndConverge(
     },
     sinks.outcomes,
   );
+  if (!toggles) {
+    return;
+  }
+
   await convergeScope(
     reader,
     restoreDeferredPin,

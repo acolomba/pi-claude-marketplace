@@ -198,13 +198,13 @@ export async function installsAfterAdds(
   opts: CatalogChangeStepOptions,
   plan: ReconcilePlan,
   outcomes: PerEntryOutcome[],
-): Promise<readonly PlannedPluginInstall[]> {
+): Promise<readonly PlannedPluginInstall[] | undefined> {
   const { scope, pluginsToInstall } = plan;
   if (plan.marketplacesToAdd.length === 0) {
     return pluginsToInstall;
   }
 
-  let installs = pluginsToInstall;
+  let installs: readonly PlannedPluginInstall[] | undefined;
   await runScopeIsolated(scope, outcomes, async () => {
     const fresh = await readPassForScope(
       reader,
@@ -221,13 +221,17 @@ export async function installsAfterAdds(
       },
     );
     outcomes.push(...fresh.invalidOutcomes);
+    if (!fresh.plan) {
+      return;
+    }
+
     if (!fresh.catalogChanges) {
+      installs = pluginsToInstall;
       return;
     }
 
     const written = await commitChanges(opts.cwd, scope, fresh, outcomes);
     if (!written.plan) {
-      installs = [];
       return;
     }
 

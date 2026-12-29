@@ -12696,6 +12696,52 @@ const RESET_LABELLED_CONTEXT = {
 };
 
 describe("createRebuildScopePass", () => {
+  test("the rebuild stops before disabled installs if only the base rename succeeds", async (t) => {
+    // arrange
+    const { cwd, project } = await createHermeticScopes(t, "rebuild-local-failure");
+    const { manifestPath, marketplaceRoot } = await writeMarketplaceSource(cwd, "mp-src", "mp", {
+      next: {},
+      quiet: {},
+    });
+    await writeUnder(
+      manifestPath,
+      JSON.stringify({
+        name: "mp",
+        owner: { name: "fixtures" },
+        plugins: [
+          { name: "next", source: "./plugins/next" },
+          { name: "quiet", source: "./plugins/quiet" },
+        ],
+        renames: { old: "next" },
+      }),
+    );
+    const marketplaces = { mp: { source: marketplaceRoot } };
+    await writeUnder(
+      project.baseConfigJsonPath,
+      configBytes({ marketplaces, plugins: { "old@mp": {}, "quiet@mp": { enabled: false } } }),
+    );
+    const outside = path.join(cwd, "outside.json");
+    const local = configBytes({ marketplaces, plugins: { "old@mp": {} } });
+    await writeUnder(outside, local);
+    await symlink(outside, project.localConfigJsonPath);
+
+    // act
+    const { outcomes } = await rebuildProjectScope(cwd);
+
+    // assert
+    assert.deepEqual(
+      outcomes.map((row) => row.kind),
+      ["mp-added", "invalid-block"],
+    );
+    const bytes = await readFile(project.baseConfigJsonPath, "utf8");
+    assert.deepEqual((JSON.parse(bytes) as { plugins: unknown }).plugins, {
+      "next@mp": {},
+      "quiet@mp": { enabled: false },
+    });
+    assert.equal(await readFile(outside, "utf8"), local);
+    assert.deepEqual((await loadState(project.extensionRoot)).marketplaces.mp?.plugins, {});
+  });
+
   test("the rebuild adds the marketplace and changes the key before installing", async (t) => {
     // arrange
     const { cwd, project } = await createHermeticScopes(t, "rebuild-rename");

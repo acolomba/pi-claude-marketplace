@@ -283,29 +283,54 @@ test("without a marketplace add the original installs need no read", async (t) =
 });
 
 for (const fail of [true, false]) {
-  test(`a ${fail ? "failed read" : "missing marketplace"} keeps the first installs`, async (t) => {
-    // arrange
-    const { cwd } = await createHermeticEnvironment(t, "missing-market-");
-    const loc = locationsFor("project", cwd);
-    await mkdir(loc.extensionRoot, { recursive: true });
-    await writeFile(
-      loc.baseConfigJsonPath,
-      JSON.stringify({ marketplaces: { mp: { source: "./mp-src" } }, plugins: { "gone@mp": {} } }),
-    );
-    const reader = { loadState: fail ? () => Promise.reject(new Error("bad state")) : loadState };
-    const outcomes: PerEntryOutcome[] = [];
+  test(
+    fail ? "a failed read stops the scope" : "a missing marketplace keeps the first installs",
+    async (t) => {
+      // arrange
+      const { cwd } = await createHermeticEnvironment(t, "missing-market-");
+      const loc = locationsFor("project", cwd);
+      await mkdir(loc.extensionRoot, { recursive: true });
+      await writeFile(
+        loc.baseConfigJsonPath,
+        JSON.stringify({
+          marketplaces: { mp: { source: "./mp-src" } },
+          plugins: { "gone@mp": {} },
+        }),
+      );
+      const reader = { loadState: fail ? () => Promise.reject(new Error("bad state")) : loadState };
+      const outcomes: PerEntryOutcome[] = [];
 
-    // act
-    const installs = await installsAfterAdds(reader, options(cwd), adding, outcomes);
+      // act
+      const installs = await installsAfterAdds(reader, options(cwd), adding, outcomes);
 
-    // assert
-    assert.equal(installs, adding.pluginsToInstall);
-    assert.deepEqual(
-      outcomes.map((row) => row.kind),
-      fail ? ["invalid-block"] : [],
-    );
-  });
+      // assert
+      assert.equal(installs, fail ? undefined : adding.pluginsToInstall);
+      assert.deepEqual(
+        outcomes.map((row) => row.kind),
+        fail ? ["invalid-block"] : [],
+      );
+    },
+  );
 }
+
+test("a config that became invalid after the add cancels every install", async (t) => {
+  // arrange
+  const { cwd } = await createHermeticEnvironment(t, "invalid-after-add-");
+  const loc = locationsFor("project", cwd);
+  await mkdir(loc.extensionRoot, { recursive: true });
+  await writeFile(loc.baseConfigJsonPath, "{");
+  const outcomes: PerEntryOutcome[] = [];
+
+  // act
+  const installs = await installsAfterAdds({ loadState }, options(cwd), adding, outcomes);
+
+  // assert
+  assert.equal(installs, undefined);
+  assert.deepEqual(
+    outcomes.map((row) => row.kind),
+    ["invalid-block"],
+  );
+});
 
 for (const mode of ["on", "off", "unwritable", "installed"]) {
   test(`the second read handles a rename and both removals with the destination scope ${mode}`, async (t) => {
@@ -369,7 +394,7 @@ for (const mode of ["on", "off", "unwritable", "installed"]) {
     const after = await readFile(loc.baseConfigJsonPath, "utf8");
     if (mode === "unwritable") {
       assert.equal(after, bytes);
-      assert.deepEqual(installs, []);
+      assert.equal(installs, undefined);
       assert.partialDeepStrictEqual(outcomes, [
         { kind: "invalid-block", basename: "claude-plugins.json" },
       ]);
