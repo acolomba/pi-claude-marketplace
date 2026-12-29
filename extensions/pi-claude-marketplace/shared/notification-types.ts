@@ -327,7 +327,9 @@ export type Reason =
   // a typed value that does not fit. `unreadable` means that the saved values
   // or the options of a record cannot be read. The keys ride the row's cause
   // line, and no text repeats a value (D-PO1-09).
-  | "invalid options";
+  | "invalid options"
+  // An installed plugin needs a required option that has no value after defaults apply.
+  | "requires config";
 
 /** Reasons that describe a content row rather than marketplace absence. */
 export type ContentReason = Exclude<

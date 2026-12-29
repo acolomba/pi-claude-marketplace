@@ -387,6 +387,38 @@ Feature: Plugin options
       | fixtures            | project           |                    |                     | demo@fixtures                           | demo                | failed | unreadable       | project | The saved values of mode cannot be read, because claude-plugins.json cannot be read., Correct the user's claude-plugins.json, and then run /reload. | false           |       |                  |
     Then the config bytes of the user scope are unchanged
 
+  Scenario: The plugin list marks a missing required value until the user saves it
+    Given the published plugin "demo" of the marketplace "fixtures" has the file ".claude-plugin/plugin.json" with this text:
+      """
+      {
+        "name": "demo",
+        "version": "1.0.0",
+        "userConfig": {
+          "team": { "type": "string", "title": "Team", "description": "The team.", "required": true },
+          "limit": { "type": "number", "title": "Limit", "description": "The limit.", "required": true, "default": 0 },
+          "color": { "type": "string", "title": "Color", "description": "The color." }
+        }
+      }
+      """
+    Given the marketplace "fixtures" is added to the project scope
+    Given the user has run "/claude:plugin install demo@fixtures --scope project"
+    When the user runs "/claude:plugin list --scope project"
+    Then the result lists these plugins:
+      | marketplace name | marketplace scope | id            | name | status    | reasons         | scope   | version |
+      | fixtures         | project           | demo@fixtures | demo | installed | requires config | project | 1.0.0   |
+    When the user runs "/claude:plugin search demo"
+    Then the result lists these plugins:
+      | marketplace | id            | name | status    | reasons         | scope   | version |
+      | fixtures    | demo@fixtures | demo | installed | requires config | project | 1.0.0   |
+    When the user runs "/claude:plugin configure demo@fixtures team=blue"
+    Then the result lists these plugins:
+      | marketplace name | marketplace scope | id            | name | status     | reasons | version | scope   |
+      | fixtures         | project           | demo@fixtures | demo | configured |         | 1.0.0   | project |
+    When the user runs "/claude:plugin list --scope project"
+    Then the result lists these plugins:
+      | marketplace name | marketplace scope | id            | name | status    | reasons | scope   | version |
+      | fixtures         | project           | demo@fixtures | demo | installed |         | project | 1.0.0   |
+
   Scenario: The plugin list shows a plugin whose recorded options do not parse as unreadable (D-PG10-25)
     Given the published plugin "demo" of the marketplace "fixtures" has the file ".claude-plugin/plugin.json" with this text:
       """
@@ -406,7 +438,7 @@ Feature: Plugin options
       | marketplace name | marketplace scope | id            | name | status    | reasons    | scope   | version |
       | fixtures         | project           | demo@fixtures | demo | installed | unreadable | project | 1.0.0   |
 
-  Scenario: The plugin list shows a plugin with a refused option value as invalid options (D-PO1-08)
+  Scenario: The plugin list shows invalid options and also flags a missing required value (D-PO1-08)
     Given the marketplace "fixtures" offers these plugins:
       | name  | version |
       | demo  | 1.0.0   |
@@ -427,6 +459,7 @@ Feature: Plugin options
         "name": "other",
         "version": "1.0.0",
         "userConfig": {
+          "team": { "type": "string", "title": "Team", "description": "The team.", "required": true },
           "count": { "type": "number", "title": "Count", "description": "The count.", "min": 1, "max": 5, "default": 2 }
         }
       }
@@ -446,9 +479,9 @@ Feature: Plugin options
     Given the user has run "/claude:plugin disable other@fixtures --scope project"
     When the user runs "/claude:plugin list --scope project"
     Then the result lists these plugins:
-      | marketplace name | marketplace scope | id             | name  | status    | reasons         | scope   | version |
-      | fixtures         | project           | demo@fixtures  | demo  | installed | invalid options | project | 1.0.0   |
-      | fixtures         | project           | other@fixtures | other | disabled  | invalid options | project | 1.0.0   |
+      | marketplace name | marketplace scope | id             | name  | status    | reasons                          | scope   | version |
+      | fixtures         | project           | demo@fixtures  | demo  | installed | invalid options                  | project | 1.0.0   |
+      | fixtures         | project           | other@fixtures | other | disabled  | invalid options, requires config | project | 1.0.0   |
 
   Scenario: Info shows a plugin whose recorded options do not parse as unreadable (D-PG10-25)
     Given the published plugin "demo" of the marketplace "fixtures" has the file ".claude-plugin/plugin.json" with this text:
@@ -783,8 +816,8 @@ Feature: Plugin options
       | tally warnings      | 0           |
       | tally success count | 1           |
     Then the result lists these plugins:
-      | marketplace name | marketplace scope | id            | name | status    | reasons | scope   | version |
-      | fixtures         | project           | demo@fixtures | demo | installed |         | project | 1.0.0   |
+      | marketplace name | marketplace scope | id            | name | status    | reasons         | scope   | version |
+      | fixtures         | project           | demo@fixtures | demo | installed | requires config | project | 1.0.0   |
     When the user runs "/claude:plugin info demo@fixtures"
     Then the result has these fields:
       | kind                           | plugin-info                                                                           |
@@ -797,7 +830,7 @@ Feature: Plugin options
       | plugin id                      | demo@fixtures                                                                         |
       | plugin name                    | demo                                                                                  |
       | plugin options                 | [{"key":"token","title":"Token","required":true,"sensitive":false,"state":"not-set"}] |
-      | plugin reasons                 |                                                                                       |
+      | plugin reasons                 | requires config                                                                       |
       | plugin scope                   | project                                                                               |
       | plugin status                  | installed                                                                             |
       | plugin version                 | 1.0.0                                                                                 |
@@ -1236,7 +1269,7 @@ Feature: Plugin options
     Then pi's terminal shows this result of the command:
       """
       ● fixtures [user] <no autoupdate>
-        ● demo v1.0.0 (installed)
+        ● demo v1.0.0 (installed) {requires config}
           skills: demo-skill
           options: url (required, set), depth (optional, not set), token (required, sensitive, not set)
       """

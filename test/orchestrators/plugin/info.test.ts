@@ -2440,7 +2440,7 @@ test("D-PO3-06: info shows each option of an installed plugin that is not set, a
       {
         message: [
           "● mp [user] <no autoupdate>",
-          "  ● p v1.0.0 (installed)",
+          "  ● p v1.0.0 (installed) {requires config}",
           "    skills: a",
           "    options: token (required, sensitive, not set), mode (optional, not set), region (required, not set)",
         ].join("\n"),
@@ -2795,13 +2795,13 @@ for (const { title, saved, disabled, lines } of [
     ],
   },
   {
-    title: "keeps the reason, the options, and the note of a disabled plugin",
-    saved: { options: { count: 987654, token: "dummy-token" } },
+    title: "keeps both option reasons, the options, and the note of a disabled plugin",
+    saved: { options: { count: 987654 } },
     disabled: true,
     lines: [
-      "  ◍ p v1.0.0 (disabled) {not in manifest, invalid options}",
+      "  ◍ p v1.0.0 (disabled) {not in manifest, invalid options, requires config}",
       "    skills: a",
-      "    options: count (optional, not usable), mode (optional, not set), token (required, set)",
+      "    options: count (optional, not usable), mode (optional, not set), token (required, not set)",
       "    note: count: It takes a number between 1 and 5.",
     ],
   },
@@ -2815,6 +2815,16 @@ for (const { title, saved, disabled, lines } of [
       "    skills: a",
       '    options: count (optional, "pluginConfigs" in claude-plugins.json is not an object), mode (optional, "pluginConfigs" in claude-plugins.json is not an object), token (required, "pluginConfigs" in claude-plugins.json is not an object)',
       '    note: The saved values of count, mode, token cannot be read, because "pluginConfigs" in claude-plugins.json is not an object.',
+    ],
+  },
+  {
+    title: "keeps the missing required option reason on a disabled plugin",
+    saved: { options: { count: 3 } },
+    disabled: true,
+    lines: [
+      "  ◍ p v1.0.0 (disabled) {not in manifest, requires config}",
+      "    skills: a",
+      "    options: count (optional, set), mode (optional, not set), token (required, not set)",
     ],
   },
   {
@@ -9927,7 +9937,7 @@ test("RMV-04 / D-PO3-06: an installed row shows the options its record declares,
       {
         message: [
           "● mp [user] <no autoupdate>",
-          "  ● p v1.0.0 (installed)",
+          "  ● p v1.0.0 (installed) {requires config}",
           "    skills: a",
           "    options: token (required, not set)",
         ].join("\n"),
@@ -9978,7 +9988,7 @@ test("AVAR-04 / D-PO3-06: a record-only row lists its stored servers' unset vari
       {
         message: [
           "● mp [user] <no autoupdate>",
-          "  ● analytics v1.0.0 (installed) {not in manifest}",
+          "  ● analytics v1.0.0 (installed) {not in manifest, requires config}",
           "    mcp: plugin:analytics:api (status unknown; unset PI_CM_X)",
           "    requires: mcp (missing)",
           "    options: token (required, not set)",

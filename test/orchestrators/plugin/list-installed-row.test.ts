@@ -499,6 +499,23 @@ const COUNT_OPTION = {
 
 for (const { title, userConfig, saved, optionReasons } of [
   {
+    title: "a required option with no saved value or default",
+    userConfig: {
+      token: { type: "string", title: "Token", description: "The token.", required: true },
+    },
+    saved: { kind: "none" },
+    optionReasons: ["requires config"],
+  },
+  {
+    title: "an invalid saved value and a missing required option",
+    userConfig: {
+      ...COUNT_OPTION,
+      token: { type: "string", title: "Token", description: "The token.", required: true },
+    },
+    saved: { kind: "values", values: new Map([["count", 9]]) },
+    optionReasons: ["invalid options", "requires config"],
+  },
+  {
     title: "a saved value that does not fit",
     userConfig: COUNT_OPTION,
     saved: { kind: "values", values: new Map([["count", 9]]) },

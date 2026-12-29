@@ -204,6 +204,7 @@ const EXPECTED_REASONS = [
   "workflow name taken",
   "workflow kept",
   "invalid options",
+  "requires config",
 ] as const;
 
 const EXPECTED_STATUS_TOKENS = [
