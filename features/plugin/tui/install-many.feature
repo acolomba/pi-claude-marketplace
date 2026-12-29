@@ -1289,6 +1289,7 @@ Feature: Plugin TUI install many
     When the user presses "Space Down Space Down Space i" in the plugin browser
     When the user presses "Enter" while the browser works and sees "Installing three@gits: 1 of 3 done   Cancel ^X"
     Then the git host is holding a request for "three"
+    Then the browser reports "Closing lets this plugin finish and skips the rest." and "Installing three@gits: 1 of 3 done" without reload
     When the user presses "Ctrl+C" in the plugin browser
     Then the plugin picker is closed without a duplicate notice
     When the git host gives its answer for the plugin "three"

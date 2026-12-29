@@ -377,6 +377,7 @@ Feature: Plugin TUI fetch
       Status: remote
       No description provided.
       Compatibility unknown until the source is fetched.
+      Closing cancels the fetch.
       Fetching ghp…   Cancel ^X
       """
     When the pending browser read finishes

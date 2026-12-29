@@ -4,6 +4,35 @@ Feature: Plugin TUI operations
   The scenarios hold a real installation while it owns the lock of the project scope, or the read that a toggle needs
   first. A result shows where the user is and never takes them to another page.
 
+  Scenario: Closing during a marketplace change leaves its result in Messages
+    Given the marketplace "tools" is published as a dir source
+    Given the marketplace "tools" offers these plugins:
+      | name | version |
+      | app  | 1.0.0   |
+    Given the marketplace "tools" is added to the project scope
+    Given the config bytes of the project scope are remembered
+    When the user opens the plugin picker with "/claude:plugin browse" in pi's terminal
+    When the user presses "Right Right Enter End Up" in the plugin browser
+    When the user resizes pi's terminal to 60 columns and 20 rows
+    Then the browser reports "❯ Enable autoupdate" and "‹ tools [project]" without reload
+    When the user starts the marketplace command while its first read is pending
+    Then the browser reports "Work continues after close. See Messages." and "Enabling autoupdate for tools…" without reload
+    When the user presses "Ctrl+X" while the browser works and sees "Enabling autoupdate for tools…"
+    Then the browser says "Enabling autoupdate for tools…" above its hints
+    When the user presses "Ctrl+C" in the plugin browser
+    Then the plugin picker is closed without a duplicate notice
+    Then the config bytes of the project scope are unchanged
+    When the pending browser read finishes
+    Then the plugin picker is closed without a duplicate notice
+    When the user runs "/claude:plugin list --installed" in the same terminal after closing the plugin picker
+    When the user opens the plugin picker with "/claude:plugin browse" in pi's terminal
+    When the user presses "Right Right Right" in the plugin browser
+    Then the tab strip names "Messages (1)"
+    Then the browser reports "✓ Enabled autoupdate for tools." and "[project]" without reload
+    Then the "claude-plugins.json" file of the project scope declares these marketplaces:
+      | name  | source                    | autoupdate |
+      | tools | {home}/marketplaces/tools | true       |
+
   Scenario: Users can move, search and read Info while an installation runs
     Given the marketplace "tools" is published as a dir source
     Given the marketplace "tools" offers these plugins:
@@ -211,6 +240,7 @@ Feature: Plugin TUI operations
       """
       ● app (installed)  @extras  [project]
       ❯ ● lib (installed)  @tools  [project]
+      Closing stops this change before it starts.
       Disabling lib…
       1\u20132 of 2
       """

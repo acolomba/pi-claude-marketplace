@@ -90,6 +90,7 @@ import { clearQuestion, messagePage, messageRows, messagesIn, perWidth } from ".
 import { noticeRows } from "./notice-rows.ts";
 import { renewInspection, renewPages, withMembers, withoutMarket } from "./open-pages.ts";
 import {
+  closeHint,
   fetchEnd,
   progressAfter,
   stillRow,
@@ -2249,6 +2250,7 @@ export class PluginBrowser {
       let steps = planned;
       const progress = firstProgress(planned);
       if (prepare && progress) {
+        work.preparingInstall = true;
         work.cancel = control;
         work.progress = progress;
         // A read can hang. One that ends soon after a stop still keeps the consent for a Retry.
@@ -2265,6 +2267,7 @@ export class PluginBrowser {
         signal: control.signal,
         onStart: (progress) => {
           // While the last plugin installs, nothing is left to stop.
+          work.preparingInstall = false;
           work.cancel = progress.done + 1 < progress.total ? control : undefined;
           work.progress = progress;
           this.renderOpen();
@@ -3231,6 +3234,7 @@ export class PluginBrowser {
     }
 
     work.verb = words.install.now;
+    work.preparingInstall = true;
     this.options.session.view?.renderOpen();
     const read = await this.options
       .perform({ ...key, action: "info" }, { target, source })
@@ -3254,6 +3258,8 @@ export class PluginBrowser {
       return { ...ended, outcome: { kind } };
     }
 
+    work.preparingInstall = false;
+    this.options.session.view?.renderOpen();
     const installed = await this.execute(command, work, { target, source, confirmed: offer });
     return { ...installed, ran: command };
   }
@@ -5221,7 +5227,8 @@ export class PluginBrowser {
   /** What stands above the range, in at most so many rows. */
   private feedback(most: number): Line[] {
     if (this.work) {
-      return [this.workLine(this.work)];
+      const hint = closeHint(this.work, this.work === this.own);
+      return ["  " + this.muted(hint), this.workLine(this.work)];
     }
 
     if (this.reading) {
@@ -5329,7 +5336,7 @@ export class PluginBrowser {
     }
 
     lines.push(...notices, ...this.footer());
-    this.placeTargets(lines, bottom);
+    this.placeTargets(lines, bottom + (this.work ? 1 : 0));
     this.columns = columns;
     return lines.map((line) => cut(textOf(line), width - 1));
   }

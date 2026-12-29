@@ -5,6 +5,7 @@ import { stripVTControlCharacters } from "node:util";
 import { visibleWidth } from "@earendil-works/pi-tui";
 
 import {
+  closeHint,
   fetchEnd,
   fetchReport,
   type FetchReport,
@@ -41,6 +42,38 @@ const fetchWork = (changes: Partial<Work> = {}): Work => ({
   mark: 0,
   cancel: new AbortController(),
   ...changes,
+});
+
+test("closing stops an install before its first write and skips only queued plugins after it starts", () => {
+  // arrange
+  const work = fetchWork({ verb: "Installing", isRunning: true });
+
+  // act
+  const checking = closeHint({ ...work, preparingInstall: true }, true);
+  const installing = closeHint(work, true);
+  const last = closeHint({ ...work, cancel: undefined }, true);
+
+  // assert
+  assert.equal(checking, "Closing stops this change before it starts.");
+  assert.equal(installing, "Closing lets this plugin finish and skips the rest.");
+  assert.equal(last, "Work continues after close. See Messages.");
+});
+
+test("only closing the browser that started a fetch cancels it", () => {
+  // arrange
+  const work = fetchWork({ isRunning: true });
+
+  // act
+  const own = closeHint(work, true);
+  const other = closeHint(work, false);
+  const stopping = closeHint({ ...work, isCanceling: true, cancel: undefined }, true);
+  const checking = closeHint(fetchWork({ verb: "Enabling", cancel: undefined }), true);
+
+  // assert
+  assert.equal(own, "Closing cancels the fetch.");
+  assert.equal(other, "Closing leaves the other browser's work running.");
+  assert.equal(stopping, "Cancel requested. See Messages for the result.");
+  assert.equal(checking, "Closing stops this change before it starts.");
 });
 
 for (const { action, target = "app", width = 57, row, still } of [
