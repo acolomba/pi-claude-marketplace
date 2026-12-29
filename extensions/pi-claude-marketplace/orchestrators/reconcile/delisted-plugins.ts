@@ -381,11 +381,19 @@ function refusalSentences(refusals: readonly OptionRefusal[]): readonly string[]
  * D-PG10-25 / D-PO1-08: the one reason that a plugin's row shows for its
  * options, or nothing when no option is at fault. `unreadable` stands for a
  * record whose options do not parse and for saved values that cannot be read.
+ * Installed plugin rows report a missing required option after defaults apply.
  */
-export function optionFaultReasonOf(options: ResolvedOptions): OptionFaultReason | undefined {
-  return options.unreadable === true
-    ? "unreadable"
-    : refusalReasonOf([...refusalsOf(options).values()]);
+export function optionFaultReasonOf(
+  options: ResolvedOptions,
+): OptionFaultReason | "requires config" | undefined {
+  if (options.unreadable === true) {
+    return "unreadable";
+  }
+
+  return (
+    refusalReasonOf([...refusalsOf(options).values()]) ??
+    (options.unsetRequired.length > 0 ? "requires config" : undefined)
+  );
 }
 
 /** D-PO1-08: the sentences about the refused options of a record, none for no refusal. */

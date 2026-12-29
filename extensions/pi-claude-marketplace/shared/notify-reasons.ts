@@ -313,6 +313,8 @@ type SharedTopicReason = IdempotentReason | UnsupportedReason | FailureReason | 
  * full closed set.
  */
 type CommandPrivateReason =
+  // The installed rows of list, search and info share this option status.
+  | "requires config"
   | "not found"
   | "not installed"
   // DATA-01 / WR-06: uninstall's data-disposition marker, stamped by the

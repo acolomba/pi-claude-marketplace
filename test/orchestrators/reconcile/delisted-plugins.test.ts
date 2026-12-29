@@ -672,6 +672,42 @@ const FILE_FAULTS = [
 }[];
 
 describe("optionFaultReasonOf", () => {
+  test("a required option with a false default needs no configuration", () => {
+    // arrange
+    const options = resolveOptions({ loud: { ...DECLARED.loud, required: true } });
+
+    // act
+    const shownReason = optionFaultReasonOf(options);
+
+    // assert
+    assert.strictEqual(shownReason, undefined);
+  });
+
+  test("a refused saved value takes precedence over a missing required option", () => {
+    // arrange
+    const options = resolveOptions(
+      { ...DECLARED, token: { ...DECLARED.token, required: true } },
+      savedValues({ count: 9 }),
+    );
+
+    // act
+    const shownReason = optionFaultReasonOf(options);
+
+    // assert
+    assert.strictEqual(shownReason, "invalid options");
+  });
+
+  test("a required option without a value requires configuration", () => {
+    // arrange
+    const options = resolveOptions({ token: { ...DECLARED.token, required: true } });
+
+    // act
+    const shownReason = optionFaultReasonOf(options);
+
+    // assert
+    assert.strictEqual(shownReason, "requires config");
+  });
+
   for (const { label, saved, reason } of [
     { label: "no saved value", saved: { kind: "none" }, reason: undefined },
     { label: "values that fit", saved: savedValues({ count: 3 }), reason: undefined },

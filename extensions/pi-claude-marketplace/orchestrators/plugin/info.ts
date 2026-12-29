@@ -1994,8 +1994,8 @@ function wrapBlock(
  * that cannot be read has nothing to materialize. The unsupported-kind tokens
  * and the soft-dependency markers are excluded because they describe a runtime
  * the disable suspended, and they return on their own once the plugin is
- * enabled again. `invalid options` stays, because a refused saved value is
- * the user's to correct before the plugin is of use (D-PO1-08).
+ * enabled again. Missing required options and invalid saved values stay
+ * visible so the user can configure the plugin before enabling it.
  *
  * `unparseable` and `invalid manifest` are deliberately absent: both name a
  * marketplace-manifest defect, and a block that could not read its manifest
@@ -2009,6 +2009,7 @@ const DISABLED_ROW_REASONS: ReadonlySet<ContentReason> = new Set<ContentReason>(
   "network unreachable",
   "authentication required",
   "invalid options",
+  "requires config",
 ]);
 
 /**

@@ -168,6 +168,7 @@ const REASONS = {
   "workflow name taken": true,
   "workflow kept": true,
   "invalid options": true,
+  "requires config": true,
 } as const satisfies Record<Reason, true>;
 
 const SEVERITIES = {
