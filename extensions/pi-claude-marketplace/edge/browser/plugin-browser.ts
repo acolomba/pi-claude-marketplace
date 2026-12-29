@@ -4202,6 +4202,9 @@ export class PluginBrowser {
       this.toggle(p);
     } else if (this.page.kind === "members") {
       this.check(p);
+      this.page.form.partial = false;
+      // Removing a plugin can give the form another scope choice above this row.
+      this.markAction(at(this.stack, -1), "selected");
       this.dropFrame();
       this.followChecks();
     } else if (this.hasBoxes() && isAddable(p)) {

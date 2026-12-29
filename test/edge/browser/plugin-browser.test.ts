@@ -16279,6 +16279,52 @@ describe("checked plugins", () => {
       return { view, change };
     }
 
+    test("PBL-05: removing a project offer keeps the marker and clears Partial", async () => {
+      // arrange
+      const other = market([plugin({ name: "app", marketplace: "extras", scope: "user" })], {
+        name: "extras",
+        scope: "user",
+      });
+      const view = setup([names("app"), other], { perform: answer });
+      await view.press(...checkAll(2), "i", end, up, up, up, " ", down, down, enter);
+
+      // act
+      const after = await view.press(" ");
+      const form = await view.press(escape);
+
+      // assert
+      assert.equal(focusedRow(after), "❯ ○ app@extras");
+      assert.equal(focusedRow(form), "❯ Selected plugins (1)");
+      assert.match(form, /○ app@extras\nStatus: available/u);
+      assert.match(form, /\[ \] Partial /u);
+      assert.deepStrictEqual(
+        view.calls.map(({ action }) => action),
+        ["info"],
+      );
+    });
+
+    test("PBL-05: removing the last row returns to the list without submitting", async () => {
+      // arrange
+      const view = setup([names("app", "kit")]);
+      view.terminal.columns = 60;
+      view.terminal.rows = 20;
+      await view.press(...checkAll(2), ...toList);
+      click(view, "kit@tools");
+
+      // act
+      const before = await view.press("\x1b[32;1:3u");
+      const one = await view.press(" ");
+      const empty = await view.press(" ", "\x1b[13;1:3u");
+
+      // assert
+      assert.equal(focusedRow(before), "❯ ○ kit@tools");
+      assert.match(before, /Space deselect · Enter details/u);
+      assert.equal(focusedRow(one), "❯ ○ app@tools");
+      assert.equal(focusedRow(empty), "❯ ○ kit  @tools  [project]");
+      assert.doesNotMatch(empty, /i install/u);
+      assert.deepStrictEqual(view.calls, []);
+    });
+
     test("PBL-05: one plugin has the row and the list too", async () => {
       // arrange
       const view = setup([names("app", "lib")], { perform: answer });
