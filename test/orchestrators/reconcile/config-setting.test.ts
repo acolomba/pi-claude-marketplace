@@ -186,6 +186,32 @@ describe("writeConfigUnderLock", () => {
     assert.strictEqual(await readFile(tree.user.baseConfigJsonPath, "utf8"), "{");
   });
 
+  test("a clear sees the setting and other edits made while it waits for the lock", async (t) => {
+    // arrange
+    const tree = await createTree(t, "clear-edited");
+    const filePath = tree.project.baseConfigJsonPath;
+    await writeUnder(filePath, '{"future":"old"}');
+    const edited = '{"autoapply":false,"future":"new"}';
+    const takeLock = lockfile.lock;
+    t.mock.method(lockfile, "lock", async (...args: Parameters<typeof takeLock>) => {
+      await writeFile(filePath, edited);
+      return takeLock(...args);
+    });
+
+    // act
+    const outcome = await writeConfigUnderLock(
+      { cwd: tree.cwd, loc: tree.project, filePath, clearAutoapply: true },
+      (current) => Promise.resolve(current),
+    );
+
+    // assert
+    assert.deepStrictEqual(outcome, {
+      kind: "written",
+      written: { autoapply: false, future: "new" },
+    });
+    assert.strictEqual(await readFile(filePath, "utf8"), edited);
+  });
+
   test("gives the write the current content of the target file and returns its answer", async (t) => {
     // arrange
     const tree = await createTree(t, "current");
