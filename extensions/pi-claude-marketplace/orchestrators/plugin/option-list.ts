@@ -25,7 +25,11 @@ import {
   type UserConfigSchema,
 } from "../../domain/user-config.ts";
 import { locationsFor } from "../../persistence/locations.ts";
-import { optionOwnerOf } from "../../persistence/option-owner.ts";
+import {
+  type MarketplaceOrigin,
+  optionOwnerOf,
+  optionOwnersOf,
+} from "../../persistence/option-owner.ts";
 import { readSavedOptions } from "../../persistence/saved-options.ts";
 import { loadState } from "../../persistence/state-io.ts";
 import { compareNames } from "../../shared/compare-name-scope.ts";
@@ -79,7 +83,10 @@ export interface OptionListRequest {
 export interface OptionEntry extends PluginOptionList {
   readonly plugin: string;
   readonly marketplace: string;
-  readonly open: (scope: Scope) => Promise<OptionSelection | undefined>;
+  readonly open: (
+    scope: Scope,
+    ownsOptions?: (plugin: string, key: string) => boolean,
+  ) => Promise<OptionSelection | undefined>;
 }
 
 /** A field in manifest order. Only ordinary fields can carry display text. */
@@ -113,7 +120,7 @@ function notifyRefusal(
   { ctx, run }: OptionListRequest,
   { plugin, marketplace }: Target,
   scope: Scope,
-  reason: "not installed" | "unreadable",
+  reason: "not installed" | "unreadable" | "source mismatch",
   cause?: Error,
 ): void {
   const row = configureFailedRow(plugin, scope, reason, cause);
@@ -242,6 +249,14 @@ function protectedStates(
   });
 }
 
+/** Keep paths and source identities private when a browser remembers the offer it displayed. */
+export function optionSourceCheck(
+  marketplace: MarketplaceOrigin,
+): (plugin: string, key: string) => boolean {
+  const owner = optionOwnersOf(marketplace);
+  return (plugin, key) => owner(plugin).key === key;
+}
+
 async function readSelection(
   request: OptionListRequest,
   target: Target,
@@ -304,7 +319,15 @@ function entryFor(
     marketplace,
     scopes,
     options,
-    open: (scope) => readSelection(request, { plugin, marketplace }, key, scope),
+    open(scope, ownsOptions) {
+      if (ownsOptions && !ownsOptions(plugin, key)) {
+        const cause = new Error("The installation or its options changed. Open Configure again.");
+        notifyRefusal(request, { plugin, marketplace }, scope, "source mismatch", cause);
+        return Promise.resolve(undefined);
+      }
+
+      return readSelection(request, { plugin, marketplace }, key, scope);
+    },
   };
 }
 

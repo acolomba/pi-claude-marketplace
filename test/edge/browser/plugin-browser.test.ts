@@ -18553,31 +18553,35 @@ test("a form that has lost its marker cannot ask after installation", async () =
   assert.deepStrictEqual(sessions, []);
 });
 
-test("a second installation uses the chosen scope even with the same name in User", async () => {
-  // arrange
-  const user = market([installed({ scope: "user" })], { scope: "user" });
-  const sessions: Scope[] = [];
-  const view = setup([user], {
-    refresh: () => Promise.resolve([user, market([enabled])]),
-    perform: ({ action }) =>
-      Promise.resolve(
-        action === "install"
-          ? outcome({ outcome: { kind: "installed" } })
-          : outcome({ info: optionsInfo() }),
-      ),
-    configure(target) {
-      sessions.push(target.scope);
-      return Promise.resolve(undefined);
-    },
+for (const source of ["user", "project"] as const) {
+  test("a second installation uses the selected offer from " + source, async () => {
+    // arrange
+    const user = market([installed({ scope: "user" })], { scope: "user" });
+    const project = market([offered], { sourceKey: "/project" });
+    const expected = source === "user" ? user : project;
+    const sessions: string[] = [];
+    const view = setup(source === "user" ? [user] : [user, project], {
+      refresh: () => Promise.resolve([user, market([enabled], { sourceKey: expected.sourceKey })]),
+      perform: ({ action }) =>
+        Promise.resolve(
+          action === "install"
+            ? outcome({ outcome: { kind: "installed" } })
+            : outcome({ info: optionsInfo() }),
+        ),
+      configure(target, _origin, _mount, owner) {
+        sessions.push(target.scope + owner.sourceKey);
+        return Promise.resolve(undefined);
+      },
+    });
+
+    // act
+    const detail = await view.press(right, enter, end, up, enter, enter);
+
+    // assert
+    assert.match(detail, /Installed fmt in Project scope/u);
+    assert.deepStrictEqual(sessions, ["project" + expected.sourceKey]);
   });
-
-  // act
-  const detail = await view.press(right, enter, end, up, enter, enter);
-
-  // assert
-  assert.match(detail, /Installed fmt in Project scope/u);
-  assert.deepStrictEqual(sessions, ["project"]);
-});
+}
 
 test("an installation with no options keeps its original result", async () => {
   // arrange
@@ -18664,3 +18668,37 @@ test("Enable without options keeps its original message", async () => {
     [["Enabled fmt."]],
   );
 });
+
+for (const { action, start, keys } of [
+  { action: "install", start: offered, keys: [enter, enter, enter] },
+  { action: "enable", start: disabled, keys: [right, enter, enter] },
+] as const) {
+  test("a replacement source cannot take the prompt after " + action, async () => {
+    // arrange
+    const sessions: string[] = [];
+    const view = setup([market([start])], {
+      refresh: () => Promise.resolve([market([enabled], { sourceKey: "/replacement" })]),
+      perform: (command) =>
+        Promise.resolve(
+          command.action === action
+            ? outcome()
+            : outcome({
+                info: optionsInfo(start.status === "available" ? "available" : "disabled"),
+              }),
+        ),
+      configure(target) {
+        sessions.push(target.plugin);
+        return Promise.resolve(undefined);
+      },
+    });
+
+    // act
+    await view.press(...keys);
+
+    // assert
+    assert.equal(view.calls.filter((command) => command.action === action).length, 1);
+    assert.deepStrictEqual(sessions, []);
+    assert.equal(view.session.messages.length, 1);
+    assert.equal(view.session.work, undefined);
+  });
+}

@@ -262,6 +262,19 @@ Feature: Plugin configure
     When the user presses "Escape" in the plugin options
     Then the plugin options close
 
+  Scenario: Configure refuses a replacement source before opening the form
+    Given the marketplace "fixtures" is added to the project scope
+    Given the user has run "/claude:plugin install demo@fixtures --scope project"
+    Given the config bytes of the user scope are remembered
+    When the user opens the plugin picker with "/claude:plugin browse" in pi's terminal
+    When the user presses "Right Enter End Up" in the plugin browser
+    When the marketplace "fixtures" has the stored url source "https://example.test/other.git" in the project scope
+    When the user presses "Enter" in the plugin browser
+    Then the browser reports "The installation or its options changed. Open Configure again." and "❯ Configure options" without reload
+    When the user presses "Escape Escape" in the plugin browser
+    Then the plugin picker is closed without a duplicate notice
+    Then the config bytes of the user scope are unchanged
+
   Scenario: Changing the selected source refuses the save
     Given the published plugin "demo" of the marketplace "fixtures" has the file ".claude-plugin/plugin.json" with this text:
       """

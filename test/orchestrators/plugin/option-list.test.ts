@@ -11,6 +11,7 @@ import { test } from "node:test";
 import { configurePlugin } from "../../../extensions/pi-claude-marketplace/orchestrators/plugin/configure.ts";
 import {
   listPluginOptions,
+  optionSourceCheck,
   type OptionEntry,
 } from "../../../extensions/pi-claude-marketplace/orchestrators/plugin/option-list.ts";
 import { savePluginOptions } from "../../../extensions/pi-claude-marketplace/orchestrators/plugin/option-save.ts";
@@ -719,4 +720,24 @@ test("D-PO7-01: reports a broken project state file instead of a partial overvie
       severity: "error",
     },
   ]);
+});
+
+test("an earlier detail cannot open options for another owner of the same scope", async (t) => {
+  // arrange
+  const tree = await createTree(t);
+  const accepts = optionSourceCheck(
+    marketplaceRecord("catalog", "project", "/sources/catalog", {}),
+  );
+  await seedDemo(tree.project, URL_OPTION, true, SECOND_SOURCE);
+  const { entries, verifyBoundary } = await browse(tree, 1);
+  const entry = entries[0];
+  assert.ok(entry);
+
+  // act
+  const selected = await entry.open("project", accepts);
+
+  // assert
+  assert.equal(selected, undefined);
+  assert.equal(accepts("demo", DEMO_KEY), true);
+  verifyBoundary();
 });
