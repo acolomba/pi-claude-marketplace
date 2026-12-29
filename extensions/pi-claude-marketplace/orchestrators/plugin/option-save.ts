@@ -42,6 +42,8 @@
 //
 // NFR-5: offline. It names no git surface.
 
+import { createHash } from "node:crypto";
+
 import { savedOptionsIn, secretsOf } from "../../domain/option-stores.ts";
 import {
   longTextRefusal,
@@ -108,6 +110,8 @@ export interface OptionSaveRequest {
    * installation must have one source (D-PO-06).
    */
   readonly scope?: Scope;
+  /** The scoped installation and rules that the editor read. Typed commands omit it. */
+  readonly expected?: string;
   /** The pairs in the order typed. The last pair of a key is the one that counts. */
   readonly pairs: readonly TypedOption[];
   /**
@@ -188,6 +192,36 @@ export interface InstalledPlugin {
 export interface DeclaringPlugin {
   readonly scope: Scope;
   readonly options: UserConfigSchema;
+}
+
+/** Identifies the selected source and its rules without retaining any saved value. */
+export function optionExpectation(
+  owner: OptionOwner,
+  scope: Scope,
+  installed: readonly DeclaringPlugin[],
+  secrets: SavedPluginOptions["secrets"],
+): string {
+  const byKey = ([a]: [string, unknown], [b]: [string, unknown]): number => a.localeCompare(b);
+  const declarations = SCOPES.map((name) => {
+    const record = installed.find((entry) => entry.scope === name);
+    return record === undefined
+      ? null
+      : Object.entries(record.options)
+          .sort(byKey)
+          .map(([key, option]) => [key, Object.entries(option).sort(byKey)]);
+  });
+  const secretKeys =
+    secrets?.kind === "values" ? [...secrets.values.keys()].sort((a, b) => a.localeCompare(b)) : [];
+  return createHash("sha256")
+    .update(JSON.stringify([owner, scope, declarations, secretKeys]))
+    .digest("hex");
+}
+
+/** A list of choices can include the secret itself. */
+export function privateOptionReason(key: string, reason: string): string {
+  return reason.startsWith(`${key} must be one of:`)
+    ? `${key} must match a listed choice.`
+    : reason;
 }
 
 function refusedIn(
@@ -272,6 +306,18 @@ function judgePair(
   });
 }
 
+/** The editor keeps a masked replacement in the secrets file even if the manifest dropped the mark. */
+function optionProtection(rules: readonly DeclaringPlugin[], files: SavedFiles, editing: boolean) {
+  const protect = (key: string): boolean =>
+    (editing && files(key).includes("claude-plugins.secrets.json")) ||
+    fileOf(rules, key) === "claude-plugins.secrets.json";
+  return {
+    protect,
+    explain: (key: string, reason: string) =>
+      editing && protect(key) ? privateOptionReason(key, reason) : reason,
+  };
+}
+
 /** Previews edits with the same rules as a save. Keep only file names for each saved key. */
 export function optionPreview(
   installed: readonly DeclaringPlugin[],
@@ -288,10 +334,11 @@ export function optionPreview(
       }),
     ),
   }));
+  const { explain } = optionProtection(rules, files, /* editing= */ true);
   return (pair) => {
     for (const { typed } of judgePair(rules, pair, files)) {
       if (!typed.ok) {
-        return typed.reason;
+        return explain(pair.key, typed.reason);
       }
     }
 
@@ -331,11 +378,9 @@ interface JudgedValues {
 
 /** Gives each value its file. */
 function valuesByFile(
-  installed: readonly DeclaringPlugin[],
   judged: ReadonlyMap<string, OptionValue>,
+  isSecret: (key: string) => boolean,
 ): JudgedValues {
-  const isSecret = (key: string): boolean =>
-    fileOf(installed, key) === "claude-plugins.secrets.json";
   const entries = [...judged];
   return {
     values: new Map(entries.filter(([key]) => !isSecret(key))),
@@ -359,12 +404,13 @@ type JudgedPairs =
  */
 function judgePairs(
   installed: readonly DeclaringPlugin[],
-  { pairs, faults = [] }: OptionSaveRequest,
+  { pairs, faults = [], expected }: OptionSaveRequest,
   savedFiles: SavedFiles,
 ): JudgedPairs {
   const values = new Map<string, OptionValue>();
   const undeclared = new Set<string>();
   const reasons = new Set<string>();
+  const { protect, explain } = optionProtection(installed, savedFiles, expected !== undefined);
   // A fault names no key, so it refuses in every scope that has the plugin.
   const refusing = new Set<Scope>(faults.length === 0 ? [] : installed.map(({ scope }) => scope));
   for (const pair of pairs) {
@@ -382,7 +428,7 @@ function judgePairs(
 
     for (const { scope, typed } of judged) {
       if (!typed.ok) {
-        reasons.add(typed.reason);
+        reasons.add(explain(pair.key, typed.reason));
         refusing.add(scope);
       }
     }
@@ -396,7 +442,7 @@ function judgePairs(
     ...reasons,
   ];
   return sentences.length === 0
-    ? { ok: true, ...valuesByFile(installed, values) }
+    ? { ok: true, ...valuesByFile(values, protect) }
     : { ok: false, scope: refusing.has("user") ? "user" : "project", reasons: sentences };
 }
 
@@ -573,7 +619,18 @@ async function saveOptions(
     declaring.push({ scope, options: declared.schema });
   }
 
-  const savedFiles = filesByKey(savedOptionsIn(current).of(owner), secretsOf(secretsFile, owner));
+  const secrets = secretsOf(secretsFile, owner);
+  if (
+    request.expected !== undefined &&
+    (request.scope === undefined ||
+      request.expected !== optionExpectation(owner, request.scope, declaring, secrets))
+  ) {
+    return refusedIn(request.scope ?? first.scope, "source mismatch", [
+      "The installation or its options changed. Open Configure again.",
+    ]);
+  }
+
+  const savedFiles = filesByKey(savedOptionsIn(current).of(owner), secrets);
   const judged = judgePairs(declaring, request, savedFiles);
   if (!judged.ok) {
     return refusedIn(judged.scope, "invalid options", judged.reasons);

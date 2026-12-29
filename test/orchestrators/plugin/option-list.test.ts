@@ -162,6 +162,62 @@ test("reads a project option privately and opens the saved edit afresh", async (
   }
 });
 
+test("protects a choice across scopes and a key that only the secrets file marks", async (t) => {
+  // arrange
+  const tree = await createTree(t);
+  await seedDemo(tree.project, {
+    url: { ...URL_OPTION.url, options: ["hidden-choice", "other"], default: "hidden-choice" },
+    depth: { ...DEPTH_OPTION.depth, default: 1234567 },
+  });
+  await seedDemo(tree.user, { url: { ...TOKEN_OPTION.token, default: "hidden-default" } });
+  await writeText(
+    tree.user.baseConfigJsonPath,
+    JSON.stringify({ pluginConfigs: { [DEMO_KEY]: { options: { url: "hidden-previous" } } } }),
+  );
+  await writeText(
+    tree.user.secretsJsonPath,
+    JSON.stringify({ pluginSecrets: { [DEMO_KEY]: { options: { depth: "7654321" } } } }),
+  );
+
+  // act
+  const { entries, verifyBoundary } = await browse(tree);
+  const selected = await entries[0]?.open("project");
+
+  // assert
+  assert.ok(selected);
+  assert.doesNotMatch(JSON.stringify({ entries, selected }), /hidden-|1234567|7654321/);
+  assert.deepStrictEqual(selected.fields, [
+    {
+      key: "url",
+      type: "string",
+      title: "Server URL",
+      description: "The server.",
+      required: false,
+      multiple: false,
+      sensitive: true,
+      state: "not-usable",
+      reason: "url must match a listed choice.",
+      hasDefault: true,
+    },
+    {
+      key: "depth",
+      type: "number",
+      title: "Depth",
+      description: "The depth.",
+      required: false,
+      multiple: false,
+      sensitive: true,
+      state: "set",
+      hasDefault: true,
+    },
+  ]);
+  assert.strictEqual(
+    selected.preview({ key: "url", text: "bad" }),
+    "url must match a listed choice.",
+  );
+  verifyBoundary();
+});
+
 test("offers an empty overview when no installed plugin has options", async (t) => {
   // arrange
   const tree = await createTree(t);

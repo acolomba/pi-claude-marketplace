@@ -38,7 +38,12 @@ import { notifyWriteRefusal } from "../reconcile/config-setting.ts";
 import { unreadableOptionsCause } from "../reconcile/delisted-plugins.ts";
 
 import { CONFIGURE_CONTEXT, configureFailedRow } from "./configure.messaging.ts";
-import { installedPlugins, optionPreview } from "./option-save.ts";
+import {
+  installedPlugins,
+  optionExpectation,
+  optionPreview,
+  privateOptionReason,
+} from "./option-save.ts";
 
 import type { OptionOwner, SavedPluginOptions } from "../../domain/option-values.ts";
 import type { NotificationContext } from "../../platform/pi-api.ts";
@@ -90,6 +95,7 @@ export type OptionField = PluginOptionState & {
 
 /** The editor's private read of one installation. */
 export interface OptionSelection {
+  readonly expected: string;
   readonly fields: readonly OptionField[];
   readonly unread: readonly OptionStoreFile[];
   readonly preview: ReturnType<typeof optionPreview>;
@@ -223,10 +229,17 @@ function protectedStates(
       .filter(({ owner }) => owner.key === selected.owner.key)
       .flatMap(({ schema }) => [...resolveOptions(schema, saved).sensitive]),
   );
-  return optionStatesOf(selected.schema, saved).map((state) => ({
-    ...state,
-    sensitive: sensitive.has(state.key),
-  }));
+  return optionStatesOf(selected.schema, saved).map((state) => {
+    if (!sensitive.has(state.key)) {
+      return state;
+    }
+
+    return {
+      ...state,
+      sensitive: true,
+      ...("reason" in state ? { reason: privateOptionReason(state.key, state.reason) } : {}),
+    };
+  });
 }
 
 async function readSelection(
@@ -272,7 +285,12 @@ async function readSelection(
   const installed: DeclaringPlugin[] = matching.flatMap(({ schema, scopes }) =>
     scopes.map((name) => ({ scope: name, options: schema })),
   );
-  return { fields, unread: unreadFilesOf(saved), preview: optionPreview(installed, saved) };
+  return {
+    fields,
+    unread: unreadFilesOf(saved),
+    preview: optionPreview(installed, saved),
+    expected: optionExpectation(selected.owner, scope, installed, saved.secrets),
+  };
 }
 
 /** Keep the store and the declarations out of the callback that goes to the terminal. */
