@@ -427,11 +427,21 @@ Plans:
   2. Users can identify and correct an invalid field, preserve unchanged entries, replace a masked secret and cancel without saving. The command and form share validation, source identity and storage.
   3. Install and Enable prompt for unset options in the cases documented in the [Claude Code study](../docs/research/claude-plugin-options-form.md). Cancel leaves the completed operation intact.
   4. Live terminal tests verify editing, invalid values, secrets and cancellation. Existing typed, print, JSON and RPC scenarios continue to pass.
-**Depends on:** Phase 6
-**Plans:** 0 plans
+**Depends on:** Plugin options (5b300912b) and Phase 6 through 06-14. Run the independent form work alongside the remaining browser fixes. Verify the combined browser before Phase 7.
+**Plans:** 5 plans
 
-Plans:
-- [ ] TBD (run $gsd-plan-phase 06.1 to break down)
+Wave 1
+- [ ] 06.1-01-PLAN.md — Read installed options and guard saves against source changes.
+
+Wave 2
+- [ ] 06.1-02-PLAN.md — Browse options by marketplace and edit them in Configure.
+
+Wave 3
+- [ ] 06.1-03-PLAN.md — Open the shared form after typed Install and Enable when needed.
+- [ ] 06.1-04-PLAN.md — Configure installed plugins and handle browser Install and Enable.
+
+Wave 4
+- [ ] 06.1-05-PLAN.md — Verify parity and update the user guides.
 
 ### Phase 7: Pending and Autoapply
 
@@ -474,7 +484,7 @@ the same Inherit choice as the prototype’s Autoapply matrix.
 | 4. Compatibility and Batch Installs | 8/8 | Complete    | 2026-12-26 |
 | 5. Installed Plugin Management | 9/9 | Complete    | 2026-12-27 |
 | 6. Marketplace Management | 14/20 | In Progress | - |
-| 6.1. Plugin Options in the Terminal | 0/0 | Not started | - |
+| 6.1. Plugin Options in the Terminal | 0/5 | Not started | - |
 | 7. Pending and Autoapply | 0/TBD | Not started | - |
 | 8. Import, Reset and Command Help | 0/TBD | Not started | - |
 
