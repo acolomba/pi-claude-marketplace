@@ -461,7 +461,7 @@ This phase delivers AAPINHERIT-01 under D-PBT-03. The typed command gains
 the same Inherit choice as the prototype’s Autoapply matrix.
 
 **Wave 1**
-- [ ] 07-01-PLAN.md — Clear one Autoapply setting under the existing scope and file locks.
+- [x] 07-01-PLAN.md — Clear one Autoapply setting under the existing scope and file locks.
 
 **Wave 2** *(after the previous wave)*
 - [ ] 07-02-PLAN.md — Complete Inherit and update typed help and usage errors.
