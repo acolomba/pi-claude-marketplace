@@ -25,10 +25,9 @@ import type {
   BulkFetch,
   BulkInstall,
   MarketplaceEntry,
+  PluginChange,
   PluginEntry,
 } from "./plugin-browser.ts";
-
-type PluginChange = Extract<Selection, { readonly plugin: string }>;
 
 /** Whether two rows of the browser are about the same plugin. Their scopes can differ. */
 export function same(
@@ -202,7 +201,7 @@ const isOpenFor: Readonly<
 };
 
 /** Whether the operation would still change its plugin in the scope and configuration it names. */
-function isPending(markets: readonly MarketplaceEntry[], selection: PluginChange): boolean {
+export function isPending(markets: readonly MarketplaceEntry[], selection: PluginChange): boolean {
   const { action, plugin, marketplace, scope, local } = selection;
   if (action === "install") {
     return canInstall(markets, selection);

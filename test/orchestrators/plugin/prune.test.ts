@@ -270,6 +270,58 @@ test("removes an orphan from the default user scope and reports it", async () =>
   });
 });
 
+test("PBL-09: an empty preview refuses a new orphan under the lock", async () => {
+  await withHermeticEnvironment("prune-reviewed-", async ({ cwd }) => {
+    // arrange
+    await seedScope("user", cwd, { mp: { orphan: { provenance: "dependency" } } });
+    const { ctx, notifications } = makeCtx(cwd);
+    const locations = locationsFor("user", cwd);
+    const before = await readFile(locations.stateJsonPath);
+    const backupRoots: string[] = [];
+    const sweep = createPrunePlugin(
+      REAL_UNINSTALL_TRANSACTION,
+      createHooksRouting(createHooksRuntime(), { readHooksJson }),
+      createCompletionCache(),
+      {
+        ...restoreOps,
+        createBackupRoot(prefix) {
+          backupRoots.push(prefix);
+          return restoreOps.createBackupRoot(prefix);
+        },
+      },
+    );
+
+    // act
+    await sweep({ ctx, run: runWithNothingLoaded(), cwd, expectedOrphans: new Set<string>() });
+
+    // assert
+    assert.deepStrictEqual(backupRoots, []);
+    assert.deepStrictEqual(await readFile(locations.stateJsonPath), before);
+    assert.match(
+      notifications[0]?.message ?? "",
+      /concurrently updated[\s\S]*Run Dry run again\./u,
+    );
+  });
+});
+
+test("PBL-09: a reordered subset of the reviewed keys can be pruned", async () => {
+  await withHermeticEnvironment("prune-subset-", async ({ cwd }) => {
+    // arrange
+    await seedScope("user", cwd, {
+      mp: { a: { provenance: "dependency" }, b: { provenance: "dependency" } },
+    });
+    const { ctx } = makeCtx(cwd);
+    const expectedOrphans = new Set(["b@mp", "old@mp", "a@mp"]);
+
+    // act
+    await prune()({ ctx, run: runWithNothingLoaded(), cwd, expectedOrphans });
+
+    // assert
+    const state = await loadState(locationsFor("user", cwd).extensionRoot);
+    assert.deepStrictEqual(state.marketplaces.mp?.plugins, {});
+  });
+});
+
 test("previews an orphan without writing state or taking a lock", async () => {
   await withHermeticEnvironment("prune-owner-preview-", async ({ cwd }) => {
     // arrange

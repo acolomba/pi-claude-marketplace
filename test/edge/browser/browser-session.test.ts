@@ -5,6 +5,20 @@ import { createBrowserSession } from "../../../extensions/pi-claude-marketplace/
 
 import type { Message } from "../../../extensions/pi-claude-marketplace/edge/browser/browser-session.ts";
 
+test("PBL-09: clearing messages retains the preview only in its own session", () => {
+  // arrange
+  const session = createBrowserSession();
+  const other = createBrowserSession();
+  session.prunePreviews.set("project", new Set(["app@tools"]));
+
+  // act
+  session.clear();
+
+  // assert
+  assert.deepStrictEqual(session.prunePreviews.get("project"), new Set(["app@tools"]));
+  assert.equal(other.prunePreviews.size, 0);
+});
+
 test("PBO-06: a session has no due reload until something changed, and then keeps it", () => {
   // arrange
   const session = createBrowserSession();

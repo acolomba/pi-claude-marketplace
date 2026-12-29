@@ -101,6 +101,7 @@ import type { BrowserSession, UpdateConsent } from "../../browser/browser-sessio
 import type { CommandRow, RestEnd } from "../../browser/bulk-outcome.ts";
 import type { SubcommandHandler } from "../../router.ts";
 import type { FetchHandler } from "./fetch.ts";
+import type { PruneHandler } from "./prune.ts";
 import type { UninstallHandler } from "./uninstall.ts";
 import type { UpdateHandler } from "./update.ts";
 import type { TuiMouseEvent } from "@earendil-works/pi-tui";
@@ -122,7 +123,7 @@ export interface BrowseActionHandlers extends MarketActionHandlers {
   readonly update: UpdateHandler;
   readonly reinstall: SubcommandHandler;
   readonly fetch: FetchHandler;
-  readonly prune: SubcommandHandler;
+  readonly prune: PruneHandler;
   readonly reload: SubcommandHandler;
 }
 
@@ -280,6 +281,11 @@ function selectedHandler(
   if (selection.action === "info") {
     return (input, context, capture, view) =>
       handlers.pluginInfo(input, context, capture, view, offerOnly);
+  }
+
+  if (selection.action === "prune") {
+    return (input, context, capture, view) =>
+      handlers.prune(input, context, capture, view, selection.expectedOrphans);
   }
 
   if (selection.action === "uninstall") {

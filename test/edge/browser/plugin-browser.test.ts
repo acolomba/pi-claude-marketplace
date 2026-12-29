@@ -8366,6 +8366,47 @@ describe("Prune", () => {
     return lines.slice(lines.indexOf(title));
   };
 
+  test("PBL-09: an empty preview survives closing and applies only to its scope until success", async () => {
+    // arrange
+    const first = pruning(endedAs());
+    await first.press(...toPrune, down, " ", end, enter, escape, escape);
+    const view = setup([inUser(held)], {
+      session: first.session,
+      perform: () => Promise.resolve(outcome({ reload: false, ...endedAs() })),
+    });
+
+    // act
+    await view.press(...toPrune, " ", end, enter);
+    await view.press(enter, end, enter);
+    await view.press(enter, end, enter);
+
+    // assert
+    const user = { action: "prune", scope: "user" };
+    assert.deepStrictEqual(view.calls, [
+      { action: "prune", scope: "project" },
+      { ...user, expectedOrphans: new Set<string>() },
+      user,
+    ]);
+  });
+
+  test("PBL-09: a failed prune keeps its own preview on Retry", async () => {
+    // arrange
+    const view = pruning(endedAs({ ...member, kind: "failed", reasons: ["lock held"] }));
+    view.session.prunePreviews.set("user", new Set(["lib@tools", "old@tools"]));
+    await view.press(...toPrune, end, enter, escape, escape, right, right, enter);
+    view.session.prunePreviews.set("user", new Set(["lib@tools", "fresh@tools"]));
+
+    // act
+    await view.press(enter);
+
+    // assert
+    const user = { action: "prune", scope: "user" };
+    assert.deepStrictEqual(view.calls, [
+      { ...user, expectedOrphans: new Set(["lib@tools", "old@tools"]) },
+      { ...user, expectedOrphans: new Set(["lib@tools"]) },
+    ]);
+  });
+
   for (const { title, markets, rows } of [
     { title: "both scopes", markets: [market([held]), inUser(held)], rows: formOf("( )", "(x)") },
     {
@@ -8440,6 +8481,12 @@ describe("Prune", () => {
       changes: endedAs(),
       text: "\u2713 No unused dependencies to prune.",
       page: "‹ Plugin actions",
+    },
+    {
+      title: "that would remove more asks for another dry run",
+      changes: endedAs({ ...member, kind: "failed", reasons: ["concurrently updated"] }),
+      text: "⊘ More dependencies are unused. Run Dry run again. See Messages.",
+      page: "‹ Prune",
     },
     {
       title: "that failed keeps its form",
@@ -10932,13 +10979,6 @@ describe("Retry of an update or a reinstall", () => {
       selection: { action: "reinstall", ...key, local: true, keepData: true },
       check: undefined,
     },
-    {
-      title: "a reinstall that deletes the data",
-      offer: undefined,
-      first: [...toReinstall, end, enter],
-      selection: { action: "reinstall", ...key, local: false },
-      check: undefined,
-    },
   ]) {
     test("PBL-07: repeats " + title + ", also a second time", async () => {
       // arrange
@@ -10957,6 +10997,52 @@ describe("Retry of an update or a reinstall", () => {
       assert.equal(new Set(view.session.messages.map(({ commands }) => commands[0])).size, 1);
     });
   }
+
+  test("PBO-05: a late reinstall offer cannot submit Retry or hide the next offer's omissions", async () => {
+    // arrange
+    const { view, ran, state } = mover(undefined, locked);
+    await view.press(...toReinstall, end, enter, ...toMessage);
+    const slow = delayedCommand();
+    state.read = () => slow.promise;
+    await view.press(down, enter, escape);
+
+    // act
+    slow.resolve(outcome({ info: facts }));
+    await setImmediate();
+    const offer: PluginInfoRow = { ...inPart, reasons: ["unsupported hooks"] };
+    state.read = () => Promise.resolve(outcome({ info: facts, offer }));
+    const form = await view.press(enter, down, enter);
+
+    // assert
+    assert.equal(ran.length, 1);
+    assert.equal(focusedRow(form), "❯ [ ] Keep data");
+    assert.match(form, /The offered version leaves parts out: unsupported hooks\./u);
+  });
+
+  test("PBO-05: Retry asks before deleting saved data even if inspection fails", async () => {
+    // arrange
+    const { view, ran, state } = mover(undefined, locked, locked, {});
+    await view.press(...toReinstall, end, enter, ...toMessage);
+    state.read = () => Promise.reject(new Error("unreadable"));
+
+    // act
+    const form = await view.press(down, enter);
+    const before = ran.length;
+    await view.press(enter, enter, escape);
+    const canceled = ran.length;
+    await view.press(enter, down, enter, end, enter);
+    await view.press(enter, down, enter, end, enter);
+
+    // assert
+    assert.equal(before, 1);
+    assert.equal(canceled, 1);
+    assert.match(
+      form,
+      /❯ \[ \] Keep data\nWithout it, the plugin's saved data is deleted\.\nReinstall/u,
+    );
+    const attempt = [{ action: "reinstall", ...key, local: false }, undefined];
+    assert.deepStrictEqual(ran, [attempt, attempt, attempt]);
+  });
 
   test("PBL-07: Retry gives the consent of the first form, and not to an offer it reads itself", async () => {
     // arrange
@@ -13090,6 +13176,135 @@ describe("Retry of a change of several plugins", () => {
     assert.equal(view.session.messages[1]?.shownOffer, undefined);
   });
 
+  test("PBO-05: Retry waits before reinstalling the remaining plugins", async () => {
+    // arrange
+    const left = [targetOf("app"), targetOf("kit")];
+    const selection = { action: "reinstall", scope: "project" } as const;
+    const { view, ran } = retrying(selection, left, have("app", "kit"), outcome());
+
+    // act
+    const review = await view.press(...toFirstMessage, enter);
+    const before = ran.length;
+    await view.press(enter, enter, escape);
+    const canceled = ran.length;
+    await view.press(enter, enter, " ", end, enter);
+
+    // assert
+    assert.equal(before, 0);
+    assert.equal(canceled, 0);
+    assert.equal(focusedRow(review), "❯ [ ] Keep data");
+    assert.match(
+      review,
+      /reinstall app@tools --scope project\n.*reinstall kit@tools --scope project/u,
+    );
+    const only = left.map((target) => ({ ...target, action: "reinstall", keepData: true }));
+    assert.deepStrictEqual(ran, [[{ ...selection, keepData: true, only }, "bulk"]]);
+  });
+
+  test("PBO-05: confirmation skips a resolved target and never adds a new one", async () => {
+    // arrange
+    const left = [targetOf("app"), targetOf("kit")];
+    const { view, ran, next } = retrying(
+      { action: "reinstall" },
+      left,
+      have("app", "kit"),
+      outcome(),
+    );
+    await view.press(...toFirstMessage, enter);
+    next(have("kit", "new"));
+
+    // act
+    await view.press(end, enter);
+
+    // assert
+    assert.deepStrictEqual(ran, [
+      [{ action: "reinstall", only: [command("reinstall", "kit")] }, "bulk"],
+    ]);
+  });
+
+  test("PBO-05: an interruption before any result asks about the whole original command", async () => {
+    // arrange
+    const selection = {
+      action: "reinstall",
+      scope: "project",
+      marketplace: "tools",
+      local: true,
+    } as const;
+    const { view, ran } = retrying(selection, undefined, have("app", "kit"), outcome());
+
+    // act
+    const review = await view.press(...toFirstMessage, down, enter);
+    const before = ran.length;
+    await view.press(end, enter);
+
+    // assert
+    assert.equal(before, 0);
+    assert.match(
+      review,
+      /\/claude:plugin reinstall @tools --scope project --local\n❯ \[ \] Keep data/u,
+    );
+    assert.deepStrictEqual(ran, [[selection, "bulk"]]);
+  });
+
+  test("PBO-05: Retry stops when a fresh read fails before confirmation", async () => {
+    // arrange
+    const left = [targetOf("app"), targetOf("kit")];
+    const { view, ran, next } = retrying({ action: "reinstall" }, left, have("app", "kit"));
+    await view.press(...toFirstMessage, enter);
+    next();
+
+    // act
+    const list = await view.press(end, enter);
+
+    // assert
+    assert.deepStrictEqual(ran, []);
+    assert.match(list, /Could not refresh the browser/u);
+  });
+
+  for (const names of [["app"], ["app", "kit"]]) {
+    test(
+      "PBO-05: Retry stops when all remaining targets have gone: " + names.join(", "),
+      async () => {
+        // arrange
+        const left = names.map((name) => targetOf(name));
+        const { view, ran, next } = retrying({ action: "reinstall" }, left, have(...names));
+        await view.press(...toFirstMessage, enter);
+        next(have("new"));
+
+        // act
+        const list = await view.press(end, enter);
+
+        // assert
+        assert.deepStrictEqual(ran, []);
+        assert.match(list, /Nothing left to retry/u);
+      },
+    );
+  }
+
+  test("PBO-05: leaving a bulk review during confirmation starts nothing", async () => {
+    // arrange
+    const lists = delayedCommand<MarketplaceEntry[]>();
+    const markets = have("app", "kit");
+    let confirming = false;
+    const view = setup(markets, {
+      refresh: () => (confirming ? lists.promise : Promise.resolve(markets)),
+    });
+    const unfinished = [targetOf("app"), targetOf("kit")];
+    view.session.add(failedTo({ action: "reinstall" }, { unfinished }));
+    const review = await view.press(...toFirstMessage, enter);
+    confirming = true;
+
+    // act
+    await view.press(end, enter, escape);
+    lists.resolve(markets);
+    await setImmediate();
+
+    // assert
+    assert.equal(focusedRow(review), "❯ [ ] Keep data");
+    assert.deepStrictEqual(view.calls, []);
+    assert.equal(view.session.work, undefined);
+  });
+
   test("PBL-07: the last plugin of a bulk reinstall runs with the same choice", async () => {
     // arrange
     const selection = { action: "reinstall", keepData: true } as const;
@@ -13203,7 +13418,7 @@ describe("Retry of a change of several plugins", () => {
       },
     );
     view.session.changed();
-    await view.press(...toFirstMessage, enter);
+    await view.press(...toFirstMessage, enter, end, enter);
     assert(follow);
     follow({ kind: "started", targets: left });
     follow({ kind: "begun", target: targetOf("app") });

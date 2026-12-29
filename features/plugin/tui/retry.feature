@@ -1633,6 +1633,56 @@ Feature: Plugin TUI retry
     When the user presses "Escape" in the plugin browser
     Then the plugin picker is closed without a duplicate notice
 
+  Scenario: Retry asks before reinstalling without Keep data
+    Given the marketplace "tools" is published as a dir source
+    Given the marketplace "tools" offers these plugins:
+      | name | version |
+      | app  | 1.0.0   |
+    Given the marketplace "tools" is added to the user scope
+    Given the user has run "/claude:plugin install app@tools --scope user"
+    Given another process holds the state lock of the user scope
+    When the user opens the plugin picker with "/claude:plugin browse" in pi's terminal
+    When the user presses "Right Enter Down Down Enter End Enter" in the plugin browser
+    When the user presses "Escape Right Right Enter" in the plugin browser
+    Then the plugin browser shows these rows:
+      """
+      ‹ Message
+      Reinstall failed for app: lock held.
+      Another pi-claude-marketplace operation is in progress for user scope (.state-lock). Retry after it completes.
+      Lock file is already being held
+      Scope: [user]
+      /claude:plugin reinstall app@tools --scope user
+      ❯ Open plugin
+      Retry
+      Dismiss message
+      """
+    When the plugin "app@tools" has written the file "notes.txt" with the text "Notes of app" to its data directory in the user scope
+    When the other process releases the state lock of the user scope
+    When the user presses "Down Enter" in the plugin browser
+    Then the plugin browser shows these rows:
+      """
+      ‹ Reinstall · app
+      Scope: User (all projects)
+      Configuration: Base
+      ❯ [ ] Keep data
+      Without it, the plugin's saved data is deleted.
+      Reinstall
+      """
+    Then the reinstall has kept the file "notes.txt" with the text "Notes of app" of "app@tools" in the user scope
+    When the user presses "Space End Enter" in the plugin browser
+    Then the plugin browser shows these rows:
+      """
+      ❯ ✓ Reinstalled app. Data kept.  [user]
+      /claude:plugin reinstall app@tools --scope user --keep-data
+      ⊘ Reinstall failed for app: lock held.  [user]
+      /claude:plugin reinstall app@tools --scope user
+      ✓ Reinstalled app. Data kept.
+      1\u20132 of 2   Changes applied. Reload now ^R
+      """
+    Then the reinstall has kept the file "notes.txt" with the text "Notes of app" of "app@tools" in the user scope
+    When the user presses "Escape" in the plugin browser
+    Then the plugin picker is closed without a duplicate notice
+
   Scenario: Retry of a reinstall keeps the choice about saved data
     Given the marketplace "tools" is published as a dir source
     Given the marketplace "tools" offers these plugins:
