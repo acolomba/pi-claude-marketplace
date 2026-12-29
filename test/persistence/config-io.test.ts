@@ -265,7 +265,7 @@ describe("loadConfig", () => {
     assert.deepStrictEqual(loadedConfig, {
       status: "invalid",
       filePath,
-      error: "JSON parse failed: Unexpected end of JSON input",
+      error: "JSON parse failed: the file ends too early",
     });
   });
 
@@ -283,8 +283,54 @@ describe("loadConfig", () => {
     assert.deepStrictEqual(loadedConfig, {
       status: "invalid",
       filePath,
-      error:
-        "JSON parse failed: Expected property name or '}' in JSON at position 1 (line 1 column 2)",
+      error: "JSON parse failed at line 1, column 2",
+    });
+  });
+
+  for (const { position, raw } of [
+    { position: "a whole short file", raw: "marker" },
+    { position: "a value", raw: '{"a": marker}' },
+    { position: "the start of a long file", raw: `{"a": marker, "b": "${"x".repeat(60)}"}` },
+    {
+      position: "the middle of a long file",
+      raw: `{"b": "${"x".repeat(60)}", "a": marker, "c": 1}`,
+    },
+    { position: "the end of a long file", raw: `{"b": "${"x".repeat(60)}", "a": marker}` },
+  ]) {
+    test(`D-PO1-09: quotes nothing of the file for a text at ${position}`, async (t) => {
+      // arrange
+      const scopeRoot = await mkdtemp(path.join(tmpdir(), "config-io-quote-"));
+      t.after(() => rm(scopeRoot, { recursive: true, force: true }));
+      const filePath = path.join(scopeRoot, "claude-plugins.json");
+      await writeFile(filePath, raw);
+
+      // act
+      const loadedConfig = await loadConfig(filePath);
+
+      // assert
+      assert.deepStrictEqual(loadedConfig, {
+        status: "invalid",
+        filePath,
+        error: "JSON parse failed",
+      });
+    });
+  }
+
+  test("reports the line and the column of a later line", async (t) => {
+    // arrange
+    const scopeRoot = await mkdtemp(path.join(tmpdir(), "config-io-later-line-"));
+    t.after(() => rm(scopeRoot, { recursive: true, force: true }));
+    const filePath = path.join(scopeRoot, "claude-plugins.json");
+    await writeFile(filePath, '{\n  "plugins": {}\n  "marketplaces": {}\n}\n');
+
+    // act
+    const loadedConfig = await loadConfig(filePath);
+
+    // assert
+    assert.deepStrictEqual(loadedConfig, {
+      status: "invalid",
+      filePath,
+      error: "JSON parse failed at line 3, column 3",
     });
   });
 

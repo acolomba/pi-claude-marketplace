@@ -57,6 +57,7 @@ const CLASS_OF = {
   "plugin autoapply": "conditionally read-only",
   "plugin enable": "writing",
   "plugin disable": "writing",
+  "plugin configure": "conditionally read-only",
   "plugin import": "writing",
   "plugin browse": "writing",
   "plugin reload": "ungated",
@@ -96,6 +97,8 @@ const READ_ONLY_ROUTES: readonly GatedRoute[] = [
   { commandId: "plugin info", args: "demo@fixtures --scope user" },
   { commandId: "plugin autoapply", args: "" },
   { commandId: "plugin autoapply", args: "--scope project --local" },
+  { commandId: "plugin configure", args: "" },
+  { commandId: "plugin configure", args: "demo@fixtures" },
 ];
 
 // The routes that can write: every writing id, an id the tables do not name
@@ -107,6 +110,8 @@ const WRITING_ROUTES: readonly GatedRoute[] = [
   { commandId: "plugin info", args: '"--fetch" demo@fixtures' },
   { commandId: "plugin autoapply", args: "on" },
   { commandId: "plugin autoapply", args: "off --scope user" },
+  { commandId: "plugin configure", args: "demo@fixtures mode=slow" },
+  { commandId: "plugin configure", args: "demo@fixtures mode" },
 ];
 
 const REFUSAL = {

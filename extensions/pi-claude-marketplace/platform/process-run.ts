@@ -443,8 +443,8 @@ export function runProcess(
   });
 }
 
-// The absolute directories of PATH, read through any spelling of its name.
-function windowsPathDirectories(env: NodeJS.ProcessEnv): string[] {
+/** D-PL9-18: the absolute directories of PATH, read through any spelling of its name. */
+export function windowsPathDirectories(env: NodeJS.ProcessEnv): string[] {
   return (variable(env, "PATH") ?? "")
     .split(";")
     .map((entry) => (entry.startsWith('"') && entry.endsWith('"') ? entry.slice(1, -1) : entry))

@@ -2,6 +2,12 @@
 
 *A living document updated after each milestone. Lessons feed forward into future planning.*
 
+## Plugin Options (2026-12-28)
+
+[PR #399](https://github.com/acolomba/pi-claude-marketplace/pull/399) covered 7 phases and 27 requirements.
+
+The audit found two paths that single-session tests missed. A waiting child read fresh values before reload, and a shared store skipped project hooks. Test both the session that holds a value and the store that supplies it. Real Pi scenarios also caught differences between the name a model calls and the tool an MCP server receives.
+
 ## Milestone: foreground-child-hooks -- Foreground Child Hooks
 
 **Completed:** 2026-12-25 on `features/runtime-gaps` (PR [#391](https://github.com/acolomba/pi-claude-marketplace/pull/391))

@@ -1,9 +1,10 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
 
-import { verify } from "strong-mock";
+import { mock, verify } from "strong-mock";
 
 import {
+  isAdapterTool,
   mcpRefusal,
   noSuchTool,
 } from "../../../extensions/pi-claude-marketplace/orchestrators/run-settings/mcp-limits.ts";
@@ -21,6 +22,8 @@ import {
   failingPi,
   limitsOf,
   listingPi,
+  MEMORY_KEY,
+  memoryView,
   placingView,
   proxyView,
   quietPi,
@@ -28,6 +31,7 @@ import {
   toolCall,
 } from "./tool-call-doubles.ts";
 
+import type { HookToolView } from "../../../extensions/pi-claude-marketplace/bridges/hooks/mcp-tool-view.ts";
 import type { PiTools } from "../../../extensions/pi-claude-marketplace/orchestrators/run-settings/limit-rules.ts";
 import type { ToolCallEvent } from "../../../extensions/pi-claude-marketplace/platform/pi-api.ts";
 
@@ -198,6 +202,18 @@ for (const { rule, toolName, input, refusal } of [
     toolName: "mcp___mcpns_0123",
     input: { tool: "pong" },
     refusal: NO_SUCH_PONG,
+  },
+  {
+    rule: ADAPTER_PONG,
+    toolName: "mcp___mcpns__h_a_server_that_the_user_gave_a_na_22ba8ad72e4703f9",
+    input: { tool: "pong" },
+    refusal: NO_SUCH_PONG,
+  },
+  {
+    rule: ADAPTER_PONG,
+    toolName: "mcp___mcpns__h_a_server_that_the_user_gave_a_na_22ba8ad72e4703f9",
+    input: { tool: "ping" },
+    refusal: undefined,
   },
   {
     rule: ADAPTER_PONG,
@@ -464,6 +480,170 @@ for (const input of [{ tool: "" }, { tool: 7 }, { args: {} }]) {
   });
 }
 
+test("D-PO5-04: a call with no open MCP limit reads neither Pi nor the registered keys", () => {
+  // arrange
+  const view = mock<HookToolView>({ exactParams: true, name: "hook tool view" });
+
+  // act
+  const refusal = mcpRefusal(
+    quietPi(),
+    view,
+    limitsOf(["Write"]),
+    toolCall(ADAPTER_PONG, {}),
+    noSuchTool,
+  );
+
+  // assert
+  assert.strictEqual(refusal, undefined);
+  verify(view);
+});
+
+/** The three ways to call the tool `tool` of the server with the key `MEMORY_KEY`. */
+function memoryCalls(tool: string): readonly ToolCallEvent[] {
+  return [
+    toolCall(`mcp__plugin_demo_srv___${tool}`, { text: "ping" }),
+    toolCall("mcp__plugin_demo_srv_", { tool, args: {} }),
+    toolCall("mcp", { tool, server: MEMORY_KEY }),
+  ];
+}
+
+const ECHO_CALLS = memoryCalls("echo");
+const PONG_CALLS = memoryCalls("pong");
+const CUT_LONG_NAME = "mcp__plugin_demo_srv___long_tool_name_long_tool_name_lo_0e97962d";
+
+/** The name that the refusal of each of `ECHO_CALLS` shows. */
+const SHOWN_NAMES = ["mcp__plugin_demo_srv___echo", "echo", "echo"];
+
+for (const { rule, calls, refused } of [
+  { rule: "mcp__plugin_demo_srv__echo", calls: ECHO_CALLS, refused: SHOWN_NAMES },
+  { rule: "mcp__plugin_demo_srv__echo", calls: PONG_CALLS, refused: [] },
+  { rule: "mcp__plugin_demo_srv", calls: ECHO_CALLS, refused: SHOWN_NAMES },
+  {
+    rule: "mcp__plugin_demo_srv",
+    calls: PONG_CALLS,
+    refused: ["mcp__plugin_demo_srv___pong", "pong", "pong"],
+  },
+  { rule: "mcp__plugin_demo_srv__*", calls: ECHO_CALLS, refused: SHOWN_NAMES },
+  { rule: "mcp__*", calls: ECHO_CALLS, refused: SHOWN_NAMES },
+  {
+    rule: "mcp__*",
+    calls: PONG_CALLS,
+    refused: ["mcp__plugin_demo_srv___pong", "pong", "pong"],
+  },
+  ...["mcp__plugin_demo_sr", "mcp__plugin_demo_srv_x", "mcp__plugin_de-mo_srv"].flatMap((rule) => [
+    { rule, calls: ECHO_CALLS, refused: [] },
+    { rule, calls: PONG_CALLS, refused: [] },
+  ]),
+  {
+    rule: `mcp__plugin_demo_srv__${"long_tool_name_".repeat(5)}`,
+    calls: [toolCall(CUT_LONG_NAME, {})],
+    refused: [CUT_LONG_NAME],
+  },
+]) {
+  test(`D-PO5-04: the limit ${rule} refuses ${refused.length} of the calls ${calls.map(({ toolName }) => toolName).join(", ")} of a server in memory`, () => {
+    // act
+    const refusals = calls.flatMap(
+      (call) =>
+        mcpRefusal(
+          listingPi(call.toolName),
+          memoryView(call.toolName),
+          limitsOf([rule]),
+          call,
+          noSuchTool,
+        ) ?? [],
+    );
+
+    // assert
+    assert.deepStrictEqual(
+      refusals,
+      refused.map((name) => ({
+        block: true,
+        reason: `Error: No such tool available: ${name}`,
+      })),
+    );
+  });
+}
+
+for (const { title, rule, key, call, refusal } of [
+  {
+    title: "a tool limit refuses a call of the own proxy of a server whose key holds __",
+    rule: "mcp__plugin_demo_a__b__echo",
+    key: "plugin_demo_a__b_",
+    call: toolCall("mcp__plugin_demo_a__b_", { tool: "echo" }),
+    refusal: { block: true, reason: "Error: No such tool available: echo" },
+  },
+  {
+    title: "a tool limit refuses a call of the gateway for a server whose key holds __",
+    rule: "mcp__plugin_demo_a__b__echo",
+    key: "plugin_demo_a__b_",
+    call: toolCall("mcp", { tool: "echo", server: "plugin_demo_a__b_" }),
+    refusal: { block: true, reason: "Error: No such tool available: echo" },
+  },
+  {
+    title: "a tool limit refuses a call of the gateway that shows no server whose key holds __",
+    rule: "mcp__plugin_demo_a__b__echo",
+    key: "plugin_demo_a__b_",
+    call: toolCall("mcp", { tool: "echo" }),
+    refusal: { block: true, reason: "Error: No such tool available: echo" },
+  },
+  {
+    title: "a tool limit passes another tool of a server whose key holds __",
+    rule: "mcp__plugin_demo_a__b__echo",
+    key: "plugin_demo_a__b_",
+    call: toolCall("mcp__plugin_demo_a__b_", { tool: "pong" }),
+    refusal: undefined,
+  },
+  {
+    title: "a server limit refuses a direct call of a server whose key holds __",
+    rule: "mcp__plugin_demo_a__b__*",
+    key: "plugin_demo_a__b_",
+    call: toolCall("mcp__plugin_demo_a__b___echo", {}),
+    refusal: {
+      block: true,
+      reason: "Error: No such tool available: mcp__plugin_demo_a__b___echo",
+    },
+  },
+  {
+    title: "a server limit refuses a call of the own proxy of a server whose key holds __",
+    rule: "mcp__plugin_demo_a__b",
+    key: "plugin_demo_a__b_",
+    call: toolCall("mcp__plugin_demo_a__b_", { tool: "echo" }),
+    refusal: { block: true, reason: "Error: No such tool available: echo" },
+  },
+  {
+    title: "a tool limit refuses a call of the own proxy whose name is a hash",
+    rule: `mcp__plugin_demo_${"s".repeat(47)}__echo`,
+    key: `plugin_demo_${"s".repeat(47)}_`,
+    call: toolCall(`mcp___mcpns__h_plugin_demo_${"s".repeat(20)}_fc844a466835b6c3`, {
+      tool: "echo",
+    }),
+    refusal: { block: true, reason: "Error: No such tool available: echo" },
+  },
+  {
+    title: "a limit on another server passes a call of the own proxy whose name is a hash",
+    rule: "mcp__plugin_demo_srv__echo",
+    key: `plugin_demo_${"s".repeat(47)}_`,
+    call: toolCall(`mcp___mcpns__h_plugin_demo_${"s".repeat(20)}_fc844a466835b6c3`, {
+      tool: "echo",
+    }),
+    refusal: undefined,
+  },
+]) {
+  test(`D-PO5-04: ${title}`, () => {
+    // act
+    const judged = mcpRefusal(
+      listingPi(call.toolName),
+      memoryView(call.toolName, key),
+      limitsOf([rule]),
+      call,
+      noSuchTool,
+    );
+
+    // assert
+    assert.deepStrictEqual(judged, refusal);
+  });
+}
+
 test("D-RG5-03: a proxy call that another tool made is judged as the model's own call", () => {
   // arrange
   const call: ToolCallEvent = { ...toolCall("mcp", { tool: "pong" }), parentToolCallId: "outer" };
@@ -648,5 +828,29 @@ for (const { label, pi } of [
         ),
       RangeError,
     );
+  });
+}
+
+for (const { label, tool, commands, expected } of [
+  { label: "a tool of its own package", tool: adapterProxyTool(), commands: [], expected: true },
+  {
+    label: "a tool from the path of its command",
+    tool: toolOf("srv_echo", forkAdapterCommand()),
+    commands: [forkAdapterCommand()],
+    expected: true,
+  },
+  {
+    label: "a tool of another extension",
+    tool: toolInfo("srv_echo"),
+    commands: [forkAdapterCommand()],
+    expected: false,
+  },
+]) {
+  test(`D-RG17-06: ${label} ${expected ? "is" : "is not"} pi-mcp-adapter's`, () => {
+    // act
+    const answer = isAdapterTool(piWith([tool], commands), tool);
+
+    // assert
+    assert.strictEqual(answer, expected);
   });
 }

@@ -8,6 +8,7 @@ import { expectSoftDepProbes } from "../../edge/notification-boundary.ts";
 
 import type { AgentGrantsStepInput } from "../../../extensions/pi-claude-marketplace/orchestrators/mcp/agent-grants-step.ts";
 import type { BuiltinRegistrationStepInput } from "../../../extensions/pi-claude-marketplace/orchestrators/mcp/builtin-registration-step.ts";
+import type { RuntimeServerInput } from "../../../extensions/pi-claude-marketplace/orchestrators/mcp/runtime-servers.ts";
 import type {
   ExtensionAPI,
   ExtensionContext,
@@ -15,11 +16,11 @@ import type {
 
 type McpSessionSteps = Parameters<typeof createMcpSessionMaterializer>[0];
 
-type StepName = "builtin registration" | "agent grants";
+type StepName = "builtin registration" | "registration in memory" | "agent grants";
 
 interface StepCall {
   readonly step: StepName;
-  readonly input: BuiltinRegistrationStepInput | AgentGrantsStepInput;
+  readonly input: BuiltinRegistrationStepInput | RuntimeServerInput | AgentGrantsStepInput;
 }
 
 /** How a recording step ends after it records its call. */
@@ -33,19 +34,27 @@ function endStep(step: StepName, ending: StepEnding): Promise<void> {
   return ending === "reject" ? Promise.reject(new Error(`${step} rejected`)) : Promise.resolve();
 }
 
-/** Both session steps, each recording its call into one shared log before it ends as told. */
+/** The three session steps, each recording its call into one shared log before it ends as told. */
 function recordingSteps(
   calls: StepCall[],
-  endings: { readonly registration: StepEnding; readonly grants: StepEnding },
+  endings: {
+    readonly registration?: StepEnding;
+    readonly memory?: StepEnding;
+    readonly grants?: StepEnding;
+  } = {},
 ): McpSessionSteps {
   return {
     builtinRegistrationStep: (input) => {
       calls.push({ step: "builtin registration", input });
-      return endStep("builtin registration", endings.registration);
+      return endStep("builtin registration", endings.registration ?? "resolve");
+    },
+    runtimeRegistrationStep: (input) => {
+      calls.push({ step: "registration in memory", input });
+      return endStep("registration in memory", endings.memory ?? "resolve");
     },
     agentGrantsStep: (input) => {
       calls.push({ step: "agent grants", input });
-      return endStep("agent grants", endings.grants);
+      return endStep("agent grants", endings.grants ?? "resolve");
     },
   };
 }
@@ -57,14 +66,12 @@ function piAllowingOneSnapshot(): ExtensionAPI {
   return pi;
 }
 
-test("opens one load run and hands it to the registration step, then to the agent grants step", async () => {
+test("D-MB-10: opens one load run and hands it to the three steps in their order", async () => {
   // arrange
   const pi = piAllowingOneSnapshot();
   const ctx = mock<ExtensionContext>({ exactParams: true, name: "extension context" });
   const calls: StepCall[] = [];
-  const materialize = createMcpSessionMaterializer(
-    recordingSteps(calls, { registration: "resolve", grants: "resolve" }),
-  );
+  const materialize = createMcpSessionMaterializer(recordingSteps(calls));
 
   // act
   await materialize(pi, ctx);
@@ -73,6 +80,7 @@ test("opens one load run and hands it to the registration step, then to the agen
   const snapshot = calls[0]?.input.snapshot;
   assert.deepStrictEqual(calls, [
     { step: "builtin registration", input: { pi, ctx, snapshot } },
+    { step: "registration in memory", input: { pi, ctx, snapshot } },
     { step: "agent grants", input: { pi, ctx, snapshot } },
   ]);
   assert.ok(snapshot !== undefined);
@@ -82,48 +90,27 @@ test("opens one load run and hands it to the registration step, then to the agen
   verify(ctx);
 });
 
-for (const ending of ["throw", "reject"] as const) {
-  test(`NFR-2: a registration step that fails by ${ending} still runs the agent grants step and resolves`, async () => {
-    // arrange
-    const pi = piAllowingOneSnapshot();
-    const ctx = mock<ExtensionContext>({ exactParams: true, name: "extension context" });
-    const calls: StepCall[] = [];
-    const materialize = createMcpSessionMaterializer(
-      recordingSteps(calls, { registration: ending, grants: "resolve" }),
-    );
+for (const failing of ["registration", "memory", "grants"] as const) {
+  for (const ending of ["throw", "reject"] as const) {
+    test(`NFR-2: a ${failing} step that fails by ${ending} lets the other steps run, and the materializer resolves`, async () => {
+      // arrange
+      const pi = piAllowingOneSnapshot();
+      const ctx = mock<ExtensionContext>({ exactParams: true, name: "extension context" });
+      const calls: StepCall[] = [];
+      const materialize = createMcpSessionMaterializer(
+        recordingSteps(calls, { [failing]: ending }),
+      );
 
-    // act
-    await materialize(pi, ctx);
+      // act
+      await materialize(pi, ctx);
 
-    // assert
-    assert.deepStrictEqual(
-      calls.map((call) => call.step),
-      ["builtin registration", "agent grants"],
-    );
-    verify(pi);
-    verify(ctx);
-  });
-}
-
-for (const ending of ["throw", "reject"] as const) {
-  test(`NFR-2: an agent grants step that fails by ${ending} leaves the materializer resolved`, async () => {
-    // arrange
-    const pi = piAllowingOneSnapshot();
-    const ctx = mock<ExtensionContext>({ exactParams: true, name: "extension context" });
-    const calls: StepCall[] = [];
-    const materialize = createMcpSessionMaterializer(
-      recordingSteps(calls, { registration: "resolve", grants: ending }),
-    );
-
-    // act
-    await materialize(pi, ctx);
-
-    // assert
-    assert.deepStrictEqual(
-      calls.map((call) => call.step),
-      ["builtin registration", "agent grants"],
-    );
-    verify(pi);
-    verify(ctx);
-  });
+      // assert
+      assert.deepStrictEqual(
+        calls.map((call) => call.step),
+        ["builtin registration", "registration in memory", "agent grants"],
+      );
+      verify(pi);
+      verify(ctx);
+    });
+  }
 }

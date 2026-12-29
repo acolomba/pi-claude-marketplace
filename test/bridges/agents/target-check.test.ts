@@ -168,7 +168,7 @@ test("refuses a foreign index claim with no target file in both preview and stag
       pluginDataDir: path.join(locations.dataRoot, "catalog", "acme"),
       agentsDirs: [agentsDir],
       options: undefined,
-      mcpGrantForms: { active: "none", declaredMcpServers: {} },
+      mcpGrantForms: { active: "none", declaredMcpServers: {}, memoryServers: new Set<string>() },
     }),
     assertOwnershipRefusal,
   );

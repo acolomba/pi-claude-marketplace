@@ -12,6 +12,9 @@
 //   and no argument or command output names a file. A `!` command's own text
 //   is not read either, because Claude Code replaces it with its output before
 //   the scan. Claude Code scans the rendered text.
+// - D-PO2-04: an option value of the user can name a file, as in Claude Code.
+//   The values go into the body after its `!` commands are out, so a command
+//   that a value holds is plain text here.
 // - Mentions come in the order they first appear in the body. Claude Code
 //   lists quoted mentions before unquoted ones.
 // - D-PG11-05: an attached file is Pi's own file block appended to the body.
@@ -133,12 +136,16 @@ function toFileMention(text: string): FileMention {
 
 /**
  * PG-SKILL-01: the file mentions of `body` outside its `!` commands, each
- * mention text once, in the order of first appearance. An
+ * mention text once, in the order of first appearance. `fill` puts the option
+ * values into the body without its commands, before the scan (D-PO2-04). An
  * `@agent-` mention and a quoted value that ends ` (agent)` name agents, not
  * files (D-PG11-04).
  */
-export function findFileMentions(body: string): readonly FileMention[] {
-  const text = withoutContextInjections(body);
+export function findFileMentions(
+  body: string,
+  fill: (text: string) => string,
+): readonly FileMention[] {
+  const text = fill(withoutContextInjections(body));
   const byText = new Map<string, FileMention>();
   const located = [...quotedMentions(text), ...unquotedMentions(text)].sort(
     (left, right) => left.at - right.at,

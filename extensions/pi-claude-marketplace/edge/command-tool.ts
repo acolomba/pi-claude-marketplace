@@ -15,8 +15,9 @@
 // lists them.
 //
 // A call returns the command's body filled as a typed invocation fills it,
-// with its `!` commands literal (`expandStagedCommand`). A refusal is the
-// tool's error result. The tool notifies nothing (IL-2): the model reads the
+// the option values included (D-PO2-01), with its `!` commands literal
+// (`expandStagedCommand`). A refusal is the tool's error result, such as the
+// one of a command that names an option with no usable value (D-PO2-07). The tool notifies nothing (IL-2): the model reads the
 // result, and Pi shows the call and its result to the user itself.
 //
 // FMRUN-01 / D-RG5-01: a call that returns a command's body starts the
@@ -59,6 +60,7 @@ import type {
   ModelCommand,
   ModelCommandListRequest,
 } from "../orchestrators/command-invocation.ts";
+import type { ModelContentDependencies } from "../orchestrators/content-fill.ts";
 import type { ForkRunner } from "../orchestrators/fork/run-fork.ts";
 import type { RunRecord } from "../orchestrators/run-settings/run-record.ts";
 import type {
@@ -94,7 +96,13 @@ export interface CommandToolPorts {
   ) => Promise<CommandInvocationOutcome>;
 }
 
-const DEFAULT_PORTS: CommandToolPorts = { list: listModelCommands, expand: expandStagedCommand };
+/** The production ports, with `dependencies` as the reads of files and options of a call. */
+export function commandToolPorts(dependencies: ModelContentDependencies): CommandToolPorts {
+  return {
+    list: (request) => listModelCommands(request),
+    expand: (request, toolName) => expandStagedCommand(request, toolName, dependencies),
+  };
+}
 
 /** The tool description: what the tool does, then one line per listed command. */
 function toolDescription(listed: readonly ModelCommand[]): string {
@@ -151,7 +159,7 @@ export function registerCommandTool(
   pi: ExtensionAPI,
   record: Pick<RunRecord, "start">,
   forks: ForkRunner,
-  ports: CommandToolPorts = DEFAULT_PORTS,
+  ports: CommandToolPorts,
 ): void {
   // The result of a call whose command forks; an inline end runs `inline`.
   const forked = async (

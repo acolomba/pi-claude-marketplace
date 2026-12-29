@@ -255,6 +255,11 @@ const STATUS_CASES = [
     actions: ["Enable", "Info"],
   },
   {
+    row: { status: "configured", name: "configured-row", severity: "info", needsReload: true },
+    line: "configured-row",
+    actions: ["Info"],
+  },
+  {
     row: { status: "available", name: "available-row" },
     line: "[available] available-row not installed",
     actions: ["Install", "Info"],

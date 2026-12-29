@@ -60,7 +60,7 @@
       ],
       "limits": [
         {
-          "text": "A server that the user adds to pi-mcp-adapter keeps the adapter's own tool names, `<server>_<tool>` unless the user chose another form.",
+          "text": "A hook that matches Pi's tool name can receive that name. A hook selected only by Claude Code's name receives the Claude Code name.",
           "requirement": "PLDG-07"
         }
       ],
@@ -196,7 +196,7 @@
       ],
       "limits": [
         {
-          "text": "A server that the user adds to pi-mcp-adapter keeps the adapter's own tool names, `<server>_<tool>` unless the user chose another form.",
+          "text": "A hook that matches Pi's tool name can receive that name. A hook selected only by Claude Code's name receives the Claude Code name.",
           "requirement": "PLDG-07"
         }
       ],
@@ -206,16 +206,10 @@
     {
       "id": "hook.behavior.matcher-plugin-mcp-tool",
       "capability": "Selects a tool of a plugin's own MCP server by the name `mcp__plugin_<plugin>_<server>__<tool>`, and all tools of that server by the pattern `mcp__plugin_<plugin>_<server>__.*`.",
-      "state": "shipped-with-limit",
+      "state": "shipped",
       "scenarios": [
         "features/hook/mcp-tool-names.feature :: Hooks on a plugin MCP tool match it and see it under Claude Code's name",
         "features/hook/mcp-tool-names.feature :: Hooks on a plugin MCP tool that pi-mcp-adapter shortened run by its full Claude Code name and receive that name (PG-MCP-02, D-PG1-08)"
-      ],
-      "limits": [
-        {
-          "text": "With pi-mcp-adapter, a pattern for all tools of a server selects no tool with a shortened name when the part `mcp__<server>__` of the name has more than 55 characters, unless a hook of the event names the tool in full.",
-          "decision": "D-PG1-08"
-        }
       ],
       "claudeCode": "2.1.358",
       "source": "https://code.claude.com/docs/en/hooks#match-mcp-tools"
@@ -237,10 +231,6 @@
         {
           "text": "A pattern that is too large to test, such as one of 50,000 letters, makes every tool call fail when a `PreToolUse` hook has it.",
           "requirement": "PLDG-07"
-        },
-        {
-          "text": "With pi-mcp-adapter, a pattern is tested against the shortened name of an MCP tool whose full name has more than 64 characters, unless a hook of the event names the tool in full.",
-          "decision": "D-PG1-08"
         },
         {
           "text": "With Pi's built-in MCP, a pattern is tested against the name that Pi cut when the full name of an MCP tool has more than 64 characters.",
@@ -265,12 +255,12 @@
       "state": "shipped-with-limit",
       "scenarios": [
         "features/hook/mcp-tool-names.feature :: Hooks on a plugin MCP tool match it and see it under Claude Code's name",
-        "features/hook/mcp-tool-names.feature :: With no hook that names the tool, PreToolUse hooks see the name that pi-mcp-adapter shortened and PostToolUse hooks the full name, which Claude Code gives to both (PG-MCP-02, D-PG1-08)",
+        "features/hook/mcp-tool-names.feature :: With no hook that names the tool, a PreToolUse hook on every tool sees the name pi-mcp-adapter shortened, and a hook on the server its full Claude Code name (PG-MCP-02, D-PG1-08, D-PO5-04)",
         "features/hook/mcp-tool-names.feature :: A hook on a built-in tool matches the server as Pi registered it and sees the tool segment folded (MHK-01, D-MB-08)"
       ],
       "limits": [
         {
-          "text": "With pi-mcp-adapter, an MCP tool whose full name has more than 64 characters shows its shortened name, unless a hook of the event names it in full.",
+          "text": "Before a call, a wildcard hook can see the name that pi-mcp-adapter shortened. A hook selected only by the full Claude Code name sees that full name.",
           "decision": "D-PG1-08"
         },
         {
@@ -278,7 +268,7 @@
           "decision": "D-MB-08"
         },
         {
-          "text": "A server that the user adds to pi-mcp-adapter keeps the adapter's own tool names, `<server>_<tool>` unless the user chose another form.",
+          "text": "A hook that matches Pi's tool name can receive that name. A hook selected only by Claude Code's name receives the Claude Code name.",
           "requirement": "PLDG-07"
         },
         {

@@ -30,6 +30,7 @@
 // for the schemaVersion-1 config family. Future schema versions land in a
 // successor file, not by bumping this literal.
 
+import { changedStore, type EntryChange } from "../domain/option-stores.ts";
 import { ownValue } from "../shared/own-key.ts";
 
 import {
@@ -38,6 +39,8 @@ import {
   type PluginConfigEntry,
   type ScopeConfig,
 } from "./config-io.ts";
+
+import type { OptionOwner, OptionValue } from "../domain/option-values.ts";
 
 /**
  * Write a marketplace entry by entry-level patch. The `patch` is spread into
@@ -132,6 +135,28 @@ export async function writePluginConfigEntry(
     plugins: { ...current.plugins, [key]: merged },
   };
   await saveConfig(targetConfigPath, patched, scopeRoot);
+}
+
+/**
+ * D-PO1-01 / D-PO4-02: sets the option values of `set` for one plugin and takes
+ * the keys of `remove` out, in one write. Everything else in the config stays.
+ * The entry goes by the plugin and the source of its marketplace (D-PO-06), and
+ * `domain/option-stores.ts` changes it. A level that is no object throws, and
+ * nothing is written.
+ */
+export async function writePluginOptions(
+  current: ScopeConfig,
+  targetConfigPath: string,
+  scopeRoot: string,
+  owner: OptionOwner,
+  change: EntryChange<OptionValue>,
+): Promise<void> {
+  const patched = { ...current, schemaVersion: 1 };
+  await saveConfig(
+    targetConfigPath,
+    changedStore(patched, "claude-plugins.json", owner, change),
+    scopeRoot,
+  );
 }
 
 /**

@@ -3,13 +3,15 @@
 // Pi loads an extension through jiti, which converts each TypeScript file, then
 // finds and opens every one of them again at each start. That costs seconds on
 // Windows (#381). The package therefore holds one CommonJS bundle for each
-// entry and no TypeScript source.
+// entry and for each program, and no TypeScript source. Pi and pi-subagents load
+// an entry. Node runs a program directly, in a process of its own (D-PO5-02).
 //
 // Through jiti, Pi loads the small `<entry>.js`, which compiles its
 // `<entry>.cjs` itself. If jiti loaded the bundle, it would convert all of it
 // again after each update and each time the temporary folder is emptied. Node's
 // `require` cannot load it either: only jiti finds the packages that Pi
 // provides, and Node's module cache would keep an old bundle after `/reload`.
+// A program has no such file, because Node starts its `<program>.cjs`.
 //
 // The manifest of the checkout still names index.ts, so a checkout and an
 // install from git run the TypeScript source and need no build.
@@ -37,34 +39,46 @@ const outputDir = path.resolve(requestedDir ?? path.join(projectRoot, "dist", "p
 const extensionPath = "extensions/pi-claude-marketplace";
 const extensionRoot = path.join(projectRoot, extensionPath);
 const entries = ["index", "fork-child", "child-hooks"];
+const programs = ["print-option"];
 
 function readJson(file) {
   return JSON.parse(readFileSync(file, "utf8"));
 }
 
-// The source names a sibling entry with `new URL("<path>.ts", import.meta.url)`.
-// In the package that file is `<entry>.js` beside the bundle. Any other use of
-// `import.meta` would silently change its meaning, so it fails the build.
-const entryUrls = {
-  name: "entry-urls",
-  setup(builder) {
-    builder.onLoad({ filter: /\.ts$/ }, ({ path: file }) => {
-      const source = readFileSync(file, "utf8");
-      const contents = source.replaceAll(
-        /new URL\("([^"]+)\.ts", import\.meta\.url\)/g,
-        (match, target) => {
-          const entry = path.relative(extensionRoot, path.resolve(path.dirname(file), target));
-          return entries.includes(entry) ? `new URL("./${entry}.js", entryUrl)` : match;
-        },
-      );
-      if (contents.includes("import.meta")) {
-        throw new Error(`${path.relative(projectRoot, file)} uses import.meta in an unknown way`);
-      }
+// The files of the package that a bundle may name, by the path of their source.
+const packageFiles = new Map([
+  ...entries.map((entry) => [entry, `${entry}.js`]),
+  ...programs.map((program) => [program, `${program}.cjs`]),
+]);
 
-      return { contents, loader: "ts" };
-    });
-  },
-};
+// The source names a sibling entry or a program with
+// `new URL("<path>.ts", import.meta.url)`. In the package that file stands beside
+// the bundle, and the small `<entry>.js` passes its own address as `entryUrl`. A
+// program gets no `entryUrl`, so it names no file. Any other use of `import.meta`
+// would silently change its meaning, so it fails the build.
+function packageUrls(files) {
+  return {
+    name: "package-urls",
+    setup(builder) {
+      builder.onLoad({ filter: /\.ts$/ }, ({ path: file }) => {
+        const source = readFileSync(file, "utf8");
+        const contents = source.replaceAll(
+          /new URL\("([^"]+)\.ts", import\.meta\.url\)/g,
+          (match, target) => {
+            const module = path.relative(extensionRoot, path.resolve(path.dirname(file), target));
+            const packaged = files.get(module);
+            return packaged === undefined ? match : `new URL("./${packaged}", entryUrl)`;
+          },
+        );
+        if (contents.includes("import.meta")) {
+          throw new Error(`${path.relative(projectRoot, file)} uses import.meta in an unknown way`);
+        }
+
+        return { contents, loader: "ts" };
+      });
+    },
+  };
+}
 
 function entrySource(entry, hostModules) {
   const imports = hostModules.map((id, index) => `import * as host${index} from "${id}";\n`);
@@ -101,11 +115,13 @@ export default bundle.exports.default;
 `;
 }
 
-async function buildEntry(entry, hostPackages) {
+// Bundles `<module>.ts` into `<module>.cjs`. It returns the source files of the
+// bundle and the modules that the bundle does not hold and Node does not have.
+async function bundleModule(module, files, hostPackages) {
   const result = await build({
     absWorkingDir: projectRoot,
-    entryPoints: [path.join(extensionRoot, `${entry}.ts`)],
-    outfile: path.join(outputDir, extensionPath, `${entry}.cjs`),
+    entryPoints: [path.join(extensionRoot, `${module}.ts`)],
+    outfile: path.join(outputDir, extensionPath, `${module}.cjs`),
     bundle: true,
     format: "cjs",
     platform: "node",
@@ -114,7 +130,7 @@ async function buildEntry(entry, hostPackages) {
     legalComments: "inline",
     logLevel: "silent",
     metafile: true,
-    plugins: [entryUrls],
+    plugins: [packageUrls(files)],
   });
   if (result.warnings.length > 0) {
     throw new Error(result.warnings.map(({ text }) => text).join("\n"));
@@ -127,16 +143,33 @@ async function buildEntry(entry, hostPackages) {
   // esbuild lists only an `import()` of a literal name, so this misses others.
   const dynamic = externalImports.find(({ kind }) => kind === "dynamic-import");
   if (dynamic !== undefined) {
-    throw new Error(`${entry} loads "${dynamic.path}" with import(), which a bundle cannot do`);
+    throw new Error(`${module} loads "${dynamic.path}" with import(), which a bundle cannot do`);
   }
 
   const externals = externalImports.map(({ path: id }) => id);
-  const hostModules = [...new Set(externals)].filter((id) => !isBuiltin(id)).sort();
+  return {
+    inputs: Object.keys(result.metafile.inputs),
+    hostModules: [...new Set(externals)].filter((id) => !isBuiltin(id)).sort(),
+  };
+}
+
+async function buildEntry(entry, hostPackages) {
+  const { inputs, hostModules } = await bundleModule(entry, packageFiles, hostPackages);
   writeFileSync(
     path.join(outputDir, extensionPath, `${entry}.js`),
     entrySource(entry, hostModules),
   );
-  return Object.keys(result.metafile.inputs);
+  return inputs;
+}
+
+// No jiti gives a program the packages that Pi provides.
+async function buildProgram(program, hostPackages) {
+  const { inputs, hostModules } = await bundleModule(program, new Map(), hostPackages);
+  if (hostModules.length > 0) {
+    throw new Error(`${program} imports ${hostModules.join(", ")}, which Node cannot find`);
+  }
+
+  return inputs;
 }
 
 // The licenses of the bundled packages require their text in each copy.
@@ -182,7 +215,10 @@ async function main() {
 
   mkdirSync(path.join(outputDir, extensionPath), { recursive: true });
 
-  const inputs = await Promise.all(entries.map((entry) => buildEntry(entry, hostPackages)));
+  const inputs = await Promise.all([
+    ...entries.map((entry) => buildEntry(entry, hostPackages)),
+    ...programs.map((program) => buildProgram(program, hostPackages)),
+  ]);
   // npm adds these to a package from its root by itself, so `files` omits them.
   const automatic = readdirSync(projectRoot).filter((name) =>
     /^(?:COPYING|README\..+\.md)$/.test(name),

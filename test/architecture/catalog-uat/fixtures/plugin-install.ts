@@ -1,7 +1,11 @@
+import { partialSaveSentence } from "../../../../extensions/pi-claude-marketplace/orchestrators/plugin/configure.messaging.ts";
+import { configSaveLines } from "../../../../extensions/pi-claude-marketplace/orchestrators/plugin/install.messaging.ts";
 import {
   SubmoduleCheckError,
   SubmoduleCommitMismatchError,
 } from "../../../../extensions/pi-claude-marketplace/shared/errors.ts";
+import { SymlinkRefusedError } from "../../../../extensions/pi-claude-marketplace/shared/path-safety.ts";
+import { redactAbsolutePaths } from "../../../../extensions/pi-claude-marketplace/shared/redact-absolute-paths.ts";
 import { fixtureGitFailure } from "../git-failure.ts";
 import {
   piWithAllLoaded,
@@ -36,6 +40,150 @@ export const PLUGIN_INSTALL_FIXTURES: FixtureMap = {
             ],
           },
         ],
+      },
+    },
+
+    // D-PO3-02: the line stands after the rows and before the reload hint. The
+    // count moves no severity, so the row stays at `info`.
+    "success-with-unset-options": {
+      pi: piWithBothLoaded(),
+      message: {
+        marketplaces: [
+          {
+            name: "official",
+            scope: "user",
+            plugins: [
+              {
+                status: "installed",
+                name: "helper",
+                version: "1.0.0",
+                dependencies: [],
+                severity: "info",
+                needsReload: true,
+              },
+            ],
+          },
+        ],
+        advisories: [
+          "2 userConfig options not yet set (1 required) -- run /claude:plugin configure helper@official KEY=VALUE.",
+        ],
+        unsetOptions: { count: 2, required: 1 },
+      },
+    },
+
+    // D-PO3-03: the save is told first, and the count comes after the save.
+    "success-with-config-saved": {
+      pi: piWithBothLoaded(),
+      message: {
+        marketplaces: [
+          {
+            name: "official",
+            scope: "user",
+            plugins: [
+              {
+                status: "installed",
+                name: "helper",
+                version: "1.0.0",
+                dependencies: [],
+                severity: "info",
+                needsReload: true,
+              },
+            ],
+          },
+        ],
+        advisories: [
+          "Configuration saved.",
+          "1 userConfig option not yet set -- run /claude:plugin configure helper@official KEY=VALUE.",
+        ],
+        unsetOptions: { count: 1, required: 0 },
+      },
+    },
+
+    // D-PO3-03: a refused pair saves nothing. The plugin is installed all the
+    // same, so the result is a warning.
+    "success-with-config-refused": {
+      pi: piWithBothLoaded(),
+      expectedSeverity: "warning",
+      message: {
+        marketplaces: [
+          {
+            name: "official",
+            scope: "user",
+            plugins: [
+              {
+                status: "installed",
+                name: "helper",
+                version: "1.0.0",
+                dependencies: [],
+                reasons: ["invalid options"],
+                severity: "warning",
+                needsReload: true,
+              },
+            ],
+          },
+        ],
+        advisories: [
+          "--config was not applied, so no option value was saved. To save the values, run /claude:plugin configure helper@official KEY=VALUE.",
+          "This plugin has no option with a name that you typed. Known options: token, mode.",
+          "2 userConfig options not yet set (1 required) -- run /claude:plugin configure helper@official KEY=VALUE.",
+        ],
+        unsetOptions: { count: 2, required: 1 },
+      },
+    },
+
+    // D-PO4-03: the secret is saved, and `claude-plugins.json` is a link.
+    "success-with-config-in-part": {
+      pi: piWithBothLoaded(),
+      expectedSeverity: "warning",
+      message: {
+        marketplaces: [
+          {
+            name: "official",
+            scope: "user",
+            plugins: [
+              {
+                status: "installed",
+                name: "helper",
+                version: "1.0.0",
+                dependencies: [],
+                reasons: ["unreadable"],
+                severity: "warning",
+                needsReload: true,
+              },
+            ],
+          },
+        ],
+        advisories: [
+          ...configSaveLines(
+            "helper@official",
+            {
+              kind: "partial",
+              scope: "user",
+              reason: "unreadable",
+              sentences: [
+                partialSaveSentence({
+                  saved: ["token"],
+                  unsaved: ["mode"],
+                  gone: [],
+                  remaining: [],
+                }),
+                redactAbsolutePaths(
+                  new SymlinkRefusedError(
+                    "/home/pi/agent",
+                    "/home/pi/agent/claude-plugins.json",
+                    "saveConfig",
+                    "/home/pi/agent/claude-plugins.json",
+                    "synced.json",
+                  ).message,
+                ),
+              ],
+            },
+            true,
+            [],
+          ),
+          "1 userConfig option not yet set -- run /claude:plugin configure helper@official KEY=VALUE.",
+        ],
+        unsetOptions: { count: 1, required: 0 },
       },
     },
 
@@ -401,31 +549,6 @@ export const PLUGIN_INSTALL_FIXTURES: FixtureMap = {
       },
     },
 
-    // D-PG10-06: a required option has no default, so the plugin is partially
-    // available and a normal install refuses with `{options not set}` and the
-    // `--partial` hint. The option keys ride the resolver note, not the token.
-    "failure-options-not-set": {
-      pi: piWithBothLoaded(),
-      expectedSeverity: "error",
-      message: {
-        marketplaces: [
-          {
-            name: "official",
-            scope: "user",
-            plugins: [
-              {
-                status: "partially-available",
-                name: "helper",
-                reasons: ["options not set"],
-                partialHint: true,
-                severity: "error",
-              },
-            ],
-          },
-        ],
-      },
-    },
-
     // WINV-04: a plugin carrying workflows AND a second component kind Pi does
     // not support is rejected on that second kind, through the existing
     // partially-available error row and partial-install hint. The brace names
@@ -474,6 +597,63 @@ export const PLUGIN_INSTALL_FIXTURES: FixtureMap = {
             ],
           },
         ],
+      },
+    },
+
+    // D-PO3-02: the failed row of an installed plugin counts its options too.
+    "failure-already-installed-with-unset-options": {
+      pi: piWithBothLoaded(),
+      expectedSeverity: "error",
+      message: {
+        marketplaces: [
+          {
+            name: "official",
+            scope: "user",
+            plugins: [
+              {
+                status: "failed",
+                name: "helper",
+                reasons: ["already installed"],
+                severity: "error",
+                needsReload: false,
+                cause: new Error('Plugin "helper" is already installed in marketplace "official".'),
+              },
+            ],
+          },
+        ],
+        advisories: [
+          "2 userConfig options not yet set (1 required) -- run /claude:plugin configure helper@official KEY=VALUE.",
+        ],
+        unsetOptions: { count: 2, required: 1 },
+      },
+    },
+
+    // D-PO3-03: the values are saved, and the row stays the failure it was.
+    "failure-already-installed-with-config": {
+      pi: piWithBothLoaded(),
+      expectedSeverity: "error",
+      message: {
+        marketplaces: [
+          {
+            name: "official",
+            scope: "user",
+            plugins: [
+              {
+                status: "failed",
+                name: "helper",
+                reasons: ["already installed"],
+                severity: "error",
+                needsReload: false,
+                cause: new Error('Plugin "helper" is already installed in marketplace "official".'),
+              },
+            ],
+          },
+        ],
+        advisories: [
+          "Configuration saved. Run /reload to use the new values.",
+          "1 userConfig option not yet set -- run /claude:plugin configure helper@official KEY=VALUE.",
+        ],
+        unsetOptions: { count: 1, required: 0 },
       },
     },
 

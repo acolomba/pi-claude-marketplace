@@ -216,3 +216,199 @@ Feature: Skill model reads
       | 3    | tool result | read returned: ---\nname: demo-quiet\ndescription: Works in the background.\nuser-invocable: false\ndisable-model-invocation: true\ndisallowed-tools: Write\npi-claude-marketplace: {"names":["demo:quiet","quiet"],"pluginRoot":"{home}/marketplaces/fixtures/plugins/demo","pluginData":"{project dir}/.pi/pi-claude-marketplace/data/fixtures/demo"}\n---\n\nSession ${CLAUDE_SESSION_ID}. |
       | 3    | assistant   | tool call write {"path":"notes.txt","content":"changed"}                                                                                                                                                                                                                                                                                                                                      |
       | 3    | tool result | write returned: Successfully wrote to notes.txt                                                                                                                                                                                                                                                                                                                                               |
+
+  Scenario: A skill that the model reads shows a saved value letter for letter, runs no command in it, and hides a sensitive option (D-PO2-01, D-PO2-02)
+    Given the published plugin "demo" of the marketplace "fixtures" has the file ".claude-plugin/plugin.json" with this text:
+      """
+      {
+        "name": "demo",
+        "version": "1.0.0",
+        "userConfig": {
+          "note": { "type": "string", "title": "Note", "description": "A note.", "required": false },
+          "token": { "type": "string", "title": "Token", "description": "The token.", "sensitive": true, "required": false }
+        }
+      }
+      """
+    Given the published plugin "demo" of the marketplace "fixtures" has the skill "options" with this skill file:
+      """
+      ---
+      name: options
+      description: Reports the options.
+      ---
+
+      Note: ${user_config.note}
+      Token: ${user_config.token}
+      """
+    Given a config in scope user and layer base, with this text:
+      """
+      {
+        "pluginConfigs": { "demo@{home}/marketplaces/fixtures": { "options": { "note": "$ARGUMENTS $1 ${CLAUDE_PLUGIN_ROOT} !`touch option-ran`" } } }
+      }
+      """
+    Given the marketplace "fixtures" is added to the project scope
+    Given the user has run "/claude:plugin install demo@fixtures --scope project"
+    Given the user has reloaded pi
+    Given the scripted model plays these steps:
+      | reply  | tool | arguments                                                                                 |
+      |        | read | {"path":"{project dir}/.pi/pi-claude-marketplace/resources/skills/demo-options/SKILL.md"} |
+      | Noted. |      |                                                                                           |
+    When the user prompts "Report the options."
+    Then the model receives these calls:
+      | call | role        | text                                                                                                                                                                                                                                                                                                                                                                                                              |
+      | 1    | user        | Report the options.                                                                                                                                                                                                                                                                                                                                                                                               |
+      | 2    | user        | Report the options.                                                                                                                                                                                                                                                                                                                                                                                               |
+      | 2    | assistant   | tool call read {"path":"{project dir}/.pi/pi-claude-marketplace/resources/skills/demo-options/SKILL.md"}                                                                                                                                                                                                                                                                                                          |
+      | 2    | tool result | read returned: ---\nname: demo-options\ndescription: Reports the options.\npi-claude-marketplace: {"names":["demo:options","options"],"pluginRoot":"{home}/marketplaces/fixtures/plugins/demo","pluginData":"{project dir}/.pi/pi-claude-marketplace/data/fixtures/demo"}\n---\n\nNote: $ARGUMENTS $1 ${CLAUDE_PLUGIN_ROOT} !`touch option-ran`\nToken: [sensitive option 'token' not available in skill content] |
+    Then the project has no file "option-ran"
+
+  Scenario: The model reads the reason why a skill does not start, and none of its settings or hooks apply (D-PO2-07)
+    Given the published plugin "demo" of the marketplace "fixtures" has the file ".claude-plugin/plugin.json" with this text:
+      """
+      {
+        "name": "demo",
+        "version": "1.0.0",
+        "userConfig": {
+          "count": { "type": "number", "title": "Count", "description": "The count.", "min": 1, "max": 5, "required": false }
+        }
+      }
+      """
+    Given the published plugin "demo" of the marketplace "fixtures" has the skill "options" with this skill file:
+      """
+      ---
+      name: options
+      description: Reports the count.
+      disallowed-tools: Write
+      hooks:
+        PreToolUse:
+          - matcher: Bash
+            hooks:
+              - type: command
+                command: "true"
+      ---
+
+      Report the count.
+      Count: ${user_config.count}
+      """
+    Given a config in scope user and layer base, with this text:
+      """
+      {
+        "pluginConfigs": { "demo@{home}/marketplaces/fixtures": { "options": { "count": 9 } } }
+      }
+      """
+    Given the marketplace "fixtures" is added to the project scope
+    Given the user has run "/claude:plugin install demo@fixtures --scope project", which did not fail
+    Given the scripted model plays these steps:
+      | reply  | tool  | arguments                                                                                           |
+      |        | read  | {"path":"{project dir}/.pi/pi-claude-marketplace/resources/skills/demo-options/SKILL.md"}           |
+      |        | read  | {"path":"{project dir}/.pi/pi-claude-marketplace/resources/skills/demo-options/SKILL.md","limit":3} |
+      |        | write | {"path":"notes.txt","content":"changed"}                                                            |
+      | Noted. |       |                                                                                                     |
+    When the user reloads pi
+    Then the session reports these results:
+      | kind                      | severity | needs reload | summary                             | tally label | tally failures | tally warnings |
+      | reconcile-applied-cascade | warning  | false        | A plugin operation needs attention. | Reconcile   | 0              | 1              |
+    Then the results list these marketplaces and plugins:
+      | marketplace name | marketplace scope | id            | name | status | reasons         | scope   | cause chain                                                                                                                                | cause truncated | leaks | rollback partial |
+      | fixtures         | project           | demo@fixtures | demo | failed | invalid options | project | count: It takes a number between 1 and 5., Run /claude:plugin configure demo@fixtures KEY=VALUE to save a new value, and then run /reload. | false           |       |                  |
+    When the user prompts "Report the count."
+    Then the model receives these calls:
+      | call | role        | text                                                                                                                                                                                              |
+      | 1    | user        | Report the count.                                                                                                                                                                                 |
+      | 2    | user        | Report the count.                                                                                                                                                                                 |
+      | 2    | assistant   | tool call read {"path":"{project dir}/.pi/pi-claude-marketplace/resources/skills/demo-options/SKILL.md"}                                                                                          |
+      | 2    | tool result | read failed: Plugin option "count" has no usable value. count: It takes a number between 1 and 5. Run /claude:plugin configure demo@fixtures KEY=VALUE to save a new value, and then run /reload. |
+      | 3    | user        | Report the count.                                                                                                                                                                                 |
+      | 3    | assistant   | tool call read {"path":"{project dir}/.pi/pi-claude-marketplace/resources/skills/demo-options/SKILL.md"}                                                                                          |
+      | 3    | tool result | read failed: Plugin option "count" has no usable value. count: It takes a number between 1 and 5. Run /claude:plugin configure demo@fixtures KEY=VALUE to save a new value, and then run /reload. |
+      | 3    | assistant   | tool call read {"path":"{project dir}/.pi/pi-claude-marketplace/resources/skills/demo-options/SKILL.md","limit":3}                                                                                |
+      | 3    | tool result | read failed: Plugin option "count" has no usable value. count: It takes a number between 1 and 5. Run /claude:plugin configure demo@fixtures KEY=VALUE to save a new value, and then run /reload. |
+      | 4    | user        | Report the count.                                                                                                                                                                                 |
+      | 4    | assistant   | tool call read {"path":"{project dir}/.pi/pi-claude-marketplace/resources/skills/demo-options/SKILL.md"}                                                                                          |
+      | 4    | tool result | read failed: Plugin option "count" has no usable value. count: It takes a number between 1 and 5. Run /claude:plugin configure demo@fixtures KEY=VALUE to save a new value, and then run /reload. |
+      | 4    | assistant   | tool call read {"path":"{project dir}/.pi/pi-claude-marketplace/resources/skills/demo-options/SKILL.md","limit":3}                                                                                |
+      | 4    | tool result | read failed: Plugin option "count" has no usable value. count: It takes a number between 1 and 5. Run /claude:plugin configure demo@fixtures KEY=VALUE to save a new value, and then run /reload. |
+      | 4    | assistant   | tool call write {"path":"notes.txt","content":"changed"}                                                                                                                                          |
+      | 4    | tool result | write returned: Successfully wrote to notes.txt                                                                                                                                                   |
+    Then the session holds no entry of the type "claude-skill-hooks"
+
+  Scenario: A skill that the model reads shows its saved value and keeps its tool limit when a read hook adds feedback (D-PO2-01, D-CF5-11)
+    Given the published plugin "demo" of the marketplace "fixtures" has the file ".claude-plugin/plugin.json" with this text:
+      """
+      {
+        "name": "demo",
+        "version": "1.0.0",
+        "userConfig": {
+          "note": { "type": "string", "title": "Note", "description": "A note.", "default": "core" }
+        }
+      }
+      """
+    Given the published plugin "demo" of the marketplace "fixtures" has the skill "options" with this skill file:
+      """
+      ---
+      name: options
+      description: Reports the note.
+      disallowed-tools: Write
+      ---
+
+      Note: ${user_config.note}
+      """
+    Given the published plugin "demo" of the marketplace "fixtures" has these hooks, each recording its runs:
+      | name | event       | matcher | form   | output                                         |
+      | post | PostToolUse | Read    | script | {"decision":"block","reason":"check the note"} |
+    Given a config in scope user and layer base, with this text:
+      """
+      {
+        "pluginConfigs": { "demo@{home}/marketplaces/fixtures": { "options": { "note": "blue" } } }
+      }
+      """
+    Given the marketplace "fixtures" is added to the project scope
+    Given the user has run "/claude:plugin install demo@fixtures --scope project", which did not fail
+    Given the user has reloaded pi
+    Given the scripted model plays these steps:
+      | reply  | tool  | arguments                                                                                 |
+      |        | read  | {"path":"{project dir}/.pi/pi-claude-marketplace/resources/skills/demo-options/SKILL.md"} |
+      |        | write | {"path":"notes.txt","content":"changed"}                                                  |
+      | Noted. |       |                                                                                           |
+    When the user prompts "Report the note."
+    Then the model call 3 receives these messages:
+      | role        | text                                                                                                                                                                                                                                                                                                                                                                                                                         |
+      | user        | Report the note.                                                                                                                                                                                                                                                                                                                                                                                                             |
+      | assistant   | tool call read {"path":"{project dir}/.pi/pi-claude-marketplace/resources/skills/demo-options/SKILL.md"}                                                                                                                                                                                                                                                                                                                     |
+      | tool result | read returned: ---\nname: demo-options\ndescription: Reports the note.\ndisallowed-tools: Write\npi-claude-marketplace: {"names":["demo:options","options"],"pluginRoot":"{home}/marketplaces/fixtures/plugins/demo","pluginData":"{project dir}/.pi/pi-claude-marketplace/data/fixtures/demo"}\n---\n\nNote: blue\nPostToolUse:Read hook blocking error from command: "${CLAUDE_PLUGIN_ROOT}/hooks/post.sh": check the note |
+      | assistant   | tool call write {"path":"notes.txt","content":"changed"}                                                                                                                                                                                                                                                                                                                                                                     |
+      | tool result | write failed: Permission to use Write has been denied.                                                                                                                                                                                                                                                                                                                                                                       |
+
+  Scenario: A skill that the model reads gives the refusal in place of its text (D-PO3-04)
+    Given the published plugin "demo" of the marketplace "fixtures" has the file ".claude-plugin/plugin.json" with this text:
+      """
+      {
+        "name": "demo",
+        "version": "1.0.0",
+        "userConfig": {
+          "token": { "type": "string", "title": "Token", "description": "The token.", "required": true }
+        }
+      }
+      """
+    Given the published plugin "demo" of the marketplace "fixtures" has the skill "options" with this skill file:
+      """
+      ---
+      name: options
+      description: Reports the token.
+      ---
+
+      Token: ${user_config.token}
+      """
+    Given the marketplace "fixtures" is added to the project scope
+    Given the user has run "/claude:plugin install demo@fixtures --scope project"
+    Given the user has reloaded pi
+    Given the scripted model plays these steps:
+      | reply  | tool | arguments                                                                                 |
+      |        | read | {"path":"{project dir}/.pi/pi-claude-marketplace/resources/skills/demo-options/SKILL.md"} |
+      | Noted. |      |                                                                                           |
+    When the user prompts "Report the token."
+    Then the model receives these calls:
+      | call | role        | text                                                                                                                                          |
+      | 1    | user        | Report the token.                                                                                                                             |
+      | 2    | user        | Report the token.                                                                                                                             |
+      | 2    | assistant   | tool call read {"path":"{project dir}/.pi/pi-claude-marketplace/resources/skills/demo-options/SKILL.md"}                                      |
+      | 2    | tool result | read failed: Plugin option "token" isn't set. Run /claude:plugin configure demo@fixtures KEY=VALUE to save a new value, and then run /reload. |

@@ -1,11 +1,12 @@
 import assert from "node:assert/strict";
-import { execFileSync } from "node:child_process";
+import { execFileSync, spawnSync } from "node:child_process";
 import { mkdir, mkdtemp, readFile, readdir, rm, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import path from "node:path";
 import { test } from "node:test";
 import { fileURLToPath } from "node:url";
 
+import { encodeSecretField } from "../../extensions/pi-claude-marketplace/domain/secret-field.ts";
 import { resolvePiRuntime } from "../../features/lib/pi-runtime.ts";
 
 import { runJsonOutputRuntime } from "./json-output-runtime.ts";
@@ -16,7 +17,7 @@ const REPO_ROOT = fileURLToPath(new URL("../../", import.meta.url));
 // checkout stays as it is and the package cannot load anything from the
 // checkout's `node_modules`. The test also loads the two entries of a child process,
 // which the manifest does not name.
-test("the packed npm package loads in real Pi, adds a marketplace, and ships no TypeScript", async (t) => {
+test("the packed npm package loads in real Pi, adds a marketplace, prints a secret, and ships no TypeScript", async (t) => {
   // arrange
   const root = await mkdtemp(path.join(tmpdir(), "pi-cm-package-"));
   t.after(() => rm(root, { recursive: true, force: true }));
@@ -41,6 +42,26 @@ test("the packed npm package loads in real Pi, adds a marketplace, and ships no 
     path.join(marketplace, ".claude-plugin", "marketplace.json"),
     JSON.stringify({ name: "packed", owner: { name: "e2e" }, plugins: [] }),
   );
+  const secretsFile = path.join(root, "claude-plugins.secrets.json");
+  await writeFile(
+    secretsFile,
+    JSON.stringify({ pluginSecrets: { "demo@/src": { options: { token: "dummy-value-7" } } } }),
+  );
+  const printed = (key: string): readonly [string, string, number | null] => {
+    const field = encodeSecretField({
+      plugin: "demo@/src",
+      secretsFile,
+      configFile: path.join(root, "claude-plugins.json"),
+      fieldClass: "plain",
+      parts: [{ kind: "secret", key }],
+    });
+    const { stdout, stderr, status } = spawnSync(
+      process.execPath,
+      [path.join(packageRoot, "extensions/pi-claude-marketplace/print-option.cjs"), field],
+      { cwd: root, encoding: "utf8" },
+    );
+    return [stdout, stderr, status];
+  };
 
   // act
   const run = await runJsonOutputRuntime({
@@ -51,6 +72,8 @@ test("the packed npm package loads in real Pi, adds a marketplace, and ships no 
     extensions: [...entries, ...children],
     command: `/claude:plugin marketplace add ${marketplace}`,
   });
+  const saved = printed("token");
+  const missing = printed("other");
 
   // assert
   assert.strictEqual(run.exitCode, 0);
@@ -76,6 +99,11 @@ test("the packed npm package loads in real Pi, adds a marketplace, and ships no 
       marketplaces: [{ name: "packed", scope: "user", status: "added", plugins: [] }],
     },
   ]);
+  // D-PO5-02: the program that gives a server its secret.
+  assert.deepStrictEqual(
+    { saved, missing },
+    { saved: ["dummy-value-7", "", 0], missing: ["", "", 1] },
+  );
   const files = await readdir(packageRoot, { recursive: true });
   assert.deepStrictEqual(files.filter((file) => !file.includes(path.sep)).sort(), [
     "CHANGELOG.md",

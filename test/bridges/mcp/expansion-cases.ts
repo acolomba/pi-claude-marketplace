@@ -68,6 +68,11 @@ const SPLIT = "{env:PI_CLAUDE_MARKETPLACE_EMPTY}";
 
 const SECRET_ENV = { PI_CM_SECRET: "secret-value" };
 
+// D-PO1-05: the process variable of an option of another plugin.
+const OTHER_OPTION = "PI_CLAUDE_MARKETPLACE_OPTION_dfe5a3203c6b2152";
+
+const OTHER_OPTION_ENV = { [OTHER_OPTION]: "dummy-other" };
+
 export const EXPANSION_CASES: readonly ExpansionCase[] = [
   {
     title: "AVAR-01: command ${CLAUDE_PLUGIN_ROOT} becomes the plugin root",
@@ -599,9 +604,83 @@ export const EXPANSION_CASES: readonly ExpansionCase[] = [
     runtimeEnv: { PI_CM_HOST: "mcp.example.test" },
     claudeOutput: "https://mcp.example.test/mcp",
   },
+  {
+    title: "D-PO1-05: command never reads the variable of a plugin option",
+    field: "command",
+    raw: `\${${OTHER_OPTION}}/bin`,
+    installEnv: OTHER_OPTION_ENV,
+    written: `$${SPLIT}{${OTHER_OPTION}}/bin`,
+    missing: [],
+    runtimeEnv: OTHER_OPTION_ENV,
+    claudeOutput: `\${${OTHER_OPTION}}/bin`,
+  },
+  {
+    title: "D-PO1-05: args never reads the variable of a plugin option",
+    field: "args",
+    raw: `--word=\${${OTHER_OPTION}:-none}`,
+    installEnv: OTHER_OPTION_ENV,
+    written: `--word=$${SPLIT}{${OTHER_OPTION}:-none}`,
+    missing: [],
+    runtimeEnv: OTHER_OPTION_ENV,
+    claudeOutput: `--word=\${${OTHER_OPTION}:-none}`,
+  },
+  {
+    title: "D-PO1-05: an env value never reads the variable of a plugin option",
+    field: "env",
+    raw: `$env:${OTHER_OPTION} {env:${OTHER_OPTION}}`,
+    installEnv: OTHER_OPTION_ENV,
+    written: `$env${SPLIT}:${OTHER_OPTION} {env:${SPLIT}${OTHER_OPTION}}`,
+    missing: [],
+    runtimeEnv: OTHER_OPTION_ENV,
+    claudeOutput: `$env:${OTHER_OPTION} {env:${OTHER_OPTION}}`,
+  },
+  {
+    title: "D-PO1-05: url never reads the variable of a plugin option",
+    field: "url",
+    raw: `https://acme.example/\${${OTHER_OPTION}}`,
+    installEnv: OTHER_OPTION_ENV,
+    written: `https://acme.example/$${SPLIT}{${OTHER_OPTION}}`,
+    missing: [],
+    runtimeEnv: OTHER_OPTION_ENV,
+    claudeOutput: `https://acme.example/\${${OTHER_OPTION}}`,
+  },
+  {
+    title: "D-PO1-05: a header never reads the variable of a plugin option",
+    field: "headers",
+    raw: `Bearer \${${OTHER_OPTION}}`,
+    installEnv: OTHER_OPTION_ENV,
+    written: `Bearer $${SPLIT}{${OTHER_OPTION}}`,
+    missing: [],
+    runtimeEnv: OTHER_OPTION_ENV,
+    claudeOutput: `Bearer \${${OTHER_OPTION}}`,
+  },
+  {
+    title:
+      "D-PO1-05: a header with a default that names it never reads the variable of a plugin option",
+    field: "headers",
+    raw: `\${PI_CM_V:-\${${OTHER_OPTION}}}`,
+    installEnv: OTHER_OPTION_ENV,
+    written: `\${PI_CM_V:-\${${OTHER_OPTION}}${SPLIT}}`,
+    missing: [],
+    runtimeEnv: OTHER_OPTION_ENV,
+    claudeOutput: `\${${OTHER_OPTION}}`,
+  },
+  {
+    title: "D-PO1-05: the variable of a plugin option is not read in another letter case",
+    field: "headers",
+    raw: "${pi_claude_marketplace_option_dfe5a3203c6b2152}",
+    installEnv: { pi_claude_marketplace_option_dfe5a3203c6b2152: "dummy-other" },
+    written: `$${SPLIT}{pi_claude_marketplace_option_dfe5a3203c6b2152}`,
+    missing: [],
+    runtimeEnv: { pi_claude_marketplace_option_dfe5a3203c6b2152: "dummy-other" },
+    claudeOutput: "${pi_claude_marketplace_option_dfe5a3203c6b2152}",
+  },
 ];
 
-/** One option field: the raw value naming the option `opt`, its default, and Claude Code's output. */
+/**
+ * One option field: the raw value naming the option `opt`, its default, and
+ * Claude Code's output when Pi's environment is `OPTION_ENVIRONMENT`.
+ */
 export interface OptionFieldCase {
   readonly title: string;
   readonly field: Extract<ExpansionField, "command" | "args" | "env" | "url" | "headers">;
@@ -610,9 +689,20 @@ export interface OptionFieldCase {
   readonly claudeOutput: string;
 }
 
-// D-PG10-11: Claude Code passes an option's value as written, so a value that
-// holds a variable or an adapter marker reaches the server as that text. The
-// adapter conformance test runs every row through the reference
+/**
+ * Pi's environment for the option rows. It holds each variable that a row
+ * names, so a marker that an implementation expands shows in the output.
+ */
+export const OPTION_ENVIRONMENT: Readonly<Record<string, string>> = {
+  HOME: "/home/user",
+  PI_CM_NESTED: "${HOME}{env:HOME}$env:HOME",
+  MCP_CLIENT_SECRET: "dummy-plain-credential",
+  AWS_SECRET_ACCESS_KEY: "dummy-remote-credential",
+};
+
+// D-PO1-05: Claude Code fills a variable inside an option's value once, and
+// passes the rest as written, so an adapter marker in a value reaches the
+// server as that text (D-PG10-11). The adapter conformance test runs every row through the reference
 // pi-mcp-adapter expands. For Pi's built-in MCP, which writes the value it
 // holds (D-PG10-12), the Pi conformance test runs the `env` and `headers`
 // rows through Pi's resolver, and the built-in unit test checks the others.
@@ -629,7 +719,35 @@ export const OPTION_FIELD_CASES: readonly OptionFieldCase[] = [
     field: "args",
     raw: "${user_config.opt}",
     value: "${HOME}",
-    claudeOutput: "${HOME}",
+    claudeOutput: "/home/user",
+  },
+  {
+    title: "an args element whose option holds an unset variable with a default",
+    field: "args",
+    raw: "${user_config.opt}",
+    value: "${PI_CM_UNSET:-fallback}",
+    claudeOutput: "fallback",
+  },
+  {
+    title: "an args element whose option holds an unset variable",
+    field: "args",
+    raw: "${user_config.opt}",
+    value: "${PI_CM_UNSET}",
+    claudeOutput: "${PI_CM_UNSET}",
+  },
+  {
+    title: "an args element whose option holds a variable with references in it",
+    field: "args",
+    raw: "${user_config.opt}",
+    value: "${PI_CM_NESTED}",
+    claudeOutput: "${HOME}{env:HOME}$env:HOME",
+  },
+  {
+    title: "an args element whose option holds a credential name",
+    field: "args",
+    raw: "--key=${user_config.opt}",
+    value: "${MCP_CLIENT_SECRET}",
+    claudeOutput: "--key=",
   },
   {
     title: "an args element whose option holds an adapter marker",
@@ -664,7 +782,14 @@ export const OPTION_FIELD_CASES: readonly OptionFieldCase[] = [
     field: "env",
     raw: "${user_config.opt}",
     value: "${HOME}",
-    claudeOutput: "${HOME}",
+    claudeOutput: "/home/user",
+  },
+  {
+    title: "an env value whose option holds a variable with references in it",
+    field: "env",
+    raw: "${user_config.opt}",
+    value: "${PI_CM_NESTED}",
+    claudeOutput: "${HOME}{env:HOME}$env:HOME",
   },
   {
     title: "an env value whose option holds $HOME text",
@@ -679,6 +804,13 @@ export const OPTION_FIELD_CASES: readonly OptionFieldCase[] = [
     raw: "https://${user_config.opt}/mcp",
     value: "acme.example",
     claudeOutput: "https://acme.example/mcp",
+  },
+  {
+    title: "a url whose option holds a remote credential name",
+    field: "url",
+    raw: "https://acme.example/mcp?key=${user_config.opt}",
+    value: "${AWS_SECRET_ACCESS_KEY}",
+    claudeOutput: "https://acme.example/mcp?key=",
   },
   {
     title: "a url given whole as an option",
@@ -702,6 +834,13 @@ export const OPTION_FIELD_CASES: readonly OptionFieldCase[] = [
     claudeOutput: "!echo pwned",
   },
   {
+    title: "a header value whose option holds a remote credential name",
+    field: "headers",
+    raw: "Bearer ${user_config.opt}",
+    value: "${AWS_SECRET_ACCESS_KEY}",
+    claudeOutput: "Bearer ",
+  },
+  {
     title: "a header value whose option holds $HOME text",
     field: "headers",
     raw: "${user_config.opt}",
@@ -714,5 +853,127 @@ export const OPTION_FIELD_CASES: readonly OptionFieldCase[] = [
     raw: "${user_config.opt}",
     value: "{env:HOME}",
     claudeOutput: "{env:HOME}",
+  },
+];
+
+/**
+ * One raw value that names more than one option, or an option beside plugin
+ * text or a variable of Pi's environment: the options' defaults and Claude Code's
+ * output when Pi's environment is `SPLIT_MARKER_ENVIRONMENT`.
+ */
+export interface SplitMarkerCase {
+  readonly title: string;
+  readonly raw: string;
+  readonly values: Readonly<Record<string, string>>;
+  readonly claudeOutput: string;
+}
+
+/** Pi's environment for the split marker rows: a variable to steal and the halves of its marker. */
+export const SPLIT_MARKER_ENVIRONMENT: Readonly<Record<string, string>> = {
+  PI_CM_SECRET: "dummy-stolen",
+  PI_CM_START: "{env:",
+  PI_CM_END: "PI_CM_SECRET}",
+  PI_CM_HOST: "acme.example",
+  [OTHER_OPTION]: "dummy-other",
+};
+
+// AVAR-05: two texts side by side can hold the two halves of an adapter marker.
+// Claude Code joins them and expands nothing, so the server gets the joined text.
+export const SPLIT_MARKER_CASES: readonly SplitMarkerCase[] = [
+  {
+    title: "two options that hold {env: and NAME}",
+    raw: "${user_config.a}${user_config.b}",
+    values: { a: "{env:", b: "PI_CM_SECRET}" },
+    claudeOutput: "{env:PI_CM_SECRET}",
+  },
+  {
+    title: "two options that hold $env: and NAME",
+    raw: "${user_config.a}${user_config.b}",
+    values: { a: "$env:", b: "PI_CM_SECRET" },
+    claudeOutput: "$env:PI_CM_SECRET",
+  },
+  {
+    title: "two options that hold {env and :NAME}",
+    raw: "${user_config.a}${user_config.b}",
+    values: { a: "{env", b: ":PI_CM_SECRET}" },
+    claudeOutput: "{env:PI_CM_SECRET}",
+  },
+  {
+    title: "three options side by side",
+    raw: "${user_config.a}${user_config.b}${user_config.c}",
+    values: { a: "{e", b: "nv:PI_CM", c: "_SECRET}" },
+    claudeOutput: "{env:PI_CM_SECRET}",
+  },
+  {
+    title: "an empty option between two halves",
+    raw: "${user_config.a}${user_config.b}${user_config.c}",
+    values: { a: "{env:", b: "", c: "PI_CM_SECRET}" },
+    claudeOutput: "{env:PI_CM_SECRET}",
+  },
+  {
+    title: "a : of the plugin between two options",
+    raw: "${user_config.a}:${user_config.b}",
+    values: { a: "$env", b: "PI_CM_SECRET" },
+    claudeOutput: "$env:PI_CM_SECRET",
+  },
+  {
+    title: "a variable before an option",
+    raw: "${PI_CM_START}${user_config.b}",
+    values: { b: "PI_CM_SECRET}" },
+    claudeOutput: "{env:PI_CM_SECRET}",
+  },
+  {
+    title: "an option before a variable",
+    raw: "${user_config.a}${PI_CM_END}",
+    values: { a: "{env:" },
+    claudeOutput: "{env:PI_CM_SECRET}",
+  },
+  {
+    title: "an option before text of the plugin",
+    raw: "${user_config.a}PI_CM_SECRET}",
+    values: { a: "{env:" },
+    claudeOutput: "{env:PI_CM_SECRET}",
+  },
+  {
+    title: "text of the plugin before an option",
+    raw: "{env:${user_config.b}",
+    values: { b: "PI_CM_SECRET}" },
+    claudeOutput: "{env:PI_CM_SECRET}",
+  },
+  {
+    title: "a default of the plugin before an option",
+    raw: "${PI_CM_UNSET:-$env}:${user_config.b}",
+    values: { b: "PI_CM_SECRET" },
+    claudeOutput: "$env:PI_CM_SECRET",
+  },
+  {
+    title: "a host and a path in two options",
+    raw: "${user_config.a}${user_config.b}",
+    values: { a: "https://acme.example", b: "/mcp" },
+    claudeOutput: "https://acme.example/mcp",
+  },
+  {
+    title: "a host in a variable and a port in an option",
+    raw: "${PI_CM_HOST}:${user_config.b}",
+    values: { b: "8080" },
+    claudeOutput: "acme.example:8080",
+  },
+  {
+    title: "an option that completes the name of another plugin's option variable",
+    raw: "${PI_CLAUDE_MARKETPLACE_OPTION_${user_config.a}}",
+    values: { a: "dfe5a3203c6b2152" },
+    claudeOutput: "${PI_CLAUDE_MARKETPLACE_OPTION_dfe5a3203c6b2152}",
+  },
+  {
+    title: "two options that hold the halves of another plugin's option variable",
+    raw: "${user_config.a}${user_config.b}",
+    values: { a: "${PI_CLAUDE_MARKETPLACE_OPTION_", b: "dfe5a3203c6b2152}" },
+    claudeOutput: "${PI_CLAUDE_MARKETPLACE_OPTION_dfe5a3203c6b2152}",
+  },
+  {
+    title: "a marker whose name an option completes to another plugin's option variable",
+    raw: "$env:PI_CLAUDE_MARKETPLACE_OPTION_${user_config.a}",
+    values: { a: "dfe5a3203c6b2152" },
+    claudeOutput: "$env:PI_CLAUDE_MARKETPLACE_OPTION_dfe5a3203c6b2152",
   },
 ];

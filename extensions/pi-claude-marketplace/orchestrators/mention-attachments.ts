@@ -3,12 +3,13 @@
 // PG-SKILL-01: reads the files that a command or skill body mentions and
 // appends them to the text the model receives. The caller passes the body as
 // the author wrote it, with its variables filled and no argument substituted,
-// so only the author's text can name a file (D-PG11-02).
+// so no argument and no command output can name a file (D-PG11-02). An option
+// value of the user can (D-PO2-04).
 //
 // D-PG11-06: a mention is attached only when `stat`, which follows a symbolic
 // link, reports a regular file of at most 262,144 bytes, and the bytes read
 // hold no NUL byte. Anything else stays as text, with no notice and one debug
-// line that names the path and the cause, never the content.
+// line that holds the cause only: a path can be an option value (D-PO1-09).
 //
 // D-PG11-07 / D-PG11-08: `MentionFileReader` is the only way this module
 // reaches the filesystem, and each invocation orchestrator injects it. The
@@ -27,7 +28,7 @@ import {
   renderMentionBlock,
 } from "../domain/file-mentions.ts";
 import { hookDebugLog } from "../shared/debug-log.ts";
-import { errorMessage } from "../shared/errors.ts";
+import { isErrnoException } from "../shared/errors.ts";
 
 import type { FileMention } from "../domain/file-mentions.ts";
 import type { FileHandle } from "node:fs/promises";
@@ -107,40 +108,58 @@ async function readMention(
     : { block };
 }
 
+/** Why a read failed, without the message, which holds the path. */
+function failureCause(err: unknown): string {
+  if (isErrnoException(err)) {
+    return err.code;
+  }
+
+  return err instanceof Error ? err.name : typeof err;
+}
+
 /** The file block of one mention, or `undefined` with a debug line when the file does not qualify. */
 async function mentionBlock(
   mention: FileMention,
   cwd: string,
   reader: MentionFileReader,
 ): Promise<string | undefined> {
-  let file = mention.path;
   let read: MentionRead;
   try {
-    file = resolveMention(mention.path, cwd, reader);
-    read = await readMention(file, mention, reader);
+    read = await readMention(resolveMention(mention.path, cwd, reader), mention, reader);
   } catch (err) {
-    read = { cause: errorMessage(err) };
+    read = { cause: failureCause(err) };
   }
 
   if ("block" in read) {
     return read.block;
   }
 
-  hookDebugLog(`a file mention skips ${file}: ${read.cause}`, "mentions");
+  hookDebugLog(`a file mention is skipped: ${read.cause}`, "mentions");
   return undefined;
+}
+
+/** The two texts of a typed start whose mentioned files are attached. */
+export interface MentionedText {
+  /** The author's body with no argument substituted, which names the files. */
+  readonly authored: string;
+  /** Puts the option values into a part of `authored` (D-PO2-04). */
+  readonly fill: (text: string) => string;
+  /** The text that the file blocks follow. */
+  readonly rendered: string;
+  readonly cwd: string;
 }
 
 /**
  * PG-SKILL-01 / D-PG11-05: `input.rendered` with the file block of each file
  * that `input.authored` mentions, in mention order. The files are read in
- * parallel. A mention that does not qualify gives no block. Never rejects.
+ * parallel. A mention that does not qualify gives no block. No read rejects it.
  */
 export async function appendMentionedFiles(
-  input: { readonly authored: string; readonly rendered: string; readonly cwd: string },
+  input: MentionedText,
   reader: MentionFileReader,
 ): Promise<string> {
   const blocks = await Promise.all(
-    findFileMentions(input.authored).map(async (mention) =>
+    findFileMentions(input.authored, input.fill).map(async (mention) =>
       mentionBlock(mention, input.cwd, reader),
     ),
   );

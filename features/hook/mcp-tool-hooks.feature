@@ -467,6 +467,47 @@ Feature: Hook MCP tool hooks
       | echo | {"text":"after Bash"}  |
 
   @adapter-only
+  Scenario: An MCP tool hook gets the answer of a server that runs without an entry (D-PO5-03, D-RG14-05)
+    Given the marketplace "fixtures" is published as a dir source
+    Given the marketplace "fixtures" offers these plugins:
+      | name | version |
+      | demo | 1.0.0   |
+    Given the published plugin "demo" of the marketplace "fixtures" has the file ".claude-plugin/plugin.json" with this text:
+      """
+      {
+        "name": "demo",
+        "version": "1.0.0",
+        "userConfig": {
+          "token": { "type": "string", "title": "Token", "description": "The token.", "required": true, "sensitive": true }
+        }
+      }
+      """
+    Given the published plugin "demo" of the marketplace "fixtures" has the file ".mcp.json" with these stub mcp servers:
+      """
+      {"mcpServers": {"guard": {"stub": {"plugin": "${user_config.token}/demo"}}}}
+      """
+    Given the published plugin "demo" of the marketplace "fixtures" has these hooks, each recording its runs:
+      | name | event            | matcher | type     | server            | tool | input                |
+      | ctx  | UserPromptSubmit |         | mcp_tool | plugin:demo:guard | echo | {"text":"${prompt}"} |
+    Given the marketplace "fixtures" is added to the user scope
+    Given the user has run "/claude:plugin install demo@fixtures --scope user", which did not fail
+    Given the user has run "/claude:plugin configure demo@fixtures token=core-7", which did not fail
+    Given pi runs with the scripted model and the mcp implementation
+    Given the mcp implementation has listed the tools of the stub mcp server "guard" of the plugin "core-7/demo"
+    Given the scripted model plays these steps:
+      | reply |
+      | Done. |
+    When the user prompts "hello"
+    Then the model receives these calls:
+      | call | role | text                                                 |
+      | 1    | user | hello                                                |
+      | 1    | user | UserPromptSubmit hook additional context: echo:hello |
+    Then the hooks show the user no messages
+    Then the hooks' stub mcp server "guard" of the plugin "core-7/demo" has received these tool calls:
+      | tool | arguments        |
+      | echo | {"text":"hello"} |
+
+  @adapter-only
   Scenario: An MCP tool hook with an if condition calls its server only for the calls that the rule selects
     Given the marketplace "fixtures" is published as a dir source
     Given the marketplace "fixtures" offers these plugins:

@@ -4,6 +4,7 @@ import { describe, test, type TestContext } from "node:test";
 
 import {
   ADAPTER_EMPTY_ENV,
+  ADAPTER_SPLIT_TOKEN,
   applyMcpAdapterEnv,
   applyOptionLedger,
   applyPathLedger,
@@ -191,6 +192,16 @@ describe("ADAPTER_EMPTY_ENV", () => {
 
     // assert
     assert.strictEqual(emptyKey, expectedEmptyKey);
+  });
+});
+
+describe("ADAPTER_SPLIT_TOKEN", () => {
+  test("AVAR-03: is the adapter's reference to the reserved empty variable", () => {
+    // act
+    const token = ADAPTER_SPLIT_TOKEN;
+
+    // assert
+    assert.strictEqual(token, "{env:PI_CLAUDE_MARKETPLACE_EMPTY}");
   });
 });
 
@@ -517,6 +528,51 @@ describe("planOptionLedger", () => {
         ["OWNED_P1", "p1"],
       ],
       ledger: "user:OWNED_B,user:OWNED_A,project:OWNED_P1",
+    } satisfies OptionLedgerChange);
+  });
+
+  test("D-PO1-06: a fresh scope neither deletes nor sets a name to leave, and keeps its ledger entry after the set names", () => {
+    // arrange
+    const priorLedger = "user:OWNED_LEFT,user:OWNED_OLD,project:OWNED_LEFT_P";
+    const outcomes: OptionScopeOutcomes = {
+      user: { kind: "fresh", variables: [["OWNED_A", "a"]], leave: ["OWNED_LEFT"] },
+      project: { kind: "fresh", variables: [], leave: ["OWNED_LEFT_P"] },
+    };
+
+    // act
+    const change = planOptionLedger(priorLedger, OWNED, outcomes);
+    const secondChange = planOptionLedger(change.ledger, OWNED, outcomes);
+
+    // assert
+    const ledger = "user:OWNED_A,user:OWNED_LEFT,project:OWNED_LEFT_P";
+    assert.deepStrictEqual(change, {
+      remove: ["OWNED_OLD"],
+      set: [["OWNED_A", "a"]],
+      ledger,
+    } satisfies OptionLedgerChange);
+    assert.deepStrictEqual(secondChange, {
+      remove: [],
+      set: [["OWNED_A", "a"]],
+      ledger,
+    } satisfies OptionLedgerChange);
+  });
+
+  test("D-PO1-06: a name to leave that the prior ledger does not hold for that scope adds nothing", () => {
+    // arrange
+    const priorLedger = "project:OWNED_P1";
+    const outcomes: OptionScopeOutcomes = {
+      user: { kind: "fresh", variables: [], leave: ["OWNED_P1", "OWNED_NEW"] },
+      project: REMOVE,
+    };
+
+    // act
+    const change = planOptionLedger(priorLedger, OWNED, outcomes);
+
+    // assert
+    assert.deepStrictEqual(change, {
+      remove: ["OWNED_P1"],
+      set: [],
+      ledger: "",
     } satisfies OptionLedgerChange);
   });
 

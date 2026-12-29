@@ -59,21 +59,21 @@ Candidates: PC-18.
 
 ## 3. Component kinds
 
-| Kind                               | pi-code                                                                 | This project                                               | Covers more          |
-| ---------------------------------- | ----------------------------------------------------------------------- | ---------------------------------------------------------- | -------------------- |
-| Skills                             | Yes `[S]`                                                               | Yes                                                        | See area 4           |
-| Commands                           | Yes `[S]`                                                               | Yes                                                        | See area 4           |
-| Agents                             | Yes, with its own runner `[S]`                                          | Yes, through pi-subagents                                  | See area 5           |
-| Hooks                              | Yes `[S]`                                                               | Yes                                                        | See areas 6 to 9     |
-| MCP servers                        | Yes `[S]`                                                               | Yes                                                        | See area 10          |
-| Output styles                      | Yes `[S]`                                                               | Counted as unsupported                                     | pi-code              |
-| Workflows                          | Not read `[S]`                                                          | Yes, through `@quintinshaw/pi-dynamic-workflows`           | Us                   |
-| `bin` on `PATH`                    | Not read `[S]`                                                          | Yes                                                        | Us                   |
-| A plugin's own npm or bun packages | Not handled. Claude Code's cache holds what Claude Code installed `[I]` | Installed in the `packages` phase                          | Us                   |
-| `lspServers`, `monitors`, `themes` | Not read, nothing reported `[S]`                                        | Not run. Reported, and the plugin is `partially-available` | Us, for the report   |
-| `channels`, plugin `settings.json` | Not read, nothing reported `[S]`                                        | Not run. Reported                                          | Us, for the report   |
-| `userConfig` options               | Reads the values that Claude Code saved `[S]`                           | Defaults only                                              | pi-code. See area 11 |
-| MCP bundles, `.mcpb` and `.dxt`    | Not read `[S]`                                                          | Reported as `{unsupported mcp}` (MCPB-01)                  | Us, for the report   |
+| Kind                               | pi-code                                                                 | This project                                               | Covers more        |
+| ---------------------------------- | ----------------------------------------------------------------------- | ---------------------------------------------------------- | ------------------ |
+| Skills                             | Yes `[S]`                                                               | Yes                                                        | See area 4         |
+| Commands                           | Yes `[S]`                                                               | Yes                                                        | See area 4         |
+| Agents                             | Yes, with its own runner `[S]`                                          | Yes, through pi-subagents                                  | See area 5         |
+| Hooks                              | Yes `[S]`                                                               | Yes                                                        | See areas 6 to 9   |
+| MCP servers                        | Yes `[S]`                                                               | Yes                                                        | See area 10        |
+| Output styles                      | Yes `[S]`                                                               | Counted as unsupported                                     | pi-code            |
+| Workflows                          | Not read `[S]`                                                          | Yes, through `@quintinshaw/pi-dynamic-workflows`           | Us                 |
+| `bin` on `PATH`                    | Not read `[S]`                                                          | Yes                                                        | Us                 |
+| A plugin's own npm or bun packages | Not handled. Claude Code's cache holds what Claude Code installed `[I]` | Installed in the `packages` phase                          | Us                 |
+| `lspServers`, `monitors`, `themes` | Not read, nothing reported `[S]`                                        | Not run. Reported, and the plugin is `partially-available` | Us, for the report |
+| `channels`, plugin `settings.json` | Not read, nothing reported `[S]`                                        | Not run. Reported                                          | Us, for the report |
+| `userConfig` options               | Reads the values that Claude Code saved `[S]`                           | Values saved with `configure`, and defaults (D-PO-01)      | Us. See area 11    |
+| MCP bundles, `.mcpb` and `.dxt`    | Not read `[S]`                                                          | Reported as `{unsupported mcp}` (MCPB-01)                  | Us, for the report |
 
 The manifest keys that pi-code reads are `name`, `defaultEnabled`, `commands`, `skills`, `agents`, `hooks`, `mcpServers`, and `outputStyles`. A search for `lspServers`, `monitors`, `themes`, `workflows`, `dependencies`, and `.lsp.json` found nothing. `[S]`
 
@@ -262,24 +262,24 @@ Candidates: none new. PC-04 is closed in runtime-gaps by D-RG14-01 to D-RG14-05,
 
 ## 11. Plugin options and variables
 
-| Topic                                            | pi-code                                                                                 | This project                                                             | Covers more       |
-| ------------------------------------------------ | --------------------------------------------------------------------------------------- | ------------------------------------------------------------------------ | ----------------- |
-| Where a value comes from                         | `pluginConfigs[id].options` in the Claude user settings and the `--settings` flag `[S]` | The option's `default` only (D-PG10-06)                                  | pi-code           |
-| A value that the user typed                      | Yes, when the user typed it in Claude Code `[S]`                                        | No way to save one yet (USRCFG-01, steps 2 and 3)                        | pi-code           |
-| A sensitive value                                | Not read. No keychain code and no credentials-file code `[S]`                           | Replaced by a fixed text in content                                      | Neither reads one |
-| A missing value                                  | An empty string `[S]` (`internal/plugins.ts:498`)                                       | A required option with no default makes the plugin `partially-available` | Us                |
-| The manifest's `userConfig` schema               | Not read. Types, `required`, and `default` are not applied `[S]`                        | Read and applied                                                         | Us                |
-| `${user_config.KEY}` in a shell-form hook        | The hook is dropped `[S]`                                                               | The hook does not run                                                    | Even              |
-| `${user_config.KEY}` in `headersHelper`          | The server is skipped `[S]`                                                             | Not applicable                                                           | Not applicable    |
-| `${CLAUDE_PLUGIN_ROOT}`, `${CLAUDE_PLUGIN_DATA}` | Filled at each load `[S]`                                                               | Filled at staging                                                        | Even              |
+| Topic                                            | pi-code                                                                                 | This project                                               | Covers more    |
+| ------------------------------------------------ | --------------------------------------------------------------------------------------- | ---------------------------------------------------------- | -------------- |
+| Where a value comes from                         | `pluginConfigs[id].options` in the Claude user settings and the `--settings` flag `[S]` | The user's own two files, then the default (D-PO-01)       | Different      |
+| A value that the user typed                      | Yes, when the user typed it in Claude Code `[S]`                                        | Yes, with `configure` or `install --config` (D-PO1-07)     | Even           |
+| A sensitive value                                | Not read. No keychain code and no credentials-file code `[S]`                           | Hooks and MCP servers get it, content gets a fixed text    | Us             |
+| A missing value                                  | An empty string `[S]` (`internal/plugins.ts:498`)                                       | The default, or a message that names the option (D-PO3-04) | Us             |
+| The manifest's `userConfig` schema               | Not read. Types, `required`, and `default` are not applied `[S]`                        | Read and applied                                           | Us             |
+| `${user_config.KEY}` in a shell-form hook        | The hook is dropped `[S]`                                                               | The hook does not run                                      | Even           |
+| `${user_config.KEY}` in `headersHelper`          | The server is skipped `[S]`                                                             | Not applicable                                             | Not applicable |
+| `${CLAUDE_PLUGIN_ROOT}`, `${CLAUDE_PLUGIN_DATA}` | Filled at each load `[S]`                                                               | Filled at staging                                          | Even           |
 
 Notes:
 
-- pi-code has the value and not the schema. We have the schema and not the value. A plugin option with a default and no saved value is empty under pi-code, and filled under this project. A plugin option that the user saved in Claude Code is filled under pi-code, and falls back to the default under this project.
+- pi-code has the value and not the schema. We have both since plugin-options, but not the values that the user saved in Claude Code. A plugin option with a default and no saved value is empty under pi-code, and filled under this project. A plugin option that the user saved in Claude Code is filled under pi-code, and uses the default under this project until the user saves it here.
 - A sensitive option under pi-code becomes an empty string with no report. For example, a header `Authorization: Bearer ${user_config.token}` is sent as `Bearer` with no token. `[I]`
 - Reading `pluginConfigs` from the Claude settings is reuse of `.claude` content, which is out of scope. Our `import` command already reads the Claude settings files, by an earlier decision. So `import` is the one place where the saved values can enter this project inside the current scope.
 
-Candidates: PC-16, and new evidence for USRCFG-01.
+Candidate: PC-16.
 
 ## 12. Output styles
 

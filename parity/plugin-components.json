@@ -52,11 +52,12 @@
       "capability": "Explains an option below its field in the dialog; a plugin whose option has none does not load.",
       "state": "shipped-with-limit",
       "scenarios": [
-        "features/plugin/options.feature :: Info shows a plugin as unavailable when its option declares <fault>"
+        "features/plugin/options.feature :: Info shows a plugin as unavailable when its option declares <fault>",
+        "features/plugin/configure.feature :: Configure saves each kind of value as its JSON type (D-PO1-02)"
       ],
       "limits": [
         {
-          "text": "No dialog exists yet, so the description is checked and shown nowhere.",
+          "text": "The user sets values with configure or install --config. Pi opens no dialog.",
           "requirement": "POPT-01"
         }
       ],
@@ -66,16 +67,11 @@
     {
       "id": "manifest.userConfig.max",
       "capability": "Sets the highest number that the user can give for an option of the type `number`.",
-      "state": "shipped-with-limit",
+      "state": "shipped",
       "scenarios": [
         "features/plugin/options.feature :: A hook receives the declared default of an option of <declaration>",
-        "features/plugin/options.feature :: Info shows a plugin as unavailable when its option declares <fault>"
-      ],
-      "limits": [
-        {
-          "text": "Nobody can enter a value yet, so no value is compared with the bound. Only its form is checked.",
-          "requirement": "POPT-01"
-        }
+        "features/plugin/options.feature :: Info shows a plugin as unavailable when its option declares <fault>",
+        "features/plugin/configure.feature :: Configure refuses a value outside the rule of its option: <pairs> (D-PO1-02)"
       ],
       "claudeCode": "2.1.358",
       "source": "https://code.claude.com/docs/en/plugins/manifest-reference#user-configuration"
@@ -83,16 +79,11 @@
     {
       "id": "manifest.userConfig.min",
       "capability": "Sets the lowest number that the user can give for an option of the type `number`.",
-      "state": "shipped-with-limit",
+      "state": "shipped",
       "scenarios": [
         "features/plugin/options.feature :: A hook receives the declared default of an option of <declaration>",
-        "features/plugin/options.feature :: Info shows a plugin as unavailable when its option declares <fault>"
-      ],
-      "limits": [
-        {
-          "text": "Nobody can enter a value yet, so no value is compared with the bound. Only its form is checked.",
-          "requirement": "POPT-01"
-        }
+        "features/plugin/options.feature :: Info shows a plugin as unavailable when its option declares <fault>",
+        "features/plugin/configure.feature :: Configure refuses a value outside the rule of its option: <pairs> (D-PO1-02)"
       ],
       "claudeCode": "2.1.358",
       "source": "https://code.claude.com/docs/en/plugins/manifest-reference#user-configuration"
@@ -100,16 +91,11 @@
     {
       "id": "manifest.userConfig.multiple",
       "capability": "Lets the user give a list of strings, and not only one, for an option of the type `string`.",
-      "state": "shipped-with-limit",
+      "state": "shipped",
       "scenarios": [
         "features/plugin/options.feature :: A hook receives the declared default of an option of <declaration>",
-        "features/plugin/options.feature :: Info shows a plugin as unavailable when its option declares <fault>"
-      ],
-      "limits": [
-        {
-          "text": "Nobody can enter a list yet, so a component reads only the default list, with commas between the values.",
-          "requirement": "POPT-01"
-        }
+        "features/plugin/options.feature :: Info shows a plugin as unavailable when its option declares <fault>",
+        "features/plugin/configure.feature :: Configure refuses a value outside the rule of its option: <pairs> (D-PO1-02)"
       ],
       "claudeCode": "2.1.358",
       "source": "https://code.claude.com/docs/en/plugins/manifest-reference#user-configuration"
@@ -120,11 +106,12 @@
       "state": "shipped-with-limit",
       "scenarios": [
         "features/plugin/options.feature :: A hook receives the declared default of an option of <declaration>",
-        "features/plugin/options.feature :: Info shows a plugin as unavailable when its option declares <fault>"
+        "features/plugin/options.feature :: Info shows a plugin as unavailable when its option declares <fault>",
+        "features/plugin/configure.feature :: Configure saves each kind of value as its JSON type (D-PO1-02)"
       ],
       "limits": [
         {
-          "text": "No picker exists yet, so a component reads only the default, which has to be a value of the list.",
+          "text": "The user sets values with configure or install --config. Pi opens no dialog.",
           "requirement": "POPT-01"
         }
       ],
@@ -136,12 +123,12 @@
       "capability": "Says that the plugin needs a value for the option, so the user cannot leave it empty.",
       "state": "shipped-with-limit",
       "scenarios": [
-        "features/plugin/options.feature :: A plugin with a required option that has no default is refused without --partial (PG-CORE-03)",
-        "features/plugin/options.feature :: A plugin with an unset required option installs with --partial as partially installed (D-PG10-06)"
+        "features/plugin/options.feature :: A plugin with an unset required option and a theme is partial for the theme alone (D-PO3-01)",
+        "features/plugin/options.feature :: A plugin with a required option that has no value installs without --partial (D-PO3-01)"
       ],
       "limits": [
         {
-          "text": "No dialog asks for the value yet, so a plugin with a required option that has no default installs only with `--partial`, and the option stays unset.",
+          "text": "A plugin can install with an unset required option. Only the components that need it wait for a value.",
           "requirement": "POPT-01"
         }
       ],
@@ -151,22 +138,31 @@
     {
       "id": "manifest.userConfig.sensitive",
       "capability": "Marks an option as secret: its input is masked, and its value goes to the credential store and not to `settings.json`.",
-      "state": "open",
-      "requirement": "POPT-02",
+      "state": "shipped-with-limit",
       "note": "A part works today: the text of a skill, command, or agent shows a placeholder in place of the value.",
       "claudeCode": "2.1.358",
-      "source": "https://code.claude.com/docs/en/plugins/manifest-reference#user-configuration"
+      "source": "https://code.claude.com/docs/en/plugins/manifest-reference#user-configuration",
+      "scenarios": [
+        "features/plugin/secrets.feature :: Configure saves a secret that only the user can read, and a hook gets it after a reload (D-PO4-03, D-PO4-01)"
+      ],
+      "limits": [
+        {
+          "text": "The user types the value on the command line. Pi saves it in a separate user file with mode 0600.",
+          "requirement": "POPT-01"
+        }
+      ]
     },
     {
       "id": "manifest.userConfig.title",
       "capability": "Names an option in the dialog that asks the user for its value; a plugin whose option has none does not load.",
       "state": "shipped-with-limit",
       "scenarios": [
-        "features/plugin/options.feature :: A plugin whose option has no title is unavailable (PG-CORE-03, D-PG10-20)"
+        "features/plugin/options.feature :: A plugin whose option has no title is unavailable (PG-CORE-03, D-PG10-20)",
+        "features/plugin/configure.feature :: Configure saves each kind of value as its JSON type (D-PO1-02)"
       ],
       "limits": [
         {
-          "text": "No dialog exists yet, so the title is checked and shown nowhere.",
+          "text": "The user sets values with configure or install --config. Pi opens no dialog.",
           "requirement": "POPT-01"
         }
       ],
@@ -179,11 +175,12 @@
       "state": "shipped-with-limit",
       "scenarios": [
         "features/plugin/options.feature :: A hook receives the declared default of an option of <declaration>",
-        "features/plugin/options.feature :: Info shows a plugin as unavailable when its option declares <fault>"
+        "features/plugin/options.feature :: Info shows a plugin as unavailable when its option declares <fault>",
+        "features/plugin/configure.feature :: Configure saves each kind of value as its JSON type (D-PO1-02)"
       ],
       "limits": [
         {
-          "text": "Nobody can enter a value yet, so a component reads only the default that the plugin declares.",
+          "text": "The user sets values with configure or install --config. Pi opens no dialog.",
           "requirement": "POPT-01"
         }
       ],
@@ -195,11 +192,12 @@
       "capability": "Asks the user for a yes or a no.",
       "state": "shipped-with-limit",
       "scenarios": [
-        "features/plugin/options.feature :: A hook receives the declared default of an option of <declaration>"
+        "features/plugin/options.feature :: A hook receives the declared default of an option of <declaration>",
+        "features/plugin/configure.feature :: Configure saves each kind of value as its JSON type (D-PO1-02)"
       ],
       "limits": [
         {
-          "text": "Nobody can enter a value yet, so a component reads only the default that the plugin declares.",
+          "text": "The user sets values with configure or install --config. Pi opens no dialog.",
           "requirement": "POPT-01"
         }
       ],
@@ -211,11 +209,12 @@
       "capability": "Asks the user for the path of a folder.",
       "state": "shipped-with-limit",
       "scenarios": [
-        "features/plugin/options.feature :: A hook receives the declared default of an option of <declaration>"
+        "features/plugin/options.feature :: A hook receives the declared default of an option of <declaration>",
+        "features/plugin/configure.feature :: Configure saves each kind of value as its JSON type (D-PO1-02)"
       ],
       "limits": [
         {
-          "text": "Nobody can enter a value yet, so a component reads only the default that the plugin declares.",
+          "text": "The user sets values with configure or install --config. Pi opens no dialog.",
           "requirement": "POPT-01"
         }
       ],
@@ -227,11 +226,12 @@
       "capability": "Asks the user for the path of a file.",
       "state": "shipped-with-limit",
       "scenarios": [
-        "features/plugin/options.feature :: A hook receives the declared default of an option of <declaration>"
+        "features/plugin/options.feature :: A hook receives the declared default of an option of <declaration>",
+        "features/plugin/configure.feature :: Configure saves each kind of value as its JSON type (D-PO1-02)"
       ],
       "limits": [
         {
-          "text": "Nobody can enter a value yet, so a component reads only the default that the plugin declares.",
+          "text": "The user sets values with configure or install --config. Pi opens no dialog.",
           "requirement": "POPT-01"
         }
       ],
@@ -243,11 +243,12 @@
       "capability": "Asks the user for a number.",
       "state": "shipped-with-limit",
       "scenarios": [
-        "features/plugin/options.feature :: A hook receives the declared default of an option of <declaration>"
+        "features/plugin/options.feature :: A hook receives the declared default of an option of <declaration>",
+        "features/plugin/configure.feature :: Configure saves each kind of value as its JSON type (D-PO1-02)"
       ],
       "limits": [
         {
-          "text": "Nobody can enter a value yet, so a component reads only the default that the plugin declares.",
+          "text": "The user sets values with configure or install --config. Pi opens no dialog.",
           "requirement": "POPT-01"
         }
       ],
@@ -259,11 +260,12 @@
       "capability": "Asks the user for a text.",
       "state": "shipped-with-limit",
       "scenarios": [
-        "features/plugin/options.feature :: A hook receives the declared default of an option of <declaration>"
+        "features/plugin/options.feature :: A hook receives the declared default of an option of <declaration>",
+        "features/plugin/configure.feature :: Configure saves each kind of value as its JSON type (D-PO1-02)"
       ],
       "limits": [
         {
-          "text": "Nobody can enter a value yet, so a component reads only the default that the plugin declares.",
+          "text": "The user sets values with configure or install --config. Pi opens no dialog.",
           "requirement": "POPT-01"
         }
       ],
@@ -427,25 +429,28 @@
     {
       "id": "plugin.behavior.option-values-are-kept",
       "capability": "Keeps the values that the user gives for the options of a plugin in the user's `settings.json`, under `pluginConfigs`, and a sensitive one in the credential store.",
-      "state": "open",
-      "requirement": "POPT-01",
+      "state": "shipped-with-limit",
       "note": "The credential store of a sensitive value belongs to POPT-02.",
       "claudeCode": "2.1.358",
-      "source": "https://code.claude.com/docs/en/plugins/manifest-reference#where-values-are-stored"
+      "source": "https://code.claude.com/docs/en/plugins/manifest-reference#where-values-are-stored",
+      "scenarios": [
+        "features/plugin/secrets.feature :: A plugin keeps its saved options and its secrets after the user has run <command> twice (D-PO4-07)"
+      ],
+      "limits": [
+        {
+          "text": "Pi stores values in claude-plugins.json and secrets in a separate user file with mode 0600.",
+          "requirement": "POPT-01"
+        }
+      ]
     },
     {
       "id": "plugin.behavior.options-in-hook-arguments",
       "capability": "Replaces `${user_config.<key>}` in the `args` of a command hook with the value of the option.",
-      "state": "shipped-with-limit",
+      "state": "shipped",
       "scenarios": [
         "features/hook/process.feature :: An exec-form hook receives plugin options in its arguments (PG-CORE-03)",
-        "features/hook/failures.feature :: An exec-form hook that names a plugin option with no value fails with Claude Code's message (D-PG10-08)"
-      ],
-      "limits": [
-        {
-          "text": "Nobody can enter a value yet, so a component reads only the default that the plugin declares.",
-          "requirement": "POPT-01"
-        }
+        "features/hook/failures.feature :: An exec-form hook that names an option that its plugin does not declare does not start (D-PG10-08, D-PO3-04)",
+        "features/plugin/options.feature :: After configure and one reload, every part of a plugin uses the new value (D-PO2-01, D-PO2-05)"
       ],
       "claudeCode": "2.1.358",
       "source": "https://code.claude.com/docs/en/plugins/manifest-reference#reference-a-saved-value"
@@ -467,13 +472,10 @@
         "features/mcp-server/options.feature :: A plugin option reaches the command and the environment of a stdio server (PG-CORE-03)",
         "features/mcp-server/options.feature :: A plugin option reaches the url and a header of a remote server (PG-CORE-03)",
         "features/mcp-server/options.feature :: A plugin option reaches the command and the environment of a stdio server under Pi's built-in MCP (PG-CORE-03, D-PG10-12)",
-        "features/mcp-server/options.feature :: A plugin option reaches the url and a header of a remote server under Pi's built-in MCP (PG-CORE-03, D-PG10-12)"
+        "features/mcp-server/options.feature :: A plugin option reaches the url and a header of a remote server under Pi's built-in MCP (PG-CORE-03, D-PG10-12)",
+        "features/plugin/options.feature :: After configure and one reload, every part of a plugin uses the new value (D-PO2-01, D-PO2-05)"
       ],
       "limits": [
-        {
-          "text": "Nobody can enter a value yet, so a component reads only the default that the plugin declares.",
-          "requirement": "POPT-01"
-        },
         {
           "text": "A server whose command or argument would start with `~` because of an option is left out, and the install says so.",
           "requirement": "PMCP-02"
@@ -489,17 +491,12 @@
     {
       "id": "plugin.behavior.options-in-skill-command-and-agent-text",
       "capability": "Replaces `${user_config.<key>}` in the text of a skill, a command, or an agent with the value of the option, and shows a placeholder for a sensitive one.",
-      "state": "shipped-with-limit",
+      "state": "shipped",
       "scenarios": [
         "features/skill/options.feature :: A typed skill shows a plugin option by what the manifest declares for it (PG-CORE-03)",
         "features/slash-command/options.feature :: A typed command shows a plugin option's default and hides a sensitive one (PG-CORE-03, D-PG10-09)",
-        "features/agent/options.feature :: An agent's staged body shows a plugin option's default and hides a sensitive one (PG-CORE-03, D-PG10-09)"
-      ],
-      "limits": [
-        {
-          "text": "Nobody can enter a value yet, so a component reads only the default that the plugin declares.",
-          "requirement": "POPT-01"
-        }
+        "features/agent/options.feature :: An agent's staged body shows a plugin option's default and hides a sensitive one (PG-CORE-03, D-PG10-09)",
+        "features/plugin/options.feature :: After configure and one reload, every part of a plugin uses the new value (D-PO2-01, D-PO2-05)"
       ],
       "claudeCode": "2.1.358",
       "source": "https://code.claude.com/docs/en/plugins/manifest-reference#reference-a-saved-value"

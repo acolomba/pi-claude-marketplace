@@ -1392,19 +1392,21 @@ Code seams: `orchestrators/plugin/info.ts` (`normalizeDependencies`),
 `orchestrators/plugin/list.ts` (`sharedNarrowResolverNotes` scoping, if
 list-time surfacing is later decided).
 
-## USRCFG-01: `userConfig` values that a user sets (declared defaults shipped)
+## ~~USRCFG-01: `userConfig` values that a user sets (declared defaults shipped)~~ -- CLOSED
 
-**Note 2026-12-26** (parity-ledger). Only hooks get more than in Claude Code. A hook there gets saved values only (run with 2.1.358). Skills and agents get the declared default too since 2.1.334, and MCP and language servers always did. The row is `plugin.behavior.options-in-skill-command-and-agent-text`, and the requirement for values that a user sets is POPT-01.
+**CLOSED 2026-12-28** by the milestone plugin-options (D-PO-01 to D-PO-08, D-PO1-01 to D-PO5-07). A user saves the values of a plugin's options with `/claude:plugin configure <plugin>@<marketplace> KEY=VALUE` or with `install --config KEY=VALUE`, and `configure` with only the plugin lists the options. The values stand in the user scope: a secret in `claude-plugins.secrets.json`, every other value in `claude-plugins.json`. They belong to the plugin and the source of its marketplace (D-PO-06), and no command deletes them (D-PO-05). Hooks, MCP servers, skills, commands, and agents get them, and a secret reaches only the plugin's own command hooks and its MCP servers (D-PO4-04, D-PO5-01). See `docs/env-vars.md`, "Plugin options".
 
-**Reviewed 2026-12-13** (backlog review). Step 1 shipped in 0.24.0 (`domain/user-config.ts`), so the old title, "no equivalent", and the "zero hits" text below are out of date. Open: values that a user sets, the dialog, and a `configure` command. Claude Code has a dialog at install and enable, `/plugin configure`, and `install --config KEY=VALUE` (docs read 2026-12-13, `claude plugin --help` on 2.1.346). In the field, `@nklisch/pi-plugins` removed its implementation in v0.5.0, and `@anthara/pi-claude` ships option values.
+The points that step 2 had to settle:
 
-Amended 2026-11-15 (parity-gaps, Phase 10, D-PG10-04). Step 1 shipped: each declared `default` reaches hooks (as `CLAUDE_PLUGIN_OPTION_<KEY>` and in exec-form `${user_config.KEY}`), MCP servers, and skill, command, and agent content, and `userConfig` is no longer an unsupported component. Hooks and content get a default as if the user had saved it (D-PG10-19). For hooks, this is more than Claude Code does. Steps 2 and 3, values that a user sets and the dialog, stay open behind PRD decision 30. Correction: the text below says that sensitive values need OS secret custody. That is wrong. Claude Code keeps them in `~/.claude/.credentials.json` where there is no keychain (`docs/research/parity-gaps/core.md` W4).
+- Content expands nothing in a value. Each start of a skill or command puts a mark in the place of a value, and the value goes in after the last step that reads the text (D-PO2-01, D-PO2-02).
+- An MCP field that names `PI_CLAUDE_MARKETPLACE_OPTION_*` stays as written, so a server cannot read an option of another plugin there (D-PO1-05). Bash and hooks still inherit these variables (D-PG10-11), and none of them holds a secret (D-PO4-04).
+- An option that is not set no longer makes a plugin partial. A record that release 0.24.0 left with only that reason reads as fully installed (D-PO3-01). `apply` still does not restage such a plugin. Skills, commands, and agents that hold a default as text, and a server that the release left out, need one `reinstall` (D-PO1-05, D-PO2-08), and `docs/env-vars.md` names the step.
 
-Step 2 must settle these points first:
+What is left has entries of its own: the form in the terminal (OPTFORM-01), a command that deletes saved values (SECRETSCMD-01), and the gaps OPTENABLE-01, MCPOPTFALLBACK-01, and HOOKOPTFAIL-01. Out of scope: the options of a bundled `.mcpb` server (D-CF6-01) and of a channel, and the values that a user saved in Claude Code. PC-16 in `docs/competitive-analysis/pi-code.md` keeps the idea of copying those values with `import`.
 
-- Content is filled at staging, and the invocation passes run later. A value that a user sets can hold `$ARGUMENTS`, `$1`, or `` !`cmd` ``, and the invocation then expands it. Move the fill to invocation, or guard the value against the argument passes.
-- The option variables `PI_CLAUDE_MARKETPLACE_OPTION_*` are visible to every hook, to the bash tool, and to another plugin's MCP entry that names one. Decide whether to withhold a reference that another plugin's entry makes.
-- `apply` does not restage a record installed with `--partial` because of `userConfig` (D-PG10-24).
+The report below is wrong or out of date in these points. Secrets need no keychain: where there is none, Claude Code itself keeps them in `~/.claude/.credentials.json` (`docs/research/parity-gaps/core.md` W4). The values stand in the config files of the user and not in `state.json`. `sensitive` options are built. `userConfig` no longer makes a plugin partial. `@nklisch/pi-plugins` removed its implementation in v0.5.0, and `@anthara/pi-claude` has one (backlog review of 2026-12-13). The named code seams have moved.
+
+Original report follows.
 
 Surfaced 2026-08-13 reviewing `docs/competitive-analysis/` against
 `.planning/BACKLOG.md` for coverage gaps, then researching Claude Code's
@@ -5705,6 +5707,8 @@ Added 2026-12-27 (parity-ledger, the security audit of the models of agents): th
 
 Noted 2026-11-15 (parity-gaps, Phase 10, D-PG10-08). A hook that names an unset plugin option, or a shell-form hook that names `${user_config.`, fails before its process starts. The bridge records the `run` failure kind and shows `Failed to run: <message>` (D-PG5-11, `bridges/hooks/dispatch-exec.ts`, `hook-labels.ts`), and `features/hook/failures.feature` states that text. Claude Code 2.1.323, read in the binary on 2026-11-15 and not run: the hook runner's caller turns such a throw into status 1 with `spawnFailed` and the message as stderr (`BIN@312883290`). The result loop then shows `Failed with non-blocking status code: <message>` (`BIN@312955146`), and `H9n` decides whether a repeat start failure shows nothing (`BIN@312955093`). Confidence medium: a static read. Decide whether a failure before the start shows Claude Code's prefix and follows its repeat rule. Relates to HOOKERRNOTE-01.
 
+Corrected 2026-12-26 (plugin-options): the premise about the prefix is wrong. Claude Code 2.1.358, run in a sandbox, prints `Failed to run: <message>` for both cases, as we do (`docs/research/claude-plugin-options.md`). Only the repeat rule of `H9n` is still open.
+
 ## REDACTHOOKPATH-01: a hook start-failure cause loses part of a plugin path
 
 Noted 2026-11-15 (parity-gaps, Phase 10). `redactAbsolutePaths` reads `/hooks/x.sh` in `${CLAUDE_PLUGIN_ROOT}/hooks/x.sh` as an absolute path, so a hook start-failure cause shows `${CLAUDE_PLUGIN_ROOT}x.sh`. The shell-form option refusal quotes the command, but its 200-character cut drops the `Command:` part, so no scenario shows the bug. A shorter cause can. The redaction predates Phase 10. Fix option: do not read a path that directly follows a `${...}` reference as absolute, with a scenario that shows the full text.
@@ -5865,6 +5869,8 @@ Noted 2026-12-15 (runtime-gaps, Phase 3, security audit T-03-27, D-RG3-01). At d
 Install no longer fails on such a pattern (T-03-27), so a plugin can bring one in. The fix gives the shared match one bounded path that never throws: for example, the per-plugin `node:vm` run of `matchersMatchingNoModelName`, with a time limit and a catch for each pattern. A matcher whose test passes the limit or throws then counts as not matching, and the other hooks of the event still run. Add unit cases for each event kind with a pattern that never ends and one that throws, and a scenario in which a plugin with such a `PreToolUse` matcher leaves the tool calls of the session working.
 
 Noted again 2026-12-16 (runtime-gaps, Phase 4, D-RG4-01, D-RG4-05). An `Agent` call now tests each regular-expression tool matcher against two names, `Agent` and `Task`, and the two subagent events test theirs against the agent name. So the unbounded test also runs at each subagent start and stop, and the fix covers those paths too.
+
+Noted again 2026-12-28 (plugin-options, Phase 5, security audit T-05-72). A pattern is now tested against each `-` and `_` spelling of the name of an MCP tool that Pi's built-in MCP or a server in memory gives, up to about 96 names. That multiplies the time of a slow pattern.
 
 ## SAGAP-01: a capability ceiling keeps the hooks out of a foreground child, and the registry key is undocumented
 
@@ -6093,6 +6099,18 @@ This project could also make a fix alone: run the `SubagentStop` hooks when the 
 
 Drafted only; nothing sent (D-RG-02).
 
+## SAGAP-11: a background run takes the text `{previous}` out of a single task
+
+Noted 2026-12-26 (plugin-options, Phase 2, D-PO2-02). The background runner of pi-subagents replaces each `{previous}` in a task with the output of an earlier step (`src/runs/background/subagent-runner.js` in 0.91.0). It also does this for a run with one step, where that output is empty, so the text disappears. `{task}`, `{chain_dir}`, and `{outputs.x}` stay. A background fork of this extension therefore sends a text that gives `{previous}` after that pass (`orchestrators/fork/run-fork.ts`), and a scenario with a real child in `features/skill/fork.feature` checks it. A change of that pass breaks the workaround, and that scenario then fails.
+
+Drafted request to pi-subagents ([draft](upstream/pi-subagents-previous-in-single-tasks.md)):
+
+> The background runner replaces `{previous}` in the task of a run with one step too, and the text disappears, because there is no earlier output. Could a run with one step keep its task as it is?
+
+It would unblock a background fork that sends its task unchanged.
+
+Drafted only; nothing sent (D-RG-02).
+
 ## FORKPLACEHOLDER-01: a background fork could send a placeholder task that only this extension fills in
 
 Noted 2026-12-17 (runtime-gaps, Phase 6, D-RG6-04). This is our own open item, not a request to pi-subagents. Today a background fork sends the skill's body as the child's task. When the whole extension does not load in the child, the child entry `fork-child.ts` refuses every tool call of a limited fork until the extension marks that it judges the child. Two cases still let a limited fork run with no limits: a capability ceiling of pi-subagents with `denyExtensions: true`, which removes every extension from the child, the entry included (T-06-42), and an entry file that fails to load, which pi-subagents skips with no error. Candidate direction: the fork sends a placeholder task, and only this extension in the child swaps in the skill's body. A child without the extension then never gets the body, so both cases close by construction. It was not built in this phase, and no lane for the swap was probed.
@@ -6290,6 +6308,119 @@ Noted 2026-12-26 (PR #393, D-BND-01, D-BND-02). The npm package now holds prebui
 Noted 2026-12-26 (D-CPR-03, moved here from the closed seed SEED-261212-hfz). pi-subagents 0.91 removed the prompt catalog of agents, so the `advertise: true` that `bridges/agents/frontmatter.ts` writes into each generated agent file (D-CF4-14) has no effect. The parent model finds a bridged agent only through `subagent_agents`. Open: drop the field and amend D-CF4-14, or keep it.
 
 **When to pick up:** with the next change to the generated agent files.
+
+## OPTENABLE-01: `/mcp-adapter enable` can start a server that is held back
+
+Noted 2026-12-26 (plugin-options, D-PO1-05). Under pi-mcp-adapter 7.0.1, a user enables a server of a user-scope plugin with `/mcp-adapter enable`. The adapter writes `{"disabled": false}` into the project's `.pi/mcp-adapter.json`. That entry wins over the user scope's entry and has no marker of this extension. So a server whose option has no usable value starts in that project, with an empty text or with a home path that the adapter expands. This was read in the adapter's source and not run. Release 0.24 has the same gap for D-PG10-25. `docs/mcp-compatibility.md` names it. The maintainer chose to respect the project override in PR #399. Loading a user plugin leaves the project file alone. A scenario that runs the adapter's own command is still missing.
+
+## OPTKEYCHAIN-01: use the operating system's credential store for sensitive plugin options
+
+Requested 2026-12-28 (plugin-options, D-PO-01, D-PO4-01). Evaluate [cross-keychain](https://www.npmjs.com/package/cross-keychain) or a similar library for `userConfig` options marked `sensitive`. Check macOS Keychain, Windows Credential Manager and Linux Secret Service. Claude Code uses the Keychain on macOS and a file on Linux and Windows.
+
+Decide how to migrate existing `claude-plugins.secrets.json` entries and when to allow file storage on headless systems. Distinguish an unavailable store from a locked store or a denied request. Verify that command hooks and the standalone MCP helper (`print-option.ts`) can read the same secrets without prompting. Keep secrets scoped to the user, plugin and marketplace source.
+
+## SECRETSCMD-01: no command deletes the saved options and secrets of a plugin
+
+Noted 2026-12-27 (plugin-options, user decision D-PO-05). An uninstall keeps a plugin's saved options and secrets, because another project can still use them. So they stay in `claude-plugins.json` and `claude-plugins.secrets.json` of the user scope until the user removes the entry by hand. The user asked for a separate command that deletes both the options and the secrets of a plugin, named `userconfig` or `config`, such as `/claude:plugin userconfig`. The work: settle the name, the form, and how it stands beside `configure`, whether it can delete one option or only all of a plugin, whether it lists the plugins that have saved secrets (names of options only, never a value), and what it says about a plugin that is still installed. It must also work for a plugin that is no longer installed. Claude Code has no such command: there the last uninstall deletes both (`docs/research/claude-plugin-options.md`, section E). The deletion code that D-PO-05 took out of the uninstall is in the git history (`orchestrators/plugin/option-delete.ts`).
+
+## OPTFORM-01: no form in the terminal sets a plugin's options
+
+Noted 2026-12-27 (plugin-options, user decision D-PO-08). In the terminal, Claude Code opens a form for a plugin's `userConfig` options. This extension has only `/claude:plugin configure <plugin>@<marketplace> KEY=VALUE` and `install --config KEY=VALUE`, and `configure` with no value prints a list. The user moved the form out of plugin-options: the session that builds the plugin browser takes it after plugin-options is merged.
+
+The requirements, as the user approved them for plugin-options:
+
+- **OPTDLG-01**: In the terminal, `/claude:plugin configure <plugin>@<marketplace>` opens a form that shows the title, description, and current value of each option.
+- **OPTDLG-02**: The form masks the input of a sensitive option and never shows a saved secret.
+- **OPTDLG-03**: The form checks each value against its declared type, limits, and fixed choices, and it accepts no empty value for a required option.
+- **OPTDLG-04**: In the terminal, the form opens on install when a required option has no default and no value, and on enable from the plugin browser when any option is not set.
+- **OPTDLG-05**: A user can cancel the form. Cancel saves nothing, and the install or enable that opened it stays done.
+- **OPTDLG-06**: The plugin browser has a Configure action for an installed plugin that declares options.
+
+Evidence: `docs/research/claude-plugin-options-form.md` (Claude Code 2.1.358, run in a sandbox) says when the form opens, what it shows, its keys, its checks, and its texts. Its "Not verified" list names what was not seen.
+
+What plugin-options leaves ready:
+
+- `orchestrators/plugin/option-save.ts` judges and saves values, and secrets go into their own file. A form must save through it and not judge a value a second way.
+- `domain/option-state.ts` says which options are set, and `orchestrators/plugin/option-list.ts` builds the list that `configure` prints.
+- `ctx.ui.input` cannot mask its text, so the form needs a component of its own through `ctx.ui.custom`, which answers `undefined` in RPC mode.
+
+Proposals from an autonomous discussion on 2026-12-27. The user has confirmed none of them:
+
+- `configure` with pairs saves them and opens nothing. Claude Code opens the form there and ignores the pairs.
+- The form also opens after a typed `enable`, as in Claude Code, and not only from the browser as OPTDLG-04 says.
+- A dependency, `update`, `reinstall`, `import`, `apply`, `/reload`, and an install of several marked plugins open nothing.
+- Every typed character of a secret is masked. Claude Code shows the last six.
+- A saved secret shows as `(unchanged)`, and an empty row keeps it.
+- A pasted value with a line end is refused, as `configure` does. Claude Code's form saves the first line with no message.
+- The view follows the focus when the options do not fit on the screen. Claude Code's view does not.
+- After a save from `configure` or from the browser, Pi reloads its resources by itself, as in Claude Code.
+- `Configure options` stands after `Uninstall` in the browser's actions, and it is missing when the plugin declares no option.
+
+## ~~HOOKDASHKEY-01: a hook misses the tools of the user's own MCP server when its name holds a `-`~~ -- CLOSED
+
+Closed 2026-12-28 (plugin-options). The adapter supplies the full server key before the call.
+
+Noted 2026-12-28 (plugin-options, Phase 5, code review and security audit). Older than that milestone. For a server that the user configures for pi-mcp-adapter, not a plugin's server, Pi can name a tool with `_` for each `-`: `mcp__my_server__create_issue` for the tool `create-issue` of `my-server`. A hook with Claude Code's full name, `mcp__my-server__create-issue`, does not match that name, so a hook that denies the tool does not run. A probe of the matching function confirms it. No run in a real Pi has. "Calls that a hook can miss" in `docs/hooks-compatibility.md` tells the user which matcher to write.
+
+First, measure in Pi with pi-mcp-adapter when it gives the folded name. Then give the hooks the server's own key, as for a plugin's server.
+
+## ~~HOOKODDNAME-01: a hook with the full name misses a plugin's MCP tool whose own name has unusual characters~~ -- CLOSED
+
+Closed 2026-12-28 (plugin-options): a full name with a `_` for each such character now matches, a hook sees that name, and `test/integration/adapter-tool-name-conformance.test.ts` compares it with the naming functions of pi-mcp-adapter. `features/hook/mcp-reached-tools.feature` shows it in real Pi. One case stays: when the name is over 64 characters, the adapter's hash covers the tool's own name, and Claude Code's name with the `_` does not hold that name. So a full name misses such a tool, and a server prefix finds it. That case has its own item now, HOOKLONGNAME-01. "Calls that a hook can miss" in `docs/hooks-compatibility.md` says so. For a server without an entry, the check just before the call closes this case too (D-PO5-04).
+
+Noted 2026-12-28 (plugin-options, planning of the documents). Under pi-mcp-adapter, a server of a plugin can have a tool whose own name holds a character such as `/`, a blank, or `:`, for example `get/it`. For a server with an entry in `mcp-adapter.json`, a hook whose `matcher` holds the full name does not match the name that such a tool gets in Pi, a short name too. A server prefix and a hook for every tool still match. "Tool name mapping" in `docs/hooks-compatibility.md` says that the full name matches. For a server without an entry, AR-05-13 case 3 of the milestone covers the same characters.
+
+This comes from the naming functions of pi-mcp-adapter 7.0.1 and `toolLiteralNames`, not from a run in Pi. Measure it in Pi first. Then compare the names after the change that the adapter makes to them, or correct the sentence.
+
+## ~~HOOKDIRECTENV-01: a hook with the full name misses a plugin's MCP tool while `MCP_DIRECT_TOOLS` names other tools~~ -- CLOSED
+
+Closed 2026-12-28 (plugin-options). The check uses the reached tool even when MCP_DIRECT_TOOLS changes its name.
+
+Noted 2026-12-28 (plugin-options, planning of the documents). When the variable `MCP_DIRECT_TOOLS` of pi-mcp-adapter names other servers or tools, the adapter registers a plugin's tool under another name. For a server with an entry in `mcp-adapter.json`, a hook with the full name then does not match. This is older than the milestone. A server without an entry is not concerned, because the check just before each call uses the tool's own name.
+
+This comes from the naming functions of both packages and not from a run in Pi. Measure it in Pi first.
+
+## ~~HOOKNOTICEMIX-01: no notice for a mixed matcher when an MCP request cannot be read~~ -- CLOSED
+
+Closed 2026-12-28 (plugin-options). A mixed pattern now gets a notice if it can name an MCP tool. See AR-05-21 for the remaining limits.
+
+Noted 2026-12-28 (plugin-options, verification). When pi-mcp-adapter sends an approval request of an unknown form, the user reads a notice that hooks may not have run. `canNameTool` in `bridges/hooks/unchecked-calls.ts` leaves the notice out for a matcher that also matches a native tool, such as `Write|.*delete.*`. No request of pi-mcp-adapter 7.0.1 has such a form, so today no user meets this.
+
+## ~~HOOKLONGNAME-01: a hook with the full name misses a plugin's MCP tool with a long name and unusual characters~~ -- CLOSED
+
+Closed 2026-12-28 (plugin-options). The check uses the original tool name before the adapter calls the server.
+
+Noted 2026-12-28 (plugin-options), as the rest of HOOKODDNAME-01. pi-mcp-adapter ends a name of more than 64 characters with a hash, and the hash covers the tool's own name. When the own name holds a character such as `/`, a blank, or `:`, Claude Code's name with the `_` does not hold the own name. For a server with an entry in `mcp-adapter.json`, a hook with the full name then misses the tool. A server prefix of at most 55 characters finds it. For a server without an entry, the check just before the call closes this case. "Calls that a hook can miss" in `docs/hooks-compatibility.md` tells the user.
+
+## ~~OPTCHILD-01: a child in Pi's own process uses a new option value before `/reload`~~ -- CLOSED
+
+Closed 2026-12-28 (plugin-options). A child reuses the parent's options for the same install. See 05-GAP-A and D.
+
+Noted 2026-12-28 (plugin-options, milestone audit). After `configure` and before `/reload`, the main session's hooks keep the old value, and the hooks of a child that starts in Pi's own process get the new one. `bridges/hooks/child-lane.ts` registers its own hooks bridge, which reads the saved values again. After a `/reload` both agree. A probe in Pi showed it. `docs/hooks-compatibility.md` says that a changed value reaches hooks at the next `/reload`.
+
+Give the child the values of the main session, or correct the document. Add a scenario either way.
+
+## ~~OPTFLOWTEST-01: flows with saved options that no scenario covers~~ -- CLOSED
+
+Closed 2026-12-28 (plugin-options). Six flows now have scenarios. See 05-GAP-A and D.
+
+Noted 2026-12-28 (plugin-options, milestone audit). Probes in Pi gave the right result for each, but no scenario keeps it so: a hook of a child in Pi's own process gets a secret; a background update of a plugin whose server runs without an entry; `apply` moves such a plugin to a newer catalog version; a fresh `import` of a plugin with a saved secret; a project install from a marketplace that only the user scope has; shared scope roots with records of the user scope. The first three help most.
+
+## ~~SHAREDROOTPROJ-01: with shared scope roots, a plugin that is recorded as project scope runs no hooks~~ -- CLOSED
+
+Closed 2026-12-28 (plugin-options). A shared store loads project records once and keeps their scope for option names. See 05-GAP-A and D.
+
+Noted 2026-12-28 (plugin-options, milestone audit). Older than that milestone. Install a plugin with `--scope project`, then start Pi with `PI_CODING_AGENT_DIR` set to that project's `.pi` folder. The store is then read as the user scope, and `event-router.ts` leaves out a marketplace whose record names another scope. A probe in Pi showed that no hook runs. By the code, `recorded-servers.ts` refuses the plugin's MCP servers in the same way, so a server without an entry does not run. Each load warns about the shared roots, but does not say this. Separate roots avoid it.
+
+## ~~TESTWAITTURNS-01: a unit test waits for turns of the event loop and can fail on a busy machine~~ -- CLOSED
+
+Closed 2026-12-28 (plugin-options). The test waits for the condition and reports a timeout after ten seconds. See 05-GAP-D.
+
+Noted 2026-12-28 (plugin-options, milestone audit). The test on T-05-25 in `test/orchestrators/mcp/runtime-servers.test.ts` counts 10,000 turns of the event loop in its `waitFor`. It failed once while other work loaded the machine and passed three times alone. Wait for the event itself.
+
+## SHAREDROOTEMPTY-01: an enabled MCP server can start with an empty option in a shared store
+
+Noted 2026-12-28 (plugin-options, 05-GAP-D). When the user and project roots share a store, a load leaves the adapter file untouched (D-SI-01). If an option loses its value, an existing entry stays enabled and the server gets empty text. Confirm this in Pi and check how to prevent the start without a write.
 
 ## ~~BAREPLUGINSRC-01: a catalog entry with a path that lacks `./` is cloned from GitHub~~ -- CLOSED
 

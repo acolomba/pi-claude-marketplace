@@ -146,7 +146,7 @@ type PiRegistrar = Omit<ExtensionAPI, "registerTool"> & {
 
 // RELOADCMD-D1: the usage of a host that takes later commands lists reload.
 const EXPECTED_SESSIONFUL_USAGE =
-  "Usage: /claude:plugin <bootstrap|install|uninstall|prune|update|fetch|reinstall|list|ls|info|search|pending|apply|reset|autoapply|enable|disable|import|browse|reload|marketplace|market|help> ...\n" +
+  "Usage: /claude:plugin <bootstrap|install|uninstall|prune|update|fetch|reinstall|list|ls|info|search|pending|apply|reset|autoapply|enable|disable|configure|import|browse|reload|marketplace|market|help> ...\n" +
   "  bootstrap                                          add anthropics/claude-plugins-official to user scope\n" +
   "  install <plugin>@<marketplace> [--scope user|project]\n" +
   "  uninstall <plugin>@<marketplace> [--scope user|project] [--keep-data] [--local] [--prune]\n" +
@@ -163,6 +163,7 @@ const EXPECTED_SESSIONFUL_USAGE =
   "  autoapply [on|off] [--scope user|project] [--local]\n" +
   "  enable <plugin>@<marketplace> [--scope user|project] [--local]\n" +
   "  disable <plugin>@<marketplace> [--scope user|project] [--local]\n" +
+  "  configure [<plugin>@<marketplace> [KEY=VALUE ...]]\n" +
   "  import [--scope user|project]\n" +
   "  browse\n" +
   "  reload                                             activate pending plugin changes in the current session\n" +
@@ -171,7 +172,7 @@ const EXPECTED_SESSIONFUL_USAGE =
 
 // RELOADCMD-D1: the usage of a host that takes no later commands.
 const EXPECTED_ONE_SHOT_USAGE =
-  "Usage: /claude:plugin <bootstrap|install|uninstall|prune|update|fetch|reinstall|list|ls|info|search|pending|apply|reset|autoapply|enable|disable|import|browse|marketplace|market|help> ...\n" +
+  "Usage: /claude:plugin <bootstrap|install|uninstall|prune|update|fetch|reinstall|list|ls|info|search|pending|apply|reset|autoapply|enable|disable|configure|import|browse|marketplace|market|help> ...\n" +
   "  bootstrap                                          add anthropics/claude-plugins-official to user scope\n" +
   "  install <plugin>@<marketplace> [--scope user|project]\n" +
   "  uninstall <plugin>@<marketplace> [--scope user|project] [--keep-data] [--local] [--prune]\n" +
@@ -188,6 +189,7 @@ const EXPECTED_ONE_SHOT_USAGE =
   "  autoapply [on|off] [--scope user|project] [--local]\n" +
   "  enable <plugin>@<marketplace> [--scope user|project] [--local]\n" +
   "  disable <plugin>@<marketplace> [--scope user|project] [--local]\n" +
+  "  configure [<plugin>@<marketplace> [KEY=VALUE ...]]\n" +
   "  import [--scope user|project]\n" +
   "  browse\n" +
   "  marketplace <add|remove|rm|list|ls|info|update|autoupdate|noautoupdate> ...   (alias: market)\n" +
@@ -3726,7 +3728,14 @@ describe("registerClaudeMarketplaceTools", () => {
  * Verbs that reject `--scope` itself, so the empty-scope rejection below has no
  * valid spelling to exercise on them.
  */
-const SCOPELESS_VERBS = new Set(["bootstrap", "browse", "reload", "help", "marketplace help"]);
+const SCOPELESS_VERBS = new Set([
+  "bootstrap",
+  "configure",
+  "browse",
+  "reload",
+  "help",
+  "marketplace help",
+]);
 
 // ISO-03, GEN-03: help and reload run with no gate check, so they read no
 // working directory. Every other verb's scope-roots check reads it once before
@@ -3753,7 +3762,7 @@ const COMMAND_ARGUMENT_CASES = [
     verb: "install",
     operand: "alpha@official",
     usage:
-      "install <plugin>@<marketplace> [--scope user|project] [--map-model] [--partial] [--local]",
+      "install <plugin>@<marketplace> [--scope user|project] [--map-model] [--partial] [--local] [--config KEY=VALUE ...]",
   },
   {
     verb: "uninstall",
@@ -3834,6 +3843,17 @@ const COMMAND_ARGUMENT_CASES = [
     verb: "disable",
     operand: "alpha@official",
     usage: "disable <plugin>@<marketplace> [--scope user|project] [--local]",
+  },
+  {
+    // D-PO1-09: configure repeats no argument, so its sentences are its own.
+    verb: "configure",
+    operand: "alpha@official mode=slow",
+    usage: "configure [<plugin>@<marketplace> [KEY=VALUE ...]]",
+    surplus:
+      "Each argument after the plugin reference must be a KEY=VALUE pair. " +
+      "Put quotes around a value with spaces.",
+    unknown:
+      "configure takes no flags. Put the plugin reference first, then one or more KEY=VALUE pairs.",
   },
   {
     verb: "import",
@@ -3982,6 +4002,74 @@ for (const {
         assert.deepStrictEqual(notifications, [
           {
             message: `${diagnostic}\n\nUsage: /claude:plugin ${usage}`,
+            severity: "error",
+          },
+        ]);
+        assert.deepStrictEqual(await retryTree(cwd), []);
+        verifyBoundary();
+        verifyRegistrar();
+      });
+    }
+  }
+}
+
+// D-PO3-03 / D-PO1-09: the router ends the line of a command that does not take
+// `--config` at the flag. No such command runs, and no text repeats the value.
+// A search term may hold the text of the flag, so a quote may hide it there.
+for (const { form, taking, argumentsAfter } of [
+  {
+    form: "alone before its pair",
+    taking: ["install", "configure"],
+    argumentsAfter: (operand: string) => `${operand} --config token=marked`,
+  },
+  {
+    form: "joined with its pair",
+    taking: ["install", "configure"],
+    argumentsAfter: (operand: string) => `${operand} --config=token=marked`,
+  },
+  {
+    form: "in quotes with its pair",
+    taking: ["install", "configure"],
+    argumentsAfter: (operand: string) => `${operand} '--config token=marked'`,
+  },
+  {
+    form: "in the quotes of its argument",
+    taking: ["install", "configure", "search"],
+    argumentsAfter: (operand: string) => `"${operand} --config token=marked"`,
+  },
+  {
+    form: "in an open quote of its argument",
+    taking: ["install", "configure", "search"],
+    argumentsAfter: (operand: string) => `'${operand} --config=token=marked`,
+  },
+]) {
+  for (const { verb, aliases = [], operand, usage, hostReads = 0 } of COMMAND_ARGUMENT_CASES.filter(
+    ({ verb }) => !taking.includes(verb),
+  )) {
+    for (const spelling of [verb, ...aliases]) {
+      test(`registered ${spelling} refuses the option flag of install ${form} and repeats nothing after it`, async (t) => {
+        // arrange
+        const { cwd } = await createHermeticScope(t, "reject-config-flag");
+        const { ctx, notifications, verifyBoundary } = createNotificationBoundary(
+          1,
+          gateChecksCwd(verb, cwd),
+          3,
+        );
+        if (hostReads > 0) {
+          when(() => ctx.hasUI)
+            .thenReturn(true)
+            .times(hostReads);
+        }
+
+        const { registration, verifyRegistrar } = registerCommandUnderTest({ runs: 1 });
+
+        // act
+        await registration.handler(`${spelling} ${argumentsAfter(operand)} --local`, ctx);
+
+        // assert
+        assert.deepStrictEqual(notifications, [
+          {
+            message: `Unknown flag: "--config".\n\nUsage: /claude:plugin ${usage}`,
             severity: "error",
           },
         ]);

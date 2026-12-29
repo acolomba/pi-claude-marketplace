@@ -429,6 +429,32 @@ Given(
   },
 );
 
+// D-PO3-01: release 0.24.0 recorded a plugin with an unset required option as
+// partial, with the kind `userConfig` and one note that names the option.
+Given(
+  "the installation record of the plugin {string} in the {word} scope is partial for the unset required option {string}, as an earlier release wrote it",
+  async function (this: ScenarioWorld, pluginId: string, scope: string, option: string) {
+    const scopeRoot = this.scopeRoot(scope);
+    const { compatibility } = await readPluginRecord(scopeRoot, pluginId);
+    assert.ok(
+      isPlainObject(compatibility) && "supported" in compatibility,
+      `the record of ${pluginId} holds no supported kinds`,
+    );
+    const earlier = {
+      installable: false,
+      notes: [`required userConfig options have no default: ${option}`],
+      supported: compatibility.supported,
+      unsupported: ["userConfig"],
+    };
+    await rewritePluginRecord(scopeRoot, pluginId, (record) => ({
+      ...record,
+      compatibility: earlier,
+    }));
+    const record = await readPluginRecord(scopeRoot, pluginId);
+    assert.deepStrictEqual(record.compatibility, earlier);
+  },
+);
+
 Given(
   "the installation record of the plugin {string} in the {word} scope lacks its {string} member",
   async function (this: ScenarioWorld, pluginId: string, scope: string, member: string) {

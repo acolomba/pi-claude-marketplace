@@ -1011,10 +1011,12 @@
     {
       "id": "setting.key.pluginConfigs",
       "capability": "Holds the answers of the user to the options of each plugin, except those that are secret.",
-      "state": "open",
-      "requirement": "POPT-01",
+      "state": "shipped",
       "claudeCode": "2.1.358",
-      "source": "https://code.claude.com/docs/en/settings-reference#pluginconfigs"
+      "source": "https://code.claude.com/docs/en/settings-reference#pluginconfigs",
+      "scenarios": [
+        "features/plugin/configure.feature :: Configure saves each kind of value as its JSON type (D-PO1-02)"
+      ]
     },
     {
       "id": "setting.key.pluginRedirects",

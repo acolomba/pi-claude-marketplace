@@ -133,7 +133,7 @@ test("ISO-01: passes no fourth argument to the handler when the command has no v
 
 // RELOADCMD-D1: the usage of a host that takes later commands lists reload.
 const EXPECTED_SESSIONFUL_USAGE =
-  "Usage: /claude:plugin <bootstrap|install|uninstall|prune|update|fetch|reinstall|list|ls|info|search|pending|apply|reset|autoapply|enable|disable|import|browse|reload|marketplace|market|help> ...\n" +
+  "Usage: /claude:plugin <bootstrap|install|uninstall|prune|update|fetch|reinstall|list|ls|info|search|pending|apply|reset|autoapply|enable|disable|configure|import|browse|reload|marketplace|market|help> ...\n" +
   "  bootstrap                                          add anthropics/claude-plugins-official to user scope\n" +
   "  install <plugin>@<marketplace> [--scope user|project]\n" +
   "  uninstall <plugin>@<marketplace> [--scope user|project] [--keep-data] [--local] [--prune]\n" +
@@ -150,6 +150,7 @@ const EXPECTED_SESSIONFUL_USAGE =
   "  autoapply [on|off] [--scope user|project] [--local]\n" +
   "  enable <plugin>@<marketplace> [--scope user|project] [--local]\n" +
   "  disable <plugin>@<marketplace> [--scope user|project] [--local]\n" +
+  "  configure [<plugin>@<marketplace> [KEY=VALUE ...]]\n" +
   "  import [--scope user|project]\n" +
   "  browse\n" +
   "  reload                                             activate pending plugin changes in the current session\n" +
@@ -159,7 +160,7 @@ const EXPECTED_SESSIONFUL_USAGE =
 // RELOADCMD-D1: the usage of a host that takes no later commands, the bytes of
 // the usage before the reload subcommand existed.
 const EXPECTED_ONE_SHOT_USAGE =
-  "Usage: /claude:plugin <bootstrap|install|uninstall|prune|update|fetch|reinstall|list|ls|info|search|pending|apply|reset|autoapply|enable|disable|import|browse|marketplace|market|help> ...\n" +
+  "Usage: /claude:plugin <bootstrap|install|uninstall|prune|update|fetch|reinstall|list|ls|info|search|pending|apply|reset|autoapply|enable|disable|configure|import|browse|marketplace|market|help> ...\n" +
   "  bootstrap                                          add anthropics/claude-plugins-official to user scope\n" +
   "  install <plugin>@<marketplace> [--scope user|project]\n" +
   "  uninstall <plugin>@<marketplace> [--scope user|project] [--keep-data] [--local] [--prune]\n" +
@@ -176,6 +177,7 @@ const EXPECTED_ONE_SHOT_USAGE =
   "  autoapply [on|off] [--scope user|project] [--local]\n" +
   "  enable <plugin>@<marketplace> [--scope user|project] [--local]\n" +
   "  disable <plugin>@<marketplace> [--scope user|project] [--local]\n" +
+  "  configure [<plugin>@<marketplace> [KEY=VALUE ...]]\n" +
   "  import [--scope user|project]\n" +
   "  browse\n" +
   "  marketplace <add|remove|rm|list|ls|info|update|autoupdate|noautoupdate> ...   (alias: market)\n" +
@@ -340,6 +342,7 @@ const TOP_LEVEL_DISPATCH: readonly DispatchRow[] = [
   { subcommand: "autoapply", handler: "autoapply", commandId: "plugin autoapply" },
   { subcommand: "enable", handler: "enable", commandId: "plugin enable" },
   { subcommand: "disable", handler: "disable", commandId: "plugin disable" },
+  { subcommand: "configure", handler: "configure", commandId: "plugin configure" },
   { subcommand: "import", handler: "import", commandId: "plugin import" },
   { subcommand: "browse", handler: "browse", commandId: "plugin browse" },
   { subcommand: "reload", handler: "reload", commandId: "plugin reload" },
@@ -769,6 +772,136 @@ test("hands the quotes and flags of the remainder to the handler untouched", asy
   verifyBoundary();
   verify(handlers);
 });
+
+for (const { label, line, handler, args } of [
+  {
+    label: "ends the line at the option flag that stands alone",
+    line: "update demo@tools --config a=marked --scope user",
+    handler: "update",
+    args: "demo@tools --config",
+  },
+  {
+    label: "ends the line at the option flag joined with its pair",
+    line: "enable  demo@tools   --config=a=marked --local",
+    handler: "enable",
+    args: "demo@tools   --config",
+  },
+  {
+    label: "ends the line at the option flag in quotes with its pair",
+    line: `list '--config a=marked' --scope user`,
+    handler: "list",
+    args: "--config",
+  },
+  {
+    label: "ends the line of a marketplace command at the option flag",
+    line: "marketplace remove tools --config a=marked --local",
+    handler: "marketplaceRemove",
+    args: "tools --config",
+  },
+  {
+    label: "ends the line at a quoted reference that holds the option flag",
+    line: `uninstall "demo@tools --config a=marked" --scope user`,
+    handler: "uninstall",
+    args: "--config",
+  },
+  {
+    label: "ends the line at an open quote that holds the option flag joined with its pair",
+    line: "marketplace remove 'tools\t--config=a=marked --local",
+    handler: "marketplaceRemove",
+    args: "--config",
+  },
+  {
+    label: "ends the line at a quoted argument that ends with the option flag",
+    line: `info "demo@tools --config" a=marked`,
+    handler: "pluginInfo",
+    args: "--config",
+  },
+  {
+    label: "keeps a local path with spaces, also when its words begin like the option flag",
+    line: `marketplace add "./my --config-files/dir x--config" --local`,
+    handler: "marketplaceAdd",
+    args: `"./my --config-files/dir x--config" --local`,
+  },
+  {
+    label: "hands install the option flag and its pairs as typed",
+    line: `install demo@tools --config a="two words"  --config=b=1`,
+    handler: "install",
+    args: `demo@tools --config a="two words"  --config=b=1`,
+  },
+  {
+    label: "hands configure the option flag and its pair as typed",
+    line: "  configure demo@tools  --config a=1",
+    handler: "configure",
+    args: "demo@tools  --config a=1",
+  },
+  {
+    label: "keeps a flag that only begins like the option flag",
+    line: "update demo@tools --configure=a  --scope user",
+    handler: "update",
+    args: "demo@tools --configure=a  --scope user",
+  },
+  {
+    label: "keeps a search term that holds the option flag after other text",
+    line: `search 'the --config flag'  --scope user`,
+    handler: "search",
+    args: `'the --config flag'  --scope user`,
+  },
+] satisfies readonly { label: string; line: string; handler: HandlerName; args: string }[]) {
+  test(`D-PO3-03: ${label}`, async () => {
+    // arrange
+    const { ctx, notifications, verifyBoundary } = createNotificationBoundary(0);
+    const run = runWithNothingLoaded();
+    const handlers = mock<SubcommandHandlers>({ exactParams: true, name: "subcommand handlers" });
+    when(() => handlers[handler](args, ctx, run)).thenResolve(undefined);
+
+    // act
+    await routeClaudePlugin(line, handlers, ctx, run);
+
+    // assert
+    assert.deepStrictEqual(notifications, []);
+    verifyBoundary();
+    verify(handlers);
+  });
+}
+
+for (const { label, line, message } of [
+  {
+    label: "the option flag alone before the subcommand",
+    line: "--config a=marked update",
+    message: 'Unknown subcommand: "--config".',
+  },
+  {
+    label: "the option flag joined with its pair before install",
+    line: "--config=a=marked install demo@tools",
+    message: 'Unknown subcommand: "--config".',
+  },
+  {
+    label: "the option flag in quotes with its pair",
+    line: `"--config a=marked"`,
+    message: 'Unknown subcommand: "--config".',
+  },
+  {
+    label: "the option flag before a marketplace subcommand",
+    line: "marketplace --config=a=marked add",
+    message: 'Unknown marketplace subcommand: "--config".',
+  },
+  {
+    label: "the option flag after marketplace help",
+    line: "market help --config=a=marked",
+    message: 'Unknown flag: "--config".',
+  },
+]) {
+  test(`D-PO1-09: names ${label} and nothing that stands after it`, () => {
+    // arrange
+    const handlers = mock<SubcommandHandlers>({ exactParams: true, name: "subcommand handlers" });
+
+    // act
+    const route = selectClaudePluginRoute(line, handlers, { hasUI: false });
+
+    // assert
+    assert.partialDeepStrictEqual(route, { message });
+  });
+}
 
 test("hands the handler an empty argument text when the subcommand carries no remainder", async () => {
   // arrange

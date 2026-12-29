@@ -745,6 +745,30 @@ describe("adaptToolCallResult", () => {
     );
   });
 
+  test("says in the terminal that a call without a server can reach another server (D-PO5-04)", async (t) => {
+    // arrange
+    const confirm = t.mock.fn((_title: string, _message: string) => Promise.resolve(true));
+
+    // act
+    const adapted = await adaptToolCallResult(
+      { kind: "mutate", permissionDecision: "ask", permissionDecisionReason: "please confirm" },
+      bashCall({ command: "echo from-model" }),
+      { ...adapterContext(guardEntry()), ctx: terminalContext(confirm), otherServers: true },
+    );
+
+    // assert
+    assert.strictEqual(adapted, undefined);
+    assert.deepStrictEqual(
+      confirm.mock.calls.map((call) => call.arguments),
+      [
+        [
+          "PreToolUse:Bash hook asks to allow this call",
+          "please confirm\n\nThis call names no server. It can also reach a tool of another server.",
+        ],
+      ],
+    );
+  });
+
   for (const { name, stopOutcome, reason } of [
     {
       name: "its reason",

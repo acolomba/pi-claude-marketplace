@@ -74,6 +74,7 @@ import { removeHookConfig, writeHookConfig } from "../../bridges/hooks/index.ts"
 import {
   abortPreparedMcp,
   commitPreparedMcp,
+  memoryServerKeys,
   prepareStageMcpServers,
 } from "../../bridges/mcp/index.ts";
 import {
@@ -99,7 +100,15 @@ import {
 } from "../../domain/mcp-implementation.ts";
 import { resolutionFor } from "../../domain/plugin-resolver.ts";
 import { asAbsolutePluginRoot } from "../../domain/plugin-root.ts";
-import { declaredOptions, resolveOptions } from "../../domain/user-config.ts";
+import {
+  declaredOptions,
+  ownedOptions,
+  resolveOptions,
+  type ResolvedOptions,
+} from "../../domain/user-config.ts";
+import { locationsFor } from "../../persistence/locations.ts";
+import { optionOwnerOf } from "../../persistence/option-owner.ts";
+import { readSavedOptions } from "../../persistence/saved-options.ts";
 import {
   mcpServerConfigsOf,
   replaceCompatibility,
@@ -145,6 +154,7 @@ import {
   logHookTypeMismatches,
   removePluginRecord,
   retiresWorkflowCommand,
+  savedHookOptions,
   stagedHooksPath,
 } from "./shared.ts";
 
@@ -157,6 +167,7 @@ import type { ClaudeEnv } from "../../domain/claude-mcp-variables.ts";
 import type { MaterializablePlugin } from "../../domain/resolver-types.ts";
 import type { InstalledReferenceNames } from "../../domain/skill-tokens.ts";
 import type { ScopedLocations } from "../../persistence/locations.ts";
+import type { ExtensionState } from "../../persistence/state-io.ts";
 import type { workflowDirsRelation } from "../../persistence/workflow-dirs.ts";
 import type { NotificationContext } from "../../platform/pi-api.ts";
 import type { CompletionCache } from "../../shared/completion-cache.ts";
@@ -167,7 +178,6 @@ import type { McpConfigNotice } from "../../shared/notification-types.ts";
 import type { DegradeKind } from "../../shared/notify-reasons.ts";
 import type { StagingWarning } from "../../shared/staging-warnings.ts";
 import type { Scope } from "../../shared/types.ts";
-import type { ClaudeContentOptions } from "../../shared/vars.ts";
 import type {
   PluginUpdateFailedOutcome,
   PluginUpdateOutcome,
@@ -399,6 +409,19 @@ type NonEmptyUpdatePhase3Failures = readonly [UpdatePhase3Failure, ...UpdatePhas
 
 type PluginPreflight = PreparedPluginUpdate;
 
+/** The record of the plugin's marketplace in the state that the preflight read. */
+function marketplaceRecordOf(
+  args: ThreePhaseArgs,
+  preflight: PluginPreflight,
+): ExtensionState["marketplaces"][string] {
+  const marketplace = ownValue(preflight.state.marketplaces, args.marketplace);
+  if (marketplace === undefined) {
+    throw new PluginUpdateConcurrencyError("marketplace-removed", args.plugin, args.marketplace);
+  }
+
+  return marketplace;
+}
+
 /**
  * Prepare all five bridges into tmp, in skills -> commands -> agents -> mcp ->
  * workflows order; any throw aborts the handles already prepared and appends
@@ -419,7 +442,12 @@ async function prepareUpdateHandles(
   const { plugin, marketplace, cwd, locations } = args;
   const { installable, record } = preflight;
   const pluginDataDir = await locations.pluginDataDir(marketplace, plugin);
-  const options = declaredOptions(resolveOptions(installable.declaredUserConfig));
+  // Skills and commands keep their option references, and each start fills them.
+  // The agents and the MCP stage get the values that the user has saved at this
+  // moment (D-PO2-01, D-PO1-05).
+  const saved = await readSavedOptions(locationsFor("user", cwd));
+  const owner = optionOwnerOf(plugin, marketplaceRecordOf(args, preflight));
+  const options = declaredOptions(resolveOptions(installable.declaredUserConfig, saved.of(owner)));
   const handles: Partial<PrepHandles> = {};
 
   try {
@@ -434,8 +462,6 @@ async function prepareUpdateHandles(
       knownWorkflowNames: referenceNames.workflows,
       // SUB-02: project-scope ${CLAUDE_PROJECT_DIR} resolves to the install cwd.
       cwd,
-      // D-PG10-13: the new version's options are written into skill content.
-      options,
     });
     handles.commands = await prepareStageCommands(ops, {
       locations,
@@ -449,8 +475,6 @@ async function prepareUpdateHandles(
       workflowNames: referenceNames.workflows,
       // SUB-02: project-scope ${CLAUDE_PROJECT_DIR} resolves to the install cwd.
       cwd,
-      // D-PG10-13: the new version's options are written into command content.
-      options,
     });
     handles.agents = await prepareUpdateAgents(ops, args, preflight, {
       pluginDataDir,
@@ -470,8 +494,9 @@ async function prepareUpdateHandles(
       sourcePath: `${installable.pluginRoot}#mcpServers`,
       description: installable.description,
       env: args.env,
-      // D-PG10-21: a server that names an option the new version leaves unset is left out.
-      options,
+      // D-PG10-21: a server that names an option with no usable value in the new
+      // version is held back.
+      options: ownedOptions(options, owner),
     });
     handles.workflows = await prepareStageWorkflows({
       locations,
@@ -499,8 +524,8 @@ interface UpdateAgentsInputs {
   readonly agentsDirs: readonly string[];
   readonly referenceNames: InstalledReferenceNames;
   readonly skills: PreparedSkillsStaging;
-  /** D-PG10-13: the new version's options, written into agent content. */
-  readonly options: ClaudeContentOptions | undefined;
+  /** D-PO2-05: the new version's options with the saved values, for the agents' text. */
+  readonly options: ResolvedOptions | undefined;
 }
 
 /**
@@ -533,6 +558,13 @@ async function prepareUpdateAgents(
       // ANAME-02: each form maps the declared servers its implementation runs.
       active: args.mcpImplementation,
       declaredMcpServers: installable.declaredMcpServers,
+      // D-PO5-04: the servers that this update writes no entry for.
+      memoryServers: memoryServerKeys({
+        pluginName: args.plugin,
+        servers: Object.entries(installable.mcpServers),
+        options: inputs.options,
+        env: args.env,
+      }),
     },
     // SUB-02: project-scope ${CLAUDE_PROJECT_DIR} resolves to the install cwd.
     cwd: args.cwd,
@@ -1090,6 +1122,7 @@ async function refreshHooksCacheAfterUpdate(
     args.hooksRouting.removePluginConfigFromCache(args.scope, marketplace, plugin);
     args.hooksRouting.rebuildRoutingTables();
     if (installable.hooksValue !== undefined) {
+      const optionsOf = await savedHookOptions({ scope: args.scope, cwd: args.cwd });
       await args.hooksRouting.readAndCachePluginHooks({
         scope: args.scope,
         marketplace,
@@ -1098,7 +1131,7 @@ async function refreshHooksCacheAfterUpdate(
         hooksJsonPath: await stagedHooksPath(args.locations, plugin),
         cwd: args.cwd,
         logPrefix: "update",
-        options: resolveOptions(installable.declaredUserConfig),
+        options: optionsOf(marketplace, plugin, installable.declaredUserConfig),
       });
       args.hooksRouting.rebuildRoutingTables();
     }
@@ -1461,8 +1494,12 @@ async function commitUpdatePhase3a(
     failures.push({ phase: "commands", msg: errorMessage(err), cause: err as Error });
   }
 
+  // AFILE-04 / D-PO5-04: a notice describes a write, so each commit adds its
+  // notices only once it has returned.
+  const mcpConfigNotices: McpConfigNotice[] = [];
   try {
     const leak = await commitPreparedAgents(ops, handles.agents, { force: overwrite });
+    mcpConfigNotices.push(...handles.agents.result.notices);
     if (leak !== undefined) {
       const cleanupFailure = commitCleanupFailure(
         "agents",
@@ -1487,12 +1524,9 @@ async function commitUpdatePhase3a(
     failures.push({ phase: "hooks", msg: errorMessage(err), cause: err as Error });
   }
 
-  // AFILE-04: the notices describe a write, so they are taken only once the
-  // commit that performs it has returned.
-  let mcpConfigNotices: readonly McpConfigNotice[] = [];
   try {
     await commitPreparedMcp(handles.mcp);
-    mcpConfigNotices = handles.mcp.result.notices;
+    mcpConfigNotices.push(...handles.mcp.result.notices);
   } catch (err) {
     failures.push({ phase: "mcp", msg: errorMessage(err), cause: err as Error });
   }
@@ -2020,13 +2054,8 @@ async function partialDegradeOf(
     return undefined;
   }
 
-  const marketplace = ownValue(preflight.state.marketplaces, args.marketplace);
-  if (marketplace === undefined) {
-    throw new PluginUpdateConcurrencyError("marketplace-removed", args.plugin, args.marketplace);
-  }
-
   const { effective, recorded } = await readRecordMcpVerdict(
-    recordedServersSourceFor(args.locations, marketplace, args.plugin),
+    recordedServersSourceFor(args.locations, marketplaceRecordOf(args, preflight), args.plugin),
     args.mcpImplementation,
   );
   const newlyDropped = newlyDroppedKinds(

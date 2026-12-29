@@ -55,6 +55,7 @@
 // generation changed while its hooks ran folds to noop.
 
 import { homedir } from "node:os";
+import { isDeepStrictEqual } from "node:util";
 
 import { closedSetMatcherValues, MATCHER_RULES } from "../../domain/components/hook-events.ts";
 import { mapPiToClaudeToolName } from "../../domain/components/hook-tool-names.ts";
@@ -64,9 +65,15 @@ import {
   SUBAGENT_TOOL_NAME,
 } from "../../domain/components/hooks/agent-call.ts";
 import {
+  asksForReachedTool,
   claudeFormToolName,
+  claudeToolName,
+  cutNameFitsPattern,
+  hookPatternNames,
   isMcpProxyCall,
   MCP_TOOL_PREFIX,
+  proxiedIdentity,
+  reachedToolIdentity,
   recoverAdapterToolName,
   toolLiteralNames,
 } from "../../domain/components/hooks/builtin-mcp-tool-names.ts";
@@ -110,12 +117,29 @@ import { createHookToolView, SUBAGENT_LAUNCH_TOOL_NAME } from "./mcp-tool-view.t
 import { compactTrigger } from "./payloads/compact-trigger.ts";
 import { withToolFacts } from "./payloads/tool-event-facts.ts";
 import { expansionPrompt } from "./payloads/user-prompt-expansion.ts";
+import {
+  asksForTool,
+  judgedNestedTool,
+  namedByResult,
+  proxiedArguments,
+  proxiedResultTool,
+  recordProxiedCall,
+  sentArguments,
+} from "./proxied-call.ts";
 import { onceCopiesOf, spendOnceHooks } from "./skill-hook-overlay.ts";
 import { decideEditBatch, editPairToolUseId, editPairViews } from "./tool-batch.ts";
+import { uncheckedCallNotice } from "./unchecked-calls.ts";
 
 import type { BucketAEvent, DispatchableEvent } from "../../domain/components/hook-events.ts";
 import type { McpToolIdentity } from "../../domain/components/hooks/builtin-mcp-tool-names.ts";
+import type { ProxiedTool } from "../../domain/components/hooks/proxied-tool-names.ts";
 import type { ParsedMatcher } from "../../domain/components/hooks.ts";
+import type {
+  McpCallCheck,
+  McpCallRefusal,
+  McpReachedCall,
+  McpUncheckedCall,
+} from "../../platform/mcp-approval.ts";
 import type {
   ExtensionAPI,
   ExtensionContext,
@@ -128,16 +152,18 @@ import type {
   ToolResultEvent,
   ToolResultEventResult,
 } from "../../platform/pi-api.ts";
+import type { CallRuns } from "./call-runs.ts";
 import type { CompactionCancel, HookAdapterContext } from "./event-adapters.ts";
 import type { HookExecResult, HookFailure } from "./exec-result.ts";
 import type { HookBlock } from "./hook-labels.ts";
 import type { HookToolView } from "./mcp-tool-view.ts";
+import type { ReachedToolName, ReachingCall } from "./open-calls.ts";
 import type { ClaudeSessionEndEvent } from "./payloads/session-end.ts";
 import type { ClaudeSessionStartEvent } from "./payloads/session-start.ts";
 import type { HookToolFacts } from "./payloads/tool-event-facts.ts";
 import type { UserPromptExpansionEvent } from "./payloads/user-prompt-expansion.ts";
 import type { RoutingEntry } from "./routing-state.ts";
-import type { HooksRuntime } from "./runtime.ts";
+import type { HooksRuntime, ProxiedCall } from "./runtime.ts";
 import type { DedupedRoutingEntry } from "./skill-hook-overlay.ts";
 
 /**
@@ -169,9 +195,19 @@ export type HookExecutor = (
 // Matcher-fires predicates
 // ──────────────────────────────────────────────────────────────────────────
 
+// Whether a regex matcher fires on a name of `tool` that is known.
+function patternNamesTool(pattern: RegExp, tool: McpToolIdentity): boolean {
+  return hookPatternNames(tool, pattern.source).some((name) =>
+    pattern.test(mapPiToClaudeToolName(name)),
+  );
+}
+
 /**
  * Exact members retain the native mapping and MCP recovery rules. Regexes
- * test the recovered Claude-form name, including mapped native tool names.
+ * test the recovered Claude-form name, including mapped native tool names, and
+ * for a call of a proxy tool each name of the tool that it asks for (D-PO5-04). When
+ * such a call gives only a cut name that no hook literal explains, a regex fires
+ * unless it names another tool, so a guard is not passed.
  *
  * HMAT-02 / D-RG4-01: the `Agent` literal fires only for a call that the
  * source proof made an Agent call, so a foreign tool named `Agent` never fires
@@ -188,7 +224,8 @@ function matcherFiresOnToolEvent(matcher: ParsedMatcher, tool: McpToolIdentity):
     case "regex":
       return tool.agentCall === true
         ? AGENT_MATCHER_NAMES.some((name) => matcher.pattern.test(name))
-        : matcher.pattern.test(mapPiToClaudeToolName(claudeFormToolName(tool)));
+        : patternNamesTool(matcher.pattern, tool) ||
+            cutNameFitsPattern(matcher.pattern.source, tool);
     case "name-set":
     case "invalid-pattern":
     case "unmapped":
@@ -229,10 +266,11 @@ export interface BucketOutcome {
 /**
  * D-CF5-10: one entry per hook key. A Map keeps a key at the position it was
  * first set, so a copy stays at the first copy's position, with the handler
- * fields and the origin of the last copy. The rebuild flattens a skill's
- * hooks after its plugin's, so a command that both declare runs once, as the
- * skill's hook, with the skill's environment (D-RG10-03). A merge records the
- * skill copies that set `once`, which a success spends (D-RG10-03).
+ * fields, the origin, and the options of the last copy. The rebuild flattens a
+ * skill's hooks after its plugin's, so a command that both declare runs once,
+ * as the skill's hook, with the skill's environment (D-RG10-03), which holds
+ * no plugin option (D-PO1-04). A merge records the skill copies that set
+ * `once`, which a success spends (D-RG10-03).
  */
 function dedupeHooks(entries: readonly RoutingEntry[]): DedupedRoutingEntry[] {
   const hooks = new Map<string, DedupedRoutingEntry>();
@@ -250,7 +288,12 @@ function mergedHook(first: DedupedRoutingEntry, entry: RoutingEntry): DedupedRou
   const merged =
     entry.handlerDecl.type === "prompt" || entry.handlerDecl.type === "agent"
       ? entry
-      : { ...first, handlerDecl: entry.handlerDecl, origin: entry.origin };
+      : {
+          ...first,
+          handlerDecl: entry.handlerDecl,
+          origin: entry.origin,
+          options: entry.options,
+        };
   const onceCopies = [...onceCopiesOf(first), ...onceCopiesOf(entry)];
   return onceCopies.length === 0 ? merged : { ...merged, onceCopies };
 }
@@ -703,7 +746,10 @@ function acceptedToolOutput(
   tool: McpToolIdentity,
   context: HookAdapterContext,
 ): ToolResultEventResult | undefined {
-  const mcpTool = tool.builtinServer !== undefined || tool.piName.startsWith(MCP_TOOL_PREFIX);
+  const mcpTool =
+    tool.builtinServer !== undefined ||
+    tool.proxied !== undefined ||
+    tool.piName.startsWith(MCP_TOOL_PREFIX);
   let accepted: ToolResultEventResult | undefined;
   for (const { result } of outcomes) {
     if (result.kind !== "mutate") {
@@ -732,6 +778,81 @@ function acceptedToolOutput(
   return accepted;
 }
 
+// D-PO5-04: why the input that the hook `entry` changes may not reach the call that
+// `tool` stands for: nothing shows that the hook is for the tool, or that the call
+// reaches the tool's server. A hook for every tool of every server is always sure.
+function unsureInputReason(
+  { matcher, ifPredicate }: RoutingEntry,
+  tool: McpToolIdentity,
+): string | undefined {
+  if (matcher.kind === "regex" && !patternNamesTool(matcher.pattern, tool)) {
+    return "it changes the input of a tool that this call names only by a shortened name. Call the tool by its own name.";
+  }
+
+  return tool.proxied?.otherServers === true &&
+    (matcher.kind !== "match-all" || ifPredicate.kind !== "match-all")
+    ? "it changes the input of a tool of one server, and this call names no server. Call the tool again with `server`."
+    : undefined;
+}
+
+// D-PO5-04: the result of a hook, or a block in its place when the hook changes the
+// input of a call that may be for another tool. The changed input would reach that
+// tool, and the call without the change would pass the hook.
+function withoutUnsureInput(
+  result: HookExecResult,
+  entry: RoutingEntry,
+  { event, tool }: HookEventView,
+): HookExecResult {
+  if (
+    tool?.proxied === undefined ||
+    result.kind !== "mutate" ||
+    result.updatedInput === undefined ||
+    isDeepStrictEqual(result.updatedInput, (event as ToolCallEvent).input)
+  ) {
+    return result;
+  }
+
+  const reason = unsureInputReason(entry, tool);
+  return reason === undefined ? result : { kind: "block", reason };
+}
+
+// D-PO5-04: what `result` gives in this run of the hook `entry` for the view's call.
+// A run of a call that no other run can follow gives all of it.
+function givenByRun(
+  result: HookExecResult,
+  entry: DedupedRoutingEntry,
+  view: HookEventView,
+): HookExecResult {
+  const given = withoutUnsureInput(result, entry, view);
+  if (view.runs === undefined) {
+    return given;
+  }
+
+  if ("succeeded" in given && onceCopiesOf(entry).length > 0) {
+    view.runs.keepUsedUp(entry);
+  }
+
+  return view.runs.firstGiven(hookDedupeKey(entry), given, (view.event as ToolCallEvent).input);
+}
+
+// D-PO5-04: the view's event as the hook `entry` reads it. A hook that only Claude Code's
+// name of the tool selects reads that name, and every other hook reads the name that Pi has.
+function eventFor(
+  entry: RoutingEntry,
+  { event, tool }: HookEventView,
+  ctx: ExtensionContext,
+): unknown {
+  if (tool?.ownName === undefined) {
+    return event;
+  }
+
+  const { ownName: toolName, ...shown } = tool;
+  const isShown =
+    matcherFiresOnToolEvent(entry.matcher, shown) &&
+    ifFires(entry.ifPredicate, event, ctx, entry.claudeEvent, shown);
+  return isShown ? event : { ...(event as ToolCallEvent | ToolResultEvent), toolName };
+}
+
 // Run the matching hooks of `bucket` for the view's event and fold their
 // outcomes.
 async function runAndFold(
@@ -745,8 +866,14 @@ async function runAndFold(
 ): Promise<FoldedBucket> {
   const { event } = view;
   const hooks = matchingHooks(bucket, event, ctx, matcherFires, view.tool);
+  for (const entry of hooks) {
+    view.ran?.add(hookDedupeKey(entry));
+  }
+
   const execute = eventExecutor(executor, runtime, ctx, pi);
-  const outcomes = await runHooks(runtime, hooks, (entry) => execute(entry, event));
+  const outcomes = await runHooks(runtime, hooks, async (entry) =>
+    givenByRun(await execute(entry, eventFor(entry, view, ctx)), entry, view),
+  );
   return outcomes === undefined ? NOOP_FOLD : foldOutcomes(outcomes);
 }
 
@@ -1144,7 +1271,8 @@ function hookNotices(
  * hook-origin notification run. A notice goes only to the notify chokepoint,
  * never to the model. With no Pi API there is no run to open, so the notices
  * are dropped with a debug line; a notice that fails to show is debug-logged
- * and never fails the event. A start failure is recorded only once shown
+ * and never fails the event. The same holds for a function in the place of the
+ * notices, when it fails to give them. A start failure is recorded only once shown
  * (D-PG5-12). The main session shows the notices of a foreground child
  * (D-FCH-02).
  */
@@ -1152,18 +1280,19 @@ function showHookNotices(
   runtime: HooksRuntime,
   ctx: ExtensionContext,
   pi: ExtensionAPI | undefined,
-  notices: readonly (string | HookNotice)[],
+  source: readonly (string | HookNotice)[] | (() => readonly (string | HookNotice)[]),
 ): void {
-  if (notices.length === 0) {
-    return;
-  }
-
-  if (pi === undefined) {
-    hookDebugLog(`dispatch: no Pi API to show ${notices.length} hook notice(s)`);
-    return;
-  }
-
   try {
+    const notices = typeof source === "function" ? source() : source;
+    if (notices.length === 0) {
+      return;
+    }
+
+    if (pi === undefined) {
+      hookDebugLog(`dispatch: no Pi API to show ${notices.length} hook notice(s)`);
+      return;
+    }
+
     const host = runtime.host({ pi, ctx });
     const run = openNotificationRun(host.pi, { kind: "hook" });
     for (const notice of notices) {
@@ -1355,39 +1484,13 @@ export function compositeHandlerFor<E extends CompositeDispatchEvent>(
   tools: HookToolView = createHookToolView(pi),
   now: () => number = monotonicNow,
 ): (event: CompositeEventFor<E>, ctx: ExtensionContext) => Promise<CompositeReturnFor<E>> {
-  const handler = async (
+  // Runs the hooks of one view of the event and gives Pi's answer.
+  const judge = async (
+    view: HookEventView,
+    bucket: readonly RoutingEntry[],
     event: CompositeEventFor<E>,
     ctx: ExtensionContext,
   ): Promise<CompositeReturnFor<E>> => {
-    if (capturedGeneration !== runtime.currentGeneration()) {
-      return undefined as CompositeReturnFor<E>;
-    }
-
-    if (claudeEvent === "PreToolUse") {
-      runtime.recordToolCall();
-    }
-
-    if (claudeEvent === "UserPromptSubmit") {
-      dropStalePromptContext(runtime, event as InputEvent);
-    }
-
-    const bucket = runtime.getRoutingBucket(claudeEvent);
-    if (bucket.length === 0) {
-      return undefined as CompositeReturnFor<E>;
-    }
-
-    const agentCheck = preToolUseAgentCheck(claudeEvent, event, tools);
-    const view = hookEventView(
-      runtime,
-      claudeEvent,
-      event,
-      tools,
-      agentCheck === undefined ? false : await agentCheck,
-    );
-    if (view === undefined) {
-      return undefined as CompositeReturnFor<E>;
-    }
-
     if (
       claudeEvent === "PreToolUse" &&
       (event as ToolCallEvent).toolName === "edit" &&
@@ -1421,13 +1524,318 @@ export function compositeHandlerFor<E extends CompositeDispatchEvent>(
       showHookNotices(runtime, ctx, pi, postCompactNotices(trigger, folded.outcomes));
     }
 
-    const context = { runtime, ctx, pi, attributedTo: folded.attributedTo, tools };
+    const context = {
+      runtime,
+      ctx,
+      pi,
+      attributedTo: folded.attributedTo,
+      tools,
+      otherServers: view.tool?.proxied?.otherServers === true,
+    };
     return (await adaptForEvent(claudeEvent, folded, view.event, context)) as CompositeReturnFor<E>;
   };
 
+  const handler = async (
+    event: CompositeEventFor<E>,
+    ctx: ExtensionContext,
+  ): Promise<CompositeReturnFor<E>> => {
+    if (capturedGeneration !== runtime.currentGeneration()) {
+      return undefined as CompositeReturnFor<E>;
+    }
+
+    if (claudeEvent === "PreToolUse") {
+      runtime.recordToolCall();
+      runtime.openCalls.begin(event as ToolCallEvent);
+      recordProxiedCall(runtime, event as ToolCallEvent, tools, () =>
+        toolEventMcpLiterals(runtime),
+      );
+    }
+
+    if (claudeEvent === "UserPromptSubmit") {
+      dropStalePromptContext(runtime, event as InputEvent);
+    }
+
+    const bucket = [
+      ...runtime.getRoutingBucket(claudeEvent),
+      ...(claudeEvent === "PreToolUse" ? usedUpAround(runtime, event as ToolCallEvent) : []),
+    ];
+    if (bucket.length === 0) {
+      return undefined as CompositeReturnFor<E>;
+    }
+
+    const agentCheck = preToolUseAgentCheck(claudeEvent, event, tools);
+    const views = hookEventViews(
+      runtime,
+      claudeEvent,
+      event,
+      tools,
+      agentCheck === undefined ? false : await agentCheck,
+    );
+    for (const view of views) {
+      // eslint-disable-next-line no-await-in-loop -- D-PO5-04: a view gives only what the views before it did not give, and no hook starts after a block
+      const answer: unknown = await judge(view, bucket, event, ctx);
+      if (answer !== undefined) {
+        return answer as CompositeReturnFor<E>;
+      }
+
+      passChangedArguments(view, event);
+    }
+
+    return undefined as CompositeReturnFor<E>;
+  };
+
   return claudeEvent === "PreToolUse"
-    ? markedOnExit(runtime, capturedGeneration, handler, now)
+    ? markedOnExit(runtime, capturedGeneration, passedOnExit(runtime, handler, tools), now)
     : handler;
+}
+
+// D-PO5-04: says at the end of a PreToolUse handler how its call goes on. A call that a
+// hook stopped never reaches a server, and any other one reaches it with the arguments
+// that the call has now.
+function passedOnExit<V, R>(
+  runtime: HooksRuntime,
+  handler: (event: V, ctx: ExtensionContext) => Promise<R>,
+  tools: HookToolView,
+): (event: V, ctx: ExtensionContext) => Promise<R> {
+  return async (event, ctx) => {
+    const answer: unknown = await handler(event, ctx);
+    const call = event as ToolCallEvent;
+    if (answer === undefined) {
+      runtime.openCalls.pass(call.toolCallId, () => sentArguments(call, tools));
+    } else {
+      runtime.openCalls.end(call.toolCallId);
+    }
+
+    return answer as R;
+  };
+}
+
+// D-PO5-04: why a call that a hook would change is stopped. pi-mcp-adapter sends the
+// arguments that it has, so nothing can change them so late. For a server in memory, the
+// hooks judge a call through the gateway `mcp` before it starts. For any other server, they
+// judge the next direct call in time when this one was the first direct one.
+function lateInputReason(
+  { memoryServers }: HookToolView,
+  { server, tool, isToolCall }: McpReachedCall,
+  caller: ReachingCall["caller"],
+): string {
+  if (!isToolCall) {
+    return "it changes the input of a call from another extension or from the page of an MCP app, and nothing can change that input.";
+  }
+
+  if (memoryServers.has(server)) {
+    return `it changes the input of this call, and the call did not show that it reaches this tool. Call the tool again through \`mcp\` with \`server\` set to ${JSON.stringify(server)} and \`tool\` set to ${JSON.stringify(tool)}.`;
+  }
+
+  switch (caller) {
+    case "new-direct":
+      return "it changes the input of this call, and the call did not show that it reaches this tool. Call the tool again in the same way.";
+    case "inside-proxy":
+      return "it changes the input of this call, and nothing can change the input of a call that pi-mcp-adapter makes inside a proxy tool.";
+    case "other":
+      return "it changes the input of this call, and nothing can change the input once pi-mcp-adapter has it.";
+  }
+}
+
+// D-PO5-04: the tools that the open call `toolCallId` of `toolName` asks for: each tool
+// that a call of a proxy can reach, and the called tool itself for any other call.
+function askedTools(
+  runtime: HooksRuntime,
+  tools: HookToolView,
+  toolCallId: string,
+  toolName: string,
+): readonly McpToolIdentity[] {
+  const call = runtime.proxiedCall(toolCallId);
+  return call === undefined
+    ? [tools.identify(toolName)]
+    : call.tools.map((proxied) => proxiedIdentity(toolName, proxied));
+}
+
+// D-PO5-04: the MCP server that a plugin declares under the key `key` of pi-mcp-adapter.
+function pluginServerOf(runtime: HooksRuntime, key: string): HookToolFacts["hookMcpServer"] {
+  return runtime.mcpServerFor({ piName: key, builtinServer: undefined, reachedServer: key });
+}
+
+// D-PO5-04: Claude Code's name of the server with the key `key` in pi-mcp-adapter. The key
+// of a plugin's server is that name and one more `_`. The key of a server that the user
+// configures is its name.
+function claudeServerName(
+  runtime: HooksRuntime,
+  { memoryServers }: HookToolView,
+  key: string,
+): string {
+  return memoryServers.has(key) || pluginServerOf(runtime, key) !== undefined
+    ? key.slice(0, -1)
+    : key;
+}
+
+// D-PO5-04: the tool that a call reaches on the server with the key `key`.
+function reachedIdentity(
+  runtime: HooksRuntime,
+  tools: HookToolView,
+  { server, tool }: ReachedToolName,
+): McpToolIdentity {
+  return reachedToolIdentity(
+    claudeToolName(claudeServerName(runtime, tools, server), tool),
+    server,
+  );
+}
+
+// D-PO5-04: what the check knows of a call that no tool call of Pi makes.
+const NO_OPEN_CALL: ReachingCall = {
+  toolCallIds: [],
+  ran: new Set(),
+  ranBefore: new Set(),
+  caller: "other",
+};
+
+// D-PO5-04: the outcomes `outcomes` without the input that a hook gives again. Such a hook
+// ran for the call before another extension changed its arguments (`ranBefore`), and nothing
+// can change them now. Its other answers count.
+function withoutRepeatedInput(
+  outcomes: readonly BucketOutcome[],
+  ranBefore: ReadonlySet<string>,
+): readonly BucketOutcome[] {
+  return outcomes.map((outcome) => {
+    const { entry, result } = outcome;
+    if (
+      result.kind !== "mutate" ||
+      result.updatedInput === undefined ||
+      !ranBefore.has(hookDedupeKey(entry))
+    ) {
+      return outcome;
+    }
+
+    hookDebugLog(
+      `dispatch: the input that a hook of ${entry.pluginId} gives for a second time does not count`,
+    );
+    return { entry, result: { ...result, updatedInput: undefined } };
+  });
+}
+
+/**
+ * D-PO5-04: the last check of a call of an MCP server, just before the server
+ * gets it. pi-mcp-adapter then gives the server and the tool's own name, so the
+ * `PreToolUse` hooks judge the tool that the call reaches, whatever name the call
+ * used and whoever made it. A hook that ran for the same call as a call of that tool
+ * does not run again, so the check has nothing to do for most calls, and then it
+ * gives nothing. The open call keeps the tool in each case, for the hooks after the
+ * call.
+ *
+ * A block stops the call, and so does a stop, which cannot end the turn here. A hook
+ * that changes the input stops the call too, and the model reads how to call the
+ * tool so that the hook runs before the call, when a call can do that. When another
+ * extension changed the arguments after the hooks, the hooks judge the changed ones, but
+ * the input that a hook gives again does not stop the call. The user reads the reason of a refused
+ * call that the model did not make, because its caller gets none.
+ *
+ * `now` is the clock that measures the check, which is no part of the call's duration
+ * (D-PG6-06).
+ */
+export function reachedToolCheckFor(
+  runtime: HooksRuntime,
+  capturedGeneration: number,
+  pi: ExtensionAPI,
+  executor: HookExecutor = routeHookHandler,
+  tools: HookToolView = createHookToolView(pi),
+  now: () => number = monotonicNow,
+): (call: McpReachedCall, ctx: ExtensionContext) => McpCallCheck | undefined {
+  return (call, ctx) => {
+    if (capturedGeneration !== runtime.currentGeneration()) {
+      return undefined;
+    }
+
+    const tool = reachedIdentity(runtime, tools, call);
+    const { toolCallIds, ran, ranBefore, caller } = call.isToolCall
+      ? runtime.openCalls.reach({ ...call, claudeName: tool.piName }, (toolCallId, toolName) =>
+          askedTools(runtime, tools, toolCallId, toolName),
+        )
+      : NO_OPEN_CALL;
+    const [toolCallId = call.requestId] = toolCallIds;
+    const event: ToolCallEvent = withToolFacts(
+      { type: "tool_call", toolCallId, toolName: tool.piName, input: { ...call.args } },
+      mcpServerFacts(runtime, tool),
+    );
+    const matcherFires = (entry: RoutingEntry): boolean =>
+      matcherFiresOnToolEvent(entry.matcher, tool);
+    const hooks = matchingHooks(
+      runtime.getRoutingBucket("PreToolUse"),
+      event,
+      ctx,
+      matcherFires,
+      tool,
+    ).filter((entry) => !ran.has(hookDedupeKey(entry)));
+    if (hooks.length === 0) {
+      return undefined;
+    }
+
+    // A stop shows its own notice.
+    const refusalFor = (reason: string | undefined, isShown = false): McpCallRefusal => {
+      if (reason === undefined) {
+        return {};
+      }
+
+      if (!call.isToolCall && !isShown) {
+        showHookNotices(runtime, ctx, pi, [reason]);
+      }
+
+      return { reason };
+    };
+
+    const judge = async (): Promise<McpCallRefusal | undefined> => {
+      const execute = eventExecutor(executor, runtime, ctx, pi);
+      const outcomes = await runHooks(runtime, hooks, (entry) => execute(entry, event));
+      const folded =
+        outcomes === undefined
+          ? NOOP_FOLD
+          : foldOutcomes(withoutRepeatedInput(outcomes, ranBefore));
+      const label = hookEventLabel("PreToolUse", event.toolName);
+      showHookNotices(runtime, ctx, pi, hookNotices("PreToolUse", label, folded));
+      sendToolContext(pi, label, folded.result);
+      const context = { runtime, ctx, pi, attributedTo: folded.attributedTo, tools };
+      const answer = await adaptToolCallResult(folded.result, event, context);
+      if (answer !== undefined) {
+        return refusalFor(answer.reason, folded.result.kind === "stop");
+      }
+
+      return isDeepStrictEqual(event.input, call.args)
+        ? undefined
+        : refusalFor(`${label} hook error: ${lateInputReason(tools, call, caller)}`);
+    };
+
+    return async () => {
+      const start = now();
+      const refusal = await judge();
+      runtime.leaveOutOfDurations(toolCallIds, now() - start);
+      return refusal;
+    };
+  };
+}
+
+/**
+ * D-PO5-04: shows the user the notice about a call that `reachedToolCheckFor` could not
+ * check, because pi-mcp-adapter's request could not be used.
+ */
+export function uncheckedCallReporterFor(
+  runtime: HooksRuntime,
+  capturedGeneration: number,
+  pi: ExtensionAPI,
+  tools: HookToolView,
+): (call: McpUncheckedCall, ctx: ExtensionContext) => void {
+  return (call, ctx) => {
+    if (capturedGeneration !== runtime.currentGeneration()) {
+      return;
+    }
+
+    showHookNotices(runtime, ctx, pi, () => {
+      const notice = uncheckedCallNotice(call, {
+        hooks: runtime.getRoutingBucket("PreToolUse"),
+        claudeServerName: (server) => claudeServerName(runtime, tools, server),
+        nameOf: (server) => pluginServerOf(runtime, server)?.name ?? server,
+      });
+      return notice === undefined ? [] : [notice];
+    });
+  };
 }
 
 /**
@@ -1594,16 +2002,49 @@ function isCancelledFailure(failed: boolean, ctx: ExtensionContext): boolean {
 // `isError` and sets the flag in its own `tool_result` handler, which Pi runs
 // after this extension's. Only its two MCP call failure codes count, and only
 // while it is the active implementation.
-const ADAPTER_FAILURE_CODES: ReadonlySet<string> = new Set(["tool_error", "call_failed"]);
+const CALL_FAILED_CODE = "call_failed";
+const ADAPTER_FAILURE_CODES: ReadonlySet<string> = new Set(["tool_error", CALL_FAILED_CODE]);
+
+function resultErrorCode({ details }: { readonly details?: unknown }): unknown {
+  return typeof details === "object" && details !== null && "error" in details
+    ? details.error
+    : undefined;
+}
+
+// D-PO5-04: the error codes of a proxy's call that reached the server: the two of
+// a failed call, and the two of a server that asked for an input it did not get.
+const REACHED_SERVER_CODES: ReadonlySet<unknown> = new Set([
+  ...ADAPTER_FAILURE_CODES,
+  "input_required_needs_ui",
+  "url_elicitation_required",
+]);
+
+// D-PO5-04: whether a call of a tool of a server in memory ended before the tool ran:
+// the adapter gives any other error code. The tool is unknown, the server is not
+// connected, or an extension or the user refused the call. No hook runs after such a
+// call, as Pi reports no result of a nested call that never started.
+function memoryToolNeverRan(event: ToolResultEvent, tool: McpToolIdentity): boolean {
+  const code = resultErrorCode(event);
+  return tool.memoryServer !== undefined && code !== undefined && !REACHED_SERVER_CODES.has(code);
+}
+
+// D-PO5-04: the codes of a call that pi-mcp-adapter refused, because an extension, a hook
+// just before the call, or the user denied it.
+const REFUSED_CODES: ReadonlySet<unknown> = new Set(["approval_denied", "approval_required"]);
+
+// D-PO5-04: whether no hook runs on the result `event` of the tool `tool`, because the tool
+// never ran. For a server with an entry, only a refusal shows that.
+function neverRan(event: ToolResultEvent, tool: McpToolIdentity, tools: HookToolView): boolean {
+  return (
+    memoryToolNeverRan(event, tool) ||
+    (REFUSED_CODES.has(resultErrorCode(event)) && tools.proxyRuleApplies())
+  );
+}
 
 // D-BG-404: reads the result's details first, so the proxy rule is read only
 // for a result that carries one of the adapter's failure codes.
 function adapterReportsFailure(event: ToolResultEvent, tools: HookToolView): boolean {
-  const details: unknown = event.details;
-  const code =
-    typeof details === "object" && details !== null && "error" in details
-      ? details.error
-      : undefined;
+  const code = resultErrorCode(event);
   return typeof code === "string" && ADAPTER_FAILURE_CODES.has(code) && tools.proxyRuleApplies();
 }
 
@@ -1656,6 +2097,9 @@ export function toolResultCompositeHandler(
     }
 
     const facts = takeToolFacts(runtime, piEvent, now);
+    const reached = runtime.openCalls.reachedBy(piEvent.toolCallId);
+    const asked = runtime.openCalls.wasAsked(piEvent.toolCallId);
+    const nested = runtime.openCalls.end(piEvent.toolCallId);
     const event = routedToolResult(piEvent, tools);
     const claudeEvent = event.isError ? "PostToolUseFailure" : "PostToolUse";
     const bucket = runtime.getRoutingBucket(claudeEvent);
@@ -1668,21 +2112,21 @@ export function toolResultCompositeHandler(
       return undefined;
     }
 
-    const verifiedName = event.isError ? undefined : adapterResultToolName(event.details);
+    const verified = event.isError ? undefined : adapterResultTool(event.details);
     const agentCheck = agentToolCheck(event, tools);
     const agentCall = agentCheck === undefined ? false : await agentCheck;
     if (agentCall && event.toolName === SUBAGENT_LAUNCH_TOOL_NAME) {
       return undefined;
     }
 
-    const seen = toolEventView(
-      event,
-      tools,
-      () => toolEventMcpLiterals(runtime),
+    const seen = toolResultView(runtime, event, tools, {
+      nested,
+      asked,
       agentCall,
-      verifiedName,
-    );
-    if (seen === undefined) {
+      reached,
+      verified,
+    });
+    if (seen === undefined || neverRan(event, seen.tool, tools)) {
       return undefined;
     }
 
@@ -1908,6 +2352,15 @@ function matchValue(claudeEvent: CompositeDispatchEvent, event: unknown): string
 interface HookEventView {
   readonly event: unknown;
   readonly tool: McpToolIdentity | undefined;
+  /** D-PO5-04: the runs of the hooks for the call, when it can run a hook again. */
+  readonly runs?: CallRuns;
+  /**
+   * D-PO5-04: the arguments that a proxy's call gives the tool. The event holds a
+   * copy of them, which the hooks can change.
+   */
+  readonly given?: Record<string, unknown>;
+  /** D-PO5-04: takes the key of each hook that runs for the view of an open call. */
+  readonly ran?: Set<string> | undefined;
 }
 
 function toolEventMcpLiterals(runtime: HooksRuntime): string[] {
@@ -1922,12 +2375,19 @@ function toolEventMcpLiterals(runtime: HooksRuntime): string[] {
   );
 }
 
+/** The key of the server and the tool's own name, as a result of the adapter gives them. */
+interface AdapterResultTool {
+  readonly server: string;
+  readonly tool: string;
+}
+
 /**
  * D-PG1-08: successful pi-mcp-adapter results name the server key and tool;
  * failed results name only the server. A successful PostToolUse event can
- * recover the full name; PostToolUseFailure needs a hook literal to do so.
+ * recover the full name; PostToolUseFailure needs a hook literal to do so, or the tool
+ * that the call reached (D-PO5-04).
  */
-function adapterResultToolName(details: unknown): string | undefined {
+function adapterResultTool(details: unknown): AdapterResultTool | undefined {
   if (
     typeof details !== "object" ||
     details === null ||
@@ -1939,7 +2399,43 @@ function adapterResultToolName(details: unknown): string | undefined {
     return undefined;
   }
 
-  return joinedAdapterToolName(details.server, details.tool);
+  return { server: details.server, tool: details.tool };
+}
+
+/** A tool event as the hooks see it, and its tool. */
+interface ToolEventView<T extends ToolCallEvent | ToolResultEvent> extends HookEventView {
+  readonly event: T;
+  readonly tool: McpToolIdentity;
+}
+
+// D-PO5-04: the request before a call, now or for an earlier call of the same Pi tool
+// (`reached`), or the call's result (`verified`), gives the tool's own name. Pi's name of
+// the tool can fold it, so Claude Code's name stands beside it. A result can come from any
+// extension, so its tool counts only when Pi's name can be a name of that tool. A cut name
+// of a direct tool gets its full name back (D-PG1-08).
+function directToolIdentity(
+  runtime: HooksRuntime,
+  piName: string,
+  tools: HookToolView,
+  { reached, verified }: Partial<Pick<ToolResultFacts, "reached" | "verified">>,
+): McpToolIdentity {
+  const tool = tools.identify(piName);
+  const literals = (): readonly string[] => toolEventMcpLiterals(runtime);
+  const named = verified ?? reached;
+  if (named === undefined || tool.builtinServer !== undefined) {
+    return recoverAdapterToolName(tool, literals);
+  }
+
+  const { server, tool: ownTool } = named;
+  const seen = recoverAdapterToolName(tool, literals, joinedAdapterToolName(server, ownTool));
+  const ownName = claudeToolName(claudeServerName(runtime, tools, server), ownTool);
+  const isProven = reached !== undefined || tool.memoryServer === server;
+  if (!isProven && !asksForReachedTool(tool, named)) {
+    return seen;
+  }
+
+  const told = { ...seen, reachedServer: server };
+  return claudeFormToolName(seen) === ownName ? told : { ...told, ownName };
 }
 
 /**
@@ -1951,28 +2447,24 @@ function adapterResultToolName(details: unknown): string | undefined {
  * custom tool event, whose `toolName` is any string, so the copy keeps the
  * event's type.
  *
- * No view, and so no hook, for a call pi-mcp-adapter's proxy makes while the
- * adapter is the active implementation (D-CF5-12, MHK-02). The shape check
- * comes first, so only a proxy-shaped call asks for the implementation
- * (D-P5-07), and a skipped call reads no tool.
+ * D-PO5-04: a tool of a server in memory can have a name in Pi that ends with a
+ * hash. Its hooks see that end as Pi has it, before and after the call. A hook
+ * whose literal has the whole name still runs, because the hash of the
+ * literal's tool is compared.
  *
  * HMAT-01: an `agentCall` (`agentToolCheck`) is seen as `Agent`, in a copy
  * that shares Pi's `input` and `content` and carries the `hookAgentCall` fact:
  * `launch` for a `subagent_launch` call, `single` for a `subagent` call
  * (D-RG4-02).
  */
-function toolEventView<T extends ToolCallEvent | ToolResultEvent>(
+function directToolView<T extends ToolCallEvent | ToolResultEvent>(
+  runtime: HooksRuntime,
   event: T,
   tools: HookToolView,
-  candidates: () => readonly string[],
   agentCall: boolean,
-  verifiedName?: string,
-): { readonly event: T; readonly tool: McpToolIdentity } | undefined {
-  if (isMcpProxyCall(event) && tools.proxyRuleApplies()) {
-    return undefined;
-  }
-
-  const tool = recoverAdapterToolName(tools.identify(event.toolName), candidates, verifiedName);
+  told: Partial<Pick<ToolResultFacts, "reached" | "verified">>,
+): ToolEventView<T> {
+  const tool = directToolIdentity(runtime, event.toolName, tools, told);
   if (agentCall) {
     return {
       event: withToolFacts(
@@ -1985,6 +2477,162 @@ function toolEventView<T extends ToolCallEvent | ToolResultEvent>(
 
   const toolName = event.toolName.startsWith("mcp__") ? claudeFormToolName(tool) : event.toolName;
   return { event: toolName === event.toolName ? event : { ...event, toolName }, tool };
+}
+
+// D-PO5-04: a call that asks a proxy for `proxied`, as a call of that tool with
+// the arguments `input`.
+function proxiedToolView<T extends ToolCallEvent | ToolResultEvent>(
+  event: T,
+  proxied: ProxiedTool,
+  input: Record<string, unknown>,
+): ToolEventView<T> {
+  const tool = proxiedIdentity(event.toolName, proxied);
+  return { event: { ...event, toolName: claudeFormToolName(tool), input }, tool };
+}
+
+// D-CF5-12, MHK-02: whether the event is a call pi-mcp-adapter's proxy makes while
+// the adapter is the active implementation. The shape check comes first, so only a
+// proxy-shaped call asks for the implementation (D-P5-07).
+function isSkippedProxyCall(event: ToolCallEvent | ToolResultEvent, tools: HookToolView): boolean {
+  return isMcpProxyCall(event, tools.memoryServers) && tools.proxyRuleApplies();
+}
+
+/**
+ * The views of a call before it runs, one for each tool that its hooks judge it
+ * as. A call that asks a proxy for a tool of a server in memory is a call of that
+ * tool, once for each server that it can reach when it names none, and each view has
+ * the arguments as the call gives them. The nested call that the adapter can make for
+ * it has no view, and so no hook. A nested call of another tool has one, and it gets
+ * back the arguments that the hooks changed for a server in memory (D-PO5-04). Any
+ * other call of a proxy has no view (D-CF5-12), and it reads no tool.
+ */
+function toolCallViews(
+  runtime: HooksRuntime,
+  event: ToolCallEvent,
+  tools: HookToolView,
+  agentCall: boolean,
+): readonly ToolEventView<ToolCallEvent>[] {
+  const call = runtime.proxiedCall(event.toolCallId);
+  if (call !== undefined) {
+    const { runs } = call;
+    const given = proxiedArguments(event);
+    runs?.keepChange(given, given);
+    return call.tools.map((proxied) => ({
+      ...proxiedToolView(event, proxied, { ...given }),
+      ...(runs !== undefined && { runs }),
+      given,
+    }));
+  }
+
+  if (judgedNestedTool(runtime, event, tools) !== undefined || isSkippedProxyCall(event, tools)) {
+    return [];
+  }
+
+  const around = proxiedCallAround(runtime, event);
+  const given = around?.runs?.takeGiven(event.input);
+  if (given !== undefined) {
+    replaceToolCallInput(event, given);
+  }
+
+  // Another tool can be nested here: a script that the proxy runs. Its call is no
+  // repetition, so all that its hooks give counts.
+  const isSameCall = given !== undefined || (around && asksForTool(around, event.toolName));
+  const reached = runtime.openCalls.knownTool(event.toolName);
+  const view = directToolView(runtime, event, tools, agentCall, { reached });
+  return [isSameCall && around?.runs !== undefined ? { ...view, runs: around.runs } : view];
+}
+
+// D-PO5-04: the proxy's call that issued the nested call `event`.
+function proxiedCallAround(
+  runtime: HooksRuntime,
+  { parentToolCallId }: ToolCallEvent,
+): ProxiedCall | undefined {
+  return parentToolCallId === undefined ? undefined : runtime.proxiedCall(parentToolCallId);
+}
+
+// D-PO5-04: the `once` hooks that the runs for the proxy's call around `event` used up.
+// They judged that call as one of a server in memory, so they still judge this one.
+function usedUpAround(runtime: HooksRuntime, event: ToolCallEvent): readonly RoutingEntry[] {
+  return proxiedCallAround(runtime, event)?.runs?.usedUp ?? [];
+}
+
+// D-PO5-04: gives the proxy the arguments that the hooks of `view` changed.
+function passChangedArguments({ event: seen, runs, given }: HookEventView, event: unknown): void {
+  if (runs === undefined || given === undefined) {
+    return;
+  }
+
+  const { input } = seen as ToolCallEvent;
+  if (!isDeepStrictEqual(input, given)) {
+    (event as { readonly input: Record<string, unknown> }).input.args = input;
+    runs.keepChange(given, input);
+  }
+}
+
+/** What the dispatch knows of a call when its result comes. */
+interface ToolResultFacts {
+  /** Whether the call issued a nested call. */
+  readonly nested: boolean;
+  /** D-PO5-04: whether pi-mcp-adapter asked about the call just before the server got it. */
+  readonly asked: boolean;
+  readonly agentCall: boolean;
+  /** D-PO5-04: the tool that the call reached. */
+  readonly reached: ReachedToolName | undefined;
+  /** The tool that the adapter's result names. */
+  readonly verified: AdapterResultTool | undefined;
+}
+
+/**
+ * The view of a call's result, or `undefined` when no hook runs on it. The hooks of
+ * a call that asked a proxy for a tool of a server in memory see the id of that
+ * call before and after it, also on the result of its nested call (D-PO5-04).
+ */
+function toolResultView(
+  runtime: HooksRuntime,
+  event: ToolResultEvent,
+  tools: HookToolView,
+  facts: ToolResultFacts,
+): ToolEventView<ToolResultEvent> | undefined {
+  const { nested, agentCall, reached, verified } = facts;
+  const judged = judgedNestedTool(runtime, event, tools);
+  if (judged !== undefined) {
+    const { parentToolCallId: toolCallId = event.toolCallId } = event;
+    const named = namedByResult(judged, event, reached);
+    return proxiedToolView({ ...event, toolCallId }, named, event.input);
+  }
+
+  const proxied = proxiedResultTool(runtime, event, tools, nested);
+  if (proxied !== undefined) {
+    const named = namedByResult(proxied, event, reached);
+    return proxiedToolView(event, named, proxiedArguments(event));
+  }
+
+  return isSkippedProxyCall(event, tools)
+    ? insideProxyView(runtime, event, tools, facts)
+    : directToolView(runtime, event, tools, agentCall, { reached, verified });
+}
+
+// D-PO5-04: the view of the result of a proxy's call that reached a server with an entry
+// inside the proxy, as a result of the tool that the adapter names. There is none when a
+// nested call followed, whose result has its own view, or when no tool ran. The adapter
+// gives `call_failed` also for arguments that it refused itself. It asks nobody about such
+// a call, and Claude Code runs no hook for one.
+function insideProxyView(
+  runtime: HooksRuntime,
+  event: ToolResultEvent,
+  tools: HookToolView,
+  { nested, asked }: Pick<ToolResultFacts, "nested" | "asked">,
+): ToolEventView<ToolResultEvent> | undefined {
+  const reached = adapterResultTool(event.details);
+  const code = resultErrorCode(event);
+  const isReached =
+    code === undefined || (REACHED_SERVER_CODES.has(code) && (asked || code !== CALL_FAILED_CODE));
+  if (nested || reached === undefined || !isReached) {
+    return undefined;
+  }
+
+  const tool = reachedIdentity(runtime, tools, reached);
+  return { event: { ...event, toolName: tool.piName, input: proxiedArguments(event) }, tool };
 }
 
 /**
@@ -2013,26 +2661,20 @@ function preToolUseAgentCheck(
   return claudeEvent === "PreToolUse" ? agentToolCheck(event as ToolCallEvent, tools) : undefined;
 }
 
-function hookEventView(
+function hookEventViews(
   runtime: HooksRuntime,
   claudeEvent: CompositeDispatchEvent,
   event: unknown,
   tools: HookToolView,
   agentCall: boolean,
-): HookEventView | undefined {
-  if (claudeEvent !== "PreToolUse") {
-    return { event, tool: undefined };
-  }
-
-  const seen = toolEventView(
-    event as ToolCallEvent,
-    tools,
-    () => toolEventMcpLiterals(runtime),
-    agentCall,
-  );
-  return seen === undefined
-    ? undefined
-    : { event: withToolFacts(seen.event, mcpServerFacts(runtime, seen.tool)), tool: seen.tool };
+): readonly HookEventView[] {
+  return claudeEvent === "PreToolUse"
+    ? toolCallViews(runtime, event as ToolCallEvent, tools, agentCall).map((seen) => ({
+        ...seen,
+        ran: runtime.openCalls.judgedAs(seen.event.toolCallId, seen.tool),
+        event: withToolFacts(seen.event, mcpServerFacts(runtime, seen.tool)),
+      }))
+    : [{ event, tool: undefined }];
 }
 
 /**

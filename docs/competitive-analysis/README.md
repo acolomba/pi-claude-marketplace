@@ -38,8 +38,8 @@ To compare this project with the closest one, read `anthara-pi-claude.md`. To un
 
 - **There are two approaches.** One group installs plugins and owns the installed copy, as we do. The other group reads what Claude Code already has on the machine and installs nothing.
 - **`@anthara/pi-claude` is the closest project to ours.** It installs from marketplaces with a full lifecycle. Its README claims a wider Claude surface than ours in several places, and its source is not public.
-- **`pi-code` is the most used project that reads in place.** A source review found that neither project covers all that the other covers. It runs output styles, saved option values, and a few agent fields that we do not, and it has no acquisition or lifecycle code. Its fork, `@magicyh/pi-code`, has the same plugin code and a different subagent runner. We run the same five hook handler types since runtime-gaps (D-RG11-01 to D-RG11-06, D-RG12-01 to D-RG12-05, D-RG13-01 to D-RG13-04, D-RG14-01 to D-RG14-05).
-- **The gaps that recur across projects are few.** They are output styles, plugin option values that a user sets, npm, archive, and command sources, and a plugin manager with tabs. Since runtime-gaps we run `SubagentStart` and `SubagentStop` (D-RG4-01 to D-RG4-05) and the `http`, `prompt`, `agent`, and `mcp_tool` hook handlers (D-RG11-01 to D-RG11-06, D-RG12-01 to D-RG12-05, D-RG13-01 to D-RG13-04, D-RG14-01 to D-RG14-05).
+- **`pi-code` is the most used project that reads in place.** A source review found that neither project covers all that the other covers. It runs output styles, the option values that the user saved in Claude Code, and a few agent fields that we do not, and it has no acquisition or lifecycle code. Its fork, `@magicyh/pi-code`, has the same plugin code and a different subagent runner. We run the same five hook handler types since runtime-gaps (D-RG11-01 to D-RG11-06, D-RG12-01 to D-RG12-05, D-RG13-01 to D-RG13-04, D-RG14-01 to D-RG14-05).
+- **The gaps that recur across projects are few.** They are output styles, npm, archive, and command sources, and a plugin manager with tabs. Since runtime-gaps we run `SubagentStart` and `SubagentStop` (D-RG4-01 to D-RG4-05) and the `http`, `prompt`, `agent`, and `mcp_tool` hook handlers (D-RG11-01 to D-RG11-06, D-RG12-01 to D-RG12-05, D-RG13-01 to D-RG13-04, D-RG14-01 to D-RG14-05).
 - **Two kinds of gap are out of scope by decision:** Claude Code's own setup read in place, and plugin formats other than Claude Code's.
 - **Workflows are the one component kind that only we install.**
 - **No project runs plugin hooks or MCP servers in a sandbox**, and Claude Code does not either. `one-code-extension` puts shell commands in a sandbox, which is the nearest thing in the field.
@@ -62,7 +62,7 @@ Each line ends with where the item stands for us. "Out of scope" refers to the s
 
 - npm and archive plugin sources: PSRC-01.
 - Command plugin sources, with stored consent: no item.
-- Plugin option values and a `configure` command: USRCFG-01.
+- Plugin option values and a `configure` command: run since plugin-options (D-PO-01 to D-PO-08). A form in the terminal is OPTFORM-01.
 - `http`, `prompt`, and `agent` hook handlers: run since runtime-gaps (D-RG11-01 to D-RG11-06, D-RG12-01 to D-RG12-05, D-RG13-01 to D-RG13-04). `agent` needs pi-subagents here.
 - `FileChanged`: HOOK-18. `SubagentStart` and `SubagentStop`: run since runtime-gaps (D-RG4-01 to D-RG4-05). Start context and a block also work in a foreground child of pi-subagents (D-FCH-01, D-FCH-04). A child under a capability ceiling that denies extensions gets neither (SAGAP-01).
 - `Notification`: runs for `idle_prompt` since runtime-gaps (D-RG9-01 to D-RG9-04). Pi has no source for the other notification types.
@@ -85,7 +85,7 @@ The full list of 16 items, with source lines, is in [pi-code.md](pi-code.md).
 - Arguments and `!` commands in a skill that the model starts: SKILLMODEL-01.
 - MCP servers with `headersHelper`, `ws`, or `sse`, with no companion extension: MCP-04 for `headersHelper`.
 - Agent fields `maxTurns`, `memory`, and `isolation`, and agents with no companion extension. `memory: user` and `memory: project` work since runtime-gaps (D-RG15-01). AGTMEM-01 is open for `memory: local`.
-- Plugin option values that the user saved in Claude Code: USRCFG-01 covers values set through us.
+- Plugin option values that the user saved in Claude Code: see PC-16 in `pi-code.md`. Values that the user saves through us run since plugin-options (D-PO-01 to D-PO-08).
 - A `/hooks` view of each resolved hook and its source: not in Claude Code as a plugin command. No item.
 - Claude Code's installs, standalone `.claude` content, and managed settings, read in place: out of scope.
 
@@ -107,7 +107,7 @@ The list of `pi-code` above applies, because the plugin code is the same. The fo
 ### `pi-homeport`
 
 - The context cost of each skill: Claude Code's `details` shows a projected token cost. No item.
-- MCP `headersHelper` and plugin option values from Claude Code: MCP-04, USRCFG-01.
+- MCP `headersHelper` and plugin option values from Claude Code: MCP-04, and PC-16 in `pi-code.md`.
 - One list of every MCP server with the reason one was left out: no item.
 - Claude Code's setup mirrored in place, toggles written back to Claude's settings, and control of single skills through `skillOverrides`: out of scope.
 
@@ -173,7 +173,7 @@ The lists below sort each open item by its relation to Claude Code, because Clau
 - **npm sources:** PSRC-01.
 - **Archive sources:** a zip over HTTPS with an optional `sha256` pin. PSRC-01.
 - **Command sources:** a command that the marketplace declares installs the plugin after the user accepts it. No item.
-- **`userConfig` values:** a dialog at install or enable, `/plugin configure`, and `install --config KEY=VALUE`. USRCFG-01.
+- **`userConfig` values:** closed in plugin-options (D-PO-01 to D-PO-08), except the dialog at install or enable, which is OPTFORM-01.
 - **`prompt` and `mcp_tool` hook handlers:** run since runtime-gaps (D-RG12-01 to D-RG12-05, D-RG14-01 to D-RG14-05). `mcp_tool` needs pi-mcp-adapter. What remains is a Pi gap: Pi's built-in MCP has no tool call for an extension. PRD row HOOK-20.
 - **`http` and `agent` hook handlers:** run since runtime-gaps (D-RG11-01 to D-RG11-06, D-RG13-01 to D-RG13-04). `agent` needs pi-subagents.
 - **`FileChanged`:** needs our own file watcher. PRD row HOOK-18.

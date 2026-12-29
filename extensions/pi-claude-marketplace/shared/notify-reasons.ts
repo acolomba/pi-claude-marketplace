@@ -130,9 +130,7 @@ type UnsupportedReason =
   | "unsupported component"
   | "no longer installable"
   // ANAME-07: a server needs a Claude Code MCP feature the adapter lacks.
-  | "unsupported mcp"
-  // D-PG10-06: a required plugin option has no default.
-  | "options not set";
+  | "unsupported mcp";
 
 /**
  * D-09: failure-class reasons -- an operation could not complete (permission /
@@ -193,7 +191,10 @@ export type FailureReason =
   // write. Install, enable, update, reinstall, and apply all refuse with them,
   // so they live in the shared failure group, as FIX-03's member does.
   | "workflow folder shared"
-  | "workflow name taken";
+  | "workflow name taken"
+  // D-PO1-08: an option value or key that the plugin's declared options refuse.
+  // The load, `list`, `info`, and `configure` share it.
+  | "invalid options";
 
 /**
  * D-102-06: author-declared install-time state -- a fact the plugin's OWN

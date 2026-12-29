@@ -87,3 +87,85 @@ Feature: Slash command fork
     Then the agent's model call 1 is offered these of the tools an agent can name:
       | tool |
       | read |
+
+  Scenario: A typed command that forks gives its child a saved value letter for letter (D-PO2-02)
+    Given the published plugin "demo" of the marketplace "fixtures" has the file ".claude-plugin/plugin.json" with this text:
+      """
+      {
+        "name": "demo",
+        "version": "1.0.0",
+        "userConfig": {
+          "note": { "type": "string", "title": "Note", "description": "A note.", "required": false }
+        }
+      }
+      """
+    Given the published plugin "demo" of the marketplace "fixtures" has the slash command "options" with this command file:
+      """
+      ---
+      description: Reports an option.
+      context: fork
+      background: false
+      ---
+
+      Note: ${user_config.note}
+      """
+    Given a config in scope user and layer base, with this text:
+      """
+      {
+        "pluginConfigs": { "demo@{home}/marketplaces/fixtures": { "options": { "note": "$ARGUMENTS $1 ${CLAUDE_PLUGIN_ROOT} !`touch option-ran`" } } }
+      }
+      """
+    Given the user has run "/claude:plugin reinstall demo@fixtures --scope project"
+    Given the user has reloaded pi
+    Given the scripted model plays these steps:
+      | reply  |
+      | Noted. |
+    When the user prompts "/demo:options"
+    Then the model receives these calls:
+      | call | role | text                                                               |
+      | 1    | user | task Note: $ARGUMENTS $1 ${CLAUDE_PLUGIN_ROOT} !`touch option-ran` |
+    Then the project has no file "option-ran"
+
+  Scenario: A fork that run_plugin_command starts gives its child a saved value letter for letter (D-PO2-02)
+    Given the published plugin "demo" of the marketplace "fixtures" has the file ".claude-plugin/plugin.json" with this text:
+      """
+      {
+        "name": "demo",
+        "version": "1.0.0",
+        "userConfig": {
+          "note": { "type": "string", "title": "Note", "description": "A note.", "required": false }
+        }
+      }
+      """
+    Given the published plugin "demo" of the marketplace "fixtures" has the slash command "options" with this command file:
+      """
+      ---
+      description: Reports an option.
+      context: fork
+      background: false
+      ---
+
+      Note: ${user_config.note}
+      """
+    Given a config in scope user and layer base, with this text:
+      """
+      {
+        "pluginConfigs": { "demo@{home}/marketplaces/fixtures": { "options": { "note": "$ARGUMENTS $1 ${CLAUDE_PLUGIN_ROOT} !`touch option-ran`" } } }
+      }
+      """
+    Given the user has run "/claude:plugin reinstall demo@fixtures --scope project"
+    Given the user has reloaded pi
+    Given the scripted model plays these steps:
+      | reply             | tool               | arguments                  |
+      |                   | run_plugin_command | {"command":"demo:options"} |
+      | The note is long. |                    |                            |
+      | Noted.            |                    |                            |
+    When the user prompts "Report the option."
+    Then the model receives these calls:
+      | call | role        | text                                                                                                          |
+      | 1    | user        | Report the option.                                                                                            |
+      | 2    | user        | task Note: $ARGUMENTS $1 ${CLAUDE_PLUGIN_ROOT} !`touch option-ran`                                            |
+      | 3    | user        | Report the option.                                                                                            |
+      | 3    | assistant   | tool call run_plugin_command {"command":"demo:options"}                                                       |
+      | 3    | tool result | run_plugin_command returned: Skill "demo:options" completed (forked execution).\n\nResult:\nThe note is long. |
+    Then the project has no file "option-ran"

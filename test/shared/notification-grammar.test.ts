@@ -348,6 +348,18 @@ const ROW_CASES = [
     },
     expected: "◍ alpha v1 (disabled)",
   },
+  {
+    plugin: {
+      status: "configured",
+      name: "alpha",
+      scope: "user",
+      version: "1",
+      reasons: [],
+      needsReload: false,
+      severity: "info",
+    },
+    expected: "● alpha v1 (configured)",
+  },
 ] as const satisfies readonly { plugin: ResolvedRow; expected: string }[];
 
 for (const { plugin, expected } of ROW_CASES) {
@@ -589,6 +601,31 @@ test("composes descriptions, hints, causes, leaks, and rollback failures in orde
     "    [skills] (rollback failed)",
     "      cause: rollback",
     "    [commands] (rollback failed)",
+  ]);
+});
+
+test("D-PO1-07: gives each cause of a list its own line with the same indent", () => {
+  // arrange
+  const plugin = {
+    status: "failed",
+    severity: "error",
+    name: "alpha",
+    reasons: ["invalid options"],
+    failure: {
+      cause: { causeChain: ["first", "second"], truncated: false, list: true },
+      leaks: [],
+      rollbackPartial: [],
+    },
+  } satisfies ResolvedRow<PluginFailedMessage>;
+
+  // act
+  const lines = composePluginLines(plugin, "user");
+
+  // assert
+  assert.deepStrictEqual(lines, [
+    "  ⊘ alpha (failed) {invalid options}",
+    "    cause: first",
+    "    cause: second",
   ]);
 });
 
@@ -1281,6 +1318,89 @@ test("renders no dependencies line for an unresolved row whose list is empty", (
     rendered,
     "● official [user] <no autoupdate>\n  ◌ alpha (remote)\n    components: not resolved",
   );
+});
+
+const URL_STATE = {
+  key: "url",
+  title: "Server URL",
+  required: true,
+  sensitive: false,
+  state: "set",
+} as const;
+
+test("D-PO3-06: renders the options line after dependencies and before notes, each state in words", () => {
+  // arrange
+  const message: PluginInfoMessage = {
+    kind: "plugin-info",
+    marketplaceName: "official",
+    marketplaceScope: "user",
+    marketplaceDetails: { autoupdate: false },
+    plugin: {
+      status: "installed",
+      name: "alpha",
+      componentsResolved: true,
+      components: { skills: ["a"] },
+      dependencies: ["dep@mp"],
+      options: [
+        URL_STATE,
+        { ...URL_STATE, key: "token", sensitive: true, state: "not-set" },
+        {
+          ...URL_STATE,
+          key: "depth",
+          required: false,
+          state: "not-usable",
+          reason: "depth: It takes a number between 1 and 5.",
+        },
+        {
+          ...URL_STATE,
+          key: "mode",
+          required: false,
+          state: "unreadable",
+          reason: "claude-plugins.json cannot be read",
+        },
+      ],
+      notes: ["a note"],
+    },
+  };
+
+  // act
+  const rendered = renderPluginInfo(message);
+
+  // assert
+  assert.equal(
+    rendered,
+    [
+      "● official [user] <no autoupdate>",
+      "  ● alpha (installed)",
+      "    skills: a",
+      "    dependencies: dep@mp",
+      "    options: url (required, set), token (required, sensitive, not set), depth (optional, not usable), mode (optional, claude-plugins.json cannot be read)",
+      "    note: a note",
+    ].join("\n"),
+  );
+});
+
+test("D-PO3-06: renders no options line for a row whose list is empty", () => {
+  // arrange
+  const message: PluginInfoMessage = {
+    kind: "plugin-info",
+    marketplaceName: "official",
+    marketplaceScope: "user",
+    marketplaceDetails: { autoupdate: false },
+    plugin: {
+      status: "installed",
+      name: "alpha",
+      componentsResolved: true,
+      components: { skills: ["a"] },
+      options: [],
+    },
+  };
+
+  // act
+  const rendered = renderPluginInfo(message);
+
+  // assert
+  assert.equal(rendered, "● official [user] <no autoupdate>\n  ● alpha (installed)\n    skills: a");
 });
 
 test("ADET-01: renders the stamped requires line after the components and before dependencies and notes", () => {
@@ -2648,6 +2768,37 @@ const RAW_SURFACE_ROWS: {
       "info",
     ],
   },
+  "plugin-options": {
+    surface: {
+      kind: "plugin-options",
+      plugin: "demo@tools",
+      unread: [],
+      lists: [
+        {
+          scopes: ["user"],
+          options: [
+            { key: "url", title: "Server URL", required: true, sensitive: false, state: "set" },
+            { key: "depth", title: "Depth", required: false, sensitive: false, state: "not-set" },
+            {
+              key: "token",
+              title: "API token",
+              required: true,
+              sensitive: true,
+              state: "not-set",
+            },
+          ],
+        },
+      ],
+    },
+    expectedArguments: [
+      "● tools [user]\n  ● demo\n" +
+        "    ● url (required, set)\n      Server URL\n" +
+        "    ● depth (optional, not set)\n      Depth\n" +
+        "    ● token (required, sensitive, not set)\n      API token\n\n" +
+        "Set values with /claude:plugin configure demo@tools KEY=VALUE.",
+      "info",
+    ],
+  },
   diagnostic: {
     surface: { kind: "diagnostic", header: "Warnings", lines: ["first", "second"] },
     expectedArguments: ["Warnings\n\nfirst\nsecond", "warning"],
@@ -2790,6 +2941,291 @@ test("AAP-04: formatRawSurface shows the default autoapply and every listed file
       "claude-plugins.json [project]: on",
     "info",
   ]);
+});
+
+const SET_VALUES_LINE = "\n\nSet values with /claude:plugin configure demo@tools KEY=VALUE.";
+
+for (const { title, option, text } of [
+  {
+    title: "a saved value that does not fit, with its reason",
+    option: {
+      key: "depth",
+      title: "Depth",
+      sensitive: false,
+      state: "not-usable",
+      reason: "depth: It takes a number between 1 and 5.",
+    },
+    text:
+      "    ● depth (optional, set) {invalid}\n      Depth\n" +
+      `      depth: It takes a number between 1 and 5.${SET_VALUES_LINE}`,
+  },
+  {
+    title: "a title with a line break, more spaces, and an escape character, on one line",
+    option: {
+      key: "url",
+      title: " Server\n  token \u001b (set)  ",
+      sensitive: false,
+      state: "set",
+    },
+    text: `    ● url (optional, set)\n      Server token (set)${SET_VALUES_LINE}`,
+  },
+  {
+    title: "a title without the marks that turn the direction of the row",
+    option: {
+      key: "url",
+      title: "\u202eSer\u061cver\u200e \u200f\u202a\u202b\u202c\u202dU\u2066R\u2067L\u2068\u2069",
+      sensitive: false,
+      state: "set",
+    },
+    text: `    ● url (optional, set)\n      Server URL${SET_VALUES_LINE}`,
+  },
+  {
+    title: "a title with a joined emoji as written",
+    option: {
+      key: "team",
+      title: "Team \u{1f469}\u200d\u{1f4bb}",
+      sensitive: false,
+      state: "set",
+    },
+    text: `    ● team (optional, set)\n      Team \u{1f469}\u200d\u{1f4bb}${SET_VALUES_LINE}`,
+  },
+  {
+    title: "an option whose title holds only direction marks by its key alone",
+    option: { key: "url", title: "\u202e \u2069", sensitive: false, state: "not-set" },
+    text: `    ● url (optional, not set)${SET_VALUES_LINE}`,
+  },
+  {
+    title: "a reason with a line break on one line",
+    option: {
+      key: "mode",
+      title: "Mode",
+      sensitive: false,
+      state: "not-usable",
+      reason: "mode must be one of: a\n  b",
+    },
+    text:
+      "    ● mode (optional, set) {invalid}\n      Mode\n" +
+      `      mode must be one of: a b${SET_VALUES_LINE}`,
+  },
+  {
+    title: "an option with an empty title by its key alone",
+    option: { key: "url", title: " \n", sensitive: false, state: "not-set" },
+    text: `    ● url (optional, not set)${SET_VALUES_LINE}`,
+  },
+  {
+    title: "a plugin with only sensitive options, with the command that sets a value",
+    option: { key: "token", title: "Token", sensitive: true, state: "not-set" },
+    text: `    ● token (optional, sensitive, not set)\n      Token${SET_VALUES_LINE}`,
+  },
+] as const) {
+  test(`D-PO3-05: formatRawSurface plugin-options shows ${title}`, () => {
+    // arrange
+    const surface = {
+      kind: "plugin-options",
+      plugin: "demo@tools",
+      lists: [{ scopes: ["user"], options: [{ ...option, required: false }] }],
+      unread: [],
+    } as const satisfies ResolvedRawSurface;
+
+    // act
+    const notifyArguments = formatRawSurface(surface, "/reload");
+
+    // assert
+    assert.deepStrictEqual(notifyArguments, [`● tools [user]\n  ● demo\n${text}`, "info"]);
+  });
+}
+
+const DEPTH_STATE = {
+  key: "depth",
+  title: "Depth",
+  required: false,
+  sensitive: false,
+  state: "not-set",
+} as const;
+
+const DEPTH_WAITS = {
+  ...DEPTH_STATE,
+  state: "unreadable",
+  reason: "claude-plugins.json cannot be read",
+} as const;
+
+const TOKEN_WAITS = {
+  key: "token",
+  title: "Token",
+  required: true,
+  sensitive: true,
+  state: "unreadable",
+  reason: "claude-plugins.secrets.json cannot be read",
+} as const;
+
+for (const { title, lists, unread, text } of [
+  {
+    title:
+      "shows that claude-plugins.json cannot be read in place of the state, and names the file",
+    lists: [{ scopes: ["user"], options: [DEPTH_WAITS] }],
+    unread: ["claude-plugins.json"],
+    text:
+      "● tools [user]\n  ● demo\n" +
+      "    ● depth (optional, claude-plugins.json cannot be read)\n      Depth\n\n" +
+      "Correct the user's claude-plugins.json, and then run /reload.",
+  },
+  {
+    title: "names the secrets file alone and not the command, beside an option that is set",
+    lists: [{ scopes: ["user"], options: [TOKEN_WAITS, URL_STATE] }],
+    unread: ["claude-plugins.secrets.json"],
+    text:
+      "● tools [user]\n  ● demo\n" +
+      "    ● token (required, sensitive, claude-plugins.secrets.json cannot be read)\n      Token\n" +
+      "    ● url (required, set)\n      Server URL\n\n" +
+      "Correct the user's claude-plugins.secrets.json, and then run /reload.",
+  },
+  {
+    title: "names claude-plugins.json before the secrets file while neither can be read",
+    lists: [{ scopes: ["user"], options: [TOKEN_WAITS, DEPTH_WAITS] }],
+    unread: ["claude-plugins.json", "claude-plugins.secrets.json"],
+    text:
+      "● tools [user]\n  ● demo\n" +
+      "    ● token (required, sensitive, claude-plugins.secrets.json cannot be read)\n      Token\n" +
+      "    ● depth (optional, claude-plugins.json cannot be read)\n      Depth\n\n" +
+      "Correct the user's claude-plugins.json, and then run /reload.\n" +
+      "Correct the user's claude-plugins.secrets.json, and then run /reload.",
+  },
+  {
+    title: "names a file once for two lists whose options wait for it",
+    lists: [
+      { scopes: ["project"], options: [TOKEN_WAITS] },
+      { scopes: ["user"], options: [TOKEN_WAITS, DEPTH_STATE] },
+    ],
+    unread: ["claude-plugins.secrets.json"],
+    text:
+      "● tools [project]\n  ● demo\n" +
+      "    ● token (required, sensitive, claude-plugins.secrets.json cannot be read)\n      Token\n\n" +
+      "● tools [user]\n  ● demo\n" +
+      "    ● token (required, sensitive, claude-plugins.secrets.json cannot be read)\n      Token\n" +
+      "    ● depth (optional, not set)\n      Depth\n\n" +
+      "Correct the user's claude-plugins.secrets.json, and then run /reload.",
+  },
+  {
+    title: "names both scopes for a shared option list",
+    lists: [{ scopes: ["project", "user"], options: [URL_STATE] }],
+    unread: [],
+    text: `● tools [project, user]\n  ● demo\n    ● url (required, set)\n      Server URL${SET_VALUES_LINE}`,
+  },
+  {
+    title: "names the scope of each of two lists",
+    lists: [
+      { scopes: ["project"], options: [URL_STATE] },
+      { scopes: ["user"], options: [DEPTH_STATE] },
+    ],
+    unread: [],
+    text:
+      "● tools [project]\n  ● demo\n    ● url (required, set)\n      Server URL\n\n" +
+      `● tools [user]\n  ● demo\n    ● depth (optional, not set)\n      Depth${SET_VALUES_LINE}`,
+  },
+  {
+    title: "names the scope without options beside a scope with options",
+    lists: [
+      { scopes: ["project"], options: [URL_STATE] },
+      { scopes: ["user"], options: [] },
+    ],
+    unread: [],
+    text:
+      "● tools [project]\n  ● demo\n    ● url (required, set)\n      Server URL\n\n" +
+      `demo@tools [user] has no options to set.${SET_VALUES_LINE}`,
+  },
+  {
+    title: "gives one sentence for a plugin without options",
+    lists: [{ scopes: ["user"], options: [] }],
+    unread: [],
+    text: "demo@tools has no options to set.",
+  },
+  {
+    title: "names a file that no option waits for before the command (D-PO4-02)",
+    lists: [{ scopes: ["user"], options: [URL_STATE] }],
+    unread: ["claude-plugins.secrets.json"],
+    text:
+      "● tools [user]\n  ● demo\n    ● url (required, set)\n      Server URL\n\n" +
+      "Correct the user's claude-plugins.secrets.json first, because its values cannot be read. " +
+      "Then set values with /claude:plugin configure demo@tools KEY=VALUE.",
+  },
+  {
+    title: "names no file for a plugin without options (D-PO4-02)",
+    lists: [{ scopes: ["user"], options: [] }],
+    unread: ["claude-plugins.secrets.json"],
+    text: "demo@tools has no options to set.",
+  },
+] as const) {
+  test(`D-PO3-05: formatRawSurface plugin-options ${title}`, () => {
+    // arrange
+    const surface = { kind: "plugin-options", plugin: "demo@tools", lists, unread } as const;
+
+    // act
+    const notifyArguments = formatRawSurface(surface, "/reload");
+
+    // assert
+    assert.deepStrictEqual(notifyArguments, [text, "info"]);
+  });
+}
+
+test("configure groups plugin options by marketplace and orders project before user", () => {
+  // arrange
+  const surface = {
+    kind: "plugin-options",
+    unread: [],
+    plugins: [
+      { plugin: "alpha@tools", lists: [{ scopes: ["user"], options: [URL_STATE] }] },
+      { plugin: "beta@tools", lists: [{ scopes: ["project"], options: [DEPTH_STATE] }] },
+      { plugin: "delta@tools", lists: [{ scopes: ["user"], options: [DEPTH_STATE] }] },
+      { plugin: "alpha@work", lists: [{ scopes: ["user"], options: [DEPTH_STATE] }] },
+    ],
+  } as const satisfies ResolvedRawSurface;
+
+  // act
+  const notifyArguments = formatRawSurface(surface, "/reload");
+
+  // assert
+  assert.deepStrictEqual(notifyArguments, [
+    "● tools [project]\n  ● beta\n    ● depth (optional, not set)\n      Depth\n\n" +
+      "● tools [user]\n  ● alpha\n    ● url (required, set)\n      Server URL\n" +
+      "  ● delta\n    ● depth (optional, not set)\n      Depth\n\n" +
+      "● work [user]\n  ● alpha\n    ● depth (optional, not set)\n      Depth",
+    "info",
+  ]);
+});
+
+test("configure gives one correction for the unread file across all plugins", () => {
+  // arrange
+  const surface = {
+    kind: "plugin-options",
+    unread: ["claude-plugins.json"],
+    plugins: [
+      { plugin: "alpha@tools", lists: [{ scopes: ["user"], options: [DEPTH_WAITS] }] },
+      { plugin: "beta@tools", lists: [{ scopes: ["user"], options: [DEPTH_WAITS] }] },
+    ],
+  } as const satisfies ResolvedRawSurface;
+
+  // act
+  const notifyArguments = formatRawSurface(surface, "/reload");
+
+  // assert
+  assert.deepStrictEqual(notifyArguments, [
+    "● tools [user]\n  ● alpha\n" +
+      "    ● depth (optional, claude-plugins.json cannot be read)\n      Depth\n" +
+      "  ● beta\n    ● depth (optional, claude-plugins.json cannot be read)\n      Depth\n\n" +
+      "Correct the user's claude-plugins.json, and then run /reload.",
+    "info",
+  ]);
+});
+
+test("configure reports an empty overview without a save command", () => {
+  // arrange
+  const surface = { kind: "plugin-options", unread: [], plugins: [] } as const;
+
+  // act
+  const notifyArguments = formatRawSurface(surface, "/reload");
+
+  // assert
+  assert.deepStrictEqual(notifyArguments, ["No installed plugins have options.", "info"]);
 });
 
 // RAWS-01 / D-06: nonempty usage joins the message with one blank line.

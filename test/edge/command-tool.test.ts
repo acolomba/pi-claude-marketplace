@@ -4,8 +4,12 @@ import { isDeepStrictEqual } from "node:util";
 
 import { It, mock, verify, when } from "strong-mock";
 
-import { registerCommandTool } from "../../extensions/pi-claude-marketplace/edge/command-tool.ts";
+import {
+  commandToolPorts,
+  registerCommandTool,
+} from "../../extensions/pi-claude-marketplace/edge/command-tool.ts";
 import { createForkRunner } from "../../extensions/pi-claude-marketplace/orchestrators/fork/run-fork.ts";
+import { RefusedPluginOptionError } from "../../extensions/pi-claude-marketplace/shared/errors-bridges.ts";
 import { captureDebugLog } from "../platform/debug-log-capture.ts";
 import { restoreEnvironmentAfter } from "../platform/process-environment.ts";
 import { createSubagentBusFake } from "../platform/subagent-bus-fake.ts";
@@ -77,6 +81,46 @@ interface Registration {
   readonly start: (ctx: ExtensionContext) => Promise<void>;
   readonly newSession: () => void;
 }
+
+test("D-PO2-01: the production ports list the staged commands of Pi, and expand a call through the given reads", async () => {
+  // arrange
+  const asked: string[] = [];
+  const ports = commandToolPorts({
+    getAgentDir: () => "/agent",
+    readFile: (file) => {
+      asked.push(file);
+      return Promise.resolve("---\ndescription: Deploys.\n---\n\nTo ${user_config.target}.");
+    },
+    optionsOf: (item) => {
+      asked.push(`${item.scope} ${item.kind} ${item.name}`);
+      return Promise.reject(new RefusedPluginOptionError("target", "a reason."));
+    },
+    token: () => "0f0f",
+  });
+  const request: CommandInvocationRequest = {
+    commands: [DEPLOY],
+    name: "demo:deploy",
+    typed: "/demo:deploy",
+    args: "",
+    cwd: "/workspace",
+    projectTrusted: true,
+    sessionId: "session-1",
+    thinkingLevel: "medium",
+    reloadCommand: undefined,
+  };
+
+  // act
+  const listed = await ports.list({ commands: [], cwd: "/workspace", projectTrusted: true });
+  const outcome = await ports.expand(request, "run_plugin_command");
+
+  // assert
+  assert.deepStrictEqual(listed, []);
+  assert.deepStrictEqual(outcome, {
+    kind: "refuse",
+    message: 'Plugin option "target" has no usable value. a reason.',
+  });
+  assert.deepStrictEqual(asked, [DEPLOY.sourceInfo.path, "project prompts demo:deploy"]);
+});
 
 /** A record that no call may start. */
 function idleRecord(): StartRecord {

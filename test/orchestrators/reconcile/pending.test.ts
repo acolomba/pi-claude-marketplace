@@ -352,7 +352,7 @@ for (const { reported, files } of invalidConfigRows) {
           `Some operations have failed.\n\n` +
           `⊘ ${reported} [project] (failed) {invalid manifest}\n` +
           `  ⊘ ${reported} (failed) {invalid manifest}\n` +
-          "    cause: JSON parse failed: Expected property name or '}' in JSON at position 1 (line 1 column 2)\n\n" +
+          "    cause: JSON parse failed at line 1, column 2\n\n" +
           "Reconcile pending: 2 failures",
         severity: "error",
       },
@@ -487,7 +487,7 @@ test("MSG-GR-3: a failed configuration block sorts among the plan blocks by name
         "Some operations have failed.\n\n" +
         "⊘ claude-plugins.json [project] (failed) {invalid manifest}\n" +
         "  ⊘ claude-plugins.json (failed) {invalid manifest}\n" +
-        "    cause: JSON parse failed: Expected property name or '}' in JSON at position 1 (line 1 column 2)\n\n" +
+        "    cause: JSON parse failed at line 1, column 2\n\n" +
         "● zzz-mp [user] (will add)\n  ● pp (will install)\n\n" +
         "Reconcile pending: 2 failures, 2 successes\n\n/claude:plugin apply to make these changes",
       severity: "error",

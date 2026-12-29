@@ -18,8 +18,11 @@ import {
   type LoadSurface,
   type MarketplaceNotificationMessage,
   type MarketplaceStatus,
+  type McpOptionBlockedNotice,
+  type McpOptionBlockedReason,
   type NotificationMessage,
   type PluginAvailableMessage,
+  type PluginConfiguredMessage,
   type PluginDisabledMessage,
   type PluginFailedMessage,
   type PluginInfoRow,
@@ -28,6 +31,8 @@ import {
   type PluginNotificationMessage,
   type PluginPartiallyInstalledMessage,
   type PluginPartiallyUpgradableMessage,
+  type PluginOptionsSurface,
+  type PluginOptionState,
   type PluginPathSkippedSurface,
   type PluginReinstalledMessage,
   type PluginRemoteMessage,
@@ -71,6 +76,12 @@ void ({
 } satisfies ReconcilePendingEmptyMessage);
 // @ts-expect-error D-08 / D-14: a pending empty message names the command that found nothing.
 void ({ kind: "reconcile-pending-empty" } satisfies ReconcilePendingEmptyMessage);
+void ({
+  marketplaces: [],
+  unsetOptions: { count: 2, required: 1 },
+} satisfies CascadeNotificationMessage);
+// @ts-expect-error D-PO3-02: the count of unset options names the required ones too.
+void ({ marketplaces: [], unsetOptions: { count: 2 } } satisfies CascadeNotificationMessage);
 // @ts-expect-error retained workflow observations carry facts, not formatted lines.
 void ({ marketplaces: [], retainedWorkflows: ["staging"] } satisfies CascadeNotificationMessage);
 void ({
@@ -186,13 +197,13 @@ const EXPECTED_REASONS = [
   "already added",
   "requires mcp",
   "requires builtin mcp",
-  "options not set",
   "git missing",
   "hook type mismatch",
   "hook matcher mismatch",
   "workflow folder shared",
   "workflow name taken",
   "workflow kept",
+  "invalid options",
 ] as const;
 
 const EXPECTED_STATUS_TOKENS = [
@@ -223,6 +234,7 @@ const EXPECTED_STATUS_TOKENS = [
   "partially-upgradable",
   "partially-available",
   "remote",
+  "configured",
 ] as const;
 
 const EXPECTED_PLUGIN_STATUSES = [
@@ -246,6 +258,7 @@ const EXPECTED_PLUGIN_STATUSES = [
   "partially-upgradable",
   "partially-available",
   "remote",
+  "configured",
 ] as const;
 
 const EXPECTED_MARKETPLACE_STATUSES = [
@@ -358,6 +371,23 @@ void ({
 } satisfies PluginReinstalledMessage);
 // @ts-expect-error UPR-02: the commits travel together, so one side alone is no VersionCommits
 void ({ from: "a".repeat(40) } satisfies VersionCommits);
+// D-PO1-07: a configured row states its severity and its reload need, and may carry one cause.
+void ({
+  status: "configured",
+  name: "demo",
+  version: "1.0.0",
+  scope: "user",
+  reasons: ["unreadable"],
+  cause: new Error("mcp-adapter.json cannot be read"),
+  severity: "warning",
+  needsReload: true,
+} satisfies PluginConfiguredMessage);
+void ({
+  status: "configured",
+  name: "demo",
+  severity: "info",
+  // @ts-expect-error D-PO1-07: a configured row without its reload need is refused
+} satisfies PluginConfiguredMessage);
 // UPR-03: the three rows that can show a move carry `from` and `commits` beside `version`.
 void ({
   status: "reinstalled",
@@ -514,6 +544,82 @@ void ({ kind: "usage-info", usage: "Usage: x" } satisfies UsageInfoSurface);
 void ({ kind: "usage-error", message: "Unknown plugin" } satisfies UsageErrorSurface);
 // @ts-expect-error D-01: a usage surface is not a NotificationMessage
 void ({ kind: "usage-info", usage: "Usage: x" } satisfies NotificationMessage);
+const blockedServer = {
+  kind: "option-blocked",
+  scope: "user",
+  file: "mcp-adapter.json",
+  plugin: "demo",
+  marketplace: "tools",
+  server: "srv",
+  names: ["token"],
+} as const;
+void ({
+  unreadable: true,
+  refused: true,
+  "too-long": true,
+  unset: true,
+  "home-path": true,
+} satisfies Record<McpOptionBlockedReason, true>);
+// @ts-expect-error D-PO5-01: a server gets a saved secret in each field, so none waits for it
+void ({ ...blockedServer, reason: "secret" } satisfies McpOptionBlockedNotice);
+void ({
+  ...blockedServer,
+  reason: "unset",
+  // @ts-expect-error D-PO4-04: no member tells which keys are secrets
+  sensitive: ["token"],
+} satisfies McpOptionBlockedNotice);
+void ({
+  ...blockedServer,
+  reason: "unset",
+  // @ts-expect-error D-PO4-05: a notice has no member for a value
+  values: ["marked"],
+} satisfies McpOptionBlockedNotice);
+const optionIdentity = { key: "url", title: "Server URL", required: true, sensitive: false };
+void ({ ...optionIdentity, state: "not-set" } satisfies PluginOptionState);
+void ({ ...optionIdentity, state: "not-usable", reason: "url" } satisfies PluginOptionState);
+// @ts-expect-error D-PO3-05: a value that does not fit carries its reason
+void ({ ...optionIdentity, state: "not-usable" } satisfies PluginOptionState);
+void ({
+  ...optionIdentity,
+  state: "unreadable",
+  reason: "claude-plugins.json cannot be read",
+} satisfies PluginOptionState);
+void ({
+  kind: "plugin-options",
+  plugin: "demo@tools",
+  unread: ["claude-plugins.secrets.json"],
+  lists: [{ scopes: ["user"], options: [{ ...optionIdentity, state: "set" }] }],
+} satisfies PluginOptionsSurface);
+// @ts-expect-error D-PO4-02: a list names the files that cannot be read, also none
+void ({ kind: "plugin-options", plugin: "demo@tools", lists: [] } satisfies PluginOptionsSurface);
+void ({
+  kind: "plugin-options",
+  plugins: [{ plugin: "demo@tools", lists: [{ scopes: ["project"], options: [] }] }],
+  unread: [],
+} satisfies PluginOptionsSurface);
+void ({
+  kind: "plugin-options",
+  // @ts-expect-error A group always identifies the plugin whose lists follow.
+  plugins: [{ lists: [] }],
+  unread: [],
+} satisfies PluginOptionsSurface);
+// @ts-expect-error D-PO1-09: an option has no member for its value
+void ({ ...optionIdentity, state: "set", value: "marked" } satisfies PluginOptionState);
+void ({
+  status: "installed",
+  name: "demo",
+  componentsResolved: true,
+  components: {},
+  options: [{ ...optionIdentity, state: "set" }],
+} satisfies PluginInfoRow);
+void ({
+  status: "installed",
+  name: "demo",
+  componentsResolved: true,
+  components: {},
+  // @ts-expect-error D-PO1-09: an option of an info row has no member for its value
+  options: [{ ...optionIdentity, state: "set", value: "marked" }],
+} satisfies PluginInfoRow);
 void ({ kind: "diagnostic", header: "Warnings", lines: ["first"] } satisfies DiagnosticSurface);
 void ({ kind: "diagnostic", header: "Warnings", lines: [] } satisfies DiagnosticSurface);
 void ({
@@ -750,6 +856,17 @@ describe("isScopeBearingListRow", () => {
       expected: true,
     },
     {
+      name: "D-PO1-07: recognizes a configured row as not list-scope-bearing",
+      row: {
+        status: "configured",
+        name: "alpha",
+        scope: "project",
+        severity: "info",
+        needsReload: true,
+      } satisfies PluginNotificationMessage,
+      expected: false,
+    },
+    {
       name: "recognizes a will-update row as not list-scope-bearing",
       row: {
         status: "will update",
@@ -883,6 +1000,17 @@ describe("pluginVersion", () => {
     {
       title: "returns the version field for a disabled row",
       row: { status: "disabled", name: "a", version: "1.0", severity: "info", needsReload: false },
+      expectedVersion: "1.0",
+    },
+    {
+      title: "returns the version field for a configured row",
+      row: {
+        status: "configured",
+        name: "a",
+        version: "1.0",
+        severity: "info",
+        needsReload: false,
+      },
       expectedVersion: "1.0",
     },
     {

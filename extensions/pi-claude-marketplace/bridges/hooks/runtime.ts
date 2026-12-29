@@ -2,10 +2,13 @@ import { usesNetwork } from "../../domain/components/hooks/handler-types.ts";
 import { activeAgentName, isSubagentChild } from "../../platform/subagent-child.ts";
 import { hookDebugLog } from "../../shared/debug-log.ts";
 
+import { createCallRuns } from "./call-runs.ts";
 import { findMcpServer, hookMcpServerKey } from "./mcp-server-table.ts";
+import { createOpenCalls } from "./open-calls.ts";
 
 import type { BucketAEvent } from "../../domain/components/hook-events.ts";
 import type { McpToolIdentity } from "../../domain/components/hooks/builtin-mcp-tool-names.ts";
+import type { ProxiedTool } from "../../domain/components/hooks/proxied-tool-names.ts";
 import type { ScopedLocations } from "../../persistence/locations.ts";
 import type {
   AssistantMessage,
@@ -15,9 +18,11 @@ import type {
   SessionStartEvent,
 } from "../../platform/pi-api.ts";
 import type { Scope } from "../../shared/types.ts";
+import type { CallRuns } from "./call-runs.ts";
 import type { ChildRootSession } from "./child-root-session.ts";
 import type { ChildLike, TimerLadder } from "./exec-timer.ts";
 import type { McpServerEntry } from "./mcp-server-table.ts";
+import type { OpenCalls } from "./open-calls.ts";
 import type { HookMcpServer } from "./payloads/tool-event-facts.ts";
 import type {
   CacheEntry,
@@ -144,6 +149,19 @@ export interface HooksRuntimePidEntry {
   readonly marketplace: string;
   readonly plugin: string;
   readonly spawnedAt: string;
+}
+
+/** A call that asks a proxy of pi-mcp-adapter for a tool of a server in memory (D-PO5-04). */
+export interface ProxiedCall {
+  /** The tools that the call can ask for, one for each server that it can reach. */
+  readonly tools: readonly ProxiedTool[];
+  /** Whether the call issued a nested call. */
+  readonly nested: boolean;
+  /**
+   * What the hooks gave for the call. A second nested call is a call of its own, such
+   * as one that a script makes, so there is no record for it.
+   */
+  readonly runs?: CallRuns;
 }
 
 /** Result of advancing the shared Stop re-entry counter. */
@@ -382,8 +400,26 @@ export interface HooksRuntime {
    */
   readonly takeToolDuration: (toolCallId: string, now: number) => number | undefined;
   /**
+   * D-PO5-04: leaves `milliseconds` out of the durations of the calls `toolCallIds`,
+   * which waited for their hooks that long after Pi started them.
+   */
+  readonly leaveOutOfDurations: (toolCallIds: readonly string[], milliseconds: number) => void;
+  /**
+   * D-PO5-04: keeps the tools that the call `toolCallId` can ask a proxy for,
+   * one for each server in memory that it can reach. The `PreToolUse` hooks judge
+   * that call as a call of each of them.
+   */
+  readonly recordProxiedCall: (toolCallId: string, tools: readonly ProxiedTool[]) => void;
+  /** D-PO5-04: notes that the call `toolCallId`, when it is a kept one, issued a nested call. */
+  readonly recordNestedCall: (toolCallId: string) => void;
+  /** D-PO5-04: what `recordProxiedCall` kept for the call `toolCallId`. */
+  readonly proxiedCall: (toolCallId: string) => ProxiedCall | undefined;
+  /** D-PO5-04: the MCP tool calls that have not ended, and the hooks that ran for them. */
+  readonly openCalls: OpenCalls;
+  /**
    * D-PG6-06: drops the mark of every call and the last top-level mark, so a
-   * call that never ends keeps none.
+   * call that never ends keeps none. It drops the tools of `recordProxiedCall`
+   * and the calls of `openCalls` too.
    */
   readonly clearToolCallMarks: () => void;
   readonly recordUserInput: () => void;
@@ -569,6 +605,8 @@ export function createHooksRuntime({
   let capNotifiedThisSession = false;
   const shownStartFailures = new Set<string>();
   const toolCallMarks = new Map<string, number>();
+  const proxiedCalls = new Map<string, ProxiedCall>();
+  const openCalls = createOpenCalls();
   let lastTopLevelMark = Number.NEGATIVE_INFINITY;
   let childIdentity: ChildIdentity = { kind: "unavailable" };
   let childIdentitySessionId: string | undefined;
@@ -603,6 +641,8 @@ export function createHooksRuntime({
 
   function clearToolCallMarks(): void {
     toolCallMarks.clear();
+    proxiedCalls.clear();
+    openCalls.clear();
     lastTopLevelMark = Number.NEGATIVE_INFINITY;
   }
 
@@ -628,6 +668,7 @@ export function createHooksRuntime({
     childReports,
     startSignal: foreground?.ended,
     childSession,
+    openCalls,
     isOpen(): boolean {
       return foreground?.isOpen() ?? true;
     },
@@ -874,6 +915,35 @@ export function createHooksRuntime({
 
       toolCallMarks.delete(toolCallId);
       return Math.max(0, Math.round(now - Math.max(mark, lastTopLevelMark)));
+    },
+
+    leaveOutOfDurations(toolCallIds: readonly string[], milliseconds: number): void {
+      for (const toolCallId of toolCallIds) {
+        const mark = toolCallMarks.get(toolCallId);
+        if (mark !== undefined) {
+          toolCallMarks.set(toolCallId, Math.max(mark, lastTopLevelMark) + milliseconds);
+        }
+      }
+    },
+
+    recordProxiedCall(toolCallId: string, tools: readonly ProxiedTool[]): void {
+      proxiedCalls.set(toolCallId, { tools, nested: false, runs: createCallRuns() });
+    },
+
+    recordNestedCall(toolCallId: string): void {
+      const call = proxiedCalls.get(toolCallId);
+      if (call !== undefined) {
+        const { runs, ...kept } = call;
+        proxiedCalls.set(toolCallId, {
+          ...kept,
+          nested: true,
+          ...(!call.nested && runs !== undefined && { runs }),
+        });
+      }
+    },
+
+    proxiedCall(toolCallId: string): ProxiedCall | undefined {
+      return proxiedCalls.get(toolCallId);
     },
 
     clearToolCallMarks,

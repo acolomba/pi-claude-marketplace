@@ -3,6 +3,7 @@
 import { mkdir, writeFile } from "node:fs/promises";
 import path from "node:path";
 
+import { optionOwnerOf } from "../../extensions/pi-claude-marketplace/persistence/option-owner.ts";
 import { STATE_SCHEMA_VERSION } from "../../extensions/pi-claude-marketplace/persistence/state-io.ts";
 
 import type {
@@ -58,6 +59,16 @@ export function stateFor(
       catalog: marketplaceRecord("catalog", scope, sourceRoot, plugins),
     },
   };
+}
+
+/**
+ * The key under which the user's `claude-plugins.json` holds the option values
+ * of the plugin `id`, whose marketplace is the folder `sourceRoot` (D-PO-06).
+ */
+export function savedKey(id: string, sourceRoot: string): string {
+  const at = id.lastIndexOf("@");
+  const origin = marketplaceRecord(id.slice(at + 1), "user", sourceRoot, {});
+  return optionOwnerOf(id.slice(0, at), origin).key;
 }
 
 export async function seedState(extensionRoot: string, state: ExtensionState): Promise<void> {

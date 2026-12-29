@@ -23,11 +23,18 @@
 // it names that tool: an `mcp__` spelling with another server's prefix names
 // only a tool with that own name, and every other spelling names the tool when
 // it ends in the tool's name or is the adapter's cut form of it.
+//
+// D-PO5-04: a server that this session registered in memory gives its tools
+// other names, which only the registered keys show. The hooks' view places a
+// direct call on its key, the own proxy of a key names that key, and a limit
+// whose server name holds `__` is read again for each key that it names.
 
 import {
+  cutNameMayBe,
   isMcpProxyToolName,
   looksLikeCutAdapterToolName,
   MCP_TOOL_PREFIX,
+  memoryProxyKey,
   recoverAdapterToolName,
   SEGMENT_SEPARATOR,
   serverPrefixNames,
@@ -87,7 +94,8 @@ function limitsEveryServer(limit: McpLimit): boolean {
 }
 
 // Whether `limit` names `tool`, as a hook matcher's literal or server prefix
-// names it (D-P5-04, D-PG1-08).
+// names it (D-P5-04, D-PG1-08). A name with a hash of a server in memory also
+// counts when it can be the limited tool (D-PO5-04).
 function mcpLimitNames(limit: McpLimit, tool: McpToolIdentity): boolean {
   if (limitsEveryServer(limit)) {
     return true;
@@ -95,7 +103,26 @@ function mcpLimitNames(limit: McpLimit, tool: McpToolIdentity): boolean {
 
   return limit.tool === undefined
     ? serverPrefixNames(`${MCP_TOOL_PREFIX}${limit.server}${SEGMENT_SEPARATOR}`, tool)
-    : toolLiteralNames(limit.rule, tool);
+    : toolLiteralNames(limit.rule, tool) || cutNameMayBe(limit.rule, tool);
+}
+
+// D-PO5-04: the first `__` of a rule ends its server's name, so a rule does not
+// show a server whose own name holds `__`. The registered keys do. These are the
+// limits that `limit` sets on a server of `memoryServers` when its rule names
+// that server, or a tool of it.
+function memoryLimits(limit: McpLimit, memoryServers: ReadonlySet<string>): McpLimit[] {
+  return [...memoryServers].flatMap((key): McpLimit[] => {
+    const server = key.slice(0, -1);
+    const wholeServer = `${MCP_TOOL_PREFIX}${server}`;
+    const toolPrefix = `${wholeServer}${SEGMENT_SEPARATOR}`;
+    if (limit.rule === wholeServer || limit.rule === `${toolPrefix}*`) {
+      return [{ ...limit, server, tool: undefined }];
+    }
+
+    return limit.rule.startsWith(toolPrefix)
+      ? [{ ...limit, server, tool: limit.rule.slice(toolPrefix.length) }]
+      : [];
+  });
 }
 
 function canonical(name: string): string {
@@ -123,10 +150,20 @@ type ProxyCall =
 const NO_PROXY_CALL: ProxyCall = { kind: "none" };
 
 // A namespace proxy reaches its own server and reads only `input.tool`; it
-// calls nothing for a tool that is empty or not a string.
-function namespaceProxyCall(toolName: string, tool: unknown): ProxyCall {
+// calls nothing for a tool that is empty or not a string. The own proxy of a
+// registered key shows that key, also when its namespace is a hash (D-PO5-04).
+function namespaceProxyCall(
+  toolName: string,
+  tool: unknown,
+  memoryServers: ReadonlySet<string>,
+): ProxyCall {
   if (typeof tool !== "string" || tool === "") {
     return NO_PROXY_CALL;
+  }
+
+  const key = memoryProxyKey(toolName, memoryServers);
+  if (key !== undefined) {
+    return { kind: "call", tool, scope: { kind: "key", key } };
   }
 
   const namespace = toolName.slice(MCP_TOOL_PREFIX.length);
@@ -143,7 +180,7 @@ function namespaceProxyCall(toolName: string, tool: unknown): ProxyCall {
 // `action` and no `cancelTask`, and reads an empty `server` as no server. Pi
 // coerces the model's own input to strings, so a tool or server that is not
 // a string comes from a hook's rewrite, and the judge refuses it.
-function proxyCall(toolName: string, input: object): ProxyCall {
+function proxyCall(toolName: string, input: object, memoryServers: ReadonlySet<string>): ProxyCall {
   const { tool, server, action, cancelTask } = input as {
     readonly tool?: unknown;
     readonly server?: unknown;
@@ -151,7 +188,7 @@ function proxyCall(toolName: string, input: object): ProxyCall {
     readonly cancelTask?: unknown;
   };
   if (toolName.startsWith(MCP_TOOL_PREFIX)) {
-    return namespaceProxyCall(toolName, tool);
+    return namespaceProxyCall(toolName, tool, memoryServers);
   }
 
   const shown = String(tool);
@@ -261,9 +298,15 @@ function proxyRefusal(
     : refuse(call.tool);
 }
 
-// Whether pi-mcp-adapter registered `tool`. Pi's commands are read here and not
-// in the probe, because the probe answers a failed read as no adapter.
-function isAdapterTool(pi: PiTools, tool: ListedTool): boolean {
+/**
+ * D-RG17-06: whether pi-mcp-adapter registered `tool`, whatever its name is. Pi's
+ * commands are read here and not in the probe, because the probe answers a
+ * failed read as no adapter. A read that throws throws.
+ */
+export function isAdapterTool(
+  pi: Pick<PiTools, "getCommands">,
+  tool: ReturnType<PiTools["getAllTools"]>[number],
+): boolean {
   const commands = pi
     .getCommands()
     .filter((command) => command.sourceInfo.path === tool.sourceInfo.path);
@@ -299,7 +342,8 @@ function directMcpRefusal(
  * is open, Pi's tool list is read for an MCP-shaped call, and under `mcp__*`
  * for every call but one of the gateway `mcp` that calls no tool. Pi's
  * commands are read only under `mcp__*`, for a listed tool whose name has no
- * `mcp__`. A read that throws throws (D-RG17-06).
+ * `mcp__`. A read that throws throws (D-RG17-06). The keys that the session
+ * registered in memory are read only while an MCP limit is open (D-PO5-04).
  */
 export function mcpRefusal(
   pi: PiTools,
@@ -308,13 +352,18 @@ export function mcpRefusal(
   event: ToolCallEvent,
   refuse: McpRefuse,
 ): ToolCallEventResult | undefined {
-  const mcpLimits = limits.filter((limit) => limit.kind === "mcp");
-  const proxy = isMcpProxyToolName(event.toolName)
-    ? proxyCall(event.toolName, event.input)
-    : NO_PROXY_CALL;
+  const written = limits.filter((limit) => limit.kind === "mcp");
+  if (written.length === 0) {
+    return undefined;
+  }
+
+  const { memoryServers } = view;
+  const mcpLimits = written.flatMap((limit) => [limit, ...memoryLimits(limit, memoryServers)]);
+  const isProxy = isMcpProxyToolName(event.toolName, memoryServers);
+  const proxy = isProxy ? proxyCall(event.toolName, event.input, memoryServers) : NO_PROXY_CALL;
   const mcpShaped = proxy.kind !== "none" || event.toolName.startsWith(MCP_TOOL_PREFIX);
-  const bySource = mcpLimits.some(limitsEveryServer) && !isMcpProxyToolName(event.toolName);
-  if (mcpLimits.length === 0 || (!mcpShaped && !bySource)) {
+  const bySource = mcpLimits.some(limitsEveryServer) && !isProxy;
+  if (!mcpShaped && !bySource) {
     return undefined;
   }
 

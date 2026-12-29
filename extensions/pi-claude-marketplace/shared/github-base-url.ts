@@ -239,6 +239,31 @@ function repositoryPath(path: string): string {
     : unslashed;
 }
 
+/** Where an address names a repository, and the text there. */
+interface RepositoryPath {
+  /** The address text before the path. */
+  readonly prefix: string;
+  readonly path: string;
+}
+
+/** The path of an address with a GitHub host, less one trailing `/` and one `.git`. */
+function gitHubPathOf(address: string): RepositoryPath | undefined {
+  if (hasMisleadingCharacter(address)) {
+    return undefined;
+  }
+
+  const separator = address.indexOf(SCHEME_SEPARATOR);
+  const span = separator === -1 ? scpPathSpan(address) : urlPathSpan(address, separator);
+  if (span === undefined) {
+    return undefined;
+  }
+
+  const path = repositoryPath(address.slice(span.start, span.end));
+  return path.endsWith("/.") || path.endsWith("/..")
+    ? undefined
+    : { prefix: address.slice(0, span.start), path };
+}
+
 /**
  * D-SG-23: the GitHub repository `address` names, a port of Claude Code's
  * fold. A `scheme://` address folds when its protocol is one of
@@ -256,28 +281,33 @@ function repositoryPath(path: string): string {
 export function gitHubAddressOf(
   address: string,
 ): { readonly prefix: string; readonly repository: string } | undefined {
-  if (hasMisleadingCharacter(address)) {
-    return undefined;
-  }
-
-  const separator = address.indexOf(SCHEME_SEPARATOR);
-  const span = separator === -1 ? scpPathSpan(address) : urlPathSpan(address, separator);
-  if (span === undefined) {
-    return undefined;
-  }
-
-  const path = repositoryPath(address.slice(span.start, span.end));
-  if (!OWNER_REPOSITORY.test(path) || path.endsWith("/.") || path.endsWith("/..")) {
-    return undefined;
-  }
-
-  return { prefix: address.slice(0, span.start), repository: path.toLowerCase() };
+  const named = gitHubPathOf(address);
+  return named === undefined || !OWNER_REPOSITORY.test(named.path)
+    ? undefined
+    : { prefix: named.prefix, repository: named.path.toLowerCase() };
 }
 
 /** git's `ssh+git:` alias of `ssh:`, which Claude Code's fold leaves out. */
 const SSH_GIT_ALIAS = /^ssh\+git:/i;
 
 const SSH_PROTOCOL = "ssh:";
+
+/**
+ * An `owner/repo` of GitHub. The name of a managed user's account holds a `_`,
+ * and an old account name can end in `-`.
+ */
+const GITHUB_REPOSITORY = /^[A-Za-z0-9_-]+\/[A-Za-z0-9._-]+$/;
+
+/**
+ * D-PO5-07: the lower-cased `owner/repo` of a GitHub address, for the key of saved
+ * option values only. It reads each spelling that git reads as GitHub, so it also
+ * folds an owner that Claude Code's pattern refuses, and the protocol `ssh+git:`.
+ * A comparison of two sources and a transport ask `gitHubAddressOf` instead.
+ */
+export function gitHubRepositoryNameOf(address: string): string | undefined {
+  const path = gitHubPathOf(address.replace(SSH_GIT_ALIAS, SSH_PROTOCOL))?.path;
+  return path !== undefined && GITHUB_REPOSITORY.test(path) ? path.toLowerCase() : undefined;
+}
 
 /**
  * D-SG-21: the rewrite prefix of an `ssh+git://` address of a GitHub

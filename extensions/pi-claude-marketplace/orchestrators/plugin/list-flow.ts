@@ -68,6 +68,8 @@ import {
   type MergedConfig,
 } from "../../persistence/config-merge.ts";
 import { locationsFor } from "../../persistence/locations.ts";
+import { optionOwnerOf } from "../../persistence/option-owner.ts";
+import { readSavedOptions, type SavedOptions } from "../../persistence/saved-options.ts";
 import { loadState, type ExtensionState } from "../../persistence/state-io.ts";
 import { hookDebugLog } from "../../shared/debug-log.ts";
 import { errorMessage } from "../../shared/errors.ts";
@@ -436,6 +438,8 @@ async function enumerateMarketplacePlugins(args: {
    * read the user's `enabled` opinion out of it -- see `availableRowMessage`.
    */
   pluginScopeConfig: MergedConfig;
+  /** D-PO1-08: the option values that the user saved, which decide the reason of a row's options. */
+  saved: SavedOptions;
   excludeFromAvailable?: ReadonlySet<string> | undefined;
 }): Promise<PayloadListMsg[]> {
   const {
@@ -447,6 +451,7 @@ async function enumerateMarketplacePlugins(args: {
     scopedManifest,
     selected,
     pluginScopeConfig,
+    saved,
     excludeFromAvailable = new Set<string>(),
   } = args;
   const rows: PayloadListMsg[] = [];
@@ -467,6 +472,7 @@ async function enumerateMarketplacePlugins(args: {
       cwd: opts.cwd,
       mcpImplementation: opts.mcpImplementation,
       factOf: scopedManifest.factOf,
+      saved: saved.of(optionOwnerOf(pluginName, mpRecord)),
     });
     // Installed-inventory rows are matched on render status; the resolver
     // bucket is not consulted for them (D-67-01).
@@ -668,6 +674,7 @@ async function computeOrphanFold(
    */
   projectConfig: MergedConfig,
   userScopedManifest: ScopedManifest,
+  saved: SavedOptions,
 ): Promise<OrphanFold> {
   // BOUND-01: the user block's failed header discards every folded row, so
   // the clone's rows and its selection call are never needed.
@@ -692,6 +699,7 @@ async function computeOrphanFold(
     scopedManifest: projectScopedManifest,
     selected,
     pluginScopeConfig: projectConfig,
+    saved,
   });
   const fold = foldOrphanListRows(projectSideRows);
   // SRCH-04 / SRCH-10: every installed row passes a filter that shows
@@ -720,6 +728,7 @@ async function buildMarketplaceMessage(args: {
   autoupdate: boolean;
   /** DFEN-04: `mpScope`'s merged config view -- the enumeration's plugin scope. */
   scopeConfig: MergedConfig;
+  saved: SavedOptions;
   extraPlugins: readonly PayloadListMsg[];
   excludeFromAvailable?: ReadonlySet<string>;
 }): Promise<BuiltMarketplace> {
@@ -731,6 +740,7 @@ async function buildMarketplaceMessage(args: {
     scopedManifest,
     autoupdate,
     scopeConfig,
+    saved,
     extraPlugins,
     excludeFromAvailable = new Set<string>(),
   } = args;
@@ -772,6 +782,7 @@ async function buildMarketplaceMessage(args: {
       catalogOffer: { kind: "uninstalled", excluding: excludeFromAvailable },
     }),
     pluginScopeConfig: scopeConfig,
+    saved,
     excludeFromAvailable,
   });
   const merged: readonly PayloadListMsg[] = [...ownPlugins, ...extraPlugins];
@@ -817,21 +828,24 @@ function foldsInBothScopeView(
  * D-02: pure payload builder for the cross-scope
  * plugin list. Reads BOTH scopes' state regardless of `opts.scope` -- the
  * fold rule needs visibility into both; final scope-filtering applies AFTER
- * the blocks are constructed.
+ * the blocks are constructed. `readSaved` reads the option values that the user
+ * saved, once for every row of the run (D-PO1-08).
  */
 export async function loadPluginListPayload(
   opts: PluginListPayloadOptions,
+  readSaved: typeof readSavedOptions = readSavedOptions,
 ): Promise<readonly MarketplaceRows<Exclude<ListMsg, { status: "failed" }>>[]> {
   // D-13-19: read both scopes' state.
   const userLocations = locationsFor("user", opts.cwd);
   const projectLocations = locationsFor("project", opts.cwd);
-  const [userState, projectState, userOutcome, projectOutcome] = await Promise.all([
+  const [userState, projectState, userOutcome, projectOutcome, saved] = await Promise.all([
     loadState(userLocations.extensionRoot),
     loadState(projectLocations.extensionRoot),
     // SPLIT-01 rewire: autoupdate lives in claude-plugins.json (config).
     // Pre-compute the merged view per scope ONCE before the fold loops below.
     loadMergedScopeConfig(userLocations),
     loadMergedScopeConfig(projectLocations),
+    readSaved(userLocations),
   ]);
   const userMerged = userOutcome.merged;
   const projectMerged = projectOutcome.merged;
@@ -869,6 +883,7 @@ export async function loadPluginListPayload(
           ownValue(projectMerged.marketplaces, mpName)?.entry.autoupdate,
         ),
       scopeConfig: projectMerged,
+      saved,
       extraPlugins: [],
     });
     blocks.push(built);
@@ -887,7 +902,7 @@ export async function loadPluginListPayload(
     const scopedManifest = await loadMarketplaceManifestSoftly(opts, "user", mpRecord);
     const { folded, foldedNames } = foldsInBothScopeView(opts, projectMp, mpRecord)
       ? // eslint-disable-next-line no-await-in-loop -- bounded by the user marketplaces, one orphan fold each
-        await computeOrphanFold(opts, mpName, projectMp, projectMerged, scopedManifest)
+        await computeOrphanFold(opts, mpName, projectMp, projectMerged, scopedManifest, saved)
       : EMPTY_ORPHAN_FOLD;
 
     // eslint-disable-next-line no-await-in-loop -- bounded by the user marketplaces, one block build each
@@ -904,6 +919,7 @@ export async function loadPluginListPayload(
           ownValue(userMerged.marketplaces, mpName)?.entry.autoupdate,
         ),
       scopeConfig: userMerged,
+      saved,
       extraPlugins: folded,
       excludeFromAvailable: foldedNames,
     });

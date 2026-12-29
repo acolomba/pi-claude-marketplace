@@ -33,6 +33,7 @@ import type {
   ReconcileAppliedCascadeMessage,
   ReconcilePendingEmptyMessage,
   RetainedWorkflowStaging,
+  UnsetOptionCount,
 } from "./notification-types.ts";
 import type { Scope } from "./types.ts";
 
@@ -56,6 +57,7 @@ export interface CascadePresentation {
   readonly marketplaces: readonly ResolvedMarketplace[];
   readonly advisories?: readonly string[];
   readonly retainedWorkflows?: readonly RetainedWorkflowStaging[];
+  readonly unsetOptions?: UnsetOptionCount;
 }
 
 /** RECON-04: a resolved reconcile-applied cascade. It carries no advisory lines. */
@@ -293,6 +295,7 @@ export function presentCascade(
     ...(message.retainedWorkflows === undefined
       ? {}
       : { retainedWorkflows: message.retainedWorkflows }),
+    ...(message.unsetOptions === undefined ? {} : { unsetOptions: message.unsetOptions }),
   };
 }
 

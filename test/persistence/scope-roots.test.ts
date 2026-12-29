@@ -13,12 +13,18 @@ import { test } from "node:test";
 
 import { mock, verify, when } from "strong-mock";
 
-import { scopeRootsRelation } from "../../extensions/pi-claude-marketplace/persistence/scope-roots.ts";
+import { locationsFor } from "../../extensions/pi-claude-marketplace/persistence/locations.ts";
+import {
+  recordLocations,
+  scopeRootsRelation,
+} from "../../extensions/pi-claude-marketplace/persistence/scope-roots.ts";
 import { createHermeticEnvironment } from "../platform/hermetic-environment.ts";
 
+import type { ScopeRootsRelation } from "../../extensions/pi-claude-marketplace/persistence/scope-roots.ts";
 import type { DirectoryIdentity } from "../../extensions/pi-claude-marketplace/platform/directory-identity.ts";
 
 type Identify = (dir: string) => Promise<DirectoryIdentity>;
+type Relate = (cwd: string) => Promise<ScopeRootsRelation>;
 
 const EXISTING = { kind: "exists", real: "/work/agent", dev: 1n, ino: 2n } as const;
 
@@ -174,3 +180,67 @@ test("ISO-03: a relative agent folder with no working folder to resolve it makes
   // assert
   assert.deepStrictEqual(relation, { kind: "uncertain", reason: "the working folder is gone" });
 });
+
+test("D-SI-01: a project record of a store that both scopes share gets the project's locations", async (t) => {
+  // arrange
+  const environment = await createHermeticEnvironment(t, "scope-roots-record-");
+  process.env.PI_CODING_AGENT_DIR = path.join(environment.cwd, ".pi");
+  const store = locationsFor("user", environment.cwd);
+
+  // act
+  const locations = await recordLocations(store, "project");
+
+  // assert
+  assert.strictEqual(locations?.scope, "project");
+  assert.strictEqual(locations.scopeRoot, path.join(environment.cwd, ".pi"));
+});
+
+for (const relation of [
+  { kind: "distinct" },
+  { kind: "uncertain", reason: "project scope root: ELOOP" },
+] satisfies ScopeRootsRelation[]) {
+  test(`D-SI-01: a project record in the user scope's store has no locations while the scope roots are ${relation.kind}`, async (t) => {
+    // arrange
+    const environment = await createHermeticEnvironment(t, `scope-roots-record-${relation.kind}-`);
+    const store = locationsFor("user", environment.cwd);
+    const relate = mock<Relate>({ exactParams: true, name: "relate" });
+    when(() => relate(environment.cwd)).thenResolve(relation);
+
+    // act
+    const locations = await recordLocations(store, "project", relate);
+
+    // assert
+    assert.strictEqual(locations, undefined);
+    verify(relate);
+  });
+}
+
+for (const { title, scope, recordScope, isOwn } of [
+  { title: "a user record of the user scope", scope: "user", recordScope: "user", isOwn: true },
+  {
+    title: "a project record of the project scope",
+    scope: "project",
+    recordScope: "project",
+    isOwn: true,
+  },
+  {
+    title: "a user record of the project scope",
+    scope: "project",
+    recordScope: "user",
+    isOwn: false,
+  },
+] as const) {
+  test(`D-SI-01: ${title} gets ${isOwn ? "the store's own" : "no"} locations, and no relation is asked`, async (t) => {
+    // arrange
+    const environment = await createHermeticEnvironment(t, "scope-roots-record-own-");
+    const store = locationsFor(scope, environment.cwd);
+    const relate = mock<Relate>({ exactParams: true, name: "relate" });
+
+    // act
+    const locations = await recordLocations(store, recordScope, relate);
+
+    // assert
+    assert.strictEqual(locations, isOwn ? store : undefined);
+    verify(relate);
+  });
+}

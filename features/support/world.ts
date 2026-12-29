@@ -62,6 +62,11 @@ import {
 } from "../lib/mcp-implementation.ts";
 import { npmConfigText, NpmRegistry } from "../lib/npm-registry.ts";
 import { readSession } from "../lib/pi-commands.ts";
+import {
+  PI_LAUNCH_ENVIRONMENT_EXTENSION,
+  readAppliedLaunchEnvironments,
+  writeLaunchEnvironment,
+} from "../lib/pi-launch-environment.ts";
 import { PiProcess } from "../lib/pi-process.ts";
 import { REGISTRY_PROBE_EXTENSION } from "../lib/pi-registry-probe/snapshot.ts";
 import { listedCommands } from "../lib/pi-rpc.ts";
@@ -99,6 +104,7 @@ import type { PiSessionLaunch, RpcProfileEnvironment } from "../lib/pi-rpc.ts";
 import type { PiTuiOptions } from "../lib/pi-tui.ts";
 import type { PluginCompletion } from "../lib/plugin-completions.ts";
 import type { PublicationSites, PublishedMarketplace } from "../lib/published-marketplace.ts";
+import type { RealChildSavedOption } from "../lib/real-subagent-child.ts";
 import type { RunTokens } from "../lib/run-tokens.ts";
 import type { ScriptedExtraModel, SecondProvider } from "../lib/scripted-model/extension.ts";
 import type { ScriptStep } from "../lib/scripted-model/script.ts";
@@ -533,6 +539,8 @@ export class ScenarioWorld extends World {
   backgroundRequestWindow: RequestWindow | undefined = undefined;
   // The hooks table, header first, that a run of real pi-subagents children adds to its plugin's own.
   realChildExtraHooks: readonly (readonly string[])[] = [];
+  // The option, with the user's saved value, that a run of a real fork gives its plugin.
+  realChildSavedOption: RealChildSavedOption | undefined = undefined;
   // The scope bytes the config steps remembered, by scope.
   readonly rememberedScopeBytes = new Map<string, ScopeBytes>();
   // The installation record bytes the config steps remembered, by scope.
@@ -1359,6 +1367,22 @@ export class ScenarioWorld extends World {
   }
 
   /**
+   * Starts this scenario's profile Pi as `usePiWithProfile()` does, with no
+   * companion and with `variables` in its environment, and asserts that Pi took
+   * them. A variable is never set in this worker's own environment. The launch
+   * file lies in the sandbox home, which the next scenario's `Before()`
+   * empties, so no release removes it.
+   */
+  async usePiWithLaunchVariables(variables: Readonly<Record<string, string>>): Promise<void> {
+    await writeLaunchEnvironment(this.tokens.home, variables);
+    await this.usePiWithProfile({
+      companions: [],
+      extraExtensions: [PI_LAUNCH_ENVIRONMENT_EXTENSION],
+    });
+    assert.deepStrictEqual(await readAppliedLaunchEnvironments(this.profileHarness()), [variables]);
+  }
+
+  /**
    * Prepares `{home}/tmp` with its compile-cache link and returns what a
    * one-shot Pi in the run's sandbox starts with: the run's sandbox, the git
    * environment and the extensions that a terminal session of this scenario
@@ -1457,6 +1481,15 @@ export class ScenarioWorld extends World {
         ? rm(file, { force: true })
         : writeFile(file, `${JSON.stringify(rest, null, 2)}\n`));
     });
+  }
+
+  /**
+   * Saves the user's trust in the sandbox project, as Pi's trust prompt does.
+   * Pi reads it when it starts, so it counts after the next `restartPi()`.
+   * Fails when a decision is saved already.
+   */
+  async trustProject(): Promise<void> {
+    await this.saveTrust(this.sandbox.agentDir, true);
   }
 
   /**

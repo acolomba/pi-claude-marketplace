@@ -37,7 +37,11 @@ import path from "node:path";
 import { setTimeout as delay } from "node:timers/promises";
 import { isDeepStrictEqual } from "node:util";
 
-import { profileFor } from "../../extensions/pi-claude-marketplace/domain/mcp-implementation.ts";
+import {
+  adapterProxyName,
+  profileFor,
+} from "../../extensions/pi-claude-marketplace/domain/mcp-implementation.ts";
+import { generatedMcpServerKey } from "../../extensions/pi-claude-marketplace/domain/name.ts";
 import { softDepStatus } from "../../extensions/pi-claude-marketplace/platform/pi-api.ts";
 
 import { BUILTIN_MCP_STAND_IN_EXTENSION } from "./builtin-mcp-stand-in/servers.ts";
@@ -476,12 +480,32 @@ export async function settledRegistry(pi: PiProcess): Promise<RegistrySnapshot> 
   }
 }
 
+// pi-mcp-adapter keeps this many characters of a tool name that is too long.
+const ADAPTER_KEPT_NAME_LENGTH = 55;
+
+// The plugin that a stub names when a user configured its server.
+const USER_STUB_PLUGIN = "user";
+
+// D-PO5-04: whether pi-mcp-adapter gave `toolName` to a tool of the stub
+// `server` of `plugin` that this extension registered in memory, or that a user
+// configured under the key `server`. Such a name starts with the name of the
+// server's own proxy tool and two underscores, cut like the name itself. The
+// proxy tool stands for no listed tool.
+function isNamedAfterProxy(toolName: string, plugin: string, server: string): boolean {
+  const key = plugin === USER_STUB_PLUGIN ? server : generatedMcpServerKey(plugin, server);
+  const proxy = adapterProxyName(key);
+  const start = `${proxy}__`.slice(0, ADAPTER_KEPT_NAME_LENGTH);
+  return toolName !== proxy && toolName.startsWith(start);
+}
+
 // Whether the registry of `snapshot` holds a tool that `implementation` names
 // for the stub `server` of `plugin`: one that starts with the server's tool
 // prefix, or, when the implementation cannot promise a prefix, the full name
-// it gives one of `tools`, the tools the stub logged. A stub logs the plugin
-// argument it started with, and the last segment of that argument is the
-// plugin's name.
+// it gives one of `tools`, the tools the stub logged. Under pi-mcp-adapter, a
+// server that runs without an entry, or that a user configured, has another
+// prefix, which counts too. A
+// stub logs the plugin argument it started with, and the last segment of that
+// argument is the plugin's name.
 function hasStubTool(
   implementation: McpProfile,
   snapshot: RegistrySnapshot,
@@ -492,10 +516,14 @@ function hasStubTool(
   const profile = profileFor(implementation);
   const name = path.basename(plugin);
   const prefix = profile.toolNamePrefix(name, server);
-  return snapshot.allTools.some((entry) =>
+  const isListed = (toolName: string): boolean =>
     prefix === undefined
-      ? tools.some((tool) => profile.toolName(name, server, tool) === entry.name)
-      : entry.name.startsWith(prefix),
+      ? tools.some((tool) => profile.toolName(name, server, tool) === toolName)
+      : toolName.startsWith(prefix);
+  return snapshot.allTools.some(
+    (entry) =>
+      isListed(entry.name) ||
+      (implementation === "adapter" && isNamedAfterProxy(entry.name, name, server)),
   );
 }
 
@@ -553,6 +581,23 @@ export async function waitForStubListing(
       assert.fail(
         `the ${implementation} mcp implementation did not finish listing the tools of ${plugin}/${server}: ${JSON.stringify({ requests, running })}`,
       );
+    }
+
+    await delay(POLL_MS);
+  }
+}
+
+/** Waits until the profile Pi `pi` lists the tool `toolName`, and fails after the listing deadline. */
+export async function waitForTool(pi: PiProcess, toolName: string): Promise<void> {
+  const deadline = Date.now() + TOOL_LISTING_TIMEOUT_MS;
+  for (;;) {
+    const names = (await probedRegistry(pi)).allTools.map(({ name }) => name);
+    if (names.includes(toolName)) {
+      return;
+    }
+
+    if (Date.now() > deadline) {
+      assert.fail(`pi has no tool ${toolName}, only ${names.join(", ")}`);
     }
 
     await delay(POLL_MS);

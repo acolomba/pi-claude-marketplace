@@ -35,6 +35,18 @@ export async function atomicWriteJson(filePath: string, value: unknown): Promise
 }
 
 /**
+ * D-PO4-01: `atomicWriteJson` for a file that holds secrets. Only its owner can
+ * read it, and the temporary file of the write has the mode from its creation.
+ * The mode stands in every call, because `write-file-atomic` copies the mode of
+ * the old file when it gets none, and the user can have made that file with a
+ * wider one.
+ */
+export async function atomicWriteSecretJson(filePath: string, value: unknown): Promise<void> {
+  await mkdir(path.dirname(filePath), { recursive: true });
+  await writeFileAtomic(filePath, JSON.stringify(value, null, 2) + "\n", { mode: 0o600 });
+}
+
+/**
  * Atomic text write (NFR-1): creates the parent folder, then writes the UTF-8
  * bytes of `text` as they are, with no line break added, through
  * `write-file-atomic`, so a reader sees the old file or the new one whole. The

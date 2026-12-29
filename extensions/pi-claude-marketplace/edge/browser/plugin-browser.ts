@@ -119,8 +119,8 @@ function capitalize(s: string): string {
 type RowStatus = PluginNotificationMessage["status"];
 
 // D-15: each status table is a TOTAL map over the status union, so a new
-// status fails to compile until every table classifies it. A switch naming all
-// twenty statuses would exceed the cyclomatic ceiling.
+// status fails to compile until every table classifies it. A switch that names
+// every status would exceed the cyclomatic ceiling.
 const STATUS_TAG = {
   installed: "[installed]",
   upgradable: "[upgradable]",
@@ -131,6 +131,7 @@ const STATUS_TAG = {
   "partially-upgradable": "[partial]",
   unavailable: "[unavailable]",
   disabled: "[disabled]",
+  configured: "",
   updated: "",
   reinstalled: "",
   uninstalled: "",
@@ -154,6 +155,7 @@ const STATUS_DESCRIPTION = {
   "partially-upgradable": "partial update available",
   unavailable: "not installable",
   disabled: "disabled",
+  configured: "",
   updated: "",
   reinstalled: "",
   uninstalled: "",
@@ -187,6 +189,7 @@ const STATUS_ACTIONS = {
   "partially-upgradable": INSTALLED_ACTIONS,
   disabled: DISABLED_ACTIONS,
   unavailable: NO_ACTIONS,
+  configured: NO_ACTIONS,
   updated: NO_ACTIONS,
   reinstalled: NO_ACTIONS,
   uninstalled: NO_ACTIONS,

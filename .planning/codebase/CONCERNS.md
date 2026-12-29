@@ -4,7 +4,7 @@ last_mapped_at: 2026-10-05
 ---
 # Codebase Concerns
 
-**Analysis Date:** 2026-12-15
+**Analysis Date:** 2026-12-27
 
 ## Tech Debt
 
@@ -36,12 +36,12 @@ last_mapped_at: 2026-10-05
 - Issue: `write-file-atomic-chokepoint` excludes `shared/atomic-json.ts` (the chokepoint) plus `bridges/mcp/stage.ts` and `orchestrators/plugin/prune-rollback.ts`, which restore saved bytes on rollback and import `write-file-atomic` directly.
 - Files: `extensions/pi-claude-marketplace/bridges/mcp/stage.ts`, `extensions/pi-claude-marketplace/orchestrators/plugin/prune-rollback.ts`
 - Impact: NFR-1 atomicity is enforced by convention in these files; any new exclusion widens the hole silently.
-- Fix approach: add no caller to the list. Route new writes through `atomicWriteJson` or `atomicWriteText`, or through `writeCacheJson` for a file that can be rebuilt.
+- Fix approach: add no caller to the list. Route new writes through `atomicWriteJson` or `atomicWriteText`, through `atomicWriteSecretJson` for a file that holds secrets, or through `writeCacheJson` for a file that can be rebuilt.
 
 **The temporary name of an atomic write can be computed, and the write follows a link there:**
 - Issue: `write-file-atomic` opens `<file>.<number>` in the target folder with the flag `w`, which follows a link. The number is a hash of the module's path, the process ID, the thread ID, and a counter. The path checks (NFR-10) see the final name only. So a link planted at that name sends the write outside the scope.
-- Files: `extensions/pi-claude-marketplace/shared/atomic-json.ts` (`atomicWriteJson`, `atomicWriteText`), and the rollback paths `extensions/pi-claude-marketplace/bridges/mcp/stage.ts` and `extensions/pi-claude-marketplace/orchestrators/plugin/prune-rollback.ts`
-- Impact: every file that these write, `state.json` included. A project can ship such links, but whoever makes them must guess the install path and the process ID. The security audit of the status cache reproduced it for `state.json` with `marketplace add` (06-SECURITY.md, F-06-02). The status cache no longer has this: `writeCacheJson` uses a random name.
+- Files: `extensions/pi-claude-marketplace/shared/atomic-json.ts` (`atomicWriteJson`, `atomicWriteSecretJson`, `atomicWriteText`), and the rollback paths `extensions/pi-claude-marketplace/bridges/mcp/stage.ts` and `extensions/pi-claude-marketplace/orchestrators/plugin/prune-rollback.ts`
+- Impact: every file that these write, `state.json` included. A project can ship such links, but whoever makes them must guess the install path and the process ID. The security audit of the status cache reproduced it for `state.json` with `marketplace add` (06-SECURITY.md, F-06-02). The status cache no longer has this: `writeCacheJson` uses a random name. For `atomicWriteSecretJson`, a link at that name would send the user's plugin secrets to another place. Its file stands in the user's Pi folder, and whoever can make a link there can also load code into Pi (D-PO4-01).
 - Fix approach: write to a name with random parts, opened with `wx`, then rename. Keep what these files need from the library: the flush, the owner and the mode, and a target that is a link. Open as ATOMICTMP-01 in `.planning/BACKLOG.md`.
 
 **D-v1.0-01-11 ledger path lists in `eslint.config.js` are literal and fail open on rename:**
@@ -89,4 +89,4 @@ last_mapped_at: 2026-10-05
 
 ---
 
-*Concerns audit: 2026-12-15*
+*Concerns audit: 2026-12-27*

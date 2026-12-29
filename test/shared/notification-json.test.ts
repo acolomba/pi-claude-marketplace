@@ -641,6 +641,32 @@ const STATUS_CASES: { readonly [S in PluginStatus]: StatusCase<S> } = {
       hint: "enable",
     },
   },
+  configured: {
+    row: {
+      status: "configured",
+      name: "alpha",
+      severity: "warning",
+      needsReload: true,
+      reasons: ["unreadable"],
+      version: "1.0.0",
+      failure: {
+        cause: { causeChain: ["EACCES: permission denied"], truncated: false },
+        leaks: [],
+        rollbackPartial: [],
+      },
+    },
+    expected: {
+      status: "configured",
+      name: "alpha",
+      id: "alpha@mp",
+      reasons: ["unreadable"],
+      version: "1.0.0",
+      scope: "user",
+      cause: { causeChain: ["EACCES: permission denied"], truncated: false },
+      leaks: [],
+      rollbackPartial: [],
+    },
+  },
   "partially-installed": {
     row: {
       status: "partially-installed",
@@ -1135,6 +1161,25 @@ test("keeps empty advisory and retained-workflow lists as empty arrays", () => {
     ...expectedInfoPayload([]),
     advisories: [],
     retainedWorkflows: [],
+  });
+});
+
+test("D-PO3-02: writes the two numbers of unset options and no other field of the carrier", () => {
+  // arrange
+  const unsetOptions = { count: 2, required: 0, keys: ["mode"] };
+  const presentation: CascadePresentation = { ...presentationOf([]), unsetOptions };
+
+  // act
+  const payload = toWirePayload(presentation, {
+    kind: "command",
+    commandId: "plugin",
+    invocationId: "test-run",
+  });
+
+  // assert
+  assert.deepStrictEqual(payload, {
+    ...expectedInfoPayload([]),
+    unsetOptions: { count: 2, required: 0 },
   });
 });
 
@@ -2616,6 +2661,14 @@ test("converts a remote plugin-info row with its dependencies and version", () =
   });
 });
 
+const REFUSED_OPTION = {
+  key: "depth",
+  title: "Depth",
+  required: false,
+  sensitive: false,
+  reason: "a reason",
+} as const;
+
 test("converts a resolved installed plugin-info row with every component and optional field", () => {
   // arrange
   const presentation = {
@@ -2632,6 +2685,12 @@ test("converts a resolved installed plugin-info row with every component and opt
         description: "Alpha tools",
         reasons: ["lsp"],
         notes: ["note one"],
+        options: [
+          { key: "url", title: "Url", required: true, sensitive: false, state: "set" },
+          { key: "token", title: "Token", required: true, sensitive: true, state: "not-set" },
+          { ...REFUSED_OPTION, state: "not-usable" },
+          { ...REFUSED_OPTION, state: "unreadable" },
+        ],
         componentsResolved: true,
         components: {
           agents: ["alpha:reviewer"],
@@ -2692,6 +2751,26 @@ test("converts a resolved installed plugin-info row with every component and opt
       description: "Alpha tools",
       notes: ["note one"],
       dependencies: ["beta@mp"],
+      options: [
+        { key: "url", title: "Url", required: true, sensitive: false, state: "set" },
+        { key: "token", title: "Token", required: true, sensitive: true, state: "not-set" },
+        {
+          key: "depth",
+          title: "Depth",
+          required: false,
+          sensitive: false,
+          state: "not-usable",
+          reason: "a reason",
+        },
+        {
+          key: "depth",
+          title: "Depth",
+          required: false,
+          sensitive: false,
+          state: "unreadable",
+          reason: "a reason",
+        },
+      ],
       componentsResolved: true,
       components: {
         agents: ["alpha:reviewer"],
@@ -3060,6 +3139,53 @@ const RAW_CASES: {
       set: { scope: "user", file: "claude-plugins.json", value: false },
     },
   },
+  "plugin-options": {
+    surface: {
+      kind: "plugin-options",
+      plugin: "demo@tools",
+      unread: ["claude-plugins.secrets.json"],
+      lists: [
+        {
+          scopes: ["project", "user"],
+          options: [
+            { key: "url", title: "Server\nURL", required: true, sensitive: false, state: "set" },
+            {
+              key: "token",
+              title: "",
+              required: false,
+              sensitive: true,
+              state: "not-usable",
+              reason: "token must be a text in claude-plugins.secrets.json.",
+            },
+          ],
+        },
+      ],
+    },
+    expected: {
+      schemaVersion: 1,
+      origin: { kind: "command", commandId: "plugin", invocationId: "test-run" },
+      kind: "plugin-options",
+      severity: "info",
+      needsReload: false,
+      plugin: "demo@tools",
+      lists: [
+        {
+          scopes: ["project", "user"],
+          options: [
+            { key: "url", title: "Server\nURL", required: true, sensitive: false, state: "set" },
+            {
+              key: "token",
+              title: "",
+              required: false,
+              sensitive: true,
+              state: "not-usable",
+              reason: "token must be a text in claude-plugins.secrets.json.",
+            },
+          ],
+        },
+      ],
+    },
+  },
   diagnostic: {
     surface: { kind: "diagnostic", header: "2 warnings", lines: ["one", "two"] },
     expected: {
@@ -3275,6 +3401,52 @@ for (const [kind, { surface, expected }] of Object.entries(RAW_CASES)) {
   });
 }
 
+test("configure sends only the declared fields of each plugin in the overview", () => {
+  // arrange
+  const option = {
+    key: "url",
+    title: "URL",
+    required: true,
+    sensitive: false,
+    state: "set",
+  } as const;
+  const withValue = { ...option, value: "private" };
+  const group = {
+    plugin: "demo@tools",
+    lists: [{ scopes: ["user"], options: [withValue] }],
+    private: true,
+  } as const;
+  const surface = {
+    kind: "plugin-options",
+    plugins: [
+      group,
+      { plugin: "other@tools", lists: [{ scopes: ["project"], options: [option] }] },
+    ],
+    unread: ["claude-plugins.secrets.json"],
+  } as const satisfies ResolvedRawSurface;
+  const origin = {
+    kind: "command",
+    commandId: "plugin configure",
+    invocationId: "test-run",
+  } as const;
+
+  // act
+  const payload = toWirePayload(surface, origin);
+
+  // assert
+  assert.deepStrictEqual(payload, {
+    schemaVersion: 1,
+    origin,
+    kind: "plugin-options",
+    severity: "info",
+    needsReload: false,
+    plugins: [
+      { plugin: "demo@tools", lists: [{ scopes: ["user"], options: [option] }] },
+      { plugin: "other@tools", lists: [{ scopes: ["project"], options: [option] }] },
+    ],
+  });
+});
+
 test("D-PL8-16: converts a background update row without a from version", () => {
   // arrange
   const surface = {
@@ -3331,6 +3503,7 @@ test("AFILE-04: converts every MCP config notice kind field by field", () => {
     plugin: "hello",
     server: "srv",
   } as const;
+  const withoutEntry = { scope: "project", plugin: "hello", server: "srv" } as const;
   const notices = [
     { kind: "comments-dropped", scope: "user", file: "mcp.json" },
     { kind: "left-unchanged", scope: "user", file: "mcp-adapter.json" },
@@ -3339,7 +3512,37 @@ test("AFILE-04: converts every MCP config notice kind field by field", () => {
     { kind: "credentials-blanked", ...subject, names: ["B"] },
     { kind: "tool-rules-unenforced", ...subject, fields: ["toolPermissions"] },
     { kind: "ca-file-removed", ...subject, reason: "origin-changed" },
-    { kind: "option-blocked", ...subject, names: ["token"], reason: "unset" },
+    { kind: "entry-fields-dropped", ...subject, fields: ["caFile"] },
+    { kind: "server-name-taken", ...subject, holder: "project-file" },
+    {
+      kind: "agent-grant-left-out",
+      ...withoutEntry,
+      agent: "hello:runner",
+      serverTool: "mcp__srv",
+      tools: ["echo"],
+      starts: false,
+    },
+    { kind: "agent-not-updated", scope: "project", plugin: "hello", agent: "hello:runner" },
+    { kind: "server-name-taken", ...withoutEntry, holder: "other" },
+    { kind: "variables-missing", ...withoutEntry, names: ["A"] },
+    { kind: "credentials-blanked", ...withoutEntry, names: ["B"] },
+    { kind: "tool-rules-unenforced", ...withoutEntry, fields: ["toolPermissions"] },
+    {
+      kind: "option-blocked",
+      ...withoutEntry,
+      marketplace: "mp",
+      names: ["token"],
+      reason: "unset",
+    },
+    { kind: "option-blocked", ...subject, marketplace: "mp", names: ["token"], reason: "unset" },
+    {
+      kind: "option-blocked",
+      ...subject,
+      marketplace: "mp",
+      names: ["token", "extra"],
+      reason: "unset",
+      undeclared: ["extra"],
+    },
   ] as const;
 
   // act
@@ -3363,7 +3566,37 @@ test("AFILE-04: converts every MCP config notice kind field by field", () => {
       { kind: "credentials-blanked", ...subject, names: ["B"] },
       { kind: "tool-rules-unenforced", ...subject, fields: ["toolPermissions"] },
       { kind: "ca-file-removed", ...subject, reason: "origin-changed" },
-      { kind: "option-blocked", ...subject, names: ["token"], reason: "unset" },
+      { kind: "entry-fields-dropped", ...subject, fields: ["caFile"] },
+      { kind: "server-name-taken", ...subject, holder: "project-file" },
+      {
+        kind: "agent-grant-left-out",
+        ...withoutEntry,
+        agent: "hello:runner",
+        serverTool: "mcp__srv",
+        tools: ["echo"],
+        starts: false,
+      },
+      { kind: "agent-not-updated", scope: "project", plugin: "hello", agent: "hello:runner" },
+      { kind: "server-name-taken", ...withoutEntry, holder: "other" },
+      { kind: "variables-missing", ...withoutEntry, names: ["A"] },
+      { kind: "credentials-blanked", ...withoutEntry, names: ["B"] },
+      { kind: "tool-rules-unenforced", ...withoutEntry, fields: ["toolPermissions"] },
+      {
+        kind: "option-blocked",
+        ...withoutEntry,
+        marketplace: "mp",
+        names: ["token"],
+        reason: "unset",
+      },
+      { kind: "option-blocked", ...subject, marketplace: "mp", names: ["token"], reason: "unset" },
+      {
+        kind: "option-blocked",
+        ...subject,
+        marketplace: "mp",
+        names: ["token", "extra"],
+        reason: "unset",
+        undeclared: ["extra"],
+      },
     ],
   });
 });

@@ -547,7 +547,10 @@ test("loads complete hook and resolved-sha plugin records", async (t) => {
 });
 
 /** A stored document whose one plugin record carries the given extra keys. */
-function storedStateWithPluginKeys(extra: Readonly<Record<string, unknown>>): unknown {
+function storedStateWithPluginKeys(
+  extra: Readonly<Record<string, unknown>>,
+  marketplaceKeys: Readonly<Record<string, unknown>> = {},
+): unknown {
   return {
     schemaVersion: STATE_SCHEMA_VERSION,
     marketplaces: {
@@ -585,6 +588,7 @@ function storedStateWithPluginKeys(extra: Readonly<Record<string, unknown>>): un
             ...extra,
           },
         },
+        ...marketplaceKeys,
       },
     },
   };
@@ -796,6 +800,144 @@ test("GEN-01 / D-RG6-07: loads a record's fork count unchanged at generation 4",
   assert.strictEqual(STATE_SCHEMA_VERSION, 4);
   assert.deepStrictEqual(loadedState, storedState);
 });
+
+const EARLIER_UNSET_NOTE = "required userConfig options have no default: token, region";
+
+for (const { title, stored, read } of [
+  {
+    title: "a record that is partial for the unset options alone as fully installed",
+    stored: { installable: false, notes: [EARLIER_UNSET_NOTE], unsupported: ["userConfig"] },
+    read: { installable: true, notes: [], unsupported: [] },
+  },
+  {
+    title: "a record that is also partial for themes as partial for themes alone",
+    stored: {
+      installable: false,
+      notes: ["contains themes", EARLIER_UNSET_NOTE],
+      unsupported: ["themes", "userConfig"],
+    },
+    read: { installable: false, notes: ["contains themes"], unsupported: ["themes"] },
+  },
+  {
+    title: "a record of an interrupted update as not installable",
+    stored: {
+      installable: false,
+      notes: ["update-in-progress"],
+      unsupported: ["userConfig"],
+    },
+    read: { installable: false, notes: ["update-in-progress"], unsupported: [] },
+  },
+  {
+    title: "a record without the kind unchanged",
+    stored: { installable: false, notes: ["contains themes"], unsupported: ["themes"] },
+    read: { installable: false, notes: ["contains themes"], unsupported: ["themes"] },
+  },
+  {
+    title: "a record that is not installable and names no kind unchanged",
+    stored: { installable: false, notes: [EARLIER_UNSET_NOTE], unsupported: [] },
+    read: { installable: false, notes: [EARLIER_UNSET_NOTE], unsupported: [] },
+  },
+]) {
+  test(`D-PO3-01: reads ${title} and keeps the bytes of the file`, async (t) => {
+    // arrange
+    const extensionRoot = await createExtensionRoot(t, "state-io-earlier-unset-option-");
+    const stateJsonPath = path.join(extensionRoot, "state.json");
+    const supported = ["skills"];
+    const storedText = JSON.stringify(
+      storedStateWithPluginKeys({ compatibility: { ...stored, supported } }),
+    );
+    await writeFile(stateJsonPath, storedText);
+
+    // act
+    const loadedState = await loadState(extensionRoot);
+
+    // assert
+    assert.deepStrictEqual(
+      loadedState,
+      storedStateWithPluginKeys({ compatibility: { ...read, supported } }),
+    );
+    assert.strictEqual(await readFile(stateJsonPath, "utf8"), storedText);
+  });
+}
+
+/** A compatibility that the read cleans, before a case breaks one member of it. */
+const EARLIER_COMPATIBILITY = {
+  installable: false,
+  notes: [EARLIER_UNSET_NOTE],
+  supported: [],
+  unsupported: ["userConfig"],
+};
+
+for (const { title, stored, detail } of [
+  {
+    title: "marketplaces that are a list",
+    stored: { schemaVersion: STATE_SCHEMA_VERSION, marketplaces: [] },
+    detail: "/marketplaces: must be object",
+  },
+  {
+    title: "plugins that are a list",
+    stored: storedStateWithPluginKeys({}, { plugins: [] }),
+    detail: "/marketplaces/catalog/plugins: must be object",
+  },
+  {
+    title: "a record that is null",
+    stored: storedStateWithPluginKeys({}, { plugins: { plugin: null } }),
+    detail: "/marketplaces/catalog/plugins/plugin: must be object",
+  },
+  {
+    title: "a compatibility that is null",
+    stored: storedStateWithPluginKeys({ compatibility: null }),
+    detail: "/marketplaces/catalog/plugins/plugin/compatibility: must be object",
+  },
+  {
+    title: "notes that are a text",
+    stored: storedStateWithPluginKeys({
+      compatibility: { ...EARLIER_COMPATIBILITY, notes: EARLIER_UNSET_NOTE },
+    }),
+    detail: "/marketplaces/catalog/plugins/plugin/compatibility/notes: must be array",
+  },
+  {
+    title: "a note that is a number",
+    stored: storedStateWithPluginKeys({
+      compatibility: { ...EARLIER_COMPATIBILITY, notes: [EARLIER_UNSET_NOTE, 7] },
+    }),
+    detail: "/marketplaces/catalog/plugins/plugin/compatibility/notes/1: must be string",
+  },
+  {
+    title: "unsupported kinds that are a text",
+    stored: storedStateWithPluginKeys({
+      compatibility: { ...EARLIER_COMPATIBILITY, unsupported: "userConfig" },
+    }),
+    detail: "/marketplaces/catalog/plugins/plugin/compatibility/unsupported: must be array",
+  },
+  {
+    title: "an unsupported kind that is a number",
+    stored: storedStateWithPluginKeys({
+      compatibility: { ...EARLIER_COMPATIBILITY, unsupported: ["userConfig", 7] },
+    }),
+    detail: "/marketplaces/catalog/plugins/plugin/compatibility/unsupported/1: must be string",
+  },
+  {
+    title: "an installable that is a text",
+    stored: storedStateWithPluginKeys({
+      compatibility: { ...EARLIER_COMPATIBILITY, installable: "no" },
+    }),
+    detail: "/marketplaces/catalog/plugins/plugin/compatibility/installable: must be boolean",
+  },
+]) {
+  test(`D-PO3-01: refuses ${title} in a record of an earlier release`, async (t) => {
+    // arrange
+    const extensionRoot = await createExtensionRoot(t, "state-io-earlier-shape-");
+    const stateJsonPath = path.join(extensionRoot, "state.json");
+    await writeFile(stateJsonPath, JSON.stringify(stored));
+
+    // act & assert
+    await assert.rejects(() => loadState(extensionRoot), {
+      name: "Error",
+      message: `state.json at ${stateJsonPath} failed schema validation: ${detail}`,
+    });
+  });
+}
 
 test("MREC-01: records each declared MCP server as a name and config pair in declaration order", () => {
   // arrange
@@ -1031,6 +1173,42 @@ test("D-PG10-14: reads a record with null options as a plugin that declares none
   // assert
   assert.deepStrictEqual(options, resolveOptions(undefined));
   assert.deepStrictEqual(debugLines, []);
+});
+
+test("D-PO1-03: reads a record's options with the values that the user saved", () => {
+  // arrange
+  const schema = {
+    mode: { type: "string", title: "Mode", description: "The mode.", default: "fast" },
+  } as const;
+
+  // act
+  const options = recordedOptionsOf(
+    { userConfig: schema },
+    { kind: "values", values: new Map([["mode", "slow"]]) },
+  );
+
+  // assert
+  assert.deepStrictEqual(options, {
+    declared: true,
+    values: new Map([["mode", "slow"]]),
+    mcpValues: new Map([["mode", "slow"]]),
+    unsetRequired: [],
+    sensitive: new Set(),
+  });
+});
+
+test("D-PG10-25: gives a record whose stored options do not parse no saved value", (t) => {
+  // arrange
+  captureDebugLog(t);
+
+  // act
+  const options = recordedOptionsOf(
+    { userConfig: "mode=fast" },
+    { kind: "values", values: new Map([["mode", "slow"]]) },
+  );
+
+  // assert
+  assert.deepStrictEqual(options, { ...resolveOptions({}), unreadable: true });
 });
 
 for (const { label, stored, logged } of [

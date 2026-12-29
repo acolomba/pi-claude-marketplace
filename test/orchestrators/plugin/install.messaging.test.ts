@@ -8,11 +8,16 @@ import {
   classifyInstallFailure,
   composeInstallFailureMessage,
   composePromotedRow,
+  configSaveLines,
+  configSaveReason,
   formatOrchestratedCause,
   narrowNotInstallableReasons,
   PROMOTED_ROW_REASONS,
+  unsetOptionsLine,
   withCloneNote,
+  withConfigSaveReason,
 } from "../../../extensions/pi-claude-marketplace/orchestrators/plugin/install.messaging.ts";
+import { composeMissingBaseConfigCause } from "../../../extensions/pi-claude-marketplace/orchestrators/reconcile/reconcile.messaging.ts";
 import { WorkflowTargetOccupiedError } from "../../../extensions/pi-claude-marketplace/shared/errors-bridges.ts";
 import {
   appendLeakToError,
@@ -32,9 +37,14 @@ import type {
   EntityErrorRow,
   InstallMsg,
 } from "../../../extensions/pi-claude-marketplace/orchestrators/plugin/install.messaging.ts";
+import type {
+  OptionSaveAnswer,
+  SavedScope,
+} from "../../../extensions/pi-claude-marketplace/orchestrators/plugin/option-save.ts";
 import type { PluginShapeErrorShape } from "../../../extensions/pi-claude-marketplace/shared/errors.ts";
 import type { ResolvedRow } from "../../../extensions/pi-claude-marketplace/shared/notification-resolve.ts";
 import type { ContentReason } from "../../../extensions/pi-claude-marketplace/shared/notification-types.ts";
+import type { Scope } from "../../../extensions/pi-claude-marketplace/shared/types.ts";
 
 describe("INSTALL_CONTEXT", () => {
   test("exposes the install label and all six row policy statuses", () => {
@@ -1444,10 +1454,6 @@ describe("resolver reason narrowing through the install failure row", () => {
     { notes: ["contains themes"], reasons: ["unsupported component"] },
     { notes: ["contains hooks"], reasons: ["unsupported hooks"] },
     { notes: ["contains mcpServers"], reasons: ["unsupported mcp"] },
-    {
-      notes: ["required userConfig options have no default: token"],
-      reasons: ["options not set"],
-    },
     { notes: ["contains hooks", "contains lspServers"], reasons: ["unsupported hooks", "lsp"] },
     { notes: ["contains monitors", "contains themes"], reasons: ["unsupported component"] },
   ] satisfies readonly {
@@ -1575,54 +1581,6 @@ describe("resolver reason narrowing through the install failure row", () => {
     });
   }
 
-  test("D-PG10-06: maps an unset userConfig note to options not set when partialable", () => {
-    // arrange
-    const reasons = ["required userConfig options have no default: lspServers, source"];
-
-    // act
-    const narrowedReasons = installFailureReasons(reasons, [], true);
-
-    // assert
-    assert.deepStrictEqual(narrowedReasons, ["options not set"]);
-  });
-
-  test("D-PG10-06: gives options not set once for the unset note and its userConfig kind", () => {
-    // arrange
-    const reasons = ["required userConfig options have no default: token"];
-    const unsupportedKinds = ["userConfig"];
-
-    // act
-    const narrowedReasons = installFailureReasons(reasons, unsupportedKinds, true);
-
-    // assert
-    assert.deepStrictEqual(narrowedReasons, ["options not set"]);
-  });
-
-  test("D-PG10-06: maps a lone unset userConfig note to options not set on the unavailable arm", () => {
-    // arrange
-    const reasons = ["required userConfig options have no default: lspServers, source"];
-
-    // act
-    const narrowedReasons = installFailureReasons(reasons);
-
-    // assert
-    assert.deepStrictEqual(narrowedReasons, ["options not set"]);
-  });
-
-  test("D-PG10-06: maps an unset userConfig note beside a structural note to unsupported source", () => {
-    // arrange
-    const reasons = [
-      'malformed userConfig: userConfig option "mode" is not an object',
-      "required userConfig options have no default: token",
-    ];
-
-    // act
-    const narrowedReasons = installFailureReasons(reasons);
-
-    // assert
-    assert.deepStrictEqual(narrowedReasons, ["invalid manifest", "unsupported source"]);
-  });
-
   test("maps a source note to unsupported source", () => {
     // arrange
     const reasons = ["unsupported source kind: npm"];
@@ -1740,6 +1698,348 @@ describe("narrowNotInstallableReasons", () => {
 
       // assert
       assert.deepStrictEqual(reasons, expected);
+    });
+  }
+});
+
+describe("unsetOptionsLine", () => {
+  for (const { count, required, line } of [
+    {
+      count: 1,
+      required: 0,
+      line: "1 userConfig option not yet set -- run /claude:plugin configure demo@fixtures KEY=VALUE.",
+    },
+    {
+      count: 1,
+      required: 1,
+      line: "1 userConfig option not yet set (1 required) -- run /claude:plugin configure demo@fixtures KEY=VALUE.",
+    },
+    {
+      count: 2,
+      required: 0,
+      line: "2 userConfig options not yet set -- run /claude:plugin configure demo@fixtures KEY=VALUE.",
+    },
+    {
+      count: 2,
+      required: 1,
+      line: "2 userConfig options not yet set (1 required) -- run /claude:plugin configure demo@fixtures KEY=VALUE.",
+    },
+    {
+      count: 2,
+      required: 2,
+      line: "2 userConfig options not yet set (2 required) -- run /claude:plugin configure demo@fixtures KEY=VALUE.",
+    },
+  ]) {
+    test(`D-PO3-02: names ${count} unset with ${required} required`, () => {
+      // arrange
+      const unset = { count, required };
+
+      // act
+      const actual = unsetOptionsLine("demo@fixtures", unset, []);
+
+      // assert
+      assert.strictEqual(actual, line);
+    });
+  }
+});
+
+for (const { label, unread, files } of [
+  {
+    label: "the secrets file",
+    unread: ["claude-plugins.secrets.json"],
+    files: "claude-plugins.secrets.json",
+  },
+  {
+    label: "both files",
+    unread: ["claude-plugins.json", "claude-plugins.secrets.json"],
+    files: "claude-plugins.json and claude-plugins.secrets.json",
+  },
+] as const) {
+  const step =
+    `correct the user's ${files} first, and then ` +
+    "run /claude:plugin configure demo@fixtures KEY=VALUE.";
+
+  test(`D-PO4-02: the line about unset options says to correct ${label} before configure`, () => {
+    // act
+    const line = unsetOptionsLine("demo@fixtures", { count: 1, required: 0 }, unread);
+
+    // assert
+    assert.strictEqual(line, `1 userConfig option not yet set -- ${step}`);
+  });
+
+  test(`D-PO4-02: a save that was refused or applied in part says to correct ${label} before configure`, () => {
+    // arrange
+    const refusal = { scope: "user", reason: "unreadable", sentences: [] } as const;
+
+    // act
+    const lines = (["refused", "partial"] as const).map((kind) =>
+      configSaveLines("demo@fixtures", { kind, ...refusal }, true, unread),
+    );
+
+    // assert
+    assert.deepStrictEqual(lines, [
+      [`--config was not applied, so no option value was saved. To save the values, ${step}`],
+      [`--config was applied in part. To save the rest, ${step}`],
+    ]);
+  });
+}
+
+describe("configSaveLines", () => {
+  const NOT_APPLIED =
+    "--config was not applied, so no option value was saved. " +
+    "To save the values, run /claude:plugin configure demo@fixtures KEY=VALUE.";
+  const PENDING_HINT = "Run /claude:plugin pending to see why.";
+  const savedScope = (scope: Scope, enabled: boolean): SavedScope => ({
+    scope,
+    version: "1.0.0",
+    enabled,
+    synced: enabled,
+  });
+
+  for (const { label, scopes, needsReload, line } of [
+    {
+      label: "without a reload when the result asks for one",
+      scopes: [savedScope("user", true)],
+      needsReload: true,
+      line: "Configuration saved.",
+    },
+    {
+      label: "with the reload that an enabled plugin of one scope waits for",
+      scopes: [savedScope("user", false), savedScope("project", true)],
+      needsReload: false,
+      line: "Configuration saved. Run /reload to use the new values.",
+    },
+    {
+      label: "without a reload for a plugin that is disabled",
+      scopes: [savedScope("user", false)],
+      needsReload: false,
+      line: "Configuration saved.",
+    },
+  ]) {
+    test(`D-PO3-03: names a save ${label}`, () => {
+      // act
+      const lines = configSaveLines(
+        "demo@fixtures",
+        { kind: "saved", scopes, notices: [] },
+        needsReload,
+        [],
+      );
+
+      // assert
+      assert.deepStrictEqual(lines, [line]);
+    });
+  }
+
+  test("D-PO3-03: says after a save which servers could not follow, and why", () => {
+    // arrange
+    const failure = { reason: "lock held", error: new Error("The lock is held.") } as const;
+    const scopes = [
+      { ...savedScope("user", true), synced: false, failure },
+      savedScope("project", true),
+    ];
+
+    // act
+    const lines = configSaveLines(
+      "demo@fixtures",
+      { kind: "saved", scopes, notices: [] },
+      true,
+      [],
+    );
+
+    // assert
+    assert.deepStrictEqual(lines, [
+      "Configuration saved.",
+      "The option values are saved, but the user-scope mcp-adapter.json could not be " +
+        "brought up to date. Run /reload to try again.",
+      "The lock is held.",
+    ]);
+  });
+
+  test("D-PO4-03: says that --config was applied in part, and gives every sentence", () => {
+    // act
+    const lines = configSaveLines(
+      "demo@fixtures",
+      {
+        kind: "partial",
+        scope: "user",
+        reason: "unreadable",
+        sentences: ["First sentence.", "Second sentence."],
+      },
+      true,
+      [],
+    );
+
+    // assert
+    assert.deepStrictEqual(lines, [
+      "--config was applied in part. " +
+        "To save the rest, run /claude:plugin configure demo@fixtures KEY=VALUE.",
+      "First sentence.",
+      "Second sentence.",
+    ]);
+  });
+
+  for (const { label, answer, reasons } of [
+    {
+      label: "every sentence of a refusal",
+      answer: {
+        kind: "refused",
+        scope: "user",
+        reason: "invalid options",
+        sentences: ["First sentence.", "Second sentence."],
+      },
+      reasons: ["First sentence.", "Second sentence."],
+    },
+    {
+      label: "each config file that cannot be read, and no other",
+      answer: {
+        kind: "not-written",
+        refusal: {
+          kind: "invalid",
+          files: [
+            {
+              scope: "user",
+              layer: "base",
+              filePath: "/agent/claude-plugins.json",
+              result: { status: "invalid", filePath: "/agent/claude-plugins.json", error: "x" },
+            },
+            {
+              scope: "user",
+              layer: "local",
+              filePath: "/agent/claude-plugins.local.json",
+              result: { status: "absent" },
+            },
+          ],
+        },
+      },
+      reasons: [
+        `The config file claude-plugins.json of the user scope cannot be read. ${PENDING_HINT}`,
+      ],
+    },
+    {
+      label: "a record that cannot be read",
+      answer: {
+        kind: "not-written",
+        refusal: { kind: "state-unreadable", error: new Error("broken") },
+      },
+      reasons: [`The config file state.json of the user scope cannot be read. ${PENDING_HINT}`],
+    },
+    {
+      label: "a missing base config",
+      answer: { kind: "not-written", refusal: { kind: "base-config-missing" } },
+      reasons: [composeMissingBaseConfigCause("user")],
+    },
+  ] satisfies readonly {
+    label: string;
+    answer: OptionSaveAnswer;
+    reasons: readonly string[];
+  }[]) {
+    test(`D-PO3-03: says that nothing was saved, and then ${label}`, () => {
+      // act
+      const lines = configSaveLines("demo@fixtures", answer, true, []);
+
+      // assert
+      assert.deepStrictEqual(lines, [NOT_APPLIED, ...reasons]);
+    });
+  }
+});
+
+describe("configSaveReason", () => {
+  const scope = { scope: "user", version: "1.0.0", enabled: true, synced: true } as const;
+  for (const { label, answer, reason } of [
+    {
+      label: "no reason for a save that every scope followed",
+      answer: { kind: "saved", scopes: [scope], notices: [] },
+      reason: undefined,
+    },
+    {
+      label: "the reason of the scope whose servers could not follow",
+      answer: {
+        kind: "saved",
+        scopes: [
+          scope,
+          {
+            ...scope,
+            scope: "project",
+            synced: false,
+            failure: { reason: "lock held", error: new Error("held") },
+          },
+        ],
+        notices: [],
+      },
+      reason: "lock held",
+    },
+    {
+      label: "the reason of a refusal",
+      answer: { kind: "refused", scope: "user", reason: "invalid options", sentences: [] },
+      reason: "invalid options",
+    },
+    {
+      label: "the reason of a save that stopped halfway",
+      answer: { kind: "partial", scope: "user", reason: "lock held", sentences: [] },
+      reason: "lock held",
+    },
+    {
+      label: "unreadable for a write that did not run",
+      answer: { kind: "not-written", refusal: { kind: "base-config-missing" } },
+      reason: "unreadable",
+    },
+  ] satisfies readonly {
+    label: string;
+    answer: OptionSaveAnswer;
+    reason: ContentReason | undefined;
+  }[]) {
+    test(`D-PO3-03: gives ${label}`, () => {
+      // act
+      const actual = configSaveReason(answer);
+
+      // assert
+      assert.strictEqual(actual, reason);
+    });
+  }
+});
+
+describe("withConfigSaveReason", () => {
+  const installed = {
+    status: "installed",
+    name: "demo",
+    dependencies: [],
+    severity: "info",
+    needsReload: true,
+  } as const satisfies InstallMsg;
+  const failed = {
+    status: "failed",
+    name: "demo",
+    reasons: ["already installed"],
+    severity: "error",
+    needsReload: false,
+  } as const satisfies InstallMsg;
+
+  for (const { label, row, reason, expected } of [
+    { label: "leaves a row without a reason as it is", row: installed, expected: installed },
+    {
+      label: "makes a row without reasons a warning",
+      row: installed,
+      reason: "lock held",
+      expected: { ...installed, reasons: ["lock held"], severity: "warning" },
+    },
+    {
+      label: "puts the reason last and keeps an error",
+      row: failed,
+      reason: "invalid options",
+      expected: { ...failed, reasons: ["already installed", "invalid options"] },
+    },
+  ] satisfies readonly {
+    label: string;
+    row: InstallMsg;
+    reason?: ContentReason;
+    expected: InstallMsg;
+  }[]) {
+    test(`D-PO3-03: ${label}`, () => {
+      // act
+      const actual = withConfigSaveReason(row, reason);
+
+      // assert
+      assert.deepStrictEqual(actual, expected);
     });
   }
 });

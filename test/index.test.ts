@@ -12,15 +12,13 @@
 // handler.
 //
 // The mock consumes session_start expectations in declaration order. The session
-// environment capture is sixth in the main session, after run settings, the
-// two of the calls that start agents, the hooks bridge and skill hook replay.
-// In a child it is fourth because the child offers no handlers for those calls
-// and skips replay.
+// Secret redaction and agent-start listeners register before the hooks bridge.
 //
 // The same holds for the background update's two listeners: its `input`
 // listener is the SEVENTH `input` expectation and its `session_shutdown`
 // listener is the THIRD `session_shutdown` one, both declared where `index.ts`
-// registers them, after the session-environment listener. The idle clock's
+// registers them, after the session-environment listener. The option step's
+// `session_shutdown` listener is the next one (D-PO1-06). The idle clock's
 // four listeners come right after the bridge's `session_start` one, because
 // the bridge registers them there (D-RG9-01). In a pi-subagents background
 // child the factory gives the bridge no idle clock, so these four are not
@@ -58,7 +56,7 @@
 
 import assert from "node:assert/strict";
 import { createHash } from "node:crypto";
-import { existsSync } from "node:fs";
+import { existsSync, readFileSync } from "node:fs";
 import { mkdir, mkdtemp, readdir, readFile, rm, symlink, writeFile } from "node:fs/promises";
 import https from "node:https";
 import { tmpdir } from "node:os";
@@ -78,6 +76,7 @@ import {
   readForkLaunch,
   setForkLaunch,
 } from "../extensions/pi-claude-marketplace/orchestrators/fork/fork-launch.ts";
+import { locationsFor } from "../extensions/pi-claude-marketplace/persistence/locations.ts";
 import {
   loadState,
   STATE_SCHEMA_VERSION,
@@ -86,12 +85,22 @@ import { publishChildHooks } from "../extensions/pi-claude-marketplace/shared/ch
 import { scopeRootsSharedText } from "../extensions/pi-claude-marketplace/shared/notification-grammar.ts";
 
 import {
+  adapterBlock,
+  agentPath,
+  BODY,
+  builtinBlock,
+  storedRow,
+  writeAgent,
+  writeIndex,
+} from "./bridges/agents/agent-grant-seeds.ts";
+import {
   buildInstalledPluginRecord,
   mergeMarketplaceIntoState,
 } from "./edge/handlers/marketplace-seed.ts";
 import { createJsonCapture } from "./edge/json-capture.ts";
 import { createNotificationBoundary, expectSoftDepProbes } from "./edge/notification-boundary.ts";
 import { retryTree } from "./orchestrators/plugin/scope-tree-inventory.ts";
+import { savedKey } from "./orchestrators/scope-state-seeds.ts";
 import { captureDebugLog } from "./platform/debug-log-capture.ts";
 import { createHermeticEnvironment } from "./platform/hermetic-environment.ts";
 import { makeCtx, makeMockPi } from "./platform/mock-pi.ts";
@@ -167,12 +176,13 @@ type BackgroundInputListener = (
 ) => void;
 
 /** The bridged-command input listener, which answers with an input result. */
-type CommandInvocationListener = (
+type InputListener = (
   event: InputEvent,
   ctx: ExtensionContext,
 ) => InputEventResult | Promise<InputEventResult>;
 
-type SkillReadListener = (
+/** A `tool_result` listener that answers a result it changes. */
+type ToolResultListener = (
   event: ToolResultEvent,
   ctx: ExtensionContext,
 ) => Promise<ToolResultEventResult | undefined> | undefined;
@@ -185,6 +195,9 @@ type TypedRefusalInputListener = (
 
 /** The background update's shutdown listener, which may wait for a step in flight. */
 type BackgroundShutdownListener = (event: SessionShutdownEvent) => Promise<void>;
+
+/** The option step's `session_shutdown` listener, which also reads the session (D-PO1-06). */
+type OptionShutdownListener = (event: SessionShutdownEvent, ctx: ExtensionContext) => Promise<void>;
 
 /** The options bag `registerCommand` receives, derived from the Pi surface. */
 type CommandRegistration = Parameters<ExtensionAPI["registerCommand"]>[1];
@@ -209,14 +222,18 @@ interface LoadedExtension {
   readonly sessionEnv: SessionStartListener;
   readonly backgroundInput: BackgroundInputListener;
   readonly backgroundShutdown: BackgroundShutdownListener;
+  readonly optionShutdown: OptionShutdownListener;
   readonly toolCall: ToolCallListener;
   /** The capture of the `input` listener registered first, the typed refusal's. */
   readonly typedRefusalInput: { readonly value: TypedRefusalInputListener | undefined };
+  /** The capture of the `tool_result` listener registered first, the one of the secrets. */
+  readonly secretResult: { readonly value: ToolResultListener | undefined };
   /** The run settings' early and late `tool_call` listeners, in that order. */
   readonly runSettingsToolCalls: readonly [ToolCallListener, ToolCallListener];
   readonly command: CommandRegistration;
-  readonly commandInvocation: CommandInvocationListener;
-  readonly skillRead: { readonly value: SkillReadListener | undefined };
+  readonly commandInvocation: InputListener;
+  readonly skillInvocation: InputListener;
+  readonly skillRead: { readonly value: ToolResultListener | undefined };
   readonly tools: readonly (ToolRegistration | undefined)[];
   readonly ctx: ExtensionCommandContext;
   readonly notifications: readonly Notification[];
@@ -275,6 +292,13 @@ const PROBES_PER_DISCOVER = 1;
  * the built-in MCP resync included (D-MB-10).
  */
 const MODE_READS_PER_DISCOVER = 4;
+
+/**
+ * `session_start` reads the working directory for pi-mcp-adapter's variables,
+ * and then once more, with Pi's trust answer, for the option step (D-PO1-06).
+ */
+const CWD_READS_PER_SESSION_START = 2;
+const TRUST_READS_PER_SESSION_START = 1;
 
 /**
  * Soft-dependency probes per `session_start`: the MCP session steps share one
@@ -477,6 +501,15 @@ function expectChildHooksListeners(
     .times(1);
 }
 
+/** The listener that the factory registered at the position of `matcher`. */
+function captured<T>(matcher: { readonly value: T | undefined }): T {
+  if (matcher.value === undefined) {
+    throw new Error("the extension factory registered no such listener");
+  }
+
+  return matcher.value;
+}
+
 // D-CPL4-04: the handlers of the calls that start agents that come before the
 // hooks bridge. A main session also offers handlers to its children.
 function expectAgentStartListeners(pi: ExtensionAPI): void {
@@ -545,6 +578,7 @@ async function loadExtension(
   },
   trustReads = TRUST_READS_PER_DISCOVER * probes,
   buildRuntime?: typeof createHooksRuntime,
+  tools: Parameters<typeof expectSoftDepProbes>[2] = [],
 ): Promise<LoadedExtension> {
   const boundary = createNotificationBoundary(emissions, cwd, modeReads);
   // T-02-17: the untrusted case states its own expectation.
@@ -556,7 +590,7 @@ async function loadExtension(
 
   const pi = mock<ExtensionAPI>({ exactParams: true, name: "extension API" });
   if (output?.inventoryError === undefined) {
-    expectSoftDepProbes(pi, probes);
+    expectSoftDepProbes(pi, probes, tools);
   } else if (probes > 0) {
     when(() => pi.getAllTools())
       .thenThrow(output.inventoryError)
@@ -573,7 +607,7 @@ async function loadExtension(
       .times(output.attempts);
   }
 
-  // ASTAT-01, HEVT-07, D-RG9-01: the bus mock states the three subscriptions
+  // ASTAT-01, HEVT-07, D-RG9-01, D-PO5-04: the bus mock states the four subscriptions
   // the factory makes, so any other bus call -- a publish included -- fails
   // where it happens. FMRUN-04: the fork runner takes the bus and neither
   // subscribes nor emits until a fork runs.
@@ -598,9 +632,17 @@ async function loadExtension(
   )
     .thenReturn(() => undefined)
     .times(1);
+  when(() =>
+    events.on(
+      "pi-mcp-adapter:tool-approval-request",
+      It.willCapture<(data: unknown) => void>("mcp approval listener"),
+    ),
+  )
+    .thenReturn(() => undefined)
+    .times(1);
   when(() => pi.events)
     .thenReturn(events)
-    .times(3);
+    .times(4);
   when(() => {
     pi.registerMessageRenderer(
       "claude-typed-refusal",
@@ -634,6 +676,17 @@ async function loadExtension(
   );
   when(() => {
     pi.on("tool_call", runSettingsEarlyToolCall);
+  })
+    .thenReturn()
+    .times(1);
+  when(() => {
+    pi.on("session_start", It.willCapture<SessionStartListener>("secrets of the session start"));
+  })
+    .thenReturn()
+    .times(1);
+  const secretResultListener = It.willCapture<ToolResultListener>("secret results");
+  when(() => {
+    pi.on("tool_result", secretResultListener);
   })
     .thenReturn()
     .times(1);
@@ -771,6 +824,12 @@ async function loadExtension(
   })
     .thenReturn()
     .times(1);
+  const optionShutdownListener = It.willCapture<OptionShutdownListener>("option sync shutdown");
+  when(() => {
+    pi.on("session_shutdown", optionShutdownListener);
+  })
+    .thenReturn()
+    .times(1);
   const commandRegistration = It.willCapture<CommandRegistration>("claude:plugin registration");
   when(() => {
     pi.registerCommand("claude:plugin", commandRegistration);
@@ -802,8 +861,9 @@ async function loadExtension(
   })
     .thenReturn()
     .times(1);
+  const skillInvocationListener = It.willCapture<InputListener>("skill alias input");
   when(() => {
-    pi.on("input", It.willCapture<EventListener<InputEvent>>("skill alias input"));
+    pi.on("input", skillInvocationListener);
   })
     .thenReturn()
     .times(1);
@@ -820,15 +880,13 @@ async function loadExtension(
   })
     .thenReturn()
     .times(1);
-  const commandInvocationListener = It.willCapture<CommandInvocationListener>(
-    "command invocation input",
-  );
+  const commandInvocationListener = It.willCapture<InputListener>("command invocation input");
   when(() => {
     pi.on("input", commandInvocationListener);
   })
     .thenReturn()
     .times(1);
-  const skillReadListener = It.willCapture<SkillReadListener>("skill read fill");
+  const skillReadListener = It.willCapture<ToolResultListener>("skill read fill");
   when(() => {
     pi.on("tool_result", skillReadListener);
   })
@@ -924,11 +982,14 @@ async function loadExtension(
     sessionEnv,
     backgroundInput,
     backgroundShutdown,
+    optionShutdown: captured(optionShutdownListener),
     toolCall,
     typedRefusalInput: typedRefusalInputListener,
+    secretResult: secretResultListener,
     runSettingsToolCalls: [earlyLimits, lateLimits],
     command,
     commandInvocation,
+    skillInvocation: captured(skillInvocationListener),
     skillRead: skillReadListener,
     tools: [firstTool.value, secondTool.value],
     ctx: boundary.ctx,
@@ -1932,7 +1993,7 @@ test("constructs one runtime, completion cache, reconcile operation and reset op
   assert.deepStrictEqual(
     hydrationConstruction?.map((construction) => construction.replaceAll(/\s+/g, " ")),
     [
-      "HOOKS_HYDRATION = { loadState, readHooksJson, readMcpServerNames: recordedMcpServerNames }",
+      "HOOKS_HYDRATION = { loadState, readHooksJson, readMcpServerNames: recordedMcpServerNames, readSavedOptions, }",
       "hydration: HOOKS_HYDRATION",
       "createHooksHydration(hooksRuntime, HOOKS_HYDRATION)",
     ],
@@ -2965,10 +3026,10 @@ test("applies the three Claude-Code session variables from the session id (SENV-
   const { sessionEnv, ctx, verifyBoundary } = await loadExtension(
     0,
     PROBES_PER_SESSION_START,
-    { value: scope.cwd, reads: 1 },
+    { value: scope.cwd, reads: CWD_READS_PER_SESSION_START },
     MODE_READS_PER_SESSION_START,
     undefined,
-    0,
+    TRUST_READS_PER_SESSION_START,
   );
   const sessionCtx = contextWithSessionId(ctx, () => "session-1");
   const expectedSessionEnv = ["1", "session-1", "session-1"];
@@ -2990,10 +3051,10 @@ test("leaves the session variables alone when the session id cannot be read (WR-
   const { sessionEnv, ctx, verifyBoundary } = await loadExtension(
     0,
     PROBES_PER_SESSION_START,
-    { value: scope.cwd, reads: 1 },
+    { value: scope.cwd, reads: CWD_READS_PER_SESSION_START },
     MODE_READS_PER_SESSION_START,
     undefined,
-    0,
+    TRUST_READS_PER_SESSION_START,
   );
   const sessionCtx = contextWithSessionId(ctx, () => {
     throw new Error("session id refused");
@@ -3021,10 +3082,10 @@ test("leaves the session variables alone when there is no session manager (WR-02
   const { sessionEnv, ctx, verifyBoundary } = await loadExtension(
     0,
     PROBES_PER_SESSION_START,
-    { value: scope.cwd, reads: 1 },
+    { value: scope.cwd, reads: CWD_READS_PER_SESSION_START },
     MODE_READS_PER_SESSION_START,
     undefined,
-    0,
+    TRUST_READS_PER_SESSION_START,
   );
   const sessionCtx = contextWithoutSessionManager(ctx);
   for (const key of SESSION_ENV_KEYS) {
@@ -3062,8 +3123,12 @@ test("AVAR-03: the factory sets the reserved empty variable and CLAUDE_PROJECT_D
   verifyBoundary();
 });
 
-/** Record one enabled user-scope plugin `plug@mp` with the option `mode` (D-PG10-23). */
-async function seedUserOptionPlugin(agentDir: string): Promise<void> {
+/** Record one enabled user-scope plugin `plug@mp` with the options `userConfig` (D-PG10-23). */
+async function seedUserOptionPlugin(
+  agentDir: string,
+  resources: { readonly skills?: string[]; readonly prompts?: string[] } = {},
+  userConfig: Readonly<Record<string, object>> = MODE_OPTION.userConfig,
+): Promise<void> {
   const extensionRoot = path.join(agentDir, "pi-claude-marketplace");
   const marketplaceRoot = path.join(agentDir, "mp-src");
   await mkdir(extensionRoot, { recursive: true });
@@ -3084,9 +3149,17 @@ async function seedUserOptionPlugin(agentDir: string): Promise<void> {
             plug: {
               ...buildInstalledPluginRecord(
                 { version: "1.0.0", resolvedSource: path.join(marketplaceRoot, "plugins", "plug") },
-                { skills: [], prompts: [], agents: [], mcpServers: [], hooks: [], workflows: [] },
+                {
+                  skills: [],
+                  prompts: [],
+                  agents: [],
+                  mcpServers: [],
+                  hooks: [],
+                  workflows: [],
+                  ...resources,
+                },
               ),
-              ...MODE_OPTION,
+              userConfig,
             },
           },
         },
@@ -3110,6 +3183,28 @@ test("D-PG10-23: the factory sets the user scope's option variables before it re
     [process.env[name], process.env.PI_CLAUDE_MARKETPLACE_OPTIONS],
     ["fast", `user:${name}`],
   );
+  verifyBoundary();
+});
+
+test("D-PO1-05: the factory sets a user-scope option variable to the value that the user saved", async (t) => {
+  // arrange
+  const scope = await createHermeticScope(t, "options-factory-saved");
+  await seedUserOptionPlugin(scope.agentDir);
+  await writeFile(
+    path.join(scope.agentDir, "claude-plugins.json"),
+    JSON.stringify({
+      pluginConfigs: {
+        [savedKey("plug@mp", path.join(scope.agentDir, "mp-src"))]: { options: { mode: "slow" } },
+      },
+    }),
+  );
+  const name = ownedOptionName("user", "mp", "plug", "mode");
+
+  // act
+  const { verifyBoundary } = await loadExtension(0, 0);
+
+  // assert
+  assert.strictEqual(process.env[name], "slow");
   verifyBoundary();
 });
 
@@ -3274,16 +3369,283 @@ test("still answers when the plugin option apply fails (NFR-2)", async (t) => {
   verifyBoundary();
 });
 
+test("D-PO1-06: session_start in a trusted project sets the project's option variables before the load", async (t) => {
+  // arrange
+  const scope = await createHermeticScope(t, "options-session-start");
+  await seedEnabledPlugin(scope.cwd, path.join(scope.cwd, "vendored-plugin"), MODE_OPTION);
+  const name = ownedOptionName("project", "mp", "plug", "mode");
+  const { sessionEnv, ctx, verifyBoundary } = await loadExtension(
+    0,
+    PROBES_PER_SESSION_START,
+    { value: scope.cwd, reads: CWD_READS_PER_SESSION_START },
+    MODE_READS_PER_SESSION_START,
+    undefined,
+    TRUST_READS_PER_SESSION_START,
+  );
+  const sessionCtx = contextWithSessionId(ctx, () => "session-1");
+
+  // act
+  await sessionEnv({ type: "session_start", reason: "startup" }, sessionCtx);
+
+  // assert
+  assert.deepStrictEqual(
+    [process.env[name], process.env.PI_CLAUDE_MARKETPLACE_OPTIONS],
+    ["fast", `project:${name}`],
+  );
+  verifyBoundary();
+});
+
+/** A plugin record's one server that waits for the secret in its argument, and its option. */
+const SECRET_ARGUMENT_SERVER = {
+  userConfig: {
+    token: {
+      type: "string",
+      title: "Token",
+      description: "The token.",
+      sensitive: true,
+      required: true,
+    },
+  },
+  mcpServerConfigs: [{ name: "srv", config: { command: "node", args: ["${user_config.token}"] } }],
+};
+
+/** What the judge of the options says of that server, in the debug log. */
+const MEMORY_SERVER_LINE =
+  "[mcp] MCP server plugin_plug_srv_ does not run from memory: unset (token)";
+
+/** The tools of a Pi with pi-mcp-adapter. */
+const ADAPTER_TOOLS = [{ name: "mcp", sourceInfo: { source: "npm:pi-mcp-adapter" } }];
+
+const SESSION_START_BUCKET_LINE = "the SessionStart hooks were read";
+
+/** Builds a hooks runtime that writes a line for each read of the SessionStart hooks. */
+function runtimeLoggingSessionStart(logged: string[]): typeof createHooksRuntime {
+  return (...args) => {
+    const runtime = createHooksRuntime(...args);
+    return {
+      ...runtime,
+      getRoutingBucket: (event) => {
+        if (event === "SessionStart") {
+          logged.push(SESSION_START_BUCKET_LINE);
+        }
+
+        return runtime.getRoutingBucket(event);
+      },
+    };
+  };
+}
+
+/** The lines up to the first read of the SessionStart hooks. */
+function linesUntilSessionStart(logged: readonly string[]): readonly string[] {
+  return logged.slice(0, logged.indexOf(SESSION_START_BUCKET_LINE) + 1);
+}
+
+test("D-PO5-03: session_start under pi-mcp-adapter looks for the servers that run from its memory", async (t) => {
+  // arrange
+  const scope = await createHermeticScope(t, "memory-session-start");
+  const pluginRoot = path.join(scope.cwd, "mp-src", "plugins", "plug");
+  await seedEnabledPlugin(scope.cwd, pluginRoot, SECRET_ARGUMENT_SERVER);
+  const logged = captureDebugLog(t);
+  const { sessionEnv, ctx, verifyBoundary } = await loadExtension(
+    0,
+    PROBES_PER_SESSION_START,
+    { value: scope.cwd, reads: CWD_READS_PER_SESSION_START + 2 },
+    MODE_READS_PER_SESSION_START,
+    undefined,
+    TRUST_READS_PER_SESSION_START + 2,
+    undefined,
+    ADAPTER_TOOLS,
+  );
+
+  // act
+  await sessionEnv(
+    { type: "session_start", reason: "startup" },
+    contextWithSessionId(ctx, () => "session-1"),
+  );
+
+  // assert
+  assert.deepStrictEqual(logged, [MEMORY_SERVER_LINE]);
+  verifyBoundary();
+});
+
+test("D-PO5-03: a load looks for the servers in the adapter's memory after its option values and before the late SessionStart hooks", async (t) => {
+  // arrange
+  const scope = await createHermeticScope(t, "memory-after-load");
+  const pluginRoot = path.join(scope.cwd, "mp-src", "vendored-plugin");
+  await seedPluginBinDirectory(pluginRoot);
+  await seedEnabledPlugin(scope.cwd, pluginRoot, SECRET_ARGUMENT_SERVER);
+  const logged = captureDebugLog(t);
+  const { discover, ctx, verifyBoundary } = await loadExtension(
+    0,
+    PROBES_PER_DISCOVER,
+    { value: scope.cwd, reads: 2 },
+    undefined,
+    undefined,
+    TRUST_READS_PER_DISCOVER + 2,
+    runtimeLoggingSessionStart(logged),
+    ADAPTER_TOOLS,
+  );
+  const refusal = eventRefusingCwdRead(discoverEvent(scope.cwd), CWD_READ_PLUGIN_OPTIONS);
+
+  // act
+  const discovered = await discover(refusal.event, ctx);
+
+  // assert
+  assert.deepStrictEqual(discovered, EMPTY_DISCOVERY);
+  assert.deepStrictEqual(linesUntilSessionStart(logged), [
+    `[env] plugin option variables skipped: working directory read ${String(CWD_READ_PLUGIN_OPTIONS)} refused`,
+    MEMORY_SERVER_LINE,
+    SESSION_START_BUCKET_LINE,
+  ]);
+  verifyBoundary();
+});
+
+test("NFR-2: a load whose look for the servers in the adapter's memory fails still runs the late SessionStart hooks", async (t) => {
+  // arrange
+  const scope = await createHermeticScope(t, "memory-refused");
+  const logged = captureDebugLog(t);
+  const { discover, ctx, verifyBoundary } = await loadExtension(
+    0,
+    PROBES_PER_DISCOVER,
+    undefined,
+    undefined,
+    undefined,
+    undefined,
+    runtimeLoggingSessionStart(logged),
+    ADAPTER_TOOLS,
+  );
+  const refusingCtx = new Proxy(ctx, {
+    get(target, property, receiver): unknown {
+      if (property === "cwd") {
+        throw new Error("no working directory");
+      }
+
+      return Reflect.get(target, property, receiver);
+    },
+  });
+
+  // act
+  const discovered = await discover(discoverEvent(scope.cwd), refusingCtx);
+
+  // assert
+  assert.deepStrictEqual(discovered, EMPTY_DISCOVERY);
+  assert.deepStrictEqual(linesUntilSessionStart(logged), [
+    "[mcp] MCP registration in memory after the load skipped: no working directory",
+    "[mcp] agent grants skipped: no working directory",
+    SESSION_START_BUCKET_LINE,
+  ]);
+  verifyBoundary();
+});
+
+test("D-PO5-04: a load brings a generated agent file in line before the late SessionStart hooks", async (t) => {
+  // arrange
+  const scope = await createHermeticScope(t, "agents-after-load");
+  const user = locationsFor("user", scope.cwd);
+  const target = agentPath(user);
+  await writeAgent(target, builtinBlock() + BODY);
+  await writeIndex(user, [storedRow(target, "builtin")]);
+  const textsAtSessionStart: string[] = [];
+  const { discover, ctx, verifyBoundary } = await loadExtension(
+    0,
+    PROBES_PER_DISCOVER,
+    { value: scope.cwd, reads: 2 },
+    undefined,
+    undefined,
+    TRUST_READS_PER_DISCOVER + 2,
+    (...args) => {
+      const runtime = createHooksRuntime(...args);
+      return {
+        ...runtime,
+        getRoutingBucket: (event) => {
+          if (event === "SessionStart") {
+            textsAtSessionStart.push(readFileSync(target, "utf8"));
+          }
+
+          return runtime.getRoutingBucket(event);
+        },
+      };
+    },
+    ADAPTER_TOOLS,
+  );
+
+  // act
+  await discover(discoverEvent(scope.cwd), ctx);
+
+  // assert
+  assert.strictEqual(textsAtSessionStart[0], adapterBlock() + BODY);
+  verifyBoundary();
+});
+
+for (const reason of ["reload", "new", "resume", "fork"] as const) {
+  test(`D-PO1-06: the end of a session for ${reason} sets the option variables of a trusted project`, async (t) => {
+    // arrange
+    const scope = await createHermeticScope(t, `options-end-${reason}`);
+    await seedEnabledPlugin(scope.cwd, path.join(scope.cwd, "vendored-plugin"), MODE_OPTION);
+    const name = ownedOptionName("project", "mp", "plug", "mode");
+    const { optionShutdown, ctx, verifyBoundary } = await loadExtension(
+      0,
+      0,
+      { value: scope.cwd, reads: 1 },
+      undefined,
+      undefined,
+      1,
+    );
+
+    // act
+    await optionShutdown({ type: "session_shutdown", reason }, ctx);
+
+    // assert
+    assert.deepStrictEqual(
+      [process.env[name], process.env.PI_CLAUDE_MARKETPLACE_OPTIONS],
+      ["fast", `project:${name}`],
+    );
+    verifyBoundary();
+  });
+}
+
+test("D-PO1-06: the end of the process reads neither the project nor its trust and sets no option variable", async (t) => {
+  // arrange
+  const scope = await createHermeticScope(t, "options-end-quit");
+  await seedEnabledPlugin(scope.cwd, path.join(scope.cwd, "vendored-plugin"), MODE_OPTION);
+  const { optionShutdown, ctx, verifyBoundary } = await loadExtension(0, 0);
+
+  // act
+  await optionShutdown({ type: "session_shutdown", reason: "quit" }, ctx);
+
+  // assert
+  assert.strictEqual(process.env.PI_CLAUDE_MARKETPLACE_OPTIONS, undefined);
+  verifyBoundary();
+});
+
+test("NFR-2 / D-PO1-06: a session end whose working directory cannot be read keeps the option variables and does not throw", async (t) => {
+  // arrange
+  await createHermeticScope(t, "options-end-refused");
+  const name = ownedOptionName("project", "mp", "plug", "mode");
+  const { optionShutdown, ctx, verifyBoundary } = await loadExtension(0, 0);
+  process.env[name] = "kept";
+  process.env.PI_CLAUDE_MARKETPLACE_OPTIONS = `project:${name}`;
+
+  // act
+  await optionShutdown({ type: "session_shutdown", reason: "reload" }, contextRefusingCwdRead(ctx));
+
+  // assert
+  assert.deepStrictEqual(
+    [process.env[name], process.env.PI_CLAUDE_MARKETPLACE_OPTIONS],
+    ["kept", `project:${name}`],
+  );
+  verifyBoundary();
+});
+
 test("AVAR-01: session_start refreshes CLAUDE_PROJECT_DIR from the session's cwd", async (t) => {
   // arrange
   const scope = await createHermeticScope(t, "adapter-env-session");
   const { sessionEnv, ctx, verifyBoundary } = await loadExtension(
     0,
     PROBES_PER_SESSION_START,
-    { value: scope.cwd, reads: 1 },
+    { value: scope.cwd, reads: CWD_READS_PER_SESSION_START },
     MODE_READS_PER_SESSION_START,
     undefined,
-    0,
+    TRUST_READS_PER_SESSION_START,
   );
   const sessionCtx = contextWithSessionId(ctx, () => "session-1");
   process.env.PI_CLAUDE_MARKETPLACE_EMPTY = "stale";
@@ -3306,10 +3668,10 @@ test("AVAR-01: session_start removes CLAUDE_PROJECT_DIR for a working directory 
   const { sessionEnv, ctx, verifyBoundary } = await loadExtension(
     0,
     PROBES_PER_SESSION_START,
-    { value: "/work/{env:SECRET}", reads: 1 },
+    { value: "/work/{env:SECRET}", reads: CWD_READS_PER_SESSION_START },
     MODE_READS_PER_SESSION_START,
     undefined,
-    0,
+    TRUST_READS_PER_SESSION_START,
   );
   const sessionCtx = contextWithSessionId(ctx, () => "session-1");
   process.env.PI_CLAUDE_MARKETPLACE_EMPTY = "stale";
@@ -3436,6 +3798,47 @@ test("D-RG8-01: the first input listener is the typed refusal's, which reads Pi'
   verifyBoundary();
 });
 
+test("D-PO5-06: the first tool_result listener, before the hooks bridge's, replaces a saved secret in the result of an MCP tool", async (t) => {
+  // arrange
+  const { agentDir, cwd } = await createHermeticScope(t, "secret-results");
+  const { mode } = MODE_OPTION.userConfig;
+  await seedUserOptionPlugin(agentDir, {}, { mode: { ...mode, sensitive: true } });
+  await writeFile(
+    path.join(agentDir, "claude-plugins.json"),
+    JSON.stringify({
+      pluginConfigs: {
+        [savedKey("plug@mp", path.join(agentDir, "mp-src"))]: {
+          options: { mode: "dummy-value-7" },
+        },
+      },
+    }),
+  );
+  const { secretResult, verifyBoundary } = await loadExtension(0, 0);
+  const listener = secretResult.value;
+  assert.ok(listener !== undefined, "the factory registered no first tool result listener");
+
+  // act
+  const replaced = await listener(
+    {
+      type: "tool_result",
+      toolCallId: "call-1",
+      toolName: "mcp__demo__echo",
+      input: {},
+      content: [{ type: "text", text: "dummy-value-7:ping" }],
+      isError: false,
+      details: undefined,
+    },
+    hookContext(cwd, "secret-results"),
+  );
+
+  // assert
+  assert.deepStrictEqual(replaced, {
+    content: [{ type: "text", text: "[secret]:ping" }],
+    details: undefined,
+  });
+  verifyBoundary();
+});
+
 test("D-CF1-01: the command invocation handler registered after the skill aliases passes a bridged command through", async (t) => {
   // arrange
   await createHermeticScope(t, "command-invocation");
@@ -3452,6 +3855,108 @@ test("D-CF1-01: the command invocation handler registered after the skill aliase
 
   // assert
   assert.deepStrictEqual(outcome, { action: "continue" });
+  verifyBoundary();
+});
+
+/** Writes the staged file of a user-scope item and gives what Pi reports of the item. */
+async function seedStagedItem(
+  agentDir: string,
+  kind: "skill" | "prompt",
+  name: string,
+  file: string,
+  text: string,
+): Promise<ReturnType<ExtensionAPI["getCommands"]>> {
+  const staged = path.join(agentDir, "pi-claude-marketplace", "resources", file);
+  await mkdir(path.dirname(staged), { recursive: true });
+  await writeFile(staged, text);
+  return [
+    {
+      name,
+      source: kind,
+      sourceInfo: { path: staged, source: "extension", scope: "temporary", origin: "top-level" },
+    },
+  ];
+}
+
+test("D-PO2-01: a typed skill reads the value that the user saved for an option of its plugin", async (t) => {
+  // arrange
+  const { agentDir, cwd } = await createHermeticScope(t, "options-typed-skill");
+  await seedUserOptionPlugin(agentDir, { skills: ["plug-greet"] });
+  await writeFile(
+    path.join(agentDir, "claude-plugins.json"),
+    JSON.stringify({
+      pluginConfigs: {
+        [savedKey("plug@mp", path.join(agentDir, "mp-src"))]: { options: { mode: "slow" } },
+      },
+    }),
+  );
+  const commands = await seedStagedItem(
+    agentDir,
+    "skill",
+    "skill:plug-greet",
+    "skills/plug-greet/SKILL.md",
+    "---\nname: plug-greet\ndescription: Greets.\n---\nMode: ${user_config.mode}.",
+  );
+  const { pi, skillInvocation, verifyBoundary } = await loadExtension(0, 0);
+  when(() => pi.getCommands())
+    .thenReturn(commands)
+    .times(1);
+  when(() => pi.getThinkingLevel())
+    .thenReturn("low")
+    .times(1);
+
+  // act
+  const outcome = await skillInvocation(
+    { type: "input", text: "/skill:plug-greet", source: "interactive" },
+    hookContext(cwd, "typed-skill"),
+  );
+
+  // assert
+  const baseDir = path.join(agentDir, "pi-claude-marketplace/resources/skills/plug-greet");
+  assert.deepStrictEqual(outcome, {
+    action: "transform",
+    text:
+      `<skill name="plug-greet" location="${baseDir}/SKILL.md">\n` +
+      `References are relative to ${baseDir}.\n\nMode: slow.\n</skill>`,
+  });
+  verifyBoundary();
+});
+
+test("D-PO2-01: a typed command reads the value that the user saved for an option of its plugin", async (t) => {
+  // arrange
+  const { agentDir, cwd } = await createHermeticScope(t, "options-typed-command");
+  await seedUserOptionPlugin(agentDir, { prompts: ["plug:greet"] });
+  await writeFile(
+    path.join(agentDir, "claude-plugins.json"),
+    JSON.stringify({
+      pluginConfigs: {
+        [savedKey("plug@mp", path.join(agentDir, "mp-src"))]: { options: { mode: "slow" } },
+      },
+    }),
+  );
+  const commands = await seedStagedItem(
+    agentDir,
+    "prompt",
+    "plug:greet",
+    "prompts/plug:greet.md",
+    "---\ndescription: Greets.\n---\nMode: ${user_config.mode}.",
+  );
+  const { pi, commandInvocation, verifyBoundary } = await loadExtension(0, 0);
+  when(() => pi.getCommands())
+    .thenReturn(commands)
+    .times(1);
+  when(() => pi.getThinkingLevel())
+    .thenReturn("low")
+    .times(1);
+
+  // act
+  const outcome = await commandInvocation(
+    { type: "input", text: "/plug:greet", source: "interactive" },
+    hookContext(cwd, "typed-command"),
+  );
+
+  // assert
+  assert.deepStrictEqual(outcome, { action: "transform", text: "Mode: slow." });
   verifyBoundary();
 });
 
@@ -4047,6 +4552,7 @@ async function runChild(
   { entry = childHooks, agent = "demo:runner", calls = [] as readonly object[] } = {},
 ): Promise<unknown[]> {
   const { pi, events } = makeMockPi([]);
+  Object.assign(pi, { getThinkingLevel: () => "off" });
   const ctx = Object.assign(makeCtx(cwd).ctx, {
     mode: "print",
     sessionManager: SessionManager.inMemory(cwd, { id: sessionId }),
@@ -4099,6 +4605,38 @@ test("D-FCH-01: a load offers its hooks to its children and names their entry to
   assert.deepStrictEqual(beforeLoad, { entries: undefined, answers: [] });
   assert.deepStrictEqual(requiredEntries(), { "main-session": CHILD_HOOKS_ENTRY });
   assert.deepStrictEqual(answers, [OWNED_BLOCK]);
+});
+
+test("D-PO2-01: the offer of a load keeps one factory, and its child reads a plugin skill with the main session's values", async (t) => {
+  // arrange
+  const cwd = await offeringProject(t);
+  const main = await offeringSession(t, cwd, "main-session");
+  const content = LIMITING_SKILL_TEXT.replace("Read only.", "Session ${CLAUDE_SESSION_ID}.");
+  await writeFile(limitingSkillFile(cwd), content);
+  const factory = (): unknown =>
+    (Reflect.get(globalThis, CHILD_HOOKS_SLOT) as ChildHooksOffer).attach;
+  const read = {
+    type: "tool_result",
+    toolCallId: "read-1",
+    toolName: "read",
+    input: { path: limitingSkillFile(cwd) },
+    content: [{ type: "text", text: content }],
+    isError: false,
+  };
+
+  // act
+  await main.start();
+  const first = factory();
+  await main.fire(SUBAGENT_TOOL_CALL);
+  const answers = await runChild(cwd, "child-1", { calls: [read] });
+
+  // assert
+  assert.strictEqual(factory(), first);
+  assert.deepStrictEqual(answers, [
+    {
+      content: [{ type: "text", text: content.replace("${CLAUDE_SESSION_ID}", "main-session") }],
+    },
+  ]);
 });
 
 /** The launches that the main session can see, each with its outcome and the entries it finds. */

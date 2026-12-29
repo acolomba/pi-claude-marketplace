@@ -206,11 +206,20 @@ Then(
 );
 
 // HAR-03: the turn keeps every record and log line from the prompt on.
+async function promptTurn(world: ScenarioWorld, prompt: string): Promise<void> {
+  const harness = world.profileHarness();
+  const start = await readTurnStart(world.pi, harness);
+  world.recordTurn(await runPromptTurn(world.pi, harness, prompt, start));
+}
+
 When("the user prompts {string}", async function (this: ScenarioWorld, text: string) {
-  const prompt = expandTokens(text, this.tokens);
-  const harness = this.profileHarness();
-  const start = await readTurnStart(this.pi, harness);
-  this.recordTurn(await runPromptTurn(this.pi, harness, prompt, start));
+  await promptTurn(this, expandTokens(text, this.tokens));
+});
+
+// The text goes to pi as written, so it can hold a reference in braces, which
+// `expandTokens` refuses as an unknown token.
+When("the user prompts this text:", async function (this: ScenarioWorld, text: string) {
+  await promptTurn(this, text);
 });
 
 // Runs `act` in the terminal Pi and then prompts `text`. The turn starts before

@@ -114,7 +114,7 @@
           "requirement": "PLDG-07"
         },
         {
-          "text": "The short name `config` is missing, because `configure` is missing.",
+          "text": "Use configure in full. The short name config is missing.",
           "requirement": "POPT-01"
         }
       ],
@@ -157,10 +157,18 @@
     {
       "id": "cli.plugin.configure",
       "capability": "Lists the options of an installed plugin and says which ones are set, and in a session opens a dialog to change them.",
-      "state": "open",
-      "requirement": "POPT-01",
+      "state": "shipped-with-limit",
       "claudeCode": "2.1.358",
-      "source": "https://code.claude.com/docs/en/plugins/cli-reference#plugin-configure"
+      "source": "https://code.claude.com/docs/en/plugins/cli-reference#plugin-configure",
+      "scenarios": [
+        "features/plugin/configure.feature :: Configure with only a plugin lists its options (D-PO3-05)"
+      ],
+      "limits": [
+        {
+          "text": "The command accepts KEY=VALUE pairs. It opens no dialog.",
+          "requirement": "POPT-01"
+        }
+      ]
     },
     {
       "id": "cli.plugin.configure.json",
@@ -364,10 +372,12 @@
     {
       "id": "cli.plugin.install.config",
       "capability": "Sets an option of the plugin during the install, with `--config key=value`.",
-      "state": "open",
-      "requirement": "POPT-01",
+      "state": "shipped",
       "claudeCode": "2.1.358",
-      "source": "https://code.claude.com/docs/en/plugins/cli-reference#plugin-install"
+      "source": "https://code.claude.com/docs/en/plugins/cli-reference#plugin-install",
+      "scenarios": [
+        "features/plugin/install-options.feature :: Values given at the install reach a hook, a server, a skill, and an agent after one reload (D-PO3-03)"
+      ]
     },
     {
       "id": "cli.plugin.install.json",

@@ -2,6 +2,7 @@ import {
   matchesRemoteSinkNamePattern,
   REMOTE_SINK_DENIED_NAMES,
 } from "../../domain/claude-credential-denylist.ts";
+import { OWNED_VARIABLE_PREFIX } from "../../domain/user-config.ts";
 import { hookDebugLog } from "../../shared/debug-log.ts";
 
 import type { HookHandlerEntry } from "../../domain/components/hooks.ts";
@@ -39,6 +40,11 @@ function headerVariable(
   const upper = name.toUpperCase();
   if (REMOTE_SINK_DENIED_NAMES.has(upper) || matchesRemoteSinkNamePattern(upper)) {
     return excluded(name, "is a credential");
+  }
+
+  // D-PO1-05: the name is public, so a plugin could read another one's option.
+  if (upper.startsWith(OWNED_VARIABLE_PREFIX)) {
+    return excluded(name, "holds a plugin option");
   }
 
   return Object.hasOwn(env, name) ? (env[name] ?? "") : "";

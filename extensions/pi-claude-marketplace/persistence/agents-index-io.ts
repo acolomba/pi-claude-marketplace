@@ -49,9 +49,13 @@ import type { ScopedLocations } from "./locations.ts";
 /** MGRT-01: one implementation's stored grant form of an agent. */
 export type AgentGrantForm = NonNullable<AgentsIndexEntry["mcpForms"]["adapter"]>;
 
+/** D-PO5-04: the form of an agent file while a server that the agent grants has no entry. */
+export type AgentMemoryForm = NonNullable<AgentsIndexEntry["memoryForm"]>;
+
 /**
  * AGENTIDXFORM-01: a stored grant pair. `mcpImplementation` names the form
- * the agent file holds, and `mcpForms` always stores that form. It stores
+ * the agent file holds, or the one that the row's `memoryForm` comes from
+ * (D-PO5-04), and `mcpForms` always stores that form. It stores
  * the other implementation's form when that form maps the agent's tools
  * (AG-11).
  */

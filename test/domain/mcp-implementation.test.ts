@@ -3,6 +3,7 @@ import { describe, test } from "node:test";
 
 import { classifyBuiltinMcpServer } from "../../extensions/pi-claude-marketplace/domain/mcp-builtin-features.ts";
 import {
+  adapterProxyName,
   effectiveMcpCompatibility,
   fittedAdapterToolName,
   joinedAdapterToolName,
@@ -62,6 +63,46 @@ describe("joinedAdapterToolName", () => {
 
       // assert
       assert.strictEqual(joinedName, name);
+    });
+  }
+});
+
+describe("adapterProxyName", () => {
+  for (const { title, key, proxyName } of [
+    { title: "a plain key", key: "plugin_demo_srv_", proxyName: "mcp__plugin_demo_srv_" },
+    {
+      title: "a key with hyphens",
+      key: "plugin_my-demo_srv-a_",
+      proxyName: "mcp__plugin_my_demo_srv_a_",
+    },
+    {
+      title: "a key of 59 characters",
+      key: `plugin_demo_${"s".repeat(46)}_`,
+      proxyName: `mcp__plugin_demo_${"s".repeat(46)}_`,
+    },
+    {
+      title: "a key of 60 characters",
+      key: `plugin_demo_${"s".repeat(47)}_`,
+      proxyName: `mcp___mcpns__h_plugin_demo_${"s".repeat(20)}_fc844a466835b6c3`,
+    },
+    {
+      title: "a long key with a hyphen",
+      key: `plugin_demo-x_${"s".repeat(47)}_`,
+      proxyName: `mcp___mcpns__h_plugin_demo_x_${"s".repeat(18)}_3488d144df73cfa8`,
+    },
+    { title: "a key with a dot", key: "my_api.v1", proxyName: "mcp___mcpns_my__api_2e_v1" },
+    {
+      title: "a key that starts with the adapter's marker",
+      key: "_mcpns_a",
+      proxyName: "mcp___mcpns___mcpns__a",
+    },
+  ]) {
+    test(`names the server's own proxy tool for ${title} (D-PO5-04)`, () => {
+      // act
+      const toolName = adapterProxyName(key);
+
+      // assert
+      assert.strictEqual(toolName, proxyName);
     });
   }
 });

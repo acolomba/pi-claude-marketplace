@@ -4,7 +4,7 @@ last_mapped_at: 2026-10-05
 ---
 # Testing Patterns
 
-**Analysis Date:** 2026-12-15
+**Analysis Date:** 2026-12-28
 
 ## Test Framework
 
@@ -61,12 +61,13 @@ test/
 ├── chmod-denial.ts   # support module: whether a chmod mode denies this process (suites provoke EACCES with it)
 ├── child-hooks.test.ts # the child hooks entry; only direct coverage runs it
 ├── fork-child.test.ts # the fork child entry; only direct coverage runs it
+├── print-option.test.ts # the program that prints a secret; only direct coverage runs it
 └── index.test.ts     # top-level suite for the extension factory; named as its own glob argument
 ```
 
 There is **no `test/docs` directory** — do not reference one. `test/fixtures/` and `test/live-uat/` hold zero `.test.ts` suites; `live-uat/*.mjs` are standalone command-line drivers, each invoked directly with `node test/live-uat/<file>.mjs`, never imported by any module (each carries a `fallow-ignore-file unused-file` marker for that reason).
 
-`npm test`, `npm run test:integration`, and `npm run test:e2e` share out the `.test.ts` files under `test/`, all but `test/fork-child.test.ts` and `test/child-hooks.test.ts`. No script names these two files: direct coverage runs each with its source, so `npm run check` does. `npm test` takes the directories `architecture,bridges,domain,edge,orchestrators,persistence,platform,shared,transaction` plus the separately-named `test/index.test.ts`, and the other two take `test/integration/` and `test/e2e/`.
+`npm test`, `npm run test:integration`, and `npm run test:e2e` share out the `.test.ts` files under `test/`, all but `test/fork-child.test.ts`, `test/child-hooks.test.ts`, and `test/print-option.test.ts`. No script names these three files: direct coverage runs each with its source, so `npm run check` does. `npm test` takes the directories `architecture,bridges,domain,edge,orchestrators,persistence,platform,shared,transaction` plus the separately-named `test/index.test.ts`, and the other two take `test/integration/` and `test/e2e/`.
 
 **Naming:**
 - `<subject>.test.ts`, e.g. `atomic-json.test.ts` for `shared/atomic-json.ts`, `reconcile-planner-purity.test.ts` for the architecture gate it enforces
@@ -140,7 +141,7 @@ export interface GitOpsFake {
 
 - `create*Fake(options)` factory naming (`createGitOpsFake`, `createRemovalOpsFake`), each returning the production-shaped port plus the calls the test asserts against (`state.calls` for `GitOps`, `calls` for `RemovalOps`)
 - Every options bag declares its boundary explicitly, and the factory **throws** when the declaration is missing or wrong (`createGitOpsFake requires the explicit memory boundary`) — the boundary is enforced at runtime, not merely documented. `boundary: "memory"` is the default discipline: no filesystem ops, no environment mutation, no subprocess spawn
-- Reaching past that boundary requires a separately-named opt-in, so it cannot happen implicitly: `git-ops-fake.ts`'s `cloneFixture: { boundary: "local" }` copies a real directory with `cp`, and `removal-ops-fake.ts`'s `DelegatingRemovalOpsOptions` takes `boundary: "delegate"` plus the collaborator every unfaulted call forwards to
+- Reaching past that boundary requires a separately-named opt-in, so it cannot happen implicitly: `git-ops-fake.ts`'s `cloneFixture: { boundary: "local" }` copies a real directory with `cp`. `removal-ops-fake.ts` has no such way: `createRemovalOpsFake` takes `boundary: "memory"` only and refuses any other value
 - Fakes import production contracts with `import type` where they can, so a support module pulls little runtime production code into the test tree. `git-ops-fake.ts` has one production value import, `GitCommandError` from `shared/errors.ts`, because its failures are the typed errors system git gives (`checkoutFailure(ref)` is `commit-missing` or `local-ref-missing`)
 - Failure injection is opt-in per operation via `*Error?: Error` option fields (`cloneError`, `checkoutError`, `resolveRemoteRefError`), so a test can exercise its own try/catch around one specific seam. The `GitOps` fake also takes `absentCommits`, the commits its clones lack, and `recordedCalls(calls)` returns only the members a command called, so a test that asserts "no git call" does not list every member
 
@@ -245,4 +246,4 @@ test("concurrent writes serialize cleanly (NFR-1 -- write-file-atomic queue)", a
 
 ---
 
-*Testing analysis: 2026-12-15*
+*Testing analysis: 2026-12-28*

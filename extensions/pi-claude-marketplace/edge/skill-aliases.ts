@@ -1,13 +1,8 @@
 import { randomUUID } from "node:crypto";
 
 import { projectScopeLoads } from "../orchestrators/scope-roots.ts";
-import {
-  aliasPiName,
-  createPluginNamesCache,
-  loadPluginNames,
-} from "../orchestrators/skill-alias-state.ts";
+import { aliasPiName } from "../orchestrators/skill-alias-state.ts";
 import { NO_SKILL_HOOK_STARTER } from "../orchestrators/skill-hooks.ts";
-import { invokeBridgedSkill } from "../orchestrators/skill-invocation.ts";
 import { hookDebugLog } from "../shared/debug-log.ts";
 import { errorMessage } from "../shared/errors.ts";
 import { notifyUsageError } from "../shared/notification-dispatch.ts";
@@ -231,10 +226,8 @@ export function registerSkillAliases(
   pi: ExtensionAPI,
   record: Pick<RunRecord, "expect">,
   forks: ForkRunner,
-  names: PluginNamesCache = createPluginNamesCache(pi, loadPluginNames),
-  invokeSkill: (
-    request: SkillInvocationRequest,
-  ) => Promise<SkillInvocationOutcome> = invokeBridgedSkill,
+  names: PluginNamesCache,
+  invokeSkill: (request: SkillInvocationRequest) => Promise<SkillInvocationOutcome>,
   createInvocationId: () => string = randomUUID,
   startHooks: SkillHookStarter = NO_SKILL_HOOK_STARTER,
 ): void {

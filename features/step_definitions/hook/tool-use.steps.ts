@@ -14,6 +14,10 @@
  * whichever MCP implementation the profile runs: pi-mcp-adapter's `mcp` proxy,
  * or `tool_search` and then the tool itself under Pi's built-in MCP (D-P5-08).
  *
+ * A second call step plays the steps of a table before that call, so one turn
+ * can start every part of a plugin. The last model call of such a turn differs
+ * by profile only in the rows of the MCP call.
+ *
  * The `mcp.json` step configures, in Pi's own `mcp.json` in the user's agent
  * directory, one server that Pi's built-in MCP runs: the hooks' stub MCP tool
  * server, which offers one tool under the given name, with `direct` exposure,
@@ -45,6 +49,7 @@ import { writeScenarioFile } from "../../lib/scenario-file.ts";
 import {
   callMessageRows,
   modelCallsOf,
+  parseScriptTable,
   readModelScript,
   writeModelScript,
 } from "../../lib/scripted-model/script.ts";
@@ -222,6 +227,26 @@ Then(
   },
 );
 
+// The last call of the turn, whole. A row with an empty profile holds under
+// both MCP implementations. An earlier call of the turn has a step of its own
+// or stands in the last call too.
+Then(
+  "the last model call receives these messages under the mcp implementation:",
+  function (this: ScenarioWorld, table: DataTable) {
+    const rows = toolCallRows(this);
+    const lastCall = rows.at(-1)?.[0];
+    const expected = table.hashes().flatMap(({ profile, role, text }) => {
+      assert.ok(profile !== undefined && role !== undefined && text !== undefined);
+      return profile === "" || profile === this.mcpProfile ? [[role, text]] : [];
+    });
+    assert.deepStrictEqual(
+      rows.filter(([call]) => call === lastCall).map(([, role, text]) => [role, text]),
+      expected,
+    );
+    this.markTurnCompared();
+  },
+);
+
 Then(
   "the model receives these calls, with an empty file result:",
   function (this: ScenarioWorld, table: DataTable) {
@@ -360,6 +385,29 @@ Given(
     reply: string,
   ) {
     const steps = hookMcpCallScript(this.mcpProfile, plugin, server, tool, argumentsText, reply);
+    const harness = this.profileHarness();
+    await writeModelScript(harness, steps);
+    assert.deepStrictEqual(await readModelScript(harness), steps);
+  },
+);
+
+// D-PO2-05: the turn of the table's steps, then the call of the stub's tool.
+Given(
+  "the scripted model plays these steps, then calls the tool {string} of the hooks' stub mcp server {string} of the plugin {string} through the mcp implementation with {string}, and replies {string}:",
+  async function (
+    this: ScenarioWorld,
+    tool: string,
+    server: string,
+    plugin: string,
+    argumentsText: string,
+    reply: string,
+    table: DataTable,
+  ) {
+    const rows = table.raw().map((row) => row.map((cell) => expandTokens(cell, this.tokens)));
+    const steps = [
+      ...parseScriptTable(rows),
+      ...hookMcpCallScript(this.mcpProfile, plugin, server, tool, argumentsText, reply),
+    ];
     const harness = this.profileHarness();
     await writeModelScript(harness, steps);
     assert.deepStrictEqual(await readModelScript(harness), steps);

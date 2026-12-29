@@ -1,7 +1,8 @@
 /**
  * @fileoverview Steps about the MCP implementation a profile Pi runs: the
  * profile Pi that runs the profile's implementation, also with one
- * environment variable set when it starts, the built-in stand-in
+ * environment variable set when it starts, or with its debug log on and its
+ * session saved, the built-in stand-in
  * that serves a stub server to Pi's built-in MCP, the wait for the first
  * listing of a stub's tools, the allowance of a project's plugin servers,
  * turning Pi's built-in MCP off in the user's
@@ -59,11 +60,40 @@ Given(
   },
 );
 
+// D-SI-01: as above, with this project's .pi folder as the agent folder, so
+// both scope roots are one folder.
+Given(
+  "pi runs with the scripted model, the mcp implementation, and its agent folder at this project's .pi folder",
+  { timeout: PROFILE_PI_START_TIMEOUT_MS },
+  async function (this: ScenarioWorld) {
+    await this.usePiWithProfile({
+      ...mcpImplementationLaunch(this.mcpProfile),
+      agentFolder: "this project's .pi folder",
+    });
+    assert.strictEqual(this.scopeRoot("user"), this.scopeRoot("project"));
+  },
+);
+
+// D-PO5-04: Pi declares a deferred tool, such as one of a server in memory, only
+// once its `tool_search` loads it, and Pi has that tool only when it is named.
+Given(
+  "pi runs with the scripted model, the mcp implementation, and the tool allowlist {string}",
+  { timeout: PROFILE_PI_START_TIMEOUT_MS },
+  async function (this: ScenarioWorld, allowlist: string) {
+    await this.usePiWithProfile({
+      ...mcpImplementationLaunch(this.mcpProfile),
+      toolAllowlist: allowlist.split(","),
+    });
+  },
+);
+
 // A profile Pi's environment is fixed when it starts, so a command that reads
 // a variable, such as an install that withholds a credential (AVAR-05), runs
-// in a Pi started with it. The variable is never set in this worker. The
-// launch file lies in the sandbox home, which the next scenario's `Before()`
-// empties, so no release removes it.
+// in a Pi started with it. The extension that sets the variable loads first,
+// so the variable is there when the real extension loads, as one from the
+// user's shell is. The variable is never set in this worker. The launch file
+// lies in the sandbox home, which the next scenario's `Before()` empties, so no
+// release removes it.
 Given(
   "pi runs with the scripted model, the mcp implementation, and the environment variable {string} set to {string}",
   { timeout: PROFILE_PI_START_TIMEOUT_MS },
@@ -73,7 +103,24 @@ Given(
     await writeLaunchEnvironment(this.tokens.home, variables);
     await this.usePiWithProfile({
       ...launch,
-      extraExtensions: [...launch.extraExtensions, PI_LAUNCH_ENVIRONMENT_EXTENSION],
+      leadingExtensions: [PI_LAUNCH_ENVIRONMENT_EXTENSION],
+    });
+    assert.deepStrictEqual(await readAppliedLaunchEnvironments(this.profileHarness()), [variables]);
+  },
+);
+
+// D-PO4-05: a scenario that looks for a secret reads everything this Pi writes:
+// its debug log, on from the first load, and its saved session.
+Given(
+  "pi runs with the scripted model, the mcp implementation, and its debug log on, and saves its session",
+  { timeout: PROFILE_PI_START_TIMEOUT_MS },
+  async function (this: ScenarioWorld) {
+    const variables = { PI_CLAUDE_MARKETPLACE_DEBUG: "1" };
+    await writeLaunchEnvironment(this.tokens.home, variables);
+    await this.usePiWithProfile({
+      ...mcpImplementationLaunch(this.mcpProfile),
+      leadingExtensions: [PI_LAUNCH_ENVIRONMENT_EXTENSION],
+      session: "saved",
     });
     assert.deepStrictEqual(await readAppliedLaunchEnvironments(this.profileHarness()), [variables]);
   },

@@ -1,5 +1,6 @@
 import type { HookSummaryEntry } from "./concerns/hooks.ts";
 import type { CompanionRequirement, Dependency } from "./concerns/soft-dep.ts";
+import type { OptionStoreFile } from "./option-remedies.ts";
 import type { Scope } from "./types.ts";
 
 /**
@@ -297,11 +298,6 @@ export type Reason =
   // `requires pi-mcp-adapter` when only the adapter would.
   | "requires mcp"
   | "requires builtin mcp"
-  // D-PG10-06: a required plugin option has no default, so `--partial`
-  // installs the plugin with that option unset. A typed kind, not a note, as
-  // `unsupported mcp` is: the token rides the row, and the option keys ride
-  // the resolver note and the info advisory line.
-  | "options not set"
   // D-SG-07 / SG-PRC-06: a git-source operation found no usable git on PATH:
   // git is absent, the macOS xcrun shim stands in for it, or only a batch
   // launcher is found (D-SG-04). A token cannot interpolate, so the
@@ -325,7 +321,13 @@ export type Reason =
   | "workflow name taken"
   // D-SI-02 / WISO-04: a removal kept a workflow file, because another scope's
   // records claim it too.
-  | "workflow kept";
+  | "workflow kept"
+  // D-PO1-08: a saved option value does not fit its option. In the result of
+  // `/claude:plugin configure`, also a key that the plugin does not declare or
+  // a typed value that does not fit. `unreadable` means that the saved values
+  // or the options of a record cannot be read. The keys ride the row's cause
+  // line, and no text repeats a value (D-PO1-09).
+  | "invalid options";
 
 /** Reasons that describe a content row rather than marketplace absence. */
 export type ContentReason = Exclude<
@@ -366,7 +368,8 @@ export type StatusToken =
   | "partially-installed"
   | "partially-upgradable"
   | "partially-available"
-  | "remote";
+  | "remote"
+  | "configured";
 
 /**
  * Closed plugin status vocabulary in canonical render order.
@@ -392,7 +395,8 @@ export type PluginStatus =
   | "partially-installed"
   | "partially-upgradable"
   | "partially-available"
-  | "remote";
+  | "remote"
+  | "configured";
 
 /**
  * Closed marketplace status vocabulary in canonical render order.
@@ -608,6 +612,21 @@ export interface PluginDisabledMessage extends TransitionMessageBase {
    * legally interpolates one -- every frozen trailer constant interpolates
    * nothing by contract.
    */
+  readonly cause?: Error;
+}
+
+/**
+ * D-PO1-07: the row of a plugin whose option values `/claude:plugin configure`
+ * saved. The saved values stand once the row exists, so `cause` holds the one
+ * fault that can follow the write: an entry of `mcp-adapter.json` that could
+ * not be brought up to date.
+ */
+export interface PluginConfiguredMessage extends TransitionMessageBase {
+  readonly status: "configured";
+  readonly name: string;
+  readonly version?: string;
+  readonly scope?: Scope;
+  readonly reasons?: readonly ContentReason[];
   readonly cause?: Error;
 }
 
@@ -861,6 +880,7 @@ export type PluginNotificationMessage =
   | PluginWillDisableMessage
   | PluginWillUpdateMessage
   | PluginDisabledMessage
+  | PluginConfiguredMessage
   | PluginPartiallyInstalledMessage
   | PluginPartiallyUpgradableMessage;
 
@@ -878,6 +898,7 @@ const SCOPE_BEARING_LIST_STATUS: Record<PluginNotificationMessage["status"], boo
   remote: false,
   unavailable: false,
   "partially-available": false,
+  configured: false,
   updated: false,
   reinstalled: false,
   uninstalled: false,
@@ -920,7 +941,7 @@ export function pluginScopeOrFallback(
 
 /**
  * D-14: the pending-tense plugin statuses, as a TOTAL map over the status
- * union. A switch that names all twenty statuses exceeds the cyclomatic
+ * union. A switch that names every status exceeds the cyclomatic
  * ceiling, so the exhaustive switches over the union split at this partition:
  * a new status is a compile error here until it is placed, and then a compile
  * error in the half of each split switch it joins.
@@ -942,6 +963,7 @@ const PENDING_PLUGIN_STATUS = {
   skipped: false,
   "manual recovery": false,
   disabled: false,
+  configured: false,
   "partially-installed": false,
   "partially-upgradable": false,
   "partially-available": false,
@@ -1000,6 +1022,7 @@ function settledRowVersion(
     case "reinstalled":
     case "uninstalled":
     case "disabled":
+    case "configured":
     case "available":
     case "remote":
     case "unavailable":
@@ -1129,6 +1152,12 @@ export interface RetainedWorkflowStaging {
   readonly envelopeCount?: number;
 }
 
+/** D-PO3-02: how many options of an installed plugin are not set, and how many of them are required. */
+export interface UnsetOptionCount {
+  readonly count: number;
+  readonly required: number;
+}
+
 /** Standard marketplace/plugin notification cascade. */
 export interface CascadeNotificationMessage {
   readonly kind?: "cascade";
@@ -1147,6 +1176,12 @@ export interface CascadeNotificationMessage {
    */
   readonly advisories?: readonly string[];
   readonly retainedWorkflows?: readonly RetainedWorkflowStaging[];
+  /**
+   * D-PO3-02: set only by an install that leaves options unset. The text form
+   * says it with the line in `advisories`, and the JSON form also carries the
+   * two numbers.
+   */
+  readonly unsetOptions?: UnsetOptionCount;
   /**
    * APL-04 / D-14: set only by the `pending` composer, when its list holds a
    * change `/claude:plugin apply` would make. It selects the apply trailer.
@@ -1222,6 +1257,12 @@ export interface PluginInfoRowBase {
    * renderer does neither on its behalf.
    */
   readonly notes?: readonly string[];
+  /**
+   * D-PO3-06: the options the plugin declares, in the order of its manifest,
+   * and whether each one is set. Absent for a plugin that declares none and
+   * for one whose options cannot be read.
+   */
+  readonly options?: readonly PluginOptionState[];
   /**
    * D-SG-22: the transport note of the GitHub clone an `info --fetch` ran for
    * this row's scope; absent when it cloned nothing over GitHub.
@@ -1479,7 +1520,8 @@ export interface McpOverrideRestoredNotice {
 export interface McpVariablesMissingNotice {
   readonly kind: "variables-missing";
   readonly scope: Scope;
-  readonly file: "mcp-adapter.json";
+  /** D-PO5-03: absent for a server that runs from memory, because it has no entry in the file. */
+  readonly file?: "mcp-adapter.json";
   readonly plugin: string;
   readonly server: string;
   readonly names: readonly string[];
@@ -1494,7 +1536,8 @@ export interface McpVariablesMissingNotice {
 export interface McpCredentialsBlankedNotice {
   readonly kind: "credentials-blanked";
   readonly scope: Scope;
-  readonly file: "mcp-adapter.json";
+  /** D-PO5-03: absent for a server that runs from memory, because it has no entry in the file. */
+  readonly file?: "mcp-adapter.json";
   readonly plugin: string;
   readonly server: string;
   readonly names: readonly string[];
@@ -1508,7 +1551,8 @@ export interface McpCredentialsBlankedNotice {
 export interface McpToolRulesUnenforcedNotice {
   readonly kind: "tool-rules-unenforced";
   readonly scope: Scope;
-  readonly file: "mcp-adapter.json";
+  /** D-PO5-03: absent for a server that runs from memory, because it has no entry in the file. */
+  readonly file?: "mcp-adapter.json";
   readonly plugin: string;
   readonly server: string;
   readonly fields: readonly string[];
@@ -1540,32 +1584,118 @@ export interface McpCaFileRemovedNotice {
 }
 
 /**
- * D-PG10-21: why a stage left a plugin server out of `mcp-adapter.json`.
- * `unset`: a field names a plugin option that has no value. `home-path`
- * (D-PG10-11): `command` or an `args` element starts with a plugin option
- * whose value would be expanded to a path under the user's home.
+ * D-PO5-03: a stage or a sync removed the entry of a server that runs from
+ * memory, and with it fields that the user set and that have no place there.
+ * `fields` lists them in the entry's key order. It names fields, never their
+ * values.
  */
-export type McpOptionBlockedReason = "unset" | "home-path";
-
-/**
- * D-PG10-08 / D-PG10-21: a stage left a plugin server out of the file, because
- * its fields name plugin options. `server` is the declared name, since the
- * file holds no entry for it. `names` lists the option keys once each, in
- * first-seen order. It names keys, never values.
- */
-export interface McpOptionBlockedNotice {
-  readonly kind: "option-blocked";
+export interface McpEntryFieldsDroppedNotice {
+  readonly kind: "entry-fields-dropped";
   readonly scope: Scope;
   readonly file: "mcp-adapter.json";
   readonly plugin: string;
   readonly server: string;
-  readonly names: readonly string[];
-  readonly reason: McpOptionBlockedReason;
+  readonly fields: readonly string[];
 }
 
 /**
- * AFILE-04 / AFILE-06 / AVAR-04 / ANAME-07 / D-PG9-14 / D-PG10-21: one MCP
- * config fact a command routes to `notifyMcpConfigNotices`.
+ * D-PO5-03: what has the name of a server that runs from memory.
+ * `installation`: another installed plugin, or the same plugin in the other
+ * scope. `user-file` and `project-file`: an entry in the `mcp-adapter.json` of
+ * that scope. `other`: something that pi-mcp-adapter does not name, such as
+ * another configuration file or another extension.
+ */
+export type McpServerNameHolder = "installation" | "user-file" | "project-file" | "other";
+
+/**
+ * D-PO5-03: a server that runs from memory was not started, because `holder`
+ * has its name.
+ */
+export interface McpServerNameTakenNotice {
+  readonly kind: "server-name-taken";
+  readonly scope: Scope;
+  /** The file with the entry that has the name, for the holders `user-file` and `project-file` only. */
+  readonly file?: "mcp-adapter.json";
+  readonly plugin: string;
+  readonly server: string;
+  readonly holder: McpServerNameHolder;
+}
+
+/**
+ * D-PO5-04: an agent does not get tools of a server that runs from memory,
+ * because pi-subagents can give an agent only all tools of such a server. It
+ * has no `file`, because the server has no entry. `agent` is the agent's name,
+ * such as `demo:runner`, and `serverTool` is the tool name that stands for all
+ * tools of the server. `tools` lists the single tools of the agent's list. It
+ * is empty when the list grants the whole server and the agent denies a tool of
+ * it. `starts` is false when no tool of the agent's list is left, so
+ * pi-subagents refuses the agent.
+ */
+export interface McpAgentGrantLeftOutNotice {
+  readonly kind: "agent-grant-left-out";
+  readonly scope: Scope;
+  readonly plugin: string;
+  readonly server: string;
+  readonly agent: string;
+  readonly serverTool: string;
+  readonly tools: readonly string[];
+  readonly starts: boolean;
+}
+
+/**
+ * D-PO5-04: a load could not bring the file of an agent in line, because another
+ * process or command held the lock of the scope. The file can still name an MCP
+ * server by an entry that is gone, so pi-subagents can refuse the agent, and it
+ * can hold an earlier option value. `agent` is the agent's name, such as
+ * `demo:runner`.
+ */
+export interface McpAgentNotUpdatedNotice {
+  readonly kind: "agent-not-updated";
+  readonly scope: Scope;
+  readonly plugin: string;
+  readonly agent: string;
+}
+
+/**
+ * D-PG10-21 / D-PO1-05: why a stage held back the entry of a plugin server in
+ * `mcp-adapter.json`. `unreadable`: a field names a plugin option while a file
+ * with saved option values cannot be read. `refused`: a field names a plugin
+ * option whose saved value does not fit. `too-long`: a field names a plugin
+ * option whose text is too long for an environment variable. `unset`: a field
+ * names a plugin option that has no value. `home-path` (D-PG10-11): `command` or
+ * an `args` element starts with a plugin option whose value would be expanded to
+ * a path under the user's home.
+ */
+export type McpOptionBlockedReason = "unreadable" | "refused" | "too-long" | "unset" | "home-path";
+
+/**
+ * D-PG10-08 / D-PG10-21 / D-PO1-05: a stage held back the entry of a plugin
+ * server, because plugin options that its fields name keep it from running.
+ * `server` is the declared name, not the entry's key. `names` lists the option
+ * keys once each, in first-seen order. It names keys, never values.
+ * `undeclared` lists the keys of `names` that the plugin does not declare,
+ * which `configure` cannot save (D-PO1-07). `unread` lists the files of the
+ * user that cannot be read, so `configure` cannot save yet, and the text of the
+ * reason `unreadable` names them (D-PO4-02). Each of the two is absent when it
+ * would be empty.
+ */
+export interface McpOptionBlockedNotice {
+  readonly kind: "option-blocked";
+  readonly scope: Scope;
+  /** D-PO5-03: absent for a server that has no entry in the file. */
+  readonly file?: "mcp-adapter.json";
+  readonly plugin: string;
+  readonly server: string;
+  readonly marketplace: string;
+  readonly names: readonly string[];
+  readonly reason: McpOptionBlockedReason;
+  readonly undeclared?: readonly string[];
+  readonly unread?: readonly OptionStoreFile[] | undefined;
+}
+
+/**
+ * AFILE-04 / AFILE-06 / AVAR-04 / ANAME-07 / D-PG9-14 / D-PG10-21 / D-PO5-03 /
+ * D-PO5-04: one MCP config fact a command routes to `notifyMcpConfigNotices`.
  */
 export type McpConfigNotice =
   | McpConfigFileNotice
@@ -1575,6 +1705,10 @@ export type McpConfigNotice =
   | McpCredentialsBlankedNotice
   | McpToolRulesUnenforcedNotice
   | McpCaFileRemovedNotice
+  | McpEntryFieldsDroppedNotice
+  | McpServerNameTakenNotice
+  | McpAgentGrantLeftOutNotice
+  | McpAgentNotUpdatedNotice
   | McpOptionBlockedNotice;
 
 /**
@@ -1692,6 +1826,49 @@ export interface AutoapplyStatusSurface {
   readonly files: readonly AutoapplyFileValue[];
   readonly set?: AutoapplyConfigFile & { readonly value: boolean };
 }
+
+/**
+ * D-PO3-05: whether an option is set. `reason` says why its saved value does not
+ * fit, or why the saved values cannot be read (D-PO4-02). It holds no value
+ * (D-PO1-09).
+ */
+export type PluginOptionStanding =
+  | { readonly state: "set" | "not-set" }
+  | { readonly state: "not-usable" | "unreadable"; readonly reason: string };
+
+/**
+ * One declared option, as the option list shows it, and whether it is set. It
+ * has no member for a saved value or a default (D-PO1-09).
+ */
+export type PluginOptionState = PluginOptionStanding & {
+  readonly key: string;
+  /** The title as the plugin's author wrote it. It can be empty or hold a line break. */
+  readonly title: string;
+  readonly required: boolean;
+  readonly sensitive: boolean;
+};
+
+/** The options of a plugin, and the scopes whose installation declares them. */
+export interface PluginOptionList {
+  readonly scopes: readonly Scope[];
+  /** In the order of the plugin's manifest. */
+  readonly options: readonly PluginOptionState[];
+}
+
+/** The lists for one plugin@marketplace, with the project before the user. */
+export interface PluginOptionGroup {
+  readonly plugin: string;
+  readonly lists: readonly PluginOptionList[];
+}
+
+/**
+ * D-PO7-01: a targeted list or all the installed plugins with options.
+ * The text formatter uses `unread` to give one correction per file.
+ */
+export type PluginOptionsSurface = {
+  readonly kind: "plugin-options";
+  readonly unread: readonly OptionStoreFile[];
+} & (PluginOptionGroup | { readonly plugins: readonly PluginOptionGroup[] });
 
 /**
  * RAWS-02 / D-05: an out-of-band warning block. The producer composes the
@@ -1816,6 +1993,7 @@ export type RawSurface =
   | UsageErrorSurface
   | UsageInfoSurface
   | AutoapplyStatusSurface
+  | PluginOptionsSurface
   | ReloadStartedSurface
   | StateGenerationRefusedSurface
   | ForkResultSurface

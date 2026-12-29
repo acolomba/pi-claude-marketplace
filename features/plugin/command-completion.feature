@@ -70,3 +70,216 @@ Feature: Plugin command completion
     When the user replaces the line with "/claude:plugin list" by pasting in pi's terminal
     When the user types "" in pi's terminal and presses "Tab"
     Then pi's terminal waits with "/claude:plugin list fixtures" typed and no menu
+
+  Scenario: Tab offers only the installed plugins with options after configure (D-PO3-07)
+    Given the marketplace "fixtures" is published as a dir source
+    Given the marketplace "fixtures" offers these plugins:
+      | name  | version |
+      | demo  | 1.0.0   |
+      | other | 1.0.0   |
+    Given the published plugin "demo" of the marketplace "fixtures" has the file ".claude-plugin/plugin.json" with this text:
+      """
+      {
+        "name": "demo",
+        "version": "1.0.0",
+        "userConfig": {
+          "mode": { "type": "string", "title": "Mode", "description": "The mode.", "default": "fast" }
+        }
+      }
+      """
+    Given the marketplace "fixtures" is added to the project scope
+    Given the user has run "/claude:plugin install demo@fixtures --scope project"
+    Given the user has run "/claude:plugin install other@fixtures --scope project"
+    When the user types "/claude:plugin configure" in pi's terminal and presses "Escape"
+    When the user types "" in pi's terminal and presses "Tab"
+    Then pi's terminal waits with "/claude:plugin configure demo@fixtures" typed and no menu
+
+  Scenario: Enter after the plugin of configure lists its options (D-PO3-07)
+    Given the marketplace "fixtures" is published as a dir source
+    Given the marketplace "fixtures" offers these plugins:
+      | name | version |
+      | demo | 1.0.0   |
+    Given the published plugin "demo" of the marketplace "fixtures" has the file ".claude-plugin/plugin.json" with this text:
+      """
+      {
+        "name": "demo",
+        "version": "1.0.0",
+        "userConfig": {
+          "mode": { "type": "string", "title": "Mode", "description": "The mode.", "default": "fast" }
+        }
+      }
+      """
+    Given the marketplace "fixtures" is added to the project scope
+    Given the user has run "/claude:plugin install demo@fixtures --scope project"
+    When the user types "/claude:plugin configure demo@fixtures" in pi's terminal and presses "Enter"
+    Then pi's terminal shows this result of the command:
+      """
+      ● fixtures [project]
+        ● demo
+          ● mode (optional, not set)
+            Mode
+
+      Set values with /claude:plugin configure demo@fixtures KEY=VALUE.
+      """
+    When the user types "/claude:plugin configure demo@fixtures mode=slow" in pi's terminal and presses "Enter"
+    Then pi's terminal shows this result of the command:
+      """
+      ● fixtures [project]
+        ● demo v1.0.0 (configured)
+
+      /reload to pick up changes
+      """
+
+  Scenario: Tab offers --config after a plugin to install (D-PO3-07)
+    Given the marketplace "fixtures" is published as a dir source
+    Given the marketplace "fixtures" offers these plugins:
+      | name | version |
+      | demo | 1.0.0   |
+    Given the published plugin "demo" of the marketplace "fixtures" has the file ".claude-plugin/plugin.json" with this text:
+      """
+      {
+        "name": "demo",
+        "version": "1.0.0",
+        "userConfig": {
+          "mode": { "type": "string", "title": "Mode", "description": "The mode.", "default": "fast" }
+        }
+      }
+      """
+    Given the marketplace "fixtures" is added to the user scope
+    When the user types "/claude:plugin install demo@fixtures --" in pi's terminal and presses "Escape"
+    When the user types "" in pi's terminal and presses "Tab"
+    Then pi's terminal waits with "/claude:plugin install demo@fixtures --" typed and a menu of these arguments:
+      | argument                                                                                                             |
+      | --scope                         Scope: user or project                                                               |
+      | --map-model                     Accepted, but has no effect: an agent runs on the model of its file                  |
+      | --partial                       Install over collisions and unsupported components (not unavailable)                 |
+      | --local                         Write to the local config (claude-plugins.local.json), not the base config (claude-p |
+      | --config                        Set an option of the plugin, KEY=VALUE                                               |
+
+  Scenario: After --config completion offers nothing, and Enter runs a complete install line as typed (D-PO3-07)
+    Given the marketplace "fixtures" is published as a dir source
+    Given the marketplace "fixtures" offers these plugins:
+      | name | version |
+      | demo | 1.0.0   |
+    Given the published plugin "demo" of the marketplace "fixtures" has the file ".claude-plugin/plugin.json" with this text:
+      """
+      {
+        "name": "demo",
+        "version": "1.0.0",
+        "userConfig": {
+          "mode": { "type": "string", "title": "Mode", "description": "The mode.", "default": "fast" }
+        }
+      }
+      """
+    Given the marketplace "fixtures" is added to the user scope
+    When the user types "/claude:plugin install demo@fixtures --config " in pi's terminal and presses "Tab"
+    Then pi's terminal waits with "/claude:plugin install demo@fixtures --config" typed and no menu
+    When the user types "mode=slow" in pi's terminal and presses "Enter"
+    Then pi's terminal shows this result of the command:
+      """
+      ● fixtures [user]
+        ● demo v1.0.0 (installed)
+
+      Configuration saved.
+
+      /reload to pick up changes
+      """
+
+  Scenario: Before the plugin too, completion offers nothing after --config, and Enter runs the complete line (D-PO3-07)
+    Given the marketplace "fixtures" is published as a dir source
+    Given the marketplace "fixtures" offers these plugins:
+      | name | version |
+      | demo | 1.0.0   |
+    Given the published plugin "demo" of the marketplace "fixtures" has the file ".claude-plugin/plugin.json" with this text:
+      """
+      {
+        "name": "demo",
+        "version": "1.0.0",
+        "userConfig": {
+          "mode": { "type": "string", "title": "Mode", "description": "The mode.", "default": "fast" }
+        }
+      }
+      """
+    Given the marketplace "fixtures" is added to the user scope
+    When the user types "/claude:plugin install --config " in pi's terminal and presses "Tab"
+    Then pi's terminal waits with "/claude:plugin install --config" typed and no menu
+    When the user types "mode=slow demo@fixtures" in pi's terminal and presses "Enter"
+    Then pi's terminal shows this result of the command:
+      """
+      ● fixtures [user]
+        ● demo v1.0.0 (installed)
+
+      Configuration saved.
+
+      /reload to pick up changes
+      """
+
+  Scenario: Tab after an option value of install keeps the value as typed (D-PO3-03)
+    Given the marketplace "fixtures" is published as a dir source
+    Given the marketplace "fixtures" is added to the user scope
+    When the user types '/claude:plugin install demo@fixtures --config mode="a  b" --pa' in pi's terminal and presses "Escape"
+    When the user types "" in pi's terminal and presses "Tab"
+    Then pi's terminal waits with '/claude:plugin install demo@fixtures --config mode="a  b" --partial' typed and no menu
+
+  Scenario: Tab after an option value of install completes the plugin (D-PO3-03)
+    Given the marketplace "fixtures" is published as a dir source
+    Given the marketplace "fixtures" offers these plugins:
+      | name | version |
+      | demo | 1.0.0   |
+    Given the marketplace "fixtures" is added to the user scope
+    When the user types "/claude:plugin install --config mode=slow de" in pi's terminal and presses "Escape"
+    When the user types "" in pi's terminal and presses "Tab"
+    Then pi's terminal waits with "/claude:plugin install --config mode=slow demo@fixtures" typed and no menu
+
+  Scenario: Tab offers the option keys of a plugin, sensitive ones too, and nothing after the equals sign (D-PO4-03, D-PO3-07)
+    Given the marketplace "fixtures" is published as a dir source
+    Given the marketplace "fixtures" offers these plugins:
+      | name | version |
+      | demo | 1.0.0   |
+    Given the published plugin "demo" of the marketplace "fixtures" has the file ".claude-plugin/plugin.json" with this text:
+      """
+      {
+        "name": "demo",
+        "version": "1.0.0",
+        "userConfig": {
+          "url": { "type": "string", "title": "Server URL", "description": "The URL.", "required": true },
+          "token": { "type": "string", "title": "API token", "description": "The token.", "sensitive": true, "default": "dummy-value-7" },
+          "depth": { "type": "number", "title": "Depth", "description": "The depth.", "default": 3 }
+        }
+      }
+      """
+    Given the marketplace "fixtures" is added to the project scope
+    Given the user has run "/claude:plugin install demo@fixtures --scope project"
+    When the user types "/claude:plugin configure demo@fixtures " in pi's terminal and presses "Escape"
+    When the user types "" in pi's terminal and presses "Tab"
+    Then pi's terminal waits with "/claude:plugin configure demo@fixtures" typed and a menu of these arguments:
+      | argument |
+      | url=     |
+      | token=   |
+      | depth=   |
+    When the user types "to" in pi's terminal and presses "Tab"
+    Then pi's terminal waits with "/claude:plugin configure demo@fixtures token=" typed and no menu
+    When the user types "dummy" in pi's terminal and presses "Tab"
+    Then pi's terminal waits with "/claude:plugin configure demo@fixtures token=dummy" typed and no menu
+
+  Scenario: Tab leaves out a key that stands on the line and keeps the typed value (D-PO3-07)
+    Given the marketplace "fixtures" is published as a dir source
+    Given the marketplace "fixtures" offers these plugins:
+      | name | version |
+      | demo | 1.0.0   |
+    Given the published plugin "demo" of the marketplace "fixtures" has the file ".claude-plugin/plugin.json" with this text:
+      """
+      {
+        "name": "demo",
+        "version": "1.0.0",
+        "userConfig": {
+          "mode": { "type": "string", "title": "Mode", "description": "The mode.", "default": "fast" },
+          "model": { "type": "string", "title": "Model", "description": "The model.", "default": "small" }
+        }
+      }
+      """
+    Given the marketplace "fixtures" is added to the project scope
+    Given the user has run "/claude:plugin install demo@fixtures --scope project"
+    When the user types '/claude:plugin configure demo@fixtures mode="a  b" mo' in pi's terminal and presses "Escape"
+    When the user types "" in pi's terminal and presses "Tab"
+    Then pi's terminal waits with '/claude:plugin configure demo@fixtures mode="a  b" model=' typed and no menu
