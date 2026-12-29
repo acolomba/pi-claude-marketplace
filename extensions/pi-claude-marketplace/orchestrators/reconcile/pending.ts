@@ -514,7 +514,7 @@ export async function composePendingReport(opts: {
     // eslint-disable-next-line no-await-in-loop -- at most two scopes, one final judgement each
     refusedCopies.push(...(await refusedCopyRows(scope, state, loc, cascade)));
     // WR-02: a held-down record `apply` moves and then enables lists one row.
-    const scopePlan = withCatalogChanges(settled.preview, changes);
+    const scopePlan = withCatalogChanges(settled.preview, changes, { merged: view.merged, state });
     plans.push(scopePlan);
     // WR-07 / D-PL2-02: the moves `apply` defers to after its
     // missing-dependency install are listed there, with the enables that wait

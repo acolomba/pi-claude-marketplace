@@ -1,5 +1,6 @@
 import assert from "node:assert/strict";
-import { mkdir, writeFile, readFile } from "node:fs/promises";
+import { chmod, mkdir, writeFile, readFile } from "node:fs/promises";
+import path from "node:path";
 import { test } from "node:test";
 
 import {
@@ -8,16 +9,23 @@ import {
   readHooksJson,
 } from "../../../extensions/pi-claude-marketplace/bridges/hooks/index.ts";
 import { defaultPluginTransportContext } from "../../../extensions/pi-claude-marketplace/orchestrators/marketplace/shared.ts";
-import { settleCatalogChanges } from "../../../extensions/pi-claude-marketplace/orchestrators/reconcile/catalog-change-step.ts";
+import {
+  installsAfterAdds,
+  settleCatalogChanges,
+} from "../../../extensions/pi-claude-marketplace/orchestrators/reconcile/catalog-change-step.ts";
 import { emptyReconcilePlan } from "../../../extensions/pi-claude-marketplace/orchestrators/reconcile/types.ts";
 import { locationsFor } from "../../../extensions/pi-claude-marketplace/persistence/locations.ts";
-import { loadState } from "../../../extensions/pi-claude-marketplace/persistence/state-io.ts";
+import {
+  loadState,
+  saveState,
+} from "../../../extensions/pi-claude-marketplace/persistence/state-io.ts";
 import { createCompletionCache } from "../../../extensions/pi-claude-marketplace/shared/completion-cache.ts";
 import { InvalidGitHubBaseUrlError } from "../../../extensions/pi-claude-marketplace/shared/errors.ts";
 import { createNotificationBoundary } from "../../edge/notification-boundary.ts";
 import { createHermeticEnvironment } from "../../platform/hermetic-environment.ts";
 import { runWithNothingLoaded } from "../../shared/notification-run-seeds.ts";
 import { seedCatalogScope } from "../plugin/install-flow-fixture.ts";
+import { pluginRecord } from "../scope-state-seeds.ts";
 
 import type { PerEntryOutcome } from "../../../extensions/pi-claude-marketplace/orchestrators/reconcile/apply-outcomes.ts";
 
@@ -240,3 +248,144 @@ test("an invalid GitHub base ends the replacement check", async (t) => {
     error,
   );
 });
+
+const firstInstall = {
+  scope: "project",
+  marketplace: "mp",
+  plugin: "gone",
+  configSource: "base",
+} as const;
+const adding = {
+  ...plan,
+  pluginsToInstall: [firstInstall],
+  marketplacesToAdd: [
+    { scope: "project", marketplace: "mp", source: "./mp-src", configSource: "base" },
+  ],
+} as const;
+
+test("without a marketplace add the original installs need no read", async (t) => {
+  // arrange
+  const { cwd } = await createHermeticEnvironment(t, "no-add-");
+  const original = { ...adding, marketplacesToAdd: [] };
+  const outcomes: PerEntryOutcome[] = [];
+
+  // act
+  const installs = await installsAfterAdds(
+    { loadState: () => assert.fail("unexpected read") },
+    options(cwd),
+    original,
+    outcomes,
+  );
+
+  // assert
+  assert.equal(installs, original.pluginsToInstall);
+  assert.deepEqual(outcomes, []);
+});
+
+for (const fail of [true, false]) {
+  test(`a ${fail ? "failed read" : "missing marketplace"} keeps the first installs`, async (t) => {
+    // arrange
+    const { cwd } = await createHermeticEnvironment(t, "missing-market-");
+    const loc = locationsFor("project", cwd);
+    await mkdir(loc.extensionRoot, { recursive: true });
+    await writeFile(
+      loc.baseConfigJsonPath,
+      JSON.stringify({ marketplaces: { mp: { source: "./mp-src" } }, plugins: { "gone@mp": {} } }),
+    );
+    const reader = { loadState: fail ? () => Promise.reject(new Error("bad state")) : loadState };
+    const outcomes: PerEntryOutcome[] = [];
+
+    // act
+    const installs = await installsAfterAdds(reader, options(cwd), adding, outcomes);
+
+    // assert
+    assert.equal(installs, adding.pluginsToInstall);
+    assert.deepEqual(
+      outcomes.map((row) => row.kind),
+      fail ? ["invalid-block"] : [],
+    );
+  });
+}
+
+for (const mode of ["on", "off", "unwritable", "installed"]) {
+  test(`the second read handles a rename and both removals with the destination scope ${mode}`, async (t) => {
+    // arrange
+    const env = await createHermeticEnvironment(t, "after-add-");
+    const { cwd, marketplaceRoot } = await seedCatalogScope(env.cwd, {
+      next: { version: "1.0.0" },
+      gone: { version: "1.0.0" },
+    });
+    const loc = locationsFor("project", cwd);
+    await writeFile(
+      path.join(marketplaceRoot, ".claude-plugin", "marketplace.json"),
+      JSON.stringify({
+        name: "mp",
+        owner: { name: "fixtures" },
+        plugins: [{ name: "next", source: "./plugins/next" }],
+        renames: { gone: "next", removed: null },
+        forceRemoveDeletedPlugins: true,
+      }),
+    );
+    const entry = { enabled: mode !== "off" };
+    const bytes = JSON.stringify({
+      marketplaces: { mp: { source: "./mp-src" } },
+      plugins: { "gone@mp": entry, "removed@mp": {}, "dropped@mp": {} },
+    });
+    await writeFile(loc.baseConfigJsonPath, bytes);
+    if (mode === "installed") {
+      const state = await loadState(loc.extensionRoot);
+      const mp = state.marketplaces.mp;
+      assert.ok(mp);
+      await saveState(loc.extensionRoot, {
+        ...state,
+        marketplaces: {
+          mp: {
+            ...mp,
+            plugins: { gone: pluginRecord(path.join(marketplaceRoot, "plugins", "gone"), true) },
+          },
+        },
+      });
+    }
+
+    if (mode === "unwritable") {
+      await chmod(loc.scopeRoot, 0o555);
+    }
+
+    const outcomes: PerEntryOutcome[] = [];
+    const opts = { ...options(cwd), sweptPlugins: new Set(["dropped@mp"]) };
+    const prior = { ...replacement, plugin: "prior", declaredOff: true } as const;
+    const original = { ...adding, pluginsToInstall: [firstInstall, prior] };
+
+    // act
+    const installs = await installsAfterAdds({ loadState }, opts, original, outcomes).finally(
+      async () => {
+        if (mode === "unwritable") {
+          await chmod(loc.scopeRoot, 0o755);
+        }
+      },
+    );
+
+    // assert
+    const after = await readFile(loc.baseConfigJsonPath, "utf8");
+    if (mode === "unwritable") {
+      assert.equal(after, bytes);
+      assert.deepEqual(installs, []);
+      assert.partialDeepStrictEqual(outcomes, [
+        { kind: "invalid-block", basename: "claude-plugins.json" },
+      ]);
+      return;
+    }
+
+    assert.deepEqual(
+      installs,
+      mode === "on" ? [prior, { ...firstInstall, plugin: "next" }] : [prior],
+    );
+    assert.deepEqual((JSON.parse(after) as { plugins: unknown }).plugins, {
+      [mode === "installed" ? "gone@mp" : "next@mp"]: entry,
+    });
+    assert.deepEqual(
+      outcomes.map((row) => (row.kind === "plugin-key-changed" ? row.plugin : row.kind)),
+      mode === "installed" ? ["removed", "dropped"] : ["gone", "removed", "dropped"],
+    );
+  });
+}

@@ -547,6 +547,33 @@ export const RECONCILE_APPLIED_FIXTURES: FixtureMap = {
         ],
       },
     },
+    "reconcile-renamed-plugin-needed": {
+      pi: piWithBothLoaded(),
+      expectedSeverity: "warning",
+      message: {
+        kind: "reconcile-applied-cascade",
+        label: "Reconcile",
+        cardinality: "plural",
+        marketplaces: [
+          {
+            name: "mp",
+            scope: "project",
+            plugins: [
+              {
+                status: "failed",
+                name: "lib",
+                reasons: ["not in manifest"],
+                cause: new Error(
+                  'Renamed to "libs" in the "mp" marketplace. "app@mp" still needs "lib", so it stays',
+                ),
+                severity: "warning",
+                needsReload: false,
+              },
+            ],
+          },
+        ],
+      },
+    },
     "reconcile-removed-from-marketplace": {
       pi: piWithBothLoaded(),
       message: {

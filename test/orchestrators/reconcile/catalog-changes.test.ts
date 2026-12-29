@@ -132,7 +132,7 @@ test("a configured dependency follows a chain to null, while another marketplace
 
   // act
   const changes = await planCatalogChanges({ ...scope, state, merged });
-  const changed = withCatalogChanges(plan, changes);
+  const changed = withCatalogChanges(plan, changes, scope);
 
   // assert
   const keyOnly = { ...removal, key: "other@alias", from: "other", installed: false };
@@ -175,7 +175,10 @@ for (const enabled of [true, false]) {
           ]
         : [removal],
     );
-    assert.equal(withCatalogChanges(plan, changes).pluginsToUninstall.length, enabled ? 0 : 1);
+    assert.equal(
+      withCatalogChanges(plan, changes, scope).pluginsToUninstall.length,
+      enabled ? 0 : 1,
+    );
   });
 }
 
@@ -203,7 +206,8 @@ test("an unreadable installed copy prevents a declared removal but leaves ordina
     { marketplace: "mp", from: "gone", installed: true, reasons: ["removed from marketplace"] },
   ]);
   assert.deepEqual(
-    withCatalogChanges({ ...plan, pluginsToUninstall: [op] }, changes).pluginsToUninstall,
+    withCatalogChanges({ ...plan, pluginsToUninstall: [op] }, changes, { ...scope, merged })
+      .pluginsToUninstall,
     [{ ...op, keepData: true, reasons: ["removed from marketplace"] }],
   );
 });
@@ -253,7 +257,7 @@ for (const name of ["claude-plugins-v2", "unreadable"]) {
 
     // assert
     assert.deepEqual(changes, []);
-    assert.equal(withCatalogChanges(plan, changes), plan);
+    assert.equal(withCatalogChanges(plan, changes, scope), plan);
   });
 }
 
@@ -345,7 +349,7 @@ test("an invalid local file stays intact and the failure names it", async (t) =>
 
 test("a removal carries the stated cause and drops the only base key", async (t) => {
   // arrange
-  const { locations } = await setup(t);
+  const { locations, state } = await setup(t);
   await writeFile(
     locations.baseConfigJsonPath,
     JSON.stringify({ schemaVersion: 1, plugins: { "gone@mp": {} } }),
@@ -355,7 +359,7 @@ test("a removal carries the stated cause and drops the only base key", async (t)
 
   // act
   const preview = applyCatalogChanges(config, [removal]);
-  const changed = withCatalogChanges(plan, [{ ...removal, cause }]);
+  const changed = withCatalogChanges(plan, [{ ...removal, cause }], { merged: preview, state });
 
   // assert
   assert.deepEqual(preview.plugins, {});
@@ -376,7 +380,7 @@ test("the flag removes an installed plugin and explains the policy", async (t) =
 
   // assert
   assert.deepEqual(changes, [{ ...removal, cause }]);
-  assert.deepEqual(withCatalogChanges(plan, changes).pluginsToUninstall, [
+  assert.deepEqual(withCatalogChanges(plan, changes, scope).pluginsToUninstall, [
     {
       marketplace: "mp",
       scope: "project",
@@ -439,7 +443,7 @@ test("the flag explains an ordinary uninstall and preserves the data folder", as
   });
 
   // assert
-  assert.deepEqual(withCatalogChanges(written, changes).pluginsToUninstall, [
+  assert.deepEqual(withCatalogChanges(written, changes, scope).pluginsToUninstall, [
     {
       marketplace: "mp",
       scope: "project",
@@ -491,9 +495,9 @@ test("a refused successor preserves its alias key and cancels only the proposed 
 
   // act
   const moves = await planCatalogChanges(input);
-  const accepted = withCatalogChanges(initial, moves);
+  const accepted = withCatalogChanges(initial, moves, input);
   const refused = await planCatalogChanges(input, { refused: new Set(["gone@mp"]) });
-  const after = withCatalogChanges(accepted, refused);
+  const after = withCatalogChanges(accepted, refused, input);
 
   // assert
   assert.equal(moves[0]?.newKey, "next@alias");
@@ -517,7 +521,7 @@ test("a refused successor preserves its alias key and cancels only the proposed 
   );
 });
 
-test("a written destination resumes the uninstall while an absent or disabled declaration authorizes no move", async (t) => {
+test("a written destination resumes the uninstall while an absent declaration authorizes no move", async (t) => {
   // arrange
   const scope = await setup(t, successor);
   const pending = {
@@ -530,26 +534,65 @@ test("a written destination resumes the uninstall while an absent or disabled de
 
   // act
   const moves = await planCatalogChanges({ ...input, merged });
-  const resumed = withCatalogChanges(pending, moves);
+  const resumed = withCatalogChanges(pending, moves, { ...scope, merged });
 
   // assert
   assert.equal(resumed.pluginsToUninstall[0]?.keepData, true);
   assert.equal(resumed.pluginsToInstall[0]?.replaces, "gone");
   assert.deepEqual(await planCatalogChanges({ ...input, merged: mergeScopeConfigs({}, {}) }), []);
-  assert.deepEqual(
-    await planCatalogChanges({
-      ...scope,
-      merged: mergeScopeConfigs(
-        {
-          marketplaces: { mp: { source: scope.state.marketplaces.mp.marketplaceRoot } },
-          plugins: { "gone@mp": { enabled: false } },
-        },
-        {},
-      ),
-    }),
-    [],
-  );
 });
+
+for (const layer of ["base", "local"] as const) {
+  test(`a disabled replacement keeps the ${layer} declaration through a marketplace alias`, async (t) => {
+    // arrange
+    const scope = await setup(t, successor);
+    const plugins = { "gone@alias": { enabled: false } };
+    const base = {
+      marketplaces: { alias: { source: scope.state.marketplaces.mp.marketplaceRoot } },
+      plugins: layer === "base" ? plugins : {},
+    };
+    const local = layer === "local" ? { plugins } : {};
+    const merged = mergeScopeConfigs(base, local);
+    const config = {
+      merged,
+      base: { status: "valid", filePath: "base", config: base },
+      local: { status: "valid", filePath: "local", config: local },
+    } as const;
+
+    // act
+    const changes = await planCatalogChanges({ ...scope, merged });
+    const preview = applyCatalogChanges(config, changes);
+    const input = { ...scope, merged: preview };
+    const replacementPlan = withCatalogChanges(plan, changes, input);
+
+    // assert
+    assert.deepEqual(preview.plugins, {
+      "next@alias": { entry: { enabled: false }, source: layer },
+    });
+    assert.deepEqual(replacementPlan.pluginsToInstall, [
+      { ...nextInstall, configSource: layer, declaredOff: true, replaces: "gone" },
+    ]);
+    for (const reason of [
+      { installed: false },
+      { refused: true },
+      { neededBy: "app@mp" },
+    ] as const) {
+      assert.deepEqual(
+        withCatalogChanges(
+          plan,
+          changes.map((change) => ({ ...change, ...reason })),
+          input,
+        ).pluginsToInstall,
+        [],
+      );
+    }
+
+    const records = scope.state.marketplaces.mp.plugins;
+    assert.ok(records.gone);
+    records.next = { ...records.gone, enabled: false };
+    assert.deepEqual(withCatalogChanges(plan, changes, input).pluginsToInstall, []);
+  });
+}
 
 test("a rename writes the successor in the existing file", async (t) => {
   // arrange
@@ -610,6 +653,7 @@ for (const layer of ["base", "local", "split"] as const) {
     const pair = withCatalogChanges(
       { ...plan, pluginsToInstall: [nextInstall] },
       moves.map((move) => ({ ...move, installed: true })),
+      { ...scope, merged: result },
     );
     assert.equal(pair.pluginsToInstall[0]?.replaces, "gone");
     // assert
@@ -619,6 +663,7 @@ for (const layer of ["base", "local", "split"] as const) {
       withCatalogChanges(
         plan,
         moves.map((m) => ({ ...m, refused: true })),
+        { ...scope, merged },
       ).keysToChange,
       undefined,
     );
@@ -629,3 +674,28 @@ for (const layer of ["base", "local", "split"] as const) {
     assert.deepEqual(applyCatalogChanges(config, changes).plugins, {});
   });
 }
+
+test("a forced removal needs a swept record from the same marketplace", async (t) => {
+  // arrange
+  const scope = await setup(t, forcePolicy);
+  const merged = mergeScopeConfigs(
+    {
+      marketplaces: { mp: { source: scope.state.marketplaces.mp.marketplaceRoot } },
+      plugins: { "old@mp": {} },
+    },
+    {},
+  );
+  const input = { ...scope, merged };
+
+  // act
+  const absent = await planCatalogChanges(input);
+  const other = await planCatalogChanges(input, { swept: new Set(["old@other"]) });
+  const swept = await planCatalogChanges(input, { swept: new Set(["old@mp"]) });
+
+  // assert
+  assert.deepEqual(absent, []);
+  assert.deepEqual(other, []);
+  assert.partialDeepStrictEqual(swept, [
+    { installed: false, key: "old@mp", reasons: ["removed from marketplace"] },
+  ]);
+});

@@ -86,6 +86,7 @@ The planner and the apply path coordinate via one structural sentinel, plus two 
 
    ```text
    uninstall plugins -> remove marketplaces -> add marketplaces
+                     -> after adds, read the scope again and write changed keys
                      -> install plugins
                      -> [D-09-07 re-plan when a config install landed]
                      -> enable plugins -> disable plugins

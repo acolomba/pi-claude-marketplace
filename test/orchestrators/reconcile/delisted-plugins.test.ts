@@ -224,31 +224,50 @@ describe("reportRefusedMarketplaces", () => {
 });
 
 describe("reportDelistedPlugins", () => {
-  test("only the plugin that a holder keeps still needs a delisting warning", async () => {
-    // arrange
-    const tools = marketplaceRecord("tools", ["gone", "lib"]);
-    const outcomes: PerEntryOutcome[] = [];
-    const change = {
-      marketplace: "tools",
-      from: "gone",
-      installed: true,
-      reasons: ["removed from marketplace"],
-    } as const;
+  for (const [target, note] of [
+    ["new", 'Renamed to "new"'],
+    [null, "Removed"],
+  ] as const) {
+    test(`the warning names the holder when the catalog says ${note}`, async () => {
+      // arrange
+      const tools = marketplaceRecord("tools", ["gone", "lib"]);
+      const outcomes: PerEntryOutcome[] = [];
+      const change = {
+        marketplace: "tools",
+        from: "gone",
+        installed: true,
+        reasons: ["removed from marketplace"],
+      } as const;
 
-    // act
-    await reportDelistedPlugins(
-      "project",
-      {
-        state: stateOf(tools),
-        catalogChanges: [change, { ...change, from: "lib", neededBy: "app@tools" }],
-      },
-      outcomes,
-      manifestLoader({ [tools.manifestPath]: manifestListing("tools", []) }),
-    );
+      // act
+      await reportDelistedPlugins(
+        "project",
+        {
+          state: stateOf(tools),
+          catalogChanges: [change, { ...change, from: "lib", neededBy: "app@tools" }],
+        },
+        outcomes,
+        manifestLoader({
+          [tools.manifestPath]: {
+            ...manifestListing("tools", ["new"]),
+            renames: { lib: target, gone: null },
+          },
+        }),
+      );
 
-    // assert
-    assert.deepEqual(outcomes, [delistedRow("tools", "lib")]);
-  });
+      // assert
+      const action = target ? note + " in" : note + " from";
+      assert.deepEqual(outcomes, [
+        {
+          ...delistedRow("tools", "lib"),
+          cause: new Error(
+            `${action} the "tools" marketplace. "app@tools" still needs "lib", so it stays`,
+          ),
+        },
+      ]);
+    });
+  }
+
   for (const [renames, leftOutEntries, expected] of [
     [{ app: "new" }, 0, 'Renamed to "new" in the "tools" marketplace'],
     [{ app: null }, 0, 'Removed from the "tools" marketplace'],

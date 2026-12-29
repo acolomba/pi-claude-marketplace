@@ -69,6 +69,7 @@ const plannedMarketplaceRemove = {
 } satisfies PlannedMarketplaceRemove;
 const plannedPluginInstall = {
   replaces: "prior",
+  declaredOff: true,
   scope: "project",
   plugin: "formatter",
   marketplace: "official",

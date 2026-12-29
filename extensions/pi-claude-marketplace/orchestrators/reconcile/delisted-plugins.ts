@@ -260,17 +260,19 @@ export async function reportDelistedPlugins(
     }
 
     for (const [plugin, record] of Object.entries(marketplace.plugins)) {
+      const change = catalogChanges?.find(
+        (item) => item.marketplace === marketplace.name && item.from === plugin,
+      );
       if (
         record.enabled &&
-        !catalogChanges?.some(
-          (change) =>
-            change.marketplace === marketplace.name &&
-            change.from === plugin &&
-            change.neededBy === undefined,
-        ) &&
+        (!change || change.neededBy !== undefined) &&
         lookupDeclaredPlugin(document.manifest, plugin).kind === "absent" &&
         !hasRowOfKinds(DELISTED_SUPPRESSING_KINDS, outcomes, scope, marketplace.name, plugin)
       ) {
+        const note =
+          catalogFateNote(catalogFate(document, plugin), marketplace.name) ??
+          `Plugin "${plugin}" not found in marketplace "${marketplace.name}"`;
+        const holder = change?.neededBy;
         outcomes.push({
           kind: "plugin-declarer-unreadable",
           scope,
@@ -278,8 +280,7 @@ export async function reportDelistedPlugins(
           plugin,
           reason: "not in manifest",
           cause: new Error(
-            catalogFateNote(catalogFate(document, plugin), marketplace.name) ??
-              `Plugin "${plugin}" not found in marketplace "${marketplace.name}"`,
+            holder ? `${note}. "${holder}" still needs "${plugin}", so it stays` : note,
           ),
         });
       }

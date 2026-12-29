@@ -122,6 +122,7 @@ async function protectDependencies(
 
 export interface CatalogChangeRules {
   readonly refused?: ReadonlySet<string>;
+  readonly swept?: ReadonlySet<string>;
 }
 
 function renameOf(
@@ -135,7 +136,7 @@ function renameOf(
   const newKey = to + (key === undefined ? "@" + marketplace : key.slice(from.length));
   // After a completed key write, a retry can still owe the old uninstall.
   const declaration = ownValue(merged.plugins, key ?? newKey);
-  if (!declaration || !isDeclaredEnabled(declaration.entry)) {
+  if (!declaration) {
     return undefined;
   }
 
@@ -167,7 +168,10 @@ function whyOf(
     return change;
   }
 
-  if (fate.kind === "force-removed" && installed) {
+  if (
+    fate.kind === "force-removed" &&
+    (installed || rules.swept?.has(entry.from + "@" + entry.marketplace))
+  ) {
     return {
       ...change,
       cause: new Error(
@@ -304,10 +308,41 @@ export async function writeCatalogChanges(
   }
 }
 
+function disabledReplacements(
+  plan: ReconcilePlan,
+  { merged, state }: { readonly merged: MergedConfig; readonly state: ExtensionState },
+  replacements: ReadonlyMap<string, string>,
+): ReconcilePlan["pluginsToInstall"] {
+  const installs = [];
+  for (const { key, marketplace, from: plugin } of candidates(merged, state, plan)) {
+    if (!key || !replacements.has(plugin + "@" + marketplace)) {
+      continue;
+    }
+
+    const declared = merged.plugins[key];
+    if (
+      declared &&
+      !isDeclaredEnabled(declared.entry) &&
+      !ownValue(state.marketplaces[marketplace]?.plugins, plugin)
+    ) {
+      installs.push({
+        scope: plan.scope,
+        marketplace,
+        plugin,
+        configSource: declared.source,
+        declaredOff: true,
+      } as const);
+    }
+  }
+
+  return installs;
+}
+
 /** Include configured dependencies, which the ordinary orphan pass leaves installed. */
 export function withCatalogChanges(
   plan: ReconcilePlan,
   changes: readonly CatalogChange[],
+  scoped: { readonly merged: MergedConfig; readonly state: ExtensionState },
 ): ReconcilePlan {
   if (changes.length === 0) {
     return plan;
@@ -343,10 +378,13 @@ export function withCatalogChanges(
     }
   }
 
+  // The ordinary planner skips disabled declarations without a record.
+  // D-CPL5-09 keeps an installed plugin installed under its new name.
+  const disabled = disabledReplacements(plan, scoped, replacements);
   return {
     ...plan,
     pluginsToUninstall: [...uninstalls.values()],
-    pluginsToInstall: plan.pluginsToInstall.flatMap((op) => {
+    pluginsToInstall: [...plan.pluginsToInstall, ...disabled].flatMap((op) => {
       const key = op.plugin + "@" + op.marketplace;
       const replaces = replacements.get(key);
       if (blocked.has(key)) {

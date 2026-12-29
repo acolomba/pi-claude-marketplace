@@ -227,7 +227,7 @@ A `search` row can carry every token that a `list` plugin row can carry except `
 | `(will enable)`          | ●    | Plugin row -- `/claude:plugin pending` pending-tense enable; `apply` makes it.                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                         |
 | `(will disable)`         | ◍    | Plugin row -- `/claude:plugin pending` pending-tense disable.                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                          |
 | `(will update)`          | ●    | Plugin row -- `/claude:plugin pending` and the load's block: a change of revision, newly supported components or a change of component names in the copy on disk.                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                      |
-| `(disabled)`             | ◍    | Plugin row -- list / info inventory surfaces, the `/claude:plugin disable` fresh-cascade row, and the install surfaces (`/claude:plugin install` and the `apply` reconcile cascade) when the plugin's own `defaultEnabled: false` declaration made the install land disabled; the install surfaces carry `{installs disabled}` and the enable-hint trailer, the others render bare. Two removal tokens are the exception. The `disable` row carries `{stale workflow command}` (WLIF-06) when the disable took a workflow file off disk whose command stays registered until a reload. The `disable` row and `apply`'s rows of a disable carry `{workflow kept}` last (D-SI-02 / WISO-04) when the disable kept a workflow file because the other scope, or the project in the home folder, also claims it.                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                            |
+| `(disabled)`             | ◍    | Plugin row -- list / info inventory surfaces, the `/claude:plugin disable` fresh-cascade row, and the install surfaces (`/claude:plugin install` and the `apply` reconcile cascade) when the plugin's own `defaultEnabled: false` declaration made the install land disabled; the install surfaces carry `{installs disabled}` and the enable-hint trailer, the others render bare. A replacement that the user disabled keeps its `(disabled)` row without an install reason. Two removal tokens are the exception. The `disable` row carries `{stale workflow command}` (WLIF-06) when the disable took a workflow file off disk whose command stays registered until a reload. The `disable` row and `apply`'s rows of a disable carry `{workflow kept}` last (D-SI-02 / WISO-04) when the disable kept a workflow file because the other scope, or the project in the home folder, also claims it.                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                 |
 
 Marketplace status tokens (drawn from the `MarketplaceStatus` union; the `autoupdate enabled` / `autoupdate disabled` statuses render the marker-as-outcome forms `<autoupdate>` / `<no autoupdate>` per UXG-04 rather than parenthesised tokens):
 
@@ -5061,7 +5061,7 @@ ______________________________________________________________________
 
 ## `/claude:plugin apply`
 
-APL-01 / APL-02 / D-07 / D-08: `apply` runs the reconcile apply step for the selected scopes, project first, and makes the changes `/claude:plugin pending` lists. After its plan it converges each installed plugin on the catalog: it moves a plugin the catalog offers at another revision, and keeps a move a dependent's range or a missing consent blocks. Its change rows are the `reconcile-applied-cascade` states below. With nothing to change it emits the standalone advisory in this section and writes nothing: `state.json` and both configs keep their bytes and modification times.
+APL-01 / APL-02 / D-07 / D-08: `apply` runs the reconcile apply step for the selected scopes, project first, and makes the changes `/claude:plugin pending` lists. After it adds marketplaces, it reads their catalogs and changes the affected keys before it installs plugins. After its plan it converges each installed plugin on the catalog: it moves a plugin the catalog offers at another revision, and keeps a move a dependent's range or a missing consent blocks. Its change rows are the `reconcile-applied-cascade` states below. With nothing to change it emits the standalone advisory in this section and writes nothing: `state.json` and both configs keep their bytes and modification times.
 
 ### Nothing to change
 
@@ -5382,6 +5382,22 @@ A plugin operation needs attention.
 Reconcile: 1 warning
 ```
 
+### Load or apply warning, a renamed plugin that another plugin needs (D-CPL5-09)
+
+An enabled plugin in the same scope still needs the old name. The warning names that plugin. The next `apply` can make the change once no enabled plugin needs the old name.
+
+<!-- catalog-state: reconcile-renamed-plugin-needed -->
+
+```text
+A plugin operation needs attention.
+
+● mp [project]
+  ⊘ lib (failed) {not in manifest}
+    cause: Renamed to "libs" in the "mp" marketplace. "app@mp" still needs "lib", so it stays
+
+Reconcile: 1 warning
+```
+
 ### Apply, plugins that their marketplace removed (D-CPL5-09)
 
 The catalog maps old-theme and old-kit to `null`. Only old-kit was installed. The marketplace also dropped old-linter and set `forceRemoveDeletedPlugins`. Apply removes each key from both config files that contain it. It uninstalls old-kit and old-linter and keeps their data folders. With `autoapply` on, a load makes these changes without asking.
@@ -5402,7 +5418,7 @@ Reconcile: 3 successes
 
 ### Apply moved a plugin to its new name (D-CPL5-09)
 
-Apply kept the old data folder. The old plugin leaves before the new one installs, so the replacement can reuse its commands, agents and workflows even when its manifest keeps the old name. Names owned by other plugins remain reserved. A package manager warning leaves the new plugin installed. If a staging write fails after uninstall, the new key and old data remain. Fix the cause, run `/claude:plugin apply` again, then `/reload`. The retry installs the new plugin.
+Apply kept the old data folder. If the user disabled the old plugin, the replacement ends with a `(disabled)` row and no reason. The old plugin leaves before the new one installs, so the replacement can reuse its commands, agents and workflows even when its manifest keeps the old name. Names owned by other plugins remain reserved. A package manager warning leaves the new plugin installed. If a staging write fails after uninstall, the new key and old data remain. Fix the cause, run `/claude:plugin apply` again, then `/reload`. The retry installs the new plugin.
 
 <!-- catalog-state: reconcile-renamed-plugin-moved -->
 
@@ -5679,9 +5695,9 @@ ______________________________________________________________________
 
 ## `/claude:plugin reset`
 
-D-NBC-01 / D-NBC-04 / D-NBC-05: `reset` deletes the derived files of a scope and rebuilds them from the scope's config. It sweeps each selected scope first, project before user, or user before project when both are of another generation: under the scope's lock it removes the scope's derived files in the D-NBC-05 order, `state.json` last. Then it rebuilds the user scope, then the project scope, through `apply`'s step code, because a project rebuild reads the user scope's records. The rebuild installs each plugin as the config declares it and writes no config file (D-NBC-04); only the sweep writes a missing `claude-plugins.json`, from the records (RST-06). `--scope` resets that scope alone. With no `--scope`, `reset` runs on the scopes whose `state.json` is of another generation, or on both scopes when neither is (GEN-02). The generation gate lets `reset` run while a scope is of another generation (GEN-03).
+D-NBC-01 / D-NBC-04 / D-NBC-05: `reset` deletes the derived files of a scope and rebuilds them from the scope's config. It sweeps each selected scope first, project before user, or user before project when both are of another generation: under the scope's lock it removes the scope's derived files in the D-NBC-05 order, `state.json` last. Then it rebuilds the user scope, then the project scope, through `apply`'s step code, because a project rebuild reads the user scope's records. The sweep writes a missing `claude-plugins.json` from the records (RST-06). The rebuild changes or removes keys only for plugins that their marketplace renamed or removed. It installs each plugin as declared (D-NBC-04, D-CPL5-09). `--scope` resets that scope alone. With no `--scope`, `reset` runs on the scopes whose `state.json` is of another generation, or on both scopes when neither is (GEN-02). The generation gate lets `reset` run while a scope is of another generation (GEN-03).
 
-Reset reports one `reconcile-applied-cascade` under the tally label `Reset`. Its rows are `apply`'s rows, under `apply`'s row policies, which `RESET_APPLIED_CONTEXT` shares. Besides the rows of what the rebuild brings back, the report holds the rows the rebuild leaves out: an `(installed) {dependency installed}` row for each dependency the install step brought in, and an `(uninstalled)` or `(removed)` row for each plugin or marketplace recorded before the sweep that the rebuild did not bring back (RST-07). The `/reload to pick up changes` trailer follows the tally whenever a row stamps a reload. A JSON consumer tells a reset report from an `apply` report by `origin.commandId`, which is `plugin reset`.
+Reset reports one `reconcile-applied-cascade` under the tally label `Reset`. Its rows are `apply`'s rows, under `apply`'s row policies, which `RESET_APPLIED_CONTEXT` shares. Besides the rows of what the rebuild brings back, the report holds the rows the rebuild leaves out: an `(installed) {dependency installed}` row for each dependency the install step brought in, and an `(uninstalled)` or `(removed)` row for each plugin or marketplace recorded before the sweep that the rebuild did not bring back (RST-07). The `(uninstalled)` row says when the marketplace renamed or removed the plugin. The `/reload to pick up changes` trailer follows the tally whenever a row stamps a reload. A JSON consumer tells a reset report from an `apply` report by `origin.commandId`, which is `plugin reset`.
 
 ### Rebuilt cascade over both scopes
 
@@ -5738,6 +5754,23 @@ A reset of the project scope whose base config is missing while its records name
 
 ● fixtures [project] (added)
   ● demo v1.0.0 (installed)
+
+Reset: 3 successes
+
+/reload to pick up changes
+```
+
+### Reset installs a renamed plugin under its new name (D-CPL5-09)
+
+After reset adds the marketplace, it changes the key in each config file that holds it. With `--keep-data`, the old plugin's row says `{renamed, data kept}`. Its data stays under its old name.
+
+<!-- catalog-state: plugin-renamed -->
+
+```text
+● mp [project] (added)
+  ○ deploy-kit v1.0.0 (uninstalled) {renamed}
+    cause: renamed to "deploy-tools" in the marketplace "mp"
+  ● deploy-tools v1.1.0 (installed)
 
 Reset: 3 successes
 

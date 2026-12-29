@@ -337,6 +337,14 @@ Los comandos `disable` y `enable` cambian un complemento y escriben su clave `en
 
 Para más información, consulta [Activación de complementos](docs/plugin-enablement.md).
 
+### Complementos renombrados y eliminados
+
+Cuando un mercado cambia el nombre de un complemento, `/claude:plugin apply` lo instala con el nombre nuevo. Si lo desactivaste, sigue desactivado. Si el mercado marca un complemento como eliminado, `apply` lo desinstala. En ambos casos, la carpeta de datos anterior se conserva en su lugar.
+
+Ejecuta `/claude:plugin pending` para revisar los cambios. Con `autoapply` activado, Pi los aplica en cada carga sin preguntar. Tanto la aplicación manual como la automática actualizan los archivos de configuración que declaran el complemento. Si tu equipo comparte `.pi/claude-plugins.json`, confirma los cambios de ese archivo con un commit.
+
+Si un complemento activo del mismo ámbito aún necesita el nombre anterior, `apply` conserva el complemento con ese nombre. El aviso indica qué complemento lo necesita.
+
 ## Referencia de comandos
 
 Esta extensión replica el comando `/plugin` de Claude Code. Usa `/claude:plugin` en Pi para operaciones de mercado y complementos. Después de instalar, desinstalar, actualizar o reinstalar complementos, recarga Pi. Así, Pi detecta los recursos modificados. En la terminal de Pi, ejecuta `/reload`. Por RPC, que no tiene `/reload`, ejecuta `/claude:plugin reload`. Una ejecución de una sola vez, como `pi -p`, no necesita recarga, porque la siguiente ejecución carga el cambio. Si editas una configuración a mano, ejecuta `/claude:plugin apply` antes de recargar.
@@ -655,7 +663,7 @@ La importación omite los complementos que Pi no puede instalar debido a compone
 
 ### Restablecer
 
-Reset vuelve a crear un ámbito a partir de sus archivos de configuración. Ejecútalo después de una actualización de la extensión que cambia cómo la extensión representa los componentes de los complementos, o cuando los archivos de la extensión están dañados. Reset elimina todo lo que la extensión creó para el ámbito y luego agrega todos los mercados y complementos que declaran los archivos de configuración del ámbito. Tus propios agentes, servidores MCP y flujos de trabajo se conservan.
+Reset vuelve a crear un ámbito a partir de sus archivos de configuración. Actualiza esos archivos cuando un mercado cambia el nombre de un complemento o lo elimina. Reset elimina primero el complemento anterior, por lo que puede fallar la instalación de un complemento que aún requiere el nombre anterior. Ejecútalo después de una actualización de la extensión que cambia cómo la extensión representa los componentes de los complementos, o cuando los archivos de la extensión están dañados. Reset elimina todo lo que la extensión creó para el ámbito y luego agrega todos los mercados y complementos que declaran los archivos de configuración del ámbito. Tus propios agentes, servidores MCP y flujos de trabajo se conservan.
 
 ```text
 /claude:plugin reset

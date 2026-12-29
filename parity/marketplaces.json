@@ -551,9 +551,18 @@
     {
       "id": "marketplace.field.renames",
       "capability": "Moves users to the new name of a plugin that its author renamed, and marks a plugin that is gone for good.",
-      "state": "open",
-      "requirement": "PMNF-04",
-      "note": "Today a renamed plugin stays installed under its old name, and each load warns that the catalog no longer lists it.",
+      "state": "shipped-with-limit",
+      "scenarios": [
+        "features/plugin/catalog-renames.feature :: Applying moves a renamed plugin to its new name and keeps the old data folder",
+        "features/plugin/catalog-renames.feature :: Applying a rename to null uninstalls the plugin and drops its key",
+        "features/plugin/autoapply.feature :: A load with autoapply moves a renamed plugin to its new name"
+      ],
+      "limits": [
+        {
+          "text": "A session start lists the move, and `/claude:plugin apply` makes it. A plugin that an enabled plugin still needs under its old name stays.",
+          "requirement": "PLDG-09"
+        }
+      ],
       "claudeCode": "2.1.358",
       "source": "https://code.claude.com/docs/en/plugins/host-marketplace#migrate-users-with-a-renames-map"
     },

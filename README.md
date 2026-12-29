@@ -337,6 +337,14 @@ The `disable` and `enable` commands change a plugin and write its `enabled` key 
 
 For more information, see [Plugin enablement](docs/plugin-enablement.md).
 
+### Renamed and removed plugins
+
+When a marketplace renames a plugin, `/claude:plugin apply` installs it under its new name. If you disabled the plugin, it stays disabled. If the marketplace marks a plugin as removed, `apply` uninstalls it. In both cases, the old data folder stays in place.
+
+Run `/claude:plugin pending` to review the changes. With `autoapply` on, Pi makes them at each load without asking. Whether you run `apply` or turn on `autoapply`, Pi updates the config files that declare the plugin. If your team shares `.pi/claude-plugins.json`, commit the changes to that file.
+
+If an enabled plugin in the same scope still needs the old name, `apply` keeps the old plugin. The warning tells you which plugin needs it.
+
 ## Command reference
 
 This extension mirrors Claude Code's `/plugin` command. Use `/claude:plugin` in Pi for marketplace and plugin operations. After you install, uninstall, update, or reinstall plugins, reload Pi. Then Pi discovers the changed resources. In Pi's terminal, run `/reload`. Over RPC, which has no `/reload`, run `/claude:plugin reload`. A one-shot run, such as `pi -p`, needs no reload, because the next run loads the change. If you edit a config by hand, run `/claude:plugin apply` before you reload.
@@ -655,7 +663,7 @@ The import skips plugins that Pi cannot install because of unsupported component
 
 ### Reset
 
-Reset builds a scope again from its config files. Run it after an extension upgrade that changes how the extension represents plugin components, or when the extension's files are corrupt. Reset deletes everything that the extension built for the scope, then adds every marketplace and plugin that the scope's config files declare. Your own agents, MCP servers, and workflows stay.
+Reset builds a scope again from its config files. It updates those files for marketplace renames and removals. Reset removes the old plugin first, so a plugin that still requires the old name can fail to install. Run it after an extension upgrade that changes how the extension represents plugin components, or when the extension's files are corrupt. Reset deletes everything that the extension built for the scope, then adds every marketplace and plugin that the scope's config files declare. Your own agents, MCP servers, and workflows stay.
 
 ```text
 /claude:plugin reset

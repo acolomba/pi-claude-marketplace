@@ -12696,6 +12696,39 @@ const RESET_LABELLED_CONTEXT = {
 };
 
 describe("createRebuildScopePass", () => {
+  test("the rebuild adds the marketplace and changes the key before installing", async (t) => {
+    // arrange
+    const { cwd, project } = await createHermeticScopes(t, "rebuild-rename");
+    const { manifestPath, marketplaceRoot } = await writeMarketplaceSource(cwd, "mp-src", "mp", {
+      next: {},
+    });
+    await writeUnder(
+      manifestPath,
+      JSON.stringify({
+        name: "mp",
+        owner: { name: "fixtures" },
+        plugins: [{ name: "next", source: "./plugins/next" }],
+        renames: { old: "next" },
+      }),
+    );
+    await writeUnder(
+      project.baseConfigJsonPath,
+      configBytes({ marketplaces: { mp: { source: marketplaceRoot } }, plugins: { "old@mp": {} } }),
+    );
+
+    // act
+    const { outcomes } = await rebuildProjectScope(cwd);
+
+    // assert
+    assert.deepEqual(
+      outcomes.map((row) => row.kind),
+      ["mp-added", "plugin-key-changed", "plugin-installed"],
+    );
+    assert.equal((await recordFor(project, "mp", "next"))?.enabled, true);
+    const bytes = await readFile(project.baseConfigJsonPath, "utf8");
+    assert.deepEqual((JSON.parse(bytes) as { plugins: unknown }).plugins, { "next@mp": {} });
+  });
+
   test("RST-07: a bare entry whose manifest defaults to disabled installs enabled, keeps the config bytes, and notifies nothing", async (t) => {
     // arrange
     const { cwd, project, baseBytes } = await seedDeclaredScope(
@@ -13362,6 +13395,46 @@ for (const missing of [true, false]) {
     assert.match(
       notifications[0]?.message ?? "",
       missing ? /stays as it is/ : /renamed, data kept/,
+    );
+    verifyBoundary();
+  });
+}
+
+for (const missing of [true, false]) {
+  test(`a disabled replacement with a ${missing ? "missing" : "usable"} source leaves the plugin off`, async (t) => {
+    // arrange
+    const { cwd, project } = await seedDeclaredScope(
+      t,
+      "disabled-rename",
+      { old: {}, next: {}, extra: {} },
+      { "old@mp": { enabled: false }, "extra@mp": {} },
+      { old: { enabled: false } },
+    );
+    await writeUnder(
+      path.join(cwd, "mp-src", ".claude-plugin", "marketplace.json"),
+      JSON.stringify({
+        name: "mp",
+        owner: { name: "fixtures" },
+        plugins: [
+          { name: "next", source: missing ? "./missing" : "./plugins/next" },
+          { name: "extra", source: "./plugins/extra" },
+        ],
+        renames: { old: "next" },
+      }),
+    );
+    const { ctx, notifications, verifyBoundary } = createNotificationBoundary(1);
+
+    // act
+    await applyReconcile({ ctx, run: runWithNothingLoaded(), cwd, scope: "project" });
+
+    // assert
+    const records = (await loadState(project.extensionRoot)).marketplaces.mp?.plugins;
+    assert.equal(records?.extra?.enabled, true);
+    assert.equal(records?.[missing ? "old" : "next"]?.enabled, false);
+    assert.equal(records?.[missing ? "next" : "old"], undefined);
+    assert.match(
+      notifications[0]?.message ?? "",
+      missing ? /stays as it is/ : /next v1\.0\.0 \(disabled\)$/m,
     );
     verifyBoundary();
   });
