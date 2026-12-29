@@ -84,7 +84,7 @@ import type {
  * command silently omits would hide exactly the config↔state divergence the
  * command exists to surface.
  */
-function parsePluginKey(key: string): { plugin: string; marketplace: string } | undefined {
+export function parsePluginKey(key: string): { plugin: string; marketplace: string } | undefined {
   const at = key.lastIndexOf("@");
   if (at <= 0 || at === key.length - 1) {
     return undefined;

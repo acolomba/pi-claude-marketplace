@@ -87,13 +87,7 @@ export interface OutcomeBase {
 
 export interface PluginOutcomeBase extends OutcomeBase {
   readonly plugin: string;
-  /**
-   * D-NBC-02 / DATA-01: set only by reset, when it reports a run under
-   * `--keep-data`. The row then says `data kept` after its own reasons, as
-   * uninstall's `--keep-data` row does. Present only when true (NREG-01); no
-   * producer under `orchestrators/reconcile/` sets it, so `apply`'s rows never
-   * carry it.
-   */
+  /** Reset with --keep-data and catalog removals preserve the data folder. */
   readonly dataKept?: true;
   /**
    * D-SI-02 / WISO-04: set by `apply`'s uninstall, marketplace remove, and
@@ -314,7 +308,16 @@ export interface PluginInstallFailedOutcome extends PluginOutcomeBase, CloneNote
 /** Plugin uninstall success outcome. */
 export interface PluginUninstalledOutcome extends PluginOutcomeBase {
   readonly kind: "plugin-uninstalled";
+  readonly reasons?: readonly ContentReason[];
+  readonly cause?: Error;
   readonly version?: string;
+}
+
+/** A catalog removed a config key for a plugin that was never installed. */
+export interface PluginKeyChangedOutcome extends PluginOutcomeBase {
+  readonly kind: "plugin-key-changed";
+  readonly reasons: readonly ContentReason[];
+  readonly cause?: Error;
 }
 
 /** Plugin uninstall failure outcome. */
@@ -818,6 +821,7 @@ export type PerEntryOutcome =
   | PluginInstalledOutcome
   | PluginBackfilledOutcome
   | PluginInstallFailedOutcome
+  | PluginKeyChangedOutcome
   | PluginUninstalledOutcome
   | PluginUninstallFailedOutcome
   | PluginEnabledOutcome

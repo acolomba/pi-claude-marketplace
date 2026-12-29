@@ -335,6 +335,8 @@ const EXPECTED_REASONS = [
   "workflow kept",
   // D-CPL5-06
   "engines mismatch",
+  // D-CPL5-09
+  "removed from marketplace",
 ] as const;
 
 const EXPECTED_STATUS_TOKENS = [

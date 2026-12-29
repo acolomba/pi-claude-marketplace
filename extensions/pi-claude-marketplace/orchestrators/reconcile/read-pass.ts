@@ -46,6 +46,7 @@ import { redactAbsolutePaths } from "../../shared/redact-absolute-paths.ts";
 import { withLockedStateTransaction } from "../../transaction/with-state-guard.ts";
 
 import { classifyReadPassThrow } from "./apply-outcomes.ts";
+import { applyCatalogChanges, planCatalogChanges, withCatalogChanges } from "./catalog-changes.ts";
 import { settleMoveCascade, withPlannedInstallsLanded } from "./convergence.ts";
 import {
   reportDelistedPlugins,
@@ -187,6 +188,7 @@ export async function readPassForScope(
   scope: Scope,
   cwd: string,
   mcpImplementation: ActiveMcpImplementation,
+  changesOf?: typeof planCatalogChanges,
 ): Promise<ScopeReadResult> {
   return readScopeLocked(
     reader,
@@ -247,6 +249,7 @@ export async function readPassForScope(
         }),
       };
     },
+    changesOf,
   );
 }
 
@@ -268,6 +271,29 @@ export async function readPlainPlanForScope(
   );
 }
 
+/** D-NBC-06 judges the files as written, before a catalog can remove any keys. */
+async function planChangedConfig(args: {
+  readonly config: ScopeLoadOutcome;
+  readonly state: ExtensionState;
+  readonly locations: ScopedLocations;
+  readonly verdict: ScopeSatisfactionVerdict;
+  readonly changesOf?: typeof planCatalogChanges | undefined;
+}) {
+  const { config, state, locations, verdict, changesOf } = args;
+  const build = (view: MergedConfig, from: ScopeSatisfactionVerdict): ReconcilePlan =>
+    withMarketplaceSourceRepairs(view, state, planReconcile(view, state, locations.scope, from));
+  const plan = build(config.merged, verdict);
+  if (plansRemovalWithoutBaseConfig(config.base, plan)) {
+    return undefined;
+  }
+
+  const changes = (await changesOf?.({ merged: config.merged, state, locations, plan })) ?? [];
+  const merged = changes.length === 0 ? config.merged : applyCatalogChanges(config, changes);
+  const planFrom = (from: ScopeSatisfactionVerdict): ReconcilePlan =>
+    merged === config.merged && from === verdict ? plan : build(merged, from);
+  return { merged, changes, planFrom };
+}
+
 /** One scope as the read pass plans it, before any catalog move is settled. */
 interface ToggledScope {
   readonly merged: MergedConfig;
@@ -286,6 +312,7 @@ async function readScopeLocked(
   scope: Scope,
   cwd: string,
   finish: (toggled: ToggledScope) => Promise<ScopeReadResult>,
+  changesOf?: typeof planCatalogChanges,
 ): Promise<ScopeReadResult> {
   const loc = locationsFor(scope, cwd);
 
@@ -365,24 +392,14 @@ async function readScopeLocked(
       // there are none.
       const firstVerdict = await buildScopeSatisfactionVerdict({ state, locations: loc });
 
-      // (4) Plan against the merged config + current state + the verdict.
-      // Pure -- no I/O. D-08 / D-21: when the plan enables or disables a
-      // record, the verdict is taken again over the scope as those toggles
-      // leave it, so a dependent of a record the config disables is held down
-      // in the same apply, and `pending` (which plans the same way) lists it.
-      const firstPlan = withMarketplaceSourceRepairs(
-        outcome.merged,
+      const view = await planChangedConfig({
+        config: outcome,
         state,
-        planReconcile(outcome.merged, state, scope, firstVerdict),
-      );
-
-      // (5) D-NBC-06: with the base config absent, a plan that uninstalls or
-      // removes something stops the scope, as an invalid config does (CFG-03):
-      // the local config alone would remove every record it does not declare.
-      // The first plan decides it, because neither the uninstall bucket nor
-      // the removal bucket reads the verdict, so the toggled plan holds the
-      // same two buckets.
-      if (plansRemovalWithoutBaseConfig(outcome.base, firstPlan)) {
+        locations: loc,
+        verdict: firstVerdict,
+        changesOf,
+      });
+      if (view === undefined) {
         return {
           plan: undefined,
           invalidOutcomes: [
@@ -397,19 +414,22 @@ async function readScopeLocked(
         };
       }
 
+      const { merged, changes, planFrom } = view;
+      const firstPlan = planFrom(firstVerdict);
       const verdict = await verdictAfterToggles({ state, locations: loc }, firstVerdict, {
         enable: firstPlan.pluginsToEnable,
         disable: firstPlan.pluginsToDisable,
       });
-      const toggled =
-        verdict === firstVerdict
-          ? firstPlan
-          : withMarketplaceSourceRepairs(
-              outcome.merged,
-              state,
-              planReconcile(outcome.merged, state, scope, verdict),
-            );
-      return finish({ merged: outcome.merged, state, locations: loc, verdict, plan: toggled });
+      const read = await finish({
+        merged,
+        state,
+        locations: loc,
+        verdict,
+        plan: planFrom(verdict),
+      });
+      return changes.length === 0 || !read.plan
+        ? read
+        : { ...read, plan: withCatalogChanges(read.plan, changes), catalogChanges: changes };
     },
     { loadState: reader.loadState },
   );
@@ -424,7 +444,7 @@ async function readScopeLocked(
  * reads and nothing writes, unless the caller names another. The cause text
  * is redacted (T-55-02-01).
  */
-function readPassFailureOutcome(
+export function readPassFailureOutcome(
   scope: Scope,
   err: unknown,
   basename = "state.json",
@@ -584,6 +604,7 @@ export async function openScopePass(input: ScopePassInput): Promise<ScopeReadRes
       input.scope,
       input.cwd,
       input.mcpImplementation,
+      planCatalogChanges,
     );
   } catch (err) {
     input.outcomes.push(readPassFailureOutcome(input.scope, err));

@@ -13231,3 +13231,79 @@ for (const lsp of [false, true]) {
     verifyBoundary();
   });
 }
+
+test("apply removes the key before uninstall and requests data retention", async (t) => {
+  // arrange
+  const { cwd, project, marketplaceRoot } = await seedConvergenceScope(t, "removed", {
+    trees: { gone: {} },
+    supported: { gone: [] },
+  });
+  await writeFile(
+    path.join(marketplaceRoot, ".claude-plugin", "marketplace.json"),
+    JSON.stringify({ name: "mp", owner: { name: "owner" }, plugins: [], renames: { gone: null } }),
+  );
+  const { ctx, verifyBoundary } = createNotificationBoundary(1);
+  const { gitOps } = createOfflineGitOps();
+  let before: string | undefined;
+  let kept: boolean | undefined;
+
+  // act
+  await applyReconcile({
+    ctx,
+    run: runWithNothingLoaded(),
+    cwd,
+    scope: "project",
+    gitOps,
+    uninstallPlugin: async (opts) => {
+      before = await readFile(project.baseConfigJsonPath, "utf8");
+      kept = opts.keepData;
+      return { status: "uninstalled" as const, name: opts.plugin };
+    },
+  });
+
+  // assert
+  assert.equal(kept, true);
+  assert.doesNotMatch(before ?? "gone@mp", /gone@mp/u);
+  verifyBoundary();
+});
+
+test("a failed project config write leaves the plugin installed and the user pass runs", async (t) => {
+  // arrange
+  const { cwd, project, marketplaceRoot } = await seedConvergenceScope(t, "failed-removal", {
+    trees: { gone: {} },
+    supported: { gone: [] },
+  });
+  await writeFile(
+    path.join(marketplaceRoot, ".claude-plugin", "marketplace.json"),
+    JSON.stringify({ name: "mp", owner: { name: "owner" }, plugins: [], renames: { gone: null } }),
+  );
+  const { ctx, notifications, verifyBoundary } = createNotificationBoundary(1);
+  const { gitOps } = createOfflineGitOps();
+  const scopes: Scope[] = [];
+  const before = await readFile(project.baseConfigJsonPath);
+
+  // act
+  try {
+    await applyReconcile({
+      ctx,
+      run: runWithNothingLoaded(),
+      cwd,
+      gitOps,
+      mcpLoadStep: async ({ scope }) => {
+        scopes.push(scope);
+        if (scope === "project") {
+          await chmod(project.scopeRoot, 0o555);
+        }
+      },
+    });
+  } finally {
+    await chmod(project.scopeRoot, 0o755);
+  }
+
+  // assert
+  assert.deepEqual(scopes, ["project", "user"]);
+  assert.deepEqual(await readFile(project.baseConfigJsonPath), before);
+  assert.ok(await recordFor(project, "mp", "gone"));
+  assert.match(notifications[0]?.message ?? "", /claude-plugins\.json/u);
+  verifyBoundary();
+});

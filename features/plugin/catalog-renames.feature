@@ -144,3 +144,71 @@ Feature: Plugin catalog renames
     Then the results list these marketplaces and plugins:
       | marketplace name | marketplace scope | id        | name | status | reasons         | scope   | cause chain                                  | cause truncated | leaks | rollback partial |
       | tools            | project           | lib@tools | lib  | failed | not in manifest | project | Renamed to "libs" in the "tools" marketplace | false           |       |                  |
+
+  Scenario: Applying a rename to null uninstalls the plugin and drops its key
+    Given the user has run "/claude:plugin install gone@fixtures --scope project"
+    Given the user has run "/claude:plugin install new@fixtures --scope project"
+    Given the plugin "gone@fixtures" has written the file "notes.txt" with the text "kept" to its data directory in the project scope
+    Given the marketplace "fixtures" publishes this manifest:
+      """
+      {
+        "name": "fixtures",
+        "owner": { "name": "features" },
+        "plugins": [{ "name": "new", "source": "./plugins/new", "version": "1.0.0" }],
+        "renames": { "gone": null }
+      }
+      """
+    Given the user has run "/claude:plugin marketplace update fixtures --scope project"
+    When the user runs "/claude:plugin apply --scope project"
+    Then the result has these fields:
+      | kind                | reconcile-applied-cascade |
+      | severity            | info                      |
+      | needs reload        | true                      |
+      | tally label         | Reconcile                 |
+      | tally failures      | 0                         |
+      | tally warnings      | 0                         |
+      | tally success count | 1                         |
+    Then the result lists these plugins:
+      | marketplace name | marketplace scope | id            | name | status      | reasons                             | scope   | version |
+      | fixtures         | project           | gone@fixtures | gone | uninstalled | removed from marketplace, data kept | project | 1.0.0   |
+    Then the "claude-plugins.json" file of the project scope declares these plugins:
+      | id           |
+      | new@fixtures |
+    Then the installation record of the project scope holds these plugins:
+      | id           | version | enabled |
+      | new@fixtures | 1.0.0   | true    |
+    Then the data directory of "gone@fixtures" in the project scope holds these files:
+      | file      | text |
+      | notes.txt | kept |
+
+  Scenario: Applying drops the key of a removed plugin that is not installed
+    Given a config in scope project and layer base, with these plugins:
+      | marketplace | plugin | enabled |
+      | fixtures    | gone   | true    |
+      | fixtures    | new    | false   |
+    Given the marketplace "fixtures" publishes this manifest:
+      """
+      {
+        "name": "fixtures",
+        "owner": { "name": "features" },
+        "plugins": [{ "name": "new", "source": "./plugins/new", "version": "1.0.0" }],
+        "renames": { "gone": null }
+      }
+      """
+    Given the user has run "/claude:plugin marketplace update fixtures --scope project"
+    When the user runs "/claude:plugin apply --scope project"
+    Then the result has these fields:
+      | kind                | reconcile-applied-cascade |
+      | severity            | info                      |
+      | needs reload        | false                     |
+      | tally label         | Reconcile                 |
+      | tally failures      | 0                         |
+      | tally warnings      | 0                         |
+      | tally success count | 1                         |
+    Then the result lists these plugins:
+      | marketplace name | marketplace scope | id            | name | status  | reasons                  | scope   |
+      | fixtures         | project           | gone@fixtures | gone | skipped | removed from marketplace | project |
+    Then the "claude-plugins.json" file of the project scope declares these plugins:
+      | id           | enabled |
+      | new@fixtures | false   |
+    Then the installation record of the project scope holds no plugins

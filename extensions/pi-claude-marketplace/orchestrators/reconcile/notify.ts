@@ -1484,6 +1484,7 @@ type PluginSubjectOutcome = Extract<
     kind:
       | "plugin-installed"
       | "plugin-backfilled"
+      | "plugin-key-changed"
       | "plugin-uninstalled"
       | "plugin-enabled"
       | "plugin-disabled"
@@ -1496,6 +1497,35 @@ type PluginSubjectOutcome = Extract<
       | "plugin-converged";
   }
 >;
+
+function uninstalledRow(
+  outcome: Extract<PluginSubjectOutcome, { kind: "plugin-uninstalled" }>,
+): ReconcileAppliedMsg {
+  return {
+    ...(outcome.reasons && { reasons: outcome.reasons }),
+    ...(outcome.cause && { cause: outcome.cause }),
+    status: "uninstalled",
+    name: outcome.plugin,
+    ...(outcome.version !== undefined && { version: outcome.version }),
+    // D-03/D-06: realized uninstall transition -> info, reloads.
+    severity: "info",
+    needsReload: true,
+  };
+}
+
+function changedKeyRow(
+  name: string,
+  change: { readonly reasons: readonly ContentReason[]; readonly cause?: Error },
+) {
+  return {
+    status: "skipped",
+    name,
+    reasons: change.reasons,
+    ...(change.cause && { cause: change.cause }),
+    severity: "info",
+    needsReload: false,
+  } as const;
+}
 
 /**
  * The one row of a PLUGIN-subject outcome.
@@ -1520,15 +1550,10 @@ function pluginRowFromOutcome(outcome: PluginSubjectOutcome): ReconcileAppliedMs
       // degraded) renders a `partially-installed` row. Both fold into THIS single
       // applied cascade -- no second notify() (RECON-04).
       return backfilledRowFromOutcome(outcome);
+    case "plugin-key-changed":
+      return changedKeyRow(outcome.plugin, outcome);
     case "plugin-uninstalled":
-      return {
-        status: "uninstalled",
-        name: outcome.plugin,
-        ...(outcome.version !== undefined && { version: outcome.version }),
-        // D-03/D-06: realized uninstall transition -> info, reloads.
-        severity: "info",
-        needsReload: true,
-      };
+      return uninstalledRow(outcome);
     case "plugin-enabled":
       // Reuse existing transition tokens (no new closed-set literal). The
       // enable branch re-materializes via runInstallLedger so the realized

@@ -77,6 +77,9 @@ const plannedPluginUninstall = {
   scope: "user",
   plugin: "legacy",
   marketplace: "retired",
+  keepData: true,
+  reasons: ["removed from marketplace"],
+  cause: new Error("catalog policy"),
 } satisfies PlannedPluginUninstall;
 const plannedPluginEnable = {
   scope: "project",
@@ -211,7 +214,8 @@ void ({
   invalidOutcomes: [],
 } satisfies ScopeReadResult);
 void ({
-  plan: emptyReconcilePlan("project"),
+  plan: { ...emptyReconcilePlan("project"), keysToChange: [] },
+  catalogChanges: [],
   invalidOutcomes: [
     {
       kind: "invalid-block",
