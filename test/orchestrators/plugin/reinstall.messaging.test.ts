@@ -1510,6 +1510,39 @@ test("D-10-13: a reinstall a dependent's range admitted names the range on its c
   });
 });
 
+test("A saved data warning keeps the constraint that chose the new version", () => {
+  // arrange
+  const disclosure = 'constrained to ^1.0.0 -- required by "app@tools"';
+  const outcome: ReinstallReinstalledOutcome = {
+    partition: "reinstalled",
+    resourcesChanged: true,
+    name: "lib",
+    marketplace: "tools",
+    scope: "project",
+    version: "1.1.0",
+    fromVersion: "1.0.0",
+    stagedAgentNames: [],
+    stagedMcpServerNames: [],
+    declaresAgents: false,
+    declaresMcp: false,
+    declaresWorkflows: false,
+    dataCleanupFailed: true,
+    constraint: { disclosure, fellBackToCurrentCopy: false },
+  };
+
+  // act
+  const row = reinstalledRowFromOutcome(outcome, undefined, runWithNothingLoaded().softDeps);
+
+  // assert
+  assert.equal(row.status, "reinstalled");
+  assert.equal(row.severity, "warning");
+  assert.equal(row.needsReload, true);
+  assert.deepStrictEqual(
+    row.cause,
+    new Error("Saved data may remain", { cause: new Error(disclosure) }),
+  );
+});
+
 test("REINSTALL_CONTEXT declares complete row policies", () => {
   // arrange
   const expectedPolicies = {

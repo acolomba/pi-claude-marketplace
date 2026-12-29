@@ -235,10 +235,16 @@ export function reinstalledRowFromOutcome(
   // A newly left-out kind is a shortfall the user did not ask for, so it
   // raises the row; a record that was already partial stays `info`.
   const raised =
-    malformed.length > 0 || stale.length > 0 || outcome.partialDegrade?.newlyDegraded === true;
+    outcome.dataCleanupFailed === true ||
+    malformed.length > 0 ||
+    stale.length > 0 ||
+    outcome.partialDegrade?.newlyDegraded === true;
   // D-10-13 / D-18-07: the range that admitted what landed rides the cause
   // line, read through update's own carrier so the two verbs word it alike.
-  const cause = disclosureCause(outcome.constraint);
+  const disclosure = disclosureCause(outcome.constraint);
+  const cause = outcome.dataCleanupFailed
+    ? new Error("Saved data may remain", { cause: disclosure })
+    : disclosure;
   return {
     status: "reinstalled",
     name: outcome.name,

@@ -3045,6 +3045,16 @@ for (const { title, row, expected } of [
     expected: "✓ Reinstalled alpha. Data kept. dependency enabled",
   },
   {
+    title: "that the new version is installed and its saved data may remain",
+    row: {
+      ...reinstalledRow,
+      version: "2.0.0",
+      severity: "warning",
+      cause: new Error("Saved data may remain"),
+    },
+    expected: "✓ Reinstalled alpha: 1.0.0 → 2.0.0. Saved data may remain.",
+  },
+  {
     title: "whose range chose an older version than the newest",
     row: { ...reinstalledRow, cause: new Error('constrained to ^1.0.0 -- required by "a@b"') },
     expected: '✓ Reinstalled alpha. constrained to ^1.0.0 -- required by "a@b".',
