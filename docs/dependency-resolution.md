@@ -139,7 +139,7 @@ Some plugins carry no real semantic version. This extension then records a conte
 
 A dependency installs into the same scope as the plugin that asked for it. `/claude:plugin install formatter --scope project` puts every plugin `formatter` needs into the project scope. It never writes into the user scope.
 
-The base and local configs name only the plugins you asked for by name. This extension does not ADD a dependency to the base config (`claude-plugins.json`) or the local config (`claude-plugins.local.json`); an entry the configuration already holds for it is overwritten as described above. Its install record says that it arrived through another plugin. `/claude:plugin apply` keeps the dependency because its record says so, not because the configuration names it.
+The base and local configs name only the plugins you asked for by name. This extension does not ADD a dependency to the base config (`claude-plugins.json`) or the local config (`claude-plugins.local.json`). Only a required dependency can overwrite an existing entry as described above. Its install record says that it arrived through another plugin. `/claude:plugin apply` keeps the dependency because its record says so, not because the configuration names it.
 
 The dependency's marketplace follows a different rule. A dependency can come from a marketplace you added at user scope while the plugin that needs it installs at project scope. The install then adds that marketplace to the project scope, as `marketplace add --scope project` would. The project gets its own record of the marketplace and, for a git source, its own clone. A standalone install also declares the marketplace in the layer it writes, unless that layer already declares it, because each layer declares the marketplace of every plugin it declares (LAYER-06). An install that `/claude:plugin apply` runs adds the marketplace but writes no config. `apply` keeps that marketplace record while a dependency is recorded under it. `apply` still removes any other plugin under it that the configuration does not name, as under any other marketplace.
 
@@ -150,6 +150,19 @@ A plugin you install by name is recorded as one you asked for, even if another p
 `install` takes no version, so a promotion never changes the dependency's version. To move a dependency to another version, run `update` or `reinstall`, within the ranges its dependents allow. A reinstall deletes the plugin's data unless you add `--keep-data`.
 
 A dependency that was installed partially, with some of its component kinds unsupported, needs `--partial` again. This is the same consent every partial install needs. Without the flag the command refuses with `{already installed}`. With it the record changes only its provenance and keeps its partial shape. On a fully supported dependency `--partial` changes nothing.
+
+## Optional dependencies
+
+A plugin can list other plugins in `optionalDependencies` in its own `plugin.json`. The same field in a marketplace entry has no effect. Pi ignores invalid items and keeps the first listing for each plugin. If both lists name it, it is required.
+
+After the plugin installs, Pi tries each missing optional dependency separately. This also happens during `import`, `apply` and the rebuild after `reset`, including when Pi installs a missing dependency. Pi follows the new plugins' lists too and tries each key once. Each install uses the same marketplace permissions, version checks and search for a compatible release as a required dependency.
+
+- An installed plugin stays as it is, even if it is off or outside the listed range. It gets no extra row. A plugin the same command installs by name gets its own row.
+- If the config or the Claude Code settings you import turn a plugin off, its parent's row tells you how to get it back. Install it by name. A reset rebuilds plugins that the config turns off and leaves them off.
+- A plugin with `defaultEnabled: false` installs turned off. If one of its required dependencies is already off, Pi skips the optional plugin.
+- If Pi cannot install a plugin, the skipped row tells you why. This includes an unreadable config file and a listing that pins a commit with `sha`. The parent stays installed. If Pi cannot undo part of the failed install, the failed row lists what remains.
+
+You can disable or remove an optional plugin on its own. Its absence does not turn off the parent or appear in `pending`. A reload installs nothing. The optional range does not restrict later updates.
 
 ## What an update does to the dependencies of the new version
 
@@ -225,6 +238,8 @@ An installed plugin keeps running. Startup and `/reload` leave it in place. You 
 
 ## Removing a plugin other plugins need
 
+Only required dependencies count here.
+
 `uninstall` removes a plugin that a layer declares even while another installed plugin in the same scope declares it as a dependency. Only an enabled plugin counts as a dependent here, as in Claude Code: a disabled plugin needs nothing while it is off (UNI-01). The row reads `{dependents unsatisfied}`, and its `cause:` line names each enabled dependent as `name@marketplace`. When only disabled plugins declare it, the row is the plain `(uninstalled)` one; enabling such a plugin later is refused until you install the dependency again. The plugin, its files and its record are gone when the command returns.
 
 The next `/claude:plugin apply` installs the plugin again as a dependency, because an enabled dependent still declares it. If that install fails, `apply` disables each named dependent and tells you what to do: install the plugin again, or uninstall the dependent. `pending` lists these changes first, and a load only reports them. Nothing is lost while you decide, because a disabled plugin keeps its record. See [The load-time check](#the-load-time-check) for what `apply` reports.
@@ -251,13 +266,13 @@ This rule has one consequence to know about. Two plugins in one scope that are b
 
 ## Pruning dependencies nothing needs
 
-`uninstall <plugin> --prune` also removes every plugin in the same scope that arrived as another plugin's dependency and that no remaining installed plugin declares. This includes dependencies that a plain `uninstall` or `/claude:plugin apply` orphaned earlier, and it includes the dependencies of the dependencies it removes. The sweep repeats until nothing new qualifies (D-05-01 / D-05-02).
+`uninstall <plugin> --prune` also removes every plugin in the same scope that arrived as another plugin's dependency and that no remaining installed plugin requires or lists as optional. This includes dependencies that a plain `uninstall` or `/claude:plugin apply` orphaned earlier, and it includes the dependencies of the dependencies it removes. The sweep repeats until nothing new qualifies (D-05-01 / D-05-02).
 
 ```text
 /claude:plugin uninstall <plugin>@<marketplace> --prune
 ```
 
-The sweep never removes a plugin you installed by name, whatever declares it. A dependency you later installed by name counts as installed by name (see [Installing a dependency by name](#installing-a-dependency-by-name)). It never removes a plugin that a remaining installed plugin, enabled or disabled, still declares. It never removes a plugin in the other scope. It runs only after the named plugin was removed: a refused or failed uninstall prunes nothing (D-05-03).
+The sweep never removes a plugin you installed by name, whatever declares it. A dependency you later installed by name counts as installed by name (see [Installing a dependency by name](#installing-a-dependency-by-name)). It never removes a plugin that a remaining installed plugin, enabled or disabled, still requires or lists as optional. It never removes a plugin in the other scope. It runs only after the named plugin was removed: a refused or failed uninstall prunes nothing (D-05-03).
 
 Each removed dependency shows its own `(uninstalled) {dependency pruned}` row under its marketplace. `--keep-data` covers every plugin the command removes, and the rows then read `{dependency pruned, data kept}`. When nothing qualifies, the command prints the plain uninstall row and nothing more. If one removed dependency fails to remove, the others stay removed and its row shows the failure (D-05-13). The failed plugin is still installed, so the dependencies only it declares stay too.
 
@@ -274,7 +289,7 @@ Run `prune` to remove orphaned dependency installs without uninstalling a named 
 /claude:plugin prune --scope project
 ```
 
-Only records installed as dependencies qualify. A record stays if any installed plugin in the same scope declares it, even when that plugin is disabled. A plugin installed by name also stays. The sweep repeats until no more records qualify. Each removed dependency has an `(uninstalled) {dependency pruned}` row under its marketplace.
+Only records installed as dependencies qualify. A record stays if any installed plugin in the same scope requires it or lists it as optional, even when that plugin is disabled. A plugin installed by name also stays. The sweep repeats until no more records qualify. Each removed dependency has an `(uninstalled) {dependency pruned}` row under its marketplace.
 
 Like `uninstall --prune`, `prune` deletes the `enabled: false` entry of each dependency that it removes from the config files of the scope. If its state save then fails, `prune` puts both config files back. A file that another program changed in the meantime keeps that change, the failure row names it, and the recovery backup keeps the original.
 

@@ -37,6 +37,7 @@
   - A `settings.json` without a usable `agent` or `subagentStatusLine` no longer requires `--partial`. If that file was the only reason for a partial install, `reinstall` or the next version removes the partial mark.
   - If the latest plugin needs another Claude Code release, Pi can install an earlier version and explain why. In that search, a manual update requires a newer version. Reinstall also accepts the installed version.
   - `info` now names fields in `plugin.json` that have no effect, such as a misspelled field.
+  - Pi installs the plugins that `plugin.json` lists under `optionalDependencies` and explains why it skips any it cannot install. You can turn off each one separately.
 
 - Claude model names, path rules, and plugin sources now work as in Claude Code, and an agent runs on its own model. After you upgrade, run `/claude:plugin reinstall --keep-data` once, then `/reload`. (#398)
 

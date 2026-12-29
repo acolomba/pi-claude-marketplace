@@ -925,6 +925,94 @@ export const PLUGIN_INSTALL_FIXTURES: FixtureMap = {
       },
     },
 
+    "optional-dependency-installed": {
+      pi: piWithBothLoaded(),
+      message: {
+        marketplaces: [
+          {
+            name: "official",
+            scope: "user",
+            plugins: [
+              {
+                status: "installed",
+                name: "app",
+                version: "1.0.0",
+                dependencies: [],
+                severity: "info",
+                needsReload: true,
+              },
+              {
+                status: "installed",
+                name: "helper@official",
+                version: "1.0.0",
+                dependencies: [],
+                severity: "info",
+                needsReload: true,
+              },
+            ],
+          },
+        ],
+      },
+    },
+
+    "optional-dependency-left-out": {
+      pi: piWithBothLoaded(),
+      expectedSeverity: "warning",
+      message: {
+        marketplaces: [
+          {
+            name: "official",
+            scope: "user",
+            plugins: [
+              {
+                status: "installed",
+                name: "app",
+                version: "1.0.0",
+                dependencies: [],
+                severity: "info",
+                needsReload: true,
+              },
+              {
+                status: "skipped",
+                name: "base@official",
+                reasons: ["not in manifest"],
+                severity: "warning",
+                needsReload: false,
+                cause: new Error("app@official lists it as optional", {
+                  cause: new Error('Plugin "base" not found in marketplace "official".'),
+                }),
+              },
+            ],
+          },
+        ],
+      },
+    },
+
+    "optional-dependency-turned-off": {
+      pi: piWithBothLoaded(),
+      message: {
+        marketplaces: [
+          {
+            name: "official",
+            scope: "user",
+            plugins: [
+              {
+                status: "installed",
+                name: "app",
+                version: "1.0.0",
+                dependencies: [],
+                severity: "info",
+                needsReload: true,
+                cause: new Error(
+                  "left out: helper@official, uninstalled or turned off earlier; install it by name to get it back",
+                ),
+              },
+            ],
+          },
+        ],
+      },
+    },
+
     // RESV-01 / RESV-06: the dependency cascade's success block. One row per
     // closure member beside the requesting plugin's own row, in the canonical
     // name-then-scope order. A dependency renders by its full `<plugin>@<mp>`

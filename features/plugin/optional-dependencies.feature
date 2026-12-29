@@ -399,3 +399,86 @@ Feature: Plugin optional dependencies
       | app@tools    | 1.0.0   | true    |
       | helper@tools | 1.0.0   | true    |
     Then the config bytes of the project scope are unchanged
+
+  Scenario: A missing optional dependency is no pending change
+    Given the marketplace "tools" offers these plugins:
+      | name | version |
+      | app  | 1.0.0   |
+    Given the marketplace "tools" is added to the project scope
+    Given the user has run "/claude:plugin install app@tools --scope project"
+    Given the marketplace "tools" offers these plugins:
+      | name   | version |
+      | app    | 1.0.0   |
+      | helper | 1.0.0   |
+    Given the published plugin "app" of the marketplace "tools" has the file ".claude-plugin/plugin.json" with this text:
+      """
+      { "name": "app", "version": "1.0.0", "optionalDependencies": ["helper"] }
+      """
+    When the user reloads pi
+    Then the session offers these skills:
+      | command          | description           |
+      | /skill:app-skill | A skill of app 1.0.0. |
+    When the user runs "/claude:plugin pending --scope project"
+    Then the result has these fields:
+      | kind         | reconcile-pending-empty |
+      | severity     | info                    |
+      | needs reload | false                   |
+    Then the installation record of the project scope holds these plugins:
+      | id        | version | enabled |
+      | app@tools | 1.0.0   | true    |
+
+  Scenario: Pruning keeps an optional dependency while a plugin lists it, and removes it afterwards
+    Given the marketplace "tools" offers these plugins:
+      | name   | version |
+      | app    | 1.0.0   |
+      | helper | 1.0.0   |
+    Given the published plugin "app" of the marketplace "tools" has the file ".claude-plugin/plugin.json" with this text:
+      """
+      { "name": "app", "version": "1.0.0", "optionalDependencies": ["helper"] }
+      """
+    Given the marketplace "tools" is added to the project scope
+    Given the user has run "/claude:plugin install app@tools --scope project"
+    When the user runs "/claude:plugin prune --scope project"
+    Then the result has these fields:
+      | kind         | prune-empty |
+      | severity     | info        |
+      | needs reload | false       |
+      | scope        | project     |
+    When the user runs "/claude:plugin uninstall app@tools --prune --scope project"
+    Then the result has these fields:
+      | kind         | cascade |
+      | severity     | info    |
+      | needs reload | true    |
+    Then the result lists these plugins:
+      | marketplace name | marketplace scope | id           | name   | status      | reasons           | scope   | version |
+      | tools            | project           | app@tools    | app    | uninstalled |                   | project | 1.0.0   |
+      | tools            | project           | helper@tools | helper | uninstalled | dependency pruned | project | 1.0.0   |
+    Then the project scope has no installed plugins
+
+  Scenario: A disabled optional dependency does not turn its plugin off
+    Given the marketplace "tools" offers these plugins:
+      | name   | version |
+      | app    | 1.0.0   |
+      | helper | 1.0.0   |
+    Given the published plugin "app" of the marketplace "tools" has the file ".claude-plugin/plugin.json" with this text:
+      """
+      { "name": "app", "version": "1.0.0", "optionalDependencies": ["helper"] }
+      """
+    Given the marketplace "tools" is added to the project scope
+    Given the user has run "/claude:plugin install app@tools --scope project"
+    When the user runs "/claude:plugin disable helper@tools --scope project"
+    Then the result has these fields:
+      | kind         | cascade |
+      | severity     | info    |
+      | needs reload | true    |
+    Then the result lists these plugins:
+      | marketplace name | marketplace scope | id           | name   | status   | reasons | scope   | version |
+      | tools            | project           | helper@tools | helper | disabled |         | project | 1.0.0   |
+    When the user reloads pi
+    Then the session offers these skills:
+      | command          | description           |
+      | /skill:app-skill | A skill of app 1.0.0. |
+    Then the installation record of the project scope holds these plugins:
+      | id           | version | enabled |
+      | app@tools    | 1.0.0   | true    |
+      | helper@tools | 1.0.0   | false   |

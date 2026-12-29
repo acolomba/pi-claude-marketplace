@@ -10,6 +10,8 @@ import {
   buildInstalledScopeDeclarationDetail,
   buildScopeDeclarationDetail,
   buildScopeDeclarationIndex,
+  buildOptionalHolderIndex,
+  buildSweepSnapshot,
   readInstalledRecordDeclarations,
   readRecordDeclarations,
   readRecordOptionalDependencies,
@@ -1633,4 +1635,41 @@ test("only a usable installed copy supplies optional listings, regardless of the
   assert.deepStrictEqual(missing, { ok: true, declared: [] });
   assert.deepStrictEqual(absent, missing);
   assert.strictEqual(broken.ok, false);
+});
+
+test("optional holders include disabled plugins and honor the sweep exclusion", async () => {
+  // arrange
+  const mp = marketplaceRecord("mp", {
+    app: { resolvedSource: copyRoot("saved") },
+    off: { enabled: false, resolvedSource: copyRoot("off") },
+    gone: {},
+  });
+  const options = {
+    state: stateOf(mp),
+    locations: LOCATIONS,
+    exclude: "gone@mp",
+    reader: ownManifests({
+      [path.join(copyRoot("saved"), "plugin.json")]: '{"optionalDependencies":["a"]}',
+      [path.join(copyRoot("off"), "plugin.json")]: '{"optionalDependencies":["b"]}',
+    }),
+    loadManifest: manifestLoader({ [mp.manifestPath]: manifestOf("mp", { app: {}, off: {} }) }),
+  };
+
+  // act
+  const index = await buildOptionalHolderIndex(options);
+  const snapshot = await buildSweepSnapshot(options);
+  const broken = await buildSweepSnapshot({
+    ...options,
+    reader: ownManifests({ [path.join(copyRoot("saved"), "plugin.json")]: "{" }),
+  });
+  const missingCatalog = await buildSweepSnapshot({
+    ...options,
+    loadManifest: manifestLoader({ [mp.manifestPath]: new Error("missing catalog") }),
+  });
+
+  // assert
+  assert.deepStrictEqual(indexEntries(index), { "app@mp": ["a@mp"], "off@mp": ["b@mp"] });
+  assert.deepStrictEqual(indexEntries(snapshot), indexEntries(index));
+  assert.strictEqual(broken.ok, false);
+  assert.strictEqual(missingCatalog.ok, false);
 });

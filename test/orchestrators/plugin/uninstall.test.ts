@@ -8722,8 +8722,11 @@ async function placeStepPackages(
   await writeFile(path.join(pluginRoot, "node_modules", PACKAGE_STEP_MARKER), "");
   await writeFile(path.join(pluginRoot, "node_modules", "pkd-dep", "index.js"), "");
   const state = await loadState(locations.extensionRoot);
+  const owner = state.marketplaces[marketplace];
+  assert.ok(owner !== undefined);
+  owner.marketplaceRoot = path.join(locations.extensionRoot, "sources", marketplace);
   for (const plugin of plugins) {
-    const record = state.marketplaces[marketplace]?.plugins[plugin];
+    const record = owner.plugins[plugin];
     assert.ok(record !== undefined);
     record.resolvedSource = pluginRoot;
   }
@@ -8953,3 +8956,49 @@ test("D-PL9-22 / D-05-09: uninstall --prune removes the step's node_modules of a
     }
   });
 });
+
+for (const mode of ["keep", "refuse", "plain"] as const) {
+  test("optional holders during uninstall " + mode, async () => {
+    await withHermeticEnvironment("uninstall-optional-", async ({ cwd }) => {
+      // arrange
+      const locations = locationsFor("project", cwd);
+      await seedDeclaringMarketplace(
+        locations,
+        "mp",
+        { app: {}, x: {}, d: { provenance: "dependency" } },
+        cwd,
+      );
+      const copy = path.join(cwd, "mp", "installed", "app");
+      await mkdir(copy, { recursive: true });
+      await writeFile(
+        path.join(copy, "plugin.json"),
+        mode === "keep" ? '{"optionalDependencies":["d","x"]}' : "{",
+      );
+      const before = await readFile(locations.stateJsonPath);
+      const { ctx, run, notifications } = makeCtx();
+
+      // act
+      await uninstallWithFreshOwner({
+        ctx,
+        run,
+        cwd,
+        scope: "project",
+        marketplace: "mp",
+        plugin: "x",
+        prune: mode !== "plain",
+      });
+
+      // assert
+      if (mode === "refuse") {
+        assert.deepStrictEqual(await readFile(locations.stateJsonPath), before);
+        assert.match(notifications[0]?.message ?? "", /unreadable/u);
+      } else {
+        assert.deepStrictEqual(Object.keys(await recordedInventory(locations)).sort(), [
+          "app@mp",
+          "d@mp",
+        ]);
+        assert.doesNotMatch(notifications[0]?.message ?? "", /dependents unsatisfied/u);
+      }
+    });
+  });
+}

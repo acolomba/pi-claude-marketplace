@@ -862,6 +862,51 @@ export const RECONCILE_APPLIED_FIXTURES: FixtureMap = {
       },
     },
 
+    "apply-optional-dependency": {
+      pi: piWithBothLoaded(),
+      expectedSeverity: "warning",
+      message: {
+        kind: "reconcile-applied-cascade",
+        label: "Reconcile",
+        cardinality: "plural",
+        marketplaces: [
+          {
+            name: "mp",
+            scope: "project",
+            plugins: [
+              {
+                status: "installed",
+                name: "app",
+                version: "1.0.0",
+                dependencies: [],
+                severity: "info",
+                needsReload: true,
+              },
+              {
+                status: "installed",
+                name: "helper",
+                version: "1.0.0",
+                dependencies: [],
+                severity: "info",
+                needsReload: true,
+                reasons: ["dependency installed"],
+              },
+              {
+                status: "skipped",
+                name: "gone",
+                reasons: ["not in manifest"],
+                severity: "warning",
+                needsReload: false,
+                cause: new Error("app@mp lists it as optional", {
+                  cause: new Error('Plugin "gone" not found in marketplace "mp".'),
+                }),
+              },
+            ],
+          },
+        ],
+      },
+    },
+
     "apply-update-held-by-engines": {
       pi: piWithBothLoaded(),
       expectedSeverity: "warning",

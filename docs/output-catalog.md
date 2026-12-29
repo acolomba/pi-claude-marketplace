@@ -1442,7 +1442,9 @@ A plugin that declares `dependencies` installs as a CASCADE: the requesting plug
 
 **Cardinality.** The cascade emits `single`, not `plural`: the user named ONE plugin, and the members are that install's transitive consequence rather than a bulk operation. So no trailing tally line appears, and a plugin that declares nothing renders exactly as it always did.
 
-**Failure attribution.** One failing dependency fails the whole install, and the row that carries the reason is the DEPENDENCY's, never only the requesting plugin's. The requesting plugin still gets its own row, stamped `{dependency failed}`, so the command the user typed is visibly accounted for. Every other dependency the install would have installed, and did not, because it was rolled back or never reached, also gets a `{dependency failed}` row with no cause line, as Claude Code names every member on success (CAS-01, D-PL3-01). A dependency that was already installed and is left alone gets no row, and a dependency that a moved row already reports gets no second row. Every row stamps `error`, so the summary line counts each one. The requesting plugin's own ledger failure, a dependency plan-step failure, and a catalog failure during the walk carry the ordered members resolved before the failure (CAS-08). No cascade row interpolates a filesystem path: every rendered value is a token-allowlisted key, a bounded rendered constraint, a recorded version, or a closed-set reason.
+**Optional dependencies.** After the required cascade, Pi installs optional plugins one at a time. Each row uses the full key in the same block. A missing optional plugin never fails the parent install.
+
+**Failure attribution.** One failing required dependency fails the whole install, and the row that carries the reason is the DEPENDENCY's, never only the requesting plugin's. The requesting plugin still gets its own row, stamped `{dependency failed}`, so the command the user typed is visibly accounted for. Every other dependency the install would have installed, and did not, because it was rolled back or never reached, also gets a `{dependency failed}` row with no cause line, as Claude Code names every member on success (CAS-01, D-PL3-01). A dependency that was already installed and is left alone gets no row, and a dependency that a moved row already reports gets no second row. Every row stamps `error`, so the summary line counts each one. The requesting plugin's own ledger failure, a dependency plan-step failure, and a catalog failure during the walk carry the ordered members resolved before the failure (CAS-08). No cascade row interpolates a filesystem path: every rendered value is a token-allowlisted key, a bounded rendered constraint, a recorded version, or a closed-set reason.
 
 ### Dependency cascade -- success (RESV-01 / RESV-05)
 
@@ -1458,6 +1460,51 @@ A plugin that declares `dependencies` installs as a CASCADE: the requesting plug
 ```
 
 `helper` declares `formatter@tools` and `linter@tools`. `formatter` was materialized by this command and renders the ordinary `(installed)` row; `linter` was already present in the target scope, so RESV-05 CHECKED it against the effective constraint and left it exactly as it was -- reported as the benign `(skipped) {already installed}` and never reinstalled. That token pair is what makes "installed by this command" and "already here" readable apart. Severity `info`: the benign skip is in the idempotent closed set, so the cascade does not compute warning. The reload-hint fires on the `installed` rows.
+
+### An optional plugin installs with its parent
+
+Both rows have severity `info`. Reload to use both plugins.
+
+<!-- catalog-state: optional-dependency-installed -->
+
+```text
+● official [user]
+  ● app v1.0.0 (installed)
+  ● helper@official v1.0.0 (installed)
+
+/reload to pick up changes
+```
+
+### An optional plugin is missing
+
+The skip raises the severity to `warning`. Reload to use the parent.
+
+<!-- catalog-state: optional-dependency-left-out -->
+
+```text
+A plugin operation needs attention.
+
+● official [user]
+  ● app v1.0.0 (installed)
+  ⊘ base@official (skipped) {not in manifest}
+    cause: app@official lists it as optional -> Plugin "base" not found in marketplace "official".
+
+/reload to pick up changes
+```
+
+### The config turns off an optional plugin
+
+The user's choice keeps severity at `info`. Reload to use the parent.
+
+<!-- catalog-state: optional-dependency-turned-off -->
+
+```text
+● official [user]
+  ● app v1.0.0 (installed)
+    cause: left out: helper@official, uninstalled or turned off earlier; install it by name to get it back
+
+/reload to pick up changes
+```
 
 ### Dependency cascade -- the already-installed dependency is disabled, and this command turns it on (EDEP-03)
 
@@ -5321,6 +5368,26 @@ A plugin operation needs attention.
     cause: version 2.0.0 falls outside what the combined range admits (^1.0.0) -- required by "app@mp"
 
 Reconcile: 1 warning
+```
+
+### Apply installs one optional plugin and skips another
+
+The skip raises the severity to `warning`. Reload to use the two installed plugins.
+
+<!-- catalog-state: apply-optional-dependency -->
+
+```text
+A plugin operation needs attention.
+
+● mp [project]
+  ● app v1.0.0 (installed)
+  ● helper v1.0.0 (installed) {dependency installed}
+  ⊘ gone (skipped) {not in manifest}
+    cause: app@mp lists it as optional -> Plugin "gone" not found in marketplace "mp".
+
+Reconcile: 1 warning, 2 successes
+
+/reload to pick up changes
 ```
 
 ### Apply skips an incompatible pin
