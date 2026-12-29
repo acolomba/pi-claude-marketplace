@@ -10,7 +10,10 @@ import {
   missingMarketplaceDownload,
   resolvesToRecord,
 } from "../../../orchestrators/marketplace/add.ts";
-import { previewMarketplaceRemoval } from "../../../orchestrators/marketplace/removal-plan.ts";
+import {
+  previewMarketplaceRemoval,
+  removalSourceKey,
+} from "../../../orchestrators/marketplace/removal-plan.ts";
 import {
   invalidStoredSourceScope,
   loadVisibleMarketplaces,
@@ -198,6 +201,7 @@ async function readScope(
       const installedNames = Object.keys(record.plugins);
       const base = ownValue(layers.current.marketplaces, name);
       const local = ownValue(layers.other.marketplaces, name);
+      const undeclared = !base && !local;
       const entry: MarketplaceEntry = {
         name,
         scope,
@@ -209,6 +213,10 @@ async function readScope(
         },
         source: marketplaceSource(source),
         sourceKey: sourceKey(source, record.marketplaceRoot),
+        ...(undeclared &&
+          Object.values(record.plugins).some((p) => p.provenance === "dependency") && {
+            retentionKey: removalSourceKey(record),
+          }),
         ...(source.kind === "path" &&
           resolvesToRecord(record, source.logical, cwd) && { addPathKey: sourceKey(source) }),
         installedCount: installedNames.length,

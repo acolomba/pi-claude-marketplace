@@ -956,6 +956,33 @@ for (const [catalog, description] of [
   });
 }
 
+test("A disabled plugin still keeps an undeclared marketplace in its own scope", async (t) => {
+  // arrange
+  const { cwd } = await createHermeticScope(t, "retained");
+  const { alpha } = oneInstalledPlugin();
+  assert.ok(alpha);
+  await seedMarketplace(cwd, "official", { alpha: { ...alpha, provenance: "dependency" } });
+  await seedMarketplace(cwd, "spare", { top: { ...alpha, enabled: false } });
+  const manifest = path.join(cwd, "marketplaces", "spare", ".claude-plugin", "marketplace.json");
+  await writeFile(
+    manifest,
+    JSON.stringify({
+      name: "spare",
+      plugins: [{ name: "top", source: "./plugins/top", dependencies: ["alpha@official"] }],
+    }),
+  );
+  const browser = await mount(cwd);
+
+  // act
+  browser.press(right, right);
+  const page = await browser.choose();
+
+  // assert
+  assert.ok(page.includes("‹ official [project]"), page.join("\n"));
+  assert.ok(page.includes("Kept because top@spare needs alpha@official."), page.join("\n"));
+  await browser.close();
+});
+
 test("PBM-01: a torn catalog leaves installed names on the marketplace page", async (t) => {
   // arrange
   const { cwd } = await createHermeticScope(t, "broken");

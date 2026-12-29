@@ -141,6 +141,53 @@ Feature: Plugin TUI marketplace
     Then the plugin picker is closed without a duplicate notice
     Then the git host receives no request
 
+  Scenario: An undeclared marketplace names the plugin that keeps it
+    Given the marketplace "tools" is published as a dir source
+    Given the marketplace "tools" offers these plugins with dependencies:
+      | name | version | dependencies |
+      | app  | 1.0.0   | lib          |
+      | lib  | 1.0.0   |              |
+    Given the marketplace "tools" is added to the project scope
+    Given the user has run "/claude:plugin install app@tools --scope project"
+    Given the marketplace "spare" is published as a dir source
+    Given the marketplace "spare" offers these plugins with dependencies:
+      | name | version | dependencies |
+      | top  | 1.0.0   | lib@tools    |
+    Given the marketplace "spare" allows dependencies on the marketplace "tools"
+    Given the marketplace "spare" is added to the project scope
+    Given the user has run "/claude:plugin install top@spare --scope project"
+    When the user opens the plugin picker with "/claude:plugin browse" in pi's terminal
+    When the user presses "Right Right Down Enter End Enter" in the plugin browser
+    When the user presses "Right Enter" in the plugin browser
+    Then the browser reports "✓ Removed the declaration of tools and uninstalled app." and "It stays listed while top@spare needs lib@tools." with reload
+    Then the result of the browser disappears without input
+    Then the browser reports "Kept because top@spare needs lib@tools." and "❯ Remove marketplace" with reload
+    When the user presses "Escape Right Ctrl+L Right Enter" in the plugin browser
+    Then the tab strip names "Messages"
+    When the user presses "Left Down Enter" in the plugin browser
+    Then the browser reports "‹ tools [project]" and "Kept because top@spare needs lib@tools." with reload
+    When the user presses "Escape Escape" in the plugin browser
+    Then the plugin picker is closed without a duplicate notice
+    When the user opens the plugin picker with "/claude:plugin browse" in pi's terminal
+    When the user presses "Right Right Down Enter" in the plugin browser
+    Then the plugin browser shows these rows:
+      """
+      ‹ tools [project]
+      Source:      {home}/marketplaces/tools
+      Available:   2 plugins
+      Installed:   lib
+      Autoupdate:  off
+      No configuration declares this marketplace.
+      Kept because top@spare needs lib@tools.
+      ❯ Browse plugins (2)
+      Update marketplace
+      Update plugins
+      Reinstall plugins
+      Remove marketplace
+      Changes applied. Reload now ^R
+      """
+    Then the git host receives no request
+
   Scenario: A record that no configuration declares offers no autoupdate
     Given the marketplace "tools" is published as a dir source
     Given the marketplace "tools" offers these plugins:

@@ -544,6 +544,124 @@ Feature: Plugin TUI remove marketplace
     Then the running pi has the skill "top-skill"
     Then the running pi has no skill "app-skill"
 
+  Scenario: A retained marketplace refreshes its holders after another change
+    Given the marketplace "tools" is published as a dir source
+    Given the marketplace "tools" offers these plugins with dependencies:
+      | name | version | dependencies |
+      | app  | 1.0.0   | lib          |
+      | lib  | 1.0.0   |              |
+    Given the marketplace "tools" is added to the project scope
+    Given the marketplace "tools" is added to the user scope
+    Given the user has run "/claude:plugin install app@tools --scope project"
+    Given the marketplace "spare" is published as a dir source
+    Given the marketplace "spare" offers these plugins with dependencies:
+      | name | version | dependencies |
+      | one  | 1.0.0   | lib@tools    |
+      | two  | 1.0.0   | lib@tools    |
+    Given the marketplace "spare" allows dependencies on the marketplace "tools"
+    Given the marketplace "spare" is added to the project scope
+    Given the user has run "/claude:plugin install one@spare --scope project"
+    When the user opens the plugin picker with "/claude:plugin browse" in pi's terminal
+    When the user presses "Right Right Down Enter End Enter" in the plugin browser
+    When the user presses "Right Enter" in the plugin browser
+    Then the browser reports "Kept because one@spare needs lib@tools." and "❯ Remove marketplace" with reload
+    When the user has run "/claude:plugin install two@spare --scope project"
+    When the user presses "Home Down Enter" in the plugin browser
+    Then the browser reports "Kept because one@spare needs lib@tools." and "Kept because two@spare needs lib@tools." with reload
+    When the user presses "Escape Enter" in the plugin browser
+    Then the plugin browser shows these rows:
+      """
+      ‹ tools [project]
+      Source:      {home}/marketplaces/tools
+      Available:   2 plugins
+      Installed:   lib
+      Autoupdate:  off
+      No configuration declares this marketplace.
+      Kept because one@spare needs lib@tools.
+      Kept because two@spare needs lib@tools.
+      ❯ Browse plugins (2)
+      Info
+      Update marketplace
+      Update plugins
+      Reinstall plugins
+      Remove marketplace
+      Changes applied. Reload now ^R
+      """
+    When the user presses "Escape Down Enter" in the plugin browser
+    Then the plugin browser shows these rows:
+      """
+      ‹ tools [user]
+      Source:      {home}/marketplaces/tools
+      Available:   2 plugins
+      Installed:   none
+      Autoupdate:  off
+      ❯ Browse plugins (2)
+      Update marketplace
+      Enable autoupdate
+      Remove marketplace
+      Changes applied. Reload now ^R
+      """
+    When the user has run "/claude:plugin uninstall one@spare --scope project"
+    When the user presses "Escape Up Enter" in the plugin browser
+    Then the plugin browser shows these rows:
+      """
+      ‹ tools [project]
+      Source:      {home}/marketplaces/tools
+      Available:   2 plugins
+      Installed:   lib
+      Autoupdate:  off
+      No configuration declares this marketplace.
+      Kept because two@spare needs lib@tools.
+      ❯ Browse plugins (2)
+      Update marketplace
+      Update plugins
+      Reinstall plugins
+      Remove marketplace
+      Changes applied. Reload now ^R
+      """
+    When the manifest of the marketplace "spare" has become invalid
+    When the user presses "Escape Enter" in the plugin browser
+    Then the plugin browser shows these rows:
+      """
+      ‹ tools [project]
+      Source:      {home}/marketplaces/tools
+      Available:   2 plugins
+      Installed:   lib
+      Autoupdate:  off
+      No configuration declares this marketplace.
+      Cannot read the dependencies of two@spare.
+      ❯ Browse plugins (2)
+      Update marketplace
+      Update plugins
+      Reinstall plugins
+      Remove marketplace
+      Changes applied. Reload now ^R
+      """
+    When the marketplace "spare" offers these plugins with dependencies:
+      | name | version | dependencies |
+      | one  | 1.0.0   | lib@tools    |
+      | two  | 1.0.0   | lib@tools    |
+    When the user has run "/claude:plugin uninstall two@spare --scope project"
+    When the user presses "Escape Enter" in the plugin browser
+    Then the plugin browser shows these rows:
+      """
+      ‹ tools [project]
+      Source:      {home}/marketplaces/tools
+      Available:   2 plugins
+      Installed:   lib
+      Autoupdate:  off
+      No configuration declares this marketplace.
+      ❯ Browse plugins (2)
+      Update marketplace
+      Update plugins
+      Reinstall plugins
+      Remove marketplace
+      Changes applied. Reload now ^R
+      """
+    When the user presses "End Enter" in the plugin browser
+    Then the browser reports "lib@tools (unused dependency)" and "Cancel    Remove" with reload
+    Then the removal question highlights "Cancel"
+
   Scenario: A removal that cannot tell who needs what is not offered
     Given the marketplace "tools" is published as a dir source
     Given the marketplace "tools" offers these plugins with dependencies:
