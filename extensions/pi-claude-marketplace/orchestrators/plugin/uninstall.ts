@@ -222,6 +222,8 @@ export type UninstallPluginOutcome =
  * for PU-7 coverage; forced all-empty dropped for PU-8 zero-dropped coverage).
  */
 export interface UninstallPluginOptions {
+  /** Disabled destination to retry if staging fails after removal. */
+  readonly pendingReplacement?: string;
   readonly ctx: NotificationContext;
   /** The command run. D-05: every emission renders from its one soft-dep snapshot. */
   readonly run: NotificationRun;
@@ -1823,6 +1825,10 @@ async function runUninstallOutcome(
       }
 
       transaction.commitPluginRemoval(mp, { plugin });
+      if (opts.pendingReplacement) {
+        mp.pendingReplacements ??= [];
+        mp.pendingReplacements.push(opts.pendingReplacement);
+      }
 
       forgottenBy = await settleTargetDeclaration(transaction, layerPaths, {
         layers,

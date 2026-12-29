@@ -645,6 +645,14 @@ export const DEFAULT_MARKETPLACE_ADD = Object.freeze({
 /** One marketplace record of a scope's state. */
 type MarketplaceRecord = ExtensionState["marketplaces"][string];
 
+function clearPendingReplacement(marketplace: MarketplaceRecord, plugin: string): void {
+  if (marketplace.pendingReplacements) {
+    marketplace.pendingReplacements = marketplace.pendingReplacements.filter(
+      (name) => name !== plugin,
+    );
+  }
+}
+
 /** The ledger options the target-scope add reads. */
 export type TargetScopeAddOptions = Pick<
   InstallLedgerOptions,
@@ -1942,6 +1950,7 @@ async function runInstallLedgerBody(
       }
 
       const nowIso = new Date().toISOString();
+      clearPendingReplacement(mpInner, installCtx.plugin);
       setOwn(mpInner.plugins, installCtx.plugin, {
         version: installCtx.version,
         resolvedSource: installCtx.resolved.pluginRoot,

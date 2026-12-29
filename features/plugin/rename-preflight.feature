@@ -319,6 +319,67 @@ Feature: Plugin rename preflight
       | /skill:new-extra | The extra skill.      |
       | /skill:new-skill | A skill of new 1.0.0. |
 
+  Scenario: Applying again installs a disabled replacement after the user moves a file blocking its skill
+    Given the marketplace "fixtures" is published as a dir source
+    Given the marketplace "fixtures" offers these plugins:
+      | name | version |
+      | old  | 1.0.0   |
+      | new  | 1.0.0   |
+    Given the marketplace "fixtures" is added to the project scope
+    Given the user has run "/claude:plugin install old@fixtures --scope project"
+    Given the user has run "/claude:plugin disable old@fixtures --scope project"
+    Given the plugin "old@fixtures" has written the file "notes.txt" with the text "kept" to its data directory in the project scope
+    Given the published plugin "new" of the marketplace "fixtures" adds the skill "extra" over a file in the project scope
+    Given the marketplace "fixtures" publishes this manifest:
+      """
+      {
+        "name": "fixtures",
+        "owner": { "name": "features" },
+        "plugins": [{"name":"new","source":"./plugins/new","version":"1.0.0"}],
+        "renames": {"old":"new"}
+      }
+      """
+    When the user runs "/claude:plugin apply --scope project"
+    Then the result has these fields:
+      | kind                | reconcile-applied-cascade      |
+      | severity            | error                          |
+      | needs reload        | true                           |
+      | summary             | A plugin operation has failed. |
+      | tally label         | Reconcile                      |
+      | tally failures      | 1                              |
+      | tally warnings      | 0                              |
+      | tally success count | 1                              |
+    Then the result lists these plugins:
+      | marketplace name | marketplace scope | id           | name | status      | reasons            | scope   | version | cause chain                                    | cause truncated | leaks | rollback partial |
+      | fixtures         | project           | old@fixtures | old  | uninstalled | renamed, data kept | project | 1.0.0   | renamed to "new" in the marketplace "fixtures" | false           |       |                  |
+      | fixtures         | project           | new@fixtures | new  | failed      | source missing     | project |         |                                                |                 |       |                  |
+    Then the "claude-plugins.json" file of the project scope declares these plugins:
+      | id           | enabled |
+      | new@fixtures | false   |
+    Then the installation record of the project scope holds no plugins
+    Then the data directory of "old@fixtures" in the project scope holds these files:
+      | file      | text |
+      | notes.txt | kept |
+    When the user moves the file blocking the skill "extra" of the plugin "new" in the project scope aside
+    When the user runs "/claude:plugin apply --scope project"
+    Then the result has these fields:
+      | kind                | reconcile-applied-cascade |
+      | severity            | info                      |
+      | needs reload        | true                      |
+      | tally label         | Reconcile                 |
+      | tally failures      | 0                         |
+      | tally warnings      | 0                         |
+      | tally success count | 1                         |
+    Then the result lists these plugins:
+      | marketplace name | marketplace scope | id           | name | status    | reasons | scope   | version |
+      | fixtures         | project           | new@fixtures | new  | disabled  |         | project | 1.0.0   |
+    Then the installation record of the project scope holds these plugins:
+      | id           | version | enabled |
+      | new@fixtures | 1.0.0   | false   |
+    Then the data directory of "old@fixtures" in the project scope holds these files:
+      | file      | text |
+      | notes.txt | kept |
+
 
 
   Scenario: Applying a rename fetches its pinned plugin once alongside an unrelated uninstall and a marketplace removal

@@ -868,6 +868,34 @@ describe("planReconcile", () => {
     });
   });
 
+  test("retries only the interrupted replacement among missing disabled declarations", () => {
+    // arrange
+    const merged = mergedConfig(
+      { alias: { source: "acme/marketplace" } },
+      { "next@alias": { enabled: false }, "other@alias": { enabled: false } },
+    );
+    const state = stateWith({
+      marketplace: {
+        ...marketplaceRecord("marketplace", githubSource("acme/marketplace")),
+        pendingReplacements: ["next"],
+      },
+    });
+
+    // act
+    const plan = planReconcile(merged, state, "project");
+
+    // assert
+    assert.deepStrictEqual(plan.pluginsToInstall, [
+      {
+        scope: "project",
+        plugin: "next",
+        marketplace: "marketplace",
+        configSource: "base",
+        disabledKey: "next@alias",
+      },
+    ]);
+  });
+
   test("routes enabled missing plugins to install with base and local provenance", () => {
     // arrange
     const merged = mergedConfig(

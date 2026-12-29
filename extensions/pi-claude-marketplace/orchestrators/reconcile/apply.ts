@@ -482,10 +482,15 @@ async function applyOnePluginUninstall(
   uninstallPlugin: UninstallPluginOperation,
   opts: ApplyRunOptions,
   op: PlannedPluginUninstall,
+  installs: readonly PlannedPluginInstall[],
 ): Promise<PerEntryOutcome | undefined> {
+  const replacement = installs.find(
+    (target) => target.marketplace === op.marketplace && target.replaces === op.plugin,
+  );
   try {
     const result = await uninstallPlugin({
       ...(op.keepData && { keepData: true }),
+      ...(replacement?.disabledKey && { pendingReplacement: replacement.plugin }),
       ctx: opts.ctx,
       run: opts.run,
       scope: op.scope,
@@ -582,7 +587,12 @@ async function applyPluginUninstalls(
     let settled = 0;
     for (const op of pending) {
       // eslint-disable-next-line no-await-in-loop -- each uninstall locks the scope (retries: 0)
-      const outcome = await applyOnePluginUninstall(uninstallPlugin, opts, op);
+      const outcome = await applyOnePluginUninstall(
+        uninstallPlugin,
+        opts,
+        op,
+        plan.pluginsToInstall,
+      );
       if (outcome === undefined) {
         continue;
       }

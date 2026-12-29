@@ -3223,6 +3223,9 @@ test("GEN-05: an install of a plugin that declares nothing saves a record that l
   // arrange
   const environment = await createHermeticEnvironment(t, "install-outcome-complete-record-");
   const seeded = await seedPlugin(environment.cwd);
+  const marketplace = seeded.state.marketplaces.marketplace;
+  assert.ok(marketplace);
+  marketplace.pendingReplacements = ["empty", "other"];
   const locations = locationsFor("project", environment.cwd);
   const ledgerOutcome = await runInstallLedger(seeded.state, locations, {
     ctx: notificationContext(),
@@ -3242,6 +3245,7 @@ test("GEN-05: an install of a plugin that declares nothing saves a record that l
   const loaded = await loadState(locations.extensionRoot);
 
   // assert
+  assert.deepStrictEqual(loaded.marketplaces.marketplace?.pendingReplacements, ["other"]);
   const record = loaded.marketplaces.marketplace?.plugins.empty;
   assert.deepStrictEqual(record, {
     version: "0.0.1",

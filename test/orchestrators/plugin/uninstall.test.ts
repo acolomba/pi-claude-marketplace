@@ -2295,6 +2295,7 @@ test("RECON-03 uninstall orchestrated mode -- success returns { status: 'uninsta
         plugin: "hello",
         notifications: { mode: "orchestrated" },
         keepData: true,
+        pendingReplacement: "next",
       });
 
       // assert
@@ -2311,6 +2312,7 @@ test("RECON-03 uninstall orchestrated mode -- success returns { status: 'uninsta
 
       // State record removed via orchestrated path -- same cascade ran.
       const after = await loadState(locations.extensionRoot);
+      assert.deepStrictEqual(after.marketplaces.mp?.pendingReplacements, ["next"]);
       assert.equal("hello" in (after.marketplaces["mp"]?.plugins ?? {}), false);
     } finally {
       await rm(cwd, { recursive: true, force: true });

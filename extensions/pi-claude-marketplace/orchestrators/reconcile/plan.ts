@@ -522,7 +522,18 @@ function classifyDeclaredPlugin(
     // is NOT already disabled (artifacts still materialised) needs the action --
     // symmetric with the enable branch's "recorded + enabled" steady state
     // below.
-    const record = ownValue(ownValue(state.marketplaces, marketplace)?.plugins, plugin);
+    const owner = ownValue(state.marketplaces, marketplace);
+    const record = ownValue(owner?.plugins, plugin);
+    if (!recorded && owner?.pendingReplacements?.includes(plugin)) {
+      acc.install.push({
+        scope,
+        plugin,
+        marketplace,
+        configSource: declared.source,
+        disabledKey: key,
+      });
+    }
+
     if (recorded && record !== undefined && !isRecordedButDisabled(record)) {
       // Declared-disabled but still materialised: drop artifacts without
       // removing the version pin (D-04 / ENBL-02).
