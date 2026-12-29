@@ -6267,8 +6267,9 @@ test("reports the completed project enable once after releasing its lock", async
       marketplace: "mp",
       plugin: "foo",
       enable: true,
-      onEnabled(scope) {
+      onEnabled(scope, ownsOptions) {
         assert.equal(existsSync(lock), false);
+        assert.equal(ownsOptions("foo", savedKey("foo@mp", mpRoot)), true);
         completed.push(scope);
       },
     };

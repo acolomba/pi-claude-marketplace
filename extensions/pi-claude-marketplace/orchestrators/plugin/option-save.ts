@@ -202,14 +202,16 @@ export function optionExpectation(
   secrets: SavedPluginOptions["secrets"],
 ): string {
   const byKey = ([a]: [string, unknown], [b]: [string, unknown]): number => a.localeCompare(b);
-  const declarations = SCOPES.map((name) => {
-    const record = installed.find((entry) => entry.scope === name);
-    return record === undefined
-      ? null
-      : Object.entries(record.options)
+  const declarations = installed
+    .map(({ scope, options }) =>
+      JSON.stringify([
+        scope,
+        Object.entries(options)
           .sort(byKey)
-          .map(([key, option]) => [key, Object.entries(option).sort(byKey)]);
-  });
+          .map(([key, option]) => [key, Object.entries(option).sort(byKey)]),
+      ]),
+    )
+    .sort((a, b) => a.localeCompare(b));
   const secretKeys =
     secrets?.kind === "values" ? [...secrets.values.keys()].sort((a, b) => a.localeCompare(b)) : [];
   return createHash("sha256")
@@ -237,19 +239,20 @@ function writeFailed(scope: Scope, err: unknown): RefusedSave {
   return refusedIn(scope, writeFailureReason(err), [redactAbsolutePaths(errorMessage(err))]);
 }
 
-/** The plugin's records in `scopes`, in the order of `scopes`. It takes no lock. */
+/** Omit the marketplace name to include records from before a rename. */
 export async function installedPlugins(
-  { plugin, marketplace, cwd }: Pick<OptionSaveRequest, "plugin" | "marketplace" | "cwd">,
+  { plugin, marketplace, cwd }: { plugin: string; marketplace?: string; cwd: string },
   scopes: readonly Scope[],
 ): Promise<readonly InstalledPlugin[]> {
   const found = await Promise.all(
     scopes.map(async (scope) => {
       const state = await loadState(locationsFor(scope, cwd).extensionRoot);
-      const origin = ownValue(state.marketplaces, marketplace);
-      const record = ownValue(origin?.plugins, plugin);
-      return origin === undefined || record === undefined
-        ? []
-        : [{ scope, record, owner: optionOwnerOf(plugin, origin) }];
+      return Object.entries(state.marketplaces).flatMap(([name, origin]) => {
+        const record = ownValue(origin.plugins, plugin);
+        return record === undefined || (marketplace !== undefined && name !== marketplace)
+          ? []
+          : [{ scope, record, owner: optionOwnerOf(plugin, origin) }];
+      });
     }),
   );
   return found.flat();
@@ -588,7 +591,8 @@ async function saveOptions(
   current: ScopeConfig,
   assertLockHeld: () => void,
 ): Promise<SaveOutcome> {
-  const everywhere = await installedPlugins(request, SCOPES);
+  const records = await installedPlugins({ cwd: request.cwd, plugin: request.plugin }, SCOPES);
+  const everywhere = records.filter(({ owner }) => owner.marketplace === request.marketplace);
   const installed = installationsToSave(everywhere, request.scope);
   const [first] = installed;
   if (first === undefined) {
@@ -607,12 +611,12 @@ async function saveOptions(
   }
 
   const declaring: DeclaringPlugin[] = [];
-  for (const installation of installed) {
+  for (const installation of records.filter((entry) => entry.owner.key === owner.key)) {
     const { scope, record } = installation;
     // D-PG10-14: `null` records a plugin that declares no options.
     const declared = parseUserConfig(record.userConfig ?? {});
     if (declared.kind === "malformed") {
-      const cause = unreadableOptionsCause(owner.id, scope, declared.detail);
+      const cause = unreadableOptionsCause(installation.owner.id, scope, declared.detail);
       return refusedIn(scope, "unreadable", [cause.message]);
     }
 

@@ -219,6 +219,46 @@ test("protects a choice across scopes and a key that only the secrets file marks
   verifyBoundary();
 });
 
+test("a marketplace rename keeps both rows and hides a shared value in both scopes", async (t) => {
+  // arrange
+  const tree = await createTree(t);
+  await seedDemo(tree.project, {
+    url: { ...URL_OPTION.url, options: ["hidden", "other"], required: true },
+  });
+  const source = "/sources/catalog";
+  const demo = {
+    ...pluginRecord(`${source}/demo`, false),
+    userConfig: { url: TOKEN_OPTION.token },
+  };
+  const old = marketplaceRecord("old", "user", source, { demo });
+  await seedState(tree.user.extensionRoot, {
+    ...stateFor("user", source, {}),
+    marketplaces: { old },
+  });
+  await writeText(
+    tree.user.baseConfigJsonPath,
+    JSON.stringify({ pluginConfigs: { [DEMO_KEY]: { options: { url: "hidden" } } } }),
+  );
+
+  // act
+  const { entries, verifyBoundary } = await browse(tree);
+  const selected = await entries[0]?.open("project");
+
+  // assert
+  assert.deepStrictEqual(
+    entries.map(({ marketplace, scopes, options }) => [marketplace, scopes, options[0]?.sensitive]),
+    [
+      ["catalog", ["project"], true],
+      ["old", ["user"], true],
+    ],
+  );
+  assert.ok(selected);
+  assert.equal(selected.fields[0]?.sensitive, true);
+  assert.doesNotMatch(JSON.stringify(selected), /hidden/);
+  assert.equal(selected.preview({ key: "url", text: "bad" }), "url must match a listed choice.");
+  verifyBoundary();
+});
+
 test("offers an empty overview when no installed plugin has options", async (t) => {
   // arrange
   const tree = await createTree(t);

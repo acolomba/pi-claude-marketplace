@@ -1,5 +1,6 @@
 import assert from "node:assert/strict";
 import { createHash } from "node:crypto";
+import { existsSync } from "node:fs";
 import {
   chmod,
   cp,
@@ -1151,6 +1152,42 @@ test("PI-4: unsupported source (npm) -> V2 unavailable/{unsupported source}", as
 // ───────────────────────────────────────────────────────────────────────────
 // PI-5 -- already installed (early-sanity check at top of guard closure)
 // ───────────────────────────────────────────────────────────────────────────
+
+test("a first and repeated install capture the source under the project lock", async () => {
+  await withHermeticHome(async ({ installPlugin, root }) => {
+    // arrange
+    const cwd = path.join(root, "project");
+    const marketplaceRoot = path.join(cwd, "mp-src");
+    await seedPathMarketplaceWithPlugin({
+      cwd,
+      marketplaceRoot,
+      marketplaceName: "mp",
+      pluginName: "hello",
+      skills: [{ sourceName: "tool" }],
+    });
+    const { ctx, run } = makeCtx();
+    const owners: boolean[] = [];
+    const request: Parameters<typeof installPlugin>[0] = {
+      ctx,
+      run,
+      cwd,
+      scope: "project",
+      marketplace: "mp",
+      plugin: "hello",
+      onOptionSource(ownsOptions) {
+        assert.ok(existsSync(locationsFor("project", cwd).stateLockFile));
+        owners.push(ownsOptions("hello", savedKey("hello@mp", marketplaceRoot)));
+      },
+    };
+
+    // act
+    await installPlugin(request);
+    await installPlugin(request);
+
+    // assert
+    assert.deepStrictEqual(owners, [true, true]);
+  });
+});
 
 test("PI-5: state already has plugin record -> V2 failed/{already installed}", async () => {
   await withHermeticHome(async ({ installPlugin }) => {

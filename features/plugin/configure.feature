@@ -47,6 +47,13 @@ Feature: Plugin configure
     When the user types "er" in the plugin options
     When the user presses "Enter Enter Enter Enter Enter Enter" in the plugin options
     Then the plugin options close
+    Then pi's terminal shows this result of the command:
+      """
+      ● fixtures [project]
+        ● demo v1.0.0 (configured)
+
+      /reload to pick up changes
+      """
     Then the "claude-plugins.json" file of the user scope holds this text:
       """
       {
@@ -115,6 +122,13 @@ Feature: Plugin configure
     When the user types "~/output" in the plugin options
     When the user presses "Enter" in the plugin options
     Then the plugin options close
+    Then pi's terminal shows this result of the command:
+      """
+      ● fixtures [user]
+        ● demo v1.0.0 (configured)
+
+      /reload to pick up changes
+      """
     Then the "claude-plugins.json" file of the user scope holds this "pluginConfigs" member:
       """
       {
@@ -150,6 +164,13 @@ Feature: Plugin configure
     When the user types "3" in the plugin options
     When the user presses "Enter Enter Enter Enter Enter" in the plugin options
     Then the plugin options close
+    Then pi's terminal shows this result of the command:
+      """
+      ● fixtures [project]
+        ● demo v1.0.0 (configured)
+
+      /reload to pick up changes
+      """
     Then the "claude-plugins.json" file of the user scope holds this "pluginConfigs" member:
       """
       { "demo@{home}/marketplaces/fixtures": { "marketplace": "fixtures", "options": { "mode": "steady", "count": 3 } } }
@@ -175,6 +196,13 @@ Feature: Plugin configure
       """
     When the user presses "Enter Enter" in the plugin options
     Then the plugin options close
+    Then pi's terminal shows this result of the command:
+      """
+      ● fixtures [project]
+        ● demo v1.0.0 (configured)
+
+      /reload to pick up changes
+      """
     Then the "claude-plugins.json" file of the user scope holds this "pluginConfigs" member:
       """
       { "demo@{home}/marketplaces/fixtures": { "marketplace": "fixtures", "options": { "loud": false } } }
@@ -203,6 +231,13 @@ Feature: Plugin configure
       """
     When the user presses "Ctrl+U Up Up Up Ctrl+Y Down Down Down Ctrl+Y Enter" in the plugin options
     Then the plugin options close
+    Then pi's terminal shows this result of the command:
+      """
+      ● fixtures [project]
+        ● demo v1.0.0 (configured)
+
+      /reload to pick up changes
+      """
     When the user types "/claude:plugin configure demo@fixtures" in pi's terminal and presses "Enter"
     When the user presses "Down Down Down Down Down" in the plugin options
     Then the plugin options show these rows:
@@ -232,6 +267,71 @@ Feature: Plugin configure
             "marketplace": "fixtures",
             "options": {
               "token": "k9XvT7q"
+            }
+          }
+        }
+      }
+
+      """
+
+  Scenario: Configure keeps a shared token secret after the marketplace changes its name
+    Given a config in scope user and layer base, with this text:
+      """
+      { "pluginConfigs": { "demo@{home}/marketplaces/fixtures": { "options": { "token": "old-J7qx96", "mode": "slow" } } } }
+      """
+    Given the marketplace "fixtures" is added to the user scope
+    Given the user has run "/claude:plugin install demo@fixtures --scope user"
+    Given the marketplace "fixtures" publishes this manifest:
+      """
+      {
+        "name": "renamed",
+        "owner": { "name": "features" },
+        "plugins": [{ "name": "demo", "source": "./plugins/demo", "version": "1.0.0" }]
+      }
+      """
+    Given the published plugin "demo" of the marketplace "fixtures" has the file ".claude-plugin/plugin.json" with this text:
+      """
+      {
+        "name": "demo",
+        "version": "1.0.0",
+        "userConfig": { "token": { "type": "string", "title": "Token", "description": "The token." } }
+      }
+      """
+    Given the user has run "/claude:plugin marketplace add {home}/marketplaces/fixtures --scope project"
+    Given the user has run "/claude:plugin install demo@renamed --scope project"
+    When the user starts recording the plugin options
+    When the user types "/claude:plugin configure demo@renamed" in pi's terminal and presses "Enter"
+    Then the plugin options show these rows:
+      """
+      Configure demo@renamed [project]
+      ❯ Token (token) · optional, sensitive, set  (unchanged)
+      Save
+      The token.
+      ↑↓ Move · Enter Save · Esc Cancel
+      """
+    When the user types "new-Q62ry" in the plugin options
+    When the user presses "Enter" in the plugin options
+    Then the plugin options close
+    Then pi's terminal shows this result of the command:
+      """
+      ● renamed [project]
+        ● demo v1.0.0 (configured)
+
+      /reload to pick up changes
+      """
+    Then no terminal frame or output contains "old-J7qx96 new-Q62ry"
+    Then the "claude-plugins.json" file of the user scope holds this "pluginConfigs" member:
+      """
+      { "demo@{home}/marketplaces/fixtures": { "options": { "mode": "slow" }, "marketplace": "renamed" } }
+      """
+    Then the secrets file of the user scope has the mode 600 and this text:
+      """
+      {
+        "pluginSecrets": {
+          "demo@{home}/marketplaces/fixtures": {
+            "marketplace": "renamed",
+            "options": {
+              "token": "new-Q62ry"
             }
           }
         }

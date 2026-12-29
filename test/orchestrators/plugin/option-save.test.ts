@@ -16,6 +16,7 @@ import {
   type OptionSelection,
 } from "../../../extensions/pi-claude-marketplace/orchestrators/plugin/option-list.ts";
 import {
+  installedPlugins,
   optionPreview,
   savePluginOptions,
   type OptionSaveAnswer,
@@ -1369,6 +1370,57 @@ async function openProject(tree: Tree): Promise<OptionSelection> {
   assert.ok(selection);
   return selection;
 }
+
+test("a named lookup selects only the requested marketplace after a rename", async (t) => {
+  // arrange
+  const tree = await createTree(t, "named");
+  const source = "/sources/catalog";
+  const demo = { ...pluginRecord(`${source}/demo`, true), userConfig: OPTIONS };
+  const state = stateFor("user", source, { demo });
+  state.marketplaces["old"] = marketplaceRecord("old", "user", source, { demo });
+  await seedState(tree.user.extensionRoot, state);
+
+  // act
+  const matches = await installedPlugins(requestFor(tree, []), ["user"]);
+
+  // assert
+  assert.deepStrictEqual(
+    matches.map(({ owner }) => owner),
+    [DEMO],
+  );
+});
+
+test("a change in sensitivity under the old marketplace name stops a project save", async (t) => {
+  // arrange
+  const tree = await createTree(t, "renamed");
+  await seedDemo(tree.project, OPTIONS);
+  await writeUserConfig(tree, DECLARED);
+  const source = "/sources/catalog";
+  const demo = { ...pluginRecord(`${source}/demo`, true), userConfig: OPTIONS };
+  const old = marketplaceRecord("old", "user", source, { demo });
+  const state = { ...stateFor("user", source, {}), marketplaces: { old } };
+  await seedState(tree.user.extensionRoot, state);
+  const { expected } = await openProject(tree);
+  old.plugins["demo"] = { ...demo, userConfig: { ...OPTIONS, mode: OPTIONS.token } };
+  await seedState(tree.user.extensionRoot, state);
+  const before = await storedValues(tree);
+
+  // act
+  const answer = await savePluginOptions({
+    ...requestFor(tree, [{ key: "mode", text: "slow" }]),
+    scope: "project",
+    expected,
+  });
+
+  // assert
+  assert.deepStrictEqual(answer, {
+    kind: "refused",
+    scope: "project",
+    reason: "source mismatch",
+    sentences: ["The installation or its options changed. Open Configure again."],
+  });
+  assert.deepStrictEqual(await storedValues(tree), before);
+});
 
 for (const { label, change } of [
   {

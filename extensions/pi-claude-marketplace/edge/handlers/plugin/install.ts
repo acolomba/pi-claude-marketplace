@@ -18,6 +18,8 @@
 // BLOCK C: no imports from persistence/, domain/, bridges/, transaction/,
 // platform/. Only orchestrators/, shared/, edge/ (sibling) imports.
 
+import assert from "node:assert/strict";
+
 import { createInstallOperation } from "../../../orchestrators/plugin/operations.ts";
 import { PluginShapeError } from "../../../shared/errors.ts";
 import { notifyUsageError } from "../../../shared/notification-dispatch.ts";
@@ -25,12 +27,12 @@ import { passThroughFlagNames } from "../../flag-catalog.ts";
 import { extractLocalFlag } from "../shared.ts";
 
 import { takeConfigPairs, type InstallPairs } from "./option-pairs.ts";
-import { parseInstallOrUpdateArgs, parsePluginRef } from "./shared.ts";
+import { parseInstallOrUpdateArgs, parsePluginRef, type PluginMarketplaceRef } from "./shared.ts";
 
 import type { InstallHooksRouting } from "../../../orchestrators/plugin/install-disable-cascade.ts";
 import type { CompletionCache } from "../../../shared/completion-cache.ts";
 import type { SubcommandHandler } from "../../router.ts";
-import type { runOptionSession } from "./option-session.ts";
+import type { OptionSession, runOptionSession } from "./option-session.ts";
 
 const USAGE =
   "Usage: /claude:plugin install <plugin>@<marketplace> [--scope user|project] [--map-model] [--partial] [--local] [--config KEY=VALUE ...]";
@@ -57,6 +59,15 @@ function optionValuesMember(
         },
       }
     : {};
+}
+
+function alreadyInstalled(error: unknown, ref: PluginMarketplaceRef): boolean {
+  return (
+    error instanceof PluginShapeError &&
+    error.shape.kind === "already-installed" &&
+    error.shape.plugin === ref.plugin &&
+    error.shape.marketplace === ref.marketplace
+  );
 }
 
 /**
@@ -117,6 +128,8 @@ export function makeInstallHandler(
     }
 
     const scope = flagged.scope ?? "user";
+    const interactive = openOptions && ctx.mode === "tui";
+    let ownsOptions: OptionSession["ownsOptions"];
     const outcome = await installPlugin({
       ctx,
       run,
@@ -124,6 +137,11 @@ export function makeInstallHandler(
       cwd: ctx.cwd,
       marketplace: ref.marketplace,
       plugin: ref.plugin,
+      ...(interactive && {
+        onOptionSource(check) {
+          ownsOptions = check;
+        },
+      }),
       // DFEN-04 / D-102-03: the standalone user path honors the plugin's
       // declared `defaultEnabled`. Unconditional -- there is no flag to parse,
       // and `import` reaches `installPlugin` through its own cascade, which
@@ -134,19 +152,14 @@ export function makeInstallHandler(
       ...optionValuesMember(taken, ctx),
     });
 
-    if (!openOptions || ctx.mode !== "tui") {
+    if (!interactive) {
       return;
     }
 
     // An already-installed root can also have just received --config values.
-    if (
-      outcome.status === "installed" ||
-      (outcome.error instanceof PluginShapeError &&
-        outcome.error.shape.kind === "already-installed" &&
-        outcome.error.shape.plugin === ref.plugin &&
-        outcome.error.shape.marketplace === ref.marketplace)
-    ) {
-      await openOptions({ ctx, run, origin: "install", target: { ...ref, scope } });
+    if (outcome.status === "installed" || alreadyInstalled(outcome.error, ref)) {
+      assert.ok(ownsOptions);
+      await openOptions({ ctx, run, origin: "install", target: { ...ref, scope }, ownsOptions });
     }
   };
 }

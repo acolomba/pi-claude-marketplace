@@ -22,9 +22,8 @@ import { extractLocalFlag } from "../shared.ts";
 import { parseRequiredPluginMarketplaceRef } from "./shared.ts";
 
 import type { EnableDisableHooksRouting } from "../../../orchestrators/plugin/enable-disable.ts";
-import type { Scope } from "../../../shared/types.ts";
 import type { SubcommandHandler } from "../../router.ts";
-import type { runOptionSession } from "./option-session.ts";
+import type { OptionSession, runOptionSession } from "./option-session.ts";
 
 function usageFor(enable: boolean): string {
   return enable
@@ -52,7 +51,7 @@ export function makeEnableDisableHandler(
       return;
     }
 
-    let enabledScope: Scope | undefined;
+    let session: OptionSession | undefined;
     try {
       await setPluginEnabled({
         ctx,
@@ -61,8 +60,8 @@ export function makeEnableDisableHandler(
         marketplace: parsed.marketplace,
         plugin: parsed.plugin,
         enable,
-        onEnabled(scope) {
-          enabledScope = scope;
+        onEnabled(scope, ownsOptions) {
+          session = { ctx, run, origin: "enable", target: { ...parsed, scope }, ownsOptions };
         },
         ...(parsed.scope !== undefined && { scope: parsed.scope }),
         ...(localFlag.local && { local: true }),
@@ -98,13 +97,8 @@ export function makeEnableDisableHandler(
       return;
     }
 
-    if (enabledScope && openOptions && ctx.mode === "tui") {
-      await openOptions({
-        ctx,
-        run,
-        origin: "enable",
-        target: { ...parsed, scope: enabledScope },
-      });
+    if (session && openOptions && ctx.mode === "tui") {
+      await openOptions(session);
     }
   };
 }

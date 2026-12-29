@@ -103,10 +103,15 @@ import {
 } from "../../../../extensions/pi-claude-marketplace/bridges/hooks/index.ts";
 import { SCOPE_TARGET_FLAG } from "../../../../extensions/pi-claude-marketplace/edge/flag-catalog.ts";
 import { makeInstallHandler as makeRuntimeInstallHandler } from "../../../../extensions/pi-claude-marketplace/edge/handlers/plugin/install.ts";
+import { runOptionSession } from "../../../../extensions/pi-claude-marketplace/edge/handlers/plugin/option-session.ts";
 import { loadConfig } from "../../../../extensions/pi-claude-marketplace/persistence/config-io.ts";
 import { loadState } from "../../../../extensions/pi-claude-marketplace/persistence/state-io.ts";
 import { createCompletionCache } from "../../../../extensions/pi-claude-marketplace/shared/completion-cache.ts";
-import { savedKey } from "../../../orchestrators/scope-state-seeds.ts";
+import {
+  marketplaceRecord,
+  pluginRecord,
+  savedKey,
+} from "../../../orchestrators/scope-state-seeds.ts";
 import { createHermeticEnvironment } from "../../../platform/hermetic-environment.ts";
 import { runWithNothingLoaded } from "../../../shared/notification-run-seeds.ts";
 import {
@@ -180,6 +185,57 @@ test("checks the requested project after install and again when already installe
   assert.deepStrictEqual(notices, [1, 2, 4]);
   verifyBoundary();
 });
+
+for (const repeat of [false, true]) {
+  test(`${repeat ? "a repeated install" : "a fresh install"} refuses a replacement source before Configure`, async (t) => {
+    // arrange
+    const workspace = await createHermeticWorkspace(t, "replacement");
+    await seedBothScopes(workspace);
+    const command = "alpha@mp --scope project";
+    const run = runWithNothingLoaded();
+    if (repeat) {
+      const first = createNotificationBoundary(1, { value: workspace.cwd, reads: 1 });
+      await makeInstallHandler()(command, first.ctx, run);
+      first.verifyBoundary();
+    }
+
+    const { ctx, notifications, verifyBoundary } = createNotificationBoundary(
+      2,
+      { value: workspace.cwd, reads: 2 },
+      3,
+    );
+    const install = makeInstallHandler(async (session) => {
+      assert.equal(notifications.length, 1);
+      const source = path.join(workspace.cwd, "replacement");
+      const alpha = {
+        ...pluginRecord(path.join(source, "alpha"), true),
+        userConfig: {
+          token: { type: "string", title: "Token", description: "Token.", required: true },
+        },
+      };
+      await mergeMarketplaceIntoState(
+        path.join(workspace.projectRoot, "pi-claude-marketplace"),
+        "mp",
+        marketplaceRecord("mp", "project", source, { alpha }),
+      );
+      return runOptionSession({
+        ...session,
+        mount: () => assert.fail("opened the replacement editor"),
+      });
+    });
+
+    // act
+    await install(command, ctx, run);
+
+    // assert
+    assert.match(
+      notifications[0]?.message ?? "",
+      repeat ? /already installed/ : /alpha v1\.0\.0 \(installed\)/,
+    );
+    assert.match(notifications[1]?.message ?? "", /The installation or its options changed/);
+    verifyBoundary();
+  });
+}
 
 /** The prefix that finds the `originalModel` field of a generated agent (AG-7). */
 const MODEL_FIELD_PREFIX = "  originalModel: ";
