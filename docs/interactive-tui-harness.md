@@ -240,7 +240,7 @@ Review the changed rows and the failures before you copy the candidate into the 
 
 ### Repeat the full comparison
 
-The 516 visual cases generate 8,250 primary folders and 16 restored siblings, for 8,266 folders in total. The 14 admission cases check command behavior outside the matrix. The 530 production cases run under the adapter profile (528 examples), the builtin profile (23 examples) or both. Allow about 30 GB of free disk space. A single run takes about two hours. Start it in the background and keep its output. To split it, divide the primary folder names among concurrent runs with `--case`. Each `K10-refuse` folder automatically brings its `K10-refuse-restored` sibling. Leave those restored names out of your selections.
+The 517 visual cases generate 8,266 primary folders and 16 restored siblings, for 8,282 folders in total. The 14 admission cases check command behavior outside the matrix. The 531 production cases run under the adapter profile (529 examples), the builtin profile (24 examples) or both. Allow about 30 GB of free disk space. A single run takes about two hours. Start it in the background and keep its output. To split it, divide the primary folder names among concurrent runs with `--case`. Each `K10-refuse` folder automatically brings its `K10-refuse-restored` sibling. Leave those restored names out of your selections.
 
 Run this from the repository root with all the parts of one comparison. It derives the expected folders from the current journeys and checks that each appears exactly once and passed every planned transition. Omit the file arguments to print just the inventory.
 

@@ -1525,6 +1525,7 @@ const lengths = {
   "Y36-confirm": 12,
   "B10-confirm": 7,
   "R34-offer": 7,
+  "R34-long": 5,
   "MU6-auto-omissions": 5,
   OC1: 3,
   OC2: 3,

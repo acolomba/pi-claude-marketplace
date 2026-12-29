@@ -559,9 +559,9 @@ difference. Pi exercises the remaining steps with local marketplaces.
 | Decision | What to check |
 | --- | --- |
 | D-PBT-09 | Y36-confirm and B10-confirm reopen Keep data. P34-changed refuses a wider prune. D09-P, D09-U, D09-R, D09-B and D09-M report incomplete cleanup. |
-| D-PBT-10 | R34-offer checks the new omissions. MU6-auto-omissions and the batch cases keep the loss warning visible. V11-hooks replaces V11-option because an unset field no longer means a missing component. |
+| D-PBT-10 | R34-offer checks the new omissions. R34-long checks scrolling with fourteen omitted servers. MU6-auto-omissions and the batch cases keep the loss warning visible. V11-hooks replaces V11-option because an unset field no longer means a missing component. |
 | D-PBT-11 | H3-model checks the original model recorded in the generated agent. Automatic mapping removes the old checkbox from every install and update path. AW1, AW2, AW3 and I8 cover Local precedence, Retry and Apply. |
-| D-PBT-12 | AU6 and AU7 leave completed scopes alone. AU8 keeps the unstarted scope. W5-closed checks what continues after close and where the result appears. |
+| D-PBT-12 | AU6 and AU7 leave completed scopes alone. AU8 keeps the unstarted scope and narrows the notice after the other scope changes. W5-closed checks what continues after close and where the result appears. |
 | D-PBT-13 | DC1 and RM5-warns require a new answer for a new dependent. DC3 permits a change of order. RM7-goes now requires a readable surviving declaration. |
 | D-PBT-14 | RT1 and RT2 identify the holders after the first result clears, including changes in another session. |
 | D-PBT-15 | U5-uncheck and U5-empty cover deselection. E-ctrl-a checks the cursor in an active search. |
@@ -776,6 +776,7 @@ difference. Pi exercises the remaining steps with local marketplaces.
 | --- | --- | --- |
 | R31-form | [The form of a reinstall opens on Keep data and says what happens without it](../../../features/plugin/tui/reinstall.feature#L6) | 22 · lost omission |
 | R33-moves | [Reinstall names both versions and what it left out](../../../features/plugin/tui/reinstall.feature#L175) | 10 · lost versions |
+| R34-long | [Reinstall keeps the action visible while the user pages through omissions](../../../features/plugin/tui/reinstall.feature#L412) | 17 · lost omission |
 | R34-offer | [Reinstall asks again when the offered plugin loses another component](../../../features/plugin/tui/reinstall.feature#L212) | 25 · lost omission |
 | D09-R | [Reinstall reports a saved data cleanup failure](../../../features/plugin/tui/reinstall.feature#L330) | 16 · missing cleanup warning |
 | D09-B | [A bulk reinstall reports the plugin whose saved data may remain](../../../features/plugin/tui/reinstall.feature#L371) | 15 · missing cleanup warning |
@@ -800,24 +801,24 @@ difference. Pi exercises the remaining steps with local marketplaces.
 
 | ID | Journey and example values | Assertion and fault |
 | --- | --- | --- |
-| AU8 | [Autoupdate Retry keeps a scope that never started](../../../features/plugin/tui/retry.feature#L7) | 12 · lost result |
-| Y2-install | [Retry installs in the scope and configuration of the first attempt](../../../features/plugin/tui/retry.feature#L220) | 14 · wrong scope |
-| Y9-refused | [Retry repeats a fetch that failed before it named a plugin](../../../features/plugin/tui/retry.feature#L669) | 11 · lost result |
-| V1-again | [A failed batch can be tried again from its message](../../../features/plugin/tui/retry.feature#L711) | 9 · wrong check |
-| V2-rest | [Retry installs only the rest, with the choices of the first attempt](../../../features/plugin/tui/retry.feature#L786) | 19 · wrong layer |
-| V3-other | [Retry leaves out what another Pi installed](../../../features/plugin/tui/retry.feature#L899) | 14 · changed sibling |
-| V6-more | [Retry asks again when Partial would leave out more](../../../features/plugin/tui/retry.feature#L942) | 15 · lost omission |
-| V7-hidden | [Retry asks again when only a hidden part of the source changed](../../../features/plugin/tui/retry.feature#L992) | 12 · wrong reason |
-| V12-off | [Retry asks about a changed dependency that is disabled in the scope that the user chose](../../../features/plugin/tui/retry.feature#L1117) | 19 · wrong scope |
-| V10-parts | [Retry keeps Partial for dependencies that leave out the same](../../../features/plugin/tui/retry.feature#L1169) | 18 · wrong reason |
-| V11-hooks | [Retry installs nothing in part when one plugin would lose more](../../../features/plugin/tui/retry.feature#L1211) | 14 · false success |
-| V14-open | [Retry asks again while another plugin of the attempt still needs Partial](../../../features/plugin/tui/retry.feature#L1366) | 15 · wrong check |
-| V15-others | [Retry brings in no plugin that still needs Partial](../../../features/plugin/tui/retry.feature#L1423) | 15 · lost names |
-| Y30-update | [Retry of an update repeats its scope, configuration and options](../../../features/plugin/tui/retry.feature#L1580) | 14 · lost option |
-| Y36-confirm | [Retry asks before reinstalling without Keep data](../../../features/plugin/tui/retry.feature#L1643) | 13 · missing reinstall question |
-| Y34-changed | [Retry of an update asks again when it would leave out more](../../../features/plugin/tui/retry.feature#L1733) | 18 · newer version |
-| Y36-needs | [Retry of the last plugin shows the offer that needs Partial now](../../../features/plugin/tui/retry.feature#L1803) | 14 · older offer |
-| AW2 | [Retry asks again when Local would undo the install](../../../features/plugin/tui/retry.feature#L2142) | 14 · missing Apply warning |
+| AU8 | [Autoupdate Retry keeps a scope that never started](../../../features/plugin/tui/retry.feature#L7) | 24 · lost result |
+| Y2-install | [Retry installs in the scope and configuration of the first attempt](../../../features/plugin/tui/retry.feature#L225) | 14 · wrong scope |
+| Y9-refused | [Retry repeats a fetch that failed before it named a plugin](../../../features/plugin/tui/retry.feature#L674) | 11 · lost result |
+| V1-again | [A failed batch can be tried again from its message](../../../features/plugin/tui/retry.feature#L716) | 9 · wrong check |
+| V2-rest | [Retry installs only the rest, with the choices of the first attempt](../../../features/plugin/tui/retry.feature#L791) | 19 · wrong layer |
+| V3-other | [Retry leaves out what another Pi installed](../../../features/plugin/tui/retry.feature#L904) | 14 · changed sibling |
+| V6-more | [Retry asks again when Partial would leave out more](../../../features/plugin/tui/retry.feature#L947) | 15 · lost omission |
+| V7-hidden | [Retry asks again when only a hidden part of the source changed](../../../features/plugin/tui/retry.feature#L997) | 12 · wrong reason |
+| V12-off | [Retry asks about a changed dependency that is disabled in the scope that the user chose](../../../features/plugin/tui/retry.feature#L1122) | 19 · wrong scope |
+| V10-parts | [Retry keeps Partial for dependencies that leave out the same](../../../features/plugin/tui/retry.feature#L1174) | 18 · wrong reason |
+| V11-hooks | [Retry installs nothing in part when one plugin would lose more](../../../features/plugin/tui/retry.feature#L1216) | 14 · false success |
+| V14-open | [Retry asks again while another plugin of the attempt still needs Partial](../../../features/plugin/tui/retry.feature#L1371) | 15 · wrong check |
+| V15-others | [Retry brings in no plugin that still needs Partial](../../../features/plugin/tui/retry.feature#L1428) | 15 · lost names |
+| Y30-update | [Retry of an update repeats its scope, configuration and options](../../../features/plugin/tui/retry.feature#L1585) | 14 · lost option |
+| Y36-confirm | [Retry asks before reinstalling without Keep data](../../../features/plugin/tui/retry.feature#L1648) | 13 · missing reinstall question |
+| Y34-changed | [Retry of an update asks again when it would leave out more](../../../features/plugin/tui/retry.feature#L1738) | 18 · newer version |
+| Y36-needs | [Retry of the last plugin shows the offer that needs Partial now](../../../features/plugin/tui/retry.feature#L1808) | 14 · older offer |
+| AW2 | [Retry asks again when Local would undo the install](../../../features/plugin/tui/retry.feature#L2147) | 14 · missing Apply warning |
 
 ### selection.feature
 

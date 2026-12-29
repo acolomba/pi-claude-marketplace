@@ -2329,6 +2329,30 @@ cases.push(
     "D-PBT-09. Only Pi can fail two Local reinstalls and disable one before Retry.",
   ),
   route(
+    "R34-long",
+    catalog(
+      [tools(project)],
+      [app],
+      [
+        {
+          ...held(project),
+          ...newer,
+          candidatePartial: true,
+          candidateComponents: [
+            ...Array.from({ length: 14 }, (_, index) => ({
+              kind: "MCP server: ws" + String(index + 1).padStart(2, "0"),
+              state: "unsupported",
+              reason: "ws",
+            })),
+            { kind: "Skills", state: "supported" },
+          ],
+        },
+      ],
+    ),
+    "X Right Enter Down Down",
+    "D-PBT-10. Pi pages through the omitted servers while keeping the data warning and action visible.",
+  ),
+  route(
     "R34-offer",
     installedRepository,
     openReinstall + "Space",
@@ -6668,6 +6692,11 @@ const branches = [
   ],
   [
     "reinstall",
+    "Reinstall keeps the action visible while the user pages through omissions",
+    [["R34-long", [], 17, "lost omission"]],
+  ],
+  [
+    "reinstall",
     "Reinstall asks again when the offered plugin loses another component",
     [["R34-offer", [], 25, "lost omission"]],
   ],
@@ -6691,7 +6720,7 @@ const branches = [
     "Removal keeps its confirmation when only dependent order changes",
     [["DC3", [], 20, "lost result"]],
   ],
-  ["retry", "Autoupdate Retry keeps a scope that never started", [["AU8", [], 12, "lost result"]]],
+  ["retry", "Autoupdate Retry keeps a scope that never started", [["AU8", [], 24, "lost result"]]],
   [
     "retry",
     "Retry asks before reinstalling without Keep data",
@@ -6731,6 +6760,7 @@ const branches = [
 
 // The scenarios that name an MCP server run under both implementations.
 const builtinToo = new Set([
+  "R34-long",
   "MJ1",
   "MU5-notices",
   "R6",

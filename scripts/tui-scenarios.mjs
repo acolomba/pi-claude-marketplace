@@ -153,12 +153,15 @@ function readLeftOut(offers, step) {
 
   const file = JSON.parse(step.argument.docString.content);
   if (part === 'the file ".mcp.json"') {
-    const [[server, entry], ...others] = Object.entries(file.mcpServers);
-    assert.deepEqual(others, []);
-    if (entry.type === "ws") {
-      omitPart(plugin, { kind: "MCP server: " + server, reason: entry.type }, "unsupported mcp");
-    } else {
-      Object.assign(plugin, writtenServer(server, entry));
+    const servers = Object.entries(file.mcpServers);
+    assert.ok(servers.length);
+    for (const [server, entry] of servers) {
+      if (entry.type === "ws") {
+        omitPart(plugin, { kind: "MCP server: " + server, reason: entry.type }, "unsupported mcp");
+      } else {
+        assert.equal(servers.length, 1);
+        Object.assign(plugin, writtenServer(server, entry));
+      }
     }
 
     return;
@@ -874,6 +877,10 @@ async function replay(Browser, example, ansiPalette) {
 // From these steps on, only Pi can run the scenario. The pin has a Help page and
 // no typed command.
 const firstOnlyInPi = new Map([
+  [
+    "Reinstall keeps the action visible while the user pages through omissions",
+    'the user presses "Enter" in the plugin browser',
+  ],
   [
     "An undeclared marketplace names the plugin that keeps it",
     'the user presses "Right Enter" in the plugin browser',
