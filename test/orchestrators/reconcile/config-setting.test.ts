@@ -134,6 +134,58 @@ describe("loadConfigFiles", () => {
 });
 
 describe("writeConfigUnderLock", () => {
+  test("rejects a target outside the locked scope", async (t) => {
+    // arrange
+    const tree = await createTree(t, "wrong-scope");
+
+    // act & assert
+    await assert.rejects(
+      writeConfigUnderLock(
+        { cwd: tree.cwd, loc: tree.project, filePath: tree.user.localConfigJsonPath },
+        unexpectedWrite,
+      ),
+      new Error("The target is not a config file of the locked scope."),
+    );
+  });
+
+  test("allows a clear when the missing base file protects a recorded marketplace", async (t) => {
+    // arrange
+    const tree = await createTree(t, "clear-missing");
+    await seedProjectMarketplace(tree);
+    const filePath = tree.project.baseConfigJsonPath;
+    const stateBytes = await readFile(tree.project.stateJsonPath, "utf8");
+
+    // act
+    const outcome = await writeConfigUnderLock(
+      { cwd: tree.cwd, loc: tree.project, filePath, clearAutoapply: true },
+      (current) => Promise.resolve(current),
+    );
+
+    // assert
+    assert.deepStrictEqual(outcome, { kind: "written", written: {} });
+    await assert.rejects(access(filePath), { code: "ENOENT" });
+    await assert.rejects(access(tree.project.localConfigJsonPath), { code: "ENOENT" });
+    assert.strictEqual(await readFile(tree.project.stateJsonPath, "utf8"), stateBytes);
+  });
+
+  test("refuses a clear of an absent setting when another scope has an invalid file", async (t) => {
+    // arrange
+    const tree = await createTree(t, "clear-invalid");
+    const filePath = tree.project.localConfigJsonPath;
+    await writeUnder(tree.user.baseConfigJsonPath, "{");
+
+    // act
+    const outcome = await writeConfigUnderLock(
+      { cwd: tree.cwd, loc: tree.project, filePath, clearAutoapply: true },
+      unexpectedWrite,
+    );
+
+    // assert
+    assert.strictEqual(outcome.kind, "invalid");
+    await assert.rejects(access(filePath), { code: "ENOENT" });
+    assert.strictEqual(await readFile(tree.user.baseConfigJsonPath, "utf8"), "{");
+  });
+
   test("gives the write the current content of the target file and returns its answer", async (t) => {
     // arrange
     const tree = await createTree(t, "current");
