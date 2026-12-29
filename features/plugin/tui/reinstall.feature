@@ -407,3 +407,80 @@ Feature: Plugin TUI reinstall
       Dismiss message
       Changes applied. Reload now ^R
       """
+
+  @mcp
+  Scenario: Reinstall keeps the action visible while the user pages through omissions
+    Given the marketplace "tools" is published as a dir source
+    Given the marketplace "tools" offers these plugins:
+      | name | version |
+      | app  | 1.0.0   |
+    Given the marketplace "tools" is added to the project scope
+    Given the user has run "/claude:plugin install app@tools --scope project"
+    Given the marketplace "tools" offers these plugins:
+      | name | version |
+      | app  | 2.0.0   |
+    Given the published plugin "app" of the marketplace "tools" has the file ".mcp.json" with this text:
+      """
+      {"mcpServers": {
+        "ws01": {"type": "ws", "url": "ws://127.0.0.1:9/"},
+        "ws02": {"type": "ws", "url": "ws://127.0.0.1:9/"},
+        "ws03": {"type": "ws", "url": "ws://127.0.0.1:9/"},
+        "ws04": {"type": "ws", "url": "ws://127.0.0.1:9/"},
+        "ws05": {"type": "ws", "url": "ws://127.0.0.1:9/"},
+        "ws06": {"type": "ws", "url": "ws://127.0.0.1:9/"},
+        "ws07": {"type": "ws", "url": "ws://127.0.0.1:9/"},
+        "ws08": {"type": "ws", "url": "ws://127.0.0.1:9/"},
+        "ws09": {"type": "ws", "url": "ws://127.0.0.1:9/"},
+        "ws10": {"type": "ws", "url": "ws://127.0.0.1:9/"},
+        "ws11": {"type": "ws", "url": "ws://127.0.0.1:9/"},
+        "ws12": {"type": "ws", "url": "ws://127.0.0.1:9/"},
+        "ws13": {"type": "ws", "url": "ws://127.0.0.1:9/"},
+        "ws14": {"type": "ws", "url": "ws://127.0.0.1:9/"}
+      }}
+      """
+    Given the browser terminal uses the active mcp implementation
+    When the user opens the plugin picker with "/claude:plugin browse" in pi's terminal
+    When the user resizes pi's terminal to 80 columns and 24 rows
+    When the user presses "Right Enter Down Down" in the plugin browser
+    Then the plugin browser marks the row "Reinstall"
+    When the user presses "Enter" in the plugin browser
+    When the user presses "End" in the plugin browser
+    Then the plugin browser shows these rows:
+      """
+      ‹ Reinstall · app
+      Update available: 1.0.0 → 2.0.0
+      The offered version leaves parts out: unsupported mcp.
+      ⊖ MCP server: ws01 · unsupported \u2014 ws
+      ⊖ MCP server: ws02 · unsupported \u2014 ws
+      ⊖ MCP server: ws03 · unsupported \u2014 ws
+      ⊖ MCP server: ws04 · unsupported \u2014 ws
+      ⊖ MCP server: ws05 · unsupported \u2014 ws
+      ⊖ MCP server: ws06 · unsupported \u2014 ws
+      ⊖ MCP server: ws07 · unsupported \u2014 ws
+      ⊖ MCP server: ws08 · unsupported \u2014 ws
+      Scope: Project (this repository)
+      Configuration: Base
+      [ ] Keep data
+      Without it, the plugin's saved data is deleted.
+      ❯ Reinstall
+      Info 1\u201310 of 16
+      """
+    When the user resizes pi's terminal to 60 columns and 20 rows
+    When the user presses "PgDn PgDn" in the plugin browser
+    Then the plugin browser shows these rows:
+      """
+      ‹ Reinstall · app
+      ⊖ MCP server: ws08 · unsupported \u2014 ws
+      ⊖ MCP server: ws09 · unsupported \u2014 ws
+      ⊖ MCP server: ws10 · unsupported \u2014 ws
+      ⊖ MCP server: ws11 · unsupported \u2014 ws
+      ⊖ MCP server: ws12 · unsupported \u2014 ws
+      ⊖ MCP server: ws13 · unsupported \u2014 ws
+      ⊖ MCP server: ws14 · unsupported \u2014 ws
+      Scope: Project (this repository)
+      Configuration: Base
+      [ ] Keep data
+      Without it, the plugin's saved data is deleted.
+      ❯ Reinstall
+      Info 11\u201317 of 17
+      """

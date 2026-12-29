@@ -17544,6 +17544,67 @@ describe("Reinstall", () => {
     componentsResolved: false,
   } as const satisfies PluginInfoRow;
 
+  for (const [columns, rows] of [
+    [60, 20],
+    [80, 24],
+  ] as const) {
+    test(`Reinstall keeps the action visible while omissions scroll at ${columns}×${rows}`, async () => {
+      // arrange
+      const names = Array.from({ length: 14 }, (_, index) => "ws" + String(index + 1));
+      const offer = {
+        ...inPart,
+        componentsResolved: true,
+        components: {
+          skills: ["format"],
+          mcp: names.map((name) => ({ name: "plugin:fmt:" + name, unsupportedFeature: "ws" })),
+        },
+        reasons: ["unsupported mcp"],
+      } as const satisfies PluginInfoRow;
+      const view = setup([market([installed()])], {
+        perform: () =>
+          Promise.resolve(
+            outcome({
+              info: {
+                name: "fmt",
+                status: "installed",
+                version: "1.0.0",
+                componentsResolved: true,
+                components: {},
+              },
+              offer,
+            }),
+          ),
+      });
+      Object.assign(view.terminal, { columns, rows });
+
+      // act
+      await view.press(...toForm, end);
+      const frames = [view.browser.render(columns)];
+      for (const key of [pageDown, pageDown]) {
+        view.key(key);
+        frames.push(view.browser.render(columns));
+      }
+
+      // assert
+      const seen = new Set<string>();
+      for (const frame of frames) {
+        assert.equal(frame.length, rows, frame.join("\n"));
+        const text = frame.map((line) => line.trim()).join("\n");
+        assert.equal(focusedRow(text), "❯ Reinstall");
+        assert.ok(text.includes("[ ] Keep data\n" + warning + "\n❯ Reinstall"), text);
+        assert.match(text, /Info \d+\u2013\d+ of \d+/u);
+        for (const line of text.split("\n").filter((row) => row.startsWith("⊖"))) {
+          seen.add(line);
+        }
+      }
+
+      assert.deepStrictEqual(
+        [...seen],
+        names.map((name) => "⊖ MCP server: " + name + " · unsupported \u2014 ws"),
+      );
+    });
+  }
+
   test("D-RG17-17: the form says below the data what the offered version leaves out", async () => {
     // arrange
     const checks: unknown[] = [];

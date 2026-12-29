@@ -4810,8 +4810,7 @@ export class PluginBrowser {
   private textWindow(rows: readonly string[], room: number): string[] {
     return this.rowWindow(rows, room).map((line) => "    " + line);
   }
-  private installInfo(lines: DocumentLine[], room: number): string[] {
-    const rows = lines.flatMap((line) => proseRows(cleanLine(line), this.width - 7));
+  private installInfo(rows: string[], room: number): string[] {
     const visible = this.textWindow(rows, room);
     if (this.range) {
       this.range = "Info " + this.range;
@@ -4821,10 +4820,8 @@ export class PluginBrowser {
   }
   private form(form: Form | BatchForm, room: number): Line[] {
     const rows = this.choiceRows(form);
-    if (isMoveForm(form) && (form.operation === "update" || shownOffer(form.detail).row)) {
-      const { info, offer } = form.detail;
-      const line = versionLine(info.version, offer?.version);
-      return line ? [...this.installInfo([line], room - rows.length), ...rows] : rows;
+    if (isMoveForm(form)) {
+      return this.moveRows(form, rows, room);
     }
 
     if (form.kind !== "batch" && form.operation !== "install") {
@@ -4842,12 +4839,39 @@ export class PluginBrowser {
     }
 
     const space = room - trust.length - rows.length;
-    const lines = this.installInfo(infoRows(offerOf(form), "install"), space);
+    const details = infoRows(offerOf(form), "install").flatMap((line) =>
+      proseRows(cleanLine(line), this.width - 7),
+    );
+    const lines = this.installInfo(details, space);
     if (lines.length < space) {
       lines.push("");
     }
 
     return [...lines, ...trust, ...rows];
+  }
+  private moveRows(form: Form, rows: Line[], room: number): Line[] {
+    const { info, offer } = form.detail;
+    const { row } = shownOffer(form.detail);
+    if (form.operation === "reinstall" && !row) {
+      return rows;
+    }
+
+    const line = versionLine(info.version, offer?.version);
+    const versions = line ? proseRows(line, this.width - 7) : [];
+    const omissions =
+      form.operation === "reinstall" && row
+        ? [omissionLine(row), ...omissionRows(row)].flatMap((text) =>
+            text ? proseRows(text, this.width - 9) : [],
+          )
+        : [];
+    const space = room - rows.length;
+    // Keep short lists next to the data warning. Longer lists scroll with the version.
+    if (versions.length + omissions.length <= space) {
+      rows.splice(-1, 0, ...omissions.map((text) => "    " + text));
+      return [...versions.map((text) => "    " + text), ...rows];
+    }
+
+    return [...this.installInfo([...versions, ...omissions], space), ...rows];
   }
   /** The choices and the action of a form. A choice with one possible value is a text at its place. */
   private choiceRows(form: Form | BatchForm): Line[] {
@@ -4863,10 +4887,7 @@ export class PluginBrowser {
     }
 
     if (form.kind === "form" && form.operation === "reinstall") {
-      const { row } = shownOffer(form.detail);
-      const notes = [dataWarning, omissionLine(row), ...(row ? omissionRows(row) : [])].flatMap(
-        (text) => (text ? proseRows(text, this.width - 9) : []),
-      );
+      const notes = proseRows(dataWarning, this.width - 9);
       rows.splice(
         -1,
         0,
