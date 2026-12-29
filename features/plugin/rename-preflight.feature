@@ -129,6 +129,54 @@ Feature: Plugin rename preflight
       | file      | text |
       | notes.txt | kept |
 
+  @mcp
+  Scenario: Applying a rename keeps the old plugin when a user server owns the replacement key
+    Given the marketplace "fixtures" is published as a dir source
+    Given the marketplace "fixtures" offers these plugins:
+      | name | version |
+      | old  | 1.0.0   |
+      | new  | 1.0.0   |
+    Given the marketplace "fixtures" is added to the project scope
+    Given the user has run "/claude:plugin install old@fixtures --scope project"
+    Given the plugin "old@fixtures" has written the file "notes.txt" with the text "kept" to its data directory in the project scope
+    Given the published plugin "new" of the marketplace "fixtures" declares the mcp server "search"
+    Given the user has configured the hooks' stub mcp server "plugin_new_search_" in the mcp-adapter.json file of the project scope
+    Given the marketplace "fixtures" publishes this manifest:
+      """
+      {
+        "name": "fixtures",
+        "owner": { "name": "features" },
+        "plugins": [{"name":"new","source":"./plugins/new","version":"1.0.0"}],
+        "renames": {"old":"new"}
+      }
+      """
+    Given a config in scope project and layer local, with these marketplaces:
+      | name     | source                       | autoupdate |
+      | fixtures | {home}/marketplaces/fixtures |            |
+    Given a config in scope project and layer local, with these plugins:
+      | marketplace | plugin | enabled |
+      | fixtures    | old    | true    |
+    Given the files of the project scope are remembered
+    When the user runs "/claude:plugin apply --scope project"
+    Then the result has these fields:
+      | kind           | reconcile-applied-cascade      |
+      | severity       | error                          |
+      | needs reload   | false                          |
+      | tally label    | Reconcile                      |
+      | tally failures | 1                              |
+      | tally warnings | 0                              |
+      | summary        | A plugin operation has failed. |
+    Then the result lists these plugins:
+      | marketplace name | marketplace scope | id           | name | status | reasons    | scope   | cause chain                     | cause truncated | leaks | rollback partial |
+      | fixtures         | project           | new@fixtures | new  | failed | unreadable | project | the plugin "old" stays as it is | false           |       |                  |
+    Then the files of the project scope are unchanged
+    Then the installation record of the project scope holds these plugins:
+      | id           | version | enabled |
+      | old@fixtures | 1.0.0   | true    |
+    Then the data directory of "old@fixtures" in the project scope holds these files:
+      | file      | text |
+      | notes.txt | kept |
+
   Scenario: Applying a rename keeps the old plugin when a required dependency is missing
     Given the marketplace "fixtures" is published as a dir source
     Given the marketplace "fixtures" offers these plugins:

@@ -26,6 +26,7 @@ import {
 import {
   AgentTargetOccupiedError,
   McpConfigFileError,
+  McpServerCollisionError,
   McpServerKeyCollisionError,
   WorkflowTargetOccupiedError,
 } from "../../../extensions/pi-claude-marketplace/shared/errors-bridges.ts";
@@ -5821,6 +5822,27 @@ test("a repeated preview keeps its names but a different owner blocks the incomi
   assert.deepStrictEqual([...previewOwners], [["skills:empty-tool", "empty@marketplace"]]);
   previewOwners.set("skills:empty-tool", "empty@other");
   await assert.rejects(previewInstall(state, locations, opts), CrossPluginConflictError);
+});
+
+test("a replacement preview refuses a foreign MCP server under its manifest name", async (t) => {
+  // arrange
+  const { cwd } = await createHermeticEnvironment(t, "mcp-rename-preview-");
+  const { state } = await seedPlugin(cwd, {
+    pluginJson: { name: "shared" },
+    mcpServers: { srv: { command: "node" } },
+  });
+  const locations = locationsFor("project", cwd);
+  const bytes = '{"mcpServers":{"plugin_shared_srv_":{"command":"foreign"}}}';
+  await mkdir(locations.scopeRoot, { recursive: true });
+  const previewOwners = new Map<string, string>();
+  const opts = { ...projectInstallOptions(cwd), previewOwners, replaces: { plugin: "old" } };
+  await previewInstall(state, locations, opts);
+  await writeFile(locations.mcpAdapterJsonPath, bytes);
+
+  // act & assert
+  await assert.rejects(previewInstall(state, locations, opts), McpServerCollisionError);
+  assert.deepStrictEqual([...previewOwners.values()], ["empty@marketplace"]);
+  assert.equal(await readFile(locations.mcpAdapterJsonPath, "utf8"), bytes);
 });
 
 test("only the outgoing plugin gives up its generated names in a preview", async (t) => {

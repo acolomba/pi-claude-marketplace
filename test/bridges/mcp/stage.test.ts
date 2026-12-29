@@ -97,19 +97,23 @@ function setProcessVariable(t: TestContext, name: string, value: string | undefi
 function prepareAcme(
   locations: ReturnType<typeof locationsFor>,
   cwd: string,
+  outgoingPlugin?: string,
 ): Promise<PreparedMcpStaging> {
-  return prepareStageMcpServers({
-    locations,
-    cwd,
-    marketplaceName: "catalog",
-    pluginName: "acme",
-    prefix: "acme",
-    pluginRoot: path.join(cwd, "plugins", "acme"),
-    pluginData: path.join(cwd, "data", "acme"),
-    env: {},
-    options: undefined,
-    servers: { server: { type: "http", url: "https://acme.example/mcp" } },
-  });
+  return prepareStageMcpServers(
+    {
+      locations,
+      cwd,
+      marketplaceName: "catalog",
+      pluginName: "acme",
+      prefix: "acme",
+      pluginRoot: path.join(cwd, "plugins", "acme"),
+      pluginData: path.join(cwd, "data", "acme"),
+      env: {},
+      options: undefined,
+      servers: { server: { type: "http", url: "https://acme.example/mcp" } },
+    },
+    outgoingPlugin,
+  );
 }
 
 /** Prepares `pluginName`'s declared servers, each a URL transport with no env injection. */
@@ -1063,6 +1067,22 @@ describe("prepareStageMcpServers", () => {
       owningPath: projectPath,
       winningPath: projectPath,
     });
+  });
+
+  test("a preview releases only the outgoing plugin's server without writing the target", async (t) => {
+    // arrange
+    const { cwd, locations } = await createProjectScope(t, "mcp-rename-");
+    const bytes =
+      '{"mcpServers":{"plugin_acme_server_":{"command":"old","_piClaudeMarketplace":{"plugin":"old","marketplace":"catalog"}}}}';
+    await writeSource(locations.mcpAdapterJsonPath, bytes);
+
+    // act
+    const preview = await prepareAcme(locations, cwd, "old");
+
+    // assert
+    assert.deepStrictEqual(preview.result.stagedNames, ["server"]);
+    await assert.rejects(prepareAcme(locations, cwd, "different"), McpServerCollisionError);
+    assert.equal(await readFile(locations.mcpAdapterJsonPath, "utf8"), bytes);
   });
 
   test("AFILE-05: a marker-less full definition in the target file refuses", async (t) => {

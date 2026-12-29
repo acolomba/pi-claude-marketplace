@@ -531,7 +531,10 @@ function adapterSubstitution(input: StageMcpInput): {
  * servers to stage or rename (AFILE-02), and `McpServerCollisionError` when another
  * source defines a new key in full.
  */
-export async function prepareStageMcpServers(input: StageMcpInput): Promise<PreparedMcpStaging> {
+export async function prepareStageMcpServers(
+  input: StageMcpInput,
+  outgoingPlugin?: string,
+): Promise<PreparedMcpStaging> {
   const { locations, cwd, marketplaceName, pluginName } = input;
   const { servers, blocked } = partitionOptionBlocked(input);
   const blockedNotices = optionBlockedNotices(blocked, locations.scope, pluginName);
@@ -566,7 +569,15 @@ export async function prepareStageMcpServers(input: StageMcpInput): Promise<Prep
     const check = {
       names: newKeys,
       ours: before.ours,
-      theirs: before.theirs,
+      // Uninstall restores only override stubs. Other definitions, including
+      // those in other adapter sources, still own their generated keys.
+      theirs: outgoingPlugin
+        ? Object.fromEntries(
+            Object.entries(before.theirs).filter(
+              ([, entry]) => !isOwnedBy(entry, outgoingPlugin, marketplaceName),
+            ),
+          )
+        : before.theirs,
       targetPath: locations.mcpAdapterJsonPath,
       pluginName,
       marketplaceName,

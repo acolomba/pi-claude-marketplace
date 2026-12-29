@@ -118,7 +118,12 @@ import {
 import { earlierReleaseNote, type PassedOverRelease } from "../../domain/engine-range.ts";
 import { sourceManifestBoundary } from "../../domain/manifest-containment.ts";
 import { loadMarketplaceManifestDocument } from "../../domain/manifest.ts";
-import { assertRecordedMarketplaceName, componentPrefix } from "../../domain/name.ts";
+import {
+  assertRecordedMarketplaceName,
+  componentPrefix,
+  foldedMcpServerKey,
+  generatedMcpServerKey,
+} from "../../domain/name.ts";
 import {
   requirePartialInstallable,
   requireInstallable,
@@ -1177,18 +1182,55 @@ export async function previewInstall(
   );
   await assertWorkflowNamesFree(state, locations, opts, generatedNames.workflows);
   if (opts.previewOwners) {
-    reservePreviewNames(opts.previewOwners, `${opts.plugin}@${opts.marketplace}`, generatedNames);
+    const input = mcpStagingInput(opts, {
+      locations,
+      stateSnapshot: state,
+      resolved: preflight.installable,
+      pluginDataDir: await locations.pluginDataDir(opts.marketplace, opts.plugin),
+    });
+    const prepared = await prepareStageMcpServers(input, opts.replaces?.plugin);
+    reservePreviewNames(opts.previewOwners, `${opts.plugin}@${opts.marketplace}`, {
+      ...generatedNames,
+      servers: prepared.result.stagedNames.map((name) =>
+        foldedMcpServerKey(generatedMcpServerKey(input.prefix, name)),
+      ),
+    });
   }
 
   return preflight.resolvedSha;
 }
 
+function mcpStagingInput(
+  opts: InstallLedgerOptions,
+  installCtx: Pick<
+    InstallLedgerContext,
+    "locations" | "stateSnapshot" | "resolved" | "pluginDataDir"
+  >,
+) {
+  return {
+    locations: installCtx.locations,
+    cwd: opts.cwd,
+    marketplaceName: opts.marketplace,
+    pluginName: opts.plugin,
+    prefix: componentPrefix(opts.plugin, installCtx.resolved),
+    previousPrefix: previousPrefixOf(installCtx.stateSnapshot, opts),
+    servers: installCtx.resolved.mcpServers,
+    pluginRoot: installCtx.resolved.pluginRoot,
+    pluginData: installCtx.pluginDataDir,
+    sourcePath: `${installCtx.resolved.pluginRoot}#mcpServers`,
+    description: installCtx.resolved.description,
+    env: opts.env,
+    // D-PG10-21: a server that names an option with no value is left out.
+    options: declaredOptions(resolveOptions(installCtx.resolved.declaredUserConfig)),
+  };
+}
+
 function reservePreviewNames(
   owners: Map<string, string>,
   plugin: string,
-  names: DiscoveredGeneratedNames,
+  names: DiscoveredGeneratedNames & { readonly servers: readonly string[] },
 ): void {
-  for (const kind of ["skills", "commands", "agents", "workflows"] as const) {
+  for (const kind of ["skills", "commands", "agents", "workflows", "servers"] as const) {
     for (const name of names[kind]) {
       const key = kind + ":" + name;
       const owner = owners.get(key);
@@ -1806,22 +1848,7 @@ async function runInstallLedgerBody(
   const mcpPhase: Phase<InstallLedgerContext> = {
     name: "mcp",
     do: async (installCtx) => {
-      const prep = await prepareStageMcpServers({
-        locations: installCtx.locations,
-        cwd: installCtx.cwd,
-        marketplaceName: installCtx.marketplace,
-        pluginName: installCtx.plugin,
-        prefix: componentPrefix(installCtx.plugin, installCtx.resolved),
-        previousPrefix: previousPrefixOf(installCtx.stateSnapshot, opts),
-        servers: installCtx.resolved.mcpServers,
-        pluginRoot: installCtx.resolved.pluginRoot,
-        pluginData: installCtx.pluginDataDir,
-        sourcePath: `${installCtx.resolved.pluginRoot}#mcpServers`,
-        description: installCtx.resolved.description,
-        env: opts.env,
-        // D-PG10-21: a server that names an option with no value is left out.
-        options: declaredOptions(resolveOptions(installCtx.resolved.declaredUserConfig)),
-      });
+      const prep = await prepareStageMcpServers(mcpStagingInput(opts, installCtx));
       installCtx.mcpReplacement = await replacePreparedMcp(prep);
       const result = prep.result;
       installCtx.stagedMcpServerNames = result.recorded.map((r) => r.generatedName);
