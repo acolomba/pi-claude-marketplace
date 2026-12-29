@@ -547,6 +547,96 @@ Feature: Plugin autoapply
       | id            |
       | demo@fixtures |
 
+  Scenario Outline: Inherit leaves the chosen file without an Autoapply key
+    Given the marketplace "fixtures" is published as a dir source
+    Given the marketplace "fixtures" is added to the <scope> scope
+    Given the marketplace "fixtures" is added to the <other scope> scope
+    Given a config in scope <scope> and layer <layer>, with this text:
+      """
+      {"autoapply":<setting>,"future":"kept"}
+      """
+    Given a config in scope <scope> and layer <sibling>, with this text:
+      """
+      { "autoapply" : true }
+      """
+    Given the installation record bytes of the <scope> scope are remembered
+    Given the config bytes of the <other scope> scope are remembered
+    Given the installation record bytes of the <other scope> scope are remembered
+    When the user runs "/claude:plugin autoapply <arguments>"
+    Then the result has these fields:
+      | kind         | autoapply-status                      |
+      | severity     | info                                  |
+      | needs reload | false                                 |
+      | enabled      | true                                  |
+      | source scope | <scope>                               |
+      | source file  | <source>                              |
+      | files        | [{"scope":"<scope>","file":"<file>"}] |
+    Then the "<file>" file of the <scope> scope holds this text:
+      """
+      {
+        "future": "kept"
+      }
+
+      """
+    Then the "<source>" file of the <scope> scope holds this text:
+      """
+      { "autoapply" : true }
+      """
+    Then the installation record bytes of the <scope> scope are unchanged
+    Then the config bytes of the <other scope> scope are unchanged
+    Then the installation record bytes of the <other scope> scope are unchanged
+
+    Examples:
+      | arguments                       | scope   | layer | file                      | setting | sibling | source                    | other scope |
+      | inherit                         | user    | base  | claude-plugins.json       | false   | local   | claude-plugins.local.json | project     |
+      | --scope user inherit            | user    | base  | claude-plugins.json       | true    | local   | claude-plugins.local.json | project     |
+      | inherit --local                 | user    | local | claude-plugins.local.json | false   | base    | claude-plugins.json       | project     |
+      | inherit --scope project         | project | base  | claude-plugins.json       | true    | local   | claude-plugins.local.json | user        |
+      | --scope project --local inherit | project | local | claude-plugins.local.json | false   | base    | claude-plugins.json       | user        |
+
+  Scenario Outline: Inherit does not create or replace an absent setting
+    Given a config in scope user and layer local, with this text:
+      """
+      {  "future": "kept" }
+      """
+    Given the config bytes of the user scope are remembered
+    Given the config bytes of the project scope are remembered
+    When the user runs "/claude:plugin autoapply <arguments>"
+    Then the result has these fields:
+      | kind         | autoapply-status                      |
+      | severity     | info                                  |
+      | needs reload | false                                 |
+      | enabled      | false                                 |
+      | files        | [{"scope":"<scope>","file":"<file>"}] |
+    Then the config bytes of the user scope are unchanged
+    Then the config bytes of the project scope are unchanged
+
+    Examples:
+      | arguments                       | scope   | file                      |
+      | inherit                         | user    | claude-plugins.json       |
+      | --local inherit                 | user    | claude-plugins.local.json |
+      | inherit --local --scope project | project | claude-plugins.local.json |
+
+  Scenario: Inherit keeps a plugin installed when its base config is missing
+    Given the marketplace "fixtures" is published as a dir source
+    Given the marketplace "fixtures" offers these plugins:
+      | name | version |
+      | demo | 1.0.0   |
+    Given the marketplace "fixtures" is added to the project scope
+    Given the user has run "/claude:plugin install demo@fixtures --scope project"
+    Given the user has deleted the config files of the project scope
+    Given the files of the project scope are remembered
+    Given the config bytes of the user scope are remembered
+    When the user runs "/claude:plugin autoapply inherit --scope project"
+    Then the result has these fields:
+      | kind         | autoapply-status                                   |
+      | severity     | info                                               |
+      | needs reload | false                                              |
+      | enabled      | false                                              |
+      | files        | [{"scope":"project","file":"claude-plugins.json"}] |
+    Then the files of the project scope are unchanged
+    Then the config bytes of the user scope are unchanged
+
   Scenario: Autoapply refuses to write a config that is not valid and reports it as the load does
     Given a config in scope user and layer base, with this text:
       """

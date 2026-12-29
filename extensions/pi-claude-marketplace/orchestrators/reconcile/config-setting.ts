@@ -1,7 +1,7 @@
 // orchestrators/reconcile/config-setting.ts
 //
 // The locked write of one setting into one config file, which `autoapply
-// on|off` (AAP-04) and `configure` (D-PO1-07) share, and the messages for a
+// on|off|inherit` (AAP-04) and `configure` (D-PO1-07) share, and the messages for a
 // write that must not run.
 //
 // D-03: while any of the four config files is invalid, nothing is written, and
@@ -19,7 +19,6 @@
 
 import { mkdir } from "node:fs/promises";
 
-import { loadConfig } from "../../persistence/config-io.ts";
 import { loadAutoapplyFiles, loadMergedScopeConfig } from "../../persistence/config-merge.ts";
 import { locationsFor } from "../../persistence/locations.ts";
 import { loadState } from "../../persistence/state-io.ts";
@@ -53,6 +52,8 @@ export interface ConfigWriteTarget {
   readonly loc: ScopedLocations;
   /** The base or the local config of `loc`. */
   readonly filePath: string;
+  /** Inherit cannot create a base file when a recorded install has lost it. */
+  readonly clearAutoapply?: boolean;
 }
 
 /** Why the write did not run. */
@@ -110,15 +111,21 @@ export async function writeConfigUnderLock<Written>(
         return { kind: "invalid", files };
       }
 
-      if (filePath === loc.baseConfigJsonPath) {
+      const current = files.find((file) => file.filePath === filePath && file.scope === loc.scope);
+      if (current === undefined) {
+        throw new Error("The target is not a config file of the locked scope.");
+      }
+
+      const config = current.result.status === "valid" ? current.result.config : {};
+      const absent = target.clearAutoapply === true && !Object.hasOwn(config, "autoapply");
+      if (filePath === loc.baseConfigJsonPath && !absent) {
         const refusal = await baseWriteRefusal(loc);
         if (refusal !== undefined) {
           return refusal;
         }
       }
 
-      const current = await loadConfig(filePath);
-      const written = await write(current.status === "valid" ? current.config : {}, assertLockHeld);
+      const written = await write(config, assertLockHeld);
       return { kind: "written", written };
     },
   );

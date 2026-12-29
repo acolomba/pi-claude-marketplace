@@ -54,6 +54,9 @@ Feature: Plugin shared scope roots
       | prune                                     |
       | apply                                     |
       | autoapply on                              |
+      | autoapply inherit                         |
+      | autoapply inherit --scope project --local |
+      | autoapply --local --scope project inherit |
       | import                                    |
       | browse                                    |
       | bootstrap                                 |
@@ -89,17 +92,24 @@ Feature: Plugin shared scope roots
       | scope-roots-refused | error    | false        | shared   |
     Then the files of the project scope are unchanged
 
-  Scenario: Reset refuses a shared store whose records are of another generation, with the scope-roots refusal (ISO-05, GEN-03)
+  Scenario Outline: The command "<command>" refuses a shared store of another generation with the scope-roots refusal (ISO-05, GEN-03)
     Given the marketplace "fixtures" is added to the project scope
     Given the user has run "/claude:plugin install demo@fixtures --scope project"
     Given the installation record of the project scope is rewritten with a schema version this release does not read
     Given pi runs with its agent folder at this project's .pi folder
     Given the files of the project scope are remembered
-    When the user runs "/claude:plugin reset"
+    When the user runs "/claude:plugin <command>"
     Then the command reports these results:
       | kind                | severity | needs reload | relation |
       | scope-roots-refused | error    | false        | shared   |
     Then the files of the project scope are unchanged
+    Then the command result contains no absolute sandbox path
+
+    Examples:
+      | command                                   |
+      | reset                                     |
+      | autoapply inherit                         |
+      | autoapply --local --scope project inherit |
 
   Scenario: Listing a shared store whose records are of another generation warns first, then refuses for the user scope only (ISO-01, GEN-03)
     Given the marketplace "fixtures" is added to the project scope

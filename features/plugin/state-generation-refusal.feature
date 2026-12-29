@@ -36,6 +36,7 @@ Feature: Plugin state generation refusal
       | state-generation-refused | error    | false        | project | {newer schema version} |
     Then the files of the project scope are unchanged
     Then the config and installation record bytes of the user scope are unchanged
+    Then the command result contains no absolute sandbox path
 
     Examples:
       | command                                      |
@@ -54,6 +55,9 @@ Feature: Plugin state generation refusal
       | pending                                      |
       | apply                                        |
       | autoapply                                    |
+      | autoapply inherit                            |
+      | autoapply inherit --scope project --local    |
+      | autoapply --local --scope project inherit    |
       | import                                       |
       | browse                                       |
       | bootstrap                                    |
