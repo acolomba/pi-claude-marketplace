@@ -659,20 +659,29 @@ Feature: Plugin autoapply
       { "autoapply": 1 }
       """
 
-  Scenario Outline: Autoapply rejects an argument other than on or off
+  Scenario Outline: Autoapply rejects an argument other than on, off or inherit
+    Given a config in scope user and layer base, with this text:
+      """
+      { "autoapply": false }
+      """
+    Given the config bytes of the user scope are remembered
+    Given the config bytes of the project scope are remembered
     When the user runs "/claude:plugin autoapply <arguments>"
     Then the result has these fields:
-      | kind         | usage-error                                                                 |
-      | severity     | error                                                                       |
-      | needs reload | false                                                                       |
-      | message      | <message>                                                                   |
-      | usage        | Usage: /claude:plugin autoapply [on\|off] [--scope user\|project] [--local] |
+      | kind         | usage-error                                                                          |
+      | severity     | error                                                                                |
+      | needs reload | false                                                                                |
+      | message      | <message>                                                                            |
+      | usage        | Usage: /claude:plugin autoapply [on\|off\|inherit] [--scope user\|project] [--local] |
+    Then the config bytes of the user scope are unchanged
+    Then the config bytes of the project scope are unchanged
 
     Examples:
-      | arguments | message                  |
-      | true      | Unknown argument "true". |
-      | on off    | Too many arguments.      |
-      | --bogus   | Unknown flag: "--bogus". |
+      | arguments   | message                  |
+      | true        | Unknown argument "true". |
+      | on off      | Too many arguments.      |
+      | inherit off | Too many arguments.      |
+      | --bogus     | Unknown flag: "--bogus". |
 
   Scenario: Autoapply on writes nothing while another config is invalid and reports that config as the load does
     Given a config in scope project and layer local, with this text:

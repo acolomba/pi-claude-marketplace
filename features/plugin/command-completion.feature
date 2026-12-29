@@ -19,6 +19,7 @@ Feature: Plugin command completion
     Examples:
       | command                | result                                                                                                                                                                                                |
       | autoapply              | Autoapply: off (default)\n\nclaude-plugins.json [user]: not set\nclaude-plugins.local.json [user]: not set\nclaude-plugins.json [project]: not set\nclaude-plugins.local.json [project]: not set |
+      | autoapply inherit      | Autoapply: off (default)\n\nclaude-plugins.json [user]: not set                                                                                                                                       |
       | update                 | Plugin update: nothing to update                                                                                                                                                                      |
       | reinstall              | ● fixtures [project]\n  ● demo v1.0.0 (reinstalled)\n\nPlugin reinstall: 1 success\n\n/reload to pick up changes                                                                                      |
       | list                   | ● fixtures [project]\n  ● demo v1.0.0 (installed)\n\nPlugin list: 1 success                                                                                                                           |
@@ -38,6 +39,39 @@ Feature: Plugin command completion
       | argument |
       | on       |
       | off      |
+      | inherit  |
+
+  Scenario: Tab completes inherit and Enter clears only Project Local
+    Given a config in scope project and layer base, with this text:
+      """
+      { "autoapply": false }
+      """
+    Given a config in scope project and layer local, with this text:
+      """
+      { "autoapply": true, "future": "kept" }
+      """
+    Given the config bytes of the user scope are remembered
+    When the user types "/claude:plugin autoapply --scope project --local inh" in pi's terminal and presses "Tab"
+    Then pi's terminal waits with "/claude:plugin autoapply --scope project --local inherit" typed and no menu
+    When the user types "" in pi's terminal and presses "Enter"
+    Then pi's terminal shows this result of the command:
+      """
+      Autoapply: off (claude-plugins.json [project])
+
+      claude-plugins.local.json [project]: not set
+      """
+    Then the "claude-plugins.local.json" file of the project scope holds this text:
+      """
+      {
+        "future": "kept"
+      }
+
+      """
+    Then the "claude-plugins.json" file of the project scope holds this text:
+      """
+      { "autoapply": false }
+      """
+    Then the config bytes of the user scope are unchanged
 
   Scenario: Tab inserts the only argument a command can take
     Given the marketplace "fixtures" is published as a dir source
@@ -51,6 +85,7 @@ Feature: Plugin command completion
       | argument |
       | on       |
       | off      |
+      | inherit  |
     When the user types " off --scope project" in pi's terminal and presses "Enter"
     Then pi's terminal shows this result of the command:
       """

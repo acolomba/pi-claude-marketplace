@@ -619,10 +619,8 @@ export function runsAsTyped(typed: string, suggestions: readonly AutocompleteIte
 }
 
 /**
- * AAP-04: `on` and `off` after `autoapply`. Anywhere else no completion makes
- * sense -- Pi-tui contract requires `null` there, NOT `[]` (the latter would
- * suppress the file-completion fallback when irrelevant; null lets Pi-tui try
- * other providers).
+ * AAP-04: Offer values only for the first argument of `autoapply`.
+ * Return `null` elsewhere so Pi can try other providers.
  */
 function autoapplyValueCompletions(
   positionals: readonly string[],
@@ -633,7 +631,7 @@ function autoapplyValueCompletions(
     return null;
   }
 
-  return ["on", "off"]
+  return ["on", "off", "inherit"]
     .filter((value) => value.startsWith(current))
     .map((label) => ({ label, value: `${headPrefix}${label} ` }));
 }
