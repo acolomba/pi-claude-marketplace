@@ -132,19 +132,21 @@ The scenarios whose titles say "asks again", "asks before" or "did not show" pub
 
 ### Check what Reinstall deletes
 
-The scenarios are in `features/plugin/tui/reinstall.feature`. The first command runs the two that the pin shares.
+Run the shared steps of `features/plugin/tui/reinstall.feature` on the pin before the Pi scenarios.
 
 ```sh
-node scripts/tui-scenarios.mjs '^(The form of a reinstall|Reinstall names both)'
+node scripts/tui-scenarios.mjs '^(The form of a reinstall|Reinstall names both|Reinstall asks again)'
 npm run test:cucumber:profile -- --profile adapter features/plugin/tui/reinstall.feature --parallel 4
-node scripts/tui-compare.mjs --case R31-form,R33-moves,R33-moves-60x20-dark-color
+node scripts/tui-compare.mjs --case R31-form,R33-moves,R33-moves-60x20-dark-color,R34-offer
 ```
 
 A reinstall deletes the saved data unless `Keep data` is on. The form must open on that box, with the box off, and `Enter` there must start nothing. The pin has no files, so only Pi can show what happened to them. "Reinstall deletes or keeps the saved data as chosen" reads the data folder and the staged files on disk. "A reinstall that fails keeps the saved data" holds the lock of the scope. "Reinstall needs no network" counts the requests at a git host that answers 503.
 
+In R34-offer, the fixture changes the offer after the form opens (D-PBT-10). A new omission must bring the form back with `Keep data` unchanged. Check both versions and the newly omitted hook. Escape must leave the saved file in place. An automatic marketplace update can omit components without that question. MU6-auto-omissions requires a warning in the result and the omitted kinds in Messages.
+
 ### Check what Update plugins leaves out
 
-The scenarios are in `features/plugin/tui/bulk.feature`. The first command runs the five that the pin shares.
+Run these checks for `features/plugin/tui/bulk.feature`.
 
 ```sh
 node scripts/tui-scenarios.mjs '^(Installed has its actions|Update plugins)'
@@ -158,17 +160,43 @@ The pin holds no plugin back, and its updates never fail or stop early. So three
 
 ### Check what Reinstall plugins and Prune delete
 
-The scenarios of `Reinstall plugins` are in `features/plugin/tui/bulk.feature`, and those of `Prune unused dependencies` in `features/plugin/tui/prune.feature`. The first command runs the seven that the pin shares.
+Use `features/plugin/tui/bulk.feature` for `Reinstall plugins` and `features/plugin/tui/prune.feature` for `Prune unused dependencies`.
 
 ```sh
-node scripts/tui-scenarios.mjs '^(Reinstall plugins|The form of a prune|A dry run names|A prune removes unused|A prune with nothing)'
-npm run test:cucumber:profile -- --profile adapter features/plugin/tui/bulk.feature features/plugin/tui/prune.feature --parallel 4
-node scripts/tui-compare.mjs --case B8-installed,B8-market,B9-disabled,P30-form,P31-dry,P32-prune,P32-none
+node scripts/tui-scenarios.mjs '^(Reinstall plugins|The form of a prune|A dry run names|A prune removes unused|A prune with nothing|Prune refuses a new orphan|Retry asks before reinstalling)'
+npm run test:cucumber:profile -- --profile adapter features/plugin/tui/bulk.feature features/plugin/tui/prune.feature features/plugin/tui/retry.feature --parallel 4
+node scripts/tui-compare.mjs --case B8-installed,B8-market,B9-disabled,P30-form,P31-dry,P32-prune,P32-none,P34-changed,B10-confirm,Y36-confirm
 ```
 
 Both commands delete saved data. The form of `Reinstall plugins` must open on `Keep data`, with the box off, and `Enter` there must start nothing. The form of a prune must say that the saved data goes, and a dry run must leave every file of both scopes as it was. The pin has no files, so only Pi can show this.
 
-Four scenarios of a prune run only in Pi. They keep a plugin that the user installed and a dependency of a disabled plugin, hold the lock of the scope, break a manifest, and change what is unused after a dry run.
+P34-changed replaces the old case that allowed a prune to expand after a dry run. The pin previews `old@tools`. In Pi, another command leaves `fresh@tools` unused. Prune must refuse both until a new dry run and a fresh prune. A smaller set can proceed. The browser remembers a preview by scope across visits in one session. The typed `prune --dry-run` does not limit a later typed command.
+
+Y36-confirm and B10-confirm require a new decision about deleting data on Retry (D-PBT-09). Inspect the remaining plugin names, scope and configuration before submitting. The D09 cases make saved data read-only and require the warning to identify the affected plugins. Inspect the files even when the command succeeds.
+
+### Replay the reviewed differences
+
+Use the [case record](../.planning/phases/06-marketplace-management/06-CASES.md) to find where each shared route ends. The pin runs the common steps. Only Pi can change a declaration from another session, hold a lock or read the saved files. Keep the first differing frames apart from the clean run. Use local fixtures and invented values because recordings include keystrokes.
+
+```sh
+node scripts/tui-scenarios.mjs
+node scripts/tui-compare.mjs --case RM5-warns,RM4,AU6
+node scripts/tui-compare.mjs --case DC1,DC3,RT1,RT2,AU7-enable-local,AU8,W5-closed,MU6-auto-omissions
+node scripts/tui-compare.mjs --case U5-uncheck,U5-empty,E-ctrl-a,AW1-base,AW1-local,AW1-both,AW2,AW3,H3-model
+node scripts/tui-compare.mjs --case OC2,OC3,OC4,OC5,OC6,OC7,OC8,OC9,OC10,OC11,OC12
+npm run test:cucumber:profile -- --profile adapter features/plugin/tui --parallel 2 \
+  --name '^(Removing a marketplace asks again|A dependency that another plugin needs keeps|A scope that fails|An undeclared marketplace|Autoupdate Retry|Space removes|Ctrl\+A moves|Install warns|Retry asks again when Local|Uninstall asks again|Removal keeps its confirmation|A retained marketplace|Closing during a marketplace|A successful automatic update|Removing the last selected|A batch identifies|An install keeps the agent)'
+npm run test:cucumber:profile -- --profile adapter features/plugin/tui/configure.feature
+npm run test:cucumber:profile -- --profile adapter features/plugin/model-tools.feature features/plugin/enable.feature features/plugin/install-dependencies.feature \
+  --name '^(A mapped agent|Enable restores the model|An agent keeps its model|Promoting )'
+```
+
+- RM5-warns opens the removal question on both terminals. The pin treats `lib@tools` as a Local declaration. In Pi, the Base declaration stands alone. Add `two@spare` after the question opens. The first confirmation must leave both scopes intact and select Cancel again. Confirm the new list, reload and run Apply. Both dependents lose their dependency and Apply disables them. DC1 and DC3 cover Uninstall and a change of order alone (D-PBT-13).
+- RM4 keeps a dependency that another plugin needs. RT1 and RT2 check that the marketplace still names both plugins after Messages clears and refreshes the reason on reentry (D-PBT-14).
+- AU6 and AU7 cover a User failure after Project succeeds. Retry must leave Project alone. AU8 fails in Project before User starts, so both remain eligible. W5-closed checks that a running change finishes and leaves a result after close (D-PBT-12). Each scope has its own lock. A Base write can succeed before a Local write fails. Bootstrap holds the User lock while it reads Project. A later Project change can still race that write.
+- U5-uncheck and U5-empty exercise Space in Selected plugins. E-ctrl-a moves to the start of the search. Down then Ctrl+A opens Actions (D-PBT-15).
+- AW1 through AW3 check which layer disables the plugin on Apply, even on Retry and in a batch. H3-model uses automatic model selection. Compare agent files after re-enabling, the recorded commit for a git dependency and the installed version for a local folder (D-PBT-11).
+- OC2 through OC12 exercise the Pi form after a single install, on demand and on explicit Enable. Check that an optional-only install, a marked install and Space on Installed skip it. A secret must remain masked and an untouched value must survive Save (D-PBT-16 through D-PBT-18).
 
 ### Replay a changed case
 
@@ -212,7 +240,7 @@ Review the changed rows and the failures before you copy the candidate into the 
 
 ### Repeat the full comparison
 
-The current 478 cases generate 7,642 primary folders and 16 restored siblings, for 7,658 folders in total. Allow about 30 GB of free disk space. A single run takes about two hours. Start it in the background and keep its output. To split it, divide the primary folder names among concurrent runs with `--case`. Each `K10-refuse` folder automatically brings its `K10-refuse-restored` sibling. Leave those restored names out of your selections.
+The 516 visual cases generate 8,250 primary folders and 16 restored siblings, for 8,266 folders in total. The 14 admission cases check command behavior outside the matrix. The 530 production cases run under the adapter profile (528 examples), the builtin profile (23 examples) or both. Allow about 30 GB of free disk space. A single run takes about two hours. Start it in the background and keep its output. To split it, divide the primary folder names among concurrent runs with `--case`. Each `K10-refuse` folder automatically brings its `K10-refuse-restored` sibling. Leave those restored names out of your selections.
 
 Run this from the repository root with all the parts of one comparison. It derives the expected folders from the current journeys and checks that each appears exactly once and passed every planned transition. Omit the file arguments to print just the inventory.
 
