@@ -86,6 +86,13 @@ export function createInstallPlugin(
     completionCache,
     INSTALL_PLANNING,
     INSTALL_FILE_CAPABILITIES,
+    createInstallMissingDependencyLedger(
+      transaction,
+      hooksRouting,
+      completionCache,
+      INSTALL_FILE_CAPABILITIES,
+      env,
+    ),
     env,
   );
   return withTransportContext(install, newTransportContext);

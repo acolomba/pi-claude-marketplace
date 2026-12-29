@@ -21,6 +21,7 @@ import type {
   PluginInstalledMessage,
   PluginPartiallyInstalledMessage,
   PluginUpdatedMessage,
+  PluginUpdateSkippedMessage,
 } from "../shared/notification-types.ts";
 import type { DegradeKind } from "../shared/notify-reasons.ts";
 import type { DiscoveryWarning, StagingWarning } from "../shared/staging-warnings.ts";
@@ -370,6 +371,13 @@ export interface MovedDependency {
   readonly marketplace: string;
   readonly row: UpdateDependencyRow;
 }
+
+/** Rows of a separately attempted optional dependency. */
+export type OptionalDependencyRow =
+  | PluginInstalledMessage
+  | PluginPartiallyInstalledMessage
+  | PluginUpdateSkippedMessage
+  | PluginFailedMessage;
 
 /**
  * UPD-DEP-D1: a row for a dependency an update or install changed for the

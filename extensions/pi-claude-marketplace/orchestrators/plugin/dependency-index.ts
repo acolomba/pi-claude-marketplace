@@ -85,6 +85,7 @@ import {
   installedCopyReadOptions,
   readDependencyDeclaration,
   readInstalledCopyDeclaration,
+  readInstalledCopyOptional,
 } from "./dependency-declaration-read.ts";
 
 import type { DeclaredDependency } from "../../domain/dependencies.ts";
@@ -458,6 +459,43 @@ async function readInstalledCopy(
     }),
     ...(options.reader !== undefined && { reader: options.reader }),
   });
+}
+
+/**
+ * D-CPL5-07: what one installed record lists as optional, read from the copy
+ * it installed and from no marketplace entry. A copy that is gone, or that has
+ * no `plugin.json`, lists nothing. A copy that is there and cannot be used
+ * fails as a declaration does (D-05-07), because a damaged file may hide a
+ * listing.
+ */
+export async function readRecordOptionalDependencies(
+  options: Pick<ScopeDeclarationDetailOptions, "locations" | "reader">,
+  marketplace: MarketplaceStateRecord,
+  name: string,
+): Promise<RecordDeclarations> {
+  const record = ownValue(marketplace.plugins, name);
+  if (record === undefined) {
+    return { ok: true, declared: [] };
+  }
+
+  const read = await readInstalledCopyOptional(
+    {
+      ...installedCopyReadOptions(record, {
+        marketplaceRoot: marketplace.marketplaceRoot,
+        pluginClonesDir: options.locations.pluginClonesDir,
+      }),
+      ...(options.reader !== undefined && { reader: options.reader }),
+    },
+    marketplace.name,
+  );
+  switch (read.kind) {
+    case "absent":
+      return { ok: true, declared: [] };
+    case "unusable":
+      return unusableDeclaration(`${name}@${marketplace.name}`, read);
+    case "found":
+      return addressedDeclarations(read.dependencies, marketplace, false);
+  }
 }
 
 /** The `name@marketplace` key one addressed declaration names. */

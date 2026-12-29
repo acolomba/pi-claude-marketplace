@@ -36,6 +36,7 @@ import type {
   PluginPartiallyInstalledMessage,
   PluginSkippedMessage,
   PluginUpdatedMessage,
+  PluginUpdateSkippedMessage,
 } from "../../shared/notification-types.ts";
 import type { CommandContext } from "../../shared/notify-context.ts";
 import type { Scope } from "../../shared/types.ts";
@@ -48,6 +49,7 @@ import type {
   Unmaterialized,
 } from "./install-cascade.ts";
 import type { InstallMsg } from "./install.messaging.ts";
+import type { OptionalDependencyRows } from "./optional-dependencies.ts";
 import type { LedgerDegradationSignals } from "./shared.ts";
 
 /**
@@ -113,7 +115,8 @@ type CascadeMemberStatus = InstallMsg["status"] | "skipped" | "updated";
  * install's, so a materialized dependency that staged agents or MCP servers
  * fires the same `{requires pi-...}` marker an ordinary install row does.
  */
-export type CascadeMsg = InstallMsg | PluginSkippedMessage | PluginUpdatedMessage;
+export type CascadeMsg =
+  InstallMsg | PluginUpdateSkippedMessage | PluginSkippedMessage | PluginUpdatedMessage;
 
 /**
  * D-04 / D-05: the cascade's `CommandContext`. The label is install's own --
@@ -312,6 +315,7 @@ export function composeCascadeMemberRows(args: {
   readonly scope: Scope;
   readonly rootKey: string;
   readonly rootRow: InstallMsg;
+  readonly optional?: Pick<OptionalDependencyRows, "rows">;
   readonly installed: readonly CascadeInstalledRow[];
   readonly alreadyInstalled: readonly CascadeSkippedMember[];
   readonly probe: SoftDepStatus;
@@ -321,7 +325,7 @@ export function composeCascadeMemberRows(args: {
   readonly notes?: GitHubCloneNotes | undefined;
 }): readonly CascadeMsg[] {
   const rootRow = withCloneNote(args.rootRow, args.notes, args.rootKey);
-  const rows: CascadeMsg[] = [rootRow, ...(args.moved ?? [])];
+  const rows: CascadeMsg[] = [rootRow, ...(args.moved ?? []), ...(args.optional?.rows ?? [])];
   for (const member of args.installed) {
     if (member.key === args.rootKey) {
       continue;

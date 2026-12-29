@@ -25,10 +25,10 @@ import {
   cascadeFailureCause,
   composeCascadeFailureMessage,
   composeCascadeMemberRow,
+  composeCascadeMemberRows,
 } from "./install-cascade.messaging.ts";
 import { runInstallLedger } from "./install-outcome.ts";
 import {
-  INSTALL_CONTEXT,
   classifyEntityShapeError,
   classifyInstallFailure,
   composeInstallFailureMessage,
@@ -78,6 +78,7 @@ import type {
   InstallLedgerSummary,
   InstallPluginNotifications,
 } from "./install-outcome.ts";
+import type { OptionalDependencyRows } from "./optional-dependencies.ts";
 import type { surfaceDiscoveryWarnings } from "./staging-diagnostics.ts";
 
 export interface ResultInstallOptions extends CascadeInstallOptions {
@@ -578,8 +579,10 @@ export function promotedRowOutcome(args: {
   readonly notes?: GitHubCloneNotes | undefined;
   /** D-MF-04: the marketplaces the install added to the target scope. */
   readonly addedMarketplaces?: readonly string[];
+  /** D-CPL5-07: what the optional dependencies of the promoted plugin did. */
+  readonly optional: OptionalDependencyRows;
 }): InstallPluginOutcome {
-  const { ctx, run, marketplace, scope, plugin, promotion, orchestrated } = args;
+  const { ctx, run, marketplace, scope, plugin, promotion, orchestrated, optional } = args;
   const enabled = promotion.materialized.length > 0;
   const outcome: InstallPluginOutcome = {
     status: "installed",
@@ -590,19 +593,24 @@ export function promotedRowOutcome(args: {
     declaresMcp: promotion.declaresMcp,
     declaresWorkflows: promotion.declaresWorkflows,
     promoted: true,
+    ...(optional.postCommitWarnings.length > 0 && {
+      postCommitWarnings: optional.postCommitWarnings,
+    }),
   };
   if (!orchestrated) {
     notifyWithContext(
       ctx,
       run,
-      INSTALL_CONTEXT,
+      CASCADE_CONTEXT,
       [
         {
           name: marketplace,
           scope,
           ...marketplaceBlockClone(args.notes, marketplace),
-          plugins: [
-            composePromotedRow({
+          plugins: composeCascadeMemberRows({
+            scope,
+            rootKey: `${plugin}@${marketplace}`,
+            rootRow: composePromotedRow({
               plugin,
               version: promotion.version,
               ...(promotion.componentNames !== undefined && {
@@ -610,9 +618,13 @@ export function promotedRowOutcome(args: {
               }),
               scope,
               needsReload: enabled,
-              clone: args.notes?.noteFor(`${plugin}@${marketplace}`),
             }),
-          ],
+            installed: [],
+            alreadyInstalled: [],
+            probe: run.softDeps,
+            optional,
+            notes: args.notes,
+          }),
         },
         ...addedMarketplaceBlocks(args.notes, scope, marketplace, args.addedMarketplaces),
       ],

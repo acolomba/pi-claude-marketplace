@@ -2222,3 +2222,25 @@ test("only the dependency with an engine note has a cause", () => {
   assert.equal(noted.cause?.message, "local copy");
   assert.equal(Object.hasOwn(plain, "cause"), false);
 });
+
+test("sorts optional rows among the other cascade members", () => {
+  // arrange
+  const optional = { rows: [{ ...ROOT_ROW, name: "guest@tools" }] } as const;
+
+  // act
+  const rows = composeCascadeMemberRows({
+    scope: "user",
+    rootKey: ROOT_KEY,
+    rootRow: ROOT_ROW,
+    installed: [member({})],
+    alreadyInstalled: [],
+    probe: PROBE_BOTH_LOADED,
+    optional,
+  });
+
+  // assert
+  assert.deepStrictEqual(
+    rows.map((row) => row.name),
+    ["formatter@tools", "guest@tools", "helper"],
+  );
+});
