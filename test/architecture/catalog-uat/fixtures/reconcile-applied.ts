@@ -590,6 +590,99 @@ export const RECONCILE_APPLIED_FIXTURES: FixtureMap = {
       },
     },
 
+    "reconcile-renamed-plugin-moved": {
+      pi: piWithBothLoaded(),
+      message: {
+        kind: "reconcile-applied-cascade",
+        label: "Reconcile",
+        cardinality: "plural",
+        marketplaces: [
+          {
+            name: "mp",
+            scope: "project",
+            plugins: [
+              {
+                name: "deploy-kit",
+                version: "1.0.0",
+                status: "uninstalled",
+                reasons: ["renamed", "data kept"],
+                severity: "info",
+                needsReload: true,
+                cause: new Error('renamed to "deploy-tools" in the marketplace "mp"'),
+              },
+              {
+                name: "deploy-tools",
+                version: "1.1.0",
+                status: "installed",
+                dependencies: [],
+                severity: "info",
+                needsReload: true,
+              },
+            ],
+          },
+        ],
+      },
+    },
+
+    "reconcile-rename-refused": {
+      pi: piWithBothLoaded(),
+      expectedSeverity: "error",
+      message: {
+        kind: "reconcile-applied-cascade",
+        label: "Reconcile",
+        cardinality: "plural",
+        marketplaces: [
+          {
+            name: "mp",
+            scope: "project",
+            plugins: [
+              {
+                name: "deploy-tools",
+                status: "failed",
+                reasons: ["source missing"],
+                severity: "error",
+                needsReload: false,
+                cause: new Error('the plugin "deploy-kit" stays as it is'),
+              },
+            ],
+          },
+        ],
+      },
+    },
+
+    "reconcile-renamed-key": {
+      pi: piWithBothLoaded(),
+      message: {
+        kind: "reconcile-applied-cascade",
+        label: "Reconcile",
+        cardinality: "plural",
+        marketplaces: [
+          {
+            name: "mp",
+            scope: "project",
+            plugins: [
+              {
+                name: "deploy-kit",
+                status: "skipped",
+                reasons: ["renamed"],
+                severity: "info",
+                needsReload: false,
+                cause: new Error('renamed to "deploy-tools" in the marketplace "mp"'),
+              },
+              {
+                name: "deploy-tools",
+                version: "1.1.0",
+                status: "installed",
+                dependencies: [],
+                severity: "info",
+                needsReload: true,
+              },
+            ],
+          },
+        ],
+      },
+    },
+
     // D-PG10-25: an enabled plugin whose install record holds options that do
     // not parse. Its option-dependent parts are refused until the record is written again.
     "reconcile-plugin-options-unreadable": {
