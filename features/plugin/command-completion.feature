@@ -94,7 +94,7 @@ Feature: Plugin command completion
     When the user types "" in pi's terminal and presses "Tab"
     Then pi's terminal waits with "/claude:plugin configure demo@fixtures" typed and no menu
 
-  Scenario: Enter after the plugin of configure lists its options (D-PO3-07)
+  Scenario: Enter opens Configure for a plugin and saves directly with a value (D-PO3-07)
     Given the marketplace "fixtures" is published as a dir source
     Given the marketplace "fixtures" offers these plugins:
       | name | version |
@@ -112,15 +112,16 @@ Feature: Plugin command completion
     Given the marketplace "fixtures" is added to the project scope
     Given the user has run "/claude:plugin install demo@fixtures --scope project"
     When the user types "/claude:plugin configure demo@fixtures" in pi's terminal and presses "Enter"
-    Then pi's terminal shows this result of the command:
+    Then the plugin options show these rows:
       """
-      ● fixtures [project]
-        ● demo
-          ● mode (optional, not set)
-            Mode
-
-      Set values with /claude:plugin configure demo@fixtures KEY=VALUE.
+      Configure demo@fixtures [project]
+      ❯ Mode (mode) · optional, unset
+      Save
+      The mode.
+      ↑↓ Move · Enter Save · Esc Cancel
       """
+    When the user presses "Escape" in the plugin options
+    Then the plugin options close
     When the user types "/claude:plugin configure demo@fixtures mode=slow" in pi's terminal and presses "Enter"
     Then pi's terminal shows this result of the command:
       """
