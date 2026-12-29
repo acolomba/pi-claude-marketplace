@@ -23,6 +23,19 @@ created: "2026-12-29"
 
 The executor ran focused checks for each task. Each plan below links to the evidence for its wave. The verification map gives a repeatable check for each task. Its plan holds the full command, including any additional tests, environment setup and acceptance counts. Each register includes the supply chain check for that plan. See `05-SECURITY.md` for individual mitigations.
 
+## Maintainer review on 2026-12-29
+
+The maintainer confirmed automatic catalog renames and explicit removals, manifest-based names, strict validation, and Git updates tied to declared releases. Ordinary delistings leave orphaned plugins installed. The following decisions amend the original plans. The original summaries record the implementation before review.
+
+| Decision | Current acceptance check | Evidence |
+| --- | --- | --- |
+| D-CPL5-01 | An update changing a component prefix warns with both names and a reminder about references, agent memory and disabled MCP servers. | `features/plugin/update.feature`, `apply.feature`, `autoapply.feature`, `git-source-update.feature` and `test/orchestrators/plugin/update-row.test.ts` |
+| D-CPL5-04 | Warn at startup on the first conflict, a changed holder or blocked plugin and a recurrence after resolution. Keep a stable pair quiet across reloads and simultaneous starts. | `features/hook/lifecycle.feature` and `test/orchestrators/reconcile/hook-conflicts.test.ts` |
+| D-CPL5-06 | Ignore Claude Code version ranges, including for dependencies. Keep explicit dependency constraints and same-version Git holds. Never fetch another tag or release for the ignored field. | `features/plugin/engine-range.feature`, `rename-preflight.feature`, `optional-dependencies.feature`, `git-source-update.feature` and `npm run check:parity` |
+| D-CPL5-07 | Keep uninstalled optional plugins out on updates and resets. Restore disabled entries turned off. An explicit install reverses the decline. | `features/plugin/optional-dependencies.feature`, `test/orchestrators/reset/sweep.test.ts` and `test/persistence/state-io.test.ts` |
+
+The original implementation failed the new tests for warning severity, first startup, installing the latest release and preserving a removal during reset. The focused checks passed after the changes. The comparison against `e3bb548b7` with Fallow reported no new dead code, complexity or duplication. Its test count warning concerns the deleted test for synthetic release bounds in `constraint-fold.test.ts`. D-CPL5-06 removed that search.
+
 ## Per-Task Verification Map
 
 | Task ID | Plan | Wave | Requirement | Threat Ref | Secure Behavior | Test Type | Automated Command | File Exists | Status |
@@ -77,17 +90,17 @@ The executor ran focused checks for each task. Each plan below links to the evid
 | 05-17-01 | [17](05-17-SUMMARY.md) | 17 | PMNF-05, PMNF-06 | [Register 17](05-17-PLAN.md) | From settings.json to the row of an install | Cucumber | `npm run test:cucumber:profile -- --profile adapter features/plugin/partial-install.feature` | yes | green |
 | 05-17-02 | [17](05-17-SUMMARY.md) | 17 | PMNF-05, PMNF-06 | [Register 17](05-17-PLAN.md) | The fields of plugin.json that have no effect | Cucumber | `npm run test:cucumber:profile -- --profile adapter features/plugin/info.feature` | yes | green |
 | 05-17-03 | [17](05-17-SUMMARY.md) | 17 | PMNF-05, PMNF-06 | [Register 17](05-17-PLAN.md) | binaries, the output catalog, the ledger, and the documents | Catalog | `node --import "$PWD/scripts/isolated-pi-home.mjs" --test test/architecture/catalog-uat/catalog-contract.test.ts` | yes | green |
-| 05-18-01 | [18](05-18-SUMMARY.md) | 18 | PMNF-03 | [Register 18](05-18-PLAN.md) | From the engines of a plugin.json to a refused install | Cucumber | `npm run test:cucumber:profile -- --profile adapter features/plugin/engine-range.feature` | yes | green |
-| 05-18-02 | [18](05-18-SUMMARY.md) | 18 | PMNF-03 | [Register 18](05-18-PLAN.md) | The other commands, and a local folder | Cucumber | `npm run test:cucumber:profile -- --profile adapter features/plugin/engine-range.feature` | yes | green |
-| 05-18-03 | [18](05-18-SUMMARY.md) | 18 | PMNF-03 | [Register 18](05-18-PLAN.md) | info, the gate over the release, and the documents | Cucumber | `npm run test:cucumber:profile -- --profile adapter features/plugin/engine-range.feature` | yes | green |
-| 05-19-01 | [19](05-19-SUMMARY.md) | 19 | PMNF-03 | [Register 19](05-19-PLAN.md) | From the engines of a new release to a skipped update | Cucumber | `npm run test:cucumber:profile -- --profile adapter features/plugin/engine-range.feature` | yes | green |
-| 05-19-02 | [19](05-19-SUMMARY.md) | 19 | PMNF-03 | [Register 19](05-19-PLAN.md) | Reinstall, dependencies, pending, and the background update | Cucumber | `npm run test:cucumber:profile -- --profile adapter features/plugin/engine-range.feature` | yes | green |
-| 05-19-03 | [19](05-19-SUMMARY.md) | 19 | PMNF-03 | [Register 19](05-19-PLAN.md) | A pinned commit is judged once, then ledger and documents | Cucumber | `npm run test:cucumber:profile -- --profile adapter features/plugin/engine-range.feature` | yes | green |
-| 05-20-01 | [20](05-20-SUMMARY.md) | 20 | PMNF-03 | [Register 20](05-20-PLAN.md) | Install a tagged release of the named plugin from a git marketplace | Cucumber | `npm run test:cucumber:profile -- --profile adapter features/plugin/submodules.feature` | yes | green |
-| 05-20-02 | [20](05-20-SUMMARY.md) | 20 | PMNF-03 | [Register 20](05-20-PLAN.md) | Install what the selected releases require and keep disabled dependencies at their recorded commit | Cucumber | `npm run test:cucumber:profile -- --profile adapter features/marketplace/background-update.feature` | yes | green |
-| 05-20-03 | [20](05-20-SUMMARY.md) | 20 | PMNF-03 | [Register 20](05-20-PLAN.md) | Tell the user which release was installed and why | Cucumber | `npm run test:cucumber:profile -- --profile adapter features/plugin/engine-range.feature` | yes | green |
-| 05-21-01 | [21](05-21-SUMMARY.md) | 21 | PMNF-03 | [Register 21](05-21-PLAN.md) | Update a plugin to the newest compatible release above its installed version | Cucumber | `npm run test:cucumber:profile -- --profile adapter features/plugin/engine-range.feature` | yes | green |
-| 05-21-02 | [21](05-21-SUMMARY.md) | 21 | PMNF-03 | [Register 21](05-21-PLAN.md) | Restore a recorded release, honor dependency plans and publish the evidence | Cucumber | `npm run test:cucumber:profile -- --profile adapter features/marketplace/background-update.feature` | yes | green |
+| 05-18-01 | [18](05-18-SUMMARY.md) | 18 | PMNF-03 | [Register 18](05-18-PLAN.md) | From the engines of a plugin.json to a refused install | Cucumber | `npm run test:cucumber:profile -- --profile adapter features/plugin/engine-range.feature` | yes | superseded by D-CPL5-06 |
+| 05-18-02 | [18](05-18-SUMMARY.md) | 18 | PMNF-03 | [Register 18](05-18-PLAN.md) | The other commands, and a local folder | Cucumber | `npm run test:cucumber:profile -- --profile adapter features/plugin/engine-range.feature` | yes | superseded by D-CPL5-06 |
+| 05-18-03 | [18](05-18-SUMMARY.md) | 18 | PMNF-03 | [Register 18](05-18-PLAN.md) | info, the gate over the release, and the documents | Cucumber | `npm run test:cucumber:profile -- --profile adapter features/plugin/engine-range.feature` | yes | superseded by D-CPL5-06 |
+| 05-19-01 | [19](05-19-SUMMARY.md) | 19 | PMNF-03 | [Register 19](05-19-PLAN.md) | From the engines of a new release to a skipped update | Cucumber | `npm run test:cucumber:profile -- --profile adapter features/plugin/engine-range.feature` | yes | superseded by D-CPL5-06 |
+| 05-19-02 | [19](05-19-SUMMARY.md) | 19 | PMNF-03 | [Register 19](05-19-PLAN.md) | Reinstall, dependencies, pending, and the background update | Cucumber | `npm run test:cucumber:profile -- --profile adapter features/plugin/engine-range.feature` | yes | superseded by D-CPL5-06 |
+| 05-19-03 | [19](05-19-SUMMARY.md) | 19 | PMNF-03 | [Register 19](05-19-PLAN.md) | A pinned commit is judged once, then ledger and documents | Cucumber | `npm run test:cucumber:profile -- --profile adapter features/plugin/engine-range.feature` | yes | superseded by D-CPL5-06 |
+| 05-20-01 | [20](05-20-SUMMARY.md) | 20 | PMNF-03 | [Register 20](05-20-PLAN.md) | Install a tagged release of the named plugin from a git marketplace | Cucumber | `npm run test:cucumber:profile -- --profile adapter features/plugin/submodules.feature` | yes | superseded by D-CPL5-06 |
+| 05-20-02 | [20](05-20-SUMMARY.md) | 20 | PMNF-03 | [Register 20](05-20-PLAN.md) | Install what the selected releases require and keep disabled dependencies at their recorded commit | Cucumber | `npm run test:cucumber:profile -- --profile adapter features/marketplace/background-update.feature` | yes | superseded by D-CPL5-06 |
+| 05-20-03 | [20](05-20-SUMMARY.md) | 20 | PMNF-03 | [Register 20](05-20-PLAN.md) | Tell the user which release was installed and why | Cucumber | `npm run test:cucumber:profile -- --profile adapter features/plugin/engine-range.feature` | yes | superseded by D-CPL5-06 |
+| 05-21-01 | [21](05-21-SUMMARY.md) | 21 | PMNF-03 | [Register 21](05-21-PLAN.md) | Update a plugin to the newest compatible release above its installed version | Cucumber | `npm run test:cucumber:profile -- --profile adapter features/plugin/engine-range.feature` | yes | superseded by D-CPL5-06 |
+| 05-21-02 | [21](05-21-SUMMARY.md) | 21 | PMNF-03 | [Register 21](05-21-PLAN.md) | Restore a recorded release, honor dependency plans and publish the evidence | Cucumber | `npm run test:cucumber:profile -- --profile adapter features/marketplace/background-update.feature` | yes | superseded by D-CPL5-06 |
 | 05-22-01 | [22](05-22-SUMMARY.md) | 22 | PMNF-03 | [Register 22](05-22-PLAN.md) | From one item in a plugin.json to one more installed plugin | Cucumber | `npm run test:cucumber:profile -- --profile adapter features/plugin/optional-dependencies.feature` | yes | green |
 | 05-22-02 | [22](05-22-SUMMARY.md) | 22 | PMNF-03 | [Register 22](05-22-PLAN.md) | The cases, and the other commands that install | Cucumber | `npm run test:cucumber:profile -- --profile adapter features/plugin/optional-dependencies.feature` | yes | green |
 | 05-22-03 | [22](05-22-SUMMARY.md) | 22 | PMNF-03 | [Register 22](05-22-PLAN.md) | prune knows the optional ones, no other reader does, and the documents | Cucumber | `npm run test:cucumber:profile -- --profile adapter features/plugin/optional-dependencies.feature` | yes | green |
@@ -113,7 +126,7 @@ Existing infrastructure covers all eight requirements. The first wave supplied c
 
 ## Manual-Only Verifications
 
-The phase has automated checks for each requirement. The outstanding maintainer choices concern product policy. The tests exercise the recorded defaults.
+The phase has automated checks for each requirement. The product decisions are recorded above. See `05-UAT.md` for human review of the evidence and terminal appearance.
 
 ## Validation Sign-Off
 

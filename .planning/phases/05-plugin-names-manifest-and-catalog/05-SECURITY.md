@@ -9,6 +9,14 @@ created: "2026-12-29"
 
 # Phase 5 security
 
+## Changes after the original audit
+
+The review on 2026-12-29 retired the engine gates and fallback searches in Plans 18–21 (D-CPL5-06). The original register below documents the audited revision. The runtime no longer parses an engine range, renders a refusal or downloads tags or releases in response to that field. Explicit dependency version constraints retain their existing checks.
+
+- A scope stores declined optional keys separately from the user's config. The state reader and reset reader validate the list. Reset keeps the choices when it clears installation records. A decline cannot authorize an install or bypass a required dependency check.
+- A hook conflict cache holds hashes of the competing keys, scopes and prefix. The reader bounds file size and checks containment. The writer rechecks the cache under the scope lock before an atomic write. Cache contents control notices only. They never choose which hooks run. The tests in `test/orchestrators/reconcile/hook-conflicts.test.ts` cover malformed data, a symlink, concurrent starts and changes of holder. A missing cache can cause a repeat warning and a busy lock can defer it.
+- The component rename warning adds fixed text. Existing display and JSON handling still redact the two prefix values.
+
 ## Trust Boundaries
 
 | Boundary | Description | Data Crossing |
