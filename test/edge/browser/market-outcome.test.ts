@@ -1400,6 +1400,27 @@ describe("removeEnd", () => {
     assert.equal(removeEnd(items, command, []).text, "Marketplace tools is no longer added.");
     assert.equal(removeEnd(items, command, [], done).text, "Removed marketplace tools.");
   });
+  test("a saved data warning keeps the removed record out of Retry", async () => {
+    // arrange
+    const items = await captured((ctx, run) => {
+      notify(ctx, run, {
+        marketplaces: [{ ...removed, severity: "warning" }],
+        advisories: ["Saved data may remain for tools [project]."],
+      });
+    });
+
+    // act
+    const end = removeEnd(items, command, [], done);
+
+    // assert
+    assert.deepStrictEqual(end, {
+      text: "Removed marketplace tools. Saved data may remain for tools [project].",
+      removedRecord: true,
+      causes: [],
+      mayRetry: false,
+      isError: false,
+    });
+  });
   test("the twin names the scope and the message lists every uninstalled plugin", async () => {
     const app = {
       name: "app",

@@ -1064,3 +1064,38 @@ Feature: Plugin TUI remove marketplace
     When the user presses "Right Right Enter End Enter Down Enter" in the plugin browser
     Then the browser reports "app@tools (not declared in either configuration)" and "Will retain:" without reload
     Then the removal question highlights "Cancel"
+
+  Scenario: A removed marketplace reports undeleted saved data
+    Given the marketplace "tools" is published as a dir source
+    Given the marketplace "tools" offers these plugins:
+      | name | version |
+      | app  | 1.0.0   |
+    Given the marketplace "tools" is added to the user scope
+    Given the marketplace "tools" is added to the project scope
+    Given the user has run "/claude:plugin install app@tools --scope user"
+    Given the user has run "/claude:plugin install app@tools --scope project"
+    Given the plugin "app@tools" has written the file "notes.txt" with the text "User notes" to its data directory in the user scope
+    Given the plugin "app@tools" has written the file "notes.txt" with the text "Project notes" to its data directory in the project scope
+    Given the saved data of "app@tools" in the project scope is read-only
+    When the user opens the plugin picker with "/claude:plugin browse" in pi's terminal, 180 columns wide
+    When the files of the user scope are remembered
+    When the user presses "Right Right Enter End Enter" in the plugin browser
+    Then the removal question highlights "Cancel"
+    When the user presses "Right Enter" in the plugin browser
+    Then the project scope holds no marketplace record
+    Then the data directory of "app@tools" in the project scope holds these files:
+      | file      | text          |
+      | notes.txt | Project notes |
+    Then the files of the user scope are unchanged
+    Then the browser reports "✓ Removed marketplace tools from Project scope and uninstalled app. Saved data may remain for tools [project]." and "❯ tools [user]" with reload
+    When the user presses "Right Enter" in the plugin browser
+    Then the plugin browser shows these rows:
+      """
+      ‹ Message
+      Removed marketplace tools from Project scope and uninstalled app. Saved data may remain for tools [project].
+      Uninstalled app@tools.
+      Scope: [project]
+      /claude:plugin marketplace remove tools --scope project
+      ❯ Dismiss message
+      Changes applied. Reload now ^R
+      """
