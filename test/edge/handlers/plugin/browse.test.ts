@@ -5542,3 +5542,56 @@ test("PBM-06: confirmation forwards the read record to the removal handler", asy
   assert.equal(result.at(-1), "1\u20131 of 1");
   await browser.close();
 });
+
+test("Install asks before Apply disables a plugin in the selected scope", async (t) => {
+  // arrange
+  const cwd = await seedOffer(t);
+  const paths = locationsFor("project", cwd);
+  const config = JSON.stringify({ plugins: { "alpha@official": { enabled: false } } });
+  await writeFile(paths.localConfigJsonPath, config);
+  const calls: string[] = [];
+  const browser = await mount(cwd, {
+    pluginInfo: inspect,
+    install: (args) => {
+      calls.push(args);
+      return Promise.resolve();
+    },
+  });
+  await browser.choose();
+  await browser.choose();
+
+  // act
+  const warning = await browser.choose();
+  browser.press(right);
+  await browser.choose();
+
+  // assert
+  assert.ok(
+    warning.includes("Apply will disable these plugins in Project scope."),
+    warning.join("\n"),
+  );
+  assert.ok(warning.includes("alpha@official (Local)"));
+  assert.deepStrictEqual(calls, ["alpha@official --scope project"]);
+  await browser.close();
+});
+
+test("Install warns about Base when Local leaves enabled unset", async (t) => {
+  // arrange
+  const cwd = await seedOffer(t);
+  const paths = locationsFor("project", cwd);
+  await writeFile(
+    paths.baseConfigJsonPath,
+    JSON.stringify({ plugins: { "alpha@official": { enabled: false } } }),
+  );
+  await writeFile(paths.localConfigJsonPath, JSON.stringify({ plugins: { "alpha@official": {} } }));
+  const browser = await mount(cwd, { pluginInfo: inspect });
+  await browser.choose();
+  await browser.choose();
+
+  // act
+  const warning = await browser.choose();
+
+  // assert
+  assert.ok(warning.includes("alpha@official (Base)"), warning.join("\n"));
+  await browser.close();
+});

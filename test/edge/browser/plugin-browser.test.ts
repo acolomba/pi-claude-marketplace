@@ -143,6 +143,7 @@ function setup(
       exits.push(next);
     },
     refresh: () => Promise.resolve(markets),
+    previewInstall: () => Promise.resolve([]),
     previewRemoval: () =>
       Promise.resolve({
         kind: "known",
@@ -1676,9 +1677,9 @@ test("rejects repeated confirmation while a write is outstanding", async () => {
   const view = setup(undefined, {
     perform: ({ action }) => (action === "info" ? Promise.resolve(outcome()) : pending.promise),
   });
-  await view.press(enter, enter);
+  await view.press(enter, enter, enter);
+
   // act
-  view.key(enter);
   const busy = view.key(enter);
   view.key("\x03");
   pending.resolve(outcome());
@@ -17894,4 +17895,94 @@ test("a catalog warning keeps its own row when the fields are packed", async () 
   view.terminal.rows = 20;
   const page = await view.press(...toMarket);
   assert.match(page, /Autoupdate: off\n⊘ Catalog cannot be read: unparseable.\n❯ Browse plugins/u);
+});
+
+test("Install selects Cancel before Apply can disable the plugin", async () => {
+  // arrange
+  const view = setup([market()], {
+    previewInstall: () => Promise.resolve([{ key: "fmt@tools", layer: "Local" }]),
+  });
+  view.terminal.columns = 60;
+  view.terminal.rows = 20;
+  const form = await view.press(enter, enter);
+
+  // act
+  const warning = await view.press(enter);
+  const back = await view.press(enter);
+
+  // assert
+  assert.match(
+    warning,
+    /Apply will disable these plugins in Project scope\.\nfmt@tools \(Local\)\n❯ Cancel {4}Install/u,
+  );
+  assert.equal(back, form);
+  assert.deepStrictEqual(
+    view.calls.filter(({ action }) => action === "install"),
+    [],
+  );
+});
+
+test("Install keeps the selected layer and Partial after confirmation", async () => {
+  // arrange
+  const view = setup([market()], {
+    previewInstall: () => Promise.resolve([{ key: "fmt@tools", layer: "Base" }]),
+  });
+  await view.press(enter, enter, home, right, down, " ", end, enter);
+
+  // act
+  await view.press(right, enter);
+
+  // assert
+  assert.deepStrictEqual(
+    view.calls.filter(({ action }) => action === "install"),
+    [
+      {
+        action: "install",
+        plugin: "fmt",
+        marketplace: "tools",
+        scope: "project",
+        local: true,
+        partial: true,
+      },
+    ],
+  );
+});
+
+test("Escape discards a late install warning", async () => {
+  // arrange
+  const pending = delayedCommand<readonly []>();
+  const view = setup([market()], { previewInstall: () => pending.promise });
+  const detail = await view.press(enter);
+  await view.press(enter, enter);
+
+  // act
+  await view.press(escape);
+  pending.resolve([]);
+  await setImmediate();
+
+  // assert
+  assert.equal(view.screen(), detail);
+  assert.deepStrictEqual(
+    view.calls.filter(({ action }) => action === "install"),
+    [],
+  );
+});
+
+test("Install refuses an unreadable scope without exposing the read error", async () => {
+  // arrange
+  const view = setup([market()], {
+    previewInstall: () => Promise.reject(new Error("private path")),
+  });
+  await view.press(enter, enter);
+
+  // act
+  const refusal = await view.press(enter);
+
+  // assert
+  assert.match(refusal, /⊘ Cannot read project configuration\./u);
+  assert.doesNotMatch(refusal, /private path/u);
+  assert.deepStrictEqual(
+    view.calls.filter(({ action }) => action === "install"),
+    [],
+  );
 });

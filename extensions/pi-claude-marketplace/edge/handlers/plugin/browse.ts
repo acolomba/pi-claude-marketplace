@@ -17,6 +17,7 @@ import {
   recordedManifestPath,
   runWithGitAbortSignal,
 } from "../../../orchestrators/marketplace/shared.ts";
+import { resolveInstallDeclaredEnabled } from "../../../orchestrators/plugin/install-declared-enabled.ts";
 import { loadPluginListPayload } from "../../../orchestrators/plugin/list-flow.ts";
 import { readDependents } from "../../../orchestrators/plugin/removal-preview.ts";
 import { loadTargetLayers, type TargetLayers } from "../../../orchestrators/plugin/shared.ts";
@@ -68,6 +69,7 @@ import { marketplaceSource } from "../../browser/marketplace-source.ts";
 import { fetchReport, type UnreadCatalog } from "../../browser/operation.ts";
 import {
   PluginBrowser,
+  type ApplyConflict,
   type BulkChange,
   type BulkCheck,
   type OfferCheck,
@@ -995,6 +997,39 @@ interface TargetProblem {
   readonly text: string;
 }
 
+// An explicit false survives a manual install in either layer. With no opinion,
+// a plugin that defaults to disabled also installs disabled, so Apply agrees.
+function disablingLayer(layers: Layers, key: string): ApplyConflict["layer"] | undefined {
+  const declared = resolveInstallDeclaredEnabled({ ...layers, key });
+  if (declared !== false) {
+    return undefined;
+  }
+
+  return ownValue(layers.other.plugins, key)?.enabled === undefined ? "Base" : "Local";
+}
+
+async function previewInstall(
+  cwd: string,
+  scope: Scope,
+  commands: readonly PluginChange[],
+): Promise<ApplyConflict[]> {
+  const layers = await loadTargetLayers({ cwd, scope, local: false });
+  if (layers.kind === "unreadable") {
+    throw new Error("Cannot read " + scope + " configuration.");
+  }
+
+  const conflicts: ApplyConflict[] = [];
+  for (const { plugin, marketplace } of commands) {
+    const key = plugin + "@" + marketplace;
+    const layer = disablingLayer(layers, key);
+    if (layer) {
+      conflicts.push({ key, layer });
+    }
+  }
+
+  return conflicts;
+}
+
 /** What the check before an installation found. */
 interface TargetCheck {
   readonly problem?: TargetProblem;
@@ -1330,6 +1365,7 @@ export function makeBrowseHandler(
             tui,
             theme,
             marketplaces,
+            previewInstall: (scope, commands) => previewInstall(cwd, scope, commands),
             previewRemoval: ({ marketplace: name, scope, local }) =>
               previewMarketplaceRemoval({ name, scope, local, cwd: ctx.cwd }),
             async refresh() {

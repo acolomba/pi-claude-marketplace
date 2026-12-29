@@ -154,7 +154,7 @@ Feature: Plugin TUI install configuration
     Given the browser terminal loads the plugin registry probe
     When the user installs "app@tools" version "1.0.0" in the <scope> scope in "<config>" in a separate home
     When the user opens the plugin picker with "/claude:plugin" in pi's terminal
-    When the user presses "Enter Enter <keys> Escape Escape" in the plugin browser
+    When the user presses "Enter Enter <keys> Right Enter Escape Escape" in the plugin browser
     Then the plugin picker is closed without a duplicate notice
     Then the "<original>" file of the <scope> scope declares these plugins:
       | id          | enabled |
@@ -291,3 +291,63 @@ Feature: Plugin TUI install configuration
     Then only "app@tools" and its source are added as needed to "claude-plugins.json" with the installation unchanged
     When the user presses "Escape Escape" in the plugin browser
     Then the plugin picker is closed without a duplicate notice
+
+  Scenario Outline: Install warns when Apply would disable the plugin
+    Given the marketplace "tools" is published as a dir source
+    Given the marketplace "tools" offers these plugins:
+      | name | version |
+      | app  | 1.0.0   |
+    Given the marketplace "tools" is added to the user scope
+    Given a config in scope user and layer local, with these marketplaces:
+      | name  | source                    | autoupdate |
+      | tools | {home}/marketplaces/tools | false      |
+    Given a config in scope user and layer base, with these plugins:
+      | marketplace | plugin | enabled |
+      | tools       | app    | <base>  |
+    Given a config in scope user and layer local, with these plugins:
+      | marketplace | plugin | enabled |
+      | tools       | app    | <local> |
+    Given the browser terminal loads the plugin registry probe
+    Given both scopes' declarations and staged files are remembered
+    When the user opens the plugin picker with "/claude:plugin browse" in pi's terminal
+    When the user presses "Enter Enter" in the plugin browser
+    When the user presses "Enter" in the plugin browser
+    Then the plugin browser shows these rows:
+      """
+      ‹ Install anyway?
+      Apply will disable these plugins in User scope.
+      app@tools (<layer>)
+      Cancel    Install
+      """
+    When the user presses "Escape" in the plugin browser
+    Then both scopes' declarations and staged files are unchanged
+    Then the installation record of the user scope holds no plugins
+    When the user presses "Enter Right Enter" in the plugin browser
+    When the user presses "Ctrl+R" in the plugin browser, which reloads pi
+    Then the plugin picker is closed without a duplicate notice
+    Then the running pi has the skill "app-skill"
+    Then the "claude-plugins.json" file of the user scope declares these plugins:
+      | id        | enabled |
+      | app@tools | <base>  |
+    Then the "claude-plugins.local.json" file of the user scope holds this "plugins" member:
+      """
+      {"app@tools": <entry>}
+      """
+    Then the installation record of the user scope holds these plugins:
+      | id        | version | enabled |
+      | app@tools | 1.0.0   | true    |
+    When the user runs "/claude:plugin apply --scope user"
+    Then the result lists these plugins:
+      | marketplace name | marketplace scope | id        | name | status   | reasons | scope | version |
+      | tools            | user              | app@tools | app  | disabled |         | user  | 1.0.0   |
+    Then the installation record of the user scope holds these plugins:
+      | id        | version | enabled |
+      | app@tools | 1.0.0   | false   |
+    When the user reloads pi
+    Then the session offers no skills
+
+    Examples:
+      | base  | local | layer | entry             |
+      | true  | false | Local | {"enabled":false} |
+      | false |       | Base  | {}                |
+      | false | false | Local | {"enabled":false} |

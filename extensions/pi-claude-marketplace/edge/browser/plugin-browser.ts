@@ -368,6 +368,12 @@ export interface BrowserResult {
   readonly ran?: PluginChange | BulkInstall | MarketCommand;
 }
 
+/** A pending declaration that will disable a manual install on Apply. */
+export interface ApplyConflict {
+  readonly key: string;
+  readonly layer: "Base" | "Local";
+}
+
 /** The source may belong to User even when Project owns the new installation. */
 export interface OfferCheck {
   readonly kind?: undefined;
@@ -407,6 +413,10 @@ export interface PluginBrowserOptions {
   readonly theme: Pick<Theme, "fg" | "inverse" | "bold">;
   readonly marketplaces: readonly MarketplaceEntry[];
   readonly refresh: () => Promise<readonly MarketplaceEntry[]>;
+  readonly previewInstall: (
+    scope: Scope,
+    commands: readonly PluginChange[],
+  ) => Promise<readonly ApplyConflict[]>;
   readonly previewRemoval: (command: MarketRemove) => Promise<MarketRemovalPreview>;
   /** Runs a command. A fetch gets a control, which nothing else may have (PBO-03). */
   readonly perform: (
@@ -531,7 +541,13 @@ interface RemoveQuestion {
   readonly command: MarketRemove;
   readonly preview: MarketRemovalPreview;
 }
+interface ApplyWarning {
+  readonly kind: "apply-warning";
+  readonly lines: readonly string[];
+  readonly install: () => void;
+}
 type Page =
+  | ApplyWarning
   | RemoveQuestion
   | { kind: "root" }
   | { kind: "filters" }
@@ -1023,13 +1039,22 @@ function questionKeys(answers: number): string[] {
   return answers > 1 ? ["Tab/←→ choose", "Enter select"] : ["Enter select"];
 }
 
-/** Whether a page asks before it removes something. Its first button is Cancel (TUI-S44). */
-function isQuestion(page: Page): page is Extract<Page, Removal | Clearing | RemoveQuestion> {
-  return page.kind === "remove" || page.kind === "clear" || page.kind === "market-remove";
+type Question = Extract<Page, Removal | Clearing | RemoveQuestion | ApplyWarning>;
+
+/** Whether a page asks for confirmation. Its first button is Cancel (TUI-S44). */
+function isQuestion(page: Page): page is Question {
+  return (
+    page.kind === "remove" ||
+    page.kind === "clear" ||
+    page.kind === "market-remove" ||
+    page.kind === "apply-warning"
+  );
 }
 
-function questionTitle(page: Extract<Page, Removal | Clearing | RemoveQuestion>): string {
+function questionTitle(page: Question): string {
   switch (page.kind) {
+    case "apply-warning":
+      return "Install anyway?";
     case "remove":
       return "Uninstall " + clean(page.detail.plugin.name) + "?";
     case "market-remove":
@@ -2692,6 +2717,8 @@ export class PluginBrowser {
     }
 
     switch (page.kind) {
+      case "apply-warning":
+        return this.heldItems(this.confirmation("Install", page.install));
       case "message":
         return this.messageItems(this.current(page.message));
       case "market":
@@ -3159,8 +3186,46 @@ export class PluginBrowser {
     if (!options.partial && needsPartial(detail.info.status)) {
       this.refuseInstall(command, subject);
     } else {
-      this.start(command, detail, subject);
+      void this.reviewInstall(scope, [command], () => {
+        this.start(command, detail, subject);
+      });
     }
+  }
+  /** Reads the target configuration before starting an install. Escape cancels the read. */
+  private async reviewInstall(
+    scope: Scope,
+    commands: readonly PluginChange[],
+    start: () => void,
+  ): Promise<void> {
+    const epoch = ++this.epoch;
+    this.reading = true;
+    this.dropFrame();
+    const conflicts = await this.options.previewInstall(scope, commands).catch(() => undefined);
+    if (epoch !== this.epoch) {
+      return;
+    }
+
+    this.reading = false;
+    if (!conflicts) {
+      this.say("Cannot read " + scope + " configuration.", true);
+    } else if (conflicts.length) {
+      const lines = [
+        "Apply will disable these plugins in " + caption(scope) + " scope.",
+        ...conflicts.map(({ key, layer }) => clean(key) + " (" + layer + ")"),
+      ];
+      this.push({
+        kind: "apply-warning",
+        lines,
+        install: () => {
+          this.back();
+          start();
+        },
+      });
+    } else {
+      start();
+    }
+
+    this.redraw();
   }
   /** PBL-03: an install without the consent that it needs runs no command. The form stays. */
   private refuseInstall(command: PluginChange, subject: Subject): void {
@@ -4737,6 +4802,8 @@ export class PluginBrowser {
         return [...this.details(page, space), ...this.buttons()];
       case "market":
         return this.marketRows(page, space);
+      case "apply-warning":
+        return this.question(page.lines, space);
       case "clear":
         return this.question(clearQuestion(this.options.session.messages.length), space);
     }
