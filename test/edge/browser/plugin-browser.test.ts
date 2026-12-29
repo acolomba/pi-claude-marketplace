@@ -131,6 +131,7 @@ function setup(
   let frames = 0;
   const browser = new PluginBrowser({
     marketplaces: markets,
+    configure: () => Promise.resolve(undefined),
     theme: { fg: (_color, text) => text, bold: (text) => text, inverse: (text) => text },
     tui: {
       terminal,
@@ -17894,4 +17895,168 @@ test("a catalog warning keeps its own row when the fields are packed", async () 
   view.terminal.rows = 20;
   const page = await view.press(...toMarket);
   assert.match(page, /Autoupdate: off\n⊘ Catalog cannot be read: unparseable.\n❯ Browse plugins/u);
+});
+
+function optionsInfo(status: PluginInfoRow["status"] = "installed"): PluginInfoRow {
+  return {
+    name: "fmt",
+    status,
+    componentsResolved: true,
+    components: {},
+    options: [{ key: "token", title: "Token", required: true, sensitive: true, state: "not-set" }],
+  };
+}
+
+test("Configure options follows Uninstall on an installed plugin", async () => {
+  // arrange
+  const view = setup([market([installed()])], {
+    perform: () => Promise.resolve(outcome({ info: optionsInfo() })),
+  });
+
+  // act
+  const details = await view.press(right, enter, end, up);
+
+  // assert
+  assert.match(details, /Uninstall\n❯ Configure options\nInfo/u);
+});
+
+test("a private editor owns the keys, resize and pointer until it closes", async () => {
+  // arrange
+  const events: string[] = [];
+  const save = delayedCommand<{ text: string; reload: boolean; success: boolean }>();
+  const view = setup([market([disabled])], {
+    perform: () => Promise.resolve(outcome({ info: optionsInfo("disabled") })),
+    async configure(target, origin, mount) {
+      events.push(JSON.stringify({ target, origin }));
+      await mount((_tui, _theme, close) => ({
+        render: (width) => ["Private " + String(width)],
+        handleInput(key) {
+          events.push(key);
+          if (key === enter) {
+            close();
+          }
+        },
+        dispose() {
+          events.push("disposed");
+        },
+        invalidate() {
+          events.push("invalidated");
+        },
+      }));
+      return save.promise;
+    },
+  });
+
+  // act
+  await view.press(right, enter, end, up);
+  const open = await view.press(enter, "?", "\x12");
+  view.browser.invalidate();
+  const mouse = point(view, "press", { x: 4, y: 1 });
+  const pending = await view.press(enter, enter);
+  save.resolve({ text: "Configured fmt. Sync failed.", reload: true, success: true });
+  await setImmediate();
+
+  // assert
+  assert.equal(open, "Private 100");
+  assert.deepStrictEqual(mouse, { handled: true });
+  assert.deepStrictEqual(events, [
+    JSON.stringify({
+      target: { action: "configure", plugin: "fmt", marketplace: "tools", scope: "project" },
+      origin: "manual",
+    }),
+    "?",
+    "\x12",
+    "invalidated",
+    enter,
+    "disposed",
+  ]);
+  assert.match(pending, /Working…/u);
+  assert.match(view.screen(), /❯ Configure options\nInfo\n✓ Configured fmt\. Sync failed\./u);
+  assert.equal(view.session.reloadDue, true);
+  assert.deepStrictEqual(
+    view.session.messages.map(({ lines, commands, mayRetry }) => ({ lines, commands, mayRetry })),
+    [{ lines: ["Configured fmt. Sync failed."], commands: [], mayRetry: false }],
+  );
+});
+
+test("disposing an editor cancels the edit and settles the command", async () => {
+  // arrange
+  const events: string[] = [];
+  const view = setup([market([enabled])], {
+    perform: () => Promise.resolve(outcome({ info: optionsInfo() })),
+    async configure(_target, _origin, mount) {
+      await mount(() => ({
+        render: () => ["Configure fmt"],
+        handleInput() {
+          assert.fail("unexpected input");
+        },
+        dispose() {
+          events.push("disposed");
+        },
+        invalidate() {
+          assert.fail("unexpected resize");
+        },
+      }));
+      events.push("closed");
+      return undefined;
+    },
+  });
+  await view.press(right, enter, end, up, enter);
+
+  // act
+  await view.browser.settle();
+
+  // assert
+  assert.deepStrictEqual(events, ["disposed", "closed"]);
+  assert.deepStrictEqual(view.session.messages, []);
+  assert.equal(view.session.work, undefined);
+});
+
+test("a failed save after close records no private input or retry", async () => {
+  // arrange
+  const saving = delayedCommand<undefined>();
+  const view = setup([market([enabled])], {
+    perform: () => Promise.resolve(outcome({ info: optionsInfo() })),
+    configure: () => saving.promise,
+  });
+  await view.press(right, enter, end, up, enter);
+
+  // act
+  const closed = view.browser.settle();
+  saving.reject(new Error("private input"));
+  await closed;
+
+  // assert
+  assert.equal(view.session.reloadDue, false);
+  assert.deepStrictEqual(
+    view.session.messages.map(({ lines, isError, mayRetry }) => ({ lines, isError, mayRetry })),
+    [{ lines: ["Could not configure plugin options."], isError: true, mayRetry: false }],
+  );
+});
+
+test("moving while a plugin loads keeps its form from taking focus", async () => {
+  // arrange
+  const read = delayedCommand<undefined>();
+  let mounted = false;
+  const view = setup([market([enabled])], {
+    perform: () => Promise.resolve(outcome({ info: optionsInfo() })),
+    async configure(_target, _origin, mount) {
+      await read.promise;
+      await mount(() => {
+        mounted = true;
+        throw new Error("Unexpected editor");
+      });
+      return undefined;
+    },
+  });
+
+  // act
+  await view.press(right, enter, end, up, enter, enter, down);
+  read.resolve(undefined);
+  await setImmediate();
+
+  // assert
+  assert.equal(mounted, false);
+  assert.match(view.screen(), /❯ Info/u);
+  assert.equal(view.session.work, undefined);
 });

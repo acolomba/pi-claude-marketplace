@@ -82,6 +82,7 @@ import { commandArgs, isTypable, selectionFlags } from "../../browser/shown-comm
 import { offeredPlugins } from "../../marketplace-counts.ts";
 
 import { runMarketCommand, runThroughGates, type MarketActionHandlers } from "./browse-market.ts";
+import { runOptionSession } from "./option-session.ts";
 import { parsePluginTarget, rejectArguments, type PluginCommandTarget } from "./shared.ts";
 
 import type {
@@ -1335,6 +1336,23 @@ export function makeBrowseHandler(
             async refresh() {
               marketplaces = await refresh();
               return marketplaces;
+            },
+            async configure(target, origin, mount) {
+              const result = { saved: false };
+              const items = await captureTuiPresentations(ctx, run, async (derived) => {
+                result.saved =
+                  (await runOptionSession({ ctx, run: derived, target, origin, mount })) ===
+                  "saved";
+              });
+              if (!items.length) {
+                return undefined;
+              }
+
+              const text =
+                result.saved && items.every((item) => item.severity === "info")
+                  ? "Configured " + target.plugin + "."
+                  : textOf(items);
+              return { text, success: result.saved, reload: needsReload(items) };
             },
             async perform(selection, check, control) {
               if (isMarketCommand(selection)) {

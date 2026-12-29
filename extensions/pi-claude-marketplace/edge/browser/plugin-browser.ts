@@ -185,6 +185,7 @@ import type { ChangeOutcome } from "./change-outcome.ts";
 import type { InspectedPlugin } from "./info-rows.ts";
 import type { MarketEnd } from "./market-outcome.ts";
 import type { ChangeProgress, FetchEnd, FetchReport } from "./operation.ts";
+import type { OptionForm } from "./option-form.ts";
 import type { Button, HitTarget } from "./pointer.ts";
 import type { Checked, PluginName } from "./selection.ts";
 import type { Tab } from "./tab-strip.ts";
@@ -399,7 +400,23 @@ export interface BulkCheck {
   readonly onProgress: (event: ChangeProgress) => void;
 }
 
+type OptionPage = Pick<OptionForm, "render" | "handleInput" | "dispose" | "invalidate">;
+type OptionTarget = Parameters<PluginBrowserOptions["configure"]>[0];
+type OptionOrigin = Parameters<PluginBrowserOptions["configure"]>[1];
+
 export interface PluginBrowserOptions {
+  /** Edits only the selected installation. Values stay inside the private form. */
+  readonly configure: (
+    target: Extract<Message["selection"], { action: "configure" }>,
+    origin: "manual" | "install" | "enable",
+    mount: (
+      create: (
+        tui: PluginBrowserOptions["tui"],
+        theme: PluginBrowserOptions["theme"],
+        close: () => void,
+      ) => Pick<OptionForm, "render" | "handleInput" | "dispose" | "invalidate">,
+    ) => Promise<void>,
+  ) => Promise<{ text: string; reload: boolean; success: boolean } | undefined>;
   readonly tui: {
     readonly terminal: { readonly rows: number; readonly columns: number };
     requestRender(): void;
@@ -1160,6 +1177,7 @@ export class PluginBrowser {
   /** Whether the last input chose something that waits for the end of the operation. */
   private isRefused = false;
   private pending: Promise<void> | undefined;
+  private optionPage: { page: OptionPage; close: () => void } | undefined;
   /** The operation that this browser started, or whose result it shows. */
   private own: Work | undefined;
   /** The browser that was open before this one. Pi shows it again when this one closes. */
@@ -1200,7 +1218,7 @@ export class PluginBrowser {
     options.session.view = this;
   }
   invalidate(): void {
-    // No cached lines. Pi supplies the current dimensions on its next render.
+    this.optionPage?.page.invalidate();
   }
   dispose(): void {
     // The command of a browser can end after the next browser opened.
@@ -1211,6 +1229,7 @@ export class PluginBrowser {
     const { session } = this.options;
     this.endNotice();
     this.closed = true;
+    this.optionPage?.close();
     this.epoch++;
     // PBO-03: only the user of this browser asked for its operation. That of a
     // browser below it goes on.
@@ -1833,6 +1852,16 @@ export class PluginBrowser {
           : [this.operation(detail, "reinstall", "Reinstall", [p.scope])]),
         this.operation(detail, "uninstall", "Uninstall", [p.scope]),
       );
+      if (detail.info.options?.length) {
+        items.push({
+          label: "Configure options",
+          run: () => {
+            if (!this.refuses()) {
+              this.configure(p, "manual");
+            }
+          },
+        });
+      }
     }
 
     const targets = installScopes(this.markets, p);
@@ -1848,6 +1877,75 @@ export class PluginBrowser {
 
     items.push(this.infoItem(detail));
     return items;
+  }
+  private configure({ name, marketplace, scope }: PluginEntry, origin: OptionOrigin): void {
+    const target: OptionTarget = { action: "configure", plugin: name, marketplace, scope };
+    const work: Work = {
+      target: clean(name),
+      place: "",
+      from: scope,
+      verb: "Configuring",
+      start: this.position,
+      mark: markOf(this.position),
+      isRunning: true,
+    };
+    this.track(work, () => this.editOptions(target, origin, work));
+  }
+  private async editOptions(target: OptionTarget, origin: OptionOrigin, work: Work): Promise<void> {
+    const { session, tui, theme } = this.options;
+    const epoch = this.epoch;
+    const result = await this.options
+      .configure(target, origin, async (create) => {
+        if (
+          session.view !== this ||
+          this.epoch !== epoch ||
+          this.position !== work.start ||
+          markOf(this.position) !== work.mark
+        ) {
+          return;
+        }
+
+        await new Promise<void>((resolve) => {
+          const close = () => {
+            this.optionPage?.page.dispose();
+            this.optionPage = undefined;
+            this.redraw();
+            resolve();
+          };
+
+          this.optionPage = { page: create(tui, theme, close), close };
+          this.redraw();
+        });
+      })
+      .catch(() => ({
+        text: "Could not configure plugin options.",
+        reload: false,
+        success: false,
+      }));
+    if (!result) {
+      return;
+    }
+
+    if (result.reload) {
+      session.changed();
+    }
+
+    const text = shownText(result.text);
+    session.add({
+      lines: [text],
+      commands: [],
+      selection: target,
+      scopes: [target.scope],
+      from: target.scope,
+      mayRetry: false,
+      unfinished: undefined,
+      isError: !result.success,
+    });
+    const { view } = session;
+    if (view) {
+      view.say(text, !result.success);
+      await view.inspectOpen();
+    }
   }
   private infoItem(detail: Detail): Item {
     return {
@@ -3295,11 +3393,14 @@ export class PluginBrowser {
       cancel: command.action === "fetch" ? new AbortController() : undefined,
     };
     this.endNotice();
+    this.track(work, () => this.finish(command, work, run));
+  }
+  private track(work: Work, run: () => Promise<void>): void {
     this.dropFrame();
     const { session } = this.options;
     session.work = work;
     this.own = work;
-    this.pending = this.finish(command, work, run).finally(() => {
+    this.pending = run().finally(() => {
       if (session.work === work) {
         session.work = undefined;
         session.view?.redraw();
@@ -3864,6 +3965,11 @@ export class PluginBrowser {
       return;
     }
 
+    if (this.optionPage) {
+      this.optionPage.page.handleInput(data);
+      return;
+    }
+
     this.pointer.cancel();
     const key = parseKey(data);
     if (key === "ctrl+c" || (this.undersized() && key === "escape")) {
@@ -3902,7 +4008,7 @@ export class PluginBrowser {
     // Pi adds a click event after a release that did not move (TUI-S88).
     const isOther =
       type === "move" || type === "click" || button === "middle" || button === "right";
-    if (this.closed || isOther) {
+    if (this.closed || this.optionPage || isOther) {
       return { handled: true };
     }
 
@@ -5226,6 +5332,10 @@ export class PluginBrowser {
   }
   /** What stands above the range, in at most so many rows. */
   private feedback(most: number): Line[] {
+    if (this.work?.verb === "Configuring") {
+      return ["  Working…"];
+    }
+
     if (this.work) {
       const hint = closeHint(this.work, this.work === this.own);
       return ["  " + this.muted(hint), this.workLine(this.work)];
@@ -5284,6 +5394,10 @@ export class PluginBrowser {
   render(width: number): string[] {
     if (this.closed) {
       return [];
+    }
+
+    if (this.optionPage) {
+      return this.optionPage.page.render(width);
     }
 
     const { columns, rows: height } = this.options.tui.terminal;

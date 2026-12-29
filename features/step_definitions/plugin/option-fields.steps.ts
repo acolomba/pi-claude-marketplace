@@ -3,7 +3,7 @@ import assert from "node:assert/strict";
 
 import { Then, When } from "@cucumber/cucumber";
 
-import { pickerKeys, pickerText } from "../../lib/plugin-picker.ts";
+import { pickerKeys, pickerText, waitForPickerSettlement } from "../../lib/plugin-picker.ts";
 import { TuiScreen } from "../../lib/tui-screen.ts";
 
 import type { ScenarioWorld } from "../../support/world.ts";
@@ -64,6 +64,12 @@ Then("the plugin options show these rows:", async function (this: ScenarioWorld,
       .filter(Boolean),
     rows,
   );
+});
+
+Then("the plugin options return to the browser", async function (this: ScenarioWorld) {
+  const tui = this.requireTuiSession();
+  await waitForPickerSettlement(tui);
+  assert.ok(tui.screenLines()[1]?.startsWith("  Plugins  "));
 });
 
 Then("the plugin options close", async function (this: ScenarioWorld) {

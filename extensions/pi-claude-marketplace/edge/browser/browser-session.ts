@@ -48,7 +48,15 @@ export interface Message {
   readonly scopes: readonly Scope[];
   /** The typed form, to read only. An operation uses `selection`. */
   readonly commands: readonly string[];
-  readonly selection: Selection;
+  readonly selection:
+    | Selection
+    | {
+        readonly action: "configure";
+        readonly partial?: undefined;
+        readonly plugin: string;
+        readonly marketplace: string;
+        readonly scope: Scope;
+      };
   /** The scope of the row that the user started from. An operation on several plugins has no row. */
   readonly from: Scope | undefined;
   /** Whether the operation is one to try again, if the current data allow it (PBO-05). */

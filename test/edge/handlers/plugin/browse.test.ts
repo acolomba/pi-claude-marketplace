@@ -5542,3 +5542,77 @@ test("PBM-06: confirmation forwards the read record to the removal handler", asy
   assert.equal(result.at(-1), "1\u20131 of 1");
   await browser.close();
 });
+
+for (const persist of [true, false]) {
+  test(
+    persist
+      ? "Configure saves a scoped edit and refreshes Info"
+      : "Configure reports a stale installation without opening a second overlay",
+    async (t) => {
+      // arrange
+      const { cwd } = await createHermeticScope(t, "configure");
+      const { alpha } = oneInstalledPlugin();
+      assert.ok(alpha);
+      const userConfig = { mode: { type: "string", title: "Mode", description: "The mode." } };
+      await seedMarketplace(cwd, "official", { alpha: { ...alpha, userConfig } });
+      const session = createBrowserSession();
+      const pluginInfo: SubcommandHandler = (_args, ctx, run) =>
+        getPluginInfo({
+          ctx,
+          run,
+          mcpStatus: noStatusReaders(),
+          projectTrusted: true,
+          marketplace: "official",
+          plugin: "alpha",
+          cwd,
+          scope: "project",
+        });
+      const browser = await mount(
+        cwd,
+        { pluginInfo },
+        runWithNothingLoaded(),
+        undefined,
+        session,
+        (ctx) => {
+          if (persist) {
+            when(() => ctx.isProjectTrusted()).thenReturn(true);
+          }
+
+          return ctx;
+        },
+      );
+      browser.press(right);
+      const details = await browser.choose();
+      assert.ok(details.includes("Configure options"), details.join("\n"));
+      browser.press(end, up);
+      const form = await browser.choose();
+      assert.ok(form.includes("❯ Mode (mode) · optional, unset"), form.join("\n"));
+      browser.press(escape);
+      await browser.settle();
+      if (!persist) {
+        await seedMarketplace(cwd, "official");
+      }
+
+      // act
+      let rows = await browser.choose();
+      if (persist) {
+        browser.press("slow");
+        rows = await browser.choose();
+      }
+
+      // assert
+      assert.equal(session.messages.length, 1);
+      assert.equal(session.messages[0]?.isError, !persist);
+      if (persist) {
+        assert.ok(rows.includes("✓ Configured alpha."), rows.join("\n"));
+        browser.press(down);
+        const info = await browser.choose();
+        assert.ok(info.includes("Option: mode (optional, set)"), info.join("\n"));
+      } else {
+        assert.match(rows.join(" "), /not installed/u);
+      }
+
+      await browser.close();
+    },
+  );
+}
