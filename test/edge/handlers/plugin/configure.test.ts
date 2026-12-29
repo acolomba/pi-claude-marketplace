@@ -10,7 +10,7 @@ import assert from "node:assert/strict";
 import { readFile } from "node:fs/promises";
 import { test } from "node:test";
 
-import { when } from "strong-mock";
+import { It, mock, verify, when } from "strong-mock";
 
 import { makeConfigureHandler } from "../../../../extensions/pi-claude-marketplace/edge/handlers/plugin/configure.ts";
 import { locationsFor } from "../../../../extensions/pi-claude-marketplace/persistence/locations.ts";
@@ -24,7 +24,162 @@ import { createHermeticEnvironment } from "../../../platform/hermetic-environmen
 import { runWithNothingLoaded } from "../../../shared/notification-run-seeds.ts";
 import { createNotificationBoundary } from "../../notification-boundary.ts";
 
+import type { ExtensionCommandContext } from "../../../../extensions/pi-claude-marketplace/platform/pi-api.ts";
+
+type Factory = Parameters<ExtensionCommandContext["ui"]["custom"]>[0];
+
+function deferred<T>() {
+  let resolve!: (response: T) => void;
+  const promise = new Promise<T>((finish) => {
+    resolve = finish;
+  });
+  return { promise, resolve };
+}
+
+for (const save of [true, false]) {
+  test(
+    save
+      ? "direct Configure opens an editor for the selected installation"
+      : "leaves both stores alone on Escape",
+    async (t) => {
+      // arrange
+      const { cwd } = await createHermeticEnvironment(t, "options-");
+      const demo = {
+        ...pluginRecord("/sources/catalog/demo", true),
+        userConfig: { mode: { type: "string", title: "Mode", description: "The mode." } },
+      };
+      await seedState(
+        locationsFor("project", cwd).extensionRoot,
+        stateFor("project", "/sources/catalog", { demo }),
+      );
+      const ctx = mock<ExtensionCommandContext>({ exactParams: true, name: "context" });
+      const ui = mock<ExtensionCommandContext["ui"]>({ exactParams: true, name: "ui" });
+      when(() => ctx.ui)
+        .thenReturn(ui)
+        .times(save ? 2 : 1);
+      when(() => ctx.cwd)
+        .thenReturn(cwd)
+        .times(save ? 3 : 1);
+      when(() => ctx.mode)
+        .thenReturn("tui")
+        .times(save ? 2 : 1);
+      if (save) {
+        when(() => ctx.isProjectTrusted())
+          .thenReturn(true)
+          .times(1);
+        when(() => {
+          ui.notify(
+            "● catalog [project]\n  ● demo v1.0.0 (configured)\n\n/reload to pick up changes",
+          );
+        }).thenReturn(undefined);
+      }
+
+      const opened = deferred<Factory>();
+      const closed = deferred<unknown>();
+      when(() =>
+        ui.custom(
+          It.matches<Factory>((factory) => {
+            opened.resolve(factory);
+            return true;
+          }),
+          {
+            overlay: true,
+            overlayOptions: { width: "100%", maxHeight: "100%", anchor: "top-left" },
+          },
+        ),
+      ).thenReturn(closed.promise);
+
+      // act
+      const command = makeConfigureHandler()("demo@catalog", ctx, runWithNothingLoaded());
+      const factory = await opened.promise;
+      const view = await factory(
+        {
+          terminal: { columns: 80, rows: 24 },
+          requestRender: () => undefined,
+        } as Parameters<Factory>[0],
+        {
+          fg: (_color: string, text: string) => text,
+          inverse: (text: string) => text,
+        } as unknown as Parameters<Factory>[1],
+        mock<Parameters<Factory>[2]>(),
+        closed.resolve,
+      );
+      view.invalidate();
+      const lines = view.render(80);
+      view.handleInput?.("slow");
+      view.handleInput?.(save ? "\r" : "\x1b");
+      view.dispose?.();
+      await command;
+
+      // assert
+      assert.equal(lines[1], "  Configure demo@catalog [project]");
+      const settings = readFile(locationsFor("user", cwd).baseConfigJsonPath, "utf8");
+      if (save) {
+        assert.deepStrictEqual(JSON.parse(await settings), {
+          schemaVersion: 1,
+          pluginConfigs: {
+            [savedKey("demo@catalog", "/sources/catalog")]: {
+              marketplace: "catalog",
+              options: { mode: "slow" },
+            },
+          },
+        });
+      } else {
+        await assert.rejects(settings, { code: "ENOENT" });
+      }
+
+      verify(ui);
+      verify(ctx);
+    },
+  );
+}
+
 const USAGE = "Usage: /claude:plugin configure [<plugin>@<marketplace> [KEY=VALUE ...]]";
+
+for (const separate of [true, false]) {
+  test(
+    separate
+      ? "lists different declarations separately"
+      : "reports an installation with no options",
+    async (t) => {
+      // arrange
+      const { cwd } = await createHermeticEnvironment(t, "options-");
+      const record = pluginRecord("/sources/catalog/demo", true);
+      await seedState(
+        locationsFor("user", cwd).extensionRoot,
+        stateFor("user", "/sources/catalog", { demo: record }),
+      );
+      if (separate) {
+        const demo = {
+          ...record,
+          userConfig: { mode: { type: "string", title: "Mode", description: "The mode." } },
+        };
+        await seedState(
+          locationsFor("project", cwd).extensionRoot,
+          stateFor("project", "/sources/catalog", { demo }),
+        );
+      }
+
+      const { ctx, notifications, verifyBoundary } = createNotificationBoundary(
+        1,
+        { value: cwd, reads: 1 },
+        2,
+      );
+
+      // act
+      await makeConfigureHandler()("demo@catalog", ctx, runWithNothingLoaded());
+
+      // assert
+      assert.equal(
+        notifications[0]?.message,
+        separate
+          ? "● catalog [project]\n  ● demo\n    ● mode (optional, not set)\n      Mode\n\ndemo@catalog [user] has no options to set.\n\nSet values with /claude:plugin configure demo@catalog KEY=VALUE."
+          : "demo@catalog has no options to set.",
+      );
+      verifyBoundary();
+    },
+  );
+}
 
 const FLAG_SENTENCE =
   "configure takes no flags. Put the plugin reference first, then one or more KEY=VALUE pairs.";
@@ -142,10 +297,17 @@ for (const { label, args, view, message } of [
       await seedState(extensionRoot, stateFor(scope, "/sources/catalog", { demo }));
     }
 
-    const { ctx, notifications, verifyBoundary } = createNotificationBoundary(1, {
-      value: cwd,
-      reads: 1,
-    });
+    const { ctx, notifications, verifyBoundary } = createNotificationBoundary(
+      1,
+      {
+        value: cwd,
+        reads: 1,
+      },
+      0,
+    );
+    when(() => ctx.mode)
+      .thenReturn("print")
+      .times(2);
 
     // act
     await makeConfigureHandler()(args, ctx, runWithNothingLoaded(), view);

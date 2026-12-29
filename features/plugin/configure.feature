@@ -26,6 +26,60 @@ Feature: Plugin configure
       }
       """
 
+  Scenario: Direct Configure edits one value and keeps the others
+    Given the marketplace "fixtures" is added to the project scope
+    Given the user has run "/claude:plugin install demo@fixtures --scope project"
+    Given the user has run "/claude:plugin configure demo@fixtures mode=slow count=4"
+    When the user runs "/claude:plugin configure demo@fixtures" in pi's terminal
+    Then the plugin options show these rows:
+      """
+      Configure demo@fixtures [project]
+      ❯ Mode (mode) · optional, set  slow
+      Count (count) · optional, set  4
+      Region (region) · optional, unset
+      Loud (loud) · optional, unset  ◀ false ▶
+      Size (size) · optional, unset  ◀ small ▶
+      Token (token) · optional, sensitive, unset
+      Save
+      The mode.
+      ↑↓ Move · Enter Next · Esc Cancel
+      """
+    When the user types "er" in the plugin options
+    When the user presses "Enter Enter Enter Enter Enter Enter" in the plugin options
+    Then the plugin options close
+    Then the "claude-plugins.json" file of the user scope holds this text:
+      """
+      {
+        "schemaVersion": 1,
+        "pluginConfigs": {
+          "demo@{home}/marketplaces/fixtures": {
+            "marketplace": "fixtures",
+            "options": {
+              "mode": "slower",
+              "count": 4
+            }
+          }
+        }
+      }
+
+      """
+    When the user types "/claude:plugin configure demo@fixtures" in pi's terminal and presses "Enter"
+    Then the plugin options show these rows:
+      """
+      Configure demo@fixtures [project]
+      ❯ Mode (mode) · optional, set  slower
+      Count (count) · optional, set  4
+      Region (region) · optional, unset
+      Loud (loud) · optional, unset  ◀ false ▶
+      Size (size) · optional, unset  ◀ small ▶
+      Token (token) · optional, sensitive, unset
+      Save
+      The mode.
+      ↑↓ Move · Enter Next · Esc Cancel
+      """
+    When the user presses "Escape" in the plugin options
+    Then the plugin options close
+
   Scenario: Configure saves option values that a hook reads after a reload and after a restart (D-PO1-07)
     Given the published plugin "demo" of the marketplace "fixtures" has these hooks, each recording its runs:
       | name        | event            | matcher | form | arguments |
@@ -789,7 +843,7 @@ Feature: Plugin configure
       No installed plugins have options.
       """
 
-  Scenario: The option list in pi's terminal shows the state of each option (D-PO3-05)
+  Scenario: The form shows the state of each option and explains a saved invalid number
     Given the published plugin "demo" of the marketplace "fixtures" has the file ".claude-plugin/plugin.json" with this text:
       """
       {
@@ -811,19 +865,16 @@ Feature: Plugin configure
     Given the marketplace "fixtures" is added to the user scope
     Given the user has run "/claude:plugin install demo@fixtures --scope user"
     When the user runs "/claude:plugin configure demo@fixtures" in pi's terminal
-    Then pi's terminal shows this result of the command:
+    When the user presses "Down" in the plugin options
+    Then the plugin options show these rows:
       """
-      ● fixtures [user]
-        ● demo
-          ● url (required, set)
-            Server URL
-          ● depth (optional, set) {invalid}
-            Depth
-            depth: It takes a number between 1 and 5.
-          ● token (required, sensitive, not set)
-            API token
-
-      Set values with /claude:plugin configure demo@fixtures KEY=VALUE.
+      Configure demo@fixtures [user]
+      Server URL (url) · required, set  dummy-value-7
+      ❯ Depth (depth) · optional, set {invalid}
+      API token (token) · required, sensitive, unset
+      Save
+      depth: It takes a number between 1 and 5.
+      ↑↓ Move · Enter Next · Esc Cancel
       """
 
   Scenario: A title that turns the direction of its text cannot turn the row of its option (D-PO3-05)
@@ -840,14 +891,13 @@ Feature: Plugin configure
     Given the marketplace "fixtures" is added to the user scope
     Given the user has run "/claude:plugin install demo@fixtures --scope user"
     When the user runs "/claude:plugin configure demo@fixtures" in pi's terminal
-    Then pi's terminal shows this result of the command:
+    Then the plugin options show these rows:
       """
-      ● fixtures [user]
-        ● demo
-          ● url (optional, not set)
-            Server URL
-
-      Set values with /claude:plugin configure demo@fixtures KEY=VALUE.
+      Configure demo@fixtures [user]
+      ❯ Server URL (url) · optional, unset
+      Save
+      The server.
+      ↑↓ Move · Enter Save · Esc Cancel
       """
 
   Scenario: The option list shows a saved empty text as not set (D-PO3-05)
@@ -1235,7 +1285,7 @@ Feature: Plugin configure
       | a value that does not fit              | count=dummy-value-8 | Error: A plugin operation has failed.\n\n● fixtures [user]\n  ⊘ demo (failed) {invalid options}\n    cause: count: It takes a number between 1 and 5.                                                                     |
       | a key that the plugin does not declare | nokey=dummy-value-8 | Error: A plugin operation has failed.\n\n● fixtures [user]\n  ⊘ demo (failed) {invalid options}\n    cause: This plugin has no option with a name that you typed. Known options: mode, count, region, loud, size,\ntoken. |
 
-  Scenario: The option list of a plugin with only sensitive options names the command (D-PO4-03, D-PO3-05)
+  Scenario: Configure opens a form for a plugin with only sensitive options
     Given the published plugin "demo" of the marketplace "fixtures" has the file ".claude-plugin/plugin.json" with this text:
       """
       {
@@ -1249,12 +1299,11 @@ Feature: Plugin configure
     Given the marketplace "fixtures" is added to the user scope
     Given the user has run "/claude:plugin install demo@fixtures --scope user"
     When the user runs "/claude:plugin configure demo@fixtures" in pi's terminal
-    Then pi's terminal shows this result of the command:
+    Then the plugin options show these rows:
       """
-      ● fixtures [user]
-        ● demo
-          ● token (required, sensitive, not set)
-            Token
-
-      Set values with /claude:plugin configure demo@fixtures KEY=VALUE.
+      Configure demo@fixtures [user]
+      ❯ Token (token) · required, sensitive, unset
+      Save
+      The token.
+      ↑↓ Move · Enter Save · Esc Cancel
       """
