@@ -12,6 +12,7 @@ import {
   installedPluginOutcome,
   ledgerDegradationSignals,
   previewInstall,
+  previewRelease,
   runInstallLedger,
 } from "../../../extensions/pi-claude-marketplace/orchestrators/plugin/install-outcome.ts";
 import { loadAgentsIndex } from "../../../extensions/pi-claude-marketplace/persistence/agents-index-io.ts";
@@ -5092,6 +5093,10 @@ test("UPD-DEP-D1: previewInstall leaves a marketplace neither scope records to t
 
   // act
   const commit = await previewInstall(state, locations, projectInstallOptions(environment.cwd));
+  assert.equal(
+    await previewRelease(state, locations, projectInstallOptions(environment.cwd)),
+    undefined,
+  );
 
   // assert
   assert.strictEqual(commit, undefined);
@@ -5616,7 +5621,7 @@ for (const [command, previous] of [
 const remoteTools = { kind: "github", raw: "org/tools", owner: "org", repo: "tools" } as const;
 const incompatibleEngines = { "claude-code": ">99" };
 
-for (const install of [previewInstall, runInstallLedger]) {
+for (const install of [previewInstall, previewRelease, runInstallLedger]) {
   test(install.name + " refuses incompatible engines before writing", async (t) => {
     // arrange
     const { cwd } = await createHermeticEnvironment(t, "engine-refusal-");
@@ -5719,3 +5724,24 @@ for (const range of ["*", ">99"]) {
     }
   });
 }
+
+test("a release preview reads the user marketplace without changing project state", async (t) => {
+  // arrange
+  const environment = await createHermeticEnvironment(t, "release-preview-");
+  const seeded = await seedPlugin(environment.cwd, {
+    marketplaceScope: "user",
+    components: { skills: ["alpha"] },
+  });
+  const before = structuredClone(seeded.state);
+
+  // act
+  const root = await previewRelease(
+    seeded.state,
+    locationsFor("project", environment.cwd),
+    projectInstallOptions(environment.cwd),
+  );
+
+  // assert
+  assert.equal(root, seeded.pluginRoot);
+  assert.deepStrictEqual(seeded.state, before);
+});

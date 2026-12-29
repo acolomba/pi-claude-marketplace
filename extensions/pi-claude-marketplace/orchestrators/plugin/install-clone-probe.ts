@@ -115,3 +115,21 @@ export async function probeInstallClone(options: InstallCloneProbeOptions): Prom
   const result = await resolveGitPluginRootWithSubdir(source, cloneRoot, pin.pin);
   return { result, resolvedSha: result.kind === "materialized" ? pin.pin : undefined };
 }
+
+/**
+ * D-CPL5-06: the clone probe of one operation, which asks each source once. An
+ * install judges the copy of a plugin before it installs it, so a second look
+ * at the same source answers the same copy, the same commit, or the same
+ * error, with no second request.
+ */
+export function rememberedCloneProbe(
+  probe: typeof probeInstallClone = probeInstallClone,
+): typeof probeInstallClone {
+  const answers = new Map<string, ReturnType<typeof probeInstallClone>>();
+  return (options) => {
+    const asked = JSON.stringify([options.subject, options.source]);
+    const answer = answers.get(asked) ?? probe(options);
+    answers.set(asked, answer);
+    return answer;
+  };
+}

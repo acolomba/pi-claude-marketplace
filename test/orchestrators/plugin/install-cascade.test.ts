@@ -26,6 +26,7 @@ import {
 import { listLocalTags } from "../../../extensions/pi-claude-marketplace/platform/git.ts";
 import {
   DependencyCascadeError,
+  EngineRangeError,
   PluginShapeError,
 } from "../../../extensions/pi-claude-marketplace/shared/errors.ts";
 import { createRemovalOps } from "../../../extensions/pi-claude-marketplace/shared/fs-utils.ts";
@@ -5025,6 +5026,7 @@ test("UPD-DEP-D1: a recorded root's cascade that may plan moves answers that a p
   // act
   const cascade = await runDependencyCascadeOrPlanMoves({
     state,
+    previewRelease: () => assert.fail("a move must be planned first"),
     locations,
     rootKey: `foo@${MARKETPLACE}`,
     lookup: catalog({
@@ -5051,6 +5053,7 @@ test("UPD-DEP-D1: a recorded root's cascade that may plan moves installs its clo
   // act
   const cascade = await runDependencyCascadeOrPlanMoves({
     state,
+    previewRelease: () => assert.fail("a move must be planned first"),
     locations,
     rootKey: `foo@${MARKETPLACE}`,
     lookup: catalog({ [`foo@${MARKETPLACE}`]: [{ name: "bar" }], [`bar@${MARKETPLACE}`]: [] }),
@@ -5352,4 +5355,223 @@ test("UPD-DEP-D1 / GV-01: a graph walk names a pinned plugin directory record's 
       walked: true,
     },
   ]);
+});
+
+function rejectedOffer() {
+  return new EngineRangeError("engines mismatch", {
+    plugin: "app",
+    version: "2.0.0",
+    misfit: { range: ">99", needsNewer: true },
+  });
+}
+
+async function releaseOptions(
+  cwd: string,
+  graph: Graph,
+  gitSourced: readonly string[] = ["app"],
+): Promise<InstallCascadeOptions> {
+  const state = await seedMarketplace(cwd, ["app", "lib", "old", "new"], { gitSourced });
+  return {
+    state,
+    locations: locationsFor("project", cwd),
+    rootKey: key("app"),
+    lookup: catalog(graph),
+    ledgerOptionsFor: ledgerOptionsFor(cwd),
+    rootAllowedMarketplaces: new Set(),
+    installedKeys: new Set(),
+    knownMarketplaces: new Set([MARKETPLACE]),
+    previewRelease: () => Promise.reject(rejectedOffer()),
+  };
+}
+
+test("an earlier root supplies its own pin and declarations before any install", async (t) => {
+  // arrange
+  const { cwd } = await createHermeticEnvironment(t, "root-release-");
+  const options = await releaseOptions(cwd, {
+    [key("app")]: [{ name: "new" }],
+    [key("new")]: [],
+    [key("old")]: [],
+  });
+  const root = path.join(cwd, MARKETPLACE, "plugins", "app");
+  await writeFile(
+    path.join(root, ".claude-plugin", "plugin.json"),
+    JSON.stringify({ name: "app", version: "1.0.0", dependencies: ["old"] }),
+  );
+  const seen: DependencyTagProbeOptions[] = [];
+  const before = await twoScopeFootprint(cwd, options.state);
+
+  // act
+  const graph = await walkDependencyGraph({
+    ...options,
+    tagProbe: tagProbeAnswering(
+      { kind: "pinned", tag: "app--v1.0.0", oid: PINNED_OID, version: "1.0.0" },
+      seen,
+    ),
+    previewRelease: (_state, _locations, opts) =>
+      opts.plugin === "app" && opts.sourcePinOverride === undefined
+        ? Promise.reject(rejectedOffer())
+        : Promise.resolve(root),
+  });
+
+  // assert
+  assert.equal(graph.kind, "graph");
+  assert.deepStrictEqual(
+    seen.map((query) => [query.pluginName, query.range]),
+    [["app", "<2.0.0-0"]],
+  );
+  assert.deepStrictEqual(graph.root?.pin, { oid: PINNED_OID, version: "1.0.0" });
+  assert.deepStrictEqual(graph.root?.passedOver, {
+    version: "2.0.0",
+    misfit: rejectedOffer().misfit,
+  });
+  assert.deepStrictEqual(graph.rootDependsOn, [key("old")]);
+  assert.deepStrictEqual(await twoScopeFootprint(cwd, options.state), before);
+});
+
+test("a listing failure leaves the original root refusal after one request", async (t) => {
+  // arrange
+  const { cwd } = await createHermeticEnvironment(t, "failed-release-");
+  const options = await releaseOptions(cwd, { [key("app")]: [] });
+  const seen: DependencyTagProbeOptions[] = [];
+
+  // act
+  const graph = await walkDependencyGraph({
+    ...options,
+    tagProbe: tagProbeAnswering(
+      {
+        kind: "tag-listing-failed",
+        cause: new Error("host"),
+        classification: "network unreachable",
+      },
+      seen,
+    ),
+  });
+
+  // assert
+  assert.equal(seen.length, 1);
+  assert.deepStrictEqual(graph, {
+    kind: "member-failed",
+    key: key("app"),
+    error: rejectedOffer(),
+    rollbackPartials: [],
+    mcpConfigNotices: [],
+    unmaterialized: [],
+    declarers: [],
+  });
+});
+
+test("a pinned range with no lower version keeps the newest refusal", async (t) => {
+  // arrange
+  const { cwd } = await createHermeticEnvironment(t, "exact-release-");
+  const options = await releaseOptions(cwd, { [key("app")]: [] });
+  const seen: DependencyTagProbeOptions[] = [];
+
+  // act
+  const graph = await walkDependencyGraph({
+    ...options,
+    rootRanges: ["2.0.0"],
+    tagProbe: tagProbeAnswering(
+      { kind: "pinned", tag: "app--v2.0.0", version: "2.0.0", oid: PINNED_OID },
+      seen,
+    ),
+  });
+
+  // assert
+  assert.equal(seen.length, 1);
+  assert.equal(graph.kind, "member-failed");
+  assert.deepStrictEqual(graph.error, rejectedOffer());
+});
+
+test("an unversioned offer searches its remote marketplace and rejects a missing copy", async (t) => {
+  // arrange
+  const { cwd } = await createHermeticEnvironment(t, "unversioned-release-");
+  const options = await releaseOptions(cwd, { [key("app")]: [] }, []);
+  const record = options.state.marketplaces[MARKETPLACE];
+  assert.ok(record);
+  const offer = new EngineRangeError("engines mismatch", {
+    plugin: "app",
+    version: undefined,
+    misfit: rejectedOffer().misfit,
+  });
+  const seen: MarketplaceTagProbeOptions[] = [];
+
+  // act
+  const graph = await walkDependencyGraph({
+    ...options,
+    marketplaceRecordFor: () =>
+      Promise.resolve({
+        ...record,
+        source: { kind: "github", raw: "org/tools", owner: "org", repo: "tools" },
+      }),
+    marketplaceTagProbe: marketplaceTagProbeAnswering(
+      { kind: "pinned", tag: "app--v1.0.0", version: "1.0.0", oid: PINNED_OID },
+      seen,
+    ),
+    previewRelease: (_state, _locations, opts) =>
+      opts.sourcePinOverride === undefined ? Promise.reject(offer) : Promise.resolve(undefined),
+  });
+
+  // assert
+  assert.deepStrictEqual(
+    seen.map((query) => query.range),
+    ["*", "<1.0.0-0"],
+  );
+  assert.equal(graph.kind, "member-failed");
+  assert.equal(graph.error, offer);
+});
+
+test("an ordinary preview failure leaves the ledger responsible for reporting it", async (t) => {
+  // arrange
+  const { cwd } = await createHermeticEnvironment(t, "preview-error-");
+  const options = await releaseOptions(cwd, { [key("app")]: [] });
+
+  // act
+  const graph = await walkDependencyGraph({
+    ...options,
+    previewRelease: () => Promise.reject(new Error("offline")),
+  });
+
+  // assert
+  assert.equal(graph.kind, "graph");
+  assert.equal(graph.root?.key, key("app"));
+});
+
+test("a missing marketplace cannot supply an earlier release", async (t) => {
+  // arrange
+  const { cwd } = await createHermeticEnvironment(t, "missing-market-");
+  const options = await releaseOptions(cwd, { [key("app")]: [] });
+
+  // act
+  const graph = await walkDependencyGraph({
+    ...options,
+    marketplaceRecordFor: () => Promise.resolve(undefined),
+  });
+
+  // assert
+  assert.equal(graph.kind, "member-failed");
+  assert.deepStrictEqual(graph.error, rejectedOffer());
+});
+
+test("a compatible parent keeps its release even if a child is missing", async (t) => {
+  // arrange
+  const { cwd } = await createHermeticEnvironment(t, "compatible-root-");
+  const options = await releaseOptions(cwd, { [key("app")]: [] });
+  const seen: DependencyTagProbeOptions[] = [];
+  const current = {
+    ...options,
+    previewRelease: () => Promise.resolve(cwd),
+    tagProbe: tagProbeAnswering({ kind: "no-matching-tag" }, seen),
+  };
+
+  // act
+  const complete = await walkDependencyGraph(current);
+  const missing = await walkDependencyGraph({
+    ...current,
+    lookup: catalog({ [key("app")]: [{ name: "missing" }] }),
+  });
+
+  // assert
+  assert.equal(complete.kind, "graph");
+  assert.equal(missing.kind, "closure-failed");
+  assert.deepStrictEqual(seen, []);
 });

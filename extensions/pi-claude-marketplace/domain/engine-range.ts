@@ -10,6 +10,12 @@ import type { EngineMisfit } from "../shared/errors.ts";
 const KEY = "claude-code";
 const MAX_RANGE = 4096;
 
+/** The original offer that an earlier release replaces. */
+export interface PassedOverRelease {
+  readonly version: string | undefined;
+  readonly misfit: EngineMisfit;
+}
+
 function usable(engines: unknown): string | undefined {
   if (
     typeof engines !== "object" ||

@@ -843,7 +843,7 @@ test("runs every update through one silent load run", async (t) => {
   // assert
   const notification = onlyNotification(notifications);
   assert.strictEqual(notification.ctx.mode, "print");
-  assert.deepStrictEqual(notification.run.origin, { kind: "load" });
+  assert.deepStrictEqual(notification.run.origin, { kind: "load", background: true });
   assert.deepStrictEqual(notification.run.softDeps, {
     piSubagentsLoaded: false,
     mcpImplementation: "none",

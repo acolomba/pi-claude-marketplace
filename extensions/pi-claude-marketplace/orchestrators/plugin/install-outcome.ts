@@ -197,6 +197,7 @@ import type { PreparedSkillsStaging } from "../../bridges/skills/index.ts";
 import type { PreparedWorkflowsStaging } from "../../bridges/workflows/index.ts";
 import type { ClaudeEnv } from "../../domain/claude-mcp-variables.ts";
 import type { PluginEntry } from "../../domain/components/plugin.ts";
+import type { PassedOverRelease } from "../../domain/engine-range.ts";
 import type { ManifestBoundary } from "../../domain/manifest-containment.ts";
 import type { MarketplaceManifest } from "../../domain/manifest.ts";
 import type { ActiveMcpImplementation, McpToolHookFlags } from "../../domain/mcp-implementation.ts";
@@ -277,6 +278,8 @@ export interface InstallLedgerOptions {
    * re-materializing a kept record passes the record's own value back.
    */
   readonly resolvedVersion?: string;
+  /** D-CPL5-06: the newer release that does not fit, when the search chose this one. */
+  readonly passedOver?: PassedOverRelease;
   /**
    * D-04-01: how THIS member got here -- `"explicit"` for the plugin the user
    * named, `"dependency"` for a member its closure pulled in. The install
@@ -1055,6 +1058,45 @@ async function assertDirectoryPinSatisfied(
 }
 
 /**
+ * A copy of `state` that a preview may resolve against, with the user scope's
+ * record of a marketplace that the target scope does not record (D-MF-04).
+ */
+async function previewState(
+  state: ExtensionState,
+  opts: InstallLedgerOptions,
+): Promise<ExtensionState> {
+  const preview = structuredClone(state);
+  if (ownValue(preview.marketplaces, opts.marketplace) === undefined) {
+    const source = await resolveInstallMarketplaceSource({
+      targetScope: opts.scope,
+      cwd: opts.cwd,
+      marketplace: opts.marketplace,
+      targetState: state,
+    });
+    if (source !== undefined) {
+      setOwn(preview.marketplaces, opts.marketplace, source.sourceRecord);
+    }
+  }
+
+  return preview;
+}
+
+/**
+ * D-CPL5-06: the plugin root of the copy a ledger would install, resolved with
+ * no write. It throws what the preflight of the ledger would throw, an
+ * `EngineRangeError` included. `undefined` means that neither scope records
+ * the marketplace.
+ */
+export async function previewRelease(
+  state: ExtensionState,
+  locations: ScopedLocations,
+  opts: InstallLedgerOptions,
+): Promise<string | undefined> {
+  const preflight = await preflightInstallResolve(await previewState(state, opts), locations, opts);
+  return preflight.kind === "ready" ? preflight.installable.pluginRoot : undefined;
+}
+
+/**
  * UPD-DEP-D1: whether the ledger would install one plugin, decided with no
  * write: the PI-15 / PI-3 / PI-4 preflight behind the same installability
  * gate, then the PI-6 name check, then the D-SI-02 refusal of a project
@@ -1074,19 +1116,7 @@ export async function previewInstall(
   locations: ScopedLocations,
   opts: InstallLedgerOptions,
 ): Promise<string | undefined> {
-  const preview = structuredClone(state);
-  if (ownValue(preview.marketplaces, opts.marketplace) === undefined) {
-    const source = await resolveInstallMarketplaceSource({
-      targetScope: opts.scope,
-      cwd: opts.cwd,
-      marketplace: opts.marketplace,
-      targetState: state,
-    });
-    if (source !== undefined) {
-      setOwn(preview.marketplaces, opts.marketplace, source.sourceRecord);
-    }
-  }
-
+  const preview = await previewState(state, opts);
   const preflight = await preflightInstallResolve(preview, locations, opts);
   if (preflight.kind === "marketplace-absent") {
     return undefined;

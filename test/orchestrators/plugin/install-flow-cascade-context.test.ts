@@ -740,7 +740,8 @@ test("projects no pin for a member the plan did not pin", () => {
 test("builds a dependency member's ledger options from its pin and directory range", () => {
   // arrange
   const directoryPin = { range: "^1", declared: "^1", requiredBy: ["app@mp"] };
-  const pinned = member({ pin: { oid: "abc123", version: "1.2.3" }, directoryPin });
+  const passedOver = { version: "2.0.0", misfit: { range: ">99", needsNewer: true } };
+  const pinned = member({ pin: { oid: "abc123", version: "1.2.3" }, directoryPin, passedOver });
   const { ctx, run } = makeCtx();
   const adds = trackInstallAdds(transaction, DEFAULT_MARKETPLACE_ADD);
   const cloneCandidates = new Set<string>();
@@ -752,8 +753,13 @@ test("builds a dependency member's ledger options from its pin and directory ran
 
   // act
   const options = optionsFor(pinned);
+  const other = optionsFor(member({}));
 
   // assert
+  assert.notEqual(options.cloneProbe, probeInstallClone);
+  assert.equal(other.cloneProbe, options.cloneProbe);
+  assert.equal(other.sourcePinOverride, undefined);
+  assert.equal(other.passedOver, undefined);
   assert.deepStrictEqual(options, {
     ctx,
     run,
@@ -764,10 +770,11 @@ test("builds a dependency member's ledger options from its pin and directory ran
     sourcePinOverride: "abc123",
     resolvedVersion: "1.2.3",
     directoryPin,
+    passedOver,
     provenance: "dependency",
     consentView: "none",
     cloneCandidates,
-    cloneProbe: probeInstallClone,
+    cloneProbe: options.cloneProbe,
     removalOps: REMOVAL_OPS,
     env: {},
     marketplaceAdd: adds.marketplaceAdd,
