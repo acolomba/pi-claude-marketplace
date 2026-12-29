@@ -170,7 +170,7 @@ export interface PluginInstalledOutcome extends CloneNoted {
   readonly promoted?: true;
   /** D-CPL5-07: the sentence for the optional dependencies that the user turned off. */
   readonly leftOut?: string;
-  /** The keys that `leftOut` names, for the config (`turnedOffOptional`). */
+  /** Declined keys from every optional dependency round, for the config. */
   readonly leftOutKeys?: readonly string[];
   /**
    * D-04-07: the promoted record was disabled, so the promotion re-materialized

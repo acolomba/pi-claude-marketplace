@@ -140,6 +140,7 @@ function installedRow(name: string) {
 const NOTHING: OptionalDependencyRows = {
   rows: [],
   declined: [],
+  declinedKeys: [],
   postCommitWarnings: [],
   mcpConfigNotices: [],
   stagingDiagnostics: [],
@@ -263,6 +264,7 @@ describe("D-CPL5-07: what the step installs", () => {
       assert.deepStrictEqual(result, {
         rows: [installedRow("dep"), installedRow("plain"), disabledRow],
         declined: [],
+        declinedKeys: [],
         postCommitWarnings: ["of helper", "of dep"],
         mcpConfigNotices: [notice],
         stagingDiagnostics: [
@@ -354,6 +356,7 @@ describe("D-CPL5-07: what the step leaves alone", () => {
       assert.deepStrictEqual(calls, []);
       assert.deepStrictEqual(result, {
         ...NOTHING,
+        declinedKeys: ["config-off@mp", "settings-off@mp"],
         declined: [
           { key: "config-off@mp", declarer: "app@mp" },
           { key: "config-off@mp", declarer: "kit@mp" },
@@ -435,6 +438,7 @@ describe("D-CPL5-07: what the step leaves alone", () => {
 
       // assert
       assert.deepStrictEqual(result.declined, []);
+      assert.deepStrictEqual(result.declinedKeys, ["extra@mp"]);
       assert.deepStrictEqual(chain(result.rows[0]), [
         "left out: extra@mp, uninstalled or turned off earlier; install it by name to get it back",
       ]);

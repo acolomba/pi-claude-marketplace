@@ -1238,6 +1238,7 @@ export function optionalDependenciesMember(optional: OptionalDependencyRows): {
   const leftOut = leftOutNote(optional.declined);
   return {
     ...(optional.rows.length > 0 && { optionalRows: optional.rows }),
-    ...(leftOut !== undefined && { leftOut, leftOutKeys: optional.declined.map(({ key }) => key) }),
+    ...(leftOut !== undefined && { leftOut }),
+    ...(optional.declinedKeys.length > 0 && { leftOutKeys: optional.declinedKeys }),
   };
 }

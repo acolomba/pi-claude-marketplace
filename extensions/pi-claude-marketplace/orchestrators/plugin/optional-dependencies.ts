@@ -73,6 +73,8 @@ export interface OptionalDependencyRows {
    * the sentence on its row. A row of the step's own has its sentence already.
    */
   readonly declined: readonly DeclinedDependency[];
+  /** Every declined key, including those reported on a later round's own rows. */
+  readonly declinedKeys: readonly string[];
   /** The texts of the warnings of the installed ones, for an orchestrated caller. */
   readonly postCommitWarnings: readonly string[];
   readonly mcpConfigNotices: readonly McpConfigNotice[];
@@ -402,6 +404,7 @@ export async function installOptionalDependencies(
       ...collected.leftOut,
     ],
     declined: collected.declined.filter((entry) => parents.has(entry.declarer)),
+    declinedKeys: [...new Set(collected.declined.map(({ key }) => key))],
     postCommitWarnings: collected.postCommitWarnings,
     mcpConfigNotices: collected.mcpConfigNotices,
     stagingDiagnostics: collected.stagingDiagnostics,

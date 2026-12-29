@@ -66,6 +66,7 @@ import type { SoftDepStatus } from "../../../extensions/pi-claude-marketplace/pl
 
 const NO_OPTIONAL: OptionalDependencyRows = {
   declined: [],
+  declinedKeys: [],
   rows: [],
   postCommitWarnings: [],
   mcpConfigNotices: [],
@@ -1976,6 +1977,17 @@ describe("D-SG-22 / D-MF-04: the blocks of the marketplaces an install added", (
   });
 });
 
+test("an import receives a nested decline without repeating it on the root row", () => {
+  // arrange
+  const optional = { ...NO_OPTIONAL, declinedKeys: ["extra@mp"] };
+
+  // act
+  const facts = optionalDependenciesMember(optional);
+
+  // assert
+  assert.deepStrictEqual(facts, { leftOutKeys: ["extra@mp"] });
+});
+
 test("an orchestrated install carries optional rows and the note of a declined plugin", () => {
   // arrange
   const rows = [
@@ -1987,6 +1999,7 @@ test("an orchestrated install carries optional rows and the note of a declined p
     ...NO_OPTIONAL,
     rows,
     declined: [{ key: "lib@mp", declarer: "app@mp" }],
+    declinedKeys: ["lib@mp"],
   });
 
   // assert

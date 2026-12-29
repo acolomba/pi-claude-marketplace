@@ -977,6 +977,52 @@ Feature: Plugin optional dependencies
       | app@alias    |         |
       | helper@alias | false   |
 
+  Scenario: Import remembers the declined optional plugin of a newly installed helper
+    Given the marketplace "tools" offers these plugins:
+      | name   | version |
+      | app    | 1.0.0   |
+      | helper | 1.0.0   |
+      | extra  | 1.0.0   |
+    Given the published plugin "app" of the marketplace "tools" has the file ".claude-plugin/plugin.json" with this text:
+      """
+      { "name": "app", "version": "1.0.0", "optionalDependencies": ["helper"] }
+      """
+    Given the published plugin "helper" of the marketplace "tools" has the file ".claude-plugin/plugin.json" with this text:
+      """
+      { "name": "helper", "version": "1.0.0", "optionalDependencies": ["extra"] }
+      """
+    Given the claude code settings file of the project scope holds this text:
+      """
+      {
+        "enabledPlugins": { "app@tools": true, "extra@tools": false, "other@tools": false },
+        "extraKnownMarketplaces": {
+          "tools": { "source": { "source": "directory", "path": "{home}/marketplaces/tools" } }
+        }
+      }
+      """
+    Given the user has run "/claude:plugin import --scope project"
+    Given the marketplace "tools" offers these plugins:
+      | name   | version |
+      | app    | 1.0.0   |
+      | helper | 2.0.0   |
+      | extra  | 1.0.0   |
+    Given the published plugin "helper" of the marketplace "tools" has the file ".claude-plugin/plugin.json" with this text:
+      """
+      { "name": "helper", "version": "2.0.0", "optionalDependencies": ["extra"] }
+      """
+    When the user runs "/claude:plugin update helper@tools --scope project"
+    Then the result has these fields:
+      | kind         | cascade |
+      | severity     | info    |
+      | needs reload | true    |
+    Then the result lists these plugins:
+      | marketplace name | marketplace scope | id           | name   | status  | reasons | scope   | from  | to    | cause chain                                                                                 | cause truncated | leaks | rollback partial |
+      | tools            | project           | helper@tools | helper | updated |         | project | 1.0.0 | 2.0.0 | left out: extra@tools, uninstalled or turned off earlier; install it by name to get it back | false           |       |                  |
+    Then the "claude-plugins.json" file of the project scope declares these plugins:
+      | id          | enabled |
+      | app@tools   |         |
+      | extra@tools | false   |
+
   Scenario: Importing writes an optional dependency that the Claude Code settings turn off as off, and the next update leaves it out
     Given the marketplace "tools" offers these plugins:
       | name   | version |

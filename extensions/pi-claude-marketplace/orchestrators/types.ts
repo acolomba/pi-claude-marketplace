@@ -948,7 +948,7 @@ export type InstallPluginOutcome =
        * none.
        */
       readonly leftOut?: string;
-      /** The keys named in the optional dependency note, for import. */
+      /** All declined optional dependency keys, including those on nested rows, for import. */
       readonly leftOutKeys?: readonly string[];
     } & Omit<LedgerDegradationSignals, "stagedAgents" | "stagedMcpServers" | "stagedWorkflows">)
   | {
