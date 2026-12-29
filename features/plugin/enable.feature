@@ -11,6 +11,147 @@ Feature: Plugin enable
       | demo | 1.0.0   |
     Given the marketplace "fixtures" is added to the project scope
 
+  Scenario: Enable restores the model mapping from the last update
+    Given the marketplace "fixtures" offers these plugins with dependencies:
+      | name | version | dependencies |
+      | app  | 1.0.0   | lib          |
+      | lib  | 1.2.0   |              |
+    Given the published plugin "app" of the marketplace "fixtures" has these agents:
+      | file      | name   | description          | model  | body             |
+      | helper.md | helper | Helps with the task. | sonnet | Answer the task. |
+    Given the published plugin "lib" of the marketplace "fixtures" has these agents:
+      | file      | name   | description          | model  | body             |
+      | helper.md | helper | Helps with the task. | sonnet | Answer the task. |
+    Given the marketplace "fixtures" is added to the user scope
+    Given the user has run "/claude:plugin install app@fixtures --scope user", which warned
+    Given the user has run "/claude:plugin install app@fixtures --scope project", which warned
+    Given the marketplace "fixtures" offers these plugins with dependencies:
+      | name | version | dependencies |
+      | app  | 2.0.0   | lib          |
+      | lib  | 1.2.0   |              |
+    Given the published plugin "app" of the marketplace "fixtures" has these agents:
+      | file      | name   | description          | model  | body             |
+      | helper.md | helper | Helps with the task. | sonnet | Answer the task. |
+    Given the published plugin "lib" of the marketplace "fixtures" has these agents:
+      | file      | name   | description          | model  | body             |
+      | helper.md | helper | Helps with the task. | sonnet | Answer the task. |
+    Given the user has run "/claude:plugin update app@fixtures --scope project --map-model", which warned
+    Given the user has run "/claude:plugin disable app@fixtures --scope project"
+    Given the user has run "/claude:plugin disable lib@fixtures --scope project"
+    When the user runs "/claude:plugin enable app@fixtures --scope project"
+    Then the result lists these plugins:
+      | marketplace name | marketplace scope | id           | name         | status    | reasons                                  | scope   | version |
+      | fixtures         | project           | app@fixtures | app          | installed | requires pi-subagents                    | project | 2.0.0   |
+      | fixtures         | project           | lib@fixtures | lib@fixtures | installed | dependency enabled, requires pi-subagents | project | 1.2.0   |
+    Then the installation record of the project scope holds these plugins:
+      | id           | version | enabled |
+      | app@fixtures | 2.0.0   | true    |
+      | lib@fixtures | 1.2.0   | true    |
+    Then the agents folder of the project scope holds the file "pi-claude-marketplace-app-helper.md" with this text:
+      """
+      ---
+      name: app:helper
+      description: Helps with the task.
+      aliases: pi-claude-marketplace-app-helper
+      model: claude-sonnet-5-5
+      allowNestedSubagents: true
+      systemPromptMode: replace
+      inheritProjectContext: true
+      inheritSkills: true
+      advertise: true
+      provenance:
+        generatedBy: pi-claude-marketplace
+        sourcePlugin: app
+        sourceAgent: helper
+        sourcePath: {home}/marketplaces/fixtures/plugins/app/agents/helper.md
+        originalModel: sonnet
+        droppedFields: []
+        droppedTools: []
+        warnings: []
+      ---
+
+      Answer the task.
+      """
+    Then the agents folder of the project scope holds the file "pi-claude-marketplace-lib-helper.md" with this text:
+      """
+      ---
+      name: lib:helper
+      description: Helps with the task.
+      aliases: pi-claude-marketplace-lib-helper
+      allowNestedSubagents: true
+      systemPromptMode: replace
+      inheritProjectContext: true
+      inheritSkills: true
+      advertise: true
+      provenance:
+        generatedBy: pi-claude-marketplace
+        sourcePlugin: lib
+        sourceAgent: helper
+        sourcePath: {home}/marketplaces/fixtures/plugins/lib/agents/helper.md
+        droppedFields: []
+        droppedTools: []
+        warnings: []
+      ---
+
+      Answer the task.
+      """
+    Then the agents folder of the user scope holds the file "pi-claude-marketplace-app-helper.md" with this text:
+      """
+      ---
+      name: app:helper
+      description: Helps with the task.
+      aliases: pi-claude-marketplace-app-helper
+      allowNestedSubagents: true
+      systemPromptMode: replace
+      inheritProjectContext: true
+      inheritSkills: true
+      advertise: true
+      provenance:
+        generatedBy: pi-claude-marketplace
+        sourcePlugin: app
+        sourceAgent: helper
+        sourcePath: {home}/marketplaces/fixtures/plugins/app/agents/helper.md
+        droppedFields: []
+        droppedTools: []
+        warnings: []
+      ---
+
+      Answer the task.
+      """
+
+  Scenario: Reinstall clears the model mapping for later enables
+    Given the published plugin "demo" of the marketplace "fixtures" has these agents:
+      | file      | name   | description          | model  | body             |
+      | helper.md | helper | Helps with the task. | sonnet | Answer the task. |
+    Given the user has run "/claude:plugin install demo@fixtures --scope project --map-model", which warned
+    Given the user has run "/claude:plugin reinstall demo@fixtures --scope project", which warned
+    Given the user has run "/claude:plugin disable demo@fixtures --scope project"
+    Given the user has run "/claude:plugin enable demo@fixtures --scope project", which warned
+    When the user reloads pi
+    Then the agents folder of the project scope holds the file "pi-claude-marketplace-demo-helper.md" with this text:
+      """
+      ---
+      name: demo:helper
+      description: Helps with the task.
+      aliases: pi-claude-marketplace-demo-helper
+      allowNestedSubagents: true
+      systemPromptMode: replace
+      inheritProjectContext: true
+      inheritSkills: true
+      advertise: true
+      provenance:
+        generatedBy: pi-claude-marketplace
+        sourcePlugin: demo
+        sourceAgent: helper
+        sourcePath: {home}/marketplaces/fixtures/plugins/demo/agents/helper.md
+        droppedFields: []
+        droppedTools: []
+        warnings: []
+      ---
+
+      Answer the task.
+      """
+
   Scenario: Enabling without --local a plugin disabled with --local fails as plugin in local layer only
     Given the user has run "/claude:plugin install demo@fixtures --scope project --local"
     Given the user has run "/claude:plugin disable demo@fixtures --scope project --local"
