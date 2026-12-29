@@ -35,7 +35,7 @@ This Pi extension installs plugins from Claude plugin marketplaces that contain 
 
 Plugins that contain both supported and unsupported components can be partially installed. A partially installed plugin may fail to work as intended.
 
-Use `/claude:plugin` to manage Claude marketplaces and plugins, much like `/plugin` in Claude Code. Share `claude-plugins.json` with your team to install the same plugins. Keep your own changes in `claude-plugins.local.json`.
+The `/claude:plugin` command manages Claude marketplaces and plugins, like Claude Code's `/plugin`. Desired-state configs in `claude-plugins.json` files make plugin installations automatic and repeatable. You can share these configs across machines or team members.
 
 ## Prerequisites
 
@@ -216,14 +216,14 @@ Install a partially available plugin. Put `--partial` first to enable argument c
 
 ## Plugin configuration files
 
-Each scope has a configuration file that lists the marketplaces and plugins you want installed. Commands such as `marketplace add` and `install` update the file. You can also edit it by hand.
+This extension tracks marketplaces, plugins and plugin options in desired-state configuration files. A configuration file lists the marketplaces and plugins that you want installed and configured. Commands such as `marketplace add` and `install` update the config, and you can also edit it by hand. Each scope, user and project, has its own config:
 
 | Scope     | File path                         |
 | --------- | --------------------------------- |
 | `user`    | `~/.pi/agent/claude-plugins.json` |
 | `project` | `<cwd>/.pi/claude-plugins.json`   |
 
-For example:
+For example, in the user scope:
 
 ```json
 {
@@ -239,7 +239,16 @@ For example:
   },
   "plugins": {
     "feature-dev@claude-plugins-official": {},
+    "grafana-mcp@claude-plugins-official": {},
     "context7@context7-marketplace": {}
+  },
+  "pluginConfigs": {
+    "grafana-mcp@github.com/anthropics/claude-plugins-official": {
+      "marketplace": "claude-plugins-official",
+      "options": {
+        "grafana_url": "https://grafana.example.com"
+      }
+    }
   }
 }
 ```
@@ -256,7 +265,7 @@ To see the changes that your configs need, run `/claude:plugin pending`. To appl
 
 ### Autoapply
 
-By default, starting a session or running `/reload` does not install or remove plugins. To apply your configuration automatically at those times, turn on `autoapply`.
+By default, starting a session or running `/reload` does not install or remove plugins according to the config files. To apply your configuration automatically, turn on `autoapply`.
 
 ```text
 /claude:plugin autoapply on
@@ -288,7 +297,7 @@ Each scope has two layers. The base layer is `claude-plugins.json`. The local la
 | `user`    | `~/.pi/agent/claude-plugins.local.json` |
 | `project` | `<cwd>/.pi/claude-plugins.local.json`   |
 
-Pi combines the two layers in each scope. Local values override the corresponding base values. Pi ignores plugin options in local files and project files.
+Pi combines the base and local configurations in each scope. For marketplaces and plugins, local settings override the corresponding base settings.
 
 Commands write the base config of the user scope by default. To write the project scope, add `--scope project`. To write the local config, add `--local`:
 
@@ -308,10 +317,6 @@ In a project, commit the base config, `.pi/claude-plugins.json`. Then each colla
 ```text
 .pi/claude-plugins.local.json
 ```
-
-Each collaborator sets their own plugin options. The files Pi generates in `.pi/agents/` can contain those values in plain text. See [Values in a shared project](docs/agents-compatibility.md#values-in-a-shared-project).
-
-If you keep your user configuration in a repository, exclude `claude-plugins.secrets.json`. Check `claude-plugins.json` and the generated files in `~/.pi/agent/agents/` before you commit them. Both can contain option values in plain text.
 
 ### Plugin enablement
 
@@ -337,14 +342,14 @@ For more information, see [Plugin enablement](docs/plugin-enablement.md).
 
 ## Plugin options
 
-A plugin can declare options such as a server address or an API token. After you install the plugin, run `configure` to list its options and see which ones are set. The list marks secrets as `sensitive`.
+A plugin can declare options such as a server address or an API token. After you install the plugin, run `configure` to list which options are set. The list marks secrets as `sensitive`.
 
 ```text
 /claude:plugin install grafana-mcp@claude-plugins-official
 /claude:plugin configure grafana-mcp@claude-plugins-official
 ```
 
-To set or change options, pass `<key>=<value>` pairs to `configure`. Options you omit keep their saved values or defaults.
+To set or change options, pass `<key>=<value>` pairs to `configure`. Options you omit keep their saved values or their defaults.
 
 ```text
 /claude:plugin configure grafana-mcp@claude-plugins-official grafana_url=https://grafana.example.com grafana_service_account_token=<token>
@@ -358,21 +363,19 @@ You can also set options when you install the plugin. Use `--config` once per op
 
 In either case, run `/reload` for the changes to take effect.
 
-Pi saves your options in the user scope even if you install the plugin in the project scope. The plugin declares which options are sensitive.
+Pi saves your options in the user scope even if you install the plugin in the project scope. Secrets are stored separately.
 
-| Option values | File path                                 |
+| Option        | File path                                 |
 | ------------- | ----------------------------------------- |
 | Non-sensitive | `~/.pi/agent/claude-plugins.json`         |
 | Sensitive     | `~/.pi/agent/claude-plugins.secrets.json` |
 
 > [!WARNING]
-> Do not commit, share, or sync `claude-plugins.secrets.json`. It holds your secrets as plain text. Any program that runs as you can read it. Before you type a secret, read [Where a typed secret can stay](docs/env-vars.md#where-a-typed-secret-can-stay).
-
-If an enabled MCP server uses a secret in its command, arguments, or URL, pi-mcp-adapter connects to it automatically at the start of each session. These servers use different tool names in Pi. See [Servers that use a secret](docs/mcp-compatibility.md#servers-that-use-a-secret).
+> Do not commit, share, or sync `claude-plugins.secrets.json`. It holds your secrets as plain text. Any program that runs as you can read it.
 
 ## Command reference
 
-This extension mirrors Claude Code's `/plugin` command. Use `/claude:plugin` in Pi for marketplace and plugin operations. After you install, uninstall, update, or reinstall plugins, reload Pi. Then Pi discovers the changed resources. In Pi's terminal, run `/reload`. Over RPC, which has no `/reload`, run `/claude:plugin reload`. A one-shot run, such as `pi -p`, needs no reload, because the next run loads the change. If you edit a config by hand, run `/claude:plugin apply` before you reload. If you change only plugin options, reload Pi without running `apply`.
+This extension mirrors Claude Code's `/plugin` command. Use `/claude:plugin` in Pi for marketplace and plugin operations. After you install, uninstall, update, or reinstall plugins, reload Pi. Then Pi discovers the changed resources. In Pi's terminal, run `/reload`. Over RPC, which has no `/reload`, run `/claude:plugin reload`. A one-shot run, such as `pi -p`, needs no reload, because the next run loads the change. If you edit a config by hand, run `/claude:plugin apply` before you reload.
 
 ### Marketplace
 
@@ -519,7 +522,7 @@ Similar to `list`, filter the search results by plugin status, installed, availa
 
 #### plugin info
 
-Show plugin details, including the available options and which ones are set.
+Show details for one plugin.
 
 ```text
 /claude:plugin info context7@context7-marketplace
@@ -536,7 +539,7 @@ Install a plugin with the `<plugin>@<marketplace>` format.
 Install a plugin and set its [options](#plugin-options). Use `--config` once per option.
 
 ```text
-/claude:plugin install my-plugin@my-marketplace --config mode=fast
+/claude:plugin install grafana-mcp@claude-plugins-official --config grafana_url=https://grafana.example.com --config grafana_service_account_token=<token>
 ```
 
 Install in the project scope instead of the user scope.
@@ -549,11 +552,16 @@ A plugin can declare other plugins it needs. The install adds them too, into the
 
 #### plugin configure
 
-Set [options](#plugin-options) for an installed plugin. To list the options, omit the values.
+List or set options for an installed plugin. To list the options, omit any values.
 
 ```text
-/claude:plugin configure my-plugin@my-marketplace
-/claude:plugin configure my-plugin@my-marketplace mode=fast
+/claude:plugin configure grafana-mcp@claude-plugins-official
+```
+
+Set or change options by passing `<key>=<value>` pairs to `configure`. Options you omit keep their saved values or their defaults.
+
+```text
+/claude:plugin configure grafana-mcp@claude-plugins-official grafana_url=https://grafana.example.com grafana_service_account_token=<token>
 ```
 
 #### plugin update
@@ -594,7 +602,7 @@ Limit reinstall to one scope with `--scope user` or `--scope project`. The flag 
 
 #### plugin uninstall
 
-Uninstall a plugin. Pi keeps your saved option values.
+Uninstall a plugin.
 
 ```text
 /claude:plugin uninstall context7@context7-marketplace
@@ -698,8 +706,6 @@ By default, the import adds each marketplace and plugin to the same scope it has
 /claude:plugin import --scope user
 /claude:plugin import --scope project
 ```
-
-Import skips the plugin options you saved in Claude Code. Set them in Pi with `configure`.
 
 The import skips plugins that Pi cannot install because of unsupported components. It shows a warning for each one.
 
