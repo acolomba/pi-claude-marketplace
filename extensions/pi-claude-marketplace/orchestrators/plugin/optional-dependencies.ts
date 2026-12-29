@@ -18,6 +18,7 @@ import { hookDebugLog } from "../../shared/debug-log.ts";
 import { errorMessage } from "../../shared/errors.ts";
 import { ownValue } from "../../shared/own-key.ts";
 import { redactedRollbackPartials } from "../../shared/redact-absolute-paths.ts";
+import { marketplaceSourceClaims } from "../reconcile/plan.ts";
 
 import { readRecordOptionalDependencies } from "./dependency-index.ts";
 import { composeCascadeMemberRow } from "./install-cascade.messaging.ts";
@@ -341,11 +342,15 @@ async function runRound(
     loadState(locations.extensionRoot),
     loadMergedScopeConfig(locations),
   ]);
-  const disabled = new Set(
-    Object.entries(config.merged.plugins).flatMap(([key, declared]) =>
-      isDeclaredEnabled(declared.entry) ? [] : [key],
-    ),
-  );
+  const claims = marketplaceSourceClaims(config.merged.marketplaces, state.marketplaces);
+  const disabled = new Set<string>();
+  for (const [key, declared] of Object.entries(config.merged.plugins)) {
+    if (!isDeclaredEnabled(declared.entry)) {
+      const { plugin, marketplace } = splitKey(key);
+      disabled.add(plugin + "@" + (claims.get(marketplace) ?? marketplace));
+    }
+  }
+
   const scope: RoundScope = { locations, state, config, disabled };
   const next: string[] = [];
   for (const listed of await readListed(scope, parents)) {

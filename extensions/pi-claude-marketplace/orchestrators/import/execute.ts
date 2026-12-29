@@ -2280,7 +2280,7 @@ function buildRepairPatchForScope(
     });
   }
 
-  const plugins = turnedOffOptional(result, scopePlan);
+  const plugins = turnedOffOptional(result, scopePlan, configClaims);
   for (const skipped of result.skippedExistingPlugins) {
     if (skipped.scope !== scopePlan.scope) {
       continue;
@@ -2311,13 +2311,20 @@ function importOptionalNote(
 function turnedOffOptional(
   result: MutableImportResult,
   scopePlan: ScopedImportPlan,
+  configClaims: ReadonlyMap<string, ConfigMarketplaceClaim>,
 ): Record<string, Partial<PluginConfigEntry>> {
   const off = new Set(scopePlan.pluginsTurnedOff);
   const keys = result.installedPlugins
     .filter((installed) => installed.scope === scopePlan.scope)
     .flatMap((installed) => installed.leftOutKeys ?? [])
     .filter((key) => off.has(key));
-  return Object.fromEntries(keys.map((key) => [key, { enabled: false }]));
+  return Object.fromEntries(
+    keys.map((key) => {
+      const at = key.lastIndexOf("@");
+      const declared = declaredNameFor(configClaims, key.slice(at + 1));
+      return [key.slice(0, at + 1) + declared, { enabled: false }];
+    }),
+  );
 }
 
 interface LoadedConfig {

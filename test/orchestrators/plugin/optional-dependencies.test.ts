@@ -389,6 +389,32 @@ describe("D-CPL5-07: what the step leaves alone", () => {
     });
   });
 
+  test("keeps the config refusal when a marketplace is declared by source under an alias", async () => {
+    await withScope(async ({ cwd, record, configure }) => {
+      // arrange
+      await record({ app: { optional: ["helper", { name: "other", marketplace: "elsewhere" }] } });
+      await configure(
+        JSON.stringify({
+          marketplaces: {
+            alias: { source: path.join(cwd, "mp") },
+            elsewhere: { source: "./other" },
+          },
+          plugins: { "helper@alias": { enabled: false }, "other@elsewhere": { enabled: false } },
+        }),
+      );
+
+      // act
+      const { result, calls } = await runStep(cwd, ["app@mp"], installs);
+
+      // assert
+      assert.deepStrictEqual(calls, []);
+      assert.deepStrictEqual(result.declined, [
+        { key: "helper@mp", declarer: "app@mp" },
+        { key: "other@elsewhere", declarer: "app@mp" },
+      ]);
+    });
+  });
+
   test("puts the sentence on the row of an installed dependency that lists it", async () => {
     await withScope(async ({ cwd, record, configure }) => {
       // arrange
