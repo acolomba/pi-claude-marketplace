@@ -1635,7 +1635,7 @@ test("a disabled declaration plans the replacement and the uninstall together", 
       marketplace: "mp",
       replaces: "app",
       configSource: "base",
-      declaredOff: true,
+      disabledKey: "next@mp",
     },
   ]);
   assert.deepEqual(

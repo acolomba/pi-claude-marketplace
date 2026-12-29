@@ -723,7 +723,8 @@ async function applyPluginInstalls(
       applyDefaultEnabled: opts.installAsDeclared !== true && op.replaces === undefined,
       // D-NBC-04 / RST-03: the rebuild lands an entry declared `enabled:
       // false` disabled. A replacement honors the same choice (D-CPL5-09).
-      ...((opts.installAsDeclared === true || op.declaredOff === true) && {
+      ...(op.disabledKey && { declaredKey: op.disabledKey }),
+      ...((opts.installAsDeclared === true || op.disabledKey !== undefined) && {
         honorDeclaredDisabled: true,
       }),
       // DFEN-05 / D-102-04: address the physical file the declaration lives
@@ -813,7 +814,7 @@ function pushInstallOutcomes(
       scope: op.scope,
       marketplace: op.marketplace,
       plugin: op.plugin,
-      ...(opts.installAsDeclared !== true && !op.declaredOff && INSTALLS_DISABLED_CAUSE),
+      ...(opts.installAsDeclared !== true && !op.disabledKey && INSTALLS_DISABLED_CAUSE),
       // The version slot every other reconcile `(disabled)` row fills.
       version: result.version,
       // D-SG-22: the install cloned before its disable cascade ran, so the

@@ -69,7 +69,7 @@ const plannedMarketplaceRemove = {
 } satisfies PlannedMarketplaceRemove;
 const plannedPluginInstall = {
   replaces: "prior",
-  declaredOff: true,
+  disabledKey: "formatter@official",
   scope: "project",
   plugin: "formatter",
   marketplace: "official",

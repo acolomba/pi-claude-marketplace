@@ -7789,7 +7789,7 @@ async function bytesOrAbsent(filePath: string): Promise<string | undefined> {
 async function installHonoringDeclaration(
   installPlugin: InstallTestOwner["installPlugin"],
   layers: { readonly base?: string; readonly local?: string },
-  options: { readonly local?: boolean },
+  options: { readonly local?: boolean; readonly declaredKey?: string },
 ): Promise<DeclaredLanding> {
   const cwd = await mkdtemp(path.join(tmpdir(), "install-honor-declared-"));
   try {
@@ -7841,10 +7841,12 @@ const BARE_DECLARATION = '{"schemaVersion":1,"plugins":{"hello@mp":{}}}\n';
 test("D-NBC-04 / RST-03: an install that honors a declared disabled entry lands disabled and writes no config", async () => {
   await withHermeticHome(async ({ installPlugin }) => {
     // arrange
-    const layers = { base: DISABLED_DECLARATION };
+    const layers = { base: DISABLED_DECLARATION.replace("hello@mp", "hello@alias") };
 
     // act
-    const landing = await installHonoringDeclaration(installPlugin, layers, {});
+    const landing = await installHonoringDeclaration(installPlugin, layers, {
+      declaredKey: "hello@alias",
+    });
 
     // assert
     assert.deepStrictEqual(landing, {
@@ -7858,7 +7860,7 @@ test("D-NBC-04 / RST-03: an install that honors a declared disabled entry lands 
         version: "0.0.1",
       },
       recordedEnabled: false,
-      base: DISABLED_DECLARATION,
+      base: layers.base,
       local: undefined,
     });
   });

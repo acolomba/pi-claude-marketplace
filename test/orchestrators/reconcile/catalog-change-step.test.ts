@@ -353,7 +353,7 @@ for (const mode of ["on", "off", "unwritable", "installed"]) {
 
     const outcomes: PerEntryOutcome[] = [];
     const opts = { ...options(cwd), sweptPlugins: new Set(["dropped@mp"]) };
-    const prior = { ...replacement, plugin: "prior", declaredOff: true } as const;
+    const prior = { ...replacement, plugin: "prior", disabledKey: "prior@mp" } as const;
     const original = { ...adding, pluginsToInstall: [firstInstall, prior] };
 
     // act

@@ -530,13 +530,20 @@ test("a written destination resumes the uninstall while an absent declaration au
     pluginsToInstall: [nextInstall],
   };
   const input = { ...scope, plan: pending };
-  const merged = mergeScopeConfigs({ plugins: { "next@mp": {} } }, {});
+  const merged = mergeScopeConfigs(
+    {
+      marketplaces: { alias: { source: scope.state.marketplaces.mp.marketplaceRoot } },
+      plugins: { "next@alias": {} },
+    },
+    {},
+  );
 
   // act
   const moves = await planCatalogChanges({ ...input, merged });
   const resumed = withCatalogChanges(pending, moves, { ...scope, merged });
 
   // assert
+  assert.equal(moves[0]?.newKey, "next@alias");
   assert.equal(resumed.pluginsToUninstall[0]?.keepData, true);
   assert.equal(resumed.pluginsToInstall[0]?.replaces, "gone");
   assert.deepEqual(await planCatalogChanges({ ...input, merged: mergeScopeConfigs({}, {}) }), []);
@@ -570,7 +577,7 @@ for (const layer of ["base", "local"] as const) {
       "next@alias": { entry: { enabled: false }, source: layer },
     });
     assert.deepEqual(replacementPlan.pluginsToInstall, [
-      { ...nextInstall, configSource: layer, declaredOff: true, replaces: "gone" },
+      { ...nextInstall, configSource: layer, disabledKey: "next@alias", replaces: "gone" },
     ]);
     for (const reason of [
       { installed: false },

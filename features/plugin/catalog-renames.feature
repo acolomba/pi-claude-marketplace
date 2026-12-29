@@ -364,6 +364,88 @@ Feature: Plugin catalog renames
       | command          | description           |
       | /skill:new-skill | A skill of new 1.0.0. |
 
+  Scenario: Retrying a rename through an alias keeps the old data and installs the enabled plugin
+    Given the user has run "/claude:plugin install old@fixtures --scope project"
+    Given a config in scope project and layer base, with these marketplaces:
+      | name  | source                       | autoupdate |
+      | alias | {home}/marketplaces/fixtures |            |
+    Given a config in scope project and layer base, with these plugins:
+      | marketplace | plugin | enabled |
+      | alias       | new    | true    |
+    Given the plugin "old@fixtures" has written the file "notes.txt" with the text "kept" to its data directory in the project scope
+    Given the marketplace "fixtures" publishes this manifest:
+      """
+      {
+        "name": "fixtures",
+        "owner": { "name": "features" },
+        "plugins": [{"name":"new","source":"./plugins/new","version":"1.0.0"}],
+        "renames": {"old":"new"}
+      }
+      """
+    When the user runs "/claude:plugin apply --scope project"
+    Then the result has these fields:
+      | kind                | reconcile-applied-cascade |
+      | severity            | info                      |
+      | needs reload        | true                      |
+      | tally label         | Reconcile                 |
+      | tally failures      | 0                         |
+      | tally warnings      | 0                         |
+      | tally success count | 2                         |
+    Then the result lists these plugins:
+      | marketplace name | marketplace scope | id           | name | status      | reasons            | scope   | version | cause chain                                    | cause truncated | leaks | rollback partial |
+      | fixtures         | project           | old@fixtures | old  | uninstalled | renamed, data kept | project | 1.0.0   | renamed to "new" in the marketplace "fixtures" | false           |       |                  |
+      | fixtures         | project           | new@fixtures | new  | installed   |                    | project | 1.0.0   |                                                |                 |       |                  |
+    Then the "claude-plugins.json" file of the project scope declares these plugins:
+      | id        | enabled |
+      | new@alias | true    |
+    Then the installation record of the project scope holds these plugins:
+      | id           | version | enabled |
+      | new@fixtures | 1.0.0   | true    |
+    Then the data directory of "old@fixtures" in the project scope holds these files:
+      | file      | text |
+      | notes.txt | kept |
+
+  Scenario: Retrying a rename through an alias keeps the old data and installs the disabled plugin
+    Given the user has run "/claude:plugin install old@fixtures --scope project"
+    Given a config in scope project and layer base, with these marketplaces:
+      | name  | source                       | autoupdate |
+      | alias | {home}/marketplaces/fixtures |            |
+    Given a config in scope project and layer base, with these plugins:
+      | marketplace | plugin | enabled |
+      | alias       | new    | false   |
+    Given the plugin "old@fixtures" has written the file "notes.txt" with the text "kept" to its data directory in the project scope
+    Given the marketplace "fixtures" publishes this manifest:
+      """
+      {
+        "name": "fixtures",
+        "owner": { "name": "features" },
+        "plugins": [{"name":"new","source":"./plugins/new","version":"1.0.0"}],
+        "renames": {"old":"new"}
+      }
+      """
+    When the user runs "/claude:plugin apply --scope project"
+    Then the result has these fields:
+      | kind                | reconcile-applied-cascade |
+      | severity            | info                      |
+      | needs reload        | true                      |
+      | tally label         | Reconcile                 |
+      | tally failures      | 0                         |
+      | tally warnings      | 0                         |
+      | tally success count | 2                         |
+    Then the result lists these plugins:
+      | marketplace name | marketplace scope | id           | name | status      | reasons            | scope   | version | cause chain                                    | cause truncated | leaks | rollback partial |
+      | fixtures         | project           | old@fixtures | old  | uninstalled | renamed, data kept | project | 1.0.0   | renamed to "new" in the marketplace "fixtures" | false           |       |                  |
+      | fixtures         | project           | new@fixtures | new  | disabled    |                    | project | 1.0.0   |                                                |                 |       |                  |
+    Then the "claude-plugins.json" file of the project scope declares these plugins:
+      | id        | enabled |
+      | new@alias | false   |
+    Then the installation record of the project scope holds these plugins:
+      | id           | version | enabled |
+      | new@fixtures | 1.0.0   | false   |
+    Then the data directory of "old@fixtures" in the project scope holds these files:
+      | file      | text |
+      | notes.txt | kept |
+
   Scenario: Loading and pending list the move and change nothing
     Given the user has run "/claude:plugin install old@fixtures --scope project"
     Given the marketplace "fixtures" publishes this manifest:

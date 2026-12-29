@@ -41,6 +41,7 @@ export interface CatalogChange {
 }
 
 interface Candidate {
+  readonly declaredMarketplace: string;
   readonly marketplace: string;
   readonly from: string;
   readonly key?: string;
@@ -61,13 +62,23 @@ function candidates(merged: MergedConfig, state: ExtensionState, plan: Reconcile
 
     const marketplace = claims.get(parsed.marketplace);
     if (marketplace !== undefined) {
-      entries.push({ marketplace, from: parsed.plugin, key });
+      entries.push({
+        marketplace,
+        from: parsed.plugin,
+        key,
+        declaredMarketplace: parsed.marketplace,
+      });
     }
   }
 
+  const declaredByRecorded = new Map([...claims].map(([name, recorded]) => [recorded, name]));
   for (const { marketplace, plugin } of plan.pluginsToUninstall) {
     if (!excluded.has(marketplace)) {
-      entries.push({ marketplace, from: plugin });
+      entries.push({
+        marketplace,
+        from: plugin,
+        declaredMarketplace: declaredByRecorded.get(marketplace) ?? marketplace,
+      });
     }
   }
 
@@ -132,8 +143,9 @@ function renameOf(
   merged: MergedConfig,
   rules: CatalogChangeRules,
 ): CatalogChange | undefined {
-  const { key, marketplace, from } = entry;
-  const newKey = to + (key === undefined ? "@" + marketplace : key.slice(from.length));
+  const { declaredMarketplace, ...candidate } = entry;
+  const { key, marketplace, from } = candidate;
+  const newKey = to + "@" + declaredMarketplace;
   // After a completed key write, a retry can still owe the old uninstall.
   const declaration = ownValue(merged.plugins, key ?? newKey);
   if (!declaration) {
@@ -141,7 +153,7 @@ function renameOf(
   }
 
   return {
-    ...entry,
+    ...candidate,
     installed,
     to,
     newKey,
@@ -163,7 +175,14 @@ function whyOf(
     return renameOf(entry, installed, fate.to, merged, rules);
   }
 
-  const change = { ...entry, installed, reasons: ["removed from marketplace"] } as const;
+  const { marketplace, from, key } = entry;
+  const change = {
+    marketplace,
+    from,
+    ...(key && { key }),
+    installed,
+    reasons: ["removed from marketplace"],
+  } as const;
   if (fate.kind === "removed") {
     return change;
   }
@@ -330,7 +349,7 @@ function disabledReplacements(
         marketplace,
         plugin,
         configSource: declared.source,
-        declaredOff: true,
+        disabledKey: key,
       } as const);
     }
   }

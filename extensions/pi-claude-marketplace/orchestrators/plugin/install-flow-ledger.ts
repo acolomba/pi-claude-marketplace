@@ -238,6 +238,8 @@ export interface InstallPluginOptions {
    * The reset rebuild and a rename of a disabled plugin set it (D-CPL5-09).
    */
   readonly honorDeclaredDisabled?: boolean;
+  /** A replacement can be declared under a marketplace alias. */
+  readonly declaredKey?: string;
   /**
    * Test-only clone-cache seam override (see InstallLedgerOptions.cloneCacheSeam).
    * Production callers leave this undefined.
@@ -1020,7 +1022,7 @@ async function installPluginWithTransaction(
           current,
           other,
           targetIsLocal,
-          key: rootKey,
+          key: opts.declaredKey ?? rootKey,
         });
         const { stampDisabled, landedDisabled } = landingVerdict(
           opts,
