@@ -17,7 +17,7 @@ import { createHermeticEnvironment } from "../../../platform/hermetic-environmen
 import { runWithNothingLoaded } from "../../../shared/notification-run-seeds.ts";
 import { createNotificationBoundary } from "../../notification-boundary.ts";
 
-const USAGE = "Usage: /claude:plugin autoapply [on|off] [--scope user|project] [--local]";
+const USAGE = "Usage: /claude:plugin autoapply [on|off|inherit] [--scope user|project] [--local]";
 
 test("AAP-04: the bare form shows the effective value and every config file", async (t) => {
   // arrange

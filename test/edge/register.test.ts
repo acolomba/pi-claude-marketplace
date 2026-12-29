@@ -4020,7 +4020,7 @@ const COMMAND_ARGUMENT_CASES = [
   {
     verb: "autoapply",
     operand: "on",
-    usage: "autoapply [on|off] [--scope user|project] [--local]",
+    usage: "autoapply [on|off|inherit] [--scope user|project] [--local]",
   },
   {
     verb: "enable",

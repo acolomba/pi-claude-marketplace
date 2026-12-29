@@ -20,7 +20,7 @@ import { withParsedArgs } from "./shared.ts";
 
 import type { SubcommandHandler } from "../../router.ts";
 
-const USAGE = "Usage: /claude:plugin autoapply [on|off] [--scope user|project] [--local]";
+const USAGE = "Usage: /claude:plugin autoapply [on|off|inherit] [--scope user|project] [--local]";
 
 const VALUES = new Map<string, boolean | "inherit">([
   ["on", true],
