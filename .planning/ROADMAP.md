@@ -441,7 +441,7 @@ Wave 3
 - [x] 06.1-04-PLAN.md — Configure installed plugins and handle browser Install and Enable.
 
 Wave 4
-- [ ] 06.1-05-PLAN.md — Verify parity and update the user guides.
+- [x] 06.1-05-PLAN.md — Verify parity and update the user guides.
 
 ### Phase 7: Pending and Autoapply
 
@@ -484,7 +484,7 @@ the same Inherit choice as the prototype’s Autoapply matrix.
 | 4. Compatibility and Batch Installs | 8/8 | Complete    | 2026-12-26 |
 | 5. Installed Plugin Management | 9/9 | Complete    | 2026-12-27 |
 | 6. Marketplace Management | 19/20 | In Progress | - |
-| 6.1. Plugin Options in the Terminal | 4/5 | In progress | - |
+| 6.1. Plugin Options in the Terminal | 5/5 | In progress | - |
 | 7. Pending and Autoapply | 0/TBD | Not started | - |
 | 8. Import, Reset and Command Help | 0/TBD | Not started | - |
 
