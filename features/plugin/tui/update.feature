@@ -180,7 +180,7 @@ Feature: Plugin TUI update
       ⊖ Hook: ConfigChange · unsupported
       Skills · supported
       """
-    When the user presses "Escape Home Down Enter Down Down Enter" in the plugin browser
+    When the user presses "Escape Home Down Enter Down Enter" in the plugin browser
     Then the plugin browser shows these rows:
       """
       ‹ Info

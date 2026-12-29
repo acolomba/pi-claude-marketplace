@@ -708,7 +708,7 @@ Feature: Plugin TUI messages
       ✓ Updated 1 plugin of extras.
       Changes applied. Reload now ^R
       """
-    When the user presses "Escape Left Ctrl+A Enter End Up Space Home Enter" in the plugin browser
+    When the user presses "Escape Left Ctrl+A Enter End Space Home Enter" in the plugin browser
     Then the plugin browser shows these rows:
       """
       ‹ Plugin actions
