@@ -40,6 +40,7 @@
   - Pi installs the plugins that `plugin.json` lists under `optionalDependencies` and explains why it skips any it cannot install. You can turn off each one separately.
   - When you uninstall an optional dependency, `uninstall` writes `"enabled": false` in your config so it stays away. Install it by name to get it back.
   - An install by name now turns on a plugin that your config turns off. The next `apply` keeps it on.
+  - If a marketplace renames a plugin, `install`, `update`, `reinstall`, `list` and `info` show the new name. Except for `install`, these commands also report removals.
 
 - Claude model names, path rules, and plugin sources now work as in Claude Code, and an agent runs on its own model. After you upgrade, run `/claude:plugin reinstall --keep-data` once, then `/reload`. (#398)
 

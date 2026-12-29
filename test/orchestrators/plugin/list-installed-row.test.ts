@@ -301,6 +301,40 @@ for (const { label, overrides, dependencies } of [
   });
 }
 
+for (const [status, overrides] of [
+  ["installed", {}],
+  ["disabled", { enabled: false }],
+  [
+    "partially-installed",
+    {
+      compatibility: { installable: false, notes: [], supported: [], unsupported: ["lspServers"] },
+    },
+  ],
+] satisfies [string, PluginRecordOverrides][]) {
+  test(`shows the catalog cause on an absent ${status} row`, async (t) => {
+    // arrange
+    const composeInstalledListRow = await loadComposeInstalledListRow();
+    const environment = await installedEnvironment(t);
+    const catalogNote = 'Removed from the "mp" marketplace';
+
+    // act
+    const row = await composeInstalledListRow({
+      ...environment,
+      pluginName: "alpha",
+      pluginScope: "user",
+      marketplaceScope: "user",
+      marketplace: environment.marketplaceFor(pluginRecord(overrides)),
+      lookup: { kind: "absent" },
+      catalogNote,
+    });
+
+    // assert
+    assert.equal(row.status, status);
+    assert.ok("cause" in row);
+    assert.deepEqual(row.cause, new Error(catalogNote));
+  });
+}
+
 test("composes a cross-scope state-only row with the exact absence reason", async (testContext) => {
   // arrange
   const composeInstalledListRow = await loadComposeInstalledListRow();

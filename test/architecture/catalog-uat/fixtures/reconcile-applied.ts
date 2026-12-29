@@ -522,6 +522,32 @@ export const RECONCILE_APPLIED_FIXTURES: FixtureMap = {
       },
     },
 
+    "reconcile-plugin-renamed": {
+      pi: piWithBothLoaded(),
+      expectedSeverity: "warning",
+      message: {
+        kind: "reconcile-applied-cascade",
+        label: "Reconcile",
+        cardinality: "plural",
+        marketplaces: [
+          {
+            name: "mp",
+            scope: "project",
+            plugins: [
+              {
+                status: "failed",
+                name: "deploy-kit",
+                reasons: ["not in manifest"],
+                cause: new Error('Renamed to "deploy-tools" in the "mp" marketplace'),
+                severity: "warning",
+                needsReload: false,
+              },
+            ],
+          },
+        ],
+      },
+    },
+
     // D-PG10-25: an enabled plugin whose install record holds options that do
     // not parse. Its option-dependent parts are refused until the record is written again.
     "reconcile-plugin-options-unreadable": {

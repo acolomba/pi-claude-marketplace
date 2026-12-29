@@ -559,6 +559,25 @@ export const PLUGIN_INFO_FIXTURES: FixtureMap = {
       },
     },
 
+    "state-only-installed-renamed": {
+      pi: piWithBothLoaded(),
+      message: {
+        kind: "plugin-info",
+        marketplaceName: "mp",
+        marketplaceScope: "user",
+        marketplaceDetails: { autoupdate: false },
+        plugin: {
+          name: "alpha",
+          status: "installed",
+          version: "1.0.0",
+          components: { skills: ["alpha-skill"] },
+          componentsResolved: true,
+          reasons: ["not in manifest"],
+          notes: ['Renamed to "beta" in the "mp" marketplace'],
+        },
+      },
+    },
+
     // WFLW-04: the state-only arm's `workflows:` line. The names are the
     // generated installed names the record holds, which is why they carry the
     // `<plugin>:` prefix the manifest-backed arm's source names do not.
@@ -1241,6 +1260,25 @@ export const PLUGIN_INFO_FIXTURES: FixtureMap = {
           // marker is reserved for installed/available external sources).
           componentsResolved: true,
           components: {},
+        },
+      },
+    },
+
+    "missing-plugin-renamed": {
+      pi: piWithBothLoaded(),
+      expectedSeverity: "error",
+      message: {
+        kind: "plugin-info",
+        marketplaceName: "mp",
+        marketplaceScope: "user",
+        marketplaceDetails: { autoupdate: false },
+        plugin: {
+          name: "alpha",
+          status: "failed",
+          components: {},
+          componentsResolved: true,
+          reasons: ["not in manifest"],
+          notes: ['Renamed to "beta" in the "mp" marketplace'],
         },
       },
     },

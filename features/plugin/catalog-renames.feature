@@ -1,0 +1,146 @@
+Feature: Plugin catalog renames
+
+  A marketplace says with "renames" that a plugin has a new name or is gone.
+
+  Background:
+    Given the marketplace "fixtures" is published as a dir source
+    Given the marketplace "fixtures" offers these plugins:
+      | name | version |
+      | old  | 1.0.0   |
+      | gone | 1.0.0   |
+      | new  | 1.0.0   |
+    Given the marketplace "fixtures" is added to the project scope
+
+  Scenario: Installing or updating a plugin under its old name names the new one
+    Given the user has run "/claude:plugin install old@fixtures --scope project"
+    Given the marketplace "fixtures" publishes this manifest:
+      """
+      {
+        "name": "fixtures",
+        "owner": { "name": "features" },
+        "plugins": [{ "name": "new", "source": "./new", "version": "1.0.0" }],
+        "renames": { "old": "new", "gone": "new" }
+      }
+      """
+    Given the user has run "/claude:plugin marketplace update fixtures --scope project"
+    When the user runs "/claude:plugin install gone@fixtures --scope project"
+    Then the result has these fields:
+      | kind         | cascade                        |
+      | severity     | error                          |
+      | needs reload | false                          |
+      | summary      | A plugin operation has failed. |
+    Then the result lists these plugins:
+      | marketplace name | marketplace scope | id            | name | status | reasons         | scope   | cause chain                                                                  | cause truncated | leaks | rollback partial |
+      | fixtures         | project           | gone@fixtures | gone | failed | not in manifest | project | Plugin "gone" not found in marketplace "fixtures". It is now "new@fixtures". | false           |       |                  |
+    When the user runs "/claude:plugin update old@fixtures --scope project"
+    Then the result has these fields:
+      | kind         | cascade                             |
+      | severity     | warning                             |
+      | needs reload | false                               |
+      | summary      | A plugin operation needs attention. |
+    Then the result lists these plugins:
+      | marketplace name | marketplace scope | id           | name | status  | reasons         | scope   | version | cause chain                                    | cause truncated | leaks | rollback partial |
+      | fixtures         | project           | old@fixtures | old  | skipped | not in manifest | project | 1.0.0   | Renamed to "new" in the "fixtures" marketplace | false           |       |                  |
+    When the user runs "/claude:plugin reinstall old@fixtures --scope project"
+    Then the result has these fields:
+      | kind         | cascade                             |
+      | severity     | warning                             |
+      | needs reload | false                               |
+      | summary      | A plugin operation needs attention. |
+    Then the result lists these plugins:
+      | marketplace name | marketplace scope | id           | name | status  | reasons         | scope   | cause chain                                    | cause truncated | leaks | rollback partial |
+      | fixtures         | project           | old@fixtures | old  | skipped | not in manifest | project | Renamed to "new" in the "fixtures" marketplace | false           |       |                  |
+    Then the installation record of the project scope holds these plugins:
+      | id           | version | enabled |
+      | old@fixtures | 1.0.0   | true    |
+
+  Scenario: List and info say what the catalog says about a renamed and a dropped plugin
+    Given the user has run "/claude:plugin install gone@fixtures --scope project"
+    Given the user has run "/claude:plugin install old@fixtures --scope project"
+    Given the marketplace "fixtures" publishes this manifest:
+      """
+      {
+        "name": "fixtures",
+        "owner": { "name": "features" },
+        "plugins": [{ "name": "new", "source": "./new", "version": "1.0.0" }],
+        "renames": { "old": "new", "gone": null }
+      }
+      """
+    Given the user has run "/claude:plugin marketplace update fixtures --scope project"
+    When the user runs "/claude:plugin list --installed --scope project"
+    Then the result has these fields:
+      | kind                | cascade     |
+      | severity            | info        |
+      | needs reload        | false       |
+      | tally label         | Plugin list |
+      | tally failures      | 0           |
+      | tally warnings      | 0           |
+      | tally success count | 2           |
+    Then the result lists these plugins:
+      | marketplace name | marketplace scope | id            | name | status    | reasons         | scope   | version | cause chain                                    | cause truncated | leaks | rollback partial |
+      | fixtures         | project           | gone@fixtures | gone | installed | not in manifest | project | 1.0.0   | Removed from the "fixtures" marketplace        | false           |       |                  |
+      | fixtures         | project           | old@fixtures  | old  | installed | not in manifest | project | 1.0.0   | Renamed to "new" in the "fixtures" marketplace | false           |       |                  |
+    When the user runs "/claude:plugin info old@fixtures"
+    Then the result has these fields:
+      | kind                           | plugin-info                                    |
+      | marketplace details autoupdate | false                                          |
+      | marketplace name               | fixtures                                       |
+      | marketplace scope              | project                                        |
+      | needs reload                   | false                                          |
+      | plugin components resolved     | true                                           |
+      | plugin components skills       | old-skill                                      |
+      | plugin id                      | old@fixtures                                   |
+      | plugin name                    | old                                            |
+      | plugin notes                   | Renamed to "new" in the "fixtures" marketplace |
+      | plugin reasons                 | not in manifest                                |
+      | plugin scope                   | project                                        |
+      | plugin status                  | installed                                      |
+      | plugin version                 | 1.0.0                                          |
+      | severity                       | info                                           |
+    When the user runs "/claude:plugin info gone@fixtures"
+    Then the result has these fields:
+      | kind                           | plugin-info                             |
+      | marketplace details autoupdate | false                                   |
+      | marketplace name               | fixtures                                |
+      | marketplace scope              | project                                 |
+      | needs reload                   | false                                   |
+      | plugin components resolved     | true                                    |
+      | plugin components skills       | gone-skill                              |
+      | plugin id                      | gone@fixtures                           |
+      | plugin name                    | gone                                    |
+      | plugin notes                   | Removed from the "fixtures" marketplace |
+      | plugin reasons                 | not in manifest                         |
+      | plugin scope                   | project                                 |
+      | plugin status                  | installed                               |
+      | plugin version                 | 1.0.0                                   |
+      | severity                       | info                                    |
+
+  Scenario: Loading says the new name of an installed dependency that no config file names
+    Given the marketplace "tools" is published as a dir source
+    Given the marketplace "tools" offers these plugins with dependencies:
+      | name | version | dependencies |
+      | app  | 1.0.0   | lib          |
+      | lib  | 1.0.0   |              |
+      | libs | 1.0.0   |              |
+    Given the marketplace "tools" is added to the project scope
+    Given the user has run "/claude:plugin install app@tools --scope project"
+    Given the marketplace "tools" publishes this manifest:
+      """
+      {
+        "name": "tools",
+        "owner": { "name": "features" },
+        "plugins": [
+          { "name": "app", "source": "./plugins/app", "version": "1.0.0", "dependencies": ["lib"] },
+          { "name": "libs", "source": "./plugins/libs", "version": "1.0.0" }
+        ],
+        "renames": { "lib": "libs" }
+      }
+      """
+    Given the user has run "/claude:plugin marketplace update tools --scope project"
+    When the user reloads pi
+    Then the session reports these results:
+      | kind                      | severity | needs reload | summary                             | tally label | tally failures | tally warnings |
+      | reconcile-applied-cascade | warning  | false        | A plugin operation needs attention. | Reconcile   | 0              | 1              |
+    Then the results list these marketplaces and plugins:
+      | marketplace name | marketplace scope | id        | name | status | reasons         | scope   | cause chain                                  | cause truncated | leaks | rollback partial |
+      | tools            | project           | lib@tools | lib  | failed | not in manifest | project | Renamed to "libs" in the "tools" marketplace | false           |       |                  |

@@ -355,7 +355,7 @@ function outcomeToPluginMessage(
  */
 function skippedRowFromOutcome(outcome: ReinstallSkippedOutcome): PluginUpdateSkippedMessage {
   const reasons = outcome.reasons ?? narrowReasons(outcome.notes);
-  const cause = skippedCause(reasons, outcome.notes);
+  const cause = skippedCause(reasons, outcome.notes, outcome.catalogNote);
   return {
     status: "skipped",
     name: outcome.name,

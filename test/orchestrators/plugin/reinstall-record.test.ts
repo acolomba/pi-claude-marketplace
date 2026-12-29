@@ -714,6 +714,28 @@ describe("reinstallOutcomeFromRun", () => {
     });
   });
 
+  test("keeps a catalog note separate from the skip reasons", () => {
+    // arrange
+    const run: UpdateRunOutcome = {
+      partition: "skipped",
+      name: "hello",
+      notes: ["not in manifest"],
+      reasons: ["not in manifest"],
+      catalogNote: 'Renamed to "new" in the "mp" marketplace',
+      declaresAgents: false,
+      declaresMcp: false,
+      declaresWorkflows: false,
+    };
+
+    // act
+    const outcome = reinstallOutcomeFromRun(RUN_TARGET, run, undefined);
+
+    // assert
+    assert.equal(outcome.partition, "skipped");
+    assert.equal(outcome.catalogNote, run.catalogNote);
+    assert.deepEqual(outcome.notes, run.notes);
+  });
+
   test("D-18-07: a skipped run keeps its notes and typed reasons", () => {
     // arrange
     const run: UpdateRunOutcome = {

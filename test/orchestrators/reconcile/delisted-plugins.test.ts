@@ -14,7 +14,10 @@ import {
 } from "../../../extensions/pi-claude-marketplace/orchestrators/reconcile/delisted-plugins.ts";
 import { STATE_SCHEMA_VERSION } from "../../../extensions/pi-claude-marketplace/persistence/state-io.ts";
 
-import type { MarketplaceManifest } from "../../../extensions/pi-claude-marketplace/domain/manifest.ts";
+import type {
+  MarketplaceManifest,
+  MarketplaceManifestDocument,
+} from "../../../extensions/pi-claude-marketplace/domain/manifest.ts";
 import type { PerEntryOutcome } from "../../../extensions/pi-claude-marketplace/orchestrators/reconcile/apply-outcomes.ts";
 import type { ScopeReadResult } from "../../../extensions/pi-claude-marketplace/orchestrators/reconcile/types.ts";
 import type { ExtensionState } from "../../../extensions/pi-claude-marketplace/persistence/state-io.ts";
@@ -82,12 +85,13 @@ function manifestListing(name: string, plugins: readonly string[]): MarketplaceM
 /** One manifest per recorded `manifestPath`; an unnamed path fails to load. */
 function manifestLoader(
   answers: Readonly<Record<string, MarketplaceManifest>>,
-): (manifestPath: string) => Promise<MarketplaceManifest> {
+  leftOutEntries = 0,
+): (manifestPath: string) => Promise<MarketplaceManifestDocument> {
   return (manifestPath) => {
     const answer = answers[manifestPath];
     return answer === undefined
       ? Promise.reject(new Error(`cannot load ${manifestPath}`))
-      : Promise.resolve(answer);
+      : Promise.resolve({ manifest: answer, comparisonJson: "", leftOutEntries });
   };
 }
 
@@ -220,6 +224,35 @@ describe("reportRefusedMarketplaces", () => {
 });
 
 describe("reportDelistedPlugins", () => {
+  for (const [renames, leftOutEntries, expected] of [
+    [{ app: "new" }, 0, 'Renamed to "new" in the "tools" marketplace'],
+    [{ app: null }, 0, 'Removed from the "tools" marketplace'],
+    [{}, 0, 'Removed from the "tools" marketplace'],
+    [{}, 1, 'Plugin "app" not found in marketplace "tools"'],
+  ] as const) {
+    test(`warns for ${JSON.stringify(renames)} with ${leftOutEntries} omissions`, async () => {
+      // arrange
+      const tools = marketplaceRecord("tools", ["app"]);
+      const outcomes: PerEntryOutcome[] = [];
+      const load = manifestLoader(
+        {
+          [tools.manifestPath]: {
+            ...manifestListing("tools", ["new"]),
+            renames,
+            forceRemoveDeletedPlugins: true,
+          },
+        },
+        leftOutEntries,
+      );
+
+      // act
+      await reportDelistedPlugins("project", stateOf(tools), outcomes, load);
+
+      // assert
+      assert.deepEqual(outcomes, [{ ...delistedRow("tools", "app"), cause: new Error(expected) }]);
+    });
+  }
+
   test("REC-05 / DLS-01: every enabled record its loaded manifest does not list gets a not-in-manifest warning", async () => {
     // arrange
     const tools = marketplaceRecord("tools", ["app", "lib", "paused"], ["paused"]);

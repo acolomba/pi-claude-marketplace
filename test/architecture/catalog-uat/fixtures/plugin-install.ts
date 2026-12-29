@@ -846,6 +846,31 @@ export const PLUGIN_INSTALL_FIXTURES: FixtureMap = {
       } satisfies NotificationMessage,
     },
 
+    "failure-plugin-renamed": {
+      pi: piWithBothLoaded(),
+      expectedSeverity: "error",
+      message: {
+        marketplaces: [
+          {
+            name: "official",
+            scope: "user",
+            plugins: [
+              {
+                status: "failed",
+                name: "formatter",
+                severity: "error",
+                needsReload: false,
+                reasons: ["not in manifest"],
+                cause: new Error(
+                  'Plugin "formatter" not found in marketplace "official". It is now "code-formatter@official".',
+                ),
+              },
+            ],
+          },
+        ],
+      },
+    },
+
     // FIX-03: a declaration in the base layer under a marketplace only the local config
     // declares.
     "failure-marketplace-in-local-layer-only": {

@@ -323,14 +323,19 @@ export function constraintCauseFor(
     return new Error(outcome.refusal);
   }
 
-  return skippedCause(outcome.reasons, outcome.notes);
+  return skippedCause(outcome.reasons, outcome.notes, outcome.catalogNote);
 }
 
-/** Carries a dependent constraint or engine refusal on a skipped row. */
+/** Carries a catalog note, dependent constraint or engine refusal on a skipped row. */
 export function skippedCause(
   reasons: readonly ContentReason[],
   notes: readonly string[],
+  catalogNote?: string,
 ): Error | undefined {
+  if (catalogNote !== undefined) {
+    return new Error(catalogNote);
+  }
+
   if (
     (!reasons.includes("dependents constrain") && !reasons.includes("engines mismatch")) ||
     notes.length === 0

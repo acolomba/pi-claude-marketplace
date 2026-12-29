@@ -1884,6 +1884,34 @@ test("ENBL-04 / PL-1: --installed filter includes the disabled bucket (a disable
   });
 });
 
+test("names the replacement of an installed plugin from its own catalog", async () => {
+  await withHermeticHome(async ({ home, cwd }) => {
+    // arrange
+    await seedMarketplace({
+      scope: "user",
+      scopeRoot: path.join(home, ".pi", "agent"),
+      cwd,
+      mpName: "mp",
+      manifest: {
+        name: "mp",
+        plugins: [{ name: "new", source: "./new" }],
+        renames: { alpha: "new" },
+      },
+      installed: { alpha: { version: "1.0.0" } },
+    });
+    const { ctx, run, notifications } = makeCtx();
+
+    // act
+    await listPlugins({ ctx, run, cwd, scope: "user" });
+
+    // assert
+    assert.match(
+      notifications[0]?.message ?? "",
+      /alpha v1\.0\.0 \(installed\) \{not in manifest\}\n {4}cause: Renamed to "new" in the "mp" marketplace/u,
+    );
+  });
+});
+
 // ENBL-06: disabled-ness (`enabled`) and availability
 // (`compatibility.installable`) are orthogonal axes, so a record whose
 // install-time resolution dropped a component kind is still DISABLED once the

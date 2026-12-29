@@ -458,13 +458,17 @@ async function enumerateMarketplacePlugins(args: {
 
   // Installed bucket.
   for (const pluginName of Object.keys(installedRecords).filter(selected)) {
+    const lookup = manifestLookupFor(scopedManifest, pluginName);
+    const catalogNote =
+      scopedManifest.ok && lookup.kind === "absent" ? scopedManifest.noteOf(pluginName) : undefined;
     // eslint-disable-next-line no-await-in-loop -- bounded by the marketplace's installed records, one row each
     const row = await composeInstalledListRow({
       pluginName,
       pluginScope,
       marketplaceScope,
       marketplace: mpRecord,
-      lookup: manifestLookupFor(scopedManifest, pluginName),
+      lookup,
+      ...(catalogNote !== undefined && { catalogNote }),
       cwd: opts.cwd,
       mcpImplementation: opts.mcpImplementation,
       factOf: scopedManifest.factOf,

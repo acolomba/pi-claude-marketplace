@@ -7,6 +7,7 @@ import {
   withRowNote,
   noteCause,
   constraintCauseFor,
+  skippedCause,
   revisionCommits,
   revisionVersionSlot,
   updatedRowFromOutcome,
@@ -636,6 +637,29 @@ function skippedOutcome(
     declaresMcp: NO_MCP,
     ...overrides,
   };
+}
+
+for (const [reasons, notes, catalogNote, expected] of [
+  [[], [], "removed", "removed"],
+  [["dependents constrain"], ["held"], "renamed", "renamed"],
+  [["dependents constrain"], ["held"], undefined, "held"],
+] as const) {
+  test(`uses ${expected} for a skipped row with notes ${notes.join()} and catalog note ${catalogNote}`, () => {
+    // arrange
+    const outcome = skippedOutcome({
+      reasons,
+      notes,
+      ...(catalogNote !== undefined && { catalogNote }),
+    });
+
+    // act
+    const cause = skippedCause(reasons, notes, catalogNote);
+    const rowCause = constraintCauseFor(outcome);
+
+    // assert
+    assert.equal(cause?.message, expected);
+    assert.equal(rowCause?.message, expected);
+  });
 }
 
 test("UPDT-02: constraintCauseFor composes an Error from a held outcome's joined notes", () => {

@@ -1,8 +1,9 @@
+import { catalogFate, catalogFateNote } from "../../domain/catalog-renames.ts";
 import { CLAUDE_CODE_VERSION } from "../../domain/claude-code-version.ts";
 import { fromRelease } from "../../domain/dependency-range.ts";
 import { earlierReleaseNote } from "../../domain/engine-range.ts";
 import { lookupDeclaredPlugin } from "../../domain/manifest-lookup.ts";
-import { loadMarketplaceManifest } from "../../domain/manifest.ts";
+import { loadMarketplaceManifestDocument } from "../../domain/manifest.ts";
 import {
   requireInstallable,
   requirePartialInstallable,
@@ -761,7 +762,7 @@ interface StaticPreflightRowBase {
  */
 type StaticPreflightRowOptions =
   | (StaticPreflightRowBase & { readonly partition: "failed"; readonly fromVersion?: never })
-  | (StaticPreflightRowBase & { readonly partition: "skipped" });
+  | (StaticPreflightRowBase & { readonly partition: "skipped"; readonly catalogNote?: string });
 
 function staticPreflightRow(
   options: StaticPreflightRowOptions,
@@ -781,6 +782,7 @@ function staticPreflightRow(
   return {
     partition: "skipped",
     name: options.plugin,
+    ...(options.catalogNote !== undefined && { catalogNote: options.catalogNote }),
     ...(options.fromVersion !== undefined && { fromVersion: options.fromVersion }),
     notes: [...options.notes],
     reasons: [options.reason],
@@ -811,14 +813,14 @@ async function triageUpdateMembership(
     });
   }
 
-  const lookup = lookupDeclaredPlugin(
-    await loadMarketplaceManifest(marketplace.manifestPath),
-    plugin,
-  );
+  const document = await loadMarketplaceManifestDocument(marketplace.manifestPath);
+  const lookup = lookupDeclaredPlugin(document.manifest, plugin);
   if (lookup.kind === "absent") {
+    const catalogNote = catalogFateNote(catalogFate(document, plugin), marketplace.name);
     return staticPreflightRow({
       partition: "skipped",
       plugin,
+      ...(catalogNote !== undefined && { catalogNote }),
       notes: ["not in manifest"],
       reason: "not in manifest",
       fromVersion: record.version,

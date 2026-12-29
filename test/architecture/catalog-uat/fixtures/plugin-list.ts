@@ -847,5 +847,39 @@ export const PLUGIN_LIST_FIXTURES: FixtureMap = {
         ],
       },
     },
+
+    "manifest-absent-renamed-inventory": {
+      pi: piWithBothLoaded(),
+      message: {
+        marketplaces: [
+          {
+            name: "official",
+            scope: "user",
+            details: { autoupdate: true },
+            plugins: [
+              {
+                status: "installed",
+                name: "formatter",
+                dependencies: [],
+                version: "1.0.0",
+                severity: "info",
+                needsReload: false,
+                reasons: ["not in manifest"],
+                cause: new Error('Renamed to "code-formatter" in the "official" marketplace'),
+              },
+              {
+                status: "disabled",
+                name: "old-linter",
+                version: "2.0.0",
+                severity: "info",
+                needsReload: false,
+                reasons: ["not in manifest"],
+                cause: new Error('Removed from the "official" marketplace'),
+              },
+            ],
+          },
+        ],
+      },
+    },
   },
 };

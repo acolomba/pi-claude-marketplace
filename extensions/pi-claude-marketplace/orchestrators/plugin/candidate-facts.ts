@@ -4,7 +4,11 @@
 // fact, and the one reader and writer of the facts in the status cache. A row
 // is composed from the fact and reads no file of its own.
 
-import { loadMarketplaceManifest, type MarketplaceManifest } from "../../domain/manifest.ts";
+import { catalogFate, catalogFateNote } from "../../domain/catalog-renames.ts";
+import {
+  loadMarketplaceManifestDocument,
+  type MarketplaceManifest,
+} from "../../domain/manifest.ts";
 import { pluginDisplay, type PluginDisplay } from "../../domain/plugin-display.ts";
 import { resolutionFor } from "../../domain/plugin-resolver.ts";
 import { hookDebugLog } from "../../shared/debug-log.ts";
@@ -111,6 +115,7 @@ export interface CatalogFactsOptions extends PluginFactSource {
 
 /** One read of a catalog, with the facts of its entries. */
 export interface CatalogFacts {
+  readonly noteOf: (plugin: string) => string | undefined;
   readonly manifest: MarketplaceManifest;
   /** Returns the fact of one entry of `manifest`, and never rejects. */
   readonly factOf: (entry: ManifestPluginEntry) => Promise<PluginFact>;
@@ -162,23 +167,29 @@ async function saveStore(
  * Reads the catalog of one marketplace record. A fact comes from the cache
  * while its check values hold, and from the plugin files otherwise (SCACHE-02).
  * A cache that cannot be used gives the direct reads (SCACHE-05). A catalog
- * that does not load throws as `loadMarketplaceManifest` does.
+ * that does not load throws as `loadMarketplaceManifestDocument` does.
  */
 export async function readCatalogFacts(options: CatalogFactsOptions): Promise<CatalogFacts> {
   const store = await openStore(options);
-  const manifest = await loadMarketplaceManifest(options.marketplace.manifestPath);
+  const document = await loadMarketplaceManifestDocument(options.marketplace.manifestPath);
+  const { manifest } = document;
+  function noteOf(plugin: string): string | undefined {
+    return catalogFateNote(catalogFate(document, plugin), options.marketplace.name);
+  }
+
   const readFact = pluginFactReader(options);
 
   // D-PS-14: the store finds a fact by its position in the catalog. When the
   // catalog changed between the open and the load, the positions are those of
   // the new catalog and the facts are those of the old one.
   if (store === undefined || !(await store.isCurrent())) {
-    return { manifest, factOf: readFact, save: () => Promise.resolve() };
+    return { manifest, noteOf, factOf: readFact, save: () => Promise.resolve() };
   }
 
   const positions = new Map(manifest.plugins.map((entry, position) => [entry, position]));
   return {
     manifest,
+    noteOf,
     factOf: async (entry) => {
       const position = positions.get(entry);
       if (position === undefined) {

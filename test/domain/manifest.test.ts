@@ -84,6 +84,13 @@ describe("marketplace manifest schema", () => {
       version: "1",
       description: "text",
     },
+    { name: "marketplace", owner, plugins: [], renames: 7 },
+    {
+      name: "marketplace",
+      owner,
+      plugins: [{ name: "new", source: "./new" }],
+      renames: { old: "new" },
+    },
     { name: "marketplace", owner, plugins: [] },
     { name: "marketplace", owner, plugins: [], allowCrossMarketplaceDependenciesOn: ["tools"] },
     { name: "marketplace", owner, plugins: [], allowCrossMarketplaceDependenciesOn: [] },

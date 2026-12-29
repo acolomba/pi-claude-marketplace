@@ -124,7 +124,13 @@ export function reinstallOutcomeFromRun(
       // exhaustive and answers the same skip.
       return { partition: "skipped", ...identity, notes: ["already disabled"] };
     case "skipped":
-      return { partition: "skipped", ...identity, notes: run.notes, reasons: run.reasons };
+      return {
+        partition: "skipped",
+        ...identity,
+        notes: run.notes,
+        reasons: run.reasons,
+        ...(run.catalogNote !== undefined && { catalogNote: run.catalogNote }),
+      };
     case "failed":
       return {
         partition: "failed",

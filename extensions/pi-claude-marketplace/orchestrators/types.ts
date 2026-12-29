@@ -187,6 +187,8 @@ export interface ReinstallReinstalledOutcome extends ReinstallOutcomeBase {
 }
 
 export interface ReinstallSkippedOutcome extends ReinstallOutcomeBase {
+  /** What the catalog says about this absent plugin. */
+  readonly catalogNote?: string;
   readonly partition: "skipped";
   readonly notes: readonly string[];
   /**
@@ -605,6 +607,8 @@ export interface PluginUpdateUnchangedOutcome extends PluginUpdateBase {
  * verdict, leaves it unset.
  */
 export interface PluginUpdateSkippedOutcome extends PluginUpdateBase {
+  /** What the catalog says about this absent plugin. */
+  readonly catalogNote?: string;
   readonly partition: "skipped";
   readonly fromVersion?: string;
   readonly notes: readonly string[];
