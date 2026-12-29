@@ -4232,7 +4232,7 @@ const pointerTargets = [
     title: "Actions beside the marketplace search",
     text: "Actions ^A",
     route: [right, right, "t"],
-    keys: [actionsKey],
+    keys: [down, actionsKey],
   },
   {
     title: "marked Autoupdate action",
@@ -8007,22 +8007,42 @@ describe("Fetch", () => {
     });
   }
 
-  test("PBC-05: Ctrl+A opens the actions from the search field, and moves the caret in Browse", async () => {
+  test("PBC-05: Ctrl+A moves the caret until the search ends", async () => {
     // arrange
     const inInstalled = setup([market([held])]);
     const inBrowse = setup([market([plugin()])]);
-    await inInstalled.press(right, "h", "e");
+    await inInstalled.press(right, "e", "l");
     await inBrowse.press("h", "e");
 
     // act
-    const opened = await inInstalled.press(actionsKey);
+    const edited = await inInstalled.press(actionsKey, "h");
+    const opened = await inInstalled.press(down, actionsKey);
     const closed = await inInstalled.press(escape);
     const moved = await inBrowse.press(actionsKey, "x");
 
     // assert
+    assert.equal(fieldRow(edited), "❯ ⌕ hel");
     assert.ok(opened.includes(updateAlone), opened);
-    assert.equal(fieldRow(closed), "⌕ he");
+    assert.equal(fieldRow(closed), "⌕ hel");
     assert.equal(fieldRow(moved), "❯ ⌕ xhe");
+  });
+
+  test("PBC-05: Ctrl+A keeps an empty marketplace search open across a resize", async () => {
+    // arrange
+    const view = setup([market([held])]);
+    await view.press(right, right, "/", actionsKey, "東", "京");
+    view.terminal.columns = 50;
+    view.key(actionsKey);
+    view.terminal.columns = 80;
+
+    // act
+    const after = await view.press("\x1b[97;5:3u", "x");
+    const prefixed = await view.press(actionsKey, "y");
+
+    // assert
+    assert.equal(fieldRow(after), "❯ ⌕ 東京x");
+    assert.equal(fieldRow(prefixed), "❯ ⌕ y東京x");
+    assert.deepStrictEqual(view.calls, []);
   });
 
   for (const { title, markets, rows, stops } of [

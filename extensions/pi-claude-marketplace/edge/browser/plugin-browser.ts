@@ -4052,7 +4052,7 @@ export class PluginBrowser {
       this.escape();
     } else if (key === "ctrl+r" && this.options.session.reloadDue) {
       this.reloadNow();
-    } else if (control) {
+    } else if (control && !(this.editing && key === "ctrl+a")) {
       this.editor.endChain();
       control.run();
     } else if (this.sourceField) {

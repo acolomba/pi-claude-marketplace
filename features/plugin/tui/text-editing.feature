@@ -3,6 +3,57 @@ Feature: Plugin TUI text editing
   The search fields of the plugin browser have the editing keys of Pi's prompt, restore deleted text and take a paste without confirming anything.
   Local marketplaces supply the plugins in an isolated terminal.
 
+  Scenario: Ctrl+A moves to the start before Actions can open
+    Given the marketplace "tools" is published as a dir source
+    Given the marketplace "tools" offers these plugins:
+      | name | version |
+      | lint | 1.0.0   |
+    Given the marketplace "tools" is added to the project scope
+    Given the user has run "/claude:plugin install lint@tools --scope project"
+    Given both scopes' declarations and staged files are remembered
+    When the user opens the plugin picker with "/claude:plugin browse" in pi's terminal
+    When the user presses "Right" in the plugin browser
+    When the user types "int" in the plugin browser
+    Then the search field shows "int|"
+    When the user presses "Ctrl+A" in the search field
+    Then the search field shows "|int"
+    When the user types "l" in the plugin browser
+    Then the search field shows "l|int"
+    When the user presses "Down Ctrl+A" in the plugin browser
+    Then the plugin browser marks the row "Update plugins"
+    When the user presses "Escape" in the plugin browser
+    Then the search field keeps "lint"
+    When the user clicks "Actions ^A" in the plugin browser
+    Then the plugin browser marks the row "Update plugins"
+    When the user presses "Escape Right" in the plugin browser
+    When the user types "ools" in the plugin browser
+    When the user presses "Ctrl+A" in the search field
+    Then the search field shows "|ools"
+    When the user types "t" in the plugin browser
+    Then the search field shows "t|ools"
+    When the user presses "Down Ctrl+A" in the plugin browser
+    Then the plugin browser marks the row "Update marketplaces"
+    When the user presses "Escape" in the plugin browser
+    Then the search field keeps "tools"
+    When the user clicks "Actions ^A" in the plugin browser
+    Then the plugin browser marks the row "Update marketplaces"
+    When the user presses "Escape" in the plugin browser
+    Then the search field keeps "tools"
+    When the user presses "Ctrl+N" in the plugin browser
+    When the user types "東京" one key at a time in the plugin browser
+    When the user presses "Ctrl+A" in the source field
+    Then the source field shows "|東京"
+    When the user presses "Escape" in the plugin browser
+    Then the search field keeps "tools"
+    When the user presses "Escape Left Left Ctrl+F" in the plugin browser
+    When the user types "ools" in the plugin browser
+    When the user presses "Ctrl+A" in the search field
+    When the user types "t" in the plugin browser
+    Then the search field shows "t|ools"
+    When the user presses "Escape Escape Escape Escape" in the plugin browser
+    Then the plugin picker is closed without a duplicate notice
+    Then both scopes' declarations and staged files are unchanged
+
   Scenario: A cut is restored in another search field
     Given the marketplace "tools" is published as a dir source
     Given the marketplace "tools" offers these plugins with descriptions:
