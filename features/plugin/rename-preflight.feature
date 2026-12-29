@@ -318,3 +318,83 @@ Feature: Plugin rename preflight
       | command          | description           |
       | /skill:new-extra | The extra skill.      |
       | /skill:new-skill | A skill of new 1.0.0. |
+
+
+
+  Scenario: Applying a rename fetches its pinned plugin once alongside an unrelated uninstall and a marketplace removal
+    Given the marketplace "fixtures" is published as a dir source
+    Given the marketplace "fixtures" offers these plugins:
+      | name  | version |
+      | old   | 1.0.0   |
+      | new   | 1.0.0   |
+      | spare | 1.0.0   |
+    Given the marketplace "fixtures" is added to the project scope
+    Given the user has run "/claude:plugin install old@fixtures --scope project"
+    Given the plugin "old@fixtures" has written the file "notes.txt" with the text "kept" to its data directory in the project scope
+    Given the user has run "/claude:plugin install spare@fixtures --scope project"
+    Given the marketplace "retired" is published as a dir source
+    Given the marketplace "retired" offers these plugins:
+      | name  | version |
+      | other | 1.0.0   |
+    Given the marketplace "retired" is added to the project scope
+    Given the user has run "/claude:plugin install other@retired --scope project"
+    Given a config in scope project and layer base, with these marketplaces:
+      | name     | source                       | autoupdate |
+      | fixtures | {home}/marketplaces/fixtures |            |
+    Given a config in scope project and layer base, with these plugins:
+      | marketplace | plugin | enabled |
+      | fixtures    | old    | true    |
+    Given the git repository "renamed" holds these plugins:
+      | name | version | path |
+      | new  | 1.0.0   |      |
+    Given the marketplace "fixtures" publishes this manifest:
+      """
+      {
+        "name": "fixtures",
+        "owner": { "name": "features" },
+        "plugins": [{"name":"spare","source":"./plugins/spare","version":"1.0.0"}],
+        "renames": {"old":"new"}
+      }
+      """
+    Given the marketplace "fixtures" offers these plugins from git repositories:
+      | name | source kind | repository | pinned |
+      | new  | url         | renamed    | true   |
+    When the user runs "/claude:plugin apply --scope project"
+    Then the result has these fields:
+      | kind                | reconcile-applied-cascade |
+      | severity            | info                      |
+      | needs reload        | true                      |
+      | tally label         | Reconcile                 |
+      | tally failures      | 0                         |
+      | tally warnings      | 0                         |
+      | tally success count | 5                         |
+    Then the result lists these plugins:
+      | marketplace name | marketplace scope | id             | name  | status      | reasons            | scope   | version | cause chain                                    | cause truncated | leaks | rollback partial | marketplace status |
+      | fixtures         | project           | old@fixtures   | old   | uninstalled | renamed, data kept | project | 1.0.0   | renamed to "new" in the marketplace "fixtures" | false           |       |                  |                    |
+      | fixtures         | project           | spare@fixtures | spare | uninstalled |                    | project | 1.0.0   |                                                |                 |       |                  |                    |
+      | fixtures         | project           | new@fixtures   | new   | installed   |                    | project | 1.0.0   |                                                |                 |       |                  |                    |
+      | retired          | project           | other@retired  | other | uninstalled |                    | project |         |                                                |                 |       |                  | removed            |
+    Then the git host receives these requests:
+      | method | path                                                | status |
+      | GET    | /acme/renamed.git/info/refs?service=git-upload-pack | 200    |
+      | POST   | /acme/renamed.git/git-upload-pack                   | 200    |
+      | POST   | /acme/renamed.git/git-upload-pack                   | 200    |
+      | GET    | /acme/renamed.git/info/refs?service=git-upload-pack | 200    |
+      | POST   | /acme/renamed.git/git-upload-pack                   | 200    |
+      | POST   | /acme/renamed.git/git-upload-pack                   | 200    |
+    Then the project scope holds these git clones:
+      | clone  | origin                              | revision             |
+      | plugin | https://{git host}/acme/renamed.git | {renamed revision 1} |
+    Then the "claude-plugins.json" file of the project scope declares these plugins:
+      | id           | enabled |
+      | new@fixtures | true    |
+    Then the installation record of the project scope holds these plugins:
+      | id           | version | enabled |
+      | new@fixtures | 1.0.0   | true    |
+    Then the data directory of "old@fixtures" in the project scope holds these files:
+      | file      | text |
+      | notes.txt | kept |
+    When the user reloads pi
+    Then the session offers these skills:
+      | command          | description           |
+      | /skill:new-skill | A skill of new 1.0.0. |
