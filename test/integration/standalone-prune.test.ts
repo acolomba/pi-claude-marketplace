@@ -39,13 +39,17 @@ import { makeCtx, makeMockPi } from "../platform/mock-pi.ts";
 import type { ExtensionState } from "../../extensions/pi-claude-marketplace/persistence/state-io.ts";
 import type { Scope } from "../../extensions/pi-claude-marketplace/shared/types.ts";
 
-function pluginRecord(provenance: "explicit" | "dependency", skill: string) {
+function pluginRecord(
+  marketplaceRoot: string,
+  name: string,
+  provenance: "explicit" | "dependency",
+) {
   return {
     version: "1.0.0",
-    resolvedSource: "/unused",
+    resolvedSource: path.join(marketplaceRoot, "plugins", name),
     compatibility: { installable: true as const, notes: [], supported: [], unsupported: [] },
     resources: {
-      skills: [skill],
+      skills: [`${name}-skill`],
       prompts: [],
       agents: [],
       mcpServers: [],
@@ -106,8 +110,8 @@ async function seedScope(scope: Scope, cwd: string): Promise<ExtensionState> {
         marketplaceRoot,
         lastSuccessfulManifest: catalog,
         plugins: {
-          app: pluginRecord("explicit", "app-skill"),
-          orphan: pluginRecord("dependency", "orphan-skill"),
+          app: pluginRecord(marketplaceRoot, "app", "explicit"),
+          orphan: pluginRecord(marketplaceRoot, "orphan", "dependency"),
         },
       },
     },
@@ -177,6 +181,7 @@ function registeredCommand(cwd: string) {
 test("prune removes an orphan dependency through the registered command", async () => {
   await withHermeticEnvironment("standalone-prune-", async ({ cwd }) => {
     const seeded = await seedScope("user", cwd);
+    assert.ok(seeded.marketplaces.mp);
     const { command, ctx, notifications, gitCalls } = registeredCommand(cwd);
     const locations = locationsFor("user", cwd);
 
@@ -186,7 +191,7 @@ test("prune removes an orphan dependency through the registered command", async 
     assert.deepStrictEqual(state, {
       ...seeded,
       marketplaces: {
-        mp: { ...seeded.marketplaces.mp, plugins: { app: pluginRecord("explicit", "app-skill") } },
+        mp: { ...seeded.marketplaces.mp, plugins: { app: seeded.marketplaces.mp.plugins.app } },
       },
     });
     assert.equal(
