@@ -138,7 +138,7 @@ The earlier counts apply to the pre-review tree. Each task in the linked plans s
 | [06-16](06-16-PLAN.md) | D-PBT-12 | Fail one scope, change the other and retry. Check which scope was written and what continues after close. | Passed |
 | [06-17](06-17-PLAN.md) | D-PBT-11 | Compare the manual install warning with the real Apply result in both configurations. | Passed |
 | [06-18](06-18-PLAN.md) | D-PBT-13 | Add a dependent after the preview and check both removal paths refuse before mutation. | Passed |
-| [06-19](06-19-PLAN.md) | D-PBT-14 | Dismiss the result and reopen the retained marketplace. Check current ownership. | Pending |
+| [06-19](06-19-PLAN.md) | D-PBT-14 | Dismiss the result and reopen the retained marketplace. Check current ownership. | Passed |
 | [06-20](06-20-PLAN.md) | D-PBT-15 | Audit all seven rulings against the live browser, reference, documentation and final gates. | Pending |
 
 Plans 11 and 12 passed on `87c648abb` with Node v26.15.1. `npm run check:merge` and focused scenarios exited 0 (535 direct pairs, 537 adapter and 17 builtin). Logs in `/var/tmp/pbt/review-11-FNc6Z4`. The prune preview also needed the session and browse handler pairs. The new optional mapping key required the exact architecture key list.
@@ -150,3 +150,5 @@ Plans 15 and 16 passed on `7d490a4a2` with Node v26.15.1. `npm run check:merge` 
 Plans 17 passed on `d60dd9673` with Node v26.15.1. `npm run check:merge` and focused scenarios exited 0 (593 direct records, 262 adapter and 19 builtin scenarios). Logs in `/var/tmp/pbt/review-15-BtgRVY`. test:tui passed in both themes.
 
 Plans 18 passed on `e277d1ef9` with Node v26.15.1. `npm run check:merge` and focused scenarios exited 0 (593 direct records, 715 adapter and 34 builtin scenarios). Logs in `/var/tmp/pbt/review-16-SZFEX9`. test:tui and test:modules passed.
+
+Plans 19 passed on `11eea8409` with Node v26.15.1. `npm run check:merge` and focused scenarios exited 0 (593 direct records, 238 adapter and 4 builtin scenarios). Logs in `/var/tmp/pbt/review-17-w1yePp`. test:tui and test:modules also passed.
