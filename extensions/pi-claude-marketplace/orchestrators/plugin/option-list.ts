@@ -141,12 +141,19 @@ function notifyStateFailure(request: OptionListRequest, scope: Scope, error: unk
 
 /** The overview walks each state once, including disabled plugins. */
 async function installationsIn(
-  { cwd, target }: OptionListRequest,
+  { cwd, target, interactive }: OptionListRequest,
   scope: Scope,
 ): Promise<readonly Installation[]> {
   if (target !== undefined) {
-    const records = await installedPlugins({ cwd, ...target }, [scope]);
-    return records.map((record) => ({ ...target, ...record }));
+    const records = await installedPlugins(
+      interactive ? { cwd, plugin: target.plugin } : { cwd, ...target },
+      [scope],
+    );
+    return records.map((record) => ({
+      plugin: target.plugin,
+      marketplace: record.owner.marketplace,
+      ...record,
+    }));
   }
 
   const state = await loadState(locationsFor(scope, cwd).extensionRoot);
@@ -182,12 +189,19 @@ async function readInstallations(
   );
 }
 
+/** The name selects the row. The source determines which rules protect its values. */
+interface DeclarationGroups {
+  readonly byName: ReadonlyMap<string, Declaration[]>;
+  readonly byOwner: ReadonlyMap<string, Declaration[]>;
+}
+
 /** Identical declarations share one row only when they read from the same source. */
 function groupDeclarations(
   request: OptionListRequest,
   installed: readonly Installation[],
-): ReadonlyMap<string, Declaration[]> | undefined {
+): DeclarationGroups | undefined {
   const groups = new Map<string, Declaration[]>();
+  const byOwner = new Map<string, Declaration[]>();
   for (const entry of installed) {
     const { plugin, marketplace, scope, record, owner } = entry;
     const id = `${plugin}@${marketplace}`;
@@ -209,21 +223,40 @@ function groupDeclarations(
       (other) => other.owner.key === owner.key && isDeepStrictEqual(other.schema, schema),
     );
     if (equal === undefined) {
-      declarations.push({ plugin, marketplace, scopes: [scope], owner, schema });
+      const declaration = { plugin, marketplace, scopes: [scope], owner, schema };
+      declarations.push(declaration);
+      byOwner.set(owner.key, [...(byOwner.get(owner.key) ?? []), declaration]);
       groups.set(id, declarations);
     } else {
       equal.scopes.push(scope);
     }
   }
 
-  return groups;
+  const { target } = request;
+  const byName =
+    target === undefined
+      ? groups
+      : new Map([...groups].filter(([id]) => id === `${target.plugin}@${target.marketplace}`));
+  return { byName, byOwner };
 }
 
-async function collect(
-  request: OptionListRequest,
-): Promise<ReadonlyMap<string, Declaration[]> | undefined> {
+async function collect(request: OptionListRequest): Promise<DeclarationGroups | undefined> {
   const installed = await readInstallations(request);
-  return installed === undefined ? undefined : groupDeclarations(request, installed);
+  if (installed === undefined) {
+    return undefined;
+  }
+
+  const { target } = request;
+  if (target === undefined) {
+    return groupDeclarations(request, installed);
+  }
+
+  const named = installed.filter(({ marketplace }) => marketplace === target.marketplace);
+  const keys = new Set(named.map(({ owner }) => owner.key));
+  return groupDeclarations(
+    request,
+    installed.filter(({ owner }) => keys.has(owner.key)),
+  );
 }
 
 function protectedStates(
@@ -232,9 +265,7 @@ function protectedStates(
   saved: SavedPluginOptions,
 ): readonly PluginOptionState[] {
   const sensitive = new Set(
-    declarations
-      .filter(({ owner }) => owner.key === selected.owner.key)
-      .flatMap(({ schema }) => [...resolveOptions(schema, saved).sensitive]),
+    declarations.flatMap(({ schema }) => [...resolveOptions(schema, saved).sensitive]),
   );
   return optionStatesOf(selected.schema, saved).map((state) => {
     if (!sensitive.has(state.key)) {
@@ -268,9 +299,10 @@ async function readSelection(
     return undefined;
   }
 
-  const declarations = groups.get(`${target.plugin}@${target.marketplace}`) ?? [];
-  const matching = declarations.filter(({ owner }) => owner.key === ownerKey);
-  const selected = matching.find(({ scopes }) => scopes.includes(scope));
+  const matching = groups.byOwner.get(ownerKey) ?? [];
+  const selected = matching.find(
+    ({ marketplace, scopes }) => marketplace === target.marketplace && scopes.includes(scope),
+  );
   if (selected === undefined) {
     notifyRefusal(request, target, scope, "not installed");
     return undefined;
@@ -340,7 +372,7 @@ export async function listPluginOptions(request: OptionListRequest): Promise<voi
     return;
   }
 
-  if (groups.size === 0) {
+  if (groups.byName.size === 0) {
     if (target !== undefined) {
       notifyRefusal(request, target, "user", "not installed");
     } else if (interactive !== undefined) {
@@ -356,7 +388,7 @@ export async function listPluginOptions(request: OptionListRequest): Promise<voi
   const files = new Set<OptionStoreFile>();
   const plugins: PluginOptionGroup[] = [];
   const entries: OptionEntry[] = [];
-  for (const [plugin, declarations] of groups) {
+  for (const [plugin, declarations] of groups.byName) {
     const lists = declarations.map((declaration) => {
       const { scopes, owner, schema } = declaration;
       const saved = store.of(owner);
@@ -364,10 +396,12 @@ export async function listPluginOptions(request: OptionListRequest): Promise<voi
         files.add(file);
       }
 
+      const shared = groups.byOwner.get(owner.key);
+      assert.ok(shared);
       const options =
         interactive === undefined
           ? optionStatesOf(schema, saved)
-          : protectedStates(declaration, declarations, saved);
+          : protectedStates(declaration, shared, saved);
       entries.push(entryFor(request, declaration, options));
       return { scopes, options };
     });
