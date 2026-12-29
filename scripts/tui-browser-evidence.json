@@ -3450,6 +3450,16 @@
     15
   ],
   [
+    "R34-long",
+    "adapter",
+    "cbac57f8bc057125bcdecd0fce39ffdcb9d64389aa7ba72dbe19a3833a6daac8",
+    17,
+    "the plugin browser shows these rows:",
+    "lost omission",
+    "plugin/picker.steps.ts:352",
+    17
+  ],
+  [
     "Z1-key",
     "adapter",
     "a56015f002f6b16873d6dad3e57e33d53d53e951ca71dea558a426cdcbf3adde",
@@ -3742,12 +3752,12 @@
   [
     "AU8",
     "adapter",
-    "71bb99de1c4e55e9c19b521f1ec65ba46979ea245ce84d3e731374e3ebb76b1b",
-    12,
-    "the browser reports \"Retry checks all declarations in both scopes.\" and \"❯ Retry\" without reload",
+    "3680012094615dee344a79cea00390521cb7e4b56130ea5526cec86d41512c6c",
+    24,
+    "the browser reports \"Retry checks all declarations in User scope.\" and \"❯ Retry\" without reload",
     "lost result",
     "plugin/picker.steps.ts:681",
-    23
+    28
   ],
   [
     "Y1-fetch",
@@ -5468,6 +5478,16 @@
     "stale state",
     "plugin/picker.steps.ts:352",
     18
+  ],
+  [
+    "R34-long",
+    "builtin",
+    "cbac57f8bc057125bcdecd0fce39ffdcb9d64389aa7ba72dbe19a3833a6daac8",
+    17,
+    "the plugin browser shows these rows:",
+    "lost omission",
+    "plugin/picker.steps.ts:352",
+    17
   ],
   [
     "Q6-ends",
