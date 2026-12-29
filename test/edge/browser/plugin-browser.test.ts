@@ -13129,6 +13129,135 @@ describe("Retry of a change of several plugins", () => {
     assert.equal(view.session.messages[1]?.shownOffer, undefined);
   });
 
+  test("PBO-05: Retry waits before reinstalling the remaining plugins", async () => {
+    // arrange
+    const left = [targetOf("app"), targetOf("kit")];
+    const selection = { action: "reinstall", scope: "project" } as const;
+    const { view, ran } = retrying(selection, left, have("app", "kit"), outcome());
+
+    // act
+    const review = await view.press(...toFirstMessage, enter);
+    const before = ran.length;
+    await view.press(enter, enter, escape);
+    const canceled = ran.length;
+    await view.press(enter, enter, " ", end, enter);
+
+    // assert
+    assert.equal(before, 0);
+    assert.equal(canceled, 0);
+    assert.equal(focusedRow(review), "❯ [ ] Keep data");
+    assert.match(
+      review,
+      /reinstall app@tools --scope project\n.*reinstall kit@tools --scope project/u,
+    );
+    const only = left.map((target) => ({ ...target, action: "reinstall", keepData: true }));
+    assert.deepStrictEqual(ran, [[{ ...selection, keepData: true, only }, "bulk"]]);
+  });
+
+  test("PBO-05: confirmation skips a resolved target and never adds a new one", async () => {
+    // arrange
+    const left = [targetOf("app"), targetOf("kit")];
+    const { view, ran, next } = retrying(
+      { action: "reinstall" },
+      left,
+      have("app", "kit"),
+      outcome(),
+    );
+    await view.press(...toFirstMessage, enter);
+    next(have("kit", "new"));
+
+    // act
+    await view.press(end, enter);
+
+    // assert
+    assert.deepStrictEqual(ran, [
+      [{ action: "reinstall", only: [command("reinstall", "kit")] }, "bulk"],
+    ]);
+  });
+
+  test("PBO-05: an interruption before any result asks about the whole original command", async () => {
+    // arrange
+    const selection = {
+      action: "reinstall",
+      scope: "project",
+      marketplace: "tools",
+      local: true,
+    } as const;
+    const { view, ran } = retrying(selection, undefined, have("app", "kit"), outcome());
+
+    // act
+    const review = await view.press(...toFirstMessage, down, enter);
+    const before = ran.length;
+    await view.press(end, enter);
+
+    // assert
+    assert.equal(before, 0);
+    assert.match(
+      review,
+      /\/claude:plugin reinstall @tools --scope project --local\n❯ \[ \] Keep data/u,
+    );
+    assert.deepStrictEqual(ran, [[selection, "bulk"]]);
+  });
+
+  test("PBO-05: Retry stops when a fresh read fails before confirmation", async () => {
+    // arrange
+    const left = [targetOf("app"), targetOf("kit")];
+    const { view, ran, next } = retrying({ action: "reinstall" }, left, have("app", "kit"));
+    await view.press(...toFirstMessage, enter);
+    next();
+
+    // act
+    const list = await view.press(end, enter);
+
+    // assert
+    assert.deepStrictEqual(ran, []);
+    assert.match(list, /Could not refresh the browser/u);
+  });
+
+  for (const names of [["app"], ["app", "kit"]]) {
+    test(
+      "PBO-05: Retry stops when all remaining targets have gone: " + names.join(", "),
+      async () => {
+        // arrange
+        const left = names.map((name) => targetOf(name));
+        const { view, ran, next } = retrying({ action: "reinstall" }, left, have(...names));
+        await view.press(...toFirstMessage, enter);
+        next(have("new"));
+
+        // act
+        const list = await view.press(end, enter);
+
+        // assert
+        assert.deepStrictEqual(ran, []);
+        assert.match(list, /Nothing left to retry/u);
+      },
+    );
+  }
+
+  test("PBO-05: leaving a bulk review during confirmation starts nothing", async () => {
+    // arrange
+    const lists = delayedCommand<MarketplaceEntry[]>();
+    const markets = have("app", "kit");
+    let confirming = false;
+    const view = setup(markets, {
+      refresh: () => (confirming ? lists.promise : Promise.resolve(markets)),
+    });
+    const unfinished = [targetOf("app"), targetOf("kit")];
+    view.session.add(failedTo({ action: "reinstall" }, { unfinished }));
+    const review = await view.press(...toFirstMessage, enter);
+    confirming = true;
+
+    // act
+    await view.press(end, enter, escape);
+    lists.resolve(markets);
+    await setImmediate();
+
+    // assert
+    assert.equal(focusedRow(review), "❯ [ ] Keep data");
+    assert.deepStrictEqual(view.calls, []);
+    assert.equal(view.session.work, undefined);
+  });
+
   test("PBL-07: the last plugin of a bulk reinstall runs with the same choice", async () => {
     // arrange
     const selection = { action: "reinstall", keepData: true } as const;
@@ -13242,7 +13371,7 @@ describe("Retry of a change of several plugins", () => {
       },
     );
     view.session.changed();
-    await view.press(...toFirstMessage, enter);
+    await view.press(...toFirstMessage, enter, end, enter);
     assert(follow);
     follow({ kind: "started", targets: left });
     follow({ kind: "begun", target: targetOf("app") });

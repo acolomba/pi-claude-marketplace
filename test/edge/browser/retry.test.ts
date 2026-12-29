@@ -11,6 +11,7 @@ import {
   confirmedOffer,
   installScopes,
   isDependencyIn,
+  isPending,
   isSameOffer,
   retryNotice,
   retrySelection,
@@ -99,6 +100,27 @@ const change = (
   scope: Scope = "project",
   local = false,
 ) => ({ action, plugin: "app", marketplace: "tools", scope, local }) as const;
+
+test("PBO-05: a confirmed reinstall cannot switch from Local to Base", () => {
+  // arrange
+  const command = {
+    action: "reinstall",
+    scope: "project",
+    marketplace: "tools",
+    plugin: "app",
+    local: true,
+  } as const;
+  const local = [market([installed({ layer: "local" })])];
+  const base = [market([installed({ layer: "base" })])];
+
+  // act
+  const eligible = isPending(local, command);
+  const moved = isPending(base, command);
+
+  // assert
+  assert.equal(eligible, true);
+  assert.equal(moved, false);
+});
 
 describe("isSameOffer", () => {
   type Resolved = Extract<PluginInfoRow, { readonly componentsResolved: true }>;

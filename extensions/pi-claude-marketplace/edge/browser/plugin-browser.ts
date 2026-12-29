@@ -116,6 +116,7 @@ import {
   isBatch,
   isDependencyIn,
   isInBoth,
+  isPending,
   isSameOffer,
   offerIn,
   retryNotice,
@@ -454,6 +455,7 @@ interface Removal {
 type Form = InstallOptions &
   RemovalOptions & {
     readonly operation: Operation;
+    readonly retryReinstall?: boolean;
     readonly detail: Detail;
     readonly scopes: readonly Scope[];
     scope: Scope;
@@ -494,6 +496,7 @@ interface BulkPage {
 interface ChangePage extends InstallOptions {
   readonly kind: "change";
   readonly operation: Exclude<BulkChange["action"], "prune">;
+  readonly retry?: BulkChange;
   readonly market: MarketplaceEntry | undefined;
   local: boolean;
   keepData: boolean;
@@ -2000,7 +2003,8 @@ export class PluginBrowser {
     const { local } = form;
     if (form.kind !== "batch" && form.operation !== "install") {
       // A fetch writes no declaration.
-      const hasLayers = form.operation !== "fetch" && isInBoth(form.detail.plugin);
+      const hasLayers =
+        !form.retryReinstall && form.operation !== "fetch" && isInBoth(form.detail.plugin);
       return { scopes: form.scopes, scope: form.scope, local, hasLayers };
     }
 
@@ -2450,6 +2454,16 @@ export class PluginBrowser {
     if (selection.plugin === undefined) {
       if (selection.action === "fetch") {
         this.fetchSeveral(selection);
+      } else if (selection.action === "reinstall" && !selection.keepData) {
+        this.push({
+          ...noOptions,
+          kind: "change",
+          operation: "reinstall",
+          market: undefined,
+          retry: selection,
+          local: !!selection.local,
+          keepData: false,
+        });
       } else {
         this.runSeveral(selection);
       }
@@ -2523,6 +2537,7 @@ export class PluginBrowser {
         ...noOptions,
         ...removalDefaults,
         kind: "form",
+        retryReinstall: true,
         operation,
         scope,
         scopes: [scope],
@@ -2886,7 +2901,14 @@ export class PluginBrowser {
   }
   /** Without a marketplace, each scope runs the command, so no action follows the choices. */
   private changeItems(page: ChangePage): Item[] {
-    const { market, operation } = page;
+    const { market, operation, retry } = page;
+    if (retry) {
+      return [
+        ...boxItems(["keepData"], removalLabels, page),
+        { label: "Reinstall", run: () => void this.confirmReinstall(retry, page.keepData) },
+      ];
+    }
+
     const actions = market
       ? [{ scope: market.scope, label: caption(operation) }]
       : scopeChoices.map((name) => ({
@@ -2960,6 +2982,45 @@ export class PluginBrowser {
       ...(keepData && { keepData }),
     });
   }
+  /** Checks only the commands that the form showed, in the same scope and configuration. */
+  private async confirmReinstall(
+    retry: BulkChange | PluginChange,
+    keepData: boolean,
+  ): Promise<void> {
+    const fresh = await this.reread();
+    if (fresh === undefined) {
+      return;
+    }
+
+    this.back();
+    const choice = keepData ? { keepData: true } : {};
+    if (!fresh) {
+      this.say("Could not refresh the browser. Close it and try again.", true);
+    } else if (retry.plugin !== undefined) {
+      if (isPending(this.markets, retry)) {
+        const plugin = this.find(
+          { name: retry.plugin, marketplace: retry.marketplace },
+          retry.scope,
+        );
+        assert.ok(plugin);
+        const command = { ...retry, ...choice };
+        this.begin(command, this.subject(command, plugin), (work) => this.execute(command, work));
+      } else {
+        this.say("Nothing left to retry.", false);
+      }
+    } else {
+      const only = retry.only
+        ?.filter((command) => isPending(this.markets, command))
+        .map((command) => ({ ...command, ...choice }));
+      if (only?.length === 0) {
+        this.say("Nothing left to retry.", false);
+      } else {
+        this.runSeveral({ ...retry, ...choice, ...(only && { only }) });
+      }
+    }
+
+    this.redraw();
+  }
   /** Runs a change of several plugins, as its form asks for it or once more. */
   private runSeveral(command: BulkChange): void {
     const target = "unused dependencies" + (command.dryRun ? " (dry run)" : "");
@@ -3029,6 +3090,14 @@ export class PluginBrowser {
   private submit(form: Form): void {
     const { operation, detail } = form;
     const { scope, local } = this.choicesOf(form);
+    if (form.retryReinstall) {
+      void this.confirmReinstall(
+        { ...keyFor(detail.plugin, operation), scope, local },
+        form.keepData,
+      );
+      return;
+    }
+
     const subject = this.subject(
       { ...keyFor(detail.plugin, operation), scope, local },
       detail.plugin,
@@ -4504,8 +4573,21 @@ export class PluginBrowser {
     ];
   }
   /** The form of a command on several plugins. A row without text ends the scopes. */
-  private changeRows({ market, operation }: ChangePage): Line[] {
+  private changeRows({ market, operation, retry }: ChangePage, space: number): Line[] {
     const rows: Line[][] = this.items.map((item, index) => this.itemRows(item, index));
+    if (retry) {
+      const commands = shownCommands(retry);
+      const lines = retry.only
+        ? commands
+        : ["Retry covers every plugin in this command.", ...commands];
+      return [
+        ...this.document(lines, space - 3),
+        ...rows.slice(0, -1).flat(),
+        "    " + allDataWarning,
+        ...rows.slice(-1).flat(),
+      ];
+    }
+
     if (operation === "reinstall") {
       // Below `Keep data`, which only the action of a marketplace follows.
       rows.splice(market ? -1 : rows.length, 0, ["    " + allDataWarning]);
@@ -4608,7 +4690,7 @@ export class PluginBrowser {
   private formBody(page: FormPage, space: number): Line[] {
     switch (page.kind) {
       case "change":
-        return this.changeRows(page);
+        return this.changeRows(page, space);
       case "prune": {
         const buttons = this.buttons();
         return [...buttons.slice(0, -1), "    " + pruneWarning, ...buttons.slice(-1)];
