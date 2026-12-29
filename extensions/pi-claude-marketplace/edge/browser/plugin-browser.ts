@@ -46,6 +46,7 @@ import {
   componentSummary,
   infoRows,
   marks,
+  omissionRows,
   pageNote,
   pluginId,
   shownOffer,
@@ -455,7 +456,7 @@ interface Removal {
 type Form = InstallOptions &
   RemovalOptions & {
     readonly operation: Operation;
-    readonly retryReinstall?: boolean;
+    readonly retryReinstall?: "single" | "bulk";
     readonly detail: Detail;
     readonly scopes: readonly Scope[];
     scope: Scope;
@@ -680,8 +681,8 @@ function isForm(page: Page): page is FormPage {
   return (formKinds as readonly string[]).includes(page.kind);
 }
 
-function isUpdateForm(page: Page): page is Form & { readonly operation: "update" } {
-  return page.kind === "form" && page.operation === "update";
+function isMoveForm(page: Page): page is Form & { readonly operation: "update" | "reinstall" } {
+  return page.kind === "form" && isMove(page.operation);
 }
 
 /** Whether an operation takes the offered version of an installed plugin. */
@@ -734,7 +735,7 @@ function isOverridden({ change }: Outcome): boolean {
   return change?.kind === "overridden";
 }
 
-/** Whether an update stopped because its form did not show all that would go (PBL-07). */
+/** Whether an update or reinstall stopped because the form left out an omission. */
 function isUnshown({ change }: Outcome): boolean {
   return change?.kind === "offer-changed";
 }
@@ -1902,13 +1903,14 @@ export class PluginBrowser {
    * deletes the data with two presses of Enter (D-RG17-17). A form that is open already can
    * keep its marker with `kept`.
    */
-  private openMove(form: Form, kept?: string): Promise<void> {
+  private openMove(form: Form, kept?: string, run?: () => void): Promise<void> {
     const open = (detail: Detail) => {
       const isPartial = detail.offer !== undefined && needsPartial(detail.offer.status);
       const mark = isPartial ? optionLabels.partial : caption(form.operation);
       const usual = form.operation === "reinstall" ? removalLabels.keepData : mark;
       this.position = newPosition({ ...form, detail });
       this.markAction(this.position, kept ?? usual);
+      run?.();
     };
 
     const { detail } = form;
@@ -2494,6 +2496,11 @@ export class PluginBrowser {
       this.change(selection, plugin);
     };
 
+    // A bulk form covers the last plugin even when Retry runs it alone.
+    const check: UpdateCheck = {
+      kind: "update",
+      shownOffer: message.selection.plugin === undefined ? "any" : shownOffer,
+    };
     // Each action has its own way, and one without a way does not compile.
     const ways: Readonly<Record<Exclude<PluginChange["action"], "install">, () => void>> = {
       enable: change,
@@ -2507,13 +2514,10 @@ export class PluginBrowser {
         );
       },
       update: () => {
-        // The form of several plugins showed no parts, so its choice holds for the last one too.
-        const isRest = message.selection.plugin === undefined;
-        const consent = isRest ? "any" : shownOffer;
-        this.moveAgain(selection, "update", plugin, { kind: "update", shownOffer: consent });
+        this.moveAgain(selection, "update", plugin, check);
       },
       reinstall: () => {
-        this.moveAgain(selection, "reinstall", plugin);
+        this.moveAgain(selection, "reinstall", plugin, check);
       },
     };
     ways[action]();
@@ -2528,7 +2532,7 @@ export class PluginBrowser {
     selection: PluginChange,
     operation: "update" | "reinstall",
     plugin: PluginEntry,
-    check?: UpdateCheck,
+    check: UpdateCheck,
   ): void {
     const { scope, local = false, partial = false, mapModel = false, keepData = false } = selection;
     const run = () => {
@@ -2538,47 +2542,25 @@ export class PluginBrowser {
     };
 
     this.push({ kind: "document", lines: [] });
+    const info: PluginInfoRow = { name: plugin.name, status: "failed", componentsResolved: false };
+    const form: Form = {
+      ...removalDefaults,
+      kind: "form",
+      operation,
+      partial,
+      mapModel,
+      keepData,
+      scope,
+      scopes: [scope],
+      local,
+      detail: { kind: "detail", plugin, info },
+    };
     if (operation === "reinstall" && !keepData) {
-      const info: PluginInfoRow = {
-        name: plugin.name,
-        status: "failed",
-        componentsResolved: false,
-      };
-      void this.openMove({
-        ...noOptions,
-        ...removalDefaults,
-        kind: "form",
-        retryReinstall: true,
-        operation,
-        scope,
-        scopes: [scope],
-        local,
-        detail: { kind: "detail", plugin, info },
-      });
-      return;
+      const retryReinstall = check.shownOffer === "any" ? "bulk" : "single";
+      void this.openMove({ ...form, retryReinstall });
+    } else {
+      void this.openMove(form, caption(operation), run);
     }
-
-    void this.inspect(
-      plugin,
-      (detail) => {
-        const choices = { ...removalDefaults, partial, mapModel, keepData, scope, local };
-        this.position = newPosition({
-          ...choices,
-          kind: "form",
-          operation,
-          scopes: [scope],
-          detail,
-        });
-        this.markAction(this.position, caption(operation));
-        run();
-      },
-      updateCheck,
-      () => {
-        this.back();
-        run();
-        this.redraw();
-      },
-    );
   }
   /**
    * Installs what is left of several plugins. The last one installs as a single plugin
@@ -2997,15 +2979,16 @@ export class PluginBrowser {
   private async confirmReinstall(
     retry: BulkChange | PluginChange,
     keepData: boolean,
+    check?: UpdateCheck,
   ): Promise<void> {
     const fresh = await this.reread();
     if (fresh === undefined) {
       return;
     }
 
-    this.back();
     const choice = keepData ? { keepData: true } : {};
     if (!fresh) {
+      this.back();
       this.say("Could not refresh the browser. Close it and try again.", true);
     } else if (retry.plugin !== undefined) {
       if (isPending(this.markets, retry)) {
@@ -3015,11 +2998,16 @@ export class PluginBrowser {
         );
         assert.ok(plugin);
         const command = { ...retry, ...choice };
-        this.begin(command, this.subject(command, plugin), (work) => this.execute(command, work));
+        assert.ok(check);
+        this.begin(command, this.subject(command, plugin), (work) =>
+          this.execute(command, work, check),
+        );
       } else {
+        this.back();
         this.say("Nothing left to retry.", false);
       }
     } else {
+      this.back();
       const only = retry.only
         ?.filter((command) => isPending(this.markets, command))
         .map((command) => ({ ...command, ...choice }));
@@ -3123,6 +3111,7 @@ export class PluginBrowser {
       void this.confirmReinstall(
         { ...keyFor(detail.plugin, operation), scope, local },
         form.keepData,
+        { kind: "update", shownOffer: form.retryReinstall === "bulk" ? "any" : shownOffer(detail) },
       );
       return;
     }
@@ -3181,7 +3170,7 @@ export class PluginBrowser {
   /** Starts an operation on a plugin whose page or offer the browser just read. */
   private start(command: PluginChange, detail: Detail, subject: Subject): void {
     const { plugin, info } = detail;
-    if (command.action === "update") {
+    if (command.action === "update" || command.action === "reinstall") {
       const check: UpdateCheck = { kind: "update", shownOffer: shownOffer(detail) };
       this.begin(command, subject, (work) => this.execute(command, work, check));
       return;
@@ -3514,7 +3503,7 @@ export class PluginBrowser {
     }
   }
   /**
-   * PBL-07: the form of an update that would leave out more than it showed, or that has no
+   * PBL-07: the form of an update or reinstall that would omit more than it showed, or has no
    * consent, reads the new offer and asks again. A consent for the old offer ends. The other
    * choices stay. The page behind gets the same read, so nothing has to draw the form again.
    * It reads the offer itself when the user left the form meanwhile. Returns false when no
@@ -3522,14 +3511,14 @@ export class PluginBrowser {
    */
   private async askForUpdate(outcome: Outcome): Promise<boolean> {
     const form = this.page;
-    if (!isUnagreed(outcome) || !isUpdateForm(form)) {
+    if (!isUnagreed(outcome) || !isMoveForm(form)) {
       return false;
     }
 
     const mark = idOf(this.actions(form)[this.position.cursor]);
     await this.openMove({ ...form, partial: false }, isUnshown(outcome) ? undefined : mark);
     const { page } = this;
-    if (isUpdateForm(page)) {
+    if (isMoveForm(page)) {
       renewInspection(this.stack, page.detail);
     } else {
       void this.inspectOpen(true);
@@ -4462,7 +4451,7 @@ export class PluginBrowser {
   }
   private form(form: Form | BatchForm, room: number): Line[] {
     const rows = this.choiceRows(form);
-    if (isUpdateForm(form)) {
+    if (isMoveForm(form) && (form.operation === "update" || shownOffer(form.detail).row)) {
       const { info, offer } = form.detail;
       const line = versionLine(info.version, offer?.version);
       return line ? [...this.installInfo([line], room - rows.length), ...rows] : rows;
@@ -4504,8 +4493,9 @@ export class PluginBrowser {
     }
 
     if (form.kind === "form" && form.operation === "reinstall") {
-      const notes = [dataWarning, omissionLine(form.detail.offer)].flatMap((text) =>
-        text ? proseRows(text, this.width - 9) : [],
+      const { row } = shownOffer(form.detail);
+      const notes = [dataWarning, omissionLine(row), ...(row ? omissionRows(row) : [])].flatMap(
+        (text) => (text ? proseRows(text, this.width - 9) : []),
       );
       rows.splice(
         -1,

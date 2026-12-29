@@ -6,6 +6,7 @@ import { isDeepStrictEqual } from "node:util";
 import {
   componentSummary,
   infoRows,
+  omissionRows,
   pageNote,
 } from "../../../extensions/pi-claude-marketplace/edge/browser/info-rows.ts";
 
@@ -69,6 +70,24 @@ const facts = (info: PluginInfoRow, overrides: Partial<PluginEntry> = {}) =>
 
 const hostile = "a\u001b[2J\nb\u202ec";
 const harmless = "a [2J b c";
+
+describe("omissionRows", () => {
+  test("names each omitted hook on the form", () => {
+    // arrange
+    const info = resolved({
+      hooks: [lenient("ConfigChange", false), lenient("CwdChanged", false)],
+    });
+
+    // act
+    const rows = omissionRows(info);
+
+    // assert
+    assert.deepEqual(rows, [
+      "⊖ Hook: ConfigChange · unsupported",
+      "⊖ Hook: CwdChanged · unsupported",
+    ]);
+  });
+});
 
 describe("infoRows", () => {
   test("PBC-04: a kind with one kept and one left-out part names both", () => {

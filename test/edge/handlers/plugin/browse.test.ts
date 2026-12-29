@@ -2420,6 +2420,7 @@ async function reinstallOfSeveral(
   const handlers = {
     reinstall: (...given: Parameters<typeof reinstall>) => {
       calls.push(given[0]);
+      assert.equal(given[4], undefined);
       return reinstall(...given);
     },
   };
@@ -2972,7 +2973,8 @@ async function reinstallOfAlpha(
   const calls: string[] = [];
   const browser = await mount(cwd, {
     pluginInfo,
-    reinstall: (args, ctx, run) => {
+    reinstall: (args, ctx, run, _view, browserOffer) => {
+      assert.deepEqual(browserOffer, { shownOffer: {} });
       calls.push(args);
       notify(ctx, run, { marketplaces: [{ name: "official", scope: "project", plugins: rows }] });
       return Promise.resolve();

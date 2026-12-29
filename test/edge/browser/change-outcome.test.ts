@@ -235,6 +235,11 @@ describe("reinstallOutcome", () => {
       expected: { kind: "disabled" },
     },
     {
+      title: "that the reinstall would omit an undisclosed part",
+      ended: { ...row, status: "skipped", severity: "warning", reasons: ["unsupported hooks"] },
+      expected: { kind: "offer-changed" },
+    },
+    {
       title: "that another plugin holds the version back",
       ended: { ...row, status: "skipped", severity: "warning", reasons: ["dependents constrain"] },
       expected: { kind: "held", version: "1.5.0" },

@@ -102,6 +102,7 @@ import type { CommandRow, RestEnd } from "../../browser/bulk-outcome.ts";
 import type { SubcommandHandler } from "../../router.ts";
 import type { FetchHandler } from "./fetch.ts";
 import type { PruneHandler } from "./prune.ts";
+import type { ReinstallHandler } from "./reinstall.ts";
 import type { UninstallHandler } from "./uninstall.ts";
 import type { UpdateHandler } from "./update.ts";
 import type { TuiMouseEvent } from "@earendil-works/pi-tui";
@@ -121,7 +122,7 @@ export interface BrowseActionHandlers extends MarketActionHandlers {
   readonly enable: SubcommandHandler;
   readonly disable: SubcommandHandler;
   readonly update: UpdateHandler;
-  readonly reinstall: SubcommandHandler;
+  readonly reinstall: ReinstallHandler;
   readonly fetch: FetchHandler;
   readonly prune: PruneHandler;
   readonly reload: SubcommandHandler;
@@ -303,6 +304,11 @@ function selectedHandler(
     };
     return (input, context, capture, view) =>
       handlers.update(input, context, capture, view, browser);
+  }
+
+  if (selection.action === "reinstall" && shownOffer !== "any") {
+    return (input, context, capture, view) =>
+      handlers.reinstall(input, context, capture, view, { shownOffer });
   }
 
   return handlers[selection.action];
@@ -1217,7 +1223,7 @@ export function makeBrowseHandler(
     }
 
     /**
-     * Runs an update against the offer that its form showed, or a reinstall. A row that says
+     * Checks an update or reinstall against the offer its form showed. A row that says
      * why the plugin stayed can leave out the version, so the record tells it. That read uses
      * no network.
      */
@@ -1297,7 +1303,7 @@ export function makeBrowseHandler(
       }
 
       if (selection.action !== "update") {
-        const items = await runSelection(handlers, selection, ctx, run);
+        const items = await runSelection(handlers, selection, ctx, run, { shownOffer: "any" });
         return selection.action === "prune"
           ? pruneResult(items, selection.dryRun === true)
           : reinstallResult(items);
@@ -1355,16 +1361,12 @@ export function makeBrowseHandler(
                 return inspectPlugin(selection, check !== undefined);
               }
 
-              if (selection.action === "update") {
+              if (selection.action === "update" || selection.action === "reinstall") {
                 assert(check?.kind === "update");
                 return movePlugin(selection, check.shownOffer);
               }
 
               assert(check?.kind === undefined);
-              if (selection.action === "reinstall") {
-                return movePlugin(selection);
-              }
-
               const checked = check && (await checkOffer(selection, check));
               if (checked?.result) {
                 return checked.result;
