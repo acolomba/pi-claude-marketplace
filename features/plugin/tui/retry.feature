@@ -1217,16 +1217,9 @@ Feature: Plugin TUI retry
     Given the published plugin "app" of the marketplace "tools" has these hooks, each recording its runs:
       | name   | event        | matcher |
       | notice | ConfigChange |         |
-    Given the published plugin "kit" of the marketplace "tools" has the file ".claude-plugin/plugin.json" with this text:
-      """
-      {
-        "name": "kit",
-        "version": "1.0.0",
-        "userConfig": {
-          "token": { "type": "string", "title": "Token", "description": "The token.", "required": true }
-        }
-      }
-      """
+    Given the published plugin "kit" of the marketplace "tools" has these hooks, each recording its runs:
+      | name   | event        | matcher |
+      | notice | ConfigChange |         |
     Given the marketplace "tools" is added to the project scope
     Given another process holds the state lock of the project scope
     When the user opens the plugin picker with "/claude:plugin browse" in pi's terminal
@@ -1234,17 +1227,10 @@ Feature: Plugin TUI retry
     Then the plugin browser waits until it says "⊘ Install failed: lock held. See Messages."
     When the user presses "Escape Right Right Right Enter" in the plugin browser
     When the other process releases the state lock of the project scope
-    When the published plugin "kit" of the marketplace "tools" has the file ".claude-plugin/plugin.json" with this text:
-      """
-      {
-        "name": "kit",
-        "version": "1.0.0",
-        "userConfig": {
-          "token": { "type": "string", "title": "Token", "description": "The token.", "required": true },
-          "url": { "type": "string", "title": "Address", "description": "The address.", "required": true }
-        }
-      }
-      """
+    When the published plugin "kit" of the marketplace "tools" has these hooks, each recording its runs:
+      | name   | event        | matcher |
+      | notice | ConfigChange |         |
+      | moved  | CwdChanged   |         |
     When the user presses "Enter" in the plugin browser
     Then the plugin browser shows these rows:
       """
