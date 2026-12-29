@@ -3548,6 +3548,60 @@ test("WARN-01 / D-86-03: enable of a plugin whose skill frontmatter is unparseab
 // exactly as they do on an install of the same plugin.
 // ──────────────────────────────────────────────────────────────────────────
 
+for (const mapping of [{ mapModel: true }, { mapModel: false }, {}]) {
+  test(`an orchestrated enable restores the agent model for ${JSON.stringify(mapping)}`, async () => {
+    await withHermeticHome(async ({ cwd, home }) => {
+      // arrange
+      const { mpRoot } = await seedRealDisabledMarketplace(home, {
+        marketplaceName: "mp",
+        pluginName: "foo",
+        version: "1.2.3",
+        withAgent: true,
+      });
+      const locations = locationsFor("user", cwd);
+      const state = await loadState(locations.extensionRoot);
+      const record = state.marketplaces.mp?.plugins.foo;
+      assert.ok(record);
+      Object.assign(record, mapping);
+      await saveState(locations.extensionRoot, state);
+      await writeFile(
+        path.join(mpRoot, "plugins", "foo", "agents", "helper.md"),
+        "---\nname: helper\ndescription: Helps.\nmodel: sonnet\n---\n\nBody.\n",
+      );
+      const { ctx, notifications } = makeCtx(cwd);
+
+      // act
+      const outcome = await setPluginEnabled({
+        ctx,
+        run: runWithNothingLoaded(),
+        cwd,
+        marketplace: "mp",
+        plugin: "foo",
+        enable: true,
+        scope: "user",
+        notifications: { mode: "orchestrated" },
+      });
+
+      // assert
+      assert.deepStrictEqual(outcome, {
+        status: "enabled",
+        name: "foo",
+        version: "1.2.3",
+        stagedAgents: true,
+      });
+      assert.deepStrictEqual(notifications, []);
+      const file = await readFile(
+        path.join(locations.agentsDir, "pi-claude-marketplace-foo-helper.md"),
+        "utf8",
+      );
+      assert.deepStrictEqual(
+        file.match(/^model: .*$/gm),
+        mapping.mapModel ? ["model: claude-sonnet-5-5"] : null,
+      );
+    });
+  });
+}
+
 test("WR-06 / SEV-01: enable of a plugin that stages an agent renders {requires pi-subagents} at warning severity when the companion is unloaded", async () => {
   await withHermeticHome(async ({ cwd, home }) => {
     // arrange

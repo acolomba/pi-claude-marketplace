@@ -911,6 +911,19 @@ function stagedForkCount(handles: Pick<PrepHandles, "skills" | "commands">): num
   return (handles.skills.result.forkCount ?? 0) + (handles.commands.result.forkCount ?? 0);
 }
 
+function replaceAgentResources(
+  record: PluginStateRecord,
+  agents: PreparedAgentsStaging,
+  mapModel: boolean,
+): void {
+  record.resources.agents = agents.result.recorded.map((agent) => agent.generatedName);
+  if (record.resources.agents.length > 0) {
+    record.mapModel = mapModel;
+  } else {
+    delete record.mapModel;
+  }
+}
+
 /**
  * SC#2 per-bridge orthogonality: each successful bridge writes its new
  * generated names INDEPENDENTLY of every other bridge's outcome, so one
@@ -934,6 +947,7 @@ function applyPerBridgeResources(
   sRecord: PluginStateRecord,
   args: {
     readonly plugin: string;
+    readonly mapModel: boolean;
     readonly handles: PrepHandles;
     readonly failedPhases: ReadonlySet<Phase3Phase>;
     readonly installable: MaterializablePlugin;
@@ -981,7 +995,7 @@ function applyPerBridgeResources(
   }
 
   if (!failedPhases.has("agents")) {
-    sRecord.resources.agents = handles.agents.result.recorded.map((r) => r.generatedName);
+    replaceAgentResources(sRecord, handles.agents, args.mapModel);
   }
 
   if (!failedPhases.has("mcp")) {
@@ -1193,6 +1207,7 @@ async function finalizeUpdateRecord(
 
       applyPerBridgeResources(sRecord, {
         plugin,
+        mapModel: args.mapModel ?? false,
         handles,
         failedPhases,
         installable,

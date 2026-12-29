@@ -274,6 +274,7 @@ async function assertAgentsMigrated(params: {
   const state = await loadState(locations.extensionRoot);
   assert.deepStrictEqual(state.marketplaces.mp?.plugins.hello, {
     ...oldRecord,
+    mapModel: false,
     version: "2.0.0",
     resolvedSource: pluginRoot,
     compatibility: { installable: true, notes: [], supported: ["agents"], unsupported: [] },
@@ -296,6 +297,32 @@ async function assertAgentsMigrated(params: {
     await assert.rejects(readFile(oldTarget), { code: "ENOENT" });
   }
 }
+
+test("an update records the mapping used to generate its agents", async (t) => {
+  await withHermeticHome(async () => {
+    // arrange
+    const { options, locations, pluginRoot, newTarget } = await seedLegacyAgentUpdate(t, false);
+    await writeFile(
+      path.join(pluginRoot, "agents", "hello-reviewer.md"),
+      "---\nname: hello-reviewer\ndescription: Reviews.\nmodel: sonnet\n---\n\nReview.\n",
+    );
+    const preflight = await preparePluginUpdate({ ...options, policy: UPDATE_POLICY });
+    assert.ok(!("partition" in preflight));
+
+    // act
+    const outcome = await swapPluginUpdate(
+      { ...options, mapModel: true },
+      preflight,
+      UPDATE_POLICY,
+    );
+
+    // assert
+    assert.strictEqual(outcome.partition, "updated");
+    assert.match(await readFile(newTarget, "utf8"), /^model: claude-sonnet-5-5$/m);
+    const state = await loadState(locations.extensionRoot);
+    assert.strictEqual(state.marketplaces.mp?.plugins.hello?.mapModel, true);
+  });
+});
 
 for (const scenario of ["prefixed", "coexistence"] as const) {
   test(`AGENT-01: update migrates legacy agents for ${scenario}`, async (t) => {
@@ -1697,6 +1724,7 @@ async function seedUserEditedAgentUpdate(t: TestContext) {
   const state = await loadState(locations.extensionRoot);
   const oldRecord = state.marketplaces.mp?.plugins.hello;
   assert.ok(oldRecord !== undefined);
+  oldRecord.mapModel = true;
   oldRecord.resources = {
     skills: [],
     prompts: [],
@@ -1771,6 +1799,7 @@ test("D-18-15: an overwrite policy commits over a previous agent file a user edi
   const state = await loadState(args.locations.extensionRoot);
   assert.deepStrictEqual(state.marketplaces.mp?.plugins.hello, {
     ...oldRecord,
+    mapModel: false,
     version: "2.0.0",
     resolvedSource: pluginRoot,
     compatibility: { installable: true, notes: [], supported: ["agents"], unsupported: [] },
@@ -4029,6 +4058,7 @@ function ordinaryAgentRecord(
 ) {
   return {
     ...fixture.oldRecord,
+    mapModel: false,
     version: "2.0.0",
     resolvedSource: fixture.pluginRoot,
     compatibility: { installable: true, notes: [], supported: ["agents"], unsupported: [] },
@@ -4124,6 +4154,7 @@ test("D-PG3-03 / NFR-3: an update whose workflows commit fails keeps its intent 
     (await loadState(args.locations.extensionRoot)).marketplaces.mp?.plugins.hello,
     {
       ...oldRecord,
+      mapModel: false,
       compatibility: {
         installable: false,
         notes: ["update-in-progress"],
