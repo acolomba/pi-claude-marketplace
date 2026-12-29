@@ -235,7 +235,7 @@ export interface InstallPluginOptions {
    * D-NBC-04 / RST-07: when true, a root whose config entry declares
    * `enabled: false` lands disabled through the same disable cascade DFEN-04
    * uses, and no config is written, because the declaration already says so.
-   * Only the reset rebuild sets it; absent or false keeps today's behavior.
+   * The reset rebuild and a rename of a disabled plugin set it (D-CPL5-09).
    */
   readonly honorDeclaredDisabled?: boolean;
   /**

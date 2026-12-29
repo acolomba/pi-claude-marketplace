@@ -437,7 +437,11 @@ async function readScopeLocked(
       });
       return changes.length === 0 || !read.plan
         ? read
-        : { ...read, plan: withCatalogChanges(read.plan, changes), catalogChanges: changes };
+        : {
+            ...read,
+            plan: withCatalogChanges(read.plan, changes, { merged, state }),
+            catalogChanges: changes,
+          };
     },
     { loadState: reader.loadState },
   );

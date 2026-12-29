@@ -13367,6 +13367,46 @@ for (const missing of [true, false]) {
   });
 }
 
+for (const missing of [true, false]) {
+  test(`a disabled replacement with a ${missing ? "missing" : "usable"} source leaves the plugin off`, async (t) => {
+    // arrange
+    const { cwd, project } = await seedDeclaredScope(
+      t,
+      "disabled-rename",
+      { old: {}, next: {}, extra: {} },
+      { "old@mp": { enabled: false }, "extra@mp": {} },
+      { old: { enabled: false } },
+    );
+    await writeUnder(
+      path.join(cwd, "mp-src", ".claude-plugin", "marketplace.json"),
+      JSON.stringify({
+        name: "mp",
+        owner: { name: "fixtures" },
+        plugins: [
+          { name: "next", source: missing ? "./missing" : "./plugins/next" },
+          { name: "extra", source: "./plugins/extra" },
+        ],
+        renames: { old: "next" },
+      }),
+    );
+    const { ctx, notifications, verifyBoundary } = createNotificationBoundary(1);
+
+    // act
+    await applyReconcile({ ctx, run: runWithNothingLoaded(), cwd, scope: "project" });
+
+    // assert
+    const records = (await loadState(project.extensionRoot)).marketplaces.mp?.plugins;
+    assert.equal(records?.extra?.enabled, true);
+    assert.equal(records?.[missing ? "old" : "next"]?.enabled, false);
+    assert.equal(records?.[missing ? "next" : "old"], undefined);
+    assert.match(
+      notifications[0]?.message ?? "",
+      missing ? /stays as it is/ : /next v1\.0\.0 \(disabled\)$/m,
+    );
+    verifyBoundary();
+  });
+}
+
 async function seedPinnedRename(t: TestContext, mode: string) {
   setGitHubBaseUrl(t, undefined);
   const retry = mode === "retry";

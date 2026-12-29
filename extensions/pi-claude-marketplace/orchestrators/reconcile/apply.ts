@@ -721,8 +721,10 @@ async function applyPluginInstalls(
       // entry installs enabled, as declared, and no config is written.
       applyDefaultEnabled: opts.installAsDeclared !== true && op.replaces === undefined,
       // D-NBC-04 / RST-03: the rebuild lands an entry declared `enabled:
-      // false` disabled, and writes nothing, since the entry already says so.
-      ...(opts.installAsDeclared === true && { honorDeclaredDisabled: true }),
+      // false` disabled. A replacement honors the same choice (D-CPL5-09).
+      ...((opts.installAsDeclared === true || op.declaredOff === true) && {
+        honorDeclaredDisabled: true,
+      }),
       // DFEN-05 / D-102-04: address the physical file the declaration lives
       // in, from the merge provenance the planner recorded. Both the
       // precedence read and the stamp follow this selection; a base-file read
@@ -760,9 +762,8 @@ function installedOptionalOutcomes(
  * and reloaded, and without the token a plugin silently arrives inert under a
  * row indistinguishable from a disable they asked for. The remedy (D-102-10)
  * is needed for the same reason: an unrequested disable has to name it. The
- * toggle arm stamps neither field, and neither does an install the reset
- * rebuild landed disabled, because its entry declared `enabled: false`
- * (D-NBC-04).
+ * toggle arm stamps neither field, nor does a rebuild or rename when the user
+ * declared `enabled: false` (D-NBC-04, D-CPL5-09).
  */
 const INSTALLS_DISABLED_CAUSE = {
   reasons: ["installs disabled"],
@@ -811,7 +812,7 @@ function pushInstallOutcomes(
       scope: op.scope,
       marketplace: op.marketplace,
       plugin: op.plugin,
-      ...(opts.installAsDeclared !== true && INSTALLS_DISABLED_CAUSE),
+      ...(opts.installAsDeclared !== true && !op.declaredOff && INSTALLS_DISABLED_CAUSE),
       // The version slot every other reconcile `(disabled)` row fills.
       version: result.version,
       // D-SG-22: the install cloned before its disable cascade ran, so the

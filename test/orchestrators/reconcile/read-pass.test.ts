@@ -15,6 +15,7 @@ import lockfile from "proper-lockfile";
 import { mock, verify, when } from "strong-mock";
 
 import { pathSource } from "../../../extensions/pi-claude-marketplace/domain/source.ts";
+import { planCatalogChanges } from "../../../extensions/pi-claude-marketplace/orchestrators/reconcile/catalog-changes.ts";
 import { withholdUnreadableOptionServers } from "../../../extensions/pi-claude-marketplace/orchestrators/reconcile/option-withhold.ts";
 import {
   closeScopePass,
@@ -1593,4 +1594,52 @@ test("an absent base config blocks a removal before the catalog can change the p
   assert.equal(changesOf.mock.callCount(), 0);
   assert.equal(read.plan, undefined);
   assert.equal(read.invalidOutcomes[0]?.kind, "invalid-block");
+});
+
+test("a disabled declaration plans the replacement and the uninstall together", async (t) => {
+  // arrange
+  const scope = await createProjectScope(t, "disabled-rename");
+  await seedWaitingDependent(scope);
+  await writeUnder(
+    path.join(scope.marketplaceRoot, "plugins", "app", ".claude-plugin", "plugin.json"),
+    JSON.stringify({ name: "app" }),
+  );
+  await writeUnder(
+    scope.project.baseConfigJsonPath,
+    declaring({ mp: scope.marketplaceRoot }, { "app@mp": { enabled: false } }),
+  );
+  await writeUnder(
+    path.join(scope.marketplaceRoot, ".claude-plugin", "marketplace.json"),
+    JSON.stringify({
+      name: "mp",
+      owner: { name: "fixtures" },
+      plugins: [{ name: "next", source: "./next" }],
+      renames: { app: "next" },
+    }),
+  );
+
+  // act
+  const readPass = await readPassForScope(
+    reader,
+    "project",
+    scope.cwd,
+    "adapter",
+    planCatalogChanges,
+  );
+
+  // assert
+  assert.deepEqual(readPass.plan?.pluginsToInstall, [
+    {
+      scope: "project",
+      plugin: "next",
+      marketplace: "mp",
+      replaces: "app",
+      configSource: "base",
+      declaredOff: true,
+    },
+  ]);
+  assert.deepEqual(
+    readPass.plan?.pluginsToUninstall.map((op) => op.plugin),
+    ["app"],
+  );
 });
