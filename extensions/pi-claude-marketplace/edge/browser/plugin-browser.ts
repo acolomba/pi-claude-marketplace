@@ -902,6 +902,9 @@ function removalPreview({ detail, scope, local, ...options }: Form): RemovalExpe
   const isKept = isInBoth(detail.plugin);
   const prune = !isKept && options.prune;
   const { dependents } = detail;
+  const known = dependents?.kind === "known" && !isKept ? dependents : undefined;
+  const pruned = prune && known ? known.pruned : [];
+  const remaining = known?.plugins.filter(({ key }) => !pruned.includes(key));
   return {
     plugin: name,
     marketplace,
@@ -911,7 +914,8 @@ function removalPreview({ detail, scope, local, ...options }: Form): RemovalExpe
     retainedBy: isKept ? other : null,
     keepData: isKept || options.keepData,
     prune,
-    pruned: prune && dependents?.kind === "known" ? dependents.pruned : [],
+    pruned,
+    ...(remaining?.length && { dependents: remaining }),
   };
 }
 

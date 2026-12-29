@@ -937,7 +937,13 @@ describe("the question of a removal", () => {
       // arrange
       const view = reading(() =>
         Promise.resolve(
-          known({ pruned: ["lib@tools"], plugins: [{ key: "top@tools", enabled: true }] }),
+          known({
+            pruned: ["lib@tools"],
+            plugins: [
+              { key: "top@tools", enabled: true },
+              { key: "lib@tools", enabled: false },
+            ],
+          }),
         ),
       );
       await view.press(right, enter, down, down, down, enter);
@@ -952,6 +958,10 @@ describe("the question of a removal", () => {
       const removal = view.calls.find(({ action }) => action === "uninstall");
       assert.ok(removal?.plugin !== undefined);
       assert.deepStrictEqual(removal.expectedRemoval?.pruned, prune ? ["lib@tools"] : []);
+      assert.deepStrictEqual(removal.expectedRemoval?.dependents, [
+        { key: "top@tools", enabled: true },
+        ...(prune ? [] : [{ key: "lib@tools", enabled: false }]),
+      ]);
     });
   }
 

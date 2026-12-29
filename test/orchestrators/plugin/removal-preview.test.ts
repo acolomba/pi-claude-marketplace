@@ -5,6 +5,7 @@ import { describe, test, type TestContext } from "node:test";
 
 import { pathSource } from "../../../extensions/pi-claude-marketplace/domain/source.ts";
 import {
+  hasNewDependents,
   readDependents,
   type InstalledDependents,
 } from "../../../extensions/pi-claude-marketplace/orchestrators/plugin/removal-preview.ts";
@@ -350,5 +351,38 @@ describe("readDependents", () => {
     const [line, ...more] = lines();
     assert.match(String(line), /^\[browse\] dependents of lib@tools not read: /u);
     assert.deepStrictEqual(more, []);
+  });
+});
+
+describe("hasNewDependents", () => {
+  const first = { key: "one@spare", enabled: true };
+  const second = { key: "two@spare", enabled: false };
+
+  test("ignores order, missing holders and a holder the user disabled", () => {
+    // arrange
+    const confirmed = [first, second];
+
+    // act
+    const reordered = hasNewDependents([second, first], confirmed);
+    const reduced = hasNewDependents([{ ...first, enabled: false }], confirmed);
+
+    // assert
+    assert.equal(reordered, false);
+    assert.equal(reduced, false);
+  });
+
+  test("checks the qualified name and enabled state of each holder", () => {
+    // arrange
+    const confirmed = [second];
+
+    // act
+    const added = hasNewDependents([second]);
+    const replaced = hasNewDependents([{ ...second, key: "two@other" }], confirmed);
+    const enabled = hasNewDependents([{ ...second, enabled: true }], confirmed);
+
+    // assert
+    assert.equal(added, true);
+    assert.equal(replaced, true);
+    assert.equal(enabled, true);
   });
 });
