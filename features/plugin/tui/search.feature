@@ -472,7 +472,7 @@ Feature: Plugin TUI search
     Then the plugin browser marks the row "○ lib (available)  @tools  [project]"
     When the user presses "Shift+Tab" in the plugin browser
     Then the plugin browser has no search field
-    Then the plugin browser marks the row "Reload now"
+    Then the plugin browser marks the row "Autoapply"
     When the user presses "Shift+Tab" in the plugin browser
     Then the plugin browser shows these rows:
       """

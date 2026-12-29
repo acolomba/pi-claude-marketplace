@@ -74,6 +74,7 @@ import { fetchReport, type UnreadCatalog } from "../../browser/operation.ts";
 import {
   PluginBrowser,
   type ApplyConflict,
+  type AutoapplySettings,
   type BulkChange,
   type BulkCheck,
   type OfferCheck,
@@ -84,7 +85,7 @@ import {
   type PluginSelection,
   type PickerResult,
 } from "../../browser/plugin-browser.ts";
-import { commandArgs, isTypable, selectionFlags } from "../../browser/shown-command.ts";
+import { commandArgs, isTypable, selectionFlags, shownText } from "../../browser/shown-command.ts";
 import { offeredPlugins } from "../../marketplace-counts.ts";
 
 import { runMarketCommand, runThroughGates, type MarketActionHandlers } from "./browse-market.ts";
@@ -132,6 +133,7 @@ export interface BrowseActionHandlers extends MarketActionHandlers {
   readonly fetch: FetchHandler;
   readonly prune: PruneHandler;
   readonly reload: SubcommandHandler;
+  readonly autoapply: SubcommandHandler;
 }
 
 type Layers = Extract<TargetLayers, { kind: "loaded" }>;
@@ -1402,6 +1404,20 @@ export function makeBrowseHandler(
       return updateResult(items, events);
     }
 
+    async function autoapply(args: string) {
+      const items = await captureTuiPresentations(ctx, run, (derived) =>
+        runThroughGates(
+          { commandId: "plugin autoapply", handler: handlers.autoapply, args },
+          ctx,
+          derived,
+        ),
+      );
+      const outcome = items.find((item) => item.isOutcome);
+      return outcome?.presentation.kind === "autoapply-status"
+        ? outcome.presentation
+        : shownText(textOf(items));
+    }
+
     let opened: PluginBrowser | undefined;
     let next: "reload" | undefined;
     try {
@@ -1417,6 +1433,23 @@ export function makeBrowseHandler(
             async refresh() {
               marketplaces = await refresh();
               return marketplaces;
+            },
+            async readAutoapply(): Promise<AutoapplySettings | string> {
+              const result = await autoapply("");
+              if (typeof result === "string") {
+                return result;
+              }
+
+              const files = new Set(result.files.map(({ scope, file }) => scope + ":" + file));
+              if (files.size !== 4) {
+                return "Cannot read all four Autoapply settings.";
+              }
+
+              return { ...result, trusted: ctx.isProjectTrusted() };
+            },
+            async changeAutoapply(args) {
+              const result = await autoapply(args);
+              return typeof result === "string" ? result : undefined;
             },
             async configure(target, origin, mount, { ownsOptions }) {
               assert.ok(ownsOptions);

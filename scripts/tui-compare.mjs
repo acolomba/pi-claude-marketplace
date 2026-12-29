@@ -1261,6 +1261,8 @@ const lengths = {
   "Z1-key": 6,
   "Z2-click": 4,
   "Z3-settings": 8,
+  AA1: 11,
+  AA2: 6,
   "Z4-busy": 6,
   "Z5-journey": 11,
   "V30-journey": 30,
@@ -2441,7 +2443,7 @@ if (mode === "--negative") {
     const compact = await draw(60, 20, ["  Plugins  ‹ \x1b[7mPending\x1b[0m 4/6 ›  Messages (2)"]);
     assert.deepEqual(staged(compact, context), { frame: compact, changes: [] });
   });
-  test("Settings keeps only the item that Pi has (D-PBT-02)", async () => {
+  test("Settings keeps Autoapply and Reload now (D-PBT-02)", async () => {
     const context = { id: "I1", unshipped: everyName, step: {} };
     const items = {
       Autoapply: "Effective: Off · default",
@@ -2464,12 +2466,17 @@ if (mode === "--negative") {
       ]);
     const { frame, changes } = staged(await page("Reload now", "Settings"), context);
     const rows = frame.rows.map(rowText).slice(3);
-    const kept = ["  ❯ Reload now", "      " + items["Reload now"]];
+    const kept = [
+      "    Autoapply",
+      "      " + items.Autoapply,
+      "  ❯ Reload now",
+      "      " + items["Reload now"],
+    ];
     assert.deepEqual(rows.filter(Boolean), kept);
-    assert.deepEqual(rows.slice(0, 2), kept);
+    assert.deepEqual(rows.slice(0, kept.length), kept);
     assert.deepEqual(
       changes.filter(({ row }) => row > 3).map(({ control, entry }) => [control, entry]),
-      ["Autoapply", "Import", "Reset", "Help"].flatMap((name) => [
+      ["Import", "Reset", "Help"].flatMap((name) => [
         [name, name.toLowerCase()],
         [items[name], name.toLowerCase()],
       ]),
@@ -2487,7 +2494,7 @@ if (mode === "--negative") {
     assert.equal(await next([select("Pending")], right, without("pending")), undefined);
     assert.equal(await next([select("Messages")]), undefined);
     assert.equal(await next([select("Marketplaces")]), undefined);
-    assert.equal(await next([select("Settings"), "", "  ❯ Autoapply"]), "Down");
+    assert.equal(await next([select("Settings"), "", "  ❯ Autoapply"]), undefined);
     assert.equal(await next([select("Settings"), "", "  ❯ Reload now"]), undefined);
     assert.equal(await next(["  Resize to at least 60 columns × 20 rows."]), undefined);
     const compact = "  Plugins  ‹ \x1b[7mPending\x1b[0m 4/6 ›";
@@ -2503,11 +2510,11 @@ if (mode === "--negative") {
       { kind: "resize", columns: 60, rows: 20 },
       {
         kind: "output",
-        text: "\x1b[10;1H    Autoapply\r\n  ❯ Uninstall\x1b[17;1H" + warning,
+        text: "\x1b[10;1H    Import\r\n  ❯ Uninstall\x1b[17;1H" + warning,
       },
     ]);
     const original = structuredClone(frame.rows[16]);
-    omitRow(frame, "    Autoapply", { entry: "autoapply" }, {}, []);
+    omitRow(frame, "    Import", { entry: "import" }, {}, []);
     assert.equal(rowText(frame.rows[9]), "  ❯ Uninstall");
     assert.equal(rowText(original), warning);
     assert.deepEqual(frame.rows[16], original);
@@ -2865,8 +2872,8 @@ if (mode === "--negative") {
       assert.equal(await next(["  Status:       " + status, "  ❯ Install"]), undefined);
     }
 
-    assert.equal(await next(["  ❯ Autoapply", "    Info"]), "Down");
-    assert.equal(await next(["  ❯ Autoapply", "    Info"], without("autoapply")), undefined);
+    assert.equal(await next(["  ❯ Import", "    Info"]), "Down");
+    assert.equal(await next(["  ❯ Import", "    Info"], without("import")), undefined);
     assert.equal(await next(["  ❯ Uninstall"]), undefined);
   });
   test("only Messages says fetch where the pin says info --fetch", async () => {

@@ -1340,6 +1340,19 @@ for (const local of [true, false]) {
   });
 }
 
+test("a plugin retry cannot cycle an Autoapply setting", () => {
+  // arrange
+  const message = failed(change("install"), {
+    selection: { action: "autoapply", scope: "project", local: true, value: "off" },
+  });
+
+  // act
+  const retry = retrySelection(message, []);
+
+  // assert
+  assert.equal(retry, undefined);
+});
+
 test("a configuration message cannot repeat a save", () => {
   // arrange
   const message = failed(change("install"), {

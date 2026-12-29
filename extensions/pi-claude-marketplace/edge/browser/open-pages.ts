@@ -45,6 +45,7 @@ interface OtherPage {
     | "message"
     | "clear"
     | "apply-warning"
+    | "autoapply"
     | "document"
     | "market-actions"
     | "market-scopes"

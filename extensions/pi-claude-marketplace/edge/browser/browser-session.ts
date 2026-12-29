@@ -51,6 +51,15 @@ export interface Message {
   readonly selection:
     | Selection
     | {
+        readonly action: "autoapply";
+        readonly scope: Scope;
+        readonly local: boolean;
+        readonly value: "on" | "off" | "inherit";
+        readonly partial?: undefined;
+        readonly plugin?: undefined;
+        readonly marketplace?: undefined;
+      }
+    | {
         readonly action: "configure";
         readonly partial?: undefined;
         readonly plugin: string;

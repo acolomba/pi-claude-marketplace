@@ -9,6 +9,7 @@ import { It, mock, verify, when } from "strong-mock";
 
 import { createBrowserSession } from "../../../../extensions/pi-claude-marketplace/edge/browser/browser-session.ts";
 import { makeAddHandler } from "../../../../extensions/pi-claude-marketplace/edge/handlers/marketplace/add.ts";
+import { makeAutoapplyHandler } from "../../../../extensions/pi-claude-marketplace/edge/handlers/plugin/autoapply.ts";
 import {
   makeBrowseHandler,
   type BrowseActionHandlers,
@@ -174,6 +175,7 @@ function createMockActionHandlers(): {
       fetch: fetchHandler,
       prune: pruneHandler,
       reload: reloadHandler,
+      autoapply: unused,
       bootstrap: unused,
       marketplaceAdd: unused,
       marketplaceRemove: unused,
@@ -1042,6 +1044,83 @@ function inspectAny(events: string[] = []): SubcommandHandler {
     return Promise.resolve();
   };
 }
+
+test("Autoapply uses the typed command and reads all files after a write", async (t) => {
+  // arrange
+  const args: string[] = [];
+  const handler = makeAutoapplyHandler();
+  const autoapply: SubcommandHandler = (input, ...rest) => {
+    args.push(input);
+    return handler(input, ...rest);
+  };
+
+  const browser = await mount(
+    await seedOffer(t),
+    { autoapply },
+    undefined,
+    undefined,
+    undefined,
+    (ctx) => {
+      when(() => ctx.isProjectTrusted())
+        .thenReturn(true)
+        .times(7);
+      return ctx;
+    },
+  );
+
+  // act
+  browser.press("\x1b[D");
+  const settings = await browser.settle();
+  await browser.choose();
+  browser.press(down, right);
+  const matrix = await browser.choose();
+  await browser.close();
+
+  // assert
+  assert.deepEqual(args, ["", "", "on --scope project --local", ""]);
+  assert.equal(settings[1], "Effective: Off · default");
+  assert.ok(matrix.includes("Project     Inherit    ❯ On"), matrix.join("\n"));
+  assert.ok(matrix.includes("Effective: On · [project] Local"));
+});
+
+test("Autoapply refuses a partial read and rechecks the state before a save", async (t) => {
+  // arrange
+  const cwd = await seedOffer(t);
+  const handler = makeAutoapplyHandler();
+  const args: string[] = [];
+  const autoapply: SubcommandHandler = (input, ...rest) => {
+    args.push(input);
+    return handler(args.length === 1 ? "--scope user" : input, ...rest);
+  };
+
+  const browser = await mount(cwd, { autoapply }, undefined, undefined, undefined, (ctx) => {
+    when(() => ctx.isProjectTrusted())
+      .thenReturn(true)
+      .times(3);
+    return ctx;
+  });
+  browser.press("\x1b[D");
+  const settings = await browser.settle();
+  await browser.choose();
+  await writeFile(
+    path.join(locationsFor("project", cwd).extensionRoot, "state.json"),
+    JSON.stringify({ schemaVersion: 3, marketplaces: {} }),
+  );
+
+  // act
+  browser.press(down);
+  const refused = await browser.choose();
+  await browser.close();
+
+  // assert
+  assert.equal(settings[1], "Cannot read all four Autoapply settings.");
+  assert.deepEqual(args, ["", ""]);
+  assert.match(
+    refused.join(" "),
+    /project scope refused: this release does not read its state.json/u,
+  );
+  assert.doesNotMatch(refused.join(" "), /Inherit|Effective:/u);
+});
 
 for (const action of ["Info", "Install"]) {
   test("rechecks state generation before invoking the " + action + " handler", async (t) => {
@@ -4880,7 +4959,7 @@ test("PBO-05: a read of the lists that ends late leaves the offers of a newer re
     return Promise.resolve();
   };
 
-  const actions = { pluginInfo: inspect, install };
+  const actions = { pluginInfo: inspect, install, autoapply: () => Promise.resolve() };
   const browser = await mount(cwd, actions, undefined, heldCache);
   await browser.choose();
   await browser.choose();

@@ -206,6 +206,7 @@ function offerPublished(app, published, sharedCatalog, readded) {
 }
 
 export function seed(app, fixture) {
+  app.autoapply = { ...fixture.autoapply };
   app.markets = fixture.markets.map(({ stored, autoLayers, ...market }) => ({
     ...market,
     autoLayers: structuredClone(autoLayers),
@@ -638,7 +639,7 @@ function wordRemoval(app) {
 
   const notify = app.notify.bind(app);
   app.notify = (text, error, command, ...args) => {
-    if (!error && command.startsWith("/claude:plugin marketplace remove ")) {
+    if (!error && command?.startsWith("/claude:plugin marketplace remove ")) {
       notify(text, error, command, ...args);
       explain(app, marketLines);
       return;
@@ -1582,6 +1583,16 @@ async function setup({ tui, sandbox }, fixture) {
   await setupMarketplaces(fixture, command, sandbox, flags);
   await installFixtures(fixture.installations, command, sandbox, flags);
   await setupDeclarations(fixture, sandbox);
+  for (const [key, autoapply] of Object.entries(fixture.autoapply ?? {})) {
+    const [scope, local] = key.split(":");
+    const root = scope === "user" ? sandbox.agentDir : path.join(sandbox.cwd, ".pi");
+    const file = path.join(
+      root,
+      local === "true" ? "claude-plugins.local.json" : "claude-plugins.json",
+    );
+    await writeFile(file, JSON.stringify({ autoapply }), { flag: "wx" });
+  }
+
   for (const id of fixture.uninstalled ?? []) {
     const [name, market] = id.split("@");
     const { scope } = fixture.markets.find((m) => m.name === market);

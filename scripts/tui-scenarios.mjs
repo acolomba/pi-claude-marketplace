@@ -464,6 +464,18 @@ function installDependencies({ plugins, installations }, record, offer, offered)
   }
 }
 
+function readAutoapply(fixture, step, title) {
+  const config = /^a config in scope (user|project) and layer (base|local), with this text:$/.exec(
+    step.text,
+  );
+  if (config && title === "Autoapply keeps the winning file under an override") {
+    const { autoapply } = JSON.parse(step.argument.docString.content);
+    assert.equal(typeof autoapply, "boolean");
+    fixture.autoapply ??= {};
+    fixture.autoapply[config[1] + ":" + (config[2] === "local")] = autoapply;
+  }
+}
+
 function fixtureFor(steps, title) {
   const fixture = {
     markets: [],
@@ -481,6 +493,8 @@ function fixtureFor(steps, title) {
     readOffer(offers, name, step);
     readMarketplace(fixture, offers, name, step);
     readEnabledLayers(fixture, step);
+    readAutoapply(fixture, step, title);
+
     const command =
       /^the user has run "\/claude:plugin (install|uninstall|disable) (\S+)@(\S+) --scope (user|project)(.*?)"(?:, which did not fail)?$/.exec(
         text,
@@ -877,6 +891,13 @@ async function replay(Browser, example, ansiPalette) {
 // From these steps on, only Pi can run the scenario. The pin has a Help page and
 // no typed command.
 const firstOnlyInPi = new Map([
+  ...[
+    "Autoapply shows the winning file after each change",
+    "Autoapply keeps the winning file under an override",
+  ].map((name) => [
+    name,
+    'the "claude-plugins.json" file of the user scope sets autoapply to on and holds nothing else',
+  ]),
   [
     "Reinstall keeps the action visible while the user pages through omissions",
     'the user presses "Enter" in the plugin browser',
