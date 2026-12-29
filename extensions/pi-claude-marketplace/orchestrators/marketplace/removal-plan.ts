@@ -89,6 +89,11 @@ function identity(source: string): string {
   return createHash("sha256").update(source).digest("hex");
 }
 
+/** The page and its removal preview must refer to the same recorded source. */
+export function removalSourceKey(record: MarketplaceStateRecord): string {
+  return identity(JSON.stringify([record.source, record.marketplaceRoot]));
+}
+
 /** Describes exactly what a fresh configuration sweep would delete. */
 export function declarationsIn(
   config: ScopeConfig,
@@ -321,7 +326,7 @@ function planMarketplaceRemoval(
   const needers = enabled && !held.length ? affectedBy(gone, index, enabled) : [];
   return {
     ...plan,
-    sourceKey: identity(JSON.stringify([record.source, record.marketplaceRoot])),
+    sourceKey: removalSourceKey(record),
     removed: [...gone],
     kept,
     dependencies: members,

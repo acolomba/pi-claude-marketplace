@@ -17904,6 +17904,90 @@ for (const [columns, rows] of [
   }
 }
 
+test("An undeclared marketplace explains which plugin keeps its dependency", async () => {
+  // arrange
+  const reads: string[] = [];
+  const tools = market([installed({ isDependency: true })], {
+    layer: "none",
+    retentionKey: "here",
+  });
+  const view = setup([tools], {
+    previewRemoval: ({ marketplace, scope }) => {
+      reads.push(marketplace + " " + scope);
+      return Promise.resolve({
+        kind: "known",
+        sourceKey: "here",
+        undeclared: true,
+        layerOnly: false,
+        declarations: [],
+        removed: [],
+        kept: [{ key: "fmt@tools", dependency: true, neededBy: ["app@extra"] }],
+        held: [],
+        unused: [],
+      });
+    },
+  });
+
+  // act
+  await view.press(right, right);
+  const before = [...reads];
+  await view.press(enter);
+  const page = view.screen();
+
+  // assert
+  assert.deepStrictEqual(before, []);
+  assert.match(
+    page,
+    /No configuration declares this marketplace\.\nKept because app@extra needs fmt@tools\./u,
+  );
+  assert.doesNotMatch(page, /Enable autoupdate|Disable autoupdate/u);
+  assert.deepStrictEqual(reads, ["tools project"]);
+});
+
+test("A late dependency read cannot reopen a marketplace after Escape", async () => {
+  // arrange
+  const pending = delayedCommand<Awaited<ReturnType<PluginBrowserOptions["previewRemoval"]>>>();
+  const tools = market([installed()], { layer: "none", retentionKey: "here" });
+  const view = setup([tools], { previewRemoval: () => pending.promise });
+  const list = await view.press(right, right);
+
+  // act
+  const reading = view.key(enter);
+  view.key(escape);
+  pending.resolve({ kind: "blocked" });
+  await setImmediate();
+
+  // assert
+  assert.match(reading, /Working…/u);
+  assert.equal(view.screen(), list);
+});
+
+test("A preview of a replacement marketplace cannot explain the original record", async () => {
+  // arrange
+  const tools = market([installed()], { layer: "none", retentionKey: "original" });
+  const view = setup([tools], {
+    previewRemoval: () =>
+      Promise.resolve({
+        kind: "known",
+        sourceKey: "replacement",
+        undeclared: true,
+        layerOnly: false,
+        declarations: [],
+        removed: [],
+        kept: [{ key: "fmt@tools", dependency: true, neededBy: ["app@extra"] }],
+        held: [],
+        unused: [],
+      }),
+  });
+
+  // act
+  const page = await view.press(...toMarket);
+
+  // assert
+  assert.match(page, /No configuration declares this marketplace\./u);
+  assert.doesNotMatch(page, /app@extra/u);
+});
+
 test("a catalog warning keeps its own row when the fields are packed", async () => {
   const place = market([installed({ fetchable: true })], { unreadable: "unparseable" });
   const view = setup([place]);

@@ -315,6 +315,9 @@ export interface MarketplaceEntry {
   readonly sourceKey: string;
   /** The recorded spelling when a path still resolves to this record from here. */
   readonly addPathKey?: string;
+  /** Only an undeclared marketplace with dependency records needs a retention preview. */
+  readonly retentionKey?: string;
+  readonly retention?: readonly string[];
   readonly declarationKeys?: {
     readonly base: string | undefined;
     readonly local: string | undefined;
@@ -1040,10 +1043,10 @@ function marketTitle({ name, scope, layer }: MarketplaceEntry): string {
   return clean(name) + " [" + scope + "]" + layerLabels[layer];
 }
 
-function marketWarnings({ layer, unreadable }: MarketplaceEntry): string[] {
+function marketWarnings({ layer, unreadable, retention = [] }: MarketplaceEntry): string[] {
   const lines = unreadable ? ["⊘ Catalog cannot be read: " + unreadable + "."] : [];
   if (layer === "none") {
-    lines.push("No configuration declares this marketplace.");
+    lines.push("No configuration declares this marketplace.", ...retention);
   }
 
   return lines;
@@ -1702,6 +1705,7 @@ export class PluginBrowser {
 
     if (isMarket(record)) {
       this.push(record);
+      this.readMissing();
       return;
     }
 
@@ -2087,9 +2091,41 @@ export class PluginBrowser {
     const isRead = source && offer && same(source, offer) && source.scope === offer.scope;
     return isRead ? undefined : source;
   }
-  /** Reads the offer that the open form lacks, after its plugins or their sources changed. */
+  /** A marketplace can outlive its last declaration when another plugin needs it. */
+  private async readRetention(page: MarketPage): Promise<void> {
+    const { market } = page;
+    const epoch = ++this.epoch;
+    this.reading = true;
+    this.dropFrame();
+    const preview = await this.options.previewRemoval({
+      action: "marketplace remove",
+      marketplace: market.name,
+      scope: market.scope,
+      local: false,
+    });
+    if (epoch !== this.epoch) {
+      return;
+    }
+
+    this.reading = false;
+    const retention =
+      preview.kind === "known" && preview.sourceKey === market.retentionKey && preview.undeclared
+        ? preview.kept.flatMap(({ key, neededBy }) =>
+            neededBy.map(
+              (holder) => "Kept because " + clean(holder) + " needs " + clean(key) + ".",
+            ),
+          )
+        : [];
+    this.position.page = { ...page, market: { ...market, retention } };
+    this.redraw();
+  }
+  /** Reads the facts that the open page needs after its plugins or their sources changed. */
   private readMissing(): void {
     const { page } = this;
+    if (page.kind === "market" && page.market.retentionKey) {
+      void this.readRetention(page);
+    }
+
     if (page.kind === "batch" || (page.kind === "form" && page.operation === "install")) {
       const plugin = this.missingOffer(page);
       if (plugin) {

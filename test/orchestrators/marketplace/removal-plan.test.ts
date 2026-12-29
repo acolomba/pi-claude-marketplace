@@ -13,6 +13,7 @@ import {
   LayerGateStop,
   readMarketplaceRemoval,
   previewMarketplaceRemoval,
+  removalSourceKey,
 } from "../../../extensions/pi-claude-marketplace/orchestrators/marketplace/removal-plan.ts";
 import { locationsFor } from "../../../extensions/pi-claude-marketplace/persistence/locations.ts";
 import {
@@ -227,6 +228,24 @@ describe("readMarketplaceRemoval", () => {
     const plan = await readMarketplaceRemoval({ ...args, target: config() });
     assert.equal(plan.layerOnly, true);
     assert.deepEqual(plan.entries, []);
+  });
+});
+
+describe("removalSourceKey", () => {
+  test("a different checkout changes the identity of the marketplace", async (t) => {
+    // arrange
+    const { record } = await fixture(t);
+
+    // act
+    const key = removalSourceKey(record);
+    const other = removalSourceKey({
+      ...record,
+      marketplaceRoot: record.marketplaceRoot + "-other",
+    });
+
+    // assert
+    assert.equal(key, sourceDigest([record.source, record.marketplaceRoot]));
+    assert.notEqual(other, key);
   });
 });
 
