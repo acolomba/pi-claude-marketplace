@@ -50,7 +50,10 @@ for (const { title, save, browse } of [
     const { cwd } = await createHermeticEnvironment(t, "options-");
     const demo = {
       ...pluginRecord("/sources/catalog/demo", true),
-      userConfig: { mode: { type: "string", title: "Mode", description: "The mode." } },
+      userConfig: {
+        mode: { type: "string", title: "Mode", description: "The mode." },
+        token: { type: "string", title: "Token", description: "The token.", sensitive: true },
+      },
     };
     await seedState(
       locationsFor("project", cwd).extensionRoot,
@@ -115,6 +118,12 @@ for (const { title, save, browse } of [
     view.invalidate();
     const lines = view.render(80);
     view.handleInput?.("slow");
+    view.handleInput?.("\x1b[B");
+    if (!save && !browse) {
+      view.handleInput?.("draft");
+    }
+
+    const editing = view.render(80);
     view.handleInput?.(save ? "\r" : "\x1b");
     view.dispose?.();
     await command;
@@ -124,9 +133,9 @@ for (const { title, save, browse } of [
       lines[1],
       browse ? "  Configure plugin options" : "  Configure demo@catalog [project]",
     );
-    const settings = readFile(locationsFor("user", cwd).baseConfigJsonPath, "utf8");
+    const { baseConfigJsonPath, secretsJsonPath } = locationsFor("user", cwd);
     if (save) {
-      assert.deepStrictEqual(JSON.parse(await settings), {
+      assert.deepStrictEqual(JSON.parse(await readFile(baseConfigJsonPath, "utf8")), {
         schemaVersion: 1,
         pluginConfigs: {
           [savedKey("demo@catalog", "/sources/catalog")]: {
@@ -136,7 +145,12 @@ for (const { title, save, browse } of [
         },
       });
     } else {
-      await assert.rejects(settings, { code: "ENOENT" });
+      if (!browse) {
+        assert.equal(editing[4]?.trim(), "❯ Token (token) · optional, sensitive, unset  *****");
+      }
+
+      await assert.rejects(readFile(baseConfigJsonPath), { code: "ENOENT" });
+      await assert.rejects(readFile(secretsJsonPath), { code: "ENOENT" });
     }
 
     verify(ui);
