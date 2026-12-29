@@ -5599,20 +5599,44 @@ test("an incompatible dependency selects its earlier tag and drops its newer edg
     path.join(root, ".claude-plugin", "plugin.json"),
     JSON.stringify({ name: "lib", version: "1.0.0", dependencies: ["old"] }),
   );
-  const seen: DependencyTagProbeOptions[] = [];
+  const queried: string[] = [];
+  const seam = advertising(
+    ["1.2.0", "1.1.0", "1.0.0"].map((version, index) => ({
+      name: "lib--v" + version,
+      oid: String(index + 1).repeat(40),
+    })),
+    queried,
+  );
   const before = await twoScopeFootprint(cwd, options.state);
+  const tried: string[] = [];
 
   // act
   const graph = await walkDependencyGraph({
     ...options,
-    tagProbe: tagProbeAnswering(
-      { kind: "pinned", tag: "lib--v1.0.0", oid: PINNED_OID, version: "1.0.0" },
-      seen,
-    ),
-    previewRelease: (_state, _locations, opts) =>
-      opts.plugin === "lib" && opts.sourcePinOverride === undefined
-        ? Promise.reject(rejectedOffer())
-        : Promise.resolve(root),
+    tagProbe: (query) => probeDependencyTags({ ...query, seam }),
+    previewRelease: (_state, _locations, opts) => {
+      if (opts.plugin !== "lib") {
+        return Promise.resolve(cwd);
+      }
+
+      const version = opts.pinVersionOverride;
+      if (version === undefined) {
+        return Promise.reject(rejectedOffer());
+      }
+
+      tried.push(version);
+      if (version !== "1.0.0") {
+        return Promise.reject(
+          new EngineRangeError("engines mismatch", {
+            plugin: "lib",
+            version,
+            misfit: { range: ">90", needsNewer: true },
+          }),
+        );
+      }
+
+      return Promise.resolve(root);
+    },
   });
 
   // assert
@@ -5621,10 +5645,15 @@ test("an incompatible dependency selects its earlier tag and drops its newer edg
     graph.nodes.map((node) => node.member.name),
     ["old", "lib"],
   );
-  assert.deepStrictEqual(
-    seen.map((query) => [query.pluginName, query.range]),
-    [["lib", "<2.0.0-0"]],
-  );
+  const lib = graph.nodes[1];
+  assert.equal(lib?.kind, "fresh");
+  assert.deepStrictEqual(lib.member.passedOver, {
+    version: "2.0.0",
+    misfit: rejectedOffer().misfit,
+  });
+  assert.equal(graph.root?.passedOver, undefined);
+  assert.deepStrictEqual(tried, ["1.2.0", "1.1.0", "1.0.0"]);
+  assert.equal(queried.length, 1);
   assert.deepStrictEqual(await twoScopeFootprint(cwd, options.state), before);
 });
 

@@ -74,6 +74,18 @@ export function engineRangeError(
   });
 }
 
+/** Explains why the installed tag differs from the original offer. */
+export function earlierReleaseNote(
+  installedVersion: string,
+  passedOver: PassedOverRelease,
+): string {
+  const offer =
+    passedOver.version === undefined
+      ? "The release that the marketplace offers"
+      : `Release ${displayText(passedOver.version, 64)}`;
+  return `${displayText(installedVersion, 64)} is the newest release that works with Claude Code ${CLAUDE_CODE_VERSION}. ${offer} needs Claude Code ${passedOver.misfit.range}.`;
+}
+
 /** Explains why an incompatible local plugin still installs. */
 export function localFolderEngineNote(
   plugin: string,

@@ -114,6 +114,7 @@ import {
   recordedVersionSatisfies,
   truncateForRefusal,
 } from "../../domain/dependency-range.ts";
+import { earlierReleaseNote, type PassedOverRelease } from "../../domain/engine-range.ts";
 import { sourceManifestBoundary } from "../../domain/manifest-containment.ts";
 import { loadMarketplaceManifest } from "../../domain/manifest.ts";
 import { assertRecordedMarketplaceName, componentPrefix } from "../../domain/name.ts";
@@ -197,7 +198,6 @@ import type { PreparedSkillsStaging } from "../../bridges/skills/index.ts";
 import type { PreparedWorkflowsStaging } from "../../bridges/workflows/index.ts";
 import type { ClaudeEnv } from "../../domain/claude-mcp-variables.ts";
 import type { PluginEntry } from "../../domain/components/plugin.ts";
-import type { PassedOverRelease } from "../../domain/engine-range.ts";
 import type { ManifestBoundary } from "../../domain/manifest-containment.ts";
 import type { MarketplaceManifest } from "../../domain/manifest.ts";
 import type { ActiveMcpImplementation, McpToolHookFlags } from "../../domain/mcp-implementation.ts";
@@ -955,7 +955,11 @@ async function preflightInstallResolve(
     );
   }
 
-  const engineNote = await checkInstallEngines(targetMp, { opts, entry, resolved, resolvedSha });
+  const localNote = await checkInstallEngines(targetMp, { opts, entry, resolved, resolvedSha });
+  const engineNote =
+    opts.passedOver !== undefined && opts.resolvedVersion !== undefined
+      ? earlierReleaseNote(opts.resolvedVersion, opts.passedOver)
+      : localNote;
 
   // After the gate `resolved` is narrowed to the materializable union
   // (`installable | partially-available`); pluginRoot etc. are reachable.

@@ -3,6 +3,7 @@ import { describe, test } from "node:test";
 
 import { CLAUDE_CODE_VERSION } from "../../extensions/pi-claude-marketplace/domain/claude-code-version.ts";
 import {
+  earlierReleaseNote,
   engineInfoNote,
   engineMisfit,
   engineRangeError,
@@ -196,4 +197,36 @@ describe("engineInfoNote", () => {
         ". A newer version of the plugin may fit.",
     );
   });
+});
+
+test("the explanation bounds both displayed versions and removes control characters", () => {
+  // arrange
+  const version = "\u001b[31m2\n" + "x".repeat(70);
+  const installed = "1\t" + "y".repeat(70);
+
+  // act
+  const note = earlierReleaseNote(installed, {
+    version,
+    misfit: { range: ">99", needsNewer: true },
+  });
+
+  // assert
+  assert.equal(
+    note,
+    `1 ${"y".repeat(62)} is the newest release that works with Claude Code ${CLAUDE_CODE_VERSION}. Release 2 ${"x".repeat(62)} needs Claude Code >99.`,
+  );
+});
+
+test("an unversioned offer is identified by its marketplace", () => {
+  // arrange
+  const misfit = { range: "<1", needsNewer: false };
+
+  // act
+  const note = earlierReleaseNote("1.0.0", { version: undefined, misfit });
+
+  // assert
+  assert.equal(
+    note,
+    `1.0.0 is the newest release that works with Claude Code ${CLAUDE_CODE_VERSION}. The release that the marketplace offers needs Claude Code <1.`,
+  );
 });

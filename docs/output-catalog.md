@@ -120,7 +120,7 @@ An `updated`, `reinstalled`, `installed` or `partially-installed` row can show t
 
 ### Reasons rendering
 
-`{engines mismatch}` marks a failed install or enable, including a dependency or an install from import, apply or reset. On `update`, `marketplace update`, `reinstall` and `apply`, the same reason marks a skipped move. The cause gives the plugin's range, the Claude Code release this extension follows and which software to update.
+`{engines mismatch}` marks a failed install or enable, including a dependency or an install from import, apply or reset. On `update`, `marketplace update`, `reinstall` and `apply`, the same reason marks a skipped move. The cause gives the plugin's range, the Claude Code release this extension follows and which software to update. A successful install can also have a cause. It explains why Pi installed an earlier release or why it installed a local plugin despite its range.
 
 Reasons render inside a single `{}` block, comma-space separated. Each reason is 1-3 words lowercase, hyphenated where natural (`{up-to-date}`, `{rollback partial}`, `{not in manifest}`). Typed-kind carve-outs render `{lsp}` for `lspServers`. HOOK-04 / D-58-02: `{unsupported hooks}` is a normal 2-word reason: the `hooks` component kind is supported, and the reason is sourced through `shared/probe-classifiers.ts::narrowResolverNotes` against `parseHooksConfig` prefix tokens. The `Reason` union in `extensions/pi-claude-marketplace/shared/notification-types.ts` defines the closed set. `test/architecture/notify-closed-set-locks.test.ts` pins its size, and `test/architecture/compat-01-no-expansion.test.ts` pins its membership. `{unsupported mcp}` (ANAME-07) is the one aggregate reason for a plugin whose MCP server uses a Claude Code feature that the active MCP implementation cannot run. Like `{unsupported hooks}`, it comes from a typed kind (`mcpServers`), not from a resolver note. `{options not set}` (D-PG10-06) is the reason for a plugin with a required option that has no default. It comes from the typed kind `userConfig`, and the option keys ride the resolver note and the `info` surface, because a reason token cannot hold a key. `{git missing}` (D-SG-07) is the reason for a git-source operation that found no usable git on PATH, and the requirement text rides the row's cause line. `{workflow folder shared}` (D-SI-02 / WISO-01) is the reason for a project command that would place a workflow while this project's saved workflow folder is, or may be, the user's; it rides a `(failed)` plugin row of install, import, enable, update, marketplace update, reinstall, apply, and reset. `{workflow name taken}` (D-SI-02 / WISO-02) is the reason for a placement whose target name holds another installation's file or a file that no installation record claims; it rides a `(failed)` plugin row of the same commands. `{workflow kept}` (D-SI-02 / WISO-04) marks a removal that kept a workflow file in a shared workflow folder because the other scope, or the project in the home folder, also claims it; it rides an `(uninstalled)` or `(disabled)` row of uninstall, prune, disable, marketplace remove, apply, and reset. While the other side's records cannot be read, a removal refuses the plugin instead, with a `(failed)` `{unreadable}` row, whose `cause:` line names the installation record to repair. `workflows` carries no unsupported-kind carve-out: the kind is a fully supported bridge, not a probed carve-out like `lspServers`.
 
@@ -1064,6 +1064,18 @@ A plugin operation needs attention.
 ● tools [project]
   ● tool v2.0.0 (installed)
     cause: "tool" 2.0.0 needs Claude Code >=2.1.400. This extension follows Claude Code 2.1.358. It is installed anyway, because its marketplace is a local folder.
+
+/reload to pick up changes
+```
+
+### An earlier release works with Claude Code
+
+<!-- catalog-state: success-with-earlier-release -->
+
+```text
+● tools [project]
+  ● tool v1.1.0-0123456789ab (installed)
+    cause: 1.1.0 is the newest release that works with Claude Code 2.1.358. Release 2.0.0 needs Claude Code >=2.1.400.
 
 /reload to pick up changes
 ```

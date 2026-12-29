@@ -89,13 +89,13 @@ If an input passes either limit, this extension refuses it as too complex. It me
 
 ## How a constrained dependency is resolved
 
-If the effective constraint is the wildcard, the dependency installs like any other plugin and nothing extra happens.
+A wildcard alone requires no tag search. If the plugin needs another Claude Code release, Pi can still look for an earlier tag.
 
 If the effective constraint is anything else, this extension reads a tag list and pins the install to a tag that satisfies the constraint. This read happens even when a usable copy of the dependency is already in the cache, because the constraint can ask for a different tag than the cached one.
 
-A dependency whose marketplace entry names a git-backed source (`url`, a git repository plus a subdirectory, or `owner/repo`) has a source repository of its own, and this extension reads that repository's tag list over the network. This is the one network call that dependency resolution adds (NFR-5, amended by D-03-03).
+A dependency whose marketplace entry names a git-backed source (`url`, a git repository plus a subdirectory, or `owner/repo`) has a source repository of its own, and this extension reads that repository's tag list over the network. This applies to ordinary constraints (D-03-03) and to the search for a release that supports Claude Code (D-CPL5-06).
 
-A dependency whose marketplace entry is a relative path has no source repository of its own. Most marketplaces declare their plugins this way, for example `"source": "./plugins/formatter"`, so this is the common case and not a corner case. This extension instead reads the tag list of the marketplace repository itself, from the local clone already on disk, with no network call at all.
+A dependency whose marketplace entry is a relative path has no source repository of its own. Most marketplaces declare their plugins this way, for example `"source": "./plugins/formatter"`, so this is the common case and not a corner case. This extension instead reads the tag list of the marketplace repository itself, from the local clone already on disk for an ordinary constraint. To find a release that supports Claude Code, Pi can list tags on the remote marketplace instead.
 
 The tag must be named `<plugin-name>--v<version>`, for example `formatter--v1.2.0`.
 
@@ -165,7 +165,7 @@ A disabled plugin's update changes only its pinned version. Its dependencies are
 
 Claude Code differs here. Its update checks only the ranges that other plugins declare for the plugin being updated. It does not read what the new version needs, and its loader then drops the updated plugin with "Dependency X is not installed".
 
-Network use stays within NFR-5 as amended by D-03-03. A move is an update, so it can clone a git source on a cache miss and read a constrained dependency's tags. An update's plan refreshes the mirror of a git dependency it moves, and the move then reads that mirror without fetching it again. A git-source dependency installed for the first time is cloned as any install clones on a cache miss. A marketplace that only the user scope records is cloned once into the project scope, even when the install first moves a dependency (D-MF-04).
+Network use follows NFR-5 (D-03-03 and D-CPL5-06). Even with a wildcard, installing a missing plugin can require a tag listing from its git source or, for a relative path, the remote git marketplace. A move is an update, so it can clone a git source on a cache miss and read a constrained dependency's tags. An update's plan refreshes the mirror of a git dependency it moves, and the move then reads that mirror without fetching it again. A git-source dependency installed for the first time is cloned as any install clones on a cache miss. A marketplace that only the user scope records is cloned once into the project scope, even when the install first moves a dependency (D-MF-04).
 
 `import` reports each dependency an install changed on its own row under the plugin's marketplace, as `install` does: each move, and, when the install moved a dependency, every dependency it added or turned back on, and it keeps a dependency's `enabled: false` config entry when it turns that dependency back on. `apply` leaves out the dependencies a moved dependency's new version needs, because its own later step installs them (MISS-01). The background `autoupdate` cascade degrades the plugin it updates in place when that plugin is now only partly supported, but it never installs or moves a partly supported dependency: that dependency needs `--partial`, as on an install.
 
@@ -201,7 +201,13 @@ The skipped row is reported as a warning on every surface, including a backgroun
 
 This extension follows Claude Code 2.1.358. A new version of the extension can raise that release. A plugin can specify which releases it supports in `engines["claude-code"]`. The range in `plugin.json` takes precedence over the one in the marketplace entry. Pi ignores a value if it is not text, is blank, exceeds 4,096 characters, or is not a valid semver range. If neither file gives a usable range, any release fits.
 
-`install`, `import`, and `apply` check each new plugin and its dependencies. If a range excludes the release above, Pi refuses the install and shows `{engines mismatch}`. Update pi-claude-marketplace if the plugin needs a later release. If the range ends below the release above, a newer version of the plugin may fit. No flag overrides the check.
+`install`, `import`, and `apply` check each new plugin and its dependencies. If the offered copy excludes this Claude Code release, Pi can look for an earlier release. It searches an unpinned git source or, for a relative path, a git marketplace added without a ref or commit. Pi skips this search for the Anthropic plugin directory, pinned sources and background updates.
+
+Pi tries up to five stable tags per plugin, newest first, within all dependency ranges. Tags use the marketplace entry name, for example `formatter--v1.2.0`. A tag must be older than the rejected version if Pi knows that version. If the tagged copy declares a version, it must match the tag. If it has no usable Claude Code range, the marketplace entry's range still applies.
+
+Pi checks the dependencies of the selected copy before installing it at the tag's commit. The installed row explains which release fits and what the original offer required. Enabling a disabled dependency again or installing it directly to make it an explicit plugin keeps its recorded tag and commit.
+
+If Pi cannot find a suitable release, it refuses the install and shows `{engines mismatch}` for the original offer. Update pi-claude-marketplace if the plugin needs a later release. If the range ends below the release above, a newer version of the plugin may fit. No flag overrides the check.
 
 When you add a marketplace from a local folder, its relative paths can point to plugins you are developing. Pi installs, updates or reinstalls those plugins with a note about the range. Git sources in the same marketplace still have to fit.
 

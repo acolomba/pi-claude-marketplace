@@ -593,8 +593,8 @@ Feature: Plugin engine range
       | severity     | info    |
       | needs reload | true    |
     Then the result lists these plugins:
-      | marketplace name | marketplace scope | id         | name | status    | reasons | scope   | version                             |
-      | tools            | project           | tool@tools | tool | installed |         | project | 1.1.0-{tools revision tool--v1.1.0} |
+      | marketplace name | marketplace scope | id         | name | status    | reasons | scope   | version                             | cause chain                                                                                                              | cause truncated | leaks | rollback partial |
+      | tools            | project           | tool@tools | tool | installed |         | project | 1.1.0-{tools revision tool--v1.1.0} | 1.1.0 is the newest release that works with Claude Code {claude code release}. Release 2.0.0 needs Claude Code >=99.0.0. | false           |       |                  |
     Then the installation record of the project scope holds these plugins:
       | id         | version                             | enabled |
       | tool@tools | 1.1.0-{tools revision tool--v1.1.0} | true    |
@@ -732,9 +732,9 @@ Feature: Plugin engine range
       | severity     | info    |
       | needs reload | true    |
     Then the result lists these plugins:
-      | marketplace name | marketplace scope | id        | name      | status    | reasons | scope   | version                            |
-      | tools            | project           | app@tools | app       | installed |         | project | 1.0.0                              |
-      | tools            | project           | lib@tools | lib@tools | installed |         | project | 1.0.0-{tools revision lib--v1.0.0} |
+      | marketplace name | marketplace scope | id        | name      | status    | reasons | scope   | version                            | cause chain                                                                                                              | cause truncated | leaks | rollback partial |
+      | tools            | project           | app@tools | app       | installed |         | project | 1.0.0                              |                                                                                                                          |                 |       |                  |
+      | tools            | project           | lib@tools | lib@tools | installed |         | project | 1.0.0-{tools revision lib--v1.0.0} | 1.0.0 is the newest release that works with Claude Code {claude code release}. Release 2.0.0 needs Claude Code >=99.0.0. | false           |       |                  |
     Then the installation record of the project scope holds these plugins:
       | id        | version                            | enabled |
       | app@tools | 1.0.0                              | true    |
@@ -766,10 +766,10 @@ Feature: Plugin engine range
       | severity     | info    |
       | needs reload | true    |
     Then the result lists these plugins:
-      | marketplace name | marketplace scope | id        | name      | status    | reasons | scope   | version                            |
-      | tools            | project           | app@tools | app       | installed |         | project | 1.0.0                              |
-      | tools            | project           | lib@tools | lib@tools | installed |         | project | 1.0.0-{tools revision lib--v1.0.0} |
-      | tools            | project           | old@tools | old@tools | installed |         | project | 1.0.0                              |
+      | marketplace name | marketplace scope | id        | name      | status    | reasons | scope   | version                            | cause chain                                                                                                              | cause truncated | leaks | rollback partial |
+      | tools            | project           | app@tools | app       | installed |         | project | 1.0.0                              |                                                                                                                          |                 |       |                  |
+      | tools            | project           | lib@tools | lib@tools | installed |         | project | 1.0.0-{tools revision lib--v1.0.0} | 1.0.0 is the newest release that works with Claude Code {claude code release}. Release 2.0.0 needs Claude Code >=99.0.0. | false           |       |                  |
+      | tools            | project           | old@tools | old@tools | installed |         | project | 1.0.0                              |                                                                                                                          |                 |       |                  |
     Then the installation record of the project scope holds these plugins:
       | id        | version                            | enabled |
       | app@tools | 1.0.0                              | true    |

@@ -4,6 +4,7 @@ import { createRequire, syncBuiltinESMExports } from "node:module";
 import path from "node:path";
 import test from "node:test";
 
+import { CLAUDE_CODE_VERSION } from "../../../extensions/pi-claude-marketplace/domain/claude-code-version.ts";
 import { canonicalCloneUrl } from "../../../extensions/pi-claude-marketplace/domain/clone-key.ts";
 import { pathSource } from "../../../extensions/pi-claude-marketplace/domain/source.ts";
 import { computeHashVersion } from "../../../extensions/pi-claude-marketplace/domain/version.ts";
@@ -5744,4 +5745,24 @@ test("a release preview reads the user marketplace without changing project stat
   // assert
   assert.equal(root, seeded.pluginRoot);
   assert.deepStrictEqual(seeded.state, before);
+});
+
+test("the installed release explains the original offer", async (t) => {
+  // arrange
+  const { cwd } = await createHermeticEnvironment(t, "engine-earlier-");
+  const { state } = await seedPlugin(cwd, {});
+
+  // act
+  const outcome = await runInstallLedger(state, locationsFor("project", cwd), {
+    ...projectInstallOptions(cwd),
+    resolvedVersion: "0.0.1",
+    passedOver: { version: "2.0.0", misfit: { range: ">99", needsNewer: true } },
+  });
+
+  // assert
+  assert.equal(outcome.kind, "installed");
+  assert.equal(
+    outcome.summary.engineNote,
+    `0.0.1 is the newest release that works with Claude Code ${CLAUDE_CODE_VERSION}. Release 2.0.0 needs Claude Code >99.`,
+  );
 });
