@@ -18,6 +18,13 @@ export { unstagePluginAgents } from "./unstage.ts";
 export { discoverPluginAgents } from "./discover.ts";
 export { assertAgentTargetsFree } from "./target-check.ts";
 export { listedToolNames } from "./convert.ts";
-export { needsAgentGrantRewrite, rewriteAgentGrantForms } from "./grant-rewrite.ts";
+export { needsAgentRewrite, outdatedAgents, rewriteAgents } from "./grant-rewrite.ts";
+export { grantNoticesAfterSave, leftOutNotices, withToldGrants } from "./memory-grants.ts";
 
+export type {
+  AgentOptionsLookup,
+  AgentRewriteInput,
+  MemoryServersLookup,
+} from "./grant-rewrite.ts";
+export type { SavedOwner } from "./memory-grants.ts";
 export type { PreparedAgentsStaging } from "./types.ts";

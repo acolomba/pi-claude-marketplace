@@ -52,7 +52,6 @@ export const RECONCILE_MOVE_MATERIALIZATION: MaterializationPolicy = {
 export interface DependencyCaller {
   readonly ctx: NotificationContext;
   readonly run: NotificationRun;
-  readonly mapModel?: boolean;
   readonly partial?: boolean;
   /** D-SG-19: the command's GitHub transport context, which its moves and installs share. */
   readonly transportContext?: PluginTransportContext;
@@ -77,10 +76,9 @@ export interface DependencyMoveOwners {
 /** The caller fields a dependency move reads, spread only when set. */
 function callerFields(
   caller: DependencyCaller,
-): Pick<DependencyMoveContext, "mapModel" | "partial" | "transportContext" | "readWorkflowClaims"> {
+): Pick<DependencyMoveContext, "partial" | "transportContext" | "readWorkflowClaims"> {
   return {
     ...(caller.partial !== undefined && { partial: caller.partial }),
-    ...(caller.mapModel !== undefined && { mapModel: caller.mapModel }),
     ...(caller.transportContext !== undefined && { transportContext: caller.transportContext }),
     ...(caller.readWorkflowClaims !== undefined && {
       readWorkflowClaims: caller.readWorkflowClaims,
@@ -141,7 +139,6 @@ export function updateCaller(
 ): DependencyCaller {
   return {
     ...notification,
-    ...(args.mapModel !== undefined && { mapModel: args.mapModel }),
     ...(!args.cascade && args.partial !== undefined && { partial: args.partial }),
     // D-SG-19: the update's one transport context reaches its dependency
     // moves and installs, so the command probes once.

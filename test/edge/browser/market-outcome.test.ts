@@ -564,7 +564,7 @@ describe("dependencies of an added marketplace", () => {
           {
             ...lib,
             status: "partially-installed",
-            reasons: ["unsupported hooks", "options not set"] as const,
+            reasons: ["unsupported hooks"] as const,
           },
           {
             name: "bad@tools",
@@ -583,7 +583,7 @@ describe("dependencies of an added marketplace", () => {
 
     // assert
     assert.deepStrictEqual(done, {
-      text: "Added marketplace tools. Also installed: lib@tools. lib@tools: Omitted: unsupported hooks. Some options are not set. Could not install: bad@tools.",
+      text: "Added marketplace tools. Also installed: lib@tools. lib@tools: Omitted: unsupported hooks. Could not install: bad@tools.",
       causes: ["Missing core@tools."],
       added: "tools",
       isError: true,

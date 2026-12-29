@@ -20,7 +20,7 @@ Feature: Plugin TUI install many
       ↑ ↓ navigate · Space deselect · i install 3 (1 hidden) · Enter details · type to search
       ← → tabs · Esc clear search
       """
-    When the user presses "i Up Up Space Down Enter Down" in the plugin browser
+    When the user presses "i Up Enter Down" in the plugin browser
     Then the plugin browser marks the row "○ kit@tools"
     When the user presses "Space" in the plugin browser
     Then the plugin browser shows these rows:
@@ -39,7 +39,6 @@ Feature: Plugin TUI install many
       Scope: ( ) Project (this repository)  (x) User (all projects)
       Configuration: (x) Base  ( ) Local
       [ ] Partial (omit unsupported components)
-      [x] Map model (Claude to Pi)
       ❯ Selected plugins (2)
       Install 2 plugins
       """
@@ -85,7 +84,6 @@ Feature: Plugin TUI install many
       Scope: ( ) Project (this repository)  (x) User (all projects)
       Configuration: (x) Base  ( ) Local
       [ ] Partial (omit unsupported components)
-      [ ] Map model (Claude to Pi)
       Selected plugins (2)
       ❯ Install 2 plugins
       """
@@ -150,7 +148,6 @@ Feature: Plugin TUI install many
       Scope: ( ) Project (this repository)  (x) User (all projects)
       Configuration: (x) Base  ( ) Local
       [ ] Partial (omit unsupported components)
-      [ ] Map model (Claude to Pi)
       Selected plugins (1)
       ❯ Install 1 plugin
       """
@@ -198,7 +195,6 @@ Feature: Plugin TUI install many
       Scope: Project (this repository)
       Configuration: (x) Base  ( ) Local
       [ ] Partial (omit unsupported components)
-      [ ] Map model (Claude to Pi)
       Selected plugins (2)
       ❯ Install 2 plugins
       """
@@ -215,7 +211,6 @@ Feature: Plugin TUI install many
       Scope: ( ) Project (this repository)  (x) User (all projects)
       Configuration: (x) Base  ( ) Local
       [ ] Partial (omit unsupported components)
-      [ ] Map model (Claude to Pi)
       Selected plugins (1)
       ❯ Install 1 plugin
       """
@@ -240,7 +235,6 @@ Feature: Plugin TUI install many
       Scope: User (all projects)
       Configuration: (x) Base  ( ) Local
       [ ] Partial (omit unsupported components)
-      [ ] Map model (Claude to Pi)
       Selected plugins (2)
       ❯ Install 2 plugins
       """
@@ -268,7 +262,6 @@ Feature: Plugin TUI install many
       ❯ Scope: ( ) Project (this repository)  (x) User (all projects)
       Configuration: (x) Base  ( ) Local
       [x] Partial (omit unsupported components)
-      [ ] Map model (Claude to Pi)
       Selected plugins (2)
       Install 2 plugins
       """
@@ -321,7 +314,7 @@ Feature: Plugin TUI install many
       | lint | 1.0.0   |                                                                                                                                                                                                                                                                                                         |
     Given the marketplace "tools" is added to the user scope
     When the user opens the plugin picker with "/claude:plugin browse" in pi's terminal
-    When the user presses "Space Down Space Down Space i Home Down Down Space Down Down Enter" in the plugin browser
+    When the user presses "Space Down Space Down Space i Home Down Down Space Down Enter" in the plugin browser
     Then the plugin browser shows these rows:
       """
       ‹ Selected plugins
@@ -375,7 +368,6 @@ Feature: Plugin TUI install many
       Scope: ( ) Project (this repository)  (x) User (all projects)
       Configuration: (x) Base  ( ) Local
       [x] Partial (omit unsupported components)
-      [ ] Map model (Claude to Pi)
       ❯ Selected plugins (3)
       Install 3 plugins
       """
@@ -444,7 +436,7 @@ Feature: Plugin TUI install many
       | lint | 1.0.0   |
     Given the marketplace "tools" is added to the user scope
     When the user opens the plugin picker with "/claude:plugin browse" in pi's terminal
-    When the user presses "Space Down Space Down Space i Home Down Down Space Down Down Enter" in the plugin browser
+    When the user presses "Space Down Space Down Space i Home Down Down Space Down Enter" in the plugin browser
     When the user presses "Enter Enter Enter" in the plugin browser
     Then the plugin browser shows these rows:
       """
@@ -480,7 +472,6 @@ Feature: Plugin TUI install many
       Scope: ( ) Project (this repository)  (x) User (all projects)
       Configuration: (x) Base  ( ) Local
       [x] Partial (omit unsupported components)
-      [ ] Map model (Claude to Pi)
       ❯ Selected plugins (2)
       Install 2 plugins
       Changes applied. Reload now ^R
@@ -516,7 +507,6 @@ Feature: Plugin TUI install many
       Scope: ( ) Project (this repository)  (x) User (all projects)
       Configuration: (x) Base  ( ) Local
       [x] Partial (omit unsupported components)
-      [ ] Map model (Claude to Pi)
       ❯ Selected plugins (1)
       Install 1 plugin
       Changes applied. Reload now ^R
@@ -608,7 +598,7 @@ Feature: Plugin TUI install many
     Given the marketplace "tools" is added to the user scope
     Given both scopes' declarations and staged files are remembered
     When the user opens the plugin picker with "/claude:plugin browse" in pi's terminal
-    When the user presses "Space Down Space i Down Right Down Down Space End Enter" in the plugin browser
+    When the user presses "Space Down Space i Down Right End Enter" in the plugin browser
     Then the plugin browser shows these rows:
       """
       ‹ Install · 2 plugins
@@ -617,13 +607,12 @@ Feature: Plugin TUI install many
       Scope: ( ) Project (this repository)  (x) User (all projects)
       Configuration: ( ) Base  (x) Local
       [ ] Partial (omit unsupported components)
-      [x] Map model (Claude to Pi)
       Selected plugins (2)
       ❯ Install 2 plugins
       ⊘ Needs Partial: app, kit. See Selected plugins.
       """
     Then both scopes' declarations and staged files are unchanged
-    When the user presses "Up Up Up Space End Enter" in the plugin browser
+    When the user presses "Up Up Space End Enter" in the plugin browser
     Then the plugin browser shows these rows:
       """
       No plugins to install. Ctrl+F shows installed and unavailable plugins.
@@ -707,7 +696,6 @@ Feature: Plugin TUI install many
       Scope: Project (this repository)
       Configuration: (x) Base  ( ) Local
       [ ] Partial (omit unsupported components)
-      [ ] Map model (Claude to Pi)
       Selected plugins (5)
       ❯ Install 5 plugins
       ⊘ Needs Partial: app, fmt, kit and 2 more. See Selected
@@ -724,15 +712,15 @@ Feature: Plugin TUI install many
       | kit  | 1.0.0   |
     Given the marketplace "tools" is added to the user scope
     When the user opens the plugin picker with "/claude:plugin browse" in pi's terminal
-    When the user presses "Space Down Space i Up Up Space End Enter" in the plugin browser
+    When the user presses "Space Down Space i Enter" in the plugin browser
     When the user presses "Right Right Right Enter" in the plugin browser
     Then the plugin browser shows these rows:
       """
       ‹ Message
       Installed 2 plugins.
       Scope: [user]
-      /claude:plugin install app@tools --scope user --map-model
-      /claude:plugin install kit@tools --scope user --map-model
+      /claude:plugin install app@tools --scope user
+      /claude:plugin install kit@tools --scope user
       ❯ Dismiss message
       Changes applied. Reload now ^R
       """
@@ -865,13 +853,12 @@ Feature: Plugin TUI install many
       Scope: Project (this repository)
       Configuration: (x) Base  ( ) Local
       [ ] Partial (omit unsupported components)
-      [ ] Map model (Claude to Pi)
       Selected plugins (1)
       ❯ Install 1 plugin
       ⊘ ghp needs Partial.
       """
     Then both scopes' declarations and staged files are unchanged
-    When the user presses "Up Up Up Space End Enter" in the plugin browser
+    When the user presses "Up Up Space End Enter" in the plugin browser
     Then the plugin browser shows these rows:
       """
       No plugins to install. Ctrl+F shows installed and unavailable plugins.
@@ -947,12 +934,11 @@ Feature: Plugin TUI install many
       Scope: Project (this repository)
       ❯ Configuration: (x) Base  ( ) Local
       [ ] Partial (omit unsupported components)
-      [ ] Map model (Claude to Pi)
       Selected plugins (1)
       Install 1 plugin
       Changes applied. Reload now ^R
       """
-    When the user presses "End Up Up Up Space End Enter" in the plugin browser
+    When the user presses "End Up Up Space End Enter" in the plugin browser
     Then the plugin browser shows these rows:
       """
       No plugins to install. Ctrl+F shows installed and unavailable plugins.
@@ -1186,7 +1172,7 @@ Feature: Plugin TUI install many
       | fan  | github      | fan        | false  |
     Given the marketplace "tools" is added to the project scope
     When the user opens the plugin picker with "/claude:plugin browse" in pi's terminal
-    When the user presses "Space Down Space i Up Up Up Space End Enter" in the plugin browser
+    When the user presses "Space Down Space i Up Up Space End Enter" in the plugin browser
     Then the plugin browser waits until it says "⊘ Installed app. Installed as a dependency: fan. See Messages."
     When the user presses "Left Left Enter" in the plugin browser
     Then the plugin browser shows these rows:
@@ -1225,7 +1211,7 @@ Feature: Plugin TUI install many
       | fan  | github      | fan        | false  |
     Given the marketplace "tools" is added to the project scope
     When the user opens the plugin picker with "/claude:plugin browse" in pi's terminal
-    When the user presses "Space Down Space i Up Up Up Space End Enter" in the plugin browser
+    When the user presses "Space Down Space i Up Up Space End Enter" in the plugin browser
     Then the plugin browser shows these rows:
       """
       ‹ Install · 2 plugins
@@ -1234,7 +1220,6 @@ Feature: Plugin TUI install many
       Scope: Project (this repository)
       Configuration: (x) Base  ( ) Local
       [x] Partial (omit unsupported components)
-      [ ] Map model (Claude to Pi)
       Selected plugins (2)
       ❯ Install 2 plugins
       ⊘ Nothing installed. Failed: kit. Needs Partial: fan. See Messages.
@@ -1276,7 +1261,6 @@ Feature: Plugin TUI install many
       Scope: Project (this repository)
       Configuration: (x) Base  ( ) Local
       [x] Partial (omit unsupported components)
-      [ ] Map model (Claude to Pi)
       Selected plugins (2)
       ❯ Install 2 plugins
       ⊘ Needs Partial: fan, kit. See Selected plugins.

@@ -528,7 +528,7 @@ test("keeps a Local-only target fixed and shows a refusal without success feedba
   // assert
   assert.match(
     form,
-    /Configuration: Local\n\[ \] Partial \(omit unsupported components\)\n\[ \] Map model \(Claude to Pi\)\n❯ Install/u,
+    /Configuration: Local\n\[ \] Partial \(omit unsupported components\)\n❯ Install/u,
   );
   assert.deepStrictEqual(
     view.calls.slice(-2).map(({ action, local }) => [action, local]),
@@ -2573,7 +2573,7 @@ test("restores Base after a scope with only a Local configuration", async () => 
   // assert
   assert.match(
     fixed,
-    /❯ Scope: \(x\) Project.*\nConfiguration: Local\n\[ \] Partial \(omit unsupported components\)\n\[ \] Map model \(Claude to Pi\)\nInstall/u,
+    /❯ Scope: \(x\) Project.*\nConfiguration: Local\n\[ \] Partial \(omit unsupported components\)\nInstall/u,
   );
   assert.match(back, /Configuration: \(x\) Base {2}\( \) Local/u);
 });
@@ -4345,15 +4345,15 @@ const pointerTargets = [
     title: "choice of the configurations",
     text: "( ) Local only",
     route: toUpdate,
-    keys: [end, up, up, right],
+    keys: [end, up, right],
   },
   {
     title: "box of an update of several plugins",
     text: "[ ] Partial",
     route: toUpdate,
-    keys: [end, up, " "],
+    keys: [end, " "],
   },
-  { title: "option of an update", text: "Map model", route: toUpdate, keys: [end] },
+  { title: "option of an update", text: "Partial", route: toUpdate, keys: [end] },
   { title: "scope of a fetch", text: "Project\n", route: toScopes, keys: [down] },
   { title: "marked scope of a fetch", text: "❯ All", route: toScopes, keys: [enter] },
   { title: "Remove marketplace row", text: "Remove marketplace", route: toMarket, keys: [end] },
@@ -4378,10 +4378,10 @@ const pointerTargets = [
     route: [enter, enter],
     keys: [home, down, " "],
   },
-  { title: "option", text: "Map model", route: [enter, enter], keys: [home, down, down] },
+  { title: "option", text: "Partial", route: [enter, enter], keys: [home, down] },
   {
     title: "marked option",
-    text: "❯ [ ] Map model",
+    text: "❯ [ ] Partial",
     route: [enter, enter, up],
     keys: [" "],
   },
@@ -7179,10 +7179,8 @@ describe("a second operation while one runs", () => {
     { name: "Scope by click", keys: [home], act: pressOn("( ) Project") },
     { name: "Configuration", keys: [home, down], act: press(enter) },
     { name: "Configuration by click", keys: [home, down], act: pressOn("( ) Local") },
-    { name: "Partial", keys: [up, up], act: press(" ") },
-    { name: "Partial by click", keys: [up, up], act: pressOn("[ ] Partial") },
-    { name: "Map model", keys: [up], act: press(enter) },
-    { name: "Map model by click", keys: [up], act: pressOn("❯ [ ] Map") },
+    { name: "Partial", keys: [up], act: press(" ") },
+    { name: "Partial by click", keys: [up], act: pressOn("[ ] Partial") },
     { name: "Install", keys: [...toLists, ...Array.from("lib"), enter, enter], act: press(enter) },
     {
       name: "Install in another scope",
@@ -8595,7 +8593,7 @@ describe("Update of several plugins", () => {
   const twice = [market([held]), inUser(held)];
   const toMarketUpdate = [...toMarket, down, down, enter];
   const all = "Configurations: (x) All  ( ) Local only";
-  const boxes = ["[ ] Partial (omit unsupported components)", "[ ] Map model (Claude to Pi)"];
+  const boxes = ["[ ] Partial (omit unsupported components)"];
   const ended = (name: string, kind: BulkMember["kind"]): BulkMember => ({
     name,
     kind,
@@ -8649,7 +8647,7 @@ describe("Update of several plugins", () => {
       // arrange
       const view = setup(markets);
       const first = await view.press(...keys);
-      await view.press(end, up, " ", up, " ", escape);
+      await view.press(end, ...(keys === toUpdate ? [] : [up]), " ", up, " ", escape);
 
       // act
       const again = await view.press(enter);
@@ -8682,9 +8680,9 @@ describe("Update of several plugins", () => {
     },
     {
       title: "User with every choice",
-      keys: [...toUpdate, end, " ", up, " ", up, " ", up, enter],
-      selection: { scope: "user", local: true, partial: true, mapModel: true },
-      command: "/claude:plugin update --scope user --local --partial --map-model",
+      keys: [...toUpdate, end, " ", up, " ", up, enter],
+      selection: { scope: "user", local: true, partial: true },
+      command: "/claude:plugin update --scope user --local --partial",
       scopes: "[user]",
       from: "‹ Plugin actions\n❯ Update plugins\n",
     },
@@ -8995,7 +8993,6 @@ function answerAll(changes: Partial<BrowserResult> = {}): PluginBrowserOptions["
 
 describe("the options of an installation", () => {
   const partialRow = "[ ] Partial (omit unsupported components)";
-  const modelRow = "[ ] Map model (Claude to Pi)";
   const partial = plugin({ status: "partially-available" });
   /** The commands of an install, without the reads before them. */
   const installsOf = ({ calls }: View) => calls.filter(({ action }) => action === "install");
@@ -9019,15 +9016,15 @@ describe("the options of an installation", () => {
     screen
       .slice(screen.search(/^(?:❯ )?Scope: /mu))
       .split("\n")
-      .slice(0, 5);
+      .slice(0, 4);
 
   for (const { title, use } of [
     { title: "Space", use: (view: View) => view.key(" ") },
     { title: "Enter", use: (view: View) => view.key(enter) },
-    { title: "a click on its box", use: (view: View) => click(view, "[ ] Map") },
+    { title: "a click on its box", use: (view: View) => click(view, "[ ] Partial") },
     {
       title: "a second click on its row",
-      use: (view: View) => clickAt(view, cellOf(view, "model (Claude")),
+      use: (view: View) => clickAt(view, cellOf(view, "omit unsupported")),
     },
   ]) {
     test("PBL-01: " + title + " changes a marked option and leaves the marker there", async () => {
@@ -9039,8 +9036,8 @@ describe("the options of an installation", () => {
       const after = use(view);
 
       // assert
-      assert.ok(before.includes("❯ " + modelRow + "\n"), before);
-      assert.equal(after, before.replace("❯ [ ] Map", "❯ [x] Map"));
+      assert.ok(before.includes("❯ " + partialRow + "\n"), before);
+      assert.equal(after, before.replace("❯ [ ] Partial", "❯ [x] Partial"));
       assert.match(after, /↑ ↓ navigate · Space toggle\n/u);
     });
   }
@@ -9056,20 +9053,13 @@ describe("the options of an installation", () => {
     // assert
     assert.deepStrictEqual(choicesOf(after).slice(2), [
       "❯ [x] Partial (omit unsupported components)",
-      modelRow,
       "Install",
     ]);
   });
 
   for (const { title, keys, chosen } of [
     { title: "no option", keys: [], chosen: {} },
-    { title: "Partial", keys: [up, up, " "], chosen: { partial: true } },
-    { title: "Map model", keys: [up, " "], chosen: { mapModel: true } },
-    {
-      title: "both options",
-      keys: [up, " ", up, " "],
-      chosen: { partial: true, mapModel: true },
-    },
+    { title: "Partial", keys: [up, " "], chosen: { partial: true } },
     { title: "an option that is off again", keys: [up, " ", " "], chosen: {} },
   ]) {
     test("PBL-01: an install with " + title + " asks its command for it", async () => {
@@ -9132,7 +9122,6 @@ describe("the options of an installation", () => {
       assert.deepStrictEqual(choicesOf(form), [
         ...rows,
         (isMarked ? "" : "❯ ") + partialRow,
-        modelRow,
         "Install",
       ]);
     });
@@ -9141,7 +9130,7 @@ describe("the options of an installation", () => {
   test("PBL-01: another scope keeps the options and the marker", async () => {
     // arrange
     const view = setup(scopes());
-    await view.press(enter, enter, up, " ", up, " ", home);
+    await view.press(enter, enter, up, " ", home);
 
     // act
     const form = await view.press(left);
@@ -9151,7 +9140,6 @@ describe("the options of an installation", () => {
       "❯ Scope: (x) Project (this repository)  ( ) User (all projects)",
       "Configuration: (x) Base  ( ) Local",
       partialRow.replace("[ ]", "[x]"),
-      modelRow.replace("[ ]", "[x]"),
       "Install",
     ]);
   });
@@ -9217,16 +9205,12 @@ describe("the options of an installation", () => {
 
     // act
     const moved = view.key(pageDown);
-    const after = click(view, "[ ] Map");
+    const after = click(view, "[x] Partial");
 
     // assert
     assert.match(before, /\nInfo 1\u2013\d+ of 15/u);
     assert.doesNotMatch(moved, /\nInfo 1\u2013/u);
-    assert.deepStrictEqual(choicesOf(after).slice(2), [
-      partialRow.replace("[ ]", "[x]"),
-      "❯ " + modelRow.replace("[ ]", "[x]"),
-      "Install",
-    ]);
+    assert.deepStrictEqual(choicesOf(after).slice(2), ["❯ " + partialRow, "Install"]);
   });
 
   test("PBL-01: the first choice of a form keeps the place in a long Info", async () => {
@@ -9255,7 +9239,7 @@ describe("the options of an installation", () => {
     await view.press(enter, enter, end, enter);
 
     // act
-    await view.press(up, up, " ", end, enter);
+    await view.press(up, " ", end, enter);
 
     // assert
     assert.deepStrictEqual(
@@ -9277,7 +9261,7 @@ describe("the options of an installation", () => {
         return Promise.resolve(isOld ? outcome() : inPart("partially-available"));
       },
     });
-    await view.press(enter, enter, home, down, right, down, down, " ", end);
+    await view.press(enter, enter, home, down, right, end);
 
     // act
     const form = await view.press(enter);
@@ -9288,7 +9272,6 @@ describe("the options of an installation", () => {
       "Scope: ( ) Project (this repository)  (x) User (all projects)",
       "Configuration: ( ) Base  (x) Local",
       partialRow,
-      modelRow.replace("[ ]", "[x]"),
       "❯ Install",
     ]);
     assert.match(form, /❯ Install\n⊘ fmt needs Partial\.\n/u);
@@ -9816,7 +9799,7 @@ describe("the installation of a remote plugin", () => {
   test("PBL-03: a plugin that needs nothing is installed without the earlier Partial", async () => {
     // arrange
     const { view, given, download, readOffer, install } = remoteBrowser();
-    await view.press(enter, enter, up, up, " ", end, enter);
+    await view.press(enter, enter, up, " ", end, enter);
     await download();
     await readOffer();
 
@@ -9837,20 +9820,20 @@ describe("the installation of a remote plugin", () => {
       keys: [],
       box: "[ ] Partial",
       notice: "fmt needs Partial.",
-      command: typed + " --local --map-model",
+      command: typed + " --local",
     },
     {
       title: "asks again when Partial was on before the download",
       keys: [up, " "],
       box: "[x] Partial",
       notice: "Check what Partial omits, then install again.",
-      command: typed + " --local --partial --map-model",
+      command: typed + " --local --partial",
     },
   ]) {
     test("PBL-03: a download that finds omissions " + title, async () => {
       // arrange
       const { view, ran, download, readOffer } = remoteBrowser(inPart("partially-available"));
-      await view.press(enter, enter, home, right, end, up, " ", ...keys, end, enter);
+      await view.press(enter, enter, home, right, end, ...keys, end, enter);
       await download();
 
       // act
@@ -9864,7 +9847,6 @@ describe("the installation of a remote plugin", () => {
           [
             "Configuration: ( ) Base  (x) Local",
             box + " (omit unsupported components)",
-            "[x] Map model (Claude to Pi)",
             "❯ Install",
             "⊘ " + notice,
           ].join("\n"),
@@ -9900,7 +9882,7 @@ describe("the installation of a remote plugin", () => {
     await view.press(...toInstall);
     await download();
     await readOffer();
-    await view.press(up, up);
+    await view.press(up);
 
     // act
     behind.resolve(found);
@@ -9936,7 +9918,7 @@ describe("the installation of a remote plugin", () => {
     await readOffer();
 
     // act
-    await view.press(up, up, " ", end, enter);
+    await view.press(up, " ", end, enter);
 
     // assert
     assert.deepStrictEqual(
@@ -10606,7 +10588,6 @@ describe("Retry of a change", () => {
     scope: "user",
     local: true,
     partial: true,
-    mapModel: true,
   } as const;
   const userMarket = (changes: Partial<MarketplaceEntry> = {}) =>
     market([plugin({ scope: "user" })], { scope: "user", ...changes });
@@ -10626,9 +10607,9 @@ describe("Retry of a change", () => {
       again: [],
     },
     {
-      title: "an install with both options",
+      title: "an install with Partial",
       markets: [userMarket()],
-      first: [enter, enter, up, " ", up, " ", end, enter],
+      first: [enter, enter, up, " ", end, enter],
       open: [escape, ...toFirstMessage],
       again: [],
     },
@@ -10717,7 +10698,7 @@ describe("Retry of a change", () => {
         assert.match(form, /‹ Install · fmt[\s\S]*\(x\) User \(all projects\)/u);
         assert.match(
           form,
-          /Configuration: \( \) Base {2}\(x\) Local\n\[x\] Partial \(omit unsupported components\)\n\[x\] Map model \(Claude to Pi\)\n❯ Install\n/u,
+          /Configuration: \( \) Base {2}\(x\) Local\n\[x\] Partial \(omit unsupported components\)\n❯ Install\n/u,
         );
         assert.match(form, /\n⊘ The offer changed\. Check it again\.\n/u);
         assert.deepStrictEqual(before, []);
@@ -10972,10 +10953,10 @@ describe("Retry of an update or a reinstall", () => {
 
   for (const { title, offer, first, selection, check } of [
     {
-      title: "an update of Local with both options",
+      title: "an update of Local with Partial",
       offer: inPart,
-      first: [right, enter, down, enter, home, right, down, " ", down, " ", end, enter],
-      selection: { action: "update", ...key, local: true, partial: true, mapModel: true },
+      first: [right, enter, down, enter, home, right, down, " ", end, enter],
+      selection: { action: "update", ...key, local: true, partial: true },
       check: { kind: "update", shownOffer: { row: inPart } },
     },
     {
@@ -11154,7 +11135,7 @@ describe("Retry of an update or a reinstall", () => {
       { ...unshown, reload: false },
       { change: newer },
     );
-    await view.press(right, enter, down, enter, " ", down, " ", end, enter, ...toMessage);
+    await view.press(right, enter, down, enter, " ", end, enter, ...toMessage);
     const third = offered({ status: "partially-available", version: "3.0.0" });
     state.read = () => Promise.resolve(outcome({ info: facts, offer: third }));
 
@@ -11166,13 +11147,13 @@ describe("Retry of an update or a reinstall", () => {
 
     // assert
     assert.match(form, /‹ Update · fmt\nUpdate available: 1\.0\.0 → 3\.0\.0\n/u);
-    assert.match(form, /\n❯ \[ \] Partial [^\n]*\n\[x\] Map model /u);
+    assert.match(form, /\n❯ \[ \] Partial [^\n]*\nInfo/u);
     assert.ok(form.includes("\n⊘ " + text + "\n"), form);
     assert.equal(before, 2);
     assert.equal(asked?.mayRetry, false);
     assert.equal(asked.shownOffer, undefined);
     assert.deepStrictEqual(ran[2], [
-      { action: "update", ...key, local: false, mapModel: true },
+      { action: "update", ...key, local: false },
       { kind: "update", shownOffer: { row: third } },
     ]);
   });
@@ -13069,8 +13050,8 @@ describe("Retry of a change of several plugins", () => {
   for (const { title, selection, options } of [
     {
       title: "an update",
-      selection: { action: "update", partial: true, mapModel: true },
-      options: { partial: true, mapModel: true },
+      selection: { action: "update", partial: true },
+      options: { partial: true },
     },
     {
       title: "a reinstall",
@@ -13472,7 +13453,6 @@ describe("Retry of several plugins", () => {
     marketplace: "tools",
     scope: "project",
     local: true,
-    mapModel: true,
     ...changes,
   });
   /** What Info says of a plugin that leaves nothing out. */
@@ -13538,7 +13518,7 @@ describe("Retry of several plugins", () => {
     assert.match(list, /❯ ⊘ Install failed: lock held\. {2}\[project\]\n[\s\S]*1\u20132 of 2/u);
     assert.match(
       again,
-      /app@tools: lock held\.\nlib@tools: lock held\.\nScope: \[project\]\n[^\n]*app@tools --scope project --local --map-model\n[^\n]*lib@tools [^\n]*\n❯ Retry\n/u,
+      /app@tools: lock held\.\nlib@tools: lock held\.\nScope: \[project\]\n[^\n]*app@tools --scope project --local\n[^\n]*lib@tools [^\n]*\n❯ Retry\n/u,
     );
     assert.match(newest, /1\u20133 of 3/u);
     assert.deepStrictEqual(
@@ -13614,7 +13594,7 @@ describe("Retry of several plugins", () => {
     assert.deepStrictEqual(commandsOf(view), [command("kit")]);
     assert.match(
       list,
-      /❯ ✓ Installed kit\. {2}\[project\]\n\/claude:plugin install kit@tools --scope project --local --map-model\n/u,
+      /❯ ✓ Installed kit\. {2}\[project\]\n\/claude:plugin install kit@tools --scope project --local\n/u,
     );
   });
 
@@ -13638,7 +13618,6 @@ describe("Retry of several plugins", () => {
 
       // assert
       assert.match(form, /‹ Install · kit\n[\s\S]*\( \) Base {2}\(x\) Local\n/u);
-      assert.match(form, /\n\[x\] Map model \(Claude to Pi\)\n/u);
       assert.match(form, /\n⊘ The offer changed\. Check it again\.\n/u);
       assert.deepStrictEqual(commandsOf(view), []);
     });
@@ -13953,7 +13932,14 @@ describe("Retry of several plugins", () => {
 
 describe("Retry keeps to what the user agreed to", () => {
   type Info = Partial<PluginInfoRow>;
-  const token = 'required option "token" has no default, so it is not set';
+  const token = {
+    key: "token",
+    title: "Token",
+    required: true,
+    sensitive: true,
+    state: "not-set",
+  } as const;
+  const url = { ...token, key: "url", title: "URL" };
   const infoFor = (name: string, changes: Info = {}): PluginInfoRow => ({
     name,
     status: "available",
@@ -13963,13 +13949,13 @@ describe("Retry keeps to what the user agreed to", () => {
   });
   const partly = (changes: Info = {}): Info => ({
     status: "partially-available",
-    reasons: ["options not set"],
-    notes: [token],
+    reasons: ["lsp"],
+    options: [token],
     ...changes,
   });
   /** What can change without another version, reason or status. */
   const changed = partly({
-    notes: ['required options "token", "url" have no default, so they are not set'],
+    options: [token, url],
   });
   const more = { components: { skills: ["check", "more"] } };
   const unread = { status: "failed", reasons: ["unreadable"] } as const;
@@ -14479,11 +14465,7 @@ describe("Retry keeps to what the user agreed to", () => {
   for (const [title, before, now] of [
     ["two options have no value instead of one", partly(), changed],
     ["one option has no value instead of two", changed, partly()],
-    [
-      "another option has no value",
-      partly(),
-      partly({ notes: ['required option "url" has no default, so it is not set'] }),
-    ],
+    ["another option has no value", partly(), partly({ options: [url] })],
   ] as const) {
     test("PBL-03: the last plugin asks again when " + title, async () => {
       // arrange
@@ -15520,7 +15502,6 @@ describe("checked plugins", () => {
         "Scope: " + scope,
         layer,
         "[ ] Partial (omit unsupported components)",
-        "[ ] Map model (Claude to Pi)",
         "Selected plugins (2)",
         "❯ Install 2 plugins",
       ]);
@@ -15534,7 +15515,7 @@ describe("checked plugins", () => {
     await view.press(" ", down, down, " ", "i");
 
     // act
-    await view.press(home, left, down, right, down, " ", down, " ", end, enter);
+    await view.press(home, left, down, right, down, " ", end, enter);
 
     // assert
     assert.deepStrictEqual(
@@ -15546,7 +15527,6 @@ describe("checked plugins", () => {
         scope: "project",
         local: true,
         partial: true,
-        mapModel: true,
       })),
     );
     assert.match(view.screen(), /✓ Installed 2 plugins in Project scope\./u);
@@ -15565,8 +15545,8 @@ describe("checked plugins", () => {
     },
     {
       title: "the scope and the options",
-      burst: [left, down, right, down, " ", down, " ", end, enter],
-      expected: { scope: "project", local: true, partial: true, mapModel: true },
+      burst: [left, down, right, down, " ", end, enter],
+      expected: { scope: "project", local: true, partial: true },
     },
   ]) {
     test("PBL-05: keys between two frames choose " + title + " as slow ones do", async () => {
@@ -16306,7 +16286,7 @@ describe("checked plugins", () => {
         scope: "user",
       });
       const view = setup([names("app"), other], { perform: answer });
-      await view.press(...checkAll(2), "i", end, up, up, up, " ", down, down, enter);
+      await view.press(...checkAll(2), "i", end, up, up, " ", down, enter);
 
       // act
       const after = await view.press(" ");
@@ -16503,7 +16483,7 @@ describe("checked plugins", () => {
         const view = setup([...inBoth("app", "kit"), numbered(9)], { perform: answer });
         view.terminal.rows = 20;
         await view.press(...times(11, down), " ", ...times(8, up), " ", "i");
-        const form = await view.press(home, left, down, right, down, " ", down, down);
+        const form = await view.press(home, left, down, right, down, " ", down);
         const list = await view.press(enter, down);
 
         // act
@@ -16755,7 +16735,7 @@ describe("Update now", () => {
     // assert
     assert.match(
       form,
-      /‹ Update · fmt\nScope: Project .*\nConfiguration: \(x\) Base {2}\( \) Local\n\[ \] Partial .*\n\[ \] Map model .*\nInfo\n❯ Update\n/u,
+      /‹ Update · fmt\nScope: Project .*\nConfiguration: \(x\) Base {2}\( \) Local\n\[ \] Partial .*\nInfo\n❯ Update\n/u,
     );
   });
 
@@ -16778,7 +16758,7 @@ describe("Update now", () => {
     const view = updater(installed({ layer: "local" }), outcome({ change: newer }));
 
     // act
-    const page = await view.press(right, enter, down, enter, home, " ", down, " ", end, enter);
+    const page = await view.press(right, enter, down, enter, home, " ", end, enter);
 
     // assert
     const updates = view.calls.filter(({ action }) => action === "update");
@@ -16790,7 +16770,6 @@ describe("Update now", () => {
         scope: "project",
         local: true,
         partial: true,
-        mapModel: true,
       },
     ]);
     assert.equal(focusedRow(page), "❯ Update now");
@@ -16979,7 +16958,7 @@ describe("Update now", () => {
 
     // assert
     assert.match(form, /\nUpdate available: 1\.0\.0 →\n2\.0+\n/u);
-    assert.match(form, /\n\[ \] Partial .*\n\[ \] Map model .*\nInfo\n❯ Update\n/u);
+    assert.match(form, /\n\[ \] Partial .*\nInfo\n❯ Update\n/u);
   });
 
   test("PBL-07: a missing consent keeps the form, its choices and the marker, with the new offer", async () => {
@@ -17124,8 +17103,8 @@ describe("Update now", () => {
     // arrange
     const { view, actions, held } = decliner(() => Promise.resolve(read(third)));
     held.resolve(undefined);
-    // Local, Partial and Map model.
-    await view.press(right, enter, down, enter, up, " ", down, " ", down, " ");
+    // Local and Partial.
+    await view.press(right, enter, down, enter, up, " ", down, " ");
     actions.length = 0;
 
     // act
@@ -17136,7 +17115,6 @@ describe("Update now", () => {
       form,
       /‹ Update · fmt\nUpdate available: 1\.0\.0 → 3\.0\.0\n.*\nConfiguration: \( \) Base {2}\(x\) Local\n/u,
     );
-    assert.ok(form.includes("\n[x] Map model"), form);
     assert.equal(focusedRow(form), "❯ " + partialRow);
     assert.ok(form.includes(changedText), form);
     assert.doesNotMatch(form, /Retry|Reload now/u);

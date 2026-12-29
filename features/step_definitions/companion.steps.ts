@@ -1,10 +1,12 @@
 /**
  * @fileoverview Steps about the companion extensions of a profile Pi:
- * starting it with the companions a scenario names (HAR-01, D-CF1-15), in a
- * trusted or an untrusted project (D-CF1-07, HAR-06), in a subdirectory of the
- * project whose name the scenario chooses, with a tool allowlist (D-RG4-01),
- * and starting it as a pi-subagents background child with no companion
- * (D-BG-10). Before pi starts, a scenario can write pi-subagents' settings so
+ * starting it with the companions a scenario names (HAR-01, D-CF1-15), beside
+ * extra models of the scripted provider (D-CPL-08), with a variable in its
+ * environment (D-CPL4-04), in a trusted or an untrusted project (D-CF1-07,
+ * HAR-06), in a subdirectory of the project whose name the scenario chooses,
+ * with a tool allowlist (D-RG4-01), and starting it as a pi-subagents
+ * background child with no companion (D-BG-10). Before pi starts, a scenario
+ * can write pi-subagents' settings so
  * that a foreground workflow runs its children in pi's own process (D-RG4-02).
  *
  * Each companion loads from the `pi.extensions` entry of its package in the
@@ -21,10 +23,16 @@ import path from "node:path";
 import { type DataTable, Given } from "@cucumber/cucumber";
 
 import { isInPeerCache, parseCompanionName, resolveCompanion } from "../lib/companions.ts";
+import {
+  PI_LAUNCH_ENVIRONMENT_EXTENSION,
+  readAppliedLaunchEnvironments,
+  writeLaunchEnvironment,
+} from "../lib/pi-launch-environment.ts";
 import { readRegistrySnapshot, REGISTRY_PROBE_COMMAND } from "../lib/pi-registry-probe/snapshot.ts";
 import { listedCommands } from "../lib/pi-rpc.ts";
 import { PROFILE_PI_START_TIMEOUT_MS } from "../support/world.ts";
 
+import type { SecondProvider } from "../lib/scripted-model/extension.ts";
 import type { ScenarioWorld } from "../support/world.ts";
 
 // Pi loads every extension twice in a project that needs a trust decision,
@@ -33,26 +41,69 @@ import type { ScenarioWorld } from "../support/world.ts";
 // it overran the 30-second default.
 const UNTRUSTED_START_TIMEOUT_MS = 2 * PROFILE_PI_START_TIMEOUT_MS;
 
-// Starts the profile Pi with the companions `table` names, trusting the
+// The companions of a table with the one column `companion`.
+function companionsOf(table: DataTable): string[] {
+  const [header, ...rows] = table.raw();
+  assert.deepStrictEqual(header, ["companion"]);
+  return rows.map(([name]) => name ?? "");
+}
+
+// The names that a table lists for a kind, when each row has one of `kinds`.
+function namesByKind<Kind extends string>(
+  table: DataTable,
+  kinds: readonly Kind[],
+): (kind: Kind) => string[] {
+  const [header, ...rows] = table.raw();
+  assert.deepStrictEqual(header, ["kind", "name"]);
+  const unknown = rows.map(([kind]) => kind).filter((kind) => !kinds.some((one) => one === kind));
+  assert.deepStrictEqual(unknown, []);
+  return (wanted) => rows.filter(([kind]) => kind === wanted).map(([, name = ""]) => name);
+}
+
+// The names of a table that lists extra models and companions, each row with
+// its kind.
+function modelsAndCompanionsOf(table: DataTable): { models: string[]; companions: string[] } {
+  const namesOf = namesByKind(table, ["model", "companion"]);
+  return { models: namesOf("model"), companions: namesOf("companion") };
+}
+
+// Starts the profile Pi with the companions `companionNames`, trusting the
 // project or not, in `start.workingSubdirectory` of the project when one is
-// named, with `start.toolAllowlist` when one is named, and asserts that each
-// companion loaded. The world loads them in a fixed order, whatever order the
-// table names them in (HAR-01).
+// named, with `start.toolAllowlist` when one is named, and with
+// `start.variables` in its environment, and asserts that each companion loaded
+// and that the variables arrived. The world loads the companions in a fixed
+// order, whatever order the scenario names them in (HAR-01).
 async function startWithCompanions(
   world: ScenarioWorld,
-  table: DataTable,
+  companionNames: readonly string[],
   trust: "trusted" | "untrusted",
   start: {
     readonly workingSubdirectory?: string;
     readonly toolAllowlist?: readonly string[];
     readonly reasoningModel?: true;
     readonly models?: readonly string[];
+    readonly secondProvider?: SecondProvider;
+    readonly variables?: Readonly<Record<string, string>>;
   } = {},
 ): Promise<void> {
-  const [header, ...rows] = table.raw();
-  assert.deepStrictEqual(header, ["companion"]);
-  const names = rows.map(([name]) => parseCompanionName(name ?? ""));
-  await world.usePiWithProfile({ companions: names, trust, ...start });
+  const names = companionNames.map(parseCompanionName);
+  const { variables, ...options } = start;
+  if (variables !== undefined) {
+    await writeLaunchEnvironment(world.tokens.home, variables);
+  }
+
+  await world.usePiWithProfile({
+    companions: names,
+    trust,
+    ...options,
+    ...(variables === undefined ? {} : { extraExtensions: [PI_LAUNCH_ENVIRONMENT_EXTENSION] }),
+  });
+  if (variables !== undefined) {
+    assert.deepStrictEqual(await readAppliedLaunchEnvironments(world.profileHarness()), [
+      variables,
+    ]);
+  }
+
   const { response } = await world.pi.request({ type: "get_commands" });
   const commands = listedCommands(response);
   const companions = await Promise.all(names.map((name) => resolveCompanion(name)));
@@ -78,11 +129,16 @@ Given("the project holds a pi settings file", async function (this: ScenarioWorl
   assert.strictEqual(await readFile(file, "utf8"), "{}\n");
 });
 
+// D-CF1-07: the running Pi keeps its own decision, so a restart follows.
+Given("the user has chosen to trust the project", async function (this: ScenarioWorld) {
+  await this.trustProject();
+});
+
 Given(
   "pi runs with the scripted model and these companions:",
   { timeout: PROFILE_PI_START_TIMEOUT_MS },
   async function (this: ScenarioWorld, table: DataTable) {
-    await startWithCompanions(this, table, "trusted");
+    await startWithCompanions(this, companionsOf(table), "trusted");
   },
 );
 
@@ -91,7 +147,7 @@ Given(
   "pi runs with a scripted model that reasons and these companions:",
   { timeout: PROFILE_PI_START_TIMEOUT_MS },
   async function (this: ScenarioWorld, table: DataTable) {
-    await startWithCompanions(this, table, "trusted", { reasoningModel: true });
+    await startWithCompanions(this, companionsOf(table), "trusted", { reasoningModel: true });
   },
 );
 
@@ -100,7 +156,47 @@ Given(
   "pi runs with the scripted model, the extra model {string}, and these companions:",
   { timeout: PROFILE_PI_START_TIMEOUT_MS },
   async function (this: ScenarioWorld, model: string, table: DataTable) {
-    await startWithCompanions(this, table, "trusted", { models: [model] });
+    await startWithCompanions(this, companionsOf(table), "trusted", { models: [model] });
+  },
+);
+
+// D-CPL-08: a plugin's agent runs on one of several models of a family.
+Given(
+  "pi runs with the scripted model, these extra models, and these companions:",
+  { timeout: PROFILE_PI_START_TIMEOUT_MS },
+  async function (this: ScenarioWorld, table: DataTable) {
+    const { models, companions } = modelsAndCompanionsOf(table);
+    await startWithCompanions(this, companions, "trusted", { models });
+  },
+);
+
+// D-CPL4-02: another provider with a key offers models of the same families.
+Given(
+  "pi runs with the scripted model, a provider {string} with a key, and these models and companions:",
+  { timeout: PROFILE_PI_START_TIMEOUT_MS },
+  async function (this: ScenarioWorld, provider: string, table: DataTable) {
+    const namesOf = namesByKind(table, ["model", "model of the other provider", "companion"]);
+    await startWithCompanions(this, namesOf("companion"), "trusted", {
+      models: namesOf("model"),
+      secondProvider: {
+        provider,
+        hasKey: true,
+        models: namesOf("model of the other provider"),
+      },
+    });
+  },
+);
+
+// D-CPL4-04: a variable of Pi's environment selects the model of subagents.
+Given(
+  "pi inherits the variable {string} set to {string} and runs with the scripted model, these extra models, and these companions:",
+  { timeout: PROFILE_PI_START_TIMEOUT_MS },
+  async function (this: ScenarioWorld, name: string, value: string, table: DataTable) {
+    const { models, companions } = modelsAndCompanionsOf(table);
+    await startWithCompanions(this, companions, "trusted", {
+      models,
+      variables: { [name]: value },
+    });
   },
 );
 
@@ -109,7 +205,7 @@ Given(
   "pi runs in the project subdirectory {string} with the scripted model and these companions:",
   { timeout: PROFILE_PI_START_TIMEOUT_MS },
   async function (this: ScenarioWorld, name: string, table: DataTable) {
-    await startWithCompanions(this, table, "trusted", { workingSubdirectory: name });
+    await startWithCompanions(this, companionsOf(table), "trusted", { workingSubdirectory: name });
   },
 );
 
@@ -121,7 +217,7 @@ Given(
   { timeout: PROFILE_PI_START_TIMEOUT_MS },
   async function (this: ScenarioWorld, allowlist: string, table: DataTable) {
     const toolAllowlist = allowlist.split(",");
-    await startWithCompanions(this, table, "trusted", { toolAllowlist });
+    await startWithCompanions(this, companionsOf(table), "trusted", { toolAllowlist });
     const { entries } = await this.pi.request({
       type: "prompt",
       message: `/${REGISTRY_PROBE_COMMAND}`,
@@ -260,7 +356,7 @@ Given(
   "pi runs with the scripted model and these companions in an untrusted project:",
   { timeout: UNTRUSTED_START_TIMEOUT_MS },
   async function (this: ScenarioWorld, table: DataTable) {
-    await startWithCompanions(this, table, "untrusted");
+    await startWithCompanions(this, companionsOf(table), "untrusted");
     await assert.rejects(access(path.join(this.tokens.agentDir, "trust.json")), {
       code: "ENOENT",
     });

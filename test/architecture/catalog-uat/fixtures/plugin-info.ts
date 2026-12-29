@@ -206,7 +206,7 @@ export const PLUGIN_INFO_FIXTURES: FixtureMap = {
           description: "Helpful git commit commands for everyday use.",
           notes: [
             'workflow script "greet.js" in "workflows" would be installed but the engine will ' +
-              "refuse to load it: the engine refuses at its check 9 -- `meta.description` must " +
+              "refuse to run it: the engine refuses at its check 9 -- `meta.description` must " +
               "be a non-empty string, and `meta.model` (a string) and `meta.phases` (an array " +
               "of objects each carrying a string `title`) must match those shapes wherever " +
               "they are declared",
@@ -718,10 +718,10 @@ export const PLUGIN_INFO_FIXTURES: FixtureMap = {
       },
     },
 
-    // D-PG10-06: a required option has no default, so the not-installed row
-    // reads `{options not set}`, the same token install and list give. The
-    // token cannot hold a key, so the advisory line names the unset keys.
-    "partially-available-with-unset-options": {
+    // D-PO3-01: an unset required option never changes the verdict, so the
+    // not-installed row stays available. D-PO3-06: the options line shows the
+    // options that the plugin's files declare.
+    "available-with-unset-options": {
       pi: piWithBothLoaded(),
       message: {
         kind: "plugin-info",
@@ -729,12 +729,79 @@ export const PLUGIN_INFO_FIXTURES: FixtureMap = {
         marketplaceScope: "user",
         marketplaceDetails: { autoupdate: false },
         plugin: {
-          status: "partially-available",
+          status: "available",
           name: "deploy-tools",
           version: "1.0.0",
           description: "Deployment tools for everyday releases.",
-          reasons: ["options not set"],
-          notes: ['required options "token", "region" have no default, so they are not set'],
+          options: [
+            { key: "token", title: "Token", required: true, sensitive: false, state: "not-set" },
+            { key: "region", title: "Region", required: true, sensitive: false, state: "not-set" },
+          ],
+          componentsResolved: true,
+          components: { skills: ["deploy"] },
+        },
+      },
+    },
+
+    // D-PO3-06: the record's options with their states. A default alone sets no
+    // option.
+    "installed-with-options": {
+      pi: piWithBothLoaded(),
+      message: {
+        kind: "plugin-info",
+        marketplaceName: "community-mp",
+        marketplaceScope: "user",
+        marketplaceDetails: { autoupdate: false },
+        plugin: {
+          status: "installed",
+          name: "deploy-kit",
+          version: "1.0.0",
+          description: "Deployment tools for everyday releases.",
+          options: [
+            { key: "url", title: "Server URL", required: true, sensitive: false, state: "set" },
+            { key: "mode", title: "Mode", required: false, sensitive: false, state: "not-set" },
+            {
+              key: "token",
+              title: "API token",
+              required: true,
+              sensitive: true,
+              state: "not-set",
+            },
+          ],
+          componentsResolved: true,
+          components: { skills: ["deploy"] },
+          dependencies: ["helper@community-mp"],
+        },
+      },
+    },
+
+    // D-PO1-08: a saved value does not fit its option, so the row reads
+    // `{invalid options}`, the option is not usable, and the note names the key
+    // and the rule.
+    "installed-with-refused-option": {
+      pi: piWithBothLoaded(),
+      message: {
+        kind: "plugin-info",
+        marketplaceName: "community-mp",
+        marketplaceScope: "user",
+        marketplaceDetails: { autoupdate: false },
+        plugin: {
+          status: "installed",
+          name: "deploy-kit",
+          version: "1.0.0",
+          description: "Deployment tools for everyday releases.",
+          reasons: ["invalid options"],
+          options: [
+            {
+              key: "count",
+              title: "Count",
+              required: false,
+              sensitive: false,
+              state: "not-usable",
+              reason: "count: It takes a number between 1 and 5.",
+            },
+          ],
+          notes: ["count: It takes a number between 1 and 5."],
           componentsResolved: true,
           components: { skills: ["deploy"] },
         },

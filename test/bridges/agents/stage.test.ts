@@ -25,6 +25,7 @@ import {
   commitPreparedAgents,
   prepareStagePluginAgents,
 } from "../../../extensions/pi-claude-marketplace/bridges/agents/stage.ts";
+import { resolveOptions } from "../../../extensions/pi-claude-marketplace/domain/user-config.ts";
 import { loadAgentsIndex } from "../../../extensions/pi-claude-marketplace/persistence/agents-index-io.ts";
 import { locationsFor } from "../../../extensions/pi-claude-marketplace/persistence/locations.ts";
 import { AgentOwnershipConflictError } from "../../../extensions/pi-claude-marketplace/shared/errors-bridges.ts";
@@ -55,12 +56,12 @@ const BOT_QUERY_SOURCE_HASH = createHash("sha256").update(BOT_QUERY_SOURCE).dige
 function botQueryFrontmatter(sourcePath: string, form: "adapter" | "builtin"): string {
   const selector = form === "builtin" ? "mcp:plugin_acme_db/query" : "mcp:plugin_acme_db_/query";
   const asyncWarning = form === "builtin" ? CURRENT_BUILTIN_ASYNC : CURRENT_ADAPTER_ASYNC;
-  return `---\nname: acme:bot\ndescription: Bot\naliases: pi-claude-marketplace-acme-bot\ntools: read,${selector}\nsystemPromptMode: replace\ninheritProjectContext: true\ninheritSkills: false\nadvertise: true\nasync: true\nprovenance:\n  generatedBy: pi-claude-marketplace\n  sourcePlugin: acme\n  sourceAgent: bot\n  sourcePath: ${sourcePath}\n  droppedFields: []\n  droppedTools: []\n  warnings:\n    - "${asyncWarning}"\n---\n`;
+  return `---\nname: acme:bot\ndescription: Bot\naliases: pi-claude-marketplace-acme-bot\ntools: read,${selector}\nsystemPromptMode: replace\ninheritProjectContext: true\ninheritSkills: false\nasync: true\nprovenance:\n  generatedBy: pi-claude-marketplace\n  sourcePlugin: acme\n  sourceAgent: bot\n  sourcePath: ${sourcePath}\n  droppedFields: []\n  droppedTools: []\n  warnings:\n    - "${asyncWarning}"\n---\n`;
 }
 
 /** The frontmatter block of the acme agent `name` whose only tool is `Read`. */
 function readOnlyFrontmatter(name: string, description: string, sourcePath: string): string {
-  return `---\nname: acme:${name}\ndescription: ${description}\naliases: pi-claude-marketplace-acme-${name}\ntools: read\nsystemPromptMode: replace\ninheritProjectContext: true\ninheritSkills: false\nadvertise: true\nprovenance:\n  generatedBy: pi-claude-marketplace\n  sourcePlugin: acme\n  sourceAgent: ${name}\n  sourcePath: ${sourcePath}\n  droppedFields: []\n  droppedTools: []\n  warnings: []\n---\n`;
+  return `---\nname: acme:${name}\ndescription: ${description}\naliases: pi-claude-marketplace-acme-${name}\ntools: read\nsystemPromptMode: replace\ninheritProjectContext: true\ninheritSkills: false\nprovenance:\n  generatedBy: pi-claude-marketplace\n  sourcePlugin: acme\n  sourceAgent: ${name}\n  sourcePath: ${sourcePath}\n  droppedFields: []\n  droppedTools: []\n  warnings: []\n---\n`;
 }
 
 /** An agents-index row of another plugin that records both grant forms (MGRT-01). */
@@ -145,7 +146,7 @@ describe("prepareStagePluginAgents", () => {
       pluginRoot,
       pluginDataDir,
       agentsDirs: [agentsSourceDir],
-      mcpGrantForms: { active: "none", declaredMcpServers: {} },
+      mcpGrantForms: { active: "none", declaredMcpServers: {}, memoryServers: new Set<string>() },
     });
     const leak = await commitPreparedAgents(createRemovalOps(), prepared);
 
@@ -167,6 +168,7 @@ describe("prepareStagePluginAgents", () => {
         },
       ],
       failed: [],
+      notices: [],
     });
     assert.strictEqual(await readFile(targetPath, "utf8"), `${frontmatter}\nFirst body.\n`);
     assert.deepStrictEqual(JSON.parse(await readFile(locations.agentsIndexPath, "utf8")), {
@@ -210,7 +212,11 @@ describe("prepareStagePluginAgents", () => {
       pluginRoot,
       pluginDataDir,
       agentsDirs: [agentsSourceDir],
-      mcpGrantForms: { active: "adapter", declaredMcpServers: { db: { command: "node" } } },
+      mcpGrantForms: {
+        active: "adapter",
+        declaredMcpServers: { db: { command: "node" } },
+        memoryServers: new Set<string>(),
+      },
     });
 
     // assert
@@ -270,7 +276,11 @@ describe("prepareStagePluginAgents", () => {
       pluginRoot,
       pluginDataDir,
       agentsDirs: [agentsSourceDir],
-      mcpGrantForms: { active: "builtin", declaredMcpServers: { db: { command: "node" } } },
+      mcpGrantForms: {
+        active: "builtin",
+        declaredMcpServers: { db: { command: "node" } },
+        memoryServers: new Set<string>(),
+      },
     });
     const leak = await commitPreparedAgents(createRemovalOps(), prepared);
 
@@ -318,6 +328,7 @@ describe("prepareStagePluginAgents", () => {
           db: { command: "node" },
           web: { type: "sse", url: "https://web.example/sse" },
         },
+        memoryServers: new Set<string>(),
       },
     });
 
@@ -345,13 +356,17 @@ describe("prepareStagePluginAgents", () => {
       pluginRoot,
       pluginDataDir,
       agentsDirs: [agentsSourceDir],
-      mcpGrantForms: { active: "builtin", declaredMcpServers: { db: { command: "node" } } },
+      mcpGrantForms: {
+        active: "builtin",
+        declaredMcpServers: { db: { command: "node" } },
+        memoryServers: new Set<string>(),
+      },
     });
 
     // assert
     assert.deepStrictEqual(prepared, {
       kind: "noop",
-      result: { stagedNames: [], recorded: [], warnings: [], failed: [] },
+      result: { stagedNames: [], recorded: [], warnings: [], failed: [], notices: [] },
     });
     assert.strictEqual(await exists(locations.agentsStagingDir), false);
     assert.strictEqual(await exists(locations.agentsIndexPath), false);
@@ -374,13 +389,13 @@ describe("prepareStagePluginAgents", () => {
       pluginRoot,
       pluginDataDir,
       agentsDirs: [],
-      mcpGrantForms: { active: "none", declaredMcpServers: {} },
+      mcpGrantForms: { active: "none", declaredMcpServers: {}, memoryServers: new Set<string>() },
     });
 
     // assert
     assert.deepStrictEqual(prepared, {
       kind: "noop",
-      result: { stagedNames: [], recorded: [], warnings: [], failed: [] },
+      result: { stagedNames: [], recorded: [], warnings: [], failed: [], notices: [] },
     });
     assert.strictEqual(Object.isFrozen(prepared.result.stagedNames), true);
     assert.strictEqual(Object.isFrozen(prepared.result.recorded), true);
@@ -407,14 +422,14 @@ describe("prepareStagePluginAgents", () => {
       pluginDataDir,
       agentsDirs: [agentsSourceDir],
       knownSkills: [],
-      mcpGrantForms: { active: "none", declaredMcpServers: {} },
+      mcpGrantForms: { active: "none", declaredMcpServers: {}, memoryServers: new Set<string>() },
     });
     const cleanupLeak = await commitPreparedAgents(createRemovalOps(), prepared);
 
     // assert
     assert.deepStrictEqual(prepared, {
       kind: "noop",
-      result: { stagedNames: [], recorded: [], warnings: [], failed: [] },
+      result: { stagedNames: [], recorded: [], warnings: [], failed: [], notices: [] },
     });
     assert.strictEqual(cleanupLeak, undefined);
     assert.strictEqual(await exists(locations.agentsDir), false);
@@ -455,7 +470,7 @@ describe("prepareStagePluginAgents", () => {
       pluginRoot,
       pluginDataDir,
       agentsDirs: [agentsSourceDir, generatedAgentsDir],
-      mcpGrantForms: { active: "none", declaredMcpServers: {} },
+      mcpGrantForms: { active: "none", declaredMcpServers: {}, memoryServers: new Set<string>() },
     });
 
     // assert
@@ -481,6 +496,7 @@ describe("prepareStagePluginAgents", () => {
         },
       ],
       failed: [],
+      notices: [],
     });
     assert.strictEqual(await exists(duplicateSharedPath), true);
   });
@@ -523,7 +539,6 @@ tools: read,grep
 systemPromptMode: replace
 inheritProjectContext: true
 inheritSkills: false
-advertise: true
 provenance:
   generatedBy: pi-claude-marketplace
   sourcePlugin: acme
@@ -540,12 +555,10 @@ Helper body.
 name: acme:bot
 description: A bot agent
 aliases: pi-claude-marketplace-acme-bot
-model: claude-sonnet-5-5
 tools: read,bash,edit
 systemPromptMode: replace
 inheritProjectContext: true
 inheritSkills: false
-advertise: true
 provenance:
   generatedBy: pi-claude-marketplace
   sourcePlugin: acme
@@ -573,8 +586,7 @@ You are a bot. Read from ${pluginRoot}/data and ${locations.scopeRoot}.
       pluginDataDir,
       agentsDirs: [agentsSourceDir],
       knownSkills: ["acme-helper"],
-      mapModel: true,
-      mcpGrantForms: { active: "none", declaredMcpServers: {} },
+      mcpGrantForms: { active: "none", declaredMcpServers: {}, memoryServers: new Set<string>() },
     });
 
     // assert
@@ -595,6 +607,7 @@ You are a bot. Read from ${pluginRoot}/data and ${locations.scopeRoot}.
       ],
       warnings: [],
       failed: [],
+      notices: [],
     });
     assert.deepStrictEqual(await readdir(prepared.stagingDir), [
       "pi-claude-marketplace-acme-acme-helper.md",
@@ -636,7 +649,7 @@ You are a bot. Read from ${pluginRoot}/data and ${locations.scopeRoot}.
       pluginRoot,
       pluginDataDir,
       agentsDirs: [agentsSourceDir],
-      mcpGrantForms: { active: "none", declaredMcpServers: {} },
+      mcpGrantForms: { active: "none", declaredMcpServers: {}, memoryServers: new Set<string>() },
     });
 
     // assert
@@ -654,7 +667,6 @@ tools: read
 systemPromptMode: replace
 inheritProjectContext: true
 inheritSkills: false
-advertise: true
 provenance:
   generatedBy: pi-claude-marketplace
   sourcePlugin: acme
@@ -710,7 +722,7 @@ Read \${CLAUDE_PROJECT_DIR} and ${pluginRoot}.
       skillSources: [
         { generatedName: "acme-rules", sourcePath: skillSource, targetPath: skillTarget },
       ],
-      mcpGrantForms: { active: "none", declaredMcpServers: {} },
+      mcpGrantForms: { active: "none", declaredMcpServers: {}, memoryServers: new Set<string>() },
     });
 
     // assert
@@ -725,7 +737,6 @@ tools: read
 systemPromptMode: replace
 inheritProjectContext: true
 inheritSkills: false
-advertise: true
 provenance:
   generatedBy: pi-claude-marketplace
   sourcePlugin: acme
@@ -746,7 +757,7 @@ Work in /work/app; see /skill:acme-rules.
     assert.strictEqual(await abortPreparedAgents(createRemovalOps(), prepared), undefined);
   });
 
-  test("D-PG10-13: writes the options of its input into the body and a preloaded skill", async (t) => {
+  test("D-PG10-13 / D-PO2-05: writes the options of its input into the body and a preloaded skill, and stores both texts without them", async (t) => {
     // arrange
     const tree = await createStageTree(t, "agents-stage-options-");
     await writeFile(
@@ -760,12 +771,17 @@ Work in /work/app; see /skill:acme-rules.
       "---\ndescription: The rules.\n---\nToken ${user_config.token}.\n",
     );
     const skillTarget = path.join(tree.locations.skillsTargetDir, "acme-rules");
+    const options = {
+      ...resolveOptions({}),
+      values: new Map([["mode", "fast"]]),
+      sensitive: new Set(["token"]),
+    };
 
     // act
     const prepared = await prepareStagePluginAgents(createRemovalOps(), {
       locations: tree.locations,
       cwd: tree.locations.scopeRoot,
-      options: { values: new Map([["mode", "fast"]]), sensitive: new Set(["token"]) },
+      options,
       marketplaceName: "catalog",
       pluginName: "acme",
       pluginRoot: tree.pluginRoot,
@@ -775,22 +791,198 @@ Work in /work/app; see /skill:acme-rules.
       skillSources: [
         { generatedName: "acme-rules", sourcePath: skillSource, targetPath: skillTarget },
       ],
-      mcpGrantForms: { active: "none", declaredMcpServers: {} },
+      mcpGrantForms: { active: "none", declaredMcpServers: {}, memoryServers: new Set<string>() },
     });
     assert.strictEqual(prepared.kind, "staged");
     const staged = await readFile(
       path.join(prepared.stagingDir, "pi-claude-marketplace-acme-bot.md"),
       "utf8",
     );
-    await abortPreparedAgents(createRemovalOps(), prepared);
+    await commitPreparedAgents(createRemovalOps(), prepared);
 
     // assert
+    const { agents } = await loadAgentsIndex(tree.locations);
+    assert.deepStrictEqual(
+      agents.map((row) => row.optionBody?.template),
+      [
+        `\nBot \${user_config.mode}.\n\nBase directory for this skill: ${skillTarget}\n\n` +
+          "Token ${user_config.token}.\n",
+      ],
+    );
     assert.strictEqual(
       staged.split("---\n").at(-1),
       `\nBot fast.\n\nBase directory for this skill: ${skillTarget}\n\n` +
         "Token [sensitive option 'token' not available in skill content].\n",
     );
   });
+
+  test("D-PO2-05: the index row of an agent whose text names an option stores its text without the value", async (t) => {
+    // arrange
+    const tree = await createStageTree(t, "agents-stage-option-body-");
+    await writeFile(
+      path.join(tree.agentsSourceDir, "bot.md"),
+      "---\nname: bot\ndescription: Bot\n---\nBot ${user_config.mode}.\n",
+    );
+    await writeFile(
+      path.join(tree.agentsSourceDir, "plain.md"),
+      "---\nname: plain\ndescription: Plain\n---\nPlain.\n",
+    );
+    const prepared = await prepareStagePluginAgents(createRemovalOps(), {
+      locations: tree.locations,
+      cwd: tree.locations.scopeRoot,
+      options: { ...resolveOptions({}), values: new Map([["mode", "fast"]]) },
+      marketplaceName: "catalog",
+      pluginName: "acme",
+      pluginRoot: tree.pluginRoot,
+      pluginDataDir: tree.pluginDataDir,
+      agentsDirs: [tree.agentsSourceDir],
+      knownSkills: [],
+      mcpGrantForms: { active: "none", declaredMcpServers: {}, memoryServers: new Set<string>() },
+    });
+
+    // act
+    await commitPreparedAgents(createRemovalOps(), prepared);
+
+    // assert
+    const { agents } = await loadAgentsIndex(tree.locations);
+    assert.deepStrictEqual(
+      agents.map((row) => [row.sourceAgent, Object.hasOwn(row, "optionBody"), row.optionBody]),
+      [
+        [
+          "bot",
+          true,
+          {
+            template: "\nBot ${user_config.mode}.\n",
+            writtenHash: createHash("sha256").update("\nBot fast.\n", "utf8").digest("hex"),
+          },
+        ],
+        ["plain", false, undefined],
+      ],
+    );
+  });
+
+  for (const { active, heldGrant, storesMemoryForm } of [
+    { active: "adapter", heldGrant: "mcp__plugin_acme_db_", storesMemoryForm: true },
+    { active: "none", heldGrant: "mcp__plugin_acme_db_", storesMemoryForm: true },
+    { active: "builtin", heldGrant: "mcp:plugin_acme_db", storesMemoryForm: false },
+  ] as const) {
+    test(`D-PO5-04: an active implementation of ${active} writes ${heldGrant} for a whole grant of a server without an entry`, async (t) => {
+      // arrange
+      const tree = await createStageTree(t, "agents-stage-memory-form-");
+      await writeFile(
+        path.join(tree.agentsSourceDir, "bot.md"),
+        "---\nname: bot\ndescription: Bot\ntools: Read, mcp__plugin_acme_db\n---\nBot ${user_config.mode}.\n",
+      );
+
+      // act
+      const prepared = await prepareStagePluginAgents(createRemovalOps(), {
+        locations: tree.locations,
+        cwd: tree.locations.scopeRoot,
+        options: { ...resolveOptions({}), values: new Map([["mode", "fast"]]) },
+        marketplaceName: "catalog",
+        pluginName: "acme",
+        pluginRoot: tree.pluginRoot,
+        pluginDataDir: tree.pluginDataDir,
+        agentsDirs: [tree.agentsSourceDir],
+        knownSkills: [],
+        mcpGrantForms: {
+          active,
+          declaredMcpServers: { db: { command: "node" } },
+          memoryServers: new Set(["plugin_acme_db_"]),
+        },
+      });
+      await commitPreparedAgents(createRemovalOps(), prepared);
+
+      // assert
+      const text = await readFile(
+        path.join(tree.locations.agentsDir, "pi-claude-marketplace-acme-bot.md"),
+        "utf8",
+      );
+      const { agents } = await loadAgentsIndex(tree.locations);
+      const [row] = agents;
+      assert.ok(row !== undefined);
+      const heldBlock =
+        row.memoryForm?.frontmatter ?? row.mcpForms[row.mcpImplementation]?.frontmatter;
+      assert.strictEqual(text, `${heldBlock}\nBot fast.\n`);
+      assert.deepStrictEqual(
+        text.split("\n").filter((line) => line.startsWith("tools:")),
+        [`tools: read,${heldGrant}`],
+      );
+      assert.deepStrictEqual(Object.keys(row.mcpForms).sort(), ["adapter", "builtin"]);
+      assert.match(row.mcpForms.adapter?.frontmatter ?? "", /^tools: read,mcp:plugin_acme_db_$/m);
+      assert.strictEqual(Object.hasOwn(row, "memoryForm"), storesMemoryForm);
+    });
+  }
+
+  for (const { active, notices } of [
+    {
+      active: "adapter",
+      notices: [
+        {
+          kind: "agent-grant-left-out",
+          scope: "project",
+          plugin: "acme",
+          agent: "acme:denier",
+          server: "plugin_acme_db_",
+          serverTool: "mcp__plugin_acme_db_",
+          tools: [],
+          starts: false,
+        },
+        {
+          kind: "agent-grant-left-out",
+          scope: "project",
+          plugin: "acme",
+          agent: "acme:reader",
+          server: "plugin_acme_db_",
+          serverTool: "mcp__plugin_acme_db_",
+          tools: ["query"],
+          starts: true,
+        },
+      ],
+    },
+    { active: "builtin", notices: [] },
+  ] as const) {
+    test(`D-PO5-04: a stage under ${active} gives ${notices.length} notices on left-out grants, and no warning for them`, async (t) => {
+      // arrange
+      const tree = await createStageTree(t, "agents-stage-left-out-");
+      const agentSources = {
+        denier: "tools: mcp__plugin_acme_db\ndisallowedTools: mcp__plugin_acme_db__drop",
+        reader: "tools: Read, mcp__plugin_acme_db__query",
+        writer: "tools: Write, mcp__plugin_acme_db",
+      };
+      for (const [name, grantLines] of Object.entries(agentSources)) {
+        await writeFile(
+          path.join(tree.agentsSourceDir, `${name}.md`),
+          `---\nname: ${name}\ndescription: Works.\n${grantLines}\n---\nWork.\n`,
+        );
+      }
+
+      // act
+      const { result: staged } = await prepareStagePluginAgents(createRemovalOps(), {
+        locations: tree.locations,
+        cwd: tree.locations.scopeRoot,
+        options: resolveOptions({}),
+        marketplaceName: "catalog",
+        pluginName: "acme",
+        pluginRoot: tree.pluginRoot,
+        pluginDataDir: tree.pluginDataDir,
+        agentsDirs: [tree.agentsSourceDir],
+        knownSkills: [],
+        mcpGrantForms: {
+          active,
+          declaredMcpServers: { db: { command: "node" } },
+          memoryServers: new Set(["plugin_acme_db_"]),
+        },
+      });
+
+      // assert
+      assert.deepStrictEqual(staged.notices, notices);
+      assert.deepStrictEqual(
+        staged.warnings.filter(({ message }) => message.includes("does not get")),
+        [],
+      );
+    });
+  }
 
   test("D-CF4-04: stages without reading a skill source when no agent declares skills", async (t) => {
     // arrange
@@ -823,7 +1015,7 @@ Work in /work/app; see /skill:acme-rules.
           targetPath: path.join(locations.skillsTargetDir, "acme-missing"),
         },
       ],
-      mcpGrantForms: { active: "none", declaredMcpServers: {} },
+      mcpGrantForms: { active: "none", declaredMcpServers: {}, memoryServers: new Set<string>() },
     });
 
     // assert
@@ -838,7 +1030,6 @@ tools: read
 systemPromptMode: replace
 inheritProjectContext: true
 inheritSkills: false
-advertise: true
 provenance:
   generatedBy: pi-claude-marketplace
   sourcePlugin: acme
@@ -883,7 +1074,7 @@ Bot body.
       pluginDataDir,
       agentsDirs: [agentsSourceDir],
       knownSkills: [],
-      mcpGrantForms: { active: "none", declaredMcpServers: {} },
+      mcpGrantForms: { active: "none", declaredMcpServers: {}, memoryServers: new Set<string>() },
     });
 
     // assert
@@ -908,7 +1099,6 @@ tools: read
 systemPromptMode: replace
 inheritProjectContext: true
 inheritSkills: false
-advertise: true
 provenance:
   generatedBy: pi-claude-marketplace
   sourcePlugin: acme
@@ -929,7 +1119,6 @@ tools: read
 systemPromptMode: replace
 inheritProjectContext: true
 inheritSkills: false
-advertise: true
 async: true
 provenance:
   generatedBy: pi-claude-marketplace
@@ -959,7 +1148,6 @@ Worker body.
     const noisySource = `---
 name: noisy
 description: Noisy agent
-model: future-model
 tools: Read,WebFetch
 priority: high
 ---
@@ -989,10 +1177,6 @@ Duplicate body.
         kind: "hygiene",
         message: `agent index corruption (entry dropped): ${locations.agentsIndexPath}.agents[0]: row failed schema validation (entry dropped) -- <root>: must have required properties marketplace, sourceAgent, generatedName, sourcePath, targetPath, sourceHash, droppedFields, droppedTools, warnings, mcpImplementation, mcpForms`,
       },
-      {
-        kind: "hygiene",
-        message: '[noisy] unknown model "future-model" -- omitted from generated frontmatter',
-      },
       { kind: "hygiene", message: "[noisy] dropped fields: priority" },
       { kind: "hygiene", message: "[noisy] dropped tools: WebFetch" },
       {
@@ -1011,8 +1195,7 @@ Duplicate body.
       pluginRoot,
       pluginDataDir,
       agentsDirs: [agentsSourceDir],
-      mapModel: true,
-      mcpGrantForms: { active: "none", declaredMcpServers: {} },
+      mcpGrantForms: { active: "none", declaredMcpServers: {}, memoryServers: new Set<string>() },
     });
 
     // assert
@@ -1028,6 +1211,7 @@ Duplicate body.
       ],
       warnings: expectedWarnings,
       failed: [],
+      notices: [],
     });
   });
 
@@ -1075,8 +1259,7 @@ Mixed body.
       pluginRoot,
       pluginDataDir,
       agentsDirs: [agentsSourceDir],
-      mapModel: false,
-      mcpGrantForms: { active: "none", declaredMcpServers: {} },
+      mcpGrantForms: { active: "none", declaredMcpServers: {}, memoryServers: new Set<string>() },
     });
 
     // assert
@@ -1157,7 +1340,7 @@ Review files.
       pluginRoot,
       pluginDataDir,
       agentsDirs: [agentsSourceDir],
-      mcpGrantForms: { active: "none", declaredMcpServers: {} },
+      mcpGrantForms: { active: "none", declaredMcpServers: {}, memoryServers: new Set<string>() },
     });
 
     // assert
@@ -1184,6 +1367,7 @@ Review files.
           reason: `target ${missingMarkerTarget} is missing the generated marker`,
         },
       ],
+      notices: [],
     });
   });
 
@@ -1235,7 +1419,11 @@ Review files.
           pluginRoot,
           pluginDataDir,
           agentsDirs: [agentsSourceDir],
-          mcpGrantForms: { active: "none", declaredMcpServers: {} },
+          mcpGrantForms: {
+            active: "none",
+            declaredMcpServers: {},
+            memoryServers: new Set<string>(),
+          },
         }),
       (error: unknown) => {
         assert.ok(error instanceof AgentOwnershipConflictError);
@@ -1286,7 +1474,7 @@ Review files.
       pluginRoot,
       pluginDataDir,
       agentsDirs: [agentsSourceDir],
-      mcpGrantForms: { active: "none", declaredMcpServers: {} },
+      mcpGrantForms: { active: "none", declaredMcpServers: {}, memoryServers: new Set<string>() },
     }).then(
       () => undefined,
       (reason: unknown) => reason,
@@ -1377,7 +1565,7 @@ describe("commitPreparedAgents", () => {
         pluginRoot,
         pluginDataDir,
         agentsDirs: [agentsSourceDir],
-        mcpGrantForms: { active: "none", declaredMcpServers: {} },
+        mcpGrantForms: { active: "none", declaredMcpServers: {}, memoryServers: new Set<string>() },
       });
       assert.strictEqual(prepared.kind, "staged");
       const frontmatter = readOnlyFrontmatter("acme-reviewer", "Prefixed reviewer", sourcePath);
@@ -1440,7 +1628,7 @@ describe("commitPreparedAgents", () => {
         pluginRoot,
         pluginDataDir,
         agentsDirs: [agentsSourceDir],
-        mcpGrantForms: { active: "none", declaredMcpServers: {} },
+        mcpGrantForms: { active: "none", declaredMcpServers: {}, memoryServers: new Set<string>() },
       });
       const retryLeak = await commitPreparedAgents(createRemovalOps(), retried);
 
@@ -1468,6 +1656,7 @@ describe("commitPreparedAgents", () => {
         })),
         warnings: [],
         failed: [],
+        notices: [],
       });
       assert.deepStrictEqual((await readdir(locations.agentsDir)).sort(), expectedFileNames.sort());
       assert.strictEqual(await readFile(newTarget, "utf8"), `${frontmatter}\nPrefixed body.\n`);
@@ -1598,7 +1787,7 @@ describe("commitPreparedAgents", () => {
         pluginRoot,
         pluginDataDir,
         agentsDirs: [agentsSourceDir],
-        mcpGrantForms: { active: "none", declaredMcpServers: {} },
+        mcpGrantForms: { active: "none", declaredMcpServers: {}, memoryServers: new Set<string>() },
       });
       assert.strictEqual(prepared.kind, "staged");
       await occupyAfter(newTarget);
@@ -1663,7 +1852,6 @@ tools: read,grep
 systemPromptMode: replace
 inheritProjectContext: true
 inheritSkills: false
-advertise: true
 provenance:
   generatedBy: pi-claude-marketplace
   sourcePlugin: acme
@@ -1678,12 +1866,10 @@ provenance:
 name: acme:bot
 description: A bot agent
 aliases: pi-claude-marketplace-acme-bot
-model: claude-sonnet-5-5
 tools: read,bash,edit
 systemPromptMode: replace
 inheritProjectContext: true
 inheritSkills: false
-advertise: true
 provenance:
   generatedBy: pi-claude-marketplace
   sourcePlugin: acme
@@ -1742,8 +1928,7 @@ provenance:
       pluginDataDir,
       agentsDirs: [agentsSourceDir],
       knownSkills: ["acme-helper"],
-      mapModel: true,
-      mcpGrantForms: { active: "none", declaredMcpServers: {} },
+      mcpGrantForms: { active: "none", declaredMcpServers: {}, memoryServers: new Set<string>() },
     });
 
     // act
@@ -1839,7 +2024,7 @@ provenance:
       pluginRoot,
       pluginDataDir,
       agentsDirs: [agentsSourceDir],
-      mcpGrantForms: { active: "none", declaredMcpServers: {} },
+      mcpGrantForms: { active: "none", declaredMcpServers: {}, memoryServers: new Set<string>() },
     });
 
     // act
@@ -1931,7 +2116,11 @@ provenance:
       pluginRoot,
       pluginDataDir,
       agentsDirs: [agentsSourceDir],
-      mcpGrantForms: { active: "adapter", declaredMcpServers: { db: { command: "node" } } },
+      mcpGrantForms: {
+        active: "adapter",
+        declaredMcpServers: { db: { command: "node" } },
+        memoryServers: new Set<string>(),
+      },
     });
 
     // act
@@ -1980,7 +2169,11 @@ provenance:
       pluginRoot,
       pluginDataDir,
       agentsDirs: [agentsSourceDir],
-      mcpGrantForms: { active: "builtin", declaredMcpServers: { db: { command: "node" } } },
+      mcpGrantForms: {
+        active: "builtin",
+        declaredMcpServers: { db: { command: "node" } },
+        memoryServers: new Set<string>(),
+      },
     });
 
     // act
@@ -2042,12 +2235,12 @@ provenance:
       createRemovalOps(),
       await prepareStagePluginAgents(createRemovalOps(), {
         ...stageInput,
-        mcpGrantForms: { active: "builtin", declaredMcpServers },
+        mcpGrantForms: { active: "builtin", declaredMcpServers, memoryServers: new Set<string>() },
       }),
     );
     const prepared = await prepareStagePluginAgents(createRemovalOps(), {
       ...stageInput,
-      mcpGrantForms: { active: "adapter", declaredMcpServers },
+      mcpGrantForms: { active: "adapter", declaredMcpServers, memoryServers: new Set<string>() },
     });
 
     // act
@@ -2136,7 +2329,7 @@ provenance:
       pluginRoot,
       pluginDataDir,
       agentsDirs: [agentsSourceDir],
-      mcpGrantForms: { active: "none", declaredMcpServers: {} },
+      mcpGrantForms: { active: "none", declaredMcpServers: {}, memoryServers: new Set<string>() },
     });
 
     // act
@@ -2214,7 +2407,7 @@ provenance:
       pluginRoot,
       pluginDataDir,
       agentsDirs: [agentsSourceDir],
-      mcpGrantForms: { active: "none", declaredMcpServers: {} },
+      mcpGrantForms: { active: "none", declaredMcpServers: {}, memoryServers: new Set<string>() },
     });
     assert.strictEqual(prepared.kind, "staged");
     await rm(previousTarget);
@@ -2268,7 +2461,7 @@ provenance:
       pluginRoot,
       pluginDataDir,
       agentsDirs: [agentsSourceDir],
-      mcpGrantForms: { active: "none", declaredMcpServers: {} },
+      mcpGrantForms: { active: "none", declaredMcpServers: {}, memoryServers: new Set<string>() },
     });
     assert.strictEqual(prepared.kind, "staged");
     await mkdir(locations.agentsDir, { recursive: true });
@@ -2318,7 +2511,7 @@ provenance:
       pluginRoot,
       pluginDataDir,
       agentsDirs: [agentsSourceDir],
-      mcpGrantForms: { active: "none", declaredMcpServers: {} },
+      mcpGrantForms: { active: "none", declaredMcpServers: {}, memoryServers: new Set<string>() },
     });
     assert.strictEqual(prepared.kind, "staged");
     await mkdir(locations.agentsDir, { recursive: true });
@@ -2425,7 +2618,7 @@ provenance:
       pluginRoot,
       pluginDataDir,
       agentsDirs: [agentsSourceDir],
-      mcpGrantForms: { active: "none", declaredMcpServers: {} },
+      mcpGrantForms: { active: "none", declaredMcpServers: {}, memoryServers: new Set<string>() },
     });
 
     // act
@@ -2507,7 +2700,7 @@ provenance:
       pluginRoot,
       pluginDataDir,
       agentsDirs: [agentsSourceDir],
-      mcpGrantForms: { active: "none", declaredMcpServers: {} },
+      mcpGrantForms: { active: "none", declaredMcpServers: {}, memoryServers: new Set<string>() },
     });
 
     // act
@@ -2574,7 +2767,7 @@ provenance:
       pluginRoot,
       pluginDataDir,
       agentsDirs: [agentsSourceDir],
-      mcpGrantForms: { active: "none", declaredMcpServers: {} },
+      mcpGrantForms: { active: "none", declaredMcpServers: {}, memoryServers: new Set<string>() },
     });
     assert.strictEqual(prepared.kind, "staged");
 
@@ -2645,7 +2838,7 @@ provenance:
       pluginRoot,
       pluginDataDir,
       agentsDirs: [agentsSourceDir],
-      mcpGrantForms: { active: "none", declaredMcpServers: {} },
+      mcpGrantForms: { active: "none", declaredMcpServers: {}, memoryServers: new Set<string>() },
     });
     assert.strictEqual(prepared.kind, "staged");
 
@@ -2689,7 +2882,7 @@ describe("assertAgentCommitTargets", () => {
       pluginRoot,
       pluginDataDir,
       agentsDirs: [],
-      mcpGrantForms: { active: "none", declaredMcpServers: {} },
+      mcpGrantForms: { active: "none", declaredMcpServers: {}, memoryServers: new Set<string>() },
     });
 
     // act
@@ -2725,7 +2918,7 @@ describe("assertAgentCommitTargets", () => {
       pluginRoot,
       pluginDataDir,
       agentsDirs: [agentsSourceDir],
-      mcpGrantForms: { active: "none", declaredMcpServers: {} },
+      mcpGrantForms: { active: "none", declaredMcpServers: {}, memoryServers: new Set<string>() },
     });
     assert.strictEqual(prepared.kind, "staged");
 
@@ -2765,7 +2958,7 @@ describe("abortPreparedAgents", () => {
       pluginRoot,
       pluginDataDir,
       agentsDirs: [],
-      mcpGrantForms: { active: "none", declaredMcpServers: {} },
+      mcpGrantForms: { active: "none", declaredMcpServers: {}, memoryServers: new Set<string>() },
     });
 
     // act
@@ -2796,7 +2989,7 @@ describe("abortPreparedAgents", () => {
       pluginRoot,
       pluginDataDir,
       agentsDirs: [agentsSourceDir],
-      mcpGrantForms: { active: "none", declaredMcpServers: {} },
+      mcpGrantForms: { active: "none", declaredMcpServers: {}, memoryServers: new Set<string>() },
     });
     assert.strictEqual(prepared.kind, "staged");
 

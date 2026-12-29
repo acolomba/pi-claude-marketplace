@@ -24,9 +24,12 @@ import type {
   PluginInfoComponentsResolved,
   PluginInfoMessage,
   PluginInfoRow,
+  PluginOptionGroup,
+  PluginOptionState,
   PluginStatus,
   RenderedMcpConfigNotice,
   RetainedWorkflowStaging,
+  UnsetOptionCount,
   RevisionMoveFields,
   VersionCommits,
 } from "./notification-types.ts";
@@ -220,6 +223,12 @@ function wireRawSurface(
         kind: surface.kind,
         ...wireAutoapplyStatus(surface),
       };
+    case "plugin-options":
+      return {
+        ...envelope,
+        kind: surface.kind,
+        ...wirePluginOptions(surface),
+      };
     case "diagnostic":
       return { ...envelope, kind: surface.kind, header: surface.header, lines: [...surface.lines] };
     case "async-rewake-summary":
@@ -283,6 +292,35 @@ function wireAutoapplyStatus(surface: Extract<ResolvedRawSurface, { kind: "autoa
   };
 }
 
+function wirePluginOptions(surface: Extract<ResolvedRawSurface, { kind: "plugin-options" }>) {
+  return "plugins" in surface
+    ? { plugins: surface.plugins.map(wirePluginOptionGroup) }
+    : wirePluginOptionGroup(surface);
+}
+
+/** Copies only the id, scopes and declared option states of one plugin. */
+function wirePluginOptionGroup(group: PluginOptionGroup) {
+  return {
+    plugin: group.plugin,
+    lists: group.lists.map((list) => ({
+      scopes: [...list.scopes],
+      options: list.options.map((option) => wirePluginOption(option)),
+    })),
+  };
+}
+
+/** D-PO3-05: one option of a plugin, field by field, so no other member goes out (D-PO1-09). */
+function wirePluginOption(option: PluginOptionState) {
+  return {
+    key: option.key,
+    title: option.title,
+    required: option.required,
+    sensitive: option.sensitive,
+    state: option.state,
+    ...("reason" in option && { reason: option.reason }),
+  };
+}
+
 /** D-PL8-10 / D-03: one updated install, field by field (WIRE-04). */
 function wireBackgroundUpdatePlugin(plugin: BackgroundUpdatePlugin) {
   return {
@@ -301,25 +339,63 @@ function wireNotice(notice: RenderedMcpConfigNotice) {
     case "left-unchanged":
       return { kind: notice.kind, scope: notice.scope, file: notice.file };
     case "override-kept":
+    case "entry-fields-dropped":
+      return { kind: notice.kind, ...wireEntrySubject(notice), fields: [...notice.fields] };
     case "tool-rules-unenforced":
       return { kind: notice.kind, ...wireNoticeSubject(notice), fields: [...notice.fields] };
     case "variables-missing":
     case "credentials-blanked":
       return { kind: notice.kind, ...wireNoticeSubject(notice), names: [...notice.names] };
     case "ca-file-removed":
-      return { kind: notice.kind, ...wireNoticeSubject(notice), reason: notice.reason };
+      return { kind: notice.kind, ...wireEntrySubject(notice), reason: notice.reason };
+    case "server-name-taken":
+      return { kind: notice.kind, ...wireNoticeSubject(notice), holder: notice.holder };
+    case "agent-grant-left-out":
+      return {
+        kind: notice.kind,
+        scope: notice.scope,
+        plugin: notice.plugin,
+        server: notice.server,
+        agent: notice.agent,
+        serverTool: notice.serverTool,
+        tools: [...notice.tools],
+        starts: notice.starts,
+      };
+    case "agent-not-updated":
+      return {
+        kind: notice.kind,
+        scope: notice.scope,
+        plugin: notice.plugin,
+        agent: notice.agent,
+      };
     case "option-blocked":
       return {
         kind: notice.kind,
         ...wireNoticeSubject(notice),
+        marketplace: notice.marketplace,
         names: [...notice.names],
         reason: notice.reason,
+        ...(notice.undeclared === undefined ? {} : { undeclared: [...notice.undeclared] }),
       };
   }
 }
 
-function wireNoticeSubject(notice: Extract<RenderedMcpConfigNotice, { readonly plugin: string }>) {
+type McpServerNotice = Extract<RenderedMcpConfigNotice, { readonly server: string }>;
+
+function wireEntrySubject(notice: Extract<McpServerNotice, { readonly file: string }>) {
   return { scope: notice.scope, file: notice.file, plugin: notice.plugin, server: notice.server };
+}
+
+/** D-PO5-03: `file` is left out for a server that has no entry in it. */
+function wireNoticeSubject(
+  notice: Exclude<McpServerNotice, { readonly kind: "agent-grant-left-out" }>,
+) {
+  return {
+    scope: notice.scope,
+    ...(notice.file === undefined ? {} : { file: notice.file }),
+    plugin: notice.plugin,
+    server: notice.server,
+  };
 }
 
 /** D-04: the cascade payload, with its advisory lines and retained workflows. */
@@ -336,6 +412,7 @@ function wireCascade(
     ...needsApplyField(presentation.envelope.needsApply),
     marketplaces: toWireMarketplaces(presentation.marketplaces),
     ...wireAdvisories(presentation),
+    ...unsetOptionsField(presentation.unsetOptions),
   };
 }
 
@@ -404,6 +481,15 @@ function noOpField(noOp: boolean): { readonly noOp?: true } {
 /** APL-04 / D-14: `needsApply` is present only when a pending list holds a change. */
 function needsApplyField(needsApply: boolean): { readonly needsApply?: true } {
   return needsApply ? { needsApply: true } : {};
+}
+
+/** D-PO3-02: `unsetOptions` is present only when an install leaves options unset. */
+function unsetOptionsField(unset: UnsetOptionCount | undefined): {
+  readonly unsetOptions?: UnsetOptionCount;
+} {
+  return unset === undefined
+    ? {}
+    : { unsetOptions: { count: unset.count, required: unset.required } };
 }
 
 function wireTally(tally: ResolvedTally) {
@@ -571,6 +657,9 @@ function wirePluginInfoRow(plugin: PluginInfoRow, message: PluginInfoMessage) {
     ...(plugin.description === undefined ? {} : { description: plugin.description }),
     ...(plugin.notes === undefined ? {} : { notes: [...plugin.notes] }),
     ...(plugin.dependencies === undefined ? {} : { dependencies: [...plugin.dependencies] }),
+    ...(plugin.options === undefined
+      ? {}
+      : { options: plugin.options.map((option) => wirePluginOption(option)) }),
     ...wireClone(plugin.clone),
   };
   return plugin.componentsResolved
@@ -646,6 +735,7 @@ const CATALOGUE_STATUS = {
   reinstalled: false,
   uninstalled: false,
   disabled: false,
+  configured: false,
   upgradable: false,
   "partially-installed": false,
   "partially-upgradable": false,
@@ -718,6 +808,7 @@ function settledWireVersion(
     case "installed":
     case "uninstalled":
     case "disabled":
+    case "configured":
     case "available":
     case "remote":
     case "unavailable":

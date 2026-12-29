@@ -171,6 +171,24 @@ export interface LocalGitPublication {
 export type PublishedMarketplace =
   PathPublication | GitPublication | HostedPublication | LocalGitPublication;
 
+/**
+ * Returns the key of the saved options of the plugin `id`, `<plugin>@<marketplace>`,
+ * whose marketplace a scenario published as a local folder: the plugin name and
+ * that folder (D-PO-06).
+ */
+export function savedOptionsKey(
+  id: string,
+  published: (marketplace: string) => PublishedMarketplace,
+): string {
+  const at = id.lastIndexOf("@");
+  const { kind, root } = published(id.slice(at + 1));
+  if (kind !== "dir" && kind !== "file") {
+    throw new Error(`${id} comes from no local folder, so its key is not the folder`);
+  }
+
+  return `${id.slice(0, at)}@${root}`;
+}
+
 /** Has the git host serve the manifest of `published` as it is in the work tree now. */
 async function serveHostedManifest(published: HostedPublication): Promise<void> {
   const bytes = await readFile(published.manifestPath);
@@ -375,32 +393,44 @@ const OFFICIAL_NAME = "claude-plugins-official";
 
 /**
  * Publishes the marketplace `name` at `sites` as a github source that offers
- * no plugin, served by the git host as `anthropics/<name>`, so it may declare
- * a name Claude Code reserves for that organization. It fails when its work
+ * no plugin, served by the git host as `<owner>/<name>`. It fails when its work
  * tree or its repository exists already.
  */
-export async function publishAnthropicsMarketplace(
+export async function publishOwnerMarketplace(
   sites: PublicationSites,
   name: string,
+  owner: string,
 ): Promise<GitPublication> {
   const { gitHost } = sites;
   const root = path.join(sites.marketplacesRoot, name);
   const manifestPath = path.join(root, ".claude-plugin", "marketplace.json");
-  const bareRepository = gitHost.repositoryPath(name, ANTHROPICS_OWNER);
+  const bareRepository = gitHost.repositoryPath(name, owner);
   await requireAbsent(root, name);
-  await requireAbsent(bareRepository, `${ANTHROPICS_OWNER}/${name}`);
+  await requireAbsent(bareRepository, `${owner}/${name}`);
   await writeMarketplace(root, name, [], manifestPath);
   await publishGitRepository(root, bareRepository, gitHost.gitHome);
   return {
     kind: "github",
     root,
-    source: gitHost.repositoryShorthand(name, ANTHROPICS_OWNER),
+    source: gitHost.repositoryShorthand(name, owner),
     manifestPath,
-    owner: ANTHROPICS_OWNER,
+    owner,
     repository: name,
     bareRepository,
     gitHome: gitHost.gitHome,
   };
+}
+
+/**
+ * Publishes the marketplace `name` as `publishOwnerMarketplace` does, for the
+ * owner `anthropics`, so it may declare a name Claude Code reserves for that
+ * organization.
+ */
+export function publishAnthropicsMarketplace(
+  sites: PublicationSites,
+  name: string,
+): Promise<GitPublication> {
+  return publishOwnerMarketplace(sites, name, ANTHROPICS_OWNER);
 }
 
 /**

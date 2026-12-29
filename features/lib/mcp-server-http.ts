@@ -1,17 +1,17 @@
 /**
- * @fileoverview The loopback Streamable HTTP MCP server that stands in for a
- * plugin's remote one (D-CF6-06).
+ * @fileoverview The loopback HTTP MCP server that stands in for a plugin's
+ * remote one, over Streamable HTTP or over SSE (D-CF6-06).
  *
  * A step starts it on `127.0.0.1` before the plugin's `.mcp.json` names its
  * URL, and the scenario's release closes it. It answers the JSON-RPC requests
  * pi-mcp-adapter's MCP client sends in plain JSON, a notification with `202`,
  * a `POST` body that holds no JSON-RPC message with `400` and a JSON-RPC parse
  * error, and any other HTTP method with `405`, which the client accepts for its
- * optional event stream. It lists one `echo` tool and answers a `tools/call`
- * with `echo:<text>`. It appends every request it receives, with its HTTP
- * method, its JSON-RPC method and params, and its headers, to
- * `<harness dir>/mcp-server-http-requests.jsonl`, so a scenario sees the
- * headers the server received. The profile Pi creates the harness directory
+ * optional event stream. Over SSE, a GET opens the stream. It lists one `echo` tool and answers a `tools/call`
+ * with `echo:<text>`. It answers at every path. It appends every request it
+ * receives, with its HTTP method, its path and query, its JSON-RPC method and
+ * params, and its headers, to `<harness dir>/mcp-server-http-requests.jsonl`,
+ * so a scenario sees the address and the headers the server received. The profile Pi creates the harness directory
  * before it starts, and every request comes from that Pi, so the server never
  * creates it. This module registers nothing.
  */
@@ -30,12 +30,13 @@ const REQUESTS_FILE = "mcp-server-http-requests.jsonl";
 
 /**
  * One request an HTTP MCP server received, as it logged it: the server's
- * name, the HTTP method, the JSON-RPC method and params of a POST body, and
- * every header, by its lower-case name.
+ * name, the HTTP method, the path and query as sent, the JSON-RPC method and
+ * params of a POST body, and every header, by its lower-case name.
  */
 export interface McpHttpRequest {
   readonly server: string;
   readonly httpMethod: string;
+  readonly pathAndQuery: string;
   readonly rpcMethod?: string;
   readonly params?: unknown;
   readonly headers: Readonly<Record<string, string>>;
@@ -125,14 +126,21 @@ function isStringRecord(value: unknown): value is Readonly<Record<string, string
 
 // A logged line as a request, failing on a line this module did not write.
 function loggedRequest(line: unknown): McpHttpRequest {
-  const { server, httpMethod, rpcMethod, params, headers } = isRecord(line) ? line : {};
-  if (typeof server !== "string" || typeof httpMethod !== "string" || !isStringRecord(headers)) {
+  const fields = isRecord(line) ? line : {};
+  const { server, httpMethod, pathAndQuery, rpcMethod, params, headers } = fields;
+  if (
+    typeof server !== "string" ||
+    typeof httpMethod !== "string" ||
+    typeof pathAndQuery !== "string" ||
+    !isStringRecord(headers)
+  ) {
     throw new Error(`invalid HTTP MCP server request record: ${JSON.stringify(line)}`);
   }
 
   return {
     server,
     httpMethod,
+    pathAndQuery,
     ...(typeof rpcMethod === "string" ? { rpcMethod } : {}),
     ...(params === undefined ? {} : { params }),
     headers,
@@ -148,24 +156,37 @@ export async function readMcpHttpRequests(harness: string): Promise<McpHttpReque
   return (logs.get(REQUESTS_FILE) ?? []).map(loggedRequest);
 }
 
-/** The loopback Streamable HTTP MCP server of one scenario. */
+/** How a server answers: in the response of a `POST`, or on an event stream. */
+export type McpHttpTransport = "http" | "sse";
+
+/** The loopback HTTP MCP server of one scenario. */
 export class McpHttpServer {
   /** The URL a plugin's `.mcp.json` names: `http://127.0.0.1:<port>/mcp`. */
   readonly url: string;
   private readonly server: Server;
   private readonly name: string;
   private readonly log: string;
+  private readonly transport: McpHttpTransport;
+  // The open event streams, each at the index its message address names.
+  private readonly streams: ServerResponse[] = [];
   // The log appends, chained so the lines keep the order the requests came in.
   // A failed append never rejects the chain, so later requests still log.
   private appended: Promise<void> = Promise.resolve();
   // What went wrong while answering a request, which `close` reports.
   private readonly failures: unknown[] = [];
 
-  private constructor(server: Server, url: string, name: string, log: string) {
+  private constructor(
+    server: Server,
+    url: string,
+    name: string,
+    log: string,
+    transport: McpHttpTransport,
+  ) {
     this.server = server;
     this.url = url;
     this.name = name;
     this.log = log;
+    this.transport = transport;
     server.on("request", (request: IncomingMessage, response: ServerResponse) => {
       this.answer(request, response).catch((error: unknown) => {
         this.failed(request, response, error);
@@ -177,7 +198,11 @@ export class McpHttpServer {
    * Starts the server `name` of the sandbox home `home` on a free port of
    * `127.0.0.1`, and rejects when it cannot listen there.
    */
-  static async start(home: string, name: string): Promise<McpHttpServer> {
+  static async start(
+    home: string,
+    name: string,
+    transport: McpHttpTransport = "http",
+  ): Promise<McpHttpServer> {
     const server = createServer();
     await new Promise<void>((resolve, reject) => {
       server.once("error", reject);
@@ -193,7 +218,8 @@ export class McpHttpServer {
     }
 
     const url = `http://${LOOPBACK}:${String(address.port)}/mcp`;
-    return new McpHttpServer(server, url, name, path.join(harnessDirectory(home), REQUESTS_FILE));
+    const log = path.join(harnessDirectory(home), REQUESTS_FILE);
+    return new McpHttpServer(server, url, name, log, transport);
   }
 
   /**
@@ -234,6 +260,32 @@ export class McpHttpServer {
     }
   }
 
+  // Opens an event stream, whose first event names the address for its messages.
+  private openStream(response: ServerResponse): void {
+    const index = this.streams.push(response) - 1;
+    response
+      .writeHead(200, { "content-type": "text/event-stream" })
+      .write(`event: endpoint\ndata: ${new URL(this.url).pathname}?stream=${String(index)}\n\n`);
+  }
+
+  // Sends the answer to a message in the response, or on the message's stream.
+  private reply(request: IncomingMessage, response: ServerResponse, text: string): void {
+    if (this.transport === "http") {
+      response.writeHead(200, { "content-type": "application/json" }).end(text);
+      return;
+    }
+
+    const index = new URL(request.url ?? "", this.url).searchParams.get("stream");
+    const stream = index === null ? undefined : this.streams[Number(index)];
+    if (stream === undefined) {
+      response.writeHead(400).end();
+      return;
+    }
+
+    response.writeHead(202).end();
+    stream.write(`event: message\ndata: ${text}\n\n`);
+  }
+
   private async answer(request: IncomingMessage, response: ServerResponse): Promise<void> {
     const httpMethod = request.method ?? "";
     const headers = headersOf(request);
@@ -250,6 +302,7 @@ export class McpHttpServer {
       const record = {
         server: this.name,
         httpMethod,
+        pathAndQuery: request.url,
         rpcMethod: message?.method,
         params: message?.params,
         headers,
@@ -262,7 +315,9 @@ export class McpHttpServer {
       () => undefined,
     );
     const message = await entry;
-    if (body === undefined) {
+    if (this.transport === "sse" && httpMethod === "GET") {
+      this.openStream(response);
+    } else if (body === undefined) {
       response.writeHead(405).end();
     } else if (message === undefined) {
       response.writeHead(400, { "content-type": "application/json" }).end(PARSE_ERROR);
@@ -270,9 +325,7 @@ export class McpHttpServer {
       response.writeHead(202).end();
     } else {
       const result = resultOf(message.method, message.params);
-      response
-        .writeHead(200, { "content-type": "application/json" })
-        .end(JSON.stringify({ jsonrpc: "2.0", id: message.id, result }));
+      this.reply(request, response, JSON.stringify({ jsonrpc: "2.0", id: message.id, result }));
     }
   }
 }

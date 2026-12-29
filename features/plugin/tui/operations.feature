@@ -392,7 +392,6 @@ Feature: Plugin TUI operations
       Scope: Project (this repository)
       Configuration: (x) Base  ( ) Local
       [ ] Partial (omit unsupported components)
-      [ ] Map model (Claude to Pi)
       ❯ Install
       Changes applied. Reload now ^R
       """

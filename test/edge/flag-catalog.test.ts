@@ -31,9 +31,12 @@ import test from "node:test";
 
 import {
   completionFlagEntries,
+  CONFIG_FLAG,
   DRY_RUN_FLAG,
   isCatalogVerb,
   KEEP_DATA_FLAG,
+  holdsConfigFlag,
+  isConfigFlag,
   LIMIT_FLAG,
   parseFlagNames,
   passThroughFlagNames,
@@ -66,6 +69,7 @@ const EXPECTED_CATALOG_VERBS = [
   "fetch",
   "enable",
   "disable",
+  "configure",
   "pending",
   "apply",
   "reset",
@@ -131,6 +135,44 @@ test("WR-01 / SRCH-09: LIMIT_FLAG is the name search parses for its limit", () =
   assert.strictEqual(LIMIT_FLAG, expectedLimitFlag);
   assert.ok(parseNames.has(LIMIT_FLAG));
 });
+
+for (const { argument, isConfig } of [
+  { argument: "--config", isConfig: true },
+  { argument: "--config=mode=slow", isConfig: true },
+  { argument: "--config mode=slow", isConfig: true },
+  { argument: "--config\tmode=slow", isConfig: true },
+  { argument: "--configure", isConfig: false },
+  { argument: "--config-file=mode", isConfig: false },
+  { argument: "mode=--config", isConfig: false },
+  { argument: "config", isConfig: false },
+]) {
+  test(`D-PO3-03: isConfigFlag gives ${isConfig} for ${JSON.stringify(argument)}`, () => {
+    // act
+    const answer = isConfigFlag(argument);
+
+    // assert
+    assert.strictEqual(answer, isConfig);
+  });
+}
+
+for (const { argument, holds } of [
+  { argument: "--config mode=slow", holds: true },
+  { argument: "demo@tools --config mode=slow", holds: true },
+  { argument: "demo@tools\t--config=mode=slow", holds: true },
+  { argument: "demo@tools\n--config", holds: true },
+  { argument: "demo@tools--config mode=slow", holds: false },
+  { argument: "./my --configs/dir", holds: false },
+  { argument: "./my --config-files", holds: false },
+  { argument: "./my files", holds: false },
+]) {
+  test(`D-PO1-09: holdsConfigFlag gives ${holds} for ${JSON.stringify(argument)}`, () => {
+    // act
+    const answer = holdsConfigFlag(argument);
+
+    // assert
+    assert.strictEqual(answer, holds);
+  });
+}
 
 test("completionFlagEntries carries the description of a single-entry verb through to the candidate", () => {
   // arrange
@@ -294,6 +336,27 @@ test("WR-01 / D-NBC-01: RESET_KEEP_DATA_FLAG is the one name reset passes throug
   // assert
   assert.deepStrictEqual(passThroughNames, expectedPassThroughNames);
   assert.deepStrictEqual(entries, expectedEntries);
+});
+
+test("D-PO3-03: install parses and offers CONFIG_FLAG, and passes it to no scanner that update shares", () => {
+  // act
+  const offered = completionFlagEntries("install").at(-1);
+  const verbs = (["install", "update"] as const).map((verb) => ({
+    verb,
+    parses: parseFlagNames(verb).has("--config"),
+    passes: passThroughFlagNames(verb).includes("--config"),
+  }));
+
+  // assert
+  assert.strictEqual(CONFIG_FLAG, "--config");
+  assert.deepStrictEqual(offered, {
+    name: "--config",
+    description: "Set an option of the plugin, KEY=VALUE",
+  });
+  assert.deepStrictEqual(verbs, [
+    { verb: "install", parses: true, passes: false },
+    { verb: "update", parses: false, passes: false },
+  ]);
 });
 
 test("passThroughFlagNames keeps the remaining parse-accepted flags in catalog declaration order", () => {

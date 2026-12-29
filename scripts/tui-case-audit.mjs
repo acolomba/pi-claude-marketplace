@@ -454,9 +454,7 @@ export async function runAudit(visual, rows, [mode, directory, ...rest]) {
       fresh,
       focused ? JSON.parse(await readFile(ledger, "utf8")) : [],
     );
-    process.stdout.write(
-      "[\n" + entries.map((entry) => "  " + JSON.stringify(entry)).join(",\n") + "\n]\n",
-    );
+    process.stdout.write(JSON.stringify(entries, null, 2) + "\n");
     return;
   }
 

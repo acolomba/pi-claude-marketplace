@@ -9,7 +9,7 @@ import {
   inPlaceManifestBoundary,
 } from "../../domain/manifest-containment.ts";
 import { resolveStrict } from "../../domain/plugin-resolver.ts";
-import { parsePluginSource } from "../../domain/source.ts";
+import { parseEntrySource } from "../../domain/source.ts";
 import { declaredVersionWithPin, shaVersion } from "../../domain/version.ts";
 
 import { makePresenceProbe } from "./git-source-probe.ts";
@@ -38,7 +38,7 @@ export type ListCandidate =
 type GitPluginSource = Parameters<ReturnType<typeof makePresenceProbe>>[0];
 
 function isGitPluginSource(
-  parsedSource: ReturnType<typeof parsePluginSource>,
+  parsedSource: ReturnType<typeof parseEntrySource>,
 ): parsedSource is GitPluginSource {
   return (
     parsedSource.kind === "url" ||
@@ -56,7 +56,7 @@ export async function resolveListCandidate(
   >,
   locations: ScopedLocations,
 ): Promise<ListCandidate> {
-  const parsedSource = parsePluginSource(manifestEntry.source);
+  const parsedSource = parseEntrySource(manifestEntry.source);
   if (!isGitPluginSource(parsedSource)) {
     const resolved = await resolveStrict(manifestEntry, marketplaceContext);
     if (resolved.state === "unavailable") {

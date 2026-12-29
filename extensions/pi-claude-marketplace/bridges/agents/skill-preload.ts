@@ -8,14 +8,16 @@
 // skipped, and so is a plugin skill with neither a `description` nor a
 // `when_to_use`. pi-subagents hands a child only a skill's name and path, so
 // the agents bridge writes the content into the agent itself; the converter
-// places it after the agent body (a Pi gap: pi-subagents has no hook on a
-// child's first message, where Claude Code puts it).
+// places it after the agent body. Claude Code puts it into the agent's first
+// message, and nothing here writes into the first message of a child.
 //
 // The text comes from the skill's plugin source, never from the staged copy:
 // an update or reinstall prepares every bridge before any commits, so the
 // staged copy may still hold the previous version. The body gets the skills
 // bridge's two transforms in its order: same-plugin references, then the
-// Claude variables, with `${CLAUDE_SKILL_DIR}` at the staged skill folder.
+// path variables, with `${CLAUDE_SKILL_DIR}` at the staged skill folder. An
+// option reference stays as written, because the text becomes a part of the
+// agent's template, which `./option-body.ts` fills (D-PO2-05).
 
 import { readFile } from "node:fs/promises";
 import path from "node:path";
@@ -23,12 +25,11 @@ import path from "node:path";
 import { parseSkillSourceFrontmatter } from "../../domain/skill-source-frontmatter.ts";
 import { rewriteMarkdownReferences } from "../../domain/skill-tokens.ts";
 import { stripBom } from "../../shared/bom.ts";
-import { substituteClaudeContent } from "../../shared/vars.ts";
+import { substituteClaudeVars } from "../../shared/vars.ts";
 
 import { preloadedSkillNames } from "./convert.ts";
 
 import type { InstalledReferenceNames } from "../../domain/skill-tokens.ts";
-import type { ClaudeContentOptions } from "../../shared/vars.ts";
 import type { AgentSkillSource, DiscoveredAgent, SkillPreload } from "./types.ts";
 
 /** The arguments of `readSkillPreloads`. */
@@ -42,8 +43,6 @@ export interface ReadSkillPreloadsInput {
   /** SUB-02: present only for a project-scope install. */
   readonly projectDir?: string | undefined;
   readonly referenceNames: InstalledReferenceNames;
-  /** D-PG10-13: the options a preloaded skill is filled with, as the skill's own staging. */
-  readonly options: ClaudeContentOptions | undefined;
 }
 
 /**
@@ -96,16 +95,12 @@ function skillPreload(
   }
 
   const rewritten = rewriteMarkdownReferences(body.trim(), input.pluginName, input.referenceNames);
-  const substituted = substituteClaudeContent(
-    rewritten,
-    {
-      pluginRoot: input.pluginRoot,
-      pluginData: input.pluginDataDir,
-      skillDir: row.targetPath,
-      projectDir: input.projectDir,
-    },
-    input.options,
-  );
+  const substituted = substituteClaudeVars(rewritten, {
+    pluginRoot: input.pluginRoot,
+    pluginData: input.pluginDataDir,
+    skillDir: row.targetPath,
+    projectDir: input.projectDir,
+  });
   return {
     kind: "inline",
     text: `Base directory for this skill: ${row.targetPath}\n\n${substituted}`,

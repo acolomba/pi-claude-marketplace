@@ -9,12 +9,12 @@
 import { homedir } from "node:os";
 
 import { readSkillHooks, SKILL_HOOK_LIMITS, skillHookCounts } from "../../domain/skill-hooks.ts";
+import { resolveOptions } from "../../domain/user-config.ts";
 
 import { compileIfPredicate } from "./if-field/index.ts";
 
 import type { HooksConfig } from "../../domain/components/hooks.ts";
 import type { AbsolutePluginRoot } from "../../domain/plugin-root.ts";
-import type { ResolvedOptions } from "../../domain/user-config.ts";
 import type { Scope } from "../../shared/types.ts";
 import type {
   HookOrigin,
@@ -24,6 +24,12 @@ import type {
 } from "./routing-state.ts";
 import type { HooksRuntime } from "./runtime.ts";
 
+/**
+ * D-PO1-04: a skill's hooks get no option of their plugin, as in Claude Code:
+ * no variable, and an option reference stays as written.
+ */
+const NO_OPTIONS = resolveOptions(undefined);
+
 /** One start of a plugin skill's hooks. */
 export interface SkillHooksInput {
   readonly scope: Scope;
@@ -31,7 +37,6 @@ export interface SkillHooksInput {
   readonly pluginId: string;
   readonly skill: string;
   readonly resolvedSource: AbsolutePluginRoot;
-  readonly options: ResolvedOptions;
   /** The raw `hooks` value of the skill's staged record. */
   readonly hooks: unknown;
   readonly cwd: string;
@@ -143,7 +148,7 @@ export function storeSkillHooks(
     resolvedSource: input.resolvedSource,
     config: read.value,
     ifPredicates: read.ifPredicates,
-    options: input.options,
+    options: NO_OPTIONS,
     skill: input.skill,
     start: routingState.nextSkillHookStart(),
     spent: input.spent ?? new Set(),
@@ -206,10 +211,11 @@ export function dropProjectSkillHooks(
 export type SkillHookOrigin = Extract<HookOrigin, { readonly kind: "skill" }>;
 
 /**
- * D-CF5-10: a routed hook after dedupe. A merged entry takes its `origin` and
- * `handlerDecl` from its last copy, so `onceCopies` records the origin of each
- * copy, the first included, whose own declaration sets `once: true` and whose
- * origin is a skill. A merge with no such copy has no member.
+ * D-CF5-10: a routed hook after dedupe. A merged entry takes its `origin`,
+ * `handlerDecl`, and `options` from its last copy, so `onceCopies` records the
+ * origin of each copy, the first included, whose own declaration sets
+ * `once: true` and whose origin is a skill. A merge with no such copy has no
+ * member.
  */
 export type DedupedRoutingEntry = RoutingEntry & {
   readonly onceCopies?: readonly SkillHookOrigin[];

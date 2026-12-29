@@ -737,9 +737,10 @@ export function builtinMcpServerName(plugin: string, server: string): string {
 /**
  * ANAME-03: a server key with every `-` folded to `_`. pi-mcp-adapter names a
  * server's deferred-tool namespace `mcp__` plus the key with `-` folded, so
- * two keys equal after the fold share one namespace in Pi. Claude Code keeps
- * `-`, so refusing such a pair is a Pi capability gap. Pi's built-in MCP
- * folds a registered server name the same way in its tool names (D-MB-13).
+ * two keys equal after the fold share one namespace in Pi, and an install that
+ * makes such a pair is refused. Claude Code keeps `-` and runs both servers.
+ * Pi's built-in MCP folds a registered server name the same way in its tool
+ * names (D-MB-13).
  * This is the only fold of a server key.
  */
 export function foldedMcpServerKey(key: string): string {

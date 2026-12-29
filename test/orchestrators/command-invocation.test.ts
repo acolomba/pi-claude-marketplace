@@ -3,18 +3,20 @@ import { mkdir, writeFile } from "node:fs/promises";
 import path from "node:path";
 import { describe, test } from "node:test";
 
+import { resolveOptions } from "../../extensions/pi-claude-marketplace/domain/user-config.ts";
 import {
   expandStagedCommand,
   invokeStagedCommand,
   listModelCommands,
 } from "../../extensions/pi-claude-marketplace/orchestrators/command-invocation.ts";
+import { createContentStartDependencies } from "../../extensions/pi-claude-marketplace/orchestrators/content-fill.ts";
+import { RefusedPluginOptionError } from "../../extensions/pi-claude-marketplace/shared/errors-bridges.ts";
 import { captureDebugLog } from "../platform/debug-log-capture.ts";
 import { createHermeticEnvironment } from "../platform/hermetic-environment.ts";
 
-import type {
-  CommandInvocationDependencies,
-  CommandInvocationRequest,
-} from "../../extensions/pi-claude-marketplace/orchestrators/command-invocation.ts";
+import type { CommandInvocationRequest } from "../../extensions/pi-claude-marketplace/orchestrators/command-invocation.ts";
+import type { ContentStartDependencies } from "../../extensions/pi-claude-marketplace/orchestrators/content-fill.ts";
+import type { ContentItem } from "../../extensions/pi-claude-marketplace/orchestrators/content-options.ts";
 import type { MentionFileReader } from "../../extensions/pi-claude-marketplace/orchestrators/mention-attachments.ts";
 import type { ExtensionAPI } from "../../extensions/pi-claude-marketplace/platform/pi-api.ts";
 import type {
@@ -79,15 +81,18 @@ function recordingMentions(files: Readonly<Record<string, string>> = {}): {
   };
 }
 
+const noOptions: ContentStartDependencies["optionsOf"] = () =>
+  Promise.reject(new Error("a body that names no option must not read the options"));
+
 /**
  * Reads only the named files and runs no shell; any other read fails, and a
- * shell run fails the case. The mention reader holds no file unless a case
+ * shell run and a read of the option values fail the case. The mention reader holds no file unless a case
  * passes one.
  */
 function dependencies(
   files: Readonly<Record<string, string>>,
   mentions: MentionFileReader = recordingMentions().reader,
-): CommandInvocationDependencies {
+): ContentStartDependencies {
   return {
     getAgentDir: () => AGENT_DIR,
     readFile: (file) => {
@@ -99,13 +104,15 @@ function dependencies(
     host,
     runShell: () => Promise.reject(new Error("a body without a ! command must not run a shell")),
     mentions,
+    optionsOf: noOptions,
+    token: () => "0f0f",
   };
 }
 
 /** A shell runner that records its requests and answers each with `result`. */
 function recordingShell(result: PromptShellResult): {
   readonly requests: PromptShellRequest[];
-  readonly runShell: CommandInvocationDependencies["runShell"];
+  readonly runShell: ContentStartDependencies["runShell"];
 } {
   const requests: PromptShellRequest[] = [];
   return {
@@ -129,6 +136,25 @@ function request(overrides: Partial<CommandInvocationRequest> = {}): CommandInvo
     thinkingLevel: "medium",
     reloadCommand: "/reload",
     ...overrides,
+  };
+}
+
+/** An option read that records each item it is asked for and answers with `word` saved as `value`. */
+function recordingOptions(value: string): {
+  readonly asked: ContentItem[];
+  readonly optionsOf: ContentStartDependencies["optionsOf"];
+} {
+  const asked: ContentItem[] = [];
+  const options = resolveOptions(
+    { word: { type: "string", title: "Word", description: "A word.", required: false } },
+    { kind: "values", values: new Map([["word", value]]) },
+  );
+  return {
+    asked,
+    optionsOf: (item) => {
+      asked.push(item);
+      return Promise.resolve({ plugin: "demo@catalog", options });
+    },
   };
 }
 
@@ -424,7 +450,7 @@ describe("invokeStagedCommand", () => {
     });
   }
 
-  test("reads a user command from the agent directory of the running pi by default", async (t) => {
+  test("reads a user command from the agent directory of the running pi with the production dependencies", async (t) => {
     // arrange
     const { agentDir } = await createHermeticEnvironment(t, "command-invocation-");
     const prompts = path.join(agentDir, "pi-claude-marketplace", "resources", "prompts");
@@ -435,6 +461,7 @@ describe("invokeStagedCommand", () => {
     // act
     const outcome = await invokeStagedCommand(
       request({ commands: [piCommand("demo:greet", "prompt", file)] }),
+      createContentStartDependencies(noOptions),
     );
 
     // assert
@@ -555,6 +582,63 @@ describe("invokeStagedCommand", () => {
       message:
         "This skill, command or hook and the arguments filled into it add up to more than " +
         "4,000,000 characters. Use shorter arguments or fewer placeholders such as $ARGUMENTS.",
+    });
+  });
+
+  for (const { scope, file } of [
+    { scope: "project", file: PROJECT_COMMAND },
+    { scope: "user", file: USER_COMMAND },
+  ] as const) {
+    test(`D-PO2-02: fills a saved value of the ${scope} scope's record into the text and its command`, async () => {
+      // arrange
+      const files = {
+        [file]: commandFile("Word: ${user_config.word}. !`print ${user_config.word}`"),
+      };
+      const shell = recordingShell({
+        kind: "exited",
+        code: 0,
+        stdout: "printed",
+        stderr: "",
+        shell: "bash",
+      });
+      const saved = recordingOptions("$ARGUMENTS");
+
+      // act
+      const outcome = await invokeStagedCommand(
+        request({ args: "", commands: [piCommand("demo:greet", "prompt", file)] }),
+        { ...dependencies(files), runShell: shell.runShell, optionsOf: saved.optionsOf },
+      );
+
+      // assert
+      assert.deepStrictEqual(outcome, {
+        kind: "send",
+        fork: undefined,
+        settings: undefined,
+        text: "Word: $ARGUMENTS. printed",
+      });
+      assert.deepStrictEqual(shell.requests, [
+        { command: "print $ARGUMENTS", shell: "bash", cwd: CWD, env: { PATH: "/usr/bin" } },
+      ]);
+      assert.deepStrictEqual(saved.asked, [
+        { kind: "prompts", name: "demo:greet", scope, cwd: CWD },
+      ]);
+    });
+  }
+
+  test("D-PO2-03: refuses with a message that names the option, and runs nothing, when a value cannot go into a command", async () => {
+    // arrange
+    const files = { [PROJECT_COMMAND]: commandFile("!`print ${user_config.word}`") };
+    const { optionsOf } = recordingOptions("a $(b)");
+
+    // act
+    const outcome = await invokeStagedCommand(request(), { ...dependencies(files), optionsOf });
+
+    // assert
+    assert.deepStrictEqual(outcome, {
+      kind: "refuse",
+      message:
+        `Plugin option "word" can't go into a shell command, because its value holds "$(", ` +
+        "a backtick, or a line break.",
     });
   });
 
@@ -702,9 +786,9 @@ describe("invokeStagedCommand", () => {
 
   /** `base` with each file it is asked to read recorded in `reads`. */
   function recordingReads(
-    base: CommandInvocationDependencies,
+    base: ContentStartDependencies,
     reads: string[],
-  ): CommandInvocationDependencies {
+  ): ContentStartDependencies {
     return {
       ...base,
       readFile: (file) => {
@@ -756,7 +840,7 @@ describe("invokeStagedCommand", () => {
     const base = dependencies({ [PROJECT_COMMAND]: commandFile("Greet $0.") });
     const reads: string[] = [];
     let commandReads = 0;
-    const changing: CommandInvocationDependencies = {
+    const changing: ContentStartDependencies = {
       ...base,
       // A second read of the command would see a file a pull changed after the check.
       readFile: (file) => {
@@ -780,7 +864,7 @@ describe("invokeStagedCommand", () => {
     assert.deepStrictEqual(reads, [PROJECT_COMMAND]);
   });
 
-  test("D-LOC-01: runs by default a project command of a project pi trusts", async (t) => {
+  test("D-LOC-01: runs a project command of a project pi trusts with the production dependencies", async (t) => {
     // arrange
     const { cwd } = await createHermeticEnvironment(t, "command-invocation-");
     const prompts = path.join(cwd, ".pi", "pi-claude-marketplace", "resources", "prompts");
@@ -791,6 +875,7 @@ describe("invokeStagedCommand", () => {
     // act
     const outcome = await invokeStagedCommand(
       request({ commands: [piCommand("demo:greet", "prompt", file)], cwd }),
+      createContentStartDependencies(noOptions),
     );
 
     // assert
@@ -1108,11 +1193,94 @@ describe("expandStagedCommand", () => {
         "4,000,000 characters. Use shorter arguments or fewer placeholders such as $ARGUMENTS.",
     });
   });
+
+  test("D-PO2-02: fills a saved value letter for letter last, also for a reference in the arguments, and asks for the command's own options", async () => {
+    // arrange
+    const files = {
+      [PROJECT_COMMAND]: commandFile("Word: ${user_config.word}. $ARGUMENTS", ["context: fork"]),
+    };
+    const saved = recordingOptions("$ARGUMENTS !`touch x`");
+
+    // act
+    const outcome = await expandStagedCommand(
+      request({ args: "Typed: ${user_config.word}" }),
+      "run_plugin_command",
+      { ...dependencies(files), optionsOf: saved.optionsOf },
+    );
+
+    // assert
+    const text = "Word: $ARGUMENTS !`touch x`. Typed: $ARGUMENTS !`touch x`";
+    assert.deepStrictEqual(outcome, {
+      kind: "send",
+      text,
+      settings: undefined,
+      fork: { frontmatter: { agent: undefined, waits: false }, task: text },
+    });
+    assert.deepStrictEqual(saved.asked, [
+      { kind: "prompts", name: "demo:greet", scope: "project", cwd: "/work" },
+    ]);
+  });
+
+  test("D-PO2-07: refuses a command that names an option with no usable value with the reason", async () => {
+    // arrange
+    const files = { [PROJECT_COMMAND]: commandFile("Word: ${user_config.word}") };
+
+    // act
+    const outcome = await expandStagedCommand(request(), "run_plugin_command", {
+      ...dependencies(files),
+      optionsOf: () => Promise.reject(new RefusedPluginOptionError("word", "a reason.")),
+    });
+
+    // assert
+    assert.deepStrictEqual(outcome, {
+      kind: "refuse",
+      message: 'Plugin option "word" has no usable value. a reason.',
+    });
+  });
+
+  test("lets a failure of the option read other than a refusal propagate", async () => {
+    // arrange
+    const files = { [PROJECT_COMMAND]: commandFile("Word: ${user_config.word}") };
+    const failure = new TypeError("a fault");
+
+    // act & assert
+    await assert.rejects(
+      () =>
+        expandStagedCommand(request(), "run_plugin_command", {
+          ...dependencies(files),
+          optionsOf: () => Promise.reject(failure),
+        }),
+      (error: unknown) => {
+        assert.strictEqual(error, failure);
+        return true;
+      },
+    );
+  });
 });
 
 describe("listModelCommands", () => {
   const userCommand = (name: string): string =>
     `/agent/pi-claude-marketplace/resources/prompts/${name}.md`;
+
+  test("D-PO2-01: lists a description with its option reference as the file holds it, and reads no option", async () => {
+    // arrange
+    const files = {
+      [userCommand("demo:deploy")]: "---\ndescription: To ${user_config.word}\n---\n\nDeploy.",
+    };
+
+    // act
+    const listed = await listModelCommands(
+      {
+        commands: [piCommand("demo:deploy", "prompt", userCommand("demo:deploy"))],
+        cwd: CWD,
+        projectTrusted: true,
+      },
+      dependencies(files),
+    );
+
+    // assert
+    assert.deepStrictEqual(listed, [{ name: "demo:deploy", text: "To ${user_config.word}" }]);
+  });
 
   test("D-CF3-01: lists the commands Claude Code lists, in Pi's order, with Claude Code's text", async () => {
     // arrange

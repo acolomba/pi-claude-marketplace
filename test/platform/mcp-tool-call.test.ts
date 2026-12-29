@@ -1,9 +1,13 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
+import { setImmediate } from "node:timers/promises";
 
 import { createEventBus } from "@earendil-works/pi-coding-agent";
 
-import { callMcpTool } from "../../extensions/pi-claude-marketplace/platform/mcp-tool-call.ts";
+import {
+  callMcpTool,
+  isOwnMcpCall,
+} from "../../extensions/pi-claude-marketplace/platform/mcp-tool-call.ts";
 
 import { captureDebugLog } from "./debug-log-capture.ts";
 
@@ -186,5 +190,61 @@ for (const { name, bus } of [
 
     // assert
     assert.deepStrictEqual(outcome, { kind: "unanswered" });
+  });
+}
+
+test("D-PO5-04: the code that serves a call knows it as a call of this extension, and other code does not", async () => {
+  // arrange
+  const seen: boolean[] = [];
+  const bus = createAnsweringBus(async () => {
+    seen.push(isOwnMcpCall("script"));
+    await Promise.resolve();
+    seen.push(isOwnMcpCall("script"));
+    return { ok: true, result: { content: [] } };
+  });
+
+  // act
+  await callMcpTool(bus, REQUEST);
+
+  // assert
+  assert.deepStrictEqual([seen, isOwnMcpCall("script")], [[true, true], false]);
+});
+
+for (const origin of ["direct", "proxy", "resource", "iframe"]) {
+  test(`D-PO5-04: a call from "${origin}" beside a call of this extension is not its own`, async () => {
+    // arrange
+    const seen: boolean[] = [];
+    const bus = createAnsweringBus(() => {
+      seen.push(isOwnMcpCall(origin));
+      return Promise.resolve({ ok: true, result: { content: [] } });
+    });
+
+    // act
+    await callMcpTool(bus, REQUEST);
+
+    // assert
+    assert.deepStrictEqual(seen, [false]);
+  });
+}
+
+for (const { title, answer } of [
+  { title: "answered", answer: () => Promise.resolve({ ok: true, result: { content: [] } }) },
+  { title: "rejected", answer: () => Promise.reject(new Error("the server is gone")) },
+  { title: "left unanswered", answer: () => undefined },
+]) {
+  test(`D-PO5-04: work that goes on after a call that was ${title} is no call of this extension`, async () => {
+    // arrange
+    let later: Promise<boolean> | undefined;
+    const bus = createAnsweringBus(() => {
+      later = setImmediate().then(() => isOwnMcpCall("script"));
+      return answer();
+    });
+
+    // act
+    await callMcpTool(bus, REQUEST);
+    const isOwn = await later;
+
+    // assert
+    assert.strictEqual(isOwn, false);
   });
 }

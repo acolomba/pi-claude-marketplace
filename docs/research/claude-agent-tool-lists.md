@@ -1,6 +1,10 @@
 # Claude Code agent deny lists
 
+This report is from 2026-12-23. The parity ledger under `docs/parity/` holds the current state.
+
 A plugin agent in Claude Code can name the tools that it gets (`tools`) and the tools that it must not get (`disallowedTools`). This page records what Claude Code does with the deny entries `*` and `mcp__*`, how Pi and pi-subagents read an exclude list, and what this extension writes. The guide for users is [Agent compatibility](../agents-compatibility.md).
+
+> Correction of 2026-12-26: the sentence below that pi-subagents has no safe way to write "no tools" is wrong. pi-subagents runs an agent with an empty `tools:` with no tools. See the row `agent.behavior.empty-tool-list` in the [parity ledger](../parity/agents.md).
 
 ## Evidence and method
 

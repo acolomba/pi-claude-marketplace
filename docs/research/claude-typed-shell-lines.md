@@ -1,5 +1,7 @@
 # Claude Code typed shell lines -- evidence
 
+This report is from 2026-12-16, with an update of 2026-12-23. The parity ledger under `docs/parity/` holds the current state.
+
 This file records which hooks Claude Code runs when you type a shell line with `!`, such as `!ls`, and what Pi 1.9.1 does with the same line. Claude Code runs no hook for the line itself: no prompt hook, no tool hook, and no permission hook. So this extension runs none either, and it does not subscribe to `user_bash`, the event that Pi raises for such a line (HEVT-10, D-RG16-01). The rules for users are in [`docs/hooks-compatibility.md`](../hooks-compatibility.md#typed-shell-lines).
 
 ## Source

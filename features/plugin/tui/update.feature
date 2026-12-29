@@ -52,7 +52,6 @@ Feature: Plugin TUI update
       Scope: Project (this repository)
       Configuration: Base
       [ ] Partial (omit unsupported components)
-      [ ] Map model (Claude to Pi)
       Info
       ❯ Update
       """
@@ -64,7 +63,6 @@ Feature: Plugin TUI update
       Scope: Project (this repository)
       Configuration: Base
       ❯ [ ] Partial (omit unsupported components)
-      [ ] Map model (Claude to Pi)
       Info
       Update
       """
@@ -76,7 +74,6 @@ Feature: Plugin TUI update
       Scope: Project (this repository)
       Configuration: (x) Base  ( ) Local
       [ ] Partial (omit unsupported components)
-      [ ] Map model (Claude to Pi)
       Info
       ❯ Update
       """
@@ -123,7 +120,6 @@ Feature: Plugin TUI update
       Scope: Project (this repository)
       Configuration: Base
       [ ] Partial (omit unsupported components)
-      [ ] Map model (Claude to Pi)
       Info
       ❯ Update
       """
@@ -223,7 +219,6 @@ Feature: Plugin TUI update
       Scope: Project (this repository)
       Configuration: Base
       ❯ [ ] Partial (omit unsupported components)
-      [ ] Map model (Claude to Pi)
       Info
       Update
       """
@@ -378,7 +373,7 @@ Feature: Plugin TUI update
     When the user presses "Escape Escape Escape Escape" in the plugin browser
     Then the plugin picker is closed without a duplicate notice
 
-  Scenario: Info of an update calls an option without a value no missing part
+  Scenario: Info shows the new option of an update without requiring Partial
     Given the marketplace "tools" is published as a dir source
     Given the marketplace "tools" offers these plugins:
       | name | version |
@@ -393,17 +388,17 @@ Feature: Plugin TUI update
       { "name": "opt", "userConfig": { "key": { "type": "string", "title": "Key", "description": "The key.", "required": true } } }
       """
     When the user opens the plugin picker with "/claude:plugin browse" in pi's terminal
-    When the user presses "Right Enter Down Enter End Up Enter" in the plugin browser
+    When the user presses "Right Enter Down Enter Up Enter" in the plugin browser
     Then the plugin browser shows these rows:
       """
       ‹ Info
       ● opt@tools [project]
       Version: 1.0.0
-      Status: partially upgradable
+      Status: upgradable
       No description provided.
       Skills · supported
       Update available: 1.0.0 → 2.0.0
-      required option "key" has no default, so it is not set
+      Option: key (required, not set)
       """
     When the user presses "Escape Escape Escape Escape" in the plugin browser
     Then the plugin picker is closed without a duplicate notice
@@ -432,7 +427,6 @@ Feature: Plugin TUI update
       Scope: Project (this repository)
       Configuration: Base
       ❯ [ ] Partial (omit unsupported components)
-      [ ] Map model (Claude to Pi)
       Info
       Update
       """
@@ -542,7 +536,6 @@ Feature: Plugin TUI update
       Scope: Project (this repository)
       Configuration: Base
       [ ] Partial (omit unsupported components)
-      [ ] Map model (Claude to Pi)
       Info
       ❯ Update
       """
@@ -594,7 +587,6 @@ Feature: Plugin TUI update
       Scope: Project (this repository)
       Configuration: Base
       [ ] Partial (omit unsupported components)
-      [ ] Map model (Claude to Pi)
       Info
       ❯ Update
       """
@@ -680,7 +672,6 @@ Feature: Plugin TUI update
       Scope: Project (this repository)
       Configuration: Base
       [ ] Partial (omit unsupported components)
-      [ ] Map model (Claude to Pi)
       Info
       ❯ Update
       ⊘ lib needs Partial. Info lists what it omits.
@@ -747,15 +738,14 @@ Feature: Plugin TUI update
       """
     Given the user has run "/claude:plugin fetch app@gits --scope project"
     When the user opens the plugin picker with "/claude:plugin browse" in pi's terminal
-    When the user presses "Right Enter Down Enter Space Down Space" in the plugin browser
+    When the user presses "Right Enter Down Enter Space" in the plugin browser
     Then the plugin browser shows these rows:
       """
       ‹ Update · app
       Update available: 1.0.0 → 2.0.0
       Scope: Project (this repository)
       Configuration: Base
-      [x] Partial (omit unsupported components)
-      ❯ [x] Map model (Claude to Pi)
+      ❯ [x] Partial (omit unsupported components)
       Info
       Update
       """
@@ -775,7 +765,6 @@ Feature: Plugin TUI update
       Scope: Project (this repository)
       Configuration: Base
       ❯ [ ] Partial (omit unsupported components)
-      [x] Map model (Claude to Pi)
       Info
       Update
       ⊘ The offer changed. Check it again.
@@ -823,15 +812,14 @@ Feature: Plugin TUI update
       """
     Given the user has run "/claude:plugin fetch app@gits --scope project"
     When the user opens the plugin picker with "/claude:plugin browse" in pi's terminal
-    When the user presses "Right Enter Down Enter Space Down Space" in the plugin browser
+    When the user presses "Right Enter Down Enter Space" in the plugin browser
     Then the plugin browser shows these rows:
       """
       ‹ Update · app
       Update available: 1.0.0 → 2.0.0
       Scope: Project (this repository)
       Configuration: Base
-      [x] Partial (omit unsupported components)
-      ❯ [x] Map model (Claude to Pi)
+      ❯ [x] Partial (omit unsupported components)
       Info
       Update
       """
@@ -851,7 +839,6 @@ Feature: Plugin TUI update
       Scope: Project (this repository)
       Configuration: Base
       ❯ [ ] Partial (omit unsupported components)
-      [x] Map model (Claude to Pi)
       Info
       Update
       ⊘ The offer changed. Check it again.
@@ -899,15 +886,14 @@ Feature: Plugin TUI update
       """
     Given the user has run "/claude:plugin fetch app@gits --scope project"
     When the user opens the plugin picker with "/claude:plugin browse" in pi's terminal
-    When the user presses "Right Enter Down Enter Space Down Space" in the plugin browser
+    When the user presses "Right Enter Down Enter Space" in the plugin browser
     Then the plugin browser shows these rows:
       """
       ‹ Update · app
       Update available: 1.0.0 → 2.0.0
       Scope: Project (this repository)
       Configuration: Base
-      [x] Partial (omit unsupported components)
-      ❯ [x] Map model (Claude to Pi)
+      ❯ [x] Partial (omit unsupported components)
       Info
       Update
       """
@@ -965,7 +951,6 @@ Feature: Plugin TUI update
       Scope: Project (this repository)
       Configuration: Base
       [ ] Partial (omit unsupported components)
-      [ ] Map model (Claude to Pi)
       Info
       ❯ Update
       """
@@ -978,7 +963,6 @@ Feature: Plugin TUI update
       Scope: Project (this repository)
       Configuration: Base
       ❯ [ ] Partial (omit unsupported components)
-      [ ] Map model (Claude to Pi)
       Info
       Update
       ⊘ The offer changed. Check it again.
@@ -1038,7 +1022,6 @@ Feature: Plugin TUI update
       Scope: Project (this repository)
       Configuration: Base
       ❯ [ ] Partial (omit unsupported components)
-      [ ] Map model (Claude to Pi)
       Info
       Update
       """
@@ -1058,7 +1041,6 @@ Feature: Plugin TUI update
       Scope: Project (this repository)
       Configuration: Base
       ❯ [ ] Partial (omit unsupported components)
-      [ ] Map model (Claude to Pi)
       Info
       Update
       ⊘ The offer changed. Check it again.
@@ -1140,7 +1122,6 @@ Feature: Plugin TUI update
       Scope: Project (this repository)
       Configuration: Base
       [ ] Partial (omit unsupported components)
-      [ ] Map model (Claude to Pi)
       Info
       ❯ Update
       """

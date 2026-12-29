@@ -339,12 +339,13 @@ Feature: Hook HTTP settings
       Given pi runs with a scripted model that reasons and inherits these variables:
         | name                       | value              |
         | ANTHROPIC_API_KEY          | fixture-anthropic  |
+        | ANTHROPIC_OAUTH_TOKEN      | fixture-login      |
         | AWS_SECRET_ACCESS_KEY      | fixture-aws        |
         | CARGO_REGISTRIES_FOO_TOKEN | fixture-cargo      |
         | MY_SECRET                  | explicitly-allowed |
       Given the published plugin "demo" of the marketplace "fixtures" has these http hooks:
-        | name  | event      | matcher | type | url                            | headers                                                                                                                              | allowed env vars                                                                       |
-        | check | PreToolUse | Bash    | http | {http hook server}/Check?q=yes | {"X-Key":"$ANTHROPIC_API_KEY","X-Cloud":"$AWS_SECRET_ACCESS_KEY","X-Registry":"$CARGO_REGISTRIES_FOO_TOKEN","X-Custom":"$MY_SECRET"} | ["ANTHROPIC_API_KEY","AWS_SECRET_ACCESS_KEY","CARGO_REGISTRIES_FOO_TOKEN","MY_SECRET"] |
+        | name  | event      | matcher | type | url                            | headers                                                                                                                                                                 | allowed env vars                                                                                               |
+        | check | PreToolUse | Bash    | http | {http hook server}/Check?q=yes | {"X-Key":"$ANTHROPIC_API_KEY","X-Login":"$ANTHROPIC_OAUTH_TOKEN","X-Cloud":"$AWS_SECRET_ACCESS_KEY","X-Registry":"$CARGO_REGISTRIES_FOO_TOKEN","X-Custom":"$MY_SECRET"} | ["ANTHROPIC_API_KEY","ANTHROPIC_OAUTH_TOKEN","AWS_SECRET_ACCESS_KEY","CARGO_REGISTRIES_FOO_TOKEN","MY_SECRET"] |
       Given the marketplace "fixtures" is added to the user scope
       Given the user has run "/claude:plugin install demo@fixtures --scope user"
       Given the user has reloaded pi
@@ -356,14 +357,53 @@ Feature: Hook HTTP settings
       Then the hooks show the user no messages
       Then the project has no file "marker"
       Then the http hook server has received these requests:
-        | method | path and query | headers                                                                                                                                                                                                                                                   | body                                                                                                                                                                                                                        |
-        | POST   | /Check?q=yes   | {"accept":["application/json, text/plain, */*"],"content-type":["application/json"],"x-key":[""],"x-cloud":[""],"x-registry":[""],"x-custom":["explicitly-allowed"],"content-length":["{body bytes}"],"host":["{http hook host}"],"connection":["close"]} | {"session_id":"{session id}","transcript_path":"","cwd":"{project dir}","hook_event_name":"PreToolUse","tool_name":"Bash","tool_input":{"command":"touch marker"},"tool_use_id":"{tool use 1}","effort":{"level":"medium"}} |
+        | method | path and query | headers                                                                                                                                                                                                                                                                  | body                                                                                                                                                                                                                        |
+        | POST   | /Check?q=yes   | {"accept":["application/json, text/plain, */*"],"content-type":["application/json"],"x-key":[""],"x-login":[""],"x-cloud":[""],"x-registry":[""],"x-custom":["explicitly-allowed"],"content-length":["{body bytes}"],"host":["{http hook host}"],"connection":["close"]} | {"session_id":"{session id}","transcript_path":"","cwd":"{project dir}","hook_event_name":"PreToolUse","tool_name":"Bash","tool_input":{"command":"touch marker"},"tool_use_id":"{tool use 1}","effort":{"level":"medium"}} |
       Then the http hook turn reveals none of these values:
         | value              |
         | fixture-anthropic  |
+        | fixture-login      |
         | fixture-aws        |
         | fixture-cargo      |
         | explicitly-allowed |
+
+    Scenario: The option of another plugin stays empty even when the hook lists its variable (D-PO1-05)
+      Given pi runs with the scripted model
+      Given the marketplace "extras" is published as a dir source
+      Given the marketplace "extras" offers these plugins:
+        | name  | version |
+        | other | 1.0.0   |
+      Given the published plugin "other" of the marketplace "extras" has the file ".claude-plugin/plugin.json" with this text:
+        """
+        {
+          "name": "other",
+          "version": "1.0.0",
+          "userConfig": {
+            "word": { "type": "string", "title": "Word", "description": "The word.", "default": "of-other" }
+          }
+        }
+        """
+      Given the marketplace "extras" is added to the user scope
+      Given the user has run "/claude:plugin install other@extras --scope user"
+      Given the published plugin "demo" of the marketplace "fixtures" has these http hooks:
+        | name  | event      | matcher | type | url                            | headers                                                       | allowed env vars                                  |
+        | check | PreToolUse | Bash    | http | {http hook server}/Check?q=yes | {"X-Word":"[$PI_CLAUDE_MARKETPLACE_OPTION_dfe5a3203c6b2152]"} | ["PI_CLAUDE_MARKETPLACE_OPTION_dfe5a3203c6b2152"] |
+      Given the marketplace "fixtures" is added to the user scope
+      Given the user has run "/claude:plugin install demo@fixtures --scope user"
+      Given the user has reloaded pi
+      Given the scripted model plays these steps:
+        | reply | tool | arguments                  |
+        |       | bash | {"command":"touch marker"} |
+        | Done. |      |                            |
+      When the user prompts "create the file"
+      Then the hooks show the user no messages
+      Then the project has no file "marker"
+      Then the http hook server has received these requests:
+        | method | path and query | headers                                                                                                                                                                                   | body                                                                                                                                                                                            |
+        | POST   | /Check?q=yes   | {"accept":["application/json, text/plain, */*"],"content-type":["application/json"],"x-word":["[]"],"content-length":["{body bytes}"],"host":["{http hook host}"],"connection":["close"]} | {"session_id":"{session id}","transcript_path":"","cwd":"{project dir}","hook_event_name":"PreToolUse","tool_name":"Bash","tool_input":{"command":"touch marker"},"tool_use_id":"{tool use 1}"} |
+      Then the http hook turn reveals none of these values:
+        | value    |
+        | of-other |
 
     Scenario: A hook cannot override its request length
       Given pi runs with the scripted model

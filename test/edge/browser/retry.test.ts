@@ -134,20 +134,20 @@ describe("isSameOffer", () => {
   const inPart = {
     ...whole,
     status: "partially-available",
-    reasons: ["options not set"],
-    notes: ['required option "token" has no default, so it is not set'],
+    reasons: ["lsp"],
+    options: [{ key: "token", title: "Token", required: true, sensitive: true, state: "not-set" }],
   } as const;
   const { version: _, ...unversioned } = inPart;
   const far = { name: "app", status: "remote", componentsResolved: false } as const;
   const disabledFirst = { ...whole, reasons: ["installs disabled"] } as const;
-  const withTwo = ['required options "token", "url" have no default, so they are not set'];
+  const withTwo = [...inPart.options, { ...inPart.options[0], key: "url" }];
 
   for (const [title, before, now, expected] of [
     ["the same content", whole, whole, true],
     ["the same omissions of a plugin without a version", unversioned, unversioned, true],
     ["another version", whole, { ...whole, version: "2.0.0" }, false],
     ["a version that nobody knew", unversioned, inPart, false],
-    ["an option more without a value", inPart, { ...inPart, notes: withTwo }, false],
+    ["an option more without a value", inPart, { ...inPart, options: withTwo }, false],
     ["more left out", inPart, { ...inPart, reasons: ["unsupported hooks"] }, false],
     ["another skill", whole, { ...whole, components: { skills: ["check", "more"] } }, false],
     ["no answer now", whole, undefined, false],
@@ -373,7 +373,7 @@ describe("retrySelection", () => {
     ["an update of a disabled plugin", change("update"), [market([disabled()])]],
     [
       "an update in Local, with its options",
-      { ...change("update", "project", true), partial: true, mapModel: true },
+      { ...change("update", "project", true), partial: true },
       [market([installed({ layer: "override" })])],
     ],
     [
@@ -765,12 +765,9 @@ describe("retrySelection", () => {
       },
       {
         title: "the options of an update go with each command",
-        selection: { action: "update", marketplace: "tools", partial: true, mapModel: true },
+        selection: { action: "update", marketplace: "tools", partial: true },
         unfinished: [left("own"), left("base")],
-        only: [
-          update("own", { ...local, partial: true, mapModel: true }),
-          update("base", { partial: true, mapModel: true }),
-        ],
+        only: [update("own", { ...local, partial: true }), update("base", { partial: true })],
       },
       {
         title: "a reinstall keeps the data of each plugin and leaves a disabled one",

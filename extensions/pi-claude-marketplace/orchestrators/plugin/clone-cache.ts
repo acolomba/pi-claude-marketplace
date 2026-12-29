@@ -33,7 +33,7 @@ import {
 } from "../../domain/clone-key.ts";
 import { isCommitIdRef } from "../../domain/commit-pin.ts";
 import { loadMarketplaceManifest } from "../../domain/manifest.ts";
-import { parsePluginSource, urlPathIdentity } from "../../domain/source.ts";
+import { parseEntrySource, parsePluginSource, urlPathIdentity } from "../../domain/source.ts";
 import { loadState } from "../../persistence/state-io.ts";
 import { hookDebugLog } from "../../shared/debug-log.ts";
 import {
@@ -1291,7 +1291,7 @@ export async function seedSameRepoPluginMirrors(args: {
 
   const manifest = await loadMarketplaceManifest(mp.manifestPath);
   for (const entry of manifest.plugins) {
-    const src = parsePluginSource(entry.source);
+    const src = parseEntrySource(entry.source);
     if (src.kind !== "url" && src.kind !== "git-subdir" && src.kind !== "github") {
       continue;
     }

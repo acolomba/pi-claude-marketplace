@@ -6,19 +6,23 @@ import { isDeepStrictEqual } from "node:util";
 import { It, mock, verify, when } from "strong-mock";
 
 import {
+  attachWithReadFill,
   defaultSkillReadPorts,
   registerSkillReadFill,
+  skillReadFillPorts,
 } from "../../extensions/pi-claude-marketplace/edge/skill-read.ts";
 import { NO_SKILL_HOOK_STARTER } from "../../extensions/pi-claude-marketplace/orchestrators/skill-hooks.ts";
-import {
-  fillSkillRead,
-  stagedSkillFork,
-  stagedSkillStart,
-} from "../../extensions/pi-claude-marketplace/orchestrators/skill-invocation.ts";
+import { stagedSkillStart } from "../../extensions/pi-claude-marketplace/orchestrators/skill-invocation.ts";
+import { RefusedPluginOptionError } from "../../extensions/pi-claude-marketplace/shared/errors-bridges.ts";
 import { captureDebugLog } from "../platform/debug-log-capture.ts";
 import { restoreEnvironmentAfter } from "../platform/process-environment.ts";
 
 import type { RunSettings } from "../../extensions/pi-claude-marketplace/domain/run-settings.ts";
+import type {
+  MainSession,
+  SkillReadFillPorts,
+} from "../../extensions/pi-claude-marketplace/edge/skill-read.ts";
+import type { ModelContentDependencies } from "../../extensions/pi-claude-marketplace/orchestrators/content-fill.ts";
 import type {
   ForkEnd,
   ForkRunner,
@@ -31,6 +35,7 @@ import type {
   SkillHookStarter,
 } from "../../extensions/pi-claude-marketplace/orchestrators/skill-hooks.ts";
 import type {
+  SkillReadFill,
   SkillReadFork,
   SkillReadRequest,
   SkillReadStart,
@@ -42,12 +47,13 @@ import type {
   ToolResultEvent,
   ToolResultEventResult,
 } from "../../extensions/pi-claude-marketplace/platform/pi-api.ts";
+import type { AttachChildHooks } from "../../extensions/pi-claude-marketplace/shared/child-hooks-slot.ts";
 
 type ToolResultListener = (
   event: ToolResultEvent,
   ctx: ExtensionContext,
 ) => ToolResultEventResult | undefined | Promise<ToolResultEventResult | undefined>;
-type ReadFill = (request: SkillReadRequest) => Promise<string | undefined>;
+type ReadFill = (request: SkillReadRequest) => Promise<SkillReadFill | undefined>;
 type StartOf = (request: SkillReadRequest) => Promise<SkillReadStart | undefined>;
 type ForkOf = (request: SkillReadRequest) => Promise<SkillReadFork | undefined>;
 type StartRecord = Pick<RunRecord, "start">;
@@ -60,6 +66,11 @@ const GREET_SKILL: PiCommand = {
   source: "skill",
   sourceInfo: { path: SKILL, source: "extension", scope: "temporary", origin: "top-level" },
 };
+
+/** What the fill gives a read whose text becomes `text`. */
+function filled(text: string): SkillReadFill {
+  return { kind: "text", text };
+}
 
 /** A record that no read may start. */
 function idleRecord(): StartRecord {
@@ -115,21 +126,47 @@ function register(
   };
 }
 
-test("D-RG10-01: the production ports read the staged skill and start its hooks through the given starter", () => {
+test("D-PO2-01 / D-RG10-01: the production ports fill and fork a read through the given reads, and start its hooks through the given starter", async () => {
   // arrange
+  const content = "---\ncontext: fork\nbackground: false\n---\n\nWord ${user_config.word}.";
+  const dependencies: ModelContentDependencies = {
+    getAgentDir: () => "/agent",
+    readFile: (file) =>
+      file === SKILL
+        ? Promise.resolve(content)
+        : Promise.reject(new Error(`unexpected read of ${file}`)),
+    optionsOf: () => Promise.reject(new RefusedPluginOptionError("word", "a reason.")),
+    token: () => "0f0f",
+  };
   const startHooks: SkillHookStarter = { start: () => Promise.resolve() };
+  const plain: ModelContentDependencies = {
+    ...dependencies,
+    readFile: () => Promise.resolve(content.replace("${user_config.word}", "core")),
+  };
 
   // act
-  const ports = defaultSkillReadPorts(startHooks);
+  const refusing = defaultSkillReadPorts(dependencies, startHooks);
+  const ports = defaultSkillReadPorts(plain, startHooks);
 
   // assert
-  assert.deepStrictEqual(ports, {
-    fill: fillSkillRead,
-    home: homedir,
-    startOf: stagedSkillStart,
-    forkOf: stagedSkillFork,
-    startHooks,
+  assert.deepStrictEqual(await refusing.fill(fillRequest({ text: content })), {
+    kind: "refused",
+    message: 'Plugin option "word" has no usable value. a reason.',
   });
+  assert.deepStrictEqual(await ports.forkOf(fillRequest({ text: await plain.readFile(SKILL) })), {
+    name: "demo-greet",
+    fork: {
+      frontmatter: { agent: undefined, waits: true },
+      task:
+        "Base directory for this skill: " +
+        "/workspace/.pi/pi-claude-marketplace/resources/skills/demo-greet\n\nWord core.",
+    },
+    settings: undefined,
+  } satisfies SkillReadFork);
+  assert.deepStrictEqual(
+    { home: ports.home, startOf: ports.startOf, startHooks: ports.startHooks },
+    { home: homedir, startOf: stagedSkillStart, startHooks },
+  );
 });
 
 /** A read result whose input is `input` and whose one content block is `text`. */
@@ -148,7 +185,7 @@ function readResult(input: Record<string, unknown>, text: string): ToolResultEve
 /**
  * A context whose directory, trust, and session a fill reads once; a start reads its model once when `model` is given.
  */
-function fillContext(model?: PiModel): ExtensionContext {
+function fillContext(model?: PiModel, projectTrusted = true): ExtensionContext {
   const ctx = mock<ExtensionContext>({ exactParams: true, name: "context" });
   if (model !== undefined) {
     when(() => ctx.model)
@@ -164,7 +201,7 @@ function fillContext(model?: PiModel): ExtensionContext {
     .thenReturn("/workspace")
     .times(1);
   when(() => ctx.isProjectTrusted())
-    .thenReturn(true)
+    .thenReturn(projectTrusted)
     .times(1);
   when(() => ctx.sessionManager)
     .thenReturn(sessionManager)
@@ -210,7 +247,7 @@ for (const { requested, file } of [
     // arrange
     const fill = mock<ReadFill>({ exactParams: true, name: "read fill" });
     when(() => fill(fillRequest({ file })))
-      .thenResolve("Greet .")
+      .thenResolve(filled("Greet ."))
       .times(1);
     const ctx = fillContext();
     const { pi, listener } = register(fill);
@@ -237,7 +274,7 @@ for (const { relation, agentDir, projectTrusted } of [
     process.env.PI_CODING_AGENT_DIR = agentDir;
     const fill = mock<ReadFill>({ exactParams: true, name: "read fill" });
     when(() => fill(fillRequest({ projectTrusted })))
-      .thenResolve("Greet .")
+      .thenResolve(filled("Greet ."))
       .times(1);
     const ctx = fillContext();
     const { pi, listener } = register(fill);
@@ -262,7 +299,7 @@ for (const { input, offset, limit } of [
     // arrange
     const fill = mock<ReadFill>({ exactParams: true, name: "read fill" });
     when(() => fill(fillRequest({ offset, limit })))
-      .thenResolve("Greet .")
+      .thenResolve(filled("Greet ."))
       .times(1);
     const ctx = fillContext();
     const { pi, listener } = register(fill);
@@ -285,15 +322,15 @@ for (const { input, offset, limit } of [
 for (const { title, fill } of [
   {
     title: "the fill keeps the text",
-    fill: (): Promise<string | undefined> => Promise.resolve(undefined),
+    fill: (): Promise<SkillReadFill | undefined> => Promise.resolve(undefined),
   },
   {
     title: "the fill returns the same text",
-    fill: (): Promise<string | undefined> => Promise.resolve("Greet $ARGUMENTS."),
+    fill: (): Promise<SkillReadFill | undefined> => Promise.resolve(filled("Greet $ARGUMENTS.")),
   },
   {
     title: "the fill fails",
-    fill: (): Promise<string | undefined> => Promise.reject(new Error("EACCES")),
+    fill: (): Promise<SkillReadFill | undefined> => Promise.reject(new Error("EACCES")),
   },
 ]) {
   test(`D-CF1-03: leaves the read result unchanged when ${title}`, async () => {
@@ -380,6 +417,36 @@ test("logs the message of a fill that fails", async (t) => {
   assert.deepStrictEqual(diagnostics, ["[skills] a skill read fill failed: EACCES"]);
 });
 
+test("D-PO2-07: a refused read gives the model the reason as a failed result and starts no setting, no hook, and no fork", async () => {
+  // arrange
+  const forks = mock<ForkRunner>({ exactParams: true, name: "fork runner" });
+  const record = idleRecord();
+  const startOf = mock<StartOf>({ exactParams: true, name: "start of" });
+  const startHooks = mock<SkillHookStarter>({ exactParams: true, name: "hook starter" });
+  const ctx = fillContext();
+  const { pi, listener } = register(
+    () => Promise.resolve({ kind: "refused", message: "The option has no value." }),
+    record,
+    startOf,
+    { forks, startHooks },
+  );
+  armFill(pi);
+
+  // act
+  const replaced = await listener(readResult({ path: SKILL }, "Greet $ARGUMENTS."), ctx);
+
+  // assert
+  assert.deepStrictEqual(replaced, {
+    content: [{ type: "text", text: "The option has no value." }],
+    isError: true,
+  });
+  verify(forks);
+  verify(record);
+  verify(startOf);
+  verify(startHooks);
+  verify(ctx);
+});
+
 const HIGH: RunSettings = { effort: "high", limits: ["Write"] };
 
 const MODEL = { id: "model-1" } as PiModel;
@@ -387,17 +454,17 @@ const MODEL = { id: "model-1" } as PiModel;
 for (const { title, fill, expectedResult } of [
   {
     title: "a read whose text the fill changes",
-    fill: (): Promise<string | undefined> => Promise.resolve("Greet ."),
+    fill: (): Promise<SkillReadFill | undefined> => Promise.resolve(filled("Greet .")),
     expectedResult: { content: [{ type: "text", text: "Greet ." }] },
   },
   {
     title: "a read whose text the fill keeps",
-    fill: (): Promise<string | undefined> => Promise.resolve(undefined),
+    fill: (): Promise<SkillReadFill | undefined> => Promise.resolve(undefined),
     expectedResult: undefined,
   },
   {
     title: "a read whose fill fails",
-    fill: (): Promise<string | undefined> => Promise.reject(new Error("EACCES")),
+    fill: (): Promise<SkillReadFill | undefined> => Promise.reject(new Error("EACCES")),
     expectedResult: undefined,
   },
 ]) {
@@ -453,7 +520,7 @@ test("D-RG5-05 / D-RG10-01: a read of a file that gives no start starts no setti
   const starts: [SkillHooksStart | undefined, unknown][] = [];
   const ctx = fillContext();
   const { pi, listener } = register(
-    () => Promise.resolve("Greet ."),
+    () => Promise.resolve(filled("Greet .")),
     idleRecord(),
     () => Promise.resolve(undefined),
     { startHooks: recordingStarter(starts) },
@@ -499,7 +566,7 @@ for (const { title, settings, model, expectedSteps } of [
     });
     const ctx = fillContext(model);
     const { pi, listener } = register(
-      () => Promise.resolve("Greet ."),
+      () => Promise.resolve(filled("Greet .")),
       record,
       () => Promise.resolve({ settings, hooks: GUARD_START }),
       { startHooks },
@@ -580,7 +647,7 @@ for (const { title, record, startOf, outcome, model, expectedStarts, expectedLog
     const diagnostics = captureDebugLog(t);
     const starts: [SkillHooksStart | undefined, unknown][] = [];
     const ctx = fillContext(model);
-    const { pi, listener } = register(() => Promise.resolve("Greet ."), record(), startOf, {
+    const { pi, listener } = register(() => Promise.resolve(filled("Greet .")), record(), startOf, {
       startHooks: recordingStarter(starts, outcome),
     });
     armFill(pi);
@@ -899,7 +966,7 @@ test("D-RG6-05: a read whose fork pi-subagents does not take gets the fill and o
     .thenReturn()
     .times(1);
   const { pi, listener } = register(
-    () => Promise.resolve("Greet ."),
+    () => Promise.resolve(filled("Greet .")),
     record,
     () => Promise.resolve({ settings: HIGH, hooks: undefined }),
     { forks, names: namesOf("demo:greet"), forkOf: () => Promise.resolve(READ_FORK) },
@@ -928,7 +995,7 @@ test("NFR-2 / D-RG5-05: a read whose fork check throws gets the fill and one sta
     .thenReturn()
     .times(1);
   const { pi, listener } = register(
-    () => Promise.resolve("Greet ."),
+    () => Promise.resolve(filled("Greet .")),
     record,
     () => Promise.resolve({ settings: HIGH, hooks: undefined }),
     { forkOf: () => Promise.reject(new Error("EACCES")) },
@@ -1163,7 +1230,7 @@ test("D-RG7-06: a read whose fork with a model ends in the session starts its se
     .thenReturn()
     .times(1);
   const { pi, listener } = register(
-    () => Promise.resolve("Greet ."),
+    () => Promise.resolve(filled("Greet .")),
     record,
     () => Promise.resolve({ settings, hooks: undefined }),
     { forks, names: namesOf("demo:greet"), forkOf: () => Promise.resolve(read) },
@@ -1251,7 +1318,7 @@ test("D-RG7-03: a read of a skill that does not fork with a model pi does not ha
     .thenReturn()
     .times(1);
   const { pi, listener } = register(
-    () => Promise.resolve("Greet ."),
+    () => Promise.resolve(filled("Greet .")),
     record,
     () => Promise.resolve({ settings, hooks: undefined }),
   );
@@ -1267,3 +1334,414 @@ test("D-RG7-03: a read of a skill that does not fork with a model pi does not ha
   verify(pi);
   verify(ctx);
 });
+
+const CHILD_HOOKS: AttachChildHooks = () => Promise.resolve();
+
+/** A main session whose commands, folder, trust, and session id a read of a child takes once. */
+function readableHost(projectTrusted = true): MainSession {
+  const pi = mock<ExtensionAPI>({ exactParams: true, name: "main API" });
+  when(() => pi.getCommands())
+    .thenReturn([GREET_SKILL])
+    .times(1);
+  return { pi, ctx: fillContext(undefined, projectTrusted) };
+}
+
+/**
+ * Attaches a child whose thinking level is `high` and whose folder is
+ * `/child`. `read` gives its answer to one tool result.
+ */
+async function readingChild(
+  host: () => MainSession | undefined,
+  ports: SkillReadFillPorts,
+): Promise<{ readonly read: (event: ToolResultEvent) => Promise<unknown> }> {
+  const pi = mock<ExtensionAPI>({ exactParams: true, name: "child API" });
+  const listener = It.willCapture<ToolResultListener>("child tool result");
+  when(() => {
+    pi.on("tool_result", listener);
+  })
+    .thenReturn()
+    .times(1);
+  when(() => pi.getThinkingLevel())
+    .thenReturn("high")
+    .anyTimes();
+  await attachWithReadFill(CHILD_HOOKS, host, ports)(pi, "child");
+  return {
+    read: async (event) => {
+      assert.ok(listener.value !== undefined, "the child has a tool result listener");
+      const ctx = mock<ExtensionContext>({ exactParams: true, name: "child context" });
+      when(() => ctx.cwd)
+        .thenReturn("/child")
+        .anyTimes();
+      return listener.value(event, ctx);
+    },
+  };
+}
+
+/** Fill ports whose fill is `fill`, with the home folder `/home/ada`. */
+function fillPorts(fill: ReadFill): SkillReadFillPorts {
+  return { fill, home: () => "/home/ada" };
+}
+
+/** A fill that no read may ask. */
+function idleFill(): ReadFill {
+  return mock<ReadFill>({ exactParams: true, name: "read fill" });
+}
+
+for (const { title, failure } of [
+  { title: "attached", failure: undefined },
+  { title: "could not attach", failure: new Error("no hooks") },
+]) {
+  test(`D-PO2-01: a child gets the read fill after its hooks, which ${title}`, async () => {
+    // arrange
+    const pi = mock<ExtensionAPI>({ exactParams: true, name: "child API" });
+    const listener = It.willCapture<ToolResultListener>("child tool result");
+    when(() => {
+      pi.on("tool_result", listener);
+    })
+      .thenReturn()
+      .times(1);
+    const main: MainSession = {
+      pi: mock<ExtensionAPI>({ exactParams: true, name: "main API" }),
+      ctx: mock<ExtensionContext>({ exactParams: true, name: "main context" }),
+    };
+    const attached: unknown[] = [];
+    const attach: AttachChildHooks = (child, asker) => {
+      attached.push({ child, asker, listens: listener.value !== undefined });
+      return failure === undefined ? Promise.resolve() : Promise.reject(failure);
+    };
+
+    // act
+    const [outcome] = await Promise.allSettled([
+      attachWithReadFill(attach, () => main, fillPorts(idleFill()))(pi, "fork"),
+    ]);
+
+    // assert
+    assert.deepStrictEqual(
+      outcome,
+      failure === undefined
+        ? { status: "fulfilled", value: undefined }
+        : { status: "rejected", reason: failure },
+    );
+    assert.strictEqual(attached.length, 1);
+    const [call] = attached as { child: ExtensionAPI; asker: string; listens: boolean }[];
+    assert.strictEqual(call?.child, pi);
+    assert.deepStrictEqual([call.asker, call.listens], ["fork", false]);
+    verify(pi);
+  });
+}
+
+test("D-PO2-01: a child that starts after the main session ended gets its hooks' factory alone", async () => {
+  // arrange
+  const pi = mock<ExtensionAPI>({ exactParams: true, name: "child API" });
+  const attached: { readonly child: ExtensionAPI; readonly asker: string }[] = [];
+  const attach: AttachChildHooks = (child, asker) => {
+    attached.push({ child, asker });
+    return Promise.resolve();
+  };
+
+  // act
+  await attachWithReadFill(attach, () => undefined, fillPorts(idleFill()))(pi, "child");
+
+  // assert
+  assert.deepStrictEqual(
+    attached.map(({ child, asker }) => [child === pi, asker]),
+    [[true, "child"]],
+  );
+  verify(pi);
+});
+
+for (const { requested, file } of [
+  { requested: SKILL, file: SKILL },
+  { requested: "notes/SKILL.md", file: "/child/notes/SKILL.md" },
+  { requested: "~/skills/SKILL.md", file: "/home/ada/skills/SKILL.md" },
+]) {
+  test(`D-PO2-01: a child's read of ${requested} is filled for the main session, with the child's own thinking level`, async () => {
+    // arrange
+    const fill = idleFill();
+    when(() => fill(fillRequest({ file, thinkingLevel: "high", offset: 6, limit: 2 })))
+      .thenResolve(filled("Greet ."))
+      .times(1);
+    const main = readableHost();
+    const child = await readingChild(() => main, fillPorts(fill));
+
+    // act
+    const replaced = await child.read(
+      readResult({ path: requested, offset: 6, limit: 2 }, "Greet $ARGUMENTS."),
+    );
+
+    // assert
+    assert.deepStrictEqual(replaced, { content: [{ type: "text", text: "Greet ." }] });
+    verify(fill);
+    verify(main.pi);
+    verify(main.ctx);
+  });
+}
+
+test("D-PO2-07: a child's read of a skill that does not start gives the reason as a failed result", async () => {
+  // arrange
+  const main = readableHost();
+  const child = await readingChild(
+    () => main,
+    fillPorts(() => Promise.resolve({ kind: "refused", message: "The option has no value." })),
+  );
+
+  // act
+  const replaced = await child.read(readResult({ path: SKILL }, "Greet $ARGUMENTS."));
+
+  // assert
+  assert.deepStrictEqual(replaced, {
+    content: [{ type: "text", text: "The option has no value." }],
+    isError: true,
+  });
+});
+
+test("D-CF1-03: a child's read whose text the fill keeps stays as it is", async () => {
+  // arrange
+  const main = readableHost();
+  const child = await readingChild(
+    () => main,
+    fillPorts(() => Promise.resolve(undefined)),
+  );
+
+  // act
+  const replaced = await child.read(readResult({ path: SKILL }, "Hook text."));
+
+  // assert
+  assert.strictEqual(replaced, undefined);
+});
+
+for (const { title, event } of [
+  {
+    title: "a result of another tool",
+    event: { ...readResult({ path: SKILL }, "Greet."), toolName: "grep" } as ToolResultEvent,
+  },
+  {
+    title: "a failed read",
+    event: { ...readResult({ path: SKILL }, "ENOENT"), isError: true } as ToolResultEvent,
+  },
+  { title: "a read with no path", event: readResult({}, "Greet.") },
+]) {
+  test(`D-PO2-01: ${title} in a child asks the main session for nothing`, async () => {
+    // arrange
+    const main: MainSession = {
+      pi: mock<ExtensionAPI>({ exactParams: true, name: "main API" }),
+      ctx: mock<ExtensionContext>({ exactParams: true, name: "main context" }),
+    };
+    const child = await readingChild(() => main, fillPorts(idleFill()));
+
+    // act
+    const replaced = await child.read(event);
+
+    // assert
+    assert.strictEqual(replaced, undefined);
+  });
+}
+
+/** The text parts that two PostToolUse hooks added to a read. */
+const FEEDBACK: ToolResultEvent["content"] = [
+  { type: "text", text: "First feedback." },
+  { type: "text", text: "Second feedback." },
+];
+
+/** The read of the staged skill with the hooks' feedback after the file's text. */
+function readWithFeedback(): ToolResultEvent {
+  const event = readResult({ path: SKILL }, "Greet $ARGUMENTS.");
+  return { ...event, content: [...event.content, ...FEEDBACK] };
+}
+
+for (const { title, answer, replaced } of [
+  {
+    title: "fills the text of the file and keeps the parts",
+    answer: filled("Greet ."),
+    replaced: { content: [{ type: "text", text: "Greet ." }, ...FEEDBACK] },
+  },
+  {
+    title: "puts the reason in place of the text and keeps the parts",
+    answer: { kind: "refused", message: "The option has no value." },
+    replaced: {
+      content: [{ type: "text", text: "The option has no value." }, ...FEEDBACK],
+      isError: true,
+    },
+  },
+  {
+    title: "stays as it is when the fill keeps the text",
+    answer: undefined,
+    replaced: undefined,
+  },
+] satisfies {
+  title: string;
+  answer: SkillReadFill | undefined;
+  replaced: ToolResultEventResult | undefined;
+}[]) {
+  test(`D-PO2-01 / D-CF5-11: a read with hook feedback ${title}`, async () => {
+    // arrange
+    const fill = mock<ReadFill>({ exactParams: true, name: "read fill" });
+    when(() => fill(fillRequest({})))
+      .thenResolve(answer)
+      .times(1);
+    const ctx = fillContext();
+    const { pi, listener } = register(fill);
+    armFill(pi);
+
+    // act
+    const result = await listener(readWithFeedback(), ctx);
+
+    // assert
+    assert.deepStrictEqual(result, replaced);
+    verify(fill);
+    verify(ctx);
+  });
+
+  test(`D-PO2-01 / D-CF5-11: a child's read with hook feedback ${title}`, async () => {
+    // arrange
+    const fill = idleFill();
+    when(() => fill(fillRequest({ thinkingLevel: "high" })))
+      .thenResolve(answer)
+      .times(1);
+    const main = readableHost();
+    const child = await readingChild(() => main, fillPorts(fill));
+
+    // act
+    const result = await child.read(readWithFeedback());
+
+    // assert
+    assert.deepStrictEqual(result, replaced);
+    verify(fill);
+  });
+}
+
+for (const { title, fill, starts } of [
+  {
+    title: "starts the skill's settings and hooks",
+    fill: filled("Greet ."),
+    starts: ["settings", "hooks"],
+  },
+  {
+    title: "starts nothing when the skill is refused",
+    fill: { kind: "refused", message: "The option has no value." },
+    starts: [],
+  },
+] satisfies { title: string; fill: SkillReadFill; starts: string[] }[]) {
+  test(`D-RG5-05 / D-CF5-11: a read with hook feedback ${title}`, async () => {
+    // arrange
+    const steps: string[] = [];
+    const { pi, listener } = register(
+      () => Promise.resolve(fill),
+      { start: () => steps.push("settings") },
+      () => Promise.resolve({ settings: HIGH, hooks: GUARD_START }),
+      {
+        startHooks: {
+          start: () => {
+            steps.push("hooks");
+            return Promise.resolve();
+          },
+        },
+      },
+    );
+    armFill(pi);
+    const ctx = starts.length === 0 ? fillContext() : fillContext(MODEL);
+
+    // act
+    await listener(readWithFeedback(), ctx);
+
+    // assert
+    assert.deepStrictEqual(steps, starts);
+    verify(ctx);
+  });
+}
+
+test("D-RG6-01 / D-CF5-11: a read with hook feedback of a skill that forks gets the fork's text before the feedback", async () => {
+  // arrange
+  const ctx = forkContext(undefined);
+  const forks = forksEnding(forkStart(undefined), ctx, {
+    kind: "result",
+    status: "failed",
+    text: "The child failed.",
+  });
+  const { pi, listener } = register(idleFill(), idleRecord(), undefined, {
+    forks,
+    names: namesOf("demo:greet"),
+    forkOf: () => Promise.resolve(READ_FORK),
+  });
+  armFill(pi);
+
+  // act
+  const result = await listener(readWithFeedback(), ctx);
+
+  // assert
+  assert.deepStrictEqual(result, {
+    content: [{ type: "text", text: "The child failed." }, ...FEEDBACK],
+    isError: true,
+  });
+  verify(forks);
+  verify(ctx);
+});
+
+test("D-PO2-01: a read of a child that goes on after the main session ended stays as it is, with no debug line", async (t) => {
+  // arrange
+  let main: MainSession | undefined = readableHost();
+  const child = await readingChild(() => main, fillPorts(idleFill()));
+  const logged = captureDebugLog(t);
+  main = undefined;
+
+  // act
+  const replaced = await child.read(readResult({ path: SKILL }, "Greet $ARGUMENTS."));
+
+  // assert
+  assert.strictEqual(replaced, undefined);
+  assert.deepStrictEqual(logged, []);
+});
+
+test("NFR-2: a child's read whose main session throws keeps its text, with one debug line", async (t) => {
+  // arrange
+  const pi = mock<ExtensionAPI>({ exactParams: true, name: "main API" });
+  when(() => pi.getCommands())
+    .thenThrow(new Error("the session was replaced"))
+    .times(1);
+  const ctx = mock<ExtensionContext>({ exactParams: true, name: "main context" });
+  const child = await readingChild(() => ({ pi, ctx }), fillPorts(idleFill()));
+  const logged = captureDebugLog(t);
+
+  // act
+  const replaced = await child.read(readResult({ path: SKILL }, "Greet $ARGUMENTS."));
+
+  // assert
+  assert.strictEqual(replaced, undefined);
+  assert.deepStrictEqual(logged, ["[skills] a skill read fill failed: the session was replaced"]);
+});
+
+for (const { projectTrusted, asked, expected } of [
+  {
+    projectTrusted: true,
+    asked: ["project skills demo-greet"],
+    expected: {
+      content: [{ type: "text", text: 'Plugin option "word" has no usable value. a reason.' }],
+      isError: true,
+    },
+  },
+  { projectTrusted: false, asked: [], expected: undefined },
+]) {
+  test(`T-02-17: a child's read of a project skill ${projectTrusted ? "asks for" : "does not ask for"} the options when the main session ${projectTrusted ? "trusts" : "does not trust"} the project`, async () => {
+    // arrange
+    const content = "---\ndescription: Greets.\n---\n\nWord ${user_config.word}.";
+    const items: string[] = [];
+    const ports = skillReadFillPorts({
+      getAgentDir: () => "/agent",
+      readFile: () => Promise.resolve(content),
+      optionsOf: ({ scope, kind, name }) => {
+        items.push(`${scope} ${kind} ${name}`);
+        return Promise.reject(new RefusedPluginOptionError("word", "a reason."));
+      },
+      token: () => "0f0f",
+    });
+    const main = readableHost(projectTrusted);
+    const child = await readingChild(() => main, ports);
+
+    // act
+    const replaced = await child.read(readResult({ path: SKILL }, content));
+
+    // assert
+    assert.deepStrictEqual(replaced, expected);
+    assert.deepStrictEqual(items, asked);
+  });
+}

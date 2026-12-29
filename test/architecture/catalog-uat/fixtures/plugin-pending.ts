@@ -296,9 +296,7 @@ export const PLUGIN_PENDING_FIXTURES: FixtureMap = {
                 needsReload: false,
                 name: "claude-plugins.json",
                 reasons: ["invalid manifest"],
-                cause: new Error(
-                  "JSON parse failed: Expected property name or '}' in JSON at position 1 (line 1 column 2)",
-                ),
+                cause: new Error("JSON parse failed at line 1, column 2"),
               },
             ],
           },

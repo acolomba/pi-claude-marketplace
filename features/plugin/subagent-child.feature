@@ -1060,3 +1060,145 @@ Feature: Plugin subagent child
       | main    | PostToolUse | Bash      | demo:open   | first    | session file of main | main                   |
       | main    | PreToolUse  | Bash      | demo:denied | second   | session file of main | main                   |
       | main    | PostToolUse | Bash      | demo:denied | second   | session file of main | main                   |
+
+  @adapter-only
+  Scenario: A background child of an agent that grants a whole server calls the tool of a server that runs without an entry (D-PO5-04, OPTSEC-04)
+    When pi-subagents, with its async-by-default setting false, launches from a main pi session a real child of each of these agents of a plugin with a stub mcp server whose argument names the saved secret "core-7", whose hooks record every event and whose stop hook would send a main session back:
+      | name    | background | tools                       | tool calls           |
+      | granted | true       | read, mcp__plugin_demo_stub | stub mcp server tool |
+    Then pi-subagents ran the real children like this:
+      | agent        | mode       | state    | runner process | session |
+      | demo:granted | background | complete | recorded       | first   |
+    Then each real child's last request holds these tool results:
+      | session | result   |
+      | first   | echo:pg3 |
+    Then the stub mcp server of the real children's plugin has received these tool calls:
+      | tool | arguments      |
+      | echo | {"text":"pg3"} |
+    Then the real children's hooks record these runs in any order, and no main-session run names a child:
+      | session | event       | tool name                   | agent type   | agent id | transcript path      | CLAUDE_CODE_SESSION_ID |
+      | main    | PreToolUse  | mcp__plugin_demo_stub__echo | demo:granted | first    | session file of main | main                   |
+      | main    | PostToolUse | mcp__plugin_demo_stub__echo | demo:granted | first    | session file of main | main                   |
+
+  @adapter-only
+  Scenario: A hook that denies a tool stops a background child of an agent that grants the whole server, which runs without an entry (D-PO5-04, OPTSEC-04)
+    Given the plugin of the real children also has these hooks, each recording its runs:
+      | name  | event      | matcher                     | form   | on reentry | output                                                                                                                 |
+      | guard | PreToolUse | mcp__plugin_demo_stub__echo | script |            | {"hookSpecificOutput":{"hookEventName":"PreToolUse","permissionDecision":"deny","permissionDecisionReason":"no echo"}} |
+    When pi-subagents, with its async-by-default setting false, launches from a main pi session a real child of each of these agents of a plugin with a stub mcp server whose argument names the saved secret "core-7", whose hooks record every event and whose stop hook would send a main session back:
+      | name    | background | tools                       | tool calls           |
+      | guarded | true       | read, mcp__plugin_demo_stub | stub mcp server tool |
+    Then pi-subagents ran the real children like this:
+      | agent        | mode       | state    | runner process | session |
+      | demo:guarded | background | complete | recorded       | first   |
+    Then each real child's last request holds these tool results:
+      | session | result                                                     |
+      | first   | PreToolUse:mcp__plugin_demo_stub__echo hook error: no echo |
+    Then the stub mcp server of the real children's plugin has received these tool calls:
+      | tool | arguments |
+    Then the real children's hooks record these runs in any order, and no main-session run names a child:
+      | session | event      | tool name                   | agent type   | agent id | transcript path      | CLAUDE_CODE_SESSION_ID |
+      | main    | PreToolUse | mcp__plugin_demo_stub__echo | demo:guarded | first    | session file of main | main                   |
+      | main    | PreToolUse | mcp__plugin_demo_stub__echo | demo:guarded | first    | session file of main | main                   |
+
+  @adapter-only
+  Scenario: A background child of an agent without a tools list does not get the tool it disallows of a server that runs without an entry (D-PO5-04, D-PG7-12)
+    When pi-subagents, with its async-by-default setting false, launches from a main pi session a real child of each of these agents of a plugin with a stub mcp server whose argument names the saved secret "core-7", whose hooks record every event and whose stop hook would send a main session back:
+      | name   | background | tools | disallowed tools            | tool calls                     |
+      | denied | true       |       | mcp__plugin_demo_stub__echo | unoffered stub mcp server tool |
+    Then pi-subagents ran the real children like this:
+      | agent       | mode       | state    | runner process | session |
+      | demo:denied | background | complete | recorded       | first   |
+    Then each real child's last request holds these tool results:
+      | session | result                                |
+      | first   | Tool mcp__plugin_demo_stub_ not found |
+    Then the real children's hooks record these runs in any order, and no main-session run names a child:
+      | session | event | tool name | agent type | agent id | transcript path | CLAUDE_CODE_SESSION_ID |
+
+  @adapter-only
+  Scenario: A hook that denies a tool stops a background child that calls it through the mcp tool by its own name, when its agent disallows the tool and leaves another tool of a server that runs without an entry (D-PO5-04)
+    Given the plugin of the real children also has these hooks, each recording its runs:
+      | name  | event      | matcher                     | form   | on reentry | output                                                                                                                 |
+      | guard | PreToolUse | mcp__plugin_demo_stub__echo | script |            | {"hookSpecificOutput":{"hookEventName":"PreToolUse","permissionDecision":"deny","permissionDecisionReason":"no echo"}} |
+    When pi-subagents, with its async-by-default setting false, launches from a main pi session a real child of each of these agents of a plugin with a stub mcp server that also has the tool "other" and whose argument names the saved secret "core-7", whose hooks record every event and whose stop hook would send a main session back:
+      | name   | background | tools | disallowed tools            | tool calls            |
+      | denied | true       |       | mcp__plugin_demo_stub__echo | stub tool through mcp |
+    Then pi-subagents ran the real children like this:
+      | agent       | mode       | state    | runner process | session |
+      | demo:denied | background | complete | recorded       | first   |
+    Then each real child's last request holds these tool results:
+      | session | result                                                     |
+      | first   | PreToolUse:mcp__plugin_demo_stub__echo hook error: no echo |
+    Then the stub mcp server of the real children's plugin has received these tool calls:
+      | tool | arguments |
+    Then the real children's hooks record these runs in any order, and no main-session run names a child:
+      | session | event      | tool name                   | agent type  | agent id | transcript path      | CLAUDE_CODE_SESSION_ID |
+      | main    | PreToolUse | mcp__plugin_demo_stub__echo | demo:denied | first    | session file of main | main                   |
+      | main    | PreToolUse | mcp__plugin_demo_stub__echo | demo:denied | first    | session file of main | main                   |
+
+  @mcp
+  Scenario: A real background child whose SubagentStop hook adds additionalContext runs once more with that context
+    Given the plugin of the real children also has these hooks, each recording its runs:
+      | name         | event        | matcher     | form   | on reentry | output                                                                                        |
+      | stop-context | SubagentStop | demo:runner | script | allow      | {"hookSpecificOutput":{"hookEventName":"SubagentStop","additionalContext":"Name the files."}} |
+    When pi-subagents, with its async-by-default setting false, launches from a main pi session a real child of each of these agents of a plugin with a stub mcp server, whose hooks record every event and whose stop hook would send a main session back:
+      | name   | background | tools | tool calls |
+      | runner | true       |       | bash       |
+    Then pi-subagents ran the real children like this:
+      | agent       | mode       | state    | runner process | session |
+      | demo:runner | background | complete | recorded       | first   |
+    Then the real children's hooks record these runs in any order, and no main-session run names a child:
+      | session | event        | tool name | agent type  | agent id | transcript path      | CLAUDE_CODE_SESSION_ID | stop hook active | agent transcript path |
+      | main    | PreToolUse   | Bash      | demo:runner | first    | session file of main | main                   |                  |                       |
+      | main    | PostToolUse  | Bash      | demo:runner | first    | session file of main | main                   |                  |                       |
+      | main    | SubagentStop |           | demo:runner | first    | session file of main | main                   | false            | session file of first |
+      | main    | SubagentStop |           | demo:runner | first    | session file of main | main                   | true             | session file of first |
+    Then each real child's last request holds these user texts:
+      | session | text                                                  |
+      | first   | Task: [pg3-task-demo:runner]: run the tools.          |
+      | first   | SubagentStop hook additional context: Name the files. |
+    Then the main session's hooks record these runs for its control prompt:
+      | event            | tool name | child identity |
+      | SessionStart     |           | none           |
+      | UserPromptSubmit |           | none           |
+      | PreToolUse       | Bash      | none           |
+      | PostToolUse      | Bash      | none           |
+      | Stop             |           | none           |
+      | Stop             |           | none           |
+
+  @mcp
+  Scenario: A SubagentStop hook that answers continue false ends a real foreground child despite a block, and the main session goes on
+    Given the plugin of the real children also has these hooks, each recording its runs:
+      | name      | event        | matcher    | form   | on reentry | output                                      |
+      | stop-more | SubagentStop | demo:plain | script | allow      | {"decision":"block","reason":"Keep going."} |
+      | stop-halt | SubagentStop | demo:plain | script |            | {"continue":false,"stopReason":"Halted."}   |
+    When pi-subagents, with its async-by-default setting false, launches from a main pi session a real child of each of these agents of a plugin with a stub mcp server, whose hooks record every event and whose stop hook would send a main session back:
+      | name  | background | tools | tool calls |
+      | plain |            | Bash  | bash       |
+    Then pi-subagents ran the real children like this:
+      | agent      | mode       | state | runner process | session |
+      | demo:plain | foreground |       | none           | first   |
+    Then the plugin's hooks record these runs in order:
+      | session | event            | tool name | child identity |
+      | startup | SessionEnd       |           | none           |
+      | main    | SessionStart     |           | none           |
+      | main    | UserPromptSubmit |           | none           |
+      | main    | PreToolUse       | Bash      | none           |
+      | main    | PostToolUse      | Bash      | none           |
+      | main    | Stop             |           | none           |
+      | main    | Stop             |           | none           |
+      | main    | UserPromptSubmit |           | none           |
+      | main    | PreToolUse       | Agent     | none           |
+      | main    | PreToolUse       | Bash      | named          |
+      | main    | PostToolUse      | Bash      | named          |
+      | main    | SubagentStop     |           | named          |
+      | main    | SubagentStop     |           | named          |
+      | main    | PostToolUse      | Agent     | none           |
+      | main    | Stop             |           | none           |
+      | main    | Stop             |           | none           |
+    Then the real children's hooks record these runs in any order, and no main-session run names a child:
+      | session | event        | tool name | agent type | agent id | transcript path      | CLAUDE_CODE_SESSION_ID | stop hook active | agent transcript path |
+      | main    | PreToolUse   | Bash      | demo:plain | first    | session file of main | main                   |                  |                       |
+      | main    | PostToolUse  | Bash      | demo:plain | first    | session file of main | main                   |                  |                       |
+      | main    | SubagentStop |           | demo:plain | first    | session file of main | main                   | false            | session file of first |
+      | main    | SubagentStop |           | demo:plain | first    | session file of main | main                   | false            | session file of first |

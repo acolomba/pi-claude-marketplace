@@ -1,13 +1,13 @@
 // Owner suite for `edge/completions/data.ts`, the completion data layer: five
-// pure token helpers plus three accessors that reach scoped state and the
-// plugin rows through the injected `LocationsResolver` seam.
+// pure token helpers plus four accessors that reach scoped state, the plugin
+// rows and the options of `configure` through the injected `LocationsResolver` seam.
 //
 // The resolver is a declared parameter, so every case builds a typed fake and
 // seeds it per case. This module touches no disk: it hands the completion cache
 // on to the resolver and never uses it itself.
 //
 // This surface is read-only and must never reach the network (NFR-5), and the
-// cases that reach a collaborator -- the three accessors -- own a
+// cases that reach a collaborator -- the four accessors -- own a
 // context-installed fail-fast replacement of `https.request`, Node's in-process
 // HTTPS client. NO CASE ASSERTS A CALL COUNT AGAINST IT, and the replacement
 // is NOT presented as an offline proof: `data.ts`'s import closure holds no HTTP
@@ -40,11 +40,13 @@ import {
   extractScope,
   getMarketplaceCompletions,
   getMarketplaceNamesAcrossScopes,
+  getOptionKeyCompletions,
   getPluginRefCompletions,
   splitCompletionInput,
 } from "../../../extensions/pi-claude-marketplace/edge/completions/data.ts";
 import { createCompletionCache } from "../../../extensions/pi-claude-marketplace/shared/completion-cache.ts";
 import { StateGenerationError } from "../../../extensions/pi-claude-marketplace/shared/errors.ts";
+import { captureDebugLog } from "../../platform/debug-log-capture.ts";
 
 import type {
   LocationsResolver,
@@ -63,6 +65,8 @@ type PluginMapOptions = Omit<Parameters<typeof getPluginRefCompletions>[5], "all
 interface ResolverSeed {
   readonly marketplaces?: Partial<Record<Scope, Record<string, MarketplaceStateRecordLike>>>;
   readonly manifests?: Partial<Record<Scope, Record<string, readonly PluginIndexRow[]>>>;
+  /** The option keys of each `<plugin>@<marketplace>`. */
+  readonly configurable?: Partial<Record<Scope, Record<string, readonly string[]>>>;
   /** Scopes whose state read rejects, so a propagation case can seed one side. */
   readonly stateFailures?: Partial<Record<Scope, Error>>;
 }
@@ -124,6 +128,13 @@ function seedResolver(t: TestContext, seed: ResolverSeed): SeededResolver {
 
     pluginRows: (scope: Scope, marketplace: string): Promise<readonly PluginIndexRow[]> =>
       Promise.resolve(seed.manifests?.[scope]?.[marketplace] ?? []),
+
+    configurableOptions: (scope: Scope): Promise<ReadonlyMap<string, readonly string[]>> => {
+      const failure = seed.stateFailures?.[scope];
+      return failure === undefined
+        ? Promise.resolve(new Map(Object.entries(seed.configurable?.[scope] ?? {})))
+        : Promise.reject(failure);
+    },
   } satisfies LocationsResolver;
 
   return { completionCache: createCompletionCache(), resolver };
@@ -144,7 +155,7 @@ function everyStatusManifest(): readonly PluginIndexRow[] {
   ];
 }
 
-/** The five modes `getPluginToMarketplacesMap` routes to the installed inventory. */
+/** The modes `getPluginToMarketplacesMap` routes to the installed inventory. */
 const INSTALLED_INVENTORY_MODES: readonly PluginRefCompletionMode[] = [
   "uninstall",
   "update",
@@ -924,6 +935,34 @@ describe("getPluginRefCompletions candidate policy", () => {
     assert.deepStrictEqual(candidates, [{ label: "held@official", value: "held@official " }]);
   });
 
+  test("configure offers the plugins with options of both scopes and reads no plugin row (D-PO3-07)", async (t) => {
+    // arrange
+    const { completionCache, resolver } = seedResolver(t, {
+      marketplaces: { user: { official: {} } },
+      manifests: { user: { official: everyStatusManifest() } },
+      configurable: {
+        project: { "shared@internal": ["mode"], "both@official": ["mode"] },
+        user: {
+          "both@official": ["depth"],
+          "shared@official": ["url"],
+          "sealed@official": ["token"],
+        },
+      },
+    });
+
+    // act
+    const items = await getPluginRefCompletions("configure", "", "", resolver, completionCache, {
+      allowMarketplaceOnly: false,
+    });
+
+    // assert
+    assert.deepStrictEqual(items, [
+      { label: "shared@", value: "shared@" },
+      { label: "both@official", value: "both@official " },
+      { label: "sealed@official", value: "sealed@official " },
+    ]);
+  });
+
   test("a project install whose target state read fails offers the user marketplaces' installable rows (NFR-2)", async (t) => {
     // arrange
     const { completionCache, resolver } = seedResolver(t, {
@@ -1198,4 +1237,111 @@ describe("getPluginRefCompletions", () => {
       { label: "outdated-partly@official", value: "update outdated-partly@official " },
     ]);
   });
+});
+
+describe("getOptionKeyCompletions", () => {
+  for (const { situation, ref, currentPrefix, typedKeys, expected } of [
+    {
+      situation: "the keys of both scopes, the project's first and each key once",
+      ref: "both@official",
+      currentPrefix: "",
+      typedKeys: [],
+      expected: [
+        { label: "url=", value: "url=" },
+        { label: "mode=", value: "mode=" },
+        { label: "depth=", value: "depth=" },
+      ],
+    },
+    {
+      situation: "the keys that start with the typed word",
+      ref: "both@official",
+      currentPrefix: "mo",
+      typedKeys: [],
+      expected: [{ label: "mode=", value: "mode=" }],
+    },
+    {
+      situation: "no key in another letter case",
+      ref: "both@official",
+      currentPrefix: "MO",
+      typedKeys: [],
+      expected: [],
+    },
+    {
+      situation: "no key that stands on the line, compared letter for letter",
+      ref: "both@official",
+      currentPrefix: "",
+      typedKeys: ["mode", "URL"],
+      expected: [
+        { label: "url=", value: "url=" },
+        { label: "depth=", value: "depth=" },
+      ],
+    },
+    {
+      situation: "nothing after the equals sign of a key",
+      ref: "both@official",
+      currentPrefix: "mode=",
+      typedKeys: [],
+      expected: [],
+    },
+    {
+      situation: "nothing for a pair with a value",
+      ref: "both@official",
+      currentPrefix: "mode=dummy-value-7",
+      typedKeys: [],
+      expected: [],
+    },
+    {
+      situation: "no key for a plugin without options, or that is not installed",
+      ref: "plain@official",
+      currentPrefix: "",
+      typedKeys: [],
+      expected: [],
+    },
+  ]) {
+    test(`D-PO3-07 offers ${situation}`, async (t) => {
+      // arrange
+      const { resolver } = seedResolver(t, {
+        configurable: {
+          project: {
+            "both@official": ["url", "mode"],
+          },
+          user: {
+            "both@official": ["mode", "depth"],
+          },
+        },
+      });
+
+      // act
+      const items = await getOptionKeyCompletions(ref, currentPrefix, new Set(typedKeys), resolver);
+
+      // assert
+      assert.deepStrictEqual(items, expected);
+    });
+  }
+
+  for (const { failingScope, expected } of [
+    { failingScope: "project", expected: [{ label: "depth=", value: "depth=" }] },
+    { failingScope: "user", expected: [{ label: "url=", value: "url=" }] },
+  ] satisfies readonly { failingScope: Scope; expected: readonly unknown[] }[]) {
+    test(`leaves out the ${failingScope} scope when its state does not load, and logs it once (NFR-2)`, async (t) => {
+      // arrange
+      const debugLines = captureDebugLog(t);
+      const { resolver } = seedResolver(t, {
+        configurable: {
+          project: { "both@official": ["url"] },
+          user: { "both@official": ["depth"] },
+        },
+        stateFailures: { [failingScope]: new Error("state is unreadable") },
+      });
+
+      // act
+      const items = await getOptionKeyCompletions("both@official", "", new Set(), resolver);
+
+      // assert
+      assert.deepStrictEqual(items, expected);
+      assert.deepStrictEqual(debugLines, [
+        `[completions] ${failingScope} scope offers no completion: state is unreadable`,
+      ]);
+    });
+  }
 });

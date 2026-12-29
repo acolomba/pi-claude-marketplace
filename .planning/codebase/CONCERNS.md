@@ -4,12 +4,12 @@ last_mapped_at: 2026-10-05
 ---
 # Codebase Concerns
 
-**Analysis Date:** 2026-12-15
+**Analysis Date:** 2026-12-27
 
 ## Tech Debt
 
 **`.planning/` markdown has no automated formatting or lint gate:**
-- Issue: `.pre-commit-config.yaml` excludes `.planning/` from `mdformat` and `markdownlint-cli2` (`exclude: ^(test/fixtures/|test/bridges/_fixtures/|\.planning/)`), and also from the smartquote/dash/ligature fixers. `npm run format:check` globs only `{extensions,features,rule-packs,test}/**/*.{js,json,ts}`, `scripts/**/*.mjs`, and a few root files, so Prettier never touches `.planning/`.
+- Issue: `.pre-commit-config.yaml` excludes `.planning/` from `mdformat` and `markdownlint-cli2` (`exclude: ^(test/fixtures/|test/bridges/_fixtures/|docs/parity/|\.planning/)`), and also from the smartquote/dash/ligature fixers. `npm run format:check` globs only `{extensions,features,parity,rule-packs,test}/**/*.{js,json,ts}`, `scripts/**/*.{json,mjs}`, and a few root files, so Prettier never touches `.planning/`.
 - Files: `.pre-commit-config.yaml`, `.planning/codebase/*.md`, `.planning/BACKLOG.md`, all phase/plan artifacts under `.planning/`
 - Impact: generated docs are point-in-time snapshots with no verification loop. They drift silently as code lands.
 - Fix approach: none proposed; a periodic `/gsd-map-codebase` re-run is the only refresh.
@@ -36,12 +36,12 @@ last_mapped_at: 2026-10-05
 - Issue: `write-file-atomic-chokepoint` excludes `shared/atomic-json.ts` (the chokepoint) plus `bridges/mcp/stage.ts` and `orchestrators/plugin/prune-rollback.ts`, which restore saved bytes on rollback and import `write-file-atomic` directly.
 - Files: `extensions/pi-claude-marketplace/bridges/mcp/stage.ts`, `extensions/pi-claude-marketplace/orchestrators/plugin/prune-rollback.ts`
 - Impact: NFR-1 atomicity is enforced by convention in these files; any new exclusion widens the hole silently.
-- Fix approach: add no caller to the list. Route new writes through `atomicWriteJson` or `atomicWriteText`, or through `writeCacheJson` for a file that can be rebuilt.
+- Fix approach: add no caller to the list. Route new writes through `atomicWriteJson` or `atomicWriteText`, through `atomicWriteSecretJson` for a file that holds secrets, or through `writeCacheJson` for a file that can be rebuilt.
 
 **The temporary name of an atomic write can be computed, and the write follows a link there:**
 - Issue: `write-file-atomic` opens `<file>.<number>` in the target folder with the flag `w`, which follows a link. The number is a hash of the module's path, the process ID, the thread ID, and a counter. The path checks (NFR-10) see the final name only. So a link planted at that name sends the write outside the scope.
-- Files: `extensions/pi-claude-marketplace/shared/atomic-json.ts` (`atomicWriteJson`, `atomicWriteText`), and the rollback paths `extensions/pi-claude-marketplace/bridges/mcp/stage.ts` and `extensions/pi-claude-marketplace/orchestrators/plugin/prune-rollback.ts`
-- Impact: every file that these write, `state.json` included. A project can ship such links, but whoever makes them must guess the install path and the process ID. The security audit of the status cache reproduced it for `state.json` with `marketplace add` (06-SECURITY.md, F-06-02). The status cache no longer has this: `writeCacheJson` uses a random name.
+- Files: `extensions/pi-claude-marketplace/shared/atomic-json.ts` (`atomicWriteJson`, `atomicWriteSecretJson`, `atomicWriteText`), and the rollback paths `extensions/pi-claude-marketplace/bridges/mcp/stage.ts` and `extensions/pi-claude-marketplace/orchestrators/plugin/prune-rollback.ts`
+- Impact: every file that these write, `state.json` included. A project can ship such links, but whoever makes them must guess the install path and the process ID. The security audit of the status cache reproduced it for `state.json` with `marketplace add` (06-SECURITY.md, F-06-02). The status cache no longer has this: `writeCacheJson` uses a random name. For `atomicWriteSecretJson`, a link at that name would send the user's plugin secrets to another place. Its file stands in the user's Pi folder, and whoever can make a link there can also load code into Pi (D-PO4-01).
 - Fix approach: write to a name with random parts, opened with `wx`, then rename. Keep what these files need from the library: the flush, the owner and the mode, and a target that is a link. Open as ATOMICTMP-01 in `.planning/BACKLOG.md`.
 
 **D-v1.0-01-11 ledger path lists in `eslint.config.js` are literal and fail open on rename:**
@@ -75,7 +75,12 @@ last_mapped_at: 2026-10-05
 **Staged deletions of build inputs do not trigger the commit hook (accepted):**
 - Issue: the `npm-check` hook in `.pre-commit-config.yaml` runs only when a staged file matches its `files:` pattern; a pure deletion of a build input (for example a file under `extensions/` or `rule-packs/`) does not run `npm run check:commit`.
 - Impact: a deletion that breaks an import or a pair is caught only by PR CI. Accepted by the operator.
-- Note: `docs/output-catalog.md` and `docs/json-output.md` are listed in both the CI `paths` build inputs (`.github/workflows/ci.yml`) and the hook pattern, because tests under `test/architecture/` read them. An edit to either one runs the checks. Other `docs/**` files remain outside the build inputs.
+- Note: `docs/output-catalog.md` and `docs/json-output.md` are listed in both the CI `paths` build inputs (`.github/workflows/ci.yml`) and the hook pattern, because tests under `test/architecture/` read them. An edit to either one runs the checks. `parity/**` and `docs/parity/**` are in both lists too, because `npm run check:parity` reads them. The other files under `docs/` are no build inputs.
+
+**A merge that changes only a planning file does not run the parity gate (accepted, D-CPL1-07):**
+- Issue: `npm run check:parity` reads `.planning/PROJECT.md` and `.planning/REQUIREMENTS.md`. A commit that changes one of them runs the gate through the `parity` hook. A merge runs no pre-commit hook, the two files are no build inputs of CI, and the Lint workflow skips the `parity` hook. So a merge that changes only these two files does not run the gate.
+- Impact: a row of the ledger can be untrue on the branch, for example when the merge checks off the requirement of an `open` row. The next commit or pull request that runs the gate finds the fault.
+- Note: the two files stay out of the build inputs, because every planning commit would then run the whole commit check. Run `npm run check:parity` after such a merge.
 
 ## Open Backlog Items (from `.planning/BACKLOG.md`)
 
@@ -84,4 +89,4 @@ last_mapped_at: 2026-10-05
 
 ---
 
-*Concerns audit: 2026-12-15*
+*Concerns audit: 2026-12-27*

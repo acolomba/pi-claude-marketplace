@@ -2,6 +2,7 @@ import assert from "node:assert/strict";
 import test from "node:test";
 
 import { convertAgentGrantForms } from "../../../extensions/pi-claude-marketplace/bridges/agents/grant-forms.ts";
+import { resolveOptions } from "../../../extensions/pi-claude-marketplace/domain/user-config.ts";
 
 import type { GrantFormInput } from "../../../extensions/pi-claude-marketplace/bridges/agents/grant-forms.ts";
 import type { RawAgentFrontmatter } from "../../../extensions/pi-claude-marketplace/bridges/agents/types.ts";
@@ -33,7 +34,6 @@ function agentInput(raw: RawAgentFrontmatter): GrantFormInput {
       body: "Body content.\n",
     },
     sourceHash: "abc",
-    mapModel: false,
     options: undefined,
   };
 }
@@ -48,10 +48,13 @@ function expectedFrontmatter(expected: {
   readonly inheritSkills: boolean;
   readonly async?: true;
   readonly memoryLines?: string;
+  readonly originalModel?: string;
   readonly droppedTools: readonly string[];
   readonly warnings: readonly string[];
 }): string {
   const toolsLine = expected.toolsLine === undefined ? "" : `${expected.toolsLine}\n`;
+  const originalModel =
+    expected.originalModel === undefined ? "" : `  originalModel: ${expected.originalModel}\n`;
   return `---
 name: acme:bot
 description: d
@@ -59,13 +62,12 @@ aliases: pi-claude-marketplace-acme-bot
 ${toolsLine}systemPromptMode: replace
 inheritProjectContext: true
 inheritSkills: ${expected.inheritSkills}
-advertise: true
 ${expected.async === true ? "async: true\n" : ""}${expected.memoryLines ?? ""}provenance:
   generatedBy: pi-claude-marketplace
   sourcePlugin: acme
   sourceAgent: bot
   sourcePath: /abs/path/source.md
-  droppedFields: []
+${originalModel}  droppedFields: []
   droppedTools:${yamlList(expected.droppedTools)}
   warnings:${yamlList(expected.warnings)}
 ---
@@ -102,6 +104,7 @@ test("MGRT-01: a built-in run writes the built-in form and records both forms on
   const { agent, recorded } = convertAgentGrantForms(input, {
     active: "builtin",
     declaredMcpServers: { db: { command: "node" } },
+    memoryServers: new Set<string>(),
   });
 
   // assert
@@ -124,6 +127,47 @@ test("MGRT-01: a built-in run writes the built-in form and records both forms on
   });
 });
 
+test("D-CPL4-01: both stored forms of an agent with a model leave the line out and record the value", () => {
+  // arrange
+  const input = agentInput({
+    description: "d",
+    model: "opus",
+    tools: "Read, mcp__plugin_acme_db__query",
+  });
+  const model = { originalModel: "opus" };
+
+  // act
+  const { agent, recorded } = convertAgentGrantForms(input, {
+    active: "adapter",
+    declaredMcpServers: { db: { command: "node" } },
+    memoryServers: new Set<string>(),
+  });
+
+  // assert
+  assert.strictEqual(agent.originalModel, "opus");
+  assert.deepStrictEqual(
+    [recorded.mcpForms.adapter?.frontmatter, recorded.mcpForms.builtin?.frontmatter],
+    [
+      expectedFrontmatter({
+        ...model,
+        toolsLine: "tools: read,mcp:plugin_acme_db_/query",
+        inheritSkills: false,
+        async: true,
+        droppedTools: [],
+        warnings: [ADAPTER_ASYNC_WARNING_ITEM],
+      }),
+      expectedFrontmatter({
+        ...model,
+        toolsLine: "tools: read,mcp:plugin_acme_db/query",
+        inheritSkills: false,
+        async: true,
+        droppedTools: [],
+        warnings: [BUILTIN_ASYNC_WARNING_ITEM],
+      }),
+    ],
+  );
+});
+
 for (const active of ["adapter", "none"] as const) {
   test(`MGRT-01: an active implementation of ${active} writes the adapter form and records both forms on the row`, () => {
     // arrange
@@ -133,6 +177,7 @@ for (const active of ["adapter", "none"] as const) {
     const { agent, recorded } = convertAgentGrantForms(input, {
       active,
       declaredMcpServers: { db: { command: "node" } },
+      memoryServers: new Set<string>(),
     });
 
     // assert
@@ -158,7 +203,7 @@ for (const active of ["adapter", "none"] as const) {
 for (const { label, options, body } of [
   {
     label: "D-PG10-13: the file's form holds the filled body after the block the swap replaces",
-    options: { values: new Map([["mode", "fast"]]), sensitive: new Set<string>() },
+    options: { ...resolveOptions({}), values: new Map([["mode", "fast"]]) },
     body: "\nMode fast.\n",
   },
   {
@@ -180,6 +225,7 @@ for (const { label, options, body } of [
     const { agent, recorded } = convertAgentGrantForms(input, {
       active: "builtin",
       declaredMcpServers: { db: { command: "node" } },
+      memoryServers: new Set<string>(),
     });
 
     // assert
@@ -214,6 +260,7 @@ test("MGRT-01 / RMV-05: an agent that renders the same in both forms stores both
   const { agent, recorded } = convertAgentGrantForms(input, {
     active: "builtin",
     declaredMcpServers: { db: { command: "node" } },
+    memoryServers: new Set<string>(),
   });
 
   // assert
@@ -250,6 +297,7 @@ test("D-PG7-12: a whole-server grant with a per-tool deny records each form with
   const { agent, recorded } = convertAgentGrantForms(input, {
     active: "adapter",
     declaredMcpServers: { "my-db": { command: "node" } },
+    memoryServers: new Set<string>(),
   });
 
   // assert
@@ -293,6 +341,7 @@ test("D-CF6-10: an omitted tools list in a plugin with a stdio server records bo
   const { agent, recorded } = convertAgentGrantForms(input, {
     active: "builtin",
     declaredMcpServers: { db: { command: "node" } },
+    memoryServers: new Set<string>(),
   });
 
   // assert
@@ -335,6 +384,7 @@ test("MGRT-01: an sse grant stays in the adapter form and is dropped from the bu
   const { agent, recorded } = convertAgentGrantForms(input, {
     active: "builtin",
     declaredMcpServers: { web: { type: "sse", url: "https://web.example/sse" } },
+    memoryServers: new Set<string>(),
   });
 
   // assert
@@ -385,6 +435,7 @@ test("D-RG15-01: an agent with memory whose only tool is of an sse server stores
   const { agent, recorded } = convertAgentGrantForms(input, {
     active: "adapter",
     declaredMcpServers: { web: { type: "sse", url: "https://web.example/sse" } },
+    memoryServers: new Set<string>(),
   });
 
   // assert
@@ -416,9 +467,10 @@ test("AG-11: a built-in run fails when the built-in form maps an explicit tools 
       convertAgentGrantForms(input, {
         active: "builtin",
         declaredMcpServers: { web: { type: "sse", url: "https://web.example/sse" } },
+        memoryServers: new Set<string>(),
       }),
     new Error(
-      'Cannot convert agent "bot" in plugin "acme": the mapped tool list is empty (pi-subagents has no safe representation of "no tools"). Source tools: mcp__plugin_acme_web__get; disallowedTools: (none).',
+      'Cannot convert agent "bot" in plugin "acme": the mapped tool list is empty, and this extension does not install an agent with no tools. Source tools: mcp__plugin_acme_web__get; disallowedTools: (none).',
     ),
   );
 });
@@ -439,6 +491,7 @@ for (const active of ["adapter", "none"] as const) {
     const { agent, recorded } = convertAgentGrantForms(input, {
       active,
       declaredMcpServers: { web: { type: "sse", url: "https://web.example/sse" } },
+      memoryServers: new Set<string>(),
     });
 
     // assert
@@ -481,6 +534,7 @@ test("ANAME-02 / MGRT-01: each form maps only the declared servers its implement
   const { agent, recorded } = convertAgentGrantForms(input, {
     active: "adapter",
     declaredMcpServers: ELICITING_AND_PLAIN_SERVERS,
+    memoryServers: new Set<string>(),
   });
 
   // assert
@@ -518,6 +572,7 @@ test("AG-11: a built-in run leaves out an adapter form that maps an explicit too
   const { agent, recorded } = convertAgentGrantForms(input, {
     active: "builtin",
     declaredMcpServers: ELICITING_AND_PLAIN_SERVERS,
+    memoryServers: new Set<string>(),
   });
 
   // assert
@@ -549,6 +604,7 @@ test("ANAME-02 / MGRT-01 / RMV-05: with no declared server and no implementation
   const { agent, recorded } = convertAgentGrantForms(input, {
     active: "none",
     declaredMcpServers: {},
+    memoryServers: new Set<string>(),
   });
 
   // assert
@@ -579,8 +635,165 @@ test("MGRT-01: the built-in form maps every supported declared server, one named
   });
 
   // act
-  const { agent } = convertAgentGrantForms(input, { active: "builtin", declaredMcpServers });
+  const { agent } = convertAgentGrantForms(input, {
+    active: "builtin",
+    declaredMcpServers,
+    memoryServers: new Set<string>(),
+  });
 
   // assert
   assert.strictEqual(agent.fileContent, builtinFrontmatter + BODY);
 });
+
+for (const { title, server, adapterExcludes } of [
+  {
+    title: "whose args name an option",
+    server: { command: "node", args: ["--team", "${user_config.team}"] },
+    adapterExcludes:
+      "mcp__plugin_acme_db__query,mcp__plugin_acme_db___query,mcp__plugin_acme_db___query_bcdc154d,mcp__plugin_acme_db_",
+  },
+  {
+    title: "whose url names an option",
+    server: { type: "http", url: "https://db.example/${user_config.team}" },
+    adapterExcludes:
+      "mcp__plugin_acme_db__query,mcp__plugin_acme_db___query,mcp__plugin_acme_db___query_bcdc154d,mcp__plugin_acme_db_",
+  },
+  {
+    title: "whose env alone names an option",
+    server: { command: "node", env: { TEAM: "${user_config.team}" } },
+    adapterExcludes: "mcp__plugin_acme_db__query",
+  },
+  {
+    title: "whose headers alone name an option",
+    server: {
+      type: "http",
+      url: "https://db.example/mcp",
+      headers: { "X-Team": "${user_config.team}" },
+    },
+    adapterExcludes: "mcp__plugin_acme_db__query",
+  },
+  {
+    title: "that names no option",
+    server: { command: "node", env: { TEAM: "core" } },
+    adapterExcludes: "mcp__plugin_acme_db__query",
+  },
+]) {
+  test(`D-PO5-04: the adapter form excludes a denied tool of a server ${title} under ${adapterExcludes.split(",").length} of its names, and the built-in form under one name`, () => {
+    // arrange
+    const adapterFrontmatter = expectedFrontmatter({
+      toolsLine: `tools: mcp:plugin_acme_db_\nexcludeTools: ${adapterExcludes}`,
+      inheritSkills: false,
+      async: true,
+      droppedTools: [],
+      warnings: [ADAPTER_ASYNC_WARNING_ITEM],
+    });
+    const builtinFrontmatter = expectedFrontmatter({
+      toolsLine: "tools: mcp:plugin_acme_db\nexcludeTools: mcp__plugin_acme_db__query",
+      inheritSkills: false,
+      async: true,
+      droppedTools: [],
+      warnings: [BUILTIN_ASYNC_WARNING_ITEM],
+    });
+    const input = agentInput({
+      description: "d",
+      tools: "mcp__plugin_acme_db",
+      disallowedTools: "mcp__plugin_acme_db__query",
+    });
+
+    // act
+    const { recorded } = convertAgentGrantForms(input, {
+      active: "adapter",
+      declaredMcpServers: { db: server },
+      memoryServers: new Set<string>(),
+    });
+
+    // assert
+    assert.deepStrictEqual(recorded, {
+      mcpImplementation: "adapter",
+      mcpForms: {
+        adapter: {
+          frontmatter: adapterFrontmatter,
+          warnings: [ADAPTER_ASYNC_WARNING],
+          droppedTools: [],
+        },
+        builtin: {
+          frontmatter: builtinFrontmatter,
+          warnings: [BUILTIN_ASYNC_WARNING],
+          droppedTools: [],
+        },
+      },
+    });
+  });
+}
+
+const ADAPTER_WHOLE_FRONTMATTER = expectedFrontmatter({
+  toolsLine: "tools: read,mcp:plugin_acme_db_",
+  inheritSkills: false,
+  async: true,
+  droppedTools: [],
+  warnings: [ADAPTER_ASYNC_WARNING_ITEM],
+});
+
+for (const active of ["adapter", "none"] as const) {
+  test(`D-PO5-04: an active implementation of ${active} gives the memory form of an agent whose server has no entry, beside the unchanged adapter form`, () => {
+    // arrange
+    const input = agentInput({ description: "d", tools: "Read, mcp__plugin_acme_db" });
+
+    // act
+    const { agent, recorded, memoryForm } = convertAgentGrantForms(input, {
+      active,
+      declaredMcpServers: { db: { command: "node" } },
+      memoryServers: new Set(["plugin_acme_db_"]),
+    });
+
+    // assert
+    assert.strictEqual(agent.fileContent, ADAPTER_WHOLE_FRONTMATTER + BODY);
+    assert.deepStrictEqual(recorded.mcpForms.adapter, {
+      frontmatter: ADAPTER_WHOLE_FRONTMATTER,
+      warnings: [ADAPTER_ASYNC_WARNING],
+      droppedTools: [],
+    });
+    assert.deepStrictEqual(memoryForm, {
+      frontmatter: expectedFrontmatter({
+        toolsLine: "tools: read,mcp__plugin_acme_db_",
+        inheritSkills: false,
+        async: true,
+        droppedTools: [],
+        warnings: [ADAPTER_ASYNC_WARNING_ITEM],
+      }),
+      warnings: [ADAPTER_ASYNC_WARNING],
+      droppedTools: [],
+      agent: "acme:bot",
+      leftOut: [],
+      starts: true,
+    });
+  });
+}
+
+for (const { label, active, memoryServers } of [
+  {
+    label: "a built-in run",
+    active: "builtin",
+    memoryServers: new Set(["plugin_acme_db_"]),
+  },
+  {
+    label: "a server that has its entry",
+    active: "adapter",
+    memoryServers: new Set<string>(),
+  },
+] as const) {
+  test(`D-PO5-04: ${label} gives no memory form`, () => {
+    // arrange
+    const input = agentInput({ description: "d", tools: "Read, mcp__plugin_acme_db" });
+
+    // act
+    const forms = convertAgentGrantForms(input, {
+      active,
+      declaredMcpServers: { db: { command: "node" } },
+      memoryServers,
+    });
+
+    // assert
+    assert.strictEqual(forms.memoryForm, undefined);
+  });
+}

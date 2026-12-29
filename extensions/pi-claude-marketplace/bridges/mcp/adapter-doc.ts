@@ -16,9 +16,10 @@
 // The top-level `_piClaudeMarketplace.serverChoices` member of the adapter
 // file holds a leaving server's user choices, keyed by its generated key and
 // recorded with the owning plugin's name and marketplace, until that plugin
-// stages the key again (D-08-02). pi-mcp-adapter ignores and keeps
-// unknown top-level members. Only the adapter file holds the member; Pi's
-// legacy `mcp.json` never gains it.
+// stages the key again (D-08-02). A server that runs from pi-mcp-adapter's
+// memory has no entry, so its choices stay there (D-PO5-03). pi-mcp-adapter
+// ignores and keeps unknown top-level members. Only the adapter file holds the
+// member; Pi's legacy `mcp.json` never gains it.
 
 import { readFile } from "node:fs/promises";
 
@@ -27,13 +28,14 @@ import stripJsonComments from "strip-json-comments";
 import { McpConfigFileError } from "../../shared/errors-bridges.ts";
 import { ownValue } from "../../shared/own-key.ts";
 
-import { restoredOverride, userCarriedFields } from "./adapter-entry.ts";
+import { inactiveOverrideFields, restoredOverride, userCarriedFields } from "./adapter-entry.ts";
 import {
   CLAUDE_MARKETPLACE_MARKER_KEY,
   malformedMarkerMember,
   isOwnedBy,
   isPlainObject,
   keptOverrideOf,
+  pluginSetFieldsOf,
 } from "./marker.ts";
 import { safeSet } from "./safe-set.ts";
 
@@ -621,6 +623,174 @@ function withMember(
   return next;
 }
 
+/** D-PO5-03: what taking the entries of servers in memory out of a document gives. */
+export interface MemoryServerMove {
+  /** The document without the plugin's entries under the keys. */
+  readonly config: McpConfigDoc;
+  /**
+   * The names of the user's fields that nothing keeps, by server key: the
+   * `caFile`, then the fields of the kept override that did not apply, then the
+   * carried fields that the store of choices could not take. An entry that loses
+   * nothing has no key here.
+   */
+  readonly dropped: ReadonlyMap<string, readonly string[]>;
+}
+
+/**
+ * D-PO5-03: whether `entry` only turns a server off: it has no marker, defines no
+ * server, and holds `disabled: true`. `/mcp-adapter disable` writes such an entry
+ * for a server that runs from memory, and `/mcp-adapter enable` takes it out.
+ */
+export function isOffSwitch(entry: unknown): boolean {
+  return isOverlay(entry) && isPlainObject(entry) && entry.disabled === true;
+}
+
+/**
+ * D-PO5-03: whether `entry` only turns a server on: it has no marker, defines no
+ * server, and holds `disabled: false`. `/mcp-adapter enable` writes such an entry
+ * into the project's file for a server that the user's file turns off.
+ */
+export function isOnSwitch(entry: unknown): boolean {
+  return isOverlay(entry) && isPlainObject(entry) && entry.disabled === false;
+}
+
+/** The server map without the entries of the plugin under `keys`. */
+function withoutOwnedServers(
+  servers: Readonly<Record<string, unknown>>,
+  owner: { readonly pluginName: string; readonly marketplaceName: string },
+  keys: ReadonlySet<string>,
+): Record<string, unknown> {
+  const kept: Record<string, unknown> = {};
+  for (const [name, entry] of Object.entries(servers)) {
+    if (!keys.has(name) || !isOwnedBy(entry, owner.pluginName, owner.marketplaceName)) {
+      safeSet(kept, name, entry);
+    }
+  }
+
+  return kept;
+}
+
+/** One server that is to run from memory, as its document has it now. */
+interface MemoryServerState {
+  /** The plugin's own entry, or `undefined`. */
+  readonly leaving: unknown;
+  /** Another entry under the server's key, or `undefined`. */
+  readonly occupant: unknown;
+  /** The fields that the store holds for the server, or `undefined`. */
+  readonly older: Readonly<Record<string, unknown>> | undefined;
+}
+
+/** Where the user's choices for one server go when it runs from memory. */
+interface MemoryChoice {
+  /** Whether the user turned the server off, and the file can say so. */
+  readonly isOff: boolean;
+  /** The fields for the store of choices. */
+  readonly kept: Readonly<Record<string, unknown>>;
+  /** The names of the fields that have no place. */
+  readonly lost: readonly string[];
+}
+
+/**
+ * Splits the choices for one server into the off state and the fields for the
+ * store. The choice of the entry comes before the older one of the store. An
+ * entry of the user that does more than turn the server off leaves no place for
+ * the off state, so the store keeps it then.
+ */
+function memoryChoiceOf(
+  { leaving, occupant, older = {} }: MemoryServerState,
+  hasStore: boolean,
+): MemoryChoice {
+  const carried = userCarriedFields(leaving);
+  const fields = Object.entries(carried).filter(([field]) => field !== "caFile");
+  const chosen = Object.fromEntries(fields.length > 0 ? fields : Object.entries(older));
+  const isOff = chosen.disabled === true && (occupant === undefined || isOffSwitch(occupant));
+  const kept = Object.fromEntries(
+    Object.entries(chosen).filter(([field]) => !isOff || field !== "disabled"),
+  );
+  return {
+    isOff,
+    kept,
+    lost: [
+      ...(Object.hasOwn(carried, "caFile") ? ["caFile"] : []),
+      ...inactiveOverrideFields(keptOverrideOf(leaving) ?? {}, pluginSetFieldsOf(leaving)),
+      ...(hasStore ? [] : Object.keys(kept)),
+    ],
+  };
+}
+
+/**
+ * D-PO5-03: takes the entries that the `(pluginName, marketplaceName)` pair
+ * owns under `keys` out of every server map, for servers that pi-mcp-adapter
+ * runs from its memory. An entry of any form under the key would stop the
+ * registration there, so no kept override is written back. A server that the
+ * user turned off is to stay off, so `{ "disabled": true }` without a marker
+ * takes the place of its entry, under the selected key. It is what
+ * `/mcp-adapter disable` writes for a server in memory, so
+ * `/mcp-adapter enable` works too, which sees no choice of the store. An entry
+ * of the user under the key stays as it is. The user's other carried fields go
+ * into the choice store, and the registration reads them from it. A choice that the store holds already stays when the entry
+ * has none, but its `disabled: true` moves into the file as well. The user's
+ * `caFile` and the fields of an override that never applied have no place in a
+ * registration (D-PG9-14), and a store that is no plain object takes no field,
+ * so `dropped` names these. Any other entry stays, and a document that needs no
+ * change comes back as it is.
+ */
+export function withoutMemoryServers(
+  config: McpConfigDoc,
+  pluginName: string,
+  marketplaceName: string,
+  keys: ReadonlySet<string>,
+): MemoryServerMove {
+  const owner = { pluginName, marketplaceName };
+  const leaving = ownedServers(config, pluginName, marketplaceName);
+  const store = readChoiceStore(config.doc);
+  const serverMaps = new Map(
+    [...config.serverMaps].map(
+      ([key, servers]) => [key, withoutOwnedServers(servers, owner, keys)] as const,
+    ),
+  );
+  const selected = { ...serverMaps.get(config.serverKey) };
+  const captured: Record<string, StoredChoice> = {};
+  const consumed: string[] = [];
+  const dropped = new Map<string, readonly string[]>();
+  let isChanged = [...keys].some((key) => Object.hasOwn(leaving, key));
+  for (const name of keys) {
+    const older = ownedChoiceOf(store?.choices ?? {}, name, pluginName, marketplaceName)?.fields;
+    const occupant = ownValue(selected, name);
+    const { isOff, kept, lost } = memoryChoiceOf(
+      { leaving: ownValue(leaving, name), occupant, older },
+      store !== undefined,
+    );
+    if (lost.length > 0) {
+      dropped.set(name, lost);
+    }
+
+    if (isOff) {
+      safeSet(selected, name, occupant ?? { disabled: true });
+      isChanged = true;
+    }
+
+    if (Object.keys(kept).length > 0) {
+      safeSet(captured, name, { plugin: pluginName, marketplace: marketplaceName, fields: kept });
+    } else if (older !== undefined) {
+      consumed.push(name);
+    }
+  }
+
+  if (!isChanged) {
+    return { config, dropped };
+  }
+
+  serverMaps.set(config.serverKey, selected);
+  const doc = withChoices(
+    { ...config.doc, ...Object.fromEntries(serverMaps) },
+    store,
+    captured,
+    consumed,
+  );
+  return { config: { ...config, doc, serverMaps }, dropped };
+}
+
 /** The store's next `serverChoices` map: captures replace or append, consumed names leave. */
 function nextChoices(
   choices: Readonly<Record<string, unknown>>,
@@ -641,6 +811,34 @@ function nextChoices(
   }
 
   return next;
+}
+
+/**
+ * D-08-02: `next` with the choice store `store` updated: `captured` replaces or
+ * adds choices, and the names in `consumed` leave. It is `next` when nothing
+ * changes, and when there is no store to write to.
+ */
+function withChoices(
+  next: RawMcpDoc,
+  store: ChoiceStore | undefined,
+  captured: Readonly<Record<string, StoredChoice>>,
+  consumed: readonly string[],
+): RawMcpDoc {
+  if (store === undefined || (Object.keys(captured).length === 0 && consumed.length === 0)) {
+    return next;
+  }
+
+  const choices = nextChoices(store.choices, captured, consumed);
+  const member = withMember(
+    store.member,
+    SERVER_CHOICES_KEY,
+    Object.keys(choices).length > 0 ? choices : undefined,
+  );
+  return withMember(
+    next,
+    CLAUDE_MARKETPLACE_MARKER_KEY,
+    Object.keys(member).length > 0 ? member : undefined,
+  );
 }
 
 /**
@@ -673,19 +871,5 @@ export function withPluginServersKeepingChoices(
   const consumed = Object.keys(entries).filter(
     (name) => ownedChoiceOf(store.choices, name, pluginName, marketplaceName) !== undefined,
   );
-  if (Object.keys(captured).length === 0 && consumed.length === 0) {
-    return next;
-  }
-
-  const choices = nextChoices(store.choices, captured, consumed);
-  const member = withMember(
-    store.member,
-    SERVER_CHOICES_KEY,
-    Object.keys(choices).length > 0 ? choices : undefined,
-  );
-  return withMember(
-    next,
-    CLAUDE_MARKETPLACE_MARKER_KEY,
-    Object.keys(member).length > 0 ? member : undefined,
-  );
+  return withChoices(next, store, captured, consumed);
 }

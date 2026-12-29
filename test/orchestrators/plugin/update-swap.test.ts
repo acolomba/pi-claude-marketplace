@@ -8,8 +8,8 @@ import test from "node:test";
 import { mock, verify, when } from "strong-mock";
 
 import {
-  needsAgentGrantRewrite,
-  rewriteAgentGrantForms,
+  needsAgentRewrite,
+  rewriteAgents,
 } from "../../../extensions/pi-claude-marketplace/bridges/agents/grant-rewrite.ts";
 import {
   createHooksRouting,
@@ -49,6 +49,7 @@ import { PLAIN_BLOCK, sameGrantForms } from "../../bridges/agents/agent-grant-se
 import { captureDebugLog } from "../../platform/debug-log-capture.ts";
 import { createHermeticEnvironment } from "../../platform/hermetic-environment.ts";
 import { runWithNothingLoaded, runWithSoftDeps } from "../../shared/notification-run-seeds.ts";
+import { savedKey } from "../scope-state-seeds.ts";
 
 // The flow suite supplies the real bridge, filesystem, rollback, and
 // state-ledger fixtures while this mirrored owner pair proves they execute
@@ -249,7 +250,7 @@ async function assertAgentsMigrated(params: {
     const agentSourcePath = path.join(pluginRoot, "agents", agent.sourceName + ".md");
     const targetPath = path.join(locations.agentsDir, agent.generatedName + ".md");
     const sourceBytes = `---\nname: ${agent.sourceName}\ndescription: ${agent.description}\ntools: Read,Grep\n---\n\n${agent.body}`;
-    const frontmatter = `---\nname: hello:${agent.sourceName}\ndescription: ${agent.description}\naliases: ${agent.generatedName}\ntools: read,grep\nsystemPromptMode: replace\ninheritProjectContext: true\ninheritSkills: false\nadvertise: true\nprovenance:\n  generatedBy: pi-claude-marketplace\n  sourcePlugin: hello\n  sourceAgent: ${agent.sourceName}\n  sourcePath: ${agentSourcePath}\n  droppedFields: []\n  droppedTools: []\n  warnings: []\n---\n`;
+    const frontmatter = `---\nname: hello:${agent.sourceName}\ndescription: ${agent.description}\naliases: ${agent.generatedName}\ntools: read,grep\nsystemPromptMode: replace\ninheritProjectContext: true\ninheritSkills: false\nprovenance:\n  generatedBy: pi-claude-marketplace\n  sourcePlugin: hello\n  sourceAgent: ${agent.sourceName}\n  sourcePath: ${agentSourcePath}\n  droppedFields: []\n  droppedTools: []\n  warnings: []\n---\n`;
     expectedEntries.push({
       plugin: "hello",
       marketplace: "mp",
@@ -274,7 +275,6 @@ async function assertAgentsMigrated(params: {
   const state = await loadState(locations.extensionRoot);
   assert.deepStrictEqual(state.marketplaces.mp?.plugins.hello, {
     ...oldRecord,
-    mapModel: false,
     version: "2.0.0",
     resolvedSource: pluginRoot,
     compatibility: { installable: true, notes: [], supported: ["agents"], unsupported: [] },
@@ -297,32 +297,6 @@ async function assertAgentsMigrated(params: {
     await assert.rejects(readFile(oldTarget), { code: "ENOENT" });
   }
 }
-
-test("an update records the mapping used to generate its agents", async (t) => {
-  await withHermeticHome(async () => {
-    // arrange
-    const { options, locations, pluginRoot, newTarget } = await seedLegacyAgentUpdate(t, false);
-    await writeFile(
-      path.join(pluginRoot, "agents", "hello-reviewer.md"),
-      "---\nname: hello-reviewer\ndescription: Reviews.\nmodel: sonnet\n---\n\nReview.\n",
-    );
-    const preflight = await preparePluginUpdate({ ...options, policy: UPDATE_POLICY });
-    assert.ok(!("partition" in preflight));
-
-    // act
-    const outcome = await swapPluginUpdate(
-      { ...options, mapModel: true },
-      preflight,
-      UPDATE_POLICY,
-    );
-
-    // assert
-    assert.strictEqual(outcome.partition, "updated");
-    assert.match(await readFile(newTarget, "utf8"), /^model: claude-sonnet-5-5$/m);
-    const state = await loadState(locations.extensionRoot);
-    assert.strictEqual(state.marketplaces.mp?.plugins.hello?.mapModel, true);
-  });
-});
 
 for (const scenario of ["prefixed", "coexistence"] as const) {
   test(`AGENT-01: update migrates legacy agents for ${scenario}`, async (t) => {
@@ -781,6 +755,13 @@ test("MREC-01: a failed swap keeps the previous MCP servers beside the intent ma
 
 const MODE_OPTION = { type: "string", title: "Mode", description: "The mode." } as const;
 
+/** The user's config file with `options` saved for `hello@mp`. */
+function savedHello(cwd: string, options: Readonly<Record<string, unknown>>): string {
+  return JSON.stringify({
+    pluginConfigs: { [savedKey("hello@mp", path.join(cwd, "mp-src"))]: { options } },
+  });
+}
+
 /**
  * D-PG10-15: seeds `hello` 1.0.0 -> 2.0.0, gives the 1.0.0 record the
  * `previous` options, and writes the 2.0.0 manifest with the `declared` ones.
@@ -1233,6 +1214,33 @@ test("D-PG10-15: a swap gives the plugin's routing entries the options the new v
   assert.deepStrictEqual(options, [resolveOptions(declared)]);
 });
 
+test("D-PO1-03: a swap gives the plugin's routing entries the saved values, and refuses one that does not fit the new version", async (t) => {
+  // arrange
+  const { cwd } = await createHermeticEnvironment(t, "update-swap-hook-options-saved-");
+  await writeFile(
+    locationsFor("user", cwd).baseConfigJsonPath,
+    savedHello(cwd, { mode: "slow", count: "many" }),
+  );
+  const declared = {
+    mode: { ...MODE_OPTION, default: "fast" },
+    count: { type: "number", title: "Count", description: "The count.", default: 3 },
+  } as const;
+
+  // act
+  const options = await swapOptionHooks(cwd, declared);
+
+  // assert
+  assert.deepStrictEqual(options, [
+    resolveOptions(declared, {
+      kind: "values",
+      values: new Map([
+        ["mode", "slow"],
+        ["count", "many"],
+      ]),
+    }),
+  ]);
+});
+
 test("D-PG10-15: a swap to a version that declares no options gives its routing entries none", async (t) => {
   // arrange
   const { cwd } = await createHermeticEnvironment(t, "update-swap-hook-options-drop-");
@@ -1246,7 +1254,9 @@ test("D-PG10-15: a swap to a version that declares no options gives its routing 
 
 /**
  * Swaps `hello` to 2.0.0, whose skill `tool`, command `opts`, and agent
- * `opts` name `${user_config.mode}`, and returns their staged bodies.
+ * `opts` name `${user_config.mode}`, and returns their staged bodies. The
+ * installed skill and command hold the 1.0.0 default as text, as release 0.24
+ * staged them.
  */
 async function swapOptionContent(
   cwd: string,
@@ -1274,17 +1284,29 @@ async function swapOptionContent(
     path.join(agentsDir, "opts.md"),
     "---\nname: opts\ndescription: Opts\n---\nMode ${user_config.mode}.\n",
   );
+  const { locations } = args;
+  const installedSkill = path.join(locations.skillsTargetDir, "hello-tool", "SKILL.md");
+  const installedCommand = path.join(locations.promptsTargetDir, "hello:opts.md");
+  await mkdir(path.dirname(installedSkill), { recursive: true });
+  await writeFile(installedSkill, "---\nname: hello-tool\n---\nMode fast.\n");
+  await mkdir(path.dirname(installedCommand), { recursive: true });
+  await writeFile(installedCommand, "Mode fast.\n");
+  const state = await loadState(locations.extensionRoot);
+  const record = state.marketplaces.mp?.plugins.hello;
+  assert.ok(record !== undefined);
+  record.resources = { ...record.resources, skills: ["hello-tool"], prompts: ["hello:opts"] };
+  await saveState(locations.extensionRoot, state);
   await swapOptionsUpdate(args);
   const bodyOf = async (file: string): Promise<string | undefined> =>
     (await readFile(file, "utf8")).split("---\n").at(-1);
   return {
-    skill: await bodyOf(path.join(args.locations.skillsTargetDir, "hello-tool", "SKILL.md")),
-    command: await bodyOf(path.join(args.locations.promptsTargetDir, "hello:opts.md")),
-    agent: await bodyOf(path.join(args.locations.agentsDir, "pi-claude-marketplace-hello-opts.md")),
+    skill: await bodyOf(installedSkill),
+    command: await bodyOf(installedCommand),
+    agent: await bodyOf(path.join(locations.agentsDir, "pi-claude-marketplace-hello-opts.md")),
   };
 }
 
-test("D-PG10-13: a swap writes the options the new version declares into its skill", async (t) => {
+test("D-PO2-01 / D-PO2-08: a swap replaces a skill that holds a default as text by one with the reference", async (t) => {
   // arrange
   const { cwd } = await createHermeticEnvironment(t, "update-swap-skill-options-");
 
@@ -1292,7 +1314,75 @@ test("D-PG10-13: a swap writes the options the new version declares into its ski
   const { skill } = await swapOptionContent(cwd, { mode: { ...MODE_OPTION, default: "slow" } });
 
   // assert
-  assert.strictEqual(skill, "Mode slow.\n");
+  assert.strictEqual(skill, "Mode ${user_config.mode}.\n");
+});
+
+test("D-PO1-03 / D-PO1-05: a swap keeps the option reference in its skill and judges its servers by the saved value", async (t) => {
+  // arrange
+  const { cwd } = await createHermeticEnvironment(t, "update-swap-server-options-");
+  await writeFile(
+    locationsFor("user", cwd).baseConfigJsonPath,
+    savedHello(cwd, { mode: "~/tool" }),
+  );
+  const pluginRoot = path.join(cwd, "mp-src", "plugins", "hello");
+  await mkdir(pluginRoot, { recursive: true });
+  await writeFile(
+    path.join(pluginRoot, ".mcp.json"),
+    JSON.stringify({ homed: { command: "${user_config.mode}" }, plain: { command: "node" } }),
+  );
+
+  // act
+  const { skill } = await swapOptionContent(cwd, { mode: { ...MODE_OPTION, default: "slow" } });
+
+  // assert
+  const locations = locationsFor("project", cwd);
+  const state = await loadState(locations.extensionRoot);
+  const { mcpServers } = JSON.parse(await readFile(locations.mcpAdapterJsonPath, "utf8")) as {
+    mcpServers: Record<string, { disabled?: boolean }>;
+  };
+  assert.deepStrictEqual(
+    {
+      skill,
+      servers: state.marketplaces.mp?.plugins.hello?.resources.mcpServers,
+      disabled: Object.entries(mcpServers).map(([key, { disabled }]) => [key, disabled]),
+    },
+    {
+      skill: "Mode ${user_config.mode}.\n",
+      servers: ["homed", "plain"],
+      disabled: [
+        ["plugin_hello_homed_", true],
+        ["plugin_hello_plain_", undefined],
+      ],
+    },
+  );
+});
+
+test("D-PO5-01: a swap to a version whose server names a saved secret in its env stages it, with no notice", async (t) => {
+  // arrange
+  const { cwd } = await createHermeticEnvironment(t, "update-swap-mcp-secret-env-");
+  await writeFile(
+    locationsFor("user", cwd).secretsJsonPath,
+    JSON.stringify({
+      pluginSecrets: {
+        [savedKey("hello@mp", path.join(cwd, "mp-src"))]: { options: { region: "dummy-value-7" } },
+      },
+    }),
+    { mode: 0o600 },
+  );
+
+  // act
+  const swapped = await swapOptionServers(
+    cwd,
+    { region: { ...MODE_OPTION, sensitive: true } },
+    { command: "srv", env: { REGION: "${user_config.region}" } },
+  );
+
+  // assert
+  assert.deepStrictEqual(swapped, {
+    staged: ["keyed", "plain"],
+    notices: undefined,
+    entries: ["plugin_hello_keyed_", "plugin_hello_plain_"],
+  });
 });
 
 test("D-PG10-21: a swap to a version that declares no options keeps its skill's references", async (t) => {
@@ -1306,7 +1396,7 @@ test("D-PG10-21: a swap to a version that declares no options keeps its skill's 
   assert.strictEqual(skill, "Mode ${user_config.mode}.\n");
 });
 
-test("D-PG10-13: a swap writes the options the new version declares into its command", async (t) => {
+test("D-PO2-01 / D-PO2-08: a swap replaces a command that holds a default as text by one with the reference", async (t) => {
   // arrange
   const { cwd } = await createHermeticEnvironment(t, "update-swap-command-options-");
 
@@ -1314,7 +1404,7 @@ test("D-PG10-13: a swap writes the options the new version declares into its com
   const { command } = await swapOptionContent(cwd, { mode: { ...MODE_OPTION, default: "slow" } });
 
   // assert
-  assert.strictEqual(command, "Mode slow.\n");
+  assert.strictEqual(command, "Mode ${user_config.mode}.\n");
 });
 
 test("D-PG10-21: a swap to a version that declares no options keeps its command's references", async (t) => {
@@ -1339,7 +1429,31 @@ test("D-PG10-13: a swap writes the options the new version declares into its age
   assert.strictEqual(agent, "\nMode slow.\n");
 });
 
-test("D-PG10-21: a swap to a version that declares no options keeps its agent's references", async (t) => {
+for (const { label, option, expected } of [
+  { label: "the saved value", option: MODE_OPTION, expected: "\nMode slow.\n" },
+  {
+    label: "the reference, because the new version refuses the saved value,",
+    option: { ...MODE_OPTION, type: "number", default: 3 },
+    expected: "\nMode ${user_config.mode}.\n",
+  },
+]) {
+  test(`D-PO2-01 / D-PO2-07: a swap writes ${label} into its agent`, async (t) => {
+    // arrange
+    const { cwd } = await createHermeticEnvironment(t, "update-swap-agent-saved-");
+    await writeFile(
+      locationsFor("user", cwd).baseConfigJsonPath,
+      savedHello(cwd, { mode: "slow" }),
+    );
+
+    // act
+    const { agent } = await swapOptionContent(cwd, { mode: option });
+
+    // assert
+    assert.strictEqual(agent, expected);
+  });
+}
+
+test("D-PG10-21: a swap to a version that declares no options keeps its agent's references, and its row stores no option body", async (t) => {
   // arrange
   const { cwd } = await createHermeticEnvironment(t, "update-swap-agent-no-options-");
 
@@ -1348,6 +1462,11 @@ test("D-PG10-21: a swap to a version that declares no options keeps its agent's 
 
   // assert
   assert.strictEqual(agent, "\nMode ${user_config.mode}.\n");
+  const { agents } = await loadAgentsIndex(locationsFor("project", cwd));
+  assert.deepStrictEqual(
+    agents.map((row) => [row.sourceAgent, Object.hasOwn(row, "optionBody")]),
+    [["opts", false]],
+  );
 });
 
 /**
@@ -1357,6 +1476,7 @@ test("D-PG10-21: a swap to a version that declares no options keeps its agent's 
 async function swapOptionServers(
   cwd: string,
   declared: Record<string, unknown> | undefined,
+  keyed: Record<string, unknown> = { command: "srv", args: ["--region", "${user_config.region}"] },
 ): Promise<{
   readonly staged: readonly string[] | undefined;
   readonly notices: unknown;
@@ -1371,7 +1491,7 @@ async function swapOptionServers(
     path.join(cwd, "mp-src", "plugins", "hello", ".mcp.json"),
     JSON.stringify({
       mcpServers: {
-        keyed: { command: "srv", args: ["--region", "${user_config.region}"] },
+        keyed,
         plain: { command: "srv" },
       },
     }),
@@ -1390,7 +1510,7 @@ async function swapOptionServers(
   };
 }
 
-test("D-PG10-21: a swap leaves out a server that names an option the new version does not set, and reports it", async (t) => {
+test("D-PG10-21: a swap holds back a server that names an option the new version does not set, and reports it", async (t) => {
   // arrange
   const { cwd } = await createHermeticEnvironment(t, "update-swap-mcp-options-");
 
@@ -1399,7 +1519,7 @@ test("D-PG10-21: a swap leaves out a server that names an option the new version
 
   // assert
   assert.deepStrictEqual(swapped, {
-    staged: ["plain"],
+    staged: ["keyed", "plain"],
     notices: [
       {
         kind: "option-blocked",
@@ -1407,10 +1527,36 @@ test("D-PG10-21: a swap leaves out a server that names an option the new version
         file: "mcp-adapter.json",
         plugin: "hello",
         server: "keyed",
+        marketplace: "mp",
         names: ["region"],
         reason: "unset",
+        undeclared: ["region"],
       },
     ],
+    entries: ["plugin_hello_keyed_", "plugin_hello_plain_"],
+  });
+});
+
+test("D-PO4-02 / D-PO5-03: a swap writes no entry for a server whose argument names an option that is a secret only through the secrets file", async (t) => {
+  // arrange
+  const { cwd } = await createHermeticEnvironment(t, "update-swap-mcp-file-secret-");
+  await writeFile(
+    locationsFor("user", cwd).secretsJsonPath,
+    JSON.stringify({
+      pluginSecrets: {
+        [savedKey("hello@mp", path.join(cwd, "mp-src"))]: { options: { region: "dummy-value-7" } },
+      },
+    }),
+    { mode: 0o600 },
+  );
+
+  // act
+  const swapped = await swapOptionServers(cwd, { region: MODE_OPTION });
+
+  // assert
+  assert.deepStrictEqual(swapped, {
+    staged: ["keyed", "plain"],
+    notices: undefined,
     entries: ["plugin_hello_plain_"],
   });
 });
@@ -1724,7 +1870,6 @@ async function seedUserEditedAgentUpdate(t: TestContext) {
   const state = await loadState(locations.extensionRoot);
   const oldRecord = state.marketplaces.mp?.plugins.hello;
   assert.ok(oldRecord !== undefined);
-  oldRecord.mapModel = true;
   oldRecord.resources = {
     skills: [],
     prompts: [],
@@ -1772,7 +1917,7 @@ test("D-18-15: an overwrite policy commits over a previous agent file a user edi
       },
     ],
   });
-  const frontmatter = `---\nname: hello:bot\ndescription: Agent from hello plugin\naliases: pi-claude-marketplace-hello-bot\ntools: read,grep\nsystemPromptMode: replace\ninheritProjectContext: true\ninheritSkills: false\nadvertise: true\nprovenance:\n  generatedBy: pi-claude-marketplace\n  sourcePlugin: hello\n  sourceAgent: bot\n  sourcePath: ${sourcePath}\n  droppedFields: []\n  droppedTools: []\n  warnings:\n    - source description was missing or empty -- using fallback\n---\n`;
+  const frontmatter = `---\nname: hello:bot\ndescription: Agent from hello plugin\naliases: pi-claude-marketplace-hello-bot\ntools: read,grep\nsystemPromptMode: replace\ninheritProjectContext: true\ninheritSkills: false\nprovenance:\n  generatedBy: pi-claude-marketplace\n  sourcePlugin: hello\n  sourceAgent: bot\n  sourcePath: ${sourcePath}\n  droppedFields: []\n  droppedTools: []\n  warnings:\n    - source description was missing or empty -- using fallback\n---\n`;
   assert.strictEqual(await readFile(target, "utf8"), `${frontmatter}\nBody.\n`);
   assert.deepStrictEqual(JSON.parse(await readFile(args.locations.agentsIndexPath, "utf8")), {
     schemaVersion: 1,
@@ -1799,7 +1944,6 @@ test("D-18-15: an overwrite policy commits over a previous agent file a user edi
   const state = await loadState(args.locations.extensionRoot);
   assert.deepStrictEqual(state.marketplaces.mp?.plugins.hello, {
     ...oldRecord,
-    mapModel: false,
     version: "2.0.0",
     resolvedSource: pluginRoot,
     compatibility: { installable: true, notes: [], supported: ["agents"], unsupported: [] },
@@ -2195,7 +2339,7 @@ test("PG-SEC-01: a swap to a version whose workflow runs a tool-restricted agent
         SHADOWED_COMMANDS_WARNING,
         {
           kind: "discovery",
-          message: `workflow script "scan.js" in "workflows" runs agent type "hello:reader", which restricts its tools; unless the workflow engine's providerMiddlewareExtensions setting lists builtin:codemode, the engine does not keep that restriction, so the agent may use bash, edit, and write`,
+          message: `workflow script "scan.js" in "workflows" runs agent type "hello:reader", which restricts its tools; the workflow engine may not keep that restriction, so the agent may use bash, edit, and write`,
         },
         helperDuplicateWarning(agentsDir),
       ],
@@ -3958,6 +4102,139 @@ test("MGRT-01 / D-MB-03: a swap whose arguments name no MCP implementation resta
   });
 });
 
+for (const { label, server, grant } of [
+  {
+    label: "an argument, so the agent gets the server's own tool",
+    server: { command: "srv", args: ["${user_config.token}"] },
+    grant: "mcp__plugin_hello_db_",
+  },
+  {
+    label: "the environment, so the agent keeps the server's selector",
+    server: { command: "srv", env: { TOKEN: "${user_config.token}" } },
+    grant: "mcp:plugin_hello_db_",
+  },
+]) {
+  test(`D-PO5-04: a swap tells the agents of a server with a secret in ${label}`, async (t) => {
+    // arrange
+    const { cwd } = await createHermeticEnvironment(t, "update-swap-memory-grant-");
+    await writeFile(
+      locationsFor("user", cwd).secretsJsonPath,
+      JSON.stringify({
+        pluginSecrets: {
+          [savedKey("hello@mp", path.join(cwd, "mp-src"))]: { options: { token: "core-7" } },
+        },
+      }),
+      { mode: 0o600 },
+    );
+    const args = await seedOptionsUpdate(
+      cwd,
+      { mode: { ...MODE_OPTION, default: "fast" } },
+      { token: { ...MODE_OPTION, sensitive: true } },
+    );
+    const pluginRoot = path.join(cwd, "mp-src", "plugins", "hello");
+    await writeFile(
+      path.join(pluginRoot, ".mcp.json"),
+      JSON.stringify({ mcpServers: { db: server } }),
+    );
+    await mkdir(path.join(pluginRoot, "agents"), { recursive: true });
+    await writeFile(
+      path.join(pluginRoot, "agents", "bot.md"),
+      "---\nname: bot\ndescription: Queries.\ntools: Read, mcp__plugin_hello_db\n---\n\nBody.\n",
+    );
+
+    // act
+    const outcome = await swapPluginUpdate(args, await preflightOf(args), UPDATE_POLICY);
+
+    // assert
+    assert.strictEqual(outcome.partition, "updated");
+    const text = await readFile(
+      path.join(args.locations.agentsDir, "pi-claude-marketplace-hello-bot.md"),
+      "utf8",
+    );
+    assert.deepStrictEqual(
+      text.split("\n").filter((line) => line.startsWith("tools:")),
+      [`tools: read,${grant}`],
+    );
+  });
+}
+
+const LEFT_OUT_QUERY = {
+  kind: "agent-grant-left-out",
+  scope: "project",
+  plugin: "hello",
+  agent: "hello:bot",
+  server: "plugin_hello_db_",
+  serverTool: "mcp__plugin_hello_db_",
+  tools: ["query"],
+  starts: true,
+} as const;
+
+for (const { label, isTargetTaken, partition, notices } of [
+  {
+    label: "carries the notice of the left-out grant before those of the MCP servers",
+    isTargetTaken: false,
+    partition: "updated",
+    notices: [LEFT_OUT_QUERY, PROJECT_COMMENTS_DROPPED],
+  },
+  {
+    label: "whose agents commit fails carries only the notices of the MCP servers",
+    isTargetTaken: true,
+    partition: "failed",
+    notices: [PROJECT_COMMENTS_DROPPED],
+  },
+] as const) {
+  test(`D-PO5-04: a swap ${label}`, async (t) => {
+    // arrange
+    const { cwd } = await createHermeticEnvironment(t, "update-swap-left-out-");
+    await writeFile(
+      locationsFor("user", cwd).secretsJsonPath,
+      JSON.stringify({
+        pluginSecrets: {
+          [savedKey("hello@mp", path.join(cwd, "mp-src"))]: { options: { token: "core-7" } },
+        },
+      }),
+      { mode: 0o600 },
+    );
+    const args = await seedOptionsUpdate(
+      cwd,
+      { mode: { ...MODE_OPTION, default: "fast" } },
+      { token: { ...MODE_OPTION, sensitive: true } },
+    );
+    const pluginRoot = path.join(cwd, "mp-src", "plugins", "hello");
+    await writeFile(
+      path.join(pluginRoot, ".mcp.json"),
+      JSON.stringify({
+        mcpServers: {
+          db: { command: "srv", args: ["${user_config.token}"] },
+          plain: { command: "srv" },
+        },
+      }),
+    );
+    await mkdir(path.join(pluginRoot, "agents"), { recursive: true });
+    await writeFile(
+      path.join(pluginRoot, "agents", "bot.md"),
+      "---\nname: bot\ndescription: Queries.\ntools: Read, mcp__plugin_hello_db__query\n---\n\nBody.\n",
+    );
+    await writeFile(args.locations.mcpAdapterJsonPath, COMMENTED_ADAPTER_TEXT);
+    await mkdir(args.locations.agentsDir, { recursive: true });
+    const agentPath = path.join(args.locations.agentsDir, "pi-claude-marketplace-hello-bot.md");
+    const preflight = await preflightOf(args);
+
+    // act
+    const outcome = await swapPluginUpdate(
+      isTargetTaken
+        ? { ...args, stateTransaction: takeNameAfterIntentMark(agentPath, "Mine.\n") }
+        : args,
+      preflight,
+      UPDATE_POLICY,
+    );
+
+    // assert
+    assert.strictEqual(outcome.partition, partition);
+    assert.deepStrictEqual(outcome.mcpConfigNotices, notices);
+  });
+}
+
 /**
  * D-PG3-03: seeds `hello` 2.0.0 shipping the ordinary agent `bot`, and an
  * install of 1.0.0 whose generated file and index row hold the bytes an
@@ -4027,7 +4304,7 @@ async function assertOrdinaryAgentRegenerated(
   fixture: Awaited<ReturnType<typeof seedEarlierOrdinaryAgentUpdate>>,
 ): Promise<void> {
   const { args, sourcePath, target } = fixture;
-  const frontmatter = `---\nname: hello:bot\ndescription: Bot\naliases: pi-claude-marketplace-hello-bot\ntools: read,grep\nsystemPromptMode: replace\ninheritProjectContext: true\ninheritSkills: false\nadvertise: true\nprovenance:\n  generatedBy: pi-claude-marketplace\n  sourcePlugin: hello\n  sourceAgent: bot\n  sourcePath: ${sourcePath}\n  droppedFields: []\n  droppedTools: []\n  warnings: []\n---\n`;
+  const frontmatter = `---\nname: hello:bot\ndescription: Bot\naliases: pi-claude-marketplace-hello-bot\ntools: read,grep\nsystemPromptMode: replace\ninheritProjectContext: true\ninheritSkills: false\nprovenance:\n  generatedBy: pi-claude-marketplace\n  sourcePlugin: hello\n  sourceAgent: bot\n  sourcePath: ${sourcePath}\n  droppedFields: []\n  droppedTools: []\n  warnings: []\n---\n`;
   assert.strictEqual(await readFile(target, "utf8"), `${frontmatter}\nBody.\n`);
   assert.deepStrictEqual(JSON.parse(await readFile(args.locations.agentsIndexPath, "utf8")), {
     schemaVersion: 1,
@@ -4058,7 +4335,6 @@ function ordinaryAgentRecord(
 ) {
   return {
     ...fixture.oldRecord,
-    mapModel: false,
     version: "2.0.0",
     resolvedSource: fixture.pluginRoot,
     compatibility: { installable: true, notes: [], supported: ["agents"], unsupported: [] },
@@ -4090,12 +4366,21 @@ test("D-PG3-03: a load keeps an earlier ordinary agent's async false bytes and a
   const fixture = await seedEarlierOrdinaryAgentUpdate(t, "update-swap-delegated-");
   const { args, target, earlierBytes, indexBytes } = fixture;
 
-  // act: the agent grant pass is the only step of a load that rewrites an agent file
+  // act: the agents pass is the only step of a load that rewrites an agent file
+  const facts = {
+    loadOptions: () => Promise.reject(new Error("no row stores an option body")),
+    memoryServersOf: () => new Set<string>(),
+  };
   const rewriteNeeded = [
-    await needsAgentGrantRewrite(args.locations, "adapter"),
-    await needsAgentGrantRewrite(args.locations, "builtin"),
+    await needsAgentRewrite(args.locations, { active: "adapter", ...facts }),
+    await needsAgentRewrite(args.locations, { active: "builtin", ...facts }),
   ];
-  await rewriteAgentGrantForms(args.locations, "builtin", createRemovalOps(), () => undefined);
+  await rewriteAgents(
+    args.locations,
+    { active: "builtin", ...facts },
+    createRemovalOps(),
+    () => undefined,
+  );
 
   // assert
   assert.deepStrictEqual(rewriteNeeded, [false, false]);
@@ -4154,7 +4439,6 @@ test("D-PG3-03 / NFR-3: an update whose workflows commit fails keeps its intent 
     (await loadState(args.locations.extensionRoot)).marketplaces.mp?.plugins.hello,
     {
       ...oldRecord,
-      mapModel: false,
       compatibility: {
         installable: false,
         notes: ["update-in-progress"],

@@ -1,4 +1,5 @@
 import assert from "node:assert/strict";
+import { createHash } from "node:crypto";
 import { mkdir, readFile, writeFile } from "node:fs/promises";
 import path from "node:path";
 
@@ -26,6 +27,37 @@ const BUILTIN_ASYNC =
   "the agent runs in the background (`async: true`), where Claude Code runs it in the " +
   "foreground; a launch before Pi's built-in MCP has listed the server's tools still fails";
 export const BODY = "\nYou help with the demo.\n---\nA body line after a rule.\n";
+
+/** The text of an agent that names the option `note`, as its row stores it (D-PO2-05). */
+export const OPTION_TEMPLATE = "\nFollow ${user_config.note}.\n---\nA body line after a rule.\n";
+
+/** The same text as the file holds it, with `note` in place of the reference. */
+export function optionText(note: string): string {
+  return `\nFollow ${note}.\n---\nA body line after a rule.\n`;
+}
+
+/**
+ * `row` of an agent whose text was last written with `note`. With `nextNote`,
+ * the row also announces the text with that value (NFR-3).
+ */
+export function withOptionBody(
+  row: AgentsIndexEntry,
+  note: string,
+  nextNote?: string,
+): AgentsIndexEntry {
+  return {
+    ...row,
+    optionBody: {
+      template: OPTION_TEMPLATE,
+      writtenHash: optionTextHash(note),
+      ...(nextNote !== undefined && { nextHash: optionTextHash(nextNote) }),
+    },
+  };
+}
+
+function optionTextHash(note: string): string {
+  return createHash("sha256").update(optionText(note), "utf8").digest("hex");
+}
 
 /**
  * A hand-written generated agent block with one grant line (`tools: ...` or
@@ -170,6 +202,36 @@ export function swappedRow(row: AgentsIndexEntry, active: "adapter" | "builtin")
     mcpImplementation: active,
     warnings: [...form.warnings],
     droppedTools: [...form.droppedTools],
+  };
+}
+
+/** The block of an agent that grants the whole server `stub` through pi-mcp-adapter. */
+export function wholeGrantBlock(): string {
+  return agentBlock("tools: read,mcp:plugin_demo_stub_", [ADAPTER_ASYNC]);
+}
+
+/** The block of the same agent while the server runs without an entry (D-PO5-04). */
+export function memoryBlock(): string {
+  return agentBlock("tools: read,mcp__plugin_demo_stub_", [ADAPTER_ASYNC]);
+}
+
+/**
+ * A row of an agent that grants the whole server `stub`. Its file holds the
+ * memory form, because the server runs without an entry (D-PO5-04).
+ */
+export function memoryRow(targetPath: string): AgentsIndexRow {
+  const adapter = { ...adapterForm(NAME), frontmatter: wholeGrantBlock() };
+  return {
+    ...helperRow(targetPath, adapter, NAME),
+    mcpImplementation: "adapter",
+    mcpForms: { adapter, builtin: builtinForm() },
+    memoryForm: {
+      ...adapter,
+      frontmatter: memoryBlock(),
+      agent: NAME,
+      leftOut: [],
+      starts: true,
+    },
   };
 }
 

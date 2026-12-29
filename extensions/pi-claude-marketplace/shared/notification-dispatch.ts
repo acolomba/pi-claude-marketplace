@@ -55,6 +55,7 @@ import {
 } from "./notification-present.ts";
 import {
   RAW_SURFACE_SEVERITY,
+  IS_RAW_OUTCOME,
   mcpConfigNoticeSurfaces,
   resolveRawSurface,
   terminalSafeHookNotice,
@@ -87,6 +88,7 @@ import type {
   LoadSurface,
   McpConfigNotice,
   NotificationMessage,
+  PluginOptionsSurface,
   PluginSearchMessage,
   ReconcileAppliedCascadeMessage,
   RetainedWorkflowStaging,
@@ -169,7 +171,7 @@ function isCommandOutcome(
 ): boolean {
   return "envelope" in presentation
     ? isStructuredOutcome(presentation)
-    : isRawOutcome(presentation);
+    : IS_RAW_OUTCOME[presentation.kind];
 }
 
 function isStructuredOutcome(presentation: NotificationPresentation): boolean {
@@ -186,32 +188,6 @@ function isStructuredOutcome(presentation: NotificationPresentation): boolean {
     case "reconcile-applied-cascade":
     case "plugin-search":
       return true;
-  }
-}
-
-function isRawOutcome(presentation: ResolvedRawSurface | CommandErrorPresentation): boolean {
-  switch (presentation.kind) {
-    case "usage-error":
-    case "usage-info":
-    case "autoapply-status":
-    case "reload-started":
-    case "state-generation-refused":
-    case "scope-roots-refused":
-    case "internal-error":
-      return true;
-    case "diagnostic":
-    case "scope-roots-shared":
-    case "workflow-folder-shared":
-    case "reconcile-aborted":
-    case "plugin-path-skipped":
-    case "state-generation-skipped":
-    case "async-rewake-summary":
-    case "stop-override-cap":
-    case "mcp-config-notices":
-    case "background-update":
-    case "hook-notice":
-    case "fork-result":
-      return false;
   }
 }
 
@@ -424,6 +400,15 @@ export function notifyAutoapplyStatus(
   emitPresentation(ctx, run, resolveRawSurface(surface));
 }
 
+/** D-PO3-05: sends the options of a plugin and their states, as `configure` lists them. */
+export function notifyPluginOptions(
+  ctx: NotificationContext,
+  run: NotificationRun,
+  surface: PluginOptionsSurface,
+): void {
+  emitPresentation(ctx, run, resolveRawSurface(surface));
+}
+
 /**
  * RELOADCMD-D1: sends the outcome of `/claude:plugin reload` right before Pi
  * reloads. Pi's terminal shows its own reload, so the text strategy emits
@@ -525,15 +510,15 @@ export function notifyDiagnostic(
 }
 
 /**
- * AFILE-04 / AFILE-02 / AFILE-06 / AVAR-04 / ANAME-07 / D-PG9-14 / D-PG10-21:
- * the one surface for MCP config notices. Bridges report the facts and
+ * AFILE-04 / AFILE-02 / AFILE-06 / AVAR-04 / ANAME-07 / D-PG9-14 / D-PG10-21 /
+ * D-PO5-03 / D-PO5-04: the one surface for MCP config notices. Bridges report the facts and
  * orchestrators call this after their own row. It emits one
  * `mcp-config-notices` kind per non-empty section, in section order
  * (comments-dropped, left-unchanged, override-kept, variables-missing,
  * credentials-blanked, tool-rules-unenforced, ca-file-removed,
- * option-blocked), at `"warning"` severity. An empty
- * list emits nothing. The origin is the caller's run: a command, or the load
- * pass.
+ * entry-fields-dropped, server-name-taken, agent-grant-left-out,
+ * agent-not-updated, option-blocked), at `"warning"` severity. An empty list
+ * emits nothing. The origin is the caller's run: a command, or the load pass.
  */
 export function notifyMcpConfigNotices(
   ctx: NotificationContext,

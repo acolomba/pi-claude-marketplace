@@ -184,7 +184,6 @@ Feature: Plugin TUI catalog text
       Scope: Project (this repository)
       Configuration: (x) Base  ( ) Local
       [ ] Partial (omit unsupported components)
-      [ ] Map model (Claude to Pi)
       ❯ Install
       """
     Then the terminal has exposed no source credentials
@@ -253,7 +252,6 @@ Feature: Plugin TUI catalog text
       Scope: Project (this repository)
       Configuration: (x) Base  ( ) Local
       [ ] Partial (omit unsupported components)
-      [ ] Map model (Claude to Pi)
       ❯ Install
       """
     When the user presses "Escape End Enter" in the plugin browser
@@ -387,7 +385,6 @@ Feature: Plugin TUI catalog text
       Scope: Project (this repository)
       Configuration: (x) Base  ( ) Local
       [ ] Partial (omit unsupported components)
-      [ ] Map model (Claude to Pi)
       ❯ Install
       """
     Then the catalog controls are absent from the terminal output

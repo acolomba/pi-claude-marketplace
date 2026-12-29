@@ -21,7 +21,8 @@
  * (`tally.success.count` is `tally success count`), and a list joins with
  * commas. A field the result leaves out is a field the table leaves out.
  *
- * Two steps read the debug log of a Pi the scenario started with it on.
+ * Two steps read the debug log that the last command wrote, of a Pi the
+ * scenario started with it on, and one reads that log since Pi started.
  *
  * A typed command may carry the run tokens, and result cells carry them too:
  * `{home}` for the sandbox HOME (D-03) and `{scenario time}` for a
@@ -86,19 +87,20 @@ function terminalNotice(lines: readonly string[], anchor: string): string {
 }
 
 /**
- * Runs the setup `command` and asserts that every result it emits has one of
- * `severities`, so a result that does not shows whole.
+ * Returns the number of setup results. The assertion shows each result
+ * whose severity falls outside `severities`.
  */
 async function runSetup(
   world: ScenarioWorld,
   command: string,
   severities: readonly NotificationPayload["severity"][],
-): Promise<void> {
+): Promise<number> {
   const payloads = await runCommandPayloads(world.pi, expandTokens(command, world.tokens));
   assert.deepStrictEqual(
     payloads.filter((payload) => !severities.includes(payload.severity)),
     [],
   );
+  return payloads.length;
 }
 
 // Setup may emit any number of results, such as the two cascades of a first
@@ -106,6 +108,14 @@ async function runSetup(
 Given("the user has run {string}", async function (this: ScenarioWorld, command: string) {
   await runSetup(this, command, ["info"]);
 });
+
+Given(
+  "the user has run {string} and received a successful result",
+  async function (this: ScenarioWorld, command: string) {
+    const count = await runSetup(this, command, ["info"]);
+    assert.ok(count > 0, "the command reported no result");
+  },
+);
 
 // A retry's first attempt: every result must be an error, so a first attempt
 // that succeeds fails here.
@@ -141,6 +151,15 @@ When("the user runs {string}", async function (this: ScenarioWorld, command: str
     "command",
   );
 });
+
+// A value that the feature file could not hold as text.
+When(
+  "the user configures the option {string} of the plugin {string} with {string}, {int} times in a row",
+  async function (this: ScenarioWorld, key: string, plugin: string, text: string, times: number) {
+    const command = `/claude:plugin configure ${plugin} ${key}=${text.repeat(times)}`;
+    this.recordResults(await runCommandPayloads(this.pi, command), "command");
+  },
+);
 
 // D-BG-09: the same command in a one-shot Pi in json mode, whose results the
 // same `Then` steps read as an rpc command's.
@@ -434,6 +453,20 @@ Then("pi's debug log holds no absolute sandbox path", async function (this: Scen
     assert.strictEqual(log.includes(root), false, `the debug log contains ${root}`);
   }
 });
+
+// D-PO1-09, D-PO4-05: a saved or typed secret reaches no line of the debug log,
+// those of the setup commands included. The step first requires one whole line
+// that the extension wrote, so it cannot pass over an empty log. A failure names
+// no line, because the line would show the secret.
+Then(
+  "everything pi wrote to its debug log since it started holds the line {string} and not {string}",
+  async function (this: ScenarioWorld, line: string, secret: string) {
+    assert.ok(this.ownPiStarted, "the debug log is read only from a Pi this scenario started");
+    const log = await this.pi.settledStderr(DEBUG_LOG_QUIET_MS);
+    assert.ok(log.split("\n").includes(line), `the debug log lacks the line ${line}`);
+    assert.ok(!log.includes(secret), "the debug log holds the text");
+  },
+);
 
 // The notice of the command the terminal ran, read from the current screen
 // from its own first row down to Pi's editor. A redraw that replaced the

@@ -3,7 +3,6 @@ import { isDeepStrictEqual } from "node:util";
 
 import { caption, clean, shownVersion } from "./browser-text.ts";
 import { needsPartial } from "./install-form.ts";
-import { lostParts } from "./install-outcome.ts";
 import { versionLine } from "./update-form.ts";
 
 import type { ShownOffer } from "../../orchestrators/plugin/omitted-parts.ts";
@@ -114,17 +113,14 @@ export function componentSummary(info: PluginInfoRow): string {
   return "Components: " + kept + (lost && " · unsupported: " + lost);
 }
 
-/** The sentence that the info command writes about required options without a default. */
-const optionNote = /^required options? "/u;
-
-/** Drops what another line says better, and what belongs to an offer for another scope. */
-function shownReasons({ plugin, info }: InspectedPlugin): readonly string[] {
-  return (info.reasons ?? []).filter((reason) => {
-    if (reason === "options not set") {
-      return info.notes?.some((note) => optionNote.test(note)) !== true;
-    }
-
-    return reason !== "installs disabled" || !plugin.installed;
+/** Shows the declared options without exposing their values. */
+function optionRows({ options = [] }: PluginInfoRow): string[] {
+  return options.map((option) => {
+    const status = option.state.replace("-", " ");
+    const reason = "reason" in option ? " · " + clean(option.reason) : "";
+    const kind = option.required ? "required" : "optional";
+    const sensitive = option.sensitive ? ", sensitive" : "";
+    return "Option: " + clean(option.key) + " (" + kind + sensitive + ", " + status + ")" + reason;
   });
 }
 
@@ -138,7 +134,8 @@ function omissionRows(info: PluginInfoRow): string[] {
 
 /** The reasons of the plugin's row, without the `named` ones that other lines explain. */
 function reasonRows(detail: InspectedPlugin, named: readonly string[] = []): DocumentLine[] {
-  return shownReasons(detail)
+  return (detail.info.reasons ?? [])
+    .filter((reason) => reason !== "installs disabled" || !detail.plugin.installed)
     .filter((reason) => !named.includes(reason))
     .map((reason) => ({ inspection: "⊘ " + clean(reason) }));
 }
@@ -146,19 +143,17 @@ function reasonRows(detail: InspectedPlugin, named: readonly string[] = []): Doc
 /** The support of an offer. What an install would leave out comes before what it installs. */
 function offerRows(detail: InspectedPlugin, supported: readonly string[]): DocumentLine[] {
   const { info } = detail;
-  const notes = info.notes ?? [];
+  const notes = (info.notes ?? []).map(clean);
   if (!needsPartial(info.status)) {
-    return [...supported, ...notes.map(clean)];
+    return [...supported, ...notes];
   }
 
-  const isOption = (note: string) => optionNote.test(note);
-  const named = [...omissionRows(info), ...notes.filter(isOption).map(clean)];
-  const others = notes.filter((note) => !isOption(note)).map(clean);
+  const named = omissionRows(info);
   const reasons = reasonRows(detail);
   // Some omissions, such as an output style, have only a reason.
   return named.length
-    ? [...named, ...supported, ...reasons, ...others]
-    : [...reasons, ...supported, ...others];
+    ? [...named, ...supported, ...reasons, ...notes]
+    : [...reasons, ...supported, ...notes];
 }
 
 /** The companion extensions that a plugin needs and Pi has not loaded, or has. */
@@ -188,15 +183,8 @@ function runtimeRows(info: PluginInfoRow): string[] {
   );
 }
 
-/** Whether a plugin needs Partial only for an option without a value, which is no lost part. */
-function lacksOnlyOptions({ reasons = [] }: PluginInfoRow): boolean {
-  return (
-    reasons.includes("options not set") && !reasons.some((reason) => lostParts.includes(reason))
-  );
-}
-
 /** The sentence above the description on the page of a plugin, if it needs one. */
-export function pageNote({ plugin, info, offer }: InspectedPlugin): string {
+export function pageNote({ plugin, info }: InspectedPlugin): string {
   if (plugin.status === "unavailable") {
     return clean(info.reasons?.[0] ?? "Unavailable; see Info.");
   }
@@ -206,18 +194,12 @@ export function pageNote({ plugin, info, offer }: InspectedPlugin): string {
   }
 
   if (plugin.status === "partially-upgradable") {
-    return offer && lacksOnlyOptions(offer)
-      ? "The update has options that are not set; see Info."
-      : "Update introduces unsupported content; see Info.";
+    return "Update introduces unsupported content; see Info.";
   }
 
-  if (plugin.status !== "partially-installed") {
-    return "";
-  }
-
-  return lacksOnlyOptions(info)
-    ? "Some options are not set; see Info."
-    : "Installed without its unsupported content; see Info.";
+  return plugin.status === "partially-installed"
+    ? "Installed without its unsupported content; see Info."
+    : "";
 }
 
 /** What stays unknown before a fetch, and what an install cannot change. */
@@ -250,16 +232,8 @@ function omittedRows(plugin: PluginEntry, info: PluginInfoRow): DocumentLine[] {
   const named = [
     ...(lost.some(({ feature }) => feature === undefined) ? ["unsupported hooks"] : []),
     ...(lost.some(({ feature }) => feature !== undefined) ? ["unsupported mcp"] : []),
-    "options not set",
   ];
   return [...omissionRows(info), ...reasonRows({ plugin, info }, named)];
-}
-
-/** The options without a value. No part is lost with them, so they need no sentence above. */
-function optionRows(plugin: PluginEntry, info: PluginInfoRow): DocumentLine[] {
-  const notes = (info.notes ?? []).filter((note) => optionNote.test(note)).map(clean);
-  const isNamed = !shownReasons({ plugin, info }).includes("options not set");
-  return [...notes, ...(isNamed ? [] : [{ inspection: "⊘ options not set" }])];
 }
 
 /**
@@ -290,14 +264,14 @@ function updateRows(detail: InspectedPlugin, lacks: readonly DocumentLine[]): Do
   const version = shownVersion(offer?.version);
   const isNewer = version !== undefined && version !== shownVersion(info.version);
   const line = isNewer ? [versionLine(info.version, version)] : [];
-  const { row } = shownOffer(detail);
-  if (!row) {
-    return line;
-  }
-
   const isNew = (lost: DocumentLine) =>
     isNewer || !lacks.some((shown) => isDeepStrictEqual(shown, lost));
-  const options = optionRows(plugin, row).filter(isNew);
+  const options = offer ? optionRows(offer).filter(isNew) : [];
+  const { row } = shownOffer(detail);
+  if (!row) {
+    return [...line, ...options];
+  }
+
   const omitted = omittedRows(plugin, row).filter(isNew);
   if (!omitted.length) {
     return [...line, ...options];
@@ -327,12 +301,22 @@ export function infoRows(detail: InspectedPlugin, mode: "info" | "install"): Doc
   const companions = companionRows(info, true);
   const runtime = runtimeRows(info);
   if (mode === "install") {
-    const support = [...limitRows(plugin), ...offerRows(detail, supported), ...companions];
+    const support = [
+      ...limitRows(plugin),
+      ...offerRows(detail, supported),
+      ...optionRows(info),
+      ...companions,
+    ];
     return [title, state + " · " + version, ...support, ...runtime, description];
   }
 
   const dependencies = (info.dependencies ?? []).map(clean).join(", ");
-  const lacks = [...omissionRows(info), ...reasonRows(detail), ...(info.notes ?? []).map(clean)];
+  const lacks = [
+    ...omissionRows(info),
+    ...reasonRows(detail),
+    ...(info.notes ?? []).map(clean),
+    ...optionRows(info),
+  ];
   return [
     { inspection: title + " [" + plugin.scope + "]" },
     version,

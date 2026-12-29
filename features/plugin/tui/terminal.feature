@@ -62,7 +62,6 @@ Feature: Plugin TUI terminal
       Scope: Project (this repository)
       Configuration: (x) Base  ( ) Local
       [ ] Partial (omit unsupported components)
-      [ ] Map model (Claude to Pi)
       ❯ Install
       """
     When the user presses "Escape Escape" in the plugin browser
@@ -133,7 +132,6 @@ Feature: Plugin TUI terminal
       Scope: Project (this repository)
       Configuration: (x) Base  ( ) Local
       [ ] Partial (omit unsupported components)
-      [ ] Map model (Claude to Pi)
       ❯ Install
       """
     When the terminal sends an enter release and a secondary mouse button report
@@ -149,7 +147,6 @@ Feature: Plugin TUI terminal
       Scope: Project (this repository)
       Configuration: (x) Base  ( ) Local
       [ ] Partial (omit unsupported components)
-      [ ] Map model (Claude to Pi)
       ❯ Install
       """
     When the user presses "Escape Escape" in the plugin browser

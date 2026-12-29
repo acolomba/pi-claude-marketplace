@@ -8,6 +8,7 @@ import {
   builtinRowInput,
   EXPANSION_BUILTINS,
   EXPANSION_CASES,
+  OPTION_ENVIRONMENT,
   OPTION_FIELD_CASES,
   type ExpansionField,
 } from "./expansion-cases.ts";
@@ -145,6 +146,120 @@ test("D-PG10-21: a server that names a plugin option with no value gives no conf
   // assert
   assert.strictEqual(config, undefined);
 });
+
+// D-PO5-01: a saved secret with a character that Pi's built-in MCP would read.
+const SECRET_CONTEXT: McpSubstitutionContext = {
+  ...CONTEXT,
+  options: resolveOptions(
+    { token: { type: "string", title: "Token", description: "The token.", sensitive: true } },
+    { kind: "values", values: new Map([["token", "$dummy-value-7"]]) },
+  ),
+};
+
+test("D-PO5-01: a server gets a saved secret in its env, escaped for Pi's built-in MCP", () => {
+  // arrange
+  const server = { command: "node", env: { TOKEN: "t ${user_config.token}" } };
+
+  // act
+  const config = builtinServerConfig(server, SECRET_CONTEXT, undefined);
+
+  // assert
+  assert.deepStrictEqual(config, {
+    command: "node",
+    env: {
+      CLAUDE_PLUGIN_ROOT: "/plugins/a$$b",
+      CLAUDE_PLUGIN_DATA: "/data/mp/a",
+      TOKEN: "t $$dummy-value-7",
+    },
+    timeout: 1800,
+    exposure: "deferred",
+  });
+});
+
+test("D-PO5-01: a remote server gets a saved secret in its header, escaped for Pi's built-in MCP", () => {
+  // arrange
+  const server = {
+    type: "http",
+    url: "https://x.example/mcp",
+    headers: { Authorization: "Bearer ${user_config.token}" },
+  };
+
+  // act
+  const config = builtinServerConfig(server, SECRET_CONTEXT, undefined);
+
+  // assert
+  assert.deepStrictEqual(config, {
+    type: "http",
+    url: "https://x.example/mcp",
+    headers: { Authorization: "Bearer $$dummy-value-7" },
+    timeout: 300,
+    exposure: "deferred",
+  });
+});
+
+test("D-PO5-01: a server gets a saved secret in its command and an argument, as Pi's built-in MCP starts them", () => {
+  // arrange
+  const server = { command: "${user_config.token}/bin", args: ["--key", "k=${user_config.token}"] };
+
+  // act
+  const config = builtinServerConfig(server, SECRET_CONTEXT, undefined);
+
+  // assert
+  assert.deepStrictEqual(config, {
+    command: "$dummy-value-7/bin",
+    args: ["--key", "k=$dummy-value-7"],
+    env: { CLAUDE_PLUGIN_ROOT: "/plugins/a$$b", CLAUDE_PLUGIN_DATA: "/data/mp/a" },
+    timeout: 1800,
+    exposure: "deferred",
+  });
+});
+
+test("D-PO5-01: a remote server gets a saved secret in its address", () => {
+  // arrange
+  const server = { type: "http", url: "https://x.example/mcp?key=${user_config.token}" };
+
+  // act
+  const config = builtinServerConfig(server, SECRET_CONTEXT, undefined);
+
+  // assert
+  assert.deepStrictEqual(config, {
+    type: "http",
+    url: "https://x.example/mcp?key=$dummy-value-7",
+    timeout: 300,
+    exposure: "deferred",
+  });
+});
+
+for (const { title, secret, env } of [
+  { title: "a secret that is a path under home", secret: "~/x", env: {} },
+  {
+    title: "a secret that names a variable with a path under home",
+    secret: "${PI_CM_KEY_PATH}",
+    env: { PI_CM_KEY_PATH: "~/x" },
+  },
+]) {
+  test(`D-PO5-01 / D-PG10-11: ${title} in an argument gives no config`, () => {
+    // arrange
+    const context: McpSubstitutionContext = {
+      ...CONTEXT,
+      env,
+      options: resolveOptions(
+        { token: { type: "string", title: "Token", description: "The token.", sensitive: true } },
+        { kind: "values", values: new Map([["token", secret]]) },
+      ),
+    };
+
+    // act
+    const config = builtinServerConfig(
+      { command: "node", args: ["${user_config.token}"] },
+      context,
+      undefined,
+    );
+
+    // assert
+    assert.strictEqual(config, undefined);
+  });
+}
 
 test("D-PG10-21: a server that names no option gives a config under declared options", () => {
   // arrange
@@ -314,6 +429,29 @@ test("D-PG10-12: a command that options resolve to a leading ~/ gives no config,
   assert.strictEqual(config, undefined);
 });
 
+test("D-PO1-05: a command whose option holds a variable set to a home path gives no config", () => {
+  // arrange
+  const context: McpSubstitutionContext = {
+    ...CONTEXT,
+    env: { PI_CM_TOOLS: "~/tools" },
+    options: resolveOptions({
+      tool: {
+        type: "string",
+        title: "Tool",
+        description: "The tool.",
+        default: "${PI_CM_TOOLS}/server",
+      },
+    }),
+  };
+  const server = { command: "${user_config.tool}" };
+
+  // act
+  const config = builtinServerConfig(server, context, undefined);
+
+  // assert
+  assert.strictEqual(config, undefined);
+});
+
 // BLT-02: of the fields this extension writes, Pi resolves only `env` and
 // `headers` values when it connects, so every other field must hold Claude
 // Code's value as written. The Pi conformance test runs the `env` and
@@ -395,7 +533,7 @@ for (const row of OPTION_FIELD_CASES.filter(isWrittenAsIs)) {
     // arrange
     const context: McpSubstitutionContext = {
       ...EXPANSION_BUILTINS,
-      env: {},
+      env: OPTION_ENVIRONMENT,
       options: resolveOptions({
         opt: { type: "string", title: "Option", description: "The option.", default: row.value },
       }),

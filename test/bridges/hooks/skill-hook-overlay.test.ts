@@ -50,7 +50,6 @@ function skillInput(overrides: Partial<SkillHooksInput> = {}): SkillHooksInput {
     pluginId: "demo",
     skill: "review",
     resolvedSource: asAbsolutePluginRoot("/plugins/demo"),
-    options: resolveOptions(undefined),
     hooks: PRE_TOOL_HOOKS,
     cwd: "/work/project",
     drops: 0,

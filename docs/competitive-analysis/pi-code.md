@@ -1,5 +1,7 @@
 # Comparative analysis: pi-code
 
+This report is from 2026-12-13, with an update of 2026-12-26. The parity ledger under `docs/parity/` holds the current state.
+
 - **Analysis date:** 2026-12-13.
 - **Subject:** repository `ilovepixelart/pi-code`, commit `cbc54b2e761d4ef1f568abe86a08ea560eb40bad` ("Release 1.10.3", 2026-12-12), npm package `pi-code` v1.10.3, MIT, one maintainer.
 - **Baseline:** `pi-claude-marketplace` v0.24.0, `main` at `85668d6b`.
@@ -22,7 +24,7 @@ pi-code is not a superset of this project, and this project is not a superset of
 - This project installs, updates, and removes plugins itself, and needs no Claude Code on the machine.
 - pi-code is a run-time layer. It registers commands, runs hooks, connects MCP servers, and starts subagents inside the Pi process, each time a session starts. It writes no translated files.
 - This project is an installer and a translator. It writes Pi-native files and records, and Pi and the companion extensions run them. Hooks are the one component kind that this project runs itself.
-- In the run-time layer, pi-code covers more than we do in these areas: output styles, MCP transports, saved plugin option values, skill arguments on the model's path, Claude Code tool names that Pi lacks, some agent fields, and agents with no companion extension. We run the same five hook handler types since runtime-gaps (D-RG11-01 to D-RG11-06, D-RG12-01 to D-RG12-05, D-RG13-01 to D-RG13-04, D-RG14-01 to D-RG14-05).
+- In the run-time layer, pi-code covers more than we do in these areas: output styles, MCP transports, plugin option values that the user saved in Claude Code, skill arguments on the model's path, Claude Code tool names that Pi lacks, some agent fields, and agents with no companion extension. We run the same five hook handler types since runtime-gaps (D-RG11-01 to D-RG11-06, D-RG12-01 to D-RG12-05, D-RG13-01 to D-RG13-04, D-RG14-01 to D-RG14-05).
 - In every area before the load, we cover more: sources, scopes, dependencies, declared configuration, recovery, partial installs, and machine-readable output.
 - pi-code reads none of these component kinds and reports nothing about them: `lspServers`, `monitors`, `themes`, `channels`, `bin`, `dependencies`, workflows, and a plugin's own `settings.json`. `[S]`
 
@@ -164,7 +166,7 @@ None of these is in `.planning/BACKLOG.md` under this ID. The column "Existing" 
 | PC-13 | Skill frontmatter `hooks`                                        | None                                                                    | Yes                        | None. Closed in runtime-gaps by D-RG10-01 to D-RG10-05                                                                                                                       | M    |
 | PC-14 | The agent model rule: resolve a tier at run time                 | D-CF4-07, D-PG1-15                                                      | A Pi-side design choice    | What pi-subagents accepts as a model value                                                                                                                                   | M    |
 | PC-15 | Agent `maxTurns`, `memory`, `isolation`                          | AGTMEM-01, closed for `memory: user` and `memory: project` by D-RG15-01 | Yes                        | `maxTurns` (D-RG15-03) and `isolation` (D-RG15-04) stay dropped, by decision                                                                                                 | M    |
-| PC-16 | `import` carries saved plugin option values                      | USRCFG-01                                                               | Not applicable             | USRCFG-01 step 2: a place for a saved value                                                                                                                                  | S    |
+| PC-16 | `import` carries saved plugin option values                      | None. Saved values have a place since plugin-options (D-PO-01)          | Not applicable             | None. Whether to build it is the maintainer's decision                                                                                                                       | S    |
 | PC-17 | A live path for a local marketplace's plugin                     | None                                                                    | `[N]`                      | Research: what Claude Code does for a directory marketplace                                                                                                                  | M    |
 | PC-18 | Managed-settings control of plugins                              | FORCEREMOVE-01, MKTNAME-01                                              | Yes                        | A scope decision: managed settings are Claude Code files                                                                                                                     | M    |
 | PC-19 | Plugin output styles                                             | OUTSTYLE-01                                                             | Yes, a component kind      | A prompt seam, a place for the active choice, and a command to choose                                                                                                        | M    |
@@ -195,7 +197,7 @@ None of these is in `.planning/BACKLOG.md` under this ID. The column "Existing" 
 
 **PC-12, `user-invocable: false`.** We cannot hide the command. We can refuse it when the user types it, in the expansion handler, with a notice. pi-code does exactly that for the typed form. Closed in runtime-gaps by D-RG8-01: the refusal runs in the `input` handler before the expansion, and it posts Claude Code's text as a message that the next model call reads, not as a notice. Pi's own row stays (D-RG8-04).
 
-**PC-16, option values through `import`.** The smallest step toward saved values. It stays inside the scope decision, because `import` is the place where we already read Claude Code's settings. It cannot land before USRCFG-01 step 2 gives a value a place to live.
+**PC-16, option values through `import`.** The smallest step toward the values that a user saved in Claude Code. It stays inside the scope decision, because `import` is the place where we already read Claude Code's settings. Since plugin-options, a saved value has a place to live (D-PO-01, D-PO-06).
 
 **PC-19, output styles.** Three decisions come first: which Pi seam changes the system prompt, where the active style is stored for each scope, and what "replace" means on Pi. pi-code's marker sentence is a caution, not a pattern to copy. `force-for-plugin` means that an install can change the session's prompt with no further act by the user, so the install report must say so.
 

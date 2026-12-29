@@ -56,7 +56,7 @@ const user = market([plugin({ scope: "user" })], "user");
 const fresh = market([lib, current]);
 const detail = { kind: "detail", plugin: oldApp, info } as const;
 
-const choices = { local: true, partial: true, mapModel: true } as const;
+const choices = { local: true, partial: true } as const;
 
 function pages() {
   return [

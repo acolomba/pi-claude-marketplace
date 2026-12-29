@@ -10,16 +10,13 @@ import type { PluginStatus } from "../../shared/notification-types.ts";
 export interface InstallOptions {
   /** Consent to install a plugin without what Pi leaves out (PBL-03). */
   partial: boolean;
-  /** Whether the agents get the Pi models that stand for their Claude models. */
-  mapModel: boolean;
 }
 
-export const noOptions: Readonly<InstallOptions> = { partial: false, mapModel: false };
+export const noOptions: Readonly<InstallOptions> = { partial: false };
 
 /** The rows of the options, in the order of the form. */
 export const optionLabels = {
   partial: "Partial (omit unsupported components)",
-  mapModel: "Map model (Claude to Pi)",
 } as const;
 
 /** The row of a form that opens the list of its plugins (PBL-05). */
@@ -61,11 +58,10 @@ export function needsPartial(status: PluginStatus): status is "partially-availab
 }
 
 /** The options that are on, as a command names them. */
-export function chosenOptions({ partial, mapModel }: InstallOptions): {
+export function chosenOptions({ partial }: InstallOptions): {
   readonly partial?: true;
-  readonly mapModel?: true;
 } {
-  return { ...(partial && { partial }), ...(mapModel && { mapModel }) };
+  return partial ? { partial } : {};
 }
 
 /** The item on which a form opens: its action, or its first choice while the user has to decide. */

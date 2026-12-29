@@ -20,7 +20,6 @@ export interface AddCommand {
   /** What only a command on plugins has. */
   readonly plugin?: undefined;
   readonly partial?: undefined;
-  readonly mapModel?: undefined;
   readonly keepData?: undefined;
   readonly prune?: undefined;
   readonly dryRun?: undefined;

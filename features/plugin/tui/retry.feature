@@ -210,7 +210,6 @@ Feature: Plugin TUI retry
       Scope: ( ) Project (this repository)  (x) User (all projects)
       Configuration: ( ) Base  (x) Local
       [ ] Partial (omit unsupported components)
-      [ ] Map model (Claude to Pi)
       ❯ Install
       """
     When the user presses "Enter" in the plugin browser
@@ -697,7 +696,6 @@ Feature: Plugin TUI retry
       Scope: Project (this repository)
       Configuration: (x) Base  ( ) Local
       [ ] Partial (omit unsupported components)
-      [ ] Map model (Claude to Pi)
       Selected plugins (2)
       ❯ Install 2 plugins
       ⊘ Install failed: lock held. See Messages.
@@ -790,7 +788,7 @@ Feature: Plugin TUI retry
     Given the marketplace "gits" is added to the user scope
     Given the git host answers 404 for the plugin "one"
     When the user opens the plugin picker with "/claude:plugin browse" in pi's terminal
-    When the user presses "Space Down Space i Home Left Down Right Down Down Space End Enter" in the plugin browser
+    When the user presses "Space Down Space i Home Left Down Right End Enter" in the plugin browser
     Then the plugin browser shows these rows:
       """
       [x] ◌ one (remote)  @gits  [project]
@@ -810,8 +808,8 @@ Feature: Plugin TUI retry
       fetched https://{git host}/acme/one.git
       two@gits: Running agents requires pi-subagents. Install pi-subagents to use them.
       Scope: [project]
-      /claude:plugin install one@gits --scope project --local --map-model
-      /claude:plugin install two@gits --scope project --local --map-model
+      /claude:plugin install one@gits --scope project --local
+      /claude:plugin install two@gits --scope project --local
       ❯ Open plugin
       Retry
       Dismiss message
@@ -829,9 +827,9 @@ Feature: Plugin TUI retry
     Then the plugin browser shows these rows:
       """
       ❯ ✓ Installed one. Running agents requires pi-subagents. Install pi-subagents to use them.  [project]
-      /claude:plugin install one@gits --scope project --local --map-model
+      /claude:plugin install one@gits --scope project --local
       ⊘ Installed two in Project scope. Failed: one.  [project]
-      /claude:plugin install one@gits --scope project --local --map-model  +1 more
+      /claude:plugin install one@gits --scope project --local  +1 more
       ✓ Installed one. Running agents requires pi-subagents. Install pi-subagents to use them.
       1\u20132 of 2   Changes applied. Reload now ^R
       """
@@ -850,12 +848,10 @@ Feature: Plugin TUI retry
       name: one:helper
       description: Helps with the task.
       aliases: pi-claude-marketplace-one-helper
-      model: claude-sonnet-5-5
       allowNestedSubagents: true
       systemPromptMode: replace
       inheritProjectContext: true
       inheritSkills: true
-      advertise: true
       provenance:
         generatedBy: pi-claude-marketplace
         sourcePlugin: one
@@ -888,7 +884,6 @@ Feature: Plugin TUI retry
       Scope: Project (this repository)
       Configuration: (x) Base  ( ) Local
       [ ] Partial (omit unsupported components)
-      [ ] Map model (Claude to Pi)
       Selected plugins (2)
       ❯ Install 2 plugins
       ⊘ Install failed: lock held. See Messages.
@@ -954,7 +949,6 @@ Feature: Plugin TUI retry
       Scope: Project (this repository)
       ❯ Configuration: (x) Base  ( ) Local
       [x] Partial (omit unsupported components)
-      [ ] Map model (Claude to Pi)
       Install
       ⊘ The offer changed. Check it again.
       """
@@ -991,7 +985,6 @@ Feature: Plugin TUI retry
       Scope: Project (this repository)
       Configuration: (x) Base  ( ) Local
       [ ] Partial (omit unsupported components)
-      [ ] Map model (Claude to Pi)
       ❯ Install
       ⊘ The offer changed. Check it again.
       """
@@ -1131,7 +1124,6 @@ Feature: Plugin TUI retry
       Scope: User (all projects)
       Configuration: (x) Base  ( ) Local
       [ ] Partial (omit unsupported components)
-      [ ] Map model (Claude to Pi)
       ❯ Install
       ⊘ The offer changed. Check it again.
       Changes applied. Reload now ^R
@@ -1401,7 +1393,6 @@ Feature: Plugin TUI retry
       Scope: Project (this repository)
       ❯ Configuration: (x) Base  ( ) Local
       [ ] Partial (omit unsupported components)
-      [ ] Map model (Claude to Pi)
       Install
       ⊘ app needs Partial.
       """
@@ -1607,7 +1598,7 @@ Feature: Plugin TUI retry
       completes.
       Lock file is already being held
       Scope: [project]
-      /claude:plugin update app@tools --scope project --local --map-model
+      /claude:plugin update app@tools --scope project --local --partial
       ❯ Open plugin
       Retry
       Dismiss message
@@ -1617,9 +1608,9 @@ Feature: Plugin TUI retry
     Then the plugin browser shows these rows:
       """
       ❯ ✓ Updated app: 1.0.0 → 2.0.0.  [project]
-      /claude:plugin update app@tools --scope project --local --map-model
+      /claude:plugin update app@tools --scope project --local --partial
       ⊘ Update failed for app: lock held.  [project]
-      /claude:plugin update app@tools --scope project --local --map-model
+      /claude:plugin update app@tools --scope project --local --partial
       ✓ Updated app: 1.0.0 → 2.0.0.
       1\u20132 of 2   Changes applied. Reload now ^R
       """
@@ -1767,7 +1758,6 @@ Feature: Plugin TUI retry
       Scope: Project (this repository)
       Configuration: Base
       ❯ [ ] Partial (omit unsupported components)
-      [ ] Map model (Claude to Pi)
       Info
       Update
       ⊘ The offer changed. Check it again.
@@ -1834,7 +1824,6 @@ Feature: Plugin TUI retry
       Scope: Project (this repository)
       Configuration: Base
       [ ] Partial (omit unsupported components)
-      [ ] Map model (Claude to Pi)
       Info
       ❯ Update
       ⊘ lib needs Partial. Info lists what it omits.

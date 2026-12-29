@@ -85,6 +85,7 @@ import {
 } from "../../bridges/commands/index.ts";
 import { removeHookConfig, writeHookConfig } from "../../bridges/hooks/index.ts";
 import {
+  memoryServerKeys,
   prepareStageMcpServers,
   replacePreparedMcp,
   rollbackMcpReplacement,
@@ -123,8 +124,16 @@ import {
   resolutionFor,
   resolveStrict,
 } from "../../domain/plugin-resolver.ts";
-import { parsePluginSource, type ParsedSource, type PathSource } from "../../domain/source.ts";
-import { declaredOptions, resolveOptions } from "../../domain/user-config.ts";
+import { parseEntrySource, type ParsedSource, type PathSource } from "../../domain/source.ts";
+import {
+  declaredOptions,
+  ownedOptions,
+  resolveOptions,
+  type ResolvedOptions,
+} from "../../domain/user-config.ts";
+import { locationsFor } from "../../persistence/locations.ts";
+import { optionOwnerOf } from "../../persistence/option-owner.ts";
+import { readSavedOptions } from "../../persistence/saved-options.ts";
 import { mcpServerConfigsOf, userConfigFieldsOf } from "../../persistence/state-io.ts";
 import {
   WorkflowsUnstageRefusedError,
@@ -198,6 +207,7 @@ import type { PluginEntry } from "../../domain/components/plugin.ts";
 import type { ManifestBoundary } from "../../domain/manifest-containment.ts";
 import type { MarketplaceManifest } from "../../domain/manifest.ts";
 import type { ActiveMcpImplementation, McpToolHookFlags } from "../../domain/mcp-implementation.ts";
+import type { OptionOwner } from "../../domain/option-values.ts";
 import type { MaterializablePlugin, ResolveContext } from "../../domain/resolver-types.ts";
 import type { ScopedLocations } from "../../persistence/locations.ts";
 import type { ExtensionState, PluginInstallRecord } from "../../persistence/state-io.ts";
@@ -242,7 +252,6 @@ export interface InstallLedgerOptions {
   readonly cwd: string;
   readonly marketplace: string;
   readonly plugin: string;
-  readonly mapModel?: boolean;
   readonly partial?: boolean;
   /**
    * D-P3-11 / D-P3-13: the MCP implementation whose view of the resolution the
@@ -483,6 +492,12 @@ interface InstallLedgerContext {
   /** GV-01: the release tag's semver, when a dependency's range selected one. */
   readonly resolvedVersion?: string;
   readonly pluginDataDir: string;
+  /**
+   * D-PO2-01: the declared options with the values that the user has saved at
+   * this moment, for the agents and the MCP servers; `undefined` for a plugin
+   * that declares no `userConfig` (D-PG10-21).
+   */
+  readonly options: ResolvedOptions | undefined;
   // Prep handles populated by each phase.do before that phase's commit.
   // Each phase.undo reads the matching handle to call the bridge unstage*
   // primitive. The matching handle is undefined when the phase did not run.
@@ -527,7 +542,7 @@ interface InstallLedgerContext {
   // materialize (a duplicate generated name, an unreadable subdirectory, a
   // source path that produces no valid name), or -- WGATE-01 -- one it DID
   // materialize with a caveat, such as a workflow script the host engine will
-  // refuse to load. The second half is why the rendered header claims no
+  // refuse to run. The second half is why the rendered header claims no
   // disposal. D-19-01 as amended surfaces these in standalone mode.
   discoveryWarnings: DiscoveryWarning[];
   // Bridge-side per-record AG-5 foreign-content rows -- surfaced as a `postCommitWarnings` entry in orchestrated mode.
@@ -600,7 +615,7 @@ async function deriveInstallVersion(args: {
     );
   }
 
-  const kind = parsePluginSource(args.entry.source).kind;
+  const kind = parseEntrySource(args.entry.source).kind;
   const isGitSource = kind === "url" || kind === "git-subdir" || kind === "github";
   return resolvePluginVersion(
     args.entry,
@@ -807,11 +822,12 @@ async function preflightInstallResolve(
   | {
       readonly kind: "ready";
       readonly entry: PluginEntry;
-      readonly mapModel: boolean;
       readonly installable: MaterializablePlugin;
       readonly resolvedSha: string | undefined;
       /** The target record's marketplace root, which bounds an in-place manifest read. */
       readonly marketplaceRoot: string;
+      /** Whose saved option values the plugin gets, by the target record's source (D-PO-06). */
+      readonly owner: OptionOwner;
     }
 > {
   const { marketplace, plugin } = opts;
@@ -832,8 +848,7 @@ async function preflightInstallResolve(
   // other-scope installs do not block this target. D-54-01 / ENBL-02:
   // `allowExistingRecord` skips the throw so the enable path can
   // re-materialize a KEPT disabled record in place.
-  const existing = ownValue(targetMp.plugins, plugin);
-  if (existing !== undefined && opts.allowExistingRecord !== true) {
+  if (ownValue(targetMp.plugins, plugin) !== undefined && opts.allowExistingRecord !== true) {
     // PI-5 (already-installed) and PI-15 (race-at-commit) collapse here;
     // this site surfaces the PI-5 wording and the state-commit phase's
     // defensive throw surfaces PI-15.
@@ -956,10 +971,10 @@ async function preflightInstallResolve(
   return {
     kind: "ready",
     entry,
-    mapModel: opts.mapModel ?? existing?.mapModel ?? false,
     installable: resolved,
     resolvedSha,
     marketplaceRoot: targetMp.marketplaceRoot,
+    owner: optionOwnerOf(plugin, targetMp),
   };
 }
 
@@ -1310,7 +1325,7 @@ async function runInstallLedgerBody(
     return { kind: "marketplace-absent" };
   }
 
-  const { entry, installable, resolvedSha, marketplaceRoot } = preflight;
+  const { entry, installable, resolvedSha, marketplaceRoot, owner } = preflight;
 
   // Generated-name discovery (PI-6 input). Walks the bridges' discover.ts
   // to enumerate source artifacts under componentPaths, then applies the
@@ -1372,6 +1387,7 @@ async function runInstallLedgerBody(
   // NOT created here -- the eager mkdir runs POST-state-commit per
   // D-08 / AS-6.
   const pluginDataDir = await locations.pluginDataDir(marketplace, plugin);
+  const saved = await readSavedOptions(locationsFor("user", cwd));
 
   // Build the per-call install context. Per D-01 corollary, this lives
   // local to this owner (single consumer); promoting to orchestrators/
@@ -1389,6 +1405,7 @@ async function runInstallLedgerBody(
     ...(resolvedSha !== undefined && { resolvedSha }),
     ...(opts.resolvedVersion !== undefined && { resolvedVersion: opts.resolvedVersion }),
     pluginDataDir,
+    options: declaredOptions(resolveOptions(installable.declaredUserConfig, saved.of(owner))),
     hooksFileWritten: false,
     hookEntries: [],
     agentHookFlags: {},
@@ -1437,8 +1454,6 @@ async function runInstallLedgerBody(
         knownWorkflowNames: generatedNames.workflows,
         // SUB-02: project-scope ${CLAUDE_PROJECT_DIR} resolves to the install cwd.
         cwd: installCtx.cwd,
-        // D-PG10-13: the options are written into skill content at staging.
-        options: declaredOptions(resolveOptions(installCtx.resolved.declaredUserConfig)),
       });
       installCtx.skillsPrep = prep;
       // Set before commit so undo can remove any dirs that were placed if
@@ -1498,8 +1513,6 @@ async function runInstallLedgerBody(
         workflowNames: generatedNames.workflows,
         // SUB-02: project-scope ${CLAUDE_PROJECT_DIR} resolves to the install cwd.
         cwd: installCtx.cwd,
-        // D-PG10-13: the options are written into command content at staging.
-        options: declaredOptions(resolveOptions(installCtx.resolved.declaredUserConfig)),
       });
       installCtx.commandsPrep = prep;
       // Set before commit for the same reason as stagedSkillNames above.
@@ -1542,7 +1555,6 @@ async function runInstallLedgerBody(
         knownSkills: installCtx.stagedSkillNames,
         skillSources: installCtx.stagedSkillRecords,
         referenceNames: generatedNames,
-        mapModel: preflight.mapModel,
         // MGRT-01: the file gets the active implementation's grant form, and
         // the row stores both forms so a later switch can swap them. The run
         // snapshot is the only source of the active implementation (D-05).
@@ -1551,11 +1563,18 @@ async function runInstallLedgerBody(
         mcpGrantForms: {
           active: opts.run.softDeps.mcpImplementation,
           declaredMcpServers: installCtx.resolved.declaredMcpServers,
+          // D-PO5-04: the servers that the mcp phase writes no entry for.
+          memoryServers: memoryServerKeys({
+            pluginName: installCtx.plugin,
+            servers: Object.entries(installCtx.resolved.mcpServers),
+            options: installCtx.options,
+            env: opts.env,
+          }),
         },
         // SUB-02: project-scope ${CLAUDE_PROJECT_DIR} resolves to the install cwd.
         cwd: installCtx.cwd,
-        // D-PG10-13: the options are written into agent content at staging.
-        options: declaredOptions(resolveOptions(installCtx.resolved.declaredUserConfig)),
+        // D-PO2-05: an agent's file holds the option values.
+        options: installCtx.options,
       });
       installCtx.agentsPrep = prep;
       // The agents bridge tags its D-07 duplicate-name skips discovery and
@@ -1575,6 +1594,9 @@ async function runInstallLedgerBody(
       for (const f of prep.result.failed) {
         installCtx.agentForeignFailures.push({ generatedName: f.generatedName, reason: f.reason });
       }
+
+      // D-PO5-04: the grants that the written agents do not get.
+      installCtx.mcpConfigNotices.push(...prep.result.notices);
     },
     undo: async (installCtx) => {
       if (installCtx.agentsPrep === undefined) {
@@ -1652,8 +1674,9 @@ async function runInstallLedgerBody(
         sourcePath: `${installCtx.resolved.pluginRoot}#mcpServers`,
         description: installCtx.resolved.description,
         env: opts.env,
-        // D-PG10-21: a server that names an option with no value is left out.
-        options: declaredOptions(resolveOptions(installCtx.resolved.declaredUserConfig)),
+        // D-PG10-21 / D-PO1-05: a server that names an option with no usable value
+        // is held back. The value that the user saved counts here.
+        options: ownedOptions(installCtx.options, owner),
       });
       installCtx.mcpReplacement = await replacePreparedMcp(prep);
       const result = prep.result;
@@ -1705,7 +1728,7 @@ async function runInstallLedgerBody(
       // D-141-03 / WGATE-01: the workflows bridge tags every warning
       // discovery (D-PL1-02). Each one describes the plugin's DECLARED
       // scripts -- which ones were not installed, which were installed but the
-      // engine will refuse to load -- a fact a standalone user needs.
+      // engine will refuse to run -- a fact a standalone user needs.
       //
       // Collected at the prepare, as `agentsPhase` does: both bridges' warnings
       // come off the prepare rather than off the commit's return. (`mcpPhase`
@@ -1805,7 +1828,6 @@ async function runInstallLedgerBody(
       setOwn(mpInner.plugins, installCtx.plugin, {
         version: installCtx.version,
         resolvedSource: installCtx.resolved.pluginRoot,
-        ...(installCtx.stagedAgentNames.length > 0 && { mapModel: preflight.mapModel }),
         // D-77-02 / PURL-09: persist the full 40-hex resolved commit sha for
         // git-source installs (reinstall pins its re-clone checkout to this
         // full sha; clone GC presence-checks it to derive live clone keys).

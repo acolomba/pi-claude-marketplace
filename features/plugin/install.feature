@@ -21,6 +21,16 @@ Feature: Plugin install
       | marketplace name | marketplace scope | id            | name | status    | reasons | scope   | version |
       | fixtures         | project           | demo@fixtures | demo | installed |         | project | 1.0.0   |
 
+  Scenario: Install completes its flags
+    When the user requests plugin completions for "install -"
+    Then the plugin completion set for "install -" contains these suggestions:
+      | label       | value                  | description                                                                                      |
+      | --scope     | "install --scope "     | Scope: user or project                                                                           |
+      | --map-model | "install --map-model " | Accepted, but has no effect: an agent runs on the model of its file                              |
+      | --partial   | "install --partial "   | Install over collisions and unsupported components (not unavailable)                             |
+      | --local     | "install --local "     | Write to the local config (claude-plugins.local.json), not the base config (claude-plugins.json) |
+      | --config    | "install --config "    | Set an option of the plugin, KEY=VALUE                                                           |
+
   Scenario: An install records the options a plugin declares (D-PG10-23)
     Given the published plugin "demo" of the marketplace "fixtures" has the file ".claude-plugin/plugin.json" with this text:
       """
@@ -35,9 +45,12 @@ Feature: Plugin install
       """
     When the user runs "/claude:plugin install demo@fixtures --scope project"
     Then the result has these fields:
-      | kind         | cascade |
-      | severity     | info    |
-      | needs reload | true    |
+      | kind                   | cascade                                                                                   |
+      | severity               | info                                                                                      |
+      | needs reload           | true                                                                                      |
+      | unset options count    | 2                                                                                         |
+      | unset options required | 0                                                                                         |
+      | advisories             | 2 userConfig options not yet set -- run /claude:plugin configure demo@fixtures KEY=VALUE. |
     Then the result lists these plugins:
       | marketplace name | marketplace scope | id            | name | status    | reasons | scope   | version |
       | fixtures         | project           | demo@fixtures | demo | installed |         | project | 1.0.0   |
@@ -212,6 +225,23 @@ Feature: Plugin install
     Then the installation record of the project scope holds these plugins:
       | id            | version | enabled |
       | demo@fixtures | 1.0.0   | true    |
+
+  Scenario: A plugin whose plugin.json holds another name keeps the name of its entry
+    Given the published plugin "demo" of the marketplace "fixtures" has the file ".claude-plugin/plugin.json" with this text:
+      """
+      { "name": "other", "version": "1.0.0" }
+      """
+    When the user runs "/claude:plugin install demo@fixtures --scope project"
+    Then the result lists these plugins:
+      | marketplace name | marketplace scope | id            | name | status    | reasons | scope   | version |
+      | fixtures         | project           | demo@fixtures | demo | installed |         | project | 1.0.0   |
+    Then the installation record of the project scope holds these plugins:
+      | id            | version | enabled |
+      | demo@fixtures | 1.0.0   | true    |
+    When the user reloads pi
+    Then the session offers these skills:
+      | command           | description            |
+      | /skill:demo-skill | A skill of demo 1.0.0. |
 
   Scenario: Installing a path-source plugin whose directory is missing names it unavailable as source missing
     Given the marketplace "fixtures" publishes this manifest:
@@ -533,3 +563,47 @@ Feature: Plugin install
       """
       {"name":"app","version":"1.0.0"}
       """
+
+  Scenario: Installing a plugin whose plugin.json sets defaultEnabled to false reports it disabled
+    Given the published plugin "demo" of the marketplace "fixtures" has the file ".claude-plugin/plugin.json" with this text:
+      """
+      { "name": "demo", "version": "1.0.0", "defaultEnabled": false }
+      """
+    When the user runs "/claude:plugin install demo@fixtures --scope project"
+    Then the result has these fields:
+      | kind         | cascade |
+      | severity     | info    |
+      | needs reload | false   |
+    Then the result lists these plugins:
+      | marketplace name | marketplace scope | id            | name | status   | reasons           | scope   | version | hint   |
+      | fixtures         | project           | demo@fixtures | demo | disabled | installs disabled | project | 1.0.0   | enable |
+    Then the installation record of the project scope holds these plugins:
+      | id            | version | enabled |
+      | demo@fixtures | 1.0.0   | false   |
+    When the user reloads pi
+    Then the session offers no skills
+
+  Scenario: Installing a plugin whose marketplace entry sets defaultEnabled to true enables it although its plugin.json sets it to false
+    Given the published plugin "demo" of the marketplace "fixtures" has the file ".claude-plugin/plugin.json" with this text:
+      """
+      { "name": "demo", "version": "1.0.0", "defaultEnabled": false }
+      """
+    Given the marketplace "fixtures" publishes this manifest:
+      """
+      {
+        "name": "fixtures",
+        "owner": { "name": "features" },
+        "plugins": [{ "name": "demo", "source": "./plugins/demo", "defaultEnabled": true }]
+      }
+      """
+    When the user runs "/claude:plugin install demo@fixtures --scope project"
+    Then the result has these fields:
+      | kind         | cascade |
+      | severity     | info    |
+      | needs reload | true    |
+    Then the result lists these plugins:
+      | marketplace name | marketplace scope | id            | name | status    | reasons | scope   | version |
+      | fixtures         | project           | demo@fixtures | demo | installed |         | project | 1.0.0   |
+    Then the installation record of the project scope holds these plugins:
+      | id            | version | enabled |
+      | demo@fixtures | 1.0.0   | true    |

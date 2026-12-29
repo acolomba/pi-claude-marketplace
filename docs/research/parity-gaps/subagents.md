@@ -1,5 +1,7 @@
 # Parity gap analysis: agents (subagents)
 
+This report is from 2026-11-11, with an update of 2026-12-24. The parity ledger under `docs/parity/` holds the current state.
+
 Scope: Claude Code plugin agents, translated by `pi-claude-marketplace` 0.23.0 into agent files for `pi-subagents` (floor 0.84.0, latest 0.88.0). Date: 2026-11-11.
 
 Evidence roots used below:

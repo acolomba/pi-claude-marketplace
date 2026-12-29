@@ -32,10 +32,11 @@ This Pi extension installs plugins from Claude plugin marketplaces that contain 
 - Hooks. Partial support. A plugin's hook can send data to a URL or call a model, which can cost money. For more information, see [Hook compatibility](docs/hooks-compatibility.md).
 - MCP servers. Uses Pi's built-in MCP or, for more MCP features, [pi-mcp-adapter](https://pi.dev/packages/pi-mcp-adapter). For more information, see [MCP compatibility](docs/mcp-compatibility.md).
 - Workflows. Requires [@quintinshaw/pi-dynamic-workflows](https://pi.dev/packages/@quintinshaw/pi-dynamic-workflows). For more information, see [Workflow compatibility](docs/workflows-compatibility.md).
+- [User configuration](https://code.claude.com/docs/en/plugins/manifest-reference#user-configuration) as [plugin options](#plugin-options).
 
 Plugins that contain both supported and unsupported components can be partially installed. A partially installed plugin may fail to work as intended.
 
-The `/claude:plugin` command manages Claude marketplaces and plugins, like Claude Code's `/plugin`. Desired-state configs in `[~/].pi/agent/claude-plugins[.local].json` make plugin installations automatic and repeatable. You can share these configs across machines or team members.
+The `/claude:plugin` command manages Claude marketplaces and plugins, like Claude Code's `/plugin`. Desired-state configs in `claude-plugins.json` files make plugin installations automatic and repeatable. You can share these configs across machines or team members.
 
 ## Prerequisites
 
@@ -167,7 +168,7 @@ This extension does not add an alias that is the name of another Pi command. If 
 
 #### MCP servers
 
-The model sees each tool of a plugin MCP server as `mcp__plugin_<plugin>_<server>__<tool>`. This is the name that Claude Code gives the tool. The name of the server depends on the MCP implementation that Pi runs:
+The model usually sees the same tool name as in Claude Code, `mcp__plugin_<plugin>_<server>__<tool>`. The server name depends on the MCP implementation that Pi runs.
 
 | MCP implementation | Server name                 |
 | ------------------ | --------------------------- |
@@ -187,8 +188,6 @@ These examples are for a plugin named `foo`:
 | `api`            | `plugin_foo_api`   | `plugin_foo_api_`   | `mcp__plugin_foo_api__<tool>`                                                                |
 | `my.db`          | `plugin_foo_my_db` | `plugin_foo_my_db_` | `mcp__plugin_foo_my_db__<tool>`                                                              |
 | `my-db`          | `plugin_foo_my-db` | `plugin_foo_my-db_` | `mcp__plugin_foo_my_db__<tool>` (built-in), `mcp__plugin_foo_my-db__<tool>` (pi-mcp-adapter) |
-
-Plugin hooks see the server part of a tool name as Claude Code writes it. For more information, see [Server and tool names](docs/mcp-compatibility.md#server-and-tool-names), [Name length](docs/mcp-compatibility.md#name-length), and [Tool name mapping](docs/hooks-compatibility.md#tool-name-mapping).
 
 ### Scoping
 
@@ -218,14 +217,14 @@ Install a partially available plugin. Put `--partial` first to enable argument c
 
 ## Plugin configuration files
 
-This extension tracks marketplaces and plugins in desired-state configuration files. A configuration file lists the marketplaces and plugins that you want installed. Commands such as `marketplace add` and `install` update the config, and you can also edit it by hand. Each scope, user and project, has its own config:
+This extension tracks marketplaces, plugins and plugin options in desired-state configuration files. A configuration file lists the marketplaces and plugins that you want installed and configured. Commands such as `marketplace add` and `install` update the config, and you can also edit it by hand. Each scope, user and project, has its own config:
 
 | Scope     | File path                         |
 | --------- | --------------------------------- |
 | `user`    | `~/.pi/agent/claude-plugins.json` |
 | `project` | `<cwd>/.pi/claude-plugins.json`   |
 
-For example:
+For example, in the user scope:
 
 ```json
 {
@@ -241,14 +240,21 @@ For example:
   },
   "plugins": {
     "feature-dev@claude-plugins-official": {},
+    "grafana-mcp@claude-plugins-official": {},
     "context7@context7-marketplace": {}
+  },
+  "pluginConfigs": {
+    "grafana-mcp@github.com/anthropics/claude-plugins-official": {
+      "marketplace": "claude-plugins-official",
+      "options": {
+        "grafana_url": "https://grafana.example.com"
+      }
+    }
   }
 }
 ```
 
 You can commit the project config to version control. Then you can install a standard set of plugins in a fresh checkout of the project.
-
-A load is the start of a session or a `/reload`. By default, a load does not install or remove anything.
 
 To see the changes that your configs need, run `/claude:plugin pending`. To apply them, run `/claude:plugin apply`. Then run `/reload` so that Pi loads the result.
 
@@ -260,7 +266,7 @@ To see the changes that your configs need, run `/claude:plugin pending`. To appl
 
 ### Autoapply
 
-To apply the configs at each load, turn on `autoapply`:
+By default, starting a session or running `/reload` does not install or remove plugins according to the config files. To apply your configuration automatically, turn on `autoapply`.
 
 ```text
 /claude:plugin autoapply on
@@ -292,7 +298,7 @@ Each scope has two layers. The base layer is `claude-plugins.json`. The local la
 | `user`    | `~/.pi/agent/claude-plugins.local.json` |
 | `project` | `<cwd>/.pi/claude-plugins.local.json`   |
 
-The desired state of a scope is its two configs merged. A value in the local config overrides the same value in the base config.
+Pi combines the base and local configurations in each scope. For marketplaces and plugins, local settings override the corresponding base settings.
 
 Commands write the base config of the user scope by default. To write the project scope, add `--scope project`. To write the local config, add `--local`:
 
@@ -334,6 +340,41 @@ The `disable` and `enable` commands change a plugin and write its `enabled` key 
 ```
 
 For more information, see [Plugin enablement](docs/plugin-enablement.md).
+
+## Plugin options
+
+A plugin can declare options such as a server address or an API token. After you install the plugin, run `configure` with its name and marketplace to see which options are set.
+
+```text
+/claude:plugin install grafana-mcp@claude-plugins-official
+/claude:plugin configure grafana-mcp@claude-plugins-official
+```
+
+Run `/claude:plugin configure` without arguments to list options for all installed plugins, grouped by marketplace. The list marks secrets as `sensitive`. If a saved value fails validation, the list shows `{invalid}` and explains why. It never displays the values.
+
+To set or change options, pass `<key>=<value>` pairs to `configure`. Options you omit keep their saved values or their defaults.
+
+```text
+/claude:plugin configure grafana-mcp@claude-plugins-official grafana_url=https://grafana.example.com grafana_service_account_token=<token>
+```
+
+You can also set options when you install the plugin. Use `--config` once per option.
+
+```text
+/claude:plugin install grafana-mcp@claude-plugins-official --config grafana_url=https://grafana.example.com --config grafana_service_account_token=<token>
+```
+
+In either case, run `/reload` for the changes to take effect.
+
+Pi saves your options in the user scope even if you install the plugin in the project scope. Secrets are stored separately.
+
+| Option        | File path                                 |
+| ------------- | ----------------------------------------- |
+| Non-sensitive | `~/.pi/agent/claude-plugins.json`         |
+| Sensitive     | `~/.pi/agent/claude-plugins.secrets.json` |
+
+> [!WARNING]
+> Do not commit, share, or sync `claude-plugins.secrets.json`. It holds your secrets as plain text. Any program that runs as you can read it.
 
 ## Command reference
 
@@ -463,7 +504,7 @@ Plugins can run code on your computer. Only install plugins you trust. Open a pl
 
 If you can choose the **Scope** or **Configuration**, move to that row and use Left or Right to change it. **Project** applies to this repository and **User** applies across projects. **Base** writes to `claude-plugins.json` and **Local** writes to `claude-plugins.local.json`. Review the offer again after changing scope. Select **Install** and press Enter to confirm.
 
-If Pi does not support a part of a plugin, or a required option has no value, the form names it first. Check **Partial** with Space to install the rest. Check **Map model** to use the models that the agents of the plugin name, as `--map-model` does.
+If Pi cannot run part of a plugin, the form tells you what it leaves out. Check **Partial** with Space to install the rest. You can install a plugin even if a required option has no value.
 
 To install several plugins, check them on **Browse** with Space and press `i`. The footer counts them, also those that a search or a filter hides. **Selected plugins** in the form lists them. The browser installs one after the other. Ctrl+X lets the current one finish and starts no other. A plugin that was not installed stays checked while it can still be installed. **Messages** names each one with the reason, and **Retry** repeats those that failed or never started. If another plugin brought one of them in, **Retry** counts it as installed by you and keeps its version.
 
@@ -540,6 +581,12 @@ Install a plugin with the `<plugin>@<marketplace>` format.
 /claude:plugin install context7@context7-marketplace
 ```
 
+Install a plugin and set its [options](#plugin-options). Use `--config` once per option.
+
+```text
+/claude:plugin install grafana-mcp@claude-plugins-official --config grafana_url=https://grafana.example.com --config grafana_service_account_token=<token>
+```
+
 Install in the project scope instead of the user scope.
 
 ```text
@@ -547,6 +594,21 @@ Install in the project scope instead of the user scope.
 ```
 
 A plugin can declare other plugins it needs. The install adds them too, into the same scope. For more information, see [Dependency resolution](docs/dependency-resolution.md).
+
+#### plugin configure
+
+List options for all installed plugins or just one.
+
+```text
+/claude:plugin configure
+/claude:plugin configure grafana-mcp@claude-plugins-official
+```
+
+Set or change options by passing `<key>=<value>` pairs to `configure`. Options you omit keep their saved values or their defaults.
+
+```text
+/claude:plugin configure grafana-mcp@claude-plugins-official grafana_url=https://grafana.example.com grafana_service_account_token=<token>
+```
 
 #### plugin update
 
@@ -559,7 +621,7 @@ Update one installed plugin, every installed plugin from one marketplace, or all
 ```
 
 > [!NOTE]
-> Agent definitions in plugins can name a preferred model for the agent, for example "sonnet" or "opus". This extension discards these models by default. To map them to Pi models as a best effort, use the `--map-model` option with `install` and `update`. It maps `sonnet`, `opus`, `haiku`, `fable`, `best`, and `opusplan`, with or without `[1m]`, to the models that Claude Code 2.1.328 selects on the Anthropic API, for example `claude-sonnet-5-5`. It keeps full `claude-` model IDs. An agent with `model: inherit` always gets `model: ""`, with or without `--map-model`. So it runs on the session's model, also in a workflow step. A `tools` entry `Agent` or `Task` lets an agent start any subagent, even if the entry names agent types, as in `Agent(helper)`. For more information, see [Customizing generated agents](docs/mcp-compatibility.md#customizing-generated-agents).
+> An agent definition in a plugin can name a model, and the agent then runs on it. A family word such as `opus` means the newest model of that family from the provider of the conversation. If that provider has none, another provider for which you have a key gets the agent's prompt. If the conversation already runs on a model of that family, the agent uses the same one. When the model cannot run, the agent runs on the session's model, with a warning. An agent that `/run`, a workflow, or another extension starts does not get its own model. The option `--map-model` of `install` and `update` has no effect. The section [Model](docs/agents-compatibility.md#model) gives the details. A `tools` entry `Agent` or `Task` lets an agent start any subagent, even if the entry names agent types, as in `Agent(helper)`. For more information, see [Customizing generated agents](docs/mcp-compatibility.md#customizing-generated-agents).
 
 #### plugin reinstall
 
@@ -678,7 +740,7 @@ Bootstrap is a one-step setup. It adds the official Anthropic marketplace, `clau
 
 ### Import
 
-The `import` command adds marketplaces and plugins already defined in Claude Code settings.
+The `import` command adds the marketplaces and enabled plugins from your Claude Code settings.
 
 ```text
 /claude:plugin import
@@ -695,7 +757,7 @@ The import skips plugins that Pi cannot install because of unsupported component
 
 ### Reset
 
-Reset builds a scope again from its config files. Run it after an extension upgrade that changes how the extension represents plugin components, or when the extension's files are corrupt. Reset deletes everything that the extension built for the scope, then adds every marketplace and plugin that the scope's config files declare. Your own agents, MCP servers, and workflows stay.
+Reset builds a scope again from its config files. Run it after an extension upgrade that changes how the extension represents plugin components, or when the extension's files are corrupt. Reset deletes everything that the extension built for the scope, then adds every marketplace and plugin that the scope's config files declare. Reset keeps your own agents, MCP servers, workflows, and saved plugin options.
 
 ```text
 /claude:plugin reset

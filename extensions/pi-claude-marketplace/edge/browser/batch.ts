@@ -135,14 +135,14 @@ function sourceFor(
 export function planBatch(
   markets: readonly MarketplaceEntry[],
   members: readonly PluginName[],
-  { scope, local, partial, mapModel }: InstallOptions & Pick<PluginChange, "scope" | "local">,
+  { scope, local, partial }: InstallOptions & Pick<PluginChange, "scope" | "local">,
 ): readonly BatchStep[] {
   const isLocal = local === true || isLocalOnly(markets, members, scope);
   return members.map(({ name, marketplace }) => {
     const source = sourceFor(markets, marketplace, scope);
     const entry = source.plugins.find((p) => same(p, { name, marketplace }));
     const isKnown = entry !== undefined && entry.status !== "remote";
-    const options = chosenOptions({ partial: partial && isKnown, mapModel });
+    const options = chosenOptions({ partial: partial && isKnown });
     return {
       command: { action: "install", plugin: name, marketplace, scope, local: isLocal, ...options },
       seen: confirmedOffer(undefined, source),

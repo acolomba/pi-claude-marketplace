@@ -1,3 +1,5 @@
+import path from "node:path";
+
 import {
   causeChainTrailer,
   errorMessage,
@@ -17,7 +19,9 @@ import {
   type PluginPartiallyInstalledMessage,
   type PluginUnavailableMessage,
   type StatusToken,
+  type UnsetOptionCount,
 } from "../../shared/notification-types.ts";
+import { afterCorrection } from "../../shared/option-remedies.ts";
 import { PathContainmentError } from "../../shared/path-safety.ts";
 import {
   MANIFEST_ESCAPE_NOTE,
@@ -26,16 +30,21 @@ import {
   SOURCE_DIR_MISSING_NOTE,
   STRICT_CONFLICT_NOTE_TAIL,
   USER_CONFIG_MALFORMED_NOTE,
-  USER_CONFIG_UNSET_NOTE,
 } from "../../shared/probe-classifiers.ts";
 import { redactCauseChain, redactedRollbackPartials } from "../../shared/redact-absolute-paths.ts";
+import { composeMissingBaseConfigCause } from "../reconcile/reconcile.messaging.ts";
+
+import { unsyncedSentence } from "./configure.messaging.ts";
 
 import type { PluginShapeErrorShape } from "../../shared/errors.ts";
 import type { CommandContext } from "../../shared/notify-context.ts";
+import type { OptionStoreFile } from "../../shared/option-remedies.ts";
 import type { Scope } from "../../shared/types.ts";
 import type { RollbackPartial } from "../../transaction/phase-ledger.ts";
 import type { GitHubCloneNotes } from "../github-transport.ts";
+import type { ConfigWriteRefusal } from "../reconcile/config-setting.ts";
 import type { InstallPluginOutcome } from "../types.ts";
+import type { OptionSaveAnswer } from "./option-save.ts";
 
 /**
  * install's private status set. A single-target install emits exactly one of
@@ -583,26 +592,6 @@ function errnoReasonFromNote(reason: string): ContentReason | undefined {
 }
 
 /**
- * D-PG10-05 / D-PG10-06: the two option notes, mirroring
- * `classifyResolverNote`. The unset note follows the `contains <kind>` rule
- * for the kind `userConfig`. Returns undefined for any other note.
- */
-function userConfigNoteReasons(
-  reason: string,
-  partialable: boolean,
-): readonly ContentReason[] | undefined {
-  if (reason.startsWith(USER_CONFIG_MALFORMED_NOTE)) {
-    return ["invalid manifest"];
-  }
-
-  if (reason.startsWith(USER_CONFIG_UNSET_NOTE)) {
-    return partialable ? narrowUnsupportedKinds(["userConfig"]) : ["unsupported source"];
-  }
-
-  return undefined;
-}
-
-/**
  * Map ONE resolver note to its closed-set reason tokens. Arm order is
  * load-bearing and documented on `narrowResolverReasons`; returns an empty
  * list for a note that classifies to nothing.
@@ -668,11 +657,10 @@ function classifyResolverReason(reason: string, partialable: boolean): readonly 
     return ["unreadable manifest"];
   }
 
-  // D-PG10-05 / D-PG10-06: option keys are author text, so the option notes
-  // run before the `includes("source")` catch-all.
-  const optionReasons = userConfigNoteReasons(reason, partialable);
-  if (optionReasons !== undefined) {
-    return optionReasons;
+  // D-PG10-05: an option key is author text, so the option note runs before
+  // the `includes("source")` catch-all.
+  if (reason.startsWith(USER_CONFIG_MALFORMED_NOTE)) {
+    return ["invalid manifest"];
   }
 
   if (reason.includes("source")) {
@@ -707,10 +695,8 @@ function classifyResolverReason(reason: string, partialable: boolean): readonly 
  *   2. the `source dir does not exist` note -> `source missing` (SRC-01);
  *      the `plugin manifest resolves outside the` note -> `unreadable
  *      manifest` (D-PL2-24); the `malformed userConfig` note -> `invalid
- *      manifest` (D-PG10-05); the `required userConfig options have no
- *      default` note -> the `userConfig` kind marker when partialable and
- *      `unsupported source` beside a structural note (D-PG10-06); any other
- *      "source" substring -> `unsupported source`
+ *      manifest` (D-PG10-05); any other "source" substring ->
+ *      `unsupported source`
  *   3. errno-like substrings (EACCES / EPERM / ENOENT / SyntaxError)
  *   4. permissive fallback: `unsupported source`
  * Steps 3-4 are defensive for notes already serialised by deeper helpers;
@@ -728,11 +714,11 @@ function classifyResolverReason(reason: string, partialable: boolean): readonly 
  *
  * SURF-01 / WR-01 / D-64-07: `partialable` is the resolver arm discriminant
  * (`err.shape.partialable`). It defaults to the `unavailable` arm (`false`)
- * and affects the non-carve-out `contains <kind>` note handler (step 1b) and
- * the unset-options note (step 2) -- the component-axis token is emitted for
- * such a note on the partially-available arm; beside a structural note the
- * `unavailable` arm keeps it on the source axis (`unsupported source`),
- * agreeing with `narrowResolverNotes`.
+ * and affects only the non-carve-out `contains <kind>` note handler (step 1b):
+ * the component-axis token is emitted for such a note on the
+ * partially-available arm; beside a structural note the `unavailable` arm
+ * keeps it on the source axis (`unsupported source`), agreeing with
+ * `narrowResolverNotes`.
  *
  * D-90-05: on the `unavailable` arm, when every note names an unsupported
  * kind, the plugin is unavailable only for its kinds, and the row takes the
@@ -779,6 +765,124 @@ export function narrowNotInstallableReasons(
   shape: Extract<PluginShapeErrorShape, { kind: "not-installable" | "no-longer-installable" }>,
 ): readonly ContentReason[] {
   return narrowResolverReasons(shape.reasons, shape.unsupportedKinds, shape.partialable);
+}
+
+/** The step to `configure`, after the correction of each file that it cannot read. */
+function configureStep(pluginId: string, unread: readonly OptionStoreFile[]): string {
+  return afterCorrection(unread, `run /claude:plugin configure ${pluginId} KEY=VALUE`);
+}
+
+/**
+ * D-PO3-02: the one line that says how many options of the plugin are not set,
+ * and which command sets them. It names no option and no value (D-PO1-09).
+ * `unread` holds each file of the user that cannot be read (D-PO4-02).
+ */
+export function unsetOptionsLine(
+  pluginId: string,
+  { count, required }: UnsetOptionCount,
+  unread: readonly OptionStoreFile[],
+): string {
+  const options = count === 1 ? "option" : "options";
+  const ofRequired = required > 0 ? ` (${required} required)` : "";
+  return (
+    `${count} userConfig ${options} not yet set${ofRequired} -- ` +
+    `${configureStep(pluginId, unread)}.`
+  );
+}
+
+/** The sentence for a file that the user can look at with `pending`. */
+function unreadableFileLine(basename: string, scope: Scope): string {
+  return (
+    `The config file ${basename} of the ${scope} scope cannot be read. ` +
+    "Run /claude:plugin pending to see why."
+  );
+}
+
+/** One sentence for each cause that kept the write of the values from running. */
+function writeRefusalLines(refusal: ConfigWriteRefusal): readonly string[] {
+  switch (refusal.kind) {
+    case "invalid":
+      return refusal.files
+        .filter(({ result }) => result.status === "invalid")
+        .map(({ filePath, scope }) => unreadableFileLine(path.basename(filePath), scope));
+    case "state-unreadable":
+      return [unreadableFileLine("state.json", "user")];
+    case "base-config-missing":
+      return [composeMissingBaseConfigCause("user")];
+  }
+}
+
+/**
+ * D-PO3-03: what the result of an install says about its `--config` pairs. A
+ * save has one line, which names the reload when the result does not ask for
+ * one and an enabled plugin waits for it. When the servers of a scope could not
+ * follow, two more lines give the sentence of `configure` and the failure. A
+ * refusal, and a save that stopped halfway (D-PO4-03), have the line that says
+ * so, and then one line for each reason. No line repeats a value (D-PO1-09).
+ * `unread` holds each file of the user that cannot be read (D-PO4-02).
+ */
+export function configSaveLines(
+  pluginId: string,
+  answer: OptionSaveAnswer,
+  needsReload: boolean,
+  unread: readonly OptionStoreFile[],
+): readonly string[] {
+  if (answer.kind === "saved") {
+    const isWaiting = !needsReload && answer.scopes.some(({ enabled }) => enabled);
+    return [
+      `Configuration saved.${isWaiting ? " Run /reload to use the new values." : ""}`,
+      ...answer.scopes.flatMap(({ scope, failure }) =>
+        failure === undefined ? [] : [unsyncedSentence(scope), failure.error.message],
+      ),
+    ];
+  }
+
+  if (answer.kind === "partial") {
+    return [
+      "--config was applied in part. " + `To save the rest, ${configureStep(pluginId, unread)}.`,
+      ...answer.sentences,
+    ];
+  }
+
+  return [
+    "--config was not applied, so no option value was saved. " +
+      `To save the values, ${configureStep(pluginId, unread)}.`,
+    ...(answer.kind === "refused" ? answer.sentences : writeRefusalLines(answer.refusal)),
+  ];
+}
+
+/**
+ * The reason that the row of an installed plugin gets for its `--config` pairs:
+ * why a value was not saved, or why the servers of a scope could not follow the
+ * values. It is absent when all of it worked (D-PO3-03).
+ */
+export function configSaveReason(answer: OptionSaveAnswer): ContentReason | undefined {
+  switch (answer.kind) {
+    case "saved":
+      return answer.scopes.find(({ failure }) => failure !== undefined)?.failure?.reason;
+    case "refused":
+    case "partial":
+      return answer.reason;
+    case "not-written":
+      return "unreadable";
+  }
+}
+
+/**
+ * The row with `reason` after its own reasons, as a warning unless it is an
+ * error already, or the same row without a reason.
+ */
+export function withConfigSaveReason(
+  row: InstallMsg,
+  reason: ContentReason | undefined,
+): InstallMsg {
+  return reason === undefined
+    ? row
+    : {
+        ...row,
+        reasons: [...(row.reasons ?? []), reason],
+        severity: row.severity === "error" ? "error" : "warning",
+      };
 }
 
 export function classifyInstallFailure(

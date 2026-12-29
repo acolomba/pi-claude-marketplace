@@ -19,7 +19,9 @@ import { readSkillRecord } from "../bridges/skills/skill-names.ts";
 import { forkFrontmatterOf } from "../domain/fork-plan.ts";
 import { assertSafeName } from "../domain/name.ts";
 import { asAbsolutePluginRoot } from "../domain/plugin-root.ts";
-import { isRecordedButDisabled, loadState, recordedOptionsOf } from "../persistence/state-io.ts";
+import { locationsFor } from "../persistence/locations.ts";
+import { recordLocations } from "../persistence/scope-roots.ts";
+import { isRecordedButDisabled, loadState } from "../persistence/state-io.ts";
 import { getAgentDir, parseFrontmatter } from "../platform/pi-api.ts";
 import { hookDebugLog } from "../shared/debug-log.ts";
 import { assertPathInside } from "../shared/path-safety.ts";
@@ -37,6 +39,7 @@ import {
 
 import type { HooksRouting } from "../bridges/hooks/index.ts";
 import type { HooksRuntime } from "../bridges/hooks/runtime.ts";
+import type { MarketplaceOrigin } from "../persistence/option-owner.ts";
 import type { PluginInstallRecord } from "../persistence/state-io.ts";
 import type { ExtensionAPI, ExtensionContext, SessionStartEvent } from "../platform/pi-api.ts";
 import type { Scope } from "../shared/types.ts";
@@ -75,7 +78,7 @@ export interface SkillHookDependencies {
     readonly marketplaces: Readonly<
       Record<
         string,
-        {
+        MarketplaceOrigin & {
           readonly scope: Scope;
           readonly plugins: Readonly<
             Record<
@@ -151,17 +154,55 @@ function scopeOf(
   );
 }
 
-/** The plugin of `scope` whose record lists `skill`, as the hooks hydrate reads a record. */
-function pluginOf(state: SkillHookState, scope: Scope, skill: string) {
-  for (const [marketplace, record] of Object.entries(state.marketplaces)) {
-    if (record.scope !== scope) {
-      continue;
-    }
+/** One plugin of a scope's records, with the marketplace that offers it. */
+export interface RecordedPlugin<Plugin> {
+  /** The marketplace's name. */
+  readonly marketplace: string;
+  /** The scope that the marketplace's record names. */
+  readonly scope: Scope;
+  /** The plugin's name in its marketplace. */
+  readonly pluginId: string;
+  readonly plugin: Plugin;
+  /** Where the marketplace comes from, which says whose saved option values the plugin gets (D-PO-06). */
+  readonly origin: MarketplaceOrigin;
+}
 
-    for (const [pluginId, plugin] of Object.entries(record.plugins)) {
-      if (plugin.resources.skills.includes(skill)) {
-        return { marketplace, pluginId, plugin };
+/** Every plugin that `state` records, in the order of its marketplaces and their plugins. */
+export function recordedPlugins<Plugin>(state: {
+  readonly marketplaces: Readonly<
+    Record<
+      string,
+      MarketplaceOrigin & {
+        readonly scope: Scope;
+        readonly plugins: Readonly<Record<string, Plugin>>;
       }
+    >
+  >;
+}): readonly RecordedPlugin<Plugin>[] {
+  return Object.entries(state.marketplaces).flatMap(([marketplace, origin]) =>
+    Object.entries(origin.plugins).map(([pluginId, plugin]) => ({
+      marketplace,
+      scope: origin.scope,
+      pluginId,
+      plugin,
+      origin,
+    })),
+  );
+}
+
+/**
+ * The plugin whose record lists `skill` in the store of `scope`, as the hooks
+ * hydrate reads a record: one of the scope, or any one of a user store that
+ * the project of `cwd` shares (D-SI-01).
+ */
+async function pluginOf(state: SkillHookState, scope: Scope, skill: string, cwd: string) {
+  const owners = recordedPlugins(state).filter(({ plugin }) =>
+    plugin.resources.skills.includes(skill),
+  );
+  for (const owner of owners) {
+    // eslint-disable-next-line no-await-in-loop -- the first record that belongs to the store counts
+    if ((await recordLocations(locationsFor(scope, cwd), owner.scope)) !== undefined) {
+      return owner;
     }
   }
 
@@ -241,7 +282,7 @@ async function startInScope(
   // the routing refuse the start.
   const drops = routing.pluginHookDrops();
   const state = await dependencies.loadState(path.join(found.root, "pi-claude-marketplace"));
-  const owner = pluginOf(state, found.scope, start.skill);
+  const owner = await pluginOf(state, found.scope, start.skill, ctx.cwd);
   if (owner === undefined) {
     return end(`no plugin of the ${found.scope} scope lists it`);
   }
@@ -264,7 +305,6 @@ async function startInScope(
     pluginId: owner.pluginId,
     skill: start.skill,
     resolvedSource: asAbsolutePluginRoot(owner.plugin.resolvedSource),
-    options: recordedOptionsOf(owner.plugin),
     hooks: start.hooks,
     cwd: ctx.cwd,
     drops,

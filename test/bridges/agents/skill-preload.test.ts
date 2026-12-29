@@ -62,7 +62,6 @@ function preloadInput(
       commands: [],
       workflows: [],
     },
-    options: undefined,
     ...overrides,
   };
 }
@@ -336,24 +335,17 @@ test("rewrites a same-plugin skill reference as the skills bridge does", async (
   );
 });
 
-test("D-PG10-13: fills a preloaded skill's option references as the skill's own staging does", async (t) => {
+test("D-PO2-05: keeps an option reference beside a filled path variable", async (t) => {
   // arrange
   const root = await createPluginTree(t);
   const rules = await writeSkill(
     root,
     "rules",
-    "---\ndescription: The rules.\n---\nMode ${user_config.mode}, token ${user_config.token}.\n",
+    "---\ndescription: The rules.\n---\nMode ${user_config.mode} of ${CLAUDE_PLUGIN_ROOT}.\n",
   );
-  const options = {
-    values: new Map([
-      ["mode", "fast"],
-      ["token", "abc123"],
-    ]),
-    sensitive: new Set(["token"]),
-  };
 
   // act
-  const preloads = await readSkillPreloads(preloadInput(root, [rules], { options }));
+  const preloads = await readSkillPreloads(preloadInput(root, [rules]));
 
   // assert
   assert.deepStrictEqual(
@@ -363,7 +355,7 @@ test("D-PG10-13: fills a preloaded skill's option references as the skill's own 
         "acme-rules",
         {
           kind: "inline",
-          text: `Base directory for this skill: ${TARGET_ROOT}/acme-rules\n\nMode fast, token [sensitive option 'token' not available in skill content].`,
+          text: `Base directory for this skill: ${TARGET_ROOT}/acme-rules\n\nMode \${user_config.mode} of ${root}.`,
         },
       ],
     ]),

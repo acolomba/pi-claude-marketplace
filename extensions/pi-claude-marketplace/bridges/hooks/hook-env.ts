@@ -11,9 +11,14 @@
 
 import path from "node:path";
 
-import { hookOptionVariableName } from "../../domain/user-config.ts";
+import {
+  HOOK_VARIABLE_PREFIX,
+  hookOptionVariableName,
+  hookVariableRefusals,
+} from "../../domain/user-config.ts";
 import { assertPathInside } from "../../shared/path-safety.ts";
 import { claudeSessionEnvFor } from "../../shared/session-env.ts";
+import { withoutRemovedVariables } from "../../shared/subprocess-env.ts";
 
 import type { ClaudeEffort } from "../../domain/argument-substitution.ts";
 import type { ScopedLocations } from "../../persistence/locations.ts";
@@ -67,9 +72,13 @@ export function hookPathVars(
  * on it. `CLAUDE_PLUGIN_DATA` IS contained, and asserted.
  *
  * HENV-01 / HENV-02 / D-91-02: the session env comes from the shared producer
- * and is spread AFTER `...process.env`, so the authoritative per-dispatch
+ * and is spread AFTER the inherited environment, so the authoritative per-dispatch
  * snapshot wins over whatever was last written to the live `process.env`.
  * That ordering is the race-window safety property.
+ *
+ * D-CPL4-08 / PENF-03: the inherited environment comes without the token and
+ * telemetry variables that Claude Code keeps from a hook. The filter reads
+ * only `process.env`, so a value that the extension itself adds stays.
  *
  * D-60-06: a `SessionStart` dispatch also gets `CLAUDE_ENV_FILE` under
  * `_shared/`, which is likewise containment-checked. Its name holds the own
@@ -79,11 +88,17 @@ export function hookPathVars(
  * HOOK-05: `CLAUDE_CODE_REMOTE` is intentionally NOT set. Pi runs locally, and
  * the documented absence is the upstream-parity contract.
  *
- * D-PG10-10: each option value of the entry is exported as
- * `CLAUDE_PLUGIN_OPTION_<KEY>`, after the three path variables and before the
- * lane's additions and the session env, so no option can replace a lane
- * marker or a session var. Two keys that name one variable leave the later
- * key's value. A declared default counts as a saved value here (D-PG10-19).
+ * D-PG10-10: each option value of the entry, a saved value or else the
+ * declared default, is exported as `CLAUDE_PLUGIN_OPTION_<KEY>`, after the
+ * three path variables and before the lane's additions and the session env, so
+ * no option can replace a lane marker or a session var. When two keys name one
+ * variable, the saved key that is later in the user's file gives the value
+ * (D-PO1-04).
+ *
+ * D-PO1-04: the variable of an option with no usable value is removed, also
+ * when the user's shell exports it or another key with a value gives the same
+ * name. A record whose options do not parse gives a hook no option variable at
+ * all, whatever the shell exports.
  *
  * `extra` carries per-lane additions -- the async-rewake lane stamps its
  * dispatch marker through it. It is spread BEFORE the session env, so a lane
@@ -114,7 +129,7 @@ export async function prepareHookEnv(
   const pluginData = await pluginDataOf(entry, vars, loc);
 
   const env: NodeJS.ProcessEnv = {
-    ...process.env,
+    ...withoutRemovedVariables(process.env),
     CLAUDE_PROJECT_DIR: vars.projectDir,
     CLAUDE_PLUGIN_ROOT: vars.pluginRoot,
     CLAUDE_PLUGIN_DATA: pluginData,
@@ -133,6 +148,8 @@ export async function prepareHookEnv(
     delete env.CLAUDE_PLUGIN_DATA;
   }
 
+  removeUnusableOptions(env, entry);
+
   if (transCtx.effort === undefined) {
     delete env.CLAUDE_EFFORT;
   } else {
@@ -146,6 +163,19 @@ export async function prepareHookEnv(
   }
 
   return env;
+}
+
+// A variable of the user's shell must not stand in for an option without a
+// usable value (D-PO1-04). A record whose options do not parse does not tell
+// its keys, so there every option variable goes.
+function removeUnusableOptions(env: NodeJS.ProcessEnv, entry: RoutingEntry): void {
+  const names =
+    entry.options.unreadable === true
+      ? Object.keys(env).filter((name) => name.startsWith(HOOK_VARIABLE_PREFIX))
+      : hookVariableRefusals(entry.options).map(hookOptionVariableName);
+  for (const name of names) {
+    Reflect.deleteProperty(env, name);
+  }
 }
 
 // The plugin data folder that a plugin's own hook gets; a skill's hook gets

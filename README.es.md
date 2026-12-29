@@ -32,10 +32,11 @@ Esta extensión de Pi instala complementos desde los mercados de complementos de
 - Hooks (ganchos). Soporte parcial. Un hook de un complemento puede enviar datos a una URL o llamar a un modelo, lo que puede costar dinero. Para más información, consulta [Compatibilidad de hooks](docs/hooks-compatibility.md).
 - Servidores MCP. Usa el MCP integrado de Pi o, para más funciones de MCP, [pi-mcp-adapter](https://pi.dev/packages/pi-mcp-adapter). Para más información, consulta [Compatibilidad de MCP](docs/mcp-compatibility.md).
 - Workflows (flujos de trabajo). Requiere [@quintinshaw/pi-dynamic-workflows](https://pi.dev/packages/@quintinshaw/pi-dynamic-workflows). Para más información, consulta [Compatibilidad de workflows](docs/workflows-compatibility.md).
+- [Configuración de usuario](https://code.claude.com/docs/en/plugins/manifest-reference#user-configuration) como [opciones de los complementos](#opciones-de-los-complementos).
 
 Los complementos que contienen componentes compatibles y no compatibles pueden instalarse parcialmente. Un complemento instalado parcialmente puede no funcionar según lo previsto.
 
-El comando `/claude:plugin` gestiona los mercados y complementos de Claude, como `/plugin` de Claude Code. Las configuraciones de estado deseado en `[~/].pi/agent/claude-plugins[.local].json` hacen que las instalaciones de complementos sean automáticas y repetibles. Puedes compartir estas configuraciones entre máquinas o miembros del equipo.
+El comando `/claude:plugin` gestiona los mercados y complementos de Claude, como `/plugin` de Claude Code. Los archivos `claude-plugins.json` definen el estado deseado y permiten automatizar y repetir la instalación de complementos. Puedes compartir estos archivos entre distintas máquinas o con los miembros de tu equipo.
 
 ## Requisitos previos
 
@@ -167,7 +168,7 @@ Esta extensión no añade un alias que es el nombre de otro comando de Pi. Si do
 
 #### Servidores MCP
 
-El modelo ve cada herramienta de un servidor MCP de un complemento como `mcp__plugin_<plugin>_<server>__<tool>`. Ese es el nombre que Claude Code da a la herramienta. El nombre del servidor depende de la implementación de MCP que ejecuta Pi:
+El modelo suele ver el mismo nombre de herramienta que en Claude Code, `mcp__plugin_<plugin>_<server>__<tool>`. El nombre del servidor depende de la implementación de MCP que usa Pi.
 
 | Implementación de MCP  | Nombre del servidor         |
 | ---------------------- | --------------------------- |
@@ -187,8 +188,6 @@ Estos ejemplos son para un complemento llamado `foo`:
 | `api`                 | `plugin_foo_api`   | `plugin_foo_api_`        | `mcp__plugin_foo_api__<tool>`                                                                 |
 | `my.db`               | `plugin_foo_my_db` | `plugin_foo_my_db_`      | `mcp__plugin_foo_my_db__<tool>`                                                               |
 | `my-db`               | `plugin_foo_my-db` | `plugin_foo_my-db_`      | `mcp__plugin_foo_my_db__<tool>` (integrado), `mcp__plugin_foo_my-db__<tool>` (pi-mcp-adapter) |
-
-Los hooks de los complementos ven la parte del servidor en el nombre de una herramienta tal como la escribe Claude Code. Para más información, consulta [Nombres de servidores y herramientas](docs/mcp-compatibility.md#server-and-tool-names), [Longitud de los nombres](docs/mcp-compatibility.md#name-length) y [Mapeo de nombres de herramientas](docs/hooks-compatibility.md#tool-name-mapping).
 
 ### Ámbito (Scoping)
 
@@ -218,14 +217,14 @@ Instala un complemento parcialmente disponible. Coloca `--partial` primero para 
 
 ## Archivos de configuración de complementos
 
-Esta extensión registra los mercados y complementos en archivos de configuración de estado deseado. Un archivo de configuración lista los mercados y complementos que quieres tener instalados. Comandos como `marketplace add` e `install` actualizan la configuración, y también puedes editarla a mano. Cada ámbito, de usuario y de proyecto, tiene su propia configuración:
+Esta extensión registra los mercados, los complementos y sus opciones en archivos de configuración de estado deseado. Cada archivo indica qué mercados y complementos quieres instalar y configurar. Los comandos `marketplace add` e `install`, entre otros, actualizan la configuración. También puedes editarla a mano. Los ámbitos de usuario y de proyecto tienen cada uno su propia configuración:
 
 | Ámbito    | Ruta del archivo                  |
 | --------- | --------------------------------- |
 | `user`    | `~/.pi/agent/claude-plugins.json` |
 | `project` | `<cwd>/.pi/claude-plugins.json`   |
 
-Por ejemplo:
+Por ejemplo, en el ámbito de usuario:
 
 ```json
 {
@@ -241,14 +240,21 @@ Por ejemplo:
   },
   "plugins": {
     "feature-dev@claude-plugins-official": {},
+    "grafana-mcp@claude-plugins-official": {},
     "context7@context7-marketplace": {}
+  },
+  "pluginConfigs": {
+    "grafana-mcp@github.com/anthropics/claude-plugins-official": {
+      "marketplace": "claude-plugins-official",
+      "options": {
+        "grafana_url": "https://grafana.example.com"
+      }
+    }
   }
 }
 ```
 
 Puedes confirmar (`commit`) la configuración del proyecto en el control de versiones. Así, puedes instalar un conjunto estándar de complementos en una copia de trabajo nueva del proyecto.
-
-Una carga es el inicio de una sesión o un `/reload`. De forma predeterminada, una carga no instala ni elimina nada.
 
 Para ver los cambios que necesitan tus configuraciones, ejecuta `/claude:plugin pending`. Para aplicarlos, ejecuta `/claude:plugin apply`. Después ejecuta `/reload` para que Pi cargue el resultado.
 
@@ -260,7 +266,7 @@ Para ver los cambios que necesitan tus configuraciones, ejecuta `/claude:plugin 
 
 ### Aplicación automática
 
-Para aplicar las configuraciones en cada carga, activa `autoapply`:
+De forma predeterminada, al iniciar una sesión o ejecutar `/reload`, Pi no instala ni elimina complementos en función de los archivos de configuración. Para aplicar la configuración automáticamente, activa `autoapply`.
 
 ```text
 /claude:plugin autoapply on
@@ -292,7 +298,7 @@ Cada ámbito tiene dos capas. La capa base es `claude-plugins.json`. La capa loc
 | `user`    | `~/.pi/agent/claude-plugins.local.json` |
 | `project` | `<cwd>/.pi/claude-plugins.local.json`   |
 
-El estado deseado de un ámbito es la combinación de sus dos configuraciones. Un valor de la configuración local anula el mismo valor de la configuración base.
+Pi combina la configuración base y la local en cada ámbito. Para los mercados y complementos, los ajustes locales tienen prioridad sobre los ajustes correspondientes de la configuración base.
 
 De forma predeterminada, los comandos escriben la configuración base del ámbito de usuario. Para escribir en el ámbito del proyecto, agrega `--scope project`. Para escribir en la configuración local, agrega `--local`:
 
@@ -334,6 +340,41 @@ Los comandos `disable` y `enable` cambian un complemento y escriben su clave `en
 ```
 
 Para más información, consulta [Activación de complementos](docs/plugin-enablement.md).
+
+## Opciones de los complementos
+
+Un complemento puede declarar opciones como la dirección de un servidor o un token de API. Después de instalar el complemento, ejecuta `configure` con el nombre del complemento y su mercado para ver qué opciones tienen un valor asignado.
+
+```text
+/claude:plugin install grafana-mcp@claude-plugins-official
+/claude:plugin configure grafana-mcp@claude-plugins-official
+```
+
+Ejecuta `/claude:plugin configure` sin argumentos para ver las opciones de todos los complementos instalados, agrupadas por mercado. La lista marca los secretos como `sensitive`. Si un valor guardado no es válido, la lista muestra `{invalid}` y explica el motivo. Nunca muestra los valores.
+
+Para establecer o cambiar opciones, pasa pares `<key>=<value>` a `configure`. Las opciones que omitas conservan sus valores guardados o predeterminados.
+
+```text
+/claude:plugin configure grafana-mcp@claude-plugins-official grafana_url=https://grafana.example.com grafana_service_account_token=<token>
+```
+
+También puedes establecer las opciones al instalar el complemento. Usa `--config` una vez por cada opción.
+
+```text
+/claude:plugin install grafana-mcp@claude-plugins-official --config grafana_url=https://grafana.example.com --config grafana_service_account_token=<token>
+```
+
+En ambos casos, ejecuta `/reload` para que los cambios surtan efecto.
+
+Pi guarda tus opciones en el ámbito de usuario aunque instales el complemento en el ámbito del proyecto. Los secretos se guardan por separado.
+
+| Opción      | Ruta del archivo                          |
+| ----------- | ----------------------------------------- |
+| No sensible | `~/.pi/agent/claude-plugins.json`         |
+| Sensible    | `~/.pi/agent/claude-plugins.secrets.json` |
+
+> [!WARNING]
+> No agregues `claude-plugins.secrets.json` a un repositorio, ni lo compartas ni lo sincronices. Contiene tus secretos como texto sin cifrar. Cualquier programa que se ejecute con tu usuario puede leerlo.
 
 ## Referencia de comandos
 
@@ -463,7 +504,7 @@ Los complementos pueden ejecutar código en tu equipo. Instala solo complementos
 
 Si puedes elegir el ámbito (**Scope**) o la configuración (**Configuration**), ve a la fila correspondiente y usa las flechas izquierda y derecha para cambiar el valor. **Project** se aplica al repositorio actual y **User** a todos los proyectos. **Base** escribe en `claude-plugins.json` y **Local** en `claude-plugins.local.json`. Si cambias el ámbito, vuelve a revisar los datos del complemento. Selecciona **Install** y pulsa Intro para confirmar.
 
-Si Pi no admite una parte de un complemento, o si una opción obligatoria no tiene valor, el formulario lo indica primero. Marca **Partial** con la barra espaciadora para instalar el resto. Marca **Map model** para usar los modelos que indican los agentes del complemento, como hace `--map-model`.
+Si Pi no puede ejecutar una parte de un complemento, el formulario indica qué se omite. Marca **Partial** con la barra espaciadora para instalar el resto. Puedes instalar un complemento aunque una opción obligatoria no tenga valor.
 
 Para instalar varios complementos, márcalos en **Browse** con la barra espaciadora y pulsa `i`. El pie de la pantalla los cuenta, también los que oculta una búsqueda o un filtro. **Selected plugins**, en el formulario, los enumera. El explorador los instala uno tras otro. Ctrl+X deja terminar el actual y no empieza ningún otro. Un complemento que no se instaló sigue marcado mientras todavía se pueda instalar. **Messages** nombra cada uno con el motivo, y **Retry** repite los que fallaron o no llegaron a empezar. Si otro complemento trajo alguno de ellos, **Retry** lo cuenta como instalado por ti y conserva su versión.
 
@@ -526,7 +567,7 @@ Igual que con `list`, filtra los resultados de la búsqueda por estado del compl
 
 #### plugin info
 
-Muestra detalles de un complemento.
+Muestra los detalles de un complemento.
 
 ```text
 /claude:plugin info context7@context7-marketplace
@@ -540,6 +581,12 @@ Instala un complemento con el formato `<plugin>@<marketplace>`.
 /claude:plugin install context7@context7-marketplace
 ```
 
+Instala un complemento y establece sus [opciones](#opciones-de-los-complementos). Usa `--config` una vez por cada opción.
+
+```text
+/claude:plugin install grafana-mcp@claude-plugins-official --config grafana_url=https://grafana.example.com --config grafana_service_account_token=<token>
+```
+
 Instala en el ámbito del proyecto en lugar del ámbito de usuario.
 
 ```text
@@ -547,6 +594,21 @@ Instala en el ámbito del proyecto en lugar del ámbito de usuario.
 ```
 
 Un complemento puede declarar otros complementos que necesita. La instalación también los agrega, en el mismo ámbito. Para más información, consulta [Resolución de dependencias](docs/dependency-resolution.md).
+
+#### plugin configure
+
+Consulta las opciones de todos los complementos instalados o de uno solo.
+
+```text
+/claude:plugin configure
+/claude:plugin configure grafana-mcp@claude-plugins-official
+```
+
+Para establecer o cambiar opciones, pasa pares `<key>=<value>` a `configure`. Las opciones que omitas conservan sus valores guardados o predeterminados.
+
+```text
+/claude:plugin configure grafana-mcp@claude-plugins-official grafana_url=https://grafana.example.com grafana_service_account_token=<token>
+```
 
 #### plugin update
 
@@ -559,7 +621,7 @@ Actualiza un complemento instalado, todos los complementos instalados de un merc
 ```
 
 > [!NOTE]
-> Las definiciones de agente en los complementos pueden nombrar un modelo preferido para el agente, por ejemplo, "sonnet" u "opus". Esta extensión descarta estos modelos de forma predeterminada. Para mapearlos a modelos de Pi en la medida de lo posible, usa la opción `--map-model` con `install` y `update`. Mapea `sonnet`, `opus`, `haiku`, `fable`, `best` y `opusplan`, con o sin `[1m]`, a los modelos que Claude Code 2.1.328 elige en la API de Anthropic, por ejemplo `claude-sonnet-5-5`. Conserva los ID de modelo completos que empiezan por `claude-`. Un agente con `model: inherit` siempre recibe `model: ""`, con o sin `--map-model`. Así se ejecuta con el modelo de la sesión, también en un paso de un flujo de trabajo. Una entrada `Agent` o `Task` en `tools` permite que un agente inicie cualquier subagente, aunque la entrada nombre tipos de agente, como en `Agent(helper)`. Para más información, consulta [Personalizar los agentes generados](docs/mcp-compatibility.md#customizing-generated-agents).
+> Una definición de agente en un complemento puede nombrar un modelo, y entonces el agente se ejecuta con él. Una palabra de familia como `opus` significa el modelo más reciente de esa familia que ofrece el proveedor de la conversación. Si ese proveedor no tiene ninguno, otro proveedor para el que tienes una clave recibe el prompt del agente. Si la conversación ya se ejecuta con un modelo de esa familia, el agente usa ese mismo. Cuando el modelo no se puede ejecutar, el agente se ejecuta con el modelo de la sesión, con una advertencia. Un agente que inicia `/run`, un flujo de trabajo u otra extensión no recibe su propio modelo. La opción `--map-model` de `install` y `update` no tiene efecto. La sección [Modelo](docs/agents-compatibility.md#model) da los detalles. Una entrada `Agent` o `Task` en `tools` permite que un agente inicie cualquier subagente, aunque la entrada nombre tipos de agente, como en `Agent(helper)`. Para más información, consulta [Personalizar los agentes generados](docs/mcp-compatibility.md#customizing-generated-agents).
 
 #### plugin reinstall
 
@@ -678,7 +740,7 @@ El comando `/claude:plugin install` obtiene automáticamente un complemento remo
 
 ### Import
 
-El comando `import` agrega mercados y complementos ya definidos en la configuración de Claude Code.
+El comando `import` agrega los mercados y los complementos habilitados de tu configuración de Claude Code.
 
 ```text
 /claude:plugin import
@@ -695,7 +757,7 @@ La importación omite los complementos que Pi no puede instalar debido a compone
 
 ### Restablecer
 
-Reset vuelve a crear un ámbito a partir de sus archivos de configuración. Ejecútalo después de una actualización de la extensión que cambia cómo la extensión representa los componentes de los complementos, o cuando los archivos de la extensión están dañados. Reset elimina todo lo que la extensión creó para el ámbito y luego agrega todos los mercados y complementos que declaran los archivos de configuración del ámbito. Tus propios agentes, servidores MCP y flujos de trabajo se conservan.
+Reset vuelve a crear un ámbito a partir de sus archivos de configuración. Ejecútalo después de una actualización de la extensión que cambia cómo la extensión representa los componentes de los complementos, o cuando los archivos de la extensión están dañados. Reset elimina todo lo que la extensión creó para el ámbito y luego agrega todos los mercados y complementos que declaran los archivos de configuración del ámbito. Reset conserva tus propios agentes, servidores MCP y flujos de trabajo, así como las opciones que guardaste para los complementos.
 
 ```text
 /claude:plugin reset

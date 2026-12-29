@@ -22,6 +22,8 @@ void ("source missing" satisfies FailureReason);
 void ("network unreachable" satisfies FailureReason);
 void ("authentication required" satisfies FailureReason);
 void ("unreadable" satisfies FailureReason);
+// D-PO1-08: invalid options has the group of unreadable
+void ("invalid options" satisfies FailureReason);
 void ("unparseable" satisfies FailureReason);
 void ("unreadable manifest" satisfies FailureReason);
 void ("invalid manifest" satisfies FailureReason);
@@ -45,8 +47,6 @@ void ("cross-marketplace" satisfies FailureReason);
 void ("up-to-date" satisfies FailureReason);
 // @ts-expect-error unsupported reasons are not failure reasons
 void ("unsupported source" satisfies FailureReason);
-// @ts-expect-error D-PG10-06: an unset required option is an unsupported reason, not a failure
-void ("options not set" satisfies FailureReason);
 // @ts-expect-error declared-state reasons are not failure reasons
 void ("installs disabled" satisfies FailureReason);
 void ("hook type mismatch" satisfies Reason);
@@ -126,11 +126,6 @@ const skipSeverityCases = [
   {
     title: "classifies an unsupported reason as an actionable skip",
     reasons: ["unsupported source"],
-    expectedSeverity: "warning",
-  },
-  {
-    title: "D-PG10-06: classifies options not set as an actionable skip",
-    reasons: ["options not set"],
     expectedSeverity: "warning",
   },
   {

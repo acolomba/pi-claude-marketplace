@@ -1,5 +1,14 @@
 # Milestones: pi-claude-marketplace
 
+## plugin-options Plugin Options (Completed: 2026-12-28)
+
+7 phases, 49 plans, 69 tasks. Draft [PR #399](https://github.com/acolomba/pi-claude-marketplace/pull/399).
+
+- Users can set options at install or with `configure`. Values follow the plugin and its marketplace source.
+- Run `/claude:plugin configure` to see which options are set and why any are invalid.
+- Hooks and MCP servers can use saved secrets. Skills, commands and agents get placeholders for sensitive values.
+- The [audit](milestones/plugin-options-MILESTONE-AUDIT.md) covers [27 requirements](milestones/plugin-options-REQUIREMENTS.md) and 24 flows across [seven phases](milestones/plugin-options-ROADMAP.md).
+
 ## foreground-child-hooks Foreground Child Hooks (Completed: 2026-12-25)
 
 **Branch:** `features/runtime-gaps` (PR [#391](https://github.com/acolomba/pi-claude-marketplace/pull/391), merged to main 2026-12-25 as squash `4b35314e`, version not raised).

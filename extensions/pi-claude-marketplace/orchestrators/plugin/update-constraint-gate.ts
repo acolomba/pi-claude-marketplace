@@ -20,7 +20,7 @@
 // in the network-free `constraint-fold.ts`, which the convergence planner and
 // `apply`'s runner share (D-23); this leaf adds the tag search on top.
 
-import { parsePluginSource } from "../../domain/source.ts";
+import { parseEntrySource } from "../../domain/source.ts";
 import { isPluginDirectoryMarketplace } from "../../domain/version.ts";
 import { withExistingScopeLock } from "../../transaction/with-state-guard.ts";
 
@@ -120,7 +120,7 @@ type ConstraintTagSource =
  * kind (`npm`, `unknown`) has no tags either probe can read.
  */
 function constraintTagSource(entry: PluginEntry): ConstraintTagSource {
-  const parsed = parsePluginSource(entry.source);
+  const parsed = parseEntrySource(entry.source);
   if (parsed.kind === "url" || parsed.kind === "git-subdir" || parsed.kind === "github") {
     return { kind: "git", source: parsed };
   }

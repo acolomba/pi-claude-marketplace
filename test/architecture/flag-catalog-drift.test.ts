@@ -25,9 +25,9 @@
 //       fetch/pending/apply/import/bootstrap accept no extra flags) are pinned to
 //       the exact sets their handlers accept. install/update/uninstall DO
 //       consume the catalog for their long-flag gates, but install/update still
-//       name their flags literally where they map them to an option field
-//       (mapModel / partial in edge/handlers/plugin/shared.ts), so the pin makes
-//       a catalog rename or addition fail here first. Uninstall maps `keepData`
+//       name `--partial` literally where they map it to an option field
+//       (partial in edge/handlers/plugin/shared.ts), so the pin makes a
+//       catalog rename or addition fail here first. Uninstall maps `keepData`
 //       and `prune` off the exported `KEEP_DATA_FLAG` and `PRUNE_FLAG` constants
 //       instead (WR-01), which the compiler covers; the pin still holds its
 //       per-verb set. Each pin row is kept in canonical sorted order; only the
@@ -73,13 +73,17 @@ import type { CatalogVerb } from "../../extensions/pi-claude-marketplace/edge/fl
 import type { MarketplaceStateRecordLike } from "../../extensions/pi-claude-marketplace/orchestrators/edge-deps.ts";
 
 // The flag-completion branch never consults the resolver (it returns before any
-// state/manifest load), so an empty stub resolver is sufficient.
+// state/manifest load), and `configure`, which has no flag, matches nothing in an
+// empty one (D-PO3-07), so an empty stub resolver is sufficient.
 const EMPTY_RESOLVER: LocationsResolver = {
   loadStateForScope(): Promise<{ marketplaces: Record<string, MarketplaceStateRecordLike> }> {
     return Promise.resolve({ marketplaces: {} });
   },
   pluginRows(): Promise<readonly never[]> {
     return Promise.resolve([]);
+  },
+  configurableOptions(): Promise<ReadonlyMap<string, readonly string[]>> {
+    return Promise.resolve(new Map());
   },
 };
 
@@ -99,6 +103,7 @@ const EXPECTED_CATALOG_VERBS = [
   "fetch",
   "enable",
   "disable",
+  "configure",
   "pending",
   "apply",
   "reset",
@@ -177,7 +182,7 @@ test("catalog vs handler: RSTA-07 list carries --remote; FTCH-03 info carries --
 // `Record<CatalogVerb, ...>` shape makes a new catalog verb a compile error
 // here until its row is added.
 const HANDLER_ACCEPTED_PARSE_SETS: Record<CatalogVerb, readonly string[]> = {
-  install: ["--local", "--map-model", "--partial"],
+  install: ["--config", "--local", "--map-model", "--partial"],
   update: ["--local", "--map-model", "--partial"],
   list: ["--available", "--installed", "--partial", "--remote", "--unavailable"],
   info: ["--fetch"],
@@ -188,6 +193,7 @@ const HANDLER_ACCEPTED_PARSE_SETS: Record<CatalogVerb, readonly string[]> = {
   fetch: [],
   enable: ["--local"],
   disable: ["--local"],
+  configure: [],
   pending: [],
   apply: [],
   reset: ["--keep-data"],
@@ -262,7 +268,7 @@ const TOP_LEVEL_USAGE_FLAGS: Record<
   CatalogVerb,
   { readonly documented: readonly string[]; readonly omitted: readonly string[] }
 > = {
-  install: { documented: [], omitted: ["--local", "--map-model", "--partial"] },
+  install: { documented: [], omitted: ["--config", "--local", "--map-model", "--partial"] },
   update: { documented: [], omitted: ["--local", "--map-model", "--partial"] },
   list: {
     documented: [],
@@ -279,6 +285,7 @@ const TOP_LEVEL_USAGE_FLAGS: Record<
   fetch: { documented: [], omitted: [] },
   enable: { documented: ["--local"], omitted: [] },
   disable: { documented: ["--local"], omitted: [] },
+  configure: { documented: [], omitted: [] },
   pending: { documented: [], omitted: [] },
   apply: { documented: [], omitted: [] },
   reset: { documented: ["--keep-data"], omitted: [] },

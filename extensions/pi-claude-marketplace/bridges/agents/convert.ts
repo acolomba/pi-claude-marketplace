@@ -1,9 +1,9 @@
 // bridges/agents/convert.ts
 //
 // AG-7 conversion pipeline. Notable details:
-//   1. substituteClaudeContent from ../../shared/vars.ts (D-08 / PI-10) handles
-//      body substitution per the PI-10 contract, plugin options included
-//      (D-PG10-13).
+//   1. substituteClaudeVars from ../../shared/vars.ts (D-08 / PI-10) puts the
+//      path variables into the body per the PI-10 contract. The option values
+//      go in last, through ./option-body.ts (D-PO2-05).
 //   2. resolveSkillReference from ../../domain/skill-tokens.ts maps skill
 //      preloads and body references to the names staged by the skills bridge.
 //      Agent name generation happens in ./discover.ts.
@@ -12,7 +12,7 @@
 // Model, tool, and thinking mappings are user contracts; owner tests assert
 // their exact converted output.
 
-import { aliasModel, fullModelId } from "../../domain/claude-model.ts";
+import { memoryToolExcludes } from "../../domain/components/hooks/builtin-mcp-tool-names.ts";
 import { profileFor } from "../../domain/mcp-implementation.ts";
 import { agentMemoryPath, declaredAgentName, generatedMcpServerKey } from "../../domain/name.ts";
 import { effortWord } from "../../domain/run-settings.ts";
@@ -24,17 +24,18 @@ import {
   toolNameOf,
 } from "../../domain/tool-list.ts";
 import { hookDebugLog } from "../../shared/debug-log.ts";
-import { substituteClaudeContent } from "../../shared/vars.ts";
+import { substituteClaudeVars } from "../../shared/vars.ts";
 
 import { emitGeneratedAgentFile, emitGeneratedAgentFrontmatter } from "./frontmatter.ts";
 import { mcpAsyncWarning } from "./mcp-async-warning.ts";
+import { stagedOptionBody } from "./option-body.ts";
 
 import type { McpImplementationId } from "../../domain/mcp-implementation.ts";
 import type {
   InstalledReferenceNames,
   SkillReferenceResolution,
 } from "../../domain/skill-tokens.ts";
-import type { ClaudeContentOptions } from "../../shared/vars.ts";
+import type { ResolvedOptions } from "../../domain/user-config.ts";
 import type { GeneratedMemoryField, GeneratedToolsFields } from "./frontmatter.ts";
 import type {
   ConvertedAgent,
@@ -107,13 +108,13 @@ const EVERY_MCP_TOOL_EXCLUDES: readonly string[] = ["mcp", EVERY_MCP_TOOL];
  * pi-subagents `mcp:` entry for every tool of the server under the form's MCP
  * implementation; `claudePrefix` is the Claude Code tool-name prefix of the
  * same server, `mcp__` plus the adapter key without its trailing `_`, which is
- * the same under both implementations. `excludeName` gives the `excludeTools`
- * registered name of one tool of the server from its tool part (D-PG1-10).
+ * the same under both implementations. `excludeNames` gives the `excludeTools`
+ * names of one tool of the server from its tool part (D-PG1-10, D-PO5-04).
  */
 interface McpGrant {
   readonly selector: string;
   readonly claudePrefix: string;
-  readonly excludeName: (tool: string) => string;
+  readonly excludeNames: (tool: string) => readonly string[];
 }
 
 /** ANAME-02: a Claude-form MCP name matched to a written server. */
@@ -122,23 +123,35 @@ interface McpGrantMatch {
   readonly server: string;
   /** The raw MCP tool name; absent when the name covers the whole server. */
   readonly tool?: string;
-  /** The registered `excludeTools` name of the matched tool (MGRT-01, D-PG1-10). */
-  readonly excludeName: (tool: string) => string;
+  /** The `excludeTools` names of the matched tool (MGRT-01, D-PG1-10, D-PO5-04). */
+  readonly excludeNames: (tool: string) => readonly string[];
 }
 
 /**
- * MGRT-01 / D-PG1-10: the `excludeTools` name of one per-tool MCP disallow is
- * the name under which the form's MCP implementation registers the tool.
- * pi-mcp-adapter replaces each `.` with `_` and cuts names over 64
+ * MGRT-01 / D-PG1-10: the first `excludeTools` name of one per-tool MCP
+ * disallow is the name under which the form's MCP implementation registers the
+ * tool. pi-mcp-adapter replaces each `.` with `_` and cuts names over 64
  * characters; Pi's built-in MCP uses its own registered name.
+ *
+ * D-PO5-04: the server can also run in memory when its text names an option,
+ * and there pi-mcp-adapter gives its tools other names. Saving an option value
+ * can move the server there, and nothing converts the agent again at that
+ * moment, so the adapter's form holds these names from the start. Pi's built-in
+ * MCP gives a tool the same name in both cases.
  */
-function excludeNameFor(
+function excludeNamesFor(
   id: McpImplementationId,
   pluginName: string,
   server: string,
-): (tool: string) => string {
+  namesOption: boolean,
+): (tool: string) => readonly string[] {
   const profile = profileFor(id);
-  return (tool) => profile.toolName(pluginName, server, tool);
+  return (tool) => [
+    profile.toolName(pluginName, server, tool),
+    ...(namesOption && id === "adapter"
+      ? memoryToolExcludes(generatedMcpServerKey(pluginName, server), tool)
+      : []),
+  ];
 }
 
 /**
@@ -146,13 +159,17 @@ function excludeNameFor(
  * `tools:` list. `exact` holds the Pi names and `mcp:` entries to remove;
  * `servers` holds the `mcp:` selector of each disallowed whole server, whose
  * per-tool entries are removed too. `perTool` keeps each per-tool disallow
- * with the selector of its server and the name the form's MCP implementation
- * registers for the tool, its `excludeTools` name (D-PG7-12, D-PG1-10).
+ * with the selector of its server and the names that the form's MCP
+ * implementation can register for the tool, its `excludeTools` names
+ * (D-PG7-12, D-PG1-10, D-PO5-04).
  */
 interface ExplicitDisallow {
   readonly exact: ReadonlySet<string>;
   readonly servers: ReadonlySet<string>;
-  readonly perTool: readonly { readonly server: string; readonly excludeName: string }[];
+  readonly perTool: readonly {
+    readonly server: string;
+    readonly excludeNames: readonly string[];
+  }[];
 }
 
 /**
@@ -198,7 +215,8 @@ interface OmittedToolMapping extends ToolMappingBase {
    * Names for `excludeTools:`: source disallowedTools via TOOL_MAP, plus each
    * per-tool MCP name of a written server as the form's implementation names
    * the registered tool (MGRT-01, D-PG1-10). pi-mcp-adapter replaces
-   * each `.` with `_` and cuts a name over 64 characters. A denied `mcp__*`
+   * each `.` with `_` and cuts a name over 64 characters. A server that can
+   * run in memory adds the names it gives there (D-PO5-04). A denied `mcp__*`
    * gives `EVERY_MCP_TOOL_EXCLUDES` (D-RG17-08).
    */
   readonly excludeTools: string[];
@@ -254,41 +272,25 @@ function dedupePreservingOrder(values: readonly string[]): string[] {
 interface ModelMapping {
   readonly emit: string | undefined;
   readonly originalModel: string | undefined;
-  readonly warning: string | undefined;
 }
 
 /**
- * AG-7 / D-CF4-07 as amended: the model a source `model` selects, read as
- * Claude Code reads it. The value is trimmed. D-PG7-11 / PG-AGENT-07a:
- * `inherit`, in any case, writes `INHERIT_MODEL_VALUE` whatever the flag
- * is, so the agent runs on the session's model and not on
- * `subagents.defaultModel`, as Claude Code ranks a frontmatter `inherit`
- * above its default subagent model (D-PG7-17). Any other value maps only when
- * `mapModelFlag` is set: an alias through MODEL_MAP, a full `claude-` ID
- * passing through. `originalModel` keeps the source value of what is mapped.
+ * AG-7 / D-CPL4-01: what the source `model` value `raw` gives an agent. Only
+ * `inherit`, in any case, writes a `model:` line, `INHERIT_MODEL_VALUE`, so the
+ * agent runs on the session's model and not on `subagents.defaultModel`, as
+ * Claude Code ranks a frontmatter `inherit` above its default subagent model
+ * (D-PG7-11, D-PG7-17). Any other value writes no line, and the start of the
+ * agent reads it from `originalModel` (D-CPL-08). A blank value gives neither.
  */
-function mapModel(raw: string | undefined, mapModelFlag: boolean): ModelMapping {
+function modelMappingOf(raw: string | undefined): ModelMapping {
   const value = raw?.trim() ?? "";
-  if (raw === undefined || value === "") {
-    return { emit: undefined, originalModel: undefined, warning: undefined };
+  if (value === "") {
+    return { emit: undefined, originalModel: undefined };
   }
 
-  if (value.toLowerCase() === "inherit") {
-    return { emit: INHERIT_MODEL_VALUE, originalModel: raw, warning: undefined };
-  }
-
-  if (!mapModelFlag) {
-    return { emit: undefined, originalModel: undefined, warning: undefined };
-  }
-
-  const emit = aliasModel(value) ?? fullModelId(value);
   return {
-    emit,
+    emit: value.toLowerCase() === "inherit" ? INHERIT_MODEL_VALUE : undefined,
     originalModel: raw,
-    warning:
-      emit === undefined
-        ? `unknown model "${raw}" -- omitted from generated frontmatter`
-        : undefined,
   };
 }
 
@@ -303,13 +305,14 @@ function mapModel(raw: string | undefined, mapModelFlag: boolean): ModelMapping 
 function buildMcpGrants(
   pluginName: string,
   serverNames: readonly string[] | undefined,
+  optionServerNames: ReadonlySet<string> | undefined,
   id: McpImplementationId,
 ): readonly McpGrant[] {
   const profile = profileFor(id);
   const grants = (serverNames ?? []).map((server) => ({
     selector: profile.grantSelector(pluginName, server),
     claudePrefix: `mcp__${generatedMcpServerKey(pluginName, server).slice(0, -1)}`,
-    excludeName: excludeNameFor(id, pluginName, server),
+    excludeNames: excludeNamesFor(id, pluginName, server, optionServerNames?.has(server) === true),
   }));
   grants.sort((a, b) => b.claudePrefix.length - a.claudePrefix.length);
   return grants;
@@ -336,13 +339,13 @@ function matchMcpGrant(token: string, grants: readonly McpGrant[]): McpGrantMatc
   }
 
   const server = grant.selector;
-  const { excludeName } = grant;
+  const { excludeNames } = grant;
   const tool = token.slice(grant.claudePrefix.length + 2);
   if (token === grant.claudePrefix || tool === "*") {
-    return { server, excludeName };
+    return { server, excludeNames };
   }
 
-  return tool === "" || /[\s,/]/u.test(tool) ? undefined : { server, tool, excludeName };
+  return tool === "" || /[\s,/]/u.test(tool) ? undefined : { server, tool, excludeNames };
 }
 
 function mcpEntry(match: McpGrantMatch): string {
@@ -461,7 +464,7 @@ function explicitDisallow(
     disallowedTokens.includes(EVERY_MCP_TOOL) ? grants.map(({ selector }) => selector) : [],
   );
   const exact = new Set(servers);
-  const perTool: { server: string; excludeName: string }[] = [];
+  const perTool: { server: string; excludeNames: readonly string[] }[] = [];
   for (const token of disallowedTokens) {
     const name = mapToolName(token, grants);
     if (name !== undefined) {
@@ -476,7 +479,7 @@ function explicitDisallow(
     if (match.tool === undefined) {
       servers.add(match.server);
     } else {
-      perTool.push({ server: match.server, excludeName: match.excludeName(match.tool) });
+      perTool.push({ server: match.server, excludeNames: match.excludeNames(match.tool) });
     }
   }
 
@@ -493,26 +496,31 @@ function isDisallowed(entry: string, disallow: ExplicitDisallow): boolean {
  * D-PG7-12 / PG-AGENT-09: the `excludeTools` names of the per-tool disallows
  * whose whole-server grant survives the filter, once each, in deny order.
  * pi-subagents applies `excludeTools` after it resolves an explicit list, so
- * the tool leaves the server's grant.
+ * the tool leaves the server's grant. One deny gives several names when the
+ * server can run in memory, and two denies of one server share the name of its
+ * own proxy tool (D-PO5-04).
  */
 function explicitExcludeTools(kept: readonly string[], disallow: ExplicitDisallow): string[] {
   const keptSet = new Set(kept);
   return dedupePreservingOrder(
     disallow.perTool
       .filter(({ server }) => keptSet.has(server))
-      .map(({ excludeName }) => excludeName),
+      .flatMap(({ excludeNames }) => excludeNames),
   );
 }
 
 /**
- * ANAME-02 / MGRT-01 / D-PG1-10: the `excludeTools` name of a per-tool MCP
- * disallow is the name its form's MCP implementation registers. pi-mcp-adapter
- * replaces each `.` with `_` and cuts names over 64 characters. A
+ * ANAME-02 / MGRT-01 / D-PG1-10: the `excludeTools` names of a per-tool MCP
+ * disallow are the names its form's MCP implementation can register: one, and
+ * the further ones of a server that can run in memory (D-PO5-04). A
  * whole-server name gets no `excludeTools` name, so its deny only warns.
  */
-function perToolMcpName(token: string, grants: readonly McpGrant[]): string | undefined {
+function perToolMcpNames(
+  token: string,
+  grants: readonly McpGrant[],
+): readonly string[] | undefined {
   const match = matchMcpGrant(token, grants);
-  return match?.tool === undefined ? undefined : match.excludeName(match.tool);
+  return match?.tool === undefined ? undefined : match.excludeNames(match.tool);
 }
 
 /**
@@ -524,7 +532,8 @@ function perToolMcpName(token: string, grants: readonly McpGrant[]): string | un
  * excludeTools, which every pi-subagents version at the declared floor
  * applies, so an emitted excludeTools warns of nothing (D-PG7-13). A per-tool
  * MCP name of a written server joins excludeTools in the form's spelling
- * (ANAME-02, MGRT-01), and `mcp__*` joins it as the names that cover every
+ * (ANAME-02, MGRT-01), under each name that a server in memory can give it
+ * (D-PO5-04), and `mcp__*` joins it as the names that cover every
  * MCP tool (D-RG17-08). A disallow token with no such mapping, such as another
  * pattern or a whole server, narrows nothing and warns: an author-written
  * restriction must not weaken without a trace (D-PG7-14).
@@ -551,11 +560,12 @@ function omittedToolMapping(
       continue;
     }
 
-    const name = TOOL_MAP.get(toolNameOf(token)) ?? perToolMcpName(token, grants);
-    if (name === undefined) {
+    const piName = TOOL_MAP.get(toolNameOf(token));
+    const names = piName === undefined ? perToolMcpNames(token, grants) : [piName];
+    if (names === undefined) {
       unmapped.push(token);
     } else {
-      excluded.push(name);
+      excluded.push(...names);
     }
   }
 
@@ -805,17 +815,6 @@ export interface ConvertAgentInput {
   discovered: DiscoveredAgent;
   sourceHash: string;
   /**
-   * AG-7 opt-in. When false (the default at the call sites), the AG-7
-   * model-mapping table is NOT consulted and the generated frontmatter
-   * omits `model:` (Pi picks its own default), except that a source
-   * `inherit` is always written as `model: ""` (D-PG7-11, D-PG7-17,
-   * PG-AGENT-07a). When true (only passed when the user supplies
-   * `--map-model` on install/update), the mapping table applies. The
-   * marketplace autoupdate cascade never passes this flag, so
-   * cascade-driven re-installs write no other `model:`.
-   */
-  mapModel: boolean;
-  /**
    * SUB-02: the install cwd (project root) substituted for
    * `${CLAUDE_PROJECT_DIR}` in the agent body. Supplied only for
    * project-scope installs; absent leaves the token literal (pass-through).
@@ -826,7 +825,7 @@ export interface ConvertAgentInput {
    * `${user_config.KEY}`; `undefined` for a plugin that declares no
    * `userConfig` (D-PG10-21).
    */
-  options: ClaudeContentOptions | undefined;
+  options: ResolvedOptions | undefined;
   /**
    * ANAME-02 / MGRT-01: the declared names of the MCP servers the rendered
    * form maps, the servers its implementation runs. An agent's Claude-form MCP
@@ -835,6 +834,12 @@ export interface ConvertAgentInput {
    * implementation cannot run.
    */
   mcpServerNames?: readonly string[] | undefined;
+  /**
+   * D-PO5-04: the declared names of the MCP servers whose text names an option.
+   * Such a server can run in memory, so the adapter form excludes a denied tool
+   * of it under each name that the tool can have.
+   */
+  optionServerNames?: ReadonlySet<string> | undefined;
   /**
    * MGRT-01: the MCP implementation whose grant form the file gets: the
    * `mcp:` selectors, the per-tool `excludeTools` names, and the D-CF6-10
@@ -855,11 +860,10 @@ export interface ConvertAgentInput {
  * frontmatter emitter.
  *
  * AG-11: throws Error when an explicit `tools:` declaration maps to an empty
- * list (pi-subagents reads an empty allowlist as "no tools", which has no
- * safe representation). An omitted `tools:` is NOT an error -- the generated
- * frontmatter omits the allowlist so pi-subagents grants its default
- * builtins (#179). Error message lists source tools and disallowedTools so
- * the user can correct upstream.
+ * list, because this extension does not install an agent with no tools. An
+ * omitted `tools:` is NOT an error -- the generated frontmatter omits the
+ * allowlist so pi-subagents grants its default builtins (#179). Error message
+ * lists source tools and disallowedTools so the user can correct upstream.
  */
 export function convertAgent(input: ConvertAgentInput): ConvertedAgent {
   const conversion = convertAgentOrEmpty(input);
@@ -899,10 +903,10 @@ function convertAgentOrEmpty(input: ConvertAgentInput): AgentConversion {
     referenceNames,
     discovered,
     sourceHash,
-    mapModel: mapModelFlag,
     projectDir,
     options,
     mcpServerNames,
+    optionServerNames,
     mcpImplementation = "adapter",
   } = input;
   const { raw, body, sourceName, generatedName, sourcePath } = discovered;
@@ -924,22 +928,15 @@ function convertAgentOrEmpty(input: ConvertAgentInput): AgentConversion {
     warnings.push("source description was missing or empty -- using fallback");
   }
 
-  // 2. Model mapping. AG-7 is opt-in: when `mapModel` is false the
-  //    generated frontmatter omits `model:` (no mapping, no originalModel
-  //    provenance, no unknown-model warning), except that a source
-  //    `inherit` is always written (D-PG7-11, PG-AGENT-07a). When true the
-  //    mapping table applies.
-  const modelResult = mapModel(raw.model, mapModelFlag);
-  if (modelResult.warning !== undefined) {
-    warnings.push(modelResult.warning);
-  }
+  // 2. Model mapping (D-CPL4-01)
+  const modelResult = modelMappingOf(raw.model);
 
   // 3. Tools mapping
   const memory = agentMemory(pluginName, discovered);
   const toolsResult = mapTools(
     raw.tools,
     raw.disallowedTools,
-    buildMcpGrants(pluginName, mcpServerNames, mcpImplementation),
+    buildMcpGrants(pluginName, mcpServerNames, optionServerNames, mcpImplementation),
     memoryTools(raw.memory),
   );
   if (!hasMappedTools(toolsResult)) {
@@ -986,17 +983,14 @@ function convertAgentOrEmpty(input: ConvertAgentInput): AgentConversion {
   // SUB-02: projectDir is scope-gated upstream (agents/stage.ts). Agents are
   // not skill-scoped, so no skillDir is supplied and ${CLAUDE_SKILL_DIR} stays
   // literal via the helper's pass-through.
-  // D-PG10-13: pi-subagents reads the agent file itself, so no later pass of
-  // this extension sees the body, and the options are written here.
-  const substitutedBody = substituteClaudeContent(
-    body,
-    {
-      pluginRoot,
-      pluginData: pluginDataDir,
-      projectDir,
-    },
-    options,
-  );
+  // An option reference stays as written here. Its value goes in last, after
+  // the names in the body are rewritten and the preloads are added, so no step
+  // reads a value (D-PO2-05).
+  const substitutedBody = substituteClaudeVars(body, {
+    pluginRoot,
+    pluginData: pluginDataDir,
+    projectDir,
+  });
 
   const convertedBody = rewriteMarkdownReferences(substitutedBody, pluginName, installedNames);
 
@@ -1004,7 +998,8 @@ function convertAgentOrEmpty(input: ConvertAgentInput): AgentConversion {
   //    parser-safety (YAML quote-flipping, newline normalization, field
   //    ordering) lives behind a single seam. The frontmatter block comes
   //    from the same fields, so the file is that block followed by the body
-  //    (MGRT-01).
+  //    (MGRT-01). The body with its line feeds is the template that takes the
+  //    option values, so no value reaches the block (D-PO2-06).
   const emitted = {
     frontmatter: {
       name: declaredName,
@@ -1028,17 +1023,20 @@ function convertAgentOrEmpty(input: ConvertAgentInput): AgentConversion {
       warnings,
     },
   };
-  const fileContent = emitGeneratedAgentFile({
+  const frontmatter = emitGeneratedAgentFrontmatter(emitted);
+  const template = emitGeneratedAgentFile({
     ...emitted,
     body: bodyWithPreloads(convertedBody, skillsResult.inline),
-  });
+  }).slice(frontmatter.length);
+  const optionBody = stagedOptionBody(template, options);
 
   const result: ConvertedAgent = {
     sourceName,
     generatedName,
     sourcePath,
-    fileContent,
-    frontmatter: emitGeneratedAgentFrontmatter(emitted),
+    fileContent: frontmatter + optionBody.body,
+    frontmatter,
+    ...(optionBody.stored !== undefined && { optionBody: optionBody.stored }),
     sourceHash,
     droppedFields,
     droppedTools: toolsResult.dropped,
@@ -1119,9 +1117,10 @@ function optionalModel(model: string | undefined): { model?: string } {
 }
 
 /**
- * AG-11: whether a tool mapping is representable -- an omitted `tools:`, or
- * an explicit one that maps to at least one entry. pi-subagents reads an
- * empty allowlist as "no tools", which has no safe representation.
+ * AG-11: whether the agent may be installed with this tool mapping -- an
+ * omitted `tools:`, or an explicit one that maps to at least one entry.
+ * pi-subagents runs an agent with an empty allowlist with no tools, as Claude
+ * Code does. Refusing such an agent is this extension's own rule.
  */
 function hasMappedTools(toolsResult: ToolMappingResult): toolsResult is ValidatedToolMapping {
   return toolsResult.omitted || toolsResult.mapped.length > 0;
@@ -1149,7 +1148,7 @@ function emptyToolListError(
     : "";
   return new Error(
     `Cannot convert agent "${sourceName}" in plugin "${pluginName}": ` +
-      `the mapped tool list is empty (pi-subagents has no safe representation of "no tools"). ` +
+      `the mapped tool list is empty, and this extension does not install an agent with no tools. ` +
       `Source tools: ${raw.tools ?? "(omitted)"}; ` +
       `disallowedTools: ${raw.disallowedTools ?? "(none)"}.${skillNote}`,
   );
@@ -1196,10 +1195,12 @@ function excludeToolsField(names: readonly string[]): {
  *
  * D-CF4-05: Claude Code also ignores `initialPrompt`, `observer`,
  * `observerMessage`, and `observeSubagents` for plugin agents, with a
- * warning of its own, so each gets the same guided warning. `maxTurns`,
- * `isolation`, `color`, `omitClaudeMd`, `autoCompactWindow`, and
- * `experimental`, which Claude Code applies, stay in the generic line, and so
- * does a `memory` value that gives no memory field (D-RG15-01, D-RG15-02).
+ * warning of its own, so each gets the same guided warning. It ignores
+ * `observeToolResults` there too, and that field stays in the generic line.
+ * `maxTurns`, `isolation`, `color`, `omitClaudeMd`, `autoCompactWindow`, and
+ * `experimental`, which Claude Code applies, also stay in the generic line,
+ * and so does a `memory` value that gives no memory field (D-RG15-01,
+ * D-RG15-02).
  */
 function pluginIgnoredFieldWarning(field: string): string {
   return `agent-level \`${field}\` is not converted -- dropped (Claude Code ignores it for plugin agents too).`;

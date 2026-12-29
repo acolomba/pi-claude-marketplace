@@ -430,9 +430,6 @@ function buildDirectThreePhaseArgs(
     // orchestrator owns its own notify call.
     run: opts.run,
     cardinality,
-    // AG-7 opt-in: `--map-model`. The cascade entrypoint never sets it, so
-    // cascade re-installs always omit `model:`.
-    mapModel: opts.mapModel ?? false,
     // FORCE-02: `--partial` feeds the per-plugin candidate gate (D-65-04).
     // The cascade entrypoint never sets it, so cascade re-installs keep the
     // `requireInstallable` block.

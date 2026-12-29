@@ -40,10 +40,10 @@ for (const [status, { reasons, outcome }] of [
   [
     "partially-installed",
     {
-      reasons: ["options not set", "unsupported hooks", "unsupported component"],
+      reasons: ["unsupported hooks", "unsupported component"],
       outcome: {
         kind: "partial",
-        omitted: ["unsupported component", "unsupported hooks", "options not set"],
+        omitted: ["unsupported component", "unsupported hooks"],
       },
     },
   ],
@@ -65,11 +65,8 @@ for (const [status, { reasons, outcome }] of [
   });
 }
 
-test("reports content left out and unset options separately", () => {
+test("reports only the content that the install omitted", () => {
   // act & assert
   assert.deepStrictEqual(omissionNotes([]), []);
-  assert.deepStrictEqual(omissionNotes(["unsupported hooks", "options not set"]), [
-    "Omitted: unsupported hooks.",
-    "Some options are not set.",
-  ]);
+  assert.deepStrictEqual(omissionNotes(["unsupported hooks"]), ["Omitted: unsupported hooks."]);
 });

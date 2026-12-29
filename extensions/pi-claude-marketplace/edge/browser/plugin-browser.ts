@@ -206,7 +206,6 @@ export interface PluginSelection {
   readonly local?: boolean;
   /** Consent to an install without what Pi leaves out (PBL-03). */
   readonly partial?: boolean;
-  readonly mapModel?: boolean;
   /** Whether a removal or a reinstall leaves the saved data (D-RG17-17). */
   readonly keepData?: boolean;
   /** Whether a removal also takes the dependencies that nothing needs after it. */
@@ -224,7 +223,6 @@ export interface BulkFetch {
   readonly scope?: Scope | undefined;
   readonly local?: undefined;
   readonly partial?: undefined;
-  readonly mapModel?: undefined;
   readonly keepData?: undefined;
   readonly prune?: undefined;
   readonly dryRun?: undefined;
@@ -242,7 +240,6 @@ export interface BulkChange {
   readonly local?: boolean;
   /** Consent for every plugin to lose what Pi leaves out of its offered version. */
   readonly partial?: boolean;
-  readonly mapModel?: boolean;
   /** Whether a reinstall leaves the saved data of its plugins (D-RG17-17). */
   readonly keepData?: boolean;
   readonly prune?: undefined;
@@ -828,9 +825,9 @@ function selectionOf(command: Command): Selection {
   }
 
   const { action, plugin, marketplace, scope, local = false } = command;
-  const { partial = false, mapModel = false, keepData = false, prune = false } = command;
+  const { partial = false, keepData = false, prune = false } = command;
   const chosen = {
-    ...chosenOptions({ partial, mapModel }),
+    ...chosenOptions({ partial }),
     ...chosenRemoval({ keepData, prune, retainedBy: null }),
   };
   return { action, plugin, marketplace, scope, local, ...chosen };
@@ -2309,7 +2306,7 @@ export class PluginBrowser {
    */
   private optionItems(form: Form | BatchForm): Item[] {
     if (form.kind === "batch" || form.operation === "install" || form.operation === "update") {
-      return boxItems(["partial", "mapModel"], optionLabels, form);
+      return boxItems(["partial"], optionLabels, form);
     }
 
     if (form.operation === "reinstall") {
@@ -2530,7 +2527,7 @@ export class PluginBrowser {
     plugin: PluginEntry,
     check?: UpdateCheck,
   ): void {
-    const { scope, local = false, partial = false, mapModel = false, keepData = false } = selection;
+    const { scope, local = false, partial = false, keepData = false } = selection;
     const run = () => {
       this.begin(selection, this.subject(selection, plugin), (work) =>
         this.execute(selection, work, check),
@@ -2561,7 +2558,7 @@ export class PluginBrowser {
     void this.inspect(
       plugin,
       (detail) => {
-        const choices = { ...removalDefaults, partial, mapModel, keepData, scope, local };
+        const choices = { ...removalDefaults, partial, keepData, scope, local };
         this.position = newPosition({
           ...choices,
           kind: "form",
@@ -2645,7 +2642,7 @@ export class PluginBrowser {
 
     const own = seen && ownInstall({ command: selection, seen });
     const { partial = false, ...plain } = own?.command ?? selection;
-    const { plugin: name, marketplace, scope, local = false, mapModel = false } = plain;
+    const { plugin: name, marketplace, scope, local = false } = plain;
     const key = { name, marketplace };
     this.push({ kind: "document", lines: [] });
     const scopes = installScopes(this.markets, key);
@@ -2660,7 +2657,7 @@ export class PluginBrowser {
         this.start(isDownloaded ? plain : selection, detail, this.subject(selection, plugin));
         this.redraw();
       } else {
-        const choice = { ...removalDefaults, scope, scopes, local, partial, mapModel };
+        const choice = { ...removalDefaults, scope, scopes, local, partial };
         this.openForm({ ...choice, kind: "form", operation: "install", detail });
         const request = partialRequest(clean(name), false);
         this.say(isSame ? request : "The offer changed. Check it again.", true);
@@ -2937,7 +2934,7 @@ export class PluginBrowser {
       this.configurations(page),
       ...(operation === "reinstall"
         ? boxItems(["keepData"], removalLabels, page)
-        : boxItems(["partial", "mapModel"], optionLabels, page)),
+        : boxItems(["partial"], optionLabels, page)),
     ];
     return market ? [...choices, ...items] : [...items, ...choices];
   }

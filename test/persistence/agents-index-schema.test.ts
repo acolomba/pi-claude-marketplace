@@ -70,6 +70,8 @@ void (42 satisfies AgentsIndexEntry["originalModel"]);
 void ({} satisfies Pick<AgentsIndexEntry, "mcpImplementation">);
 // @ts-expect-error RMV-05: every row stores its grant forms
 void ({} satisfies Pick<AgentsIndexEntry, "mcpForms">);
+// @ts-expect-error D-PO2-05: a stored option body has the hash of the text as written
+void ({ template: "" } satisfies AgentsIndexEntry["optionBody"]);
 // MGRT-01: a row's grant form names exactly the MCP implementations.
 void (true satisfies IsExact<
   NonNullable<AgentsIndexEntry["mcpImplementation"]>,
@@ -396,6 +398,113 @@ describe("AGENTS_INDEX_ENTRY_VALIDATOR MCP grant forms", () => {
     test(`MGRT-01: rejects a row with ${label}`, () => {
       // act
       const isAccepted = AGENTS_INDEX_ENTRY_VALIDATOR.Check(entry);
+
+      // assert
+      assert.strictEqual(isAccepted, false);
+    });
+  }
+});
+
+describe("AGENTS_INDEX_ENTRY_VALIDATOR option body", () => {
+  test("D-PO2-05: accepts a row that stores the template and the hash of its agent's text", () => {
+    // arrange
+    const entry = {
+      ...MGRT_ROW,
+      optionBody: { template: "\nMode ${user_config.mode}.\n", writtenHash: "0f0f" },
+    };
+
+    // act
+    const isAccepted = AGENTS_INDEX_ENTRY_VALIDATOR.Check(entry);
+
+    // assert
+    assert.strictEqual(isAccepted, true);
+  });
+
+  test("NFR-3: accepts a row that also stores the hash of the text that a start is about to write", () => {
+    // arrange
+    const entry = {
+      ...MGRT_ROW,
+      optionBody: { template: "text", writtenHash: "0f0f", nextHash: "1e1e" },
+    };
+
+    // act
+    const isAccepted = AGENTS_INDEX_ENTRY_VALIDATOR.Check(entry);
+
+    // assert
+    assert.strictEqual(isAccepted, true);
+  });
+
+  for (const { label, optionBody } of [
+    { label: "no hash", optionBody: { template: "text" } },
+    { label: "no template", optionBody: { writtenHash: "0f0f" } },
+    { label: "a hash that is no string", optionBody: { template: "text", writtenHash: 42 } },
+    {
+      label: "an announced hash that is no string",
+      optionBody: { template: "text", writtenHash: "0f0f", nextHash: 42 },
+    },
+    { label: "no members at all", optionBody: null },
+  ]) {
+    test(`D-PO2-05: rejects a row whose option body has ${label}`, () => {
+      // act
+      const isAccepted = AGENTS_INDEX_ENTRY_VALIDATOR.Check({ ...MGRT_ROW, optionBody });
+
+      // assert
+      assert.strictEqual(isAccepted, false);
+    });
+  }
+});
+
+describe("AGENTS_INDEX_ENTRY_VALIDATOR memory form", () => {
+  const memoryForm = {
+    ...ADAPTER_FORM,
+    agent: "demo:runner",
+    leftOut: [
+      { server: "plugin_demo_stub_", tools: ["echo"] },
+      { server: "plugin_demo_docs_", tools: [] },
+    ],
+    starts: true,
+  };
+
+  test("D-PO5-04: accepts a row that stores the form of its agent without the entry of a server", () => {
+    // act
+    const isAccepted = AGENTS_INDEX_ENTRY_VALIDATOR.Check({ ...MGRT_ROW, memoryForm });
+
+    // assert
+    assert.strictEqual(isAccepted, true);
+  });
+
+  for (const { label, toldLeftOut, accepted } of [
+    { label: "accepts", toldLeftOut: memoryForm.leftOut, accepted: true },
+    {
+      label: "rejects a grant without its tools in",
+      toldLeftOut: [{ server: "stub" }],
+      accepted: false,
+    },
+  ]) {
+    test(`D-PO5-04: ${label} a list of the grants that a save told the user`, () => {
+      // act
+      const isAccepted = AGENTS_INDEX_ENTRY_VALIDATOR.Check({ ...MGRT_ROW, toldLeftOut });
+
+      // assert
+      assert.strictEqual(isAccepted, accepted);
+    });
+  }
+
+  for (const { label, changed } of [
+    { label: "no block", changed: { frontmatter: undefined } },
+    { label: "no warnings", changed: { warnings: undefined } },
+    { label: "no dropped tools", changed: { droppedTools: undefined } },
+    { label: "no agent name", changed: { agent: undefined } },
+    { label: "no list of the grants left out", changed: { leftOut: undefined } },
+    { label: "a grant left out without its tools", changed: { leftOut: [{ server: "stub" }] } },
+    { label: "a start that is no boolean", changed: { starts: "yes" } },
+  ]) {
+    test(`D-PO5-04: rejects a row whose memory form has ${label}`, () => {
+      // act
+      const isAccepted = AGENTS_INDEX_ENTRY_VALIDATOR.Check({
+        ...MGRT_ROW,
+        memoryForm: { ...memoryForm, ...changed },
+      });
 
       // assert
       assert.strictEqual(isAccepted, false);

@@ -10,7 +10,6 @@
   - Fetch plugins from their git repositories, follow the progress, and press Ctrl+X to cancel.
   - **Install** shows what Pi leaves out of a plugin, and installs the rest after you check **Partial**.
   - Check several plugins with Space and press `i` to install them with one form. Ctrl+X stops before the next plugin.
-  - **Map model** in the form uses the models that the agents of a plugin name.
   - **Update now**, **Reinstall** and **Uninstall** are on the page of an installed plugin. Ctrl+A on **Installed** updates or reinstalls several plugins, and prunes unused dependencies.
   - An update asks you again when Pi leaves out a part of the new version that the browser did not name.
   - **Reinstall** deletes the saved data of a plugin unless you check **Keep data**.
@@ -19,6 +18,75 @@
   - **Bootstrap** adds the official Claude Code marketplace, and Ctrl+N on **Marketplaces** lets you add your own.
   - Update marketplaces or change autoupdate by scope, and see which plugins will lose their saved data before you remove a marketplace.
   - **Reload now** (Ctrl+R) loads your changes from inside the browser.
+
+- New `/claude:plugin configure <plugin>@<marketplace> KEY=VALUE` command sets the options of an installed plugin. (#399)
+
+  - `install --config KEY=VALUE` sets options while a plugin installs. A refused value does not stop the install.
+  - A plugin with a required option that is not set now installs without `--partial`. The result says how many options are not set, also when the plugin was already installed.
+  - Run `configure` to list options by marketplace and plugin. Add a plugin name and marketplace to see just that plugin. The list marks invalid saved values with `{invalid}` and explains why.
+  - `info` shows which options are set. Tab offers the option names.
+  - A hook, MCP server, skill, or command that needs a required option does not run until you set the option and reload. The message names the option and the command to run.
+  - Hooks, MCP servers, skills, commands, and agents use the saved values after `/reload`.
+  - Values that are not sensitive are in the user scope's `claude-plugins.json`, also for a plugin that you installed in a project.
+  - `configure` and `install --config` save a sensitive option in `claude-plugins.secrets.json` of the user scope, which only your user can read.
+  - The plugin decides which option is sensitive. Before you type a token in a project that you do not trust, run `configure` with only the plugin and look for the word `sensitive`.
+  - A plugin's hooks and MCP servers get a sensitive option. A skill, command, or agent shows a fixed text in its place.
+  - With pi-mcp-adapter, a server whose command, arguments, or address name a sensitive option runs without an entry in `mcp-adapter.json`. It starts at each start of Pi, and its tools have another name in Pi.
+  - An agent that allows only single tools of such a server gets none of them. The command that installs it says so.
+  - A saved secret of 8 or more characters shows as `[secret]` in the results of MCP tools.
+  - Saved values and secrets belong to the plugin and the source of its marketplace. A plugin of the same name from another source gets none of them.
+  - An uninstall keeps a plugin's saved options and secrets, and a later install uses them again. To remove them, delete the plugin's entries in both files by hand.
+  - A value that does not fit its option stops the hooks, MCP servers, skills, and commands that name it. `list` and `info` say why.
+  - A value is plain text in skills, commands, and agents, so no command inside the value runs there.
+  - A command that a skill's author wrote gets your value as shell text, as in Claude Code.
+  - A frontmatter field, such as `description` or `disallowed-tools`, keeps an option reference as written and gets no value.
+  - The file of a project plugin's agent holds your value as text. Keep that file out of a shared repository if the value is private.
+  - Skills that a waiting subagent reads now have their variables and option values filled in.
+  - Security fix: values that stand side by side in a field of an MCP server no longer make the server get another environment variable.
+  - Security fix: a plugin's MCP server fields and HTTP hook headers no longer read the options of another plugin.
+  - If the project and user scopes share a folder, the hooks and MCP servers of its project plugins now run as the user scope's, also in a project that Pi does not trust.
+  - With Pi's built-in MCP, a hook whose `matcher` is a pattern now also runs for a tool with a `-` in its name, such as `mcp__github__(delete-repo|drop-repo)`.
+  - With pi-mcp-adapter, a full MCP tool name with `_` for a character such as `/` now matches the tool. The hook reads that `_` in `tool_name` too, so change a script that compares the old spelling.
+  - Plugins installed by 0.24.0 need one reinstall for the security fixes, left-out MCP servers, saved values in content, and the tools an agent denies. Run `/claude:plugin reinstall --keep-data` once, then `/reload`. An `update` without a new version is not enough.
+
+- With pi-mcp-adapter, a hook now runs for every MCP tool that its `matcher` names in Claude Code, also when Pi shows the tool under another name. (#399)
+
+  - A matcher such as `mcp__my-server__echo` now selects a tool of your own MCP server with a `-` in its name. The hook also runs when `directTools` or `MCP_DIRECT_TOOLS` changes the tool's name.
+  - Hooks now run for MCP calls inside the `mcp` tool of pi-mcp-adapter, and a `PreToolUse` hook also stops MCP calls of other extensions.
+  - If another extension changes the arguments after a `PreToolUse` hook runs, the hook checks them again. It can deny the call. If it allows the call, the server gets the other extension's arguments without the hook's second edit.
+  - After an MCP call that was refused before the server got it, no `PostToolUse` hook runs.
+
+- With pi-mcp-adapter, a hook now runs once for a call to an MCP server whose name has more than 59 characters. A skill's `disallowed-tools` rules now also cover the proxy tool of such a server.
+
+- Claude model names, path rules, and plugin sources now work as in Claude Code, and an agent runs on its own model. After you upgrade, run `/claude:plugin reinstall --keep-data` once, then `/reload`. (#398)
+
+  - An agent now runs on the `model` of its file. This can cost more or less than the model of the conversation. `--map-model` has no effect any more.
+  - An agent that you installed earlier changes with `reinstall` or with the next update of its plugin, also an automatic one.
+  - An agent that you installed earlier with `--map-model` and that names a Claude model changes at once, with its next call.
+  - If you cannot run an agent's model, the agent runs on the model of the conversation, and a warning says so.
+  - If the extension's record of your agents is damaged, a warning says so and names the command that repairs it.
+  - An agent that `/run` or another extension starts keeps the model of the conversation or your `subagents.defaultModel`.
+  - An agent step of a plugin's workflow runs on Pi's default model, or on the `medium` model of the workflow engine if you set one.
+  - `opus` and `best` now select Opus 5.6, and `sonnet` and `opusplan` select Sonnet 5.6, in skills, commands, and hooks.
+  - If the session's provider lacks that version, its next older model of the same family runs. Before, the session's model ran.
+  - For a full id such as `claude-sonnet-4-5`, the nearest newer model of that provider runs if it has no older one. To keep one exact model, write `provider/id`.
+  - If the provider of the conversation has no model of an agent's family, another provider with a key gets the agent's prompt. Set `subagents.modelScope` to prevent that.
+  - `claude-opus-4-0` and `claude-opus-4-1` now select the newest Opus if the session's provider lacks their own version.
+  - The pages under `docs/parity/` now list the Claude Code plugin features and say which ones work here.
+  - A call that starts an agent can now name `opus`, `sonnet`, `haiku`, or `fable`.
+  - `CLAUDE_CODE_SUBAGENT_MODEL` now sets the model of plugin agents and forked skills that name none. It does not change your own agents.
+  - A `PostModelSwitch` hook can now name `claude-opus-5-6` or `claude-sonnet-5-6` in its matcher.
+  - A `prompt` or `agent` hook without a model now uses an older Haiku if the session's provider lacks the newest one.
+  - Path rules in a hook's `if` and in `disallowed-tools` now also select files in the project folder and below a named folder, such as `server.key` for `**/*.key`.
+  - `disallowed-tools: Read(<path>)` now also refuses edits and writes of the file.
+  - `disallowed-tools: Read(secrets/**)` now also refuses a search of the folder `secrets` itself.
+  - On Windows, a path rule that starts with `//`, such as `//c/**/.env`, now matches files.
+  - A hook with `if: Edit(...)` no longer runs on a write, and one with `Read(...)` no longer on a search. Add a hook with `Write(...)`, or one for searches without `if`.
+  - A plugin source such as `plugins/formatter` no longer installs the GitHub repository of that name. Marketplace authors must write `./plugins/formatter`.
+  - A plugin that you installed through such a source keeps the files of that repository. `/claude:plugin update` shows it as `{no longer installable}`. Read its files, and uninstall it if you do not trust them.
+  - A plugin whose source is `"."` now installs from the root of its marketplace.
+  - Hooks and `!` commands no longer get the login token and the telemetry variables of Claude Code.
+  - The headers of HTTP hooks and of remote MCP servers no longer get Pi's login token `ANTHROPIC_OAUTH_TOKEN`.
 
 - Enter in Pi's terminal now runs a complete `/claude:plugin` command, such as `update` or `list`, exactly as you typed it. Press Tab to choose an argument from the menu. (#394)
 
@@ -39,7 +107,7 @@
   - Tool hooks, `SubagentStart` context, and `SubagentStop` blocks now also work in a subagent that Pi waits for, a skill or command that forks included.
   - A skill's own `hooks` now run after the skill starts.
   - `effort` and `disallowed-tools` now apply while a skill or command runs. `model` applies when you type it.
-  - A plugin does not install when one of its option values would change the fields or the tool limits of a skill or command.
+  - A plugin does not install when its folder path or a name in it would change the fields or tool limits of a skill or command.
   - A skill or command with `context: fork` now runs in a pi-subagents child.
   - An agent with `memory: user` or `memory: project` now keeps its notes from run to run.
   - In an agent's `disallowedTools`, `mcp__*` now removes every tool whose name starts with `mcp__`, and `*` cancels the list, as in Claude Code.

@@ -63,6 +63,11 @@ import {
 } from "../lib/mcp-implementation.ts";
 import { npmConfigText, NpmRegistry } from "../lib/npm-registry.ts";
 import { readSession } from "../lib/pi-commands.ts";
+import {
+  PI_LAUNCH_ENVIRONMENT_EXTENSION,
+  readAppliedLaunchEnvironments,
+  writeLaunchEnvironment,
+} from "../lib/pi-launch-environment.ts";
 import { PiProcess } from "../lib/pi-process.ts";
 import { REGISTRY_PROBE_EXTENSION } from "../lib/pi-registry-probe/snapshot.ts";
 import { listedCommands } from "../lib/pi-rpc.ts";
@@ -71,8 +76,8 @@ import { rowArrays } from "../lib/result-rows.ts";
 import { latestSessionFile, sessionsFolder } from "../lib/saved-sessions.ts";
 import {
   extraModelsPath,
-  keylessProviderPath,
   reasoningModelPath,
+  secondProviderPath,
 } from "../lib/scripted-model/extension.ts";
 import { readModelCalls, readModelScript } from "../lib/scripted-model/script.ts";
 import { SILENT_MCP_ADAPTER_EXTENSION } from "../lib/silent-mcp-adapter.ts";
@@ -100,8 +105,9 @@ import type { PiSessionLaunch, RpcProfileEnvironment } from "../lib/pi-rpc.ts";
 import type { PiTuiOptions } from "../lib/pi-tui.ts";
 import type { PluginCompletion } from "../lib/plugin-completions.ts";
 import type { PublicationSites, PublishedMarketplace } from "../lib/published-marketplace.ts";
+import type { RealChildSavedOption } from "../lib/real-subagent-child.ts";
 import type { RunTokens } from "../lib/run-tokens.ts";
-import type { KeylessProvider, ScriptedExtraModel } from "../lib/scripted-model/extension.ts";
+import type { ScriptedExtraModel, SecondProvider } from "../lib/scripted-model/extension.ts";
 import type { ScriptStep } from "../lib/scripted-model/script.ts";
 import type { SshGitHost } from "../lib/ssh-git-host/host.ts";
 import type { SshLaunchRecord } from "../lib/ssh-git-host/launch.ts";
@@ -290,14 +296,15 @@ export interface PiProfile {
    */
   readonly models?: readonly ScriptedExtraModel[];
   /**
-   * A provider that the scripted model registers beside `faux` with a key
-   * that names a variable the sandbox never sets, and the one model it
-   * offers, so Pi lists that model and counts its provider as one without a
-   * key (D-RG7-03). The profile writes the scripted model's file into the
+   * A provider that the scripted model registers beside `faux`, and the
+   * models it offers. One with a key plays the same script (D-CPL4-02). The
+   * key of one without a key names a variable the sandbox never sets, so Pi
+   * lists its models and counts it as a provider without a key (D-RG7-03).
+   * The profile writes the scripted model's file into the
    * harness directory before Pi starts, and the scenario's release removes
    * it.
    */
-  readonly keylessProvider?: KeylessProvider;
+  readonly secondProvider?: SecondProvider;
   /**
    * A directory under the sandbox project that the profile Pi runs in, so its
    * working directory has a name the scenario chooses. It is one path
@@ -533,6 +540,8 @@ export class ScenarioWorld extends World {
   backgroundRequestWindow: RequestWindow | undefined = undefined;
   // The hooks table, header first, that a run of real pi-subagents children adds to its plugin's own.
   realChildExtraHooks: readonly (readonly string[])[] = [];
+  // The option, with the user's saved value, that a run of a real fork gives its plugin.
+  realChildSavedOption: RealChildSavedOption | undefined = undefined;
   // The scope bytes the config steps remembered, by scope.
   readonly rememberedScopeBytes = new Map<string, ScopeBytes>();
   // The installation record bytes the config steps remembered, by scope.
@@ -1389,9 +1398,9 @@ export class ScenarioWorld extends World {
       this.onRelease(() => rm(file, { force: true }));
     }
 
-    if (profile.keylessProvider !== undefined) {
-      const file = keylessProviderPath(harness);
-      await writeFile(file, JSON.stringify(profile.keylessProvider));
+    if (profile.secondProvider !== undefined) {
+      const file = secondProviderPath(harness);
+      await writeFile(file, JSON.stringify(profile.secondProvider));
       this.onRelease(() => rm(file, { force: true }));
     }
 
@@ -1409,6 +1418,22 @@ export class ScenarioWorld extends World {
     const folder = sessionsFolder(this.tokens);
     this.onRelease(() => rm(folder, { recursive: true, force: true }));
     await this.startProfilePi({ ...launch, session: { kind: session } });
+  }
+
+  /**
+   * Starts this scenario's profile Pi as `usePiWithProfile()` does, with no
+   * companion and with `variables` in its environment, and asserts that Pi took
+   * them. A variable is never set in this worker's own environment. The launch
+   * file lies in the sandbox home, which the next scenario's `Before()`
+   * empties, so no release removes it.
+   */
+  async usePiWithLaunchVariables(variables: Readonly<Record<string, string>>): Promise<void> {
+    await writeLaunchEnvironment(this.tokens.home, variables);
+    await this.usePiWithProfile({
+      companions: [],
+      extraExtensions: [PI_LAUNCH_ENVIRONMENT_EXTENSION],
+    });
+    assert.deepStrictEqual(await readAppliedLaunchEnvironments(this.profileHarness()), [variables]);
   }
 
   /**
@@ -1510,6 +1535,15 @@ export class ScenarioWorld extends World {
         ? rm(file, { force: true })
         : writeFile(file, `${JSON.stringify(rest, null, 2)}\n`));
     });
+  }
+
+  /**
+   * Saves the user's trust in the sandbox project, as Pi's trust prompt does.
+   * Pi reads it when it starts, so it counts after the next `restartPi()`.
+   * Fails when a decision is saved already.
+   */
+  async trustProject(): Promise<void> {
+    await this.saveTrust(this.sandbox.agentDir, true);
   }
 
   /**

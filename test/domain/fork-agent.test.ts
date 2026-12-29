@@ -167,7 +167,6 @@ test("D-RG6-03: a plugin agent copy takes the generated file's fields and leaves
     systemPromptMode: "replace",
     inheritProjectContext: true,
     inheritSkills: true,
-    advertise: true,
     async: true,
     memory: { scope: "project", path: "demo-reviewer" },
     provenance: { generatedBy: "pi-claude-marketplace", sourcePlugin: "demo" },
@@ -205,6 +204,19 @@ test("D-RG6-03: a plugin agent copy drops the empty entries of a comma list", ()
   // assert
   assert.deepStrictEqual(copy.tools, ["read", "bash"]);
   assert.deepStrictEqual(copy.excludeTools, ["write"]);
+});
+
+test("D-PO5-04: a plugin agent copy keeps a server's own tool among the plain tools", () => {
+  // act
+  const copy = pluginAgentCopy(
+    { description: "Reviews.", tools: "read,mcp__plugin_demo_stub_,mcp:docs/search" },
+    "Review.",
+    AGENTS_DIR,
+  );
+
+  // assert
+  assert.deepStrictEqual(copy.tools, ["read", "mcp__plugin_demo_stub_"]);
+  assert.deepStrictEqual(copy.mcpDirectTools, ["docs/search"]);
 });
 
 test("D-RG6-03: a plugin agent copy keeps an absolute skill path as it is", () => {

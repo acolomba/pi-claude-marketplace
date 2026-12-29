@@ -41,6 +41,7 @@ import {
 } from "../../../extensions/pi-claude-marketplace/orchestrators/plugin/list-flow.ts";
 import { saveConfig } from "../../../extensions/pi-claude-marketplace/persistence/config-io.ts";
 import { locationsFor } from "../../../extensions/pi-claude-marketplace/persistence/locations.ts";
+import { optionOwnerOf } from "../../../extensions/pi-claude-marketplace/persistence/option-owner.ts";
 import {
   loadState,
   saveState,
@@ -59,6 +60,7 @@ import {
   withHermeticEnvironment,
 } from "../../platform/hermetic-environment.ts";
 import { runWithNothingLoaded, runWithSoftDeps } from "../../shared/notification-run-seeds.ts";
+import { savedKey } from "../scope-state-seeds.ts";
 
 import { seedWarmMirror } from "./warm-mirror-seed.ts";
 
@@ -68,6 +70,7 @@ import type {
   PluginListPayloadOptions,
 } from "../../../extensions/pi-claude-marketplace/orchestrators/plugin/list-flow.ts";
 import type { ScopedLocations } from "../../../extensions/pi-claude-marketplace/persistence/locations.ts";
+import type { SavedOptions } from "../../../extensions/pi-claude-marketplace/persistence/saved-options.ts";
 import type {
   ExtensionContext,
   SoftDepStatus,
@@ -662,7 +665,13 @@ test("RSTA-01 / D-80-03: a not-installed git source with no clone renders bare `
       mpName: "mp1",
       manifest: {
         name: "mp1",
-        plugins: [{ name: "gitplug", source: "https://example.com/plugin.git", version: "1.0.0" }],
+        plugins: [
+          {
+            name: "gitplug",
+            source: { source: "url", url: "https://example.com/plugin.git" },
+            version: "1.0.0",
+          },
+        ],
       },
     });
 
@@ -698,11 +707,15 @@ test("OUT-02 / OUT-05 / RSTA-01: a COLD git-source entry declaring `defaultEnabl
         plugins: [
           {
             name: "delta",
-            source: "https://example.com/delta.git",
+            source: { source: "url", url: "https://example.com/delta.git" },
             version: "1.0.0",
             defaultEnabled: false,
           },
-          { name: "epsilon", source: "https://example.com/epsilon.git", version: "1.0.0" },
+          {
+            name: "epsilon",
+            source: { source: "url", url: "https://example.com/epsilon.git" },
+            version: "1.0.0",
+          },
         ],
       },
       // No mirror staged for either source: both rows are COLD.
@@ -751,7 +764,7 @@ test("OUT-05 / NFR-5 / RSTA-01: the cold `(remote)` claim is rendered with NO cl
         plugins: [
           {
             name: "delta",
-            source: "https://example.com/delta.git",
+            source: { source: "url", url: "https://example.com/delta.git" },
             version: "1.0.0",
             defaultEnabled: false,
           },
@@ -1088,7 +1101,11 @@ test("RSTA-07 / D-80-07: `--remote` selects only the remote bucket; `--available
           // path-source available (on-disk dir seeded below).
           { name: "avail", source: "./avail", version: "1.0.0" },
           // cold git source -> remote.
-          { name: "gitplug", source: "https://example.com/plugin.git", version: "2.0.0" },
+          {
+            name: "gitplug",
+            source: { source: "url", url: "https://example.com/plugin.git" },
+            version: "2.0.0",
+          },
         ],
       },
       installablePluginDirs: ["avail"],
@@ -1151,7 +1168,9 @@ test("RSTA-05 / D-80-04: a not-installed git source with a WARM clone classifies
       mpName: "mp1",
       manifest: {
         name: "mp1",
-        plugins: [{ name: "warm-plugin", source: canonicalUrl, version: "1.0.0" }],
+        plugins: [
+          { name: "warm-plugin", source: { source: "url", url: canonicalUrl }, version: "1.0.0" },
+        ],
       },
     });
     await stageWarmMirror(cwd, canonicalUrl);
@@ -1204,7 +1223,9 @@ test("OUT-05 / DOC-02: a SILENT entry over a warm clone that declares `defaultEn
       // The ENTRY says nothing about the install-time default.
       manifest: {
         name: "mp1",
-        plugins: [{ name: "warmdecl", source: canonicalUrl, version: "1.0.0" }],
+        plugins: [
+          { name: "warmdecl", source: { source: "url", url: canonicalUrl }, version: "1.0.0" },
+        ],
       },
     });
     // The warm clone's OWN manifest declares what the entry does not. It is
@@ -1256,7 +1277,13 @@ test("T-80-08 / D-78-04: an INSTALLED git plugin with a missing clone stays `(in
       manifest: {
         name: "mp1",
         // Same version as installed -> steady-state `(installed)`, no upgrade.
-        plugins: [{ name: "gitplug", source: "https://example.com/plugin.git", version: "1.0.0" }],
+        plugins: [
+          {
+            name: "gitplug",
+            source: { source: "url", url: "https://example.com/plugin.git" },
+            version: "1.0.0",
+          },
+        ],
       },
       // Recorded installed at 1.0.0; NO clone staged on disk.
       installed: { gitplug: { version: "1.0.0" } },
@@ -3624,7 +3651,13 @@ test("RSTA-01 / D-80-03: an uninstalled url-source plugin renders (remote), not 
         // presence probe returns not-cached, so the row classifies `remote`
         // (a valid install target with no local tree to resolve), NOT the
         // over-claimed `available`.
-        plugins: [{ name: "gplug", source: "https://example.com/repo", version: "1.0.0" }],
+        plugins: [
+          {
+            name: "gplug",
+            source: { source: "url", url: "https://example.com/repo" },
+            version: "1.0.0",
+          },
+        ],
       },
     });
 
@@ -3725,7 +3758,13 @@ test("PURL-08 / D-78-04: an installed git-source plugin with a missing clone kee
         // Same manifest version as the installed record (no upgrade) -> the
         // installed row derives from the recorded record; the clone cache dir
         // never exists on disk, and status must not regress to unavailable.
-        plugins: [{ name: "gplug", source: "https://example.com/repo", version: "1.0.0" }],
+        plugins: [
+          {
+            name: "gplug",
+            source: { source: "url", url: "https://example.com/repo" },
+            version: "1.0.0",
+          },
+        ],
       },
       installed: { gplug: { version: "1.0.0" } },
     });
@@ -3760,7 +3799,13 @@ test("PURL-08 / D-78-04: an installed git-source plugin with a newer manifest an
         // Newer manifest version than the recorded install -> upgradable. The
         // presence probe finds no clone (cold cache) and returns not-cached, so
         // the row degrades to plain (upgradable) -- NOT (unavailable).
-        plugins: [{ name: "gplug", source: "https://example.com/repo", version: "2.0.0" }],
+        plugins: [
+          {
+            name: "gplug",
+            source: { source: "url", url: "https://example.com/repo" },
+            version: "2.0.0",
+          },
+        ],
       },
       installed: { gplug: { version: "1.0.0" } },
     });
@@ -3791,7 +3836,13 @@ test("RSTA-01: list renders an uninstalled git-source plugin as a `(remote)` row
       mpName: "mp1",
       manifest: {
         name: "mp1",
-        plugins: [{ name: "gplug", source: "https://example.com/repo", version: "1.0.0" }],
+        plugins: [
+          {
+            name: "gplug",
+            source: { source: "url", url: "https://example.com/repo" },
+            version: "1.0.0",
+          },
+        ],
       },
     });
 
@@ -3827,7 +3878,11 @@ test("RSTA-01 / SNM-11: a `remote` row sorts by the marketplace scope when its n
           // variant (the SNM-11 carve-out family) without disturbing the
           // sibling `available` row.
           { name: "caseplug", source: "./caseplug", version: "1.0.0" },
-          { name: "CasePlug", source: "https://example.com/caseplug.git", version: "2.0.0" },
+          {
+            name: "CasePlug",
+            source: { source: "url", url: "https://example.com/caseplug.git" },
+            version: "2.0.0",
+          },
         ],
       },
       installablePluginDirs: ["caseplug"],
@@ -5990,6 +6045,122 @@ test("MREC-03: listing twice leaves state.json byte-identical and repeats the ro
   });
 });
 
+test("D-PO1-08: one list of both scopes reads the user's saved values once, for every installed row", async () => {
+  await withHermeticHome(async ({ home, cwd }) => {
+    // arrange
+    const seeds = [
+      { scope: "user", scopeRoot: path.join(home, ".pi", "agent"), mpName: "mp1" },
+      { scope: "project", scopeRoot: path.join(cwd, ".pi"), mpName: "mp2" },
+    ] as const;
+    const installed = {
+      alpha: { version: "1.0.0" },
+      beta: { version: "1.0.0", disabled: true },
+    };
+    for (const seed of seeds) {
+      await seedMarketplace({
+        ...seed,
+        cwd,
+        manifest: { name: seed.mpName, plugins: [] },
+        installed,
+      });
+      const { extensionRoot } = locationsFor(seed.scope, cwd);
+      const state = await loadState(extensionRoot);
+      for (const record of Object.values(state.marketplaces[seed.mpName]!.plugins)) {
+        record.userConfig = {
+          count: { type: "number", title: "Count", description: "The count.", default: 2 },
+        };
+      }
+
+      await saveState(extensionRoot, state);
+    }
+
+    const ctx = mock<ExtensionContext>({ exactParams: true, name: "extension context" });
+    const readRoots: string[] = [];
+    const askedIds: string[] = [];
+    const readSaved = (user: ScopedLocations): Promise<SavedOptions> => {
+      readRoots.push(user.scopeRoot);
+      return Promise.resolve({
+        of: ({ id }) => {
+          askedIds.push(id);
+          return { kind: "values", values: new Map([["count", "abc"]]) };
+        },
+      });
+    };
+
+    // act
+    const marketplaces = await loadPluginListPayload(
+      { ctx, cwd, mcpImplementation: "adapter" },
+      readSaved,
+    );
+
+    // assert
+    assert.deepStrictEqual(
+      marketplaces.map(({ name, plugins }) => ({
+        name,
+        rows: plugins.map((row) => [row.name, row.status, "reasons" in row ? row.reasons : []]),
+      })),
+      ["mp1", "mp2"].map((name) => ({
+        name,
+        rows: [
+          ["alpha", "installed", ["not in manifest", "invalid options"]],
+          ["beta", "disabled", ["not in manifest", "invalid options"]],
+        ],
+      })),
+    );
+    assert.deepStrictEqual(readRoots, [locationsFor("user", cwd).scopeRoot]);
+    assert.deepStrictEqual(askedIds, ["alpha@mp2", "beta@mp2", "alpha@mp1", "beta@mp1"]);
+    verify(ctx);
+  });
+});
+
+test("D-PO-06: a row judges the values saved for the source of the marketplace and not those of another source", async () => {
+  await withHermeticHome(async ({ home, cwd }) => {
+    // arrange
+    const scopeRoot = path.join(home, ".pi", "agent");
+    await seedMarketplace({
+      scope: "user",
+      scopeRoot,
+      cwd,
+      mpName: "mp1",
+      manifest: { name: "mp1", plugins: [] },
+      installed: { alpha: { version: "1.0.0" }, beta: { version: "1.0.0" } },
+    });
+    const { extensionRoot, baseConfigJsonPath } = locationsFor("user", cwd);
+    const state = await loadState(extensionRoot);
+    const marketplace = state.marketplaces.mp1!;
+    for (const record of Object.values(marketplace.plugins)) {
+      record.userConfig = {
+        count: { type: "number", title: "Count", description: "The count.", default: 2 },
+      };
+    }
+
+    await saveState(extensionRoot, state);
+    const pluginConfigs = {
+      [savedKey("alpha@mp1", "/elsewhere")]: { options: { count: 3 } },
+      [optionOwnerOf("alpha", marketplace).key]: { options: { count: "abc" } },
+      [savedKey("beta@mp1", "/elsewhere")]: { options: { count: "abc" } },
+      [optionOwnerOf("beta", marketplace).key]: { options: { count: 3 } },
+    };
+    await writeFile(baseConfigJsonPath, JSON.stringify({ pluginConfigs }), "utf8");
+    const ctx = mock<ExtensionContext>({ exactParams: true, name: "extension context" });
+
+    // act
+    const marketplaces = await loadPluginListPayload({ ctx, cwd, mcpImplementation: "adapter" });
+
+    // assert
+    assert.deepStrictEqual(
+      marketplaces.flatMap(({ plugins }) =>
+        plugins.map((row) => [row.name, "reasons" in row ? row.reasons : []]),
+      ),
+      [
+        ["alpha", ["not in manifest", "invalid options"]],
+        ["beta", ["not in manifest"]],
+      ],
+    );
+    verify(ctx);
+  });
+});
+
 /** A user-scope marketplace `mp1` offering `beta` 1.0.0, not installed, with one sse server. */
 async function seedSseCandidate(home: string, cwd: string): Promise<void> {
   const userRoot = path.join(home, ".pi", "agent");
@@ -6338,7 +6509,10 @@ test("SCACHE-01: a folded project row takes its fact from the project scope's cl
       cwd,
       mpName: "mp1",
       source: CLONED_SOURCE,
-      manifest: { name: "mp1", plugins: [{ name: "alpha", source: pluginUrl }] },
+      manifest: {
+        name: "mp1",
+        plugins: [{ name: "alpha", source: { source: "url", url: pluginUrl } }],
+      },
       installed: { alpha: { version: "1.0.0" } },
     });
     const userState = await loadState(userLocations.extensionRoot);

@@ -134,6 +134,26 @@ async function promptToSettle(world: ScenarioWorld, text: string): Promise<SentP
   return sent;
 }
 
+/** Sends `text` and keeps the turn once the hooks and the model did the given work. */
+async function promptUntil(
+  world: ScenarioWorld,
+  text: string,
+  runs: number,
+  calls: number,
+): Promise<void> {
+  const { message, lengths, from } = await sendPrompt(world, text);
+  await waitForLogLines(
+    world.profileHarness(),
+    lengths,
+    (logs) => (logs.get(HOOK_RUNS_LOG) ?? []).length >= runs && modelCallsOf(logs).length >= calls,
+    `the hooks did not record ${runs} runs while the model answered ${calls} calls`,
+    ASYNC_STEP_DEADLINE_MS,
+  );
+  const starts = world.pi.recordsSince(from).map((record) => record.type === "agent_start");
+  await waitForSettleAt(world, from + starts.lastIndexOf(true));
+  await keepTurn(world, message, lengths, from);
+}
+
 // D-RG4-02: a background workflow asks for the approval of each child after
 // the turn that started it, and pi-subagents wakes the model for each child
 // that ends and for the workflow's end. The step waits for the hook runs and
@@ -142,18 +162,15 @@ async function promptToSettle(world: ScenarioWorld, text: string): Promise<SentP
 When(
   "the user prompts {string}, and the hooks record {int} runs while the model answers {int} calls",
   async function (this: ScenarioWorld, text: string, count: number, calls: number) {
-    const { message, lengths, from } = await sendPrompt(this, text);
-    await waitForLogLines(
-      this.profileHarness(),
-      lengths,
-      (logs) =>
-        (logs.get(HOOK_RUNS_LOG) ?? []).length >= count && modelCallsOf(logs).length >= calls,
-      `the hooks did not record ${count} runs while the model answered ${calls} calls`,
-      ASYNC_STEP_DEADLINE_MS,
-    );
-    const starts = this.pi.recordsSince(from).map((record) => record.type === "agent_start");
-    await waitForSettleAt(this, from + starts.lastIndexOf(true));
-    await keepTurn(this, message, lengths, from);
+    await promptUntil(this, text, count, calls);
+  },
+);
+
+// The end of a background run starts one more model call after the turn settles.
+When(
+  "the user prompts {string}, and the model answers {int} calls",
+  async function (this: ScenarioWorld, text: string, calls: number) {
+    await promptUntil(this, text, 0, calls);
   },
 );
 

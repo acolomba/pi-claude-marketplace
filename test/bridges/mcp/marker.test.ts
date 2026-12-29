@@ -6,6 +6,7 @@ import {
   buildMarker,
   defaultFieldsOf,
   malformedMarkerMember,
+  isAuthLeftOut,
   isOwnedBy,
   keptOverrideOf,
   markerObjectOf,
@@ -132,6 +133,29 @@ describe("buildMarker", () => {
       JSON.stringify(marker),
       '{"plugin":"deploy-tools","marketplace":"team-marketplace","pluginSetFields":["disabled"],"defaultFields":{"requestTimeoutMs":1800000,"lifecycle":"lazy-keep-alive","openUi":false},"keptOverride":{"disabled":true}}',
     );
+  });
+
+  test("D-PO1-06: writes the left-out auth as the last member, after the kept override", () => {
+    // act
+    const marker = buildMarker("deploy-tools", "team-marketplace", {
+      defaultFields: { openUi: false },
+      keptOverride: { disabled: true },
+      authLeftOut: true,
+    });
+
+    // assert
+    assert.strictEqual(
+      JSON.stringify(marker),
+      '{"plugin":"deploy-tools","marketplace":"team-marketplace","defaultFields":{"openUi":false},"keptOverride":{"disabled":true},"authLeftOut":true}',
+    );
+  });
+
+  test("D-PO1-06: writes no authLeftOut member for an auth that was not left out", () => {
+    // act
+    const marker = buildMarker("deploy-tools", "team-marketplace", { authLeftOut: false });
+
+    // assert
+    assert.deepStrictEqual(marker, { plugin: "deploy-tools", marketplace: "team-marketplace" });
   });
 
   test("D-PG1-13: omits default fields when the record is empty", () => {
@@ -416,6 +440,39 @@ describe("keptOverrideOf", () => {
   }
 });
 
+describe("isAuthLeftOut", () => {
+  for (const { description, marker, leftOut } of [
+    {
+      description: "true for a marker that says so",
+      marker: { plugin: "acme", marketplace: "catalog", authLeftOut: true },
+      leftOut: true,
+    },
+    {
+      description: "false for a marker without the member",
+      marker: { plugin: "acme", marketplace: "catalog" },
+      leftOut: false,
+    },
+    {
+      description: "false for a member of another shape",
+      marker: { plugin: "acme", marketplace: "catalog", authLeftOut: "true" },
+      leftOut: false,
+    },
+    {
+      description: "false for a marker without plugin",
+      marker: { marketplace: "catalog", authLeftOut: true },
+      leftOut: false,
+    },
+  ]) {
+    test(`D-PO1-06: returns ${description}`, () => {
+      // act
+      const answer = isAuthLeftOut({ url: "https://a.example", _piClaudeMarketplace: marker });
+
+      // assert
+      assert.strictEqual(answer, leftOut);
+    });
+  }
+});
+
 describe("malformedMarkerMember", () => {
   for (const { description, members, member } of [
     {
@@ -442,6 +499,11 @@ describe("malformedMarkerMember", () => {
       description: "a keptOverride that is null",
       members: { keptOverride: null },
       member: "keptOverride",
+    },
+    {
+      description: "an authLeftOut that is false",
+      members: { authLeftOut: false },
+      member: "authLeftOut",
     },
     {
       description: "a withheld that is an array",
@@ -483,6 +545,8 @@ describe("malformedMarkerMember", () => {
           pluginSetFields: ["requestTimeoutMs"],
           defaultFields: { lifecycle: "lazy-keep-alive" },
           keptOverride: { disabled: true },
+          authLeftOut: true,
+          withheld: { disabled: false },
         },
       },
     },

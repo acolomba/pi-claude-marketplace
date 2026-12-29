@@ -42,7 +42,7 @@ On THIS list surface (mp.status === undefined) the marker token `<autoupdate>` a
 - `[<scope>]` -- emitted ONLY in the orphan-fold case (plugin's `scope` field is explicitly set AND differs from the marketplace's scope). Same-scope rows omit the bracket because the header carries it. The `available`, `partially-available`, and `unavailable` variants have no `scope` field at all (SNM-11 carve-out) and never emit the bracket. A `search` row is the exception: every search row emits the bracket, `available` rows included (see [Search row shape](#search-row-shape)).
 - `<version-token>` -- `v<version>` on most variants when `version` is set; `v<from> → v<to>` on the `updated` variant (required from-/to-fields per D-15-04), and on the pending-tense `will update` row (D-14); on a `reinstalled`, `partially-installed`, or `failed` row whose producer knows a move (UPR-03); on a same-version move to a new commit each side is followed by its short commit in parentheses, `v1.0.0 (a1b2c3d) → v1.0.0 (2222333)` (UPR-02). A persisted PI-7 hash-version (`hash-<12hex>`) renders as a git-style short SHA `v#<7hex>` -- the `hash-` prefix is stripped and only the first 7 of the 12 hex chars are shown (matching git `--short=7`); e.g. `hash-2ea95f85703d` renders `v#2ea95f8`. Persistence is unchanged (`state.json` keeps the full `hash-<12hex>`, PI-7 intact, no migration); the short form exists only at render time (SNM-35, D-23-04 / D-23-05).
 - `(<status>)` -- the discriminator literal. `(manual recovery)` includes the space verbatim.
-- `{<reasons>}` -- single brace block, comma-space separated, emitted only on the 17 reason-bearing variants and only when the composed reasons list is non-empty. A variant is reason-bearing when its message interface in `shared/notification-types.ts` declares a `reasons` field; that set is `installed | updated | reinstalled | uninstalled | available | unavailable | upgradable | failed | skipped | manual recovery | will uninstall | will update | disabled | partially-installed | partially-upgradable | partially-available | remote`, listed in `PluginStatus` order. The remaining 3 of the 20 plugin statuses (`will install`, `will enable`, `will disable`) have no `reasons` field and therefore cannot carry a brace. On `installed`, `updated`, `reinstalled`, `uninstalled`, `available`, `will uninstall`, `will update`, `disabled` and `remote` the `reasons` field is OPTIONAL, and a producer with nothing to state omits it: for example, the list inventory row stamps `installed` for the durable absence fact (INV-01) and the install cascade stamps it for `orphan rewake` (SURF-05). When the composed list is empty -- no typed reasons and no soft-dependency marker -- `composeReasons` returns the empty string and NO brace is emitted, so the row renders with the status token as its last token.
+- `{<reasons>}` -- single brace block, comma-space separated, emitted only on the 18 reason-bearing variants and only when the composed reasons list is non-empty. A variant is reason-bearing when its message interface in `shared/notification-types.ts` declares a `reasons` field; that set is `installed | updated | reinstalled | uninstalled | available | unavailable | upgradable | failed | skipped | manual recovery | will uninstall | will update | disabled | partially-installed | partially-upgradable | partially-available | remote | configured`, listed in `PluginStatus` order. The remaining 3 of the 21 plugin statuses (`will install`, `will enable`, `will disable`) have no `reasons` field and therefore cannot carry a brace. On `installed`, `updated`, `reinstalled`, `uninstalled`, `available`, `will uninstall`, `will update`, `disabled`, `remote` and `configured` the `reasons` field is OPTIONAL, and a producer with nothing to state omits it: for example, the list inventory row stamps `installed` for the durable absence fact (INV-01) and the install cascade stamps it for `orphan rewake` (SURF-05). When the composed list is empty -- no typed reasons and no soft-dependency marker -- `composeReasons` returns the empty string and NO brace is emitted, so the row renders with the status token as its last token.
 
 ### Conditional plugin-row scope bracket
 
@@ -106,9 +106,9 @@ SSH not configured, cloning via HTTPS: <url>
 
 ### Reasons rendering
 
-Reasons render inside a single `{}` block, comma-space separated. Each reason is 1-3 words lowercase, hyphenated where natural (`{up-to-date}`, `{rollback partial}`, `{not in manifest}`). Typed-kind carve-outs render `{lsp}` for `lspServers`. HOOK-04 / D-58-02: `{unsupported hooks}` is a normal 2-word reason: the `hooks` component kind is supported, and the reason is sourced through `shared/probe-classifiers.ts::narrowResolverNotes` against `parseHooksConfig` prefix tokens. The `Reason` union in `extensions/pi-claude-marketplace/shared/notification-types.ts` defines the closed set. `test/architecture/notify-closed-set-locks.test.ts` pins its size, and `test/architecture/compat-01-no-expansion.test.ts` pins its membership. `{unsupported mcp}` (ANAME-07) is the one aggregate reason for a plugin whose MCP server uses a Claude Code feature that the active MCP implementation cannot run. Like `{unsupported hooks}`, it comes from a typed kind (`mcpServers`), not from a resolver note. `{options not set}` (D-PG10-06) is the reason for a plugin with a required option that has no default. It comes from the typed kind `userConfig`, and the option keys ride the resolver note and the `info` surface, because a reason token cannot hold a key. `{git missing}` (D-SG-07) is the reason for a git-source operation that found no usable git on PATH, and the requirement text rides the row's cause line. `{workflow folder shared}` (D-SI-02 / WISO-01) is the reason for a project command that would place a workflow while this project's saved workflow folder is, or may be, the user's; it rides a `(failed)` plugin row of install, import, enable, update, marketplace update, reinstall, apply, and reset. `{workflow name taken}` (D-SI-02 / WISO-02) is the reason for a placement whose target name holds another installation's file or a file that no installation record claims; it rides a `(failed)` plugin row of the same commands. `{workflow kept}` (D-SI-02 / WISO-04) marks a removal that kept a workflow file in a shared workflow folder because the other scope, or the project in the home folder, also claims it; it rides an `(uninstalled)` or `(disabled)` row of uninstall, prune, disable, marketplace remove, apply, and reset. While the other side's records cannot be read, a removal refuses the plugin instead, with a `(failed)` `{unreadable}` row, whose `cause:` line names the installation record to repair. `workflows` carries no unsupported-kind carve-out: the kind is a fully supported bridge, not a probed carve-out like `lspServers`.
+Reasons render inside a single `{}` block, comma-space separated. Each reason is 1-3 words lowercase, hyphenated where natural (`{up-to-date}`, `{rollback partial}`, `{not in manifest}`). Typed-kind carve-outs render `{lsp}` for `lspServers`. HOOK-04 / D-58-02: `{unsupported hooks}` is a normal 2-word reason: the `hooks` component kind is supported, and the reason is sourced through `shared/probe-classifiers.ts::narrowResolverNotes` against `parseHooksConfig` prefix tokens. The `Reason` union in `extensions/pi-claude-marketplace/shared/notification-types.ts` defines the closed set. `test/architecture/notify-closed-set-locks.test.ts` pins its size, and `test/architecture/compat-01-no-expansion.test.ts` pins its membership. `{unsupported mcp}` (ANAME-07) is the one aggregate reason for a plugin whose MCP server uses a Claude Code feature that the active MCP implementation cannot run. Like `{unsupported hooks}`, it comes from a typed kind (`mcpServers`), not from a resolver note. `{git missing}` (D-SG-07) is the reason for a git-source operation that found no usable git on PATH, and the requirement text rides the row's cause line. `{workflow folder shared}` (D-SI-02 / WISO-01) is the reason for a project command that would place a workflow while this project's saved workflow folder is, or may be, the user's; it rides a `(failed)` plugin row of install, import, enable, update, marketplace update, reinstall, apply, and reset. `{workflow name taken}` (D-SI-02 / WISO-02) is the reason for a placement whose target name holds another installation's file or a file that no installation record claims; it rides a `(failed)` plugin row of the same commands. `{workflow kept}` (D-SI-02 / WISO-04) marks a removal that kept a workflow file in a shared workflow folder because the other scope, or the project in the home folder, also claims it; it rides an `(uninstalled)` or `(disabled)` row of uninstall, prune, disable, marketplace remove, apply, and reset. While the other side's records cannot be read, a removal refuses the plugin instead, with a `(failed)` `{unreadable}` row, whose `cause:` line names the installation record to repair. `{invalid options}` (D-PO1-08) is the reason for a saved option value that does not fit its option. It rides the plugin's row of the load, `list`, and `info`, and a `(failed)` row of `/claude:plugin configure`, where it also stands for a key that the plugin does not declare and for a typed value that does not fit. The option keys ride the row's cause line or the `info` surface, and no text repeats a value (D-PO1-09). `{unreadable}` means that the saved values, or the options in an installation record, cannot be read. `workflows` carries no unsupported-kind carve-out: the kind is a fully supported bridge, not a probed carve-out like `lspServers`.
 
-An `unavailable` row takes its reasons from the resolver notes through `narrowResolverNotes`. When every note names an unsupported kind, the plugin is unavailable only because it has no supported component, and the row shows each kind's own token through `narrowKindNotes` (D-NSC-01). On such a row, `{unsupported hooks}`, `{unsupported mcp}`, and `{options not set}` come from the notes. A kind note beside a structural note reads `{unsupported source}` (D-90-05). Partial rows derive typed unsupported kinds through `narrowUnsupportedKinds`.
+An `unavailable` row takes its reasons from the resolver notes through `narrowResolverNotes`. When every note names an unsupported kind, the plugin is unavailable only because it has no supported component, and the row shows each kind's own token through `narrowKindNotes` (D-NSC-01). On such a row, `{unsupported hooks}` and `{unsupported mcp}` come from the notes. A kind note beside a structural note reads `{unsupported source}` (D-90-05). Partial rows derive typed unsupported kinds through `narrowUnsupportedKinds`.
 
 Multi-reason emit order is contractual. `composeReasons` joins in ARRAY order, so the order the orchestrator writes into `reasons[]` is the order the brace shows, and the resolve step appends soft-dependency markers AFTER every typed reason (MSG-GR-4). The orchestrators write the record's relationship to its marketplace first and the facts about the install itself after it, which is why an absent-and-degraded row reads `{not in manifest, lsp}` and never the reverse (INV-02). The declared order of the `Reason` union is also fixed: a new token appends at the tail, and `test/architecture/compat-01-no-expansion.test.ts` pins the order.
 
@@ -120,6 +120,7 @@ The soft-dep markers `requires pi-subagents`, the three MCP markers `requires mc
 
 - The row of a realized install, update, reinstall, or uninstall stamps `true`.
 - The realized `disabled` row of the `/claude:plugin disable` command stamps `true` (UAT-03). A `list` or `info` inventory row stamps `false`.
+- The `configured` row of `/claude:plugin configure` stamps `true` for an enabled plugin and `false` for a disabled one, which reads its options when it is enabled (D-PO1-07). A `configured` row at `warning` severity stamps `true` too, because the values are saved and the next reload tries the failed file again.
 
 `<reload>` is the reload command that the host offers (RELOADCMD-D1): `/reload` in Pi's terminal, which has Pi's own `/reload`, and `/claude:plugin reload` in another host that takes later commands. A one-shot run (print or json mode) gets no trailer, because its next run loads the change. The background update notice follows the same rule and leaves the reload out in a one-shot run. The JSON strategy carries `needsReload` in every mode. The blocks in this catalog show the terminal form.
 
@@ -161,6 +162,7 @@ Each producer stamps a severity on its rows, and `notify()` takes the highest st
 | A plugin row with `status === "manual recovery"`                                                                           | `"warning"`    | Manual-recovery anchor (always actionable).                                                                                                                        |
 | A `skipped` row (plugin or mp) whose reasons are **not** all idempotent                                                    | `"warning"`    | An actionable skip (e.g. `{not in manifest}`, D-28-03), OR a skip with missing/empty reasons (D-28-08 safe default).                                               |
 | A successful install, update, reinstall, or enable row whose declared companion is not loaded, or that shows an MCP marker | `"warning"`    | `companionSeverity` in `shared/notify-reasons.ts`.                                                                                                                 |
+| A `configured` row that carries a `cause:` line                                                                            | `"warning"`    | The option values are saved, but an entry of `mcp-adapter.json` could not be brought up to date (D-PO1-07).                                                        |
 | Every other row (incl. an **all-idempotent** skip)                                                                         | (omit 2nd arg) | Success / info path. A cascade whose only non-success rows are idempotent no-op skips (such as `up-to-date` and `already installed`) is info per UXG-02 / D-28-06. |
 
 `notifyUsageError(ctx, run, UsageErrorMessage)` is structurally `"error"` severity (always). The on-the-wire string is `${message}\n\n${usage}`.
@@ -195,8 +197,8 @@ A `search` row can carry every token that a `list` plugin row can carry except `
 | `(uninstalled)`          | ○    | Plugin row -- uninstall single-plugin, marketplace-remove partial success rows, `apply`'s rows of the plugins the config no longer declares, and reset's rows of the plugins the rebuild did not bring back (RST-07). The tokens it can carry, in this order: `{dependents unsatisfied}` (LOAD-03 / D-06-06), on the named plugin's row when other installed plugins still declared it, or `{dependency pruned}` (D-05-11 / PRUNE-04), on a dependency record `uninstall --prune` swept out after the named plugin; then the data-disposition marker `{data kept}`, stamped by `uninstall --keep-data` (DATA-01 / WR-06) on any `(uninstalled)` row, and by `reset --keep-data` (D-NBC-02) on every plugin row it reports, `(uninstalled)` included; then `{stale workflow command}` (WLIF-06), when the removal took a workflow file off disk whose command stays registered until a reload; and last `{workflow kept}` (D-SI-02 / WISO-04), when the removal kept a workflow file because the other scope, or the project in the home folder, also claims it. So a pruned dependency with its data kept reads `{dependency pruned, data kept}`. A bare row means the plugin's data directory went with it and, for the named plugin's own row, that no pruning happened. `marketplace remove` has no data opt-out, so its rows never carry `{data kept}`. |
 | `(available)`            | ○    | Plugin row -- `marketplace list` / plugin-list surface (no scope bracket per MSG-PL-6 / SNM-11). It admits exactly one entry-derived token, the author-declared `{installs disabled}` install-time-state marker, answered from the marketplace entry in the cached manifest and never from the plugin's own `plugin.json`, which this path declines to fetch (OUT-02 / OUT-05).                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                             |
 | `(remote)`               | ◌    | Plugin row -- list / info / install-completion surfaces for a not-installed git-source plugin whose clone/mirror is not yet materialized locally (RSTA-01 / D-80-03). No scope bracket (SNM-11), and no probe-derived or soft-dependency-derived reason brace -- no materialized tree exists to derive one from. It admits exactly one entry-derived token, the author-declared `{installs disabled}` install-time-state marker, which needs no tree because the marketplace entry is readable from the cached manifest (OUT-05 / RSTA-01).                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                 |
-| `(partially-available)`  | ⊖    | Plugin row -- list / info surfaces AND the install-failure surface (XSURF-01) for a partially-available plugin (resolver `partially-available`: LSP / hooks / unsupported component / an MCP server feature the active MCP implementation cannot run / an `mcp_tool` hook while Pi's built-in MCP is active (D-RG14-04) / a required option with no default, beside at least one supported component, D-NSC-01); carries `{unsupported hooks}` / `{lsp}` / `{unsupported component}` / `{unsupported mcp}` / `{options not set}`. A normal install rejects this arm. With `--partial`, the install materializes its supported subset (USTAT-01 / D-64-01); the install-failure row carries the `--partial` hint trailer.                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                    |
-| `(unavailable)`          | ⊘    | Plugin row -- install / reinstall / import / list / info surfaces for a plugin that cannot be installed, for one of two causes. A structural defect (malformed manifest / hooks.json, unreadable source, an `mcpServers` path that is absolute or leaves the plugin root, also through a symbolic link, or a server config written inline in `plugin.json` or the marketplace entry that Claude Code's schema rejects -> `{malformed mcp}`. A missing, unreadable, or unparseable MCP file, and a rejected server inside a file, are skipped silently (D-CF6-02)) carries the structural reasons. Unsupported components with no supported component (D-NSC-01) carry each kind's own reason: `{lsp}`, `{unsupported hooks}`, `{unsupported mcp}`, `{options not set}`, or `{unsupported component}`. `--partial` installs neither.                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                         |
+| `(partially-available)`  | ⊖    | Plugin row -- list / info surfaces AND the install-failure surface (XSURF-01) for a partially-available plugin (resolver `partially-available`: LSP / hooks / unsupported component / an MCP server feature the active MCP implementation cannot run / an `mcp_tool` hook while Pi's built-in MCP is active (D-RG14-04), beside at least one supported component, D-NSC-01); carries `{unsupported hooks}` / `{lsp}` / `{unsupported component}` / `{unsupported mcp}`. A normal install rejects this arm. With `--partial`, the install materializes its supported subset (USTAT-01 / D-64-01); the install-failure row carries the `--partial` hint trailer.                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                              |
+| `(unavailable)`          | ⊘    | Plugin row -- install / reinstall / import / list / info surfaces for a plugin that cannot be installed, for one of two causes. A structural defect (malformed manifest / hooks.json, unreadable source, an `mcpServers` path that is absolute or leaves the plugin root, also through a symbolic link, or a server config written inline in `plugin.json` or the marketplace entry that Claude Code's schema rejects -> `{malformed mcp}`. A missing, unreadable, or unparseable MCP file, and a rejected server inside a file, are skipped silently (D-CF6-02)) carries the structural reasons. Unsupported components with no supported component (D-NSC-01) carry each kind's own reason: `{lsp}`, `{unsupported hooks}`, `{unsupported mcp}`, or `{unsupported component}`. `--partial` installs neither.                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                              |
 | `(upgradable)`           | ●    | Plugin row -- plugin-list surface only (advisory).                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                          |
 | `(partially-upgradable)` | ●    | Plugin row -- list inventory surface AND the manual update-decline surface (XSURF-03) for a currently-clean installed plugin whose newer no-network cache candidate would NEWLY degrade it (FSTAT-04 / D-66-02). REUSES `●` rather than `◉` because the row is clean today -- only its candidate would degrade. The decline row carries the update-worded `--partial` hint trailer; the inventory row renders byte-frozen. `pending`, the load's block and `apply` show the same decline for a catalog move that needs consent (D-12), with the catalog hint naming `update --partial` (D-24).                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                              |
 | `(failed)`               | ⊘    | Plugin row -- any failure variant; carries `reasons`, optional `cause:` trailer, optional `rollbackPartial` children. Install, import, enable, update, marketplace update, reinstall, apply, and reset rows admit `{workflow folder shared}` and `{workflow name taken}`, and `{unreadable}` when the records of the other scope, or of the project in the home folder, cannot be read (D-SI-02). Uninstall, prune, disable, marketplace remove, and apply rows admit that `{unreadable}` too, for an enabled plugin that has workflows; nothing of that plugin changes. An update or reinstall row with `{workflow name taken}` also means that nothing of the plugin changed, unless its `cause:` line starts with `Plugin "<name>" failed during physical replace.`: another process then took the name during the update, and the line names the `reinstall` that repairs the plugin.                                                                                                                                                                                                                                                                                                                                                                                                                                                                   |
@@ -208,6 +210,7 @@ A `search` row can carry every token that a `list` plugin row can carry except `
 | `(will disable)`         | ◍    | Plugin row -- `/claude:plugin pending` pending-tense disable.                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                               |
 | `(will update)`          | ●    | Plugin row -- `/claude:plugin pending` and the load's block: a catalog move `apply` will make; carries the updated row's `v<from> → v<to>` arrow.                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                           |
 | `(disabled)`             | ◍    | Plugin row -- list / info inventory surfaces, the `/claude:plugin disable` fresh-cascade row, and the install surfaces (`/claude:plugin install` and the `apply` reconcile cascade) when the plugin's own `defaultEnabled: false` declaration made the install land disabled; the install surfaces carry `{installs disabled}` and the enable-hint trailer, the others render bare. Two removal tokens are the exception. The `disable` row carries `{stale workflow command}` (WLIF-06) when the disable took a workflow file off disk whose command stays registered until a reload. The `disable` row and `apply`'s rows of a disable carry `{workflow kept}` last (D-SI-02 / WISO-04) when the disable kept a workflow file because the other scope, or the project in the home folder, also claims it.                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                 |
+| `(configured)`           | ●    | Plugin row -- `/claude:plugin configure`, one row for each scope that has the plugin installed, after the option values are saved (D-PO1-07). It has the same icon when the plugin is disabled. It carries the version, the scope bracket under the usual rule, and an optional reason with a `cause:` trailer at `warning` severity, for the one fault that can follow the save: an entry of `mcp-adapter.json` could not be brought up to date. The reload-hint follows for an enabled plugin.                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                            |
 
 Marketplace status tokens (drawn from the `MarketplaceStatus` union; the `autoupdate enabled` / `autoupdate disabled` statuses render the marker-as-outcome forms `<autoupdate>` / `<no autoupdate>` per UXG-04 rather than parenthesised tokens):
 
@@ -423,7 +426,7 @@ Plugin list: 4 successes
 Plugin list: 1 success
 ```
 
-Triggered when the state record carries the explicit `enabled: false` marker (ENBL-05: the load-bearing predicate is `persistence/state-io.ts::isRecordedButDisabled`, which reads that boolean alone). Availability (`compatibility.installable`) is an ORTHOGONAL axis and is not part of the marker, so a partially-installed record the user disabled renders this same row -- ENBL-06, and the reason why no `(partially-installed)`-style brace appears on it. The `(disabled)` token is the new closed-set `PluginStatus` token (D-54-01); the row uses the `◍` glyph (D-80-01: reassigned from `◌`, which now marks `(remote)`; shared with `will disable` to match the realized/pending-tense precedent: `●` for `(installed)` / `(will install)`, `○` for `(available)` / `(will uninstall)`). Structurally distinct from `(unavailable)`: the byte form differs (`(disabled)` vs `(unavailable)`). The row carries at most two reasons: `{not in manifest}`, only in the state below (ENBL-16 / D-100-07, which supersedes INV-04's "never carries a reason brace" clause), and `{unreadable}` after it when the record's options do not parse (D-PG10-25); every other reason stays off a disabled row. The recorded version pin (ENBL-02) is preserved and rendered in the `v<version>` slot. Severity `info`; no reload-hint (inventory row, not a state-changer). The `/claude:plugin disable` command's fresh cascade reuses this exact row byte form WITH the reload-hint trailer, because that row stamps `needsReload: true` (UAT-03; see [`## /claude:plugin disable`](#claudeplugin-disable-pluginmarketplace)); the fresh-disable site stamps no reason, so that row stays bare.
+Triggered when the state record carries the explicit `enabled: false` marker (ENBL-05: the load-bearing predicate is `persistence/state-io.ts::isRecordedButDisabled`, which reads that boolean alone). Availability (`compatibility.installable`) is an ORTHOGONAL axis and is not part of the marker, so a partially-installed record the user disabled renders this same row -- ENBL-06, and the reason why no `(partially-installed)`-style brace appears on it. The `(disabled)` token is the new closed-set `PluginStatus` token (D-54-01); the row uses the `◍` glyph (D-80-01: reassigned from `◌`, which now marks `(remote)`; shared with `will disable` to match the realized/pending-tense precedent: `●` for `(installed)` / `(will install)`, `○` for `(available)` / `(will uninstall)`). Structurally distinct from `(unavailable)`: the byte form differs (`(disabled)` vs `(unavailable)`). The row carries at most two reasons: `{not in manifest}`, only in the state below (ENBL-16 / D-100-07, which supersedes INV-04's "never carries a reason brace" clause), and after it the one reason of the plugin's options. That is `{unreadable}` when the record's options do not parse (D-PG10-25) or the saved values cannot be read, and `{invalid options}` when a saved value does not fit its option (D-PO1-08); every other reason stays off a disabled row. The recorded version pin (ENBL-02) is preserved and rendered in the `v<version>` slot. Severity `info`; no reload-hint (inventory row, not a state-changer). The `/claude:plugin disable` command's fresh cascade reuses this exact row byte form WITH the reload-hint trailer, because that row stamps `needsReload: true` (UAT-03; see [`## /claude:plugin disable`](#claudeplugin-disable-pluginmarketplace)); the fresh-disable site stamps no reason, so that row stays bare.
 
 PL-4: when the manifest entry carries a non-empty `description` field, the renderer emits it on a second line indented four spaces beneath the plugin row. Descriptions longer than 66 characters are truncated to 63 characters and suffixed with `"..."` (landing exactly at column 66). Nine list-surface variants (`installed`, `upgradable`, `available`, `remote`, `partially-available`, `partially-installed`, `partially-upgradable`, `unavailable`, `disabled`) support the description field; the cascade-only variants (`updated`, `reinstalled`, `uninstalled`) do not. The count mirrors a runtime authority rather than a hand-kept list: a variant supports the line exactly when its message interface in `extensions/pi-claude-marketplace/shared/notification-types.ts` declares `description?`, and the two degraded-inventory variants (`PluginPartiallyInstalledMessage`, `PluginPartiallyUpgradableMessage`) are what last moved it off seven. The renderer emits the description line only when the field is defined and non-empty.
 
@@ -452,11 +455,11 @@ Plugin list: 1 success
 
 Two conditions cause this row. The state record carries the explicit `enabled: false` marker, and the marketplace manifest loaded successfully but does not declare the plugin.
 
-`{not in manifest}` is the only reason a disabled row on THIS surface can carry, apart from the `{unreadable}` of a record whose options do not parse (D-PG10-25). The governing rule: render durable facts that constrain what the user can do next; suppress facts about runtime behavior that is currently suspended. Manifest absence is such a durable fact. `/claude:plugin enable` re-runs the install ledger, and that ledger resolves the plugin from the marketplace manifest. Thus the user cannot re-enable a disabled plugin the manifest no longer declares. The bare row gave no warning before the attempt.
+`{not in manifest}` is the only reason a disabled row on THIS surface can carry, apart from the one reason of its options: `{unreadable}` for a record whose options do not parse (D-PG10-25) or saved values that cannot be read, and `{invalid options}` for a saved value that does not fit its option (D-PO1-08). The governing rule: render durable facts that constrain what the user can do next; suppress facts about runtime behavior that is currently suspended. Manifest absence is such a durable fact. `/claude:plugin enable` re-runs the install ledger, and that ledger resolves the plugin from the marketplace manifest. Thus the user cannot re-enable a disabled plugin the manifest no longer declares. The bare row gave no warning before the attempt.
 
 Every other reason stays off this row. A disabled record whose install-time resolution dropped a component kind keeps its unsupported-kind tokens hidden. The soft-dependency markers `{requires pi-subagents}`, `{requires pi-mcp-adapter}` and `{requires pi-dynamic-workflows}` cannot appear either: the resolve step suppresses soft-dependency markers for disabled rows (ENBL-15 / D-100-06). Disable preserves the record's component inventory (ENBL-18), but that inventory cannot change these bytes.
 
-This surface builds the row from the installation record alone and reads no source, thus manifest absence is the only reason it ever HAS. The `info` surface applies the same rule to a larger set of facts, because it also reads disk: a disabled row there can additionally carry the failure class (`source missing`, `unreadable`, `permission denied`, `network unreachable`, `authentication required`). Those name a source the next `enable` cannot read, thus they limit the next action in the same way manifest absence does. See the `state-only-disabled-with-components` state under `## /claude:plugin info <plugin>@<marketplace>`.
+This surface builds the row from the installation record and the saved option values and reads no source, thus manifest absence and the reason of the options are the only reasons it ever HAS. The `info` surface applies the same rule to a larger set of facts, because it also reads disk: a disabled row there can additionally carry the failure class (`source missing`, `unreadable`, `permission denied`, `network unreachable`, `authentication required`). Those name a source the next `enable` cannot read, thus they limit the next action in the same way manifest absence does. See the `state-only-disabled-with-components` state under `## /claude:plugin info <plugin>@<marketplace>`.
 
 A manifest that failed to load backs no absence claim (BOUND-01 / D-95-05). Such a marketplace renders a bare `(failed)` header with no plugin rows. Severity `info`; no reload-hint (inventory row, not a state-changer).
 
@@ -571,18 +574,18 @@ Plugin list: 1 success
 
 A plugin installed with `--partial` while one of its servers needs a Claude Code MCP feature that the active MCP implementation cannot run. The record lists only the servers that were written, and it re-resolves `partially-available`, so the row is DERIVED as `partially-installed`. The typed `mcpServers` kind rides the single aggregate `{unsupported mcp}` brace through `narrowUnsupportedKinds`, however many servers were left out. The per-server breakdown lives on the `info` surface. Severity `info`; no reload-hint (inventory row).
 
-### Partially-installed inventory row -- required option not set (D-PG10-06)
+### Installed inventory row -- a saved option value that does not fit (D-PO1-08)
 
-<!-- catalog-state: partially-installed-inventory-options -->
+<!-- catalog-state: installed-inventory-invalid-options -->
 
 ```text
 ● official [user] <autoupdate>
-  ◉ deploy-tools v1.0.0 (partially-installed) {options not set}
+  ● deploy-kit v1.0.0 (installed) {invalid options}
 
 Plugin list: 1 success
 ```
 
-A plugin installed with `--partial` while a required option in its `userConfig` has no default. The install delivers every option that has a default and leaves the required one unset, so the record re-resolves `partially-available` and the row is DERIVED as `partially-installed`. The typed `userConfig` kind rides the `{options not set}` brace through `narrowUnsupportedKinds`. A reason token cannot hold an option key, so the keys of the unset options live on the `info` surface. Severity `info`; no reload-hint (inventory row).
+An installed plugin with a value under `pluginConfigs` in the user's `claude-plugins.json`, or under `pluginSecrets` in the user's `claude-plugins.secrets.json`, that does not fit its option. The option has no value, so each hook, skill, and command that names it does not start, each MCP server that names it is held back, and an agent that names it keeps the reference in its text (D-PO2-07). `{invalid options}` comes after every other reason of the row, whatever its status, and `search` shows the same row. When the saved values cannot be read, each plugin with an option that waits for them shows `{unreadable}` instead, once. The keys and the reasons live on the `info` surface. Severity `info`; no reload-hint (inventory row).
 
 ### Partially-upgradable inventory row (FSTAT-04 / D-66-02 / D-66-03)
 
@@ -895,6 +898,76 @@ Single-plugin command. The grammar uses the always-marketplace-header form: a ba
 
 Marketplace header is SUB-BRANCH A (bare label header, no details). Plugin row omits the scope bracket because `plugin.scope === marketplace.scope`. The `installed` row stamps `needsReload: true`, so the reload-hint fires (RLD-02).
 
+### Success with options that are not set (D-PO3-02)
+
+<!-- catalog-state: success-with-unset-options -->
+
+```text
+● official [user]
+  ● helper v1.0.0 (installed)
+
+2 userConfig options not yet set (1 required) -- run /claude:plugin configure helper@official KEY=VALUE.
+
+/reload to pick up changes
+```
+
+The line counts the options of the plugin that the user named, and not those of its dependencies. An option is set when the user's `claude-plugins.json` or `claude-plugins.secrets.json` holds a value for it that fits and is not empty. A default alone sets no option. The part `(1 required)` is there only when a required option is not set, and one option reads `1 userConfig option not yet set`. The line also stands under a partially installed row, under a row that landed disabled, under the row of a dependency that the user now installs by name, and under the row of a plugin that is already installed. It changes no severity. The JSON form carries the two numbers in `unsetOptions`. While one of the user's two files cannot be read, the line says `-- correct the user's claude-plugins.secrets.json first, and then run /claude:plugin configure helper@official KEY=VALUE.`, with the name of each such file (D-PO4-02).
+
+### Success with saved option values (D-PO3-03)
+
+<!-- catalog-state: success-with-config-saved -->
+
+```text
+● official [user]
+  ● helper v1.0.0 (installed)
+
+Configuration saved.
+1 userConfig option not yet set -- run /claude:plugin configure helper@official KEY=VALUE.
+
+/reload to pick up changes
+```
+
+`install helper@official --config KEY=VALUE` saves the value after the plugin is installed. A sensitive option goes under `pluginSecrets` in the user's `claude-plugins.secrets.json`, and every other option goes under `pluginConfigs` in the user's `claude-plugins.json` (D-PO4-03). The plugin decides whether an option is sensitive, also in a project that Pi does not trust (D-PO-07). The line on options that are not set comes last and counts after the save. When the row asks for no reload and an enabled plugin waits for the values, the first line reads `Configuration saved. Run /reload to use the new values.`. When the servers of a scope could not follow the values, the row becomes a warning with the reason. Two more lines then follow: the sentence that `configure` shows for this case, and the failure. No line shows a value.
+
+### Success with option values that were refused (D-PO3-03)
+
+<!-- catalog-state: success-with-config-refused -->
+
+```text
+A plugin operation needs attention.
+
+● official [user]
+  ● helper v1.0.0 (installed) {invalid options}
+
+--config was not applied, so no option value was saved. To save the values, run /claude:plugin configure helper@official KEY=VALUE.
+This plugin has no option with a name that you typed. Known options: token, mode.
+2 userConfig options not yet set (1 required) -- run /claude:plugin configure helper@official KEY=VALUE.
+
+/reload to pick up changes
+```
+
+The plugin is installed, and none of the pairs is saved, also not the ones that fit. One line for each cause follows the first line: an argument that is not a `KEY=VALUE` pair, then the keys that the plugin does not declare, then each refused value. The row gets the reason after its own reasons, and the severity is `warning`. The reason is `{lock held}` while another process holds the lock of the user scope, and `{unreadable}` while the user's config, its `state.json`, or the saved values cannot be read. When the user's `claude-plugins.json` or `claude-plugins.secrets.json` is the cause, the first line says to correct that file first, and then to run `configure` (D-PO4-02). No line shows a value.
+
+### Success with option values that were saved in part (D-PO4-03)
+
+<!-- catalog-state: success-with-config-in-part -->
+
+```text
+A plugin operation needs attention.
+
+● official [user]
+  ● helper v1.0.0 (installed) {unreadable}
+
+--config was applied in part. To save the rest, run /claude:plugin configure helper@official KEY=VALUE.
+The value of token is saved in claude-plugins.secrets.json, but claude-plugins.json could not be written. The value of mode is not saved. Make sure that the user's claude-plugins.json is writable, and then run the command again.
+saveConfig contains symlink claude-plugins.json -> synced.json (parent: agent, target: claude-plugins.json).
+1 userConfig option not yet set -- run /claude:plugin configure helper@official KEY=VALUE.
+
+/reload to pick up changes
+```
+
+The line held a secret and another value. The secrets file is written first, and then `claude-plugins.json` could not be written. The plugin is installed and the secret is saved. The second line names the options and the file, and the third line gives the failure. The row gets the reason of the failure, and the severity is `warning`. After you repair the file, `configure` saves the rest. No line shows a value.
+
 ### Success with soft-dep markers
 
 <!-- catalog-state: success-with-soft-dep -->
@@ -1078,20 +1151,6 @@ A plugin operation has failed.
 
 A server of the plugin uses a Claude Code MCP feature that the active MCP implementation cannot run. Neither implementation runs a `ws` transport, the host-only types `sse-ide`, `ws-ide`, `sdk` and `claudeai-proxy`, `headersHelper`, a truthy `oauth.xaa`, or a leading `~`, `~/` or `~\` in a stdio server's `command` or in an `args` element. A leading `${NAME:-…}` reference whose default starts that way counts too. Claude Code passes such a value through literally, but both implementations replace a leading `~` with the home directory, and pi-mcp-adapter does so after it interpolates the value, so no written form keeps the value literal. `info` names such a server as `(unsupported command ~)` or `(unsupported args ~)`. Pi's built-in MCP cannot run an `sse` transport, and pi-mcp-adapter cannot run `bareElicitationCapability: true`. With no MCP implementation active, only a feature that neither implementation runs blocks a server. The resolver gives the partially-available arm, so a normal install refuses before any write. The row carries the one aggregate `{unsupported mcp}` token, however many servers are affected, and the `--partial` hint. With `--partial`, the install writes every other component and every other server. It leaves each affected server out whole, and the record then derives `(partially-installed)`. `info` names each server that was left out, with the feature that blocks it. A per-tool `permission_policy` or a non-empty `toolPermissions` does not block; the server installs and the command warns that the rules are not enforced. A server config that Claude Code's own schema rejects is a different case. Written inline in `plugin.json` or the marketplace entry, it is a structural defect, and the plugin is `(unavailable) {malformed mcp}`. Inside `.mcp.json` or a file that `mcpServers` names, it is skipped silently, and the other servers install (D-CF6-02).
 
-### Failure -- required option not set (partially-available, D-PG10-06)
-
-<!-- catalog-state: failure-options-not-set -->
-
-```text
-A plugin operation has failed.
-
-● official [user]
-  ⊖ helper (partially-available) {options not set}
-    Re-run with --partial to install the supported components.
-```
-
-An option in the plugin's `userConfig` has `required: true` and no `default`. The resolver gives the partially-available arm, so a normal install refuses before any write. The row carries the `{options not set}` token and the `--partial` hint. With `--partial`, the install delivers every option that has a default, leaves each required option without one unset, and the record then derives `(partially-installed)`. `info` names the keys of the unset options. Claude Code's own install does not refuse here; it reports the options that are not yet set. This refusal is the project's safety rule for a required option (D-PG10-06), not a parity claim.
-
 ### Workflow plus unsupported-kind rejection (WINV-04)
 
 <!-- catalog-state: workflow-plus-unsupported-rejection -->
@@ -1119,7 +1178,40 @@ A plugin operation has failed.
   ⊘ helper (unavailable) {unsupported source}
 ```
 
-The plugin has a structural defect (e.g. a missing source directory), so the resolver verdict is the `unavailable` arm -- `--partial` cannot degrade-install a structural defect (SEV-02 / D-69-03 / D-70-02). The row carries NO `--partial` hint trailer, but it still renders at `error` severity (so the leading summary line fires) because an install failure must read as an error, not a benign info row. The `unavailable` variant has no `scope` field (SNM-11) so the plugin row carries no bracket; the reason names the structural defect. No reload-hint (nothing landed). This install-failure error stamp is caller-stamped on the row by `composeUnavailableMessage`; the SAME `unavailable` variant continues to render at info on the list surface, where rows omit `severity`. A plugin with unsupported components and no supported component resolves to the same arm (D-NSC-01). Its row has the same shape, with no hint and `error` severity, and its brace holds each kind's own reason, for example `{lsp}`.
+The plugin has a structural defect (e.g. a missing source directory), so the resolver verdict is the `unavailable` arm -- `--partial` cannot degrade-install a structural defect (SEV-02 / D-69-03 / D-70-02). The row carries NO `--partial` hint trailer, but it still renders at `error` severity (so the leading summary line fires) because an install failure must read as an error, not a benign info row. The `unavailable` variant has no `scope` field (SNM-11) so the plugin row carries no bracket; the reason names the structural defect. No reload-hint (nothing landed). This install-failure error stamp is caller-stamped on the row by `composeNotInstallableMessage`; the SAME `unavailable` variant continues to render at info on the list surface, where rows omit `severity`. A plugin with unsupported components and no supported component resolves to the same arm (D-NSC-01). Its row has the same shape, with no hint and `error` severity, and its brace holds each kind's own reason, for example `{lsp}`.
+
+### Failure -- already installed, with options that are not set (D-PO3-02)
+
+<!-- catalog-state: failure-already-installed-with-unset-options -->
+
+```text
+A plugin operation has failed.
+
+● official [user]
+  ⊘ helper (failed) {already installed}
+    cause: Plugin "helper" is already installed in marketplace "official".
+
+2 userConfig options not yet set (1 required) -- run /claude:plugin configure helper@official KEY=VALUE.
+```
+
+An install of a plugin that is already installed fails, and its result still counts the options that are not set. The record of the scope says which options the plugin declares. When the record or its options cannot be read, the line is absent.
+
+### Failure -- already installed, with option values (D-PO3-03)
+
+<!-- catalog-state: failure-already-installed-with-config -->
+
+```text
+A plugin operation has failed.
+
+● official [user]
+  ⊘ helper (failed) {already installed}
+    cause: Plugin "helper" is already installed in marketplace "official".
+
+Configuration saved. Run /reload to use the new values.
+1 userConfig option not yet set -- run /claude:plugin configure helper@official KEY=VALUE.
+```
+
+The values are saved although the plugin was not installed again, as in Claude Code. The row keeps its one reason and its severity `error` in every case. When the values are refused, the lines of the refusal stand in the place of the first line. An install that only adds a declaration (LAYER-05) gets the same lines under its `(skipped)` row. That row keeps its one reason too, and its severity becomes `warning` when the values are not saved.
 
 ### Failure -- runtime error with cause chain
 
@@ -1137,7 +1229,7 @@ A plugin operation has failed.
 
 A command whose scope state lock is lost while it runs (another process removed or took the lock, or its refresh failed) fails the same way instead of crashing Pi. Its cause reads `The <scope> scope state lock (<lock path>) was lost before the operation finished. Run the command again.`, and the command does not save `state.json` after the loss (D-06).
 
-A skill or command is refused when the staged file would not hold the author's frontmatter keys, tool limits and `agent` (D-RG17-09). Install writes plugin options, paths and names into the file, and one of them can change a key, or change what a YAML alias in the block reads. Its cause reads `skill "<name>" cannot be staged, because writing plugin options, paths and names into its frontmatter would change its keys, its tool limits or its agent`, or `command "<name>"` in place of the skill. When the filled frontmatter does not parse, the YAML error follows this text as the next link of the chain. `install` fails the same way as above, and nothing of the plugin is installed. `enable` fails the same way, and the plugin stays disabled. `update` and `reinstall` show `(failed) {unreadable}` with the same cause, and both keep the earlier install (D-RG17-15). `fillSkillSource` in `extensions/pi-claude-marketplace/domain/skill-source-frontmatter.ts` builds the text, and `test/domain/skill-source-frontmatter.test.ts` locks it.
+A skill or command is refused when the staged file would not hold the author's frontmatter keys, tool limits and `agent` (D-RG17-09). Install writes paths and names into the file and no option value (D-PO2-06), and a path or a name can change a key, or change what a YAML alias in the block reads. Its cause reads `skill "<name>" cannot be staged, because writing paths and names into its frontmatter would change its keys, its tool limits or its agent`, or `command "<name>"` in place of the skill. When the filled frontmatter does not parse, the YAML error follows this text as the next link of the chain. `install` fails the same way as above, and nothing of the plugin is installed. `enable` fails the same way, and the plugin stays disabled. `update` and `reinstall` show `(failed) {unreadable}` with the same cause, and both keep the earlier install (D-RG17-15). `fillSkillSource` in `extensions/pi-claude-marketplace/domain/skill-source-frontmatter.ts` builds the text, and `test/domain/skill-source-frontmatter.test.ts` locks it.
 
 ### Failure with rollback-partial children
 
@@ -1588,7 +1680,7 @@ A plugin of the `anthropic-plugin-directory` marketplace never installs at a rel
   ● linter v3.0.0 (installed) {already installed, dependency promoted}
 ```
 
-`linter` was recorded as another plugin's dependency, and the user then installed it by name. Nothing is materialized: the record already holds the plugin's artifacts, so the command changes exactly one thing -- the record now says the user asked for it -- and writes the plugin's key into the desired-state config, the same declaration a fresh install by name makes (D-04-02). The row is `installed` because the desired state IS reached, and its brace names both facts: `{already installed}` says the record was here before, `{dependency promoted}` says what this command did to it. Neither token alone would do. `{already installed}` on its own is the refusal row above, `(failed) {already installed}`, and a row that changed state cannot borrow a failure's bytes -- `error` means the operation was not carried out. Severity `info`; no reload-hint, because nothing on disk moved. A plugin asked for by name is enabled, so when the dependency had been disabled the same command also re-materializes it the way `enable` does: the record keeps its version and is enabled again, its declaration carries `enabled: true` exactly as an enable writes it, and the row is this same row followed by the `/reload to pick up changes` trailer, because artifacts reached disk. A plugin already recorded as a direct install is not promoted and still gets the refusal. A promotion resolves no version: `install` takes none at the command line, and the orchestrator option that pins one (`pinVersionOverride`) is refused on this arm, because `update` and `reinstall` are the verbs that act on versions. A dependency whose record is partially installed is promoted only with `--partial`, the consent every partial install needs; without the flag it gets the refusal too. On a fully-supported record `--partial` changes nothing, and `--map-model` has no bearing on a promotion in either direction.
+`linter` was recorded as another plugin's dependency, and the user then installed it by name. Nothing is materialized: the record already holds the plugin's artifacts, so the command changes exactly one thing -- the record now says the user asked for it -- and writes the plugin's key into the desired-state config, the same declaration a fresh install by name makes (D-04-02). The row is `installed` because the desired state IS reached, and its brace names both facts: `{already installed}` says the record was here before, `{dependency promoted}` says what this command did to it. Neither token alone would do. `{already installed}` on its own is the refusal row above, `(failed) {already installed}`, and a row that changed state cannot borrow a failure's bytes -- `error` means the operation was not carried out. Severity `info`; no reload-hint, because nothing on disk moved. A plugin asked for by name is enabled, so when the dependency had been disabled the same command also re-materializes it the way `enable` does: the record keeps its version and is enabled again, its declaration carries `enabled: true` exactly as an enable writes it, and the row is this same row followed by the `/reload to pick up changes` trailer, because artifacts reached disk. A plugin already recorded as a direct install is not promoted and still gets the refusal. A promotion resolves no version: `install` takes none at the command line, and the orchestrator option that pins one (`pinVersionOverride`) is refused on this arm, because `update` and `reinstall` are the verbs that act on versions. A dependency whose record is partially installed is promoted only with `--partial`, the consent every partial install needs; without the flag it gets the refusal too. On a fully-supported record `--partial` changes nothing.
 
 ______________________________________________________________________
 
@@ -3242,14 +3334,14 @@ A marketplace operation has failed.
 
 ### Failure -- unsupported source (ATTR-07)
 
-Triggered when the parsed source kind is `unknown` (e.g. an SSH `git@...` URL) or a valid-but-unimplemented kind (`url` / `git-subdir` / `npm`) -- `UnsupportedSourceError`. Pre-clone, pre-name failure: the subject is the user-typed source string. Severity `error`; no reload-hint.
+Triggered when `marketplace add` cannot read the typed source, or does not take its form -- `UnsupportedSourceError`. Examples are an `ssh://` or a `git://` address, an `http://` address of a `.json` catalog, and a commit id with capital letters after `#`. An SSH address of the form `git@host:path` and the `https` address of a git repository are accepted. Pre-clone, pre-name failure: the subject is the user-typed source string. Severity `error`; no reload-hint.
 
 <!-- catalog-state: add-unsupported-source -->
 
 ```text
 A marketplace operation has failed.
 
-⊘ git@github.com:foo/bar.git [user] (failed) {unsupported source}
+⊘ ssh://github.com/foo/bar.git [user] (failed) {unsupported source}
 ```
 
 ### Failure -- source missing (ATTR-07)
@@ -3509,15 +3601,19 @@ ______________________________________________________________________
 
 ## `/claude:plugin info <plugin>@<marketplace>`
 
-Read-only detail surface. Renders the install-cascade always-marketplace-header form (mirrors `install`'s shape per INFO-02) with a per-plugin row at 2-space indent, optional description block hard-wrapped at col 4 / 66-col text width, then either per-kind component lists (sorted: `agents`, `commands`, `mcp`, `skills`, `workflows`) followed by an optional `requires:` line (ADET-01) and an optional `dependencies:` line LAST, OR the `components: not resolved` marker (INFO-05), itself followed by the same optional `dependencies:` line on the cold git-source row (D-01-32). INFO-02 + INFO-05 + INFO-07 lock the full state set below.
+Read-only detail surface. Renders the install-cascade always-marketplace-header form (mirrors `install`'s shape per INFO-02) with a per-plugin row at 2-space indent, optional description block hard-wrapped at col 4 / 66-col text width, then either per-kind component lists (sorted: `agents`, `commands`, `mcp`, `skills`, `workflows`) followed by an optional `requires:` line (ADET-01), an optional `dependencies:` line, and an optional `options:` line (D-PO3-06), OR the `components: not resolved` marker (INFO-05), itself followed by the same optional `dependencies:` line on the cold git-source row (D-01-32). INFO-02 + INFO-05 + INFO-07 lock the full state set below.
 
-Severity routing: every success state (installed / available / unavailable / installed-both-scopes / state-only-installed-both-scopes / state-only-installed / state-only-partially-installed / state-only-disabled-with-components / installed-with-missing-companion / installed-with-every-companion / partially-installed-with-mcp-status / installed-with-mcp-pending-approval / installed-with-mcp-not-loaded / installed-both-scopes-mcp-overridden) is `info` severity (no second arg to `ctx.ui.notify`); the `state-only-fetch-skipped` and `disabled-fetch-skipped` notes are the two `warning` states on this surface (the user asked for a fetch and the command did not do it); the three `(failed)` states (`{marketplace not added}` missing-marketplace, `{marketplace not added}` --scope mismatch, `{not in manifest}` missing-plugin with NO installation record) route to `error`. No reload-hint fires on any state (info surfaces are read-only per SNM-33).
+Severity routing: every success state (installed / available / unavailable / installed-both-scopes / state-only-installed-both-scopes / state-only-installed / state-only-partially-installed / state-only-disabled-with-components / installed-with-missing-companion / installed-with-every-companion / partially-installed-with-mcp-status / installed-with-mcp-pending-approval / installed-with-mcp-not-loaded / installed-both-scopes-mcp-overridden / installed-with-options) is `info` severity (no second arg to `ctx.ui.notify`); the `state-only-fetch-skipped` and `disabled-fetch-skipped` notes are the two `warning` states on this surface (the user asked for a fetch and the command did not do it); the three `(failed)` states (`{marketplace not added}` missing-marketplace, `{marketplace not added}` --scope mismatch, `{not in manifest}` missing-plugin with NO installation record) route to `error`. No reload-hint fires on any state (info surfaces are read-only per SNM-33).
 
-Component lines (RMV-04, INFO-11, closed-catalog amendment): an installed row of any source kind takes its component lines from the installation record, not from the plugin's current files. So the lines show what the install put in place, also after the plugin's files change. They use the Pi-generated installed names: `<plugin>-<skill>` for skills, `<plugin>:<command>` for commands, and `pi-claude-marketplace-<plugin>-<agent>` for agents (D-96-01). The `hooks:` block, the `mcp:` line with its unset variables, the `requires:` line, and the note about unset required options come from the record too. The status and the reasons come from the record as well, as `list` shows them, so a change to the plugin's files changes neither; a failure to read the plugin's files adds its reason after the record's. The description and the notes about the plugin's files still come from the marketplace catalog. A plugin that is not installed shows the source names from its files. The example blocks below show the layout of each state; their component names are only examples.
+Component lines (RMV-04, INFO-11, closed-catalog amendment): an installed row of any source kind takes its component lines from the installation record, not from the plugin's current files. So the lines show what the install put in place, also after the plugin's files change. They use the Pi-generated installed names: `<plugin>-<skill>` for skills, `<plugin>:<command>` for commands, and `pi-claude-marketplace-<plugin>-<agent>` for agents (D-96-01). The `hooks:` block, the `mcp:` line with its unset variables, the `requires:` line, and the `options:` line come from the record too. The status and the reasons come from the record as well, as `list` shows them, so a change to the plugin's files changes neither; a failure to read the plugin's files adds its reason after the record's. The description and the notes about the plugin's files still come from the marketplace catalog. A plugin that is not installed shows the source names from its files. The example blocks below show the layout of each state; their component names are only examples.
 
-Shared workflow folder note (WISO-05, D-SI-02, closed-catalog amendment): the block of an enabled project plugin that has workflows ends its record notes with one `note:` line while this project's `.pi/workflows` folder is your user workflow folder. The line reads `workflows show in every project: this project's .pi/workflows folder is your user workflow folder. To fix it, uninstall the plugin at project scope and install it at user scope.` When the extension cannot tell whether the two are one folder, the line starts with `workflows may show in every project: it is not clear whether this project's .pi/workflows folder is your user workflow folder.` and gives the same fix. The line comes from the installation record, after the note about unset required options, so it also shows for a plugin that the marketplace no longer lists. A user-scope, disabled, or not installed plugin never shows it. It does not change the severity.
+Options line (D-PO3-06, closed-catalog amendment): the block of a plugin that declares options has one `options:` line at 4-space indent, after the `dependencies:` line and before the first `note:` line. It names each option in the order of the declaration, with its state in brackets. For an installed plugin, the options come from the installation record. For a plugin that is not installed, they come from its files, and a value that you saved before counts. The words are those of the list that `configure` shows (see [Plugin options](#plugin-options-d-po3-05)): `required` or `optional`, then `sensitive` for a sensitive option, then `set`, `not set`, or `not usable`. When the saved values cannot be read, the reason stands in place of the state. The line shows no saved value and no default, and `set` stands for a sensitive option too. A plugin without options has no such line, and neither has a plugin whose files are not read (`components: not resolved`) or a record whose options do not parse (D-PG10-25). The line does not wrap, and it does not change the severity.
 
-Companion line (ADET-01, closed-catalog amendment): a resolved row whose components need a companion shows a `requires: <list>` line at 4-space indent. Agents need `pi-subagents`, MCP servers need the implementation that runs every server (`mcp` for either, `pi-mcp-adapter`, or `builtin mcp`), and workflows need `pi-dynamic-workflows`. These names are the same names that the `{requires <name>}` markers on `install` and `list` use. The line sits after the per-kind component lines and before the `dependencies:` line, so `dependencies:` stays the last data line and every `note:` line still follows it. The companions are sorted by name (so `builtin mcp` and `mcp` come before the `pi-` names), and each one shows at most once. A companion that the soft-dependency probe does not find loaded carries a `(missing)` tag after its name. The MCP entry carries the tag exactly when the row's D-MB-07 marker would show. A plugin whose every server both implementations block gets no MCP entry. The line does not show when no component needs a companion, and it never shows on a `components: not resolved` row. It still shows on a `(disabled)` row, because a disabled record keeps its component inventory (ENBL-18): the line states what the plugin needs, and not whether its runtime is running. The plugin row carries no `{requires ...}` brace, and the `(missing)` tag does not change the severity of any state. The info command takes the probe and stamps the entries on the row; the renderer only formats them.
+Shared workflow folder note (WISO-05, D-SI-02, closed-catalog amendment): the block of an enabled project plugin that has workflows ends its record notes with one `note:` line while this project's `.pi/workflows` folder is your user workflow folder. The line reads `workflows show in every project: this project's .pi/workflows folder is your user workflow folder. To fix it, uninstall the plugin at project scope and install it at user scope.` When the extension cannot tell whether the two are one folder, the line starts with `workflows may show in every project: it is not clear whether this project's .pi/workflows folder is your user workflow folder.` and gives the same fix. The line comes from the installation record, so it also shows for a plugin that the marketplace no longer lists. A user-scope, disabled, or not installed plugin never shows it. It does not change the severity.
+
+Agent grant note (D-PO5-04, closed-catalog amendment): the block of an enabled plugin has one `note:` line for each server whose tools one of its agents does not get as it asks, because the server runs without an entry. The line names the agent, as in `agent "demo:runner"`, and goes on with the words of the notice after the scope: `does not get these tools of the server "<server>": <tools>.` or `does not get the server "<server>", because the agent denies one or more of its tools.`, the reason, and the agent override to write. See [MCP tools of an agent left out](#mcp-tools-of-an-agent-left-out-d-po5-04). The lines come from the agents index of the block's scope, so they say what the agent files hold now, and they stand before the shared workflow folder note. When the index cannot be read, the block has no such line. It does not change the severity.
+
+Companion line (ADET-01, closed-catalog amendment): a resolved row whose components need a companion shows a `requires: <list>` line at 4-space indent. Agents need `pi-subagents`, MCP servers need the implementation that runs every server (`mcp` for either, `pi-mcp-adapter`, or `builtin mcp`), and workflows need `pi-dynamic-workflows`. These names are the same names that the `{requires <name>}` markers on `install` and `list` use. The line sits after the per-kind component lines and before the `dependencies:` line, and the `options:` and `note:` lines follow `dependencies:`. The companions are sorted by name (so `builtin mcp` and `mcp` come before the `pi-` names), and each one shows at most once. A companion that the soft-dependency probe does not find loaded carries a `(missing)` tag after its name. The MCP entry carries the tag exactly when the row's D-MB-07 marker would show. A plugin whose every server both implementations block gets no MCP entry. The line does not show when no component needs a companion, and it never shows on a `components: not resolved` row. It still shows on a `(disabled)` row, because a disabled record keeps its component inventory (ENBL-18): the line states what the plugin needs, and not whether its runtime is running. The plugin row carries no `{requires ...}` brace, and the `(missing)` tag does not change the severity of any state. The info command takes the probe and stamps the entries on the row; the renderer only formats them.
 
 MCP server name (ANAME-01, D-MSN-01, closed-catalog amendment): the `mcp:` line shows each server under the name that the active MCP implementation registers it under. Under pi-mcp-adapter, that name is the server's key in `mcp-adapter.json`, `plugin_<plugin>_<server>_`. Under Pi's built-in MCP, it is the registered name, `plugin_<plugin>_<server>`, with no `_` at the end. In both names, each character of the plugin name and of the server name that is not a letter, a digit, `_`, or `-` becomes `_`. With no MCP implementation active, the line shows the name Claude Code gives the server, `plugin:<plugin>:<server>`. Every server on the line uses the same form: a written server, a server that a partial install leaves out, and a server of a plugin that is not installed. The servers stay in the order of their Claude Code names under every implementation. In the JSON output, `name` always holds the Claude Code name, and `registeredName` holds the implementation's name (`docs/json-output.md`).
 
@@ -3538,7 +3634,7 @@ MCP server status (ASTAT-01, ASTAT-02, closed-catalog amendment): on an `(instal
 
 `cached, connects on first use` and `not connected` are the resting states of a lazy or lazy-keep-alive server that has not connected yet. They are not failures. `failed` shows only while the adapter holds the server in its failure backoff. Claude Code's status text says `not connected` for a failed server. Here `failed` takes the word from Claude Code's `/mcp` panel, because the adapter keeps a failure apart from a server it never discovered (D-06-01). The cached state uses a comma, because a second pair of parentheses inside the server's parentheses would read badly (D-06-02). `pending approval` covers all three project-trust block reasons: the project is not trusted, approval is required, or approval was denied. The adapter's own panel shows which one (D-06-04). `status unknown` means that no MCP implementation is active, or that pi-mcp-adapter has not published in this session, last sent its empty session-start or shutdown snapshot, or sent a malformed snapshot or one of a newer version. pi-mcp-adapter 5.2.0 sends an empty snapshot at every session start. In a session where every server is lazy or lazy-keep-alive, no server comes from a project file and every tool list is cached, it sends nothing more until the first MCP use (a tool call, `/mcp` or `/mcp-adapter`). So `status unknown` is the normal reading in such a session until the first MCP use (D-06-06, D-06-06a). `not loaded` shows for a plugin installed in this session that the adapter has not read yet (a `/reload` loads it). `(disabled)` rows (ENBL-08), not-installed rows, left-out servers, servers that the installation record does not list, and `components: not resolved` rows show no state (D-06-08). The state never changes the severity, and info adds no remedy, tool count, failure age or block reason (D-06-04, D-06-05, D-06-10). The info command stamps the state on each server; the renderer only formats it.
 
-Under Pi's built-in MCP, info reads the state from the servers and tools that Pi lists when info runs, because Pi gives an extension no connection state (P2-DC-10). The server's name in Pi is its registered name, `plugin_<plugin>_<server>`. Info connects no server. The checks run in the order of the table, and the first one that matches gives the state:
+Under Pi's built-in MCP, info reads the state from the servers and tools that Pi lists when info runs (P2-DC-10). The server's name in Pi is its registered name, `plugin_<plugin>_<server>`. Info connects no server. The checks run in the order of the table, and the first one that matches gives the state:
 
 | Pi's built-in MCP state                                                                          | Shown text                    |
 | ------------------------------------------------------------------------------------------------ | ----------------------------- |
@@ -3551,7 +3647,7 @@ Under Pi's built-in MCP, info reads the state from the servers and tools that Pi
 | a registered server with no tool yet                                                             | `not connected`               |
 | a server that Pi does not list as registered                                                     | `not loaded`                  |
 
-`project not trusted` shows because this extension registers no project server while Pi does not trust the project (D-MB-09). The `mcp.json` files are the user's file and, while Pi trusts the project, the project's `.pi/mcp.json`. Pi runs the `mcp.json` server in place of the plugin server. `disabled` means that the user turned the server off for this session in Pi's `/mcp` manager. `not connected` covers a server that is still connecting, failed, waits for a sign-in, or offers no tool, because Pi does not tell these apart. `status unknown` shows when Pi's MCP registry or tool list cannot be read when info runs, for example because a tool that another extension registered cannot be read. Info still shows the plugin, and the reason goes to the debug log (BLT-05). `not loaded` shows when Pi refused the registration, when the plugin was installed, enabled, or updated after the session started (a `/reload` loads it), or when another installation record of this extension holds the same registered name. It also shows when this extension does not register the server because a variable in its `command` or `args` resolves to a value that starts with `~` (BLT-02). No example block below shows a built-in state, because the render is the same: only the state text differs, and the server's name, which has no `_` at the end (D-MSN-01).
+`project not trusted` shows because this extension registers no project server while Pi does not trust the project (D-MB-09). The `mcp.json` files are the user's file and, while Pi trusts the project, the project's `.pi/mcp.json`. Pi runs the `mcp.json` server in place of the plugin server. `disabled` means that the user turned the server off for this session in Pi's `/mcp` manager. `not connected` covers a server that is still connecting, failed, waits for a sign-in, or offers no tool. Info does not tell these apart. Not built yet (`mcp.behavior.failed-server-is-named`). `status unknown` shows when Pi's MCP registry or tool list cannot be read when info runs, for example because a tool that another extension registered cannot be read. Info still shows the plugin, and the reason goes to the debug log (BLT-05). `not loaded` shows when Pi refused the registration, when the plugin was installed, enabled, or updated after the session started (a `/reload` loads it), or when another installation record of this extension holds the same registered name. It also shows when this extension does not register the server because a variable in its `command` or `args` resolves to a value that starts with `~` (BLT-02). No example block below shows a built-in state, because the render is the same: only the state text differs, and the server's name, which has no `_` at the end (D-MSN-01).
 
 ### Success -- installed single scope
 
@@ -3619,9 +3715,9 @@ The plugin ships a workflow script that the command will not admit. The row show
     note: workflow script "roll.js" in "workflows" will be refused: roll.js calls `Math.random`, which the workflow engine refuses as nondeterministic
 ```
 
-### Success -- a workflow script the engine will refuse to load (WGATE-01)
+### Success -- a workflow script the engine will refuse to run (WGATE-01)
 
-The plugin ships a workflow script that the command installs and that the host workflow engine will then refuse to load. The script is admitted, so its command name shows on the `workflows:` line like any other; the `note:` line for it names the script, the directory that holds it, and the engine check that will refuse it, so the author can fix the script before they install it. The wording is in the FUTURE tense, because this surface writes nothing: it states what WOULD happen. The directory shows as its name alone and never as a full path, so the row does not disclose where the user's home directory is (NFR-9) and its bytes do not change from one machine to another. A `note:` line does not change the severity of the row: it is a statement about one file, and not a failure of the read. Severity `info`; no reload-hint (read-only surface).
+The plugin ships a workflow script that the command installs and that the host workflow engine will then refuse to run. The script is admitted, so its command name shows on the `workflows:` line like any other; the `note:` line for it names the script, the directory that holds it, and the engine check that will refuse it, so the author can fix the script before they install it. The wording is in the FUTURE tense, because this surface writes nothing: it states what WOULD happen. The directory shows as its name alone and never as a full path, so the row does not disclose where the user's home directory is (NFR-9) and its bytes do not change from one machine to another. A `note:` line does not change the severity of the row: it is a statement about one file, and not a failure of the read. Severity `info`; no reload-hint (read-only surface).
 
 <!-- catalog-state: installed-with-workflow-gate-note -->
 
@@ -3632,7 +3728,7 @@ The plugin ships a workflow script that the command installs and that the host w
     skills: commit-summary
     workflows: commit-commands:changelog, commit-commands:greet
     requires: pi-dynamic-workflows
-    note: workflow script "greet.js" in "workflows" would be installed but the engine will refuse to load it: the engine refuses at its check 9 -- `meta.description` must be a non-empty string, and `meta.model` (a string) and `meta.phases` (an array of objects each carrying a string `title`) must match those shapes wherever they are declared
+    note: workflow script "greet.js" in "workflows" would be installed but the engine will refuse to run it: the engine refuses at its check 9 -- `meta.description` must be a non-empty string, and `meta.model` (a string) and `meta.phases` (an array of objects each carrying a string `title`) must match those shapes wherever they are declared
 ```
 
 ### Success -- a workflow script that runs an agent type the plugin does not install (PG-WF-02)
@@ -3989,7 +4085,7 @@ A structurally malformed plugin resolves to `unavailable`. Structural errors inc
 
 A partially available plugin has typed unsupported kinds and at least one supported component. These kinds include `lspServers`, other unsupported components, supported subsets of `hooks.json`, and `mcpServers` when a server uses a Claude Code MCP feature that the active MCP implementation cannot run (with none active, a feature that neither implementation runs). The row uses the `⊖` glyph and the `(partially-available)` status (D-71-03 / PHOOK-03). After installation, the inventory row renders `(partially-installed)`.
 
-Each row has one closed-set reason block. An unavailable row uses `narrowResolverNotes`. It gives `{unsupported source}` or `{malformed mcp}` for a structural defect, and the kinds' own reasons when every note names an unsupported kind (D-NSC-01). The partial arm uses `narrowUnsupportedKinds` for `{unsupported hooks}`, `{lsp}`, `{unsupported mcp}`, `{options not set}`, or `{unsupported component}`.
+Each row has one closed-set reason block. An unavailable row uses `narrowResolverNotes`. It gives `{unsupported source}` or `{malformed mcp}` for a structural defect, and the kinds' own reasons when every note names an unsupported kind (D-NSC-01). The partial arm uses `narrowUnsupportedKinds` for `{unsupported hooks}`, `{lsp}`, `{unsupported mcp}`, or `{unsupported component}`.
 
 The example shows malformed `hooks.json`, so the row remains `⊘ (unavailable)`. Sources without a readable materialized tree use `componentsResolved: false`. Component-read failures also use that value. Then the renderer writes `components: not resolved` instead of the component list. For a path source or warm git source, the renderer tries to enumerate components for both non-installable states. It sets `componentsResolved` to `true` when that read succeeds.
 
@@ -4018,18 +4114,48 @@ The plugin declares two MCP servers. The `live` server uses the `ws` transport, 
     requires: mcp
 ```
 
-### Not installed -- a required option is not set (D-PG10-06)
+### Not installed -- a required option is not set (D-PO3-01)
 
-An option in the plugin's `userConfig` has `required: true` and no `default`, so the plugin is `(partially-available)` with the `{options not set}` reason, the token that install and `list` give for the same plugin. A reason token cannot hold a key, so one `note:` line names each unset option key, in the order the manifest declares them, after any other note. It names keys only, never a default or a value. An installed plugin shows the same line under `(partially-installed)`. An install with `--partial` installs the plugin with those options unset. Severity `info`; no reload-hint (read-only surface).
+An option in the plugin's `userConfig` has `required: true` and no `default`. The plugin is `(available)` all the same, because an option without a value never changes the verdict, and it installs without `--partial`. The `options:` line shows the options that the plugin's files declare, and a value that you saved before counts (D-PO3-06). A saved value that does not fit is `not usable` there, without a note. Severity `info`; no reload-hint (read-only surface).
 
-<!-- catalog-state: partially-available-with-unset-options -->
+<!-- catalog-state: available-with-unset-options -->
 
 ```text
 ● community-mp [user] <no autoupdate>
-  ⊖ deploy-tools v1.0.0 (partially-available) {options not set}
+  ○ deploy-tools v1.0.0 (available)
     Deployment tools for everyday releases.
     skills: deploy
-    note: required options "token", "region" have no default, so they are not set
+    options: token (required, not set), region (required, not set)
+```
+
+### Installed -- a plugin with options (D-PO3-06)
+
+The `options:` line names each option that the plugin declared when it was installed, and says whether it is set. An option is set when the user's `claude-plugins.json` or `claude-plugins.secrets.json` holds a value for it that fits and is not empty. A default alone sets no option, so `mode` is not set here although it has a default. Severity `info`; no reload-hint (read-only surface).
+
+<!-- catalog-state: installed-with-options -->
+
+```text
+● community-mp [user] <no autoupdate>
+  ● deploy-kit v1.0.0 (installed)
+    Deployment tools for everyday releases.
+    skills: deploy
+    dependencies: helper@community-mp
+    options: url (required, set), mode (optional, not set), token (required, sensitive, not set)
+```
+
+### Installed -- a saved option value does not fit (D-PO1-08)
+
+The option is `not usable` on the `options:` line, and a note gives the reason. The `note:` line has one sentence for each refused option, in the order the manifest declares them. A sentence names the key and the rule of the option, never the saved value (D-PO1-09). When the saved values cannot be read, the row shows `{unreadable}`, and the line starts with one sentence for each file that cannot be read, `claude-plugins.json` first. Such a sentence has the option keys that wait for the file, and the reason. Only sensitive options wait for `claude-plugins.secrets.json` (D-PO4-02). A disabled plugin shows the same reason and line. Severity `info`; no reload-hint (read-only surface).
+
+<!-- catalog-state: installed-with-refused-option -->
+
+```text
+● community-mp [user] <no autoupdate>
+  ● deploy-kit v1.0.0 (installed) {invalid options}
+    Deployment tools for everyday releases.
+    skills: deploy
+    options: count (optional, not usable)
+    note: count: It takes a number between 1 and 5.
 ```
 
 ### Installed -- an MCP server's variables (AVAR-04, AVAR-05)
@@ -4379,7 +4505,7 @@ A marketplace operation has failed.
 
 ### Invalid config abort (CFG-03 -- Pitfall 53-1)
 
-A `claude-plugins.json` (or `claude-plugins.local.json`) that is malformed, unparseable, or schema-invalid. The orchestrator routes the scope through a structured `(failed) {invalid manifest}` row and does NOT call `planReconcile` for it -- invalid input is NEVER silently coerced to an empty desired state (which would otherwise render as a mass-uninstall pending list). The row body carries the file BASENAME (never the absolute path -- RESEARCH Security Threat Pattern "Information disclosure" T-53-02-02). One failed child row, named by the same basename, carries the read, parse or schema error as its cause, with every absolute path removed (I5). Severity `error`; summary line prepended.
+A `claude-plugins.json` (or `claude-plugins.local.json`) that is malformed, unparseable, or schema-invalid. The orchestrator routes the scope through a structured `(failed) {invalid manifest}` row and does NOT call `planReconcile` for it -- invalid input is NEVER silently coerced to an empty desired state (which would otherwise render as a mass-uninstall pending list). The row body carries the file BASENAME (never the absolute path -- RESEARCH Security Threat Pattern "Information disclosure" T-53-02-02). One failed child row, named by the same basename, carries the read, parse or schema error as its cause, with every absolute path removed (I5). A parse error reads `JSON parse failed at line <L>, column <C>`, or `JSON parse failed: the file ends too early`, or only `JSON parse failed` when the parser gives no position. It never quotes the file, because the file can hold a saved option value (D-PO1-09). Severity `error`; summary line prepended.
 
 <!-- catalog-state: invalid-config-abort -->
 
@@ -4388,7 +4514,7 @@ Some operations have failed.
 
 ⊘ claude-plugins.json [project] (failed) {invalid manifest}
   ⊘ claude-plugins.json (failed) {invalid manifest}
-    cause: JSON parse failed: Expected property name or '}' in JSON at position 1 (line 1 column 2)
+    cause: JSON parse failed at line 1, column 2
 ```
 
 ### A layer declares a plugin without its marketplace (LAYER-06)
@@ -4716,7 +4842,7 @@ Reconcile: 1 warning
 
 ### Load or apply warning, a plugin whose recorded options do not parse (D-PG10-25)
 
-An enabled plugin whose install record holds its options in a form that does not parse, for example after a hand edit. The extension does not guess at the options: it refuses every part of the plugin that names one. Pi's built-in MCP does not register such a server, pi-mcp-adapter gets the server's `mcp-adapter.json` entry with `"disabled": true`, an exec-form hook that names an option fails as unreadable, and no option variable is set. The row is `(failed)` at `warning` severity with `{unreadable}`, and its `cause:` line names the parse failure and the remedy. It follows the delisted rows, and a plugin this pass already reported, uninstalled, or disabled gets none. A disabled plugin gets no row. The row returns at each new session until an `enable`, a `reinstall`, or an `update` that restages writes the options again. The cause line names `disable` and `enable`, which keep the plugin's data. `list` and `info` show the same fault as `{unreadable}` on the plugin's row, after any other reason, a disabled row included. The trailing tally counts the row as one warning; no reload-hint.
+An enabled plugin whose install record holds its options in a form that does not parse, for example after a hand edit. The extension does not guess at the options: it refuses every part of the plugin that names one. Pi's built-in MCP does not register such a server, pi-mcp-adapter gets the server's `mcp-adapter.json` entry with `"disabled": true`, an exec-form hook that names an option fails as unreadable, a skill or a command that names one does not start, an agent keeps the reference in its text (D-PO2-07), and no option variable is set. The row is `(failed)` at `warning` severity with `{unreadable}`, and its `cause:` line names the parse failure and the remedy. It follows the delisted rows, and a plugin this pass already reported, uninstalled, or disabled gets none. A disabled plugin gets no row. The row returns at each new session until an `enable`, a `reinstall`, or an `update` that restages writes the options again. The cause line names `disable` and `enable`, which keep the plugin's data. `list` and `info` show the same fault as `{unreadable}` on the plugin's row, after any other reason, a disabled row included. The trailing tally counts the row as one warning; no reload-hint.
 
 <!-- catalog-state: reconcile-plugin-options-unreadable -->
 
@@ -4726,6 +4852,58 @@ A plugin operation needs attention.
 ● mp [project]
   ⊘ deploy-kit (failed) {unreadable}
     cause: The plugin options in the install record of deploy-kit@mp do not parse (userConfig is not an object). Run /claude:plugin disable deploy-kit@mp --scope project and then /claude:plugin enable deploy-kit@mp --scope project to restore them.
+
+Reconcile: 1 warning
+```
+
+### Load or apply warning, a saved option value that does not fit (D-PO1-08)
+
+An enabled plugin with a value that does not fit its option, under `pluginConfigs` in the user's `claude-plugins.json` or under `pluginSecrets` in the user's `claude-plugins.secrets.json`. The option has no value, not even its default. Each hook, skill, and command that names it does not start, each MCP server that names it is held back, and an agent that names it keeps the reference and still runs (D-PO1-05, D-PO2-07). A skill, a command, or an agent that names a sensitive option never shows its value and still runs (D-PO4-04). The row is `(failed)` at `warning` severity with `{invalid options}`. It has one `cause:` line for each refused option, in the order of the manifest, and then the way out. No line repeats a saved value (D-PO1-09). The saved value of a key that the plugin does not declare has a row only when it is too long for an environment variable. Its line comes after those of the declared options, and the last line names the entry to correct by hand. A refusal of more than one kind has a line for each kind. When `claude-plugins.secrets.json` cannot be read and no option of the plugin waits for it, the line `Correct the user's claude-plugins.secrets.json first, because its values cannot be read.` stands before the command, because `configure` saves nothing until then (D-PO4-02). The row follows the same rules as the row above: a plugin that this pass already reported gets none, a disabled plugin gets none, and it returns at each load until the value is corrected. `list` and `info` show the same reason. The trailing tally counts the row as one warning; no reload-hint.
+
+<!-- catalog-state: reconcile-plugin-options-refused -->
+
+```text
+A plugin operation needs attention.
+
+● mp [project]
+  ⊘ deploy-kit (failed) {invalid options}
+    cause: count: It takes a number between 1 and 5.
+    cause: mode must be one of: fast, slow
+    cause: Run /claude:plugin configure deploy-kit@mp KEY=VALUE to save a new value, and then run /reload.
+
+Reconcile: 1 warning
+```
+
+### Load or apply warning, saved option values that cannot be read (D-PO1-08)
+
+The saved values cannot be read, for example because `pluginConfigs` is not an object. Nobody knows then whether the user saved a value, so no option takes its default. Each hook, skill, and command that names an option does not start, and an agent keeps the reference (D-PO2-07). Each enabled plugin that declares an option gets the row, in both scopes, and a plugin with no option gets none. The first `cause:` line names every option of the plugin and what is wrong in the file, and the second line names the file to correct. The extension does not change the file. Severity `warning`; no reload-hint.
+
+<!-- catalog-state: reconcile-saved-options-unreadable -->
+
+```text
+A plugin operation needs attention.
+
+● mp [project]
+  ⊘ deploy-kit (failed) {unreadable}
+    cause: The saved values of count, mode cannot be read, because "pluginConfigs" in claude-plugins.json is not an object.
+    cause: Correct the user's claude-plugins.json, and then run /reload.
+
+Reconcile: 1 warning
+```
+
+### Load or apply warning, secrets that cannot be read (D-PO4-02)
+
+The user's `claude-plugins.secrets.json` cannot be read, for example because it is not JSON. Nobody knows then whether the user saved a secret, so a sensitive option with no value in `claude-plugins.json` has no usable value, and each hook that names it does not start. Every other option works as before. Each enabled plugin with such an option gets the row, in both scopes, and a plugin with no sensitive option gets none. The first `cause:` line names the sensitive options and what is wrong with the file, and the second line names the file to correct. No line holds a part of the file (D-PO1-09). When `claude-plugins.json` cannot be read either, the row has a line of each kind for each file, `claude-plugins.json` first. A saved value that does not fit its option has its line after those of the files, and its way out comes last. The extension does not change the file. Severity `warning`; no reload-hint.
+
+<!-- catalog-state: reconcile-saved-secrets-unreadable -->
+
+```text
+A plugin operation needs attention.
+
+● mp [project]
+  ⊘ deploy-kit (failed) {unreadable}
+    cause: The saved values of token cannot be read, because claude-plugins.secrets.json cannot be read.
+    cause: Correct the user's claude-plugins.secrets.json, and then run /reload.
 
 Reconcile: 1 warning
 ```
@@ -5079,7 +5257,7 @@ ______________________________________________________________________
 
 ## scope-roots-shared
 
-ISO-01: a read-only command (`list`, `info`, `search`, `pending`, `marketplace list`, `marketplace info`, and `autoapply` with no value) and the load send this warning once when this project's `.pi` folder is the Pi agent folder, or may be. A shared store is read once, under the user scope, so its plugins never show twice. When the extension cannot tell whether the two folders are one, it reads only the user scope. A command sends the warning before its own outcome, and the warning never counts as that outcome. The warning is a raw surface, not a `NotificationMessage`; `notifyScopeRootsShared` sends it with severity `warning`, and it carries no reload hint and no summary line. The LLM tools give the same words through `scopeRootsSharedText`. The text names this project's `.pi` folder and `PI_CODING_AGENT_DIR`, never an absolute path or the value of the variable.
+ISO-01: a read-only command (`list`, `info`, `search`, `pending`, `marketplace list`, `marketplace info`, `autoapply` with no value, and `configure` with only a plugin) and the load send this warning once when this project's `.pi` folder is the Pi agent folder, or may be. A shared store is read once, under the user scope, so its plugins never show twice. When the extension cannot tell whether the two folders are one, it reads only the user scope. A command sends the warning before its own outcome, and the warning never counts as that outcome. The warning is a raw surface, not a `NotificationMessage`; `notifyScopeRootsShared` sends it with severity `warning`, and it carries no reload hint and no summary line. The LLM tools give the same words through `scopeRootsSharedText`. The text names this project's `.pi` folder and `PI_CODING_AGENT_DIR`, never an absolute path or the value of the variable.
 
 ### Shared store
 
@@ -5829,6 +6007,196 @@ Triggered when either layer config of the scope fails CFG-03 validation, because
 
 ______________________________________________________________________
 
+## `/claude:plugin configure [<plugin>@<marketplace> [KEY=VALUE ...]]`
+
+With a plugin reference and one or more pairs, the command saves option values for one installed plugin (D-PO1-07). A sensitive option goes under `pluginSecrets` in the user scope's `claude-plugins.secrets.json`, and every other option goes under `pluginConfigs` in the user scope's `claude-plugins.json`. This also holds for a plugin that only the project installed (D-PO1-01, D-PO4-01, D-PO4-03). The plugin decides whether an option is sensitive, also in a project that Pi does not trust (D-PO-07). The command checks every pair before it writes. When one pair does not fit, it saves nothing. Options that the line does not name keep their values. The command takes no flag and uses no network. No message repeats a value that the user typed or saved (D-PO1-09).
+
+After the save, the command brings `mcp-adapter.json` up to date in each scope where the plugin is installed and enabled: first in the user scope, then in the project scope, each under its own lock. It holds back each server whose options have no usable value, and it releases a held-back server whose options now have one. So one `/reload` is enough (D-PO1-06). It leaves the project file as it is when Pi does not trust the project. The command shows its rows first and then the MCP config notices. They name each server of the plugin that is still held back: see [MCP server left out](#mcp-server-left-out-d-pg10-21-d-pg10-11).
+
+A config that is not valid stops the command before it changes a file, and so does a missing base config whose absence protects installed plugins. The command then prints the same block as `pending`: see [`/claude:plugin pending`](#claudeplugin-pending). When the user scope's state file cannot be read, the failed row is named `state.json`.
+
+The command checks the line before it reads a file, and a line that it cannot read is a usage error. It has its own sentences for a first argument that is no reference, for a quote that does not enclose a whole value, for a flag, and for an argument that is no pair. None of them repeats an argument, because an argument can hold a part of a secret (D-PO1-09).
+
+Without pairs, the command lists options for all installed plugins or for the plugin you name. See [Plugin options](#plugin-options-d-po3-05).
+
+For what an option is and where its value is saved, see [Plugin options](env-vars.md#plugin-options). For what works differently in Claude Code, see [Differences from Claude Code](env-vars.md#differences-from-claude-code).
+
+### The values of an enabled plugin
+
+<!-- catalog-state: configure-saved -->
+
+```text
+● tools [user]
+  ● demo v1.0.0 (configured)
+
+/reload to pick up changes
+```
+
+The row shows the installed version. The running session still uses the old values, so the reload-hint follows. Severity `info`.
+
+### A plugin that both scopes have installed
+
+<!-- catalog-state: configure-saved-both-scopes -->
+
+```text
+● tools [project]
+  ● demo v1.0.0 (configured)
+
+● tools [user]
+  ● demo v1.1.0 (configured)
+
+/reload to pick up changes
+```
+
+Both scopes have the plugin from one source, so there is one set of values, and both installations read it (D-PO-06). Each scope has its own block with one row. Each value must fit the option of every record that declares the key. Two scopes that have the plugin from two sources have two sets of values: see [A plugin that the two scopes have from two sources](#a-plugin-that-the-two-scopes-have-from-two-sources). Severity `info`.
+
+### A disabled plugin
+
+<!-- catalog-state: configure-saved-disabled -->
+
+```text
+● tools [user]
+  ● demo v1.0.0 (configured)
+```
+
+A disabled plugin takes values like an enabled one. It reads them when it is enabled, so no reload-hint follows. Severity `info`.
+
+### Saved values, and an `mcp-adapter.json` that could not follow
+
+<!-- catalog-state: configure-saved-unsynced -->
+
+```text
+A plugin operation needs attention.
+
+● tools [project]
+  ● demo v1.0.0 (configured) {permission denied}
+    cause: The option values are saved, but the project-scope mcp-adapter.json could not be brought up to date. Run /reload to try again. -> EACCES: permission denied, open 'mcp-adapter.json.1234567890'
+
+● tools [user]
+  ● demo v1.1.0 (configured)
+
+/reload to pick up changes
+```
+
+The values are saved, so the row stays `(configured)`, and only the scope whose file failed gets the warning. The reason and the second part of the cause say what failed, for example `{lock held}` while another Pi process holds that scope's lock. The next load tries again. Severity `warning`.
+
+### One value that does not fit
+
+<!-- catalog-state: configure-refused-value -->
+
+```text
+A plugin operation has failed.
+
+● tools [user]
+  ⊘ demo (failed) {invalid options}
+    cause: count: It takes a number between 1 and 5.
+```
+
+The sentence names the option and its rule. The command saved nothing. Severity `error`; no reload-hint.
+
+### Options that the plugin does not declare, and values that do not fit
+
+<!-- catalog-state: configure-refused-list -->
+
+```text
+A plugin operation has failed.
+
+● tools [user]
+  ⊘ demo (failed) {invalid options}
+    cause: This plugin has no options with 2 of the names that you typed. Known options: mode, count, loud.
+    cause: count: It takes a number between 1 and 5.
+    cause: loud must be true or false (or 1/0, yes/no, on/off).
+```
+
+The first line says that the plugin does not declare the option names that the user typed, and it names the options that the plugin does declare, in the order of the manifest. It repeats no typed name, because a secret that is typed without its option name reads as a name up to its first equals sign (D-PO1-09). For one name, the line reads `This plugin has no option with a name that you typed.` Only when each such name is the name of an option in another letter case does the line repeat them, as in `This plugin has no option "Mode".` For a plugin with no options, the line reads `This plugin has no options to set.` Then each refused value has its own line. In JSON, each line is one entry of `causeChain`. Severity `error`; no reload-hint.
+
+### A plugin that is not installed
+
+<!-- catalog-state: configure-not-installed -->
+
+```text
+A plugin operation has failed.
+
+● tools [user]
+  ⊘ demo (failed) {not installed}
+```
+
+No scope has a record of the plugin. The row stands in the user scope, because the values would go into its files. Severity `error`; no reload-hint.
+
+### A plugin that the two scopes have from two sources
+
+<!-- catalog-state: configure-two-sources -->
+
+```text
+A plugin operation has failed.
+
+● tools [user]
+  ⊘ demo (failed) {source mismatch}
+    cause: The user scope and the project scope have demo@tools from two different sources, so each has its own values. To save a value for one of them, run /claude:plugin install demo@tools --scope user --config KEY=VALUE, or the same command with --scope project.
+```
+
+Both scopes have a marketplace with this name, and the two marketplaces come from two sources (D-PO-06). The command cannot know for which of the two plugins the user typed the values, so it saves nothing. An install with `--scope` and `--config` saves the values for the source of that scope, also when the plugin is already installed. Severity `error`; no reload-hint.
+
+### Saved values that cannot be read
+
+<!-- catalog-state: configure-store-unreadable -->
+
+```text
+A plugin operation has failed.
+
+● tools [user]
+  ⊘ demo (failed) {unreadable}
+    cause: "pluginConfigs" in claude-plugins.json is not an object
+```
+
+The text in the file is the user's own, so the command does not replace it. When `claude-plugins.secrets.json` cannot be read, the row is the same and the cause names that file, also when no option on the line is sensitive (D-PO4-01). The entry of the plugin and its `options` get the same row when they are not objects. A record whose options do not parse is `{unreadable}` too, with the cause that the load shows for it (D-PG10-25). Severity `error`; no reload-hint.
+
+### Values that are saved in part (D-PO4-03)
+
+<!-- catalog-state: configure-saved-in-part -->
+
+```text
+A plugin operation has failed.
+
+● tools [user]
+  ⊘ demo (failed) {unreadable}
+    cause: The value of token is saved in claude-plugins.secrets.json, but claude-plugins.json could not be written. The value of mode is not saved. The old value of token is still in claude-plugins.json. Make sure that the user's claude-plugins.json is writable, and then run the command again.
+    cause: saveConfig contains symlink claude-plugins.json -> synced.json (parent: agent, target: claude-plugins.json).
+```
+
+The line held a secret and another value. The command writes the secrets file first, and then `claude-plugins.json` could not be written. The first line names the options by what happened to them, and the second line gives the failure. The sentence on the old value stands only when `claude-plugins.json` still holds a value of the secret. The saved secret already counts, because the secrets file comes first. After you repair the file, the same command completes the save. Severity `error`; no reload-hint.
+
+### An old value that is gone, and a new one that is not saved (D-PO4-03)
+
+<!-- catalog-state: configure-old-value-gone -->
+
+```text
+A plugin operation has failed.
+
+● tools [user]
+  ⊘ demo (failed) {unreadable}
+    cause: The value of mode is not saved, and the old value of mode is gone from claude-plugins.secrets.json. Make sure that the user's claude-plugins.json is writable, and then run the command again.
+    cause: saveConfig contains symlink claude-plugins.json -> synced.json (parent: agent, target: claude-plugins.json).
+```
+
+The secrets file held a value of an option that the plugin does not mark as sensitive. The save took that value out of the file, and then it could not write the new one into `claude-plugins.json`. Now the option has the older value in `claude-plugins.json`, or its default. After you repair the file, the same command saves the new value. Severity `error`; no reload-hint.
+
+### The state lock is held
+
+<!-- catalog-state: configure-lock-held -->
+
+```text
+A plugin operation has failed.
+
+● tools [user]
+  ⊘ demo (failed) {lock held}
+    cause: Another pi-claude-marketplace operation is in progress for user scope (.state-lock). Retry after it completes.
+```
+
+The command writes the user scope's files, so it takes the user scope's lock for a plugin of either scope. The row stands in the user scope. Severity `error`; no reload-hint.
+
+______________________________________________________________________
+
 ## `/claude:plugin marketplace autoupdate|noautoupdate [<name>]`
 
 Marketplace-only flag flip. With `<name>`, the invocation is structurally single and emits no tally. Without `<name>`, it targets all marketplaces, is structurally plural, and emits a tally for zero, one, or many results. Cardinality is selected from invocation structure before any rows exist. Each marketplace block has no plugin children; the block's `mp.status` discriminates between the V2 outcomes. UXG-04: the flip surface renders the autoupdate state as the `<autoupdate>` / `<no autoupdate>` marker. Fresh flips render the bare marker, while idempotent no-ops add an `{already autoupdate}` / `{already no autoupdate}` brace. This shares byte form with the list-surface markers documented under [`## /claude:plugin marketplace list`](#claudeplugin-marketplace-list), but the two surfaces differ: the **list** surface conveys autoupdate-off by marker _absence_, whereas this **flip** surface emits the explicit `<no autoupdate>` off-marker.
@@ -5917,7 +6285,7 @@ A flip that fails after it has written something reports both in one emission: t
 
 ### Failure -- missing marketplace (explicit `--scope`)
 
-Triggered when `marketplace autoupdate <name> --scope <scope>` (or `noautoupdate`) targets a name NOT added in the requested scope (ATTR-05 / S1). The explicit-scope `MarketplaceNotFoundError` raised by `applyAutoupdateFlipInPlace` is a missing-marketplace precondition, NOT a flip failure -- the orchestrator routes it to the standalone `MarketplaceNotAddedMessage` `{marketplace not added}` variant (`kind: "marketplace-not-added"`, `name`, `scope`) carrying the requested `[scope]` bracket (D-48-C Shape 1). This supersedes the former reason-less / synthetic-child `{not found}` byte form: the reason is now the truthful `{marketplace not added}`. Routed via `isInfoKind` -> `error` severity, no reload-hint. Two-block form: the `A marketplace operation has failed.` summary on the host `Error:` label line, then the bare detail row as its own block (GRAM-01 / GRAM-02). A `StateLockHeldError` is NOT a missing-marketplace and keeps its separate synthetic-child `(failed) {lock held}` routing (unchanged by ATTR-05).
+Triggered when `marketplace autoupdate <name> --scope <scope>` (or `noautoupdate`) targets a name NOT added in the requested scope (ATTR-05 / S1). The explicit-scope `MarketplaceNotFoundError` raised by `planNamedFlip` is a missing-marketplace precondition, NOT a flip failure -- the orchestrator routes it to the standalone `MarketplaceNotAddedMessage` `{marketplace not added}` variant (`kind: "marketplace-not-added"`, `name`, `scope`) carrying the requested `[scope]` bracket (D-48-C Shape 1). This supersedes the former reason-less / synthetic-child `{not found}` byte form: the reason is now the truthful `{marketplace not added}`. Routed via `isInfoKind` -> `error` severity, no reload-hint. Two-block form: the `A marketplace operation has failed.` summary on the host `Error:` label line, then the bare detail row as its own block (GRAM-01 / GRAM-02). A `StateLockHeldError` is NOT a missing-marketplace and keeps its separate synthetic-child `(failed) {lock held}` routing (unchanged by ATTR-05).
 
 <!-- catalog-state: autoupdate-missing-not-added -->
 
@@ -6014,11 +6382,44 @@ Reload is unavailable: this Pi run does not accept later commands, so the next r
 The session is busy, so plugins were not reloaded. Ask again once it is idle.
 ```
 
-`help`, `import`, `bootstrap`, `browse`, `reload`, `pending`, `apply`, and `search` print `Unknown flag` through the shared helper `rejectUnknownFlag` (`edge/handlers/plugin/shared.ts`). The other commands check their flags in other code, such as the flag scan of `list` or `parseCommandArgs` (`edge/args-schema.ts`). Every command prints `Too many arguments.` for a surplus argument, except these: `search` takes any number of terms, and `import`, `bootstrap`, `browse`, `reload`, and `marketplace help` print their own message, such as `bootstrap takes no arguments.`. The two `--scope` errors come from `parseArgs` (`edge/args.ts`), which throws them. The handler then prints the thrown message as a usage error. `search` runs `parseArgs` through `withParsedArgs` before its other checks, so a `--scope` error comes first. The [search section](#claudeplugin-search-term) shows all eight of its usage errors. The renderer emits the message and usage blocks with one blank line between them.
+A typed skill or command whose body names a plugin option with no usable value does not start (D-PO2-07). You see the reason with an empty usage block, and nothing reaches the model. The first block is for a saved value that does not fit its option (`features/skill/options.feature`), and the second is for saved values that cannot be read (`features/slash-command/options.feature`).
+
+```text
+Plugin option "count" has no usable value. count: It takes a number between 1 and 5. Run /claude:plugin configure demo@fixtures KEY=VALUE to save a new value, and then run /reload.
+```
+
+```text
+Plugin option "note" has no usable value. "pluginConfigs" in claude-plugins.json is not an object. Correct the user's claude-plugins.json, and then run /reload.
+```
+
+A `required` option with no saved value and no default stops the start too (D-PO3-04, `features/skill/options.feature`, `features/slash-command/options.feature`). An optional option with no value does not stop it. A hook that needs a required option shows this text after the words `Failed to run:`.
+
+```text
+Plugin option "token" isn't set. Run /claude:plugin configure demo@fixtures KEY=VALUE to save a new value, and then run /reload.
+```
+
+A `!` command of the author that holds an option takes no value with `$(`, a backtick, or a line break (D-PO2-03, `features/skill/options.feature`).
+
+```text
+Plugin option "dir" can't go into a shell command, because its value holds "$(", a backtick, or a line break.
+```
+
+While `claude-plugins.secrets.json` cannot be read, `Correct the user's claude-plugins.secrets.json first, because its values cannot be read.` stands before the sentence that names `configure` (D-PO4-02).
+
+No text repeats the saved value (D-PO1-09). When the model reads the skill or runs the command, it gets the same reason as an error, for each of the first three texts.
+
+`help`, `import`, `bootstrap`, `browse`, `reload`, `pending`, `apply`, and `search` print `Unknown flag` through the shared helper `rejectUnknownFlag` (`edge/handlers/plugin/shared.ts`). The other commands check their flags in other code, such as the flag scan of `list` or `parseCommandArgs` (`edge/args-schema.ts`). Every command prints `Too many arguments.` for a surplus argument, except these: `search` takes any number of terms, and `import`, `bootstrap`, `browse`, `reload`, and `marketplace help` print their own message, such as `bootstrap takes no arguments.`. `configure` takes any number of pairs, and its own sentences repeat no argument (D-PO1-09). An `install` line with `--config` has sentences of its own too, which repeat nothing from the line. Every other command refuses `--config` as an unknown flag and shows nothing that stands after it (D-PO3-03, `features/plugin/install-options.feature`, `features/plugin/usage-errors.feature`). The two `--scope` errors come from `parseArgs` (`edge/args.ts`), which throws them. The handler then prints the thrown message as a usage error. `search` runs `parseArgs` through `withParsedArgs` before its other checks, so a `--scope` error comes first. The [search section](#claudeplugin-search-term) shows all eight of its usage errors. The renderer emits the message and usage blocks with one blank line between them.
 
 ## State lock failures
 
-`install`, `enable`, `disable`, `update`, `reinstall`, `marketplace add`, `marketplace remove`, and `reset` report a held scope lock as `{lock held}`. The cause names the scope and lock path, then asks the user to retry after the other operation completes. The command changes nothing. The prune and import sections above show the same byte shape. Reset changes nothing in the locked scope and still resets the other one; its `refused-lock-held` state shows the row.
+`install`, `enable`, `disable`, `configure`, `update`, `reinstall`, `marketplace add`, `marketplace remove`, and `reset` report a held scope lock as `{lock held}`. The cause names the scope and lock path, then asks the user to retry after the other operation completes. The command changes nothing. `configure` reports it only when it saves a value, because the list of options takes no lock (D-PO3-05). The prune and import sections above show the same byte shape. Reset changes nothing in the locked scope and still resets the other one; its `refused-lock-held` state shows the row.
+
+`install --config` saves the values under the lock of the user scope, after the plugin is installed. When another process holds that lock, the plugin stays installed, its row gets `{lock held}` with the severity `warning`, and no value is saved (D-PO3-03, `features/plugin/install-options.feature`). These lines stand under the row, above the line on options that are not set:
+
+```text
+--config was not applied, so no option value was saved. To save the values, run /claude:plugin configure demo@fixtures KEY=VALUE.
+Another pi-claude-marketplace operation is in progress for user scope (.state-lock). Retry after it completes.
+```
 
 ______________________________________________________________________
 
@@ -6065,6 +6466,112 @@ claude-plugins.json [user]: on
 
 An invalid config fails the command closed (D-03): it emits the failed `{invalid manifest}` block the load and `pending` print for that config (see `/claude:plugin pending`), shows no value, and a set then writes nothing, whichever config is invalid. A set that cannot take the scope's state lock, or cannot write the file, emits one failed row named by the file, such as `{lock held}`. The byte forms are locked by `test/shared/notification-grammar.test.ts` and `test/orchestrators/reconcile/autoapply-setting.test.ts`.
 
+### Plugin options (D-PO3-05)
+
+Run `/claude:plugin configure` to list all installed plugins that declare options, including disabled plugins. The list groups plugins by marketplace and scope. If none declare options, the command prints `No installed plugins have options.` Add a plugin reference to see just that plugin and the command to set its options.
+
+Both forms emit `plugin-options` with severity `info` and no reload hint. They take no lock and write nothing. Each plugin lists its options in manifest order. A default alone counts as `not set`. The list never prints saved values or defaults (D-PO1-09, D-PO7-01).
+
+<!-- catalog-state: configure-list -->
+
+```text
+● tools [user]
+  ● demo
+    ● url (required, set)
+      Server URL
+    ● depth (optional, not set)
+      Depth
+    ● token (required, sensitive, not set)
+      API token
+
+Set values with /claude:plugin configure demo@tools KEY=VALUE.
+```
+
+The title appears below the key. The list collapses line breaks in the title and omits empty titles.
+
+<!-- catalog-state: configure-list-not-usable -->
+
+```text
+● tools [user]
+  ● demo
+    ● depth (optional, set) {invalid}
+      Depth
+      depth: It takes a number between 1 and 5.
+
+Set values with /claude:plugin configure demo@tools KEY=VALUE.
+```
+
+A saved value that does not fit its option has the reason below it.
+
+<!-- catalog-state: configure-list-unreadable -->
+
+```text
+● tools [user]
+  ● demo
+    ● url (required, claude-plugins.json cannot be read)
+      Server URL
+    ● depth (optional, claude-plugins.json cannot be read)
+      Depth
+
+Correct the user's claude-plugins.json, and then run /reload.
+```
+
+<!-- catalog-state: configure-list-secrets-unreadable -->
+
+```text
+● tools [user]
+  ● demo
+    ● token (required, sensitive, claude-plugins.secrets.json cannot be read)
+      API token
+    ● mode (optional, set)
+      Mode
+
+Correct the user's claude-plugins.secrets.json, and then run /reload.
+```
+
+While one of the user's two files cannot be read, the reason stands in the place of the state of each option that waits for the file. Only a sensitive option with no value in `claude-plugins.json` waits for `claude-plugins.secrets.json` (D-PO4-02). The end of the list names each such file on its own line, `claude-plugins.json` first. It does not name the command, because `configure` saves nothing while a file cannot be read.
+
+<!-- catalog-state: configure-list-correct-first -->
+
+```text
+● tools [user]
+  ● demo
+    ● mode (optional, set)
+      Mode
+
+Correct the user's claude-plugins.secrets.json first, because its values cannot be read. Then set values with /claude:plugin configure demo@tools KEY=VALUE.
+```
+
+No option of this plugin waits for the file that cannot be read. `configure` still saves nothing until you correct the file, so the last line names the file before the command (D-PO4-02).
+
+<!-- catalog-state: configure-list-both-scopes -->
+
+```text
+● tools [project]
+  ● demo
+    ● url (required, set)
+      Server URL
+
+● tools [user]
+  ● demo
+    ● depth (optional, not set)
+      Depth
+
+Set values with /claude:plugin configure demo@tools KEY=VALUE.
+```
+
+When both installations have the same source and declare the same options, one heading shows `[project, user]`. Otherwise each scope has its own list. The source determines which saved values apply (D-PO-06).
+
+<!-- catalog-state: configure-list-no-options -->
+
+```text
+demo@tools has no options to set.
+```
+
+When only one of two scopes declares no option, its sentence names the scope, as in `demo@tools [user] has no options to set.`
+
+A plugin that is not installed, a record whose options do not parse, and a `state.json` that does not load give the failed row that a save gives: see [`/claude:plugin configure`](#claudeplugin-configure-pluginmarketplace-keyvalue-).
+
 ### Reload started (RELOADCMD-D1)
 
 `/claude:plugin reload` emits the `reload-started` kind right before Pi reloads, because Pi makes the command's context stale once it reloads, so the command cannot report after the reload. The text strategy shows nothing: Pi's terminal shows its own reload progress and then `Reloaded keybindings, extensions, skills, prompts, themes, and context files`. Over RPC the payload arrives first, and Pi answers the prompt once the reload is done. Severity `info`; no reload-hint. See [`docs/json-output.md`](json-output.md).
@@ -6091,7 +6598,7 @@ MCP config comments removed.
 The user-scope mcp-adapter.json was rewritten to update plugin MCP servers; its JSONC comments were removed and everything else in it was kept.
 ```
 
-Emitted via `notifyMcpConfigNotices` by every command that rewrites an MCP config file whose read bytes held JSONC comments: install, update, reinstall, enable, uninstall, disable, marketplace remove, prune, reset, and the reconcile, import and marketplace update cascades. Only `reset` writes the scope's `mcp.json`: it removes the entries that an earlier release marked there (RST-05), so for `reset` the line can name `mcp.json`. The command's own row comes first. The notice fires at most once per file per command, because the rewrite removes the comments and the next read finds none. A trailing comma alone is not a comment. Severity: `warning`. One line per file; the line names the scope and the file name (`mcp-adapter.json` or `mcp.json`), never an absolute path. The byte form is locked by `test/architecture/mcp-config-notices.test.ts` (NOT `test/architecture/catalog-uat/catalog-contract.test.ts`, whose driver only knows the structured `notify()` entrypoint).
+Emitted via `notifyMcpConfigNotices` by every command that rewrites an MCP config file whose read bytes held JSONC comments: install, update, reinstall, enable, uninstall, disable, configure, marketplace remove, prune, reset, and the reconcile, import and marketplace update cascades. Only `reset` writes the scope's `mcp.json`: it removes the entries that an earlier release marked there (RST-05), so for `reset` the line can name `mcp.json`. The command's own row comes first. The notice fires at most once per file per command, because the rewrite removes the comments and the next read finds none. A trailing comma alone is not a comment. Severity: `warning`. One line per file; the line names the scope and the file name (`mcp-adapter.json` or `mcp.json`), never an absolute path. The byte form is locked by `test/architecture/mcp-config-notices.test.ts` (NOT `test/architecture/catalog-uat/catalog-contract.test.ts`, whose driver only knows the structured `notify()` entrypoint).
 
 ### MCP config left unchanged (AFILE-02)
 
@@ -6103,7 +6610,7 @@ MCP config left unchanged.
 The project-scope mcp-adapter.json is not a valid MCP config, so it was left unchanged. Fix it before you install or update a plugin that has MCP servers.
 ```
 
-Emitted via `notifyMcpConfigNotices` when a command with no MCP servers to write (install, update, reinstall or enable of such a plugin, directly or inside a cascade) meets an `mcp-adapter.json` that is not a valid MCP config, or one in which an entry of the plugin holds a `_piClaudeMarketplace` marker member of another shape than this extension writes (D-PG9-03). The file is not rewritten and keeps its exact bytes. A plugin that does have MCP servers refuses instead, and its failed row names the file. An uninstall or disable refuses such a marker too. The notice names only `mcp-adapter.json`, because only `reset` writes the scope's `mcp.json` (RMV-03). The MCP collision check of staging reads `mcp.json` for the user's own servers, and it skips a `mcp.json` that is not valid (D-NBC-08). When `reset` cannot read the scope's `mcp.json`, it shows one failed row for the scope and changes nothing in that scope (D-NBC-05). Severity: `warning`. The byte form is locked by `test/architecture/mcp-config-notices.test.ts`.
+Emitted via `notifyMcpConfigNotices` when a command with no MCP servers to write (install, update, reinstall or enable of such a plugin, directly or inside a cascade) meets an `mcp-adapter.json` that is not a valid MCP config, or one in which an entry of the plugin holds a `_piClaudeMarketplace` marker member of another shape than this extension writes (D-PG9-03). The file is not rewritten and keeps its exact bytes. A plugin that does have MCP servers refuses instead, and its failed row names the file. An uninstall or disable refuses such a marker too. `configure` also shows this notice when the file is not a valid MCP config, because it cannot hold back or release a server there. The notice names only `mcp-adapter.json`, because only `reset` writes the scope's `mcp.json` (RMV-03). The MCP collision check of staging reads `mcp.json` for the user's own servers, and it skips a `mcp.json` that is not valid (D-NBC-08). When `reset` cannot read the scope's `mcp.json`, it shows one failed row for the scope and changes nothing in that scope (D-NBC-05). Severity: `warning`. The byte form is locked by `test/architecture/mcp-config-notices.test.ts`.
 
 ### MCP server override kept (AFILE-06)
 
@@ -6119,7 +6626,7 @@ Emitted via `notifyMcpConfigNotices` when a command that stages a plugin's MCP s
 
 The plugin's entry replaces the override and keeps it verbatim as `_piClaudeMarketplace.keptOverride`. pi-mcp-adapter does not read that member. The carried fields (`disabled`, `approveTools`, `includeTools`, `excludeTools`, `lifecycle`, `idleTimeout`, `requestTimeoutMs`, `debug`, `searchKeywords`, `openUi`, `trace`, `appendStructuredContent`, `roots`, `protocolVersion`, `tasks`, `exposeResources`, `caFile`) apply from the entry. The one exception is a carried field that the plugin's entry also sets. Today that is only `requestTimeoutMs`, which comes from the server's `timeout`. Such a field takes the plugin's value on install, update and reinstall, so it stops applying too. When a later version stops setting it, the override's own value applies again. The marker lists the names of these plugin-set fields as `_piClaudeMarketplace.pluginSetFields`, never their values. The line names every field that stops applying, never its value, in the override's key order. An override whose fields all still apply is kept with no notice.
 
-Uninstall, disable, prune, marketplace remove, a cascade undo, and an update that drops the server write the override back. A plugin-set field comes back with the override's own value. Each other carried field the override holds takes the value of the plugin's entry at that time, so a `/mcp-adapter enable` or `disable` made while the plugin was installed wins. A carried field the override lacks is not added, so a value the plugin declares stays out of the user's entry. Every other field comes back as kept. When the plugin's entry leaves `mcp-adapter.json`, the user's choices that it held, the carried fields that the plugin did not set and that no written-back override holds, are kept under the file's top-level `_piClaudeMarketplace.serverChoices` member with the plugin's name and marketplace, until the same plugin from the same marketplace stages the server again (D-08-02). pi-mcp-adapter ignores that member. A command that writes the override back in the same run shows no notice for it. The command's rows come first, then any comments-removed notice, then this one. Severity: `warning`. One line per server. The byte form is locked by `test/architecture/mcp-config-notices.test.ts` (NOT `test/architecture/catalog-uat/catalog-contract.test.ts`).
+Uninstall, disable, prune, marketplace remove, a cascade undo, and an update that drops the server write the override back. A plugin-set field comes back with the override's own value. Each other carried field the override holds takes the value of the plugin's entry at that time, so a `/mcp-adapter enable` or `disable` made while the plugin was installed wins. A carried field the override lacks is not added, so a value the plugin declares stays out of the user's entry. Every other field comes back as kept. When the plugin's entry leaves `mcp-adapter.json`, the user's choices that it held, the carried fields that the plugin did not set and that no written-back override holds, are kept under the file's top-level `_piClaudeMarketplace.serverChoices` member with the plugin's name and marketplace, until the same plugin from the same marketplace stages the server again (D-08-02). pi-mcp-adapter ignores that member. When the server starts to run without an entry, because its `command`, `args`, or `url` names a secret (D-PO5-03), no later command writes the override back. Its fields that still apply stay in `serverChoices`, and the notice "MCP server fields dropped" names the others. A command that writes the override back in the same run shows no notice for it. The command's rows come first, then any comments-removed notice, then this one. Severity: `warning`. One line per server. The byte form is locked by `test/architecture/mcp-config-notices.test.ts` (NOT `test/architecture/catalog-uat/catalog-contract.test.ts`).
 
 ### MCP server variables not set (AVAR-04)
 
@@ -6155,7 +6662,7 @@ MCP server tool rules not enforced.
 Server "plugin_hello_srv_" from hello in the project-scope mcp-adapter.json declares tool permission rules that pi-mcp-adapter does not enforce: tools[].permission_policy, toolPermissions. Its tools run without these rules.
 ```
 
-Emitted via `notifyMcpConfigNotices` by every command that stages a plugin's MCP servers: install, update, reinstall and enable, run directly or inside the reconcile, import and marketplace update cascades. It fires when a remote server declares a `tools` element with a `permission_policy` or a non-empty `toolPermissions`. The server is installed and works, but its per-tool restrictions are not enforced, because pi-mcp-adapter has no per-tool rule. The written entry carries neither field. A command that removes the server's entry again in the same run shows no line for it. One line per server, which names the fields in the order `tools[].permission_policy`, `toolPermissions`. The line names fields, never tool names or policy values. It follows the credentials-withheld notice. Severity: `warning`. The byte form is locked by `test/architecture/mcp-config-notices.test.ts` (NOT `test/architecture/catalog-uat/catalog-contract.test.ts`).
+Emitted via `notifyMcpConfigNotices` by every command that stages a plugin's MCP servers: install, update, reinstall and enable, run directly or inside the reconcile, import and marketplace update cascades. It fires when a remote server declares a `tools` element with a `permission_policy` or a non-empty `toolPermissions`. The server is installed and works, but its per-tool restrictions are not enforced, because pi-mcp-adapter does not read these fields, and this extension does not turn them into the adapter's own `excludeTools` and `approveTools`. The written entry carries neither field. A command that removes the server's entry again in the same run shows no line for it. One line per server, which names the fields in the order `tools[].permission_policy`, `toolPermissions`. The line names fields, never tool names or policy values. It follows the credentials-withheld notice. Severity: `warning`. The byte form is locked by `test/architecture/mcp-config-notices.test.ts` (NOT `test/architecture/catalog-uat/catalog-contract.test.ts`).
 
 ### MCP server caFile removed (D-PG9-14)
 
@@ -6191,16 +6698,136 @@ MCP server caFile removed.
 Server "plugin_hello_srv_" from hello in the user-scope mcp-adapter.json was removed, and your caFile on it was not kept with your other fields: a caFile applies only to the url it was set for, and this extension keeps no url for a removed server. Set it on the entry again if the server comes back.
 ```
 
-Emitted via `notifyMcpConfigNotices` by every command that stages a plugin's MCP servers: install, update, reinstall and enable, run directly or inside the reconcile, import and marketplace update cascades. The entry the stage replaces holds a `caFile` that you wrote, or that an override stub gave it, and the plugin's new entry is a stdio server, a remote server whose url is not `https:`, or an https server whose origin differs from the origin of the entry it replaces. pi-mcp-adapter 7.0.1 refuses to connect an entry whose `caFile` sits beside `command` or a url that is not https, and it uses the bundle only for the entry's origin (its `http-ca.ts`), so the stage leaves `caFile` out of the new entry. The origin is the `URL.origin` of the url as pi-mcp-adapter reads it, with each variable reference replaced from the command's environment, so a default port, userinfo, and the case of the host do not count. When either url names a variable that is not set, or does not parse, the `caFile` stays only while the url text is unchanged. An override stub names no url, so only the transport decides for the caFile of a stub, and a url that names a variable that is not set keeps it: pi-mcp-adapter decides when it connects. The stub stays verbatim in the marker's `keptOverride`, but an uninstall or disable writes the stub back with the entry's `caFile`, so a removed `caFile` does not come back. The kept choices of D-08-02 hold no `caFile`, because they record no url. A url change that keeps the origin keeps the `caFile`. The next stage finds no `caFile` on the entry, so the notice fires once. A command that removes the server's entry again in the same run shows no line for it. One line per server; the line names the adapter key, the plugin, the scope and the file name, never the path of the bundle, and escapes control characters in the names. The line gives only the cause that applies, from the notice's `reason`: `not-https` (the first block) when the new entry is a stdio server, a socket server, or a url that reads as another scheme than `https:`; `origin-changed` (the second) when its https url is at another origin than the entry it replaces, or that entry was a stdio or socket server; `url-unresolved` (the third) when the url changed and the old or the new url names a variable that is not set or does not parse, or when the entry it replaces was a stdio or socket server and the new url names a variable that is not set or does not parse; `entry-removed` (the fourth) when the command removed the server's entry and its `caFile` with it. Uninstall, disable, and marketplace remove emit `entry-removed` for each entry they remove that holds a `caFile` you wrote, and so does a stage for an entry of a server that the plugin no longer declares, because the kept choices of D-08-02 hold no `caFile`. An override stub that the removal writes back with the `caFile` keeps it, so that entry has no line. Only the left-out server notice comes after it. Severity: `warning`. The byte form is locked by `test/architecture/mcp-config-notices.test.ts` (NOT `test/architecture/catalog-uat/catalog-contract.test.ts`).
+Emitted via `notifyMcpConfigNotices` by every command that stages a plugin's MCP servers: install, update, reinstall and enable, run directly or inside the reconcile, import and marketplace update cascades. The entry the stage replaces holds a `caFile` that you wrote, or that an override stub gave it, and the plugin's new entry is a stdio server, a remote server whose url is not `https:`, or an https server whose origin differs from the origin of the entry it replaces. pi-mcp-adapter 7.0.1 refuses to connect an entry whose `caFile` sits beside `command` or a url that is not https, and it uses the bundle only for the entry's origin (its `http-ca.ts`), so the stage leaves `caFile` out of the new entry. The origin is the `URL.origin` of the url as pi-mcp-adapter reads it, with each variable reference replaced from the command's environment, so a default port, userinfo, and the case of the host do not count. When either url names a variable that is not set, or does not parse, the `caFile` stays only while the url text is unchanged. An override stub names no url, so only the transport decides for the caFile of a stub, and a url that names a variable that is not set keeps it: pi-mcp-adapter decides when it connects. The stub stays verbatim in the marker's `keptOverride`, but an uninstall or disable writes the stub back with the entry's `caFile`, so a removed `caFile` does not come back. The kept choices of D-08-02 hold no `caFile`, because they record no url. A url change that keeps the origin keeps the `caFile`. The next stage finds no `caFile` on the entry, so the notice fires once. A command that removes the server's entry again in the same run shows no line for it. One line per server; the line names the adapter key, the plugin, the scope and the file name, never the path of the bundle, and escapes control characters in the names. The line gives only the cause that applies, from the notice's `reason`: `not-https` (the first block) when the new entry is a stdio server, a socket server, or a url that reads as another scheme than `https:`; `origin-changed` (the second) when its https url is at another origin than the entry it replaces, or that entry was a stdio or socket server; `url-unresolved` (the third) when the url changed and the old or the new url names a variable that is not set or does not parse, or when the entry it replaces was a stdio or socket server and the new url names a variable that is not set or does not parse; `entry-removed` (the fourth) when the command removed the server's entry and its `caFile` with it. Uninstall, disable, and marketplace remove emit `entry-removed` for each entry they remove that holds a `caFile` you wrote, and so does a stage for an entry of a server that the plugin no longer declares, because the kept choices of D-08-02 hold no `caFile`. An override stub that the removal writes back with the `caFile` keeps it, so that entry has no line. It follows the notice on tool rules, and the notices on dropped fields, on a taken server name, on the tools that an agent does not get, and on a server that is held back come after it. Severity: `warning`. The byte form is locked by `test/architecture/mcp-config-notices.test.ts` (NOT `test/architecture/catalog-uat/catalog-contract.test.ts`).
+
+### MCP server fields dropped (D-PO5-03)
+
+<!-- catalog-state: mcp-entry-fields-dropped -->
+
+```text
+MCP server fields dropped.
+
+Server "plugin_hello_srv_" from hello no longer has an entry in the user-scope mcp-adapter.json, because its command, arguments, or address hold a secret. It runs without an entry, and these fields that you set on the entry do not apply to it: caFile, directTools.
+```
+
+This notice goes through `notifyMcpConfigNotices`. It tells that a server of a plugin has no entry in `mcp-adapter.json` any more, and that fields that the user set on that entry do not apply to the server. A server runs without an entry when its `command`, `args`, or `url` names a plugin option that is a secret, because no file holds a secret for it. The notice comes from the command or the load that takes the entry out of the file. That is an update, a reinstall, an enable, or an import when it stages the plugin, `/claude:plugin configure` or `/claude:plugin install --config` when it saves the secret, and a load when the user wrote the secret into the secrets file by hand. The fields are the `caFile` that the user set and the fields of the user's override that never applied to the plugin's entry, such as `directTools`. The other fields of the user, such as `approveTools`, still apply to the server and stay under `_piClaudeMarketplace.serverChoices`. The value `disabled: true` stays in the file as an entry of its own. When that member cannot hold them, because `_piClaudeMarketplace` is not an object, the line names them too. The next command finds no entry, so the notice shows once. One line per server. The line names the adapter key, the plugin, the scope, the file name, and each field, and it escapes control characters in the names. It never shows the value of a field or the secret. The notice follows the `caFile` notice. Severity: `warning`. The byte form is locked by `test/architecture/mcp-config-notices.test.ts` (NOT `test/architecture/catalog-uat/catalog-contract.test.ts`).
+
+### MCP server name taken (D-PO5-03)
+
+<!-- catalog-state: mcp-server-name-taken -->
+
+```text
+MCP server name taken.
+
+Server "plugin_hello_srv_" from hello in the project scope was not started, because the user-scope mcp-adapter.json has an entry with this name. Remove the entry, and then run /reload.
+```
+
+<!-- catalog-state: mcp-server-name-taken-installation -->
+
+```text
+MCP server name taken.
+
+Server "plugin_hello_srv_" from hello in the project scope was not started, because another installed plugin, or hello in the other scope, has a server with this name. Disable or uninstall one of the two, and then run /reload.
+```
+
+<!-- catalog-state: mcp-server-name-taken-other -->
+
+```text
+MCP server name taken.
+
+Server "plugin_hello_srv_" from hello in the user scope was not started, because pi-mcp-adapter already has a server with this name. Run /reload. If you see this message again, another MCP configuration file or another extension uses the name. Remove or rename the server there.
+```
+
+This notice goes through `notifyMcpConfigNotices`. It tells that a server that runs without an entry was not started, because something else has its name. A load sends it at its end, for each server that it could not register in pi-mcp-adapter, also after a second try. No command sends it, and each load sends it again while the name stays taken. The load says nothing in two cases: the user turned the server off with `disabled` in an entry of that name, or the server of the user scope does not run because the same plugin in the project scope replaces it. The notice's `holder` picks the sentence: `user-file` (the first block) and `project-file` for an entry in the `mcp-adapter.json` of that scope, `installation` (the second) for a second plugin of the same name or the same plugin in the other scope, and `other` (the third) when pi-mcp-adapter has the name and does not tell from where. With `project-file`, the line names the project-scope file. The JSON form has a `file` for these two holders only. For `other`, the line names `/reload` first, because pi-mcp-adapter can still hold an entry that this extension removed from the file a moment before, and the reload clears it. One line per server. The line names the adapter key, the plugin, the scope, and at most one file name, and it escapes control characters in the names. It never shows a field of the server or of the entry that has the name. The notice follows the one on dropped fields. Severity: `warning`. The byte form is locked by `test/architecture/mcp-config-notices.test.ts` (NOT `test/architecture/catalog-uat/catalog-contract.test.ts`).
+
+### MCP tools of an agent left out (D-PO5-04)
+
+<!-- catalog-state: mcp-agent-grant-left-out -->
+
+```text
+MCP tools of an agent left out.
+
+Agent "demo:runner" from demo in the user scope does not get these tools of the server "plugin_demo_stub_": echo, ping. The command, arguments, or address of the server hold a secret, so the server runs without an entry, and pi-subagents can give an agent only all tools of such a server. To give the agent all of them, name mcp__plugin_demo_stub_ in the tools of a pi-subagents agent override.
+```
+
+<!-- catalog-state: mcp-agent-grant-left-out-denied -->
+
+```text
+MCP tools of an agent left out.
+
+Agent "demo:runner" from demo in the project scope does not get the server "plugin_demo_stub_", because the agent denies one or more of its tools. The command, arguments, or address of the server hold a secret, so the server runs without an entry, and pi-subagents can give an agent only all tools of such a server. To give the agent all of them, name mcp__plugin_demo_stub_ in the tools of a pi-subagents agent override.
+```
+
+<!-- catalog-state: mcp-agent-grant-left-out-no-start -->
+
+```text
+MCP tools of an agent left out.
+
+Agent "demo:runner" from demo in the user scope does not get these tools of the server "plugin_demo_stub_": echo. No tool of the agent's list is left, so pi-subagents does not start the agent. The command, arguments, or address of the server hold a secret, so the server runs without an entry, and pi-subagents can give an agent only all tools of such a server. To give the agent all of them, name mcp__plugin_demo_stub_ in the tools of a pi-subagents agent override.
+```
+
+This notice goes through `notifyMcpConfigNotices`. It tells that an agent of a plugin does not get tools of a server that runs without an entry. pi-subagents reads the tools of a server from its entry, so without an entry it can give an agent all tools of the server or none, and this extension leaves the server out of the agent's list instead of giving it more than the plugin's author allowed. The first block stands for an agent whose `tools` names single tools of the server, and the notice's `tools` holds their names. The second stands for an agent whose `tools` grants the whole server while the agent denies one or more of its tools, and then the notice's `tools` is empty. When the notice's `starts` is false, the line has one more sentence (the third block), because pi-subagents refuses an agent whose list names no tool that it has. One line per agent and server. The line names the agent, the plugin, the scope, the adapter key, the tools, and the tool name that stands for all tools of the server, and it escapes control characters in the names. It names no file and shows no value. The notice follows the one on a taken server name. Every command that stages the agents of a plugin shows it: `install`, `update`, `reinstall`, and `enable`, run directly or inside `import`, `apply`, `reset`, a marketplace update, or a load with `autoapply`. `configure` and an `install` with `--config` show it too when the saved value takes the entry of a server away, and the agent's file then follows at the next `/reload`. A later save that leaves the agent's list as it is shows nothing more. A load shows the notice at its end when it wrote the shorter list into the agent's file, at the start of the session or after it. That happens after a switch from Pi's built-in MCP to pi-mcp-adapter, and after a change by hand that takes the entry of a server away. It names only the grants that the file did not leave out before and that no save named, so the next load shows nothing. When a save could not write down that it named a grant, because another Pi process or command held the lock of the scope, the next load names the grant a second time. `info` repeats the sentence for as long as the agent's file holds the shorter list (see [info](#claudeplugin-info-pluginmarketplace)). Severity: `warning`. The byte form is locked by `test/architecture/mcp-config-notices.test.ts` (NOT `test/architecture/catalog-uat/catalog-contract.test.ts`).
+
+### Agent not updated (D-PO5-04)
+
+<!-- catalog-state: mcp-agent-not-updated -->
+
+```text
+Agent not updated.
+
+Agent "demo:runner" from demo in the user scope was not brought up to date, because another Pi process or command was changing the same scope. Until then, pi-subagents can refuse to start it, or it can use an earlier option value. Run /reload.
+```
+
+This notice goes through `notifyMcpConfigNotices`. It tells that the generated file of an agent should change and could not, because another process or command held the lock of the scope. The file can still name an MCP server by an entry that is gone, or by the name that the other MCP implementation uses, and it can hold an earlier option value. A load sends the notice at its end, after a first try at the start of the session and three more tries, 100 milliseconds apart, at its end. No command sends it. A load that brings the files up to date does not send it. An agent whose file is right already gets no line, and without pi-subagents no agent gets one, because nothing can start an agent then. When you edited the text of an agent, the agent gets a line only if the tools in its frontmatter must change, and the next load keeps your text. An agent whose frontmatter you edited gets no line, because this extension leaves its file as it is. When the load needed the lock too, its own row with `{lock held}` comes first. One line per agent. The line names the agent, the plugin, and the scope, and it escapes control characters in the names. It names no file and shows no value. The notice follows the one on MCP tools that an agent does not get. Severity: `warning`. The byte form is locked by `test/architecture/mcp-config-notices.test.ts` (NOT `test/architecture/catalog-uat/catalog-contract.test.ts`).
 
 ### MCP server left out (D-PG10-21, D-PG10-11)
+
+<!-- catalog-state: mcp-option-blocked-unreadable -->
+
+```text
+MCP server left out.
+
+Server "srv" from hello is held back in the project-scope mcp-adapter.json, because the saved option values in claude-plugins.json cannot be read: token, mode. Correct the user's claude-plugins.json, and then run /reload.
+```
+
+<!-- catalog-state: mcp-option-blocked-refused -->
+
+```text
+MCP server left out.
+
+Server "srv" from hello is held back in the user-scope mcp-adapter.json, because the saved values of these plugin options cannot be used: count. Run /claude:plugin configure hello@mp KEY=VALUE to save a new value, and then run /reload.
+```
+
+<!-- catalog-state: mcp-option-blocked-too-long -->
+
+```text
+MCP server left out.
+
+Server "srv" from hello is held back in the user-scope mcp-adapter.json, because the values of these plugin options are too long for an environment variable (over 128 KB): note. Run /claude:plugin configure hello@mp KEY=VALUE to save a new value, and then run /reload.
+```
 
 <!-- catalog-state: mcp-option-blocked -->
 
 ```text
 MCP server left out.
 
-Server "srv" from hello was left out of the project-scope mcp-adapter.json, because it names plugin options that have no value: token.
+Server "srv" from hello is held back in the project-scope mcp-adapter.json, because it names plugin options that have no value: token. Run /claude:plugin configure hello@mp KEY=VALUE to save a new value, and then run /reload.
+```
+
+<!-- catalog-state: mcp-option-blocked-undeclared -->
+
+```text
+MCP server left out.
+
+Server "srv" from hello is held back in the user-scope mcp-adapter.json, because it names plugin options that have no value: region. /claude:plugin configure cannot save region, because the plugin does not declare it. You can write or correct the value by hand in the entry of hello@mp in "pluginConfigs" in the user's claude-plugins.json, and then run /reload.
+```
+
+<!-- catalog-state: mcp-option-blocked-undeclared-saved -->
+
+```text
+MCP server left out.
+
+Server "srv" from hello is held back in the user-scope mcp-adapter.json, because the values of these plugin options are too long for an environment variable (over 128 KB): region. /claude:plugin configure cannot save region, because the plugin does not declare it. Change or remove the value by hand in the entry of hello@mp in "pluginConfigs" in the user's claude-plugins.json, and then run /reload.
 ```
 
 <!-- catalog-state: mcp-option-blocked-home-path -->
@@ -6208,10 +6835,18 @@ Server "srv" from hello was left out of the project-scope mcp-adapter.json, beca
 ```text
 MCP server left out.
 
-Server "srv" from hello was left out of the user-scope mcp-adapter.json, because plugin options at the start of its command or arguments hold a home path: tool.
+Server "srv" from hello is held back in the user-scope mcp-adapter.json, because plugin options at the start of its command or arguments hold a home path: tool. Run /claude:plugin configure hello@mp KEY=VALUE to save a new value, and then run /reload.
 ```
 
-Emitted via `notifyMcpConfigNotices` by install, enable, and import, and by the install cascade, when a plugin server's `command`, an `args` element, an `env` value, its `url`, or a `headers` value names `${user_config.KEY}` for an option that has no value. Following Claude Code 2.1.323, an option has no value for these fields when it has `required: true` and no default, or when the manifest does not declare the key. An option that is not required and has no default is the empty string, so it leaves nothing out. A plugin that declares no `userConfig` keeps the reference as written, and its server is written as usual. Only a `--partial` install of a plugin with a required option, or a reference to a key the manifest does not declare, reaches this. Claude Code does not load that one server and loads the plugin's other servers. In the same way, the stage writes no entry for the server and does not record it, and it writes the plugin's other servers as usual. The plugin stays installed and enabled. The notice names the file under both MCP implementations, because the stage writes `mcp-adapter.json` under both. The line names the server by its declared name, because the file holds no entry for it. It also names the plugin, the scope, the file name, and each option key once, in first-seen field order, never a value, and escapes control characters in the names. The line gives only the cause that applies, from the notice's `reason`: `unset` (the first block) for an option that has no value, and `home-path` (the second, D-PG10-11) when a stdio server's `command`, or an `args` element, starts with `${user_config.KEY}` for an option whose value is `~`, or starts with `~/` (or `~` and the platform's path separator). pi-mcp-adapter 7.0.1 fills the variables in those fields and then expands a leading `~` to the user's home, and Pi's built-in MCP does the same, while Claude Code 2.1.323 passes the value as written, so the server would run a program that the plugin does not name. The same option later in a field, or in `env`, `url`, or `headers`, leaves nothing out. A server that also names an option with no value gets the `unset` line only. It is the last MCP config notice. Severity: `warning`. The byte form is locked by `test/architecture/mcp-config-notices.test.ts` (NOT `test/architecture/catalog-uat/catalog-contract.test.ts`).
+<!-- catalog-state: mcp-option-blocked-unreadable-secrets -->
+
+```text
+MCP server left out.
+
+Server "srv" from hello is held back in the user-scope mcp-adapter.json, because the saved option values in claude-plugins.secrets.json cannot be read: token. Correct the user's claude-plugins.secrets.json, and then run /reload.
+```
+
+Emitted via `notifyMcpConfigNotices` by install, update, reinstall, enable, and import, by the install cascade, and by `configure` for each server of the plugin that is still held back after the save (D-PO1-07), when a plugin server's `command`, an `args` element, an `env` value, its `url`, or a `headers` value names `${user_config.KEY}` for an option that has no value that the server can use. Following Claude Code 2.1.323, an option has no value for these fields when it has `required: true`, no default, and no saved value, or when the manifest does not declare the key and the user saved no value for it. An option that is not required and has no default is the empty string, so it holds nothing back. A plugin that declares no `userConfig` keeps the reference as written, and its server is written as usual. Claude Code does not load the one server whose option has no value, and loads the plugin's other servers. The stage holds such a server back instead: it writes and records it like the plugin's other servers, but its entry has `"disabled": true`, and the entry's marker has the member `withheld`, so pi-mcp-adapter does not start it (D-PO1-05). After the option gets a usable value, `/reload` takes both away, and the server runs without a reinstall. `configure` does the same as soon as it saved the value. An option that is a secret holds a server back like any other option: when it is required and has no value, when its value cannot be read, or when its value does not fit. A server with a saved secret in its `command`, `args`, or `url` runs without an entry in `mcp-adapter.json`. When `configure` finds that such a server waits for an option and the file has no entry for it, the line names the scope and no file, as in `is held back in the user scope` (D-PO5-03). After a hand edit of the saved values, the reload does it before pi-mcp-adapter reads the file, for the user scope and for a trusted project (D-PO1-06). A second `/reload` is needed only when that early step left the file to the load: when the file holds comments, whose removal needs a notice, or when another Pi process held the scope's lock. An entry that you disabled yourself stays as it is and keeps no `withheld`. The plugin stays installed and enabled. The notice of a stage names the file under both MCP implementations, because the stage writes `mcp-adapter.json` under both. The line names the server by its declared name, not by the key of its entry. It also names the plugin, the scope, the file name when the file has the entry, and each option key once, in first-seen field order, never a value, and escapes control characters in the names. The line gives only the first cause that applies, from the notice's `reason`. `unreadable` applies when one of the user's two files with saved option values cannot be read, such as a `pluginConfigs` member that is not an object. For `claude-plugins.json` (`mcp-option-blocked-unreadable`), it also applies to an option that has a default, because nobody knows whether you saved another value. For `claude-plugins.secrets.json` (`mcp-option-blocked-unreadable-secrets`), it applies to an option that the plugin declares as sensitive and that has no value in `claude-plugins.json`. The other reasons are: `refused` (`mcp-option-blocked-refused`) for an option whose saved value does not fit its type or its other rules; `too-long` (`mcp-option-blocked-too-long`) for an option whose saved value or default is over 131,072 bytes as an environment variable, after the variable names in it are filled; `unset` (`mcp-option-blocked`) for a required option that has no value, or for a key that the manifest does not declare; and `home-path` (`mcp-option-blocked-home-path`, D-PG10-11) when a stdio server's `command`, or an `args` element, starts with `${user_config.KEY}` for an option whose value is `~`, or starts with `~/` (or `~` and the platform's path separator). pi-mcp-adapter 7.0.1 fills the variables in those fields and then expands a leading `~` to the user's home, and Pi's built-in MCP does the same, while Claude Code 2.1.323 passes the value as written, so the server would run a program that the plugin does not name. The same option later in a field, or in `env`, `url`, or `headers`, holds nothing back. A server with more than one cause gets the line of the first one only, in the order of this list. For `unreadable`, the line names each file that cannot be read and not `/claude:plugin configure`, because `configure` refuses such a file (D-PO1-07). For the other reasons, the line ends with the sentences that the load warning about a saved value uses (`shared/option-remedies.ts`). The `configure` sentence stands only for an option that `configure` can save. When one of the user's two files cannot be read, a sentence before it says to correct that file first (D-PO4-02). For a key that the plugin does not declare, it says that `configure` cannot save it. You can write a value for it in the file by hand (`mcp-option-blocked-undeclared`), or change or remove the one that the file holds (`mcp-option-blocked-undeclared-saved`). When the key has a name that no option can have, such as `a-b`, the file cannot help, and the line says so. The notice's `undeclared` names these keys. A command that removes the server's entry again in the same run shows no line for it. It is the last MCP config notice. Severity: `warning`. The byte form is locked by `test/architecture/mcp-config-notices.test.ts` (NOT `test/architecture/catalog-uat/catalog-contract.test.ts`).
 
 ### Background update notice (AUP-03 / D-PL8-10)
 
@@ -6255,7 +6890,7 @@ Emitted when a plugin agent's frontmatter does not parse as YAML, even after the
 UserPromptSubmit says: remember the tests
 ```
 
-Emitted by `notifyHookNotice` from the hooks bridge (`extensions/pi-claude-marketplace/bridges/hooks/dispatch.ts`), once per notice, in the routing order of the hooks. A hook's `systemMessage` reads `<Event>[:<Tool>] says: <text>`, as in Claude Code; a tool event names the Claude tool, such as `PreToolUse:Bash says: checked`. The bridge composes the text. Hook output can echo data a hook read, so the notice removes terminal escape sequences, turns every other control character except a line break or a tab into a space, and cuts a text longer than 2,000 characters, ending it with `… (+N chars)`. An empty `systemMessage`, or one that holds only escapes, shows nothing. The text never reaches the model. The same kind carries more notices. A hook that fails without blocking shows `<label> hook error: Failed with non-blocking status code: <line>`, with the first line of its stderr. A hook that cannot start shows `<label> hook error: Failed with non-blocking status code: Error occurred while executing hook command: <error>` or `<label> hook error: Failed to run: <error>` (D-PG5-10, D-PG5-11). A missing script on `Stop` or `UserPromptSubmit` shows `<label> hook error: Hook script appears to be missing`, then an em dash, then `"<command>" exited 2 with: <stderr>. Treating as non-blocking. Run /claude:plugin reinstall <plugin>@<marketplace> --scope <scope> --keep-data to reinstall it.` (D-PG5-11). A `continue: false` shows `Operation stopped by hook: <stopReason>` on `UserPromptSubmit`, `PreToolUse:<Tool> hook stopped continuation: <stopReason>` on `PreToolUse`, and `Stop hook stopped continuation: <stopReason>` on `Stop`, once the run stops. When Pi continues the run anyway, for example for another extension, the `Stop` line is not shown (D-PG5-13). A typed command that a `UserPromptExpansion` hook blocks shows `UserPromptExpansion operation blocked by hook:`, then the reason, or `[<command>]: <stderr>` for an exit 2, on the next line. A prompt that a `UserPromptSubmit` hook blocks shows `UserPromptSubmit operation blocked by hook:` in the same way. Both notices then end with a blank line and `Original prompt: <prompt>`: the submitted text on `UserPromptSubmit`, and on `UserPromptExpansion` the typed command, `/<name>` and its arguments (D-PG6-20). The part is left out when the first blocking hook prints JSON with `hookSpecificOutput.suppressOriginalPrompt: true` and a `hookEventName` that names the running event, and when the block comes from `onFailure: "block"`. A typed command that such a hook stops shows the text of a stopped prompt, `Operation stopped by hook: <stopReason>` (D-PG6-20). A subagent in Pi's own process whose plugin hooks could not start shows `Plugin hooks do not run in a subagent: <reason>. No hook checks its tool calls.` once in a load for each reason. The reasons are `it could not read the hooks of <plugin>@<marketplace>`, `the name of its agent cannot be read`, `its launch cannot be read`, and `its hooks did not register` (D-FCH-04, `extensions/pi-claude-marketplace/bridges/hooks/child-lane.ts`, locked by `test/bridges/hooks/child-lane.test.ts` and `features/hook/foreground-children.feature`). The settle module (`extensions/pi-claude-marketplace/bridges/hooks/settle.ts`) shows the `Stop` notices, and the event adapters (`extensions/pi-claude-marketplace/bridges/hooks/event-adapters.ts`) show the `UserPromptSubmit`, `UserPromptExpansion`, and `PreToolUse` stop notices. Severity: `info`. The JSON strategy appends a `hook-notice` entry whose origin is `hook` (see [`docs/json-output.md`](json-output.md)). The byte form is locked by `test/architecture/hooks-notice-notify.test.ts`, not by the catalog-uat walk, whose parser skips this section.
+Emitted by `notifyHookNotice` from the hooks bridge (`extensions/pi-claude-marketplace/bridges/hooks/dispatch.ts`), once per notice, in the routing order of the hooks. A hook's `systemMessage` reads `<Event>[:<Tool>] says: <text>`, as in Claude Code; a tool event names the Claude tool, such as `PreToolUse:Bash says: checked`. The bridge composes the text. Hook output can echo data a hook read, so the notice removes terminal escape sequences, turns every other control character except a line break or a tab into a space, and cuts a text longer than 2,000 characters, ending it with `… (+N chars)`. An empty `systemMessage`, or one that holds only escapes, shows nothing. The text never reaches the model. The same kind carries more notices. A hook that fails without blocking shows `<label> hook error: Failed with non-blocking status code: <line>`, with the first line of its stderr. A hook that cannot start shows `<label> hook error: Failed with non-blocking status code: Error occurred while executing hook command: <error>` or `<label> hook error: Failed to run: <error>` (D-PG5-10, D-PG5-11). A missing script on `Stop` or `UserPromptSubmit` shows `<label> hook error: Hook script appears to be missing`, then an em dash, then `"<command>" exited 2 with: <stderr>. Treating as non-blocking. Run /claude:plugin reinstall <plugin>@<marketplace> --scope <scope> --keep-data to reinstall it.` (D-PG5-11). A `continue: false` shows `Operation stopped by hook: <stopReason>` on `UserPromptSubmit`, `PreToolUse:<Tool> hook stopped continuation: <stopReason>` on `PreToolUse`, and `Stop hook stopped continuation: <stopReason>` on `Stop`, once the run stops. When Pi continues the run anyway, for example for another extension, the `Stop` line is not shown (D-PG5-13). A typed command that a `UserPromptExpansion` hook blocks shows `UserPromptExpansion operation blocked by hook:`, then the reason, or `[<command>]: <stderr>` for an exit 2, on the next line. A prompt that a `UserPromptSubmit` hook blocks shows `UserPromptSubmit operation blocked by hook:` in the same way. Both notices then end with a blank line and `Original prompt: <prompt>`: the submitted text on `UserPromptSubmit`, and on `UserPromptExpansion` the typed command, `/<name>` and its arguments (D-PG6-20). The part is left out when the first blocking hook prints JSON with `hookSpecificOutput.suppressOriginalPrompt: true` and a `hookEventName` that names the running event, and when the block comes from `onFailure: "block"`. A typed command that such a hook stops shows the text of a stopped prompt, `Operation stopped by hook: <stopReason>` (D-PG6-20). A subagent in Pi's own process whose plugin hooks could not start shows `Plugin hooks do not run in a subagent: <reason>. No hook checks its tool calls.` once in a load for each reason. The reasons are `it could not read the hooks of <plugin>@<marketplace>`, `the name of its agent cannot be read`, `its launch cannot be read`, and `its hooks did not register` (D-FCH-04, `extensions/pi-claude-marketplace/bridges/hooks/child-lane.ts`, locked by `test/bridges/hooks/child-lane.test.ts` and `features/hook/foreground-children.feature`). When another extension answers or locks the approval request of pi-mcp-adapter for a server without an entry, and a matching `PreToolUse` hook has not run for the call, the notice is `A PreToolUse hook did not run for a call to the MCP server "<server>", because another Pi extension answered or locked the approval request of pi-mcp-adapter. The hook did not stop the call. Remove that extension, or load it after pi-claude-marketplace, then run /reload.`, once in a load for each server. A request of an unknown form shows `pi-mcp-adapter announced an MCP call in a form that pi-claude-marketplace cannot read, so a PreToolUse hook for MCP tools may not have run for it. The call was not stopped. Update pi-claude-marketplace and pi-mcp-adapter, then run /reload.` once in a load, when a hook can be for a tool of a server without an entry (D-PO5-04, `extensions/pi-claude-marketplace/bridges/hooks/unchecked-calls.ts`, locked by `test/bridges/hooks/unchecked-calls.test.ts` and `features/hook/mcp-reached-tools.feature`). The settle module (`extensions/pi-claude-marketplace/bridges/hooks/settle.ts`) shows the `Stop` notices, and the event adapters (`extensions/pi-claude-marketplace/bridges/hooks/event-adapters.ts`) show the `UserPromptSubmit`, `UserPromptExpansion`, and `PreToolUse` stop notices. Severity: `info`. The JSON strategy appends a `hook-notice` entry whose origin is `hook` (see [`docs/json-output.md`](json-output.md)). The byte form is locked by `test/architecture/hooks-notice-notify.test.ts`, not by the catalog-uat walk, whose parser skips this section.
 
 The tables below give the texts of the hook types that call a URL, a model, an agent or an MCP tool. Their sources are under `extensions/pi-claude-marketplace/`, and `<…>` is a variable part. A text of the first table follows `<label> hook error:` and a space, and the notice cuts it at 200 characters.
 

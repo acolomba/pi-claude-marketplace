@@ -60,11 +60,13 @@ import { createJsonCapture } from "../../edge/json-capture.ts";
 import { withHermeticEnvironment } from "../../platform/hermetic-environment.ts";
 import { setGitHubBaseUrl } from "../../shared/github-base-url-environment.ts";
 import { runWithNothingLoaded, runWithSoftDeps } from "../../shared/notification-run-seeds.ts";
+import { savedKey } from "../scope-state-seeds.ts";
 
 import type { HooksRouting } from "../../../extensions/pi-claude-marketplace/bridges/hooks/index.ts";
 import type { HooksRuntime } from "../../../extensions/pi-claude-marketplace/bridges/hooks/runtime.ts";
 import type { AgentHookFlags } from "../../../extensions/pi-claude-marketplace/domain/components/hooks/pi-subagents-need.ts";
 import type { McpToolHookFlags } from "../../../extensions/pi-claude-marketplace/domain/mcp-implementation.ts";
+import type { ResolvedOptions } from "../../../extensions/pi-claude-marketplace/domain/user-config.ts";
 import type { PluginTransportContext } from "../../../extensions/pi-claude-marketplace/orchestrators/github-transport.ts";
 import type {
   EnableDisableTransaction,
@@ -2130,29 +2132,112 @@ test("publishes a freshly enabled hook only to the supplied runtime after durabl
   });
 });
 
-test("D-PG10-10: an enable gives its plugin's routing entries the options of the resolution it enabled", async () => {
+/** D-PO1-03: what a user saved for one plugin, and the options that its hooks then get. */
+const SAVED_OPTION_CASES = [
+  {
+    label: "the defaults when nothing is saved",
+    savedOptions: {},
+    expected: {
+      values: [
+        ["mode", "fast"],
+        ["count", "3"],
+      ],
+      refused: [],
+    },
+  },
+  {
+    label: "the saved values, and refuses one that does not fit",
+    savedOptions: { mode: "slow", count: "many" },
+    expected: { values: [["mode", "slow"]], refused: ["count"] },
+  },
+] as const;
+
+const SAVED_OPTION_SCHEMA = {
+  mode: { type: "string", title: "Mode", description: "The mode.", default: "fast" },
+  count: { type: "number", title: "Count", description: "The count.", default: 3 },
+} as const;
+
+function givenOptions({ values, refused }: ResolvedOptions): {
+  readonly values: readonly unknown[];
+  readonly refused: readonly string[];
+} {
+  return { values: [...values], refused: [...(refused ?? new Map<string, never>()).keys()] };
+}
+
+for (const { label, savedOptions, expected } of SAVED_OPTION_CASES) {
+  test(`D-PG10-10 / D-PO1-03: an enable gives its plugin's routing entries ${label}`, async () => {
+    await withHermeticHome(async ({ cwd, home }) => {
+      // arrange
+      const { mpRoot } = await seedRealDisabledMarketplace(home, {
+        hooksJson: {
+          PreToolUse: [{ hooks: [{ command: "echo enabled", type: "command" }], matcher: "" }],
+        },
+        marketplaceName: "mp",
+        pluginName: "foo",
+        version: "1.2.3",
+      });
+      await writeFile(
+        path.join(mpRoot, "plugins", "foo", ".claude-plugin", "plugin.json"),
+        JSON.stringify({ name: "foo", version: "1.2.3", userConfig: SAVED_OPTION_SCHEMA }),
+      );
+      await writeFile(
+        locationsFor("user", cwd).baseConfigJsonPath,
+        JSON.stringify({
+          pluginConfigs: { [savedKey("foo@mp", mpRoot)]: { options: savedOptions } },
+        }),
+      );
+      const runtime = createHooksRuntime();
+      const { ctx } = makeCtx(cwd);
+
+      // act
+      await createEnableOperation(createHooksRouting(runtime, { readHooksJson }))({
+        ctx,
+        cwd,
+        enable: true,
+        marketplace: "mp",
+        run: runWithNothingLoaded(),
+        plugin: "foo",
+        scope: "user",
+      });
+
+      // assert
+      assert.deepStrictEqual(
+        runtime.getRoutingBucket("PreToolUse").map((entry) => givenOptions(entry.options)),
+        [expected],
+      );
+    });
+  });
+}
+
+test("D-PO2-01: an enable writes the value that is saved at that moment into its plugin's agent", async () => {
   await withHermeticHome(async ({ cwd, home }) => {
     // arrange
     const { mpRoot } = await seedRealDisabledMarketplace(home, {
-      hooksJson: {
-        PreToolUse: [{ hooks: [{ command: "echo enabled", type: "command" }], matcher: "" }],
-      },
       marketplaceName: "mp",
       pluginName: "foo",
       version: "1.2.3",
+      withAgent: true,
     });
-    const userConfig = {
-      mode: { type: "string", title: "Mode", description: "The mode.", default: "fast" },
-    } as const;
+    const pluginRoot = path.join(mpRoot, "plugins", "foo");
     await writeFile(
-      path.join(mpRoot, "plugins", "foo", ".claude-plugin", "plugin.json"),
-      JSON.stringify({ name: "foo", version: "1.2.3", userConfig }),
+      path.join(pluginRoot, ".claude-plugin", "plugin.json"),
+      JSON.stringify({ name: "foo", version: "1.2.3", userConfig: SAVED_OPTION_SCHEMA }),
     );
-    const runtime = createHooksRuntime();
+    await writeFile(
+      path.join(pluginRoot, "agents", "helper.md"),
+      "---\nname: helper\ndescription: Helps\n---\nMode ${user_config.mode}.\n",
+    );
+    const locations = locationsFor("user", cwd);
+    await writeFile(
+      locations.baseConfigJsonPath,
+      JSON.stringify({
+        pluginConfigs: { [savedKey("foo@mp", mpRoot)]: { options: { mode: "slow" } } },
+      }),
+    );
     const { ctx } = makeCtx(cwd);
 
     // act
-    await createEnableOperation(createHooksRouting(runtime, { readHooksJson }))({
+    await createEnableOperation(createHooksRouting(createHooksRuntime(), { readHooksJson }))({
       ctx,
       cwd,
       enable: true,
@@ -2163,10 +2248,11 @@ test("D-PG10-10: an enable gives its plugin's routing entries the options of the
     });
 
     // assert
-    assert.deepStrictEqual(
-      runtime.getRoutingBucket("PreToolUse").map((entry) => entry.options),
-      [resolveOptions(userConfig)],
+    const text = await readFile(
+      path.join(locations.agentsDir, "pi-claude-marketplace-foo-helper.md"),
+      "utf8",
     );
+    assert.strictEqual(text.split("---\n").at(-1), "\nMode slow.\n");
   });
 });
 
@@ -3547,60 +3633,6 @@ test("WARN-01 / D-86-03: enable of a plugin whose skill frontmatter is unparseab
 // counts, so the soft-dep markers and the SEV-01 raise apply on a re-enable
 // exactly as they do on an install of the same plugin.
 // ──────────────────────────────────────────────────────────────────────────
-
-for (const mapping of [{ mapModel: true }, { mapModel: false }, {}]) {
-  test(`an orchestrated enable restores the agent model for ${JSON.stringify(mapping)}`, async () => {
-    await withHermeticHome(async ({ cwd, home }) => {
-      // arrange
-      const { mpRoot } = await seedRealDisabledMarketplace(home, {
-        marketplaceName: "mp",
-        pluginName: "foo",
-        version: "1.2.3",
-        withAgent: true,
-      });
-      const locations = locationsFor("user", cwd);
-      const state = await loadState(locations.extensionRoot);
-      const record = state.marketplaces.mp?.plugins.foo;
-      assert.ok(record);
-      Object.assign(record, mapping);
-      await saveState(locations.extensionRoot, state);
-      await writeFile(
-        path.join(mpRoot, "plugins", "foo", "agents", "helper.md"),
-        "---\nname: helper\ndescription: Helps.\nmodel: sonnet\n---\n\nBody.\n",
-      );
-      const { ctx, notifications } = makeCtx(cwd);
-
-      // act
-      const outcome = await setPluginEnabled({
-        ctx,
-        run: runWithNothingLoaded(),
-        cwd,
-        marketplace: "mp",
-        plugin: "foo",
-        enable: true,
-        scope: "user",
-        notifications: { mode: "orchestrated" },
-      });
-
-      // assert
-      assert.deepStrictEqual(outcome, {
-        status: "enabled",
-        name: "foo",
-        version: "1.2.3",
-        stagedAgents: true,
-      });
-      assert.deepStrictEqual(notifications, []);
-      const file = await readFile(
-        path.join(locations.agentsDir, "pi-claude-marketplace-foo-helper.md"),
-        "utf8",
-      );
-      assert.deepStrictEqual(
-        file.match(/^model: .*$/gm),
-        mapping.mapModel ? ["model: claude-sonnet-5-5"] : null,
-      );
-    });
-  });
-}
 
 test("WR-06 / SEV-01: enable of a plugin that stages an agent renders {requires pi-subagents} at warning severity when the companion is unloaded", async () => {
   await withHermeticHome(async ({ cwd, home }) => {
@@ -9135,20 +9167,64 @@ test("HSRC-05: an enabled plugin's inline plugin.json hooks reach the routing ca
   });
 });
 
-test("D-PG10-10: a re-enabled member's routing entries hold the options of the resolution it enabled", async () => {
+for (const { label, savedOptions, expected } of SAVED_OPTION_CASES) {
+  test(`D-PG10-10 / D-PO1-03: a re-enabled member's routing entries hold ${label}`, async () => {
+    await withHermeticHome(async ({ cwd, home }) => {
+      // arrange
+      const { mpRoot } = await seedEdepGraph(home, [
+        { name: "a", version: "1.0.0", dependencies: [{ name: "b" }], enabled: false },
+        { name: "b", version: "1.0.0", enabled: false },
+      ]);
+      await writeFile(
+        path.join(mpRoot, "plugins", "b", ".claude-plugin", "plugin.json"),
+        JSON.stringify({ name: "b", version: "1.0.0", userConfig: SAVED_OPTION_SCHEMA }),
+      );
+      await mkdir(path.join(mpRoot, "plugins", "b", "hooks"), { recursive: true });
+      await writeFile(
+        path.join(mpRoot, "plugins", "b", "hooks", "hooks.json"),
+        JSON.stringify({
+          PreToolUse: [{ hooks: [{ command: "echo b-hook", type: "command" }], matcher: "" }],
+        }),
+      );
+      await writeFile(
+        locationsFor("user", cwd).baseConfigJsonPath,
+        JSON.stringify({
+          pluginConfigs: { [savedKey("b@official", mpRoot)]: { options: savedOptions } },
+        }),
+      );
+      const runtime = createHooksRuntime();
+      const { ctx } = makeCtx(cwd);
+
+      // act
+      await createSetPluginEnabled(
+        REAL_ENABLE_DISABLE_TRANSACTION,
+        createHooksRouting(runtime, { readHooksJson }),
+      )({
+        ctx,
+        run: runWithNothingLoaded(),
+        cwd,
+        marketplace: "official",
+        plugin: "a",
+        enable: true,
+        scope: "user",
+      });
+
+      // assert
+      assert.deepStrictEqual(
+        runtime.getRoutingBucket("PreToolUse").map((entry) => givenOptions(entry.options)),
+        [expected],
+      );
+    });
+  });
+}
+
+test("D-PO-06: an enable whose committed state cannot be read after the save leaves a member's hooks to the next /reload", async () => {
   await withHermeticHome(async ({ cwd, home }) => {
     // arrange
-    const { mpRoot } = await seedEdepGraph(home, [
+    const { mpRoot, statePath } = await seedEdepGraph(home, [
       { name: "a", version: "1.0.0", dependencies: [{ name: "b" }], enabled: false },
       { name: "b", version: "1.0.0", enabled: false },
     ]);
-    const userConfig = {
-      mode: { type: "string", title: "Mode", description: "The mode.", default: "fast" },
-    } as const;
-    await writeFile(
-      path.join(mpRoot, "plugins", "b", ".claude-plugin", "plugin.json"),
-      JSON.stringify({ name: "b", version: "1.0.0", userConfig }),
-    );
     await mkdir(path.join(mpRoot, "plugins", "b", "hooks"), { recursive: true });
     await writeFile(
       path.join(mpRoot, "plugins", "b", "hooks", "hooks.json"),
@@ -9157,11 +9233,23 @@ test("D-PG10-10: a re-enabled member's routing entries hold the options of the r
       }),
     );
     const runtime = createHooksRuntime();
-    const { ctx } = makeCtx(cwd);
+    const { ctx, notifications } = makeCtx(cwd);
 
     // act
     await createSetPluginEnabled(
-      REAL_ENABLE_DISABLE_TRANSACTION,
+      {
+        ...REAL_ENABLE_DISABLE_TRANSACTION,
+        withLockedStateTransaction: (locations, run) =>
+          withLockedStateTransaction(locations, (tx) =>
+            run({
+              ...tx,
+              save: async () => {
+                await tx.save();
+                await writeFile(statePath, "");
+              },
+            }),
+          ),
+      },
       createHooksRouting(runtime, { readHooksJson }),
     )({
       ctx,
@@ -9174,10 +9262,10 @@ test("D-PG10-10: a re-enabled member's routing entries hold the options of the r
     });
 
     // assert
-    assert.deepStrictEqual(
-      runtime.getRoutingBucket("PreToolUse").map((entry) => entry.options),
-      [resolveOptions(userConfig)],
-    );
+    assert.equal(notifications.length, 1);
+    assert.match(notifications[0]!.message, /\(installed\)/);
+    assert.doesNotMatch(notifications[0]!.message, /\(failed\)/);
+    assert.deepStrictEqual(runtime.getRoutingBucket("PreToolUse"), []);
   });
 });
 

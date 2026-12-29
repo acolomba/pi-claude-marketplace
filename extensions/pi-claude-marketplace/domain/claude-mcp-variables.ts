@@ -7,8 +7,10 @@
 // every `${NAME}` and `${NAME:-default}` in the result in one scan. This module
 // returns that scan as segments: literal text, and references kept for
 // pi-mcp-adapter to expand when it connects. A reference carries only a
-// variable's name and, for `${NAME:-default}`, the plugin's default text, so no
-// environment value leaves this module. The caller supplies the environment.
+// variable's name and, for `${NAME:-default}`, the plugin's default text. An
+// environment value leaves this module only inside the value of a plugin option,
+// whose variable names are filled here (D-PO1-05). The caller supplies the
+// environment.
 //
 // D-CF1-13: pi-mcp-adapter expands `${NAME:-default}` as Claude does for
 // an unset, empty, or set variable, so a reference with a default stays a
@@ -29,20 +31,22 @@
 
 import path from "node:path";
 
+import { CREDENTIAL_BASE_URL_NAMES } from "./claude-credential-denylist.ts";
 import {
-  CREDENTIAL_BASE_URL_NAMES,
-  matchesPlainNamePattern,
-  matchesRemoteSinkNamePattern,
-  PLAIN_DENIED_NAMES,
-  REMOTE_SINK_DENIED_NAMES,
-  valueCarriesCredential,
-} from "./claude-credential-denylist.ts";
-import { replaceUserConfigReferences } from "./user-config.ts";
+  CLAUDE_VARIABLE,
+  DEFAULT_SEPARATOR,
+  fillOptionValue,
+  isDeniedVariable,
+  ownEnvValue,
+} from "./claude-variable-fill.ts";
+import { OWNED_VARIABLE_PREFIX, refusalsOf, replaceUserConfigReferences } from "./user-config.ts";
 
+import type { ClaudeEnv, FieldClass } from "./claude-variable-fill.ts";
+import type { RefusedOption } from "./option-values.ts";
 import type { ResolvedOptions } from "./user-config.ts";
 
-/** The environment Claude's rule reads at install time. */
-export type ClaudeEnv = Readonly<Record<string, string | undefined>>;
+export { fillOptionValue } from "./claude-variable-fill.ts";
+export type { ClaudeEnv, FieldClass } from "./claude-variable-fill.ts";
 
 /**
  * One piece of an expanded value: literal text, or a `${NAME}` reference kept
@@ -55,6 +59,15 @@ export type Segment =
   | { readonly kind: "ref"; readonly name: string; readonly fallback?: string };
 
 /**
+ * The place of a plugin's secret in an expanded value (D-PO5-01). It names the
+ * option and never holds its text, and only the reference form has it.
+ */
+export interface SecretSegment {
+  readonly kind: "secret";
+  readonly key: string;
+}
+
+/**
  * The builtin paths. `projectDir` is the project root at project scope and
  * `undefined` at user scope, where Pi's process supplies `CLAUDE_PROJECT_DIR`
  * at runtime (MENV-03).
@@ -64,12 +77,6 @@ export interface ClaudeBuiltins {
   readonly pluginData: string;
   readonly projectDir: string | undefined;
 }
-
-/**
- * Which deny-list a field uses (AVAR-05): `remote` for `url` and `headers`,
- * `plain` for `command`, `args` and `env`.
- */
-export type FieldClass = "plain" | "remote";
 
 /** A deny-listed reference written as the empty string, and whether it was set. */
 export interface WithheldReference {
@@ -83,17 +90,10 @@ export interface WithheldReference {
  * order. A name used twice appears twice.
  */
 export interface ExpandedValue {
-  readonly segments: readonly Segment[];
+  readonly segments: readonly (Segment | SecretSegment)[];
   readonly missing: readonly string[];
   readonly withheld: readonly WithheldReference[];
 }
-
-// Claude Code's grammar, verbatim, so it can be compared with
-// Claude Code's.
-// eslint-disable-next-line sonarjs/concise-regex -- kept verbatim from Claude Code
-const CLAUDE_VARIABLE = /\$\{([A-Za-z_][A-Za-z0-9_]*(?::-[^}]*)?)\}/g;
-
-const DEFAULT_SEPARATOR = ":-";
 
 function replaceBuiltins(raw: string, builtins: ClaudeBuiltins): string {
   // Function replacers insert each path literally, so `$&` in a path stays text.
@@ -112,25 +112,6 @@ interface ScanState {
   readonly builtins: ClaudeBuiltins;
   readonly missing: string[];
   readonly withheld: WithheldReference[];
-}
-
-// An own string property only, so `${constructor}` reads as unset.
-function valueOf(env: ClaudeEnv, name: string): string | undefined {
-  const value = Object.hasOwn(env, name) ? env[name] : undefined;
-  return typeof value === "string" ? value : undefined;
-}
-
-// AVAR-05: Claude's `oq` deny test. Membership reads the uppercase name.
-function isDenied(fieldClass: FieldClass, upper: string, value: string | undefined): boolean {
-  if (fieldClass === "plain") {
-    return PLAIN_DENIED_NAMES.has(upper) || matchesPlainNamePattern(upper);
-  }
-
-  return (
-    REMOTE_SINK_DENIED_NAMES.has(upper) ||
-    matchesRemoteSinkNamePattern(upper) ||
-    (value !== undefined && CREDENTIAL_BASE_URL_NAMES.has(upper) && valueCarriesCredential(value))
-  );
 }
 
 // AVAR-05: a remote field always writes `""`, ignoring a default. A plain
@@ -176,9 +157,19 @@ function leavesDefaultToAdapter(
   );
 }
 
+// D-PO1-05: the process variable of an option has a name that anyone can work
+// out, so the plugin's own text never reads one. Windows ignores letter case.
+function namesOptionVariable(name: string): boolean {
+  return name.toUpperCase().startsWith(OWNED_VARIABLE_PREFIX);
+}
+
 function segmentFor(inner: string, state: ScanState): Segment {
   const separator = inner.indexOf(DEFAULT_SEPARATOR);
   const name = separator === -1 ? inner : inner.slice(0, separator);
+  if (namesOptionVariable(name)) {
+    return { kind: "text", text: `\${${inner}}` };
+  }
+
   const defaultText =
     separator === -1 ? undefined : inner.slice(separator + DEFAULT_SEPARATOR.length);
   const ref: Segment = { kind: "ref", name };
@@ -190,9 +181,9 @@ function segmentFor(inner: string, state: ScanState): Segment {
     return ref;
   }
 
-  const value = valueOf(state.env, name);
+  const value = ownEnvValue(state.env, name);
   const upper = name.toUpperCase();
-  if (isDenied(state.fieldClass, upper, value)) {
+  if (isDeniedVariable(state.fieldClass, upper, value)) {
     return deniedSegment(name, defaultText, value, state);
   }
 
@@ -215,39 +206,60 @@ function segmentFor(inner: string, state: ScanState): Segment {
 /**
  * D-PG10-11: the option pass of one field. `reference` writes each option as
  * a reference to the process variable `names` gives for its key, for
- * pi-mcp-adapter to expand when it connects. `text` writes each option's MCP
- * value. A key the form lacks keeps its `${user_config.KEY}` text.
+ * pi-mcp-adapter to expand when it connects, and each key of `secrets` as a
+ * `SecretSegment` (D-PO5-02). `text` writes each option's MCP value, filled for
+ * the field (D-PO1-05). A key the form lacks keeps its `${user_config.KEY}`
+ * text.
  */
 export type McpOptionPass =
-  | { readonly form: "reference"; readonly names: ReadonlyMap<string, string> }
+  | {
+      readonly form: "reference";
+      readonly names: ReadonlyMap<string, string>;
+      readonly secrets: ReadonlySet<string>;
+    }
   | { readonly form: "text"; readonly mcpValues: ReadonlyMap<string, string> };
 
-function optionSegment(key: string, pass: McpOptionPass): Segment | undefined {
+function optionSegment(
+  key: string,
+  pass: McpOptionPass,
+  state: ScanState,
+): Segment | SecretSegment | undefined {
   if (pass.form === "reference") {
+    if (pass.secrets.has(key)) {
+      return { kind: "secret", key };
+    }
+
     const name = pass.names.get(key);
     return name === undefined ? undefined : { kind: "ref", name };
   }
 
   const text = pass.mcpValues.get(key);
-  return text === undefined ? undefined : { kind: "text", text };
+  return text === undefined
+    ? undefined
+    : { kind: "text", text: fillOptionValue(text, state.env, [state.fieldClass]) };
 }
 
 // D-PG10-11: Claude Code fills options after the path variables and
 // before its environment scan, and that scan reads the filled value. Here the
-// option becomes its own segment and only the text around it is scanned: under
-// pi-mcp-adapter the value is not in the entry, so it cannot be scanned, and
-// the text form follows so that both implementations behave alike. A segment
-// never goes through `segmentFor`, so an option is never reported missing or
-// tested against the deny-list.
-function optionPieces(text: string, pass: McpOptionPass | undefined): Array<string | Segment> {
+// option becomes its own segment, and the scan reads only the text around it:
+// under pi-mcp-adapter the value is not in the entry. `fillOptionValue` fills
+// the variable names inside a value instead (D-PO1-05), here for the text form
+// and before the process variable is set for the reference form. A segment
+// never goes through `segmentFor`, so no variable that a value names is
+// reported missing or withheld (D-PO1-09).
+function optionPieces(
+  text: string,
+  pass: McpOptionPass | undefined,
+  state: ScanState,
+): Array<string | Segment | SecretSegment> {
   if (pass === undefined) {
     return [text];
   }
 
-  const pieces: Array<string | Segment> = [];
+  const pieces: Array<string | Segment | SecretSegment> = [];
   let start = 0;
   replaceUserConfigReferences(text, (key, matched) => {
-    const segment = optionSegment(key, pass);
+    const segment = optionSegment(key, pass, state);
     if (segment !== undefined) {
       const at = text.indexOf(matched, start);
       pieces.push(text.slice(start, at), segment);
@@ -289,7 +301,9 @@ function scannedSegments(text: string, state: ScanState): Segment[] {
  * with no default stays a reference and is reported missing. At user scope
  * `${CLAUDE_PROJECT_DIR}` stays a reference and is never reported missing. A
  * deny-listed reference follows Claude's deny arm for `fieldClass` (AVAR-05)
- * and is listed in `withheld` whenever it is written as `""`. `options` is the
+ * and is listed in `withheld` whenever it is written as `""`. A reference to
+ * the process variable of a plugin option stays text and is never reported, so
+ * no plugin reads the option of another one (D-PO1-05). `options` is the
  * option pass that runs between the path variables and the scan, or
  * `undefined` for none, so `${user_config.KEY}` stays text (D-PG10-11,
  * D-PG10-21).
@@ -302,7 +316,7 @@ export function expandClaudeValue(
   options: McpOptionPass | undefined,
 ): ExpandedValue {
   const state: ScanState = { fieldClass, env, builtins, missing: [], withheld: [] };
-  const segments = optionPieces(replaceBuiltins(raw, builtins), options).flatMap((piece) =>
+  const segments = optionPieces(replaceBuiltins(raw, builtins), options, state).flatMap((piece) =>
     typeof piece === "string" ? scannedSegments(piece, state) : [piece],
   );
   return { segments, missing: state.missing, withheld: state.withheld };
@@ -320,12 +334,14 @@ export interface ServerVariableScan {
 }
 
 /**
- * The string values of one server's expanded fields and their deny-list, and
- * the values pi-mcp-adapter expands a leading `~` in.
+ * The string values of one server's expanded fields and their deny-list, those
+ * of the fields in which no entry of `mcp-adapter.json` can hold a secret
+ * (D-PO5-01), and the values pi-mcp-adapter expands a leading `~` in.
  */
 interface ScannedFields {
   readonly fieldClass: FieldClass;
   readonly values: readonly string[];
+  readonly direct: readonly string[];
   readonly homeExpanded: readonly string[];
 }
 
@@ -374,19 +390,24 @@ function scannedFields(server: unknown): ScannedFields | undefined {
 
   const { type } = server;
   if (type === undefined || type === "stdio") {
-    const command = stringsOf([server.command]);
-    const args = Array.isArray(server.args) ? stringsOf(server.args) : [];
+    const direct = [
+      ...stringsOf([server.command]),
+      ...(Array.isArray(server.args) ? stringsOf(server.args) : []),
+    ];
     return {
       fieldClass: "plain",
-      values: [...command, ...args, ...recordStrings(server.env, LITERAL_ENV_KEYS)],
-      homeExpanded: [...command, ...args],
+      values: [...direct, ...recordStrings(server.env, LITERAL_ENV_KEYS)],
+      direct,
+      homeExpanded: direct,
     };
   }
 
   if (typeof type === "string" && REMOTE_TYPES.has(type)) {
+    const direct = stringsOf([server.url]);
     return {
       fieldClass: "remote",
-      values: [...stringsOf([server.url]), ...recordStrings(server.headers, NO_KEYS)],
+      values: [...direct, ...recordStrings(server.headers, NO_KEYS)],
+      direct,
       homeExpanded: [],
     };
   }
@@ -423,70 +444,179 @@ export function scanClaudeServerVariables(server: unknown, env: ClaudeEnv): Serv
 }
 
 /**
- * D-PG10-21: why a plugin MCP server is left out. `unset`: a field names an
- * option that has no value. `home-path` (D-PG10-11): `command` or an `args`
- * element starts with an option whose value pi-mcp-adapter expands to a path
- * under the user's home.
+ * D-PG10-21 / D-PO1-05: why a plugin MCP server does not run. `unreadable`:
+ * a field names an option while the saved values, or the options that the
+ * install record stores, cannot be read. `refused`: a field names an option
+ * whose saved value does not fit. `too-long`: a field names an option whose text
+ * is too long for a process variable. `unset`: a field names an option that has
+ * no value; a blank secret counts as none. `home-path` (D-PG10-11): the first
+ * text of `command` or of an `args` element is the value of an option, a secret
+ * included, and pi-mcp-adapter expands it to a path under the user's home.
  */
-export type McpOptionBlockReason = "unset" | "home-path";
+export type McpOptionBlockReason = "unreadable" | "refused" | "too-long" | "unset" | "home-path";
 
-/** D-PG10-21: why a server is left out, and the option keys that cause it. */
+/** D-PG10-21: why a server does not run, and the option keys that cause it. */
 export interface McpOptionBlock {
   readonly reason: McpOptionBlockReason;
   readonly keys: readonly string[];
 }
 
 /**
- * D-PG10-08 / D-PG10-21: whether a raw plugin MCP server config is left out
- * for the options its fields name, and why. Claude Code fills
- * `${user_config.KEY}` in the five fields from its MCP value map, which holds
- * each declared default and the empty string for an option that is not
- * required, and throws for a key the map lacks: a required option with no
- * default, or a key the manifest does not declare. It catches the throw per
- * server, so that one server does not load. The keys come once each, in
- * first-seen field order. `undefined` options, for a plugin that declares no
- * `userConfig`, block nothing: Claude runs no option pass for it. A server
- * with no unset option is left out as `home-path` when `command` or an `args`
- * element starts with an option whose value pi-mcp-adapter expands to a home
- * path (D-PG10-11), its keys in the same order.
+ * D-PO4-04: whether `key` is a sensitive option whose text no entry and no
+ * process variable may show: one that the user saved, or a required one that is
+ * still missing. A server can get it through `serverSecretsOf`. A declared
+ * default is no secret, because the plugin's manifest shows it, and
+ * neither is the empty text of an option that nobody set.
+ */
+export function isServerSecret(
+  options: Pick<ResolvedOptions, "sensitive" | "mcpValues">,
+  key: string,
+): boolean {
+  return options.sensitive.has(key) && !options.mcpValues.has(key);
+}
+
+/**
+ * D-PO5-01: the secrets that a server can get, by option key: each saved one
+ * whose text is not blank. pi-mcp-adapter does not connect a server whose secret
+ * is blank, so such a text counts as no value.
+ * `mcpValues` never gets one of them, because a process variable and an entry
+ * would show it.
+ */
+export function serverSecretsOf(
+  options: Pick<ResolvedOptions, "values" | "mcpValues" | "sensitive">,
+): ReadonlyMap<string, string> {
+  return new Map(
+    [...options.values].filter(([key, text]) => isServerSecret(options, key) && text.trim() !== ""),
+  );
+}
+
+/**
+ * D-PG10-08 / D-PG10-21: whether the options that a raw plugin MCP server
+ * config names keep it from running, and why. The entry of such a server in
+ * `mcp-adapter.json` is held back (D-PO1-05), and Pi's built-in MCP does not
+ * get the server. Claude Code fills `${user_config.KEY}` in the five fields
+ * from its MCP value map, which holds each saved value, each declared default,
+ * and the empty string for an option that is not required, and throws for a
+ * key the map lacks: a required option with no value, or a key the manifest
+ * does not declare. It catches the throw per server, so that one server does
+ * not load.
+ *
+ * The reasons are tried in the order of `McpOptionBlockReason`, and the block
+ * has the keys of the first one that applies, once each, in first-seen field
+ * order. `undefined` options, for a plugin that declares no `userConfig`,
+ * block nothing: Claude runs no option pass for it. A server that names no
+ * option is never blocked, and a saved secret blocks a server only for its home
+ * path (D-PO5-01). That path is judged on the texts of `mcpValues` as given, so
+ * the caller fills the variable names inside them first. This function fills
+ * those inside a secret, because `mcpValues` never holds one.
+ *
+ * `adapterEnv` is the environment that pi-mcp-adapter expands the entry with,
+ * and the one that fills a secret. A variable before the option that is empty in
+ * it leaves the option at the start of the field. It is `undefined` for Pi's
+ * built-in MCP, whose entry holds no reference: `builtinServerConfig` judges the
+ * start of the whole text.
  */
 export function mcpOptionBlock(
   server: unknown,
-  options: Pick<ResolvedOptions, "mcpValues"> | undefined,
+  options:
+    | Pick<
+        ResolvedOptions,
+        "values" | "mcpValues" | "sensitive" | "refused" | "refusedUndeclared" | "unreadable"
+      >
+    | undefined,
+  adapterEnv: ClaudeEnv | undefined,
 ): McpOptionBlock | undefined {
   const fields = scannedFields(server);
   if (options === undefined || fields === undefined) {
     return undefined;
   }
 
-  const unset = unsetOptionKeys(fields.values, options.mcpValues);
-  if (unset.length > 0) {
-    return { reason: "unset", keys: unset };
-  }
-
-  const home = homePathOptionKeys(fields.homeExpanded, options.mcpValues);
-  return home.length === 0 ? undefined : { reason: "home-path", keys: home };
+  const named = namedOptionKeys(fields.values);
+  const secrets = serverSecretsOf(options);
+  const refusals = refusalsOf(options);
+  const refusedFor = (cause: RefusedOption["cause"]): string[] =>
+    named.filter((key) => refusals.get(key)?.cause === cause);
+  const blocks: readonly McpOptionBlock[] = [
+    { reason: "unreadable", keys: options.unreadable === true ? named : refusedFor("store") },
+    { reason: "refused", keys: refusedFor("value") },
+    { reason: "too-long", keys: refusedFor("length") },
+    {
+      reason: "unset",
+      keys: named.filter((key) => !options.mcpValues.has(key) && !secrets.has(key)),
+    },
+    {
+      reason: "home-path",
+      keys: homePathOptionKeys(
+        fields.homeExpanded,
+        new Map([...options.mcpValues, ...filledSecrets(secrets, adapterEnv)]),
+        adapterEnv,
+      ),
+    },
+  ];
+  return blocks.find(({ keys }) => keys.length > 0);
 }
 
-function unsetOptionKeys(
-  values: readonly string[],
-  mcpValues: ReadonlyMap<string, string>,
-): string[] {
-  const unset = new Set<string>();
+/**
+ * D-PO1-05: the option keys that the five expanded fields of a raw plugin MCP
+ * server config name, once each, in first-seen field order, with a value or
+ * without one. A server that names none does not depend on an option.
+ */
+export function serverOptionKeys(server: unknown): readonly string[] {
+  return namedOptionKeys(scannedFields(server)?.values ?? []);
+}
+
+/**
+ * D-PO5-01: the option keys that `command`, `args`, or `url` of a raw plugin MCP
+ * server config names, once each, in first-seen field order. pi-mcp-adapter runs
+ * no command in these fields, so an entry in `mcp-adapter.json` cannot give them
+ * a secret.
+ */
+export function directOptionKeys(server: unknown): readonly string[] {
+  return namedOptionKeys(scannedFields(server)?.direct ?? []);
+}
+
+/**
+ * D-PO5-03: whether `command`, `args`, or `url` of a raw plugin MCP server
+ * config names a secret with a value. Such a server has no entry in
+ * `mcp-adapter.json`, and pi-mcp-adapter runs it from its memory. The caller
+ * asks `mcpOptionBlock` first, because a blocked server keeps an entry.
+ */
+export function runsFromMemory(
+  server: unknown,
+  options: Pick<ResolvedOptions, "values" | "mcpValues" | "sensitive"> | undefined,
+): boolean {
+  if (options === undefined) {
+    return false;
+  }
+
+  const secrets = serverSecretsOf(options);
+  return directOptionKeys(server).some((key) => secrets.has(key));
+}
+
+// D-PO1-05: the text that the server gets, with the variable names inside it
+// filled by the rule of `command` and `args`, the fields of a home path.
+// Without `env`, the caller judges the filled text itself.
+function filledSecrets(
+  secrets: ReadonlyMap<string, string>,
+  env: ClaudeEnv | undefined,
+): readonly (readonly [string, string])[] {
+  return [...secrets].map(([key, text]) => [
+    key,
+    env === undefined ? text : fillOptionValue(text, env, ["plain"]),
+  ]);
+}
+
+function namedOptionKeys(values: readonly string[]): string[] {
+  const named = new Set<string>();
   for (const raw of values) {
     replaceUserConfigReferences(raw, (key, matched) => {
-      if (!mcpValues.has(key)) {
-        unset.add(key);
-      }
-
+      named.add(key);
       return matched;
     });
   }
 
-  return [...unset];
+  return [...named];
 }
-
-const LEADING_OPTION_REFERENCE = /^\$\{user_config\.([^}]+)\}/;
 
 // D-PG10-11: pi-mcp-adapter fills variables in `command` and in each
 // `args` element and then expands a leading `~` (`resolveConfigPath`,
@@ -499,18 +629,62 @@ function adapterExpandsHome(value: string): boolean {
   return value === "~" || value.startsWith("~/") || value.startsWith(`~${path.sep}`);
 }
 
+/** Whether `segment` is one that an encoding writes, and no place of a secret (D-PO5-02). */
+export function isPlainSegment(segment: Segment | SecretSegment): segment is Segment {
+  return segment.kind !== "secret";
+}
+
+/** The first text of a field: the value of an option, or other text. */
+interface LeadingText {
+  readonly option?: string;
+  readonly text: string;
+}
+
+/**
+ * What `segment` gives in `env`. `options` holds each option under the name of
+ * its reference, which the plugin's own text never gives (`segmentFor`).
+ * Without `env`, a variable counts as text.
+ */
+function leadingText(
+  segment: Segment,
+  options: ReadonlyMap<string, LeadingText>,
+  env: ClaudeEnv | undefined,
+): LeadingText {
+  if (segment.kind === "text") {
+    return segment;
+  }
+
+  const { name, fallback = "" } = segment;
+  const text = env === undefined ? name : (ownEnvValue(env, name) ?? fallback);
+  return options.get(name) ?? { text };
+}
+
+// The option that gives the first text of a value, when it is a home path. What
+// stands before it and is empty leaves it there: another option, a variable, a
+// default, or a withheld name, which the adapter or the stage writes as nothing.
 function homePathOptionKeys(
   values: readonly string[],
-  mcpValues: ReadonlyMap<string, string>,
+  optionTexts: ReadonlyMap<string, string>,
+  env: ClaudeEnv | undefined,
 ): string[] {
-  const homeKeys = new Set(
-    [...mcpValues].filter(([, value]) => adapterExpandsHome(value)).map(([key]) => key),
-  );
+  const names = new Map<string, string>();
+  const options = new Map<string, LeadingText>();
+  for (const [option, text] of optionTexts) {
+    const name = `${OWNED_VARIABLE_PREFIX}${option}`;
+    names.set(option, name);
+    options.set(name, { option, text });
+  }
+
   const keys = new Set<string>();
   for (const raw of values) {
-    const key = LEADING_OPTION_REFERENCE.exec(raw)?.[1];
-    if (key !== undefined && homeKeys.has(key)) {
-      keys.add(key);
+    const pass: McpOptionPass = { form: "reference", names, secrets: NO_KEYS };
+    const { segments } = expandClaudeValue(raw, "plain", env ?? {}, SCAN_BUILTINS, pass);
+    const first = segments
+      .filter(isPlainSegment)
+      .map((segment) => leadingText(segment, options, env))
+      .find(({ text }) => text !== "");
+    if (first?.option !== undefined && adapterExpandsHome(first.text)) {
+      keys.add(first.option);
     }
   }
 

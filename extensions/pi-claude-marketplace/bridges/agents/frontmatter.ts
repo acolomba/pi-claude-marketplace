@@ -251,12 +251,12 @@ function normalizeBody(body: string): string {
  * #179: the tool grant of a generated agent -- an allowlist, an exclude
  * list, or both.
  *
- * `tools` present is an explicit, non-empty allowlist: pi-subagents reads
- * an empty `tools:` as "no tools", which has no safe representation, and
- * the non-empty tuple encodes that invariant (AG-11 -- convertAgent throws
- * before reaching here on an empty explicit list). `tools` absent means
- * the source agent omitted `tools:` -- the generated frontmatter omits the
- * allowlist so pi-subagents grants its default builtin tools.
+ * `tools` present is an explicit, non-empty allowlist: this extension
+ * installs no agent with an empty one, and the non-empty tuple encodes that
+ * invariant (AG-11 -- convertAgent throws before reaching here on an empty
+ * explicit list). `tools` absent means the source agent omitted `tools:` --
+ * the generated frontmatter omits the allowlist so pi-subagents grants its
+ * default builtin tools.
  * `excludeTools` (the Pi mapping of source `disallowedTools:`, non-empty
  * when present) narrows either one: pi-subagents applies it after it
  * resolves an explicit list, so beside `tools` it removes one tool of a
@@ -355,16 +355,12 @@ export interface GeneratedProvenanceFields {
  * Task, D-PG7-09), thinking,
  * skills, skillPath (only when skills is
  * non-empty), systemPromptMode, inheritProjectContext, inheritSkills,
- * advertise, async (only when set; the converter sets only `true`, D-PG3-01,
+ * async (only when set; the converter sets only `true`, D-PG3-01,
  * D-CF6-10), memory (only when set, with its scope and path, D-RG15-01), then
  * the `provenance` mapping (generatedBy, sourcePlugin, sourceAgent,
  * sourcePath, originalModel [only when defined], droppedFields,
  * droppedTools, warnings -- each list field inline `[]` when empty or a
  * `    - item` block when non-empty).
- *
- * D-CF4-14: `advertise: true` is fixed, so every bridged agent enters
- * pi-subagents' catalog in the parent model's system prompt, as Claude Code
- * lists plugin agents to its model.
  */
 export function emitGeneratedAgentFile(input: {
   frontmatter: GeneratedFrontmatterFields;
@@ -448,7 +444,6 @@ export function emitGeneratedAgentFrontmatter(input: {
     "systemPromptMode: replace",
     "inheritProjectContext: true",
     `inheritSkills: ${frontmatter.inheritSkills ? "true" : "false"}`,
-    "advertise: true",
   );
   if (frontmatter.async !== undefined) {
     lines.push(`async: ${frontmatter.async ? "true" : "false"}`);
@@ -463,7 +458,7 @@ export function emitGeneratedAgentFrontmatter(input: {
   }
 
   // T-d8i-01: provenance folded under a single `provenance` mapping,
-  // appended after advertise, async, and memory, inside the frontmatter -- so pi-subagents'
+  // appended after async and memory, inside the frontmatter -- so pi-subagents'
   // parser stores-and-ignores it and the child subagent's system prompt (the
   // body, verbatim) never sees it. The nested keys and list items carry
   // leading whitespace, so pi-subagents' `^([\w-]+):` key regex skips them
@@ -490,6 +485,68 @@ export function emitGeneratedAgentFrontmatter(input: {
   return "---\n" + lines.join("\n") + "\n---\n";
 }
 
+/** The parts of a generated block that say which tools the agent gets. */
+export interface GeneratedAgentGrants {
+  /** The declared name, such as `demo:runner`. */
+  readonly name: string;
+  /** The entries of the tools list; absent for an agent without one. */
+  readonly tools: readonly string[] | undefined;
+  readonly excludeTools: readonly string[];
+}
+
+// The top-level lines of a generated block, up to its provenance. A text that
+// is no generated block gives none.
+function topLevelLines(lines: readonly string[]): readonly string[] {
+  return lines.slice(0, Math.max(lines.indexOf("provenance:"), 0));
+}
+
+/**
+ * D-PO5-04: the grants of a block that `emitGeneratedAgentFrontmatter` wrote,
+ * read as pi-subagents reads them: from the lines that start with their key,
+ * with one pair of quote marks taken off a name. Each other text of the block
+ * is indented, so no line of it reads as a key. Pi's YAML reader is not used,
+ * because a name that holds a quote mark can make it refuse the whole block
+ * (`nameScalar`).
+ */
+export function readGeneratedAgentGrants(block: string): GeneratedAgentGrants {
+  const lines = topLevelLines(block.split("\n"));
+  const valueOf = (key: string): string | undefined =>
+    lines.find((line) => line.startsWith(`${key}: `))?.slice(key.length + 2);
+  return {
+    name: (valueOf("name") ?? "").replace(/^"(.*)"$/u, "$1"),
+    tools: valueOf("tools")?.split(","),
+    excludeTools: valueOf("excludeTools")?.split(",") ?? [],
+  };
+}
+
+/**
+ * D-PO5-04: the generated block `block` with `tools` as its tools list and
+ * `warnings` added to the end of its warnings. Every other byte stays, because a
+ * stored block can come from another release, which `emitGeneratedAgentFrontmatter`
+ * would write in another way. The block must hold a tools list.
+ */
+export function withGeneratedAgentGrants(
+  block: string,
+  tools: readonly string[],
+  warnings: readonly string[],
+): string {
+  const lines = block.split("\n");
+  const toolsLine = topLevelLines(lines).findIndex((line) => line.startsWith("tools: "));
+  const end = lines.lastIndexOf("---");
+  const changed = [
+    ...lines.slice(0, toolsLine),
+    `tools: ${tools.join(",")}`,
+    ...lines.slice(toolsLine + 1, end),
+  ];
+  // The warnings are the last list of a block, and an empty one is one line.
+  if (warnings.length > 0 && changed.at(-1) === "  warnings: []") {
+    changed.splice(-1, 1, "  warnings:");
+  }
+
+  pushProvenanceItems(changed, warnings);
+  return [...changed, ...lines.slice(end)].join("\n");
+}
+
 /**
  * Append a provenance list field to the `provenance` mapping. An empty list
  * renders inline as `  <key>: []`; a non-empty list renders as a YAML block
@@ -504,6 +561,10 @@ function pushProvenanceList(lines: string[], key: string, values: readonly strin
   }
 
   lines.push(`  ${key}:`);
+  pushProvenanceItems(lines, values);
+}
+
+function pushProvenanceItems(lines: string[], values: readonly string[]): void {
   for (const value of values) {
     lines.push(`    - ${provenanceScalar(value)}`);
   }

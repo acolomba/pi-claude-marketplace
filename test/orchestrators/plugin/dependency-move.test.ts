@@ -553,15 +553,18 @@ describe("judgeDependencyMove", () => {
     assert.strictEqual(judgement.ok, false);
   });
 
-  test("judges with the operation's flags", async (t) => {
+  test("judges with the operation's consent to a partial install", async (t) => {
     // arrange
-    const { context } = await seedDependency(t, { recorded: "1.0.0", offered: "2.0.0" });
+    const { context, pluginRoot } = await seedDependency(t, {
+      recorded: "1.0.0",
+      offered: "2.0.0",
+    });
+    await writeFile(path.join(pluginRoot, ".lsp.json"), "{}");
 
     // act
     const judgement = await judgeDependencyMove(request(), {
       ...context,
       partial: true,
-      mapModel: true,
     });
 
     // assert

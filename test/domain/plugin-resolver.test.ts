@@ -481,7 +481,10 @@ describe("resolveStrict", () => {
     const context = resolveContext(marketplaceRoot, {});
 
     // act
-    const resolvedPlugin = await resolveStrict(pluginEntry({ source: "owner/repo" }), context);
+    const resolvedPlugin = await resolveStrict(
+      pluginEntry({ source: { source: "github", repo: "owner/repo" } }),
+      context,
+    );
 
     // assert
     assert.strictEqual(resolvedPlugin.state, "unavailable");
@@ -510,13 +513,45 @@ describe("resolveStrict", () => {
     const context = resolveContext(marketplaceRoot, {});
 
     // act
-    const resolvedPlugin = await resolveStrict(pluginEntry({ source: "../escape" }), context);
+    const resolvedPlugin = await resolveStrict(pluginEntry({ source: "./../escape" }), context);
 
     // assert
     assert.strictEqual(resolvedPlugin.state, "unavailable");
     assert.deepStrictEqual(resolvedPlugin.notes, [
-      "source path escapes marketplace root: ../escape",
+      "source path escapes marketplace root: ./../escape",
     ]);
+  });
+
+  for (const source of ["plugins/formatter", "https://github.com/acme/widgets", "../escape"]) {
+    test(`BAREPLUGINSRC-01: refuses the text source ${source}, which lacks its leading ./`, async () => {
+      // arrange
+      const context = gitCtx({
+        kind: "materialized",
+        pluginRoot: CLONE_ROOT,
+        resolvedSha: "deadbeefdeadbeefdeadbeefdeadbeefdeadbeef",
+      });
+
+      // act
+      const resolvedPlugin = await resolveStrict(pluginEntry({ source }), context);
+
+      // assert
+      assert.strictEqual(resolvedPlugin.state, "unavailable");
+      assert.deepStrictEqual(resolvedPlugin.notes, [
+        'unsupported source kind: unknown (Invalid string: must start with "./")',
+      ]);
+    });
+  }
+
+  test("D-CPL4-08: reads a single dot as the marketplace root", async () => {
+    // arrange
+    const context = resolveContext(marketplaceRoot, { [marketplaceRoot]: "dir" });
+
+    // act
+    const resolvedPlugin = await resolveStrict(pluginEntry({ source: "." }), context);
+
+    // assert
+    assert.ok(resolvedPlugin.state === "installable", resolvedPlugin.notes.join(" / "));
+    assert.strictEqual(resolvedPlugin.pluginRoot, marketplaceRoot);
   });
 
   test("PR-2(3) source dir does not exist -> notInstallable", async () => {
@@ -2979,7 +3014,7 @@ describe("resolveStrict", () => {
   // array of path strings, describing both arms as "Path to a workflows
   // directory or .js file, relative to the plugin root", in a body written
   // identically to the `themes` and `outputStyles` definitions; the published
-  // plugins reference at code.claude.com/docs/en/plugins-reference agrees.
+  // plugins reference at code.claude.com/docs/en/plugins/manifest-reference agrees.
   // `docs/workflows-compatibility.md` carries the same citation and the two
   // upstream divergences it exposes.
   test("WINV-01 strict: a non-string workflows declaration resolves unavailable", async () => {
@@ -3468,7 +3503,7 @@ describe("resolveStrict", () => {
 
     // act
     const resolvedPlugin = await resolveStrict(
-      pluginEntry({ source: "https://h.example/m.json" }),
+      pluginEntry({ source: { kind: "hosted", raw: "https://h.example/m.json" } }),
       context,
     );
 
@@ -3504,12 +3539,12 @@ describe("resolveStrict", () => {
     });
 
     // act
-    const resolvedPlugin = await resolveStrict(pluginEntry({ source: "../escape" }), context);
+    const resolvedPlugin = await resolveStrict(pluginEntry({ source: "./../escape" }), context);
 
     // assert
     assert.strictEqual(resolvedPlugin.state, "unavailable");
     assert.deepStrictEqual(resolvedPlugin.notes, [
-      "source path escapes marketplace root: ../escape",
+      "source path escapes marketplace root: ./../escape",
     ]);
   });
 
@@ -3539,7 +3574,7 @@ describe("resolveStrict", () => {
   });
 
   test("D-07-07: a pinned path source whose raw walks out of the materialized clone root resolves unavailable with the escape note, even though the same raw would have been contained under the live marketplace root", async () => {
-    // arrange: `deepMarketplaceRoot` is nested deep enough that "../nested/sibling"
+    // arrange: `deepMarketplaceRoot` is nested deep enough that "./../nested/sibling"
     // resolves back INSIDE it (an unpinned resolution would succeed); the
     // materialized clone root is shallower, so the identical raw walks outside
     // it. Containment is a property of the (root, relative-path) pair, and the
@@ -3548,7 +3583,7 @@ describe("resolveStrict", () => {
     const deepMarketplaceRoot = "/abs/marketplace/nested";
     const cloneRoot = "/abs/plugin-clones/deadbeef00-cafef00dba";
     const pin = "deadbeefdeadbeefdeadbeefdeadbeefdeadbeef";
-    const rawWithinDeepRoot = "../nested/sibling";
+    const rawWithinDeepRoot = "./../nested/sibling";
     // Sanity check on the claim above: resolved against the DEEP marketplace
     // root the raw stays contained (this is what an unpinned resolution would
     // use), while resolved against the shallower clone root it does not.
@@ -5017,8 +5052,7 @@ describe("resolveStrict", () => {
       marketplaceSource: hostedRecordSource,
     },
     { label: "./", entrySource: "./", marketplaceSource: hostedRecordSource },
-    { label: "../demo", entrySource: "../demo", marketplaceSource: hostedRecordSource },
-    { label: "/abs/demo", entrySource: "/abs/demo", marketplaceSource: hostedRecordSource },
+    { label: "./../demo", entrySource: "./../demo", marketplaceSource: hostedRecordSource },
     {
       label: "./plugins/demo under a string-form hosted source",
       entrySource: "./plugins/demo",
@@ -6063,16 +6097,39 @@ describe("resolveStrict userConfig", () => {
     assert.strictEqual(Object.hasOwn(resolved, "declaredUserConfig"), false);
   });
 
-  test("D-PG10-06: required options with no default keep the plugin partially available", async () => {
+  for (const { title, components } of [
+    { title: "beside a skill", components: ["skills"] },
+    { title: "and no other component", components: [] },
+  ]) {
+    test(`D-PO3-01: required options without a default ${title} keep the plugin installable`, async () => {
+      // arrange
+      const userConfig = {
+        token: requiredOption("Token"),
+        mode: modeOption,
+        region: requiredOption("Region"),
+      };
+      const context = withManifest(
+        { userConfig },
+        Object.fromEntries(components.map((name) => [path.join(localRoot, name), "dir"] as const)),
+      );
+
+      // act
+      const resolved = await resolveStrict(pluginEntry(), context);
+
+      // assert
+      requireInstallable(resolved);
+      assert.strictEqual(resolved.state, "installable");
+      assert.deepStrictEqual(resolved.notes, []);
+      assert.deepStrictEqual(resolved.unsupported, []);
+      assert.deepStrictEqual(resolved.declaredUserConfig, userConfig);
+      assert.deepStrictEqual(Object.keys(resolved.declaredUserConfig), ["token", "mode", "region"]);
+    });
+  }
+
+  test("D-PO3-01: a required option without a default beside themes leaves the plugin partially available for themes alone", async () => {
     // arrange
     const context = withManifest(
-      {
-        userConfig: {
-          token: requiredOption("Token"),
-          mode: modeOption,
-          region: requiredOption("Region"),
-        },
-      },
+      { userConfig: { token: requiredOption("Token") }, themes: "./themes" },
       { [path.join(localRoot, "skills")]: "dir" },
     );
 
@@ -6082,33 +6139,8 @@ describe("resolveStrict userConfig", () => {
     // assert
     assert.strictEqual(resolved.state, "partially-available");
     requirePartialInstallable(resolved);
-    assert.deepStrictEqual(resolved.notes, [
-      "required userConfig options have no default: token, region",
-    ]);
-    assert.deepStrictEqual(resolved.unsupported, ["userConfig"]);
-    assert.deepStrictEqual(Object.keys(resolved.declaredUserConfig ?? {}), [
-      "token",
-      "mode",
-      "region",
-    ]);
-  });
-
-  test("D-PG10-06 / D-NSC-01: required options with no default and no other component make the plugin unavailable", async () => {
-    // arrange
-    const context = withManifest({
-      userConfig: { token: requiredOption("Token"), region: requiredOption("Region") },
-    });
-
-    // act
-    const resolved = await resolveStrict(pluginEntry(), context);
-
-    // assert
-    assert.deepStrictEqual(resolved, {
-      state: "unavailable",
-      installable: false,
-      name: "p1",
-      notes: ["required userConfig options have no default: token, region"],
-    });
+    assert.deepStrictEqual(resolved.unsupported, ["themes"]);
+    assert.deepStrictEqual(resolved.notes, ["contains themes"]);
   });
 
   test("D-PG10-04: a plugin that also declares themes is partially available for themes alone", async () => {

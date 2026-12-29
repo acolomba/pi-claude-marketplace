@@ -260,7 +260,10 @@ describe("readCatalogFacts from the plugin files", () => {
     const factOf = await directReads(source);
 
     // act
-    const fact = await factOf({ name: "warm-plugin", source: canonicalUrl });
+    const fact = await factOf({
+      name: "warm-plugin",
+      source: { source: "url", url: canonicalUrl },
+    });
 
     // assert
     assert.deepStrictEqual(fact, {
@@ -282,7 +285,11 @@ describe("readCatalogFacts from the plugin files", () => {
     const factOf = await directReads(source);
 
     // act
-    const fact = await factOf({ name: "warm-plugin", source: canonicalUrl, version: "1.0.0" });
+    const fact = await factOf({
+      name: "warm-plugin",
+      source: { source: "url", url: canonicalUrl },
+      version: "1.0.0",
+    });
 
     // assert
     assert.deepStrictEqual(fact, {
@@ -321,7 +328,11 @@ describe("readCatalogFacts from the plugin files", () => {
   });
 
   for (const entry of [
-    { name: "url-plugin", source: "https://example.com/url-plugin.git", version: "1.0.0" },
+    {
+      name: "url-plugin",
+      source: { source: "url", url: "https://example.com/url-plugin.git" },
+      version: "1.0.0",
+    },
     { name: "github-plugin", source: { source: "github", repo: "owner/repo" } },
     {
       name: "subdir-plugin",
@@ -347,7 +358,10 @@ describe("readCatalogFacts from the plugin files", () => {
       const factOf = await directReads({ ...source, mcpImplementation });
 
       // act
-      const fact = await factOf({ name: "cold-plugin", source: "https://example.com/cold" });
+      const fact = await factOf({
+        name: "cold-plugin",
+        source: { source: "url", url: "https://example.com/cold" },
+      });
 
       // assert
       assert.deepStrictEqual(fact, { kind: "cold" });
@@ -391,7 +405,7 @@ describe("readCatalogFacts from the plugin files", () => {
     const factOf = await directReads(source);
 
     // act
-    const fact = await factOf({ name: "broken-plugin", source: cloneUrl });
+    const fact = await factOf({ name: "broken-plugin", source: { source: "url", url: cloneUrl } });
 
     // assert
     assert.deepStrictEqual(fact, { kind: "failed", reason: "source missing" });
@@ -660,7 +674,7 @@ describe("readCatalogFacts", () => {
     // arrange
     const canonicalUrl = "https://example.com/remote-plugin";
     const marketplace = await clonedMarketplace(testContext, [
-      { name: "remote-plugin", source: canonicalUrl },
+      { name: "remote-plugin", source: { source: "url", url: canonicalUrl } },
     ]);
     const completionCache = createCompletionCache();
     const factsBefore = await readAllFacts(marketplace, completionCache);

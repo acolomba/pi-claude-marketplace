@@ -3,16 +3,12 @@
 import type { PluginNotificationMessage, Reason } from "../../shared/notification-types.ts";
 
 /** The reasons that name what a partial install left out. Any other names a need of the plugin. */
-export const omissions: readonly Reason[] = [
+export const lostParts: readonly Reason[] = [
   "lsp",
   "unsupported component",
   "unsupported hooks",
   "unsupported mcp",
-  "options not set",
 ];
-
-/** The omissions that take content away. An option without a value takes none. */
-export const lostParts: readonly Reason[] = omissions.filter((name) => name !== "options not set");
 
 /** What the browser says when nobody can install the plugin. Info has the reason. */
 export const unavailableText = "This plugin is unavailable and cannot be installed.";
@@ -29,7 +25,7 @@ export function installOutcome(
   reasons: readonly Reason[],
 ): InstallOutcome | undefined {
   if (status === "partially-installed") {
-    return { kind: "partial", omitted: omissions.filter((name) => reasons.includes(name)) };
+    return { kind: "partial", omitted: lostParts.filter((name) => reasons.includes(name)) };
   }
 
   if (status === "partially-available") {
@@ -54,8 +50,5 @@ export function installOutcome(
 /** Says what a partial install left out. Info names each part. */
 export function omissionNotes(omitted: readonly Reason[]): string[] {
   const parts = omitted.filter((reason) => lostParts.includes(reason));
-  return [
-    ...(parts.length > 0 ? ["Omitted: " + parts.join(", ") + "."] : []),
-    ...(omitted.includes("options not set") ? ["Some options are not set."] : []),
-  ];
+  return parts.length > 0 ? ["Omitted: " + parts.join(", ") + "."] : [];
 }

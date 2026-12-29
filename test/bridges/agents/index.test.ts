@@ -4,8 +4,9 @@ import { describe, test } from "node:test";
 import { listedToolNames as definingListedToolNames } from "../../../extensions/pi-claude-marketplace/bridges/agents/convert.ts";
 import { discoverPluginAgents as definingDiscoverPluginAgents } from "../../../extensions/pi-claude-marketplace/bridges/agents/discover.ts";
 import {
-  needsAgentGrantRewrite as definingNeedsAgentGrantRewrite,
-  rewriteAgentGrantForms as definingRewriteAgentGrantForms,
+  needsAgentRewrite as definingNeedsAgentRewrite,
+  outdatedAgents as definingOutdatedAgents,
+  rewriteAgents as definingRewriteAgents,
 } from "../../../extensions/pi-claude-marketplace/bridges/agents/grant-rewrite.ts";
 import {
   abortPreparedAgents,
@@ -13,12 +14,21 @@ import {
   assertAgentTargetsFree,
   commitPreparedAgents,
   discoverPluginAgents,
+  grantNoticesAfterSave,
   listedToolNames,
-  needsAgentGrantRewrite,
+  leftOutNotices,
+  needsAgentRewrite,
+  outdatedAgents,
   prepareStagePluginAgents,
-  rewriteAgentGrantForms,
+  rewriteAgents,
   unstagePluginAgents,
+  withToldGrants,
 } from "../../../extensions/pi-claude-marketplace/bridges/agents/index.ts";
+import {
+  grantNoticesAfterSave as definingGrantNoticesAfterSave,
+  leftOutNotices as definingLeftOutNotices,
+  withToldGrants as definingWithToldGrants,
+} from "../../../extensions/pi-claude-marketplace/bridges/agents/memory-grants.ts";
 import {
   abortPreparedAgents as definingAbortPreparedAgents,
   assertAgentCommitTargets as definingAssertAgentCommitTargets,
@@ -28,20 +38,33 @@ import {
 import { assertAgentTargetsFree as definingAssertAgentTargetsFree } from "../../../extensions/pi-claude-marketplace/bridges/agents/target-check.ts";
 import { unstagePluginAgents as definingUnstagePluginAgents } from "../../../extensions/pi-claude-marketplace/bridges/agents/unstage.ts";
 
+import type {
+  AgentOptionsLookup as DefiningAgentOptionsLookup,
+  AgentRewriteInput as DefiningAgentRewriteInput,
+  MemoryServersLookup as DefiningMemoryServersLookup,
+} from "../../../extensions/pi-claude-marketplace/bridges/agents/grant-rewrite.ts";
 import type * as AgentsBarrel from "../../../extensions/pi-claude-marketplace/bridges/agents/index.ts";
-import type { PreparedAgentsStaging as BarrelPreparedAgentsStaging } from "../../../extensions/pi-claude-marketplace/bridges/agents/index.ts";
+import type {
+  AgentOptionsLookup as BarrelAgentOptionsLookup,
+  AgentRewriteInput as BarrelAgentRewriteInput,
+  MemoryServersLookup as BarrelMemoryServersLookup,
+  PreparedAgentsStaging as BarrelPreparedAgentsStaging,
+} from "../../../extensions/pi-claude-marketplace/bridges/agents/index.ts";
 import type { PreparedAgentsStaging as DefiningPreparedAgentsStaging } from "../../../extensions/pi-claude-marketplace/bridges/agents/types.ts";
 
 type Same<Left, Right> = [Left] extends [Right] ? ([Right] extends [Left] ? true : false) : false;
 type PreparedAgentsNoop = Extract<BarrelPreparedAgentsStaging, { kind: "noop" }>;
 type PreparedAgentsStaged = Extract<BarrelPreparedAgentsStaging, { kind: "staged" }>;
 
+void (true satisfies Same<BarrelAgentOptionsLookup, DefiningAgentOptionsLookup>);
+void (true satisfies Same<BarrelAgentRewriteInput, DefiningAgentRewriteInput>);
+void (true satisfies Same<BarrelMemoryServersLookup, DefiningMemoryServersLookup>);
 void (true satisfies Same<BarrelPreparedAgentsStaging, DefiningPreparedAgentsStaging>);
 void (true satisfies Same<PreparedAgentsNoop["kind"], "noop">);
 void (true satisfies Same<PreparedAgentsStaged["kind"], "staged">);
 void ({
   kind: "noop",
-  result: { stagedNames: [], recorded: [], warnings: [], failed: [] },
+  result: { stagedNames: [], recorded: [], warnings: [], failed: [], notices: [] },
 } satisfies BarrelPreparedAgentsStaging);
 
 // @ts-expect-error staging internals require narrowing to the staged handle
@@ -120,16 +143,68 @@ describe("discoverPluginAgents", () => {
   });
 });
 
-describe("needsAgentGrantRewrite", () => {
+describe("grantNoticesAfterSave", () => {
   test("re-exports the defining binding", () => {
     // arrange
-    const expectedNeedsAgentGrantRewrite = definingNeedsAgentGrantRewrite;
+    const expectedGrantNoticesAfterSave = definingGrantNoticesAfterSave;
 
     // act
-    const agentsNeedsAgentGrantRewrite = needsAgentGrantRewrite;
+    const agentsGrantNoticesAfterSave = grantNoticesAfterSave;
 
     // assert
-    assert.strictEqual(agentsNeedsAgentGrantRewrite, expectedNeedsAgentGrantRewrite);
+    assert.strictEqual(agentsGrantNoticesAfterSave, expectedGrantNoticesAfterSave);
+  });
+});
+
+describe("leftOutNotices", () => {
+  test("re-exports the defining binding", () => {
+    // arrange
+    const expectedLeftOutNotices = definingLeftOutNotices;
+
+    // act
+    const agentsLeftOutNotices = leftOutNotices;
+
+    // assert
+    assert.strictEqual(agentsLeftOutNotices, expectedLeftOutNotices);
+  });
+});
+
+describe("withToldGrants", () => {
+  test("re-exports the defining binding", () => {
+    // arrange
+    const expectedWithToldGrants = definingWithToldGrants;
+
+    // act
+    const agentsWithToldGrants = withToldGrants;
+
+    // assert
+    assert.strictEqual(agentsWithToldGrants, expectedWithToldGrants);
+  });
+});
+
+describe("needsAgentRewrite", () => {
+  test("re-exports the defining binding", () => {
+    // arrange
+    const expectedNeedsAgentRewrite = definingNeedsAgentRewrite;
+
+    // act
+    const agentsNeedsAgentRewrite = needsAgentRewrite;
+
+    // assert
+    assert.strictEqual(agentsNeedsAgentRewrite, expectedNeedsAgentRewrite);
+  });
+});
+
+describe("outdatedAgents", () => {
+  test("re-exports the defining binding", () => {
+    // arrange
+    const expectedOutdatedAgents = definingOutdatedAgents;
+
+    // act
+    const agentsOutdatedAgents = outdatedAgents;
+
+    // assert
+    assert.strictEqual(agentsOutdatedAgents, expectedOutdatedAgents);
   });
 });
 
@@ -146,16 +221,16 @@ describe("prepareStagePluginAgents", () => {
   });
 });
 
-describe("rewriteAgentGrantForms", () => {
+describe("rewriteAgents", () => {
   test("re-exports the defining binding", () => {
     // arrange
-    const expectedRewriteAgentGrantForms = definingRewriteAgentGrantForms;
+    const expectedRewriteAgents = definingRewriteAgents;
 
     // act
-    const agentsRewriteAgentGrantForms = rewriteAgentGrantForms;
+    const agentsRewriteAgents = rewriteAgents;
 
     // assert
-    assert.strictEqual(agentsRewriteAgentGrantForms, expectedRewriteAgentGrantForms);
+    assert.strictEqual(agentsRewriteAgents, expectedRewriteAgents);
   });
 });
 

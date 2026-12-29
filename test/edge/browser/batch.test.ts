@@ -239,7 +239,7 @@ describe("batchPlace", () => {
   }
 });
 
-const chosen = { scope: "project", local: false, partial: false, mapModel: false } as const;
+const chosen = { scope: "project", local: false, partial: false } as const;
 const offer = (info?: PluginInfoRow, changes: Partial<ConfirmedOffer> = {}): ConfirmedOffer => ({
   info,
   scope: "project",
@@ -278,19 +278,18 @@ describe("planBatch", () => {
     ]);
   });
 
-  test("PBL-05: Partial goes to the members whose content is known, Map model to all", () => {
+  test("PBL-05: Partial goes to the members whose content is known", () => {
     // act
     const steps = planBatch([project], [app, some, far], {
       ...chosen,
       partial: true,
-      mapModel: true,
     });
 
     // assert
     const [first, second, third] = steps.map(({ command }) => command);
-    assert.deepStrictEqual(first, change("app", { partial: true, mapModel: true }));
-    assert.deepStrictEqual(second, change("some", { partial: true, mapModel: true }));
-    assert.deepStrictEqual(third, change("far", { mapModel: true }));
+    assert.deepStrictEqual(first, change("app", { partial: true }));
+    assert.deepStrictEqual(second, change("some", { partial: true }));
+    assert.deepStrictEqual(third, change("far"));
     assert.ok(steps.every(({ lacksPartial }) => !lacksPartial));
   });
 
@@ -397,7 +396,7 @@ describe("repeatBatch", () => {
   ] as const) {
     test("PBO-05: knows whether the marketplace moved: " + title, () => {
       // arrange
-      const install = { command: change("app", { mapModel: true }), seen };
+      const install = { command: change("app"), seen };
 
       // act
       const steps = repeatBatch([source], {
@@ -485,14 +484,14 @@ describe("ownInstall", () => {
     const chose = wantsPartial ? "gave" : "did not give";
     test(`PBL-03: a dependency that is gone has the Partial that the user ${chose}, and no offer`, () => {
       // arrange
-      const command = change("app", { partial: true, mapModel: true });
+      const command = change("app", { partial: true });
 
       // act
       const own = ownInstall({ command, seen: { ...seen, wantsPartial } });
 
       // assert
       assert.deepStrictEqual(own, {
-        command: change("app", { mapModel: true, ...(wantsPartial && { partial: true }) }),
+        command: change("app", wantsPartial ? { partial: true } : {}),
         seen: offer(),
       });
     });
@@ -518,13 +517,12 @@ describe("checkConsent", () => {
       "project",
       names.map((name) => plugin(name, { status: "partially-available" })),
     );
-    const steps = planBatch([source], source.plugins, { ...chosen, partial: true, mapModel: true });
+    const steps = planBatch([source], source.plugins, { ...chosen, partial: true });
     return noteOffers(steps, offers);
   };
 
   const summaryOf = (steps: readonly BatchStep[]) =>
-    steps.map(({ command: { partial = false, mapModel }, lacksPartial }) => {
-      assert.equal(mapModel, true);
+    steps.map(({ command: { partial = false }, lacksPartial }) => {
       return lacksPartial ? "asks" : partial ? "in part" : "whole";
     });
   const [inPart, kitInPart] = [infoOf("app", hooks), infoOf("kit", hooks)];
@@ -617,7 +615,7 @@ describe("checkConsent", () => {
     test(`PBL-03: an enabled dependency keeps its own Partial ${title}, and another plugin ${expected}`, () => {
       // arrange
       const [first] = again(inPart);
-      const command = change("kit", { partial: true, mapModel: true });
+      const command = change("kit", { partial: true });
       const copy = plugin("kit", { ...held, isDependency: true, status: "partially-installed" });
       const promotion = promotionOf([market("project", [copy])], command, offer(before));
       assert.ok(first && promotion);
@@ -634,7 +632,7 @@ describe("checkConsent", () => {
     // arrange
     const steps = again(inPart, kitInPart).map((step) => ({
       ...step,
-      command: change("app", { mapModel: true }),
+      command: change("app"),
     }));
 
     // act

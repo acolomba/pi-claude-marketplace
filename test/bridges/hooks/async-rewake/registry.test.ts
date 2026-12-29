@@ -450,7 +450,7 @@ for (const ending of [
   },
   { name: "plain stdout", code: 0, signal: null, stdout: "plain text", sent: [] },
 ] as const) {
-  test(`gives a plain async hook's answer to the next call after ${ending.name}`, async () => {
+  test(`gives a plain async hook's answer to the user's next prompt after ${ending.name}`, async () => {
     // arrange
     const runtime = createHooksRuntime();
     const root = await mkdtemp(path.join(tmpdir(), "async-registry-plain-"));
@@ -892,6 +892,7 @@ interface EntryOverrides {
   readonly pluginId?: string;
   readonly claudeEvent?: BucketAEvent;
   readonly handlerDecl?: RoutingEntry["handlerDecl"];
+  readonly options?: RoutingEntry["options"];
 }
 
 /** A complete PreToolUse envelope, so the WR-03 probe of `buildPayload` stays silent. */
@@ -922,8 +923,27 @@ function createEntry(root: string, overrides: EntryOverrides = {}): RoutingEntry
     declarationIndex: 3,
     origin: PLUGIN_HOOK_ORIGIN,
     ifPredicate: { kind: "match-all" },
-    options: resolveOptions(undefined),
+    options: overrides.options ?? resolveOptions(undefined),
   } satisfies RoutingEntry;
+}
+
+/** The marked value of an option that fills the program of a hook. */
+const SAVED_PROGRAM = "canary-program";
+
+/** A background hook whose program is the saved value of the option `tool`. */
+function createSavedProgramEntry(root: string): RoutingEntry {
+  return createEntry(root, {
+    handlerDecl: {
+      type: "command",
+      command: "${user_config.tool}",
+      args: [],
+      asyncRewake: true,
+    },
+    options: resolveOptions(
+      { tool: { type: "string", title: "Tool", description: "The program." } },
+      { kind: "values", values: new Map([["tool", SAVED_PROGRAM]]) },
+    ),
+  });
 }
 
 function createSpawn(child: ChildProcess, calls: SpawnCall[]): NonNullable<SpawnDeps["spawnImpl"]> {
@@ -2901,6 +2921,10 @@ test(
   { concurrency: false },
   async (t) => {
     // arrange
+    useAllowlistedProcessEnvironment(t, ["HOME", "PI_CODING_AGENT_DIR"], {
+      CLAUDE_CODE_OAUTH_TOKEN: "login-of-the-user",
+      OTEL_EXPORTER_OTLP_HEADERS: "header-of-the-user",
+    });
     const runtime = createHooksRuntime();
     const root = await mkdtemp(path.join(tmpdir(), "async-registry-lifecycle-"));
     const fixedNow = Date.parse("2026-08-31T10:00:00.000Z");
@@ -2926,7 +2950,11 @@ test(
     const stdinEnd = child.stdin === null ? Promise.resolve([]) : once(child.stdin, "end");
     const stdoutEnd = once(child.stdout, "end");
     const stderrEnd = once(child.stderr, "end");
-    const { CLAUDE_EFFORT: _inheritedEffort, ...processEnvironment } = process.env;
+    const {
+      CLAUDE_CODE_OAUTH_TOKEN: _login,
+      OTEL_EXPORTER_OTLP_HEADERS: _telemetryHeader,
+      ...processEnvironment
+    } = process.env;
     const expectedEnvironment = {
       ...processEnvironment,
       CLAUDE_PROJECT_DIR: root,
@@ -3402,6 +3430,84 @@ test("contains a synchronous spawn failure with semantic diagnostics and reports
     assert.match(diagnostics[0] ?? "", /spawn denied by case boundary/);
   } finally {
     shutdownInMemoryChildren(runtime);
+    await rm(root, { recursive: true, force: true, maxRetries: 3 });
+  }
+});
+
+test("D-PO1-09: names the option in the debug line when Node refuses a saved program", async (t) => {
+  // arrange
+  const runtime = createHooksRuntime();
+  const root = await mkdtemp(path.join(tmpdir(), "async-registry-saved-throw-"));
+  const diagnostics = captureDebugLog(t);
+  const context = createContext(root, "session-saved-throw", true);
+  const pi = createPi();
+  const spawnImpl = (() => {
+    throw Object.assign(new TypeError(`The argument 'file' is refused: '${SAVED_PROGRAM}'`), {
+      code: "ERR_INVALID_ARG_VALUE",
+    });
+  }) as NonNullable<SpawnDeps["spawnImpl"]>;
+
+  try {
+    // act
+    const spawned = await spawnAndRegister(
+      runtime,
+      createSavedProgramEntry(root),
+      bashToolCall(),
+      context.context,
+      pi.pi,
+      locationsFor("project", root),
+      { spawnImpl, dispatchId: () => "dispatch-saved-throw" },
+    );
+
+    // assert
+    assert.strictEqual(spawned, false);
+    assert.deepStrictEqual(pi.messages, []);
+    assert.deepStrictEqual(context.notifications, []);
+    assert.deepStrictEqual(diagnostics, [
+      "[hooks] async-rewake: spawn threw (plugin-lifecycle/PreToolUse): " +
+        "spawn ${user_config.tool} ERR_INVALID_ARG_VALUE",
+    ]);
+  } finally {
+    shutdownInMemoryChildren(runtime);
+    await rm(root, { recursive: true, force: true, maxRetries: 3 });
+  }
+});
+
+test("D-PO1-09: names the option in the debug line when a saved program does not exist", async (t) => {
+  // arrange
+  const runtime = createHooksRuntime();
+  const root = await mkdtemp(path.join(tmpdir(), "async-registry-saved-missing-"));
+  const diagnostics = captureDebugLog(t);
+  const context = createContext(root, "session-saved-missing", true);
+  const pi = createPi();
+  const child = createChild(undefined);
+
+  try {
+    // act
+    const spawned = await spawnAndRegister(
+      runtime,
+      createSavedProgramEntry(root),
+      bashToolCall(),
+      context.context,
+      pi.pi,
+      locationsFor("project", root),
+      { spawnImpl: createSpawn(child.child, []), dispatchId: () => "dispatch-saved-missing" },
+    );
+    child.emitError(Object.assign(new Error(`spawn ${SAVED_PROGRAM} ENOENT`), { code: "ENOENT" }));
+    child.emitClose(1);
+
+    // assert
+    assert.strictEqual(spawned, false);
+    assert.deepStrictEqual(pi.messages, []);
+    assert.deepStrictEqual(context.notifications, []);
+    assert.deepStrictEqual(diagnostics, [
+      "[hooks] async-rewake: child has no pid (plugin-lifecycle/PreToolUse)",
+      "[hooks] async-rewake: spawn failed (plugin-lifecycle/PreToolUse): " +
+        "spawn ${user_config.tool} ENOENT",
+    ]);
+  } finally {
+    shutdownInMemoryChildren(runtime);
+    destroyChild(child);
     await rm(root, { recursive: true, force: true, maxRetries: 3 });
   }
 });

@@ -46,6 +46,7 @@ batches, maintenance and recovery. Phase numbering starts again at 1.
 - [x] **Phase 4: Compatibility and Batch Installs** - Review the offered version and install selected plugins with explicit choices. (completed 2026-12-26)
 - [x] **Phase 5: Installed Plugin Management** - Change installed records and review the consequences of removing plugins or dependencies. (completed 2026-12-27)
 - [ ] **Phase 6: Marketplace Management** - Add, inspect, refresh and remove marketplaces in the intended scopes.
+- [ ] **Phase 06.1: Plugin Options in the Terminal**
 - [ ] **Phase 7: Pending and Autoapply** - Apply a complete scoped plan and control which settings Pi inherits.
 - [ ] **Phase 8: Import, Reset and Command Help** - Bring in existing plugins, recover incompatible scopes and follow the shipped help.
 
@@ -267,7 +268,7 @@ Plans:
 **Requirements**: PBL-01, PBL-03, PBL-04, PBL-05
 **Success Criteria** (what must be TRUE):
   1. A single install, including one checked item, shows the offered version and compatibility for the chosen scope. Scrolling Info leaves the trust warning and controls visible. A blocked inspection immediately explains why installation cannot proceed.
-  2. Partial names the omissions and requires consent. Map model uses the chosen mapping. Unsupported components, structural failures and unmet runtime requirements produce distinct results.
+  2. Partial names the omissions and requires consent. Agents use their declared model automatically (D-CPL-08). Unsupported components, structural failures and unmet runtime requirements produce distinct results.
   3. Selections survive paging, filters and tab changes. The install shortcut includes and counts eligible hidden selections. Inspecting a batch and returning preserves its options.
   4. The result accounts for every selection. Successful and unavailable items leave the selection. A retry includes eligible failures without reinstalling successes.
   5. The decisions deferred from Phase 2 are met: TUI-S87 has its scenario, and the comparison allowances for `Install` on a remote or partial plugin and for the companion rows are gone.
@@ -417,10 +418,25 @@ Plans:
 **Wave 18**
 - [ ] 06-20-PLAN.md — Update the browser comparisons, evidence and documentation.
 
+### Phase 06.1: Plugin Options in the Terminal (INSERTED)
+
+**Goal**: Users can browse installed plugins by marketplace and edit their options in a Claude Code-style form.
+**Requirements**: OPTDLG-01, OPTDLG-02, OPTDLG-03, OPTDLG-04, OPTDLG-05, OPTDLG-06, OPTDLG-07, OPTDLG-08
+**Success Criteria**:
+  1. Bare Configure in Pi's terminal lists installed plugins by marketplace, including disabled plugins. A direct reference or Configure options on the plugin page opens the same form.
+  2. Users can identify and correct an invalid field, preserve unchanged entries, replace a masked secret and cancel without saving. The command and form share validation, source identity and storage.
+  3. Install and Enable prompt for unset options in the cases documented in the [Claude Code study](../docs/research/claude-plugin-options-form.md). Cancel leaves the completed operation intact.
+  4. Live terminal tests verify editing, invalid values, secrets and cancellation. Existing typed, print, JSON and RPC scenarios continue to pass.
+**Depends on:** Phase 6
+**Plans:** 0 plans
+
+Plans:
+- [ ] TBD (run $gsd-plan-phase 06.1 to break down)
+
 ### Phase 7: Pending and Autoapply
 
 **Goal**: Users can reconcile installed state with configuration and control Autoapply from the browser or the typed command.
-**Depends on**: Phase 6
+**Depends on**: Phase 6.1
 **Requirements**: PBS-01, PBS-02, PBS-03, PBS-04, PBN-03
 **Success Criteria** (what must be TRUE):
   1. Pending completes the tab strip. It shows read-only differences between merged configuration and actual state from the production planner. Browse checkboxes never change this plan. An empty plan explains that nothing is pending and offers no Apply action.
@@ -458,6 +474,7 @@ the same Inherit choice as the prototype’s Autoapply matrix.
 | 4. Compatibility and Batch Installs | 8/8 | Complete    | 2026-12-26 |
 | 5. Installed Plugin Management | 9/9 | Complete    | 2026-12-27 |
 | 6. Marketplace Management | 14/20 | In Progress | - |
+| 6.1. Plugin Options in the Terminal | 0/0 | Not started | - |
 | 7. Pending and Autoapply | 0/TBD | Not started | - |
 | 8. Import, Reset and Command Help | 0/TBD | Not started | - |
 

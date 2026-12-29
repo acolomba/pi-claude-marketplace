@@ -272,6 +272,83 @@ Feature: Skill hooks
       | event      | session | tool name | tool use id  | tool input                    | cwd           | transcript path | arguments | CLAUDE_PROJECT_DIR | CLAUDE_PLUGIN_ROOT                        | CLAUDE_CODE_SESSION_ID | CLAUDE_SESSION_ID | CLAUDECODE | CLAUDE_CODE_CHILD_SESSION | CLAUDE_PID |
       | PreToolUse | first   | Bash      | {tool use 1} | {"command":"echo from-model"} | {project dir} |                 | guard     | {project dir}      | {home}/marketplaces/fixtures/plugins/demo | first                  | first             | 1          | 1                         | {pi pid}   |
 
+  Scenario: A skill's hook gets no plugin option, and its option reference stays as written (D-PO1-04)
+    Given pi runs with the scripted model
+    Given the marketplace "fixtures" is published as a dir source
+    Given the marketplace "fixtures" offers these plugins:
+      | name | version |
+      | demo | 1.0.0   |
+    Given the published plugin "demo" of the marketplace "fixtures" has the file ".claude-plugin/plugin.json" with this text:
+      """
+      {
+        "name": "demo",
+        "version": "1.0.0",
+        "userConfig": {
+          "mode": { "type": "string", "title": "Mode", "description": "The mode.", "default": "fast" }
+        }
+      }
+      """
+    Given the published plugin "demo" of the marketplace "fixtures" has the skill "guard" with these hooks, each recording its runs:
+      | name      | event      | matcher | form | arguments               |
+      | skill-log | PreToolUse | Bash    | exec | ["${user_config.mode}"] |
+    Given a config in scope user and layer base, with this text:
+      """
+      {
+        "pluginConfigs": { "demo@{home}/marketplaces/fixtures": { "options": { "mode": "slow" } } }
+      }
+      """
+    Given the marketplace "fixtures" is added to the project scope
+    Given the user has run "/claude:plugin install demo@fixtures --scope project", which did not fail
+    Given the user has reloaded pi
+    Given the scripted model plays these steps:
+      | reply | tool | arguments                      |
+      |       | bash | {"command": "echo from-model"} |
+      | Done. |      |                                |
+    When the user prompts "/skill:demo-guard"
+    Then the hooks record these runs:
+      | event      | session | tool name | tool use id  | tool input                    | cwd           | transcript path | arguments                     | CLAUDE_PROJECT_DIR | CLAUDE_PLUGIN_ROOT                        | CLAUDE_CODE_SESSION_ID | CLAUDE_SESSION_ID | CLAUDECODE | CLAUDE_CODE_CHILD_SESSION | CLAUDE_PID |
+      | PreToolUse | first   | Bash      | {tool use 1} | {"command":"echo from-model"} | {project dir} |                 | skill-log ${user_config.mode} | {project dir}      | {home}/marketplaces/fixtures/plugins/demo | first                  | first             | 1          | 1                         | {pi pid}   |
+
+  Scenario: A command that the plugin's hooks and the skill both declare gets no plugin option (D-PO1-04, D-RG10-03)
+    Given pi runs with the scripted model
+    Given the marketplace "fixtures" is published as a dir source
+    Given the marketplace "fixtures" offers these plugins:
+      | name | version |
+      | demo | 1.0.0   |
+    Given the published plugin "demo" of the marketplace "fixtures" has the file ".claude-plugin/plugin.json" with this text:
+      """
+      {
+        "name": "demo",
+        "version": "1.0.0",
+        "userConfig": {
+          "mode": { "type": "string", "title": "Mode", "description": "The mode.", "default": "fast" }
+        }
+      }
+      """
+    Given the published plugin "demo" of the marketplace "fixtures" has these hooks, each recording its runs:
+      | name  | event      | matcher |
+      | guard | PreToolUse | Bash    |
+    Given the published plugin "demo" of the marketplace "fixtures" has the skill "guard" with these hooks, each recording its runs:
+      | name  | event      | matcher |
+      | guard | PreToolUse | Bash    |
+    Given a config in scope user and layer base, with this text:
+      """
+      {
+        "pluginConfigs": { "demo@{home}/marketplaces/fixtures": { "options": { "mode": "slow" } } }
+      }
+      """
+    Given the marketplace "fixtures" is added to the project scope
+    Given the user has run "/claude:plugin install demo@fixtures --scope project", which did not fail
+    Given the user has reloaded pi
+    Given the scripted model plays these steps:
+      | reply | tool | arguments                      |
+      |       | bash | {"command": "echo from-model"} |
+      | Done. |      |                                |
+    When the user prompts "/skill:demo-guard"
+    Then the hooks record these runs:
+      | event      | session | tool name | tool use id  | tool input                    | cwd           | transcript path | arguments | CLAUDE_PROJECT_DIR | CLAUDE_PLUGIN_ROOT                        | CLAUDE_CODE_SESSION_ID | CLAUDE_SESSION_ID | CLAUDECODE | CLAUDE_CODE_CHILD_SESSION | CLAUDE_PID |
+      | PreToolUse | first   | Bash      | {tool use 1} | {"command":"echo from-model"} | {project dir} |                 | guard     | {project dir}      | {home}/marketplaces/fixtures/plugins/demo | first                  | first             | 1          | 1                         | {pi pid}   |
+
   Scenario: A skill's once hook runs for the first tool call only
     Given pi runs with the scripted model
     Given the marketplace "fixtures" is published as a dir source
@@ -1036,3 +1113,104 @@ Feature: Skill hooks
     Then the hooks record these runs:
       | event       | session | agent type | agent id | error   | last assistant message            | cwd           | transcript path | arguments | CLAUDE_PROJECT_DIR | CLAUDE_PLUGIN_ROOT                        | CLAUDE_PLUGIN_DATA                                         | CLAUDE_CODE_SESSION_ID | CLAUDE_SESSION_ID | CLAUDECODE | CLAUDE_CODE_CHILD_SESSION | CLAUDE_PID |
       | StopFailure | first   | Explore    | second   | unknown | The provider refused the request. | {project dir} |                 | failure   | {project dir}      | {home}/marketplaces/fixtures/plugins/demo | {project dir}/.pi/pi-claude-marketplace/data/fixtures/demo | first                  | first             | 1          | 1                         | {pi pid}   |
+
+  Scenario: A skill's hooks for the start of a session and for the start and stop of a subagent never run
+    Given pi keeps only one recent token when the hooks session compacts
+    Given pi runs with the scripted model and these companions:
+      | companion    |
+      | pi-subagents |
+    Given the marketplace "fixtures" is published as a dir source
+    Given the marketplace "fixtures" offers these plugins:
+      | name | version |
+      | demo | 1.0.0   |
+    Given the published plugin "demo" of the marketplace "fixtures" has the agent "runner" described as "Runs the given task." with this body:
+      """
+      Run the task you are given and report what happened.
+      """
+    Given the published plugin "demo" of the marketplace "fixtures" has these hooks, each recording its runs:
+      | name           | event         | matcher |
+      | plugin-session | SessionStart  | compact |
+      | plugin-start   | SubagentStart |         |
+      | plugin-stop    | SubagentStop  |         |
+    Given the published plugin "demo" of the marketplace "fixtures" has the skill "watch" with these hooks, each recording its runs:
+      | name          | event         | matcher |
+      | skill-session | SessionStart  | compact |
+      | skill-start   | SubagentStart |         |
+      | skill-stop    | SubagentStop  |         |
+      | skill-tool    | PreToolUse    | Agent   |
+    Given the marketplace "fixtures" is added to the project scope
+    Given the user has run "/claude:plugin install demo@fixtures --scope project", which did not fail
+    Given the user has reloaded pi
+    Given the scripted model plays these steps:
+      | reply           | tool     | arguments                                                     |
+      |                 | subagent | {"agent":"demo:runner","task":"Run the tests.","async":false} |
+      | The tests pass. |          |                                                               |
+      | Done.           |          |                                                               |
+      | Summary.        |          |                                                               |
+    When the user prompts "/skill:demo-watch"
+    Then the hooks record these runs:
+      | event         | session | agent type  | agent id | stop hook active | last assistant message | tool name | tool use id  | tool input                                                                          | cwd           | transcript path | arguments    | CLAUDE_PROJECT_DIR | CLAUDE_PLUGIN_ROOT                        | CLAUDE_PLUGIN_DATA                                         | CLAUDE_CODE_SESSION_ID | CLAUDE_SESSION_ID | CLAUDECODE | CLAUDE_CODE_CHILD_SESSION | CLAUDE_PID | agent transcript path |
+      | PreToolUse    | first   |             |          |                  |                        | Agent     | {tool use 1} | {"prompt":"Run the tests.","subagent_type":"demo:runner","run_in_background":false} | {project dir} |                 | skill-tool   | {project dir}      | {home}/marketplaces/fixtures/plugins/demo |                                                            | first                  | first             | 1          | 1                         | {pi pid}   |                       |
+      | SubagentStart | first   | demo:runner | second   |                  |                        |           |              |                                                                                     | {project dir} |                 | plugin-start | {project dir}      | {home}/marketplaces/fixtures/plugins/demo | {project dir}/.pi/pi-claude-marketplace/data/fixtures/demo | first                  | first             | 1          | 1                         | {pi pid}   |                       |
+      | SubagentStop  | first   | demo:runner | second   | false            | The tests pass.        |           |              |                                                                                     | {project dir} |                 | plugin-stop  | {project dir}      | {home}/marketplaces/fixtures/plugins/demo | {project dir}/.pi/pi-claude-marketplace/data/fixtures/demo | first                  | first             | 1          | 1                         | {pi pid}   | {child session file}  |
+    When the user compacts the session with the hooks recording
+    Then the hooks record these runs:
+      | event        | session | source  | model  | cwd           | transcript path | arguments      | CLAUDE_PROJECT_DIR | CLAUDE_PLUGIN_ROOT                        | CLAUDE_PLUGIN_DATA                                         | CLAUDE_ENV_FILE                                                           | CLAUDE_CODE_SESSION_ID | CLAUDE_SESSION_ID | CLAUDECODE | CLAUDE_CODE_CHILD_SESSION | CLAUDE_PID |
+      | SessionStart | first   | compact | faux-1 | {project dir} |                 | plugin-session | {project dir}      | {home}/marketplaces/fixtures/plugins/demo | {project dir}/.pi/pi-claude-marketplace/data/fixtures/demo | {project dir}/.pi/pi-claude-marketplace/data/_shared/claude-env-first.env | first                  | first             | 1          | 1                         | {pi pid}   |
+
+  Scenario: A skill that an agent preloads does not start its hooks in the subagent
+    Given pi runs with the scripted model and these companions:
+      | companion    |
+      | pi-subagents |
+    Given the marketplace "fixtures" is published as a dir source
+    Given the marketplace "fixtures" offers these plugins:
+      | name | version |
+      | demo | 1.0.0   |
+    Given the published plugin "demo" of the marketplace "fixtures" has the skill "guard" with these hooks, each recording its runs:
+      | name       | event      | matcher |
+      | skill-hook | PreToolUse | Bash    |
+    Given the published plugin "demo" of the marketplace "fixtures" has these agents:
+      | file      | name   | description          | skills | body                                                 |
+      | runner.md | runner | Runs the given task. | guard  | Run the task you are given and report what happened. |
+    Given the published plugin "demo" of the marketplace "fixtures" has these hooks, each recording its runs:
+      | name        | event      | matcher |
+      | plugin-hook | PreToolUse | Bash    |
+    Given the marketplace "fixtures" is added to the project scope
+    Given the user has run "/claude:plugin install demo@fixtures --scope project", which did not fail
+    Given the user has reloaded pi
+    Given the scripted model plays these steps:
+      | reply           | tool     | arguments                                                     |
+      |                 | subagent | {"agent":"demo:runner","task":"Run the tests.","async":false} |
+      |                 | bash     | {"command":"echo from-child"}                                 |
+      | The tests pass. |          |                                                               |
+      | Done.           |          |                                                               |
+    When the user prompts "Have the tests run."
+    Then the hooks record these runs:
+      | event      | session | agent type  | agent id | tool name | tool use id  | tool input                    | cwd           | transcript path | arguments   | CLAUDE_PROJECT_DIR | CLAUDE_PLUGIN_ROOT                        | CLAUDE_PLUGIN_DATA                                         | CLAUDE_CODE_SESSION_ID | CLAUDE_SESSION_ID | CLAUDECODE | CLAUDE_CODE_CHILD_SESSION | CLAUDE_PID |
+      | PreToolUse | first   | demo:runner | second   | Bash      | {tool use 1} | {"command":"echo from-child"} | {project dir} |                 | plugin-hook | {project dir}      | {home}/marketplaces/fixtures/plugins/demo | {project dir}/.pi/pi-claude-marketplace/data/fixtures/demo | first                  | first             | 1          | 1                         | {pi pid}   |
+
+  Scenario: A skill whose hooks pass its plugin's limit of 1024 hooks registers none of its hooks
+    Given pi runs with the scripted model
+    Given the marketplace "fixtures" is published as a dir source
+    Given the marketplace "fixtures" offers these plugins:
+      | name | version |
+      | demo | 1.0.0   |
+    Given the published plugin "demo" of the marketplace "fixtures" has the skill "many" with a recording "PreToolUse" hook for "Bash" and 1024 more for "Read"
+    Given the published plugin "demo" of the marketplace "fixtures" has the skill "narrow" with these hooks, each recording its runs:
+      | name  | event      | matcher |
+      | small | PreToolUse | Bash    |
+    Given the marketplace "fixtures" is added to the project scope
+    Given the user has run "/claude:plugin install demo@fixtures --scope project", which did not fail
+    Given the user has reloaded pi
+    Given the scripted model plays these steps:
+      | reply | tool | arguments                 |
+      |       | bash | {"command": "echo zero"}  |
+      | Done. |      |                           |
+      |       | bash | {"command": "echo one"}   |
+      | Done. |      |                           |
+    When the user prompts "/skill:demo-many"
+    Then the hooks record no runs
+    When the user prompts "/skill:demo-narrow"
+    Then the hooks record these runs:
+      | event      | session | tool name | tool use id  | tool input             | cwd           | transcript path | arguments | CLAUDE_PROJECT_DIR | CLAUDE_PLUGIN_ROOT                        | CLAUDE_CODE_SESSION_ID | CLAUDE_SESSION_ID | CLAUDECODE | CLAUDE_CODE_CHILD_SESSION | CLAUDE_PID |
+      | PreToolUse | first   | Bash      | {tool use 1} | {"command":"echo one"} | {project dir} |                 | small     | {project dir}      | {home}/marketplaces/fixtures/plugins/demo | first                  | first             | 1          | 1                         | {pi pid}   |

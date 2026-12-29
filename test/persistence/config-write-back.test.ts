@@ -16,8 +16,10 @@ import {
   writeBatchedConfigEntries,
   writeMarketplaceConfigEntry,
   writePluginConfigEntry,
+  writePluginOptions,
 } from "../../extensions/pi-claude-marketplace/persistence/config-write-back.ts";
 
+import type { OptionOwner } from "../../extensions/pi-claude-marketplace/domain/option-values.ts";
 import type { ScopeConfig } from "../../extensions/pi-claude-marketplace/persistence/config-io.ts";
 
 const CONFIG_WRITE_BACK_SOURCE_PATH = path.resolve(
@@ -185,6 +187,295 @@ describe("writeAutoapplyConfig", () => {
     // assert
     assert.strictEqual(configBytes, expectedBytes);
   });
+});
+
+/** The plugin `demo` of the marketplace `tools`, which stands in a folder. */
+const DEMO: OptionOwner = {
+  id: "demo@tools",
+  key: "demo@/marketplaces/tools",
+  marketplace: "tools",
+};
+
+describe("writePluginOptions", () => {
+  test("D-PO1-01: sets the given options and keeps every other member at each depth in its place", async (t) => {
+    // arrange
+    const scopeRoot = await mkdtemp(path.join(os.tmpdir(), "config-write-back-options-"));
+    t.after(() => rm(scopeRoot, { recursive: true, force: true }));
+    const filePath = path.join(scopeRoot, "claude-plugins.json");
+    const current = JSON.parse(
+      '{"future":{"kept":true},"pluginConfigs":{"other@/marketplaces/tools":{"options":{"mode":"other"}},' +
+        '"demo@/marketplaces/tools":{"options":{"dropped":"kept","mode":"fast","region":"eu"},"future":[1]},' +
+        '"future":"kept"},"plugins":{"demo@tools":{}}}',
+    ) as ScopeConfig;
+    const expectedBytes = `{
+  "future": {
+    "kept": true
+  },
+  "pluginConfigs": {
+    "other@/marketplaces/tools": {
+      "options": {
+        "mode": "other"
+      }
+    },
+    "demo@/marketplaces/tools": {
+      "options": {
+        "dropped": "kept",
+        "mode": "slow",
+        "region": "eu",
+        "count": 3,
+        "loud": false
+      },
+      "future": [
+        1
+      ],
+      "marketplace": "tools"
+    },
+    "future": "kept"
+  },
+  "plugins": {
+    "demo@tools": {}
+  },
+  "schemaVersion": 1
+}
+`;
+
+    // act
+    await writePluginOptions(current, filePath, scopeRoot, DEMO, {
+      set: new Map<string, string | number | boolean>([
+        ["count", 3],
+        ["mode", "slow"],
+        ["loud", false],
+      ]),
+      remove: [],
+    });
+    const configBytes = await readFile(filePath, "utf8");
+
+    // assert
+    assert.strictEqual(configBytes, expectedBytes);
+  });
+
+  test("D-PO1-01: writes each level that the config lacks, with the marketplace before the options", async (t) => {
+    // arrange
+    const scopeRoot = await mkdtemp(path.join(os.tmpdir(), "config-write-back-options-new-"));
+    t.after(() => rm(scopeRoot, { recursive: true, force: true }));
+    const filePath = path.join(scopeRoot, "claude-plugins.json");
+
+    // act
+    await writePluginOptions({}, filePath, scopeRoot, DEMO, {
+      set: new Map([["mode", "slow"]]),
+      remove: [],
+    });
+    const written = JSON.stringify(JSON.parse(await readFile(filePath, "utf8")));
+
+    // assert
+    assert.strictEqual(
+      written,
+      '{"schemaVersion":1,"pluginConfigs":{"demo@/marketplaces/tools":' +
+        '{"marketplace":"tools","options":{"mode":"slow"}}}}',
+    );
+  });
+
+  test("D-PO1-01: writes the names __proto__ and constructor as own members at each level", async (t) => {
+    // arrange
+    const scopeRoot = await mkdtemp(path.join(os.tmpdir(), "config-write-back-options-proto-"));
+    t.after(() => rm(scopeRoot, { recursive: true, force: true }));
+    const filePath = path.join(scopeRoot, "claude-plugins.json");
+    const current = JSON.parse('{"pluginConfigs":{"__proto__":{"__proto__":1}}}') as ScopeConfig;
+    const expectedBytes = `{
+  "pluginConfigs": {
+    "__proto__": {
+      "__proto__": 1,
+      "marketplace": "tools",
+      "options": {
+        "__proto__": "slow",
+        "constructor": "fast"
+      }
+    }
+  },
+  "schemaVersion": 1
+}
+`;
+
+    // act
+    await writePluginOptions(
+      current,
+      filePath,
+      scopeRoot,
+      { ...DEMO, key: "__proto__" },
+      {
+        set: new Map([
+          ["__proto__", "slow"],
+          ["constructor", "fast"],
+        ]),
+        remove: [],
+      },
+    );
+    const configBytes = await readFile(filePath, "utf8");
+
+    // assert
+    assert.strictEqual(configBytes, expectedBytes);
+  });
+
+  for (const { label, config, set, remove, expected } of [
+    {
+      label: "sets and removes keys in one write, and the others keep their places",
+      config:
+        '{"pluginConfigs":{"demo@/marketplaces/tools":{"options":{"token":"old","mode":"fast","size":2}}}}',
+      set: new Map([["mode", "slow"]]),
+      remove: ["token"],
+      expected:
+        '{"pluginConfigs":{"demo@/marketplaces/tools":{"options":{"mode":"slow","size":2},"marketplace":"tools"}},"schemaVersion":1}',
+    },
+    {
+      label: "takes the empty options and the empty entry away, and keeps a malformed entry",
+      config:
+        '{"pluginConfigs":{"lib@/marketplaces/tools":"text","demo@/marketplaces/tools":{"options":{"token":"old"}}},"future":1}',
+      set: new Map<string, string>(),
+      remove: ["token"],
+      expected: '{"pluginConfigs":{"lib@/marketplaces/tools":"text"},"future":1,"schemaVersion":1}',
+    },
+    {
+      label: "keeps an entry with another member, without its empty options",
+      config:
+        '{"pluginConfigs":{"demo@/marketplaces/tools":{"options":{"token":"old"},"future":[1]}}}',
+      set: new Map<string, string>(),
+      remove: ["token"],
+      expected: '{"pluginConfigs":{"demo@/marketplaces/tools":{"future":[1]}},"schemaVersion":1}',
+    },
+    {
+      label: "takes the marketplace away with the last option, and keeps another member",
+      config:
+        '{"pluginConfigs":{"demo@/marketplaces/tools":' +
+        '{"marketplace":"tools","options":{"token":"old"},"future":[1]}}}',
+      set: new Map<string, string>(),
+      remove: ["token"],
+      expected: '{"pluginConfigs":{"demo@/marketplaces/tools":{"future":[1]}},"schemaVersion":1}',
+    },
+    {
+      label: "takes an entry with nothing but the marketplace and the options away",
+      config:
+        '{"pluginConfigs":{"demo@/marketplaces/tools":' +
+        '{"marketplace":"tools","options":{"token":"old"}}},"plugins":{}}',
+      set: new Map<string, string>(),
+      remove: ["token"],
+      expected: '{"plugins":{},"schemaVersion":1}',
+    },
+    {
+      label: "corrects the marketplace of an entry in its place",
+      config:
+        '{"pluginConfigs":{"demo@/marketplaces/tools":' +
+        '{"marketplace":"older","options":{"mode":"fast"}}}}',
+      set: new Map([["mode", "slow"]]),
+      remove: [],
+      expected:
+        '{"pluginConfigs":{"demo@/marketplaces/tools":' +
+        '{"marketplace":"tools","options":{"mode":"slow"}}},"schemaVersion":1}',
+    },
+    {
+      label: "leaves an entry under the two names alone",
+      config: '{"pluginConfigs":{"demo@tools":{"options":{"mode":"fast"}}}}',
+      set: new Map([["mode", "slow"]]),
+      remove: ["token"],
+      expected:
+        '{"pluginConfigs":{"demo@tools":{"options":{"mode":"fast"}},' +
+        '"demo@/marketplaces/tools":{"marketplace":"tools","options":{"mode":"slow"}}},' +
+        '"schemaVersion":1}',
+    },
+    {
+      label: "takes pluginConfigs away with its last entry",
+      config:
+        '{"pluginConfigs":{"demo@/marketplaces/tools":{"options":{"token":"old"}}},"plugins":{}}',
+      set: new Map<string, string>(),
+      remove: ["token"],
+      expected: '{"plugins":{},"schemaVersion":1}',
+    },
+    {
+      label: "changes nothing for a key that is not there",
+      config:
+        '{"pluginConfigs":{"demo@/marketplaces/tools":{"options":{"mode":"fast"},"marketplace":"tools"}},"schemaVersion":1}',
+      set: new Map<string, string>(),
+      remove: ["token", "constructor"],
+      expected:
+        '{"pluginConfigs":{"demo@/marketplaces/tools":{"options":{"mode":"fast"},"marketplace":"tools"}},"schemaVersion":1}',
+    },
+  ]) {
+    test(`D-PO4-02: ${label}`, async (t) => {
+      // arrange
+      const scopeRoot = await mkdtemp(path.join(os.tmpdir(), "config-write-back-options-remove-"));
+      t.after(() => rm(scopeRoot, { recursive: true, force: true }));
+      const filePath = path.join(scopeRoot, "claude-plugins.json");
+      const current = JSON.parse(config) as ScopeConfig;
+
+      // act
+      await writePluginOptions(current, filePath, scopeRoot, DEMO, { set, remove });
+      const written = JSON.stringify(JSON.parse(await readFile(filePath, "utf8")));
+
+      // assert
+      assert.strictEqual(written, expected);
+      assert.deepStrictEqual(current, JSON.parse(config));
+    });
+  }
+
+  test("D-PO-06: a second save of the same values gives the same bytes", async (t) => {
+    // arrange
+    const scopeRoot = await mkdtemp(path.join(os.tmpdir(), "config-write-back-options-twice-"));
+    t.after(() => rm(scopeRoot, { recursive: true, force: true }));
+    const filePath = path.join(scopeRoot, "claude-plugins.json");
+    const change = { set: new Map([["mode", "slow"]]), remove: ["token"] };
+    const current = JSON.parse(
+      '{"pluginConfigs":{"demo@/marketplaces/tools":{"options":{"token":"old"}}}}',
+    ) as ScopeConfig;
+
+    // act
+    await writePluginOptions(current, filePath, scopeRoot, DEMO, change);
+    const first = await readFile(filePath, "utf8");
+    await writePluginOptions(JSON.parse(first) as ScopeConfig, filePath, scopeRoot, DEMO, change);
+    const second = await readFile(filePath, "utf8");
+
+    // assert
+    assert.strictEqual(second, first);
+  });
+
+  for (const { level, config, message } of [
+    {
+      level: "a list of plugin entries",
+      config: '{"pluginConfigs":["marked-value"]}',
+      message: '"pluginConfigs" in claude-plugins.json is not an object',
+    },
+    {
+      level: "null in place of the plugin entries",
+      config: '{"pluginConfigs":null}',
+      message: '"pluginConfigs" in claude-plugins.json is not an object',
+    },
+    {
+      level: "a text in place of the plugin's entry",
+      config: '{"pluginConfigs":{"demo@/marketplaces/tools":"marked-value"}}',
+      message: 'the entry of demo@tools in "pluginConfigs" in claude-plugins.json is not an object',
+    },
+    {
+      level: "a list in place of the plugin's options",
+      config: '{"pluginConfigs":{"demo@/marketplaces/tools":{"options":["marked-value"]}}}',
+      message: '"options" of demo@tools in claude-plugins.json is not an object',
+    },
+  ]) {
+    test(`D-PO1-09: refuses ${level}, repeats no value, and writes nothing`, async (t) => {
+      // arrange
+      const scopeRoot = await mkdtemp(path.join(os.tmpdir(), "config-write-back-options-bad-"));
+      t.after(() => rm(scopeRoot, { recursive: true, force: true }));
+      const filePath = path.join(scopeRoot, "claude-plugins.json");
+      const current = JSON.parse(config) as ScopeConfig;
+
+      // act
+      const attempt = writePluginOptions(current, filePath, scopeRoot, DEMO, {
+        set: new Map([["mode", "slow"]]),
+        remove: ["token"],
+      });
+
+      // assert
+      await assert.rejects(attempt, new TypeError(message));
+      assert.deepStrictEqual(await readdir(scopeRoot), []);
+    });
+  }
 });
 
 describe("deleteMarketplaceConfigEntryWithCascade", () => {

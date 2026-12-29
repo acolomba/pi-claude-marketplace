@@ -59,6 +59,7 @@ import {
   publishHostedMarketplace,
   publishMarketplace,
   publishOfficialMarketplace,
+  publishOwnerMarketplace,
   removePublishedPlugin,
   removePublishedSource,
   republishMarketplace,
@@ -139,10 +140,10 @@ Given(
 );
 
 /**
- * Publishes the marketplace `name` with `publish`, as a github source of the
- * anthropics organization on the git host, and records it for the scenario.
+ * Publishes the marketplace `name` with `publish`, as a github source on the
+ * git host, and records it for the scenario.
  */
-async function publishAnthropicsRepository(
+async function publishGitHubRepository(
   world: ScenarioWorld,
   name: string,
   publish: typeof publishAnthropicsMarketplace,
@@ -162,14 +163,23 @@ async function publishAnthropicsRepository(
 Given(
   "the marketplace {string} is published as the official marketplace",
   async function (this: ScenarioWorld, name: string) {
-    await publishAnthropicsRepository(this, name, publishOfficialMarketplace);
+    await publishGitHubRepository(this, name, publishOfficialMarketplace);
   },
 );
 
 Given(
   "the marketplace {string} is published by the anthropics organization",
   async function (this: ScenarioWorld, name: string) {
-    await publishAnthropicsRepository(this, name, publishAnthropicsMarketplace);
+    await publishGitHubRepository(this, name, publishAnthropicsMarketplace);
+  },
+);
+
+Given(
+  "the marketplace {string} is published as a github source of the owner {string}",
+  async function (this: ScenarioWorld, name: string, owner: string) {
+    await publishGitHubRepository(this, name, (sites, marketplace) =>
+      publishOwnerMarketplace(sites, marketplace, owner),
+    );
   },
 );
 

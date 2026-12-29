@@ -274,6 +274,7 @@ export function seed(app, fixture) {
   wordRemoval(app);
   wordUpdate(app);
   wordBulkUpdate(app);
+  useDeclaredModels(app);
   wordReinstall(app);
   wordBulkReinstall(app);
   wordPrune(app);
@@ -303,6 +304,17 @@ export function seed(app, fixture) {
       }
     }
   }
+}
+
+// D-CPL4-01 makes model selection automatic. Remove only the obsolete control from the pin.
+function useDeclaredModels(app) {
+  const items = app.items.bind(app);
+  app.items = () => {
+    const rows = items();
+    return app.page === "operation"
+      ? rows.filter((row) => !row.toggle || !row.label().endsWith(" Map model (Claude to Pi)"))
+      : rows;
+  };
 }
 
 // The count belongs to the pin. The note also names writes hidden by a Local override.

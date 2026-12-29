@@ -11,6 +11,14 @@
       "message": "IL-2: the extension never writes to stdout or stderr. Route user-visible output through the shared/notification-dispatch.ts wrappers."
     },
     {
+      "id": "stdout-descriptor-chokepoint",
+      "kind": "banned-call",
+      "callees": ["writeSync", "fs.writeSync"],
+      "files": ["extensions/pi-claude-marketplace/**"],
+      "exclude": ["extensions/pi-claude-marketplace/print-option.ts"],
+      "message": "IL-2 / D-PO5-02: only print-option.ts calls writeSync. pi-mcp-adapter starts that program, and it prints the value of an option there. Route user-visible output through the shared/notification-dispatch.ts wrappers."
+    },
+    {
       "id": "no-console",
       "kind": "banned-call",
       "callees": ["console.*"],

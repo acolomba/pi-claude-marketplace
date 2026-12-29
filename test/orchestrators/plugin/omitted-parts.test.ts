@@ -347,7 +347,7 @@ describe("the row of info and the candidate of one plugin", () => {
         // assert
         assert.deepStrictEqual(
           { nobodyRead: omitsMore(candidate, undefined), shown: omitsMore(candidate, shown) },
-          { nobodyRead: true, shown: false },
+          { nobodyRead: !("userConfig" in more), shown: false },
         );
       });
     });

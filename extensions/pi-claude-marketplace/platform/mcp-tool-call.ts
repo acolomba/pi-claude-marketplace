@@ -9,6 +9,8 @@
 // checked against a schema, and nothing it does makes the call reject (NFR-2).
 // The text of its errors can quote a server, so only a code leaves this module.
 
+import { AsyncLocalStorage } from "node:async_hooks";
+
 import Type from "typebox";
 import { Compile } from "typebox/compile";
 
@@ -31,6 +33,23 @@ const ANSWER_VALIDATOR = Compile(
     Type.Object({ ok: Type.Literal(false), error: Type.Object({ message: Type.String() }) }),
   ]),
 );
+
+// D-PO5-04: the call of this extension that the running code belongs to. Work that the
+// adapter starts for a call and that goes on after it, such as the server of an MCP
+// app's page, still finds the call here. So the call says whether it is `live`.
+const ownCall = new AsyncLocalStorage<{ live: boolean }>();
+
+// The origin that the adapter gives every call that came over its event.
+const EVENT_CALL_ORIGIN = "script";
+
+/**
+ * D-PO5-04: whether a call with the origin `origin` is the one that `callMcpTool`
+ * makes, when the adapter asks about it. An `mcp_tool` hook makes such a call, and no
+ * hook judges it, so a hook cannot start itself.
+ */
+export function isOwnMcpCall(origin: string): boolean {
+  return origin === EVENT_CALL_ORIGIN && ownCall.getStore()?.live === true;
+}
 
 /** How a tool call ended. A `failed` call gives a code and never the peer's text. */
 export type McpToolAnswer =
@@ -112,6 +131,18 @@ function isPromiseLike(value: unknown): value is PromiseLike<unknown> {
  * signal, so a caller that stops waiting does not stop the server.
  */
 export async function callMcpTool(
+  bus: PiEventBus,
+  call: { readonly server: string; readonly tool: string; readonly args: unknown },
+): Promise<McpToolAnswer> {
+  const own = { live: true };
+  try {
+    return await ownCall.run(own, () => emitCall(bus, call));
+  } finally {
+    own.live = false;
+  }
+}
+
+async function emitCall(
   bus: PiEventBus,
   {
     server,

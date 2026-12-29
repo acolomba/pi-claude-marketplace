@@ -27,7 +27,8 @@ export interface ParsedPluginMarketplaceRef extends PluginMarketplaceRef {
   readonly scope?: Scope;
 }
 
-function splitPluginMarketplaceRef(ref: string): PluginMarketplaceRef | undefined {
+/** Splits a reference at its first `@`, or answers nothing when a half is absent or blank. */
+export function splitPluginMarketplaceRef(ref: string): PluginMarketplaceRef | undefined {
   const atIdx = ref.indexOf("@");
   if (atIdx < 0) {
     return undefined;
@@ -107,26 +108,26 @@ export function parsePluginTarget(
 
 interface ParsedPositionalsResult {
   readonly nonFlagPositionals: readonly string[];
-  readonly mapModel: boolean;
   readonly partial: boolean;
 }
 
-// The downstream-consumed boolean flags recognized here derive from the
-// catalog parse-sets of the two verbs that route through this scanner
-// (install / update), minus the scope-target flag already consumed upstream
-// by `extractLocalFlag`. The drift guard pins both verbs to the same exact
-// set, so the union stays per-verb exact.
+// The boolean flags recognized here derive from the catalog parse-sets of the
+// two verbs that route through this scanner (install / update), minus the
+// scope-target flag already consumed upstream by `extractLocalFlag`. The drift
+// guard pins both verbs to the same exact set, so the union stays per-verb
+// exact.
 const DOWNSTREAM_BOOLEAN_FLAGS = new Set([
   ...passThroughFlagNames("install"),
   ...passThroughFlagNames("update"),
 ]);
 
 /**
- * Scans raw positional tokens for the catalog-derived downstream boolean
- * flags (`--map-model` / `--partial`) and separates them from non-flag
- * positionals. Returns undefined and emits `notifyUsageError` if an
- * unrecognised long flag is encountered (MSG-NC-2: argument-parsing failure
- * with Usage-block-appended sentence form).
+ * Scans raw positional tokens for the catalog-derived boolean flags and
+ * separates them from non-flag positionals. `--partial` gets a field.
+ * `--map-model` gets none, because it has no effect (D-CPL4-01). Returns
+ * undefined and emits `notifyUsageError` if an unrecognised long flag is
+ * encountered (MSG-NC-2: argument-parsing failure with Usage-block-appended
+ * sentence form).
  */
 function parsePositionalsWithFlags(
   tokens: readonly string[],
@@ -152,35 +153,34 @@ function parsePositionalsWithFlags(
 
   return {
     nonFlagPositionals,
-    mapModel: flags.has("--map-model"),
     partial: flags.has("--partial"),
   };
 }
 
-export interface ParsedMapModelArgs {
+/** What `parseInstallOrUpdateArgs` reads from the arguments of `install` or `update`. */
+export interface ParsedInstallOrUpdateArgs {
   readonly scope?: Scope;
   readonly nonFlagPositionals: readonly string[];
-  readonly mapModel: boolean;
   readonly partial: boolean;
 }
 
 /**
- * Shared opening parse sequence for the `--map-model`-bearing plugin handlers
- * (`install` / `update`). Runs `parseArgs` (notifying via `notifyUsageError`
- * with `errorMessage(err)` on an MSG-NC-2 argument-parsing failure), then
+ * Shared opening parse sequence of the `install` and `update` handlers. Runs
+ * `parseArgs` (notifying via `notifyUsageError` with `errorMessage(err)` on an
+ * MSG-NC-2 argument-parsing failure), then
  * `parsePositionalsWithFlags` with its undefined-guard. Returns `undefined`
  * whenever an error has ALREADY been notified (parse failure OR an unknown
  * long flag); on success returns the destructured `{ nonFlagPositionals,
- * mapModel }` plus `parsed.scope` (carried via spread so the optional-property
+ * partial }` plus `parsed.scope` (carried via spread so the optional-property
  * contract matches `parsed.scope`'s `Scope | undefined` shape under TS strict).
  * Each handler keeps its own distinct post-parse positional logic.
  */
-export function parseMapModelArgs(
+export function parseInstallOrUpdateArgs(
   args: string,
   ctx: ExtensionCommandContext,
   run: NotificationRun,
   usage: string,
-): ParsedMapModelArgs | undefined {
+): ParsedInstallOrUpdateArgs | undefined {
   let parsed;
   try {
     parsed = parseArgs(args);
@@ -198,7 +198,6 @@ export function parseMapModelArgs(
 
   return {
     nonFlagPositionals: flagged.nonFlagPositionals,
-    mapModel: flagged.mapModel,
     partial: flagged.partial,
     ...(parsed.scope !== undefined && { scope: parsed.scope }),
   };

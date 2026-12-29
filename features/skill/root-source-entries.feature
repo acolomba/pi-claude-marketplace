@@ -50,6 +50,26 @@ Feature: Skill root-source entries
       | root-a/references/deep.md | A deep reference.                                                                                                                                                                                                      |
       | root-a/SKILL.md           | ---\nname: root-a\ndescription: Skill a.\npi-claude-marketplace: {"names":["root:a","a"],"pluginRoot":"{home}/marketplaces/fixtures","pluginData":"{project dir}/.pi/pi-claude-marketplace/data/fixtures/root"}\n---\n\nSkill a body. |
 
+  Scenario: Installing an entry whose source is a single dot installs the plugin at the root of the marketplace
+    Given the marketplace "fixtures" publishes this manifest:
+      """
+      {"name":"fixtures","owner":{"name":"features"},"plugins":[{"name":"root","source":".","version":"1.0.0"}]}
+      """
+    Given the marketplace "fixtures" is added to the project scope
+    When the user runs "/claude:plugin install root@fixtures --scope project"
+    Then the result has these fields:
+      | kind         | cascade |
+      | severity     | info    |
+      | needs reload | true    |
+    Then the result lists these plugins:
+      | marketplace name | marketplace scope | id            | name | status    | reasons | scope   | version |
+      | fixtures         | project           | root@fixtures | root | installed |         | project | 1.0.0   |
+    When the user reloads pi
+    Then the session offers these skills:
+      | command       | description |
+      | /skill:root-a | Skill a.    |
+      | /skill:root-b | Skill b.    |
+
   Scenario: Two root-source entries that share one skills folder each stage only their own listed skills
     Given the marketplace "fixtures" publishes this manifest:
       """
@@ -125,6 +145,36 @@ Feature: Skill root-source entries
     Then the installation record of the project scope holds these skills of "root@fixtures":
       | skill  |
       | root-a |
+
+  Scenario: An update keeps a skill that the entry stopped listing under the same version
+    Given the marketplace "fixtures" publishes this manifest:
+      """
+      {"name":"fixtures","owner":{"name":"features"},"plugins":[{"name":"root","source":"./","version":"1.0.0","skills":["./skills/a","./skills/b"]}]}
+      """
+    Given the marketplace "fixtures" is added to the project scope
+    Given the user has run "/claude:plugin install root@fixtures --scope project"
+    Given the marketplace "fixtures" publishes this manifest:
+      """
+      {"name":"fixtures","owner":{"name":"features"},"plugins":[{"name":"root","source":"./","version":"1.0.0","skills":["./skills/a"]}]}
+      """
+    When the user runs "/claude:plugin update root@fixtures --scope project"
+    Then the result has these fields:
+      | kind         | cascade |
+      | severity     | info    |
+      | needs reload | false   |
+    Then the result lists these plugins:
+      | marketplace name | marketplace scope | id            | name | status  | reasons    | scope   |
+      | fixtures         | project           | root@fixtures | root | skipped | up-to-date | project |
+    Then the staged skills directory of the project scope holds these files:
+      | file            | text                                                                                                                                                                                                                                  |
+      | root-a/         |                                                                                                                                                                                                                                       |
+      | root-a/SKILL.md | ---\nname: root-a\ndescription: Skill a.\npi-claude-marketplace: {"names":["root:a","a"],"pluginRoot":"{home}/marketplaces/fixtures","pluginData":"{project dir}/.pi/pi-claude-marketplace/data/fixtures/root"}\n---\n\nSkill a body. |
+      | root-b/         |                                                                                                                                                                                                                                       |
+      | root-b/SKILL.md | ---\nname: root-b\ndescription: Skill b.\npi-claude-marketplace: {"names":["root:b","b"],"pluginRoot":"{home}/marketplaces/fixtures","pluginData":"{project dir}/.pi/pi-claude-marketplace/data/fixtures/root"}\n---\n\nSkill b body. |
+    Then the installation record of the project scope holds these skills of "root@fixtures":
+      | skill  |
+      | root-a |
+      | root-b |
 
   Scenario: A reload after the update offers only the skill that stays
     Given the marketplace "fixtures" publishes this manifest:

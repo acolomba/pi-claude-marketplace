@@ -6,7 +6,7 @@
 import assert from "node:assert/strict";
 
 import { shownVersion } from "./browser-text.ts";
-import { omissions } from "./install-outcome.ts";
+import { lostParts } from "./install-outcome.ts";
 
 import type { ResolvedRow } from "../../shared/notification-resolve.ts";
 import type { PluginNotificationMessage, Reason } from "../../shared/notification-types.ts";
@@ -154,7 +154,7 @@ export function updateOutcome(row: ResolvedRow, recorded?: string): UpdateOutcom
     return { kind: "gone", version: row.version ?? recorded };
   }
 
-  return row.reasons.some((reason) => omissions.includes(reason))
+  return row.reasons.some((reason) => lostParts.includes(reason))
     ? { kind: "offer-changed" }
     : undefined;
 }

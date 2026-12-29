@@ -1,5 +1,7 @@
 # Goldfish Review Report: Stage 8 (Intermediate Zoom Out)
 
+This report is from 2026-11-11. The parity ledger under `docs/parity/` holds the current state.
+
 **Target:** `docs/prd/parity-gaps-prd.md` (lines 1-855, full file)
 
 **Focus:** The target was not edited between stages (uninterrupted mode). This stage weighs the additions that the Comprehension stage (`comprehension_report.md`, C-nn) and the Critic stage (`critic_report.md`, K-nn) ask for against the Stage 5 findings (`zoom_out_report.md`, Z-nn).

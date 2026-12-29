@@ -477,6 +477,26 @@ test("D-RG3-01: a named target runs only the hooks whose matcher selects its can
   );
 });
 
+for (const { target, other } of [
+  { target: "claude-opus-5-6", other: "claude-opus-5-5" },
+  { target: "claude-sonnet-5-6", other: "claude-sonnet-5-5" },
+]) {
+  test(`D-CPL4-06: a switch to ${target} runs the hook that names it and not one that names ${other}`, async () => {
+    // arrange
+    const runtime = runtimeWith([switchEntry("other", other), switchEntry("named", target)]);
+    const { executor, calls } = recordingExecutor();
+
+    // act
+    await switchAndYield(runtime, executor, switchTo(target), contextOf("rpc"));
+
+    // assert
+    assert.deepStrictEqual(
+      calls.map((call) => call.pluginId),
+      ["named"],
+    );
+  });
+}
+
 test("HEVT-01: a switch with an empty bucket runs no hook and logs nothing", async (t) => {
   // arrange
   const logged = captureDebugLog(t);

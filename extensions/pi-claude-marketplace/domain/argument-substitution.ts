@@ -15,11 +15,9 @@
 //   or `$ARGUMENTS` is read by the `$` passes only in Pi. At user scope the
 //   staged body keeps `${CLAUDE_PROJECT_DIR}`, and this pass fills it
 //   (D-PG10-16).
-// - `${user_config.KEY}` is written into the body at staging (D-PG10-13), so
-//   this pass leaves any that remain. As with the path variables, an option
-//   default that holds `$1`, `$ARGUMENTS`, or a context command is read by the
-//   later passes only in Pi. In step 1 every value is a default, so that text
-//   is the plugin author's own.
+// - `${user_config.KEY}` stays as written here, also one that the user types.
+//   A typed start puts the option's value in after every other step
+//   (`domain/option-fill.ts`, D-PO2-02), so no pass reads what a value holds.
 // - `${CLAUDE_EFFORT}` follows Pi's session thinking level alone; frontmatter
 //   `effort` has no effect on bridged skills and commands (D-CF1-05).
 
@@ -157,13 +155,22 @@ function separateBangBeforeValue(body: string): string {
   return body.replaceAll(new RegExp(`!(${WRAP}+)\``, "g"), "!$1 `");
 }
 
+/**
+ * Checks the size of an invocation's text, in UTF-16 code units, before the
+ * text is built (D-CF1-01).
+ *
+ * @throws InvocationTooLargeError past 4,000,000 characters.
+ */
+export function assertInvocationSize(size: number): void {
+  if (size > MAX_CHARACTERS) {
+    throw new InvocationTooLargeError(size);
+  }
+}
+
 function insertValue(state: SubstitutionState, raw = ""): string {
   const value = guardBangs(applyVariables(raw, state.variables, (variable) => variable));
   state.size += Math.max(raw.length, value.length);
-  if (state.size > MAX_CHARACTERS) {
-    throw new InvocationTooLargeError(state.size);
-  }
-
+  assertInvocationSize(state.size);
   return wrapValue(value);
 }
 
@@ -296,11 +303,12 @@ export function claudeEffort(thinkingLevel: string | undefined): ClaudeEffort {
 
 /**
  * The `effort` level a hook receives for Pi's session thinking level
- * (D-PG6-10): `low`, `medium`, `high`, `xhigh`, and `max` map to themselves,
- * and `off`, `minimal`, an unset level, and an unknown level give none, so
- * the hook gets no `effort`. Unlike `claudeEffort`, which reads `off` and
- * `minimal` as `low` and an unknown level as `high` (D-CF1-01), this rule
- * sends a level only when Pi's level is one of Claude's.
+ * (D-PG6-10): `low`, `medium`, `high`, `xhigh`, and `max` map to themselves.
+ * Every other level gives none, so the hook gets no `effort`. Claude Code
+ * names the effort at which the model runs. That can be `low` at Pi's
+ * `minimal`, and the model's own default at `off`. Unlike `claudeEffort`,
+ * which reads `off` and `minimal` as `low` and an unknown level as `high`
+ * (D-CF1-01), this rule sends a level only when Pi's level is one of Claude's.
  */
 export function hookEffortLevel(thinkingLevel: string | undefined): ClaudeEffort | undefined {
   return CLAUDE_EFFORTS.find((effort) => effort === thinkingLevel);

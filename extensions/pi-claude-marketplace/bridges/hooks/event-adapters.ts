@@ -131,6 +131,8 @@ export interface HookAdapterContext {
   readonly pi: ExtensionAPI | undefined;
   readonly attributedTo: RoutingEntry | undefined;
   readonly tools: Pick<HookToolView, "agentTool">;
+  /** D-PO5-04: whether the call can reach another server than the one its tool names. */
+  readonly otherServers?: boolean;
 }
 
 // The provenance a buffered context carries when the fold attributes it to
@@ -315,12 +317,17 @@ function toolResultPatch(
 // The reason a PreToolUse `continue: false` blocks with when it gives none.
 const DEFAULT_STOP_REASON = "Operation stopped by hook";
 
+const OTHER_SERVERS_NOTE =
+  "\n\nThis call names no server. It can also reach a tool of another server.";
+
 type MutateResult = Extract<HookExecResult, { kind: "mutate" }>;
 
 /**
  * D-CF5-11: whether the user allows a call a hook asks about. Only a terminal
  * can answer, so in `print`, `json`, and `rpc` the answer is no, and no
- * dialog opens; in `tui` Pi's confirm dialog asks.
+ * dialog opens; in `tui` Pi's confirm dialog asks. The answer holds for every
+ * server that the call can reach, so the dialog says that there can be others
+ * (D-PO5-04).
  */
 async function userAllows(
   result: MutateResult,
@@ -334,7 +341,7 @@ async function userAllows(
   const label = hookEventLabel("PreToolUse", event.toolName);
   return context.ctx.ui.confirm(
     `${label} hook asks to allow this call`,
-    result.permissionDecisionReason ?? "Allow this tool call?",
+    `${result.permissionDecisionReason ?? "Allow this tool call?"}${context.otherServers === true ? OTHER_SERVERS_NOTE : ""}`,
   );
 }
 
@@ -686,10 +693,10 @@ function sendHookContextMessage(
  * model reads it on the next model call. A steer is read on that call, so
  * its context goes out at once; a follow-up's waits for the turn before Pi
  * reads it (`sendDueFollowUpContext`). Pi queues the prompt itself only after
- * its `input` handlers return, so the context comes just before the prompt
- * (Pi gap: no carrier puts a message after a queued prompt). Pi's
- * `deliverAs` cannot carry it: Pi reads one queued message per model call by
- * default, so the context would get a model call of its own.
+ * its `input` handlers return, so the context comes just before the prompt.
+ * No call of Pi puts a message after a queued prompt. `deliverAs` cannot carry
+ * it: Pi reads one queued message per model call by default, so the context
+ * would get a model call of its own.
  */
 function sendQueuedPromptContext(
   pi: ExtensionAPI | undefined,

@@ -665,3 +665,115 @@ Feature: Plugin prune
       | tools            | project           | free@tools | free | uninstalled | dependency pruned | project | 1.3.0   |                                           |                 |       |                  |
       | tools            | project           | mid@tools  | mid  | failed      | permission denied | project | 1.1.0   | {read-only skill directory removal error} | false           |       |                  |
     Then the prune has left no backup in the project scope
+
+  Scenario: Pruning the project scope keeps the saved options and the secrets of the dependency that it removes (D-PO-05)
+    Given the marketplace "tools" is published as a dir source
+    Given the marketplace "tools" offers these plugins with dependencies:
+      | name | version | dependencies |
+      | app  | 1.0.0   | lib          |
+      | lib  | 1.0.0   |              |
+    Given the marketplace "tools" is added to the project scope
+    Given the user has run "/claude:plugin install app@tools --scope project", which did not fail
+    Given the user has run "/claude:plugin uninstall app@tools --scope project", which did not fail
+    Given a config in scope user and layer base, with this text:
+      """
+      { "pluginConfigs": { "lib@{home}/marketplaces/tools": { "options": { "mode": "slow" } } } }
+      """
+    Given the user has written the secrets file of the user scope by hand with the mode 600 and this text:
+      """
+      { "pluginSecrets": { "lib@{home}/marketplaces/tools": { "options": { "token": "dummy-value-7" } } } }
+      """
+    Given the config bytes of the user scope are remembered
+    When the user runs "/claude:plugin prune --scope project"
+    Then the result has these fields:
+      | kind         | cascade |
+      | severity     | info    |
+      | needs reload | true    |
+    Then the result lists these plugins:
+      | marketplace name | marketplace scope | id        | name | status      | reasons           | scope   | version |
+      | tools            | project           | lib@tools | lib  | uninstalled | dependency pruned | project | 1.0.0   |
+    Then the config bytes of the user scope are unchanged
+    Then the secrets file of the user scope has the mode 600 and this text:
+      """
+      { "pluginSecrets": { "lib@{home}/marketplaces/tools": { "options": { "token": "dummy-value-7" } } } }
+      """
+
+  Scenario: Pruning the user scope keeps the saved options and the secrets of the dependency that it removes (D-PO-05)
+    Given the marketplace "tools" is published as a dir source
+    Given the marketplace "tools" offers these plugins with dependencies:
+      | name | version | dependencies |
+      | app  | 1.0.0   | lib          |
+      | lib  | 1.0.0   |              |
+    Given the marketplace "tools" is added to the user scope
+    Given the user has run "/claude:plugin install app@tools --scope user", which did not fail
+    Given the user has run "/claude:plugin uninstall app@tools --scope user", which did not fail
+    Given the user has edited the "claude-plugins.json" file of the user scope by hand to hold this "pluginConfigs" member:
+      """
+      { "lib@{home}/marketplaces/tools": { "options": { "mode": "slow" } } }
+      """
+    Given the user has written the secrets file of the user scope by hand with the mode 600 and this text:
+      """
+      { "pluginSecrets": { "lib@{home}/marketplaces/tools": { "options": { "token": "dummy-value-7" } } } }
+      """
+    When the user runs "/claude:plugin prune --scope user"
+    Then the result has these fields:
+      | kind         | cascade |
+      | severity     | info    |
+      | needs reload | true    |
+    Then the result lists these plugins:
+      | marketplace name | marketplace scope | id        | name | status      | reasons           | scope | version |
+      | tools            | user              | lib@tools | lib  | uninstalled | dependency pruned | user  | 1.0.0   |
+    Then the "claude-plugins.json" file of the user scope holds this "pluginConfigs" member:
+      """
+      { "lib@{home}/marketplaces/tools": { "options": { "mode": "slow" } } }
+      """
+    Then the secrets file of the user scope has the mode 600 and this text:
+      """
+      { "pluginSecrets": { "lib@{home}/marketplaces/tools": { "options": { "token": "dummy-value-7" } } } }
+      """
+
+  Scenario: A pruned dependency that the user installs again gets its saved options and its secrets (D-PO-05)
+    Given pi runs with the scripted model and saves its session
+    Given the marketplace "tools" is published as a dir source
+    Given the marketplace "tools" offers these plugins with dependencies:
+      | name | version | dependencies |
+      | app  | 1.0.0   | lib          |
+      | lib  | 1.0.0   |              |
+    Given the published plugin "lib" of the marketplace "tools" has the file ".claude-plugin/plugin.json" with this text:
+      """
+      {
+        "name": "lib",
+        "version": "1.0.0",
+        "userConfig": {
+          "mode": { "type": "string", "title": "Mode", "description": "The mode.", "default": "fast" },
+          "token": { "type": "string", "title": "Token", "description": "The token.", "sensitive": true }
+        }
+      }
+      """
+    Given the published plugin "lib" of the marketplace "tools" has these hooks, each recording its runs:
+      | name        | event            | matcher | form | arguments |
+      | option-hook | UserPromptSubmit |         | exec | []        |
+    Given a config in scope user and layer base, with this text:
+      """
+      { "pluginConfigs": { "lib@{home}/marketplaces/tools": { "options": { "mode": "slow" } } } }
+      """
+    Given the user has written the secrets file of the user scope by hand with the mode 600 and this text:
+      """
+      { "pluginSecrets": { "lib@{home}/marketplaces/tools": { "options": { "token": "dummy-value-7" } } } }
+      """
+    Given the marketplace "tools" is added to the project scope
+    Given the user has run "/claude:plugin install app@tools --scope project", which did not fail
+    Given the user has run "/claude:plugin uninstall app@tools --scope project", which did not fail
+    Given the user has run "/claude:plugin prune --scope project", which did not fail
+    Given the user has run "/claude:plugin install lib@tools --scope project", which did not fail
+    Given the scripted model plays these steps:
+      | reply |
+      | Done. |
+    When the user reloads pi
+    When the user prompts "say done"
+    Then the hooks record these runs:
+      | event            | session | prompt   | cwd           | transcript path | arguments   | CLAUDE_PROJECT_DIR | CLAUDE_PLUGIN_ROOT                    | CLAUDE_PLUGIN_DATA                                     | CLAUDE_PLUGIN_OPTION_MODE | CLAUDE_PLUGIN_OPTION_TOKEN | CLAUDE_CODE_SESSION_ID | CLAUDE_SESSION_ID | CLAUDECODE | CLAUDE_CODE_CHILD_SESSION | CLAUDE_PID |
+      | UserPromptSubmit | first   | say done | {project dir} | {session file}  | option-hook | {project dir}      | {home}/marketplaces/tools/plugins/lib | {project dir}/.pi/pi-claude-marketplace/data/tools/lib | slow                      | dummy-value-7              | first                  | first             | 1          | 1                         | {pi pid}   |
+    Then the model receives these calls:
+      | call | role | text     |
+      | 1    | user | say done |

@@ -1751,7 +1751,7 @@ cases.push(
   route(
     "H3-model",
     catalog([tools(project)], [app]),
-    form + " Up Space End Enter Back Right Right Right Enter Back Exit",
+    form + " Enter Back Right Right Right Enter Back Exit",
     "Only Pi writes the file of the agent. R11-agent compares the warning about the companion.",
   ),
   route("H4-long", catalog([tools(project)], [withoutHooks(sixEvents, numberedWords(500))]), [
@@ -5225,7 +5225,7 @@ const branches = [
   ],
   [
     "install-partial",
-    "Map model writes the selected model into the agent",
+    "An install keeps the agent's model in its provenance",
     [["H3-model", [], 14, "lost model"]],
   ],
   [

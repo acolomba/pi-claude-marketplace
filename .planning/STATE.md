@@ -6,16 +6,16 @@ current_phase: 6
 current_phase_name: Marketplace Management
 status: executing
 stopped_at: Review changes through plan 06-14 verified on the combined tree.
-last_updated: 2026-12-29T03:59:30.541255+00:00
+last_updated: "2026-12-29T04:13:18.681Z"
 last_activity: 2026-12-28
 last_activity_desc: Review changes through plan 06-14 verified on the combined tree.
-state_head: 3ff648f49c02ee8e6be91ac4aed98d85c6db9068
+state_head: af2da61721166edf9d7a74e8baf5ea668184bef5
 progress:
-  total_phases: 8
+  total_phases: 9
   completed_phases: 5
   total_plans: 71
   completed_plans: 65
-  percent: 66
+  percent: 63
 ---
 
 # Project State
@@ -36,7 +36,7 @@ Plan: 15 of 20
 Status: Executing changes from maintainer review
 Last activity: 2026-12-28 — Review changes through plan 06-14 verified on the combined tree.
 
-Progress: [███████░░░] 66% of the milestone (5 of 8 phases complete)
+Progress: [██████░░░░] 63% of the milestone (5 of 9 phases complete)
 
 ## Known Snags for the Next Close
 
@@ -146,6 +146,7 @@ in 6,090 cells. Both browser profiles passed all 413 scenarios.
 
 - The plugin-browser-tui milestone began on 2026-12-20 with eight phases.
 - The scope-isolation milestone merged in PR #380. Its two scope checks apply to the browser.
+- Phase 06.1 inserted after Phase 6: Plugin options in the terminal after PR 399 (OPTFORM-01, D-PO7-01). (URGENT)
 
 ### Blockers/Concerns
 

@@ -444,6 +444,45 @@ test("keeps a path source offline through the production defaults", async () => 
   });
 });
 
+for (const source of ["acme/widgets", "https://example.com/acme/widgets.git"]) {
+  test(`BAREPLUGINSRC-01: clones nothing for the text source ${source} and shows it as unavailable`, async () => {
+    await withWorkspace(async ({ cwd }) => {
+      // arrange
+      const marketplace = await marketplaceRecord({
+        cwd,
+        entries: [{ name: "widgets", source, version: "1.0.0" }],
+        name: "marketplace",
+        scope: "project",
+      });
+      const locations = await saveMarketplaces(cwd, "project", [marketplace]);
+      const git = gitBoundary({ allowedRemoteUrls: [] });
+      const cache = cacheBoundary(git.gitOps);
+      const boundary = notificationBoundary("refused text source");
+
+      // act
+      await fetchPlugins({
+        cloneCacheSeam: cache.seam,
+        ctx: boundary.ctx,
+        cwd,
+        run: boundary.run,
+        scope: "project",
+        target: { kind: "plugin", marketplace: "marketplace", plugin: "widgets" },
+      });
+
+      // assert
+      assert.deepStrictEqual(boundary.notifications, [
+        {
+          message: "● marketplace [project]\n  ⊘ widgets v1.0.0 (unavailable) {unsupported source}",
+        },
+      ]);
+      assert.deepStrictEqual(cache.calls, []);
+      assert.deepStrictEqual(git.schedule, []);
+      assert.deepStrictEqual(await snapshotTree(locations.pluginClonesDir), []);
+      verifyNotifications(boundary);
+    });
+  });
+}
+
 test("keeps a pinned warm URL clone offline and byte-identical", async () => {
   await withWorkspace(async ({ cwd }) => {
     // arrange

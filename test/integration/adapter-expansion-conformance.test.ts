@@ -32,12 +32,17 @@ import {
   ownedOptionVariables,
   serializeLiteral,
   serializeSegments,
+  withAdapterOptionValues,
 } from "../../extensions/pi-claude-marketplace/bridges/mcp/adapter-escape.ts";
 import {
   adapterFieldEncoder,
   substituteAndInject,
 } from "../../extensions/pi-claude-marketplace/bridges/mcp/substitute.ts";
-import { expandClaudeValue } from "../../extensions/pi-claude-marketplace/domain/claude-mcp-variables.ts";
+import {
+  expandClaudeValue,
+  isPlainSegment,
+  mcpOptionBlock,
+} from "../../extensions/pi-claude-marketplace/domain/claude-mcp-variables.ts";
 import {
   ownedOptionVariableName,
   resolveOptions,
@@ -46,7 +51,10 @@ import { applyMcpAdapterEnv } from "../../extensions/pi-claude-marketplace/share
 import {
   EXPANSION_BUILTINS,
   EXPANSION_CASES,
+  OPTION_ENVIRONMENT,
   OPTION_FIELD_CASES,
+  SPLIT_MARKER_CASES,
+  SPLIT_MARKER_ENVIRONMENT,
 } from "../bridges/mcp/expansion-cases.ts";
 
 import {
@@ -55,12 +63,18 @@ import {
   readPiMcpAdapterDist,
 } from "./pi-mcp-adapter-peer.ts";
 
+import type { OwnedOptionVariable } from "../../extensions/pi-claude-marketplace/bridges/mcp/adapter-escape.ts";
 import type { McpSubstitutionContext } from "../../extensions/pi-claude-marketplace/bridges/mcp/substitute.ts";
 import type {
   ClaudeBuiltins,
   Segment,
 } from "../../extensions/pi-claude-marketplace/domain/claude-mcp-variables.ts";
-import type { ExpansionField, OptionFieldCase } from "../bridges/mcp/expansion-cases.ts";
+import type { ResolvedOptions } from "../../extensions/pi-claude-marketplace/domain/user-config.ts";
+import type {
+  ExpansionField,
+  OptionFieldCase,
+  SplitMarkerCase,
+} from "../bridges/mcp/expansion-cases.ts";
 import type { OptionalPeer } from "./optional-peer.ts";
 import type {
   PiMcpAdapterAuthFlow,
@@ -260,6 +274,20 @@ const PROPERTY_INSTALL_ENV: Environment = { R: "r", K: "S" };
 
 const PROPERTY_BUILTINS: ClaudeBuiltins = { pluginRoot: "", pluginData: "", projectDir: "" };
 
+/** The segments of `raw`, which names no option and so no secret. */
+function plainSegments(raw: string): readonly Segment[] {
+  return expandClaudeValue(
+    raw,
+    "plain",
+    PROPERTY_INSTALL_ENV,
+    PROPERTY_BUILTINS,
+    undefined,
+  ).segments.filter(isPlainSegment);
+}
+
+/** The writer of a value that names a secret, which no property here has. */
+const noSecretField = (): string => assert.fail("no value here names a secret");
+
 const REPORTED_MISMATCHES = 5;
 
 /** One value where the adapter's output differs from Claude's. */
@@ -332,13 +360,7 @@ function mismatchFor(
   raw: string,
   variant: string | undefined,
 ): Mismatch | undefined {
-  const { segments } = expandClaudeValue(
-    raw,
-    "plain",
-    PROPERTY_INSTALL_ENV,
-    PROPERTY_BUILTINS,
-    undefined,
-  );
+  const segments = plainSegments(raw);
   const written = serializeSegments(segments, false);
   const runtime = runtimeFor(segments, variant);
   const want = rendered(segments, runtime);
@@ -513,13 +535,7 @@ function defaultMismatchFor(
   raw: string,
   referenceValue: string,
 ): Mismatch | undefined {
-  const { segments } = expandClaudeValue(
-    raw,
-    "plain",
-    PROPERTY_INSTALL_ENV,
-    PROPERTY_BUILTINS,
-    undefined,
-  );
+  const segments = plainSegments(raw);
   const written = serializeSegments(segments, false);
   const runtime = { R: referenceValue, K: "S" };
   const want = rendered(segments, runtime);
@@ -620,7 +636,7 @@ function writtenRemoteValues(form: string, installEnv: Environment): [string, st
   const { entry } = substituteAndInject(
     { url: `https://mcp.example.test/?k=${form}`, headers: { Value: form } },
     ctx,
-    adapterFieldEncoder(new Map()),
+    adapterFieldEncoder(new Map(), noSecretField),
   );
   const { url, headers } = entry;
   const header: unknown =
@@ -706,7 +722,7 @@ function userScopeHeader(raw: string): string {
   const { entry } = substituteAndInject(
     { url: "https://mcp.example.test/", headers: { Value: raw } },
     ctx,
-    adapterFieldEncoder(new Map()),
+    adapterFieldEncoder(new Map(), noSecretField),
   );
   const header: unknown =
     typeof entry.headers === "object" && entry.headers !== null && "Value" in entry.headers
@@ -841,8 +857,8 @@ test("AVAR-03: pi-mcp-adapter home-expands a leading ~/ after interpolation, so 
   assert.strictEqual(output, path.join(os.homedir(), "x"));
 });
 
-// D-PG10-23: an option default is exported into Pi's process under its owned
-// name as `serializeLiteral(value, false)`, and the entry holds a reference to
+// D-PG10-23: an option value is exported into Pi's process, after its variable
+// names are filled (D-PO1-05), under its owned name as `serializeLiteral(value, false)`, and the entry holds a reference to
 // that name. The adapter's second and third passes read the inserted value, so
 // each default must come out raw, and none may pull in another variable.
 const OPTION_DEFAULTS: readonly string[] = [
@@ -858,6 +874,8 @@ const OPTION_DEFAULTS: readonly string[] = [
   "$",
   "{",
   "$e",
+  "$HOME",
+  "$1",
   "{en",
 ];
 
@@ -983,11 +1001,11 @@ function writtenOptionField(
 }
 
 /**
- * The stage's chain for one option field: the option's owned name and
- * exported value from `ownedOptionVariables`, the entry written through the
- * adapter's encoder for the plugin, and the adapter's connect-time chain for
- * the field with that value in its environment and `HOME` set to a value no
- * case may receive.
+ * The stage's chain for one option field: the option's value filled from
+ * `OPTION_ENVIRONMENT`, its owned name and exported value from
+ * `ownedOptionVariables`, the entry written through the adapter's encoder for
+ * the plugin, and the adapter's connect-time chain for the field with that
+ * value beside the same environment.
  */
 function optionFieldRun(
   adapter: Adapter,
@@ -998,14 +1016,18 @@ function optionFieldRun(
   });
   const variables = ownedOptionVariables(
     { scope: "user", marketplace: "mp", plugin: "plug" },
-    options.mcpValues,
+    withAdapterOptionValues(options, OPTION_ENVIRONMENT).mcpValues,
   );
   const names = new Map([...variables].map(([key, { name }]) => [key, name]));
-  const context: McpSubstitutionContext = { ...EXPANSION_BUILTINS, env: {}, options };
+  const context: McpSubstitutionContext = {
+    ...EXPANSION_BUILTINS,
+    env: OPTION_ENVIRONMENT,
+    options,
+  };
   const { entry } = substituteAndInject(
     optionEntry(row.field, row.raw),
     context,
-    adapterFieldEncoder(names),
+    adapterFieldEncoder(names, noSecretField),
   );
   const written = writtenOptionField(row.field, entry);
   const runtime = Object.fromEntries(
@@ -1013,7 +1035,7 @@ function optionFieldRun(
   );
   return {
     written,
-    output: adapterOutput(adapter, row.field, written, { ...runtime, HOME: "/leaked" }),
+    output: adapterOutput(adapter, row.field, written, { ...OPTION_ENVIRONMENT, ...runtime }),
   };
 }
 
@@ -1036,3 +1058,417 @@ for (const row of OPTION_FIELD_CASES) {
     );
   });
 }
+
+const OPTION_FIELDS: readonly OptionFieldCase["field"][] = [
+  "command",
+  "args",
+  "env",
+  "url",
+  "headers",
+];
+
+// The stage's chain of `optionFieldRun` for several options in one field.
+function joinedOutput(
+  adapter: Adapter,
+  field: OptionFieldCase["field"],
+  { raw, values }: Pick<SplitMarkerCase, "raw" | "values">,
+  environment: Environment,
+): string {
+  const options = resolveOptions(
+    Object.fromEntries(
+      Object.entries(values).map(([key, value]) => [
+        key,
+        { type: "string", title: key, description: "One part.", default: value },
+      ]),
+    ),
+  );
+  const variables = ownedOptionVariables(
+    { scope: "user", marketplace: "mp", plugin: "plug" },
+    withAdapterOptionValues(options, environment).mcpValues,
+  );
+  const { entry } = substituteAndInject(
+    optionEntry(field, raw),
+    { ...EXPANSION_BUILTINS, env: environment, options },
+    adapterFieldEncoder(
+      new Map([...variables].map(([key, { name }]) => [key, name])),
+      noSecretField,
+    ),
+  );
+  return adapterOutput(adapter, field, writtenOptionField(field, entry), {
+    ...environment,
+    ...Object.fromEntries([...variables.values()].map(({ name, value }) => [name, value])),
+  });
+}
+
+// pi-mcp-adapter refuses a url that is not one, so the row's text follows a query.
+const SPLIT_MARKER_URL = "https://acme.example/?k=";
+
+function splitMarkerOutput(
+  adapter: Adapter,
+  field: OptionFieldCase["field"],
+  { raw, values }: SplitMarkerCase,
+): string {
+  const before = field === "url" ? SPLIT_MARKER_URL : "";
+  const output = joinedOutput(
+    adapter,
+    field,
+    { raw: before + raw, values },
+    SPLIT_MARKER_ENVIRONMENT,
+  );
+  return output.slice(before.length);
+}
+
+for (const row of SPLIT_MARKER_CASES) {
+  test(`AVAR-05: pi-mcp-adapter gives the joined text in every field for ${row.title}`, async () => {
+    // arrange
+    const adapter = await loadAdapter();
+
+    // act
+    const outputs = OPTION_FIELDS.map((field) => [field, splitMarkerOutput(adapter, field, row)]);
+
+    // assert
+    assert.deepStrictEqual(
+      outputs,
+      OPTION_FIELDS.map((field) => [field, row.claudeOutput]),
+    );
+  });
+}
+
+/** The option variables as the extension sets them in Pi's process. */
+function exportedVariables(variables: ReadonlyMap<string, OwnedOptionVariable>): Environment {
+  return Object.fromEntries([...variables.values()].map(({ name, value }) => [name, value]));
+}
+
+/** What can hold one part of a marker beside another part. */
+type PartSource = "text" | "option" | "variable" | "default";
+
+const PART_SOURCES: readonly PartSource[] = ["text", "option", "variable", "default"];
+
+const WHOLE_MARKERS = ["{env:K}", "$env:K"];
+
+interface MarkerPart {
+  readonly source: PartSource;
+  readonly text: string;
+}
+
+function threeParts(marker: string): string[][] {
+  const cuts = Array.from({ length: marker.length + 1 }, (_, index) => index);
+  return cuts.flatMap((first) =>
+    cuts
+      .filter((second) => second >= first)
+      .map((second) => [marker.slice(0, first), marker.slice(first, second), marker.slice(second)]),
+  );
+}
+
+function withSources(parts: readonly string[]): MarkerPart[][] {
+  return parts.reduce<MarkerPart[][]>(
+    (rows, text) => rows.flatMap((row) => PART_SOURCES.map((source) => [...row, { source, text }])),
+    [[]],
+  );
+}
+
+// A variable of the user that holds a whole marker is the user's own text, and
+// a default can hold no `}`, so neither is a row.
+function isPossible(parts: readonly MarkerPart[]): boolean {
+  return parts.every(
+    ({ source, text }) =>
+      (source !== "variable" || !WHOLE_MARKERS.includes(text)) &&
+      (source !== "default" || !text.includes("}")),
+  );
+}
+
+function rawOfPart({ source, text }: MarkerPart, index: number): string {
+  return {
+    text,
+    option: `\${user_config.part${String(index)}}`,
+    variable: `\${PART_${String(index)}}`,
+    default: `\${UNSET_${String(index)}:-${text}}`,
+  }[source];
+}
+
+function outputOfParts(adapter: Adapter, parts: readonly MarkerPart[]): string {
+  const texts = (wanted: PartSource, prefix: string): Record<string, string> =>
+    Object.fromEntries(
+      parts.flatMap(({ source, text }, index) =>
+        source === wanted ? [[`${prefix}${String(index)}`, text]] : [],
+      ),
+    );
+  return joinedOutput(
+    adapter,
+    "args",
+    { raw: parts.map(rawOfPart).join(""), values: texts("option", "part") },
+    { K: "leak", ...texts("variable", "PART_") },
+  );
+}
+
+// `{env:K}` has 36 cuts x 4^3 sources, less 576 with a default that holds `}`
+// and 48 with a variable that holds the marker: 1,680. `$env:K` has 28 cuts x
+// 4^3 sources, less 48 with such a variable: 1,744.
+const EXPECTED_MARKER_PART_ROWS = 3_424;
+
+test("AVAR-05: a marker in three parts never expands, whatever holds each part", async () => {
+  // arrange
+  const adapter = await loadAdapter();
+  const rows = WHOLE_MARKERS.flatMap((marker) =>
+    threeParts(marker)
+      .flatMap(withSources)
+      .filter(isPossible)
+      .map((parts) => ({ marker, parts })),
+  );
+
+  // act
+  const expanded = rows.filter(({ marker, parts }) => outputOfParts(adapter, parts) !== marker);
+
+  // assert
+  assert.deepStrictEqual(
+    { rows: rows.length, expanded },
+    { rows: EXPECTED_MARKER_PART_ROWS, expanded: [] },
+  );
+});
+
+// AVAR-05: plugin text that expands to nothing in every field, as it can stand
+// between two parts of a marker: nothing, a withheld variable that is set and
+// one that is not, a base URL name, an unset variable, an empty one, an empty
+// option, the project folder that Pi's process does not name, and two of them.
+const VANISHING_TEXTS: readonly string[] = [
+  "",
+  "${CLAUDE_CODE_OAUTH_TOKEN}",
+  "${CLAUDE_CODE_OAUTH_REFRESH_TOKEN:-}",
+  "${ANTHROPIC_BASE_URL:-}",
+  "${PI_CM_UNSET}",
+  "${PI_CM_UNSET:-}",
+  "${PI_CM_EMPTY}",
+  "${user_config.none}",
+  "${CLAUDE_PROJECT_DIR}",
+  "${PI_CM_UNSET}${CLAUDE_CODE_OAUTH_TOKEN}",
+];
+
+const SEARCH_PLUGIN = { scope: "user", marketplace: "mp", plugin: "plug" } as const;
+
+const SEARCH_BUILTINS: ClaudeBuiltins = {
+  pluginRoot: "/root",
+  pluginData: "/data",
+  projectDir: undefined,
+};
+
+// Variables that no field may send: a name that both deny-lists withhold, and
+// the option of another plugin.
+const STOLEN_NAMES: readonly string[] = [
+  "MCP_CLIENT_SECRET",
+  ownedOptionVariableName({ scope: "user", marketplace: "mp", plugin: "other", key: "word" }),
+];
+
+const SEARCH_ENVIRONMENT: Environment = {
+  CLAUDE_CODE_OAUTH_TOKEN: "withheld",
+  PI_CM_EMPTY: "",
+  ...Object.fromEntries(STOLEN_NAMES.map((name) => [name, "leak"])),
+};
+
+/** The markers that read one variable, and where each is cut: in its opening, in the name, and at its end. */
+function cutMarkers(name: string): { readonly marker: string; readonly cuts: readonly number[] }[] {
+  return [`{env:${name}}`, `$env:${name}`].map((marker) => ({
+    marker,
+    cuts: [0, 1, 2, 3, 4, 5, 6, marker.length - 1, marker.length],
+  }));
+}
+
+/** Every split of a marker into three parts, each part held by each source. */
+function markerSplits(name: string): MarkerPart[][] {
+  return cutMarkers(name)
+    .flatMap(({ marker, cuts }) =>
+      cuts.flatMap((first) =>
+        cuts
+          .filter((second) => second >= first)
+          .map((second) => [
+            marker.slice(0, first),
+            marker.slice(first, second),
+            marker.slice(second),
+          ]),
+      ),
+    )
+    .flatMap(withSources)
+    .filter((parts) =>
+      parts.every(
+        ({ source, text }) =>
+          (source !== "variable" || !/\$env:\w|\{env:\w+\}/.test(text)) &&
+          (source !== "default" || !text.includes("}")),
+      ),
+    );
+}
+
+// Each marker has 45 splits x 4^3 sources: 2,880. `{env:NAME}` loses 720 with a
+// default that holds `}` and 48 with a variable that holds a marker, and
+// `$env:NAME` loses 160 with such a variable. (2,112 + 2,720) x 2 names x the 10
+// vanishing texts.
+const EXPECTED_VANISHING_ROWS = 96_640;
+
+/** The options of the parts that an option holds, each with its text as the value, and an empty one. */
+function partOptions(values: readonly (readonly [string, string])[]): ResolvedOptions {
+  return resolveOptions(
+    Object.fromEntries(
+      [...values, ["none", ""] as const].map(([key, text]) => [
+        key,
+        { type: "string", title: key, description: "One part.", default: text },
+      ]),
+    ),
+  );
+}
+
+/** Each field as a stage writes it while the options have these values, and their variables. */
+function stagedSearchFields(
+  raw: string,
+  options: ResolvedOptions,
+  environment: Environment,
+): { readonly fields: readonly string[]; readonly exported: Environment } {
+  const { mcpValues } = withAdapterOptionValues(options, environment);
+  const variables = ownedOptionVariables(SEARCH_PLUGIN, mcpValues);
+  const exported = exportedVariables(variables);
+  const context = { ...SEARCH_BUILTINS, env: { ...environment, ...exported }, options };
+  const encoder = adapterFieldEncoder(
+    new Map([...variables].map(([key, { name }]) => [key, name])),
+    noSecretField,
+  );
+  const fields = OPTION_FIELDS.map((field) =>
+    writtenOptionField(field, substituteAndInject(optionEntry(field, raw), context, encoder).entry),
+  );
+  return { fields, exported };
+}
+
+/**
+ * What one split gives in each field, as pi-mcp-adapter sends it: from the
+ * entry of a stage with these option values, and from the entry of a stage with
+ * plain values that the user changed to these ones afterwards.
+ */
+function searchedOutputs(
+  { utils }: Adapter,
+  parts: readonly MarkerPart[],
+  between: string,
+): readonly string[] {
+  const texts = (wanted: PartSource, prefix: string): [string, string][] =>
+    parts.flatMap(({ source, text }, index): [string, string][] =>
+      source === wanted ? [[`${prefix}${String(index)}`, text]] : [],
+    );
+  const values = texts("option", "part");
+  const plainValues = values.map(([key]) => [key, "plain"] as const);
+  const environment = { ...SEARCH_ENVIRONMENT, ...Object.fromEntries(texts("variable", "PART_")) };
+  const raw = parts.map((part, index) => rawOfPart(part, index)).join(between);
+  const now = stagedSearchFields(raw, partOptions(values), environment);
+  const before = stagedSearchFields(raw, partOptions(plainValues), environment);
+  const runtime = { ...environment, [EMPTY_ENV_NAME]: "", ...now.exported };
+  return [...now.fields, ...before.fields].map((written) =>
+    utils.interpolateEnvVars(written, runtime),
+  );
+}
+
+test("AVAR-05: a marker in three parts never expands in any field, whatever vanishes between the parts", async () => {
+  // arrange
+  const adapter = await loadAdapter();
+  const rows = STOLEN_NAMES.flatMap(markerSplits).flatMap((parts) =>
+    VANISHING_TEXTS.map((between) => ({ parts, between })),
+  );
+
+  // act
+  const expanded = rows.filter(({ parts, between }) => {
+    const joined = parts.map(({ text }) => text).join("");
+    return searchedOutputs(adapter, parts, between).some((output) => output !== joined);
+  });
+
+  // assert
+  assert.deepStrictEqual(
+    { rows: rows.length, expanded: expanded.length, first: expanded.slice(0, REPORTED_MISMATCHES) },
+    { rows: EXPECTED_VANISHING_ROWS, expanded: 0, first: [] },
+  );
+});
+
+// An entry holds no split token after an option (D-08-04), so the variable of
+// the option carries it.
+test("AVAR-05: two options side by side in an entry without a split token never form a marker", async () => {
+  // arrange
+  const adapter = await loadAdapter();
+  const cuts = WHOLE_MARKERS.flatMap((marker) =>
+    Array.from({ length: marker.length + 1 }, (_, index) => ({
+      marker,
+      values: new Map([
+        ["a", marker.slice(0, index)],
+        ["b", marker.slice(index)],
+      ]),
+    })),
+  );
+
+  // act
+  const outputs = cuts.map(({ values }) => {
+    const variables = [
+      ...ownedOptionVariables(
+        { scope: "user", marketplace: "mp", plugin: "plug" },
+        values,
+      ).values(),
+    ];
+    return adapter.utils.interpolateEnvVars(variables.map(({ name }) => `\${${name}}`).join(""), {
+      K: "leak",
+      [EMPTY_ENV_NAME]: "",
+      ...Object.fromEntries(variables.map(({ name, value }) => [name, value])),
+    });
+  });
+
+  // assert
+  assert.deepStrictEqual(
+    outputs,
+    cuts.map(({ marker }) => marker),
+  );
+});
+
+// D-PG10-11: a server is held back exactly when the adapter would expand the
+// option at the start of its command to a path under the user's home. Pi's
+// process names the project folder (MENV-03), so that variable has text here.
+test("D-PG10-11: a home-path option is held back exactly when pi-mcp-adapter would expand it", async () => {
+  // arrange
+  const adapter = await loadAdapter();
+  const options = resolveOptions({
+    none: { type: "string", title: "None", description: "No text.", default: "" },
+    tool: { type: "string", title: "Tool", description: "The tool.", default: "~/bin/tool" },
+  });
+  const environment = { ...SEARCH_ENVIRONMENT, PI_CM_SET: "/opt", CLAUDE_PROJECT_DIR: "/work" };
+  const variables = ownedOptionVariables(SEARCH_PLUGIN, options.mcpValues);
+  const encoder = adapterFieldEncoder(
+    new Map([...variables].map(([key, { name }]) => [key, name])),
+    noSecretField,
+  );
+  const emptyTexts = VANISHING_TEXTS.filter((text) => text !== "${CLAUDE_PROJECT_DIR}");
+  const texts = [
+    ...emptyTexts,
+    "${CLAUDE_PROJECT_DIR}",
+    "/opt",
+    "${PI_CM_SET}",
+    "${PI_CM_SET:-}",
+    "${PI_CM_UNSET:-/opt}",
+  ];
+
+  // act
+  const answers = texts.map((before) => {
+    const server = { command: `${before}\${user_config.tool}` };
+    const { entry } = substituteAndInject(
+      server,
+      { ...SEARCH_BUILTINS, env: { ...environment, ...exportedVariables(variables) }, options },
+      encoder,
+    );
+    const command = adapter.utils.resolveConfigPath(writtenOptionField("command", entry), {
+      ...environment,
+      ...exportedVariables(variables),
+      [EMPTY_ENV_NAME]: "",
+    });
+    return {
+      before,
+      isExpanded: command === path.join(os.homedir(), "bin/tool"),
+      isHeldBack: mcpOptionBlock(server, options, environment)?.reason === "home-path",
+    };
+  });
+
+  // assert
+  assert.deepStrictEqual(
+    answers,
+    texts.map((before, index) => {
+      const isEmpty = index < emptyTexts.length;
+      return { before, isExpanded: isEmpty, isHeldBack: isEmpty };
+    }),
+  );
+});

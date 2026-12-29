@@ -1,13 +1,8 @@
 import { randomUUID } from "node:crypto";
 
 import { projectScopeLoads } from "../orchestrators/scope-roots.ts";
-import {
-  aliasPiName,
-  createPluginNamesCache,
-  loadPluginNames,
-} from "../orchestrators/skill-alias-state.ts";
+import { aliasPiName } from "../orchestrators/skill-alias-state.ts";
 import { NO_SKILL_HOOK_STARTER } from "../orchestrators/skill-hooks.ts";
-import { invokeBridgedSkill } from "../orchestrators/skill-invocation.ts";
 import { hookDebugLog } from "../shared/debug-log.ts";
 import { errorMessage } from "../shared/errors.ts";
 import { notifyUsageError } from "../shared/notification-dispatch.ts";
@@ -145,7 +140,7 @@ function aliasProvider(
 
       // A table that cannot be loaded adds no suggestion, so Pi's stay.
       // D-RG8-04: the alias of an item that the user may not type is left
-      // out; Pi's own row of the item stays, because Pi cannot hide it.
+      // out; Pi's own row of the item stays.
       // ISO-04: a shared store's aliases are the user scope's.
       try {
         const cwd = ctx.cwd;
@@ -231,10 +226,8 @@ export function registerSkillAliases(
   pi: ExtensionAPI,
   record: Pick<RunRecord, "expect">,
   forks: ForkRunner,
-  names: PluginNamesCache = createPluginNamesCache(pi, loadPluginNames),
-  invokeSkill: (
-    request: SkillInvocationRequest,
-  ) => Promise<SkillInvocationOutcome> = invokeBridgedSkill,
+  names: PluginNamesCache,
+  invokeSkill: (request: SkillInvocationRequest) => Promise<SkillInvocationOutcome>,
   createInvocationId: () => string = randomUUID,
   startHooks: SkillHookStarter = NO_SKILL_HOOK_STARTER,
 ): void {

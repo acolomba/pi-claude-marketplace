@@ -5,9 +5,11 @@ import { test } from "node:test";
 import { mock, verify, when } from "strong-mock";
 
 import {
+  agentEntries,
   judgeAgentCall,
   judgeSkillCall,
   judgeWorkflowCall,
+  requestedAgent,
 } from "../../../extensions/pi-claude-marketplace/orchestrators/run-settings/start-limits.ts";
 import { captureDebugLog } from "../../platform/debug-log-capture.ts";
 import { toolInfo } from "../../platform/pi-inventory-seed.ts";
@@ -1180,5 +1182,42 @@ for (const command of [" demo:review ", " /demo:review "]) {
 
     // assert
     assert.deepStrictEqual(judged, SKILL_BLOCKED);
+  });
+}
+
+test("D-CPL4-05: each entry of a call has its own model, else the one of the step or the call around it", () => {
+  // arrange
+  const input = {
+    model: "opus",
+    tasks: [{ agent: "a" }, { agent: "b", model: "haiku" }],
+    options: { chain: [{ model: "sonnet", parallel: [{ agent: "c" }] }] },
+  };
+
+  // act
+  const entries = agentEntries(input);
+
+  // assert
+  assert.deepStrictEqual(entries, [
+    { fields: input, model: "opus" },
+    { fields: { agent: "a" }, model: "opus" },
+    { fields: { agent: "b", model: "haiku" }, model: "haiku" },
+    { fields: { model: "sonnet", parallel: [{ agent: "c" }] }, model: "sonnet" },
+    { fields: { agent: "c" }, model: "sonnet" },
+  ]);
+});
+
+for (const { agent, name } of [
+  { agent: " demo:runner ", name: "demo:runner" },
+  { agent: 7, name: undefined },
+]) {
+  test(`reads the agent ${JSON.stringify(agent)} of an entry as ${String(name)}`, () => {
+    // arrange
+    const entry = { fields: { agent }, model: undefined };
+
+    // act
+    const requested = requestedAgent(entry);
+
+    // assert
+    assert.strictEqual(requested, name);
   });
 }

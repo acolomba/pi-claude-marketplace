@@ -30,13 +30,8 @@ for (const { status, needs, item } of [
 }
 
 for (const { options, expected } of [
-  { options: { partial: false, mapModel: false }, expected: {} },
-  { options: { partial: true, mapModel: false }, expected: { partial: true } },
-  { options: { partial: false, mapModel: true }, expected: { mapModel: true } },
-  {
-    options: { partial: true, mapModel: true },
-    expected: { partial: true, mapModel: true },
-  },
+  { options: { partial: false }, expected: {} },
+  { options: { partial: true }, expected: { partial: true } },
 ]) {
   test(`PBL-01: a selection names the options ${JSON.stringify(expected)}`, () => {
     // act

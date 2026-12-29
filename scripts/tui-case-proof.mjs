@@ -819,7 +819,7 @@ async function changeSavedData(root, fault, text) {
 async function dropModel(root) {
   const file = path.join(root, "agents", "pi-claude-marketplace-app-helper.md");
   const agent = await readFile(file, "utf8");
-  const plain = agent.replace(/^model: .+\n/mu, "");
+  const plain = agent.replace(/^ {2}originalModel: .+\n/mu, "");
   assert.notEqual(plain, agent, "no model");
   await writeFile(file, plain);
 }

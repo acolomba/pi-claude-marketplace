@@ -3,8 +3,8 @@ Feature: MCP server builtin status
 
   Plugin info shows each server's state as far as Pi's built-in MCP exposes it (BLT-05, BLT-04, D-MB-09), against a stub server, a scripted model, and a local marketplace.
   A name another Pi extension registered first, played by the built-in stand-in, reads not loaded (D-MB-29), and a server reads status unknown when another extension's tool makes Pi's tool list unreadable.
-  Two plugin servers that give one registered name run one server, the one declared later, and info reads the other as not loaded. Claude Code runs both; Pi's server name rule is the capability gap (D-MB-13).
-  Names that differ only by - and _ share one Pi tool namespace, and the server declared first holds it, so info reads the other as not loaded. Claude Code runs both; Pi's namespace fold is the capability gap (ANAME-03).
+  Two plugin servers that give one registered name run one server, the one declared later, and info reads the other as not loaded. Claude Code runs both when their names differ there (D-MB-13).
+  Names that differ only by - and _ share one Pi tool namespace, and the server declared first holds it, so info reads the other as not loaded. Claude Code keeps the - and runs both (ANAME-03).
   Each scenario but the disabled one compares the full info fields (P2-DC-16), which are re-verified after the read-time verdicts merge. The disabled one reads the server line in Pi's terminal.
 
   Scenario: Plugin info shows a connected built-in server as connected (BLT-05)

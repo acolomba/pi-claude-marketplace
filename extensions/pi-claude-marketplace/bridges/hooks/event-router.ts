@@ -63,19 +63,23 @@ import {
 } from "../../domain/components/hooks.ts";
 import { asAbsolutePluginRoot, type AbsolutePluginRoot } from "../../domain/plugin-root.ts";
 import { locationsFor, type ScopedLocations } from "../../persistence/locations.ts";
+import { optionOwnerOf } from "../../persistence/option-owner.ts";
 import { scopeRootsRelation } from "../../persistence/scope-roots.ts";
 import {
   DEFAULT_STATE,
   isRecordedButDisabled,
   recordedOptionsOf,
   type ExtensionState,
+  type PluginInstallRecord,
 } from "../../persistence/state-io.ts";
+import { onMcpToolReached } from "../../platform/mcp-approval.ts";
 import { subagentParentSessionId } from "../../platform/subagent-child.ts";
 import { compareByNameThenScope } from "../../shared/compare-name-scope.ts";
 import { hookDebugLog } from "../../shared/debug-log.ts";
 import { errorMessage } from "../../shared/errors.ts";
 import { requireNotificationMode } from "../../shared/notification-run.ts";
 import { assertPathInside } from "../../shared/path-safety.ts";
+import { settlesWithin } from "../../shared/settles-within.ts";
 import { SCOPES } from "../../shared/types.ts";
 
 import {
@@ -86,8 +90,10 @@ import {
 import { resolveChildRootSession } from "./child-root-session.ts";
 import {
   compositeHandlerFor,
+  reachedToolCheckFor,
   TOOL_CONTEXT_CUSTOM_TYPE,
   toolResultCompositeHandler,
+  uncheckedCallReporterFor,
 } from "./dispatch.ts";
 import {
   endsTheWork,
@@ -146,7 +152,10 @@ import { createSubagentLifecycle } from "./subagent-lifecycle.ts";
 import { runSubagentStart } from "./subagent-start.ts";
 
 import type { ResolvedOptions } from "../../domain/user-config.ts";
+import type { MarketplaceOrigin } from "../../persistence/option-owner.ts";
+import type { SavedOptions } from "../../persistence/saved-options.ts";
 import type { ScopeRootsRelation } from "../../persistence/scope-roots.ts";
+import type { McpReachedCall, McpUncheckedCall } from "../../platform/mcp-approval.ts";
 import type {
   AgentEndEvent,
   AgentMessage,
@@ -343,7 +352,10 @@ export interface ReadAndCachePluginHooksOptions {
   readonly hooksJsonPath: string;
   readonly cwd: string;
   readonly logPrefix: string;
-  /** D-PG10-10: the options of the resolution the caller staged the hooks from. */
+  /**
+   * D-PG10-10 / D-PO1-03: the declared options of the version whose hooks the
+   * caller staged, resolved with the saved values.
+   */
   readonly options: ResolvedOptions;
 }
 
@@ -1038,6 +1050,8 @@ export interface HooksHydrationDeps extends HooksFileReader {
   readonly loadState: (extensionRoot: string) => Promise<ExtensionState>;
   /** D-PG6-07: the names of a record's MCP servers, from the one reader of them (MREC-01/02). */
   readonly readMcpServerNames: McpServerNamesReader;
+  /** D-PO1-03: the option values that the user saved, read once for each hydration. */
+  readonly readSavedOptions: (user: ScopedLocations) => Promise<SavedOptions>;
 }
 
 /**
@@ -1092,6 +1106,14 @@ export interface RegisterHooksBridgeOptions {
    */
   readonly ownModelSwitches?: OwnModelSwitches;
   /**
+   * D-PO5-04: the live set of the keys that this session registered with
+   * pi-mcp-adapter in memory. The extension factory passes the one set that it
+   * gives the judge of the tool limits, so a hook and a limit place each tool
+   * on the same server. A child in Pi's own process has no MCP server and
+   * passes none.
+   */
+  readonly memoryServers?: ReadonlySet<string>;
+  /**
    * D-RG9-01: the idle clock's delay, timer, and background runs. The
    * extension factory passes them, so a run that ends in the terminal runs the
    * idle Notification hooks after the delay. A registration without them
@@ -1116,10 +1138,15 @@ export interface HooksHydration {
    * D-PG6-07: re-reads both scopes' plugin MCP servers from their state, so a
    * plugin that a load's autoapply installed or enabled after the hydrates
    * names its servers in the same session. `projectTrusted` is Pi's answer for
-   * the project at `cwd`; an untrusted project names no server. It writes no
+   * the project at `cwd`; an untrusted project names no server. `scopeRoots`
+   * says whether the user's store is this project's too (D-SI-01). It writes no
    * state and reaches no network.
    */
-  readonly refreshMcpServers: (cwd: string, projectTrusted: boolean) => Promise<void>;
+  readonly refreshMcpServers: (
+    cwd: string,
+    projectTrusted: boolean,
+    scopeRoots: ScopeRootsRelation,
+  ) => Promise<void>;
   /** Registers the bridge and resolves to what it gives the extension's load (HOOKLATESS-D1). */
   readonly registerHooksBridge: (
     pi: ExtensionAPI,
@@ -1187,6 +1214,9 @@ function bindRegistrationCallback<Args extends readonly unknown[], Result>(
  * ISO-04: while the project scope root of `opts.cwd` and the user scope root
  * are not two folders, the project scope is skipped, so a shared store is
  * hydrated, reaped, and swept once, as the user scope.
+ *
+ * D-PO1-01: the saved option values stand in the user scope only, so one read
+ * serves both scopes.
  */
 async function hydrateCacheFromDisk(
   opts: RegisterHooksBridgeOptions,
@@ -1197,6 +1227,10 @@ async function hydrateCacheFromDisk(
   const hydrated: HydratedScope[] = [];
   const relate = opts.scopeRootsRelation ?? scopeRootsRelation;
   const projectLoads = (await relate(opts.cwd)).kind === "distinct";
+  const saved = await reader.readSavedOptions(locationsFor("user", opts.cwd));
+  if (!generationIsCurrent()) {
+    return hydrated;
+  }
 
   for (const scope of SCOPES) {
     if (scope === "project" && !projectLoads) {
@@ -1209,9 +1243,13 @@ async function hydrateCacheFromDisk(
     try {
       // eslint-disable-next-line no-await-in-loop -- each scope's hydrate writes the shared routing table
       state = await reader.loadState(loc.extensionRoot);
-      // The project of this read is a guess until the session starts.
+      // The project of this read is a guess until the session starts, and so is
+      // whether the store is the project's too. The records of the project scope
+      // are listed, so a read at the session's start that fails does not make
+      // them look removed (D-FCH-04).
       if (scope === "user") {
-        routingState.setListedHooks(scope, listedHookKeys(state, loc, opts.cwd));
+        const store = { state, loc, cwd: opts.cwd, isShared: true };
+        routingState.setListedHooks(scope, listedHookKeys(store));
       }
     } catch (err) {
       // A corrupt state.json should not block the bridge from coming up;
@@ -1228,62 +1266,100 @@ async function hydrateCacheFromDisk(
     // homedir-rooted paths so opts.cwd is the right "current project"
     // anchor for path globs.
     // eslint-disable-next-line no-await-in-loop -- each scope's hydrate writes the shared routing table
-    await hydrateScopeFromState(state, loc, opts.cwd, reader, routingState, generationIsCurrent);
+    await hydrateScopeFromState(
+      { state, loc, cwd: opts.cwd, saved },
+      reader,
+      routingState,
+      generationIsCurrent,
+    );
     hydrated.push({ loc });
   }
 
   return hydrated;
 }
 
+/** The installation state of one scope, and where it was read. */
+interface ScopeStore {
+  readonly state: ExtensionState;
+  readonly loc: ScopedLocations;
+  readonly cwd: string;
+  /**
+   * D-SI-01: true for a user store that is known to be the store of the
+   * session's project too. Its records then name either scope.
+   */
+  readonly isShared?: boolean;
+}
+
+/** What one scope's hydration reads from. */
+interface ScopeHydration extends ScopeStore {
+  readonly saved: SavedOptions;
+}
+
+/** The marketplace records that belong to a store, by name (D-SI-01). */
+function storeMarketplaces({
+  state,
+  loc,
+  isShared = false,
+}: Pick<ScopeStore, "state" | "loc" | "isShared">): [
+  string,
+  ExtensionState["marketplaces"][string],
+][] {
+  return Object.entries(state.marketplaces).filter(
+    ([, marketplace]) => isShared || marketplace.scope === loc.scope,
+  );
+}
+
 /**
- * Per-scope hydrate: iterate state.marketplaces filtered by scope, skip
- * disabled records (ENBL-14), find plugins with declared hook resources, read +
+ * Per-scope hydrate: iterate the marketplaces of the store, skip disabled
+ * records (ENBL-14), find plugins with declared hook resources, read +
  * parse each hooks.json, and populate the cache. Parse failures are logged
  * through hookDebugLog and skipped (the resolver flips installable: false on
  * the next reconcile). The scope's plugin MCP servers come last, from every
  * enabled record, with hooks or not (D-PG6-07).
  */
 async function hydrateScopeFromState(
-  state: ExtensionState,
-  loc: ScopedLocations,
-  cwd: string,
+  { saved, ...store }: ScopeHydration,
   reader: HooksHydrationDeps,
   routingState: EventRouterRoutingState,
   generationIsCurrent: GenerationGuard,
 ): Promise<void> {
-  for (const target of hydrateTargets(state, loc, cwd)) {
+  for (const { record, origin, ...target } of hydrateTargets(store)) {
+    const options = recordedOptionsOf(record, saved.of(optionOwnerOf(target.pluginId, origin)));
     // eslint-disable-next-line no-await-in-loop -- each plugin's hydrate writes the shared routing table
-    await tryHydrateOnePlugin(reader, routingState, generationIsCurrent, target);
+    await tryHydrateOnePlugin(reader, routingState, generationIsCurrent, { ...target, options });
     if (!generationIsCurrent()) {
       return;
     }
   }
 
-  const servers = await mcpServerEntries(state, loc, reader.readMcpServerNames);
+  const servers = await storeMcpServers(store, reader);
   if (!generationIsCurrent()) {
     return;
   }
 
-  routingState.setMcpServers(loc.scope, servers);
+  routingState.setMcpServers(store.loc.scope, servers);
 }
 
-/** The config keys of every enabled plugin of `loc`'s scope with recorded hooks. */
-function listedHookKeys(state: ExtensionState, loc: ScopedLocations, cwd: string): string[] {
-  return hydrateTargets(state, loc, cwd).map(({ scope, marketplace, pluginId }) =>
+/** The plugin MCP servers of a store's enabled records (D-PG6-07). */
+function storeMcpServers(
+  store: Pick<ScopeStore, "state" | "loc" | "isShared">,
+  reader: HooksHydrationDeps,
+): Promise<McpServerEntry[]> {
+  const marketplaces = storeMarketplaces(store).map(([, marketplace]) => marketplace);
+  return mcpServerEntries(marketplaces, store.loc, reader.readMcpServerNames);
+}
+
+/** The config keys of every enabled plugin of a store with recorded hooks. */
+function listedHookKeys(store: ScopeStore): string[] {
+  return hydrateTargets(store).map(({ scope, marketplace, pluginId }) =>
     cacheKey(scope, marketplace, pluginId),
   );
 }
 
-/** The hydration targets of every enabled plugin of `loc`'s scope with recorded hooks. */
-function hydrateTargets(
-  state: ExtensionState,
-  loc: ScopedLocations,
-  cwd: string,
-): HydrateOnePluginTarget[] {
-  const scopedMarketplaces = Object.entries(state.marketplaces).filter(
-    ([, marketplace]) => marketplace.scope === loc.scope,
-  );
-  return scopedMarketplaces.flatMap(([mpName, mpRecord]) =>
+/** The hydration targets of every enabled plugin of a store with recorded hooks. */
+function hydrateTargets(store: ScopeStore): RecordedHooksTarget[] {
+  const { loc, cwd } = store;
+  return storeMarketplaces(store).flatMap(([mpName, mpRecord]) =>
     Object.entries(mpRecord.plugins)
       // ENBL-14 / D-100-05: a disabled plugin's hooks must not re-register.
       // ENBL-18 keeps `resources.hooks` populated on a disabled record, so a
@@ -1300,7 +1376,8 @@ function hydrateTargets(
           marketplace: mpName,
           pluginId,
           resolvedSource: pluginRecord.resolvedSource,
-          options: recordedOptionsOf(pluginRecord),
+          record: pluginRecord,
+          origin: mpRecord,
           hooksJsonPath: path.join(loc.hooksDir, slug, "hooks.json"),
           hooksDir: loc.hooksDir,
           cwd,
@@ -1326,6 +1403,13 @@ interface HydrateOnePluginTarget {
   readonly hooksJsonPath: string;
   readonly hooksDir: string;
   readonly cwd: string;
+}
+
+/** A hydration target whose options are not resolved yet, with the record that declares them. */
+interface RecordedHooksTarget extends Omit<HydrateOnePluginTarget, "options"> {
+  readonly record: Pick<PluginInstallRecord, "userConfig">;
+  /** The marketplace record, whose source says whose saved values the plugin gets (D-PO-06). */
+  readonly origin: MarketplaceOrigin;
 }
 
 async function tryHydrateOnePlugin(
@@ -1469,14 +1553,53 @@ async function hydrateProjectScopeForCwdWith(
     return;
   }
 
-  const loc = locationsFor("project", cwd);
+  await hydrateStoreFromDisk(
+    { loc: locationsFor("project", cwd), cwd },
+    reader,
+    routingState,
+    generationIsCurrent,
+  );
+}
+
+/**
+ * D-SI-01: hydrates the user scope again for a session whose project has the
+ * same scope root. The factory's hydrate knows no project, so it leaves out the
+ * records that name the project scope. They belong to this store too, and they
+ * run as the user scope's, whether or not Pi trusts the project.
+ */
+function hydrateSharedStore(
+  reader: HooksHydrationDeps,
+  cwd: string,
+  routingState: EventRouterRoutingState,
+  generationIsCurrent: GenerationGuard,
+): Promise<void> {
+  return hydrateStoreFromDisk(
+    { loc: locationsFor("user", cwd), cwd: homedir(), isShared: true },
+    reader,
+    routingState,
+    generationIsCurrent,
+  );
+}
+
+/** Reads one store's state and the saved option values, and hydrates its scope from them. */
+async function hydrateStoreFromDisk(
+  store: Omit<ScopeStore, "state">,
+  reader: HooksHydrationDeps,
+  routingState: EventRouterRoutingState,
+  generationIsCurrent: GenerationGuard,
+): Promise<void> {
+  const { loc } = store;
+  const saved = await reader.readSavedOptions(locationsFor("user", loc.cwd));
+  if (!generationIsCurrent()) {
+    return;
+  }
 
   let state: ExtensionState;
   try {
     state = await reader.loadState(loc.extensionRoot);
   } catch (err) {
     hookDebugLog(
-      `hydrate-project: loadState failed for cwd=${cwd} extensionRoot=${loc.extensionRoot}: ${errorMessage(err)}`,
+      `hydrate-${loc.scope}: loadState failed for cwd=${loc.cwd} extensionRoot=${loc.extensionRoot}: ${errorMessage(err)}`,
     );
     return;
   }
@@ -1485,14 +1608,20 @@ async function hydrateProjectScopeForCwdWith(
     return;
   }
 
-  routingState.setListedHooks("project", listedHookKeys(state, loc, cwd));
-  await hydrateScopeFromState(state, loc, cwd, reader, routingState, generationIsCurrent);
+  routingState.setListedHooks(loc.scope, listedHookKeys({ ...store, state }));
+  await hydrateScopeFromState(
+    { ...store, state, saved },
+    reader,
+    routingState,
+    generationIsCurrent,
+  );
 }
 
-/** D-PG6-07: the plugin MCP servers of `loc`'s scope; a state that fails to load names none. */
+/** D-PG6-07: the plugin MCP servers of a store; a state that fails to load names none. */
 async function scopeMcpServers(
   reader: HooksHydrationDeps,
   loc: ScopedLocations,
+  isShared: boolean,
 ): Promise<McpServerEntry[]> {
   let state: ExtensionState;
   try {
@@ -1504,49 +1633,40 @@ async function scopeMcpServers(
     return [];
   }
 
-  return mcpServerEntries(state, loc, reader.readMcpServerNames);
+  return storeMcpServers({ state, loc, isShared }, reader);
+}
+
+/** The session that a refresh of the server tables serves. */
+interface McpServerRefresh {
+  readonly cwd: string;
+  readonly projectTrusted: boolean;
+  readonly scopeRoots: ScopeRootsRelation;
 }
 
 /**
  * D-PG6-07: replaces both scopes' server tables with the servers their state
- * names now. Nothing changes when the generation goes stale during the reads.
+ * names now. A project Pi does not trust names none (D-LOC-01). The user scope of
+ * a store that this project shares names the servers of every record there
+ * (D-SI-01). Nothing changes when the generation goes stale during the reads.
  */
 async function refreshMcpServersWith(
   reader: HooksHydrationDeps,
-  cwd: string,
-  projectTrusted: boolean,
+  { cwd, projectTrusted, scopeRoots }: McpServerRefresh,
   routingState: EventRouterRoutingState,
   generationIsCurrent: GenerationGuard,
 ): Promise<void> {
-  const tables = await Promise.all(
-    SCOPES.map(async (scope) => ({
-      scope,
-      servers: await refreshedMcpServers(reader, scope, cwd, projectTrusted),
-    })),
-  );
+  const user = locationsFor("user", cwd);
+  const project = locationsFor("project", cwd);
+  const [userServers, projectServers] = await Promise.all([
+    scopeMcpServers(reader, user, scopeRoots.kind === "shared"),
+    projectTrusted ? scopeMcpServers(reader, project, false) : [],
+  ]);
   if (!generationIsCurrent()) {
     return;
   }
 
-  for (const { scope, servers } of tables) {
-    routingState.setMcpServers(scope, servers);
-  }
-}
-
-/** The servers `scope` names now; a project Pi does not trust names none (D-LOC-01). */
-function refreshedMcpServers(
-  reader: HooksHydrationDeps,
-  scope: Scope,
-  cwd: string,
-  projectTrusted: boolean,
-): Promise<McpServerEntry[]> {
-  if (scope === "user") {
-    return scopeMcpServers(reader, locationsFor("user", homedir()));
-  }
-
-  return projectTrusted
-    ? scopeMcpServers(reader, locationsFor("project", cwd))
-    : Promise.resolve([]);
+  routingState.setMcpServers("user", userServers);
+  routingState.setMcpServers("project", projectServers);
 }
 
 /**
@@ -1654,21 +1774,6 @@ async function prepareSessionStartDataDirs(
   }
 
   return true;
-}
-
-/** Whether `promise` settles within `ms`. The timer never outlives the race. */
-export async function settlesWithin(promise: Promise<unknown>, ms: number): Promise<boolean> {
-  let timer: ReturnType<typeof setTimeout> | undefined;
-  const elapsed = new Promise<boolean>((resolve) => {
-    timer = setTimeout(() => {
-      resolve(false);
-    }, ms);
-  });
-  try {
-    return await Promise.race([promise.then(() => true), elapsed]);
-  } finally {
-    clearTimeout(timer);
-  }
 }
 
 // D-RG14-05: the MCP tool hooks that a session start leaves out run after the
@@ -2026,6 +2131,10 @@ async function registerHooksBridgeWith(
     await cleanUpAfterEarlierLoad(runtime, loc);
   }
 
+  // D-PO5-04: pi-mcp-adapter's request names no context, so the last check of a
+  // call takes the context that this session gave last.
+  let lastContext: ExtensionContext | undefined;
+
   // SessionStart dispatch with lazy project-scope hydrate. Pi fires
   // session_start BEFORE resources_discover (pi docs: resources_discover is
   // "Fired after session_start so extensions can contribute additional
@@ -2061,21 +2170,25 @@ async function registerHooksBridgeWith(
           runtime.startSession(ctx.sessionManager, event.reason);
 
           requireNotificationMode(ctx.mode);
+          lastContext = ctx;
           try {
             // ISO-04: a shared store is hydrated once, as the user scope, so
             // its project orphans are not reaped under the project label.
             // D-FCH-02: Pi gives a foreground child the main session's trust
             // answer, so it counts for the main session's project only.
             const projectFolder = runtime.projectFolder(ctx.cwd);
-            const projectLoads =
-              ctx.isProjectTrusted() && (await relate(projectFolder)).kind === "distinct";
+            const { kind: roots } = await relate(projectFolder);
             await hydrateProjectScopeForCwdWith(
               reader,
               projectFolder,
-              projectLoads,
+              ctx.isProjectTrusted() && roots === "distinct",
               routingState,
               generationIsCurrent,
             );
+            if (roots === "shared") {
+              await hydrateSharedStore(reader, projectFolder, routingState, generationIsCurrent);
+            }
+
             // D-BG-207: inside the try, so a context the hydrate could not
             // read skips the reap too and never blocks SessionStart.
             await reapProjectOrphans(runtime, projectFolder);
@@ -2142,7 +2255,7 @@ async function registerHooksBridgeWith(
   // D-P5-07: both tool handlers of this generation share one view, so they
   // read the proxy rule's implementation at most once together. Creating the
   // view reads nothing (MSEL-01).
-  const tools = createHookToolView(pi);
+  const tools = createHookToolView(pi, { memoryServers: opts.memoryServers });
   // HEVT-05, HEVT-06: the observer of this generation's foreground children.
   // A child's updates may start it, and its result ends it before the
   // result's PostToolUse hooks run, so the order is Claude Code's.
@@ -2229,11 +2342,31 @@ async function registerHooksBridgeWith(
         tools,
       );
       return (event: ToolCallEvent, ctx: ExtensionContext) => {
+        lastContext = ctx;
         const ends = subagents.beforeLaunch(event);
         return ends === undefined ? handler(event, ctx) : ends.then(() => handler(event, ctx));
       };
     }),
   );
+  if (opts.memoryServers !== undefined) {
+    onMcpToolReached(
+      pi.events,
+      bind((generation) => {
+        const checkFor = reachedToolCheckFor(runtime, generation, pi, opts.executor, tools);
+        return (call: McpReachedCall) =>
+          lastContext === undefined ? undefined : checkFor(call, lastContext);
+      }),
+      bind((generation) => {
+        const report = uncheckedCallReporterFor(runtime, generation, pi, tools);
+        return (call: McpUncheckedCall) => {
+          if (lastContext !== undefined) {
+            report(call, lastContext);
+          }
+        };
+      }),
+    );
+  }
+
   pi.on(
     "tool_execution_update",
     bindWithMode(() => (event, ctx) => subagents.onUpdate(event, ctx)),
@@ -2265,6 +2398,7 @@ async function registerHooksBridgeWith(
     "turn_start",
     bindWithMode(() => () => {
       runPhase.turnStarted();
+      runtime.openCalls.clear();
       runtime.recordSubagentEnd(false);
       return undefined;
     }),
@@ -2415,10 +2549,19 @@ export function createHooksHydration(
         return;
       }
     },
-    async refreshMcpServers(cwd: string, projectTrusted: boolean): Promise<void> {
+    async refreshMcpServers(
+      cwd: string,
+      projectTrusted: boolean,
+      scopeRoots: ScopeRootsRelation,
+    ): Promise<void> {
       const capturedGeneration = runtime.currentGeneration();
       const generationIsCurrent = (): boolean => runtime.currentGeneration() === capturedGeneration;
-      await refreshMcpServersWith(reader, cwd, projectTrusted, routingState, generationIsCurrent);
+      await refreshMcpServersWith(
+        reader,
+        { cwd, projectTrusted, scopeRoots },
+        routingState,
+        generationIsCurrent,
+      );
     },
     registerHooksBridge(pi: ExtensionAPI, opts: RegisterHooksBridgeOptions): Promise<HooksBridge> {
       return registerHooksBridgeWith(runtime, reader, pi, opts);

@@ -5,7 +5,7 @@ import { mock, verify, when } from "strong-mock";
 
 import { createToolLimitJudge } from "../../../extensions/pi-claude-marketplace/orchestrators/run-settings/tool-limits.ts";
 import { captureDebugLog } from "../../platform/debug-log-capture.ts";
-import { adapterCommand, toolInfo } from "../../platform/pi-inventory-seed.ts";
+import { adapterCommand, adapterProxyTool, toolInfo } from "../../platform/pi-inventory-seed.ts";
 
 import {
   ADAPTER_PONG,
@@ -197,11 +197,22 @@ test("D-RG5-03: compiles a record's path rules again when the session's director
   verify(second);
 });
 
-/** The text of a path rule that a hook's rewrite broke, naming `claudeName`. */
-function rewriteDenied(claudeName: string): { block: boolean; reason: string } {
+/** The refusal of a call that changes a file under a `Read` rule. */
+function readRuleDenied(change: string): { block: boolean; reason: string } {
   return {
     block: true,
-    reason: `PreToolUse hook for ${claudeName} returned updatedInput that the tool refused: File is in a directory that is denied by your permission settings.\nThe tool input from the model was valid; the hook's rewrite of it was not.`,
+    reason: `File is covered by a Read deny rule in your permission settings and cannot be ${change}.`,
+  };
+}
+
+/** The text of a path rule that a hook's rewrite broke, naming `claudeName`. */
+function rewriteDenied(
+  claudeName: string,
+  denial: string = PATH_DENIED.reason,
+): { block: boolean; reason: string } {
+  return {
+    block: true,
+    reason: `PreToolUse hook for ${claudeName} returned updatedInput that the tool refused: ${denial}\nThe tool input from the model was valid; the hook's rewrite of it was not.`,
   };
 }
 
@@ -254,6 +265,78 @@ for (const { rule, call, reads, refusal } of [
     reads: 2,
     refusal: undefined,
   },
+  {
+    rule: "Edit(src/**)",
+    call: toolCall("write", { path: "lib/src/notes.txt", content: "changed" }),
+    reads: 2,
+    refusal: PATH_DENIED,
+  },
+  {
+    rule: "Edit(src/**)",
+    call: toolCall("read", { path: "src/notes.txt" }),
+    reads: 1,
+    refusal: undefined,
+  },
+  {
+    rule: "Read(./a.txt)",
+    call: toolCall("edit", { path: "a.txt", edits: [] }),
+    reads: 2,
+    refusal: readRuleDenied("edited"),
+  },
+  {
+    rule: "Read(./a.txt)",
+    call: toolCall("write", { path: "sub/A.txt", content: "changed" }),
+    reads: 2,
+    refusal: readRuleDenied("written"),
+  },
+  {
+    rule: "Read(./a.txt)",
+    call: toolCall("write", { path: "b.txt", content: "changed" }),
+    reads: 2,
+    refusal: undefined,
+  },
+  {
+    rule: "Read(src/**)",
+    call: toolCall("grep", { pattern: "TODO", path: "lib/src/a.txt" }),
+    reads: 2,
+    refusal: PATH_DENIED,
+  },
+  {
+    rule: "Read(src/**)",
+    call: toolCall("grep", { pattern: "TODO", path: "src" }),
+    reads: 2,
+    refusal: PATH_DENIED,
+  },
+  {
+    rule: "Read(src/**)",
+    call: toolCall("find", { pattern: "*", path: "./src/" }),
+    reads: 2,
+    refusal: PATH_DENIED,
+  },
+  {
+    rule: "Read(src/**)",
+    call: toolCall("ls", { path: "lib/src" }),
+    reads: 2,
+    refusal: PATH_DENIED,
+  },
+  {
+    rule: "Write(./c.txt)",
+    call: toolCall("write", { path: "c.txt", content: "changed" }),
+    reads: 2,
+    refusal: PATH_DENIED,
+  },
+  {
+    rule: "Write(./c.txt)",
+    call: toolCall("edit", { path: "c.txt", edits: [] }),
+    reads: 1,
+    refusal: undefined,
+  },
+  {
+    rule: "Read()",
+    call: toolCall("read", { path: "/elsewhere/a.txt" }),
+    reads: 1,
+    refusal: PATH_DENIED,
+  },
 ]) {
   test(`D-RG5-03: the early judge answers the rule ${rule} for a ${call.toolName} of ${JSON.stringify(call.input)}`, async () => {
     // arrange
@@ -262,6 +345,25 @@ for (const { rule, call, reads, refusal } of [
 
     // act
     const judged = await judge.early(call, ctx, [rule]);
+
+    // assert
+    assert.deepStrictEqual(judged, refusal);
+    verify(ctx);
+  });
+}
+
+for (const { rules, reads, refusal } of [
+  { rules: ["Read(a.txt)", "Edit(a.txt)"], reads: 2, refusal: readRuleDenied("edited") },
+  { rules: ["Edit(a.txt)", "Read(a.txt)"], reads: 2, refusal: PATH_DENIED },
+  { rules: ["Edit(b.txt)", "Read(a.txt)"], reads: 3, refusal: readRuleDenied("edited") },
+]) {
+  test(`D-CPL4-09: the first rule of ${rules.join(", ")} that names a.txt gives an edit of it its text`, async () => {
+    // arrange
+    const judge = createToolLimitJudge(quietPi(), idleNames(), NO_INHERITED);
+    const ctx = projectContext(reads);
+
+    // act
+    const judged = await judge.early(toolCall("edit", { path: "a.txt", edits: [] }), ctx, rules);
 
     // assert
     assert.deepStrictEqual(judged, refusal);
@@ -306,6 +408,11 @@ for (const { rule, call, refusal } of [
     rule: "Edit(src/**)",
     call: toolCall("write", { path: "src/notes.txt", content: "changed" }),
     refusal: rewriteDenied("Write"),
+  },
+  {
+    rule: "Read(./a.txt)",
+    call: toolCall("write", { path: "a.txt", content: "changed" }),
+    refusal: rewriteDenied("Write", readRuleDenied("written").reason),
   },
 ]) {
   test(`D-RG5-03: the late judge answers a rewrite into ${JSON.stringify(call.input)} under ${rule} with the text of the rewrite`, async () => {
@@ -1267,6 +1374,60 @@ test("D-RG5-07: the late judge refuses a direct call of an inherited MCP tool wi
   verify(pi);
 });
 
+for (const { inherited, rules, refusals } of [
+  {
+    inherited: NO_INHERITED,
+    rules: ["mcp__plugin_demo_srv__echo"],
+    refusals: [
+      { block: true, reason: "Error: No such tool available: mcp__plugin_demo_srv___echo" },
+      { block: true, reason: "Error: No such tool available: echo" },
+      { block: true, reason: "Error: No such tool available: echo" },
+    ],
+  },
+  {
+    inherited: inheritedRules("mcp__plugin_demo_srv__echo"),
+    rules: [],
+    refusals: [
+      disabledInChild("mcp__plugin_demo_srv___echo"),
+      disabledInChild("echo"),
+      disabledInChild("echo"),
+    ],
+  },
+]) {
+  test(`D-PO5-04: an ${inherited.kind === "none" ? "own" : "inherited"} limit on a tool holds for each way to call it on a server that is registered in memory later`, async () => {
+    // arrange
+    const memoryServers = new Set<string>();
+    const pi: PiTools = {
+      getActiveTools: () => [],
+      getAllTools: () => [
+        adapterProxyTool(),
+        toolInfo("mcp__plugin_demo_srv_"),
+        {
+          ...toolInfo("mcp__plugin_demo_srv___echo"),
+          namespace: { name: "mcp__plugin_demo_srv_" },
+        },
+      ],
+      getCommands: () => [adapterCommand()],
+    };
+    const judge = createToolLimitJudge(pi, idleNames(), inherited, { memoryServers });
+    memoryServers.add("plugin_demo_srv_");
+
+    // act
+    const judged = [
+      await judge.early(toolCall("mcp__plugin_demo_srv___echo", {}), quietContext(), rules),
+      await judge.early(toolCall("mcp__plugin_demo_srv_", { tool: "echo" }), quietContext(), rules),
+      await judge.early(
+        toolCall("mcp", { tool: "echo", server: "plugin_demo_srv_" }),
+        quietContext(),
+        rules,
+      ),
+    ];
+
+    // assert
+    assert.deepStrictEqual(judged, refusals);
+  });
+}
+
 test("D-RG5-07: an inherited path rule refuses a read before the hooks with the path text", async () => {
   // arrange
   const ctx = projectContext(2);
@@ -1277,6 +1438,20 @@ test("D-RG5-07: an inherited path rule refuses a read before the hooks with the 
 
   // assert
   assert.deepStrictEqual(refusal, PATH_DENIED);
+  verify(ctx);
+});
+
+test("D-CPL4-09: an inherited Read rule refuses a write in a folder of its name at any depth", async () => {
+  // arrange
+  const ctx = projectContext(2);
+  const judge = createToolLimitJudge(quietPi(), idleNames(), inheritedRules("Read(secrets/**)"));
+  const call = toolCall("write", { path: "lib/secrets/a.txt", content: "changed" });
+
+  // act
+  const refusal = await judge.early(call, ctx, []);
+
+  // assert
+  assert.deepStrictEqual(refusal, readRuleDenied("written"));
   verify(ctx);
 });
 

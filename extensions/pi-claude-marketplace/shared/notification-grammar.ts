@@ -1,8 +1,10 @@
+import { compareNames } from "./compare-name-scope.ts";
 import { appendHooksBlock } from "./concerns/hooks.ts";
 import { formatCauseChain } from "./errors.ts";
 import { composeMcpConfigNoticesText } from "./notification-mcp.ts";
 import { RAW_SURFACE_SEVERITY } from "./notification-resolve.ts";
 import { tallyCategory } from "./notification-summary.ts";
+import { correctionFirst, correctSavedOptions } from "./option-remedies.ts";
 import { stateGenerationRemedy } from "./state-generation-remedy.ts";
 
 import type { SerializedCauseChain } from "./errors.ts";
@@ -34,6 +36,9 @@ import type {
   PluginInfoRow,
   PluginFailedMessage,
   PluginNotificationMessage,
+  PluginOptionGroup,
+  PluginOptionsSurface,
+  PluginOptionState,
   PluginPartiallyInstalledMessage,
   PluginReinstalledMessage,
   PluginUpdatedMessage,
@@ -459,6 +464,7 @@ const PLUGIN_ROW_LAYOUT = {
   "will disable": { icon: ICON_DISABLED, scope: true, version: "none" },
   "will update": { icon: ICON_INSTALLED, scope: true, version: "arrow" },
   disabled: { icon: ICON_DISABLED, scope: true, version: "single" },
+  configured: { icon: ICON_INSTALLED, scope: true, version: "single" },
 } as const satisfies Record<PluginNotificationMessage["status"], PluginRowLayout>;
 
 function formatPluginRow(row: ResolvedRow, mpScope: Scope): string {
@@ -883,7 +889,7 @@ function appendRequiresLine(
 
 /**
  * Appends the optional `    dependencies: <list>` line. Both `renderPluginInfo`
- * arms end with this line, so it is LAST: after every per-kind line and the
+ * arms end with this line: it follows every per-kind line and the
  * optional `requires:` line on the resolved arm, and after the
  * `components: not resolved` marker on the unresolved arm (INFO-02 / D-01-32).
  */
@@ -893,6 +899,20 @@ function appendDependenciesLine(
 ): void {
   if (dependencies !== undefined && dependencies.length > 0) {
     lines.push(`    dependencies: ${dependencies.join(", ")}`);
+  }
+}
+
+/**
+ * D-PO3-06: appends the optional `    options: <list>` line: each option key
+ * with its state in brackets. The overview here spells out `not usable`.
+ */
+function appendOptionsLine(
+  lines: string[],
+  options: readonly PluginOptionState[] | undefined,
+): void {
+  if (options !== undefined && options.length > 0) {
+    const entries = options.map((option) => `${option.key} (${optionWords(option)})`);
+    lines.push(`    options: ${entries.join(", ")}`);
   }
 }
 
@@ -975,7 +995,8 @@ export function renderPruneCommittedWarning(
  * (componentsResolved: true), or the single marker line
  * `    components: not resolved` followed by the same optional
  * `dependencies:` line (componentsResolved: false, D-01-32). The resolved
- * line order is components, `requires:`, `dependencies:`, then `note:`.
+ * line order is components, `requires:`, `dependencies:`, `options:`, then
+ * `note:`.
  *
  * Reasons brace via `composeReasons`, which formats `plugin.reasons` as
  * given -- info messages NEVER emit soft-dep markers. ADET-01: the companions
@@ -983,8 +1004,8 @@ export function renderPruneCommittedWarning(
  * stamped.
  *
  * WR-09: `notes` renders LAST -- after the component block and after any
- * `dependencies:` line -- as one `    note: <text>` line per entry. A row that
- * carries none is byte-unchanged.
+ * `dependencies:` and `options:` line -- as one `    note: <text>` line per
+ * entry. A row that carries none is byte-unchanged.
  *
  * D-SG-22: the clone note of an `info --fetch` renders under the row, after
  * the description and before the components, as a cascade row's does.
@@ -1034,8 +1055,11 @@ export function renderPluginInfo(message: PluginInfoMessage): string {
       break;
   }
 
+  appendOptionsLine(lines, plugin.options);
+
   // WR-09: per-file advisories LAST, after every component line and after the
-  // `dependencies:` line, one per entry in the order the composer supplied.
+  // `dependencies:` and `options:` lines, one per entry in the order the
+  // composer supplied.
   // The label is a fixed token: the byte form is pinned by the output catalog.
   for (const note of plugin.notes ?? []) {
     lines.push(`    note: ${note}`);
@@ -1122,6 +1146,7 @@ const DESCRIPTION_BEARING_STATUS = {
   disabled: true,
   "partially-installed": true,
   "partially-upgradable": true,
+  configured: false,
   updated: false,
   reinstalled: false,
   uninstalled: false,
@@ -1267,7 +1292,8 @@ function composeRowTailLines(p: ResolvedRow): string[] {
 
 /**
  * D-11 / PMOD-03: the failure lines of a failed or manual-recovery row, or of a
- * realized row carrying a remedy cause, in order: the 4-space cause line, one
+ * realized row carrying a remedy cause, in order: the 4-space cause line (one
+ * for each cause of a list, D-PO1-07), one
  * `    leaked: <path>` line per AS-7 leak, then each rollback phase as a 4-space
  * `[<phase>] (rollback failed)` row with its optional 6-space cause line.
  */
@@ -1291,9 +1317,16 @@ function pushCauseLine(
   chain: SerializedCauseChain | undefined,
   indent: string,
 ): void {
-  if (chain !== undefined) {
-    lines.push(`${indent}${formatCauseChain(chain)}`);
+  if (chain === undefined) {
+    return;
   }
+
+  // D-PO1-07: the causes of a list stand side by side, so each has its line.
+  const chains =
+    chain.list === true
+      ? chain.causeChain.map((cause) => ({ causeChain: [cause], truncated: false }))
+      : [chain];
+  lines.push(...chains.map((one) => `${indent}${formatCauseChain(one)}`));
 }
 
 // ---------------------------------------------------------------------------
@@ -1473,6 +1506,119 @@ function composeAutoapplyStatusText(surface: AutoapplyStatusSurface): string {
     : `Set autoapply to ${autoapplyValueToken(surface.set.value)} in ${autoapplyFileLabel(surface.set)}.\n\n${body}`;
 }
 
+const OPTION_STATE_WORDS = {
+  set: "set",
+  "not-set": "not set",
+  "not-usable": "not usable",
+} as const;
+
+const LISTED_OPTION_STATES = { ...OPTION_STATE_WORDS, "not-usable": "set" } as const;
+
+// The marks that turn the direction of the text after them. Other hidden
+// characters stay, because U+200D joins the parts of an emoji.
+const DIRECTION_MARK = /[\u061C\u200E\u200F\u202A-\u202E\u2066-\u2069]/gu;
+
+/**
+ * D-PO3-05: an author's text on one line, so it cannot look like another
+ * option or like another line of the output. Control characters go too, and so
+ * do direction marks, which can reverse the rest of the row.
+ */
+function onOneLine(text: string): string {
+  return text
+    .replaceAll(DIRECTION_MARK, "")
+    .replaceAll(/[\s\p{Cc}]+/gu, " ")
+    .trim();
+}
+
+/** The words in the brackets of an option, such as `required, sensitive, not set` (D-PO3-05). */
+function optionWords(
+  option: PluginOptionState,
+  words: Readonly<Record<keyof typeof OPTION_STATE_WORDS, string>> = OPTION_STATE_WORDS,
+): string {
+  return [
+    option.required ? "required" : "optional",
+    ...(option.sensitive ? ["sensitive"] : []),
+    option.state === "unreadable" ? option.reason : words[option.state],
+  ].join(", ");
+}
+
+/** Renders the saved state, then the title and any validation failure. */
+function pluginOptionLines(option: PluginOptionState): readonly string[] {
+  const title = onOneLine(option.title);
+  const invalid = option.state === "not-usable";
+  const words = optionWords(option, LISTED_OPTION_STATES);
+  return [
+    `    ${ICON_INSTALLED} ${option.key} (${words})${invalid ? " {invalid}" : ""}`,
+    ...(title === "" ? [] : [`      ${title}`]),
+    ...(invalid ? [`      ${onOneLine(option.reason)}`] : []),
+  ];
+}
+
+/** Groups plugins under the same marketplace and scope, keeping the manifest's option order. */
+function pluginOptionBlocks(groups: readonly PluginOptionGroup[]): string[] {
+  const blocks = new Map<string, { marketplace: string; scope: string; lines: string[] }>();
+  for (const { plugin, lists } of groups) {
+    const at = plugin.indexOf("@");
+    const name = plugin.slice(0, at);
+    const marketplace = plugin.slice(at + 1);
+    for (const { scopes, options } of lists) {
+      const scope = scopes.join(", ");
+      if (options.length === 0) {
+        const subject = lists.length === 1 ? plugin : `${plugin} [${scope}]`;
+        blocks.set(subject, { marketplace, scope, lines: [`${subject} has no options to set.`] });
+        continue;
+      }
+
+      const header = `${ICON_INSTALLED} ${marketplace} [${scope}]`;
+      const block = blocks.get(header) ?? { marketplace, scope, lines: [header] };
+      block.lines.push(`  ${ICON_INSTALLED} ${name}`, ...options.flatMap(pluginOptionLines));
+      blocks.set(header, block);
+    }
+  }
+
+  return [...blocks.values()]
+    .sort((a, b) => compareNames(a.marketplace, b.marketplace) || compareNames(a.scope, b.scope))
+    .map(({ lines }) => lines.join("\n"));
+}
+
+/**
+ * What the user does next, if anything. `configure` saves nothing while one of
+ * the user's files cannot be read, so the user first corrects each of them
+ * (D-PO4-01, D-PO4-02). While an option waits for a file, its state is not known
+ * yet, so the correction is the whole step. Otherwise `configure` saves each of
+ * the options, a sensitive one too (D-PO4-03).
+ */
+function pluginOptionStep(
+  surface: PluginOptionsSurface,
+  options: readonly PluginOptionState[],
+): string[] {
+  const { unread } = surface;
+  if ("plugins" in surface || options.some(({ state }) => state === "unreadable")) {
+    return unread.length === 0 ? [] : [unread.map(correctSavedOptions).join("\n")];
+  }
+
+  if (options.length === 0) {
+    return [];
+  }
+
+  const command = `/claude:plugin configure ${surface.plugin} KEY=VALUE`;
+  return unread.length === 0
+    ? [`Set values with ${command}.`]
+    : [`${correctionFirst(unread).join("")} Then set values with ${command}.`];
+}
+
+/** D-PO7-01: one read-only list and one next step per command. */
+function composePluginOptionsText(surface: PluginOptionsSurface): string {
+  const groups = "plugins" in surface ? surface.plugins : [surface];
+  if (groups.length === 0) {
+    return "No installed plugins have options.";
+  }
+
+  const blocks = pluginOptionBlocks(groups);
+  const options = groups.flatMap(({ lists }) => lists.flatMap((list) => list.options));
+  return [...blocks, ...pluginOptionStep(surface, options)].join("\n\n");
+}
+
 /**
  * AUP-03 / D-PL8-10: Claude Code's background update notice with the host's
  * reload command (D-PL8-11, RELOADCMD-D1); a one-shot run gets no reload tail.
@@ -1608,6 +1754,8 @@ export function formatRawSurface(
       return [surface.usage, RAW_SURFACE_SEVERITY[surface.kind]];
     case "autoapply-status":
       return [composeAutoapplyStatusText(surface), RAW_SURFACE_SEVERITY[surface.kind]];
+    case "plugin-options":
+      return [composePluginOptionsText(surface), RAW_SURFACE_SEVERITY[surface.kind]];
     case "diagnostic":
       return surface.lines.length === 0
         ? undefined

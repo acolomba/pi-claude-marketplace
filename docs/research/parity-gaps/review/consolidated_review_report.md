@@ -1,5 +1,7 @@
 # Consolidated Review Report
 
+This report is from 2026-11-11. The parity ledger under `docs/parity/` holds the current state.
+
 **Target:** `docs/prd/parity-gaps-prd.md` (855 lines), reviewed on 2026-11-11 as a feature specification. The document has no implementation plan section, so FeatureRange is lines 1-855 and DetailedRange does not apply.
 
 **Context given to reviewers:** the six evidence reports under `docs/research/parity-gaps/`, which the target links to. The comprehension stage read the target alone.

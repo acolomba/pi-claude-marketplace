@@ -9,9 +9,15 @@
 // names the first bad key or field. A `default` of any of the four upstream
 // value types is accepted whatever the option's `type` says (D-PG10-20).
 //
+// D-PO1-03: the resolver is the one place that turns the declared options and
+// the saved values into what a component reads. A saved value that fits wins
+// over the default, and one that does not fit leaves the option with a reason
+// and no value. So does a text that no process variable can hold, because a
+// hook gets its options as variables.
+//
 // D-PG10-19: the resolver keeps the values that hooks and content read apart
-// from the values that MCP fields read, because Claude Code applies a
-// default to MCP config only.
+// from the values that MCP fields read, because only an MCP field reads the
+// empty string for an optional option with no default.
 //
 // The module is in `domain/` because it is pure: no I/O, no clock, and no
 // `process.env`. Option keys can be `__proto__` or `constructor`, so input is
@@ -21,6 +27,23 @@ import { createHash } from "node:crypto";
 
 import Type from "typebox";
 import { Compile } from "typebox/compile";
+
+import { UnsetPluginOptionError } from "../shared/errors-bridges.ts";
+import { OPTION_KEY, optionRemedies, type OptionStoreFile } from "../shared/option-remedies.ts";
+
+import {
+  fitsEnvironment,
+  longTextRefusal,
+  savedOptionText,
+  savedSecretText,
+  UNDECLARED_OPTION,
+  unreadFilesOf,
+  type OptionOwner,
+  type RefusedOption,
+  type SavedOptionText,
+  type SavedPluginOptions,
+  type SavedSecrets,
+} from "./option-values.ts";
 
 import type { Scope } from "../shared/types.ts";
 
@@ -64,24 +87,42 @@ export type UserConfigParse =
   | { readonly kind: "ok"; readonly schema: UserConfigSchema }
   | { readonly kind: "malformed"; readonly detail: string };
 
-/** The options of one plugin, resolved from its declared defaults. */
+/** The options of one plugin, resolved from its saved values and its declared defaults. */
 export interface ResolvedOptions {
   /** False for a plugin that declares no `userConfig`. */
   readonly declared: boolean;
   /**
-   * What hooks and content read: each declared default, as text. Claude Code
-   * gives hooks and content saved values only. Treating a declared
-   * default as a saved value here is this project's rule under D-PG10-19.
+   * What hooks read: each saved value that fits, and the declared default of
+   * an option with no saved value, as text. Content reads the same, except for
+   * the keys in `sensitive`. The defaults come first, then the values of
+   * `claude-plugins.json` in the order of the file, undeclared keys included
+   * (D-PO1-02), and last the secrets: those from `claude-plugins.json` before
+   * those from the secrets file. Two keys can give a hook one variable, and the
+   * later value replaces the earlier one, so a secret wins (D-PO4-04). Claude
+   * Code fills content with a default too, but gives hooks saved values only.
+   * Treating a declared default as a saved value for hooks is this project's
+   * rule under D-PG10-19.
    */
   readonly values: ReadonlyMap<string, string>;
   /**
-   * What MCP fields read, as Claude Code builds it: each declared
-   * default, and the empty string for an option that is not required and has
-   * no default (D-PG10-21).
+   * What MCP fields read, as Claude Code builds it: each saved value that
+   * fits, each declared default of an option with no saved value, and the
+   * empty string for an option that is not required and has neither
+   * (D-PG10-21). A saved key that the plugin does not declare is here only
+   * when the plugin declares a `userConfig` (D-PO1-02). A secret is never here,
+   * because an entry and a process variable would show it (D-PO4-04).
    */
   readonly mcpValues: ReadonlyMap<string, string>;
-  /** Keys with `required: true` and no default, in declaration order (D-PG10-06). */
+  /**
+   * Keys with `required: true`, no default, and no saved value, in
+   * declaration order (D-PG10-06).
+   */
   readonly unsetRequired: readonly string[];
+  /**
+   * The keys whose text no content shows: each option that the plugin declares
+   * as sensitive, also one with only a declared default (D-PO2-01), and each key
+   * that the secrets file holds for the plugin, declared or not (D-PO4-02).
+   */
   readonly sensitive: ReadonlySet<string>;
   /**
    * D-PG10-25: set only on the options of an install record whose stored
@@ -89,6 +130,30 @@ export interface ResolvedOptions {
    * every pass that names an option refuses it, and a hook says why.
    */
   readonly unreadable?: true;
+  /**
+   * D-PO1-03: the declared options that have no value for a reason, set only
+   * when there is one. A refused key is in none of the other members but
+   * `sensitive`.
+   */
+  readonly refused?: ReadonlyMap<string, RefusedOption>;
+  /**
+   * D-PO1-04 / D-PO1-05: the saved keys that the plugin does not declare and
+   * whose text is too long for a variable, set only when there is one. They
+   * stand apart from `refused`, because they say nothing about a declared
+   * option, or about a server or a hook that does not name them.
+   */
+  readonly refusedUndeclared?: ReadonlyMap<string, RefusedOption>;
+  /**
+   * D-PO1-02: the keys of the saved values that the plugin does not declare,
+   * set only when there is one.
+   */
+  readonly undeclared?: ReadonlySet<string>;
+  /**
+   * D-PO4-02: the files of the user that cannot be read for the plugin, set only
+   * when there is one, also when no option waits for it. `configure` saves
+   * nothing until the user corrects them.
+   */
+  readonly unread?: readonly OptionStoreFile[];
 }
 
 /** The four strings that name one option's process variable (D-PG10-23). */
@@ -98,9 +163,6 @@ export interface OwnedOptionAddress {
   readonly plugin: string;
   readonly key: string;
 }
-
-/** The option key pattern, verbatim from Claude Code. */
-const OPTION_KEY = /^[A-Za-z_]\w*$/;
 
 /** The reference pattern, verbatim from Claude Code. */
 const USER_CONFIG_REFERENCE = /\$\{user_config\.([^}]+)\}/g;
@@ -120,7 +182,8 @@ const LONE_SURROGATE = /[\uD800-\uDFFF]/u;
 
 const OPTION_VALUE_LIMIT = 64;
 
-const HOOK_VARIABLE_PREFIX = "CLAUDE_PLUGIN_OPTION_";
+/** The start of every variable name that gives a hook an option, as Claude Code names it. */
+export const HOOK_VARIABLE_PREFIX = "CLAUDE_PLUGIN_OPTION_";
 
 /** The start of every process variable name this extension owns for an option (D-PG10-23). */
 export const OWNED_VARIABLE_PREFIX = "PI_CLAUDE_MARKETPLACE_OPTION_";
@@ -265,28 +328,362 @@ export function parseUserConfig(value: unknown): UserConfigParse {
   return { kind: "ok", schema: Object.fromEntries(entries) };
 }
 
-/** Resolves each option of a parsed `userConfig` to its default (D-PG10-06, D-PG10-07). */
-export function resolveOptions(schema: UserConfigSchema | undefined): ResolvedOptions {
-  const values = new Map<string, string>();
-  const mcpValues = new Map<string, string>();
-  const unsetRequired: string[] = [];
-  const sensitive = new Set<string>();
-  for (const [key, option] of Object.entries(schema ?? {})) {
-    if (option.sensitive === true) {
-      sensitive.add(key);
-    }
+const NOTHING_SAVED: SavedPluginOptions = { kind: "none" };
 
-    if (option.default !== undefined) {
-      values.set(key, String(option.default));
-      mcpValues.set(key, String(option.default));
-    } else if (option.required === true) {
-      unsetRequired.push(key);
-    } else {
-      mcpValues.set(key, "");
+type SavedValues = ReadonlyMap<string, unknown>;
+
+const NO_VALUES: SavedValues = new Map();
+
+/** The parts of a result that `resolveOptions` builds. */
+interface OptionDraft {
+  readonly declared: boolean;
+  readonly values: Map<string, string>;
+  readonly mcpValues: Map<string, string>;
+  readonly unsetRequired: string[];
+  readonly refused: Map<string, RefusedOption>;
+  readonly refusedUndeclared: Map<string, RefusedOption>;
+  readonly undeclared: Set<string>;
+}
+
+/** Whether the variable that gives a hook the option `key` can hold `text` (D-PO1-05). */
+export function fitsHookVariable(key: string, text: string): boolean {
+  return fitsEnvironment(hookOptionVariableName(key).length, text);
+}
+
+/**
+ * Whether `mcpValues` takes the text of an option. It never takes a secret, so a
+ * hook reads that from `values`, and an MCP server gets it through a command in
+ * its entry or through its registration in memory (D-PO4-04, D-PO5-01, D-PO5-05).
+ */
+type OptionReaders = "all" | "hooks";
+
+/** Gives a declared option its text, or refuses a text that is too long for a variable. */
+function takeText(draft: OptionDraft, key: string, text: string, readers: OptionReaders): void {
+  if (!fitsHookVariable(key, text)) {
+    draft.refused.set(key, longTextRefusal(key));
+    return;
+  }
+
+  draft.values.set(key, text);
+  if (readers === "all") {
+    draft.mcpValues.set(key, text);
+  }
+}
+
+/** Gives an option with no saved value its default (D-PG10-06, D-PG10-07). */
+function takeDefault(draft: OptionDraft, key: string, option: UserConfigOption): void {
+  if (option.default !== undefined) {
+    takeText(draft, key, String(option.default), "all");
+  } else if (option.required === true) {
+    draft.unsetRequired.push(key);
+  } else {
+    draft.mcpValues.set(key, "");
+  }
+}
+
+/** Gives a declared option its saved value, or the reason why the value does not fit. */
+function takeSaved(
+  draft: OptionDraft,
+  key: string,
+  saved: SavedOptionText,
+  readers: OptionReaders,
+): void {
+  if (saved.ok) {
+    takeText(draft, key, saved.text, readers);
+  } else {
+    draft.refused.set(key, { cause: "value", reason: saved.reason });
+  }
+}
+
+/**
+ * Takes a saved key that the plugin does not declare, as Claude Code does:
+ * hooks read it always, and MCP fields only when the plugin declares a
+ * `userConfig` (D-PO1-02). A name that no option can have and a value with no
+ * usable text are left out. A text that is too long for a variable is refused.
+ */
+function takeUndeclared(draft: OptionDraft, key: string, value: unknown): void {
+  const saved = savedOptionText(key, UNDECLARED_OPTION, value);
+  if (!OPTION_KEY.test(key) || !saved.ok) {
+    return;
+  }
+
+  draft.undeclared.add(key);
+  if (!fitsHookVariable(key, saved.text)) {
+    draft.refusedUndeclared.set(key, longTextRefusal(key));
+    return;
+  }
+
+  draft.values.set(key, saved.text);
+  if (draft.declared) {
+    draft.mcpValues.set(key, saved.text);
+  }
+}
+
+/**
+ * Takes a key of the secrets file that the plugin does not declare. Like each
+ * secret, it stays out of `mcpValues`. A text that is too long for a variable is left out with no
+ * refusal, so only a hook that names the key says where the user corrects it.
+ */
+function takeUndeclaredSecret(draft: OptionDraft, key: string, value: unknown): void {
+  const saved = savedSecretText(key, UNDECLARED_OPTION, value);
+  if (OPTION_KEY.test(key) && saved.ok && fitsHookVariable(key, saved.text)) {
+    draft.undeclared.add(key);
+    draft.values.set(key, saved.text);
+  }
+}
+
+/** The values that one file holds, none while it cannot be read. */
+function valuesIn(file: SavedPluginOptions | SavedSecrets | undefined): SavedValues {
+  return file?.kind === "values" ? file.values : NO_VALUES;
+}
+
+/**
+ * Why nobody knows whether the user saved a value for an option that no
+ * readable file holds, or nothing when both files say so. The value of a
+ * sensitive option can stand in the secrets file, so only such an option
+ * depends on that file (D-PO4-02).
+ */
+function storeFaultOf(
+  option: UserConfigOption,
+  saved: SavedPluginOptions,
+): RefusedOption | undefined {
+  if (option.sensitive === true && saved.secrets?.kind === "unreadable") {
+    return { cause: "store", reason: saved.secrets.reason, file: "claude-plugins.secrets.json" };
+  }
+
+  return saved.kind === "unreadable"
+    ? { cause: "store", reason: saved.reason, file: "claude-plugins.json" }
+    : undefined;
+}
+
+/** Gives an option that no file holds its default, or refuses it when a file cannot be read. */
+function takeUnsaved(
+  draft: OptionDraft,
+  key: string,
+  option: UserConfigOption,
+  saved: SavedPluginOptions,
+): void {
+  // Nobody knows whether the user saved a value, so a default is no answer.
+  const refusal = storeFaultOf(option, saved);
+  if (refusal === undefined) {
+    takeDefault(draft, key, option);
+  } else {
+    draft.refused.set(key, refusal);
+  }
+}
+
+function resolveInto(
+  draft: OptionDraft,
+  options: ReadonlyMap<string, UserConfigOption>,
+  saved: SavedPluginOptions,
+): void {
+  const isSensitive = (key: string): boolean => options.get(key)?.sensitive === true;
+  const secrets = valuesIn(saved.secrets);
+  const plain = new Map([...valuesIn(saved)].filter(([key]) => !secrets.has(key)));
+  for (const [key, option] of options) {
+    if (!secrets.has(key) && !plain.has(key)) {
+      takeUnsaved(draft, key, option, saved);
     }
   }
 
-  return { declared: schema !== undefined, values, mcpValues, unsetRequired, sensitive };
+  // A secret in `claude-plugins.json` comes after the values that are none.
+  const secretsLast = [
+    ...[...plain].filter(([key]) => !isSensitive(key)),
+    ...[...plain].filter(([key]) => isSensitive(key)),
+  ];
+  for (const [key, value] of secretsLast) {
+    const option = options.get(key);
+    if (option === undefined) {
+      takeUndeclared(draft, key, value);
+    } else {
+      const readers = isSensitive(key) ? "hooks" : "all";
+      takeSaved(draft, key, savedOptionText(key, option, value), readers);
+    }
+  }
+
+  for (const [key, value] of secrets) {
+    const option = options.get(key);
+    if (option === undefined) {
+      takeUndeclaredSecret(draft, key, value);
+    } else {
+      takeSaved(draft, key, savedSecretText(key, option, value), "hooks");
+    }
+  }
+}
+
+/**
+ * Resolves each option of a parsed `userConfig` to its saved value, else its
+ * default (D-PO1-03, D-PG10-06, D-PG10-07). A value in the secrets file wins
+ * over one in `claude-plugins.json`, also when it does not fit the option
+ * (D-PO4-02). While `claude-plugins.json` cannot be read, every declared option
+ * without a secret is refused, also one with only a default. While the secrets
+ * file cannot be read, so is every sensitive option without a value in
+ * `claude-plugins.json`.
+ */
+export function resolveOptions(
+  schema: UserConfigSchema | undefined,
+  saved: SavedPluginOptions = NOTHING_SAVED,
+): ResolvedOptions {
+  const options = new Map(Object.entries(schema ?? {}));
+  const draft: OptionDraft = {
+    declared: schema !== undefined,
+    values: new Map(),
+    mcpValues: new Map(),
+    unsetRequired: [],
+    refused: new Map(),
+    refusedUndeclared: new Map(),
+    undeclared: new Set(),
+  };
+  resolveInto(draft, options, saved);
+  const sensitive = new Set([
+    ...Array.from(options).flatMap(([key, option]) => (option.sensitive === true ? [key] : [])),
+    ...valuesIn(saved.secrets).keys(),
+  ]);
+  const unread = unreadFilesOf(saved);
+  const { refused, refusedUndeclared, undeclared, ...resolved } = draft;
+  return {
+    ...resolved,
+    sensitive,
+    ...(refused.size === 0 ? {} : { refused }),
+    ...(refusedUndeclared.size === 0 ? {} : { refusedUndeclared }),
+    ...(undeclared.size === 0 ? {} : { undeclared }),
+    ...(unread.length === 0 ? {} : { unread }),
+  };
+}
+
+/** Every refused key of a plugin with its reason, the declared options first. */
+export function refusalsOf(
+  options: Pick<ResolvedOptions, "refused" | "refusedUndeclared">,
+): ReadonlyMap<string, RefusedOption> {
+  return new Map([...(options.refused ?? []), ...(options.refusedUndeclared ?? [])]);
+}
+
+/**
+ * D-PO1-04: the refused keys that leave their hook variable without a value.
+ * Two keys can share one variable, because its name is in upper case. A
+ * refused key that the plugin does not declare never takes the variable of a
+ * declared option.
+ */
+export function hookVariableRefusals(options: ResolvedOptions): readonly string[] {
+  const declaredNames = new Set(
+    [...options.values.keys(), ...options.mcpValues.keys(), ...options.unsetRequired]
+      .filter((key) => options.undeclared?.has(key) !== true)
+      .map(hookOptionVariableName),
+  );
+  return [
+    ...(options.refused?.keys() ?? []),
+    ...[...(options.refusedUndeclared?.keys() ?? [])].filter(
+      (key) => !declaredNames.has(hookOptionVariableName(key)),
+    ),
+  ];
+}
+
+/**
+ * D-PO3-04: the required keys with no value that leave their hook variable
+ * without one. Another key of the same variable name can give it a value.
+ */
+export function unsetHookVariables(options: ResolvedOptions): readonly string[] {
+  const filled = new Set(Array.from(options.values.keys(), hookOptionVariableName));
+  return options.unsetRequired.filter((key) => !filled.has(hookOptionVariableName(key)));
+}
+
+/**
+ * The keys of `keys` that the plugin does not declare, which `configure` cannot
+ * save (D-PO1-07). A key with no value that is neither refused nor required is
+ * one of them, because every declared option has at least the empty text for MCP
+ * fields, or a secret in `values`. Options that do not parse say nothing about a
+ * key (D-PG10-25).
+ */
+export function undeclaredKeysOf(
+  keys: readonly string[],
+  options: ResolvedOptions,
+): readonly string[] {
+  if (options.unreadable === true) {
+    return [];
+  }
+
+  const isDeclared = (key: string): boolean =>
+    options.undeclared?.has(key) !== true &&
+    (options.values.has(key) ||
+      options.mcpValues.has(key) ||
+      options.refused?.has(key) === true ||
+      options.unsetRequired.includes(key));
+  return keys.filter((key) => !isDeclared(key));
+}
+
+/**
+ * D-PO3-04: the error of a hook, a skill, or a command that needs the option
+ * `key`, which has no value. `plugin` is `<plugin>@<marketplace>`. The way out
+ * is the one that the notice of a held-back server gives.
+ */
+export function unsetOptionError(
+  plugin: string,
+  key: string,
+  options: ResolvedOptions,
+): UnsetPluginOptionError {
+  const undeclared = undeclaredKeysOf([key], options);
+  return new UnsetPluginOptionError(
+    key,
+    optionRemedies({
+      id: plugin,
+      keys: [key],
+      savedRefused: [],
+      undeclared,
+      // The secrets file can hold a value for it that no hook can get.
+      undeclaredSecrets: undeclared.filter((name) => options.sensitive.has(name)),
+      unread: options.unread,
+    }),
+  );
+}
+
+/** The options of a plugin with the key of its saved entry, which a server's command names. */
+export interface OwnedOptions extends ResolvedOptions {
+  /** `OptionOwner.key` of the plugin (D-PO-06). */
+  readonly savedKey: string;
+}
+
+/** D-PO5-02: `options` with the key that their saved values came from. */
+export function ownedOptions(options: ResolvedOptions, owner: OptionOwner): OwnedOptions;
+export function ownedOptions(
+  options: ResolvedOptions | undefined,
+  owner: OptionOwner,
+): OwnedOptions | undefined;
+export function ownedOptions(
+  options: ResolvedOptions | undefined,
+  owner: OptionOwner,
+): OwnedOptions | undefined {
+  return options === undefined ? undefined : { ...options, savedKey: owner.key };
+}
+
+/**
+ * D-PO1-05: `options` without each MCP value that is too long for the process
+ * variable of its option. Such an option is refused with a reason, so
+ * `mcpOptionBlock` stops the servers that name it. `written` gives the text
+ * that goes into the environment for a value.
+ */
+export function withoutLongMcpValues<Options extends ResolvedOptions>(
+  options: Options,
+  written: (value: string) => string,
+): Options {
+  const long = [...options.mcpValues].flatMap(([key, value]) =>
+    fitsEnvironment(OWNED_VARIABLE_PREFIX.length + OWNED_HASH_LENGTH, written(value)) ? [] : [key],
+  );
+  if (long.length === 0) {
+    return options;
+  }
+
+  const refusals = (undeclared: boolean): (readonly [string, RefusedOption])[] =>
+    long
+      .filter((key) => (options.undeclared?.has(key) === true) === undeclared)
+      .map((key) => [key, longTextRefusal(key)] as const);
+  const refused = new Map([...(options.refused ?? []), ...refusals(false)]);
+  const refusedUndeclared = new Map([...(options.refusedUndeclared ?? []), ...refusals(true)]);
+  return {
+    ...options,
+    mcpValues: new Map([...options.mcpValues].filter(([key]) => !long.includes(key))),
+    ...(refused.size === 0 ? {} : { refused }),
+    ...(refusedUndeclared.size === 0 ? {} : { refusedUndeclared }),
+  };
 }
 
 /**

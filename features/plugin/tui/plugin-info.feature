@@ -146,17 +146,16 @@ Feature: Plugin TUI plugin info
     When the user opens the plugin picker with "/claude:plugin browse" in pi's terminal
     Then the plugin browser shows these rows:
       """
-      ❯ ⊖ app (partially-available)  @tools  [project]
+      ❯ ○ app (available)  @tools  [project]
       1\u20131 of 1
       """
     When the user presses "Enter" in the plugin browser
     Then the plugin browser shows these rows:
       """
       ‹ app
-      Status:       ⊖ partially available
+      Status:       ○ available
       Marketplace:  tools
       Version:      1.0.0
-      Install shows what Partial will omit.
       Components: Skills
       ❯ Install
       Info
@@ -165,12 +164,12 @@ Feature: Plugin TUI plugin info
     Then the plugin browser shows these rows:
       """
       ‹ Info
-      ⊖ app@tools [project]
+      ○ app@tools [project]
       Version: 1.0.0
-      Status: partially available
+      Status: available
       No description provided.
       Skills · supported
-      required option "token" has no default, so it is not set
+      Option: token (required, not set)
       """
     When the user presses "Escape Escape Escape" in the plugin browser
     Then the plugin picker is closed without a duplicate notice
@@ -213,7 +212,6 @@ Feature: Plugin TUI plugin info
       Scope: Project (this repository)
       Configuration: (x) Base  ( ) Local
       [ ] Partial (omit unsupported components)
-      [ ] Map model (Claude to Pi)
       ❯ Install
       """
     When the user presses "Enter" in the plugin browser
@@ -275,7 +273,6 @@ Feature: Plugin TUI plugin info
       Scope: Project (this repository)
       Configuration: (x) Base  ( ) Local
       [ ] Partial (omit unsupported components)
-      [ ] Map model (Claude to Pi)
       ❯ Install
       """
     When the user presses "Escape Escape Escape" in the plugin browser

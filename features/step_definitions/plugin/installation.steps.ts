@@ -216,6 +216,18 @@ async function writeUserFile(
   assert.equal(await readFile(file, "utf8"), text);
 }
 
+// Writes the user's file `name` holding `text` into the scope's agents directory.
+async function writeOwnAgent(
+  world: ScenarioWorld,
+  scope: string,
+  name: string,
+  text: string,
+): Promise<void> {
+  const directory = agentsDirectory(world, scope);
+  await mkdir(directory, { recursive: true });
+  await writeUserFile(world, directory, name, text);
+}
+
 // The `| file | text |` rows of every entry under `directory`, which must
 // exist, sorted by the entry's `/`-separated path inside it. A directory's
 // name ends in `/`; a symlink's text is its target prefixed by `-> `.
@@ -276,9 +288,16 @@ Given(
 Given(
   "the agents directory of the {word} scope holds the file {string} with the text {string}",
   async function (this: ScenarioWorld, scope: string, name: string, text: string) {
-    const directory = agentsDirectory(this, scope);
-    await mkdir(directory, { recursive: true });
-    await writeUserFile(this, directory, name, text);
+    await writeOwnAgent(this, scope, name, text);
+  },
+);
+
+// An agent that the user wrote. pi-subagents reads it beside the installed ones.
+// The doc string holds the text without the line feed that ends the file.
+Given(
+  "the agents directory of the {word} scope holds the user's own agent file {string} with this text:",
+  async function (this: ScenarioWorld, scope: string, name: string, text: string) {
+    await writeOwnAgent(this, scope, name, `${text}\n`);
   },
 );
 
@@ -407,6 +426,32 @@ Given(
     }));
     const record = await readPluginRecord(scopeRoot, pluginId);
     assert.strictEqual(record.userConfig, "token=secret");
+  },
+);
+
+// D-PO3-01: release 0.24.0 recorded a plugin with an unset required option as
+// partial, with the kind `userConfig` and one note that names the option.
+Given(
+  "the installation record of the plugin {string} in the {word} scope is partial for the unset required option {string}, as an earlier release wrote it",
+  async function (this: ScenarioWorld, pluginId: string, scope: string, option: string) {
+    const scopeRoot = this.scopeRoot(scope);
+    const { compatibility } = await readPluginRecord(scopeRoot, pluginId);
+    assert.ok(
+      isPlainObject(compatibility) && "supported" in compatibility,
+      `the record of ${pluginId} holds no supported kinds`,
+    );
+    const earlier = {
+      installable: false,
+      notes: [`required userConfig options have no default: ${option}`],
+      supported: compatibility.supported,
+      unsupported: ["userConfig"],
+    };
+    await rewritePluginRecord(scopeRoot, pluginId, (record) => ({
+      ...record,
+      compatibility: earlier,
+    }));
+    const record = await readPluginRecord(scopeRoot, pluginId);
+    assert.deepStrictEqual(record.compatibility, earlier);
   },
 );
 

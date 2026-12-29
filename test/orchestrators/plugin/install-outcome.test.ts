@@ -56,6 +56,7 @@ import {
   runWithNothingLoaded,
   runWithSoftDeps,
 } from "../../shared/notification-run-seeds.ts";
+import { savedKey } from "../scope-state-seeds.ts";
 
 import type { ActiveMcpImplementation } from "../../../extensions/pi-claude-marketplace/domain/mcp-implementation.ts";
 import type {
@@ -555,57 +556,6 @@ test("unwinds when the marketplace disappears before state commit", async (t) =>
   assert.equal(marketplaceReads, 4);
   assert.deepStrictEqual(capture, { rollbackPartials: [], version: "0.0.1" });
 });
-
-for (const { name, stored, choice, expected } of [
-  { name: "a new install", stored: undefined, choice: { mapModel: true }, expected: true },
-  { name: "a disabled plugin", stored: { mapModel: true }, choice: {}, expected: true },
-  {
-    name: "a new choice",
-    stored: { mapModel: true },
-    choice: { mapModel: false },
-    expected: false,
-  },
-  { name: "an older record", stored: {}, choice: {}, expected: false },
-]) {
-  test(`records the model mapping used to stage an agent for ${name}`, async (t) => {
-    // arrange
-    const { cwd } = await createHermeticEnvironment(t, "install-model-");
-    const seeded = await seedPlugin(cwd, {
-      preinstalled: stored !== undefined,
-      components: { agents: ["helper"] },
-    });
-    const plugins = seeded.state.marketplaces.marketplace?.plugins;
-    assert.ok(plugins);
-    if (plugins.empty !== undefined && stored !== undefined) {
-      Object.assign(plugins.empty, stored);
-    }
-
-    await writeFile(
-      path.join(seeded.pluginRoot, "agents", "helper.md"),
-      "---\nname: helper\ndescription: Helps.\nmodel: sonnet\n---\n\nBody.\n",
-    );
-    const locations = locationsFor("project", cwd);
-
-    // act
-    const result = await runInstallLedger(seeded.state, locations, {
-      ...skillsLedgerOptions(cwd),
-      allowExistingRecord: plugins.empty !== undefined,
-      ...choice,
-    });
-
-    // assert
-    assert.strictEqual(result.kind, "installed");
-    assert.strictEqual(plugins.empty?.mapModel, expected);
-    const file = await readFile(
-      path.join(locations.agentsDir, "pi-claude-marketplace-empty-helper.md"),
-      "utf8",
-    );
-    assert.deepStrictEqual(
-      file.match(/^model: .*$/gm),
-      expected ? ["model: claude-sonnet-5-5"] : null,
-    );
-  });
-}
 
 test("preserves installedAt while replacing an existing disabled record", async (t) => {
   // arrange
@@ -1303,8 +1253,6 @@ test("a failed install commit leaves the old record without either agent require
   });
   const plugins = seeded.state.marketplaces.marketplace?.plugins;
   assert.ok(plugins !== undefined);
-  assert.ok(plugins.empty);
-  plugins.empty.mapModel = true;
   const previous = structuredClone(plugins);
   Object.freeze(plugins);
   const locations = locationsFor("project", environment.cwd);
@@ -3275,12 +3223,23 @@ function bodyOf(staged: string): string | undefined {
 async function stagedOptionBodies(
   t: TestContext,
   pluginJson: Record<string, unknown>,
+  saved: Record<string, unknown> = {},
 ): Promise<{
   readonly skill: string | undefined;
   readonly command: string | undefined;
   readonly agent: string | undefined;
 }> {
   const environment = await createHermeticEnvironment(t, "install-outcome-skill-options-");
+  await writeFile(
+    locationsFor("user", environment.cwd).baseConfigJsonPath,
+    JSON.stringify({
+      pluginConfigs: {
+        [savedKey("empty@marketplace", path.join(environment.cwd, "marketplace"))]: {
+          options: saved,
+        },
+      },
+    }),
+  );
   const seeded = await seedPlugin(environment.cwd, { pluginJson });
   const skillDir = path.join(seeded.pluginRoot, "skills", "opts");
   await mkdir(skillDir, { recursive: true });
@@ -3322,12 +3281,12 @@ async function stagedOptionBodies(
   };
 }
 
-test("D-PG10-13: the skills phase writes the declared options into skill content", async (t) => {
+test("D-PO2-01: the skills phase keeps the option references of a plugin with defaults and a saved value", async (t) => {
   // act
-  const { skill } = await stagedOptionBodies(t, { userConfig: DECLARED_OPTIONS });
+  const { skill } = await stagedOptionBodies(t, { userConfig: DECLARED_OPTIONS }, { mode: "slow" });
 
   // assert
-  assert.strictEqual(skill, "Mode fast retries 3.\n");
+  assert.strictEqual(skill, "Mode ${user_config.mode} retries ${user_config.retries}.\n");
 });
 
 test("D-PG10-21: the skills phase keeps the option references of a plugin with no userConfig", async (t) => {
@@ -3338,12 +3297,16 @@ test("D-PG10-21: the skills phase keeps the option references of a plugin with n
   assert.strictEqual(skill, "Mode ${user_config.mode} retries ${user_config.retries}.\n");
 });
 
-test("D-PG10-13: the commands phase writes the declared options into command content", async (t) => {
+test("D-PO2-01: the commands phase keeps the option references of a plugin with defaults and a saved value", async (t) => {
   // act
-  const { command } = await stagedOptionBodies(t, { userConfig: DECLARED_OPTIONS });
+  const { command } = await stagedOptionBodies(
+    t,
+    { userConfig: DECLARED_OPTIONS },
+    { mode: "slow" },
+  );
 
   // assert
-  assert.strictEqual(command, "Mode fast retries 3.\n");
+  assert.strictEqual(command, "Mode ${user_config.mode} retries ${user_config.retries}.\n");
 });
 
 test("D-PG10-21: the commands phase keeps the option references of a plugin with no userConfig", async (t) => {
@@ -3370,16 +3333,41 @@ test("D-PG10-21: the agents phase keeps the option references of a plugin with n
   assert.strictEqual(agent, "\nMode ${user_config.mode} retries ${user_config.retries}.\n");
 });
 
+test("D-PO2-01: the agents phase writes a saved value, and keeps the reference of one that does not fit", async (t) => {
+  // act
+  const { agent } = await stagedOptionBodies(
+    t,
+    { userConfig: DECLARED_OPTIONS },
+    { mode: "slow", retries: "many" },
+  );
+
+  // assert
+  assert.strictEqual(agent, "\nMode slow retries ${user_config.retries}.\n");
+});
+
 /** Installs a plugin with a server that names `token` and a plain server, and returns the mcp summary. */
 async function stagedOptionServers(
   t: TestContext,
   pluginJson: Record<string, unknown>,
+  saved: Record<string, unknown> = {},
+  secrets: Record<string, unknown> = {},
+  keyed: Record<string, unknown> = { command: "node", args: ["${user_config.token}"] },
 ): Promise<{ readonly names: readonly string[]; readonly notices: readonly unknown[] }> {
   const environment = await createHermeticEnvironment(t, "install-outcome-mcp-options-");
+  const key = savedKey("empty@marketplace", path.join(environment.cwd, "marketplace"));
+  await writeFile(
+    locationsFor("user", environment.cwd).secretsJsonPath,
+    JSON.stringify({ pluginSecrets: { [key]: { options: secrets } } }),
+    { mode: 0o600 },
+  );
+  await writeFile(
+    locationsFor("user", environment.cwd).baseConfigJsonPath,
+    JSON.stringify({ pluginConfigs: { [key]: { options: saved } } }),
+  );
   const seeded = await seedPlugin(environment.cwd, {
     pluginJson,
     mcpServers: {
-      keyed: { command: "node", args: ["${user_config.token}"] },
+      keyed,
       plain: { command: "node" },
     },
   });
@@ -3395,7 +3383,6 @@ async function stagedOptionServers(
       scope: "project",
       consentView: "none",
       removalOps: createRemovalOps(),
-      partial: true,
       env: {},
     },
   );
@@ -3406,7 +3393,7 @@ async function stagedOptionServers(
   };
 }
 
-test("D-PG10-21: the mcp phase leaves out a server that names a required option with no default", async (t) => {
+test("D-PG10-21: the mcp phase holds back and records a server that names a required option with no default", async (t) => {
   // act
   const staged = await stagedOptionServers(t, {
     userConfig: {
@@ -3416,7 +3403,7 @@ test("D-PG10-21: the mcp phase leaves out a server that names a required option 
 
   // assert
   assert.deepStrictEqual(staged, {
-    names: ["plain"],
+    names: ["keyed", "plain"],
     notices: [
       {
         kind: "option-blocked",
@@ -3424,11 +3411,62 @@ test("D-PG10-21: the mcp phase leaves out a server that names a required option 
         file: "mcp-adapter.json",
         plugin: "empty",
         server: "keyed",
+        marketplace: "marketplace",
         names: ["token"],
         reason: "unset",
       },
     ],
   });
+});
+
+test("D-PO4-02 / D-PO5-03: the mcp phase records a server whose argument names an option that is a secret only through the secrets file, with no notice", async (t) => {
+  // act
+  const staged = await stagedOptionServers(
+    t,
+    { userConfig: { token: { type: "string", title: "Token", description: "The token." } } },
+    {},
+    { token: "dummy-value-7" },
+  );
+
+  // assert
+  assert.deepStrictEqual(staged, {
+    names: ["keyed", "plain"],
+    notices: [],
+  });
+});
+
+test("D-PO5-01: the mcp phase stages a server with a saved secret in its env, with no notice", async (t) => {
+  // act
+  const staged = await stagedOptionServers(
+    t,
+    {
+      userConfig: {
+        token: { type: "string", title: "Token", description: "The token.", sensitive: true },
+      },
+    },
+    {},
+    { token: "dummy-value-7" },
+    { command: "node", env: { TOKEN: "${user_config.token}" } },
+  );
+
+  // assert
+  assert.deepStrictEqual(staged, { names: ["keyed", "plain"], notices: [] });
+});
+
+test("D-PO1-05: the mcp phase stages a server whose required option has a saved value", async (t) => {
+  // act
+  const staged = await stagedOptionServers(
+    t,
+    {
+      userConfig: {
+        token: { type: "string", title: "Token", description: "The token.", required: true },
+      },
+    },
+    { token: "saved" },
+  );
+
+  // assert
+  assert.deepStrictEqual(staged, { names: ["keyed", "plain"], notices: [] });
 });
 
 test("D-PG10-21: the mcp phase stages every server of a plugin with no userConfig", async (t) => {
@@ -3827,6 +3865,142 @@ test("MGRT-01: an install with no MCP implementation stages pi-mcp-adapter's gra
   ]);
 });
 
+for (const { label, server, grant } of [
+  {
+    label: "an argument, so the agent gets the server's own tool",
+    server: { command: "node", args: ["${user_config.token}"] },
+    grant: "mcp__plugin_empty_db_",
+  },
+  {
+    label: "the environment, so the agent keeps the server's selector",
+    server: { command: "node", env: { TOKEN: "${user_config.token}" } },
+    grant: "mcp:plugin_empty_db_",
+  },
+]) {
+  test(`D-PO5-04: an install tells the agents of a server with a secret in ${label}`, async (t) => {
+    // arrange
+    const environment = await createHermeticEnvironment(t, "install-outcome-memory-grant-");
+    const key = savedKey("empty@marketplace", path.join(environment.cwd, "marketplace"));
+    await writeFile(
+      locationsFor("user", environment.cwd).secretsJsonPath,
+      JSON.stringify({ pluginSecrets: { [key]: { options: { token: "core-7" } } } }),
+      { mode: 0o600 },
+    );
+    const seeded = await seedPlugin(environment.cwd, {
+      pluginJson: {
+        userConfig: {
+          token: { type: "string", title: "Token", description: "The token.", sensitive: true },
+        },
+      },
+      mcpServers: { db: server },
+    });
+    await writeAgent(seeded.pluginRoot, "bot", "Read, mcp__plugin_empty_db");
+    const locations = locationsFor("project", environment.cwd);
+
+    // act
+    const ledgerOutcome = await runInstallLedger(seeded.state, locations, {
+      ctx: notificationContext(),
+      run: runWithNothingLoaded(),
+      cwd: environment.cwd,
+      marketplace: "marketplace",
+      plugin: "empty",
+      scope: "project",
+      consentView: "none",
+      removalOps: createRemovalOps(),
+      env: {},
+    });
+
+    // assert
+    assert.ok(ledgerOutcome.kind === "installed");
+    assert.deepStrictEqual(await generatedAgentToolLines(locations, "bot"), [
+      `tools: read,${grant}`,
+    ]);
+  });
+}
+
+/**
+ * D-PO5-04: seeds `empty`, whose server `db` names a saved secret in an argument
+ * and whose agent `bot` is granted one tool of that server.
+ */
+async function seedLeftOutGrant(t: TestContext, prefix: string, workflows: readonly string[]) {
+  const environment = await createHermeticEnvironment(t, prefix);
+  const key = savedKey("empty@marketplace", path.join(environment.cwd, "marketplace"));
+  await writeFile(
+    locationsFor("user", environment.cwd).secretsJsonPath,
+    JSON.stringify({ pluginSecrets: { [key]: { options: { token: "core-7" } } } }),
+    { mode: 0o600 },
+  );
+  const seeded = await seedPlugin(environment.cwd, {
+    components: { workflows },
+    pluginJson: {
+      userConfig: {
+        token: { type: "string", title: "Token", description: "The token.", sensitive: true },
+      },
+    },
+    mcpServers: { db: { command: "node", args: ["${user_config.token}"] } },
+  });
+  await writeAgent(seeded.pluginRoot, "bot", "Read, mcp__plugin_empty_db__query");
+  return {
+    locations: locationsFor("project", environment.cwd),
+    install: (locations: ScopedLocations) =>
+      runInstallLedger(seeded.state, locations, {
+        ctx: notificationContext(),
+        run: runWithNothingLoaded(),
+        cwd: environment.cwd,
+        marketplace: "marketplace",
+        plugin: "empty",
+        scope: "project",
+        consentView: "none",
+        removalOps: createRemovalOps(),
+        env: {},
+      }),
+  };
+}
+
+test("D-PO5-04: an install gives one notice for the grant that an agent does not get", async (t) => {
+  // arrange
+  const { locations, install } = await seedLeftOutGrant(t, "install-outcome-left-out-", []);
+
+  // act
+  const ledgerOutcome = await install(locations);
+
+  // assert
+  assert.ok(ledgerOutcome.kind === "installed");
+  assert.deepStrictEqual(await generatedAgentToolLines(locations, "bot"), ["tools: read"]);
+  assert.deepStrictEqual(ledgerOutcome.summary.mcpConfigNotices, [
+    {
+      kind: "agent-grant-left-out",
+      scope: "project",
+      plugin: "empty",
+      agent: "empty:bot",
+      server: "plugin_empty_db_",
+      serverTool: "mcp__plugin_empty_db_",
+      tools: ["query"],
+      starts: true,
+    },
+  ]);
+});
+
+test("D-PO5-04: an install that fails after its agents phase leaves no agent file and gives no notice", async (t) => {
+  // arrange
+  const { locations, install } = await seedLeftOutGrant(t, "install-outcome-left-out-failed-", [
+    "delta",
+  ]);
+  await mkdir(locations.workflowsSavedDir, { recursive: true });
+  await symlink("/nonexistent-decoy", path.join(locations.workflowsSavedDir, "empty:delta.json"));
+
+  // act
+  const operation = install(locations);
+
+  // assert
+  await assert.rejects(operation, (error: unknown) => {
+    assert.ok(error instanceof PathContainmentError);
+    assert.strictEqual(Object.hasOwn(error, "mcpConfigNotices"), false);
+    return true;
+  });
+  await assert.rejects(generatedAgentToolLines(locations, "bot"), { code: "ENOENT" });
+});
+
 test("D-PL1-03: an agents duplicate joins the discovery warnings and a conversion note the hygiene warnings", async (t) => {
   // arrange
   const environment = await createHermeticEnvironment(t, "install-outcome-tagged-warnings-");
@@ -3988,7 +4162,7 @@ const SHADOWED_COMMANDS_WARNING = {
 
 const SCAN_RESTRICTION_NOTE = {
   kind: "discovery",
-  message: `workflow script "scan.js" in "workflows" runs agent type "empty:reader", which restricts its tools; unless the workflow engine's providerMiddlewareExtensions setting lists builtin:codemode, the engine does not keep that restriction, so the agent may use bash, edit, and write`,
+  message: `workflow script "scan.js" in "workflows" runs agent type "empty:reader", which restricts its tools; the workflow engine may not keep that restriction, so the agent may use bash, edit, and write`,
 } as const;
 
 for (const { companions, run } of [

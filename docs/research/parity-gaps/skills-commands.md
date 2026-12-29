@@ -1,5 +1,7 @@
 # Parity gap analysis: skills and commands
 
+This report is from 2026-11-11. The parity ledger under `docs/parity/` holds the current state.
+
 Scope: the **skills** and **commands** component kinds of Claude Code plugins, and their translation by `pi-claude-marketplace` 0.23.0 to Pi skills and Pi prompt templates.
 
 Versions read: Claude Code docs (code.claude.com, fetched 2026-11-11 as raw markdown), Claude Code binary 2.1.322, Pi 1.5.2, pi-subagents 0.88.0, this repository at `fed88184` (`features/gaps`).

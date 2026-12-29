@@ -1,5 +1,7 @@
 # Hooks: parity gap analysis
 
+This report is from 2026-11-11, with an update of 2026-12-24. The parity ledger under `docs/parity/` holds the current state.
+
 Scope: the `hooks` component of Claude Code plugins, and how `pi-claude-marketplace` 0.23.0 runs Claude hooks on Pi events.
 
 Evidence base (all read on 2026-11-11):

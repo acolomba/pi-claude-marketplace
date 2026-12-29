@@ -49,7 +49,6 @@ import {
   installOutcome,
   lostParts,
   omissionNotes,
-  omissions,
   unavailableText,
 } from "../../browser/install-outcome.ts";
 import {
@@ -704,14 +703,12 @@ function refusedResult(
 /** What a reinstall left out and what it kept, before what else its command said. */
 function reinstallNotes(target: CommandRow, facts: readonly (CommandRow | string)[]): string[] {
   const { row } = target;
-  const omitted = omissions.filter((reason) => row.reasons.includes(reason));
+  const omitted = lostParts.filter((reason) => row.reasons.includes(reason));
   const reasons = row.reasons.filter(
     (reason) => reason !== "data kept" && !omitted.includes(reason),
   );
-  const hasParts = omitted.some((reason) => lostParts.includes(reason));
   return [
-    ...(hasParts ? ["Unsupported content left out; see Info."] : []),
-    ...omissionNotes(omitted.filter((reason) => reason === "options not set")),
+    ...(omitted.length ? ["Unsupported content left out; see Info."] : []),
     ...(row.reasons.includes("data kept") ? ["Data kept."] : []),
     ...targetNotes({ ...row, reasons }),
     ...otherNotes(target, facts),

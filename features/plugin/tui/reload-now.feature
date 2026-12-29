@@ -232,7 +232,6 @@ Feature: Plugin TUI reload now
       Scope: ( ) Project (this repository)  (x) User (all projects)
       Configuration: (x) Base  ( ) Local
       [ ] Partial (omit unsupported components)
-      [ ] Map model (Claude to Pi)
       Selected plugins (2)
       ❯ Install 2 plugins
       """

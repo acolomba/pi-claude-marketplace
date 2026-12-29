@@ -1,5 +1,7 @@
 # Competitive analysis: @anthara/pi-claude
 
+This report is from 2026-12-13. The parity ledger under `docs/parity/` holds the current state.
+
 - **Analysis date:** 2026-12-13.
 - **Subject:** npm package `@anthara/pi-claude` v0.2.0 (first publish 2026-11-05, latest 2026-11-09), Apache-2.0, maintainer `sapanparikh18`. The package names no source repository. Its `NOTICE` says that parts are adapted from `pi-code` (MIT).
 - **Baseline:** `pi-claude-marketplace` v0.24.0, MIT.
@@ -11,7 +13,7 @@
 
 - This is the closest project to ours. It installs Claude plugins from Claude marketplaces into Pi through a `/plugin` command, and it owns the installed copy.
 - It also does what `pi-code` does: it reads the user's Claude configuration in place, and it loads the plugins that Claude Code installed, read-only.
-- Its README claims a wider Claude surface than ours in several places: three more source kinds, plugin option values, more hook events, output styles, and a plugin's main agent. It also lists the hook handler types `http`, `prompt`, and `agent`, which we run since runtime-gaps (D-RG11-01 to D-RG11-06, D-RG12-01 to D-RG12-05, D-RG13-01 to D-RG13-04). We run `mcp_tool` too, through pi-mcp-adapter (D-RG14-01 to D-RG14-05).
+- Its README claims a wider Claude surface than ours in several places: three more source kinds, more hook events, output styles, and a plugin's main agent. It also lists plugin option values, which we run since plugin-options (D-PO-01 to D-PO-08), and the hook handler types `http`, `prompt`, and `agent`, which we run since runtime-gaps (D-RG11-01 to D-RG11-06, D-RG12-01 to D-RG12-05, D-RG13-01 to D-RG13-04). We run `mcp_tool` too, through pi-mcp-adapter (D-RG14-01 to D-RG14-05).
 - It is five weeks old and small in use: 349 downloads in 30 days. It belongs to a product named Anthara, with its own launcher (`anthara`) and a memory service (Fabric).
 - It publishes no source repository, so a reader can check its claims only in the built package.
 
@@ -79,7 +81,7 @@ Each row names where we track the item. "Out of scope" refers to the scope decis
 | --------------------------------------------------------- | ------------------ | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ |
 | npm and archive plugin sources                            | Yes                | PSRC-01                                                                                                                                                                                                |
 | Command plugin sources                                    | Yes                | None                                                                                                                                                                                                   |
-| Plugin option values and `configure`                      | Yes                | USRCFG-01                                                                                                                                                                                              |
+| Plugin option values and `configure`                      | Yes                | None. We run these since plugin-options (D-PO-01 to D-PO-08)                                                                                                                                           |
 | `http`, `prompt`, and `agent` hook handlers               | Yes                | None. We run these since D-RG11-01 to D-RG11-06, D-RG12-01 to D-RG12-05, and D-RG13-01 to D-RG13-04. `agent` needs pi-subagents here                                                                   |
 | `FileChanged`                                             | Yes                | HOOK-18                                                                                                                                                                                                |
 | Start context and a block for every subagent              | Yes                | SAGAP-01, for a child under a capability ceiling that denies extensions. We run both in the background and the foreground children of pi-subagents since D-RG4-01 to D-RG4-05 and D-FCH-01 to D-FCH-05 |

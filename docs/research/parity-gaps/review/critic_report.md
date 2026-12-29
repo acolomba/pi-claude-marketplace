@@ -1,5 +1,7 @@
 # Goldfish Review Report: Stage 7 (Critic Review)
 
+This report is from 2026-11-11. The parity ledger under `docs/parity/` holds the current state.
+
 **Target:** `docs/prd/parity-gaps-prd.md` (FeatureRange lines 1-855)
 
 **Standard:** `feature-spec-standard` for `egm-design` and `egm-structural`; no standard for `egm-style`.

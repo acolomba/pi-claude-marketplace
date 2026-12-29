@@ -110,7 +110,7 @@ The production extension must work independently of files in `.planning/`.
 
 - [x] **PBL-01**: Single installs, including one checked plugin, show the offered version and compatibility inline. Details scroll independently of the trust warning and controls. A blocked inspection immediately explains the failure.
 - [x] **PBL-02**: Users can install in each permitted scope and layer, including a second scope. The resulting declarations, installation, companion artifacts and retained overrides match the typed command.
-- [x] **PBL-03**: Partial requires explicit consent and identifies omissions. Map model applies the selected mapping. Unsupported components, structural failures and runtime requirements produce their distinct outcomes.
+- [x] **PBL-03**: Partial requires explicit consent and identifies omissions. Agents use their declared model automatically (D-CPL-08). Unsupported components, structural failures and runtime requirements produce their distinct outcomes.
 - [x] **PBL-04**: Browse selection survives filtering, paging and tab changes. The install shortcut includes eligible hidden selections and reports their count. Users can inspect a batch and return without losing options.
 - [x] **PBL-05**: Batch installation accounts for every selected item. Installed or unavailable items leave the selection. Recoverable failures remain eligible without reinstalling successes.
 - [x] **PBL-06**: Space and the detail action enable or disable the intended installed record. Users see the effective state, including any overriding layer and dependency consequences.
@@ -126,6 +126,17 @@ The production extension must work independently of files in `.planning/`.
 - [ ] **PBM-04**: Marketplace Update refreshes a named catalog or the chosen scopes and shows actual changes and failures. Plugin updates and source fetches remain distinct.
 - [ ] **PBM-05**: Named and bulk Autoupdate controls reflect current effective values and counts. Changing scope or configuration updates the eligible actions and writes only the intended declarations.
 - [ ] **PBM-06**: Removing a marketplace previews actual affected plugins, retained declarations and dependencies with Cancel selected. The browser preserves other scopes and retires stale catalog rows and retries.
+
+### Plugin options in the terminal (OPTFORM-01)
+
+- [ ] **OPTDLG-01**: In the terminal, `/claude:plugin configure <plugin>@<marketplace>` opens a form that shows the title, description, and current value of each option.
+- [ ] **OPTDLG-02**: The form masks the input of a sensitive option and never shows a saved secret.
+- [ ] **OPTDLG-03**: The form checks each value against its declared type, limits, and fixed choices, and it accepts no empty value for a required option.
+- [ ] **OPTDLG-04**: A single interactive install, typed or from details, opens the same form as Configure when a required option has no default and no value. An explicit Enable opens it for any unset option. Show only unset options on these paths. Batch selection, a Space toggle and noninteractive installs do not prompt.
+- [ ] **OPTDLG-05**: A user can cancel the form. Cancel saves nothing, and the install or enable that opened it stays done.
+- [ ] **OPTDLG-06**: The plugin browser has a Configure action for an installed plugin that declares options.
+- [ ] **OPTDLG-07**: In interactive mode, bare Configure lists installed plugins with options by marketplace, including disabled ones. Select one to edit. Distinguish required and optional, set and unset, and explain invalid values without exposing secrets.
+- [ ] **OPTDLG-08**: Save only edited values through the command's option validation and storage. Preserve untouched values and stored secrets. Keep typed assignments, print, RPC and JSON behavior intact.
 
 ### Pending and settings (PBS)
 
@@ -212,6 +223,14 @@ The production extension must work independently of files in `.planning/`.
 | PBM-04 | Phase 6 | Pending |
 | PBM-05 | Phase 6 | Pending |
 | PBM-06 | Phase 6 | Pending |
+| OPTDLG-01 | Phase 6.1 | Pending |
+| OPTDLG-02 | Phase 6.1 | Pending |
+| OPTDLG-03 | Phase 6.1 | Pending |
+| OPTDLG-04 | Phase 6.1 | Pending |
+| OPTDLG-05 | Phase 6.1 | Pending |
+| OPTDLG-06 | Phase 6.1 | Pending |
+| OPTDLG-07 | Phase 6.1 | Pending |
+| OPTDLG-08 | Phase 6.1 | Pending |
 | PBS-01 | Phase 7 | Pending |
 | PBS-02 | Phase 7 | Pending |
 | PBS-03 | Phase 7 | Pending |
@@ -222,6 +241,6 @@ The production extension must work independently of files in `.planning/`.
 | PBV-02 | Phase 1 | Complete |
 | PBV-03 | Phase 8 | Pending |
 
-All 47 requirements map to exactly one phase. Phase 1 establishes the
+All 55 requirements map to exactly one phase. Phase 1 establishes the
 comparison and Cucumber evidence. Each phase extends both for every
 interaction and functional branch it delivers.

@@ -70,6 +70,14 @@ const facts = (info: PluginInfoRow, overrides: Partial<PluginEntry> = {}) =>
 const hostile = "a\u001b[2J\nb\u202ec";
 const harmless = "a [2J b c";
 
+const key = {
+  key: "key",
+  title: "Key",
+  required: true,
+  sensitive: false,
+  state: "not-set",
+} as const;
+
 describe("infoRows", () => {
   test("PBC-04: a kind with one kept and one left-out part names both", () => {
     // arrange
@@ -200,34 +208,31 @@ describe("infoRows", () => {
     assert.deepStrictEqual(lines, [{ inspection: "⊘ unreadable" }]);
   });
 
-  for (const { title, note, lines } of [
-    {
-      title: "stays without a note about the options",
-      note: "Some files skipped",
-      lines: [{ inspection: "⊘ options not set" }, "Some files skipped"],
-    },
-    {
-      title: "goes for the note about one option",
-      note: 'required option "token" has no default, so it is not set',
-      lines: ['required option "token" has no default, so it is not set'],
-    },
-    {
-      title: "goes for the note about several options",
-      note: 'required options "a", "b" have no default, so they are not set',
-      lines: ['required options "a", "b" have no default, so they are not set'],
-    },
-  ]) {
-    test("the reason about options " + title, () => {
-      // arrange
-      const info = resolved({}, { reasons: ["options not set"], notes: [note] });
+  test("Info shows each option's state and the reason for an unusable value", () => {
+    // arrange
+    const info = resolved(
+      {},
+      {
+        options: [
+          key,
+          { ...key, key: "token", required: false, sensitive: true, state: "set" },
+          { ...key, key: hostile, state: "not-usable", reason: hostile },
+          { ...key, key: "user", state: "unreadable", reason: "Cannot read the file." },
+        ],
+      },
+    );
 
-      // act
-      const actual = facts(info);
+    // act
+    const lines = facts(info);
 
-      // assert
-      assert.deepStrictEqual(actual, lines);
-    });
-  }
+    // assert
+    assert.deepStrictEqual(lines, [
+      "Option: key (required, not set)",
+      "Option: token (optional, sensitive, set)",
+      "Option: " + harmless + " (required, not usable) · " + harmless,
+      "Option: user (required, unreadable) · Cannot read the file.",
+    ]);
+  });
 
   for (const { status, installed, reasons, lines } of [
     {
@@ -493,18 +498,10 @@ describe("infoRows", () => {
       ],
     },
     {
-      title: "an option without a value",
-      components: { mcp: [{ name: "plugin:app:web" }], skills: ["app-skill"] },
-      detail: {
-        reasons: ["options not set"],
-        notes: ["A note.", 'required option "TOKEN" has no default'],
-      },
-      expected: [
-        'required option "TOKEN" has no default',
-        "Skills · supported",
-        "MCP servers · supported",
-        "A note.",
-      ],
+      title: "the missing part before the option that is unset",
+      components: { skills: ["app-skill"] },
+      detail: { reasons: ["lsp"], options: [key] },
+      expected: [{ inspection: "⊘ lsp" }, "Skills · supported", "Option: key (required, not set)"],
     },
     {
       title: "the reason of a part that no row names",
@@ -687,49 +684,16 @@ describe("infoRows with the offer of an update", () => {
       expected: [line, introduced, ...omitted, "Skills · supported"],
     },
     {
-      title: "only the note of an option that a newer version leaves without a value",
-      status: "partially-upgradable",
-      offer: resolved(
-        {},
-        {
-          version: "2.0.0",
-          reasons: ["options not set"],
-          notes: ['required option "key" is not set'],
-        },
-      ),
-      expected: [line, 'required option "key" is not set'],
+      title: "an unset option on a supported update",
+      status: "upgradable",
+      offer: resolved({}, { version: "2.0.0", status: "available", options: [key] }),
+      expected: [line, "Option: key (required, not set)"],
     },
     {
-      title: "only the note of an option for a plugin without some of its parts",
-      status: "partially-installed",
-      offer: resolved(
-        {},
-        {
-          version: "2.0.0",
-          reasons: ["options not set"],
-          notes: ['required option "key" is not set', "some advice"],
-        },
-      ),
-      expected: [line, 'required option "key" is not set'],
-    },
-    {
-      title: "an option without a note by its reason",
+      title: "an unset option apart from the content left out",
       status: "partially-upgradable",
-      offer: resolved({}, { version: "2.0.0", reasons: ["options not set"] }),
-      expected: [line, { inspection: "⊘ options not set" }],
-    },
-    {
-      title: "an option without a value apart from the parts that stay out",
-      status: "partially-upgradable",
-      offer: resolved(
-        {},
-        {
-          version: "2.0.0",
-          reasons: ["options not set", "lsp"],
-          notes: ['required option "key" is not set'],
-        },
-      ),
-      expected: [line, 'required option "key" is not set', introduced, { inspection: "⊘ lsp" }],
+      offer: resolved({}, { version: "2.0.0", reasons: ["lsp"], options: [key] }),
+      expected: [line, "Option: key (required, not set)", introduced, { inspection: "⊘ lsp" }],
     },
     {
       title: "an omission without a name by its reason",
@@ -935,12 +899,7 @@ describe("pageNote", () => {
     { status: "installed", reasons: undefined, note: "" },
     {
       status: "partially-installed",
-      reasons: ["options not set"],
-      note: "Some options are not set; see Info.",
-    },
-    {
-      status: "partially-installed",
-      reasons: ["options not set", "unsupported mcp"],
+      reasons: ["unsupported mcp"],
       note: "Installed without its unsupported content; see Info.",
     },
   ] as const) {
@@ -950,23 +909,6 @@ describe("pageNote", () => {
 
       // act
       const actual = pageNote({ plugin: plugin({ status }), info });
-
-      // assert
-      assert.equal(actual, note);
-    });
-  }
-
-  for (const { reasons, note } of [
-    { reasons: ["options not set"], note: "The update has options that are not set; see Info." },
-    { reasons: ["lsp"], note: "Update introduces unsupported content; see Info." },
-  ] as const) {
-    test("an update whose offer has " + String(reasons) + " says " + note, () => {
-      // arrange
-      const offer = resolved({}, { reasons });
-      const info = resolved({}, { status: "installed" });
-
-      // act
-      const actual = pageNote({ plugin: plugin({ status: "partially-upgradable" }), info, offer });
 
       // assert
       assert.equal(actual, note);

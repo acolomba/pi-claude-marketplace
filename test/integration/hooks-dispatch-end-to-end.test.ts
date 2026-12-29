@@ -32,6 +32,7 @@ import {
 import { withHermeticEnvironment } from "../platform/hermetic-environment.ts";
 
 import type { HookExecutor } from "../../extensions/pi-claude-marketplace/bridges/hooks/dispatch.ts";
+import type { SavedOptions } from "../../extensions/pi-claude-marketplace/persistence/saved-options.ts";
 import type { ExtensionState } from "../../extensions/pi-claude-marketplace/persistence/state-io.ts";
 import type {
   ExtensionAPI,
@@ -102,6 +103,11 @@ function buildStateWithHooksPlugin(scope: "user" | "project", pluginId: string):
 }
 
 // The session_start handler reads the session id to drop a repeated start.
+/** D-PO1-03: a reader of a store in which the user saved no option value. */
+function readNoSavedOptions(): Promise<SavedOptions> {
+  return Promise.resolve({ of: () => ({ kind: "none" }) });
+}
+
 const E2E_SESSION = { getSessionId: () => "hooks-e2e-session" };
 
 const HOOKS_JSON_BYTES = JSON.stringify(
@@ -184,6 +190,7 @@ test("HOOK-E2E-04: a throwing lazy project hydrate never blocks SessionStart dis
     loadState,
     readHooksJson,
     readMcpServerNames: recordedMcpServerNames,
+    readSavedOptions: readNoSavedOptions,
   });
   const { calls, executor } = recordingExecutor();
 

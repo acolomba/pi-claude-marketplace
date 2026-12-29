@@ -182,16 +182,27 @@ function shorterErrorForm(token: string, standsFor: string): string | RegExp {
 
 /**
  * Replaces every `{home}`, `{project dir}`, and `{agent dir}` in `text` with
- * the sandbox directory it stands for, every `{git host}` with the git host's
+ * the sandbox directory it stands for, and nothing else. A config text goes
+ * through it, because such a text can hold a reference in braces, such as
+ * `${CLAUDE_PLUGIN_ROOT}`, which is no token.
+ */
+export function expandFolders(
+  text: string,
+  tokens: Pick<RunTokens, "home" | "projectDir" | "agentDir">,
+): string {
+  return text
+    .replaceAll(HOME_TOKEN, tokens.home)
+    .replaceAll(PROJECT_DIR_TOKEN, tokens.projectDir)
+    .replaceAll(AGENT_DIR_TOKEN, tokens.agentDir);
+}
+
+/**
+ * Replaces the folder tokens in `text`, every `{git host}` with the git host's
  * address, every revision token with its version, and every commit token
  * with its commit.
  */
 export function expandTokens(text: string, tokens: RunTokens): string {
-  let expanded = text
-    .replaceAll(HOME_TOKEN, tokens.home)
-    .replaceAll(PROJECT_DIR_TOKEN, tokens.projectDir)
-    .replaceAll(AGENT_DIR_TOKEN, tokens.agentDir)
-    .replaceAll(GIT_HOST_TOKEN, tokens.gitHost);
+  let expanded = expandFolders(text, tokens).replaceAll(GIT_HOST_TOKEN, tokens.gitHost);
   for (const [token, standsFor] of [...tokens.revisions, ...tokens.commits, ...tokens.errors]) {
     expanded = expanded.replaceAll(token, standsFor);
   }

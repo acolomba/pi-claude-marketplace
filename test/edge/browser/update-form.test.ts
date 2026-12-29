@@ -87,14 +87,9 @@ describe("omissionLine", () => {
       expected: lead + "unsupported hooks.",
     },
     {
-      title: "several kinds, and no option without a value",
-      offer: { ...partial, reasons: ["lsp", "options not set", "unsupported mcp"] },
+      title: "several kinds",
+      offer: { ...partial, reasons: ["lsp", "unsupported mcp"] },
       expected: lead + "lsp, unsupported mcp.",
-    },
-    {
-      title: "nothing when only an option has no value",
-      offer: { ...partial, reasons: ["options not set"] },
-      expected: "",
     },
     { title: "nothing without a reason", offer: partial, expected: "" },
   ] satisfies { title: string; offer: PluginInfoRow | undefined; expected: string }[]) {

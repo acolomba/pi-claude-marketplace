@@ -29,6 +29,7 @@ import { notifyUsageError } from "../shared/notification-dispatch.ts";
 import { acceptsLaterCommands } from "../shared/session-host.ts";
 
 import { tokenizeArgs } from "./args.ts";
+import { CONFIG_FLAG, holdsConfigFlag, isConfigFlag } from "./flag-catalog.ts";
 
 import type { ExtensionCommandContext } from "../platform/pi-api.ts";
 import type { NotificationRun } from "../shared/notification-run.ts";
@@ -88,6 +89,8 @@ export interface SubcommandHandlers {
   // D-54-01 / ENBL-01..04: enable/disable commands.
   enable: SubcommandHandler;
   disable: SubcommandHandler;
+  // List options for all installed plugins or one plugin, or save values for one plugin.
+  configure: SubcommandHandler;
   import: SubcommandHandler;
   marketplaceAdd: SubcommandHandler;
   marketplaceRemove: SubcommandHandler;
@@ -125,6 +128,7 @@ export const TOP_LEVEL_SUBCOMMANDS = [
   "autoapply",
   "enable",
   "disable",
+  "configure",
   "import",
   "browse",
   "reload",
@@ -176,7 +180,7 @@ const MARKETPLACE_SPELLINGS = MARKETPLACE_VERB_ROWS.flatMap(([verb, { alias }]) 
 // RELOADCMD-D1: the top-level spellings and lines before `reload`, which a
 // host that takes no later commands leaves out of its usage.
 const SPELLINGS_BEFORE_RELOAD =
-  "bootstrap|install|uninstall|prune|update|fetch|reinstall|list|ls|info|search|pending|apply|reset|autoapply|enable|disable|import|browse";
+  "bootstrap|install|uninstall|prune|update|fetch|reinstall|list|ls|info|search|pending|apply|reset|autoapply|enable|disable|configure|import|browse";
 
 const USAGE_LINES_BEFORE_RELOAD = [
   "  bootstrap                                          add anthropics/claude-plugins-official to user scope",
@@ -195,6 +199,7 @@ const USAGE_LINES_BEFORE_RELOAD = [
   "  autoapply [on|off] [--scope user|project] [--local]",
   "  enable <plugin>@<marketplace> [--scope user|project] [--local]",
   "  disable <plugin>@<marketplace> [--scope user|project] [--local]",
+  "  configure [<plugin>@<marketplace> [KEY=VALUE ...]]",
   "  import [--scope user|project]",
   "  browse",
 ];
@@ -281,6 +286,7 @@ export type CommandId =
   | "plugin autoapply"
   | "plugin enable"
   | "plugin disable"
+  | "plugin configure"
   | "plugin import"
   | "plugin browse"
   | "plugin reload"
@@ -345,22 +351,52 @@ const TOP_LEVEL_VERB_ROUTES: ReadonlyMap<string, VerbRoute> = new Map([
   ["autoapply", { commandId: "plugin autoapply", handler: "autoapply" }],
   ["enable", { commandId: "plugin enable", handler: "enable" }],
   ["disable", { commandId: "plugin disable", handler: "disable" }],
+  ["configure", { commandId: "plugin configure", handler: "configure" }],
   ["import", { commandId: "plugin import", handler: "import" }],
   ["browse", { commandId: "plugin browse", handler: "browse" }],
   ["reload", { commandId: "plugin reload", handler: "reload" }],
 ]);
 
+// The commands that read `--config` themselves. Both answer a wrong line with
+// fixed sentences that repeat nothing of it (D-PO3-03, D-PO1-09).
+const CONFIG_FLAG_READERS: ReadonlySet<string> = new Set(["install", "configure"]);
+
 /**
- * Selects canonical identity and dispatch together, preserving handler
- * arguments. Only the unknown-subcommand arm reads `host`, for its usage
- * (RELOADCMD-D1).
+ * The line of the command `head` up to and with its first `--config`. A command
+ * that takes the flag, and any line without it, gets the line as it is.
+ *
+ * What stands after the flag can be a secret (D-PO1-09), and many places build
+ * a text from a line: the unknown flag errors, the values of `--scope` and
+ * `--limit`, and the unknown subcommands. So the rest of the line goes before
+ * any of them can read it, and a command that comes later is covered too. The
+ * flag stays, and every such command refuses it, so no refused line runs.
+ *
+ * A quote can hide the flag behind other text of its argument, and that whole
+ * argument goes. Only a term of `search` can hold such text.
+ */
+function upToConfigFlag(head: string, args: string): string {
+  if (CONFIG_FLAG_READERS.has(head)) {
+    return args;
+  }
+
+  const isRefused = head === "search" ? isConfigFlag : holdsConfigFlag;
+  const flag = tokenizeArgs(args).find((token) => isRefused(token.value));
+  return flag === undefined ? args : `${args.slice(0, flag.start)}${CONFIG_FLAG}`;
+}
+
+/**
+ * Selects canonical identity and dispatch together. The handler gets the rest
+ * of the line as typed, but a command that does not take `--config` gets
+ * nothing that stands after that flag (D-PO3-03). Only the unknown-subcommand
+ * arm reads `host`, for its usage (RELOADCMD-D1).
  */
 export function selectClaudePluginRoute(
   args: string,
   handlers: SubcommandHandlers,
   host: SessionHost,
 ): SelectedCommandRoute {
-  const [head, rest] = peelToken(args);
+  const [typedHead] = peelToken(args);
+  const [head, rest] = peelToken(upToConfigFlag(typedHead, args));
 
   if (head === "") {
     // Bare `/claude:plugin` selects browse, including its mode admission.

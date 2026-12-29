@@ -4,10 +4,12 @@ import { describe, test } from "node:test";
 
 import {
   inactiveOverrideFields,
+  oauthAnswer,
   restoredOverride,
   stampServers,
   userCarriedFields,
 } from "../../../extensions/pi-claude-marketplace/bridges/mcp/adapter-entry.ts";
+import { secretFieldCommand } from "../../../extensions/pi-claude-marketplace/bridges/mcp/secret-command.ts";
 import { adapterFieldEncoder } from "../../../extensions/pi-claude-marketplace/bridges/mcp/substitute.ts";
 import { resolveOptions } from "../../../extensions/pi-claude-marketplace/domain/user-config.ts";
 
@@ -118,8 +120,11 @@ const PROJECT_CONTEXT: McpSubstitutionContext = {
   options: undefined,
 };
 
+/** The writer of a value that names a secret, which no entry here does. */
+const noSecretField = (): string => assert.fail("no value here names a secret");
+
 // The adapter's encoder for a plugin that declares no options.
-const ADAPTER_ENCODER = adapterFieldEncoder(new Map());
+const ADAPTER_ENCODER = adapterFieldEncoder(new Map(), noSecretField);
 
 // D-PG10-20: the full option shape, for the options a remote entry names.
 const REMOTE_OPTIONS = resolveOptions({
@@ -141,6 +146,7 @@ const REMOTE_OPTIONS_ENCODER = adapterFieldEncoder(
     ["url", OWNED_URL],
     ["team", OWNED_TEAM],
   ]),
+  noSecretField,
 );
 
 /**
@@ -207,6 +213,15 @@ const OAUTH_HEADER_ROWS: readonly OAuthHeaderRow[] = [
     expectedEntry: {
       url: "https://mcp.example.test",
       headers: { "X-Team": "core", "X-Org": "${PI_CM_UNSET}" },
+    },
+  },
+  {
+    title: "text beside a reference to an unset variable drops auth",
+    headers: { "X-Org": "org ${PI_CM_UNSET}" },
+    env: {},
+    expectedEntry: {
+      url: "https://mcp.example.test",
+      headers: { "X-Org": "org ${PI_CM_UNSET}" },
     },
   },
   {
@@ -289,6 +304,22 @@ const OAUTH_HEADER_ROWS: readonly OAuthHeaderRow[] = [
     headers: { "X-Team": "  " },
     env: {},
     expectedEntry: { url: "https://mcp.example.test", headers: { "X-Team": "  " } },
+  },
+  {
+    title: "a reference to a variable that holds only spaces drops auth",
+    headers: { "X-Team": "${PI_CM_TEAM}" },
+    env: { PI_CM_TEAM: "  " },
+    expectedEntry: { url: "https://mcp.example.test", headers: { "X-Team": "${PI_CM_TEAM}" } },
+  },
+  {
+    title: "text beside a reference to a variable that holds only spaces keeps auth",
+    headers: { "X-Team": "team ${PI_CM_TEAM}" },
+    env: { PI_CM_TEAM: "  " },
+    expectedEntry: {
+      url: "https://mcp.example.test",
+      headers: { "X-Team": "team ${PI_CM_TEAM}" },
+      auth: "oauth",
+    },
   },
   {
     title: "a header value that is not a string drops auth",
@@ -2159,6 +2190,43 @@ describe("stampServers", () => {
     });
   }
 
+  test("D-PO1-06: an option with no text in a header leaves auth out, and the marker says so", () => {
+    // act
+    const stamping = stampServers({
+      servers: {
+        server: {
+          type: "http",
+          url: "https://mcp.example.test",
+          headers: { "X-Team": "${user_config.team}" },
+        },
+      },
+      pluginName: "acme",
+      marketplaceName: "catalog",
+      substitution: overlaidContext({ [OWNED_TEAM]: "" }),
+      encoder: REMOTE_OPTIONS_ENCODER,
+      previous: {},
+      keptOverrides: { server: { debug: true } },
+    });
+
+    // assert
+    assert.strictEqual(
+      JSON.stringify(stamping.stamped),
+      JSON.stringify({
+        server: {
+          url: "https://mcp.example.test",
+          headers: { "X-Team": `\${${OWNED_TEAM}}` },
+          ...OWNED,
+          ...REMOTE_DEFAULT,
+          _piClaudeMarketplace: {
+            ...REMOTE_MARKER,
+            keptOverride: { debug: true },
+            authLeftOut: true,
+          },
+        },
+      }),
+    );
+  });
+
   test("ANAME-06: a non-object entry gets the plugin's description with the owned fields", () => {
     // arrange
     const servers = { server: "invalid" };
@@ -2183,6 +2251,103 @@ describe("stampServers", () => {
       }),
     );
   });
+});
+
+describe("oauthAnswer", () => {
+  const team = `\${${OWNED_TEAM}}`;
+  // D-PO5-02: the command also names the option `team`, whose variable is unset.
+  const command = secretFieldCommand({
+    plugin: "demo@/marketplaces/mp",
+    secretsFile: "/user/claude-plugins.secrets.json",
+    configFile: "/user/claude-plugins.json",
+    fieldClass: "remote",
+    parts: [
+      { kind: "option", name: OWNED_TEAM },
+      { kind: "secret", key: "token" },
+    ],
+  });
+  for (const { title, headers, env, answer } of [
+    {
+      title: "stands for an option with a text",
+      headers: { "X-Team": team },
+      env: { [OWNED_TEAM]: "core" },
+      answer: "stands",
+    },
+    {
+      title: "is left out for an option with no variable",
+      headers: { "X-Org": "acme", "X-Team": team },
+      env: {},
+      answer: "left-out",
+    },
+    {
+      title: "is left out for an option that is empty beside other text",
+      headers: { "X-Team": `team ${team}` },
+      env: { [OWNED_TEAM]: "" },
+      answer: "left-out",
+    },
+    {
+      title: "is left out for an option that holds only spaces",
+      headers: { "X-Team": team },
+      env: { [OWNED_TEAM]: "  " },
+      answer: "left-out",
+    },
+    {
+      title: "is none for an unset variable of the user beside an option with a text",
+      headers: { "X-Team": team, "X-Org": "${PI_CM_UNSET}" },
+      env: { [OWNED_TEAM]: "core" },
+      answer: "none",
+    },
+    {
+      title: "stands for a command that prints a secret",
+      headers: { "X-Token": command },
+      env: {},
+      answer: "stands",
+    },
+    {
+      title: "is left out for an option with no text beside a command that prints a secret",
+      headers: { "X-Token": command, "X-Team": team },
+      env: {},
+      answer: "left-out",
+    },
+    {
+      title: "is none for a command of the user that names an unset variable",
+      headers: { "X-Token": "!op read op://vault/${PI_CM_UNSET}" },
+      env: {},
+      answer: "none",
+    },
+    {
+      title: "stands for a command of the user that names no variable",
+      headers: { "X-Token": "!op read op://vault/item" },
+      env: {},
+      answer: "stands",
+    },
+    {
+      title: "is none for a header value that is not a string",
+      headers: { "X-Port": 8080 },
+      env: {},
+      answer: "none",
+    },
+    {
+      title: "is none beside an Authorization header",
+      headers: { "X-Team": team, authorization: "Bearer x" },
+      env: {},
+      answer: "none",
+    },
+    { title: "is none for no headers", headers: undefined, env: {}, answer: "none" },
+  ] satisfies ReadonlyArray<{
+    title: string;
+    headers: unknown;
+    env: Readonly<Record<string, string>>;
+    answer: ReturnType<typeof oauthAnswer>;
+  }>) {
+    test(`D-PO1-06: auth ${title}`, () => {
+      // act
+      const decision = oauthAnswer(headers, env);
+
+      // assert
+      assert.strictEqual(decision, answer);
+    });
+  }
 });
 
 describe("inactiveOverrideFields", () => {
@@ -2458,6 +2623,21 @@ describe("userCarriedFields", () => {
 
     // assert
     assert.deepStrictEqual(fields, {});
+  });
+
+  test("D-PO1-05: carries no disabled for a held-back entry that the user enabled", () => {
+    // arrange
+    const entry = {
+      command: "plugin-command",
+      trace: true,
+      _piClaudeMarketplace: { ...MARKER, withheld: {} },
+    };
+
+    // act
+    const fields = userCarriedFields(entry);
+
+    // assert
+    assert.deepStrictEqual(fields, { trace: true });
   });
 
   test("D-PG1-13: excludes a recorded default from the user's saved choices", () => {

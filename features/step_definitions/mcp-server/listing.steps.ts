@@ -20,7 +20,11 @@ import path from "node:path";
 import { type DataTable, Given, Then, When } from "@cucumber/cucumber";
 
 import { profileFor } from "../../../extensions/pi-claude-marketplace/domain/mcp-implementation.ts";
-import { registryAfterListing, waitForStubListing } from "../../lib/mcp-implementation.ts";
+import {
+  registryAfterListing,
+  waitForStubListing,
+  waitForTool,
+} from "../../lib/mcp-implementation.ts";
 import {
   LATE_TAG_ENVIRONMENT,
   linkPublishedMcpFile,
@@ -133,7 +137,9 @@ Given(
 
 // A profile Pi's environment is fixed when it starts, so a variable the user
 // sets after an install reaches only a Pi started after it. The variable is
-// never set in this worker's own environment.
+// never set in this worker's own environment. The extension that sets it loads
+// before every other one, because pi-mcp-adapter reads some variables as it
+// loads.
 Given(
   "pi runs with the scripted model, pi-mcp-adapter, and the environment variable {string} set to {string}",
   { timeout: PROFILE_PI_START_TIMEOUT_MS },
@@ -142,7 +148,7 @@ Given(
     this.onRelease(() => rm(file, { force: true }));
     await this.usePiWithProfile({
       companions: ["pi-mcp-adapter"],
-      extraExtensions: [PI_LAUNCH_ENVIRONMENT_EXTENSION],
+      leadingExtensions: [PI_LAUNCH_ENVIRONMENT_EXTENSION],
     });
     assert.deepStrictEqual(await readAppliedLaunchEnvironments(this.profileHarness()), [
       { [variable]: value },
@@ -161,6 +167,15 @@ Given(
   async function (this: ScenarioWorld, server: string, pluginText: string) {
     const plugin = expandTokens(pluginText, this.tokens);
     await waitForStubListing("adapter", this.pi, this.profileHarness(), plugin, server);
+  },
+);
+
+// Where pi-mcp-adapter registers no tool of a server, the own proxy tool of the
+// server is the only sign that the listing ended.
+Given(
+  "pi-mcp-adapter has given pi the proxy tool {string}",
+  async function (this: ScenarioWorld, tool: string) {
+    await waitForTool(this.pi, tool);
   },
 );
 

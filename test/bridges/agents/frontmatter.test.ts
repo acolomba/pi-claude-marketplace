@@ -5,6 +5,8 @@ import {
   emitGeneratedAgentFile,
   emitGeneratedAgentFrontmatter,
   readAgentFrontmatter,
+  readGeneratedAgentGrants,
+  withGeneratedAgentGrants,
 } from "../../../extensions/pi-claude-marketplace/bridges/agents/frontmatter.ts";
 import { parseFrontmatter } from "../../../extensions/pi-claude-marketplace/platform/pi-api.ts";
 
@@ -427,7 +429,6 @@ description: ${expectedScalar}
 systemPromptMode: replace
 inheritProjectContext: true
 inheritSkills: false
-advertise: true
 provenance:
   generatedBy: pi-claude-marketplace
   sourcePlugin: acme
@@ -505,7 +506,6 @@ description: Reviews files
 systemPromptMode: replace
 inheritProjectContext: true
 inheritSkills: false
-advertise: true
 provenance:
   generatedBy: pi-claude-marketplace
   sourcePlugin: acme
@@ -697,7 +697,6 @@ model: anthropic/claude-sonnet-4-6
 systemPromptMode: replace
 inheritProjectContext: true
 inheritSkills: false
-advertise: true
 provenance:
   generatedBy: pi-claude-marketplace
   sourcePlugin: acme
@@ -755,7 +754,6 @@ skillPath: ../pi-claude-marketplace/resources/skills
 systemPromptMode: replace
 inheritProjectContext: true
 inheritSkills: true
-advertise: true
 provenance:
   generatedBy: pi-claude-marketplace
   sourcePlugin: acme
@@ -809,7 +807,6 @@ tools: read
 systemPromptMode: replace
 inheritProjectContext: true
 inheritSkills: false
-advertise: true
 provenance:
   generatedBy: pi-claude-marketplace
   sourcePlugin: acme
@@ -859,7 +856,6 @@ thinking: high
 systemPromptMode: replace
 inheritProjectContext: true
 inheritSkills: true
-advertise: true
 provenance:
   generatedBy: pi-claude-marketplace
   sourcePlugin: acme
@@ -911,7 +907,6 @@ thinking: high
 systemPromptMode: replace
 inheritProjectContext: true
 inheritSkills: true
-advertise: true
 provenance:
   generatedBy: pi-claude-marketplace
   sourcePlugin: acme
@@ -965,7 +960,6 @@ thinking: high
 systemPromptMode: replace
 inheritProjectContext: true
 inheritSkills: true
-advertise: true
 provenance:
   generatedBy: pi-claude-marketplace
   sourcePlugin: acme
@@ -1015,7 +1009,6 @@ excludeTools: mcp__plugin_acme_db__drop
 systemPromptMode: replace
 inheritProjectContext: true
 inheritSkills: false
-advertise: true
 provenance:
   generatedBy: pi-claude-marketplace
   sourcePlugin: acme
@@ -1078,7 +1071,6 @@ tools: write
 systemPromptMode: replace
 inheritProjectContext: true
 inheritSkills: false
-advertise: true
 provenance:
   generatedBy: pi-claude-marketplace
   sourcePlugin: acme
@@ -1100,7 +1092,7 @@ Body lacks its final newline.
   });
 
   for (const inheritSkills of [true, false]) {
-    test(`D-CF4-14 advertises an agent that inherits skills: ${inheritSkills}`, () => {
+    test(`writes inheritSkills: ${inheritSkills} for the agent`, () => {
       // arrange
       const expectedAgentFile = `---
 name: acme:bot
@@ -1108,7 +1100,6 @@ description: d
 systemPromptMode: replace
 inheritProjectContext: true
 inheritSkills: ${inheritSkills}
-advertise: true
 provenance:
   generatedBy: pi-claude-marketplace
   sourcePlugin: acme
@@ -1142,7 +1133,7 @@ Body.
   }
 
   for (const launchAsync of [true, false]) {
-    test(`D-CF4-05 writes async: ${launchAsync} right after the advertise line`, () => {
+    test(`D-CF4-05 writes async: ${launchAsync} right after the inheritSkills line`, () => {
       // arrange
       const expectedAgentFile = `---
 name: acme:bot
@@ -1150,7 +1141,6 @@ description: d
 systemPromptMode: replace
 inheritProjectContext: true
 inheritSkills: false
-advertise: true
 async: ${launchAsync}
 provenance:
   generatedBy: pi-claude-marketplace
@@ -1200,7 +1190,6 @@ description: d
 systemPromptMode: replace
 inheritProjectContext: true
 inheritSkills: false
-advertise: true
 async: true
 memory:
   scope: ${scope}
@@ -1272,7 +1261,6 @@ tools: read,mcp:plugin_acme_db/query
 systemPromptMode: replace
 inheritProjectContext: true
 inheritSkills: false
-advertise: true
 async: true
 provenance:
   generatedBy: pi-claude-marketplace
@@ -1320,4 +1308,137 @@ provenance:
       assert.strictEqual(agentFile, expectedFrontmatter + expectedBody);
     });
   }
+});
+
+/** The fields of a generated agent whose grants the readers and writers below take. */
+function grantedAgent(
+  name: string,
+  tools: readonly [string, ...string[]],
+  warnings: readonly string[],
+): Parameters<typeof emitGeneratedAgentFrontmatter>[0] {
+  return {
+    frontmatter: {
+      name,
+      description: "Runs tools.\ntools: every one\nprovenance:",
+      tools,
+      excludeTools: ["mcp__plugin_acme_db__drop", "mcp__plugin_acme_db_"],
+      skills: [],
+      inheritSkills: false,
+      async: true,
+    },
+    provenance: {
+      pluginName: "acme",
+      sourceName: "reviewer",
+      sourcePath: "agents/reviewer.md",
+      droppedFields: [],
+      droppedTools: ["WebFetch"],
+      warnings: [...warnings],
+    },
+  };
+}
+
+describe("readGeneratedAgentGrants", () => {
+  for (const { label, name } of [
+    { label: "a plain name", name: "acme:reviewer" },
+    { label: "a name in quote marks", name: "acme:Reviewer: code" },
+    { label: "a name that holds a quote mark", name: 'acme:the "best" one' },
+  ]) {
+    test(`D-PO5-04: gives the name, the tools, and the excluded tools of a block with ${label}`, () => {
+      // arrange
+      const block = emitGeneratedAgentFrontmatter(
+        grantedAgent(name, ["read", "mcp:plugin_acme_db_"], []),
+      );
+
+      // act
+      const grants = readGeneratedAgentGrants(block);
+
+      // assert
+      assert.deepStrictEqual(grants, {
+        name,
+        tools: ["read", "mcp:plugin_acme_db_"],
+        excludeTools: ["mcp__plugin_acme_db__drop", "mcp__plugin_acme_db_"],
+      });
+    });
+  }
+
+  test("D-PO5-04: gives no tools list for an agent without one", () => {
+    // act
+    const grants = readGeneratedAgentGrants("---\nname: acme:reviewer\nprovenance:\n---\n");
+
+    // assert
+    assert.deepStrictEqual(grants, { name: "acme:reviewer", tools: undefined, excludeTools: [] });
+  });
+
+  test("AG-4: gives nothing for a text that is no generated block", () => {
+    // act
+    const grants = readGeneratedAgentGrants("name: acme:reviewer\ntools: read\n");
+
+    // assert
+    assert.deepStrictEqual(grants, { name: "", tools: undefined, excludeTools: [] });
+  });
+});
+
+describe("withGeneratedAgentGrants", () => {
+  for (const { label, warnings } of [
+    { label: "no warning", warnings: [] },
+    { label: "two warnings", warnings: ["first warning", "second: warning"] },
+  ]) {
+    test(`D-PO5-04: writes the bytes of the emitter for other tools and more warnings, from a block with ${label}`, () => {
+      // arrange
+      const block = emitGeneratedAgentFrontmatter(
+        grantedAgent("acme:reviewer", ["read", "mcp:plugin_acme_db_/query"], warnings),
+      );
+
+      // act
+      const changed = withGeneratedAgentGrants(
+        block,
+        ["read"],
+        ["a line\nbreak: and a colon", "last warning"],
+      );
+
+      // assert
+      assert.strictEqual(
+        changed,
+        emitGeneratedAgentFrontmatter(
+          grantedAgent(
+            "acme:reviewer",
+            ["read"],
+            [...warnings, "a line\nbreak: and a colon", "last warning"],
+          ),
+        ),
+      );
+    });
+
+    test(`D-PO5-04: gives back a block with ${label} when neither its tools nor its warnings change`, () => {
+      // arrange
+      const block = emitGeneratedAgentFrontmatter(
+        grantedAgent("acme:reviewer", ["read", "mcp:plugin_acme_db_"], warnings),
+      );
+
+      // act
+      const unchanged = withGeneratedAgentGrants(block, ["read", "mcp:plugin_acme_db_"], []);
+
+      // assert
+      assert.strictEqual(unchanged, block);
+    });
+  }
+
+  test("T-07-05: keeps a warning with a line break and a colon as one item of the list", () => {
+    // arrange
+    const block = emitGeneratedAgentFrontmatter(grantedAgent("acme:reviewer", ["read"], []));
+
+    // act
+    const changed = withGeneratedAgentGrants(block, ["read"], ["a line\nbreak: and a colon"]);
+
+    // assert
+    assert.deepStrictEqual(parseFrontmatter(changed).frontmatter.provenance, {
+      generatedBy: "pi-claude-marketplace",
+      sourcePlugin: "acme",
+      sourceAgent: "reviewer",
+      sourcePath: "agents/reviewer.md",
+      droppedFields: [],
+      droppedTools: ["WebFetch"],
+      warnings: ["a line break: and a colon"],
+    });
+  });
 });

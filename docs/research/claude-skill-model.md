@@ -1,5 +1,7 @@
 # Claude Code skill model -- evidence
 
+This report is from 2026-12-16. The parity ledger under `docs/parity/` holds the current state.
+
 This file records what Claude Code does with a skill or command whose frontmatter sets `model`: which starts switch the model, which values name which model, what the user and the model see, and which hooks run. It also records what Pi 1.9.1 and pi-subagents 0.89.2 give an extension for the same work. The extension follows it in `extensions/pi-claude-marketplace/domain/claude-model.ts` (the rule from a value to a Pi model), `extensions/pi-claude-marketplace/edge/run-model.ts` (the resolve and its warning), the run record of `extensions/pi-claude-marketplace/orchestrators/run-settings/` (the switch, the return, and the heal after a crash), the hooks bridge, which runs no hook for the extension's own switch, and the fork code, which gives the child the skill's model (FMRUN-05, D-RG7-01 to D-RG7-07). The compatibility rules are in [`docs/skills-commands-compatibility.md`](../skills-commands-compatibility.md#model).
 
 ## Source

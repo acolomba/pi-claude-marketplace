@@ -25,6 +25,36 @@ Feature: Plugin update
       | marketplace name | marketplace scope | id            | name | status  | reasons | scope   | from  | to    |
       | fixtures         | project           | demo@fixtures | demo | updated |         | project | 1.0.0 | 1.1.0 |
 
+  Scenario: Updating a plugin keeps the files in its CLAUDE_PLUGIN_DATA directory
+    Given the published plugin "demo" of the marketplace "fixtures" has the skill "notes" described as "Reads the notes." with this body:
+      """
+      Read ${CLAUDE_PLUGIN_DATA}/notes.txt.
+      """
+    Given the data directory of "demo@fixtures" in the project scope holds the file "notes.txt" with the text "Kept by the user."
+    Given the marketplace "fixtures" offers these plugins:
+      | name | version |
+      | demo | 1.1.0   |
+    When the user runs "/claude:plugin update demo@fixtures --scope project"
+    Then the result has these fields:
+      | kind         | cascade |
+      | severity     | info    |
+      | needs reload | true    |
+    Then the result lists these plugins:
+      | marketplace name | marketplace scope | id            | name | status  | reasons | scope   | from  | to    |
+      | fixtures         | project           | demo@fixtures | demo | updated |         | project | 1.0.0 | 1.1.0 |
+    Then the data directory of "demo@fixtures" in the project scope holds these files:
+      | file      | text              |
+      | notes.txt | Kept by the user. |
+
+  Scenario: Update completes its flags
+    When the user requests plugin completions for "update -"
+    Then the plugin completion set for "update -" contains these suggestions:
+      | label       | value                 | description                                                                                      |
+      | --scope     | "update --scope "     | Scope: user or project                                                                           |
+      | --map-model | "update --map-model " | Accepted, but has no effect: an agent runs on the model of its file                              |
+      | --partial   | "update --partial "   | Install over collisions and unsupported components (not unavailable)                             |
+      | --local     | "update --local "     | Write to the local config (claude-plugins.local.json), not the base config (claude-plugins.json) |
+
   Scenario: Updating to a version with a prompt hook on SessionStart names the hook type mismatch
     Given the marketplace "fixtures" offers these plugins:
       | name | version |
@@ -172,6 +202,25 @@ Feature: Plugin update
     Then the result lists these plugins:
       | marketplace name | marketplace scope | id            | name | status  | reasons    | scope   |
       | fixtures         | project           | demo@fixtures | demo | skipped | up-to-date | project |
+
+  Scenario: Updating a plugin whose files changed under the same version skips it and keeps the installed files
+    Given the published plugin "demo" of the marketplace "fixtures" has the file "skills/demo-skill/SKILL.md" with this text:
+      """
+      ---
+      name: demo-skill
+      description: An edited skill of demo 1.0.0.
+      ---
+
+      Edited.
+      """
+    When the user runs "/claude:plugin update demo@fixtures --scope project"
+    Then the result lists these plugins:
+      | marketplace name | marketplace scope | id            | name | status  | reasons    | scope   |
+      | fixtures         | project           | demo@fixtures | demo | skipped | up-to-date | project |
+    When the user reloads pi
+    Then the session offers these skills:
+      | command           | description            |
+      | /skill:demo-skill | A skill of demo 1.0.0. |
 
   Scenario: Updating a plugin that is not installed fails as not installed and changes nothing
     Given the marketplace "fixtures" offers these plugins:

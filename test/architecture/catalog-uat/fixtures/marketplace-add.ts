@@ -162,7 +162,7 @@ export const MARKETPLACE_ADD_FIXTURES: FixtureMap = {
         cardinality: "single",
         marketplaces: [
           {
-            name: "git@github.com:foo/bar.git",
+            name: "ssh://github.com/foo/bar.git",
             scope: "user",
             status: "failed",
             severity: "error",

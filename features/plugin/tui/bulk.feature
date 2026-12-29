@@ -89,7 +89,6 @@ Feature: Plugin TUI bulk
       User
       Configurations: (x) All  ( ) Local only
       [ ] Partial (omit unsupported components)
-      [ ] Map model (Claude to Pi)
       """
     When the user presses "Enter" in the plugin browser
     Then the plugin browser shows these rows:
@@ -157,7 +156,6 @@ Feature: Plugin TUI bulk
       Scope: User (all projects)
       ❯ Configurations: (x) All  ( ) Local only
       [ ] Partial (omit unsupported components)
-      [ ] Map model (Claude to Pi)
       Update
       """
     When the user presses "Down Space End Enter" in the plugin browser
@@ -189,7 +187,6 @@ Feature: Plugin TUI bulk
       Scope: User (all projects)
       ❯ Configurations: (x) All  ( ) Local only
       [ ] Partial (omit unsupported components)
-      [ ] Map model (Claude to Pi)
       Update
       Changes applied. Reload now ^R
       """
@@ -238,7 +235,6 @@ Feature: Plugin TUI bulk
       User
       ❯ Configurations: ( ) All  (x) Local only
       [ ] Partial (omit unsupported components)
-      [ ] Map model (Claude to Pi)
       """
     When the user presses "Home Enter" in the plugin browser
     Then the plugin browser shows these rows:
@@ -883,7 +879,7 @@ Feature: Plugin TUI bulk
       { "name": "opt", "userConfig": { "key": { "type": "string", "title": "Key", "description": "The key.", "required": true } } }
       """
     Given the marketplace "tools" is added to the project scope
-    Given the user has run "/claude:plugin install opt@tools --scope project --partial"
+    Given the user has run "/claude:plugin install opt@tools --scope project"
     Given the marketplace "tools" offers these plugins:
       | name | version |
       | opt  | 2.0.0   |
@@ -907,7 +903,7 @@ Feature: Plugin TUI bulk
       """
       ‹ Message
       Reinstalled 1 plugin.
-      opt@tools [project]: 1.0.0 → 2.0.0 (options not set).
+      opt@tools [project]: 1.0.0 → 2.0.0.
       Scope: [project] [user]
       /claude:plugin reinstall
       ❯ Dismiss message

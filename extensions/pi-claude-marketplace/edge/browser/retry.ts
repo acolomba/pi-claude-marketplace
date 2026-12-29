@@ -268,7 +268,7 @@ function remainingChanges(
   unfinished: NonNullable<Message["unfinished"]>,
   markets: readonly MarketplaceEntry[],
 ): Selection | undefined {
-  const { action, local, partial, mapModel, keepData } = selection;
+  const { action, local, partial, keepData } = selection;
   const only = unfinished.filter(isTypable).flatMap(({ plugin, marketplace, scope }) => {
     const market = marketIn(markets, marketplace, scope);
     const entry = entryOf(market, plugin);
@@ -280,7 +280,6 @@ function remainingChanges(
       scope,
       ...(isLocal && { local: true }),
       ...(partial && { partial }),
-      ...(mapModel && { mapModel }),
       ...(keepData && { keepData }),
     };
     const isLeft = (!local || isLocal) && isPending(markets, command);

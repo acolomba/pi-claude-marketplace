@@ -608,10 +608,15 @@ export interface PluginDisableFailedOutcome extends PluginOutcomeBase {
  * DLS-01: the same row reports an enabled plugin its marketplace no longer
  * lists, with `not in manifest` and upstream's `plugin-not-found` words as the
  * cause (`delisted-plugins.ts`), whether or not the walk could read it.
+ *
+ * D-PG10-25 / D-PO1-08: the same row reports an enabled plugin whose recorded
+ * options do not parse or whose saved values cannot be read, with `unreadable`,
+ * and one with a saved value that does not fit its option, with `invalid
+ * options`. No cause holds a saved value.
  */
 export interface PluginDeclarerUnreadableOutcome extends PluginOutcomeBase {
   readonly kind: "plugin-declarer-unreadable";
-  readonly reason: DeclarerReadFailure;
+  readonly reason: DeclarerReadFailure | "invalid options";
   readonly cause: Error;
 }
 

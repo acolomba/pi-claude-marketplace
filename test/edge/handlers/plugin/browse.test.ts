@@ -1047,13 +1047,13 @@ test("PBL-01: dispatches the options of the form in the order of the typed comma
   const browser = await mount(await seedOffer(t), { pluginInfo: inspect, install });
   await browser.choose();
   await browser.choose();
-  browser.press(home, right, down, " ", down, " ", end);
+  browser.press(home, right, down, " ", end);
 
   // act
   await browser.choose();
 
   // assert
-  assert.deepStrictEqual(calls, ["alpha@official --scope project --local --partial --map-model"]);
+  assert.deepStrictEqual(calls, ["alpha@official --scope project --local --partial"]);
   await browser.close();
 });
 
@@ -1753,11 +1753,6 @@ for (const { title, reasons, notes } of [
     reasons: ["unsupported hooks", "lsp"],
     notes: "Omitted: lsp, unsupported hooks. Also enabled: a@official.",
   },
-  {
-    title: "names an option without a value",
-    reasons: ["options not set"],
-    notes: "Some options are not set. Also enabled: a@official.",
-  },
 ] as const) {
   test("PBL-06: the result of an enable " + title, async (t) => {
     // act
@@ -1816,7 +1811,7 @@ const updatedRow = {
 test("PBL-07: an update runs with the options of its form, in the order of the typed command", async (t) => {
   // arrange
   const offer = { status: "partially-available", reasons: ["lsp"] } as const;
-  const keys = [home, " ", down, " ", end];
+  const keys = [home, " ", end];
 
   // act
   const { calls } = await updateOfAlpha(t, [updatedRow], keys, infoOf({ offer }));
@@ -1824,7 +1819,7 @@ test("PBL-07: an update runs with the options of its form, in the order of the t
   // assert
   const row = { name: "alpha", componentsResolved: true, components: {}, ...offer };
   assert.deepStrictEqual(calls, [
-    ["alpha@official --scope project --partial --map-model", { shownOffer: { row } }],
+    ["alpha@official --scope project --partial", { shownOffer: { row } }],
   ]);
 });
 
@@ -1918,8 +1913,8 @@ for (const { title, keys, args } of [
   },
   {
     title: "User with every option",
-    keys: [...toEverything, end, " ", up, " ", up, " ", up],
-    args: "--scope user --local --partial --map-model",
+    keys: [...toEverything, end, " ", up, " ", up],
+    args: "--scope user --local --partial",
   },
   {
     title: "a marketplace",
@@ -1928,8 +1923,8 @@ for (const { title, keys, args } of [
   },
   {
     title: "a marketplace with every option",
-    keys: [...toOfficial, " ", down, " ", down, " ", end],
-    args: "@official --scope project --local --partial --map-model",
+    keys: [...toOfficial, " ", down, " ", end],
+    args: "@official --scope project --local --partial",
   },
 ]) {
   test("PBL-07: an update of " + title + " gets its exact words and no shown offer", async (t) => {
@@ -2207,10 +2202,10 @@ for (const { title, selection, row, words, given } of [
     given: ["onProgress"],
   },
   {
-    title: "an update with both options",
-    selection: { action: "update", partial: true, mapModel: true },
+    title: "an update with Partial",
+    selection: { action: "update", partial: true },
     row: updatedTo2,
-    words: " --partial --map-model",
+    words: " --partial",
     given: ["onProgress"],
   },
   {
@@ -3035,11 +3030,6 @@ for (const { title, row, expected } of [
       "✓ Reinstalled alpha: 1.0.0 → 2.0.0. Unsupported content left out; see Info. Data kept.",
   },
   {
-    title: "that an option has no value",
-    row: { ...reinstalledRow, reasons: ["options not set"] },
-    expected: "✓ Reinstalled alpha. Some options are not set.",
-  },
-  {
     title: "the other reasons of its row after the data",
     row: { ...reinstalledRow, reasons: ["dependency enabled", "data kept"] },
     expected: "✓ Reinstalled alpha. Data kept. dependency enabled",
@@ -3543,29 +3533,15 @@ for (const { row, others, lines, isError, reload, mayRetry = false } of [
     row: {
       name: "alpha",
       status: "partially-installed",
-      reasons: ["options not set", "requires pi-subagents", "unsupported mcp", "unsupported hooks"],
+      reasons: ["requires pi-subagents", "unsupported mcp", "unsupported hooks"],
       severity: "warning",
       needsReload: true,
       dependencies: [],
     },
     others: [],
     lines: [
-      "Installed alpha. Omitted: unsupported hooks, unsupported mcp. Some options are not set. Running agents requires pi-subagents. Install pi-subagents to use them. ⚠ Warning hook",
+      "Installed alpha. Omitted: unsupported hooks, unsupported mcp. Running agents requires pi-subagents. Install pi-subagents to use them. ⚠ Warning hook",
     ],
-    isError: false,
-    reload: true,
-  },
-  {
-    row: {
-      name: "alpha",
-      status: "partially-installed",
-      reasons: ["options not set"],
-      severity: "warning",
-      needsReload: true,
-      dependencies: [],
-    },
-    others: [],
-    lines: ["Installed alpha. Some options are not set. ⚠ Warning hook"],
     isError: false,
     reload: true,
   },
@@ -3581,14 +3557,14 @@ for (const { row, others, lines, isError, reload, mayRetry = false } of [
       {
         name: "beta",
         status: "partially-installed",
-        reasons: ["unsupported hooks", "lsp", "options not set", "requires pi-subagents"],
+        reasons: ["unsupported hooks", "lsp", "requires pi-subagents"],
         severity: "warning",
         needsReload: true,
         dependencies: [],
       },
     ],
     lines: [
-      "Installed alpha. beta@official: Omitted: lsp, unsupported hooks. Some options are not set. Running agents requires pi-subagents. Install pi-subagents to use them. ⚠ Warning hook",
+      "Installed alpha. beta@official: Omitted: lsp, unsupported hooks. Running agents requires pi-subagents. Install pi-subagents to use them. ⚠ Warning hook",
     ],
     isError: false,
     reload: true,
@@ -5300,7 +5276,7 @@ for (const scope of ["project", "user"] as const) {
 
       const session = createBrowserSession();
       const browser = await mount(cwd, { pluginInfo, install }, undefined, undefined, session);
-      browser.press(" ", down, " ", "i", end, up, up, up, " ", end);
+      browser.press(" ", down, " ", "i", end, up, up, " ", end);
 
       // act
       await browser.choose();

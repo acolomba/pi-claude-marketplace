@@ -1,5 +1,7 @@
 # Goldfish Review Report: Stage 6 (Comprehension Test)
 
+This report is from 2026-11-11. The parity ledger under `docs/parity/` holds the current state.
+
 ## What this proposes
 
 The document lists the differences found on 2026-11-11 between what Claude Code 2.1.322 does with a plugin and what `pi-claude-marketplace` does with the same plugin on the Pi coding agent. Each difference that can be closed is written as a requirement with an ID, a priority (P0 to P3), a size, and usually an upstream / today / enabler / requirement / acceptance breakdown. Around these it places 22 maintainer decisions to answer first, 11 live-run checks ("spikes") because nothing was run live, change requests for Pi and three companion extensions, a table of wrong statements in the project's own records, and a suggested four-milestone grouping. Nothing in it is approved or scheduled; it is input for planning.

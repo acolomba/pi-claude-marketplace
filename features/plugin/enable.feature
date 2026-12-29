@@ -18,7 +18,7 @@ Feature: Plugin enable
       | lib  | 1.2.0   |              |
     Given the published plugin "app" of the marketplace "fixtures" has these agents:
       | file      | name   | description          | model  | body             |
-      | helper.md | helper | Helps with the task. | sonnet | Answer the task. |
+      | helper.md | helper | Helps with the task. | opus   | Answer the task. |
     Given the published plugin "lib" of the marketplace "fixtures" has these agents:
       | file      | name   | description          | model  | body             |
       | helper.md | helper | Helps with the task. | sonnet | Answer the task. |
@@ -53,12 +53,10 @@ Feature: Plugin enable
       name: app:helper
       description: Helps with the task.
       aliases: pi-claude-marketplace-app-helper
-      model: claude-sonnet-5-5
       allowNestedSubagents: true
       systemPromptMode: replace
       inheritProjectContext: true
       inheritSkills: true
-      advertise: true
       provenance:
         generatedBy: pi-claude-marketplace
         sourcePlugin: app
@@ -82,12 +80,12 @@ Feature: Plugin enable
       systemPromptMode: replace
       inheritProjectContext: true
       inheritSkills: true
-      advertise: true
       provenance:
         generatedBy: pi-claude-marketplace
         sourcePlugin: lib
         sourceAgent: helper
         sourcePath: {home}/marketplaces/fixtures/plugins/lib/agents/helper.md
+        originalModel: sonnet
         droppedFields: []
         droppedTools: []
         warnings: []
@@ -105,12 +103,12 @@ Feature: Plugin enable
       systemPromptMode: replace
       inheritProjectContext: true
       inheritSkills: true
-      advertise: true
       provenance:
         generatedBy: pi-claude-marketplace
         sourcePlugin: app
         sourceAgent: helper
         sourcePath: {home}/marketplaces/fixtures/plugins/app/agents/helper.md
+        originalModel: opus
         droppedFields: []
         droppedTools: []
         warnings: []
@@ -119,7 +117,7 @@ Feature: Plugin enable
       Answer the task.
       """
 
-  Scenario: Reinstall clears the model mapping for later enables
+  Scenario: An agent keeps its model after reinstall, disable and enable
     Given the published plugin "demo" of the marketplace "fixtures" has these agents:
       | file      | name   | description          | model  | body             |
       | helper.md | helper | Helps with the task. | sonnet | Answer the task. |
@@ -138,12 +136,12 @@ Feature: Plugin enable
       systemPromptMode: replace
       inheritProjectContext: true
       inheritSkills: true
-      advertise: true
       provenance:
         generatedBy: pi-claude-marketplace
         sourcePlugin: demo
         sourceAgent: helper
         sourcePath: {home}/marketplaces/fixtures/plugins/demo/agents/helper.md
+        originalModel: sonnet
         droppedFields: []
         droppedTools: []
         warnings: []

@@ -697,7 +697,7 @@ Feature: Slash command manifest forms
       | 1    | user | Beta inline body x |
 
   Scenario: A command map entry's model runs the command on that model
-    Given pi runs with the scripted model and the extra model "claude-opus-5-5"
+    Given pi runs with the scripted model and the extra models "claude-opus-5-5" and "claude-opus-5-6"
     Given the marketplace "fixtures" is published as a dir source
     Given the marketplace "fixtures" offers these plugins:
       | name | version |
@@ -727,7 +727,7 @@ Feature: Slash command manifest forms
     When the user prompts "/demo:alpha"
     Then the model calls run on these models:
       | call | model                |
-      | 1    | faux/claude-opus-5-5 |
+      | 1    | faux/claude-opus-5-6 |
 
   Scenario: A command map entry's argument hint is shown in pi's terminal menu
     Given the marketplace "fixtures" is published as a dir source

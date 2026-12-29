@@ -5,7 +5,6 @@ import path from "node:path";
 import test from "node:test";
 
 import { pathSource } from "../../../extensions/pi-claude-marketplace/domain/source.ts";
-import { resolveOptions } from "../../../extensions/pi-claude-marketplace/domain/user-config.ts";
 import { cascadeUnstagePlugin } from "../../../extensions/pi-claude-marketplace/orchestrators/marketplace/shared.ts";
 import { probeDependencyTags } from "../../../extensions/pi-claude-marketplace/orchestrators/plugin/dependency-tag-probe.ts";
 import {
@@ -151,7 +150,9 @@ async function seedMarketplace(
       name,
       // The ENTRY decides where a constrained member's tags are read from; a
       // dependency declaration can name a version and never a source.
-      source: gitSourced.includes(name) ? GIT_SOURCE_URL : `./plugins/${name}`,
+      source: gitSourced.includes(name)
+        ? { source: "url", url: GIT_SOURCE_URL }
+        : `./plugins/${name}`,
     })),
   });
   await writeFile(manifestPath, manifestText);
@@ -479,7 +480,7 @@ test("a materialized member's outcome carries what its own ledger summary report
       declaresWorkflows: false,
       pluginRoot: path.join(environment.cwd, "bar-root"),
       hasStagedHooks: true,
-      options: resolveOptions(undefined),
+      userConfig: undefined,
       discoveryWarnings: [
         {
           kind: "discovery",
@@ -500,7 +501,7 @@ test("a materialized member's outcome carries what its own ledger summary report
       declaresWorkflows: false,
       pluginRoot: path.join(environment.cwd, "unmaterialized"),
       hasStagedHooks: false,
-      options: resolveOptions(undefined),
+      userConfig: undefined,
       fellBackToCurrentCopy: false,
       reEnabledFromRecord: false,
     },
@@ -603,7 +604,7 @@ for (const { label, needs, needsNot, declared = { declaresAgents: true } } of ME
       declaresWorkflows: false,
       pluginRoot: path.join(environment.cwd, "unmaterialized"),
       hasStagedHooks: false,
-      options: resolveOptions(undefined),
+      userConfig: undefined,
       fellBackToCurrentCopy: false,
       reEnabledFromRecord: false,
     };
@@ -626,7 +627,7 @@ for (const { label, needs, needsNot, declared = { declaresAgents: true } } of ME
   });
 }
 
-test("D-PG10-10 each materialized member carries the options of its own resolution", async (t) => {
+test("D-PG10-10 each materialized member carries the userConfig that its own resolution declares", async (t) => {
   // arrange
   const environment = await createHermeticEnvironment(t, "install-cascade-options-");
   const state = await seedMarketplace(environment.cwd, ["bar", "foo"]);
@@ -665,10 +666,10 @@ test("D-PG10-10 each materialized member carries the options of its own resoluti
   // assert
   assert.strictEqual(cascade.kind, "installed");
   assert.deepStrictEqual(
-    cascade.members.map(({ key, options }) => ({ key, options })),
+    cascade.members.map(({ key, userConfig }) => ({ key, userConfig })),
     [
-      { key: `bar@${MARKETPLACE}`, options: resolveOptions(declaredUserConfig) },
-      { key: `foo@${MARKETPLACE}`, options: resolveOptions(undefined) },
+      { key: `bar@${MARKETPLACE}`, userConfig: declaredUserConfig },
+      { key: `foo@${MARKETPLACE}`, userConfig: undefined },
     ],
   );
 });
@@ -2582,40 +2583,48 @@ test("TAGS-02 a cascade run's member outcomes carry fellBackToCurrentCopy per me
   );
 });
 
-test("RESV-03 a constrained dependency whose marketplace entry is npm-sourced reports no matching tag", async (t) => {
-  // arrange: neither git-backed nor path -- the fallthrough absent arm of
-  // resolveMemberTagSource.
-  const environment = await createHermeticEnvironment(t, "install-cascade-npm-source-");
-  const state = await seedMarketplace(environment.cwd, ["bar", "foo"]);
-  await overwriteManifestPluginSource(environment.cwd, "bar", { source: "npm", package: "bar" });
-  const locations = locationsFor("project", environment.cwd);
+for (const { label, source } of [
+  { label: "an npm source", source: { source: "npm", package: "bar" } },
+  { label: "a text source with no leading ./", source: "acme/bar" },
+]) {
+  test(`RESV-03 a constrained dependency whose marketplace entry has ${label} makes no tag query and reports no matching tag`, async (t) => {
+    // arrange: neither git-backed nor path -- the fallthrough absent arm of
+    // resolveMemberTagSource.
+    const environment = await createHermeticEnvironment(t, "install-cascade-untagged-source-");
+    const state = await seedMarketplace(environment.cwd, ["bar", "foo"]);
+    await overwriteManifestPluginSource(environment.cwd, "bar", source);
+    const locations = locationsFor("project", environment.cwd);
+    const seen: DependencyTagProbeOptions[] = [];
 
-  // act
-  const cascade = await runInstallCascade({
-    state,
-    locations,
-    rootKey: `foo@${MARKETPLACE}`,
-    lookup: catalog({
-      [`foo@${MARKETPLACE}`]: [{ name: "bar", version: "^1.0.0" }],
-      [`bar@${MARKETPLACE}`]: [],
-    }),
-    ledgerOptionsFor: ledgerOptionsFor(environment.cwd),
-    rootAllowedMarketplaces: new Set<string>(),
-    installedKeys: new Set(),
-    knownMarketplaces: new Set([MARKETPLACE]),
-  });
+    // act
+    const cascade = await runInstallCascade({
+      state,
+      locations,
+      rootKey: `foo@${MARKETPLACE}`,
+      lookup: catalog({
+        [`foo@${MARKETPLACE}`]: [{ name: "bar", version: "^1.0.0" }],
+        [`bar@${MARKETPLACE}`]: [],
+      }),
+      ledgerOptionsFor: ledgerOptionsFor(environment.cwd),
+      rootAllowedMarketplaces: new Set<string>(),
+      installedKeys: new Set(),
+      knownMarketplaces: new Set([MARKETPLACE]),
+      tagProbe: tagProbeAnswering({ kind: "no-matching-tag" }, seen),
+    });
 
-  // assert
-  assert.deepStrictEqual(cascade, {
-    kind: "constraint-failed",
-    failure: {
-      kind: "no-matching-tag",
-      key: `bar@${MARKETPLACE}`,
-      range: "^1.0.0",
-      unmaterialized: [],
-    },
+    // assert
+    assert.deepStrictEqual(cascade, {
+      kind: "constraint-failed",
+      failure: {
+        kind: "no-matching-tag",
+        key: `bar@${MARKETPLACE}`,
+        range: "^1.0.0",
+        unmaterialized: [],
+      },
+    });
+    assert.deepStrictEqual(seen, []);
   });
-});
+}
 
 test("TAGS-02 a path-source member's local tag-listing failure resolves anyway, not a cascade failure", async (t) => {
   // arrange: a local tag-listing read failure takes the SAME fallback arm the

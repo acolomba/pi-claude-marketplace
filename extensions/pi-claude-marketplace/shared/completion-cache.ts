@@ -80,7 +80,6 @@ const PLUGIN_FACT_SCHEMA = Type.Union([
           Type.Literal("invalid manifest"),
           Type.Literal("lsp"),
           Type.Literal("malformed mcp"),
-          Type.Literal("options not set"),
           Type.Literal("source missing"),
           Type.Literal("unreadable manifest"),
           Type.Literal("unsupported component"),
@@ -104,7 +103,7 @@ const PLUGIN_FACT_SCHEMA = Type.Union([
 export type PluginFact = Type.Static<typeof PLUGIN_FACT_SCHEMA>;
 
 const PLUGIN_FACTS_FILE_SCHEMA = Type.Object({
-  schemaVersion: Type.Literal(9),
+  schemaVersion: Type.Literal(10),
   checkedAt: Type.Number(),
   stamp: Type.String(),
   // The record must be closed: an open one accepts a key that its pattern refuses.
@@ -228,7 +227,7 @@ async function readPluginFactsFile(filePath: string): Promise<PluginFactsEntry |
 async function writePluginFactsFile(filePath: string, entry: PluginFactsEntry): Promise<void> {
   try {
     await writeCacheJson(filePath, {
-      schemaVersion: 9 as const,
+      schemaVersion: 10 as const,
       checkedAt: entry.checkedAt,
       stamp: entry.stamp,
       facts: Object.fromEntries(entry.facts),

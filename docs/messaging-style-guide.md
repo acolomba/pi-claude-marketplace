@@ -65,10 +65,11 @@ The discriminated union and the per-variant field carve-outs are the binding com
 | `partially-upgradable` | required  | absent         | optional  | optional |
 | `partially-available`  | required  | absent         | optional  | absent   |
 | `remote`               | optional  | absent         | optional  | absent   |
+| `configured`           | optional  | absent         | optional  | optional |
 
 Two fields are narrower than a column and stay as bullets:
 
-- `cause?: Error` on `failed | manual recovery` (SNM-10), and as a remedy or disclosure line on the realized `disabled`, `uninstalled`, `updated`, `reinstalled`, and `partially-installed` rows and on the `skipped` row of update, reinstall, and uninstall: an `updated`, `reinstalled`, or `partially-installed` row carries it when a dependent's range chose what landed (D-10-13).
+- `cause?: Error` on `failed | manual recovery` (SNM-10), and as a remedy or disclosure line on the realized `disabled`, `uninstalled`, `configured`, `updated`, `reinstalled`, and `partially-installed` rows and on the `skipped` row of update, reinstall, and uninstall: an `updated`, `reinstalled`, or `partially-installed` row carries it when a dependent's range chose what landed (D-10-13), and a `configured` row carries it when an entry of `mcp-adapter.json` could not be brought up to date after the save (D-PO1-07).
 - `rollbackPartial?: readonly { phase: string; cause?: Error }[]` on `failed` only (SNM-09).
 
 Why the cells fall where they do:

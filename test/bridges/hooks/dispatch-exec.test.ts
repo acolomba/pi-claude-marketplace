@@ -521,6 +521,7 @@ function makeEntry(
     readonly async?: unknown;
     readonly onFailure?: string;
     readonly origin?: RoutingEntry["origin"];
+    readonly options?: RoutingEntry["options"];
   } = {},
 ): RoutingEntry {
   const handlerDecl = {
@@ -546,7 +547,7 @@ function makeEntry(
     declarationIndex: 4,
     origin: input.origin ?? PLUGIN_HOOK_ORIGIN,
     ifPredicate: MATCH_ALL_IF,
-    options: resolveOptions(undefined),
+    options: input.options ?? resolveOptions(undefined),
   };
 }
 
@@ -2021,10 +2022,12 @@ test("blocks a hook that cannot start when onFailure is block", async (t) => {
 });
 
 const UNSET_TOKEN_MESSAGE =
-  `Plugin option "token" isn't set. Open /plugin manage to configure it, or check that ` +
-  `the plugin's userConfig schema declares "token".`;
+  `Plugin option "token" isn't set. /claude:plugin configure cannot save token, because the ` +
+  "plugin does not declare it. You can write or correct the value by hand in the entry of " +
+  `dispatch-plugin@dispatch-marketplace in "pluginConfigs" in the user's claude-plugins.json, ` +
+  "and then run /reload.";
 
-test("D-PG10-08: fails an exec-form hook that names an unset option without spawning it", async (t) => {
+test("D-PO3-04: fails an exec-form hook that names an unset option without spawning it", async (t) => {
   // arrange
   const runtime = createHooksRuntime();
   const caseRoot = await makeCaseRoot(t, "dispatch-exec-unset-option-");
@@ -2050,7 +2053,7 @@ test("D-PG10-08: fails an exec-form hook that names an unset option without spaw
   assert.deepStrictEqual(processBoundary.calls, []);
 });
 
-test("D-PG10-08: blocks an exec-form hook that names an unset option when onFailure is block", async (t) => {
+test("D-PO3-04: blocks an exec-form hook that names an unset option when onFailure is block", async (t) => {
   // arrange
   const runtime = createHooksRuntime();
   const caseRoot = await makeCaseRoot(t, "dispatch-exec-unset-option-block-");
@@ -2868,11 +2871,12 @@ describe("PostCompact runs (D-BG-503)", () => {
 function throwingSpawn(
   t: import("node:test").TestContext,
   message = "The argument 'file' must be a string without null bytes",
+  code?: string,
 ): typeof spawn {
   return t.mock.fn(
     new Proxy(spawn, {
       apply(): ChildProcess {
-        throw new TypeError(message);
+        throw Object.assign(new TypeError(message), code === undefined ? {} : { code });
       },
     }),
   );
@@ -2960,6 +2964,134 @@ test("settles a hook whose child cannot be spawned with the redacted spawn failu
     failure: { kind: "spawn", error: "spawn guard.sh ENOENT" },
   });
 });
+
+/** The marked value of an option that fills the program of a hook. */
+const SAVED_PROGRAM = "canary-program";
+
+/** An exec-form hook whose program is the saved value of the option `tool`. */
+const SAVED_PROGRAM_HOOK = {
+  command: "${user_config.tool}",
+  args: [],
+  options: resolveOptions(
+    { tool: { type: "string", title: "Tool", description: "The program." } },
+    { kind: "values", values: new Map([["tool", SAVED_PROGRAM]]) },
+  ),
+} satisfies Parameters<typeof makeEntry>[1];
+
+const EMITTED_START_TEXT = "spawn ${user_config.tool} ENOENT";
+
+for (const { name, claudeEvent, event, outcome } of [
+  {
+    name: "the failure",
+    claudeEvent: "PreToolUse",
+    event: { toolCallId: "call-1", toolName: "bash", input: {} },
+    outcome: { kind: "noop", failure: { kind: "spawn", error: EMITTED_START_TEXT } },
+  },
+  {
+    name: "the PostCompact run",
+    claudeEvent: "PostCompact",
+    event: POST_COMPACT_EVENT,
+    outcome: {
+      kind: "noop",
+      failure: { kind: "spawn", error: EMITTED_START_TEXT },
+      postCompactRun: { succeeded: false, output: EMITTED_START_TEXT },
+    },
+  },
+] satisfies readonly {
+  name: string;
+  claudeEvent: DispatchableEvent;
+  event: unknown;
+  outcome: HookExecResult;
+}[]) {
+  test(`D-PO1-09: names the option in ${name} when a saved program does not exist`, async (t) => {
+    // arrange
+    const errorSpy = observeDebug(t);
+    const spawnError = Object.assign(new Error(`spawn ${SAVED_PROGRAM} ENOENT`), {
+      code: "ENOENT",
+    });
+
+    // act
+    const hookOutcome = await dispatchDriven(
+      t,
+      { ...SAVED_PROGRAM_HOOK, claudeEvent },
+      (child) => {
+        child.emitError(spawnError);
+        return Promise.resolve();
+      },
+      event,
+    );
+
+    // assert
+    assert.deepStrictEqual(hookOutcome, outcome);
+    assert.deepStrictEqual(debugLines(errorSpy), [
+      `[hooks] exec: spawn error (dispatch-plugin/${claudeEvent}): ${EMITTED_START_TEXT}`,
+    ]);
+  });
+}
+
+const THROWN_START_TEXT = "spawn ${user_config.tool} ERR_INVALID_ARG_VALUE";
+
+const SAVED_PROGRAM_BLOCK = {
+  kind: "block",
+  reason: `[\${user_config.tool}]: ${ON_FAILURE_RUN}\n${THROWN_START_TEXT}`,
+  suppressOriginalPrompt: true,
+} satisfies HookExecResult;
+
+for (const { name, input, event, outcome } of [
+  {
+    name: "the failure",
+    input: { claudeEvent: "PreToolUse" },
+    event: { toolCallId: "call-1", toolName: "bash", input: {} },
+    outcome: { kind: "noop", failure: { kind: "run", error: THROWN_START_TEXT } },
+  },
+  {
+    name: "the onFailure block",
+    input: { claudeEvent: "PreToolUse", onFailure: "block" },
+    event: { toolCallId: "call-1", toolName: "bash", input: {} },
+    outcome: SAVED_PROGRAM_BLOCK,
+  },
+  {
+    name: "the PostCompact run",
+    input: { claudeEvent: "PostCompact", onFailure: "block" },
+    event: POST_COMPACT_EVENT,
+    outcome: {
+      ...SAVED_PROGRAM_BLOCK,
+      postCompactRun: { succeeded: false, output: `${ON_FAILURE_RUN}\n${THROWN_START_TEXT}` },
+    },
+  },
+] satisfies readonly {
+  name: string;
+  input: { claudeEvent: DispatchableEvent; onFailure?: string };
+  event: unknown;
+  outcome: HookExecResult;
+}[]) {
+  test(`D-PO1-09: names the option in ${name} when Node refuses a saved program`, async (t) => {
+    // arrange
+    const caseRoot = await makeCaseRoot(t, "dispatch-start-throw-");
+    const errorSpy = observeDebug(t);
+    const spawnImpl = throwingSpawn(
+      t,
+      `The argument 'file' is refused. Received '${SAVED_PROGRAM}'`,
+      "ERR_INVALID_ARG_VALUE",
+    );
+
+    // act
+    const hookOutcome = await dispatchHookExec(
+      makeEntry(caseRoot, { ...SAVED_PROGRAM_HOOK, ...input }),
+      event,
+      makeContext(caseRoot),
+      undefined,
+      createHooksRuntime(),
+      { spawnImpl },
+    );
+
+    // assert
+    assert.deepStrictEqual(hookOutcome, outcome);
+    assert.deepStrictEqual(debugLines(errorSpy), [
+      `[hooks] exec: caught (dispatch-plugin/${input.claudeEvent}): ${THROWN_START_TEXT}`,
+    ]);
+  });
+}
 
 test("settles a hook that exits 1 without onFailure with its failure (D-PG5-10)", async (t) => {
   // act
