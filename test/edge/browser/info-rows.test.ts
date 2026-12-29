@@ -98,6 +98,31 @@ describe("omissionRows", () => {
 });
 
 describe("infoRows", () => {
+  test("shows the installation's option warnings once in list order", () => {
+    // arrange
+    const entry = plugin({
+      status: "disabled",
+      installed: true,
+      reasons: ["invalid options", "ignored", "requires config"],
+    });
+    const info = unresolved({
+      status: "disabled",
+      reasons: ["invalid options", "unsupported hooks"],
+    });
+
+    // act
+    const rows = infoRows({ plugin: entry, info }, "info");
+
+    // assert
+    assert.deepStrictEqual(rows, [
+      { inspection: "◍ app@tools [project]" },
+      "Version: 1.0.0",
+      "Status: disabled {invalid options, requires config}",
+      "No description provided.",
+      { inspection: "⊘ unsupported hooks" },
+    ]);
+  });
+
   test("PBC-04: a kind with one kept and one left-out part names both", () => {
     // arrange
     const info = resolved({

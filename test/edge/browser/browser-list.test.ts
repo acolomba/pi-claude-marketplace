@@ -62,6 +62,22 @@ function market(
 }
 
 describe("plugins", () => {
+  test("reserves a second line for option warnings in a filtered list", () => {
+    // arrange
+    const app = plugin("app", {
+      installed: true,
+      status: "disabled",
+      reasons: ["requires config"],
+    });
+    const lists = createBrowserList([market([app, plugin("fmt")])]);
+
+    // act
+    const entries = lists.plugins({ ...installedOnly, query: "app" });
+
+    // assert
+    assert.deepStrictEqual(entries, [{ id: '["project","tools","app"]', record: app, tall: true }]);
+  });
+
   test("orders offers by name, then scope, then marketplace", () => {
     // arrange
     const userFmt = plugin("fmt", { scope: "user" });

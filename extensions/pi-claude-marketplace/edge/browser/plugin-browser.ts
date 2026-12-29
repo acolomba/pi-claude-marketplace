@@ -48,6 +48,7 @@ import {
   infoRows,
   marks,
   omissionRows,
+  optionStatus,
   pageNote,
   pluginId,
   shownOffer,
@@ -299,6 +300,7 @@ export interface PluginEntry {
   readonly version: string | undefined;
   readonly description: string | undefined;
   readonly status: keyof typeof marks;
+  readonly reasons?: readonly string[] | undefined;
   readonly installed: boolean;
   /** Whether its scope has it only because another plugin needs it. */
   readonly isDependency: boolean;
@@ -2018,7 +2020,11 @@ export class PluginBrowser {
       session.changed();
     }
 
-    const text = shownText(result.text);
+    let text = shownText(result.text);
+    if (result.success && (await session.view?.reread()) === false) {
+      text += " Could not refresh the browser. Close it and try again.";
+    }
+
     session.add({
       lines: [text],
       commands: [],
@@ -4721,8 +4727,12 @@ export class PluginBrowser {
       case "document":
       case "info":
         return "Info";
-      case "detail":
-        return clean(page.plugin.name);
+      case "detail": {
+        const status = optionStatus(page.plugin);
+        const name = clean(page.plugin.name);
+        return status ? cut(name, this.width - 6 - visibleWidth(status)) + " " + status : name;
+      }
+
       case "market":
       case "catalog":
         return marketTitle(page.market);
@@ -5291,6 +5301,10 @@ export class PluginBrowser {
       indent = " ".repeat(box.length);
       lines.push(prefix + head + focus(name) + this.muted(suffix));
       description = (record.description ?? "").replace(/ {2,}/gu, " ");
+      const status = optionStatus(record);
+      if (status) {
+        description = status + " " + description;
+      }
     }
 
     if (tall) {

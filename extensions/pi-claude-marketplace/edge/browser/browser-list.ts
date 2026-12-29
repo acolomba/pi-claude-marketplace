@@ -5,6 +5,7 @@ import { tokenizeArgs } from "../args.ts";
 import { marketplaceDescription } from "../marketplace-counts.ts";
 
 import { caption, clean, plain } from "./browser-text.ts";
+import { optionStatus } from "./info-rows.ts";
 
 import type { Scope } from "../../shared/types.ts";
 import type { MarketplaceEntry, PluginEntry } from "./plugin-browser.ts";
@@ -60,7 +61,7 @@ export interface MarketPage {
 export interface ListEntry<T> {
   readonly id: string;
   readonly record: T;
-  /** Whether a description takes a second row. */
+  /** Whether a description or an option warning takes a second row. */
   readonly tall: boolean;
 }
 
@@ -131,7 +132,7 @@ function pluginEntries(plugins: readonly PluginEntry[], query: string): ListEntr
   return records.map((record) => ({
     id: JSON.stringify([record.scope, record.marketplace, record.name]),
     record,
-    tall: clean(record.description ?? "") !== "",
+    tall: clean(record.description ?? "") !== "" || optionStatus(record) !== "",
   }));
 }
 

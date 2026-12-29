@@ -235,6 +235,7 @@ async function readScope(
             marketplace: name,
             scope,
             status: row.status,
+            reasons: row.reasons,
             version: row.version,
             description: row.description,
             installed: Object.hasOwn(record.plugins, row.name),

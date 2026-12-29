@@ -241,6 +241,55 @@ function countedCatalog(count: number, query = "") {
   };
 }
 
+test("a narrow search and the disabled plugin's page keep both option warnings and the scope", async () => {
+  // arrange
+  const entry = installed({
+    status: "disabled",
+    reasons: ["invalid options", "requires config", "ignored"],
+  });
+  const view = setup([market([entry, installed({ name: "lint", reasons: ["unreadable"] })])]);
+  view.terminal.columns = 60;
+  view.terminal.rows = 20;
+
+  // act
+  const list = await view.press(right);
+  const matches = await view.press("f", "m", enter);
+  const detail = await view.press(enter);
+  const info = await view.press(end, enter);
+
+  // assert
+  assert.match(list, /● lint {2}@tools {2}\[project\]\n\{unreadable\} Code formatter/u);
+  assert.match(
+    matches,
+    /◍ fmt {2}@tools {2}\[project\]\n\{invalid options, requires config\} Code formatter/u,
+  );
+  assert.doesNotMatch(matches, /lint|unreadable|ignored/u);
+  assert.match(detail, /Scope: +project/u);
+  assert.match(detail, /\{invalid options, requires config\}/u);
+  assert.match(info, /Status: disabled \{invalid options, requires config\}/u);
+});
+
+test("a long plugin name leaves room for both warnings at 60 columns", async () => {
+  // arrange
+  const name = "format-code-for-the-entire-repository";
+  const entry = installed({ name, reasons: ["invalid options", "requires config"] });
+  const view = setup([market([entry])], {
+    perform: () => Promise.resolve(outcome({ info: { ...optionsInfo(), name } })),
+  });
+  Object.assign(view.terminal, { columns: 60, rows: 20 });
+
+  // act
+  const detail = await view.press(right, enter);
+
+  // assert
+  assert.match(
+    stripVTControlCharacters(detail),
+    /‹ format-code-for-the… \{invalid options, requires config\}/u,
+  );
+  assert.match(detail, /Scope: +project/u);
+  assert.equal(view.browser.render(60).length, 20);
+});
+
 test("says how to add the first marketplace and returns control on Escape", () => {
   // arrange
   const view = setup([]);
@@ -18416,6 +18465,55 @@ test("Configure options follows Uninstall on an installed plugin", async () => {
   assert.match(details, /Uninstall\n❯ Configure options\nInfo/u);
 });
 
+test("cancel keeps a warning and save clears it from the filtered list and the open detail", async () => {
+  // arrange
+  const listed = installed({ reasons: ["requires config"] });
+  let cancel = true;
+  const view = setup([market([listed])], {
+    perform: () => Promise.resolve(outcome({ info: optionsInfo() })),
+    configure: () =>
+      Promise.resolve(
+        cancel ? undefined : { text: "Configured fmt.", reload: true, success: true },
+      ),
+    refresh: () => Promise.resolve([market([installed()])]),
+  });
+
+  // act
+  const canceled = await view.press(right, "f", enter, enter, end, up, enter);
+  cancel = false;
+  const saved = await view.press(enter);
+  const list = await view.press(escape);
+
+  // assert
+  assert.match(canceled, /\{requires config\}[\s\S]*❯ Configure options/u);
+  assert.match(saved, /❯ Configure options\nInfo\n✓ Configured fmt\./u);
+  assert.doesNotMatch(saved + list, /requires config/u);
+  assert.match(list, /⌕ f[\s\S]*❯ ● fmt \(installed\)/u);
+  assert.deepStrictEqual(
+    view.session.messages.map(({ lines }) => lines),
+    [["Configured fmt."]],
+  );
+});
+
+test("when the list cannot refresh after a save the notice and history say so", async () => {
+  // arrange
+  const view = setup([market([installed()])], {
+    perform: () => Promise.resolve(outcome({ info: optionsInfo() })),
+    configure: () => Promise.resolve({ text: "Configured fmt.", reload: true, success: true }),
+    refresh: () => Promise.reject(new Error("private path")),
+  });
+
+  // act
+  const saved = await view.press(right, enter, end, up, enter);
+
+  // assert
+  assert.match(saved, /✓ Configured fmt\. Could not refresh the browser\./u);
+  assert.deepStrictEqual(
+    view.session.messages.map(({ lines }) => lines),
+    [["Configured fmt. Could not refresh the browser. Close it and try again."]],
+  );
+});
+
 test("a private editor owns the keys, resize and pointer until it closes", async () => {
   // arrange
   const events: string[] = [];
@@ -18506,6 +18604,30 @@ test("disposing an editor cancels the edit and settles the command", async () =>
   assert.deepStrictEqual(events, ["disposed", "closed"]);
   assert.deepStrictEqual(view.session.messages, []);
   assert.equal(view.session.work, undefined);
+});
+
+test("closing during a save refresh keeps the message without reopening the detail", async () => {
+  // arrange
+  const refresh = delayedCommand<MarketplaceEntry[]>();
+  const view = setup([market([installed()])], {
+    perform: () => Promise.resolve(outcome({ info: optionsInfo() })),
+    configure: () => Promise.resolve({ text: "Configured fmt.", reload: true, success: true }),
+    refresh: () => refresh.promise,
+  });
+  await view.press(right, enter, end, up, enter);
+
+  // act
+  const closed = view.browser.settle();
+  refresh.resolve([market([installed()])]);
+  await closed;
+
+  // assert
+  assert.equal(view.screen(), "");
+  assert.deepStrictEqual(
+    view.session.messages.map(({ lines }) => lines),
+    [["Configured fmt."]],
+  );
+  assert.equal(view.session.reloadDue, true);
 });
 
 test("a failed save after close records no private input or retry", async () => {

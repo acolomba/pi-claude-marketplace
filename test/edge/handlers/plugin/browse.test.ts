@@ -5710,6 +5710,25 @@ test("Install warns about Base when Local leaves enabled unset", async (t) => {
   await browser.close();
 });
 
+test("the browser carries an unreadable option record into the installed list", async (t) => {
+  // arrange
+  const { cwd } = await createHermeticScope(t, "unreadable-options");
+  const { alpha } = oneInstalledPlugin();
+  assert.ok(alpha);
+  await seedMarketplace(cwd, "official", { alpha: { ...alpha, userConfig: false } });
+  const browser = await mount(cwd);
+
+  // act
+  const rows = browser.press(right);
+
+  // assert
+  assert.match(
+    rows.join("\n"),
+    /● alpha \(installed\) {2}@official {2}\[project\]\n\{unreadable\}/u,
+  );
+  await browser.close();
+});
+
 for (const persist of [true, false]) {
   test(
     persist

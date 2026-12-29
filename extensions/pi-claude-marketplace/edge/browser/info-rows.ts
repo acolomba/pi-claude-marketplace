@@ -41,6 +41,20 @@ export function statusWords(plugin: PluginEntry): string {
   return plugin.status.replaceAll("-", " ");
 }
 
+const OPTION_REASONS = new Set(["invalid options", "requires config", "unreadable"]);
+
+function optionReasons(plugin: PluginEntry): readonly string[] {
+  return plugin.installed
+    ? (plugin.reasons ?? []).filter((reason) => OPTION_REASONS.has(reason))
+    : [];
+}
+
+/** Keeps the option warnings in the order that the installed list gives them. */
+export function optionStatus(plugin: PluginEntry): string {
+  const reasons = optionReasons(plugin);
+  return reasons.length ? "{" + reasons.join(", ") + "}" : "";
+}
+
 export function pluginId(plugin: PluginEntry): string {
   return clean(plugin.name) + "@" + clean(plugin.marketplace);
 }
@@ -313,14 +327,14 @@ export function infoRows(detail: InspectedPlugin, mode: "info" | "install"): Doc
   const dependencies = (info.dependencies ?? []).map(clean).join(", ");
   const lacks = [
     ...omissionRows(info),
-    ...reasonRows(detail),
+    ...reasonRows(detail, optionReasons(plugin)),
     ...(info.notes ?? []).map(clean),
     ...optionRows(info),
   ];
   return [
     { inspection: title + " [" + plugin.scope + "]" },
     version,
-    state,
+    [state, optionStatus(plugin)].filter(Boolean).join(" "),
     description,
     ...supported,
     ...lacks,
