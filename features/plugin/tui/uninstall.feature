@@ -1371,3 +1371,34 @@ Feature: Plugin TUI uninstall
     When the user presses "Enter Escape Escape Escape" in the plugin browser
     Then the plugin picker is closed without a duplicate notice
     Then both scopes' declarations and staged files are unchanged
+
+  Scenario: Uninstall names every removed plugin whose saved data may remain
+    Given the marketplace "tools" is published as a dir source
+    Given the marketplace "tools" offers these plugins with dependencies:
+      | name | version | dependencies |
+      | app  | 1.0.0   | lib          |
+      | lib  | 1.0.0   |              |
+    Given the marketplace "tools" is added to the project scope
+    Given the user has run "/claude:plugin install app@tools --scope project"
+    Given the plugin "app@tools" has written the file "notes.txt" with the text "Notes of app" to its data directory in the project scope
+    Given the plugin "lib@tools" has written the file "notes.txt" with the text "Notes of lib" to its data directory in the project scope
+    Given the saved data of "app@tools" in the project scope is read-only
+    Given the saved data of "lib@tools" in the project scope is read-only
+    When the user opens the plugin picker with "/claude:plugin browse" in pi's terminal, 180 columns wide
+    When the user presses "Right Enter End Up Enter End Enter" in the plugin browser
+    Then the removal question highlights "Cancel"
+    When the user presses "Right Enter" in the plugin browser
+    Then the installation record of the project scope holds no plugins
+    Then the uninstall has kept the file "notes.txt" with the text "Notes of app" of "app@tools" in the project scope
+    Then the uninstall has kept the file "notes.txt" with the text "Notes of lib" of "lib@tools" in the project scope
+    When the user presses "Right Right Enter" in the plugin browser
+    Then the plugin browser shows these rows:
+      """
+      ‹ Message
+      Uninstalled app. Pruned: lib@tools. Saved data may remain for app@tools [project]. Saved data may remain for lib@tools [project].
+      Scope: [project]
+      /claude:plugin uninstall app@tools --scope project --prune
+      ❯ Open plugin
+      Dismiss message
+      Changes applied. Reload now ^R
+      """

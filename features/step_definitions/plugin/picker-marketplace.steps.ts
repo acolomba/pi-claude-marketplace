@@ -2,7 +2,7 @@
 
 import assert from "node:assert/strict";
 import { existsSync } from "node:fs";
-import { readFile, rename, rm, symlink, writeFile } from "node:fs/promises";
+import { chmod, readFile, rename, rm, stat, symlink, writeFile } from "node:fs/promises";
 import path from "node:path";
 
 import { Given, Then, When } from "@cucumber/cucumber";
@@ -148,5 +148,27 @@ Then(
   function (this: ScenarioWorld, scope: string) {
     const file = path.join(this.scopeRoot(scope), "pi-claude-marketplace", "state.json");
     assert.equal(existsSync(file), false);
+  },
+);
+
+Given(
+  "the saved data of {string} in the {word} scope is read-only",
+  async function (this: ScenarioWorld, id: string, scope: string) {
+    assert.match(id, /^[a-z0-9-]+@[a-z0-9-]+$/u);
+    const [plugin, marketplace] = id.split("@");
+    assert.ok(plugin && marketplace);
+    const directory = path.join(
+      this.scopeRoot(scope),
+      "pi-claude-marketplace",
+      "data",
+      marketplace,
+      plugin,
+    );
+    const { mode } = await stat(directory);
+    await chmod(directory, 0o555);
+    this.onRelease(() => chmod(directory, mode));
+    await assert.rejects(writeFile(path.join(directory, "probe"), "", { flag: "wx" }), {
+      code: "EACCES",
+    });
   },
 );
