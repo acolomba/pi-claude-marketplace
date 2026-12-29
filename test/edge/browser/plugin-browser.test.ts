@@ -7014,7 +7014,8 @@ describe("a change with Space", () => {
     ]);
 
     // assert
-    assert.equal(bodyOf(started).replace("\nDisabling held…", ""), bodyOf(list));
+    const feedback = "\nClosing stops this change before it starts.\nDisabling held…";
+    assert.equal(bodyOf(started).replace(feedback, ""), bodyOf(list));
     assert.match(String(focusedRow(moved)), /● kept /u);
     assert.deepStrictEqual(calls, ["info", "disable"]);
     const ended = view.screen();
@@ -7088,7 +7089,7 @@ describe("a change with Space", () => {
     // arrange
     const read = delayedCommand();
     const { view } = heldBrowser({}, { held: read.promise });
-    await view.press(right, " ");
+    const progress = await view.press(right, " ");
     view.key(closeInput);
     let isSettled = false;
     const settled = view.browser.settle().then(() => {
@@ -7102,6 +7103,7 @@ describe("a change with Space", () => {
     await settled;
 
     // assert
+    assert.match(progress, /Closing stops this change before it starts\./u);
     assert.equal(before, false);
     assert.deepStrictEqual(actionsOf(view), ["info"]);
     assert.deepStrictEqual(linesOf(view), []);
@@ -9501,14 +9503,15 @@ describe("the installation of a remote plugin", () => {
     // act
     const form = await view.press(" ", "i");
     const downloading = await view.press(enter);
-    await download();
+    const reading = await download();
     const installing = await readOffer();
     const page = await install();
 
     // assert
     assert.match(form, /‹ Install · 1 plugin\n◌ fmt@tools\n/u);
-    assert.match(downloading, /\nFetching fmt… {3}Cancel \^X\n/u);
-    assert.match(installing, /\nInstalling fmt…\n/u);
+    assert.match(downloading, /Closing cancels the fetch\.\nFetching fmt… {3}Cancel \^X\n/u);
+    assert.match(reading, /Closing stops this change before it starts\.\nInstalling fmt…/u);
+    assert.match(installing, /Work continues after close\. See Messages\.\nInstalling fmt…\n/u);
     assert.deepStrictEqual(ran(), ["fetch", "info", "install"]);
     assert.match(page, /⌕ Search plugins…\n[\s\S]*✓ Installed fmt\.\n/u);
     assert.doesNotMatch(page, /i install/u);
@@ -10043,6 +10046,7 @@ describe("Retry of a fetch", () => {
     await view.press(down, enter);
 
     // assert
+    assert.match(opened, /Retry repeats the entire batch\./u);
     assert.deepStrictEqual(messageMenuOf(opened), [
       "❯ Open marketplace",
       "Retry",
@@ -14902,7 +14906,7 @@ describe("pages that are open when an operation ends", () => {
     const moved = view.screen();
 
     // assert
-    assert.match(held, /old\d[\s\S]*\n5\u201316 of 18\n/u);
+    assert.match(held, /old\d[\s\S]*\n5\u201315 of 18\n/u);
     assert.match(moved, /new\d[\s\S]*\n5\u201316 of 18 /u);
   });
 
@@ -15018,7 +15022,10 @@ describe("browsers above one another", () => {
       await finish();
 
       // assert
-      assert.match(seen, /\nFetching fmt… {3}Cancel \^X\n/u);
+      assert.match(
+        seen,
+        /Closing leaves the other browser's work running\.\nFetching fmt… {3}Cancel \^X\n/u,
+      );
       assert.equal(upper.exits(), 1);
       assert.equal(wasStopped, false);
       assert.match(running, /\nFetching fmt… {3}Cancel \^X\n/u);
@@ -15953,13 +15960,19 @@ describe("checked plugins", () => {
     const ended = await finish();
 
     // assert
-    assert.match(first, /\nInstalling app@tools: 0 of 3 done {3}Cancel \^X\n/u);
+    assert.match(
+      first,
+      /Closing lets this plugin finish and skips the rest\.\nInstalling app@tools: 0 of 3 done {3}Cancel \^X\n/u,
+    );
     for (const screen of [...refused, second]) {
       assert.match(screen, /\nStill installing\. Wait for it to finish\. {3}Cancel \^X\n/u);
     }
 
     assert.match(moved, /\nInstalling kit@tools: 1 of 3 done {3}Cancel \^X\n/u);
-    assert.match(last, /\nInstalling lib@tools: 2 of 3 done\n/u);
+    assert.match(
+      last,
+      /Work continues after close\. See Messages\.\nInstalling lib@tools: 2 of 3 done\n/u,
+    );
     assert.equal(held, last);
     for (const screen of still) {
       assert.match(screen, /\nStill installing 3 plugins\. Wait for it to finish\.\n/u);
@@ -17710,6 +17723,37 @@ test("PBM-05: the Marketplace actions open a bulk autoupdate form", async () => 
   assert.doesNotMatch(page, /Disable autoupdate/u);
 });
 
+test("PBM-05: Retry keeps only User after Project succeeds but history shows both", async () => {
+  // arrange
+  const text = "Failed in User scope.";
+  const retryFlip = { action: "marketplace noautoupdate", scope: "user", local: true } as const;
+  const markets = [
+    market([], { layer: "both", autoupdateIn: { local: true } }),
+    market([], { scope: "user", layer: "both", autoupdateIn: { local: true } }),
+  ];
+  const view = setup(markets, {
+    perform: () =>
+      Promise.resolve(
+        outcome({
+          success: false,
+          reload: false,
+          text,
+          market: { text, causes: [], isError: true, mayRetry: true, retryFlip },
+        }),
+      ),
+  });
+
+  // act
+  await view.press(...toFlips, down, enter, end, enter);
+
+  // assert
+  const [message] = view.session.messages;
+  assert.ok(message);
+  assert.deepStrictEqual(message.selection, retryFlip);
+  assert.deepStrictEqual(message.scopes, ["project", "user"]);
+  assert.deepStrictEqual(message.commands, ["/claude:plugin marketplace noautoupdate --local"]);
+});
+
 test("PBM-05: an empty choice explains why neither direction is available", async () => {
   // arrange
   const view = setup([market()]);
@@ -17757,16 +17801,22 @@ for (const success of [true, false]) {
       : "Enable autoupdate failed in Project scope.";
     const work = await view.press(...toFlips, end, enter);
     await view.press(closeInput);
+    const frames = view.frames();
 
     // act
     go.resolve(outcome({ reload: false, text, success }));
     await setImmediate();
 
     // assert
-    assert.match(work, /Enabling autoupdate in both scopes…/u);
+    assert.match(
+      work,
+      /Work continues after close\. See Messages\.\nEnabling autoupdate in both scopes…/u,
+    );
+    assert.doesNotMatch(work, /Cancel \^X/u);
+    assert.equal(view.frames(), frames);
     assert.equal(view.exits(), 1);
-    assert.deepStrictEqual(view.session.messages[0]?.lines, [text]);
-    assert.equal(view.session.messages[0].isError, !success);
+    assert.deepStrictEqual(linesOf(view), [[text]]);
+    assert.equal(view.session.messages[0]?.isError, !success);
   });
 }
 

@@ -39,6 +39,8 @@ export interface MarketEnd extends FetchEnd {
   readonly mayRetry: boolean;
   /** Only the records this operation could not refresh. */
   readonly retry?: readonly MarketTarget[];
+  /** The remaining scope when a bulk switch reaches User after Project. */
+  readonly retryFlip?: MarketFlip;
   /** The name of the marketplace that the scope has now. Without one, its form stays. */
   readonly added?: string;
 }
@@ -393,7 +395,13 @@ function bulkFlip(
     (reason && ": " + reason) +
     "." +
     rest;
-  return { text, causes, isError: true, mayRetry: true };
+  return {
+    text,
+    causes,
+    isError: true,
+    mayRetry: true,
+    ...(both && scope === "user" && { retryFlip: { ...command, scope } }),
+  };
 }
 
 function partialText({ name, local }: PartialAutoupdate, command: MarketFlip): string {

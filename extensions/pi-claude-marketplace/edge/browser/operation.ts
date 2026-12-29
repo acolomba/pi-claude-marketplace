@@ -52,6 +52,8 @@ export interface Work {
   progress?: Progress | undefined;
   /** Whether its command began and no browser shows its result yet. */
   isRunning?: boolean;
+  /** The install is still reading offers and can stop before the first write. */
+  preparingInstall?: boolean;
   /**
    * Stops a fetch while its command runs, also the one that an install starts
    * with, or an install of several plugins before its next one. PBO-03: nothing
@@ -102,6 +104,29 @@ export function unfinishedAfter(
   return event.kind === "settled" && event.outcome === "fetched"
     ? unfinished?.filter((source) => !isSame(source, event.source))
     : unfinished;
+}
+
+/** What happens to the current work if the user closes this browser now. */
+export function closeHint(work: Work, owned: boolean): string {
+  if (work.isCanceling) {
+    return "Cancel requested. See Messages for the result.";
+  }
+
+  if (!owned) {
+    return "Closing leaves the other browser's work running.";
+  }
+
+  if (!work.isRunning || work.preparingInstall) {
+    return "Closing stops this change before it starts.";
+  }
+
+  if (work.cancel) {
+    return work.verb === words.fetch.now
+      ? "Closing cancels the fetch."
+      : "Closing lets this plugin finish and skips the rest.";
+  }
+
+  return "Work continues after close. See Messages.";
 }
 
 /** PBO-02: the row that names the operation until its result shows. Only the name is cut. */
