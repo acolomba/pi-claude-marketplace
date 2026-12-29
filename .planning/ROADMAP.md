@@ -464,8 +464,8 @@ the same Inherit choice as the prototype’s Autoapply matrix.
 - [x] 07-01-PLAN.md — Clear one Autoapply setting under the existing scope and file locks.
 
 **Wave 2** *(after the previous wave)*
-- [ ] 07-02-PLAN.md — Complete Inherit and update typed help and usage errors.
-- [ ] 07-03-PLAN.md — Open Autoapply in Settings and edit all four cells by keyboard.
+- [x] 07-02-PLAN.md — Complete Inherit and update typed help and usage errors.
+- [x] 07-03-PLAN.md — Open Autoapply in Settings and edit all four cells by keyboard.
 
 **Wave 3** *(after the previous wave)*
 - [ ] 07-04-PLAN.md — Handle pointer edits, trust, overrides and recovery in Settings.

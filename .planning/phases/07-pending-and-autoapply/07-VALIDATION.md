@@ -48,3 +48,7 @@ Review any unresolved compact layout or interaction differences using paired fra
 ## Wave 1 on 2026-12-29
 
 At `71912cb89` with Node v26.15.1, `npm run check:merge` exited 0. The adapter profile passed 130 scenarios in autoapply, shared-scope-roots and state-generation-refusal. Logs are in `/var/tmp/pbt/review-07-w1-uDilX4`.
+
+## Wave 2 on 2026-12-29
+
+At `6a247d478` with Node v26.15.1, `npm run check:merge` exited 0. The adapter profile passed 329 scenarios for typed Autoapply, usage, help, generation, completion and the Autoapply, operations, reload-now and search browser features. All 325 shared prototype checks passed. Logs are in `/var/tmp/pbt/review-07-w2-EPfGyC`.
