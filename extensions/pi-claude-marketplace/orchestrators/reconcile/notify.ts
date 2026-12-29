@@ -1007,11 +1007,12 @@ function installedRowFromOutcome(outcome: PluginInstalledOutcome): PluginInstall
     status: "installed",
     name: outcome.plugin,
     ...carriedClone(outcome),
-    ...noteCause(outcome.engineNote),
+    ...noteCause(outcome.engineNote, outcome.leftOut),
     ...(outcome.componentNames !== undefined && { componentNames: outcome.componentNames }),
     ...(outcome.version !== undefined && { version: outcome.version }),
     dependencies: outcome.dependencies,
     ...(reasons.length > 0 && { reasons }),
+
     severity: degradedReasons.length > 0 ? "warning" : "info",
     needsReload: true,
   };
@@ -1457,8 +1458,23 @@ export function dependencyInstallRows(
       return [layerGapRow(outcome)];
     }
 
+    // D-CPL5-07: an optional dependency of one that the step installed.
+    if (outcome.kind === "plugin-converged" && isDependencyInstallRow(outcome.row)) {
+      return [{ ...outcome.row, name: `${outcome.plugin}@${outcome.marketplace}` }];
+    }
+
     return [];
   });
+}
+
+/** The rows that the missing-dependency step makes; a catalog move has others. */
+function isDependencyInstallRow(row: ReconcileAppliedMsg): row is ScopeDependencyInstallRow {
+  return (
+    row.status === "installed" ||
+    row.status === "disabled" ||
+    row.status === "skipped" ||
+    row.status === "failed"
+  );
 }
 
 /** The outcomes whose row is one plugin row under the marketplace block. */
@@ -1537,7 +1553,7 @@ function pluginRowFromOutcome(outcome: PluginSubjectOutcome): ReconcileAppliedMs
       return enabledRowFromOutcome(outcome);
     case "plugin-disabled":
       return {
-        ...noteCause(outcome.engineNote),
+        ...noteCause(outcome.engineNote, outcome.leftOut),
         status: "disabled",
         name: outcome.plugin,
         ...(outcome.version !== undefined && { version: outcome.version }),
@@ -1551,6 +1567,7 @@ function pluginRowFromOutcome(outcome: PluginSubjectOutcome): ReconcileAppliedMs
         // D-SG-22: the install-disabled cascade's clone; a toggle has none.
         ...carriedClone(outcome),
         // D-03/D-06: a realized disable transition -> info, reloads.
+
         severity: "info",
         needsReload: true,
       };

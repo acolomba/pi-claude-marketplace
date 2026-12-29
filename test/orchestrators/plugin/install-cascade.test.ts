@@ -5932,3 +5932,32 @@ test("a failed walk never searches a recorded parent or a dependency being moved
   assert.equal(graph.kind, "closure-failed");
   assert.deepStrictEqual(previews, []);
 });
+
+test("an optional root refuses a disabled dependency before materializing anything", async (t) => {
+  // arrange
+  const { cwd } = await createHermeticEnvironment(t, "optional-off-");
+  const { state } = await seedOneDisabledDependency(cwd);
+  const key = `bar@${MARKETPLACE}`;
+  const rootKey = `foo@${MARKETPLACE}`;
+
+  // act
+  const result = await runInstallCascade({
+    state,
+    locations: locationsFor("project", cwd),
+    rootKey,
+    lookup: catalog({ [rootKey]: [{ name: "bar" }] }),
+    ledgerOptionsFor: ledgerOptionsFor(cwd),
+    rootAllowedMarketplaces: new Set<string>(),
+    installedKeys: new Set([key]),
+    knownMarketplaces: new Set([MARKETPLACE]),
+    treatDisabledAsWall: true,
+    refuseDisabledDependencies: true,
+  });
+
+  // assert
+  assert.strictEqual(result.kind, "constraint-failed");
+  assert.strictEqual(result.failure.kind, "dependency-off");
+  assert.strictEqual(result.failure.key, key);
+  assert.strictEqual(state.marketplaces[MARKETPLACE]?.plugins.bar?.enabled, false);
+  assert.strictEqual(state.marketplaces[MARKETPLACE]?.plugins.foo, undefined);
+});

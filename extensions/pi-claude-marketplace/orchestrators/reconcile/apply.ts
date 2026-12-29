@@ -135,10 +135,12 @@ import {
   createInstallOperation,
   createUninstallOperation,
 } from "../plugin/operations.ts";
+import { installOptionalDependencies } from "../plugin/optional-dependencies.ts";
 import { degradationFromEnable } from "../plugin/shared.ts";
 import { surfaceCascadeStagingDiagnostics } from "../plugin/staging-diagnostics.ts";
 import { UninstallRefusedError } from "../plugin/uninstall.ts";
 import { DISABLED_PIN_FIELDS } from "../plugin/update-preflight.ts";
+import { leftOutNote } from "../plugin/update-row.ts";
 
 import {
   carriedMcpConfigNotices,
@@ -187,12 +189,15 @@ import type { Scope } from "../../shared/types.ts";
 import type { GitHubCloneNotes, PluginTransportContext } from "../github-transport.ts";
 import type { IndexFailure } from "../plugin/dependency-index.ts";
 import type { EnableDegradationSignals } from "../plugin/enable-disable.ts";
+import type { InstallMissingDependencyOutcome } from "../plugin/install-flow-dependency-ledger.ts";
+import type { OptionalDependencyRows } from "../plugin/optional-dependencies.ts";
 import type { UninstallPluginOperation } from "../plugin/uninstall.ts";
 import type {
   InstallPluginOutcome,
   MovedDependency,
   PluginUpdateOutcome,
   ScopeDependencyInstallFn,
+  OptionalDependencyRow,
 } from "../types.ts";
 import type { otherScopeWorkflowClaims } from "../workflow-claims.ts";
 import type {
@@ -200,6 +205,7 @@ import type {
   PluginConvergedOutcome,
   PluginDependencyDisabledOutcome,
   PluginDisabledOutcome,
+  PluginInstalledOutcome,
   PluginEnableFailedOutcome,
 } from "./apply-outcomes.ts";
 import type { CascadeStep, ConvergenceCascade, PlannedMove } from "./convergence.ts";
@@ -621,6 +627,42 @@ function movedDependencyOutcomes(
 }
 
 /**
+ * D-CPL5-07: the rows of the optional dependencies an install brought or left
+ * out, each under its own marketplace and by its bare name, as a dependency
+ * move's row reads. A row that stays out keeps its place, because no later step
+ * of the run reports it.
+ */
+function optionalDependencyOutcomes(
+  scope: Scope,
+  { rows, stagingDiagnostics }: Pick<OptionalDependencyRows, "rows" | "stagingDiagnostics">,
+): PluginConvergedOutcome[] {
+  // The diagnostics are in row order and name a plugin by its bare name.
+  const diagnostics = [...stagingDiagnostics];
+  return rows.map((row) => {
+    const at = row.name.lastIndexOf("@");
+    const plugin = row.name.slice(0, at);
+    const own = diagnostics[0]?.plugin === plugin ? diagnostics.shift() : undefined;
+    return {
+      kind: "plugin-converged",
+      scope,
+      marketplace: row.name.slice(at + 1),
+      plugin,
+      row: { ...dependencyInstalledRow(row), name: plugin },
+      ...(own !== undefined && { stagingWarnings: own.warnings }),
+    };
+  });
+}
+
+/** MISS-01: an installed dependency says first why it is in the report. */
+function dependencyInstalledRow(row: OptionalDependencyRow): OptionalDependencyRow {
+  return row.status === "installed" ||
+    row.status === "partially-installed" ||
+    row.status === "disabled"
+    ? { ...row, reasons: ["dependency installed", ...(row.reasons ?? [])] }
+    : row;
+}
+
+/**
  * RECON-03 note: unlike the removal and uninstall loops, this one carries NO
  * per-entry try/catch. `installPlugin` documents that it never re-throws: its
  * whole body sits inside one try whose catch returns a typed failed outcome in
@@ -646,6 +688,9 @@ async function applyPluginInstalls(
   outcomes: PerEntryOutcome[],
 ): Promise<boolean> {
   const installPlugin = createInstallOperation(opts.hooksRouting, opts.completionCache);
+  // D-CPL5-07: a plugin that this run installs by name is no optional
+  // dependency of another one, whichever comes first.
+  const named = new Set(installs.map((op) => pluginKey(op)));
   let installed = false;
   for (const op of installs) {
     const transportContext = withOwnCloneNotes(opts.transportContext);
@@ -680,14 +725,25 @@ async function applyPluginInstalls(
       // is invisible to the merged view. Conditional spread because
       // `exactOptionalPropertyTypes` rejects an explicit `undefined`.
       ...(op.configSource === "local" && { local: true }),
+      optionalStanding: (key) => (named.has(key) ? "own" : undefined),
       transportContext,
       ...claimsReaderOf(opts),
     });
     const landed = pushInstallOutcomes(opts, op, result, transportContext.notes, outcomes);
+    outcomes.push(...installedOptionalOutcomes(op.scope, result));
     installed ||= landed;
   }
 
   return installed;
+}
+
+/** D-CPL5-07: the outcomes of the optional dependencies of one config install. */
+function installedOptionalOutcomes(
+  scope: Scope,
+  result: InstallPluginOutcome,
+): readonly PluginConvergedOutcome[] {
+  const rows = result.status === "installed" ? (result.optionalRows ?? []) : [];
+  return optionalDependencyOutcomes(scope, { rows, stagingDiagnostics: [] });
 }
 
 /**
@@ -767,6 +823,7 @@ function pushInstallOutcomes(
       // AFILE-04: the install rewrote the MCP config before its disable
       // cascade unstaged it again, so the notices ride this row too.
       ...carriedMcpConfigNotices(result),
+      ...(result.leftOut !== undefined && { leftOut: result.leftOut }),
     });
     return true;
   }
@@ -789,6 +846,7 @@ function pushInstallOutcomes(
       }),
     ...installedRowFacts(result),
     ...carriedMcpConfigNotices(result),
+    ...(result.leftOut !== undefined && { leftOut: result.leftOut }),
   });
   return true;
 }
@@ -886,22 +944,24 @@ async function applyDependencyInstalls(
   );
   let satisfied = false;
   for (const op of installs) {
-    const rootKey = `${op.plugin}@${op.marketplace}`;
     const transportContext = withOwnCloneNotes(opts.transportContext);
-    // eslint-disable-next-line no-await-in-loop -- each install locks the scope (retries: 0)
-    const result = await installMissingDependency({
+    const shared = {
       ctx: opts.ctx,
       run: opts.run,
       scope: op.scope,
       cwd: opts.cwd,
+      transportContext,
+      ...claimsReaderOf(opts),
+    };
+    // eslint-disable-next-line no-await-in-loop -- each install locks the scope (retries: 0)
+    const result = await installMissingDependency({
+      ...shared,
       marketplace: op.marketplace,
       plugin: op.plugin,
       ranges: op.ranges,
       requiredBy: op.requiredBy,
       declarers: op.declarers,
       ...(op.requirers !== undefined && { requirers: op.requirers }),
-      transportContext,
-      ...claimsReaderOf(opts),
     });
     const { notes } = transportContext;
 
@@ -912,34 +972,19 @@ async function applyDependencyInstalls(
 
     if (result.status === "installed") {
       satisfied = true;
-      for (const member of result.members) {
-        outcomes.push({
-          kind: "plugin-installed",
-          scope: op.scope,
-          marketplace: member.marketplace,
-          plugin: member.name,
-          version: member.version,
-          dependencies: declaredDependencies(member),
-          dependencyInstalled: true,
-          // D-SG-22: each member's row names its own clone.
-          ...cloneNoteOf(notes, member.key),
-          ...(member.key === rootKey &&
-            result.postCommitWarnings !== undefined &&
-            result.postCommitWarnings.length > 0 && {
-              postCommitWarnings: result.postCommitWarnings,
-            }),
-          ...installedRowFacts(member),
-          // AFILE-04: the cascade's notices ride the root's row, like the
-          // warnings above; the root is always a materialized member.
-          ...(member.key === rootKey && carriedMcpConfigNotices(result)),
-          ...(member.key === rootKey && carriedStagingWarnings(result)),
-          // TAGS-02: `fellBackToCurrentCopy` is a REQUIRED member fact
-          // (`CascadeMemberOutcome`); every member, not only the root, can
-          // have fallen back to its current copy.
-          ...(member.fellBackToCurrentCopy && { dependencyCurrentCopy: true }),
-        });
-      }
-
+      // D-CPL5-07: a dependency that MISS-01 installs brings its own optional
+      // dependencies.
+      // eslint-disable-next-line no-await-in-loop -- each install locks the scope (retries: 0)
+      const optional = await installOptionalDependencies({
+        parents: result.members.map((member) => member.key),
+        install: installMissingDependency,
+        shared,
+        ...(opts.installAsDeclared === true && { declaredOffFollows: true }),
+      });
+      outcomes.push(
+        ...dependencyInstalledOutcomes(op, result, optional, notes),
+        ...optionalDependencyOutcomes(op.scope, optional),
+      );
       continue;
     }
 
@@ -947,6 +992,58 @@ async function applyDependencyInstalls(
   }
 
   return satisfied;
+}
+
+/** D-09-09: one outcome for each member that a missing-dependency install put on disk. */
+function dependencyInstalledOutcomes(
+  op: PlannedDependencyInstall,
+  result: Extract<InstallMissingDependencyOutcome, { readonly status: "installed" }>,
+  optional: OptionalDependencyRows,
+  notes: GitHubCloneNotes,
+): PluginInstalledOutcome[] {
+  const rootKey = `${op.plugin}@${op.marketplace}`;
+  return result.members.map((member) => {
+    const leftOut = leftOutNote(optional.declined, member.key);
+    return {
+      kind: "plugin-installed",
+      scope: op.scope,
+      marketplace: member.marketplace,
+      plugin: member.name,
+      version: member.version,
+      dependencies: declaredDependencies(member),
+      dependencyInstalled: true,
+      // D-SG-22: each member's row names its own clone.
+      ...cloneNoteOf(notes, member.key),
+      ...installedRowFacts(member),
+      ...(member.key === rootKey && rootInstalledFacts(result, optional)),
+      // TAGS-02: `fellBackToCurrentCopy` is a REQUIRED member fact
+      // (`CascadeMemberOutcome`); every member, not only the root, can
+      // have fallen back to its current copy.
+      ...(member.fellBackToCurrentCopy && { dependencyCurrentCopy: true }),
+      ...(leftOut !== undefined && { leftOut }),
+    };
+  });
+}
+
+/**
+ * What rides the root's row alone: the warnings of the whole cascade, and its
+ * MCP config notices (AFILE-04) with those of the optional dependencies. The
+ * root is always a materialized member.
+ */
+function rootInstalledFacts(
+  result: Extract<InstallMissingDependencyOutcome, { readonly status: "installed" }>,
+  optional: OptionalDependencyRows,
+): Partial<PluginInstalledOutcome> {
+  return {
+    ...(result.postCommitWarnings !== undefined &&
+      result.postCommitWarnings.length > 0 && {
+        postCommitWarnings: result.postCommitWarnings,
+      }),
+    ...carriedMcpConfigNotices({
+      mcpConfigNotices: [...(result.mcpConfigNotices ?? []), ...optional.mcpConfigNotices],
+    }),
+    ...carriedStagingWarnings(result),
+  };
 }
 
 /**

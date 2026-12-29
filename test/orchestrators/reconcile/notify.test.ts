@@ -4937,3 +4937,75 @@ test("apply shows engine notes on installed and disabled rows", () => {
     ["local copy", "local copy"],
   );
 });
+
+test("a scope dependency install returns optional rows by full key and leaves out moves", () => {
+  // arrange
+  const common = { kind: "plugin-converged", scope: "project", marketplace: "mp" } as const;
+  const outcomes: PerEntryOutcome[] = [
+    {
+      ...common,
+      plugin: "app",
+      row: {
+        name: "app",
+        status: "installed",
+        dependencies: [],
+        severity: "info",
+        needsReload: true,
+      },
+    },
+    {
+      ...common,
+      plugin: "kit",
+      row: {
+        name: "kit",
+        status: "disabled",
+        reasons: ["installs disabled"],
+        severity: "info",
+        needsReload: false,
+      },
+    },
+    {
+      ...common,
+      plugin: "gone",
+      row: {
+        name: "gone",
+        status: "skipped",
+        reasons: ["not in manifest"],
+        severity: "warning",
+        needsReload: false,
+      },
+    },
+    {
+      ...common,
+      plugin: "broken",
+      row: { name: "broken", status: "failed", reasons: [], severity: "error", needsReload: false },
+    },
+    {
+      ...common,
+      plugin: "move",
+      row: {
+        name: "move",
+        status: "updated",
+        from: "1",
+        to: "2",
+        dependencies: [],
+        severity: "info",
+        needsReload: true,
+      },
+    },
+  ];
+
+  // act
+  const rows = dependencyInstallRows(outcomes);
+
+  // assert
+  assert.deepStrictEqual(
+    rows.map((row) => [row.name, row.status]),
+    [
+      ["app@mp", "installed"],
+      ["kit@mp", "disabled"],
+      ["gone@mp", "skipped"],
+      ["broken@mp", "failed"],
+    ],
+  );
+});

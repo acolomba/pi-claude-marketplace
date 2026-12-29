@@ -1,6 +1,7 @@
 import type { LedgerDegradationSignals } from "../../extensions/pi-claude-marketplace/orchestrators/plugin/shared.ts";
 import type {
   InstallPluginOutcome,
+  OptionalDependencyRow,
   PluginConvergeFn,
   PluginConvergeTarget,
   PluginUpdateBase,
@@ -899,3 +900,12 @@ function proveReadonlyContracts(
 }
 
 void proveReadonlyContracts;
+
+void ([
+  "installed",
+  "partially-installed",
+  "skipped",
+  "failed",
+] satisfies OptionalDependencyRow["status"][]);
+// @ts-expect-error optional installs cannot move a recorded plugin
+void ("updated" satisfies OptionalDependencyRow["status"]);

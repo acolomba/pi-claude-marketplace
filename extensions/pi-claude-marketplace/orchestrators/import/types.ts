@@ -55,6 +55,8 @@ export type ParseEnabledPluginRefResult =
 
 export interface EnabledPluginRefsResult {
   readonly refs: readonly EnabledPluginRef[];
+  /** D-CPL5-07: the keys that the settings set to `false`. Omitted when there are none. */
+  readonly turnedOff?: readonly string[];
   readonly diagnostics: readonly ImportDiagnostic[];
 }
 
@@ -97,6 +99,11 @@ export interface ScopedClaudeImportPlan {
   readonly marketplacesToEnsure: readonly PlannedMarketplaceSource[];
   readonly pluginsToInstall: readonly PlannedPluginImport[];
   readonly skippedPlugins: readonly SkippedPluginImport[];
+  /**
+   * D-CPL5-07: the keys that the settings set to `false`, so an optional
+   * dependency among them stays out. Omitted when there are none.
+   */
+  readonly pluginsTurnedOff?: readonly string[];
   readonly diagnostics: readonly ImportDiagnostic[];
 }
 

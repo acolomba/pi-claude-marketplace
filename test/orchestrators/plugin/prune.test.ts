@@ -53,6 +53,7 @@ function prune(transaction: UninstallTransaction = REAL_UNINSTALL_TRANSACTION) {
 }
 
 interface Seed {
+  readonly optionalDependencies?: readonly string[];
   readonly dependencies?: readonly string[];
   readonly provenance?: "explicit" | "dependency";
   readonly enabled?: boolean;
@@ -83,7 +84,11 @@ async function seedScope(
       await mkdir(path.dirname(ownManifest), { recursive: true });
       await writeFile(
         ownManifest,
-        JSON.stringify({ name: plugin, dependencies: seed.dependencies ?? [] }),
+        JSON.stringify({
+          name: plugin,
+          dependencies: seed.dependencies ?? [],
+          optionalDependencies: seed.optionalDependencies,
+        }),
       );
       entries.push({ name: plugin, source: `./plugins/${plugin}` });
       const skillPath = path.join(locations.skillsTargetDir, skill, "SKILL.md");
@@ -188,7 +193,7 @@ async function seedRecord(scope: Scope, cwd: string, manifestText: string): Prom
         plugins: {
           orphan: {
             version: "1.0.0",
-            resolvedSource: "/unused",
+            resolvedSource: path.join(marketplaceRoot, "orphan"),
             compatibility: { installable: true, notes: [], supported: [], unsupported: [] },
             resources: {
               workflows: [],
@@ -1972,5 +1977,75 @@ test("AFILE-01: a committed prune writes the pruned plugin's kept override back"
         ],
       },
     );
+  });
+});
+
+test("preview and prune keep optional plugins until the last holder leaves", async () => {
+  await withHermeticEnvironment("optional-prune-", async ({ cwd }) => {
+    // arrange
+    const locations = locationsFor("project", cwd);
+    const dependency = { provenance: "dependency" } as const;
+    await seedScope("project", cwd, {
+      mp: {
+        app: { optionalDependencies: ["held"] },
+        off: { enabled: false, optionalDependencies: ["paused"] },
+        held: dependency,
+        paused: dependency,
+        orphan: { ...dependency, optionalDependencies: ["child"] },
+        child: dependency,
+      },
+    });
+    const before = await readFile(locations.stateJsonPath);
+    const preview = makeCtx(cwd);
+    const actual = makeCtx(cwd);
+    const args = { cwd, scope: "project", run: runWithNothingLoaded() } as const;
+
+    // act
+    await prune()({ ...args, ctx: preview.ctx, dryRun: true });
+    const afterPreview = await readFile(locations.stateJsonPath);
+    await prune()({ ...args, ctx: actual.ctx });
+
+    // assert
+    assert.deepStrictEqual(afterPreview, before);
+    assert.deepStrictEqual(installedKeys(await loadState(locations.extensionRoot)), [
+      "app@mp",
+      "held@mp",
+      "off@mp",
+      "paused@mp",
+    ]);
+    assert.match(
+      preview.notifications[0]?.message ?? "",
+      /orphan .*will uninstall[\s\S]*child .*will uninstall/u,
+    );
+    assert.doesNotMatch(preview.notifications[0]?.message ?? "", /held|paused/u);
+  });
+});
+
+test("an unreadable installed copy stops pruning before an orphan loses data", async () => {
+  await withHermeticEnvironment("optional-unreadable-", async ({ cwd }) => {
+    // arrange
+    const locations = locationsFor("project", cwd);
+    const { data } = await seedScope("project", cwd, {
+      mp: { app: {}, orphan: { provenance: "dependency" } },
+    });
+    const state = await loadState(locations.extensionRoot);
+    const app = state.marketplaces.mp?.plugins.app;
+    assert.ok(app);
+    app.resolvedSource = path.join(locations.extensionRoot, "sources", "mp", "saved");
+    await mkdir(app.resolvedSource, { recursive: true });
+    await writeFile(path.join(app.resolvedSource, "plugin.json"), "{");
+    await saveState(locations.extensionRoot, state);
+    const before = await readFile(locations.stateJsonPath);
+    const { ctx, notifications } = makeCtx(cwd);
+
+    // act
+    await prune()({ ctx, run: runWithNothingLoaded(), cwd, scope: "project" });
+
+    // assert
+    assert.deepStrictEqual(await readFile(locations.stateJsonPath), before);
+    assert.match(notifications[0]?.message ?? "", /unreadable/u);
+    const file = data["orphan@mp"];
+    assert.ok(file);
+    assert.equal(await readFile(file, "utf8"), "data\n");
   });
 });

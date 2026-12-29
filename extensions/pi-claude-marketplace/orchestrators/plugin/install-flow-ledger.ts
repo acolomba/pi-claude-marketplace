@@ -54,6 +54,7 @@ import {
   handleCaughtInstallFailure,
   landedMoves,
   marketplaceBlockClone,
+  optionalDependenciesMember,
   movedMember,
   movedRows,
   promoteDependencyRecord,
@@ -65,6 +66,7 @@ import {
 import { installedPluginOutcome, previewInstall } from "./install-outcome.ts";
 import { withCloneNote } from "./install.messaging.ts";
 import { mcpDependencyOf } from "./mcp-verdict.ts";
+import { installOptionalDependencies } from "./optional-dependencies.ts";
 import {
   ledgerHookReasons,
   loadTargetLayers,
@@ -72,7 +74,7 @@ import {
   stagedHooksPath,
   writeAdoptingConfigEntries,
 } from "./shared.ts";
-import { surfaceDiscoveryWarnings } from "./staging-diagnostics.ts";
+import { surfaceDiscoveryWarnings, surfaceStagingDiagnostics } from "./staging-diagnostics.ts";
 import { noteCause } from "./update-row.ts";
 
 import type { ClaudeEnv } from "../../domain/claude-mcp-variables.ts";
@@ -86,6 +88,8 @@ import type {
   ContentReason,
   McpConfigNotice,
   PluginFailedMessage,
+  PluginInstalledMessage,
+  PluginPartiallyInstalledMessage,
 } from "../../shared/notification-types.ts";
 import type { Scope } from "../../shared/types.ts";
 import type { runPhases } from "../../transaction/phase-ledger.ts";
@@ -96,6 +100,7 @@ import type { CarriedAdd } from "./carried-marketplace-adds.ts";
 import type { DependencyMoveOwners } from "./dependency-bindings.ts";
 import type {
   CascadeMarketplaceTagProbe,
+  CascadeMemberOutcome,
   CascadePlan,
   CascadeTagProbe,
   InstallCascadeOptions,
@@ -103,7 +108,7 @@ import type {
   RootCascadeResult,
 } from "./install-cascade.ts";
 import type { InstallCloneCacheSeam, probeInstallClone } from "./install-clone-probe.ts";
-import type { InstallHooksRouting } from "./install-disable-cascade.ts";
+import type { InstallDisableCascadeOwner, InstallHooksRouting } from "./install-disable-cascade.ts";
 import type { CascadeFailureSink, InstallAdds } from "./install-flow-cascade-context.ts";
 import type { HydratableMember, InstallTransactionOutcome } from "./install-flow-results.ts";
 import type {
@@ -112,7 +117,11 @@ import type {
   InstallLedgerSummary,
   InstallPluginNotifications,
 } from "./install-outcome.ts";
-import type { InstallMsg } from "./install.messaging.ts";
+import type {
+  OptionalStanding,
+  OptionalDependencyArgs,
+  OptionalDependencyRows,
+} from "./optional-dependencies.ts";
 
 /**
  * Controls how `installPlugin` surfaces notifications.
@@ -133,6 +142,7 @@ import type { InstallMsg } from "./install.messaging.ts";
  *   is INTENTIONAL and consistent with D-19-01.
  */
 export interface InstallPluginOptions {
+  readonly optionalStanding?: OptionalStanding;
   readonly ctx: NotificationContext;
   /**
    * D-05 / D-07: the command's run, or the composer's run when import or
@@ -438,7 +448,10 @@ function droppedKindRowReasons(installCtx: InstallLedgerSummary): readonly Conte
   return narrowUnsupportedKinds(installCtx.resolved.unsupported);
 }
 
-function composeInstalledRow(installCtx: InstallLedgerSummary, probe: SoftDepStatus): InstallMsg {
+function composeInstalledRow(
+  installCtx: InstallLedgerSummary,
+  probe: SoftDepStatus,
+): PluginInstalledMessage | PluginPartiallyInstalledMessage {
   const { plugin } = installCtx;
   const declaresAgents = needsPiSubagents(
     installCtx.stagedAgentNames.length,
@@ -542,6 +555,34 @@ export function collectInstallPostCommitWarnings(
   });
 }
 
+/**
+ * The disable cascade both install ledgers run on the plugin they installed.
+ * Its unstage reads the workflow claims with the caller's own reader, because
+ * the rebuild of reset reads them with reset's (D-SI-02).
+ */
+export function composeLedgerDisableCascade(
+  hooksRouting: InstallHooksRouting,
+  opts: {
+    readonly cwd: string;
+    readonly readWorkflowClaims?: Parameters<typeof cascadeUnstagePlugin>[6];
+  },
+): InstallDisableCascadeOwner {
+  return composeInstallDisableCascade({
+    hooksRouting,
+    now: () => new Date().toISOString(),
+    unstagePlugin: (plugin, marketplace, locations, record) =>
+      cascadeUnstagePlugin(
+        plugin,
+        marketplace,
+        locations,
+        record,
+        opts.cwd,
+        planWorkflowUndo,
+        opts.readWorkflowClaims,
+      ),
+  });
+}
+
 /** The dependency-planning leaf operations used by the install ledger root. */
 export interface InstallPlanning {
   readonly routeInstallCascade: (
@@ -565,6 +606,55 @@ export interface InstallPlanning {
 interface InstallLedgerComposition {
   readonly planning: InstallPlanning;
   readonly fileCapabilities: InstallFileCapabilities;
+  /** D-CPL5-07: installs one optional dependency, by the code of MISS-01. */
+  readonly installMissing: OptionalDependencyArgs["install"];
+}
+
+/**
+ * D-CPL5-07: the plugins whose optional dependencies an install installs: the
+ * root, each member it put on disk, and each dependency it moved.
+ */
+function optionalParents(
+  rootKey: string,
+  members: readonly CascadeMemberOutcome[],
+  landed: readonly MovedDependency[] | undefined,
+): readonly string[] {
+  const moved = (landed ?? []).filter((entry) => entry.row.status !== "failed");
+  return [...new Set([rootKey, ...[...members, ...moved].map((entry) => entry.key)])];
+}
+
+/**
+ * D-CPL5-07: the optional dependencies of every plugin this install put on
+ * disk, with the lock released and before the one notification.
+ */
+function installOptionalOf(
+  composition: InstallLedgerComposition,
+  opts: InstallPluginOptions,
+  parents: readonly string[],
+): Promise<OptionalDependencyRows> {
+  const { ctx, run, scope, cwd } = opts;
+  return installOptionalDependencies({
+    parents,
+    install: composition.installMissing,
+    shared: {
+      ctx,
+      run,
+      scope,
+      cwd,
+      ...(opts.tagProbe !== undefined && { tagProbe: opts.tagProbe }),
+      ...(opts.marketplaceTagProbe !== undefined && {
+        marketplaceTagProbe: opts.marketplaceTagProbe,
+      }),
+      ...(opts.cloneCacheSeam !== undefined && { cloneCacheSeam: opts.cloneCacheSeam }),
+      ...(opts.transportContext !== undefined && { transportContext: opts.transportContext }),
+      ...(opts.readWorkflowClaims !== undefined && {
+        readWorkflowClaims: opts.readWorkflowClaims,
+      }),
+      ...(opts.marketplaceAdd !== undefined && { marketplaceAdd: opts.marketplaceAdd }),
+    },
+    ...(opts.optionalStanding !== undefined && { standing: opts.optionalStanding }),
+    ...(opts.honorDeclaredDisabled === true && { declaredOffFollows: true }),
+  });
 }
 
 /**
@@ -656,20 +746,7 @@ async function installPluginWithTransaction(
   const { moved, carried, runCascade } = installRun(afterPlan);
   const priorNotices = afterPlan?.mcpConfigNotices ?? [];
   const locations = locationsFor(scope, cwd);
-  const disableCascade = composeInstallDisableCascade({
-    hooksRouting,
-    now: () => new Date().toISOString(),
-    unstagePlugin: (name, owner, pluginLocations, record) =>
-      cascadeUnstagePlugin(
-        name,
-        owner,
-        pluginLocations,
-        record,
-        cwd,
-        planWorkflowUndo,
-        opts.readWorkflowClaims,
-      ),
-  });
+  const disableCascade = composeLedgerDisableCascade(hooksRouting, opts);
 
   // Captured-on-throw context for the catch block (populated by
   // `runInstallLedger` BEFORE its rethrow). `capture.rollbackPartials`
@@ -1293,7 +1370,11 @@ async function installPluginWithTransaction(
     // the lock, and the cascade never ran, so there are no post-commit warnings
     // to collect. The row is the whole report, followed by the MCP config
     // notices of a re-materialization (AFILE-04).
-    case "promoted":
+    case "promoted": {
+      const optional = await installOptionalOf(composition, opts, [
+        rootKey,
+        ...outcome.promotion.materialized.map((member) => member.key),
+      ]);
       finalOutcome = promotedRowOutcome({
         ctx,
         run,
@@ -1304,9 +1385,15 @@ async function installPluginWithTransaction(
         orchestrated,
         notes,
         addedMarketplaces: addedMarketplaceNames(carried, adds),
+        optional,
       });
-      notices = [...priorNotices, ...outcome.promotion.mcpConfigNotices];
+      notices = [
+        ...priorNotices,
+        ...outcome.promotion.mcpConfigNotices,
+        ...optional.mcpConfigNotices,
+      ];
       break;
+    }
 
     // D-102-02: the ledger succeeded and the disable cascade then failed. The
     // shrunken record was already saved inside the lock, so state.json describes
@@ -1370,6 +1457,11 @@ async function installPluginWithTransaction(
         completionCache,
         orchestrated,
       );
+      const optional = await installOptionalOf(
+        composition,
+        opts,
+        optionalParents(rootKey, outcome.members, landed),
+      );
 
       if (!orchestrated) {
         // RH-3 / RH-4: ONE companion probe for the whole block. The row composers
@@ -1424,6 +1516,7 @@ async function installPluginWithTransaction(
                       })
                     : composeInstalledRow(installCtx, softDepProbe)),
                 },
+                optional,
                 installed: outcome.members,
                 alreadyInstalled: outcome.alreadyInstalled,
                 probe: softDepProbe,
@@ -1449,15 +1542,21 @@ async function installPluginWithTransaction(
         }).forEach((diagnostic) => {
           surfaceDiscoveryWarnings(ctx, run, diagnostic);
         });
+        surfaceStagingDiagnostics(ctx, run, optional.stagingDiagnostics);
       }
 
       // AFILE-04: every cascade member's notices, after the block's own rows.
       finalOutcome = {
-        ...installedPluginOutcome(installCtx, postCommitWarnings, landedDisabled),
+        ...installedPluginOutcome(
+          installCtx,
+          [...postCommitWarnings, ...optional.postCommitWarnings],
+          landedDisabled,
+        ),
         ...movedMember(landed),
         ...dependencyInstallsMember(moved, outcome.members, rootKey, run.softDeps),
+        ...optionalDependenciesMember(optional),
       };
-      notices = [...priorNotices, ...outcome.mcpConfigNotices];
+      notices = [...priorNotices, ...outcome.mcpConfigNotices, ...optional.mcpConfigNotices];
       break;
     }
   }
@@ -1478,9 +1577,10 @@ export function createInstallLedgerPlugin(
   completionCache: CompletionCache,
   planning: InstallPlanning,
   fileCapabilities: InstallFileCapabilities,
+  installMissing: OptionalDependencyArgs["install"],
   env: ClaudeEnv = process.env,
 ): (opts: InstallPluginOptions) => Promise<InstallPluginOutcome> {
-  const composition: InstallLedgerComposition = { planning, fileCapabilities };
+  const composition: InstallLedgerComposition = { planning, fileCapabilities, installMissing };
   return (opts) =>
     installPluginWithTransaction(
       transaction,

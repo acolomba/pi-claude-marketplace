@@ -206,6 +206,8 @@ export interface PluginInstalledOutcome
    */
   readonly postCommitWarnings?: readonly string[];
   readonly stagingWarnings?: readonly StagingWarning[];
+  /** D-CPL5-07: the sentence for the optional dependencies that the user turned off. */
+  readonly leftOut?: string;
 }
 
 /**
@@ -427,6 +429,8 @@ export interface PluginDisabledOutcome extends PluginOutcomeBase, CloneNoted {
    * foreign file are both still on disk.
    */
   readonly postCommitWarnings?: readonly string[];
+  /** D-CPL5-07: the sentence for the optional dependencies that the user turned off. */
+  readonly leftOut?: string;
 }
 
 /**
@@ -1270,12 +1274,21 @@ function stagingDiagnosticOf(outcome: StagingOutcome): StagingDiagnostic {
   };
 }
 
+/** D-CPL5-07: a converged row that says `installed` or `disabled` is an optional dependency's. */
+function convergedVerbOf(status: ReconcileAppliedMsg["status"]): StagingDiagnostic["verb"] {
+  if (status === "installed" || status === "disabled") {
+    return "installed";
+  }
+
+  return status === "failed" ? "update failed" : "updated";
+}
+
 function stagingVerbOf(outcome: StagingOutcome): StagingDiagnostic["verb"] {
   switch (outcome.kind) {
     case "plugin-installed":
       return "installed";
     case "plugin-converged":
-      return outcome.row.status === "failed" ? "update failed" : "updated";
+      return convergedVerbOf(outcome.row.status);
     case "plugin-backfilled":
       return "updated";
     case "plugin-enabled":

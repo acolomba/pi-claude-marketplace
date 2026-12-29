@@ -160,6 +160,7 @@ const MARKER_POLICY_TABLE = [
       "partially-upgradable": { markers: false, contentReasons: true },
       failed: { markers: false, contentReasons: true },
       installed: { markers: true, contentReasons: true },
+      disabled: { markers: false, contentReasons: true },
     },
   },
   {
@@ -209,6 +210,7 @@ const MARKER_POLICY_TABLE = [
       failed: { markers: false, contentReasons: true },
       unavailable: { markers: false, contentReasons: true },
       updated: { markers: true, contentReasons: true },
+      disabled: { markers: false, contentReasons: true },
     },
   },
   {
@@ -219,6 +221,7 @@ const MARKER_POLICY_TABLE = [
       skipped: { markers: false, contentReasons: true },
       failed: { markers: false, contentReasons: true },
       installed: { markers: true, contentReasons: true },
+      disabled: { markers: false, contentReasons: true },
     },
   },
   {
@@ -241,6 +244,8 @@ const MARKER_POLICY_TABLE = [
     markers: {
       failed: { markers: false, contentReasons: true },
       installed: { markers: true, contentReasons: true },
+      disabled: { markers: false, contentReasons: true },
+      skipped: { markers: false, contentReasons: true },
     },
   },
   {

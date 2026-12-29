@@ -22,5 +22,8 @@ export const ADD_CONTEXT = {
   rowPolicies: {
     failed: { markers: false, contentReasons: true },
     installed: { markers: true, contentReasons: true },
+    // D-CPL5-07: an optional dependency of one that the step installed.
+    disabled: { markers: false, contentReasons: true },
+    skipped: { markers: false, contentReasons: true },
   },
-} as const satisfies CommandContext<"failed" | "installed">;
+} as const satisfies CommandContext<"failed" | "installed" | "disabled" | "skipped">;

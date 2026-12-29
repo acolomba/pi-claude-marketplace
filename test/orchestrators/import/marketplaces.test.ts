@@ -29,6 +29,7 @@ test("buildClaudeImportPlan builds a complete mixed user plan with ordered diagn
     scopes: [
       {
         scope: "user",
+        pluginsTurnedOff: ["disabled@private"],
         marketplacesToEnsure: [
           {
             scope: "user",

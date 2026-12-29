@@ -14,7 +14,11 @@ import path from "node:path";
 
 import { valid } from "semver";
 
-import { parseDeclaredDependencies } from "../../domain/dependencies.ts";
+import {
+  parseDeclaredDependencies,
+  parseOptionalDependencies,
+  type DeclaredDependency,
+} from "../../domain/dependencies.ts";
 import { toClosureLookupResult } from "../../domain/dependency-closure.ts";
 import {
   copyManifestBoundary,
@@ -260,6 +264,15 @@ export async function readInstalledCopyName(
 export async function readInstalledCopyDeclaration(
   options: InstalledCopyDeclarationReadOptions,
 ): Promise<DeclarationLookupResult | OwnManifestRefusal | InstalledCopyAbsent> {
+  return projectInstalledCopy(options, (manifest) =>
+    toClosureLookupResult(parseDeclaredDependencies(manifest.dependencies)),
+  );
+}
+
+async function projectInstalledCopy<T>(
+  options: InstalledCopyDeclarationReadOptions,
+  project: (manifest: Readonly<Record<string, unknown>>) => T,
+): Promise<T | OwnManifestRefusal | InstalledCopyAbsent> {
   const own = await installedManifest(options);
   switch (own.kind) {
     case "absent":
@@ -267,8 +280,30 @@ export async function readInstalledCopyDeclaration(
     case "unusable":
       return OWN_MANIFEST_REFUSAL;
     case "readable":
-      return toClosureLookupResult(parseDeclaredDependencies(own.manifest.dependencies));
+      return project(own.manifest);
   }
+}
+
+/** What an installed copy lists as optional, or why that is not known. */
+export type InstalledCopyOptionalRead =
+  | { readonly kind: "found"; readonly dependencies: readonly DeclaredDependency[] }
+  | OwnManifestRefusal
+  | InstalledCopyAbsent;
+
+/**
+ * D-CPL5-07: the plugins an installed plugin lists as optional, read from the
+ * same copy, inside the same boundary, as `readInstalledCopyDeclaration`.
+ * Claude Code reads the field from `plugin.json` only, so no marketplace entry
+ * answers for a copy that has none.
+ */
+export async function readInstalledCopyOptional(
+  options: InstalledCopyDeclarationReadOptions,
+  marketplace: string,
+): Promise<InstalledCopyOptionalRead> {
+  return projectInstalledCopy(options, (manifest) => ({
+    kind: "found",
+    dependencies: parseOptionalDependencies(manifest, marketplace),
+  }));
 }
 
 /** Reads only the tagged copy's own declaration inside its plugin directory. */

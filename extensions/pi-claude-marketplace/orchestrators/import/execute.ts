@@ -115,6 +115,7 @@ import type { NotificationRun } from "../../shared/notification-run.ts";
 import type { ComponentNames, McpConfigNotice } from "../../shared/notification-types.ts";
 import type { Scope } from "../../shared/types.ts";
 import type { RollbackPartial } from "../../transaction/phase-ledger.ts";
+import type { OptionalStanding } from "../plugin/optional-dependencies.ts";
 import type {
   ClaudeSettingsReadOptions,
   ImportDiagnostic,
@@ -167,6 +168,8 @@ export interface PluginInstalledOutcome extends CloneNoted {
    * fresh install.
    */
   readonly promoted?: true;
+  /** D-CPL5-07: the sentence for the optional dependencies that the user turned off. */
+  readonly leftOut?: string;
   /**
    * D-04-07: the promoted record was disabled, so the promotion re-materialized
    * it and enabled it, as the enable verb does. The post-pass then declares it
@@ -771,7 +774,7 @@ function installedRow(
   return {
     status: "installed",
     name: o.plugin,
-    ...noteCause(o.engineNote),
+    ...noteCause(o.engineNote, o.leftOut),
     ...carriedClone(o),
     ...(o.componentNames !== undefined && { componentNames: o.componentNames }),
     ...(o.version !== undefined && { version: o.version }),
@@ -781,6 +784,7 @@ function installedRow(
     ...(o.promoted === true && { reasons: PROMOTED_ROW_REASONS }),
     // D-03/D-06: realized install transition -> info, reloads Pi resources.
     // A promotion (D-04-07) reloads only when it re-materialized the record.
+
     severity: "info",
     needsReload: o.promoted !== true || o.resourcesChanged,
   };
@@ -1195,6 +1199,7 @@ async function installOnePlannedPlugin(
   opts: ImportRunOptions,
   result: MutableImportResult,
   plugin: PlannedPlugin,
+  settings: Pick<ScopedImportPlan, "pluginsToInstall" | "pluginsTurnedOff">,
   promoting?: PluginInstallRecord,
 ): Promise<PlannedPluginBucket> {
   const installPlugin = installPluginFn(opts.deps, opts.hooksRouting, opts.completionCache);
@@ -1214,6 +1219,7 @@ async function installOnePlannedPlugin(
       plugin: plugin.ref.plugin,
       notifications: { mode: "orchestrated" },
       ...(promoting !== undefined && !promoting.compatibility.installable && { partial: true }),
+      optionalStanding: standingIn(settings),
       transportContext,
     });
   } catch (err) {
@@ -1282,6 +1288,7 @@ async function installOnePlannedPlugin(
         ...(promoting !== undefined && isRecordedButDisabled(promoting) && { reenabled: true }),
         declaresWorkflows: outcome.declaresWorkflows,
         ...clone,
+        ...(outcome.leftOut !== undefined && { leftOut: outcome.leftOut }),
       });
       result.changedResources ||= outcome.resourcesChanged;
       for (const w of outcome.postCommitWarnings ?? []) {
@@ -1290,6 +1297,27 @@ async function installOnePlannedPlugin(
 
       return "installed";
   }
+}
+
+/**
+ * D-CPL5-07: what the settings of the scope say about a plugin that an imported
+ * plugin lists as optional. One they turn on is imported by name, and one they
+ * turn off stays out.
+ */
+function standingIn(
+  settings: Pick<ScopedImportPlan, "pluginsToInstall" | "pluginsTurnedOff">,
+): OptionalStanding {
+  const own = new Set(
+    settings.pluginsToInstall.map((entry) => `${entry.ref.plugin}@${entry.ref.marketplace}`),
+  );
+  const off = new Set(settings.pluginsTurnedOff);
+  return (key) => {
+    if (own.has(key)) {
+      return "own";
+    }
+
+    return off.has(key) ? "off" : undefined;
+  };
 }
 
 /**
@@ -1316,6 +1344,17 @@ function pushDependencyChanges(
       row: { ...cloneNoteOf(notes, entry.key), ...entry.row },
     });
     result.changedResources ||= entry.row.status !== "failed";
+  }
+
+  // D-CPL5-07: an optional dependency that stayed out, or that landed off,
+  // changed no resource.
+  for (const row of outcome.status === "installed" ? (outcome.optionalRows ?? []) : []) {
+    result.dependencyChanges.push({
+      scope: plugin.scope,
+      marketplace: plugin.ref.marketplace,
+      row,
+    });
+    result.changedResources ||= row.status === "installed" || row.status === "partially-installed";
   }
 }
 
@@ -1874,7 +1913,7 @@ async function applyPlannedPlugins(
     );
     if (record === undefined || record.provenance === "dependency") {
       // eslint-disable-next-line no-await-in-loop -- each install locks the scope (retries: 0)
-      await installOnePlannedPlugin(opts, result, plugin, record);
+      await installOnePlannedPlugin(opts, result, plugin, scopePlan, record);
     } else if (enableKeys.has(`${plugin.ref.plugin}@${plugin.ref.marketplace}`)) {
       // eslint-disable-next-line no-await-in-loop -- each enable locks the scope (retries: 0)
       await enableOnePlannedPlugin(opts, result, plugin);

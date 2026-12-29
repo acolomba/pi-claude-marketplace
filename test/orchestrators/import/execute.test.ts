@@ -749,6 +749,9 @@ test("records a marketplace the state does not carry and installs its declared p
       run,
       scope: "user",
       transportContext: A_TRANSPORT_CONTEXT,
+      optionalStanding: It.matches(
+        (fn: InstallOptions["optionalStanding"]) => typeof fn === "function",
+      ),
     }),
   ).thenResolve(installedOutcome());
   const expectedResult: ClaudeImportExecutionResult = {
@@ -4127,16 +4130,31 @@ test("installs every plugin in orchestrated mode and never opts in to the defaul
     cwd,
     deps: collaborators({
       addMarketplace: () => Promise.resolve(addedOutcome("mp")),
-      installPlugin: ({ transportContext, ...options }) => {
+      installPlugin: ({ transportContext, optionalStanding, ...options }) => {
+        assert.strictEqual(optionalStanding?.(`${options.plugin}@${options.marketplace}`), "own");
+        assert.strictEqual(optionalStanding?.("off@mp"), "off");
+        assert.strictEqual(optionalStanding?.("unknown@mp"), undefined);
         // D-SG-18: every install gets the run's context; its own cases pin it.
         assert.ok(transportContext);
         requested.push(options);
-        return Promise.resolve(installedOutcome());
+        return Promise.resolve<InstallOutcome>({
+          status: "installed",
+          version: "1",
+          resourcesChanged: false,
+          declaresAgents: false,
+          declaresMcp: false,
+          declaresWorkflows: false,
+          leftOut: "left out: off@mp",
+          optionalRows: [
+            { name: "kit@mp", status: "disabled", severity: "info", needsReload: false },
+            { name: "extra@mp", status: "partially-installed", reasons: ["dependency installed"] },
+          ],
+        });
       },
       loadSettings: () =>
         Promise.resolve(
           claudeSettings({
-            enabledPlugins: { "alpha@mp": true, "beta@mp": true },
+            enabledPlugins: { "alpha@mp": true, "beta@mp": true, "off@mp": false },
             extraKnownMarketplaces: { mp: { directory: "./mp" } },
           }),
         ),
@@ -6832,6 +6850,9 @@ test("CR-01: declares an installed plugin under the name a config declares for a
       run,
       scope: "project",
       transportContext: A_TRANSPORT_CONTEXT,
+      optionalStanding: It.matches(
+        (fn: InstallOptions["optionalStanding"]) => typeof fn === "function",
+      ),
     }),
   ).thenResolve(installedOutcome());
 

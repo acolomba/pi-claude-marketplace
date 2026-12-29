@@ -12,6 +12,7 @@ import {
   readDependencyDeclaration,
   readInstalledCopyDeclaration,
   readInstalledCopyName,
+  readInstalledCopyOptional,
 } from "../../../extensions/pi-claude-marketplace/orchestrators/plugin/dependency-declaration-read.ts";
 import { locationsFor } from "../../../extensions/pi-claude-marketplace/persistence/locations.ts";
 import { CHMOD_DENIAL_HINT, chmodDeniesThisProcess } from "../../chmod-denial.ts";
@@ -1535,4 +1536,25 @@ test("a tag needs a readable declaration with no conflicting version", async () 
     undefined,
     undefined,
   ]);
+});
+
+test("optional dependencies come only from an admitted installed manifest", async () => {
+  // arrange
+  const reader = buildReader({ files: { [WRAPPED]: '{"optionalDependencies":["kit"]}' } });
+  const options = installedCopyReadOptions({ resolvedSource: PLUGIN_ROOT }, OWNER_ROOTS);
+  const outside = installedCopyReadOptions(
+    { resolvedSource: path.join(tmpdir(), "outside", "app") },
+    OWNER_ROOTS,
+  );
+
+  // act
+  const found = await readInstalledCopyOptional({ ...options, reader }, "mp");
+  const absent = await readInstalledCopyOptional({ ...options, reader: buildReader({}) }, "mp");
+  const refused = await readInstalledCopyOptional({ ...outside, reader }, "mp");
+
+  // assert
+  assert.deepStrictEqual(found, { kind: "found", dependencies: [{ name: "kit" }] });
+  assert.deepStrictEqual(absent, { kind: "absent" });
+  assert.strictEqual(refused.kind, "unusable");
+  assert.deepStrictEqual(reader.opened, [WRAPPED]);
 });

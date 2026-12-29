@@ -5,6 +5,7 @@ import { createGitHubCloneNotes } from "../../../extensions/pi-claude-marketplac
 import {
   CASCADE_CONTEXT,
   cascadeFailureCause,
+  cascadeFailureReasons,
   composeCascadeFailureMessage,
   composeCascadeMemberRow,
   composeCascadeMemberRows,
@@ -2221,4 +2222,70 @@ test("only the dependency with an engine note has a cause", () => {
   // assert
   assert.equal(noted.cause?.message, "local copy");
   assert.equal(Object.hasOwn(plain, "cause"), false);
+});
+
+test("sorts optional rows among the other cascade members", () => {
+  // arrange
+  const optional = { declined: [], rows: [{ ...ROOT_ROW, name: "guest@tools" }] } as const;
+
+  // act
+  const rows = composeCascadeMemberRows({
+    scope: "user",
+    rootKey: ROOT_KEY,
+    rootRow: ROOT_ROW,
+    installed: [member({})],
+    alreadyInstalled: [],
+    probe: PROBE_BOTH_LOADED,
+    optional,
+  });
+
+  // assert
+  assert.deepStrictEqual(
+    rows.map((row) => row.name),
+    ["formatter@tools", "guest@tools", "helper"],
+  );
+});
+
+for (const requiredBy of [undefined, "mid@tools"]) {
+  test(`a disabled dependency is attributed to ${requiredBy ?? "the root"}`, () => {
+    // arrange
+    const subject: CascadeFailureSubject = {
+      kind: "constraint",
+      failure: { kind: "dependency-off", key: "lib@tools", requiredBy, unmaterialized: [] },
+    };
+
+    // act
+    const reasons = cascadeFailureReasons(subject, ROOT_KEY);
+    const cause = cascadeFailureCause(subject, ROOT_KEY);
+
+    // assert
+    assert.deepStrictEqual(reasons, [
+      requiredBy === undefined ? "dependency unsatisfied" : "dependency failed",
+    ]);
+    assert.ok(cause.message.includes(`which "${requiredBy ?? ROOT_KEY}" needs, is turned off`));
+  });
+}
+
+test("left-out notes follow the declaring root, member and moved dependency", () => {
+  // arrange
+  const names = [ROOT_KEY, "formatter@tools", "move@tools"];
+  const declined = names.map((declarer, i) => ({ declarer, key: `opt${i}@tools` }));
+
+  // act
+  const rows = composeCascadeMemberRows({
+    scope: "user",
+    rootKey: ROOT_KEY,
+    rootRow: ROOT_ROW,
+    installed: [member({})],
+    moved: [{ ...ROOT_ROW, name: "move@tools" }],
+    alreadyInstalled: [],
+    probe: PROBE_BOTH_LOADED,
+    optional: { rows: [], declined },
+  });
+
+  // assert
+  assert.deepStrictEqual(
+    rows.map((row) => ("cause" in row ? row.cause?.message.split(",")[0] : undefined)),
+    ["left out: opt1@tools", "left out: opt0@tools", "left out: opt2@tools"],
+  );
 });

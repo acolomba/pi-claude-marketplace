@@ -17,10 +17,12 @@ import type { NotificationRun } from "../shared/notification-run.ts";
 import type {
   CloneTransportNote,
   McpConfigNotice,
+  PluginDisabledMessage,
   PluginFailedMessage,
   PluginInstalledMessage,
   PluginPartiallyInstalledMessage,
   PluginUpdatedMessage,
+  PluginUpdateSkippedMessage,
 } from "../shared/notification-types.ts";
 import type { DegradeKind } from "../shared/notify-reasons.ts";
 import type { DiscoveryWarning, StagingWarning } from "../shared/staging-warnings.ts";
@@ -372,14 +374,22 @@ export interface MovedDependency {
 }
 
 /**
- * UPD-DEP-D1: a row for a dependency an update or install changed for the
- * plugin it named: installed or enabled, moved, or the one that refused it.
+ * D-CPL5-07: a row for an optional dependency of a plugin this run changed:
+ * installed, landed off, or left out. Its step moves no installed plugin.
  */
-export type UpdateDependencyRow =
+export type OptionalDependencyRow =
   | PluginInstalledMessage
   | PluginPartiallyInstalledMessage
-  | PluginUpdatedMessage
+  | PluginDisabledMessage
+  | PluginUpdateSkippedMessage
   | PluginFailedMessage;
+
+/**
+ * UPD-DEP-D1: a row for a dependency an update or install changed for the
+ * plugin it named: installed or enabled, moved, or the one that refused it.
+ * The rows of its optional dependencies join them.
+ */
+export type UpdateDependencyRow = OptionalDependencyRow | PluginUpdatedMessage;
 
 /**
  * `(updated)` partition. `fromVersion` and `toVersion`
@@ -683,7 +693,8 @@ export type PluginUpdateFn = (
  * the `(failed)` row of a refused install (D-PL2-11), or the `state.json`
  * `(failed)` row of a scope read that threw (D-PL2-20).
  */
-export type ScopeDependencyInstallRow = PluginInstalledMessage | PluginFailedMessage;
+export type ScopeDependencyInstallRow =
+  PluginInstalledMessage | PluginDisabledMessage | PluginUpdateSkippedMessage | PluginFailedMessage;
 
 /** D-PL2-09: one scope's missing-dependency step, as the add that ran it asks for it. */
 export interface ScopeDependencyInstallRequest {
@@ -916,6 +927,17 @@ export type InstallPluginOutcome =
        * no plan or landed none (NREG-01).
        */
       readonly dependencyInstalls?: readonly MovedDependency[];
+      /**
+       * D-CPL5-07: the rows of the optional dependencies this install brought or
+       * left out, each named by its full key. Omitted when there are none.
+       */
+      readonly optionalRows?: readonly OptionalDependencyRow[];
+      /**
+       * D-CPL5-07: the sentence for the optional dependencies that the user
+       * removed or turned off, for the plugin's own row. Omitted when there are
+       * none.
+       */
+      readonly leftOut?: string;
     } & Omit<LedgerDegradationSignals, "stagedAgents" | "stagedMcpServers" | "stagedWorkflows">)
   | {
       /**

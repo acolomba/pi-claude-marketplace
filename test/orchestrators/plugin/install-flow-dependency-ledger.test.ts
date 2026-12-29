@@ -1,5 +1,5 @@
 import assert from "node:assert/strict";
-import { mkdir, mkdtemp, rm, writeFile } from "node:fs/promises";
+import { access, mkdir, mkdtemp, rm, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import path from "node:path";
 import { describe, test, type TestContext } from "node:test";
@@ -26,10 +26,12 @@ import {
 } from "../../../extensions/pi-claude-marketplace/orchestrators/plugin/update-preflight.ts";
 import { locationsFor } from "../../../extensions/pi-claude-marketplace/persistence/locations.ts";
 import {
+  loadState,
   saveState,
   STATE_SCHEMA_VERSION,
 } from "../../../extensions/pi-claude-marketplace/persistence/state-io.ts";
 import { EngineRangeError } from "../../../extensions/pi-claude-marketplace/shared/errors.ts";
+import { PLAIN_BLOCK, sameGrantForms } from "../../bridges/agents/agent-grant-seeds.ts";
 
 import {
   makeCtx,
@@ -774,5 +776,115 @@ test("a root preview defers an engine refusal to the graph and propagates other 
     await assert.rejects(preview(other), other);
     assert.equal(backgroundWalk.kind, "graph");
     assert.equal(directWalk.kind, "member-failed");
+  });
+});
+
+for (const mode of ["required", "optional", "failed disable"] as const) {
+  test(`defaultEnabled false on a missing dependency with a ${mode} install`, async (t) => {
+    await withHermeticHome(async (owner) => {
+      // arrange
+      const { cwd, marketplaceRoot } = await catalog(t, owner.root, { dep: { version: "1.0.0" } });
+      const locations = locationsFor("project", cwd);
+      const root = path.join(marketplaceRoot, "plugins", "dep");
+      await writeFile(
+        path.join(root, ".claude-plugin", "plugin.json"),
+        JSON.stringify({ name: "dep", version: "1.0.0", defaultEnabled: false }),
+      );
+      owner.hooksRuntime.recordProjectTrust(cwd, true);
+      await mkdir(path.join(root, "hooks"), { recursive: true });
+      await writeFile(
+        path.join(root, "hooks", "hooks.json"),
+        JSON.stringify({
+          PreToolUse: [{ matcher: "", hooks: [{ type: "command", command: "echo hello" }] }],
+        }),
+      );
+      if (mode === "failed disable") {
+        await mkdir(locations.agentsDir, { recursive: true });
+        const generatedName = "pi-claude-marketplace-dep-bot";
+        const targetPath = path.join(locations.agentsDir, `${generatedName}.md`);
+        await writeFile(targetPath, "---\nname: foreign\n---\n\nNo marker.\n");
+        await writeFile(
+          locations.agentsIndexPath,
+          JSON.stringify({
+            schemaVersion: 1,
+            agents: [
+              {
+                plugin: "dep",
+                marketplace: "mp",
+                sourceAgent: "bot",
+                generatedName,
+                sourcePath: "/orig/bot.md",
+                targetPath,
+                sourceHash: "deadbeef",
+                droppedFields: [],
+                droppedTools: [],
+                warnings: [],
+                ...sameGrantForms(PLAIN_BLOCK),
+              },
+            ],
+          }),
+        );
+      }
+
+      // act
+      const outcome = await owner.installMissingDependency({
+        ...missingArgs(cwd),
+        ...(mode !== "required" && { optional: true }),
+      });
+
+      // assert
+      const record = (await loadState(locations.extensionRoot)).marketplaces.mp?.plugins.dep;
+      assert.ok(record);
+      await assert.rejects(access(locations.baseConfigJsonPath), { code: "ENOENT" });
+      if (mode === "failed disable") {
+        assert.strictEqual(outcome.status, "failed");
+        assert.deepStrictEqual(
+          outcome.rollbackPartials?.map((item) => item.phase),
+          ["disable"],
+        );
+      } else {
+        assert.strictEqual(outcome.status, "installed");
+        assert.strictEqual(record.enabled, mode === "required");
+        assert.strictEqual(
+          owner.hooksRuntime.getRoutingBucket("PreToolUse").length,
+          mode === "required" ? 1 : 0,
+        );
+        assert.strictEqual(outcome.disabledRow?.name, mode === "optional" ? "dep@mp" : undefined);
+      }
+    });
+  });
+}
+
+test("optional failures keep the direct install reason even without a cascade subject", async (t) => {
+  await withHermeticHome(async (owner) => {
+    // arrange
+    const { cwd } = await catalog(t, owner.root, {});
+    const args = { ...missingArgs(cwd), optional: true } as const;
+    const failing = createInstallMissingDependencyLedger(
+      {
+        ...owner.transaction,
+        withLockedStateTransaction: () => Promise.reject(new Error("busy")),
+      },
+      owner.hooksRouting,
+      owner.completionCache,
+      FILE_CAPABILITIES,
+    );
+
+    // act
+    const missing = await owner.installMissingDependency(args);
+    const absent = await owner.installMissingDependency({
+      ...args,
+      marketplace: "gone",
+      requiredBy: "app@gone",
+    });
+    const busy = await failing(args);
+
+    // assert
+    assert.strictEqual(missing.status, "failed");
+    assert.deepStrictEqual(missing.reasons, ["not in manifest"]);
+    assert.strictEqual(absent.status, "failed");
+    assert.deepStrictEqual(absent.reasons, ["dependency marketplace not added"]);
+    assert.strictEqual(busy.status, "failed");
+    assert.strictEqual(busy.reasons, undefined);
   });
 });

@@ -22,6 +22,7 @@ import {
   movedRows,
   promoteDependencyRecord,
   promotedRowOutcome,
+  optionalDependenciesMember,
   standaloneMarketplaceRefusal,
   writeOrchestratedDeclarations,
   writeReEnabledCascadeMemberConfigEntries,
@@ -53,6 +54,7 @@ import type {
   InstallFailureCapture,
   InstallLedgerSummary,
 } from "../../../extensions/pi-claude-marketplace/orchestrators/plugin/install-outcome.ts";
+import type { OptionalDependencyRows } from "../../../extensions/pi-claude-marketplace/orchestrators/plugin/optional-dependencies.ts";
 import type { MovedDependency } from "../../../extensions/pi-claude-marketplace/orchestrators/types.ts";
 import type { ScopeConfig } from "../../../extensions/pi-claude-marketplace/persistence/config-io.ts";
 import type { ScopedLocations } from "../../../extensions/pi-claude-marketplace/persistence/locations.ts";
@@ -61,6 +63,14 @@ import type {
   PluginInstallRecord,
 } from "../../../extensions/pi-claude-marketplace/persistence/state-io.ts";
 import type { SoftDepStatus } from "../../../extensions/pi-claude-marketplace/platform/pi-api.ts";
+
+const NO_OPTIONAL: OptionalDependencyRows = {
+  declined: [],
+  rows: [],
+  postCommitWarnings: [],
+  mcpConfigNotices: [],
+  stagingDiagnostics: [],
+};
 
 const EMPTY_RESOURCES: PluginInstallRecord["resources"] = {
   agents: [],
@@ -405,6 +415,7 @@ describe("row outcomes", () => {
 
       // act
       const outcome = promotedRowOutcome({
+        optional: { ...NO_OPTIONAL, postCommitWarnings: ["helper warning"] },
         ctx,
         run,
         marketplace: "mp",
@@ -432,6 +443,7 @@ describe("row outcomes", () => {
         declaresMcp: false,
         declaresWorkflows: true,
         promoted: true,
+        postCommitWarnings: ["helper warning"],
       });
       assert.strictEqual(notifications.length, orchestrated ? 0 : 1);
       if (resourcesChanged) {
@@ -1695,6 +1707,7 @@ describe("D-SG-22: clone notes on the install's rows", () => {
 
     // act
     promotedRowOutcome({
+      optional: NO_OPTIONAL,
       ctx,
       run,
       marketplace: "mp",
@@ -1907,6 +1920,7 @@ describe("D-SG-22 / D-MF-04: the blocks of the marketplaces an install added", (
 
     // act
     promotedRowOutcome({
+      optional: NO_OPTIONAL,
       ctx,
       run,
       marketplace: "mp",
@@ -1934,5 +1948,26 @@ describe("D-SG-22 / D-MF-04: the blocks of the marketplaces an install added", (
       "● tools [project]",
       "  Cloning via HTTPS: https://github.com/acme/tools.git",
     ]);
+  });
+});
+
+test("an orchestrated install carries optional rows and the note of a declined plugin", () => {
+  // arrange
+  const rows = [
+    { name: "kit@mp", status: "installed", dependencies: [], severity: "info", needsReload: true },
+  ] as const;
+
+  // act
+  const facts = optionalDependenciesMember({
+    ...NO_OPTIONAL,
+    rows,
+    declined: [{ key: "lib@mp", declarer: "app@mp" }],
+  });
+
+  // assert
+  assert.deepStrictEqual(facts, {
+    optionalRows: rows,
+    leftOut:
+      "left out: lib@mp, uninstalled or turned off earlier; install it by name to get it back",
   });
 });

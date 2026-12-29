@@ -20175,3 +20175,50 @@ for (const enabled of [true, false]) {
     },
   );
 }
+
+for (const orchestrated of [true, false]) {
+  test(`a ${orchestrated ? "silent" : "standalone"} install saves the parent before any optional transaction`, async () => {
+    await withHermeticHome(async (owner) => {
+      // arrange
+      const { cwd, marketplaceRoot } = await seedCatalogScope(owner.root, {
+        app: { version: "1.0.0" },
+        helper: { version: "1.0.0" },
+      });
+      await writeFile(
+        path.join(marketplaceRoot, "plugins", "app", ".claude-plugin", "plugin.json"),
+        JSON.stringify({ name: "app", version: "1.0.0", optionalDependencies: ["helper"] }),
+      );
+      const seen: string[][] = [];
+      const install = createInstallPlugin(
+        {
+          ...owner.transaction,
+          async withLockedStateTransaction(target, fn) {
+            seen.push(
+              Object.keys((await loadState(target.extensionRoot)).marketplaces.mp?.plugins ?? {}),
+            );
+            return owner.transaction.withLockedStateTransaction(target, fn);
+          },
+        },
+        owner.hooksRouting,
+        owner.completionCache,
+      );
+      const { ctx, run, notifications } = makeCtx();
+
+      // act
+      const result = await install({
+        cwd,
+        ctx,
+        run,
+        scope: "project",
+        marketplace: "mp",
+        plugin: "app",
+        ...(orchestrated && { notifications: { mode: "orchestrated" } }),
+      });
+
+      // assert
+      assert.strictEqual(result.status, "installed");
+      assert.deepStrictEqual(seen, [[], ["app"]]);
+      assert.strictEqual(notifications.length, orchestrated ? 0 : 1);
+    });
+  });
+}

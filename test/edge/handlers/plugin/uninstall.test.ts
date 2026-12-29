@@ -288,7 +288,11 @@ async function seedInstalledPlugin(
       demo: buildInstalledPluginRecord({ version: "1.0.0" }, emptyResources()),
       ...(withOrphanedDependency && {
         dep: buildInstalledPluginRecord(
-          { version: "1.0.0", provenance: "dependency" },
+          {
+            version: "1.0.0",
+            provenance: "dependency",
+            resolvedSource: path.join(workspace.cwd, "alpha-src", "plugins", "dep"),
+          },
           emptyResources(),
         ),
       }),
