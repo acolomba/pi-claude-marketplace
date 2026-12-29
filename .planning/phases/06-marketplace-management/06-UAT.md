@@ -3,7 +3,7 @@ status: testing
 phase: 06-marketplace-management
 source: [06-VERIFICATION.md]
 started: 2026-12-28T23:33:30.799277+00:00
-updated: 2026-12-29T01:54:49.118998+00:00
+updated: 2026-12-29T01:57:20.343777+00:00
 ---
 
 ## Current Test
@@ -45,6 +45,8 @@ Undeclared records omit Autoupdate. Remove explains what can go. Source trims su
 
 expected: Decide whether to add four-file byte assertions for bulk Autoupdate or keep the holder visible after the removal notice clears.
 result: issue
+reported: "6. yes"
+severity: major
 
 D-PBT-14 requires a persistent explanation on the page. The separate AU5 evidence question remains open.
 
@@ -63,6 +65,48 @@ expected: Confirm that the controls and notice timing are readable and the Boots
 result: [pending]
 
 Review the terminal excerpts below. In a live terminal, check notice duration, resize recovery and the Cancel selection. The snapshots cannot show duration.
+
+### 7. A destructive retry asks first and Prune respects the preview.
+
+expected: D-PBT-09 in PROJECT.md
+result: issue
+reported: "1. you're right"
+severity: major
+
+### 8. Reinstall checks for new losses and automatic omissions get a warning.
+
+expected: D-PBT-10 in PROJECT.md
+result: issue
+reported: "2. right"
+severity: major
+
+### 9. Re-enabling preserves mapping, promotion matches the materialized version and users know when Apply will undo their work.
+
+expected: D-PBT-11 in PROJECT.md
+result: issue
+reported: "3. yes, you decide, but stay consistent"
+severity: major
+
+### 10. Retry limits work to unfinished targets where possible and users know what continues on close.
+
+expected: D-PBT-12 in PROJECT.md
+result: issue
+reported: "4. agree"
+severity: major
+
+### 11. Newly affected dependents require renewed removal confirmation.
+
+expected: D-PBT-13 in PROJECT.md
+result: issue
+reported: "5. agree"
+severity: major
+
+### 12. Space unchecks a selected plugin and Ctrl+A goes to the start while editing.
+
+expected: D-PBT-15 in PROJECT.md
+result: issue
+reported: "7. agree"
+severity: minor
 
 ## Terminal excerpts
 
@@ -139,14 +183,75 @@ The live BS4-project and BS4-local scenarios verify this wording in Messages. Th
 
 ## Summary
 
-total: 6
+total: 12
 passed: 1
-issues: 1
+issues: 7
 pending: 4
 skipped: 0
 blocked: 0
 
 ## Gaps
 
-- The marketplace page loses the reason for retention when its notice clears (D-PBT-14).
-- The review also changes destructive retries, prune, consent to omissions, settings, unfinished work, removal checks and editing (D-PBT-09 through D-PBT-15).
+- truth: "A destructive retry asks first and Prune respects the preview."
+  gap_id: G-06-1
+  status: failed
+  reason: "Maintainer approved D-PBT-09 in group 1."
+  severity: major
+  test: 7
+  root_cause: "Retry can repeat deletion, Prune recalculates its targets and cleanup failures reach only the debug log."
+  artifacts: []
+  missing: ["A destructive retry asks first and Prune respects the preview."]
+- truth: "Reinstall checks for new losses and automatic omissions get a warning."
+  gap_id: G-06-2
+  status: failed
+  reason: "Maintainer approved D-PBT-10 in group 2."
+  severity: major
+  test: 8
+  root_cause: "Reinstall lacks the single Update loss check. An automatic update can show ordinary success with omissions."
+  artifacts: []
+  missing: ["Reinstall checks for new losses and automatic omissions get a warning."]
+- truth: "Re-enabling preserves mapping, promotion matches the materialized version and users know when Apply will undo their work."
+  gap_id: G-06-3
+  status: failed
+  reason: "Maintainer approved D-PBT-11 in group 3."
+  severity: major
+  test: 9
+  root_cause: "Enable lacks the original mapping choice. Promotion pins the version label. Verify source pinning and the disabled declaration case."
+  artifacts: []
+  missing: ["Re-enabling preserves mapping, promotion matches the materialized version and users know when Apply will undo their work."]
+- truth: "Retry limits work to unfinished targets where possible and users know what continues on close."
+  gap_id: G-06-4
+  status: failed
+  reason: "Maintainer approved D-PBT-12 in group 4."
+  severity: major
+  test: 10
+  root_cause: "Bulk Autoupdate retries both scopes. Closing has different effects across operations."
+  artifacts: []
+  missing: ["Retry limits work to unfinished targets where possible and users know what continues on close."]
+- truth: "Newly affected dependents require renewed removal confirmation."
+  gap_id: G-06-5
+  status: failed
+  reason: "Maintainer approved D-PBT-13 in group 5."
+  severity: major
+  test: 11
+  root_cause: "The removal checks guard deletion targets but allow changes to affected dependents."
+  artifacts: []
+  missing: ["Newly affected dependents require renewed removal confirmation."]
+- truth: "The marketplace page identifies the dependent retaining it after the notice clears."
+  gap_id: G-06-6
+  status: failed
+  reason: "Maintainer approved D-PBT-14 in group 6."
+  severity: major
+  test: 4
+  root_cause: "Only the result and the removal question identify the holder."
+  artifacts: []
+  missing: ["The marketplace page identifies the dependent retaining it after the notice clears."]
+- truth: "Space unchecks a selected plugin and Ctrl+A goes to the start while editing."
+  gap_id: G-06-7
+  status: failed
+  reason: "Maintainer approved D-PBT-15 in group 7."
+  severity: minor
+  test: 12
+  root_cause: "The review list is read-only and Actions can intercept a field editing key."
+  artifacts: []
+  missing: ["Space unchecks a selected plugin and Ctrl+A goes to the start while editing."]
