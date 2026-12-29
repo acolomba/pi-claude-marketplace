@@ -22,6 +22,7 @@ import {
 } from "../../../orchestrators/marketplace/shared.ts";
 import { resolveInstallDeclaredEnabled } from "../../../orchestrators/plugin/install-declared-enabled.ts";
 import { loadPluginListPayload } from "../../../orchestrators/plugin/list-flow.ts";
+import { optionSourceCheck } from "../../../orchestrators/plugin/option-list.ts";
 import { readDependents } from "../../../orchestrators/plugin/removal-preview.ts";
 import { loadTargetLayers, type TargetLayers } from "../../../orchestrators/plugin/shared.ts";
 import {
@@ -213,6 +214,7 @@ async function readScope(
         },
         source: marketplaceSource(source),
         sourceKey: sourceKey(source, record.marketplaceRoot),
+        ownsOptions: optionSourceCheck(record),
         ...(undeclared &&
           Object.values(record.plugins).some((p) => p.provenance === "dependency") && {
             retentionKey: removalSourceKey(record),
@@ -1405,12 +1407,19 @@ export function makeBrowseHandler(
               marketplaces = await refresh();
               return marketplaces;
             },
-            async configure(target, origin, mount) {
+            async configure(target, origin, mount, { ownsOptions }) {
+              assert.ok(ownsOptions);
               const result = { saved: false };
               const items = await captureTuiPresentations(ctx, run, async (derived) => {
                 result.saved =
-                  (await runOptionSession({ ctx, run: derived, target, origin, mount })) ===
-                  "saved";
+                  (await runOptionSession({
+                    ctx,
+                    run: derived,
+                    target,
+                    origin,
+                    mount,
+                    ownsOptions,
+                  })) === "saved";
               });
               if (!items.length) {
                 return undefined;

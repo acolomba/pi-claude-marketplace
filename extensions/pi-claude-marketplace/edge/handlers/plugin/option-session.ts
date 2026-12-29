@@ -27,6 +27,7 @@ export interface OptionSession {
   readonly run: NotificationRun;
   readonly origin: "manual" | "install" | "enable";
   readonly target?: PluginMarketplaceRef & { readonly scope?: Scope };
+  readonly ownsOptions?: (plugin: string, key: string) => boolean;
   readonly mount?: (
     create: (
       tui: FormOptions["tui"],
@@ -299,7 +300,7 @@ export async function runOptionSession(
 
         const scope = fixed ?? entry.scopes[0];
         assert.ok(scope);
-        const selection = await entry.open(scope);
+        const selection = await entry.open(scope, session.ownsOptions);
         if (!selection) {
           return;
         }

@@ -419,3 +419,23 @@ for (const empty of [false, true]) {
     },
   );
 }
+
+test("a scoped prompt refuses a replacement source before mounting", async (t) => {
+  // arrange
+  const { cwd } = await seed(t, { name: REQUIRED });
+  const { ctx, verifyBoundary } = createNotificationBoundary(1, { value: cwd, reads: 1 });
+
+  // act
+  const result = await runOptionSession({
+    ctx,
+    run: runWithNothingLoaded(),
+    origin: "install",
+    target: TARGET,
+    ownsOptions: () => false,
+    mount: () => assert.fail("opened the replacement"),
+  });
+
+  // assert
+  assert.equal(result, "skipped");
+  verifyBoundary();
+});

@@ -313,6 +313,8 @@ export interface MarketplaceEntry {
   readonly source: string;
   /** Tells one source from another. Nothing shows it. */
   readonly sourceKey: string;
+  /** A private check against the option store's canonical source at listing time. */
+  readonly ownsOptions?: (plugin: string, key: string) => boolean;
   /** The recorded spelling when a path still resolves to this record from here. */
   readonly addPathKey?: string;
   /** Only an undeclared marketplace with dependency records needs a retention preview. */
@@ -428,6 +430,7 @@ export interface PluginBrowserOptions {
         close: () => void,
       ) => Pick<OptionForm, "render" | "handleInput" | "dispose" | "invalidate">,
     ) => Promise<void>,
+    source: MarketplaceEntry,
   ) => Promise<{ text: string; reload: boolean; success: boolean } | undefined>;
   readonly tui: {
     readonly terminal: { readonly rows: number; readonly columns: number };
@@ -476,7 +479,8 @@ export interface Outcome
 /** An operation that ended, for the browser that shows its result. */
 export interface EndedOperation {
   /** Only a submission from a plugin detail can ask about its options. */
-  readonly origin?: "install" | "enable" | undefined;
+  readonly origin?:
+    { readonly action: "install" | "enable"; readonly source: MarketplaceEntry } | undefined;
   readonly command: Command;
   readonly work: Work;
   readonly outcome: Outcome;
@@ -1927,7 +1931,7 @@ export class PluginBrowser {
           label: "Configure options",
           run: () => {
             if (!this.refuses()) {
-              this.configure(p, "manual");
+              this.configure(p, "manual", this.offerCheck(p, p.scope).source);
             }
           },
         });
@@ -1948,7 +1952,11 @@ export class PluginBrowser {
     items.push(this.infoItem(detail));
     return items;
   }
-  private configure({ name, marketplace, scope }: PluginEntry, origin: OptionOrigin): void {
+  private configure(
+    { name, marketplace, scope }: PluginEntry,
+    origin: OptionOrigin,
+    source: MarketplaceEntry,
+  ): void {
     const target: OptionTarget = { action: "configure", plugin: name, marketplace, scope };
     const work: Work = {
       target: clean(name),
@@ -1959,34 +1967,44 @@ export class PluginBrowser {
       mark: markOf(this.position),
       isRunning: true,
     };
-    this.track(work, () => this.editOptions(target, origin, work));
+    this.track(work, () => this.editOptions(target, origin, work, source));
   }
-  private async editOptions(target: OptionTarget, origin: OptionOrigin, work: Work): Promise<void> {
+  private async editOptions(
+    target: OptionTarget,
+    origin: OptionOrigin,
+    work: Work,
+    source: MarketplaceEntry,
+  ): Promise<void> {
     const { session, tui, theme } = this.options;
     const epoch = this.epoch;
     const result = await this.options
-      .configure(target, origin, async (create) => {
-        if (
-          session.view !== this ||
-          this.epoch !== epoch ||
-          this.position !== work.start ||
-          markOf(this.position) !== work.mark
-        ) {
-          return;
-        }
+      .configure(
+        target,
+        origin,
+        async (create) => {
+          if (
+            session.view !== this ||
+            this.epoch !== epoch ||
+            this.position !== work.start ||
+            markOf(this.position) !== work.mark
+          ) {
+            return;
+          }
 
-        await new Promise<void>((resolve) => {
-          const close = () => {
-            this.optionPage?.page.dispose();
-            this.optionPage = undefined;
+          await new Promise<void>((resolve) => {
+            const close = () => {
+              this.optionPage?.page.dispose();
+              this.optionPage = undefined;
+              this.redraw();
+              resolve();
+            };
+
+            this.optionPage = { page: create(tui, theme, close), close };
             this.redraw();
-            resolve();
-          };
-
-          this.optionPage = { page: create(tui, theme, close), close };
-          this.redraw();
-        });
-      })
+          });
+        },
+        source,
+      )
       .catch(() => ({
         text: "Could not configure plugin options.",
         reload: false,
@@ -3671,11 +3689,16 @@ export class PluginBrowser {
   }
   /** Only the page that submitted a command knows whether it came from a detail action. */
   private optionOrigin({ action }: Command): EndedOperation["origin"] {
-    if (this.page.kind === "form" && (action === "install" || action === "enable")) {
-      return action;
+    const { page } = this;
+    if (page.kind === "form" && (action === "install" || action === "enable")) {
+      return { action, source: this.offerCheck(page.detail.plugin, page.scope).source };
     }
 
-    return this.page.kind === "detail" && action === "enable" ? "enable" : undefined;
+    if (page.kind === "detail" && action === "enable") {
+      return { action, source: this.offerCheck(page.plugin, page.plugin.scope).source };
+    }
+
+    return undefined;
   }
   /**
    * Runs an operation and shows its result. The session has the message before
@@ -3698,7 +3721,7 @@ export class PluginBrowser {
     this.options.session.view?.uncheck(outcome.unchecked ?? takenByOne(command, outcome));
     const message = this.report(command, work, outcome);
     const ask =
-      origin === command.action &&
+      origin?.action === command.action &&
       (outcome.success || outcome.outcome?.kind === "already installed");
     await this.present({ command, work, outcome, message, origin: ask ? origin : undefined });
   }
@@ -4165,14 +4188,18 @@ export class PluginBrowser {
     origin: EndedOperation["origin"],
     hasMoved: boolean,
   ): void {
-    if (!origin || hasMoved) {
+    if (
+      !origin ||
+      hasMoved ||
+      this.findMarket(marketplace, scope)?.sourceKey !== origin.source.sourceKey
+    ) {
       return;
     }
 
     // Installing a second copy keeps the first detail open. The form belongs to the new copy.
     const target = this.find({ name, marketplace }, scope);
     if (target?.installed && (scope !== detail.plugin.scope || detail.info.options?.length)) {
-      this.configure(target, origin);
+      this.configure(target, origin.action, origin.source);
     }
   }
   private undersized(): boolean {
