@@ -16892,7 +16892,7 @@ test("autoupdate checks the new plugin and settled dependencies and preserves th
     assert.match(outcome.dependencyRows?.[0]?.cause?.message ?? "", /off@mp/u);
     assert.deepEqual(outcome.mcpConfigNotices, [notice]);
     assert.deepEqual(outcome.dependencyStagingDiagnostics, [
-      { plugin: "extra", scope: "project", verb: "installed", warnings },
+      { key: "extra@mp", plugin: "extra", scope: "project", verb: "installed", warnings },
     ]);
     assert.notEqual(unchanged.partition, "updated");
     assert.notEqual(absent.partition, "updated");
