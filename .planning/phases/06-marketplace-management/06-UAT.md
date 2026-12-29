@@ -3,7 +3,7 @@ status: testing
 phase: 06-marketplace-management
 source: [06-VERIFICATION.md]
 started: 2026-12-28T23:33:30.799277+00:00
-updated: 2026-12-28T23:33:30.799277+00:00
+updated: 2026-12-29T01:54:49.118998+00:00
 ---
 
 ## Current Test
@@ -13,6 +13,10 @@ name: Judge the 21 prohibitions listed individually in the report.
 expected: |
   Accept or reject each judgment using the cited code, scenarios and output.
 awaiting: user response
+
+## Maintainer review, 2026-12-28
+
+The maintainer approved the seven recommendations in [D-PBT-09 through D-PBT-15](../../PROJECT.md#key-decisions). These amend earlier acceptance where the behavior conflicts. Retest after implementation. The earlier verification score describes the tree before this review.
 
 ## Tests
 
@@ -40,16 +44,18 @@ Undeclared records omit Autoupdate. Remove explains what can go. Source trims su
 ### 4. Review the two open medium security items.
 
 expected: Decide whether to add four-file byte assertions for bulk Autoupdate or keep the holder visible after the removal notice clears.
-result: [pending]
+result: issue
+
+D-PBT-14 requires a persistent explanation on the page. The separate AU5 evidence question remains open.
 
 AU5 compares the untouched file byte for byte and checks the declarations in the three changed files. The dependent keeping a marketplace is named in the result and the removal question. The page says the record is undeclared after the notice clears.
 
 ### 5. Review the Project read boundary of browser Bootstrap.
 
 expected: Accept the locked User check and single Project snapshot, or require a coordinated cross-scope guarantee.
-result: [pending]
+result: pass
 
-The browser checks Project while holding the User lock. Project can still change after that read. Serializing both scopes would require reviewing lock order.
+D-PBT-13 accepts this boundary. The browser checks Project while holding the User lock. Project can still change after that read. Serializing both scopes would require reviewing lock order.
 
 ### 6. Use a 60×20 terminal to try the scoped page, long removal preview and skipped Bootstrap Messages.
 
@@ -134,10 +140,13 @@ The live BS4-project and BS4-local scenarios verify this wording in Messages. Th
 ## Summary
 
 total: 6
-passed: 0
-issues: 0
-pending: 6
+passed: 1
+issues: 1
+pending: 4
 skipped: 0
 blocked: 0
 
 ## Gaps
+
+- The marketplace page loses the reason for retention when its notice clears (D-PBT-14).
+- The review also changes destructive retries, prune, consent to omissions, settings, unfinished work, removal checks and editing (D-PBT-09 through D-PBT-15).
