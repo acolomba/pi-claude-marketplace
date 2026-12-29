@@ -1,8 +1,8 @@
 ---
 phase: "06"
 slug: marketplace-management
-status: validated
-nyquist_compliant: true
+status: draft
+nyquist_compliant: false
 wave_0_complete: true
 created: "2026-12-27"
 ---
@@ -122,3 +122,21 @@ At `5de9ca9d3963a6d50c09edf5f42e5d1fd5b759fd` on Node v26.15.1, all build inputs
 | Gaps found | 2 |
 | Resolved | 2 |
 | Escalated | 0 |
+
+
+## Maintainer review
+
+The earlier counts apply to the pre-review tree. Each task in the linked plans supplies the focused commands and the failure condition. Run the owner tests with isolated Pi homes and the relevant live scenarios before each combined check. Require direct coverage for every changed pair. Rerun the full gate and browser evidence on the final inputs.
+
+| Plan | Decision | Observable check | Result |
+| --- | --- | --- | --- |
+| [06-11](06-11-PLAN.md) | D-PBT-09 | Cancel a destructive Retry and add an orphan after preview. Neither deletes unexpected data. | Pending |
+| [06-12](06-12-PLAN.md) | D-PBT-11 | Toggle a mapped agent and promote a disabled dependency after changing its source. Check loaded files and recorded version. | Pending |
+| [06-13](06-13-PLAN.md) | D-PBT-09 | Inject a saved data cleanup error and check the visible warning after removal. | Pending |
+| [06-14](06-14-PLAN.md) | D-PBT-15 | Uncheck the last selected item and move the caret in a populated search. | Pending |
+| [06-15](06-15-PLAN.md) | D-PBT-10 | Introduce omissions after inspection and compare manual and automatic outcomes. | Pending |
+| [06-16](06-16-PLAN.md) | D-PBT-12 | Fail one scope, change the other and retry. Check which scope was written and what continues after close. | Pending |
+| [06-17](06-17-PLAN.md) | D-PBT-11 | Compare the manual install warning with the real Apply result in both configurations. | Pending |
+| [06-18](06-18-PLAN.md) | D-PBT-13 | Add a dependent after the preview and check both removal paths refuse before mutation. | Pending |
+| [06-19](06-19-PLAN.md) | D-PBT-14 | Dismiss the result and reopen the retained marketplace. Check current ownership. | Pending |
+| [06-20](06-20-PLAN.md) | D-PBT-15 | Audit all seven rulings against the live browser, reference, documentation and final gates. | Pending |

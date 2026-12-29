@@ -355,7 +355,7 @@ Plans:
   5. Remove previews affected plugins, retained declarations and dependencies with Cancel focused. Confirmation preserves other scopes and clears obsolete rows and retries.
   6. The comparison route Q1-box runs to its full length. It ends early in Phase 5, because the prototype’s marketplace page has rows of this phase there.
 
-**Plans**: 10/10 plans executed in 10 waves
+**Plans**: 10/20 plans executed. The review adds waves 11 through 18.
 **UI hint**: yes
 
 Plans:
@@ -388,6 +388,34 @@ Plans:
 
 **Wave 10** *(gap closure after Wave 9)*
 - [x] 06-10-PLAN.md — Explain in Messages when an Add source needs the form.
+
+**Maintainer review** — D-PBT-09 through D-PBT-15 amend earlier decisions. Verify these changes before Pending and Autoapply.
+
+**Wave 11**
+- [ ] 06-11-PLAN.md — Review destructive retries and enforce the prune preview.
+- [ ] 06-12-PLAN.md — Restore model mapping on Enable and verify promoted versions.
+
+**Wave 12**
+- [ ] 06-13-PLAN.md — Report saved data cleanup failures.
+- [ ] 06-14-PLAN.md — Uncheck selected plugins and edit search text with Ctrl+A.
+
+**Wave 13**
+- [ ] 06-15-PLAN.md — Protect Reinstall consent and flag component loss.
+
+**Wave 14**
+- [ ] 06-16-PLAN.md — Retry unfinished work and explain what closing does.
+
+**Wave 15**
+- [ ] 06-17-PLAN.md — Check whether Apply will reverse a manual install and warn when needed.
+
+**Wave 16**
+- [ ] 06-18-PLAN.md — Renew removal confirmation for new dependents.
+
+**Wave 17**
+- [ ] 06-19-PLAN.md — Explain retained marketplaces after the notice clears.
+
+**Wave 18**
+- [ ] 06-20-PLAN.md — Update the browser comparisons, evidence and documentation.
 
 ### Phase 7: Pending and Autoapply
 
@@ -429,7 +457,7 @@ the same Inherit choice as the prototype’s Autoapply matrix.
 | 3. Fetch, Messages and Reload | 8/8 | Complete    | 2026-12-25 |
 | 4. Compatibility and Batch Installs | 8/8 | Complete    | 2026-12-26 |
 | 5. Installed Plugin Management | 9/9 | Complete    | 2026-12-27 |
-| 6. Marketplace Management | 10/10 | In Progress | - |
+| 6. Marketplace Management | 10/20 | In Progress | - |
 | 7. Pending and Autoapply | 0/TBD | Not started | - |
 | 8. Import, Reset and Command Help | 0/TBD | Not started | - |
 
