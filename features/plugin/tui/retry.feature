@@ -26,6 +26,11 @@ Feature: Plugin TUI retry
     When the other process releases the state lock of the project scope
     When the user has run "/claude:plugin marketplace autoupdate tools --scope project"
     When the config bytes of the project scope are remembered
+    When the user presses "Escape Escape" in the plugin browser
+    Then the plugin picker is closed without a duplicate notice
+    When the user opens the plugin picker with "/claude:plugin browse" in pi's terminal
+    When the user presses "Right Right Right Enter" in the plugin browser
+    Then the browser reports "Retry checks all declarations in User scope." and "❯ Retry" without reload
     When the user presses "Enter" in the plugin browser
     Then the browser reports "❯ ✓ Enabled autoupdate in User scope.  [user]" and "/claude:plugin marketplace autoupdate --scope user" without reload
     Then the config bytes of the project scope are unchanged

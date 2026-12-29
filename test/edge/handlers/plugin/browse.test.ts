@@ -5132,12 +5132,6 @@ for (const { title, row, partial = [], isChanged = false, message, lines } of [
     const config = locationsFor("project", cwd).localConfigJsonPath;
     if (isChanged) {
       await writeFile(config, JSON.stringify({ marketplaces: { official: { source: cwd } } }));
-    } else {
-      // A promotion writes enabled even when Apply would disable a fresh install.
-      await writeFile(
-        config,
-        JSON.stringify({ plugins: { "alpha@official": { enabled: false } } }),
-      );
     }
 
     // act
@@ -5579,6 +5573,54 @@ test("PBM-06: confirmation forwards the read record to the removal handler", asy
   assert.equal(result.at(-1), "1\u20131 of 1");
   await browser.close();
 });
+
+for (const { enabled, local, layer, warning } of [
+  { enabled: true, local: false, layer: "Base", warning: true },
+  { enabled: false, local: false, layer: "Local", warning: true },
+  { enabled: false, local: false, layer: "Base", warning: false },
+  { enabled: false, local: true, layer: "Local", warning: false },
+]) {
+  const target = local ? "Local" : "Base";
+  const state = enabled ? "an enabled" : "a disabled";
+  const outcome = warning ? "warns about" : "overrides";
+  test(`Promoting ${state} dependency in ${target} ${outcome} a disable in ${layer}`, async (t) => {
+    // arrange
+    const cwd = await seedOffer(t);
+    const paths = locationsFor("project", cwd);
+    const calls: string[] = [];
+    const browser = await mount(cwd, {
+      pluginInfo: inspect,
+      install: (args) => {
+        calls.push(args);
+        return Promise.resolve();
+      },
+    });
+    await browser.choose();
+    await browser.choose();
+    if (local) {
+      browser.press(home, right, end);
+    }
+
+    const { alpha } = dependencyPlugin();
+    assert.ok(alpha);
+    await seedMarketplace(cwd, "official", { alpha: { ...alpha, enabled } });
+    await writeFile(
+      layer === "Local" ? paths.localConfigJsonPath : paths.baseConfigJsonPath,
+      JSON.stringify({ plugins: { "alpha@official": { enabled: false } } }),
+    );
+
+    // act
+    const screen = await browser.choose();
+
+    // assert
+    assert.equal(screen.includes("alpha@official (" + layer + ")"), warning, screen.join("\n"));
+    assert.deepStrictEqual(
+      calls,
+      warning ? [] : ["alpha@official --scope project" + (local ? " --local" : "")],
+    );
+    await browser.close();
+  });
+}
 
 test("Install asks before Apply disables a plugin in the selected scope", async (t) => {
   // arrange

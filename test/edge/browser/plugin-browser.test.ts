@@ -17544,6 +17544,67 @@ describe("Reinstall", () => {
     componentsResolved: false,
   } as const satisfies PluginInfoRow;
 
+  for (const [columns, rows] of [
+    [60, 20],
+    [80, 24],
+  ] as const) {
+    test(`Reinstall keeps the action visible while omissions scroll at ${columns}×${rows}`, async () => {
+      // arrange
+      const names = Array.from({ length: 14 }, (_, index) => "ws" + String(index + 1));
+      const offer = {
+        ...inPart,
+        componentsResolved: true,
+        components: {
+          skills: ["format"],
+          mcp: names.map((name) => ({ name: "plugin:fmt:" + name, unsupportedFeature: "ws" })),
+        },
+        reasons: ["unsupported mcp"],
+      } as const satisfies PluginInfoRow;
+      const view = setup([market([installed()])], {
+        perform: () =>
+          Promise.resolve(
+            outcome({
+              info: {
+                name: "fmt",
+                status: "installed",
+                version: "1.0.0",
+                componentsResolved: true,
+                components: {},
+              },
+              offer,
+            }),
+          ),
+      });
+      Object.assign(view.terminal, { columns, rows });
+
+      // act
+      await view.press(...toForm, end);
+      const frames = [view.browser.render(columns)];
+      for (const key of [pageDown, pageDown]) {
+        view.key(key);
+        frames.push(view.browser.render(columns));
+      }
+
+      // assert
+      const seen = new Set<string>();
+      for (const frame of frames) {
+        assert.equal(frame.length, rows, frame.join("\n"));
+        const text = frame.map((line) => line.trim()).join("\n");
+        assert.equal(focusedRow(text), "❯ Reinstall");
+        assert.ok(text.includes("[ ] Keep data\n" + warning + "\n❯ Reinstall"), text);
+        assert.match(text, /Info \d+\u2013\d+ of \d+/u);
+        for (const line of text.split("\n").filter((row) => row.startsWith("⊖"))) {
+          seen.add(line);
+        }
+      }
+
+      assert.deepStrictEqual(
+        [...seen],
+        names.map((name) => "⊖ MCP server: " + name + " · unsupported \u2014 ws"),
+      );
+    });
+  }
+
   test("D-RG17-17: the form says below the data what the offered version leaves out", async () => {
     // arrange
     const checks: unknown[] = [];
@@ -17738,6 +17799,31 @@ test("PBM-05: the Marketplace actions open a bulk autoupdate form", async () => 
   assert.match(page, /‹ Autoupdate\n❯ Scope: \(x\) All {2}\( \) Project {2}\( \) User/u);
   assert.match(page, /Enable autoupdate \(1\)/u);
   assert.doesNotMatch(page, /Disable autoupdate/u);
+});
+
+test("Retry names and changes only the remaining Local scope", async () => {
+  // arrange
+  const selection = { action: "marketplace noautoupdate", local: true } as const;
+  const message = failedTo(selection, {
+    scopes: ["project", "user"],
+    commands: ["/claude:plugin marketplace noautoupdate --local"],
+  });
+  const { view } = failedView(message, [
+    market([], { layer: "both", autoupdateIn: { local: false } }),
+    market([], { scope: "user", layer: "both", autoupdateIn: { local: true } }),
+  ]);
+
+  // act
+  const page = await view.press(...toFirstMessage);
+  await view.press(enter);
+
+  // assert
+  assert.match(
+    page,
+    /Scope: \[project\] \[user\]\n\/claude:plugin marketplace noautoupdate --local\n/u,
+  );
+  assert.match(page, /Retry checks all declarations in User scope \(Local\)\.\n❯ Retry/u);
+  assert.deepStrictEqual(view.calls, [{ ...selection, scope: "user" }]);
 });
 
 test("PBM-05: Retry keeps only User after Project succeeds but history shows both", async () => {
@@ -18173,6 +18259,38 @@ test("Install selects Cancel before Apply can disable the plugin", async () => {
     view.calls.filter(({ action }) => action === "install"),
     [],
   );
+});
+
+test("Retry waits for approval before it promotes a dependency that Apply will disable", async () => {
+  // arrange
+  const command = {
+    action: "install",
+    plugin: "fmt",
+    marketplace: "tools",
+    scope: "project",
+  } as const;
+  const promoted = installed({ isDependency: true });
+  const source = market([promoted]);
+  const checks: unknown[] = [];
+  const view = setup([source], {
+    previewInstall: () => Promise.resolve([{ key: "fmt@tools", layer: "Base" }]),
+    perform(_command, check) {
+      checks.push(check);
+      return Promise.resolve(outcome());
+    },
+  });
+  view.session.add(failedTo(command));
+
+  // act
+  const warning = await view.press(...toFirstMessage, down, enter);
+  const before = view.calls.slice();
+  await view.press(right, enter);
+
+  // assert
+  assert.match(warning, /fmt@tools \(Base\)\n❯ Cancel {4}Install/u);
+  assert.deepStrictEqual(before, []);
+  assert.deepStrictEqual(view.calls, [command]);
+  assert.deepStrictEqual(checks, [{ target: "project", source, promoted, disablingLayer: "Base" }]);
 });
 
 test("Install keeps the selected layer and Partial after confirmation", async () => {
