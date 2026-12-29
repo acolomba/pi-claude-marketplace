@@ -1,6 +1,9 @@
 /** @fileoverview One form owns the draft and hands changes only to its caller. */
 import assert from "node:assert/strict";
 import { test } from "node:test";
+import { stripVTControlCharacters } from "node:util";
+
+import { visibleWidth } from "@earendil-works/pi-tui";
 
 import { OptionForm } from "../../../extensions/pi-claude-marketplace/edge/browser/option-form.ts";
 
@@ -19,12 +22,15 @@ const MODE: OptionField = {
   state: "not-set",
 };
 
-function open(fields: readonly OptionField[]) {
+function open(
+  fields: readonly OptionField[],
+  preview: (pair: TypedOption) => string | undefined = () => undefined,
+) {
   const submissions: (readonly TypedOption[])[] = [];
   const terminal = { rows: 24, columns: 80 };
   const form = new OptionForm({
     title: "demo@catalog [project]",
-    selection: { fields, expected: "identity", preview: () => undefined, unread: [] },
+    selection: { fields, expected: "identity", preview, unread: [] },
     theme: { fg: (_color, text) => text, bold: (text) => text, inverse: (text) => "|" + text },
     tui: { terminal, requestRender: () => undefined },
     finish(pairs) {
@@ -51,6 +57,28 @@ function open(fields: readonly OptionField[]) {
 
 const UP = "\x1b[A";
 const DOWN = "\x1b[B";
+
+test("Save requires a deliberate choice even when the first choice is visible", () => {
+  // arrange
+  const { press, render, submissions } = open([
+    { ...MODE, required: true, choices: ["red", "blue"] },
+  ]);
+
+  // act
+  press("\r");
+  const blocked = render();
+  press(UP, "\x1b[D", "\x1b[C", "\r");
+
+  // assert
+  assert.deepStrictEqual(blocked, [
+    "Configure demo@catalog [project]",
+    "Mode (mode) · required, unset  ◀ red ▶",
+    "❯ Save",
+    "mode is required.",
+    "↑↓ Move · Enter Save · Esc Cancel",
+  ]);
+  assert.deepStrictEqual(submissions, [[{ key: "mode", text: "red" }]]);
+});
 
 test("moves through the fields and submits just the change from the last row", () => {
   // arrange
@@ -119,11 +147,185 @@ test("keeps a rejected value private and discards the draft on Escape", () => {
   // assert
   assert.deepStrictEqual(initial, [
     "Configure demo@catalog [project]",
-    "❯ Mode (mode) · optional, sensitive, set {invalid}",
+    "❯ Mode (mode) · optional, sensitive, set {invalid}  |",
     "Save",
     "Choose a value.",
     "↑↓ Move · Enter Save · Esc Cancel",
   ]);
-  assert.equal(typing[1], "❯ Mode (mode) · optional, sensitive, set {invalid}  ********");
+  assert.equal(typing[1], "❯ Mode (mode) · optional, sensitive, set {invalid}  *******|");
   assert.deepStrictEqual(submissions, [[]]);
+});
+
+test("keeps every edit when a paste includes a line end or a control", () => {
+  // arrange
+  const { render, press, submissions } = open([
+    { ...MODE, type: "number", required: true, hasDefault: true, defaultText: "5" },
+  ]);
+
+  // act
+  press("\r");
+  const missing = render();
+  press(UP, "2", "\x1b[200~7\n\x1b[201~", "\r");
+  const invalid = render();
+  press(UP, "\x1b[200~8\x00\x1b[201~");
+  const second = render();
+  press("1", "\r");
+
+  // assert
+  assert.equal(missing.at(-2), "mode is required.");
+  assert.equal(invalid.at(-2), "Use one line without control characters.");
+  assert.equal(second.at(-2), "Use one line without control characters.");
+  assert.deepStrictEqual(submissions, [[{ key: "mode", text: "21" }]]);
+});
+
+test("shows the first refusal and keeps an invalid optional value out of a later save", () => {
+  // arrange
+  const { press, render, submissions } = open(
+    [
+      { ...MODE, key: "path", type: "file", multiple: true, current: "a,b,c", state: "set" },
+      {
+        ...MODE,
+        key: "count",
+        type: "number",
+        state: "not-usable",
+        reason: "count takes a number.",
+      },
+      { ...MODE, key: "flag", type: "boolean", sensitive: true, required: true },
+    ],
+    (pair) => (pair.text === "bad" ? "flag must be a boolean." : undefined),
+  );
+
+  // act
+  press(DOWN, DOWN, "bad");
+  const problem = render();
+  press("\r");
+  const failed = render();
+  press(UP, "\x15", "yes", "\r");
+
+  // assert
+  assert.equal(problem.at(-2), "flag must be a boolean.");
+  assert.equal(failed.at(-2), "flag must be a boolean.");
+  assert.deepStrictEqual(submissions, [[{ key: "flag", text: "yes" }]]);
+});
+
+test("clearing a replacement keeps the secret and cuts belong to just one field", () => {
+  // arrange
+  const { press, render, submissions } = open([
+    { ...MODE, key: "token", sensitive: true, required: true, state: "set" },
+    { ...MODE, key: "place", type: "directory" },
+  ]);
+
+  // act
+  press("private", "\x15", DOWN, "\x19", "/tmp");
+  const kept = render();
+  press("\r");
+
+  // assert
+  assert.equal(kept[1], "Mode (token) · required, sensitive, set  (unchanged)");
+  assert.deepStrictEqual(submissions, [[{ key: "place", text: "/tmp" }]]);
+});
+
+test("does not accept hidden input or submit after disposal", () => {
+  // arrange
+  const { terminal, form, press, render, submissions } = open([MODE]);
+
+  // act
+  terminal.columns = 59;
+  press("hidden", "\r");
+  const warning = render();
+  terminal.columns = 60;
+  press("ignored");
+  const visible = render();
+  form.dispose();
+  press("\r");
+
+  // assert
+  assert.deepStrictEqual(warning, ["Resize to at least 60 columns × 20 rows. Escape closes."]);
+  assert.deepStrictEqual(visible, [
+    "Configure demo@catalog [project]",
+    "❯ Mode (mode) · optional, unset",
+    "|",
+    "Save",
+    "Choose a mode.",
+    "↑↓ Move · Enter Save · Esc Cancel",
+  ]);
+  assert.deepStrictEqual(submissions, []);
+});
+
+for (const color of ["\x1b[97m", "\x1b[30m", ""]) {
+  test(
+    "keeps a wide caret and masked text in view with " + (color ? color.slice(2) : "no color"),
+    () => {
+      // arrange
+      const fields = Array.from({ length: 12 }, (_, index): OptionField => ({
+        ...MODE,
+        title: "東京\u202e".repeat(30),
+        key: "key" + String(index),
+        description: "safe\u001btext",
+        sensitive: index === 11,
+      }));
+      const theme = {
+        fg: (_color: string, text: string) => color + text + "\x1b[0m",
+        inverse: (text: string) => "\x1b[7m" + text + "\x1b[27m",
+        bold: (text: string) => text,
+      };
+      const form = new OptionForm({
+        title: "demo@catalog",
+        theme,
+        tui: { terminal: { columns: 60, rows: 20 }, requestRender: () => undefined },
+        selection: { fields, preview: () => undefined, expected: "read", unread: [] },
+        finish: () => undefined,
+      });
+
+      // act
+      form.render(60);
+      form.handleInput("東京".repeat(60));
+      const top = form.render(60);
+      for (const _field of fields.slice(1)) {
+        form.handleInput(DOWN);
+      }
+
+      form.handleInput("abcXYZqrs");
+      form.handleInput("\x1b[D");
+      const typing = form.render(60);
+      form.handleInput(UP);
+      const hidden = form.render(60);
+      form.handleInput("\x1b");
+
+      // assert
+      for (const frame of [top, typing, hidden]) {
+        assert.equal(frame.length, 20);
+        assert.ok(frame.every((line) => visibleWidth(line) <= 60));
+        assert.doesNotMatch(frame.join("\n"), /abcXYZ|XYZqrs|\u202e/u);
+        assert.equal(frame.join("\n").includes("safe\x1b"), false);
+        assert.ok(frame.map(stripVTControlCharacters).some((line) => line.includes("safe text")));
+      }
+
+      assert.ok(top.some((line) => line.includes("東京\x1b[0m\x1b[7m")));
+      assert.ok(typing.some((line) => line.includes("********\x1b[7m*")));
+      assert.ok(hidden.some((line) => line.includes("*********")));
+      assert.deepStrictEqual(form.render(60), []);
+    },
+  );
+}
+
+test("an explicit change can replace a saved value but a default needs no edit", () => {
+  // arrange
+  const { press, submissions } = open([
+    { ...MODE, type: "boolean", state: "set", current: "false" },
+    {
+      ...MODE,
+      key: "color",
+      required: true,
+      choices: ["red", "blue"],
+      hasDefault: true,
+      defaultText: "blue",
+    },
+  ]);
+
+  // act
+  press("\x1b[C", "\r", "\r");
+
+  // assert
+  assert.deepStrictEqual(submissions, [[{ key: "mode", text: "true" }]]);
 });

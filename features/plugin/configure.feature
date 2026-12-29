@@ -80,6 +80,143 @@ Feature: Plugin configure
     When the user presses "Escape" in the plugin options
     Then the plugin options close
 
+  Scenario: Save names the first invalid option until corrected
+    Given the marketplace "fixtures" is added to the project scope
+    Given the user has run "/claude:plugin install demo@fixtures --scope project"
+    When the user runs "/claude:plugin configure demo@fixtures" in pi's terminal
+    When the user types "steady" in the plugin options
+    When the user presses "Enter" in the plugin options
+    When the user types "9" in the plugin options
+    When the user presses "Enter Enter Enter Enter Down" in the plugin options
+    Then the plugin options show these rows:
+      """
+      Configure demo@fixtures [project]
+      Mode (mode) · optional, unset  steady
+      Count (count) · optional, unset  9
+      Region (region) · optional, unset
+      Loud (loud) · optional, unset  ◀ false ▶
+      Size (size) · optional, unset  ◀ small ▶
+      Token (token) · optional, sensitive, unset
+      ❯ Save
+      count: It takes a number between 1 and 5.
+      ↑↓ Move · Enter Save · Esc Cancel
+      """
+    When the user presses "Enter Up Up Up Up Up Ctrl+U" in the plugin options
+    When the user types "3" in the plugin options
+    When the user presses "Enter Enter Enter Enter Enter" in the plugin options
+    Then the plugin options close
+    Then the "claude-plugins.json" file of the user scope holds this "pluginConfigs" member:
+      """
+      { "demo@{home}/marketplaces/fixtures": { "marketplace": "fixtures", "options": { "mode": "steady", "count": 3 } } }
+      """
+
+  Scenario: Only explicit selector changes are saved
+    Given the marketplace "fixtures" is added to the project scope
+    Given the user has run "/claude:plugin install demo@fixtures --scope project"
+    When the user runs "/claude:plugin configure demo@fixtures" in pi's terminal
+    When the user presses "Down Down Down Left Right Enter" in the plugin options
+    Then the plugin options show these rows:
+      """
+      Configure demo@fixtures [project]
+      Mode (mode) · optional, unset
+      Count (count) · optional, unset
+      Region (region) · optional, unset
+      Loud (loud) · optional, unset  ◀ false ▶
+      ❯ Size (size) · optional, unset  ◀ small ▶
+      Token (token) · optional, sensitive, unset
+      Save
+      The size.
+      ↑↓ Move · ←→ Choose · Enter Next · Esc Cancel
+      """
+    When the user presses "Enter Enter" in the plugin options
+    Then the plugin options close
+    Then the "claude-plugins.json" file of the user scope holds this "pluginConfigs" member:
+      """
+      { "demo@{home}/marketplaces/fixtures": { "marketplace": "fixtures", "options": { "loud": false } } }
+      """
+
+  Scenario: Replacing a secret exposes no characters
+    Given the marketplace "fixtures" is added to the project scope
+    Given the user has run "/claude:plugin install demo@fixtures --scope project --config token=old-J7qx96"
+    When the user starts recording the plugin options
+    When the user types "/claude:plugin configure demo@fixtures" in pi's terminal and presses "Enter"
+    When the user presses "Down Down Down Down Down" in the plugin options
+    When the user types "k9X" in the plugin options
+    When the user pastes "vT7q" in the plugin options
+    Then the plugin options show these rows:
+      """
+      Configure demo@fixtures [project]
+      Mode (mode) · optional, unset
+      Count (count) · optional, unset
+      Region (region) · optional, unset
+      Loud (loud) · optional, unset  ◀ false ▶
+      Size (size) · optional, unset  ◀ small ▶
+      ❯ Token (token) · optional, sensitive, set  *******
+      Save
+      The token.
+      ↑↓ Move · Enter Save · Esc Cancel
+      """
+    When the user presses "Ctrl+U Up Up Up Ctrl+Y Down Down Down Ctrl+Y Enter" in the plugin options
+    Then the plugin options close
+    When the user types "/claude:plugin configure demo@fixtures" in pi's terminal and presses "Enter"
+    When the user presses "Down Down Down Down Down" in the plugin options
+    Then the plugin options show these rows:
+      """
+      Configure demo@fixtures [project]
+      Mode (mode) · optional, unset
+      Count (count) · optional, unset
+      Region (region) · optional, unset
+      Loud (loud) · optional, unset  ◀ false ▶
+      Size (size) · optional, unset  ◀ small ▶
+      ❯ Token (token) · optional, sensitive, set  (unchanged)
+      Save
+      The token.
+      ↑↓ Move · Enter Save · Esc Cancel
+      """
+    When the user presses "Escape" in the plugin options
+    Then the plugin options close
+    Then no terminal frame or output contains "old-J7qx96 J7qx96 k9XvT7q k9X vT7q"
+    Then of all files below the home, the agent folder, and the project, these hold "k9XvT7q":
+      | file                                    |
+      | {agent dir}/claude-plugins.secrets.json |
+    Then the secrets file of the user scope has the mode 600 and this text:
+      """
+      {
+        "pluginSecrets": {
+          "demo@{home}/marketplaces/fixtures": {
+            "marketplace": "fixtures",
+            "options": {
+              "token": "k9XvT7q"
+            }
+          }
+        }
+      }
+
+      """
+
+  Scenario: The focused field remains visible at sixty columns
+    Given the marketplace "fixtures" is added to the project scope
+    Given the user has run "/claude:plugin install demo@fixtures --scope project"
+    When the user runs "/claude:plugin configure demo@fixtures" in pi's terminal
+    When the user resizes pi's terminal to 60 columns and 20 rows
+    When the user presses "Down Down Down Down Down" in the plugin options
+    Then the plugin options show these rows:
+      """
+      Configure demo@fixtures [project] · 2\u20136 of 6
+      Count (count) · optional, unset
+      Region (region) · optional, unset
+      Loud (loud) · optional, unset
+      ◀ false ▶
+      Size (size) · optional, unset
+      ◀ small ▶
+      ❯ Token (token) · optional, sensitive, unset
+      Save
+      The token.
+      ↑↓ Move · Enter Save · Esc Cancel
+      """
+    When the user presses "Escape" in the plugin options
+    Then the plugin options close
+
   Scenario: Configure saves option values that a hook reads after a reload and after a restart (D-PO1-07)
     Given the published plugin "demo" of the marketplace "fixtures" has these hooks, each recording its runs:
       | name        | event            | matcher | form | arguments |
