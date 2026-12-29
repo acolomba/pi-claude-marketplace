@@ -1402,3 +1402,74 @@ Feature: Plugin TUI uninstall
       Dismiss message
       Changes applied. Reload now ^R
       """
+
+  Scenario: Uninstall asks again for a new dependent
+    Given the marketplace "tools" is published as a dir source
+    Given the marketplace "tools" offers these plugins:
+      | name | version |
+      | lib  | 1.0.0   |
+    Given the marketplace "spare" is published as a dir source
+    Given the marketplace "spare" offers these plugins with dependencies:
+      | name | version | dependencies |
+      | one  | 1.0.0   | lib@tools    |
+      | two  | 1.0.0   | lib@tools    |
+    Given the marketplace "spare" allows dependencies on the marketplace "tools"
+    Given the marketplace "spare" is added to the project scope
+    Given the marketplace "tools" is added to the project scope
+    Given the user has run "/claude:plugin install lib@tools --scope project"
+    Given the user has run "/claude:plugin install one@spare --scope project"
+    Given the plugin "lib@tools" has written the file "notes.txt" with the text "Notes of lib" to its data directory in the project scope
+    When the user opens the plugin picker with "/claude:plugin browse" in pi's terminal
+    When the user presses "Right Enter End Up Enter End Enter" in the plugin browser
+    Then the plugin browser shows these rows:
+      """
+      ‹ Uninstall lib?
+      Project / Base · lib
+      Applies to this repository. User installations are unchanged.
+      Delete saved plugin data.
+      Will uninstall:
+      lib@tools
+      Still needed by:
+      one@spare
+      The next /claude:plugin apply installs lib again for them. If it cannot, it disables them.
+      Prune unused dependency installations throughout this scope. Their disabled declarations may be removed from
+      both Base and Local.
+      Reload after removal to update the active session.
+      Cancel    Uninstall
+      """
+    Then the removal question highlights "Cancel"
+    When the user has run "/claude:plugin install two@spare --scope project"
+    When both scopes' declarations and staged files are remembered
+    When the user presses "Right Enter" in the plugin browser
+    Then the plugin browser shows these rows:
+      """
+      ‹ Uninstall lib?
+      Project / Base · lib
+      Applies to this repository. User installations are unchanged.
+      Delete saved plugin data.
+      Will uninstall:
+      lib@tools
+      Still needed by:
+      one@spare
+      two@spare
+      The next /claude:plugin apply installs lib again for them. If it cannot, it disables them.
+      Prune unused dependency installations throughout this scope. Their disabled declarations may be removed from
+      both Base and Local.
+      Reload after removal to update the active session.
+      Cancel    Uninstall
+      ⊘ Uninstall preview changed. Review it again. See Messages.
+      """
+    Then the removal question highlights "Cancel"
+    Then both scopes' declarations and staged files are unchanged
+    When the user presses "Enter" in the plugin browser
+    Then both scopes' declarations and staged files are unchanged
+    Then the uninstall has kept the file "notes.txt" with the text "Notes of lib" of "lib@tools" in the project scope
+    When the user presses "Enter Right Enter" in the plugin browser
+    Then the browser reports "✓ Uninstalled lib." and "Still needed by one@spare, two@spare." with reload
+    Then the uninstall has removed the data directory of "lib@tools" from the project scope
+    Then the installation record of the project scope holds these plugins:
+      | id        | version | enabled |
+      | one@spare | 1.0.0   | true    |
+      | two@spare | 1.0.0   | true    |
+    When the user presses "Escape" in the plugin browser
+    Then the plugin picker is closed without a duplicate notice

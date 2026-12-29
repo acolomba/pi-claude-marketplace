@@ -107,6 +107,7 @@ import {
   withoutDisabledHolders,
 } from "./dependency-index.ts";
 import { DEFAULT_PACKAGE_INSTALL_OPS, removeInstalledPackages } from "./package-install.ts";
+import { hasNewDependents, type Dependent } from "./removal-preview.ts";
 import {
   absentTargetReasons,
   applyPartialCascadeFold,
@@ -207,6 +208,8 @@ export interface RemovalExpectation {
   readonly prune: boolean;
   /** The `name@marketplace` keys of the unused dependencies that the question named. */
   readonly pruned: readonly string[];
+  /** The dependents that the question said would remain installed. */
+  readonly dependents?: readonly Dependent[];
 }
 
 /** PBL-08: nothing goes that the question did not say. */
@@ -563,6 +566,8 @@ async function decideRemoval(args: {
   // branch, including a declaration that vanished while the question was open.
   if (args.expectedRemoval) {
     const removal: RemovalExpectation = {
+      // The locked declaration index below decides who stays and who goes.
+      ...args.expectedRemoval,
       marketplace,
       plugin,
       scope: locations.scope,
@@ -571,8 +576,6 @@ async function decideRemoval(args: {
       retainedBy: otherLayer ?? null,
       keepData: otherLayer !== undefined || args.keepData,
       prune: args.prune,
-      // Only the read of the dependencies below tells whether more would go.
-      pruned: args.expectedRemoval.pruned,
     };
     if (!layers.other || !isDeepStrictEqual(args.expectedRemoval, removal)) {
       throw previewChanged();
@@ -607,11 +610,17 @@ async function decideRemoval(args: {
 
   // PBL-08: the sweep makes this same call after the removal. A dependency that is no
   // longer unused does not matter here, because then less goes than the question named.
-  const named = args.expectedRemoval?.pruned;
-  if (named && args.prune) {
+  if (args.expectedRemoval) {
     const { candidates, index } = reading.snapshot;
-    const pruned = pruneOrphans(candidates, index, new Set([key]));
-    if (!pruned.every((member) => named.includes(member))) {
+    const pruned = args.prune ? pruneOrphans(candidates, index, new Set([key])) : [];
+    const { pruned: named, dependents } = args.expectedRemoval;
+    const remaining = findDependents(key, index)
+      .filter((holder) => !pruned.includes(holder))
+      .map((holder) => ({ key: holder, enabled: reading.enabledIndex.has(holder) }));
+    if (
+      pruned.some((member) => !named.includes(member)) ||
+      hasNewDependents(remaining, dependents)
+    ) {
       throw previewChanged();
     }
   }

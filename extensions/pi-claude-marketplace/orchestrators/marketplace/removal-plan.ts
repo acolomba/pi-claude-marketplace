@@ -14,6 +14,7 @@ import { hookDebugLog } from "../../shared/debug-log.ts";
 import { errorMessage } from "../../shared/errors.ts";
 import { ownValue } from "../../shared/own-key.ts";
 import { buildScopeDeclarationIndex, withoutDisabledHolders } from "../plugin/dependency-index.ts";
+import { hasNewDependents } from "../plugin/removal-preview.ts";
 
 import { marketplaceLayerVerdict, type MarketplaceLayerVerdict } from "./shared.ts";
 
@@ -203,8 +204,9 @@ export class DeclarationIndexStop extends Error {
 /**
  * The scope's declaration index, read offline (NFR-5) only when the remove has
  * something to decide with it: the record holds a dependency record, or a
- * layer remove uninstalls a plugin that a staying plugin may declare. Without
- * either, a marketplace whose own manifest broke stays removable. D-05-05: one
+ * layer remove uninstalls a plugin that a staying plugin may declare. A browser
+ * removal also checks which surviving plugins depend on the ones that go.
+ * A marketplace whose own manifest broke stays removable. D-05-05: one
  * state document, so every holder is a record of this scope, including a
  * plugin of a marketplace a project install brought in from the user scope.
  * D-05-07: an index that cannot be read refuses the remove before any cascade.
@@ -215,13 +217,24 @@ async function readRetentionIndex(args: {
   readonly plan: ExplicitRemoval;
   readonly locations: ScopedLocations;
   readonly read: typeof buildScopeDeclarationIndex;
+  readonly checkDependents?: boolean;
 }): Promise<Extract<ScopeDeclarationIndexResult, { readonly ok: true }> | undefined> {
   const layerUninstalls = args.plan.layerOnly && args.plan.entries.length > 0;
+  let state = args.state;
   if (!layerUninstalls && !Object.values(args.record.plugins).some(isDependencyRecord)) {
-    return undefined;
+    if (!args.checkDependents || !args.plan.entries.length) {
+      return undefined;
+    }
+
+    // Every record here goes. Only other marketplaces can have surviving holders.
+    const marketplaces = {
+      ...state.marketplaces,
+      [args.record.name]: { ...args.record, plugins: {} },
+    };
+    state = { ...state, marketplaces };
   }
 
-  const result = await args.read({ state: args.state, locations: args.locations });
+  const result = await args.read({ state, locations: args.locations });
   if (!result.ok) {
     throw new DeclarationIndexStop(result.cause, result.declarer);
   }
@@ -304,6 +317,8 @@ function planMarketplaceRemoval(
       ...(isDependencyRecord(plugin) && { dependency: true as const }),
       neededBy: findDependents(key, index).filter((holder) => !gone.has(holder)),
     }));
+  const held = heldRemovals(plan, enabled, marketplace);
+  const needers = enabled && !held.length ? affectedBy(gone, index, enabled) : [];
   return {
     ...plan,
     sourceKey: identity(JSON.stringify([record.source, record.marketplaceRoot])),
@@ -311,7 +326,8 @@ function planMarketplaceRemoval(
     kept,
     dependencies: members,
     index,
-    held: heldRemovals(plan, enabled, marketplace),
+    held,
+    ...(needers.length && { needers }),
   };
 }
 
@@ -320,6 +336,7 @@ export async function readMarketplaceRemoval(
   args: Parameters<typeof planStandaloneRemove>[0] & {
     readonly state: ExtensionState;
     readonly orchestrated: boolean;
+    readonly checkDependents?: boolean;
     readonly read?: typeof buildScopeDeclarationIndex | undefined;
   },
 ): Promise<RemovalPlan> {
@@ -346,6 +363,7 @@ export interface RemoveFact {
 
 /** The record and physical declarations covered by the user's confirmation. */
 export interface MarketRemovalExpectation extends RemoveFact {
+  readonly needers?: readonly Needer[];
   readonly sourceKey: string;
   readonly declarations: ExplicitRemoval["declarations"];
 }
@@ -358,8 +376,6 @@ export type MarketRemovalPreview =
       readonly undeclared?: true;
       readonly held: readonly HeldRemoval[];
       readonly unused: readonly string[];
-      readonly needers?: readonly Needer[];
-      readonly unsure?: Extract<Needers, { kind: "unknown" }>;
     });
 
 /** Reads the same plan without a lock. The command decides again with the lock held. */
@@ -392,10 +408,10 @@ export async function previewMarketplaceRemoval({
       marketplace: name,
       targetIsLocal: local,
       orchestrated: false,
+      checkDependents: true,
       target: cfg.status === "valid" ? cfg.config : { schemaVersion: 1 },
     });
-    const { layerOnly, removed, kept, held } = plan;
-    const read = await readNeeders({ cwd, scope, names: held.length ? [] : removed });
+    const { layerOnly, removed, kept, held, needers } = plan;
 
     return {
       kind: "known",
@@ -409,9 +425,7 @@ export async function previewMarketplaceRemoval({
         ? { undeclared: true as const }
         : {}),
       unused: removed.slice(plan.entries.length),
-      ...(read.kind === "unknown"
-        ? { unsure: read }
-        : read.needers.length > 0 && { needers: read.needers }),
+      ...(needers && { needers }),
     };
   } catch (error: unknown) {
     hookDebugLog("marketplace removal preview: " + errorMessage(error), "browse");
@@ -441,6 +455,7 @@ export function checkMarketplaceRemoval(
     (expected.layerOnly && !plan.layerOnly) ||
     (deletesRecord && expected.kept.length > 0) ||
     plan.removed.some((key) => !accepted.has(key)) ||
+    hasNewDependents(plan.needers ?? [], expected.needers) ||
     plan.declarations.some((current) => widerSweep(current, expected))
   ) {
     throw new RemovalChangedError();
@@ -466,6 +481,18 @@ export interface Needer {
 export type Needers =
   | { readonly kind: "known"; readonly needers: readonly Needer[] }
   | { readonly kind: "unknown"; readonly declarer?: string };
+
+function affectedBy(
+  gone: ReadonlySet<string>,
+  index: DeclarationIndex,
+  enabled: DeclarationIndex,
+): readonly Needer[] {
+  const holders = new Set([...gone].flatMap((key) => findDependents(key, index)));
+  return [...holders]
+    .filter((key) => !gone.has(key))
+    .sort((a, b) => a.localeCompare(b))
+    .map((key) => ({ key, enabled: enabled.has(key) }));
+}
 
 /** Repeated after removal, since the set of holders can change after confirmation. */
 export async function readNeeders({
@@ -497,13 +524,7 @@ export async function readNeeders({
     }
 
     const enabled = withoutDisabledHolders(read.index, read.candidates);
-    const holders = new Set(names.flatMap((key) => findDependents(key, read.index)));
-    return {
-      kind: "known",
-      needers: [...holders]
-        .sort((a, b) => a.localeCompare(b))
-        .map((key) => ({ key, enabled: enabled.has(key) })),
-    };
+    return { kind: "known", needers: affectedBy(gone, read.index, enabled) };
   } catch (error: unknown) {
     hookDebugLog("marketplace dependents: " + errorMessage(error), "browse");
     return { kind: "unknown" };

@@ -115,13 +115,7 @@ function otherDeclarations({
 }
 
 function consequences(
-  {
-    needers = [],
-    unsure,
-    layerOnly,
-    kept,
-    removed,
-  }: Extract<MarketRemovalPreview, { kind: "known" }>,
+  { needers = [], layerOnly, kept, removed }: Extract<MarketRemovalPreview, { kind: "known" }>,
   marketplace: string,
 ): DocumentLine[] {
   const lines: DocumentLine[] = [];
@@ -134,12 +128,6 @@ function consequences(
       "Still needed by:",
       ...needers.map(({ key, enabled }) => "  " + clean(key) + (enabled ? "" : " (disabled)")),
     );
-  }
-
-  if (unsure) {
-    lines.push({
-      inspection: "⚠ Cannot find out whether other plugins need them" + unreadable(unsure.declarer),
-    });
   }
 
   lines.push(

@@ -938,7 +938,13 @@ describe("the question of a removal", () => {
       // arrange
       const view = reading(() =>
         Promise.resolve(
-          known({ pruned: ["lib@tools"], plugins: [{ key: "top@tools", enabled: true }] }),
+          known({
+            pruned: ["lib@tools"],
+            plugins: [
+              { key: "top@tools", enabled: true },
+              { key: "lib@tools", enabled: false },
+            ],
+          }),
         ),
       );
       await view.press(right, enter, down, down, down, enter);
@@ -953,6 +959,10 @@ describe("the question of a removal", () => {
       const removal = view.calls.find(({ action }) => action === "uninstall");
       assert.ok(removal?.plugin !== undefined);
       assert.deepStrictEqual(removal.expectedRemoval?.pruned, prune ? ["lib@tools"] : []);
+      assert.deepStrictEqual(removal.expectedRemoval?.dependents, [
+        { key: "top@tools", enabled: true },
+        ...(prune ? [] : [{ key: "lib@tools", enabled: false }]),
+      ]);
     });
   }
 
@@ -12442,6 +12452,7 @@ describe("Every end of a change has a message", () => {
         Promise.resolve({
           kind: "known",
           removed: [++reads === 1 ? "app@tools" : "lib@tools"],
+          needers: [{ key: reads === 1 ? "first@spare" : "next@spare", enabled: true }],
           undeclared: true,
           kept: [],
           held: [],
@@ -12469,7 +12480,11 @@ describe("Every end of a change has a message", () => {
 
     // assert
     assert.match(view.screen(), /lib@tools/u);
-    assert.doesNotMatch(view.screen(), /app@tools/u);
+    assert.doesNotMatch(view.screen(), /app@tools|first@spare/u);
+    assert.match(view.screen(), /next@spare/u);
+    const command = view.calls[0];
+    assert.ok(command?.action === "marketplace remove");
+    assert.deepStrictEqual(command.expected?.needers, [{ key: "first@spare", enabled: true }]);
     assert.equal(reads, 2);
     assert.match(await view.press(enter), /❯ ⊘ Remove marketplace failed/u);
     assert.equal(view.calls.length, 1);

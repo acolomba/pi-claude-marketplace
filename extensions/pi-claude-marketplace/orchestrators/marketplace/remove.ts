@@ -801,6 +801,7 @@ async function runRemoveLockBody(args: {
     state: tx.state as ExtensionState,
     orchestrated,
     read: opts.declarationIndex,
+    checkDependents: opts.expected !== undefined,
   });
   const [first, ...rest] = plan.held;
   if (first !== undefined) {

@@ -7032,15 +7032,74 @@ for (const { title, pruned, goes } of [
   });
 }
 
-for (const { title, plugins, prune, expected } of [
+for (const { title, enabled, confirmed } of [
+  { title: "a new dependent", enabled: true, confirmed: [] },
+  { title: "a new disabled dependent", enabled: false, confirmed: [] },
+  {
+    title: "a dependent that is enabled again",
+    enabled: true,
+    confirmed: [{ key: "top@mp", enabled: false }],
+  },
+  {
+    title: "the same plugin name in another marketplace",
+    enabled: true,
+    confirmed: [{ key: "top@other", enabled: true }],
+  },
+]) {
+  test("uninstall asks again for " + title, async (t) => {
+    await withHermeticHome(async () => {
+      // arrange
+      const cwd = await mkdtemp(path.join(tmpdir(), "uninstall-held-"));
+      t.after(() => rm(cwd, { recursive: true, force: true }));
+      const locations = locationsFor("project", cwd);
+      await seedDeclaringScope(
+        locations,
+        { mp: { x: {}, top: { dependencies: ["x"], enabled } } },
+        cwd,
+      );
+      await writeLayerConfigs(locations, {
+        base: LAYER_DECLARING_MP_ONLY,
+        local: LAYER_DECLARING_MP_ONLY,
+      });
+      const before = await readScopeFiles(locations);
+      const { ctx, run, notifications } = makeCtx();
+      const expectedRemoval = {
+        ...baseRemoval,
+        plugin: "x",
+        declared: false,
+        ...(confirmed.length && { dependents: confirmed }),
+      };
+
+      // act
+      await uninstallWithFreshOwner({
+        ctx,
+        run,
+        scope: "project",
+        cwd,
+        marketplace: "mp",
+        plugin: "x",
+        expectedRemoval,
+      });
+
+      // assert
+      assert.match(notifications[0]?.message ?? "", /Uninstall preview changed/u);
+      assert.deepStrictEqual(await readScopeFiles(locations), before);
+      assert.deepStrictEqual(await stagedSkills(locations, ["mp-x-skill"]), { "mp-x-skill": true });
+    });
+  });
+}
+
+for (const { title, plugins, prune, expected, dependents } of [
   {
     title: "without Prune, whatever is unused",
+    dependents: [],
     plugins: { x: {}, d1: { provenance: "dependency" } },
     prune: false,
     expected: "  ○ x v0.0.1 (uninstalled)\n",
   },
   {
-    title: "when a plugin that needs it came after the question",
+    title: "when a plugin that needs it was named in the question",
+    dependents: [{ key: "top@mp", enabled: true }],
     plugins: { x: {}, top: { dependencies: ["x"] } },
     prune: true,
     expected:
@@ -7065,7 +7124,7 @@ for (const { title, plugins, prune, expected } of [
         marketplace: "mp",
         plugin: "x",
         prune,
-        expectedRemoval: { ...baseRemoval, plugin: "x", declared: false, prune },
+        expectedRemoval: { ...baseRemoval, plugin: "x", declared: false, prune, dependents },
       });
 
       // assert

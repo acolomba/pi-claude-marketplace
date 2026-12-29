@@ -16,12 +16,27 @@ import { loadTargetLayers } from "./shared.ts";
 
 import type { Scope } from "../../shared/types.ts";
 
+/** A plugin that still needs a plugin the user wants to remove. */
+export interface Dependent {
+  readonly key: string;
+  readonly enabled: boolean;
+}
+
+/** A new dependent or one that is enabled again needs fresh consent. */
+export function hasNewDependents(
+  current: readonly Dependent[],
+  confirmed: readonly Dependent[] = [],
+): boolean {
+  const shown = new Map(confirmed.map(({ key, enabled }) => [key, enabled]));
+  return current.some(({ key, enabled }) => !shown.has(key) || (enabled && !shown.get(key)));
+}
+
 /** The plugins of one scope that need a plugin, or why nobody can tell. */
 export type InstalledDependents =
   | {
       readonly kind: "known";
       /** By `name@marketplace` key. `enabled` counts as Disable does (`withoutDisabledHolders`). */
-      readonly plugins: readonly { readonly key: string; readonly enabled: boolean }[];
+      readonly plugins: readonly Dependent[];
       /** What goes with the plugin when Prune is on, as the sweep of the command finds it. */
       readonly pruned: readonly string[];
       /** The declared plugins for which this one stays, because nothing declares it (D-MF-03). */

@@ -205,25 +205,22 @@ test("the saved reason limits long lists and uses a singular verb for one holder
   assert.equal(reason, "one@spare needs a@tools, b@tools, c@tools and 1 more.");
 });
 
-for (const [unsure, warning] of [
-  [{ kind: "unknown" }, "⚠ Cannot find out whether other plugins need them."],
-  [
-    { kind: "unknown", declarer: "one@spare" },
-    "⚠ Cannot find out whether other plugins need them: the dependencies of one@spare cannot be read.",
-  ],
-] as const) {
-  test("an optional read leaves Remove available with " + warning, () => {
-    // arrange
-    const preview = { ...known, removed: ["app@tools"], unsure };
+test("a missing dependency declaration leaves only the refusal", () => {
+  // arrange
+  const preview = { kind: "blocked", declarer: "one@spare" } as const;
 
-    // act
-    const question = marketRemovalQuestion(preview, command);
+  // act
+  const question = marketRemovalQuestion(preview, command);
 
-    // assert
-    assert.equal(question.canRun, true);
-    assert.deepEqual(question.lines[5], { inspection: warning });
-  });
-}
+  // assert
+  assert.equal(question.canRun, false);
+  assert.deepStrictEqual(question.lines.slice(2), [
+    {
+      inspection:
+        "⊘ Cannot find out which plugins need them: the dependencies of one@spare cannot be read.",
+    },
+  ]);
+});
 
 test("removal of a single declaration only deletes the removed plugin's data", () => {
   // arrange
