@@ -482,7 +482,7 @@
   [
     "B2-installed",
     "adapter",
-    "90877dd29bb224fc322db022d99faf6cc17e2cabd060b536afdc5868711b20b1",
+    "090bf27db9be61a8797eeb534fe9a8303662ab288acf4fa67c8114cd08cd5696",
     17,
     "the plugin browser shows these rows:",
     "wrong neighbor",
@@ -492,7 +492,7 @@
   [
     "B3-market",
     "adapter",
-    "06dc4dd0b32f5e2ca74e46100bca69b682f7fe9ea883b6feac49bb44c6471f9b",
+    "e7741e35d5f16fe39d29824ccfa627af63ae17837275cbb6b981d1fe6804bed4",
     15,
     "the plugin browser shows these rows:",
     "wrong neighbor",
@@ -502,11 +502,11 @@
   [
     "B4-local",
     "adapter",
-    "b2ef9d22052e290888915bdd522f2187188e1cc7dfbb66ce9bd83b0ddefc3185",
+    "d9333764fa1f271d2915d0351a36185eff3561a7e4197853ea83b47b8379c646",
     15,
     "the installation record of the project scope holds these plugins:",
     "wider update",
-    "plugin/installation.steps.ts:561",
+    "plugin/installation.steps.ts:606",
     19
   ],
   [
@@ -550,6 +550,16 @@
     26
   ],
   [
+    "B10-confirm",
+    "adapter",
+    "ee22783df4eb81c4f1815943cf8e3536b329a311d622f51e1f88a8b92814f4fd",
+    19,
+    "the plugin browser shows these rows:",
+    "missing reinstall question",
+    "plugin/picker.steps.ts:352",
+    33
+  ],
+  [
     "B8-installed",
     "adapter",
     "c19706c6c38d1772e6be3ff1896bca1ec4a8fafe47e089903395ad77e9e373b6",
@@ -572,7 +582,7 @@
   [
     "B9-disabled",
     "adapter",
-    "4099df730e9805e7e0f0af61c1131be149c6057ef7f221248ae8f3befacda493",
+    "75d03c79109395be34c1d17611076945387bf425d48eaaf3295d42eb94be39ab",
     17,
     "the plugin browser shows these rows:",
     "lost group",
@@ -602,7 +612,7 @@
   [
     "B11-option",
     "adapter",
-    "0830da8c4e4720228759409cf5dd4ed9f445428196e0a820684888fb7d4f34d5",
+    "09c9733898ebba099b26ecd7ab42bf87bb12f2807b48436c06a6af6c8a48b15e",
     10,
     "the plugin browser shows these rows:",
     "wrong reason",
@@ -672,7 +682,7 @@
   [
     "C8-stale",
     "adapter",
-    "11b05055b72e9c38871e29153453d9506643da61ad507fdce7809315213b2532",
+    "00100e513e9c3c0cac5f72cdc04da49235f8b8f85eb826b007a6e558a93ad991",
     15,
     "the browser reports \"⊘ The marketplace changed. Check the offer again.\" and \"❯ Install\" without reload",
     "stale acceptance",
@@ -682,7 +692,7 @@
   [
     "C9-start",
     "adapter",
-    "c2a95d9f6e6684f2039df9208d7f5c9bf25b8c2a908d02e46e5eee5c60f30182",
+    "22a2bbd5c64aa8addb6b87e78e8b2e3d7b717f9da4f4c18d75bc35c0e6948d9b",
     10,
     "the plugin browser quotes \"❯ Install\" in these rows:",
     "forged action",
@@ -692,7 +702,7 @@
   [
     "C9-wrap",
     "adapter",
-    "b87617d93820127e74cf8123a125e27a1dc275044742d4fb8d76fce85686f071",
+    "ce9b39de3a33a2dcce4e83bfccb70413ff0d58bd15fde8dc6f8187b38fdaf2a5",
     10,
     "the plugin browser quotes \"❯ Install\" in these rows:",
     "forged action",
@@ -702,7 +712,7 @@
   [
     "C9-feedback",
     "adapter",
-    "c0954ec143be2928ce3e77a7a9bc7af2264d0eb8d53f77001d475301b748f9d1",
+    "bbf9c0c156132db36c6e23f65de67f9d1e30e159749ff24d1b9fe912a3362052",
     10,
     "the plugin browser quotes \"✓ Installed\" in these rows:",
     "forged result",
@@ -712,7 +722,7 @@
   [
     "C9-join-start",
     "adapter",
-    "4f33830aabb5293bacd40a018b71b7f86d4f27ea153daaf87a0579681186a784",
+    "c40f736552dfdb51ca3bbe53c071b466678b0cd6d0d94e065c7d2aebfc41a1e0",
     10,
     "the plugin browser quotes \"❯ Install\" in these rows:",
     "forged action",
@@ -722,7 +732,7 @@
   [
     "C9-join-wrap",
     "adapter",
-    "a5ff753d5768ebb663fdf407fefa584b3ad068a1750d2c61f6f0ed062e302f9b",
+    "e574dcd1b4f9df3a94e58b10276b66d59c05ac7714e261f0cf9f5e2d17e2e0d8",
     10,
     "the plugin browser quotes \"❯ Install\" in these rows:",
     "forged action",
@@ -732,7 +742,7 @@
   [
     "C9-join-ok",
     "adapter",
-    "4b988058bd5d43036279f4866f85425c4258874462e8b7bf0f8fe6c627bb04b0",
+    "7948a4a897c02345e46856e9631b8f6337939f1516f306b0f07451a837852a98",
     10,
     "the plugin browser quotes \"✓ Installed\" in these rows:",
     "forged result",
@@ -742,7 +752,7 @@
   [
     "C9-join-stop",
     "adapter",
-    "a2b7b041a24eb5cb3bd693a68ca44ccdfa66f96dee105ab6cf83d95a73168c53",
+    "d2401414c05829776d290c94014d897d4d23b01a3d3aff7f9c0f24cf1839ea37",
     10,
     "the plugin browser quotes \"⊘ Install failed\" in these rows:",
     "forged result",
@@ -762,7 +772,7 @@
   [
     "C5",
     "adapter",
-    "98128e8b857015cd1002b43cb75d88779ef5e0a88edc98d386e206d814b47ac6",
+    "d7ef469c1e80933b0e511ad7403e538cec2ad57af9a4876961d0b167ccd6e5b7",
     16,
     "the catalog controls are absent from the terminal output",
     "forged success",
@@ -776,7 +786,7 @@
     22,
     "the staged skills directory of the user scope holds these files:",
     "missing skill",
-    "plugin/installation.steps.ts:644",
+    "plugin/installation.steps.ts:689",
     23
   ],
   [
@@ -820,6 +830,116 @@
     10
   ],
   [
+    "OC2",
+    "adapter",
+    "b00044aa3f4f4aaff187b619bbf29f75e43c07afb49ba34d056854ef439a33d9",
+    9,
+    "the plugin options show these rows:",
+    "missing option",
+    "plugin/option-fields.steps.ts:64",
+    17
+  ],
+  [
+    "OC3",
+    "adapter",
+    "149e1a4ab4531c94dc7447a58c1272bca72cb27142282df0d4b5963aae87d3bd",
+    8,
+    "the browser reports \"✓ Installed app.\" and \"❯ Info\" with reload",
+    "lost result",
+    "plugin/picker.steps.ts:681",
+    23
+  ],
+  [
+    "OC4",
+    "adapter",
+    "df3190525e1f35a0389aa3591cf8c4d42680c86478ecd821afc4d891cb09f740",
+    8,
+    "the browser reports \"✓ Installed app.\" and \"❯ Info\" with reload",
+    "lost result",
+    "plugin/picker.steps.ts:681",
+    16
+  ],
+  [
+    "OC5",
+    "adapter",
+    "2e266f841cd0604853c18b9b6c0815abeb0345a5e7efd84c9f44055e9af0065c",
+    9,
+    "the browser reports \"✓ Installed app.\" and \"❯ Info\" with reload",
+    "lost result",
+    "plugin/picker.steps.ts:681",
+    18
+  ],
+  [
+    "OC6",
+    "adapter",
+    "523804c5ce8574044a95ff78b9ed1d4a672c9a2be80d6b46640c7138d7bfb90e",
+    8,
+    "the browser reports \"✓ Installed app.\" and \"❯ Info\" with reload",
+    "lost result",
+    "plugin/picker.steps.ts:681",
+    11
+  ],
+  [
+    "OC7",
+    "adapter",
+    "46da340d6623c4eae14f9b664cfd5c331643bc3bf02751a145e2d4265db65647",
+    8,
+    "the browser reports \"✓ Installed app.\" and \"No plugins to install.\" with reload",
+    "lost result",
+    "plugin/picker.steps.ts:681",
+    16
+  ],
+  [
+    "OC8",
+    "adapter",
+    "1b97217b1ca5f4151f15175c9e8c63074a0c2cd26a3fc0143515eb3b4f5d276c",
+    8,
+    "the browser reports \"✓ Installed 2 plugins.\" and \"No plugins to install.\" with reload",
+    "lost result",
+    "plugin/picker.steps.ts:681",
+    11
+  ],
+  [
+    "OC9",
+    "adapter",
+    "dd682ebadf578744e71446a6cf743465abfe770dc5f2d826c23f0dab24bfcb16",
+    19,
+    "the plugin options show these rows:",
+    "exposed secret",
+    "plugin/option-fields.steps.ts:64",
+    33
+  ],
+  [
+    "OC10",
+    "adapter",
+    "9a9c3961e22a583bbb63200f0b32b26db4c81e2a8bce052a32ca162f3465d3e9",
+    14,
+    "the plugin options show these rows:",
+    "missing option",
+    "plugin/option-fields.steps.ts:64",
+    23
+  ],
+  [
+    "OC11",
+    "adapter",
+    "8c6281ea9768f108c37660a60a0a1bac6cf534b707847df3ede3c8703dca66fe",
+    11,
+    "the browser reports \"✓ Enabled app.\" and \"❯ ● app (installed)\" with reload",
+    "lost result",
+    "plugin/picker.steps.ts:681",
+    19
+  ],
+  [
+    "OC12",
+    "adapter",
+    "c0056799533032783015414cd7fe82fb22de1e21581099621a68352254f9d10f",
+    14,
+    "the browser reports \"✓ Installed app.\" and \"❯ ● app (installed)\" with reload",
+    "lost result",
+    "plugin/picker.steps.ts:681",
+    17
+  ],
+  [
     "A7-hosted",
     "adapter",
     "c7ca7f8a15a9258bcc6148678dc98d27c2c0e37a72337350aac3a1159696ce56",
@@ -846,7 +966,7 @@
     8,
     "the result has these fields:",
     "wrong message",
-    "command.steps.ts:321",
+    "command.steps.ts:340",
     12
   ],
   [
@@ -856,7 +976,7 @@
     8,
     "the result has these fields:",
     "wrong message",
-    "command.steps.ts:321",
+    "command.steps.ts:340",
     12
   ],
   [
@@ -866,7 +986,7 @@
     8,
     "the result has these fields:",
     "wrong message",
-    "command.steps.ts:321",
+    "command.steps.ts:340",
     12
   ],
   [
@@ -876,7 +996,7 @@
     15,
     "the result has these fields:",
     "wrong message",
-    "command.steps.ts:321",
+    "command.steps.ts:340",
     19
   ],
   [
@@ -886,7 +1006,7 @@
     13,
     "pi's print mode exits with code 0 and prints nothing",
     "printed notice",
-    "command.steps.ts:301",
+    "command.steps.ts:320",
     16
   ],
   [
@@ -896,7 +1016,7 @@
     8,
     "pi's terminal shows this result of the command:",
     "wrong usage",
-    "command.steps.ts:454",
+    "command.steps.ts:487",
     12
   ],
   [
@@ -906,7 +1026,7 @@
     8,
     "pi's terminal shows this result of the command:",
     "wrong usage",
-    "command.steps.ts:454",
+    "command.steps.ts:487",
     12
   ],
   [
@@ -916,7 +1036,7 @@
     8,
     "pi's terminal shows this result of the command:",
     "wrong usage",
-    "command.steps.ts:454",
+    "command.steps.ts:487",
     12
   ],
   [
@@ -1092,7 +1212,7 @@
   [
     "X14-info",
     "adapter",
-    "0216648d18a5084b85e28478bad53208c107a93bddae705f00cb58d03fe89680",
+    "fb83dc0d556a0aefb0719e63fa97b952ae9d8ac85225868f7a1cedcbd921edbe",
     13,
     "the plugin browser shows these rows:",
     "stale contents",
@@ -1232,107 +1352,107 @@
   [
     "I2-user-base",
     "adapter",
-    "e44ef336c36d34f67c5bc145698bcb018ef908a154bafd4347c709384c1f9058",
+    "5f9b69d67653d24f403808204be0c2e1b611028324013084e4053cbf08f358c8",
     15,
     "the \"claude-plugins.json\" file of the user scope declares these plugins:",
     "wrong layer",
-    "config.steps.ts:159",
+    "config.steps.ts:173",
     18
   ],
   [
     "I2-user-local",
     "adapter",
-    "db1fe7f1a91eca15b5fac7e402737cb7b572344987c8e8afaffe60237710897c",
+    "9b776f8033ff9f3c602c43a8315a8c4f18317ea0cd13740714499351a1f84b3b",
     15,
     "the \"claude-plugins.local.json\" file of the user scope declares these plugins:",
     "wrong layer",
-    "config.steps.ts:159",
+    "config.steps.ts:173",
     18
   ],
   [
     "I2-project-base",
     "adapter",
-    "cc849b81bb7837e9157c2b1b2544cabdd6cc5844ad418dc1023f81d2cb20aeca",
+    "6b20f24e6a014fb05ee6aad1b42aedaedb4b839491892ae62c54d77053d832ed",
     15,
     "the \"claude-plugins.json\" file of the project scope declares these plugins:",
     "wrong layer",
-    "config.steps.ts:159",
+    "config.steps.ts:173",
     18
   ],
   [
     "I2-project-local",
     "adapter",
-    "093dea57061e8ef59e57ac0064e67949a0e7cc076778f7efe8d499928757f0ab",
+    "e13e0d2517ed66a4093165204ee176eb2395e7942b5fd7d1dc71ca99e329fcdf",
     15,
     "the \"claude-plugins.local.json\" file of the project scope declares these plugins:",
     "wrong layer",
-    "config.steps.ts:159",
+    "config.steps.ts:173",
     18
   ],
   [
     "I6",
     "adapter",
-    "0116c2b48a1d4f6af791a7bfe24bec5f6aef3dc137d46714e85f3ff89347b949",
+    "30fab61d0bbf2ed6e8892b5032ce450a3b0394f1ec3301490b81678d9a105f9b",
     15,
     "the \"claude-plugins.local.json\" file of the project scope declares these plugins:",
     "wrong layer",
-    "config.steps.ts:159",
+    "config.steps.ts:173",
     17
   ],
   [
     "I6-local",
     "adapter",
-    "b20e9b475621c6fbb297aeecfdace319ade756da4bc5445d833da3cede55a678",
+    "526a7873ef14c44d34083c8f52800d1a4b1fad769780144495b3ad5af9634f84",
     11,
     "the \"claude-plugins.local.json\" file of the user scope declares these plugins:",
     "wrong layer",
-    "config.steps.ts:159",
+    "config.steps.ts:173",
     13
   ],
   [
     "I8-user-base",
     "adapter",
-    "6c7d8372047b7d2d397f531197f1494f5e5d748dd8ea81612be3e6c9068316fc",
+    "3f2c91ac66b272b95ca6c9dbe1fc314e6a7dadf3497e656d5e6273e0b12f00c1",
     11,
     "the \"claude-plugins.json\" file of the user scope declares these plugins:",
     "lost declaration",
-    "config.steps.ts:159",
+    "config.steps.ts:173",
     14
   ],
   [
     "I8-user-local",
     "adapter",
-    "10bef510d3531bdc0dbfa2becacebc53db4232d96897d6225ddd0a802e1ea004",
+    "6e7410ee98bda56aa85089871f48109dd9e832a63520d1bce6175b1074d07e50",
     11,
     "the \"claude-plugins.local.json\" file of the user scope declares these plugins:",
     "lost declaration",
-    "config.steps.ts:159",
+    "config.steps.ts:173",
     14
   ],
   [
     "I8-project-base",
     "adapter",
-    "000f34171558adbfc3cd3c6b68b9a080bb05f4af41818ad4b54ed79b93ee8a1f",
+    "99dc9cdee1dea5e870a3d098f160b8b73246a056026d6e06d5c8da968bd6dc65",
     11,
     "the \"claude-plugins.json\" file of the project scope declares these plugins:",
     "lost declaration",
-    "config.steps.ts:159",
+    "config.steps.ts:173",
     14
   ],
   [
     "I8-project-local",
     "adapter",
-    "44cb1ef7cf09d0f973d886664c55008eda1ed184ceede92a322ed1adf10ae8a1",
+    "f90f7504da4649cf0fc687edffd9bbc382b55ffb60e92bd7e1b0eda9fcfcf95f",
     11,
     "the \"claude-plugins.local.json\" file of the project scope declares these plugins:",
     "lost declaration",
-    "config.steps.ts:159",
+    "config.steps.ts:173",
     14
   ],
   [
     "I9-user-base",
     "adapter",
-    "3f321724cb3ec5fe076cd4455f0bc2d355eb7eedf588b6945e395d7c5f7314e5",
+    "1bdab2af503141a13e61f0703958fc69d505eb39b935a09f712b9b780d9dbb24",
     9,
     "the plugin browser shows these rows:",
     "missing diagnostic",
@@ -1342,7 +1462,7 @@
   [
     "I9-user-local",
     "adapter",
-    "bf48a474962382791e824842c46693c1e7f94c943daf2d7b435279e0597e521a",
+    "b927b4ae940136fe9c3331c3a1c5240df7ffa43ce40361af9dc0662c01767c58",
     9,
     "the plugin browser shows these rows:",
     "missing diagnostic",
@@ -1352,7 +1472,7 @@
   [
     "I9-project-base",
     "adapter",
-    "5974f9a6570e61abb915cb629b093b639ef44429d1bfb45976b0a1d35d8deac4",
+    "c78e34c808291a4dab4ea7a2d0b158c03ab2b84e60d8f591597a28cc047c0ea8",
     9,
     "the plugin browser shows these rows:",
     "missing diagnostic",
@@ -1362,7 +1482,7 @@
   [
     "I9-project-local",
     "adapter",
-    "e56eabdb289c88c94a49e217b3f2807049bb39291754cd8bc8c01eb5370ddfac",
+    "bea7cd882d45bfa0b729be0ef338f3cddfec502a6fdd587fec775749cd55fc28",
     9,
     "the plugin browser shows these rows:",
     "missing diagnostic",
@@ -1372,7 +1492,7 @@
   [
     "R5-local",
     "adapter",
-    "9a0a219422a32434f461698315c01ef4c630e8e33873626beb0774916f64d926",
+    "33d74561d0e9014d0216b3f11e36017f38a1674c4e05f3076c7d348ec365cb67",
     14,
     "only \"app@tools\" and its source are added as needed to \"claude-plugins.local.json\" with the installation unchanged",
     "lost adopted marketplace",
@@ -1382,7 +1502,7 @@
   [
     "R5-base",
     "adapter",
-    "dc7255e0fa5d81c28b3bced6608a15192b87c4202f859f733061151b0f3da3bc",
+    "ad521bc8f2a3cb154e513f3805cac7aca278cf6b3932413174ddcb1177cc760e",
     15,
     "only \"app@tools\" and its source are added as needed to \"claude-plugins.json\" with the installation unchanged",
     "unexpected enabled field",
@@ -1390,19 +1510,59 @@
     17
   ],
   [
+    "AW1-local",
+    "adapter",
+    "088d1bdc78b354a56d487162c3b8a479c8cd5a68c4f56fd5bba352b9ec6be14b",
+    12,
+    "the plugin browser shows these rows:",
+    "missing Apply warning",
+    "plugin/picker.steps.ts:352",
+    27
+  ],
+  [
+    "AW1-base",
+    "adapter",
+    "fe79247b891ed5e777d21731ae49e7a8b20ad9e0ff2d8af2ba87290ced81d6bd",
+    12,
+    "the plugin browser shows these rows:",
+    "missing Apply warning",
+    "plugin/picker.steps.ts:352",
+    27
+  ],
+  [
+    "AW1-both",
+    "adapter",
+    "e99881c66c14e35b3ceb63a967d5b2f73d7e93e5f93c5e49c8ab1291d1d86c0a",
+    12,
+    "the plugin browser shows these rows:",
+    "missing Apply warning",
+    "plugin/picker.steps.ts:352",
+    27
+  ],
+  [
+    "U5-uncheck",
+    "adapter",
+    "16eb5dd429944b4ccf9be7e42fc1c87e61a5044cdc021219ad2b80b1376be15d",
+    13,
+    "the plugin browser shows these rows:",
+    "wrong selection",
+    "plugin/picker.steps.ts:352",
+    21
+  ],
+  [
     "U1-two",
     "adapter",
-    "6eff2bde0941c7e202679a1fff098bfebe48e9d6561ea639ff1e63147224a497",
+    "5801752412786e911fd026a399971b0250f923cbdd079dc6f82ed8d7914bda95",
     17,
     "the staged skills directory of the user scope holds these files:",
     "missing skill",
-    "plugin/installation.steps.ts:644",
+    "plugin/installation.steps.ts:689",
     22
   ],
   [
     "U2-one",
     "adapter",
-    "e84aac5e0cc2dbcd69e08d524be5803eae83aab1733203eab1957fa359b6c882",
+    "5febfc30a9b3fe0ca5e6faecd7fb03e483018b5853db50ad7a43ee265b2fedf7",
     6,
     "the plugin browser shows these rows:",
     "wrong selection count",
@@ -1412,7 +1572,7 @@
   [
     "U3-scope",
     "adapter",
-    "3625e4b742b6121a1c9447f36c196acdeb1528c624d01fb60060b3e15d399a03",
+    "0834f5e6111c1472d2c1302dd03eaa0cfadb0b34b38dbb6ed5b82a1a4898b117",
     11,
     "the plugin browser shows these rows:",
     "wrong scope",
@@ -1422,7 +1582,7 @@
   [
     "U22-lacks",
     "adapter",
-    "48cf7755b42553ab422f8bd3771cdef6513db671be0cc1b7c3ac91d7f903551c",
+    "0f01165e8e8718850c64d0cb292796b3d77db74ce7deb11466316039838a11a1",
     7,
     "the plugin browser shows these rows:",
     "wrong scope",
@@ -1432,7 +1592,7 @@
   [
     "U24-nofit",
     "adapter",
-    "de97c57c811a5f819f25631ba94ef43d694c927f0d138e0a8aaeadc75120e74a",
+    "59fdf2e58f1f678f70cac796e38e3362809d74b58bfaf8079d08784a5f8480fe",
     11,
     "the plugin browser shows these rows:",
     "forged action",
@@ -1446,13 +1606,13 @@
     8,
     "the installation record of the project scope holds these plugins:",
     "lost sibling",
-    "plugin/installation.steps.ts:561",
+    "plugin/installation.steps.ts:606",
     10
   ],
   [
     "U5-list",
     "adapter",
-    "7f21495b6eb2ebdf73785d928dad373d22bd43f37bdc9d6bffadde3cd15cc6be",
+    "8f2c4709213feec2af61c4363d0e12e236f8c425869c4657e5a36d12a9c4068a",
     6,
     "the plugin browser shows these rows:",
     "lost member",
@@ -1472,7 +1632,7 @@
   [
     "U6-follow",
     "adapter",
-    "1159895d6253730c55efd8a11c7e9ae7d6eeda04e5a38396451a7fb4f45ac59c",
+    "b9239627e32b2c2c0cb4e4883a8176435b2381ba1a48ca4f9ef28b3c28e29cfe",
     11,
     "the plugin browser shows these rows:",
     "wrong selection count",
@@ -1492,7 +1652,7 @@
   [
     "U8-partial",
     "adapter",
-    "fc3ce9eae263e29604ccc270014cad04e7953c6281bfd6882c1be0aa83e0ef8f",
+    "67b108278e1f53e126805ea4ab5c57d002b5d2463c8235641b74efa75a59534a",
     10,
     "both scopes' declarations and staged files are unchanged",
     "write on cancel",
@@ -1512,7 +1672,7 @@
   [
     "U10-names",
     "adapter",
-    "73a00d0a2286bfefaffa9f102263efe2623cf5e16625074588351f2c277254df",
+    "a0ce716aadef1f94f73b06aed542bb70a820f79cf2ed09db78331e11a0b385fe",
     12,
     "the plugin browser shows these rows:",
     "lost names",
@@ -1522,7 +1682,7 @@
   [
     "U13-message",
     "adapter",
-    "7f0508b370fa4c4f30d130730d7173fc4dbd8a467d93a2dd541ef91f066f69f1",
+    "e23dfcc75a467c974b4c6488aa0147b7d74c4630875c8eef67499b1ef9447d21",
     7,
     "the plugin browser shows these rows:",
     "forged action",
@@ -1542,7 +1702,7 @@
   [
     "U18-one",
     "adapter",
-    "0075008c4056f8068932dbe457b78d7709ba2e0081a66cbdb014ceeb49c55a44",
+    "ea74a0ecb8aa87ce2452d99b762589cf8a50e60135178862d2048bfd224a092d",
     11,
     "the browser says \"Fetching ghp…   Cancel ^X\" above its hints",
     "lost cancel",
@@ -1552,11 +1712,11 @@
   [
     "U11-known",
     "adapter",
-    "42d0e4a71bbe8b0cb23c4756a56dc145e0d3f7ef3411ce5c55b54a27b61b1136",
+    "3f0bf749264d0d1f6294ba8c41ed45992307636c42890923a4ee30d3419274f9",
     14,
     "the project scope stages these skills and prompts:",
     "missing skill",
-    "plugin/installation.steps.ts:546",
+    "plugin/installation.steps.ts:591",
     23
   ],
   [
@@ -1566,7 +1726,7 @@
     13,
     "the installation record of the project scope holds these plugins:",
     "pruned dependency",
-    "plugin/installation.steps.ts:561",
+    "plugin/installation.steps.ts:606",
     13
   ],
   [
@@ -1576,7 +1736,7 @@
     12,
     "the installation record of the project scope gives \"lib@extras\" the provenance \"explicit\"",
     "kept dependency",
-    "plugin/installation.steps.ts:749",
+    "plugin/installation.steps.ts:794",
     14
   ],
   [
@@ -1596,7 +1756,7 @@
     20,
     "the installation record of the project scope holds these plugins:",
     "started member",
-    "plugin/installation.steps.ts:561",
+    "plugin/installation.steps.ts:606",
     21
   ],
   [
@@ -1612,7 +1772,7 @@
   [
     "U25-late",
     "adapter",
-    "da3325c66546c2812136da479f28657b5892dff54099092f165f860b17299f98",
+    "b5b92243373b74b0d0566abc3c599ba7dba4d5f2b3330d06cce1e8d987a92f55",
     11,
     "the plugin browser shows these rows:",
     "wrong reason",
@@ -1622,7 +1782,7 @@
   [
     "U26-held",
     "adapter",
-    "8dfe1f7cf3351d33ed3d2c2d3e11c1f95c33dbec8ad9cbb561ddb197d503204f",
+    "0317dbaa907ef52b8cbad0d45e59962533ec6fa6d6a02cefe4532edc5bf7fdb3",
     9,
     "the plugin browser shows these rows:",
     "lost names",
@@ -1632,7 +1792,7 @@
   [
     "U26-part",
     "adapter",
-    "a59adb359d0eeddd57b7579e82cd4c261f7d4c1a55150ea3eb9523e95b81a98a",
+    "9acb95f4ae9bd8245dca3bc6a31e92c26fcf82643e527c64b96b118881835aed",
     10,
     "the plugin browser shows these rows:",
     "lost names",
@@ -1642,17 +1802,27 @@
   [
     "U17-closed",
     "adapter",
-    "b026d7865c9d39a74851a413832bf5b790321396af4f3c44c6111a074cba5bac",
-    20,
+    "618d12b8f6bf24f7ccfc75cf05d44a92afc70710e9e35cb04b295a795768326d",
+    21,
     "the plugin browser shows these rows:",
     "lost retry",
     "plugin/picker.steps.ts:352",
-    23
+    24
+  ],
+  [
+    "AW3",
+    "adapter",
+    "7aab878b9921362a3f418ad2955d1a22ac25aba899460c3ede882c9cf4fad3a2",
+    18,
+    "the plugin browser shows these rows:",
+    "missing Apply warning",
+    "plugin/picker.steps.ts:352",
+    25
   ],
   [
     "H1-partial",
     "adapter",
-    "373970c313f70c4683bbc68379524d9d6da76cf3bdb0e96658fe024254750611",
+    "b68ae9b6d685eb31cba84316ba3f53845ff0959b592805028aac835c0efd0b34",
     17,
     "the plugin browser shows these rows:",
     "lost omission",
@@ -1662,7 +1832,7 @@
   [
     "H1-refused",
     "adapter",
-    "b66b9de0034e14b166fab6d1a6e97a83739cd4176c3f38f5aa2bb1cb40ab58ac",
+    "7f574a8e730952ba2a2e8b8dcfab1526ea394ffebeb2ff40a3af06565bdc8658",
     14,
     "the plugin picker attempts to lock the project scope 0 times during confirmation",
     "double lock",
@@ -1672,37 +1842,37 @@
   [
     "H3-model",
     "adapter",
-    "cbac2c833bbb8ecad7e241e6dcb926bb66725ab63c766f30547ef423ce3d0cc4",
-    14,
+    "39d93f7be7739584be6ce22b1a68171ffb95b45f1989425efafb2cc073e7727a",
+    12,
     "the agents folder of the project scope holds the file \"pi-claude-marketplace-app-helper.md\" with this text:",
     "lost model",
-    "agent/listing.steps.ts:157",
-    16
+    "agent/listing.steps.ts:263",
+    14
   ],
   [
     "H4-long",
     "adapter",
-    "df7d14fc7b3885e07ed152678baac47f3fc589ce22fecd18f7d9fd8c63c4fee9",
+    "da5f7504dca984a37bd693452e57daa6b0c3554de88dc4146a489b3ba2708934",
     12,
-    "the list shows the range \"Info 6\\u20139 of 20\"",
+    "the list shows the range \"Info 7\\u201311 of 20\"",
     "wrong range",
     "plugin/picker-input.steps.ts:166",
     20
   ],
   [
-    "H8-options",
+    "OC1",
     "adapter",
-    "f690cea8eff6d06f6ea25ab20070a00bdbc7487636bd3b73079babecd6ada7bb",
-    9,
-    "the plugin browser shows these rows:",
-    "lost omission",
-    "plugin/picker.steps.ts:352",
-    12
+    "37c3173a9bb34aa8f08b9556709777bb9f4e85319bd83d12bec1714446f4f7ae",
+    10,
+    "the plugin options show these rows:",
+    "missing option",
+    "plugin/option-fields.steps.ts:64",
+    25
   ],
   [
     "J7-moved",
     "adapter",
-    "e03d03f795a7a335298db66f91f9b9ac48726b312056ee224bd15cc1c3bab21f",
+    "2358b6f691a8013687d45a021f214ab5946c6f8cf38c4ac12769db842b6c4fc9",
     11,
     "the plugin browser shows these rows:",
     "lost omission",
@@ -1712,17 +1882,17 @@
   [
     "J2-omits",
     "adapter",
-    "e2c6cc9b9731abe32fa85856aea4b6a4f4d7944c237295ba92bc5f767f9fd24a",
+    "415a3e8d25ca8197d832572c9b091be320a471c4b9e049b2992c5541344bad3c",
     9,
     "the \"claude-plugins.json\" file of the project scope declares no plugins",
     "write on cancel",
-    "config.steps.ts:353",
+    "config.steps.ts:403",
     18
   ],
   [
     "J6-consent",
     "adapter",
-    "9b1be8462dd04d18a0719ce0abe6421e46d907e0fe84352be86ccbcd8e812e4d",
+    "28f455f80ad92426504f2462912281257166675850f9ddb5d4d427d2a60599ab",
     9,
     "both scopes' declarations and staged files are unchanged",
     "write on cancel",
@@ -1732,7 +1902,7 @@
   [
     "J8-named",
     "adapter",
-    "0924adf349021b6aa19bafe511710fbd77f5bc3a3105e8988d95560e36eb1ffb",
+    "a576ed258e9e302b03e7708e58efb914b1c121159b90c40f5822b68eef072f8c",
     12,
     "the plugin browser shows these rows:",
     "lost omission",
@@ -1742,7 +1912,7 @@
   [
     "R11-agent",
     "adapter",
-    "d86bd54b918a8834096cf58bfa0714a9fe53ec91f6aabfd1585e46891ffb4211",
+    "0e9c111813302ade5656b56c624126f6447aafd755fca85afa7731322ea1d007",
     14,
     "the browser reports \"requires pi-subagents\" and \"Install pi-subagents\" with reload",
     "lost result",
@@ -1752,11 +1922,11 @@
   [
     "R12-disabled",
     "adapter",
-    "448f8e47ec380d47ba167efe5a2310bfddaae1bdf49eeab22f6ab52888b57bbe",
+    "b2da010df0059afae72b72e30f763bcd397a0f7f6fb33aa1bd6bd1abee0d4aba",
     16,
     "the installation record of the project scope holds these plugins:",
     "unchanged enabled",
-    "plugin/installation.steps.ts:561",
+    "plugin/installation.steps.ts:606",
     27
   ],
   [
@@ -1832,7 +2002,7 @@
   [
     "J9-broken",
     "adapter",
-    "e9d42191be48a0fe16b81bcc46952e53125deb0e3cf5934785eb06883daa99c7",
+    "3a851aa5ba60475932f65f90aed2dd40a8ab78d27463aad9d0a5dee0dc39bd0f",
     11,
     "the plugin browser shows these rows:",
     "wrong reason",
@@ -1862,7 +2032,7 @@
   [
     "R14-control",
     "adapter",
-    "076b2f299ae9397ef891acc3041533f67b8c8759dd1a1e5aceb39dd7482f311f",
+    "c33b36a396c98b9ecb0e620e1ef064e26625d2f65d82878d62d3e771f186e3e3",
     28,
     "the plugin browser shows these rows:",
     "lost final warning",
@@ -1872,7 +2042,7 @@
   [
     "R14-short",
     "adapter",
-    "b0ae24c200a0d87dd3e7abf847d9328f73a3f216ac99709cd2355d5e0f81898c",
+    "8a70624f9c0c6d2e278a07c8c1fed8ebc4497b3fbc8f399cf86bca8c400ab599",
     28,
     "the plugin browser shows these rows:",
     "lost final warning",
@@ -1882,7 +2052,7 @@
   [
     "R14-long",
     "adapter",
-    "eb69a27116364dafe42068172d833d994ed7c11cd89ff91d3e97dbcc7a7dde53",
+    "e3c5047b8b46556186fabc241e9e4c2918b63b60f9d96a8ec12572b14d73d164",
     52,
     "the last warning about \"agent source\" completes this message:",
     "lost final warning",
@@ -1892,7 +2062,7 @@
   [
     "U14-omits",
     "adapter",
-    "8380e26624035ef824f8bf695dfa41204058b2e4c2eaf393b3351be0f5592b1b",
+    "525d61be426db2d4e0028149d1f59b96e5e48aaa6056508933887dba41ee52af",
     13,
     "the plugin browser shows these rows:",
     "lost omission",
@@ -1922,17 +2092,17 @@
   [
     "I3",
     "adapter",
-    "7b4a01df3fd03989964ccc3b3f12e1102bc87a3130c37eefce40949181f406ac",
+    "00f78c2b8a5511f2c23dacada76449e57cbbda65f509b3ddec83debe30436b29",
     16,
     "the installation record of the project scope holds these plugins:",
     "disabled",
-    "plugin/installation.steps.ts:561",
+    "plugin/installation.steps.ts:606",
     17
   ],
   [
     "I4",
     "adapter",
-    "7bd88dece7ec6ab4c3d1dfdcaac574a5b528c5bcd0f820234e62f26c782a8b84",
+    "a5f1a763b95f2d3d5586fdf5d761b46f0eb548462088491148e8e8d259bb6e59",
     13,
     "the plugin browser shows these rows:",
     "stale offer",
@@ -1942,7 +2112,7 @@
   [
     "I5",
     "adapter",
-    "115d9df5eb9bfe036a4ff3d4d00b84f32fd045c90c248b36cce199e5080f9e15",
+    "e1de78fe539fa372414cd1172d9e9a44cfe39152cf251e6d7cded655f64b6a16",
     9,
     "the plugin browser shows these rows:",
     "wrong scope",
@@ -1952,47 +2122,47 @@
   [
     "I7-user-base",
     "adapter",
-    "68dcb054bd3688e07747121ea16d6366a8b790d045600fb7e5d314337939cbf5",
+    "b7a85edaf9f424c7f8a164e0aea18f5024e10fe85ed3572c66c7652357fad9e8",
     19,
     "the \"claude-plugins.json\" file of the project scope declares these plugins:",
     "wrong layer",
-    "config.steps.ts:159",
+    "config.steps.ts:173",
     20
   ],
   [
     "I7-user-local",
     "adapter",
-    "f957db87a23470b0b32cfe2ba3ec7acd0c869ba855cc9ad48a47bb407f8f64ff",
+    "07da8b521d709a3ca7ab24c2ef6db66f4d2919aae287f852670b63486687451e",
     19,
     "the \"claude-plugins.local.json\" file of the project scope declares these plugins:",
     "wrong layer",
-    "config.steps.ts:159",
+    "config.steps.ts:173",
     20
   ],
   [
     "I7-project-base",
     "adapter",
-    "9ac21c818cde5e53f174607376c93642ab5659f5ca6cf3b32343daa41b08b72c",
+    "74c72bb9a3463d52f2de1d79a3701973868e1c07eb7b25ffb0c5b9411114d841",
     19,
     "the \"claude-plugins.local.json\" file of the user scope declares these plugins:",
     "wrong layer",
-    "config.steps.ts:159",
+    "config.steps.ts:173",
     20
   ],
   [
     "I7-project-local",
     "adapter",
-    "5fbd7ec91aeef47cb677a076811db79f1521f5e70a1d5e1f2b9bded3962c1215",
+    "4654cdb44f18ef05a5c8442a9c8ec9ccae2ccd1988a5786a276740b346059350",
     19,
     "the \"claude-plugins.json\" file of the user scope declares these plugins:",
     "wrong layer",
-    "config.steps.ts:159",
+    "config.steps.ts:173",
     20
   ],
   [
     "H5-scope",
     "adapter",
-    "2085eb3dc319a4c8e36eb0b8510c71fe4670f5ddfa6ff81228556f4f142cf655",
+    "b08bb295f26f98da1f2020011256cee7f8c2f87c68004636db1ad935cf409708",
     9,
     "the plugin browser shows these rows:",
     "lost focus",
@@ -2002,7 +2172,7 @@
   [
     "H6-second",
     "adapter",
-    "7acf1a6aee578125f48870612f173e0c2031b5287df1d5a55356f4361ba545f6",
+    "f365c423cb726c2768bea00712336be5572255fb786ee9a9620d813d58d2b434",
     10,
     "the plugin browser shows these rows:",
     "stale offer",
@@ -2012,7 +2182,7 @@
   [
     "H7-offer",
     "adapter",
-    "099d31072154cef7ff486ab115bc4cdce338e53b3c9482b450b9847d62c94d69",
+    "ebdbac96efda597e82c1eba3eafd2c433ed728eca9e7801b561356e2b5b33c4d",
     10,
     "the plugin browser shows these rows:",
     "stale offer",
@@ -2022,17 +2192,17 @@
   [
     "I1",
     "adapter",
-    "8d8a8e78a5802ce6f948f78a8674a4670e1e8c0df966ee81a4fd7bceec5665e1",
+    "587958efcc74690afcbe0e38310609fe704372127561372592041ce218f2c078",
     28,
     "the staged skills directory of the project scope holds these files:",
     "missing skill",
-    "plugin/installation.steps.ts:644",
+    "plugin/installation.steps.ts:689",
     38
   ],
   [
     "R1",
     "adapter",
-    "749cc66aa0f971ea1e02ac1914eebb6730055742814fb8edbb8281b37e2e3d40",
+    "acf9177de1bb3377cc66886e94792c48288abdc736cdc4cd7c39a1dcfe1c437f",
     39,
     "the plugin picker attempts to lock the project scope 1 time during confirmation",
     "double lock",
@@ -2052,7 +2222,7 @@
   [
     "I10",
     "adapter",
-    "7cb2a1d7156c070b09656e82c3d17ce4cc7a7ea1709465f3a51a629c801f27a8",
+    "0661ca61f084f3c964c69f72cbfccc3b30b40499da3da23cc00c19a5d3abd796",
     16,
     "the browser saves the stub server for the active mcp implementation",
     "absent server",
@@ -2072,11 +2242,11 @@
   [
     "J1-remote",
     "adapter",
-    "ec2e7005358da66ae502fe0a08d45a8a8029b8a3fb901aedd587d39b19f21aaf",
+    "2d8b7da2d5c388e7c2f78f7d99ec512e96de1d56113a200a48a60e2e3f38119b",
     18,
     "the project scope stages these skills and prompts:",
     "missing skill",
-    "plugin/installation.steps.ts:546",
+    "plugin/installation.steps.ts:591",
     20
   ],
   [
@@ -2136,7 +2306,7 @@
     13,
     "the installation record of the project scope holds these plugins:",
     "unchanged enabled",
-    "plugin/installation.steps.ts:561",
+    "plugin/installation.steps.ts:606",
     21
   ],
   [
@@ -2146,7 +2316,7 @@
     12,
     "the installation record of the user scope holds these plugins:",
     "changed sibling",
-    "plugin/installation.steps.ts:561",
+    "plugin/installation.steps.ts:606",
     18
   ],
   [
@@ -2166,7 +2336,7 @@
     22,
     "the installation record of the project scope holds these plugins:",
     "disabled",
-    "plugin/installation.steps.ts:561",
+    "plugin/installation.steps.ts:606",
     28
   ],
   [
@@ -2342,12 +2512,52 @@
   [
     "AU6",
     "adapter",
-    "a5026bc910efe0260291422f6aca6817e6eb9018380dbfd6ced8dbe26e0e0798",
-    10,
-    "the browser reports \"⊘ Enabled autoupdate in Project scope. Failed in User scope: lock held. See Messages.\" and \"‹ Autoupdate\" without reload",
+    "d4db5c9db0cea3ca089bdcf27f9bd46da5ef3c8d2e3d8e59823f46bda109957e",
+    15,
+    "the browser reports \"❯ ✓ Enabled autoupdate in User scope.  [user]\" and \"Failed in User scope: lock held.\" without reload",
     "lost result",
     "plugin/picker.steps.ts:681",
     19
+  ],
+  [
+    "AU7-enable-base",
+    "adapter",
+    "03ec2024b69bd392e2dccc902e84d1434504bbc3c8c4541693449993c9839fef",
+    27,
+    "the config bytes of the project scope are unchanged",
+    "changed project",
+    "config.steps.ts:344",
+    31
+  ],
+  [
+    "AU7-enable-local",
+    "adapter",
+    "9fc60b2d23deb669c08444eb706ac3535422dde0a8b04faf8333c2cf8bcca7b1",
+    27,
+    "the config bytes of the project scope are unchanged",
+    "changed project",
+    "config.steps.ts:344",
+    31
+  ],
+  [
+    "AU7-disable-base",
+    "adapter",
+    "5b78d964a14a740214f5061565b8bd8f140eb657c52dcdf457a54fac86a64eb1",
+    27,
+    "the config bytes of the project scope are unchanged",
+    "changed project",
+    "config.steps.ts:344",
+    31
+  ],
+  [
+    "AU7-disable-local",
+    "adapter",
+    "f3a541f7794d94479ab6af63991e27bc9e0377d7283cb9bc52bf65f8440fc3e8",
+    27,
+    "the config bytes of the project scope are unchanged",
+    "changed project",
+    "config.steps.ts:344",
+    31
   ],
   [
     "AU1-left",
@@ -2448,6 +2658,16 @@
     "lost marketplace warning",
     "plugin/picker.steps.ts:352",
     16
+  ],
+  [
+    "RT1",
+    "adapter",
+    "990f3a46dc432d71c79ab10cc2f126cc3e8d6588c1c631a5e4c233677d1cfc77",
+    15,
+    "the browser reports \"Kept because top@spare needs lib@tools.\" and \"❯ Remove marketplace\" with reload",
+    "missing retention after notice expires",
+    "plugin/picker.steps.ts:681",
+    25
   ],
   [
     "MV1-none",
@@ -2632,7 +2852,7 @@
   [
     "X31-message",
     "adapter",
-    "4bc4cae9bc3ccd9eb3bc5183b3d827ae68b2a062c34561c1471aa02e9d1bbd71",
+    "768b5c31e9e197981f8e682dd7a25c3275ecfa79a445883d851eba1a706a4f96",
     32,
     "the plugin browser shows these rows:",
     "lost plugin line",
@@ -2642,7 +2862,7 @@
   [
     "K10-install",
     "adapter",
-    "71b500e5e23230fdded5c74a68a4af8122954b332ba236191ec2b3df7b0a2ac3",
+    "7caba387451227fa8b8e65250862a2b2e53ce670c72fe17c38a70e1f736844fb",
     29,
     "the plugin browser shows these rows:",
     "lost focus",
@@ -2662,7 +2882,7 @@
   [
     "K10-reopen",
     "adapter",
-    "3ba64cd48aaaf8b89fadb0f341c5b372fa4edcee0a366051098bd94474ea3232",
+    "5edc42038fb50bf96eb1942101c8ade74b26330ce90d1b6a9fcbef7c84e31a1e",
     36,
     "the plugin browser shows these rows:",
     "installation order",
@@ -2682,7 +2902,7 @@
   [
     "K10-refuse",
     "adapter",
-    "9095ebc85ef4ee30885fe411a4b493592915ab1609a67d0f5035368de476da2f",
+    "f15940de2486741c665ab184864e91e2bdd1054a9b3b3a0ced16a90a2aa5ad7d",
     30,
     "the plugin browser shows these rows:",
     "lost focus",
@@ -2740,6 +2960,16 @@
     20
   ],
   [
+    "W5-closed",
+    "adapter",
+    "84f8a0db4258bc4af458c656c359237317444ce6626891e6d1e1b0daffc96676",
+    10,
+    "the browser reports \"Work continues after close. See Messages.\" and \"Enabling autoupdate for tools…\" without reload",
+    "lost result",
+    "plugin/picker.steps.ts:681",
+    23
+  ],
+  [
     "W1-move",
     "adapter",
     "84e2d0a38da6cfe2408d9d48594ff54448ea134470354c9fa5a028279385faf0",
@@ -2792,7 +3022,7 @@
   [
     "W5-toggle",
     "adapter",
-    "649b058fba14654a604a3ff5a66e445c41a6f9cfd0574988131bfc2a382a500f",
+    "73733baff12a3cde3fdd9f5cba939fe95d217b07733dbb2afb43456ef5a05349",
     12,
     "the plugin browser shows these rows:",
     "lost progress",
@@ -2822,7 +3052,7 @@
   [
     "W8-gone",
     "adapter",
-    "add369109e787e48879edd317d9595a2c07405a2ebb5013665fc4f872cbc1f4c",
+    "0bfbde21d811fb67c8f87adf3d022e7170f7ece15838cfed1e850cc76f107911",
     22,
     "the plugin browser shows these rows:",
     "lost focus",
@@ -2872,7 +3102,7 @@
   [
     "D8",
     "adapter",
-    "837cf34410da234a023719194a08ffd6af50e5760bccdb33b1aba838c975d8df",
+    "9f8c2d22b0e2a1ecd3fe02355f1bef4512179d76e867a2688b3f3d5da85f5db1",
     10,
     "the plugin browser shows these rows:",
     "missing fact",
@@ -2882,7 +3112,7 @@
   [
     "D9",
     "adapter",
-    "f66e2743b5a830cf0917e0c954c3ac4bd55182c819f246afcdc88b27a8fb4c11",
+    "866086b14680bfb22bdbc3310cd9c70fb7570fdee8038f395fba66f4ef1ba395",
     7,
     "the plugin browser shows these rows:",
     "missing fact",
@@ -2892,7 +3122,7 @@
   [
     "D9-variables",
     "adapter",
-    "ea7dbea54366883c57bcedd12ff9465d09f31cc3adbb0c1a83147da013e4faa8",
+    "9f7cf9c841844c2ca9eb3310a95746de726e228785880249a0cac04bdab35196",
     8,
     "the plugin browser shows these rows:",
     "missing fact",
@@ -3032,7 +3262,7 @@
   [
     "P18",
     "adapter",
-    "825ae294bfc4ccd806a9f9d8195f46b7cea73e1e1a6a5c011636da40d5cfecd2",
+    "0fe8a9b10bdad3fec709d7dd0bf042b2ac32f909db64e3d4c7964557bbc2e511",
     14,
     "the list shows the range \"13\\u201324 of 24\"",
     "wrong range",
@@ -3112,17 +3342,27 @@
   [
     "P34-changed",
     "adapter",
-    "bb32c2f9505e13e99878f602e5898bbf18e983a3b7ae76902fbd9b5c949d3977",
-    14,
+    "fd68eca356d60c0b4792b69abe2bab1561f6dd95024d51393b3e52cae128ea58",
+    16,
     "the plugin browser shows these rows:",
-    "wrong reason",
+    "missing prune refusal",
     "plugin/picker.steps.ts:352",
-    20
+    32
+  ],
+  [
+    "D09-P",
+    "adapter",
+    "f0d69d52847f7c8f427da75588eaba5f06b2a8543f9758334ddc13acfba3958d",
+    21,
+    "the plugin browser shows these rows:",
+    "missing cleanup warning",
+    "plugin/picker.steps.ts:352",
+    21
   ],
   [
     "R31-form",
     "adapter",
-    "0e2a6c150ae7e97519ff6fcf28be162c45b765fce258874eac0182f04a8bf99e",
+    "21730c6a90f81bbb79f54e3e1e567bb783133caafe5c938444c609905a5fe465",
     22,
     "the plugin browser shows these rows:",
     "lost omission",
@@ -3162,12 +3402,22 @@
   [
     "R33-moves",
     "adapter",
-    "6793cb3e0819f491fbcf64d6126608372d33148810687ed315b6817f36932099",
+    "049a5f20023a817321db25a6e35ae6da0f5a90085a306406cd9d87a32110d461",
     10,
     "the plugin browser shows these rows:",
     "lost versions",
     "plugin/picker.steps.ts:352",
     11
+  ],
+  [
+    "R34-offer",
+    "adapter",
+    "b7f70563c52ab908a272a12ed8d77f7f66b5521723d1adfddbd60eb66bbc1d14",
+    25,
+    "the plugin browser shows these rows:",
+    "lost omission",
+    "plugin/picker.steps.ts:352",
+    30
   ],
   [
     "R34-offline",
@@ -3178,6 +3428,26 @@
     "unexpected request",
     "git-host.steps.ts:672",
     13
+  ],
+  [
+    "D09-R",
+    "adapter",
+    "5072348cbe79d48579d5a526cfb8bc2a207020ec06c3025ded0f91824d4ce4ba",
+    16,
+    "the plugin browser shows these rows:",
+    "missing cleanup warning",
+    "plugin/picker.steps.ts:352",
+    16
+  ],
+  [
+    "D09-B",
+    "adapter",
+    "af0975485428b14a427b2bbbb643063e02178cf66e16f90c86e281c35924243d",
+    15,
+    "the plugin browser shows these rows:",
+    "missing cleanup warning",
+    "plugin/picker.steps.ts:352",
+    15
   ],
   [
     "Z1-key",
@@ -3232,7 +3502,7 @@
   [
     "V5-journey",
     "adapter",
-    "aeb3f364b0c8a1753d05edac020b4fe9613fa698b8197459988ee8c919452237",
+    "f09ed8dc1d8fcb7f2195479412f2f7a17a430f41c2be1e96786d195e598abb65",
     15,
     "the plugin browser shows these hints:",
     "lost hidden count",
@@ -3262,12 +3532,12 @@
   [
     "RM5-warns",
     "adapter",
-    "1234b5726f670566f7cce4b99515af7cce533bf9c897db34330b1e86b44a5855",
-    13,
+    "ed8f8faf42b174228886db3761e86f63c785cf77944bc57db81c376df8340096",
+    18,
     "the plugin browser shows these rows:",
-    "missing needer",
+    "missing new dependent",
     "plugin/picker.steps.ts:352",
-    24
+    30
   ],
   [
     "RM5-refused",
@@ -3330,6 +3600,16 @@
     30
   ],
   [
+    "RT2",
+    "adapter",
+    "12c3010af234a1971b28a0358fe667ca756045ee158339749227cdc52447f61a",
+    17,
+    "the browser reports \"Kept because one@spare needs lib@tools.\" and \"Kept because two@spare needs lib@tools.\" with reload",
+    "missing second holder",
+    "plugin/picker.steps.ts:682",
+    34
+  ],
+  [
     "RM7-refused",
     "adapter",
     "2d8d8a20820d21882286655114a5b47a61ae0faf095037719140b4baab0c51a8",
@@ -3342,12 +3622,12 @@
   [
     "RM7-goes",
     "adapter",
-    "1b8e41ef07ae749f2347fdf5c8618fa46ce14e193d1825ecfe5f4f23e0f778e0",
-    13,
+    "8fc20b05c93f94d35ee0155132e8879b60c1a6787dcce3a267e5c0a604f5f614",
+    14,
     "the plugin browser shows these rows:",
     "missing holder warning",
     "plugin/picker.steps.ts:352",
-    24
+    30
   ],
   [
     "RM8",
@@ -3440,6 +3720,36 @@
     11
   ],
   [
+    "D09-M",
+    "adapter",
+    "383d05a0984e18b64194347c7b2904f3555dc6536a432a9b18651c36112411bb",
+    20,
+    "the plugin browser shows these rows:",
+    "missing cleanup warning",
+    "plugin/picker.steps.ts:352",
+    20
+  ],
+  [
+    "DC3",
+    "adapter",
+    "9a373e940f7973c4e9ee557dc30d94e3bef47279d568dcdf2ddf606150b67075",
+    20,
+    "the browser reports \"✓ Removed marketplace tools and uninstalled lib.\" and \"Still needed by one@spare.\" with reload",
+    "lost result",
+    "plugin/picker.steps.ts:681",
+    23
+  ],
+  [
+    "AU8",
+    "adapter",
+    "71bb99de1c4e55e9c19b521f1ec65ba46979ea245ce84d3e731374e3ebb76b1b",
+    12,
+    "the browser reports \"Retry checks all declarations in both scopes.\" and \"❯ Retry\" without reload",
+    "lost result",
+    "plugin/picker.steps.ts:681",
+    23
+  ],
+  [
     "Y1-fetch",
     "adapter",
     "e062923411711a58640ded540c9b441c4be8a57de13c37cf8322bfc455f8ef0b",
@@ -3472,7 +3782,7 @@
   [
     "Y2-install",
     "adapter",
-    "6dfc75d65b9cccd5148e59075d0e8806f2f101a48459232085d0b61f06e961cd",
+    "ed082e14f358f2128755596ca52a90c7ac2e5d6aec6542d22d74e22f99b935a0",
     14,
     "the plugin browser shows these rows:",
     "wrong scope",
@@ -3542,17 +3852,17 @@
   [
     "Y9-refused",
     "adapter",
-    "995db6a356fe9a042f0e2eee599571eb3d308ac6f03b48563a093e9e9fa209b6",
+    "22bee0fb712c51c5c8cac0ca806a5682117646fe7bdf7dfda6a24e46b51ee0ca",
     11,
-    "the message offers these actions:",
-    "lost retry",
-    "plugin/messages.steps.ts:79",
-    15
+    "the browser reports \"Retry repeats the entire batch.\" and \"/claude:plugin fetch @gits --scope project\" without reload",
+    "lost result",
+    "plugin/picker.steps.ts:681",
+    16
   ],
   [
     "V1-again",
     "adapter",
-    "a612041b441c53e763ced53b46c9b4c7a281690eeaaf7a547efaec99e2e7c602",
+    "bacd661bf9637f085752a2fd36e039783e4088e9fd6024757b97d008ad8decae",
     9,
     "the plugin browser shows these boxes:",
     "wrong check",
@@ -3562,27 +3872,27 @@
   [
     "V2-rest",
     "adapter",
-    "a7689b2fcea3b450a769f4b3a928cdb6127afaf5f1cfe2ec8a53540db3c34138",
+    "80886b8a3b6ad31cffdd0c49a17c41f68569d2335149a6e8a29b638b3f87626e",
     19,
     "the \"claude-plugins.local.json\" file of the project scope declares these plugins:",
     "wrong layer",
-    "config.steps.ts:159",
+    "config.steps.ts:173",
     21
   ],
   [
     "V3-other",
     "adapter",
-    "12655221318851e18caa049a16639a52dcdfbf4d11700d26a02eac81debf7a79",
+    "bbb290e26f5f50eb32ab504de81235142a362f2cb4cc101d630be895edcbb416",
     14,
     "the installation record of the project scope holds these plugins:",
     "changed sibling",
-    "plugin/installation.steps.ts:561",
+    "plugin/installation.steps.ts:606",
     14
   ],
   [
     "V6-more",
     "adapter",
-    "76de68c312d87f0a9e7dd8c84167f9c3a70e719b518b7a8476772166d028f14c",
+    "8d78ee79df4d6b7eda42555e6e1c93b2d1b97f5e01dd27769c8f0f2e248d8731",
     15,
     "the plugin browser shows these rows:",
     "lost omission",
@@ -3592,7 +3902,7 @@
   [
     "V7-hidden",
     "adapter",
-    "0c786cce99aa640e8c929c76943a9bfad2c17c35ba54ee3190b2c216ae36438a",
+    "901e91e22cef7b69605b37564f63fb99521ef263ed053c24a6a976448e75eb37",
     12,
     "the plugin browser shows these rows:",
     "wrong reason",
@@ -3626,7 +3936,7 @@
     21,
     "the installation record of the user scope holds these plugins:",
     "newer version",
-    "plugin/installation.steps.ts:561",
+    "plugin/installation.steps.ts:606",
     22
   ],
   [
@@ -3636,13 +3946,13 @@
     21,
     "the installation record of the project scope holds these plugins:",
     "newer version",
-    "plugin/installation.steps.ts:561",
+    "plugin/installation.steps.ts:606",
     22
   ],
   [
     "V12-off",
     "adapter",
-    "e8f911037bcb764d3403e60328b32f5b28a4f0b1baeffddbee43a4d867892059",
+    "5b873f59f27f50032b789a52db8c103f239a3e1c8475d623c05b0c8fc1dede53",
     19,
     "the plugin browser shows these rows:",
     "wrong scope",
@@ -3652,7 +3962,7 @@
   [
     "V10-parts",
     "adapter",
-    "04add99a9fc1d5facea19ddc7a235eb53635924c4f53765266494a268bb2b427",
+    "c5c351a20b88689a7e0838d8dc509412829623b113956a50d92dc1e1ff569cbb",
     18,
     "the plugin browser shows these rows:",
     "wrong reason",
@@ -3660,9 +3970,9 @@
     20
   ],
   [
-    "V11-option",
+    "V11-hooks",
     "adapter",
-    "0cb63015ba289a6c5868b9fd9376b57109cff53d5cd1d3ca72d417c4df5c43e0",
+    "338ff24f7fe4cf056e59b61af875e88b90de831905020a686fcce725ded83087",
     14,
     "the plugin browser shows these rows:",
     "false success",
@@ -3702,7 +4012,7 @@
   [
     "V14-open",
     "adapter",
-    "74d16ba0b8ab13d1e4ab8e8c9ea791fc0ce45f4327d04a25f0ced69bfe14ca04",
+    "6a6204d883affc29de40ad209a3872457f05e5c867a49cc13dd5273e9553d5d9",
     15,
     "the plugin browser shows these rows:",
     "wrong check",
@@ -3712,7 +4022,7 @@
   [
     "V15-others",
     "adapter",
-    "90c3bfba7224566bcf77200db262af3f5bcb7e36601f3c29852f7c7b38b52996",
+    "622e055be8743173f0c1868f02161043d685fd61b36f80803cf3b9fee263e61d",
     15,
     "the plugin browser shows these rows:",
     "lost names",
@@ -3742,10 +4052,20 @@
   [
     "Y30-update",
     "adapter",
-    "01ece2ad2fa72734e6164ba527cc9e41162e6aec1596b2666129f340af2b3cf3",
+    "b7138cadfd88684ec090b4374ee8f24742fa183fdc5d688da8a7d52c3cdd09d5",
     14,
     "the plugin browser shows these rows:",
     "lost option",
+    "plugin/picker.steps.ts:352",
+    19
+  ],
+  [
+    "Y36-confirm",
+    "adapter",
+    "edd4830abcb76e38abdf4201cf21a3f4c81f8f73c86e897472a36036bf69072f",
+    13,
+    "the plugin browser shows these rows:",
+    "missing reinstall question",
     "plugin/picker.steps.ts:352",
     19
   ],
@@ -3762,17 +4082,17 @@
   [
     "Y34-changed",
     "adapter",
-    "4846bac3b04d66d395f0828ebea98abd31a6d681bef973c50825837ddfe1e0fe",
+    "77127aab40a2af3fd46e45bb103f762637d5ca96035a2e015c972e299e915ef9",
     18,
     "the installation record of the project scope holds these plugins:",
     "newer version",
-    "plugin/installation.steps.ts:561",
+    "plugin/installation.steps.ts:606",
     23
   ],
   [
     "Y36-needs",
     "adapter",
-    "474d5bb1957d7c6d0ad570b4d1f994118aa60a25fc6658de926026ef3be9fc65",
+    "428f64ca919d75f4b7463c215401f333eb9b15e8d999736af5cf8f5ae1fec4e2",
     14,
     "the plugin browser shows these rows:",
     "older offer",
@@ -3808,6 +4128,16 @@
     "lost retry",
     "plugin/picker.steps.ts:352",
     24
+  ],
+  [
+    "AW2",
+    "adapter",
+    "5c7543f479caf0e68d127063b171bec3538c1a52eb91ffca427bf73dcf70b861",
+    14,
+    "the plugin browser shows these rows:",
+    "missing Apply warning",
+    "plugin/picker.steps.ts:352",
+    23
   ],
   [
     "S1",
@@ -3960,6 +4290,16 @@
     20
   ],
   [
+    "U5-empty",
+    "adapter",
+    "0288f8fd5c918f1811d5d27ed07f0b9d105fe82cd6cd6fc8a5fed5a5ad55fb01",
+    15,
+    "the plugin browser shows these rows:",
+    "wrong selection",
+    "plugin/picker.steps.ts:352",
+    24
+  ],
+  [
     "Q1-box",
     "adapter",
     "ca39e6f9cbc9c4cb2e42791369f87d6a23f22fcb60452951d373a5c3bb630b10",
@@ -3992,7 +4332,7 @@
   [
     "Q4-none",
     "adapter",
-    "6e7d06f643b231e8a0210ba5d3fe5b0907b49f93e2a96434beea1889e72afb52",
+    "468fbd2bbbe2e4cb7b6812da2633dd9874fe5c407e6cee83a803598feae4d070",
     12,
     "the plugin browser shows these hints:",
     "lost hidden count",
@@ -4002,7 +4342,7 @@
   [
     "Q5-market",
     "adapter",
-    "a1a1ada61735ddad5c098609297260ca6601a627827a17fc38fd8ee5f965d452",
+    "3cfe44d796ebe53d64db1071dc7f4c200443c202253c1dd27daf7a74781453bb",
     12,
     "the plugin browser shows these hints:",
     "wrong selection count",
@@ -4052,7 +4392,7 @@
   [
     "K4-59x20",
     "adapter",
-    "690ebf862a10eed6d5e7c07a8d32d9a802029ca2e4d3a28a36ff1972970acbd9",
+    "e11832451b5d982acdea0c36a49dd30e74db393d6d2185431ec0c71220b813b8",
     15,
     "the plugin browser shows these rows:",
     "lost focus",
@@ -4062,7 +4402,7 @@
   [
     "K4-60x19",
     "adapter",
-    "c1da2550c79ab8785437a04ee4769fa38181d7b71429f4007055487d170c96fe",
+    "9f924d0ff49b78e937cb367be00be80b4f4332f5fa02cf2dde469e6157671908",
     15,
     "the plugin browser shows these rows:",
     "lost focus",
@@ -4072,7 +4412,7 @@
   [
     "K4-59x19",
     "adapter",
-    "915330d543f974974751228dc4e82a36472fb4a6a45f9a5afc37d6f370641dbd",
+    "2457ed624f0ff65d33733ff41b6fe9927d8a17a44e094cc78ca9fb015702836c",
     15,
     "the plugin browser shows these rows:",
     "lost focus",
@@ -4102,7 +4442,7 @@
   [
     "K5",
     "adapter",
-    "b914d53d2c75e285549a06c7c9522adff57ba83adfe6bfc89176dc30aa5220ca",
+    "342fb085e29fa22acea8f90aea8c5f9369448ec83e0d81288824ae2ce55d89f5",
     13,
     "the plugin browser shows these rows:",
     "lost focus",
@@ -4128,6 +4468,16 @@
     "lost focus",
     "plugin/picker-input.steps.ts:170",
     18
+  ],
+  [
+    "E-ctrl-a",
+    "adapter",
+    "fae3affd28f5f9c621b447a6401c785467a12c8722f4d00a4ac31db4f7cd6759",
+    11,
+    "the search field shows \"|int\"",
+    "wrong caret",
+    "plugin/picker-input.steps.ts:175",
+    47
   ],
   [
     "T10",
@@ -4236,7 +4586,7 @@
     17,
     "the config and installation record bytes of the project scope are unchanged",
     "write on cancel",
-    "config.steps.ts:280",
+    "config.steps.ts:313",
     17
   ],
   [
@@ -4246,7 +4596,7 @@
     11,
     "the installation record of the user scope holds these plugins:",
     "lost sibling",
-    "plugin/installation.steps.ts:561",
+    "plugin/installation.steps.ts:606",
     12
   ],
   [
@@ -4256,7 +4606,7 @@
     16,
     "the installation record of the project scope holds these plugins:",
     "pruned dependency",
-    "plugin/installation.steps.ts:561",
+    "plugin/installation.steps.ts:606",
     22
   ],
   [
@@ -4426,7 +4776,7 @@
     11,
     "the installation record of the project scope holds these plugins:",
     "pruned dependency",
-    "plugin/installation.steps.ts:561",
+    "plugin/installation.steps.ts:606",
     13
   ],
   [
@@ -4470,6 +4820,26 @@
     16
   ],
   [
+    "D09-U",
+    "adapter",
+    "c9ddad6600d0153e0a026cc879aa80319070526244768744765e7c21e7eb857f",
+    17,
+    "the plugin browser shows these rows:",
+    "missing cleanup warning",
+    "plugin/picker.steps.ts:352",
+    17
+  ],
+  [
+    "DC1",
+    "adapter",
+    "b4030d1097931872d6a65c17168f1b2d9fe36745e78629023fc97e8b325283e5",
+    18,
+    "the plugin browser shows these rows:",
+    "missing new dependent",
+    "plugin/picker.steps.ts:352",
+    29
+  ],
+  [
     "MU1",
     "adapter",
     "df9eef6e25360e900d6b83058977f1f4faf42581cdbfc1ae05c91433039afb47",
@@ -4490,9 +4860,19 @@
     14
   ],
   [
+    "MU6-auto-omissions",
+    "adapter",
+    "d775fb84fc22d1394bc9c96a98de8406bc2f5bf0fbfa60860e78d534a8b79764",
+    14,
+    "the browser reports \"✓ ⚠ Content left out: app. Updated marketplace tools. Plugins updated: app 1.0.0 → 2.0.0.\" and \"❯ Update marketplace\" with reload",
+    "lost result",
+    "plugin/picker.steps.ts:681",
+    17
+  ],
+  [
     "MU5-moved",
     "adapter",
-    "ca67db941549c97cb96213712adaa2cdc8abb5f2474dd7d7c8974890ed7f08a1",
+    "fff87e23ae00915ca068fd90be739b6acda13b7ec7e4da64eb65927483ff3cfc",
     13,
     "the plugin browser shows these rows:",
     "lost plugin line",
@@ -4622,7 +5002,7 @@
   [
     "U31-form",
     "adapter",
-    "01f5136072bcf98622feffb1204b0ddaa0b21dea2924b71e6995438abc866396",
+    "ef79dbcff6e96bd31e9b2e4d92695edba7bc941ae3323dd8a6fb01a49c141834",
     18,
     "the plugin browser shows these rows:",
     "wrong neighbor",
@@ -4632,7 +5012,7 @@
   [
     "U32-unknown",
     "adapter",
-    "0f41a0d851ed0450ae230c63a5b377beb37429aaac7a3f11b766d512c6219da5",
+    "08d83091883f73cb24bcc565f8f93983d5f7e73bffbc6a94d38e86765390ae83",
     15,
     "the git host receives no request",
     "unexpected request",
@@ -4642,7 +5022,7 @@
   [
     "U33-info",
     "adapter",
-    "be74ba7e766fa900e366a1a929ea65b6c63a5d6b9b0e4954216260cb36c94ee4",
+    "012ebf103f6bdf82d587ed098e8bf2a686ad48a96974e74ed9bd960a511d4729",
     11,
     "the plugin browser shows these rows:",
     "lost omission",
@@ -4652,7 +5032,7 @@
   [
     "U41-same",
     "adapter",
-    "1746f6f32a781fe9a3ed0046854907cd2e105825e3a00887eadec5c324b55641",
+    "5f668180bdbf06773c733c3c8a136c8e0da6ab4035df56d4e1e311c00895638d",
     12,
     "the plugin browser shows these rows:",
     "wrong reason",
@@ -4692,7 +5072,7 @@
   [
     "U46-option",
     "adapter",
-    "914c685f3c70c31b0a8ef2679d58bfe3e8fc5ae1b53ff17e1db8ac76d573fc25",
+    "344e1818c1a8dc8d00660676002edf82b65b7cde480ba286b7d50a012d546f24",
     9,
     "the plugin browser shows these rows:",
     "false loss",
@@ -4702,7 +5082,7 @@
   [
     "U41-none",
     "adapter",
-    "eaf464a8d310e024602ff387cfe35dcbf987219746901c0d97a269e449dedf43",
+    "7f8f3b7abdc4bf34dafb67830353f34c5f6f6d3fff4104ec7736a262b51c57fa",
     12,
     "the plugin browser shows these rows:",
     "lost omission",
@@ -4722,17 +5102,17 @@
   [
     "U34-same",
     "adapter",
-    "05d027438ab0d7e1f79e83bdfacb3212ca5aeafa2bed049f31ff1e5915499b56",
+    "3f8fd4a632c72f357c3671732f0225a1e177db556d9d50bdc8a9368e449d7468",
     12,
     "the staged skills directory of the project scope holds these files:",
     "missing skill",
-    "plugin/installation.steps.ts:644",
+    "plugin/installation.steps.ts:689",
     12
   ],
   [
     "U35-current",
     "adapter",
-    "4653184c40dd25465de4564c213e8838ef32cd46ad9a2da2e8d3dfa655632b0d",
+    "e1227cd15db8d04fe80661928f38240c2bbd3e9d27fa84e263b7bf44ab6408c1",
     10,
     "the plugin browser shows these rows:",
     "false reload",
@@ -4752,11 +5132,11 @@
   [
     "U36-partial",
     "adapter",
-    "ed79183d234306547b792d030798bbc55f0510c3fbbdc5d8314e37ec05f61dbb",
+    "08e5396a7196fe9529cb3c63dcd6026c1f0e0b3d3254f11c1315c2dc866ff265",
     13,
     "the installation record of the project scope holds these plugins:",
     "newer version",
-    "plugin/installation.steps.ts:561",
+    "plugin/installation.steps.ts:606",
     13
   ],
   [
@@ -4772,7 +5152,7 @@
   [
     "U38-moved",
     "adapter",
-    "db267327e6018a11e6fd67d7d4b385b27b53ab7005bd4d586387d75d3f2df17a",
+    "88fce840acbf9b15503df5fe55858e9d3453fe5aa73444c6384f47a462e65352",
     17,
     "both scopes' declarations and staged files are unchanged",
     "newer version",
@@ -4782,7 +5162,7 @@
   [
     "U38-grown",
     "adapter",
-    "e4c265da79a3c66db72785e19a2dcc9931e2f88a3bede81c6508baa46e50b6a9",
+    "bafcb84b7c43800766f450956a1058dbc53454d41d31b2dad7f34241214da5a0",
     17,
     "both scopes' declarations and staged files are unchanged",
     "newer version",
@@ -4792,7 +5172,7 @@
   [
     "U38-fewer",
     "adapter",
-    "098fac0730e17005199d602092df36faab76af1ab1d303a42cb50ec235271731",
+    "408971d44f6fa7745b8e42c607d616120439f9f370ce65fb069698a6d4a2fa97",
     14,
     "the plugin browser shows these rows:",
     "lost versions",
@@ -4802,7 +5182,7 @@
   [
     "U38-unknown",
     "adapter",
-    "00b8b328fe4575bd7f907b824b833d5b641e6eeed6c8d3a25d15cb0daad6f113",
+    "501270e229e5db4ae2a2e352a29bc29d5a4759fb7fbcc08312838747d9ee488d",
     15,
     "both scopes' declarations and staged files are unchanged",
     "newer version",
@@ -4812,7 +5192,7 @@
   [
     "U38-disabled",
     "adapter",
-    "27b75c3fb802c3f222726a8179643db9bbe7652102e0172d80fe46b942552e34",
+    "ae0f6b14e397c6b29a8157e4420caacad3355369b7c2c398b96605ea187c0dbc",
     19,
     "both scopes' declarations and staged files are unchanged",
     "newer version",
@@ -4832,7 +5212,7 @@
   [
     "U39-disabled",
     "adapter",
-    "4114cef86eecd6fc34db1f2a68f5e2e8687aa143a5e8627925f51801d2311560",
+    "0df54b18391219bc100f2f702732d064c7bc9fcb99c6c265bac0b186965e4615",
     11,
     "the plugin browser shows these rows:",
     "false reload",
@@ -4932,7 +5312,7 @@
   [
     "U18-one",
     "builtin",
-    "0075008c4056f8068932dbe457b78d7709ba2e0081a66cbdb014ceeb49c55a44",
+    "ea74a0ecb8aa87ce2452d99b762589cf8a50e60135178862d2048bfd224a092d",
     11,
     "the browser says \"Fetching ghp…   Cancel ^X\" above its hints",
     "lost cancel",
@@ -4942,17 +5322,17 @@
   [
     "U11-known",
     "builtin",
-    "42d0e4a71bbe8b0cb23c4756a56dc145e0d3f7ef3411ce5c55b54a27b61b1136",
+    "3f0bf749264d0d1f6294ba8c41ed45992307636c42890923a4ee30d3419274f9",
     14,
     "the project scope stages these skills and prompts:",
     "missing skill",
-    "plugin/installation.steps.ts:546",
+    "plugin/installation.steps.ts:591",
     23
   ],
   [
     "H1-partial",
     "builtin",
-    "373970c313f70c4683bbc68379524d9d6da76cf3bdb0e96658fe024254750611",
+    "b68ae9b6d685eb31cba84316ba3f53845ff0959b592805028aac835c0efd0b34",
     17,
     "the plugin browser shows these rows:",
     "lost omission",
@@ -4962,7 +5342,7 @@
   [
     "J7-moved",
     "builtin",
-    "e03d03f795a7a335298db66f91f9b9ac48726b312056ee224bd15cc1c3bab21f",
+    "2358b6f691a8013687d45a021f214ab5946c6f8cf38c4ac12769db842b6c4fc9",
     11,
     "the plugin browser shows these rows:",
     "lost omission",
@@ -4972,17 +5352,17 @@
   [
     "J2-omits",
     "builtin",
-    "e2c6cc9b9731abe32fa85856aea4b6a4f4d7944c237295ba92bc5f767f9fd24a",
+    "415a3e8d25ca8197d832572c9b091be320a471c4b9e049b2992c5541344bad3c",
     9,
     "the \"claude-plugins.json\" file of the project scope declares no plugins",
     "write on cancel",
-    "config.steps.ts:353",
+    "config.steps.ts:403",
     18
   ],
   [
     "J6-consent",
     "builtin",
-    "9b1be8462dd04d18a0719ce0abe6421e46d907e0fe84352be86ccbcd8e812e4d",
+    "28f455f80ad92426504f2462912281257166675850f9ddb5d4d427d2a60599ab",
     9,
     "both scopes' declarations and staged files are unchanged",
     "write on cancel",
@@ -4992,7 +5372,7 @@
   [
     "J8-named",
     "builtin",
-    "0924adf349021b6aa19bafe511710fbd77f5bc3a3105e8988d95560e36eb1ffb",
+    "a576ed258e9e302b03e7708e58efb914b1c121159b90c40f5822b68eef072f8c",
     12,
     "the plugin browser shows these rows:",
     "lost omission",
@@ -5002,7 +5382,7 @@
   [
     "J9-broken",
     "builtin",
-    "e9d42191be48a0fe16b81bcc46952e53125deb0e3cf5934785eb06883daa99c7",
+    "3a851aa5ba60475932f65f90aed2dd40a8ab78d27463aad9d0a5dee0dc39bd0f",
     11,
     "the plugin browser shows these rows:",
     "wrong reason",
@@ -5022,7 +5402,7 @@
   [
     "I10",
     "builtin",
-    "7cb2a1d7156c070b09656e82c3d17ce4cc7a7ea1709465f3a51a629c801f27a8",
+    "0661ca61f084f3c964c69f72cbfccc3b30b40499da3da23cc00c19a5d3abd796",
     16,
     "the browser saves the stub server for the active mcp implementation",
     "absent server",
@@ -5062,7 +5442,7 @@
   [
     "D9-variables",
     "builtin",
-    "ea7dbea54366883c57bcedd12ff9465d09f31cc3adbb0c1a83147da013e4faa8",
+    "9f7cf9c841844c2ca9eb3310a95746de726e228785880249a0cac04bdab35196",
     8,
     "the plugin browser shows these rows:",
     "missing fact",
@@ -5122,7 +5502,7 @@
   [
     "U38-moved",
     "builtin",
-    "db267327e6018a11e6fd67d7d4b385b27b53ab7005bd4d586387d75d3f2df17a",
+    "88fce840acbf9b15503df5fe55858e9d3453fe5aa73444c6384f47a462e65352",
     17,
     "both scopes' declarations and staged files are unchanged",
     "newer version",
