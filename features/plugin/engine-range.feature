@@ -844,3 +844,52 @@ Feature: Plugin engine range
     Then the session offers these skills:
       | command          | description           |
       | /skill:lib-skill | A skill of lib 1.0.0. |
+
+  Scenario: Updating a plugin takes an earlier release that fits and is newer
+    Given the marketplace "tools" is published as a url source
+    Given the marketplace "tools" offers these plugins:
+      | name | version |
+      | tool | 1.0.0   |
+    Given the marketplace "tools" is added to the project scope
+    Given the user has run "/claude:plugin install tool@tools --scope project"
+    Given the marketplace "tools" offers these plugins:
+      | name | version |
+      | tool | 1.1.0   |
+    Given the marketplace "tools" tags its current commit "tool--v1.1.0"
+    Given the marketplace "tools" offers these plugins:
+      | name | version |
+      | tool | 2.0.0   |
+    Given the published plugin "tool" of the marketplace "tools" has the file ".claude-plugin/plugin.json" with this text:
+      """
+      { "name": "tool", "version": "2.0.0", "engines": { "claude-code": ">=99.0.0" } }
+      """
+    When the user runs "/claude:plugin update tool@tools --scope project"
+    Then the result has these fields:
+      | kind         | cascade |
+      | severity     | info    |
+      | needs reload | true    |
+    Then the result lists these plugins:
+      | marketplace name | marketplace scope | id         | name | status  | reasons | scope   | from  | to                                  | cause chain | cause truncated | leaks | rollback partial |
+      | tools            | project           | tool@tools | tool | updated |         | project | 1.0.0 | 1.1.0-{tools revision tool--v1.1.0} | 1.1.0 is the newest release that works with Claude Code {claude code release}. Release 2.0.0 needs Claude Code >=99.0.0. | false | | |
+    Then the installation record of the project scope holds these plugins:
+      | id         | version                             | enabled |
+      | tool@tools | 1.1.0-{tools revision tool--v1.1.0} | true    |
+    When the user reloads pi
+    Then the session reports no results
+    Then the session offers these skills:
+      | command           | description            |
+      | /skill:tool-skill | A skill of tool 1.1.0. |
+    When the user runs "/claude:plugin pending"
+    Then the result has these fields:
+      | kind         | reconcile-pending-empty |
+      | severity     | info                    |
+      | needs reload | false                   |
+    When the user runs "/claude:plugin update tool@tools --scope project"
+    Then the result has these fields:
+      | kind         | cascade                              |
+      | severity     | warning                              |
+      | needs reload | false                                |
+      | summary      | A plugin operation needs attention.  |
+    Then the result lists these plugins:
+      | marketplace name | marketplace scope | id         | name | status  | reasons          | scope   | version                             | cause chain | cause truncated | leaks | rollback partial |
+      | tools            | project           | tool@tools | tool | skipped | engines mismatch | project | 1.1.0-{tools revision tool--v1.1.0} | "tool" 2.0.0 needs Claude Code >=99.0.0. This extension follows Claude Code {claude code release}. Update pi-claude-marketplace. | false           |       |                  |

@@ -20,7 +20,7 @@ import { runDependencySteps, settleDependencies } from "./dependency-settle.ts";
 import { cascadeFailureCause } from "./install-cascade.messaging.ts";
 import { rememberedCloneProbe } from "./install-clone-probe.ts";
 import { addedMarketplaceNames } from "./install-flow-cascade-context.ts";
-import { UPDATE_MATERIALIZATION } from "./update-preflight.ts";
+import { updateMaterialization } from "./update-preflight.ts";
 import { assertUpdateNamesFree } from "./update-swap.ts";
 
 import type { ClaudeEnv } from "../../domain/claude-mcp-variables.ts";
@@ -403,7 +403,7 @@ async function settleUpdateDependencies(
     owners,
     target,
     caller,
-    policy: UPDATE_MATERIALIZATION,
+    policy: updateMaterialization(input.notification.run),
     memos,
     cloneCandidates,
   });

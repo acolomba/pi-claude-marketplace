@@ -237,7 +237,9 @@ export async function judgeDependencyMove(
       return {
         ok: false,
         cause: refusalCause(prepared),
-        ...(prepared.partition === "skipped" &&
+        ...(context.policy.searchReleaseTags &&
+          context.policy.newestOnly !== true &&
+          prepared.partition === "skipped" &&
           prepared.reasons.includes("engines mismatch") && { updateBlocked: true as const }),
       };
     }

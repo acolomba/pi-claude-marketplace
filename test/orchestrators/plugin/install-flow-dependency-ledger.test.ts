@@ -22,7 +22,7 @@ import {
 import {
   isUpdatePreflightOutcome,
   preparePluginUpdate,
-  UPDATE_MATERIALIZATION,
+  updateMaterialization,
 } from "../../../extensions/pi-claude-marketplace/orchestrators/plugin/update-preflight.ts";
 import { locationsFor } from "../../../extensions/pi-claude-marketplace/persistence/locations.ts";
 import {
@@ -439,7 +439,7 @@ describe("dependency planning operations", () => {
         marketplace: "mp",
         scope: "project",
         locations: args.target.locations,
-        policy: UPDATE_MATERIALIZATION,
+        policy: updateMaterialization(args.caller.run),
         cleanupClones: () => Promise.resolve(),
         mcpImplementation: "none",
       });

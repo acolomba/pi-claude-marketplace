@@ -10121,7 +10121,7 @@ test("D-10-18: two updatePlugins runs through one binding do not share a memo", 
       // act -- two SEPARATE single-plugin runs.
       await operations.updatePlugins({
         ctx,
-        run,
+        run: { ...run, origin: { kind: "load", background: true } },
         scope: "project",
         cwd,
         target: { kind: "plugin", plugin: "gitfoo", marketplace: "mp" },

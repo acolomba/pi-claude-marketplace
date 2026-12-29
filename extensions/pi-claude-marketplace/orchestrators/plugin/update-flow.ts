@@ -140,7 +140,7 @@ import {
   surfaceStagingDiagnostics,
 } from "./staging-diagnostics.ts";
 import { composeUpdateCascade } from "./update-cascade.ts";
-import { UPDATE_MATERIALIZATION } from "./update-preflight.ts";
+import { updateMaterialization } from "./update-preflight.ts";
 import { revisionVersionSlot } from "./update-row.ts";
 import { UPDATE_CONTEXT } from "./update.messaging.ts";
 
@@ -1681,9 +1681,12 @@ const CONVERGE_MATERIALIZATION: MaterializationPolicy = {
 };
 
 /** Refuses a named update the other layer owns, then runs the shared materialization leaf. */
-async function runPluginUpdate(args: ThreePhaseArgs): Promise<UpdateRunOutcome> {
+async function runPluginUpdate(
+  args: ThreePhaseArgs,
+  policy: MaterializationPolicy,
+): Promise<UpdateRunOutcome> {
   await refuseOtherLayerUpdate(args);
-  return materializeLatestVersion(args, UPDATE_MATERIALIZATION);
+  return materializeLatestVersion(args, policy);
 }
 
 /**
@@ -1758,15 +1761,16 @@ export function createPluginUpdateOperations(
   const bindings: UpdateBindings = { hooksRouting, completionCache, env };
   const withStateTransaction = (runner: UpdatePluginRunner): UpdatePluginRunner =>
     stateTransaction === undefined ? runner : (args) => runner({ ...args, stateTransaction });
-  const run = withStateTransaction(runPluginUpdate);
   const converge = withStateTransaction(runPluginConverge);
   const rematerialize = withStateTransaction(runPluginRematerialize);
   // UPD-DEP-D1: `update` and the autoupdate cascade settle the closure of the
   // version they move to, in the notification context of the command that
   // runs them. `apply`'s catalog moves do not: its plan installs, enables and
   // moves the dependencies first, as `pending` previews them.
-  const settling = (notification: UpdateNotification): UpdatePluginRunner =>
-    resolveDependencies === undefined
+  const settling = (notification: UpdateNotification): UpdatePluginRunner => {
+    const policy = updateMaterialization(notification.run);
+    const run = withStateTransaction((args) => runPluginUpdate(args, policy));
+    return resolveDependencies === undefined
       ? run
       : (args) =>
           run({
@@ -1774,6 +1778,8 @@ export function createPluginUpdateOperations(
             settleDependencies: (moved, prepared) =>
               resolveDependencies(moved, prepared, notification),
           });
+  };
+
   const updatePlugins: UpdatePluginsFn = (options) =>
     updatePluginsWith(
       options,

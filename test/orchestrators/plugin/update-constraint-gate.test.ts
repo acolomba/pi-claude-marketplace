@@ -983,3 +983,45 @@ describe("evaluateUpdateConstraint", () => {
     });
   });
 });
+
+for (const result of ["pinned", "no-matching-tag", "tag-listing-failed"] as const) {
+  test(`a standalone release search probes only its bounds (${result})`, async () => {
+    // arrange
+    const ranges: string[] = [];
+    const seam: UpdateConstraintSeam = {
+      ...seamReturning(new Map()),
+      probeMarketplaceTags: ({ range }) => {
+        ranges.push(range);
+        if (result === "pinned") {
+          return Promise.resolve({
+            kind: result,
+            tag: "target--v1.1.0",
+            version: "1.1.0",
+            oid: "commit",
+          });
+        }
+
+        return Promise.resolve(
+          result === "no-matching-tag"
+            ? { kind: result, range }
+            : { kind: result, cause: new Error("offline") },
+        );
+      },
+    };
+
+    // act
+    const verdict = await evaluateUpdateConstraint(
+      options({ seam, releaseBounds: [">1.0.0", "<2.0.0-0"] }),
+    );
+
+    // assert
+    assert.deepStrictEqual(ranges, [">1.0.0 <2.0.0-0"]);
+    assert.strictEqual(verdict.kind, "admits");
+    assert.deepStrictEqual(verdict.holders, []);
+    assert.deepStrictEqual(
+      verdict.pin,
+      result === "pinned" ? { version: "1.1.0", oid: "commit" } : undefined,
+    );
+    assert.equal(verdict.fellBackToCurrentCopy, result !== "pinned");
+  });
+}

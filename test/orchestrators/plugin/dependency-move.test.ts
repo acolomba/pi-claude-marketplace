@@ -414,36 +414,43 @@ describe("judgeDependencyMove", () => {
     });
   });
 
-  test("an engine refusal blocks the update hint and keeps the dependency", async (t) => {
-    // arrange
-    const { context, pluginRoot } = await seedDependency(t, {
-      recorded: "1.0.0",
-      offered: "2.0.0",
-    });
-    const state = await loadState(context.locations.extensionRoot);
-    const mp = state.marketplaces.mp;
-    assert.ok(mp);
-    const url = "https://example.com/tools.git";
-    mp.source = { kind: "url", raw: url, url };
-    await saveState(context.locations.extensionRoot, state);
-    await writeFile(
-      path.join(pluginRoot, ".claude-plugin", "plugin.json"),
-      JSON.stringify({ name: "zcore", version: "2.0.0", engines: { "claude-code": ">=99.0.0" } }),
-    );
-    const before = await readFile(context.locations.stateJsonPath, "utf8");
+  for (const [label, policy, blocked] of [
+    ["manual update", UPDATE_POLICY, true],
+    ["background update", { ...UPDATE_POLICY, newestOnly: true }, undefined],
+    ["catalog move", { ...UPDATE_POLICY, searchReleaseTags: false }, undefined],
+  ] as const) {
+    test(`an engine refusal leaves the manual update hint only when a search remains possible (${label})`, async (t) => {
+      // arrange
+      const { context, pluginRoot } = await seedDependency(t, {
+        recorded: "1.0.0",
+        offered: "2.0.0",
+      });
+      const state = await loadState(context.locations.extensionRoot);
+      const mp = state.marketplaces.mp;
+      assert.ok(mp);
+      const url = "https://example.com/tools.git";
+      mp.source = { kind: "url", raw: url, url };
+      await saveState(context.locations.extensionRoot, state);
+      await writeFile(
+        path.join(pluginRoot, ".claude-plugin", "plugin.json"),
+        JSON.stringify({ name: "zcore", version: "2.0.0", engines: { "claude-code": ">=99.0.0" } }),
+      );
+      const before = await readFile(context.locations.stateJsonPath, "utf8");
 
-    // act
-    const judgement = await judgeDependencyMove(request(), {
-      ...context,
-      constraintGate: () => Promise.resolve({ kind: "unconstrained" }),
-    });
+      // act
+      const judgement = await judgeDependencyMove(request(), {
+        ...context,
+        policy,
+        constraintGate: () => Promise.resolve({ kind: "unconstrained" }),
+      });
 
-    // assert
-    assert.ok(!judgement.ok);
-    assert.equal(judgement.updateBlocked, true);
-    assert.match(judgement.cause, /"zcore" 2.0.0 needs Claude Code >=99.0.0/);
-    assert.equal(await readFile(context.locations.stateJsonPath, "utf8"), before);
-  });
+      // assert
+      assert.ok(!judgement.ok);
+      assert.equal(judgement.updateBlocked, blocked);
+      assert.match(judgement.cause, /"zcore" 2.0.0 needs Claude Code >=99.0.0/);
+      assert.equal(await readFile(context.locations.stateJsonPath, "utf8"), before);
+    });
+  }
 
   test("WR-1: refuses a move whose only candidate is a version the plan ruled out", async (t) => {
     // arrange

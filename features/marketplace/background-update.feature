@@ -466,3 +466,34 @@ Feature: Marketplace background update
       | id        | version | enabled |
       | app@tools | 1.0.0   | true    |
       | kit@tools | 1.1.0   | true    |
+
+  Scenario: The background update looks for no earlier release
+    Given pi runs with the background update delay "0"
+    Given the marketplace "tools" is published as a url source
+    Given the marketplace "tools" offers these plugins:
+      | name | version |
+      | app  | 1.0.0   |
+      | tool | 1.0.0   |
+    Given the marketplace "tools" is added to the project scope
+    Given the user has run "/claude:plugin install app@tools --scope project"
+    Given the user has run "/claude:plugin install tool@tools --scope project"
+    Given the user has run "/claude:plugin marketplace autoupdate tools --scope project"
+    Given the marketplace "tools" offers these plugins:
+      | name | version |
+      | app  | 1.0.0   |
+      | tool | 1.1.0   |
+    Given the marketplace "tools" tags its current commit "tool--v1.1.0"
+    Given the marketplace "tools" offers these plugins:
+      | name | version |
+      | app  | 1.1.0   |
+      | tool | 2.0.0   |
+    Given the published plugin "tool" of the marketplace "tools" has the file ".claude-plugin/plugin.json" with this text:
+      """
+      { "name": "tool", "version": "2.0.0", "engines": { "claude-code": ">=99.0.0" } }
+      """
+    When the user sends the message "hello" in the tui session
+    Then the tui session reports the notice "Plugin updated: app · Run /reload to apply"
+    Then the installation record of the project scope holds these plugins:
+      | id         | version | enabled |
+      | app@tools  | 1.1.0   | true    |
+      | tool@tools | 1.0.0   | true    |
