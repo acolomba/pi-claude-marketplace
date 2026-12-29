@@ -437,8 +437,8 @@ Wave 2
 - [x] 06.1-02-PLAN.md — Browse options by marketplace and edit them in Configure.
 
 Wave 3
-- [ ] 06.1-03-PLAN.md — Open the shared form after typed Install and Enable when needed.
-- [ ] 06.1-04-PLAN.md — Configure installed plugins and handle browser Install and Enable.
+- [x] 06.1-03-PLAN.md — Open the shared form after typed Install and Enable when needed.
+- [x] 06.1-04-PLAN.md — Configure installed plugins and handle browser Install and Enable.
 
 Wave 4
 - [ ] 06.1-05-PLAN.md — Verify parity and update the user guides.
@@ -484,7 +484,7 @@ the same Inherit choice as the prototype’s Autoapply matrix.
 | 4. Compatibility and Batch Installs | 8/8 | Complete    | 2026-12-26 |
 | 5. Installed Plugin Management | 9/9 | Complete    | 2026-12-27 |
 | 6. Marketplace Management | 18/20 | In Progress | - |
-| 6.1. Plugin Options in the Terminal | 2/5 | In progress | - |
+| 6.1. Plugin Options in the Terminal | 4/5 | In progress | - |
 | 7. Pending and Autoapply | 0/TBD | Not started | - |
 | 8. Import, Reset and Command Help | 0/TBD | Not started | - |
 
