@@ -16,7 +16,6 @@ export const pinTabs = ["Browse", "Installed", "Marketplaces", "Pending", "Messa
  */
 export const unshipped = {
   pending: { tab: "Pending" },
-  autoapply: { on: "Settings", rows: ["    Autoapply", /^ {6}Effective: /u] },
   import: {
     on: "Settings",
     rows: ["    Import", "      Add marketplaces and plugins from Claude Code"],

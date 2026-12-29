@@ -120,6 +120,20 @@ function delayedCommand<Result = BrowserResult>() {
   return { promise, resolve, reject };
 }
 
+function settings() {
+  return {
+    kind: "autoapply-status",
+    trusted: true,
+    enabled: false,
+    files: [
+      { scope: "user", file: "claude-plugins.json" },
+      { scope: "user", file: "claude-plugins.local.json" },
+      { scope: "project", file: "claude-plugins.json" },
+      { scope: "project", file: "claude-plugins.local.json" },
+    ],
+  } as const;
+}
+
 function setup(
   markets: MarketplaceEntry[] = [market()],
   overrides: Partial<PluginBrowserOptions> = {},
@@ -132,6 +146,8 @@ function setup(
   const browser = new PluginBrowser({
     marketplaces: markets,
     configure: () => Promise.resolve(undefined),
+    readAutoapply: () => Promise.resolve(settings()),
+    changeAutoapply: () => Promise.reject(new Error("Unexpected Autoapply change.")),
     theme: { fg: (_color, text) => text, bold: (text) => text, inverse: (text) => text },
     tui: {
       terminal,
@@ -343,12 +359,248 @@ for (const [place, keys] of [
   });
 }
 
+test("TUI-S116: Autoapply opens on User Base without changing a setting", async () => {
+  // arrange
+  const view = setup();
+
+  // act
+  const summary = await view.press(left);
+  const matrix = await view.press(enter);
+
+  // assert
+  assert.match(summary, /❯ Autoapply\nEffective: Off · default\nReload now/u);
+  assert.match(
+    matrix,
+    /‹ Autoapply\nScope +Base +Local\nUser +❯ Inherit +Inherit\nProject +Inherit +Inherit/u,
+  );
+  assert.equal(view.session.reloadDue, false);
+  assert.deepEqual(view.calls, []);
+});
+
+test("Autoapply cycles the focused cell and preserves a due reload", async () => {
+  // arrange
+  const changes: string[] = [];
+  const view = setup(undefined, {
+    readAutoapply: () => {
+      const status = settings();
+      const source = status.files[3];
+      const value = [undefined, true, false][changes.length];
+      return Promise.resolve({
+        ...status,
+        enabled: value === true,
+        ...(value !== undefined && { source }),
+        files: [...status.files.slice(0, 3), { ...source, ...(value !== undefined && { value }) }],
+      });
+    },
+    changeAutoapply: (args) => {
+      changes.push(args);
+      return Promise.resolve(undefined);
+    },
+  });
+  view.session.changed();
+
+  // act
+  const on = await view.press(left, enter, down, right, enter);
+  const off = await view.press(" ");
+  const inherited = await view.press(" ");
+  const moved = await view.press(left, up, "x");
+  const back = await view.press(escape);
+
+  // assert
+  assert.deepEqual(changes, [
+    "on --scope project --local",
+    "off --scope project --local",
+    "inherit --scope project --local",
+  ]);
+  assert.match(on, /Project +Inherit +❯ On\nEffective: On · \[project\] Local/u);
+  assert.match(off, /Project +Inherit +❯ Off\nEffective: Off · \[project\] Local/u);
+  assert.match(inherited, /Project +Inherit +❯ Inherit\nEffective: Off · default/u);
+  assert.match(moved, /User +❯ Inherit/u);
+  assert.match(back, /❯ Autoapply\nEffective: Off · default/u);
+  assert.equal(view.session.reloadDue, true);
+  assert.deepEqual(
+    view.session.messages.map((m) => m.commands),
+    [
+      ["/claude:plugin autoapply inherit --scope project --local"],
+      ["/claude:plugin autoapply off --scope project --local"],
+      ["/claude:plugin autoapply on --scope project --local"],
+    ],
+  );
+});
+
+for (const { source, trusted, message } of [
+  { source: settings().files[3], trusted: true, message: "Project scope Local keeps it off." },
+  { source: settings().files[1], trusted: true, message: "Local keeps it off." },
+  {
+    source: settings().files[0],
+    trusted: false,
+    message: "Pi ignores untrusted project settings.",
+  },
+]) {
+  test("Autoapply explains why a save leaves the setting off: " + message, async () => {
+    // arrange
+    const view = setup(undefined, {
+      readAutoapply: () =>
+        Promise.resolve({
+          ...settings(),
+          trusted,
+          source,
+          files: settings().files.map((file) =>
+            file.file === source.file && file.scope === source.scope
+              ? { ...file, value: false }
+              : file,
+          ),
+        }),
+      changeAutoapply: () => Promise.resolve(undefined),
+    });
+
+    // act
+    const matrix = await view.press(left, enter, trusted ? up : down, " ");
+
+    // assert
+    assert.ok(matrix.includes(message), matrix);
+    assert.equal(view.session.reloadDue, false);
+  });
+}
+
+test("User Local can keep Autoapply on after a change to User Base", async () => {
+  // arrange
+  const status = settings();
+  const view = setup(undefined, {
+    readAutoapply: () =>
+      Promise.resolve({
+        ...status,
+        enabled: true,
+        source: status.files[1],
+        files: [
+          { ...status.files[0], value: true },
+          { ...status.files[1], value: true },
+          ...status.files.slice(2),
+        ],
+      }),
+    changeAutoapply: () => Promise.resolve(undefined),
+  });
+
+  // act
+  const matrix = await view.press(left, enter, " ");
+
+  // assert
+  assert.ok(matrix.includes("Local keeps it on."), matrix);
+});
+
+test("Down can select Reload between the Settings read and the next frame", async () => {
+  // arrange
+  const view = setup();
+  view.key(left);
+
+  // act
+  await setImmediate();
+  view.browser.handleInput(down);
+  const summary = view.screen();
+
+  // assert
+  assert.match(summary, /Effective: Off · default\n❯ Reload now/u);
+});
+
+test("Autoapply keeps the new summary when a read ends after Back", async () => {
+  // arrange
+  const read = delayedCommand<string>();
+  let reads = 0;
+  const view = setup(undefined, {
+    readAutoapply: () => (++reads === 2 ? read.promise : Promise.resolve(settings())),
+  });
+
+  // act
+  const waiting = await view.press(left, enter, " ");
+  await view.press(escape);
+  read.resolve("Late failure.");
+  const summary = await view.press("a");
+
+  // assert
+  assert.match(waiting, /Working…/u);
+  assert.match(summary, /Effective: Off · default/u);
+  assert.doesNotMatch(summary, /Late failure/u);
+  assert.equal(reads, 3);
+});
+
+test("An incomplete Autoapply read never offers a change", async () => {
+  // arrange
+  const view = setup(undefined, { readAutoapply: () => Promise.resolve("Cannot read the files.") });
+
+  // act
+  const screen = await view.press(left, enter, " ");
+
+  // assert
+  assert.match(screen, /Cannot read the files\./u);
+  assert.doesNotMatch(screen, /Inherit|change|Effective:/u);
+  assert.deepEqual(view.session.messages, []);
+});
+
+test("A save followed by an unreadable configuration reports both facts", async () => {
+  // arrange
+  let saved = false;
+  const view = setup(undefined, {
+    readAutoapply: () => Promise.resolve(saved ? "Read failed." : settings()),
+    changeAutoapply: () => {
+      saved = true;
+      return Promise.resolve(undefined);
+    },
+  });
+
+  // act
+  const matrix = await view.press(left, enter, " ");
+
+  // assert
+  assert.match(matrix, /Saved Autoapply\. Read failed\./u);
+  assert.doesNotMatch(matrix, /Inherit/u);
+  assert.equal(view.session.messages[0]?.isError, true);
+});
+
+test("A delayed Autoapply save runs once after Back", async () => {
+  // arrange
+  const save = delayedCommand<undefined>();
+  const changes: string[] = [];
+  const view = setup(undefined, {
+    changeAutoapply: (args) => {
+      changes.push(args);
+      return save.promise;
+    },
+  });
+
+  // act
+  await view.press(left, enter, " ", " ", escape);
+  save.resolve(undefined);
+  const after = await view.press("a");
+
+  // assert
+  assert.deepEqual(changes, ["on --scope user"]);
+  assert.match(after, /❯ Autoapply/u);
+  assert.doesNotMatch(after, /Turned Autoapply/u);
+  assert.equal(view.session.messages.length, 1);
+});
+
+test("Closing the browser keeps a delayed Autoapply refusal in Messages", async () => {
+  // arrange
+  const save = delayedCommand<string>();
+  const view = setup(undefined, { changeAutoapply: () => save.promise });
+
+  // act
+  await view.press(left, enter, " ", "\x03");
+  save.resolve("Write refused.");
+  await view.browser.settle();
+
+  // assert
+  assert.deepEqual(view.session.messages[0]?.lines, ["Write refused."]);
+  assert.equal(view.session.messages[0]?.isError, true);
+  assert.equal(view.session.reloadDue, false);
+});
+
 for (const { due, footer } of [
   { due: false, footer: "" },
   { due: true, footer: "\nChanges applied. Reload now ^R" },
 ]) {
   const when = due ? "a due" : "no due";
-  test("TUI-S5: Settings offers one item and nothing to search, with " + when + " reload", () => {
+  test("TUI-S5: Settings offers Autoapply and Reload with " + when + " reload", async () => {
     // arrange
     const unreadable = market([], { pluginCount: undefined });
     const view = setup([unreadable]);
@@ -357,15 +609,17 @@ for (const { due, footer } of [
     }
 
     // act
-    const wide = view.key(left);
-    const ignored = [scopeKey, filtersKey, "a", "/", " ", down].map((input) => view.key(input));
+    const wide = await view.press(left);
+    const ignored = [scopeKey, filtersKey, "a", "/", " "].map((input) => view.key(input));
     view.terminal.columns = 60;
     const narrow = view.screen();
 
     // assert
-    const page = "❯ Reload now\nReload Pi even when no plugin changes are pending" + footer;
+    const page =
+      "❯ Autoapply\nEffective: Off · default\nReload now\nReload Pi even when no plugin changes are pending" +
+      footer;
     assert.ok(wide.endsWith(page + "\n↑ ↓ navigate · Enter select\n← → tabs · Esc close"), wide);
-    assert.deepStrictEqual(ignored, Array(6).fill(wide));
+    assert.deepStrictEqual(ignored, Array(5).fill(wide));
     assert.match(narrow, /‹ Settings 5\/5 ›/u);
     assert.ok(narrow.endsWith(page + "\n↑↓ move · Enter select\n←→ tabs · Esc close"), narrow);
   });
@@ -378,7 +632,7 @@ for (const { due, footer } of [
     }
 
     // act
-    await view.press(left, enter);
+    await view.press(left, down, enter);
 
     // assert
     assert.equal(view.exits(), 1);
@@ -4479,8 +4733,8 @@ const pointerTargets = [
   },
   { title: "Cancel button", text: "Cancel", route: toRemoval, keys: [enter] },
   { title: "Uninstall button", text: "Uninstall \n", route: toRemoval, keys: [right, enter] },
-  { title: "marked item of Settings", text: "Reload now", route: [left], keys: [enter] },
-  { title: "note of that item", text: "Reload Pi even", route: [left], keys: [enter] },
+  { title: "marked item of Settings", text: "Reload now", route: [left, down], keys: [enter] },
+  { title: "note of that item", text: "Reload Pi even", route: [left, down], keys: [enter] },
   {
     title: "number of messages in the compact strip",
     text: "Messages (1)",
@@ -5526,7 +5780,7 @@ describe("Messages", () => {
     const screen = click(view, "Settings");
 
     // assert
-    assert.match(screen, /Messages \(100\+\)[\s\S]*❯ Reload now/u);
+    assert.match(screen, /Messages \(100\+\)[\s\S]*❯ Autoapply/u);
   });
 
   test("TUI-S27: says that there are none, without a control or a hint", () => {
@@ -6674,7 +6928,7 @@ describe("free use while an operation runs", () => {
       assert.ok(page.includes("\nInstalling app…\n"), page);
     }
 
-    assert.match(String(pages.at(-1)), /❯ Reload now/u);
+    assert.match(String(pages.at(-1)), /❯ Autoapply/u);
     assert.equal(view.exits(), 0);
   });
 
@@ -7262,8 +7516,13 @@ describe("a second operation while one runs", () => {
     { name: "Space on Installed", keys: [...toLists, right], act: press(" ") },
     { name: "Reload now by key", act: press(reloadKey) },
     { name: "Reload now by click", act: pressOn("Changes applied") },
-    { name: "Reload now in Settings", keys: [...toLists, left], act: press(enter) },
-    { name: "Reload now in Settings by click", keys: [...toLists, left], act: pressOn("❯ Reload") },
+    { name: "Autoapply in Settings", keys: [...toLists, left], act: press(enter) },
+    { name: "Reload now in Settings", keys: [...toLists, left, down], act: press(enter) },
+    {
+      name: "Reload now in Settings by click",
+      keys: [...toLists, left, down],
+      act: pressOn("❯ Reload"),
+    },
     { name: "Disable on its form", during: "disable", act: press(enter) },
     { name: "Configuration of Disable", during: "disable", keys: [up], act: press(right) },
     { name: "Cancel", during: "uninstall", keys: [left], act: press(enter) },

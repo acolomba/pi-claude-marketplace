@@ -70,7 +70,9 @@ Feature: Plugin TUI reload now
     Then the plugin browser has no search field
     Then the plugin browser shows these rows:
       """
-      ❯ Reload now
+      ❯ Autoapply
+      Effective: Off · default
+      Reload now
       Reload Pi even when no plugin changes are pending
       """
     Then the plugin browser shows these hints:
@@ -83,6 +85,8 @@ Feature: Plugin TUI reload now
     When the user presses "Right" in the plugin browser
     Then the search field keeps "Search plugins…"
     When the user presses "Shift+Tab" in the plugin browser
+    Then the plugin browser marks the row "Autoapply"
+    When the user presses "Down" in the plugin browser
     Then the plugin browser marks the row "Reload now"
     When the user presses "Enter" in the plugin browser, which reloads pi
     Then the plugin picker is closed without a duplicate notice

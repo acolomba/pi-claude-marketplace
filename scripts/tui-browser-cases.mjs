@@ -3941,13 +3941,20 @@ cases.push(
       "Enter Down Back Exit",
     ],
   ),
+  route("AA1", repository, "X Left Enter Space Down Right Enter Space Space Back Exit"),
+  route(
+    "AA2",
+    { ...repository, autoapply: { "project:true": false } },
+    "X Left Enter Space Back Exit",
+  ),
   // The pin only closes at Reload now, so the comparison stops before it.
   route("Z1-key", repository, "X Enter Enter Enter Back Exit"),
   route("Z2-click", installedRepository, "X Right Space Exit"),
   route("Z3-settings", installedRepository, [
     "X Left",
     ignored("Ctrl+R"),
-    "Right Right Right Right Exit",
+    { ...typed("app"), unchanged: true },
+    "Right Shift+Tab Down Exit",
   ]),
   route("Z4-busy", installedRepository, "X Right Enter Enter Back Exit"),
   route(
@@ -6235,6 +6242,12 @@ const branches = [
   ],
   ["filters", "A reopened browser starts with its first view", [["N20", [], 18, "lost row"]]],
   [
+    "autoapply",
+    "Autoapply shows the winning file after each change",
+    [["AA1", [], 17, "lost row"]],
+  ],
+  ["autoapply", "Autoapply keeps the winning file under an override", [["AA2", [], 9, "lost row"]]],
+  [
     "reload-now",
     "Reload now activates the plugin that the browser installed",
     [["Z1-key", [], 8, "lost notice"]],
@@ -6440,7 +6453,7 @@ const branches = [
   [
     "operations",
     "A browser that opens during an installation says what still runs",
-    [["W9-reopen", [], 19, "lost result"]],
+    [["W9-reopen", [], 20, "lost result"]],
   ],
   [
     "operations",

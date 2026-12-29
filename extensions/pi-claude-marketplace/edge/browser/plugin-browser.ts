@@ -164,7 +164,11 @@ import type {
 import type { InstalledDependents } from "../../orchestrators/plugin/removal-preview.ts";
 import type { RemovalExpectation } from "../../orchestrators/plugin/uninstall.ts";
 import type { Theme } from "../../platform/pi-api.ts";
-import type { PluginInfoRow } from "../../shared/notification-types.ts";
+import type {
+  AutoapplyConfigFile,
+  AutoapplyStatusSurface,
+  PluginInfoRow,
+} from "../../shared/notification-types.ts";
 import type { narrowProbeError } from "../../shared/probe-classifiers.ts";
 import type { Scope } from "../../shared/types.ts";
 import type {
@@ -420,7 +424,13 @@ type OptionPage = Pick<OptionForm, "render" | "handleInput" | "dispose" | "inval
 type OptionTarget = Parameters<PluginBrowserOptions["configure"]>[0];
 type OptionOrigin = Parameters<PluginBrowserOptions["configure"]>[1];
 
+export interface AutoapplySettings extends AutoapplyStatusSurface {
+  readonly trusted: boolean;
+}
+
 export interface PluginBrowserOptions {
+  readonly readAutoapply: () => Promise<AutoapplySettings | string>;
+  readonly changeAutoapply: (args: string) => Promise<string | undefined>;
   /** Edits only the selected installation. Values stay inside the private form. */
   readonly configure: (
     target: Extract<Message["selection"], { action: "configure" }>,
@@ -577,7 +587,14 @@ interface ApplyWarning {
   readonly lines: readonly string[];
   readonly install: () => void;
 }
+interface AutoapplyPage {
+  readonly kind: "autoapply";
+  scope: Scope;
+  local: boolean;
+}
+
 type Page =
+  | AutoapplyPage
   | ApplyWarning
   | RemoveQuestion
   | { kind: "root" }
@@ -701,6 +718,46 @@ const nouns: Record<Tab, string> = {
   Messages: "messages",
   Settings: "settings",
 };
+
+function autoapplyLayer({ file }: AutoapplyConfigFile): string {
+  return file === "claude-plugins.local.json" ? "Local" : "Base";
+}
+
+function autoapplySummary({ enabled, source }: AutoapplySettings): string {
+  const winner = source ? "[" + source.scope + "] " + autoapplyLayer(source) : "default";
+  return "Effective: " + (enabled ? "On" : "Off") + " · " + winner;
+}
+
+function autoapplyValue(settings: AutoapplySettings, scope: Scope, local: boolean) {
+  const file = local ? "claude-plugins.local.json" : "claude-plugins.json";
+  const entry = settings.files.find((item) => item.scope === scope && item.file === file);
+  assert.ok(entry);
+  return entry.value;
+}
+
+function autoapplyNotice(
+  { scope, local, value }: Extract<Message["selection"], { action: "autoapply" }>,
+  { source, enabled, trusted }: AutoapplySettings,
+): string {
+  const where = caption(scope) + " scope (" + (local ? "Local" : "Base") + ").";
+  if (value === "inherit") {
+    return "Set Autoapply to Inherit in " + where;
+  }
+
+  const message = "Turned Autoapply " + value + " in " + where;
+  if (scope === "project" && !trusted) {
+    return message + " Pi ignores untrusted project settings.";
+  }
+
+  if (source && enabled !== (value === "on")) {
+    const winner = source.scope === scope ? "" : caption(source.scope) + " scope ";
+    return (
+      message + " " + winner + autoapplyLayer(source) + " keeps it " + (enabled ? "on." : "off.")
+    );
+  }
+
+  return message;
+}
 
 function at<T>(items: readonly T[], index: number): T {
   const item = items.at(index);
@@ -1246,6 +1303,7 @@ export class PluginBrowser {
   /** How many plugins this browser began to read. A read keeps its number. */
   private reads = 0;
   private reading: boolean | "configuration" = false;
+  private autoapply: AutoapplySettings | string | undefined;
   /** Whether the last input chose something that waits for the end of the operation. */
   private isRefused = false;
   private pending: Promise<void> | undefined;
@@ -1376,6 +1434,10 @@ export class PluginBrowser {
       this.close();
     } else {
       this.position = previous;
+      if (this.tab === "Settings" && this.autoapply === undefined) {
+        void this.loadAutoapply();
+      }
+
       this.readMissing();
     }
   }
@@ -2942,6 +3004,7 @@ export class PluginBrowser {
       case "filters":
       case "catalog":
       case "members":
+      case "autoapply":
       case "document":
       case "info":
         return [];
@@ -3048,7 +3111,82 @@ export class PluginBrowser {
       return [isMarkets ? { label: "Add marketplace", run: add } : { label: "Bootstrap", run }];
     }
 
-    return this.tab === "Settings" ? [this.reloadItem()] : [];
+    if (this.tab !== "Settings") {
+      return [];
+    }
+
+    const note =
+      typeof this.autoapply === "object"
+        ? autoapplySummary(this.autoapply)
+        : cut(this.autoapply ?? "Reading settings…", this.width - 8);
+    const open = () => {
+      if (!this.refuses()) {
+        this.push({ kind: "autoapply", scope: "user", local: false });
+        void this.loadAutoapply();
+      }
+    };
+
+    return [{ label: "Autoapply", note, run: open }, this.reloadItem()];
+  }
+
+  private async loadAutoapply(): Promise<void> {
+    const epoch = ++this.epoch;
+    this.autoapply = undefined;
+    const result = await this.options.readAutoapply();
+    if (epoch === this.epoch && this.tab === "Settings") {
+      this.autoapply = result;
+      // Only the summary changes. Keep the controls live until Pi draws the next frame.
+      this.renderOpen();
+    }
+  }
+
+  private cycleAutoapply({ scope, local }: AutoapplyPage): void {
+    if (this.refuses() || typeof this.autoapply !== "object") {
+      return;
+    }
+
+    const current = autoapplyValue(this.autoapply, scope, local);
+    const next = current ? "off" : "inherit";
+    const value = current === undefined ? "on" : next;
+    const args = value + " --scope " + scope + (local ? " --local" : "");
+    const selection = { action: "autoapply", scope, local, value } as const;
+    const work: Work = {
+      target: "Autoapply",
+      place: "",
+      from: scope,
+      verb: "Configuring",
+      start: this.position,
+      mark: markOf(this.position),
+      isRunning: true,
+    };
+    this.endNotice();
+    this.track(work, async () => {
+      const failure = await this.options.changeAutoapply(args);
+      const result = await this.options.readAutoapply();
+      const isError = failure !== undefined || typeof result === "string";
+      const text = shownText(
+        failure ??
+          (typeof result === "string"
+            ? "Saved Autoapply. " + result
+            : autoapplyNotice(selection, result)),
+      );
+      this.options.session.add({
+        lines: [text],
+        commands: ["/claude:plugin autoapply " + args],
+        selection,
+        scopes: [scope],
+        from: scope,
+        mayRetry: false,
+        unfinished: undefined,
+        isError,
+      });
+      if (this.isOpen() && this.tab === "Settings") {
+        this.autoapply = result;
+        if (this.position === work.start) {
+          this.say(text, isError);
+        }
+      }
+    });
   }
   /** The items of the form that adds a marketplace. Enter on the source runs the command too. */
   private addItems(form: AddPage): Item[] {
@@ -4497,6 +4635,9 @@ export class PluginBrowser {
     this.stack.length = 0;
     this.tab = tab;
     this.position = newPosition({ kind: "root" });
+    if (tab === "Settings") {
+      void this.loadAutoapply();
+    }
   }
   /** Gives the keyboard to the field of the page, with the caret after its text (TUI-S86). */
   private openField(): void {
@@ -4510,6 +4651,15 @@ export class PluginBrowser {
       this.editing = true;
     }
   }
+  private navigateAutoapply(page: AutoapplyPage, key: string): void {
+    if (key === "right" || key === "left") {
+      page.local = key === "right";
+    } else if (key === "up" || key === "down") {
+      page.scope = key === "up" ? "user" : "project";
+    } else if (key === "space" || key === "enter") {
+      this.cycleAutoapply(page);
+    }
+  }
   private navigate(key: string): void {
     const pos = this.position;
     const horizontal = key === "right" || key === "left";
@@ -4517,6 +4667,8 @@ export class PluginBrowser {
 
     if (step !== undefined && pos.page.kind === "root") {
       this.openTab(tabAfter(this.tab, step));
+    } else if (pos.page.kind === "autoapply") {
+      this.navigateAutoapply(pos.page, key);
     } else if (isQuestion(pos.page) && horizontal) {
       pos.cursor = key === "left" ? 0 : 1;
     } else if (isQuestion(pos.page) && step !== undefined) {
@@ -4698,6 +4850,11 @@ export class PluginBrowser {
   private listRow(text: string, part: string, run: () => void): Row {
     return { text, targets: [{ x: 2, width: this.width - 6, part, run }] };
   }
+  private detailTitle(plugin: PluginEntry): string {
+    const status = optionStatus(plugin);
+    const name = clean(plugin.name);
+    return status ? cut(name, this.width - 6 - visibleWidth(status)) + " " + status : name;
+  }
   private title(page: Exclude<Page, { kind: "root" }>): string {
     if (isQuestion(page)) {
       return questionTitle(page);
@@ -4717,6 +4874,7 @@ export class PluginBrowser {
 
       case "prune":
       case "bootstrap":
+      case "autoapply":
         return caption(page.kind);
       case "market-form":
         return marketFormLabel(page.action) + " · " + clean(page.market.name);
@@ -4727,12 +4885,8 @@ export class PluginBrowser {
       case "document":
       case "info":
         return "Info";
-      case "detail": {
-        const status = optionStatus(page.plugin);
-        const name = clean(page.plugin.name);
-        return status ? cut(name, this.width - 6 - visibleWidth(status)) + " " + status : name;
-      }
-
+      case "detail":
+        return this.detailTitle(page.plugin);
       case "market":
       case "catalog":
         return marketTitle(page.market);
@@ -5097,6 +5251,43 @@ export class PluginBrowser {
       : [this.packed(fields, 0), this.packed(fields, 1, 2, 3)];
     return [...rows, ...warnings, ...(tall || this.height >= 24 ? [""] : []), ...this.buttons()];
   }
+  private autoapplyRows(page: AutoapplyPage): Line[] {
+    const settings = this.autoapply;
+    if (!settings) {
+      return [];
+    }
+
+    if (typeof settings === "string") {
+      return proseRows(settings, this.width - 8).map((line) => "    " + line);
+    }
+
+    const row = (scope: Scope) => {
+      const cell = (local: boolean) => {
+        const value = autoapplyValue(settings, scope, local);
+        const own = value ? "On" : "Off";
+        const text = value === undefined ? "Inherit" : own;
+        const marked = scope === page.scope && local === page.local;
+        const label = marked ? this.accent("❯ " + text) : "  " + text;
+        return local ? label : label + " ".repeat(11 - text.length);
+      };
+
+      return "    " + caption(scope).padEnd(10) + cell(false) + cell(true);
+    };
+
+    return [
+      "    " + this.options.theme.bold("Scope       Base         Local"),
+      row("user"),
+      row("project"),
+      "",
+      "    " + this.options.theme.bold(autoapplySummary(settings)),
+      "",
+      "    Apply configuration when Pi starts or reloads.",
+      "    Inherit leaves the setting unset in this file.",
+      settings.trusted
+        ? "    Project overrides User. Local overrides Base."
+        : "    Pi ignores Project settings until you trust it.",
+    ];
+  }
   private body(page: Page, space: number): Line[] {
     if (isForm(page)) {
       return this.formBody(page, space);
@@ -5105,6 +5296,8 @@ export class PluginBrowser {
     switch (page.kind) {
       case "root":
         return this.tab === "Settings" ? this.buttons() : this.list(space);
+      case "autoapply":
+        return this.autoapplyRows(page);
       case "filters":
       case "catalog":
       case "members":
@@ -5510,6 +5703,13 @@ export class PluginBrowser {
     return pluginHints(this.width, checked, install);
   }
   private hint(): string {
+    if (this.page.kind !== "autoapply") {
+      return this.navigationHint();
+    }
+
+    return typeof this.autoapply === "object" ? "↑ ↓ scope · ← → column · Space/Enter change" : "";
+  }
+  private navigationHint(): string {
     const wide = this.width >= 70;
     if (this.sourceField) {
       return sourceHint;
@@ -5629,7 +5829,7 @@ export class PluginBrowser {
       return ["  " + this.muted(hint), this.workLine(this.work)];
     }
 
-    if (this.reading) {
+    if (this.reading || (this.tab === "Settings" && this.autoapply === undefined)) {
       return [this.reading === "configuration" ? "  Checking configuration…" : "  Working…"];
     }
 

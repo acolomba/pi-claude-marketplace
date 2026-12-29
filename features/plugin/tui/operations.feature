@@ -99,11 +99,14 @@ Feature: Plugin TUI operations
     When the user presses "Right" while the browser works and sees "Installing app…"
     When the user clicks "Changes applied. Reload now ^R" while the browser works and sees "Still installing app. Wait for it to finish."
     When the user presses "Right" while the browser works and sees "Installing app…"
-    When the user presses "Right" while the browser works and sees "❯ Reload now"
+    When the user presses "Right" while the browser works and sees "❯ Autoapply"
+    When the user presses "Down" while the browser works and sees "❯ Reload now"
     When the user presses "Enter" while the browser works and sees "Still installing app. Wait for it to finish."
     When the pending browser read finishes
     Then the plugin browser shows these rows:
       """
+      Autoapply
+      Effective: Off · default
       ❯ Reload now
       Reload Pi even when no plugin changes are pending
       ✓ Installed app.
@@ -453,11 +456,14 @@ Feature: Plugin TUI operations
     When the user presses "Enter" while the browser works and sees "❯ Install"
     When the user presses "Enter" while the browser works and sees "Still installing app. Wait for it to finish."
     When the user presses "Escape" while the browser works and sees "❯ ○ lib (available)  @tools  [project]"
-    When the user presses "Left" while the browser works and sees "❯ Reload now"
+    When the user presses "Left" while the browser works and sees "❯ Autoapply"
+    When the user presses "Down" while the browser works and sees "❯ Reload now"
     When the user presses "Enter" while the browser works and sees "Still installing app. Wait for it to finish."
     When the pending browser read finishes
     Then the plugin browser shows these rows:
       """
+      Autoapply
+      Effective: Off · default
       ❯ Reload now
       Reload Pi even when no plugin changes are pending
       ✓ Installed app.
