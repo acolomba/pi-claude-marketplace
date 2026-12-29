@@ -2535,6 +2535,46 @@ for (const { title, reinstall, expected } of [
   });
 }
 
+test("PBL-09: Retry passes the reviewed orphan keys separately from the typed command", async (t) => {
+  // arrange
+  const { cwd } = await createHermeticScope(t, "prune-retry");
+  await seedMarketplace(cwd, "official", oneInstalledPlugin());
+  const session = createBrowserSession();
+  const expectedOrphans = new Set(["lib@official"]);
+  session.add({
+    lines: ["Prune failed."],
+    isError: true,
+    scopes: ["project"],
+    commands: ["/claude:plugin prune --scope project"],
+    selection: { action: "prune", scope: "project", expectedOrphans },
+    from: undefined,
+    mayRetry: true,
+    unfinished: undefined,
+  });
+  const calls: unknown[] = [];
+  const browser = await mount(
+    cwd,
+    {
+      prune: (args, _ctx, _run, _view, keys) => {
+        calls.push([args, keys]);
+        return Promise.resolve();
+      },
+    },
+    undefined,
+    undefined,
+    session,
+  );
+
+  // act
+  browser.press(right, right, right);
+  await browser.choose();
+  await browser.choose();
+  await browser.close();
+
+  // assert
+  assert.deepStrictEqual(calls, [["--scope project", expectedOrphans]]);
+});
+
 /** Runs a prune with `keys` in its form. */
 async function pruneWith(
   t: TestContext,

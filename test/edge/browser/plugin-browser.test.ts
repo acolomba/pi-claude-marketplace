@@ -10932,13 +10932,6 @@ describe("Retry of an update or a reinstall", () => {
       selection: { action: "reinstall", ...key, local: true, keepData: true },
       check: undefined,
     },
-    {
-      title: "a reinstall that deletes the data",
-      offer: undefined,
-      first: [...toReinstall, end, enter],
-      selection: { action: "reinstall", ...key, local: false },
-      check: undefined,
-    },
   ]) {
     test("PBL-07: repeats " + title + ", also a second time", async () => {
       // arrange
@@ -10957,6 +10950,52 @@ describe("Retry of an update or a reinstall", () => {
       assert.equal(new Set(view.session.messages.map(({ commands }) => commands[0])).size, 1);
     });
   }
+
+  test("PBO-05: a late reinstall offer cannot submit Retry or hide the next offer's omissions", async () => {
+    // arrange
+    const { view, ran, state } = mover(undefined, locked);
+    await view.press(...toReinstall, end, enter, ...toMessage);
+    const slow = delayedCommand();
+    state.read = () => slow.promise;
+    await view.press(down, enter, escape);
+
+    // act
+    slow.resolve(outcome({ info: facts }));
+    await setImmediate();
+    const offer: PluginInfoRow = { ...inPart, reasons: ["unsupported hooks"] };
+    state.read = () => Promise.resolve(outcome({ info: facts, offer }));
+    const form = await view.press(enter, down, enter);
+
+    // assert
+    assert.equal(ran.length, 1);
+    assert.equal(focusedRow(form), "❯ [ ] Keep data");
+    assert.match(form, /The offered version leaves parts out: unsupported hooks\./u);
+  });
+
+  test("PBO-05: Retry asks before deleting saved data even if inspection fails", async () => {
+    // arrange
+    const { view, ran, state } = mover(undefined, locked, locked, {});
+    await view.press(...toReinstall, end, enter, ...toMessage);
+    state.read = () => Promise.reject(new Error("unreadable"));
+
+    // act
+    const form = await view.press(down, enter);
+    const before = ran.length;
+    await view.press(enter, enter, escape);
+    const canceled = ran.length;
+    await view.press(enter, down, enter, end, enter);
+    await view.press(enter, down, enter, end, enter);
+
+    // assert
+    assert.equal(before, 1);
+    assert.equal(canceled, 1);
+    assert.match(
+      form,
+      /❯ \[ \] Keep data\nWithout it, the plugin's saved data is deleted\.\nReinstall/u,
+    );
+    const attempt = [{ action: "reinstall", ...key, local: false }, undefined];
+    assert.deepStrictEqual(ran, [attempt, attempt, attempt]);
+  });
 
   test("PBL-07: Retry gives the consent of the first form, and not to an offer it reads itself", async () => {
     // arrange

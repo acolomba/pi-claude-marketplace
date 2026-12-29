@@ -122,7 +122,9 @@ export interface BrowseActionHandlers extends MarketActionHandlers {
   readonly update: UpdateHandler;
   readonly reinstall: SubcommandHandler;
   readonly fetch: FetchHandler;
-  readonly prune: SubcommandHandler;
+  readonly prune: (
+    ...params: [...Parameters<SubcommandHandler>, ReadonlySet<string>?]
+  ) => Promise<void>;
   readonly reload: SubcommandHandler;
 }
 
@@ -280,6 +282,11 @@ function selectedHandler(
   if (selection.action === "info") {
     return (input, context, capture, view) =>
       handlers.pluginInfo(input, context, capture, view, offerOnly);
+  }
+
+  if (selection.action === "prune") {
+    return (input, context, capture, view) =>
+      handlers.prune(input, context, capture, view, selection.expectedOrphans);
   }
 
   if (selection.action === "uninstall") {

@@ -247,6 +247,8 @@ export interface BulkChange {
   readonly prune?: undefined;
   /** Whether a prune only names what it would take (PBL-09). */
   readonly dryRun?: boolean;
+  /** The qualified keys that the last dry run showed in this scope. */
+  readonly expectedOrphans?: ReadonlySet<string>;
   /** One command for each plugin that a new attempt still has to change (PBO-05). */
   readonly only?: readonly PluginChange[];
 }
@@ -2494,8 +2496,8 @@ export class PluginBrowser {
   /**
    * PBL-07: repeats an update or a reinstall from its form, which has the choices of the first
    * attempt. The form is where the user answers when the command asks again. Until the command
-   * starts, only the plugin is read, so leaving the browser starts nothing. A failed read
-   * stops no command, because the command reads the marketplace again anyway.
+   * starts, only the plugin is read, so leaving the browser starts nothing. A reinstall
+   * that would delete saved data always waits for a new choice, even if the read fails.
    */
   private moveAgain(
     selection: PluginChange,
@@ -2511,6 +2513,25 @@ export class PluginBrowser {
     };
 
     this.push({ kind: "document", lines: [] });
+    if (operation === "reinstall" && !keepData) {
+      const info: PluginInfoRow = {
+        name: plugin.name,
+        status: "failed",
+        componentsResolved: false,
+      };
+      void this.openMove({
+        ...noOptions,
+        ...removalDefaults,
+        kind: "form",
+        operation,
+        scope,
+        scopes: [scope],
+        local,
+        detail: { kind: "detail", plugin, info },
+      });
+      return;
+    }
+
     void this.inspect(
       plugin,
       (detail) => {
