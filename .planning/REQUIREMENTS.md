@@ -80,8 +80,8 @@ A project rule (NFR-5, NFR-10, a rule-pack chokepoint, an earlier exclusion) is 
 
 - [ ] **PHRN-01**: A matcher and an `if` rule take every form that Claude Code takes, and a hook with a rule that Claude Code never runs is held back. Rows: MA-05, IF-12, IF-13, IF-15, IF-18, IF-21, IF-23.
 - [ ] **PHRN-02**: A hook that names a Claude Code tool runs for the Pi or companion tool that does the same work. Rows: TN-12 to TN-16, TN-18 to TN-24.
-- [ ] **PHRN-03**: A hook on a tool that Pi does not have does not make the plugin partial, as in Claude Code (amends D-CF5-19). Rows: MA-30.
-- [ ] **PHRN-04**: One malformed hook source or entry leaves the others working, with the exceptions that Claude Code makes. A hooks file with no `hooks` key is refused as Claude Code refuses it. Rows: SRC-11, SRC-12, SRC-13.
+- [ ] **PHRN-03**: Keep `--partial` when a hook matcher selects only tools Pi lacks. Verify the existing behavior and record the exception to parity (D-CPL6-01). Row MA-30.
+- [ ] **PHRN-04**: Preserve the existing refusal of malformed hook sources and entries. Keep bare event maps valid in the default `hooks/hooks.json` and require the wrapper for a named event file. Verify and document these exceptions (D-CPL6-02). Rows SRC-11, SRC-12, SRC-13.
 - [ ] **PHRN-05**: A symbolic link in a hooks path is followed when its target stays inside the plugin or its marketplace. Rows: SRC-14.
 - [x] **PHRN-06**: When two enabled plugins have the same manifest name, the hooks of one run. Startup warns once when a conflict appears or changes (D-CPL5-04). Rows: SRC-16.
 - [ ] **PHRN-07**: Hook timing follows Claude Code: the wait for open output, the end of a session, the missing-script rule after a timeout, and the environment variables that change the limits. Rows: AS-07, AS-15, AS-16, EX-45, EX-47.

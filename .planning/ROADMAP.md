@@ -175,7 +175,7 @@ Only the last slice closes the milestone.
 - [x] **Phase 3: Release Check** - A scheduled run names what a new Claude Code release has and the ledger lacks (completed 2026-12-27)
 - [x] **Phase 4: Current Models** - `opus`, `sonnet`, and the other names select the models that Claude Code 2.1.358 selects (completed 2026-12-27)
 - [x] **Phase 5: Plugin Names, Manifest, and Catalog** - The fields of `plugin.json` and `marketplace.json` have the effect that Claude Code gives them (completed 2026-12-29)
-- [ ] **Phase 6: Hook Matching and Sources** - Matchers, `if` rules, tool names, and broken hook sources behave as in Claude Code
+- [ ] **Phase 6: Hook Matching and Sources** - Match hook events and tools, preserve existing installation rules and let users turn off plugin hooks.
 - [ ] **Phase 7: Hook Process, Answers, and Notices** - A hook runs with Claude Code's timing and environment, and its answer and its failures read as they do there
 - [ ] **Phase 8: Hook Input and Session Output** - Hooks get every input field that Pi can supply, and can set the status text, the session name, and the terminal title
 - [ ] **Phase 9: Stop, Batch, and Permission Hooks** - A hook can end the turn, see a whole tool batch, and answer a permission dialog
@@ -393,17 +393,17 @@ Plans:
 
 #### Phase 6: Hook Matching and Sources
 
-**Goal**: A hook runs for the calls and events that its matcher and its `if` rule select in Claude Code, and one broken hook source does not take the others down.
+**Goal**: Match Claude Code’s hook selectors where Pi has an equivalent. Preserve the current installation and source rules. Let users turn off all plugin hooks.
 **Depends on**: Phase 3
 **Requirements**: PHRN-01, PHRN-02, PHRN-03, PHRN-04, PHRN-10
-**Decision first**: Ask about PHRN-03, which amends D-CF5-19, and PHRN-04, which changes D-RG2-02 and can stop the hooks of an installed plugin whose file has no `hooks` key (SRC-13).
+**Decisions**: On 2026-12-30 the maintainer kept both existing behaviors (D-CPL6-01, D-CPL6-02).
 **Trial first**: No. TN-21 needs a probe of what `ListAgents` returns upstream.
 **Notes**: This phase changes the tables that each new event uses. The key that turns all plugin hooks off belongs in our config files, beside the two HTTP lists (SRC-17). A setting that an administrator makes is declined (D-CPL-05), and this one belongs to the user.
 **Success Criteria** (what must be TRUE):
   1. A `SessionStart` hook with the matcher `start.*` runs, and `if` rules such as `Grep(<pattern>)`, `Read`, `mcp__*`, `Skill(<name>)`, and `Bash(run_in_background:true)` select only the calls that they name (PHRN-01).
   2. A hook that names a Claude Code tool, such as `ToolSearch`, `Workflow`, `Skill`, `SendMessage`, or `CronCreate`, runs when the Pi or companion tool for the same work is called (PHRN-02).
-  3. A plugin with a hook on a tool that Pi lacks installs without `--partial` for it (PHRN-03).
-  4. A plugin with one malformed hook source keeps its other hooks, with Claude Code's exceptions, and a hooks file with no `hooks` key is refused with a reason that the user sees (PHRN-04).
+  3. A matcher that selects only tools Pi lacks still requires `--partial`. A matcher that also selects a supported tool does not require it for that reason alone (PHRN-03).
+  4. A malformed hook source still makes the plugin unavailable. A valid bare event map still works at the default path and fails with a diagnostic in a separately named file (PHRN-04).
   5. A user sets one key and no plugin hook runs. When the user removes it, they run again (PHRN-10).
 **Plans**: TBD
 

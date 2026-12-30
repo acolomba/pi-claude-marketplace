@@ -5,11 +5,11 @@ milestone_name: Claude Code Parity Ledger
 current_phase: 6
 current_phase_name: Hook Matching and Sources
 status: ready_to_plan
-stopped_at: Phase 5 passed all seven automated acceptance checks. Phase 6 is ready for planning.
-last_updated: "2026-12-30T12:43:11.516Z"
-last_activity: 2026-12-29
-last_activity_desc: "Phase 5 opened as PR #408 after all seven automated acceptance checks passed."
-state_head: b893de70ea2e4933278a0dde3ca72ca364d9c766
+stopped_at: Phase 6 context gathered. Ready for research and planning.
+last_updated: "2026-12-30T13:00:31.532Z"
+last_activity: 2026-12-30
+last_activity_desc: "Captured both hook decisions after PR #408 merged as d238824b4."
+state_head: d238824b4652786ead4086f0951a4e7bf6d8731a
 progress:
   total_phases: 24
   completed_phases: 5
@@ -34,7 +34,7 @@ component as a working Pi artifact.
 Phase: 6 — Hook Matching and Sources
 Plan: Not started
 Status: Ready to plan
-Last activity: 2026-12-29 -- Phase 5 opened as PR #408 after all seven automated acceptance checks passed.
+Last activity: 2026-12-30 -- Captured both hook decisions after PR #408 merged as d238824b4.
 
 
 ## Known Snags for the Next Close
@@ -147,6 +147,6 @@ Entries of closed milestones are in [STATE-ARCHIVE.md](STATE-ARCHIVE.md).
 
 ## Session Continuity
 
-Last session: 2026-12-30T03:10:39.005Z
-Stopped at: Phase 5 passed all seven automated acceptance checks. Phase 6 is ready for planning.
-Resume file: None
+Last session: 2026-12-30T13:00:28.488Z
+Stopped at: Phase 6 context gathered. Ready for research and planning.
+Resume file: .planning/phases/06-hook-matching-and-sources/06-CONTEXT.md
