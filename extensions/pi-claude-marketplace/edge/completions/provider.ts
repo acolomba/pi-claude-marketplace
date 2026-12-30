@@ -52,6 +52,7 @@ import {
   isCatalogVerb,
   CONFIG_FLAG,
   LIMIT_FLAG,
+  NO_FLAG_VERBS,
   parseFlagNames,
 } from "../flag-catalog.ts";
 import { quotesEncloseWholeValues, readInstallWords } from "../handlers/plugin/option-pairs.ts";
@@ -119,23 +120,6 @@ function catalogVerbForPositionals(positionals: readonly string[]): CatalogVerb 
   return isCatalogVerb(key) ? key : null;
 }
 
-/**
- * Verbs that accept no flag at all, not even the global `--scope`. `bootstrap`,
- * `browse`, `reload` (RELOADCMD-D1), and `marketplace help` reject every
- * argument; `help` takes one topic name and rejects every flag. `configure` has
- * no scope to choose, because there is one set of values (D-PO1-07). Suggesting
- * `--scope` for any of them would offer a token its handler answers with a
- * usage error.
- */
-const NO_FLAG_VERBS: ReadonlySet<CatalogVerb> = new Set([
-  "bootstrap",
-  "browse",
-  "reload",
-  "help",
-  "configure",
-  "marketplace help",
-]);
-
 function flagCompletions(
   current: string,
   positionals: readonly string[],
@@ -152,7 +136,7 @@ function flagCompletions(
   ];
 
   if (verb !== null) {
-    flags.push(...(completionFlagEntries(verb) as { name: string; description: string }[]));
+    flags.push(...completionFlagEntries(verb));
   }
 
   return flags

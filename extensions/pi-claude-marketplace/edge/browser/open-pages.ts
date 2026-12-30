@@ -50,6 +50,8 @@ interface OtherPage {
     | "import"
     | "reset"
     | "reset-review"
+    | "help"
+    | "command-help"
     | "document"
     | "market-actions"
     | "market-scopes"

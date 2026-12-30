@@ -2017,12 +2017,18 @@ for (const { due, footer } of [
 
     // assert
     const page =
-      "❯ Autoapply\nEffective: Off · default\nImport\nAdd marketplaces and plugins from Claude Code\nReset\nPreview a rebuild from the existing configuration\nReload now\nReload Pi even when no plugin changes are pending" +
+      "❯ Autoapply\nEffective: Off · default\nImport\nAdd marketplaces and plugins from Claude Code\nReset\nPreview a rebuild from the existing configuration\nReload now\nReload Pi even when no plugin changes are pending\nHelp\nKeys, plugin states and the command reference" +
       footer;
-    assert.ok(wide.endsWith(page + "\n↑ ↓ navigate · Enter select\n← → tabs · Esc close"), wide);
+    assert.ok(
+      wide.endsWith(page + "\n↑ ↓ navigate · Enter select\n← → tabs · Esc close · ? help"),
+      wide,
+    );
     assert.deepStrictEqual(ignored, Array(5).fill(wide));
     assert.match(narrow, /‹ Settings 6\/6 ›/u);
-    assert.ok(narrow.endsWith(page + "\n↑↓ move · Enter select\n←→ tabs · Esc close"), narrow);
+    assert.ok(
+      narrow.endsWith(page + "\n↑↓ move · Enter select\n←→ tabs · Esc close · ? help"),
+      narrow,
+    );
   });
 
   test("PBO-06: Reload now in Settings closes the browser with " + when + " reload", async () => {
@@ -2626,7 +2632,7 @@ describe("the question of a removal", () => {
     needers: [],
     ...facts,
   });
-  const cancelOnly = /\n❯ Cancel\nEnter select · Esc back$/u;
+  const cancelOnly = /\n❯ Cancel\nEnter select · Esc back · \? help$/u;
 
   /** Answers each read with who needs the plugin at that moment. */
   function reading(read: () => Promise<Read | undefined>, change = () => outcome()) {
@@ -4752,12 +4758,12 @@ test("TUI-S42: a search and two Enters without a frame between them open the bes
   );
 });
 
-test("TUI-S34: text on a list replaces the search, and Space and a question mark start none", () => {
+test("TUI-S34: text on a list replaces the search, and Space starts none", () => {
   // arrange
   const view = setup([names("app", "lint")]);
 
   // act
-  const ignored = [" ", "?", "\x1b[1~"].map((input) => fieldRow(view.key(input)));
+  const ignored = [" ", "\x1b[1~"].map((input) => fieldRow(view.key(input)));
   view.key("l");
   const committed = view.key(enter);
   const replaced = view.key("p");
@@ -4766,7 +4772,7 @@ test("TUI-S34: text on a list replaces the search, and Space and a question mark
   const text = view.key("/");
 
   // assert
-  assert.deepStrictEqual(ignored, Array(3).fill("⌕ Search plugins…"));
+  assert.deepStrictEqual(ignored, Array(2).fill("⌕ Search plugins…"));
   assert.equal(fieldRow(committed), "⌕ l");
   assert.equal(focusedRow(committed), "❯ ○ lint (available)  @tools  [project]");
   assert.equal(focusedRow(replaced), "❯ ⌕ p");
@@ -4798,7 +4804,7 @@ test("TUI-S92: every field of one open browser restores its cuts, and a list doe
   // assert
   assert.equal(focusedRow(cut), "❯ ⌕ Search plugins…");
   assert.equal(hint(cut), "Ctrl+Y paste deleted text · Esc results");
-  assert.equal(hint(list), "← → tabs · Esc close");
+  assert.equal(hint(list), "← → tabs · Esc close · ? help");
   assert.equal(onList, list);
   assert.equal(focusedRow(slash), "❯ ⌕ Search installed plugins…");
   assert.equal(focusedRow(restored), "❯ ⌕ app");
@@ -5126,21 +5132,21 @@ for (const { columns, hints } of [
   {
     columns: 100,
     hints: [
-      "↑ ↓ navigate · Space select · Enter details · type to search | ← → tabs · Esc close",
+      "↑ ↓ navigate · Space select · Enter details · type to search | ← → tabs · Esc close · ? help",
       "Type to search · ← → tabs · ↓ / Enter results | Esc results",
       "Type to search · ← → caret · ↓ / Enter results | Esc clear",
       "Type to search · ← → caret | Esc clear",
-      "type to search | ← → tabs · Esc clear search",
+      "type to search | ← → tabs · Esc clear search · ? help",
     ],
   },
   {
     columns: 60,
     hints: [
-      "↑↓ move · Space select · Enter open · type to search | ←→ tabs · Esc close",
+      "↑↓ move · Space select · Enter open · type to search | ←→ tabs · Esc close · ? help",
       "Type to search · ←→ tabs · ↓ / Enter results | Esc results",
       "Type to search · ← → caret · ↓ / Enter results | Esc clear",
       "Type to search · ← → caret | Esc clear",
-      "type to search | ←→ tabs · Esc clear",
+      "type to search | ←→ tabs · Esc clear · ? help",
     ],
   },
 ]) {
@@ -5171,7 +5177,7 @@ test("names the keys of a catalog field without the tabs", async () => {
 
   // assert
   assert.deepStrictEqual(hint(field), ["Type to search · ↓ / Enter results", "Esc results"]);
-  assert.deepStrictEqual(hint(empty), ["type to search", "Esc clear search"]);
+  assert.deepStrictEqual(hint(empty), ["type to search", "Esc clear search · ? help"]);
 });
 
 test("wraps the sentence of a long search and drops its control characters", () => {
@@ -5536,31 +5542,31 @@ for (const { columns, hints } of [
   {
     columns: 80,
     hints: [
-      "↑ ↓ navigate · Space toggle · type to search marketplaces | Esc back",
+      "↑ ↓ navigate · Space toggle · type to search marketplaces | Esc back · ? help",
       "Type to search · ↓ / Enter filters | Esc results",
       "Type to search · ← → caret · ↓ / Enter filters | Esc clear",
       "Type to search · ← → caret · ↓ / Enter results | Esc clear",
-      "↑ ↓ navigate · Space toggle · type to search marketplaces | Esc clear search",
-      "↑ ↓ navigate · Enter select · type to search marketplaces | Esc clear search",
-      "Ctrl+F filters | ← → tabs · Esc close",
+      "↑ ↓ navigate · Space toggle · type to search marketplaces | Esc clear search · ? help",
+      "↑ ↓ navigate · Enter select · type to search marketplaces | Esc clear search · ? help",
+      "Ctrl+F filters | ← → tabs · Esc close · ? help",
       "Type to search · ← → caret | Esc clear",
-      "Ctrl+F filters | ← → tabs · Esc clear search",
-      "type to search | ← → tabs · Esc clear search",
+      "Ctrl+F filters | ← → tabs · Esc clear search · ? help",
+      "type to search | ← → tabs · Esc clear search · ? help",
     ],
   },
   {
     columns: 60,
     hints: [
-      "↑↓ move · Space toggle · type to search | Esc back",
+      "↑↓ move · Space toggle · type to search | Esc back · ? help",
       "Type to search · ↓ / Enter filters | Esc results",
       "Type to search · ← → caret · ↓ / Enter filters | Esc clear",
       "Type to search · ← → caret · ↓ / Enter results | Esc clear",
-      "↑↓ move · Space toggle · type to search | Esc clear",
-      "↑↓ move · Enter select · type to search | Esc clear",
-      "Ctrl+F filters | ←→ tabs · Esc close",
+      "↑↓ move · Space toggle · type to search | Esc clear · ? help",
+      "↑↓ move · Enter select · type to search | Esc clear · ? help",
+      "Ctrl+F filters | ←→ tabs · Esc close · ? help",
       "Type to search · ← → caret | Esc clear",
-      "Ctrl+F filters | ←→ tabs · Esc clear",
-      "type to search | ←→ tabs · Esc clear",
+      "Ctrl+F filters | ←→ tabs · Esc clear · ? help",
+      "type to search | ←→ tabs · Esc clear · ? help",
     ],
   },
 ]) {
@@ -5643,7 +5649,7 @@ test("scrolls a long checklist and names its range", () => {
 
   // assert
   assert.match(top, /Filters\n⌕ [^\n]+\nStatus +↑\n❯ \[ \] Installed +┃/u);
-  assert.match(top, /1\u201311 of 30\n[^\n]+\nPgUp\/Dn · Esc back$/u);
+  assert.match(top, /1\u201311 of 30\n[^\n]+\nPgUp\/Dn · Esc back · \? help$/u);
   assert.match(bottom, /❯ \[x\] tools \[project\] +↓\n20\u201330 of 30/u);
   assert.match(String(focusedRow(page)), /^❯ \[x\] m10 \[project\]/u);
   assert.equal(again, top);
@@ -7207,7 +7213,7 @@ describe("Messages", () => {
     // assert
     assert.equal(
       bodyOf(screen),
-      "No messages. Operation results appear here.\n← → tabs · Esc close",
+      "No messages. Operation results appear here.\n← → tabs · Esc close · ? help",
     );
     assert.deepStrictEqual(ignored, Array(7).fill(screen));
   });
@@ -7235,7 +7241,7 @@ describe("Messages", () => {
         "/claude:plugin enable fmt@tools --scope project",
         "1\u20132 of 2",
         "↑ ↓ navigate · Enter details",
-        "← → tabs · Esc close",
+        "← → tabs · Esc close · ? help",
       ].join("\n"),
     );
     assert.match(narrow, /‹ Messages \(2\) 5\/6 ›/u);
@@ -7611,7 +7617,7 @@ for (const { title, others, range } of [
 
       // assert
       assert.equal(rangeOf(list), range);
-      assert.match(list, /\n↑↓ move · Enter open\n[^\n]*Esc close$/u);
+      assert.match(list, /\n↑↓ move · Enter open\n[^\n]*Esc close · \? help$/u);
       assert.equal(height, 20);
       assert.doesNotMatch(list + page, /Last word/u);
       assert.match(last, /Last word\./u);
@@ -7660,7 +7666,7 @@ describe("Clear messages", () => {
         "\n‹ Clear all messages\\?\nDelete all 3 messages of the history\\.\n" +
           "Plugins, marketplaces and their configuration stay as they are\\.\n" +
           "❯ Cancel {4}Clear\n" +
-          "Tab/←→ choose · Enter select · Esc back$",
+          "Tab/←→ choose · Enter select · Esc back · \\? help$",
         "u",
       ),
     );
@@ -18173,7 +18179,7 @@ describe("checked plugins", () => {
         "Code formatter",
         "1\u20131 of 1",
         "↑ ↓ navigate · Space deselect · Enter details",
-        "Esc back",
+        "Esc back · ? help",
       ]);
     });
 
@@ -20647,3 +20653,71 @@ for (const { action, start, keys } of [
     assert.equal(view.session.work, undefined);
   });
 }
+
+test("Help keeps the selected command when a narrower page wraps the keys", async () => {
+  // arrange
+  const view = setup();
+
+  // act
+  const top = await view.press("?");
+  const idle = await view.press(enter, "?");
+  const selected = await view.press(pageDown, down);
+  const command = await view.press(enter, "?");
+  view.terminal.columns = 60;
+  view.terminal.rows = 20;
+  const back = await view.press(escape);
+  const again = await view.press(enter);
+  const original = await view.press(escape, escape);
+
+  // assert
+  assert.match(top, /‹ Help\nNavigation/u);
+  assert.doesNotMatch(top, /❯|\? help/u);
+  assert.equal(idle, top);
+  assert.match(selected, /❯ browse/u);
+  assert.match(command, /‹ Command help\n\/claude:plugin browse/u);
+  assert.match(back, /❯ browse/u);
+  assert.match(again, /‹ Command help\n\/claude:plugin browse/u);
+  assert.match(original, /❯ ○ fmt/u);
+  assert.deepStrictEqual(view.calls, []);
+});
+
+test("Help opens above an empty list and leaves question marks in the search field", async () => {
+  // arrange
+  const view = setup();
+
+  // act
+  const empty = await view.press("z", enter);
+  const help = await view.press("?");
+  const restored = await view.press(escape);
+  const typing = await view.press("/", "?", "\x1b[200~?\x1b[201~");
+
+  // assert
+  assert.match(empty, /\? help$/u);
+  assert.match(help, /‹ Help/u);
+  assert.equal(restored, empty);
+  assert.match(typing, /❯ ⌕ \?\?/u);
+  assert.doesNotMatch(typing, /\? help/u);
+});
+
+test("Help in Settings opens a read-only reference by pointer and returns to Help", async () => {
+  // arrange
+  const view = setup();
+  view.terminal.columns = 120;
+  view.terminal.rows = 40;
+
+  // act
+  const settings = await view.press(left, end);
+  const help = await view.press(enter);
+  view.key(end);
+  const selected = click(view, "reset");
+  const reference = click(view, "reset");
+  const back = await view.press(escape, escape);
+
+  // assert
+  assert.match(settings, /❯ Help\nKeys, plugin states and the command reference/u);
+  assert.match(help, /‹ Help\nNavigation/u);
+  assert.match(selected, /❯ reset /u);
+  assert.match(reference, /‹ Command help\n\/claude:plugin reset\n/u);
+  assert.equal(back, settings);
+  assert.deepStrictEqual(view.calls, []);
+});

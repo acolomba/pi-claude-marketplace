@@ -1,7 +1,7 @@
 /** @fileoverview Run shared Gherkin steps on the archived browser without launching production. */
 
 import assert from "node:assert/strict";
-import { mkdtemp, readFile, writeFile } from "node:fs/promises";
+import { mkdtemp, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import path from "node:path";
 import { test } from "node:test";
@@ -37,9 +37,6 @@ import {
 import { catalogSource, referenceDescription } from "./tui-browser-cases.mjs";
 import { scenarios } from "./tui-gherkin.mjs";
 import { officialName, seed, seedFailure, seedResult, withReference } from "./tui-reference.mjs";
-import { lacks, pinTabs, unshipped, unshippedControls, unshippedRows } from "./tui-unshipped.mjs";
-
-const absent = await unshippedControls();
 
 function table(step) {
   const [header, ...rows] = step.argument.dataTable.rows;
@@ -588,20 +585,12 @@ function populatePlugins(fixture, offers, perRecord) {
 
 const pageLines = (app) => app.render().slice(3, -2).map(stripVTControlCharacters);
 
-/** The rows of a page of the pin that Pi does not have yet, without the marker. */
-function hiddenLabels(app, lines) {
-  const rows = lines.map((line) => line.replace(/^ {2}❯ /u, "    ").trimEnd());
-  const hidden = unshippedRows(absent, rows, pinTabs[app.tab]);
-  return new Set(hidden.map(({ line }) => line.trim()));
-}
-
 function sharedRows(app) {
   const lines = pageLines(app);
-  const hidden = hiddenLabels(app, lines);
   const rows = lines
     .filter((line) => !isControlRow(line))
     .map((line) => withoutFreeBox(line).trim())
-    .filter((line) => line && !hidden.has(line));
+    .filter(Boolean);
 
   // D-PBT-07. Only the pin lists the newly installed app last.
   if (rows[0] === "‹ tools [project]") {
@@ -797,6 +786,9 @@ async function replayChoice(Browser, fixture, size, steps, palette, confirm) {
 
 // D-PBT-10. The pin predates the warning prefix and reinstall preview.
 const priorRows = {
+  "Help opens a reference from the current page": [
+    ["Open the plugin browser with /claude:plugin or /claude:plugin browse.\n", ""],
+  ],
   "Update plugins of a marketplace opens on Configurations": [
     [
       "⚠ Content left out: lib. Updated 2 plugins of tools.",
@@ -935,6 +927,18 @@ async function replayImport(Browser, scenario, first, fixture, size, setup, pale
   assert.deepEqual(commands, result < 0 ? [] : [all ? "/claude:plugin import" : command]);
 }
 
+/** The pin has no scope files. Configure and the two Help commands follow its last command. */
+function sharedHelpSteps({ steps, example: [, command] }, first) {
+  const route = steps
+    .slice(first + 1)
+    .filter(
+      ({ text }) =>
+        !/^the files of the .* scope are/.test(text) &&
+        text !== 'the user presses "Down" 0 times in the plugin browser',
+    );
+  return ["configure", "help", "marketplace help"].includes(command) ? route.slice(0, 2) : route;
+}
+
 async function replay(Browser, example, ansiPalette) {
   const steps = referenceSteps(example);
   const scenario = { ...example, steps };
@@ -988,6 +992,11 @@ async function replay(Browser, example, ansiPalette) {
     return;
   }
 
+  if (scenario.name === "Help describes every plugin and marketplace command") {
+    const route = sharedHelpSteps(scenario, first);
+    return replayEntry(Browser, fixture, size, route, setup, palette);
+  }
+
   if (scenario.name.startsWith("Reset ")) {
     await replayReset(Browser, scenario, first, fixture, size, setup, palette);
     return;
@@ -1001,8 +1010,7 @@ async function replay(Browser, example, ansiPalette) {
   return replayScenario(Browser, scenario, fixture, setup, first, size, palette);
 }
 
-// From these steps on, only Pi can run the scenario. The pin has a Help page and
-// no typed command.
+// From these steps on, only Pi can run the scenario.
 const firstOnlyInPi = new Map([
   [
     "Reset suggests Apply after a successful sweep and failed rebuild",
@@ -1375,10 +1383,6 @@ const firstOnlyInPi = new Map([
   [
     "A quoted search lists the same plugins in the same order as the search command",
     "the user quits pi after browsing",
-  ],
-  [
-    "A question mark on a list starts no search",
-    'the user types "?" in the plugin browser, which changes nothing',
   ],
 ]);
 
@@ -1785,16 +1789,10 @@ function pointerInput(app, size, text) {
 }
 
 function hints(app) {
-  const hidden = ["help"].filter((name) => lacks(absent, name));
   return app
     .render()
     .slice(-2)
-    .map((line) =>
-      hidden.reduce(
-        (text, name) => text.replace(unshipped[name].hint, ""),
-        stripVTControlCharacters(line).trim(),
-      ),
-    );
+    .map((line) => stripVTControlCharacters(line).trim());
 }
 
 /** Checks what a field, the hints or the scrollbar show. */
@@ -1889,8 +1887,29 @@ function checkInstalledInfo(app, text) {
   return true;
 }
 
-/** Checks a step about one or two rows of the browser. */
+/** Compare the pin's spelling of operands and the flags it already supported. */
+function checkCommandHelp(app, text) {
+  const match = /^the plugin browser describes "(.+)" with flags "(.+)"$/u.exec(text);
+  if (!match) {
+    return false;
+  }
+
+  const [, usage, flags] = match;
+  const [title, command, ...lines] = sharedRows(app);
+  const prior = usage.replace("[on|off|inherit]", "[on|off]").replace("[<name>]", "[name]");
+  assert.deepEqual([title, command], ["‹ Command help", prior]);
+  const headings = lines.filter((line) => line.startsWith("--"));
+  const oldFlags = flags.replace(" <n>", "").replace(" --config KEY=VALUE", "");
+  assert.equal(
+    headings.join(" ") || "none",
+    usage.startsWith("/claude:plugin reinstall ") ? oldFlags.replace("--keep-data ", "") : oldFlags,
+  );
+  return true;
+}
+
+/** Checks a step about the rows of the browser. */
 const checkRow = (app, text) =>
+  checkCommandHelp(app, text) ||
   checkInstalledInfo(app, text) ||
   checkMarkedRow(app, text) ||
   checkStrip(app, text) ||
@@ -2493,9 +2512,6 @@ const onlyInPi = new Set([
 ]);
 
 if (process.argv[1] && import.meta.url === pathToFileURL(process.argv[1]).href) {
-  // What these row assertions leave out counts only in this milestone.
-  const state = await readFile(".planning/STATE.md", "utf8");
-  assert.match(state, /^milestone: plugin-browser-tui$/m);
   const all = await scenarios();
   for (const title of [...onlyInPi, ...firstOnlyInPi.keys()]) {
     assert.ok(
@@ -2566,32 +2582,12 @@ function install(fixture, command) {
   return undefined;
 }
 
-/** Takes the marker of the pin down from rows that Pi does not have, once from each. */
-function stepToShown(app) {
-  const passed = new Set();
-  for (;;) {
-    const lines = pageLines(app);
-    const marked = lines
-      .find((line) => line.startsWith("  ❯ "))
-      ?.slice(4)
-      .trimEnd();
-    if (!marked || !hiddenLabels(app, lines).has(marked)) {
-      return;
-    }
-
-    assert.ok(!passed.has(marked), "the pin does not reach the row that Pi marks");
-    passed.add(marked);
-    app.handleInput(pickerKeys.Down);
-  }
-}
-
 function pressKeys(app, sequence, isClosed, record) {
   for (const key of sequence.split(" ")) {
     assert.ok(!isClosed() && Object.hasOwn(pickerKeys, key), key);
     app.handleInput(pickerKeys[key]);
     app.render();
     record?.(key);
-    stepToShown(app);
   }
 }
 

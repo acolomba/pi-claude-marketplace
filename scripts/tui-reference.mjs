@@ -33,7 +33,6 @@ import { publishOutputStyle } from "../features/lib/published-marketplace.ts";
 import { holdStateLock } from "../features/lib/state-lock-holder.ts";
 
 import { cases, referenceDescription } from "./tui-browser-cases.mjs";
-import { unshippedControls } from "./tui-unshipped.mjs";
 
 const pin = "a0b0e3cbfb846f1d7d836abd227ca34d931dd849";
 const repo = path.resolve(import.meta.dirname, "..");
@@ -1828,7 +1827,6 @@ function namesMirrors({ failure }, home) {
 
 export function withPair(source, fixture, options, run) {
   assert.equal(options.reference, undefined, "only the expected terminal may select the reference");
-  assert.ok(options.unshipped, "the pin needs the names of what Pi lacks");
   return temporary(path.join(tmpdir(), "pi-actual-"), (actualRoot) =>
     temporary(path.join(source.root, "expected-"), async (root) => {
       // The source label is fixture data. Only production reads that directory.
@@ -1849,7 +1847,6 @@ export function withPair(source, fixture, options, run) {
           plugins,
           markets,
           marketRoot,
-          unshipped: options.unshipped,
           ...namesMirrors(fixture, home),
         }),
       );
@@ -1906,7 +1903,7 @@ export async function obstruct({ home, cwd }, { isMistyped, lock, skill, reposit
 
 async function probe(source, scenario, context) {
   const { id, fixture, events } = scenario;
-  const options = { theme: "dark", unshipped: await unshippedControls() };
+  const options = { theme: "dark" };
   await withPair(source, fixture, options, async ({ expected, actual }) => {
     const production = actual.tui;
     const reference = expected.tui;

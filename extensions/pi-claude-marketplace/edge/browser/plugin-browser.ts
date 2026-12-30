@@ -4,7 +4,7 @@ import { once } from "node:events";
 
 import { isKeyRelease, parseKey, visibleWidth, wrapTextWithAnsi } from "@earendil-works/pi-tui";
 
-import { RESET_KEEP_DATA_FLAG } from "../flag-catalog.ts";
+import { type CatalogVerb, RESET_KEEP_DATA_FLAG } from "../flag-catalog.ts";
 import { marketplaceDescription } from "../marketplace-counts.ts";
 
 import {
@@ -43,7 +43,8 @@ import {
 import { caption, clean, cleanLine, cut, plain, proseRows, safeProse } from "./browser-text.ts";
 import { bulkText, isStuck, unfinishedOf } from "./bulk-outcome.ts";
 import { versionStep } from "./change-outcome.ts";
-import { emptyHints, installHint, pluginHints, sourceHint } from "./footer-hints.ts";
+import { commandHelp, commands, helpRows } from "./command-help.ts";
+import { emptyHints, installHint, pageHints, pluginHints, sourceHint } from "./footer-hints.ts";
 import {
   componentSummary,
   infoRows,
@@ -746,6 +747,8 @@ type Page =
   | ApplyWarning
   | RemoveQuestion
   | { kind: "root" }
+  | { kind: "help"; previous?: Sheet }
+  | { kind: "command-help"; verb: CatalogVerb }
   | { kind: "filters" }
   | MarketPage
   | MarketForm
@@ -855,6 +858,12 @@ const resultLabels = new Map<Command["action"], string>([
   ["reinstall", "Reinstall"],
 ]);
 const scopeChoices = ["all", "project", "user"] as const;
+const documentTitles = { document: "Info", info: "Info", "command-help": "Command help" };
+
+function isDocument(page: Page): page is Extract<Page, { kind: keyof typeof documentTitles }> {
+  return Object.hasOwn(documentTitles, page.kind);
+}
+
 const bulkTitles: Record<BulkPage["kind"] | FlipForm["kind"] | ResetMenu["kind"], string> = {
   reset: "Reset",
   import: "Import",
@@ -1504,7 +1513,7 @@ export class PluginBrowser {
   private noticeRows = 0;
   // The rows of a page that is not a list.
   private items: Item[] = [];
-  /** The page of a message as the last frame drew it. */
+  /** The text and actions of Help or a message in the last frame. */
   private sheet: Sheet | undefined;
   private range = "";
   /** What the last frame can scroll: a list, a text or the Info of the install form. */
@@ -3220,6 +3229,16 @@ export class PluginBrowser {
     }
 
     switch (page.kind) {
+      case "help":
+        return commands.map((verb) => ({
+          id: "help-action:" + verb,
+          label: verb,
+          run: () => {
+            this.push({ kind: "command-help", verb });
+          },
+        }));
+      case "command-help":
+        return [];
       case "apply-warning":
         return this.heldItems(this.confirmation("Install", page.install));
       case "message":
@@ -3412,6 +3431,13 @@ export class PluginBrowser {
         },
       },
       this.reloadItem(),
+      {
+        label: "Help",
+        note: "Keys, plugin states and the command reference",
+        run: () => {
+          this.push({ kind: "help" });
+        },
+      },
     ];
   }
 
@@ -5238,9 +5264,9 @@ export class PluginBrowser {
     const { kind } = this.page;
     return (
       (kind === "root" && this.tab === "Pending") ||
-      kind === "document" ||
-      kind === "info" ||
+      isDocument(this.page) ||
       kind === "message" ||
+      kind === "help" ||
       isQuestion(this.page) ||
       ((kind === "form" || kind === "batch") && this.scroller !== undefined)
     );
@@ -5270,6 +5296,15 @@ export class PluginBrowser {
       this.options.tui.requestRender();
     }, NOTICE_MS).unref();
   }
+  private offersHelp(): boolean {
+    return (
+      !this.activeField &&
+      !this.isWaiting() &&
+      !(this.tab === "Pending" && !this.plans) &&
+      this.page.kind !== "help" &&
+      this.page.kind !== "command-help"
+    );
+  }
   private act(data: string, key: string | undefined): void {
     this.settleNotice();
     const control = this.controls().find((c) => c.key === key);
@@ -5284,6 +5319,8 @@ export class PluginBrowser {
       this.editSource(data, key);
     } else if (this.editing) {
       this.edit(data, key);
+    } else if (typedText(data) === "?" && this.offersHelp()) {
+      this.push({ kind: "help" });
     } else if (key === "i" && this.members().length) {
       this.installChecked();
     } else if (!this.startSearch(data) && key !== undefined) {
@@ -5517,7 +5554,7 @@ export class PluginBrowser {
       ((delta > 0 && offset < this.scroller.lastOffset) || (delta < 0 && offset > 0))
     ) {
       this.scrollTo(offset + delta);
-    } else if (page.kind === "document" || page.kind === "info" || isQuestion(page)) {
+    } else if (isDocument(page) || isQuestion(page)) {
       this.scrollTo(offset + delta);
     } else {
       this.moveTo(cursor + delta, delta);
@@ -5601,6 +5638,10 @@ export class PluginBrowser {
       return bulkTitles[page.kind];
     }
 
+    if (isDocument(page)) {
+      return documentTitles[page.kind];
+    }
+
     switch (page.kind) {
       case "filters":
         return "Filters";
@@ -5612,6 +5653,7 @@ export class PluginBrowser {
       case "prune":
       case "bootstrap":
       case "autoapply":
+      case "help":
         return caption(page.kind);
       case "market-form":
         return marketFormLabel(page.action) + " · " + clean(page.market.name);
@@ -5619,9 +5661,6 @@ export class PluginBrowser {
         return "Add marketplace";
       case "message":
         return "Message";
-      case "document":
-      case "info":
-        return "Info";
       case "detail":
         return this.detailTitle(page.plugin);
       case "market":
@@ -5976,7 +6015,26 @@ export class PluginBrowser {
         ? this.scopedExtent(message.selection)
         : selection && retryExtent(selection, message.unfinished);
     const text = extent ? [...page, ...proseRows(extent, this.width - 9)] : page;
+    return this.sheetRows(text, room);
+  }
+  private sheetRows(text: readonly string[], room: number): Line[] {
     const sheet = { text: text.length, actions: this.items.length, room };
+    const { page, position } = this;
+    if (page.kind === "help") {
+      const prior = page.previous;
+      if (
+        prior &&
+        (prior.text !== sheet.text || prior.room !== room) &&
+        sheetView(position, prior).isMarked
+      ) {
+        // Keep the same command in view after a resize, even while reading its flags.
+        const row = sheet.text + position.cursor;
+        position.offset = Math.min(row, Math.max(position.offset, row - room + 1));
+      }
+
+      page.previous = sheet;
+    }
+
     this.sheet = sheet;
     this.place(this.position, sheet);
     const rows = [...text.map((line) => "    " + line), ...this.buttons()];
@@ -6136,6 +6194,15 @@ export class PluginBrowser {
         return this.list(space);
       case "message":
         return this.message(this.current(page.message), space);
+      case "help":
+        return this.sheetRows(
+          helpRows(this.width).map((line) =>
+            line.startsWith(" ") ? line : this.options.theme.bold(line),
+          ),
+          space,
+        );
+      case "command-help":
+        return this.document(commandHelp(page.verb), space);
       case "document":
         return this.document(page.lines.map(cleanLine), space);
       case "info":
@@ -6642,7 +6709,11 @@ export class PluginBrowser {
 
     help.push("Esc " + this.escapeHint(wide));
 
-    return [this.rangeRow(), "  " + this.muted(this.hint()), "  " + this.muted(help.join(" · "))];
+    return [
+      this.rangeRow(),
+      "  " + this.muted(this.hint()),
+      "  " + this.muted(pageHints(help, this.offersHelp())),
+    ];
   }
   /** Names the running operation. PBO-03: Cancel stands behind a fetch until its command ends. */
   private workLine(work: Work): Row {

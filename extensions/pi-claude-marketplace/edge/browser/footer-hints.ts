@@ -48,3 +48,8 @@ export function pluginHints(width: number, checked: boolean | undefined, install
 
   return hints.join(" · ");
 }
+
+/** Keeps the shortcut beside Escape on pages that offer Help. */
+export function pageHints(keys: readonly string[], offersHelp: boolean): string {
+  return keys.join(" · ") + (offersHelp ? " · ? help" : "");
+}
