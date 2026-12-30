@@ -145,3 +145,37 @@ test("PBO-04: clearing a session leaves no message and keeps the due reload", ()
   assert.equal(session.messages.length, 1);
   assert.ok(before.every(({ id }) => id !== session.messages[0]!.id));
 });
+
+test("Only the newest Autoapply request for a cell can offer Retry", () => {
+  // arrange
+  const session = createBrowserSession();
+  const failure: Omit<Message, "id"> = {
+    ...result("Autoapply failed."),
+    commands: ["/claude:plugin autoapply inherit --scope project --local"],
+    selection: { action: "autoapply", scope: "project", local: true, value: "inherit" },
+    isError: true,
+    mayRetry: true,
+  };
+  const first = session.add(failure);
+  session.add(result("Plugin."));
+  const base = session.add({
+    ...failure,
+    commands: ["/claude:plugin autoapply on --scope project"],
+    selection: { action: "autoapply", scope: "project", local: false, value: "on" },
+  });
+
+  // act
+  const latest = session.add(failure);
+  session.dismiss(latest);
+
+  // assert
+  assert.deepStrictEqual(
+    session.messages.map(({ id, mayRetry }) => [id, mayRetry]),
+    [
+      [base, true],
+      [first + 1, false],
+      [first, false],
+    ],
+  );
+  assert.equal(session.reloadDue, false);
+});

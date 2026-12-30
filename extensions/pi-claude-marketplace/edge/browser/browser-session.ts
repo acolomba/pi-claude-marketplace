@@ -135,6 +135,18 @@ export function createBrowserSession(): BrowserSession {
     },
     add(message) {
       const id = nextId++;
+      const { selection } = message;
+      if (selection.action === "autoapply") {
+        messages = messages.map((older) => {
+          const prior = older.selection;
+          const sameFile =
+            prior.action === "autoapply" &&
+            prior.scope === selection.scope &&
+            prior.local === selection.local;
+          return sameFile && older.mayRetry ? { ...older, mayRetry: false } : older;
+        });
+      }
+
       messages = [{ ...message, id }, ...messages];
       return id;
     },
