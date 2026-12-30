@@ -468,8 +468,8 @@ the same Inherit choice as the prototype’s Autoapply matrix.
 - [x] 07-03-PLAN.md — Open Autoapply in Settings and edit all four cells by keyboard.
 
 **Wave 3** *(after the previous wave)*
-- [ ] 07-04-PLAN.md — Handle pointer edits, trust, overrides and recovery in Settings.
-- [ ] 07-05-PLAN.md — Verify typed results, no-ops and refusals across all output modes.
+- [x] 07-04-PLAN.md — Handle pointer edits, trust, overrides and recovery in Settings.
+- [x] 07-05-PLAN.md — Verify typed results, no-ops and refusals across all output modes.
 
 **Wave 4** *(after the previous wave)*
 - [ ] 07-06-PLAN.md — Recheck reviewed destructive targets inside each Apply scope pass.
