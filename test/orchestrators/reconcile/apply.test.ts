@@ -13609,3 +13609,63 @@ for (const mode of [
     verifyBoundary();
   });
 }
+
+for (const mode of ["dependency", "move"] as const) {
+  test(`apply reports an unreadable optional declaration after a ${mode}`, async (t) => {
+    // arrange
+    const tree =
+      mode === "move"
+        ? await seedConvergenceScope(t, "optional-warning-move", {
+            trees: { app: { skill: "clean", hooks: true } },
+            supported: { app: ["skills", "hooks"] },
+            records: { app: {} },
+            offered: { app: "2.0.0" },
+          })
+        : await seedDeclaredScope(
+            t,
+            "optional-warning-dependency",
+            {
+              app: { dependencies: ["lib"], skill: "clean" },
+              lib: { hooks: true },
+            },
+            { "app@mp": {} },
+            { app: { supported: ["skills"] } },
+          );
+    const { cwd } = tree;
+    const marketplaceRoot = path.join(cwd, "mp-src");
+    const name = mode === "move" ? "app" : "lib";
+    const manifest = path.join(marketplaceRoot, "plugins", name, ".claude-plugin", "plugin.json");
+    const routing = createHooksRouting(createHooksRuntime(), { readHooksJson });
+    const hooksRouting = {
+      ...routing,
+      async readAndCachePluginHooks(...args: Parameters<typeof routing.readAndCachePluginHooks>) {
+        await routing.readAndCachePluginHooks(...args);
+        if (args[0].plugin === name) {
+          await writeFile(manifest, "{");
+        }
+      },
+    };
+    const { ctx, notifications } = createNotificationBoundary(1);
+
+    // act
+    await applyReconcileWithRouting({
+      ctx,
+      run: runWithNothingLoaded(),
+      cwd,
+      scope: "project",
+      gitOps: createOfflineGitOps().gitOps,
+      completionCache: createCompletionCache(),
+      hooksRouting,
+    });
+
+    // assert
+    const message = notifications[0]?.message ?? "";
+    assert.match(message, mode === "move" ? /app.*\(updated\)/u : /lib.*\(installed\)/u);
+    assert.equal(
+      message.match(
+        /Optional dependencies could not be checked\. Install any missing plugins you need by name\./gu,
+      )?.length,
+      1,
+    );
+  });
+}

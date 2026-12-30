@@ -1,5 +1,5 @@
 import assert from "node:assert/strict";
-import { mkdir, mkdtemp, writeFile } from "node:fs/promises";
+import { mkdir, mkdtemp, rm, writeFile } from "node:fs/promises";
 import path from "node:path";
 import { describe, test } from "node:test";
 
@@ -633,6 +633,10 @@ describe("D-CPL5-07: the step never fails the install", () => {
 
       // assert
       assert.deepStrictEqual(result.rows, [installedRow("helper")]);
+      assert.strictEqual(
+        result.warning,
+        "Optional dependencies could not be checked. Install any missing plugins you need by name.",
+      );
       assert.strictEqual(logged.filter((line) => line.includes("not read")).length, 1);
     });
   });
@@ -649,8 +653,26 @@ describe("D-CPL5-07: the step never fails the install", () => {
       const { result } = await runStep(cwd, ["app@mp"], installs);
 
       // assert
-      assert.deepStrictEqual(result, NOTHING);
+      assert.deepStrictEqual(result, {
+        ...NOTHING,
+        warning:
+          "Optional dependencies could not be checked. Install any missing plugins you need by name.",
+      });
       assert.strictEqual(logged.filter((line) => line.includes("not installed")).length, 1);
     });
+  });
+});
+
+test("an installed copy without a manifest gives no optional-read warning", async () => {
+  await withScope(async ({ cwd, record }) => {
+    // arrange
+    await record({ app: {} });
+    await rm(path.join(cwd, "mp", "plugins", "app", ".claude-plugin", "plugin.json"));
+
+    // act
+    const { result } = await runStep(cwd, ["app@mp"], installs);
+
+    // assert
+    assert.deepStrictEqual(result, NOTHING);
   });
 });

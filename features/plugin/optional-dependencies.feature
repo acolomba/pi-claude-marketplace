@@ -1238,3 +1238,25 @@ Feature: Plugin optional dependencies
     Then the "claude-plugins.local.json" file of the project scope declares these plugins:
       | id        | enabled |
       | app@tools | true    |
+
+  Scenario: Promoting an installed dependency reports when its optional dependencies cannot be checked
+    Given the marketplace "tools" offers these plugins with dependencies:
+      | name   | version | dependencies |
+      | client | 1.0.0   | app          |
+      | app    | 1.0.0   |              |
+      | helper | 1.0.0   |              |
+    Given the published plugin "app" of the marketplace "tools" has the file ".claude-plugin/plugin.json" with this text:
+      """
+      { "name": "app", "version": "1.0.0", "optionalDependencies": ["helper"] }
+      """
+    Given the marketplace "tools" is added to the project scope
+    Given the user has run "/claude:plugin install client@tools --scope project"
+    Given the installation record of the plugin "app@tools" in the project scope names a plugin root outside its marketplace
+    When the user runs "/claude:plugin install app@tools --scope project"
+    Then the result has these fields:
+      | kind         | cascade |
+      | severity     | info    |
+      | needs reload | false   |
+    Then the result lists these plugins:
+      | marketplace name | marketplace scope | id        | name | status    | reasons                                | scope   | version | cause chain                                                                                     | cause truncated | leaks | rollback partial |
+      | tools            | project           | app@tools | app  | installed | already installed, dependency promoted | project | 1.0.0   | Optional dependencies could not be checked. Install any missing plugins you need by name. | false           |       |                  |

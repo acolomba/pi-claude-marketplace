@@ -2267,3 +2267,25 @@ test("left-out notes follow the declaring root, member and moved dependency", ()
     ["left out: opt1@tools", "left out: opt0@tools", "left out: opt2@tools"],
   );
 });
+
+test("a failed optional read gives only the root row a warning", () => {
+  // arrange
+  const warning = "Optional dependencies could not be checked.";
+
+  // act
+  const rows = composeCascadeMemberRows({
+    scope: "user",
+    rootKey: ROOT_KEY,
+    rootRow: ROOT_ROW,
+    installed: [member({})],
+    alreadyInstalled: [],
+    probe: PROBE_BOTH_LOADED,
+    optional: { rows: [], declined: [], warning },
+  });
+
+  // assert
+  assert.deepStrictEqual(
+    rows.map((row) => ("cause" in row ? row.cause?.message : undefined)),
+    [undefined, warning],
+  );
+});

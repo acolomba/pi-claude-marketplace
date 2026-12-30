@@ -17,7 +17,7 @@ import {
 import { narrowUnsupportedKinds, SOURCE_DIR_MISSING_NOTE } from "../../shared/probe-classifiers.ts";
 
 import { withCloneNote } from "./install.messaging.ts";
-import { leftOutNote, withRowNote } from "./update-row.ts";
+import { leftOutNote, optionalNote, withRowNote } from "./update-row.ts";
 
 import type { CommandContext } from "../../shared/notify-context.ts";
 import type { Scope } from "../../shared/types.ts";
@@ -108,7 +108,7 @@ export function composeEnableCascadeRows(args: {
     readonly rootSubject: string;
     readonly failingMember?: string;
   };
-  readonly optional?: Pick<OptionalDependencyRows, "rows" | "declined"> & {
+  readonly optional?: Pick<OptionalDependencyRows, "rows" | "declined" | "warning"> & {
     readonly rootKey: string;
   };
 }): readonly EnableMsg[] {
@@ -140,7 +140,12 @@ function withOptionalRows(
   const noted = rows.map((row, index) => {
     const key = index === 0 ? optional.rootKey : row.name;
     // A skipped row turned nothing on, so the step read no list of it.
-    return row.status === "skipped" ? row : withRowNote(row, leftOutNote(optional.declined, key));
+    if (row.status === "skipped") {
+      return row;
+    }
+
+    const warning = index === 0 ? optional.warning : undefined;
+    return withRowNote(row, optionalNote(leftOutNote(optional.declined, key), warning));
   });
   return [...noted, ...optional.rows];
 }

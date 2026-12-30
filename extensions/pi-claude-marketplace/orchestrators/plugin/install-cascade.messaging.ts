@@ -22,7 +22,7 @@ import {
 
 import { INSTALL_CONTEXT, withCloneNote } from "./install.messaging.ts";
 import { ledgerHookReasons } from "./shared.ts";
-import { leftOutNote, withRowNote } from "./update-row.ts";
+import { leftOutNote, optionalNote, withRowNote } from "./update-row.ts";
 
 import type { DependencyClosureResult } from "../../domain/dependency-closure.ts";
 import type { SoftDepStatus } from "../../platform/pi-api.ts";
@@ -314,7 +314,7 @@ export function composeCascadeMemberRows(args: {
   readonly rootKey: string;
   readonly rootRow:
     PluginInstalledMessage | PluginPartiallyInstalledMessage | PluginDisabledMessage;
-  readonly optional?: Pick<OptionalDependencyRows, "rows" | "declined">;
+  readonly optional?: Pick<OptionalDependencyRows, "rows" | "declined" | "warning">;
   readonly installed: readonly CascadeInstalledRow[];
   readonly alreadyInstalled: readonly CascadeSkippedMember[];
   readonly probe: SoftDepStatus;
@@ -325,7 +325,13 @@ export function composeCascadeMemberRows(args: {
 }): readonly CascadeMsg[] {
   const { rows: optionalRows, declined } = args.optional ?? { rows: [], declined: [] };
   const noted = <R extends { readonly cause?: Error }>(row: R, key: string): R =>
-    withRowNote(row, leftOutNote(declined, key));
+    withRowNote(
+      row,
+      optionalNote(
+        leftOutNote(declined, key),
+        key === args.rootKey ? args.optional?.warning : undefined,
+      ),
+    );
   const rows: CascadeMsg[] = [
     withCloneNote(noted(args.rootRow, args.rootKey), args.notes, args.rootKey),
     ...(args.moved ?? []).map((row) => noted(row, row.name)),

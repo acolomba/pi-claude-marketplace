@@ -67,7 +67,7 @@ import {
   type TargetLayers,
 } from "./shared.ts";
 import { surfaceStagingDiagnostics } from "./staging-diagnostics.ts";
-import { leftOutNote } from "./update-row.ts";
+import { leftOutNote, optionalNote } from "./update-row.ts";
 
 import type { ClaudeEnv } from "../../domain/claude-mcp-variables.ts";
 import type { UserConfigSchema } from "../../domain/user-config.ts";
@@ -1449,7 +1449,7 @@ export function optionalDependenciesMember(optional: OptionalDependencyRows): {
   readonly leftOut?: string;
   readonly leftOutKeys?: readonly string[];
 } {
-  const leftOut = leftOutNote(optional.declined);
+  const leftOut = optionalNote(leftOutNote(optional.declined), optional.warning);
   return {
     ...(optional.rows.length > 0 && { optionalRows: optional.rows }),
     ...(leftOut !== undefined && { leftOut }),

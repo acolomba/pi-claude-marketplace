@@ -405,6 +405,18 @@ export interface DeclinedDependency {
   readonly declarer: string;
 }
 
+/** Appends one safe warning after any declined dependency note. */
+export function optionalNote(
+  note: string | undefined,
+  warning: string | undefined,
+): string | undefined {
+  if (note === undefined) {
+    return warning;
+  }
+
+  return warning === undefined ? note : `${note}. ${warning}`;
+}
+
 /**
  * D-CPL5-07: the sentence for the optional dependencies that the user removed or
  * turned off, or `undefined` when there is none. It stands on the row of the

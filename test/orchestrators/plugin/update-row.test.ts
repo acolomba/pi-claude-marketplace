@@ -4,6 +4,7 @@ import test from "node:test";
 import {
   appendCause,
   leftOutNote,
+  optionalNote,
   withRowNote,
   noteCause,
   constraintCauseFor,
@@ -1319,3 +1320,11 @@ for (const disclosed of [false, true]) {
     );
   });
 }
+
+test("joins the optional-read warning after a declined dependency note", () => {
+  // act & assert
+  assert.strictEqual(optionalNote(undefined, undefined), undefined);
+  assert.strictEqual(optionalNote("Left out", undefined), "Left out");
+  assert.strictEqual(optionalNote(undefined, "Could not check."), "Could not check.");
+  assert.strictEqual(optionalNote("Left out", "Could not check."), "Left out. Could not check.");
+});

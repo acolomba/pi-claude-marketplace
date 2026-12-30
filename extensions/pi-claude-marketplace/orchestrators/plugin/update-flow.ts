@@ -142,7 +142,7 @@ import {
 } from "./staging-diagnostics.ts";
 import { composeUpdateCascade } from "./update-cascade.ts";
 import { UPDATE_MATERIALIZATION } from "./update-preflight.ts";
-import { leftOutNote, revisionVersionSlot, withRowNote } from "./update-row.ts";
+import { leftOutNote, optionalNote, revisionVersionSlot, withRowNote } from "./update-row.ts";
 import { UPDATE_CONTEXT } from "./update.messaging.ts";
 
 import type { ClaudeEnv } from "../../domain/claude-mcp-variables.ts";
@@ -1774,7 +1774,7 @@ async function withOptionalDependencies(
     ...(outcome.dependencyStagingDiagnostics ?? []),
     ...optional.stagingDiagnostics,
   ];
-  const leftOut = leftOutNote(optional.declined, key);
+  const leftOut = optionalNote(leftOutNote(optional.declined, key), optional.warning);
   return {
     ...outcome,
     ...(rows.length > 0 && { dependencyRows: rows }),

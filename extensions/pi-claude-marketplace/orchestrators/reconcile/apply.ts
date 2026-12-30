@@ -138,7 +138,7 @@ import { degradationFromEnable } from "../plugin/shared.ts";
 import { surfaceCascadeStagingDiagnostics } from "../plugin/staging-diagnostics.ts";
 import { UninstallRefusedError } from "../plugin/uninstall.ts";
 import { DISABLED_PIN_FIELDS } from "../plugin/update-preflight.ts";
-import { leftOutNote, withRowNote } from "../plugin/update-row.ts";
+import { leftOutNote, optionalNote, withRowNote } from "../plugin/update-row.ts";
 
 import {
   carriedMcpConfigNotices,
@@ -1025,7 +1025,10 @@ function dependencyInstalledOutcomes(
 ): PluginInstalledOutcome[] {
   const rootKey = `${op.plugin}@${op.marketplace}`;
   return result.members.map((member) => {
-    const leftOut = leftOutNote(optional.declined, member.key);
+    const leftOut = optionalNote(
+      leftOutNote(optional.declined, member.key),
+      member.key === rootKey ? optional.warning : undefined,
+    );
     return {
       kind: "plugin-installed",
       scope: op.scope,
@@ -2012,7 +2015,7 @@ async function bringOptionalOfMove(
       ...claimsReaderOf(opts),
     },
   });
-  const note = leftOutNote(optional.declined);
+  const note = optionalNote(leftOutNote(optional.declined), optional.warning);
   run.reports[run.reports.length - 1] = {
     ...report,
     rows: [

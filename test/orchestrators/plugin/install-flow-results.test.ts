@@ -2740,3 +2740,14 @@ test("an orchestrated install carries optional rows and the note of a declined p
       "left out: lib@mp, uninstalled or turned off earlier; install it by name to get it back",
   });
 });
+
+test("an orchestrated install carries the optional-read warning on its parent", () => {
+  // arrange
+  const optional = { ...NO_OPTIONAL, warning: "Optional dependencies could not be checked." };
+
+  // act
+  const outcome = optionalDependenciesMember(optional);
+
+  // assert
+  assert.deepStrictEqual(outcome, { leftOut: "Optional dependencies could not be checked." });
+});

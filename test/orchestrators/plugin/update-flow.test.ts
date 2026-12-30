@@ -16834,3 +16834,60 @@ test("an update without dependencies adds no optional rows or notes", async (t) 
     assert.equal(outcome.leftOut, undefined);
   });
 });
+
+test("an update reports when an updated dependency's optional declarations cannot be read", async (t) => {
+  await withHermeticHome(async () => {
+    // arrange
+    const cwd = await createCaseDir("optional-update-unreadable-");
+    t.after(() => rm(cwd, { recursive: true, force: true }));
+    const marketplaceRoot = path.join(cwd, "mp-src");
+    await seedPathMarketplace({
+      cwd,
+      marketplaceRoot,
+      marketplaceName: "mp",
+      manifestPlugins: { app: { version: "2.0.0" }, lib: { version: "1.0.0" } },
+      installedVersions: { app: "1.0.0", lib: "1.0.0" },
+    });
+    const operations = createPluginUpdateOperations(
+      createHooksRouting(createHooksRuntime(), { readHooksJson }),
+      createCompletionCache(),
+      undefined,
+      process.env,
+      async () => {
+        await writeFile(
+          path.join(marketplaceRoot, "plugins", "lib", ".claude-plugin", "plugin.json"),
+          "{",
+        );
+        return {
+          kind: "settled",
+          rows: [
+            {
+              status: "updated",
+              name: "lib@mp",
+              from: "0.9.0",
+              to: "1.0.0",
+              severity: "info",
+              dependencies: [],
+              needsReload: true,
+            },
+          ],
+        };
+      },
+      undefined,
+      () => assert.fail("unexpected optional install"),
+    );
+
+    // act
+    const outcome = await inCwd(t, cwd, () =>
+      operations.beginPluginUpdateRun(commandNotification())("app", "mp", "project"),
+    );
+
+    // assert
+    assert.equal(outcome.partition, "updated");
+    assert.equal(
+      outcome.leftOut,
+      "Optional dependencies could not be checked. Install any missing plugins you need by name.",
+    );
+    assert.equal(outcome.dependencyRows?.[0]?.name, "lib@mp");
+  });
+});

@@ -1110,3 +1110,26 @@ test("orders optional rows with the enable and names omissions only on newly ena
     skipped,
   ]);
 });
+
+test("an enable reports a failed optional read on the root row", () => {
+  // arrange
+  const warning = "Optional dependencies could not be checked.";
+  const rootRow = {
+    status: "installed",
+    name: "app",
+    severity: "info",
+    dependencies: [],
+    needsReload: true,
+  } as const;
+
+  // act
+  const rows = composeEnableCascadeRows({
+    scope: "project",
+    rootRow,
+    members: [],
+    optional: { rootKey: "app@mp", declined: [], rows: [], warning },
+  });
+
+  // assert
+  assert.deepStrictEqual(rows, [{ ...rootRow, cause: new Error(warning) }]);
+});

@@ -80,6 +80,7 @@ export interface OptionalDependencyRows {
   readonly declined: readonly DeclinedDependency[];
   /** Every declined key, including those reported on a later round's own rows. */
   readonly declinedKeys: readonly string[];
+  readonly warning?: string;
   /** The texts of the warnings of the installed ones, for an orchestrated caller. */
   readonly postCommitWarnings: readonly string[];
   readonly mcpConfigNotices: readonly McpConfigNotice[];
@@ -119,7 +120,11 @@ interface Collected {
   readonly postCommitWarnings: string[];
   readonly mcpConfigNotices: McpConfigNotice[];
   readonly stagingDiagnostics: OptionalStagingDiagnostic[];
+  warning?: string;
 }
+
+const OPTIONAL_READ_WARNING =
+  "Optional dependencies could not be checked. Install any missing plugins you need by name.";
 
 type InstalledOutcome = Extract<InstallMissingDependencyOutcome, { readonly status: "installed" }>;
 type FailedOutcome = Extract<InstallMissingDependencyOutcome, { readonly status: "failed" }>;
@@ -133,6 +138,7 @@ function splitKey(key: string): { readonly plugin: string; readonly marketplace:
 async function readListed(
   scope: RoundScope,
   parents: readonly string[],
+  collected: Collected,
 ): Promise<readonly Listed[]> {
   const byKey = new Map<string, Listed>();
   for (const declarer of parents) {
@@ -150,6 +156,7 @@ async function readListed(
     );
     if (!read.ok) {
       hookDebugLog(`optional dependencies not read: ${read.cause.message}`, "install");
+      collected.warning = OPTIONAL_READ_WARNING;
       continue;
     }
 
@@ -368,7 +375,7 @@ async function runRound(
     declined: new Set(state.declinedOptionalDependencies),
   };
   const next: string[] = [];
-  for (const listed of await readListed(scope, parents)) {
+  for (const listed of await readListed(scope, parents, collected)) {
     if (collected.seen.has(listed.key)) {
       continue;
     }
@@ -406,6 +413,7 @@ export async function installOptionalDependencies(
     }
   } catch (error) {
     hookDebugLog(`optional dependencies not installed: ${errorMessage(error)}`, "install");
+    collected.warning = OPTIONAL_READ_WARNING;
   }
 
   const parents = new Set(args.parents);
@@ -418,6 +426,7 @@ export async function installOptionalDependencies(
     ],
     declined: collected.declined.filter((entry) => parents.has(entry.declarer)),
     declinedKeys: [...new Set(collected.declined.map(({ key }) => key))],
+    ...(collected.warning !== undefined && { warning: collected.warning }),
     postCommitWarnings: collected.postCommitWarnings,
     mcpConfigNotices: collected.mcpConfigNotices,
     stagingDiagnostics: collected.stagingDiagnostics,
