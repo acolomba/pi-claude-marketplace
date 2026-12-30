@@ -175,7 +175,7 @@ Only the last slice closes the milestone.
 - [x] **Phase 3: Release Check** - A scheduled run names what a new Claude Code release has and the ledger lacks (completed 2026-12-27)
 - [x] **Phase 4: Current Models** - `opus`, `sonnet`, and the other names select the models that Claude Code 2.1.358 selects (completed 2026-12-27)
 - [x] **Phase 5: Plugin Names, Manifest, and Catalog** - The fields of `plugin.json` and `marketplace.json` have the effect that Claude Code gives them (completed 2026-12-29)
-- [ ] **Phase 6: Hook Matching and Sources** - Match hook events and tools, preserve existing installation rules and let users turn off plugin hooks.
+- [x] **Phase 6: Hook Matching and Sources** - Match hook events and tools, preserve existing installation rules and let users turn off plugin hooks. (completed 2026-12-30)
 - [ ] **Phase 7: Hook Process, Answers, and Notices** - A hook runs with Claude Code's timing and environment, and its answer and its failures read as they do there
 - [ ] **Phase 8: Hook Input and Session Output** - Hooks get every input field that Pi can supply, and can set the status text, the session name, and the terminal title
 - [ ] **Phase 9: Stop, Batch, and Permission Hooks** - A hook can end the turn, see a whole tool batch, and answer a permission dialog
@@ -405,12 +405,12 @@ Plans:
   3. A matcher that selects only tools Pi lacks still requires `--partial`. A matcher that also selects a supported tool does not require it for that reason alone (PHRN-03).
   4. A malformed hook source still makes the plugin unavailable. A valid bare event map still works at the default path and fails with a diagnostic in a separately named file (PHRN-04).
   5. A user sets one key and no plugin hook runs. When the user removes it, they run again (PHRN-10).
-**Plans**: 4 plans in one wave
+**Plans**: 4/4 plans complete in one wave
 
-- [ ] 06-01-PLAN.md — Hook conditions
-- [ ] 06-02-PLAN.md — Equivalent tool calls
-- [ ] 06-03-PLAN.md — Disable plugin hooks
-- [ ] 06-04-PLAN.md — Event patterns and installation rules
+- [x] 06-01-PLAN.md — Hook conditions
+- [x] 06-02-PLAN.md — Equivalent tool calls
+- [x] 06-03-PLAN.md — Disable plugin hooks
+- [x] 06-04-PLAN.md — Event patterns and installation rules
 
 #### Phase 7: Hook Process, Answers, and Notices
 
@@ -852,7 +852,7 @@ Plans:
 | 3. Release Check | 3/3 | Complete - Waits for the maintainer | 2026-12-27 |
 | 4. Current Models | 10/10 | Complete     | 2026-12-27 |
 | 5. Plugin Names, Manifest, and Catalog | 27/27 | Complete    | 2026-12-29 |
-| 6. Hook Matching and Sources | 0/TBD | Not started | - |
+| 6. Hook Matching and Sources | 4/4 | Complete    | 2026-12-30 |
 | 7. Hook Process, Answers, and Notices | 0/TBD | Not started | - |
 | 8. Hook Input and Session Output | 0/TBD | Not started | - |
 | 9. Stop, Batch, and Permission Hooks | 0/TBD | Not started | - |

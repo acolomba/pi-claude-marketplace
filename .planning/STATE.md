@@ -2,20 +2,20 @@
 gsd_state_version: "1.0"
 milestone: parity-ledger
 milestone_name: Claude Code Parity Ledger
-current_phase: 6
-current_phase_name: Hook Matching and Sources
-status: executing
-stopped_at: Executing four hook plans in one wave.
-last_updated: "2026-12-30T13:00:31.532Z"
+current_phase: 7
+current_phase_name: Hook Process, Answers, and Notices
+status: paused
+stopped_at: Phase 6 verified. Phase 7 has not started.
+last_updated: "2026-12-30T22:43:15.595Z"
 last_activity: 2026-12-30
-last_activity_desc: "Captured both hook decisions after PR #408 merged as d238824b4."
-state_head: d238824b4652786ead4086f0951a4e7bf6d8731a
+last_activity_desc: Verified all five Phase 6 requirements.
+state_head: da0ba9ae39bbc0979cae094c486ffb2f5bb5c97d
 progress:
   total_phases: 24
-  completed_phases: 5
-  total_plans: 65
-  completed_plans: 65
-  percent: 21
+  completed_phases: 6
+  total_plans: 69
+  completed_plans: 69
+  percent: 25
 ---
 
 # Project State
@@ -27,20 +27,20 @@ See: `.planning/PROJECT.md` (updated 2026-12-26 with the decisions of PRs #392 t
 **Core value:** A Pi user can install a Claude plugin and load each supported
 component as a working Pi artifact.
 
-**Current focus:** Phase 6 — Hook Matching and Sources
+**Current focus:** Phase 6 verified. Phase 7 is next.
 
 ## Current Position
 
-Phase: 6 — Hook Matching and Sources
-Plan: 1–4 in parallel
-Status: Executing
-Last activity: 2026-12-30 -- Captured both hook decisions after PR #408 merged as d238824b4.
+Phase: 7 — Hook Process, Answers, and Notices
+Plan: Not started
+Status: Paused after Phase 6 verification
+Last activity: 2026-12-30 — Verified all five Phase 6 requirements.
 
 
 ## Known Snags for the Next Close
 
 - `phase.complete` drops `current_phase_name`, resets Current Position to
-  `Plan: 1–4 in parallel`, and rewrites the historical `Stopped at:` line under an
+  `Plan: Not started`, and rewrites the historical `Stopped at:` line under an
   older heading. Restore by hand and check with `git diff`.
 - `milestone complete` leaves every original-path deletion **unstaged**
   (`git add -u .planning/phases .planning/quick`) and writes 40 verbose
@@ -148,5 +148,5 @@ Entries of closed milestones are in [STATE-ARCHIVE.md](STATE-ARCHIVE.md).
 ## Session Continuity
 
 Last session: 2026-12-30T13:00:28.488Z
-Stopped at: Executing four hook plans in one wave.
+Stopped at: Phase 6 verified. Phase 7 has not started.
 Resume file: .planning/phases/06-hook-matching-and-sources/06-CONTEXT.md
