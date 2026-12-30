@@ -1,7 +1,7 @@
 ---
 phase: 07-pending-and-autoapply
 verified: 2026-12-30T10:21:13Z
-status: human_needed
+status: passed
 score: 34/36 must-haves verified
 covered_files: [".planning/phases/07-pending-and-autoapply/07-01-PLAN.md",".planning/phases/07-pending-and-autoapply/07-01-SUMMARY.md",".planning/phases/07-pending-and-autoapply/07-02-PLAN.md",".planning/phases/07-pending-and-autoapply/07-02-SUMMARY.md",".planning/phases/07-pending-and-autoapply/07-03-PLAN.md",".planning/phases/07-pending-and-autoapply/07-03-SUMMARY.md",".planning/phases/07-pending-and-autoapply/07-04-PLAN.md",".planning/phases/07-pending-and-autoapply/07-04-SUMMARY.md",".planning/phases/07-pending-and-autoapply/07-05-PLAN.md",".planning/phases/07-pending-and-autoapply/07-05-SUMMARY.md",".planning/phases/07-pending-and-autoapply/07-06-PLAN.md",".planning/phases/07-pending-and-autoapply/07-06-SUMMARY.md",".planning/phases/07-pending-and-autoapply/07-07-PLAN.md",".planning/phases/07-pending-and-autoapply/07-07-SUMMARY.md",".planning/phases/07-pending-and-autoapply/07-08-PLAN.md",".planning/phases/07-pending-and-autoapply/07-08-SUMMARY.md",".planning/phases/07-pending-and-autoapply/07-09-PLAN.md",".planning/phases/07-pending-and-autoapply/07-09-SUMMARY.md",".planning/phases/07-pending-and-autoapply/07-10-PLAN.md",".planning/phases/07-pending-and-autoapply/07-10-SUMMARY.md",".planning/phases/07-pending-and-autoapply/07-11-PLAN.md",".planning/phases/07-pending-and-autoapply/07-11-SUMMARY.md",".planning/phases/07-pending-and-autoapply/07-12-PLAN.md",".planning/phases/07-pending-and-autoapply/07-12-SUMMARY.md",".planning/phases/07-pending-and-autoapply/07-CASES.md",".planning/phases/07-pending-and-autoapply/07-CONTEXT.md",".planning/phases/07-pending-and-autoapply/07-REVIEW-FIX.md",".planning/phases/07-pending-and-autoapply/07-SECURITY.md",".planning/phases/07-pending-and-autoapply/07-VALIDATION.md","README.es.md","README.md","docs/interactive-tui-harness.md","docs/json-output.md","docs/output-catalog.md","extensions/pi-claude-marketplace/edge/browser/browser-session.ts","extensions/pi-claude-marketplace/edge/browser/open-pages.ts","extensions/pi-claude-marketplace/edge/browser/operation.ts","extensions/pi-claude-marketplace/edge/browser/plugin-browser.ts","extensions/pi-claude-marketplace/edge/browser/retry.ts","extensions/pi-claude-marketplace/edge/browser/tab-strip.ts","extensions/pi-claude-marketplace/edge/completions/provider.ts","extensions/pi-claude-marketplace/edge/handlers/plugin/apply.ts","extensions/pi-claude-marketplace/edge/handlers/plugin/autoapply.ts","extensions/pi-claude-marketplace/edge/handlers/plugin/browse.ts","extensions/pi-claude-marketplace/edge/handlers/plugin/pending.ts","extensions/pi-claude-marketplace/edge/register.ts","extensions/pi-claude-marketplace/edge/router.ts","extensions/pi-claude-marketplace/edge/scope-roots-gate.ts","extensions/pi-claude-marketplace/orchestrators/reconcile/apply.ts","extensions/pi-claude-marketplace/orchestrators/reconcile/autoapply-setting.ts","extensions/pi-claude-marketplace/orchestrators/reconcile/config-setting.ts","extensions/pi-claude-marketplace/orchestrators/reconcile/pending.ts","extensions/pi-claude-marketplace/orchestrators/reconcile/read-pass.ts","extensions/pi-claude-marketplace/orchestrators/reconcile/types.ts","extensions/pi-claude-marketplace/persistence/config-merge.ts","extensions/pi-claude-marketplace/persistence/config-write-back.ts","extensions/pi-claude-marketplace/shared/notification-wire.ts","features/lib/plugin-picker.ts","features/plugin/apply-after-promotion.feature","features/plugin/apply.feature","features/plugin/autoapply.feature","features/plugin/command-completion.feature","features/plugin/help.feature","features/plugin/missing-config.feature","features/plugin/shared-scope-roots.feature","features/plugin/state-generation-refusal.feature","features/plugin/tui/add-marketplace.feature","features/plugin/tui/autoapply.feature","features/plugin/tui/bootstrap.feature","features/plugin/tui/bulk.feature","features/plugin/tui/catalog-text.feature","features/plugin/tui/configure.feature","features/plugin/tui/fetch-many.feature","features/plugin/tui/fetch.feature","features/plugin/tui/install-many.feature","features/plugin/tui/install-partial.feature","features/plugin/tui/install-results.feature","features/plugin/tui/install-scope.feature","features/plugin/tui/install.feature","features/plugin/tui/installed.feature","features/plugin/tui/marketplace-autoupdate.feature","features/plugin/tui/marketplace.feature","features/plugin/tui/messages.feature","features/plugin/tui/navigation.feature","features/plugin/tui/operations.feature","features/plugin/tui/pending.feature","features/plugin/tui/plugin-info.feature","features/plugin/tui/pointer.feature","features/plugin/tui/prune.feature","features/plugin/tui/reinstall.feature","features/plugin/tui/reload-now.feature","features/plugin/tui/remove-marketplace.feature","features/plugin/tui/retry.feature","features/plugin/tui/search.feature","features/plugin/tui/terminal.feature","features/plugin/tui/uninstall.feature","features/plugin/tui/update-marketplace.feature","features/plugin/tui/update.feature","features/plugin/usage-errors.feature","features/step_definitions/plugin/autoapply.steps.ts","features/step_definitions/plugin/operations.steps.ts","features/step_definitions/plugin/picker.steps.ts","scripts/tui-browser-cases.mjs","scripts/tui-browser-evidence.json","scripts/tui-case-audit.mjs","scripts/tui-case-proof.mjs","scripts/tui-compare.mjs","scripts/tui-reference.mjs","scripts/tui-scenarios.mjs","scripts/tui-unshipped.mjs","test/edge/browser/browser-session.test.ts","test/edge/browser/open-pages.test.ts","test/edge/browser/operation.test.ts","test/edge/browser/plugin-browser.test.ts","test/edge/browser/retry.test.ts","test/edge/browser/tab-strip.test.ts","test/edge/completions/provider.test.ts","test/edge/completions/terminal-menu.test.ts","test/edge/handlers/plugin/apply.test.ts","test/edge/handlers/plugin/autoapply.test.ts","test/edge/handlers/plugin/browse.test.ts","test/edge/handlers/plugin/pending.test.ts","test/edge/register.test.ts","test/edge/router.test.ts","test/edge/scope-roots-gate.test.ts","test/orchestrators/reconcile/apply.test.ts","test/orchestrators/reconcile/autoapply-setting.test.ts","test/orchestrators/reconcile/config-setting.test.ts","test/orchestrators/reconcile/pending.test.ts","test/orchestrators/reconcile/read-pass.test.ts","test/orchestrators/reconcile/types.test.ts","test/persistence/config-write-back.test.ts"]
 covered_digest: "v5:sha256:7908845a09b47f4d654482c1a71d6bfd200d8162720a503bff9886b2c13318c8"
@@ -11,7 +11,8 @@ decision_coverage:
   honored: 0
   total: 0
   not_honored: []
-human_verification:
+human_verification: []
+reviewed_items:
   - test: "In a disposable Pi session, use the PN3-fast and PN12-open/configure fixtures from 07-CASES.md. Check Pending at 80×24 and 60×20. Press Ctrl+S and Enter together. During removal open the affected record, then try moving away from Info and back while the surviving copy loads."
     expected: "Tab labels or compact position, Messages count, logo and focus remain legible. The displayed scope must be confirmed before a write. Removed pages close. A surviving copy keeps Configure when available and respects later keyboard or pointer choices."
     why_human: "CR-01 and all three CR-02 iterations have regression tests. Live input timing and the visibility of the resulting focus need judgment."
@@ -27,7 +28,7 @@ human_verification:
 
 Users can reconcile installed state with configuration and control Autoapply from the browser or the typed command.
 
-Initial verification on `features/tui` at `d522107e9` on 2026-12-30T10:21:13Z. **Human review needed.** All four roadmap behaviors have automated evidence. Two plan claims depend on human judgment about legibility and comprehension. No implementation blocker, untested state transition, override or separate prohibition was found.
+Initial verification on `features/tui` at `d522107e9` on 2026-12-30T10:21:13Z. **Initial automated verdict, before maintainer review.** All four roadmap behaviors have automated evidence. Two plan claims depend on human judgment about legibility and comprehension. No implementation blocker, untested state transition, override or separate prohibition was found.
 
 ## Goal Achievement
 
@@ -228,7 +229,7 @@ No blocker. Empty arrays in the changed paths are loading states or accumulators
 
 The security boundary remains per scope and child operation. A writer outside those locks can edit again after release. Apply preserves earlier committed work when a later scope needs review. The tests verify this boundary without assuming a cross-scope rollback.
 
-### Human Verification Required
+### Human verification reviewed on 2026-12-30
 
 #### 1. Scope, focus and layout
 
@@ -259,3 +260,14 @@ The security boundary remains per scope and child operation. A writer outside th
 No blocking implementation gap. The three checks above cover human acceptance of the terminal presentation, review fixes and guide clarity. No prior report or overrides were present.
 
 _Verified 2026-12-30T10:21:13Z by gsd-verifier._
+
+
+## Maintainer acceptance
+
+On 2026-12-30 the maintainer chose A for each of the three groups, then authorized Phase 8.
+
+1. Accept compact Pending and the scope and focus safeguards, including the remaining copy after a removal. This resolves truth 10.1 and CR-01 and CR-02.
+2. Accept the changed-plan warning and refreshed list. Review the affected dependents and controlling layer before choosing Apply again. Preserve prior effects and retry unfinished scopes. This resolves CR-03 and CR-04.
+3. Accept immediate settings saves, the winning file and the distinction between automatic reconciliation, Apply and Reload. This resolves truth 12.3, CR-05 and WR-01.
+
+The initial score records automated evidence. The two judgment items are accepted. These decisions are based on the presented examples and test evidence. No separate maintainer terminal run was claimed.

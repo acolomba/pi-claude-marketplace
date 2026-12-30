@@ -2,20 +2,20 @@
 gsd_state_version: "1.0"
 milestone: plugin-browser-tui
 milestone_name: Plugin Browser TUI
-current_phase: 07
-current_phase_name: Pending and Autoapply
-status: human_needed
-stopped_at: Phase 7 human review, group 1 of 3
-last_updated: "2026-12-30T10:21:56.536620+00:00"
+current_phase: 8
+current_phase_name: Import, Reset and Command Help
+status: planning
+stopped_at: Phase 07 complete, ready to plan Phase 8
+last_updated: "2026-12-30T12:46:08.634Z"
 last_activity: 2026-12-30
-last_activity_desc: All Phase 7 automated checks passed, human review pending
-state_head: 72e6a17d9ed51bebb2e8c2645e74cdda8fb95216
+last_activity_desc: Phase 07 complete, transitioned to Phase 8
+state_head: 19c58af17b75a2cceb8eb35007859ea784bf5970
 progress:
   total_phases: 9
-  completed_phases: 7
+  completed_phases: 8
   total_plans: 88
   completed_plans: 88
-  percent: 78
+  percent: 89
 ---
 
 # Project State
@@ -31,12 +31,12 @@ component as a working Pi artifact.
 
 ## Current Position
 
-Phase: 07 — Pending and Autoapply
-Plan: 12 of 12 complete
-Status: Awaiting human verification
-Last activity: 2026-12-30 — Phase 7 checks passed
+Phase: 8 — Import, Reset and Command Help
+Plan: Not started
+Status: Ready to plan
+Last activity: 2026-12-30 — Phase 07 complete, transitioned to Phase 8
 
-Progress: [████████░░] 78% of the milestone (7 of 9 phases complete)
+Progress: [█████████░] 89% of the milestone (8 of 9 phases complete)
 
 ## Known Snags for the Next Close
 
@@ -163,6 +163,6 @@ in 6,090 cells. Both browser profiles passed all 413 scenarios.
 
 ## Session Continuity
 
-Last session: 2026-12-30T10:21:56.536620+00:00
-Stopped at: Phase 7 human review, group 1 of 3
-Resume file: .planning/phases/07-pending-and-autoapply/07-VERIFICATION.md
+Last session: 2026-12-30T12:46:08.634Z
+Stopped at: Phase 07 complete, ready to plan Phase 8
+Resume file: .planning/ROADMAP.md

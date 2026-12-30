@@ -78,7 +78,7 @@ The production extension must work independently of files in `.planning/`.
 
 - [x] **PBN-01**: In Pi, bare `/claude:plugin` and `/claude:plugin browse` open the same persistent browser, even with no marketplaces. Empty views explain the next available action.
 - [x] **PBN-02**: Browse still rejects arguments and directs noninteractive callers to `list`. Existing print, JSON and RPC contracts remain intact.
-- [ ] **PBN-03**: Users can reach Browse, Installed, Marketplaces, Pending, Messages and Settings by keyboard and pointer. Each tab appears in the phase that gives it content: Messages and Settings in Phase 3, Pending in Phase 7. Nested pages retain their own controls. Escape clears a search, returns one level or closes at the root as applicable.
+- [x] **PBN-03**: Users can reach Browse, Installed, Marketplaces, Pending, Messages and Settings by keyboard and pointer. Each tab appears in the phase that gives it content: Messages and Settings in Phase 3, Pending in Phase 7. Nested pages retain their own controls. Escape clears a search, returns one level or closes at the root as applicable.
 - [x] **PBN-04**: Returning, refreshing or resizing keeps each view’s search, filters, selection and focus on the same surviving item or a predictable neighbor. An empty list has no hidden action.
 - [x] **PBN-05**: All, Project and User appear in that order wherever both scopes are valid. New menus start on All. Each tab remembers its own filter. A single record retains its scope. Base and Local stay separate from scope.
 - [x] **PBN-06**: Long lists and text support keyboard paging, bounds, visible ranges and the prototype’s mouse controls. A canceled click, drag, key release or resize cannot trigger an unintended action.
@@ -140,10 +140,10 @@ The production extension must work independently of files in `.planning/`.
 
 ### Pending and settings (PBS)
 
-- [ ] **PBS-01**: Pending compares merged configuration with actual state through the production planner. It shows the read-only differences directly, independently of Browse selections, with a clear empty state.
-- [ ] **PBS-02**: Only a nonempty plan offers Apply, immediately before the list and focused on entry. It applies the complete plan for the selected scopes. Refresh shows remaining differences, failures and activation needs.
-- [ ] **PBS-03**: Autoapply shows User and Project rows, Base and Local columns, each cell’s On, Off or Inherit value and the effective value and source under existing precedence, default and trust rules.
-- [ ] **PBS-04**: The matrix and `/claude:plugin autoapply [on|off|inherit] [--scope user|project] [--local]` share the same write behavior. Inherit removes only the selected key. An absent key is a no-op. No value still reads settings. Update completion, help and all result modes.
+- [x] **PBS-01**: Pending compares merged configuration with actual state through the production planner. It shows the read-only differences directly, independently of Browse selections, with a clear empty state.
+- [x] **PBS-02**: Only a nonempty plan offers Apply, immediately before the list and focused on entry. It applies the complete plan for the selected scopes. Refresh shows remaining differences, failures and activation needs.
+- [x] **PBS-03**: Autoapply shows User and Project rows, Base and Local columns, each cell’s On, Off or Inherit value and the effective value and source under existing precedence, default and trust rules.
+- [x] **PBS-04**: The matrix and `/claude:plugin autoapply [on|off|inherit] [--scope user|project] [--local]` share the same write behavior. Inherit removes only the selected key. An absent key is a no-op. No value still reads settings. Update completion, help and all result modes.
 - [ ] **PBS-05**: Import offers direct All, Project and User actions. All preserves source scopes. Report real discoveries, additions, skips and failures. Escape before choosing makes no changes.
 - [ ] **PBS-06**: Reset has one menu with All first, Keep data and a Cancel-first preview. All targets incompatible scopes if any, otherwise both. Show actual targets, data loss and rebuild results. Cancellation or failure cannot silently trigger another reset.
 
@@ -187,7 +187,7 @@ The production extension must work independently of files in `.planning/`.
 |-------------|-------|--------|
 | PBN-01 | Phase 1 | Complete |
 | PBN-02 | Phase 1 | Complete |
-| PBN-03 | Phase 7 | Pending |
+| PBN-03 | Phase 7 | Complete |
 | PBN-04 | Phase 2 | Complete |
 | PBN-05 | Phase 2 | Complete |
 | PBN-06 | Phase 2 | Complete |
@@ -231,10 +231,10 @@ The production extension must work independently of files in `.planning/`.
 | OPTDLG-06 | Phase 6.1 | Complete |
 | OPTDLG-07 | Phase 6.1 | Complete |
 | OPTDLG-08 | Phase 6.1 | Complete |
-| PBS-01 | Phase 7 | Pending |
-| PBS-02 | Phase 7 | Pending |
-| PBS-03 | Phase 7 | Pending |
-| PBS-04 | Phase 7 | Pending |
+| PBS-01 | Phase 7 | Complete |
+| PBS-02 | Phase 7 | Complete |
+| PBS-03 | Phase 7 | Complete |
+| PBS-04 | Phase 7 | Complete |
 | PBS-05 | Phase 8 | Pending |
 | PBS-06 | Phase 8 | Pending |
 | PBV-01 | Phase 1 | Complete |

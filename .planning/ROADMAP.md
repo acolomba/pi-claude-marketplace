@@ -47,7 +47,7 @@ batches, maintenance and recovery. Phase numbering starts again at 1.
 - [x] **Phase 5: Installed Plugin Management** - Change installed records and review the consequences of removing plugins or dependencies. (completed 2026-12-27)
 - [x] **Phase 6: Marketplace Management** - Add, inspect, refresh and remove marketplaces in the intended scopes. (completed 2026-12-29)
 - [x] **Phase 06.1: Plugin Options in the Terminal** (completed 2026-12-29)
-- [ ] **Phase 7: Pending and Autoapply** - Apply a complete scoped plan and control which settings Pi inherits.
+- [x] **Phase 7: Pending and Autoapply** - Apply a complete scoped plan and control which settings Pi inherits. (completed 2026-12-30)
 - [ ] **Phase 8: Import, Reset and Command Help** - Bring in existing plugins, recover incompatible scopes and follow the shipped help.
 
 ### Acceptance in every phase
@@ -454,7 +454,7 @@ Wave 4
   3. The Autoapply matrix shows User and Project rows and Base and Local columns. Each cell shows On, Off or Inherit. The effective value and its source reflect defaults, precedence and project trust.
   4. The matrix and `/claude:plugin autoapply [on|off|inherit] [--scope user|project] [--local]` agree. Inherit removes only the selected key and does nothing if absent. Omitting the value still reads settings. Completion, help and every result mode reflect the same behavior.
 
-**Plans**: 12 plans in 7 waves
+**Plans**: 12/12 plans complete in 7 waves
 **UI hint**: yes
 
 This phase delivers AAPINHERIT-01 under D-PBT-03. The typed command gains
@@ -511,7 +511,7 @@ the same Inherit choice as the prototype’s Autoapply matrix.
 | 5. Installed Plugin Management | 9/9 | Complete    | 2026-12-27 |
 | 6. Marketplace Management | 20/20 | Complete | 2026-12-29 |
 | 6.1. Plugin Options in the Terminal | 5/5 | Complete | 2026-12-29 |
-| 7. Pending and Autoapply | 12/12 | In verification | - |
+| 7. Pending and Autoapply | 12/12 | Complete | 2026-12-30 |
 | 8. Import, Reset and Command Help | 0/TBD | Not started | - |
 
 ## Earlier Phases
