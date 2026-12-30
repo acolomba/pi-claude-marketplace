@@ -1,22 +1,31 @@
 import assert from "node:assert/strict";
-import { mkdir } from "node:fs/promises";
+import { mkdir, readFile, writeFile } from "node:fs/promises";
 import path from "node:path";
 import test from "node:test";
 
 import { mock } from "strong-mock";
 
 import { RESET_APPLIED_CONTEXT } from "../../../extensions/pi-claude-marketplace/orchestrators/reset/reset.messaging.ts";
-import { createResetScopes } from "../../../extensions/pi-claude-marketplace/orchestrators/reset/reset.ts";
+import {
+  createResetScopes,
+  type ResetOutcome,
+  type ResetReview,
+} from "../../../extensions/pi-claude-marketplace/orchestrators/reset/reset.ts";
 import {
   readOtherScopeClaims,
   sweepScope,
 } from "../../../extensions/pi-claude-marketplace/orchestrators/reset/sweep.ts";
-import { STATE_SCHEMA_VERSION } from "../../../extensions/pi-claude-marketplace/persistence/state-io.ts";
+import { locationsFor } from "../../../extensions/pi-claude-marketplace/persistence/locations.ts";
+import {
+  loadState,
+  STATE_SCHEMA_VERSION,
+} from "../../../extensions/pi-claude-marketplace/persistence/state-io.ts";
 import { createCompletionCache } from "../../../extensions/pi-claude-marketplace/shared/completion-cache.ts";
 import {
   StateGenerationError,
   StateLockHeldError,
 } from "../../../extensions/pi-claude-marketplace/shared/errors.ts";
+import { pathExists } from "../../../extensions/pi-claude-marketplace/shared/fs-utils.ts";
 import { createNotificationBoundary } from "../../edge/notification-boundary.ts";
 import { captureDebugLog } from "../../platform/debug-log-capture.ts";
 import { createHermeticEnvironment } from "../../platform/hermetic-environment.ts";
@@ -224,9 +233,294 @@ function projectRoot(cwd: string): string {
   return path.join(cwd, ".pi", "pi-claude-marketplace");
 }
 
+test("review selects the incompatible scope without a sweep or a connection", async (t) => {
+  // arrange
+  const cwd = await hermeticCwd(t);
+  const harness = createResetHarness(cwd, generationPorts({ project: "2" }));
+  const reset = createResetScopes(harness.composition);
+  const reviews: ResetReview[] = [];
+
+  // act
+  await reset({
+    ...harness.opts,
+    request: {
+      kind: "review",
+      onReview: (review) => {
+        reviews.push(review);
+      },
+    },
+  });
+
+  // assert
+  assert.deepStrictEqual(harness.sweeps, []);
+  assert.deepStrictEqual(harness.resyncs, []);
+  assert.deepStrictEqual(harness.reports, []);
+  assert.deepStrictEqual(harness.transportContexts, { count: 0 });
+  assert.deepStrictEqual(
+    reviews.map(({ targets }) => targets.map(({ scope, generation }) => ({ scope, generation }))),
+    [[{ scope: "project", generation: "2" }]],
+  );
+});
+
 async function hermeticCwd(t: TestContext): Promise<string> {
   return (await createHermeticEnvironment(t, "reset-")).cwd;
 }
+
+async function reviewOf(
+  reset: ReturnType<typeof createResetScopes>,
+  opts: ResetOptions,
+): Promise<ResetReview> {
+  const reviews: ResetReview[] = [];
+  await reset({
+    ...opts,
+    request: {
+      kind: "review",
+      onReview: (review) => {
+        reviews.push(review);
+      },
+    },
+  });
+  const [review] = reviews;
+  assert.ok(review);
+  return review;
+}
+
+function confirm(review: ResetReview, results: ResetOutcome[]) {
+  return {
+    kind: "confirm",
+    review,
+    onOutcome: (result: ResetOutcome) => {
+      results.push(result);
+    },
+  } as const;
+}
+
+for (const change of ["selection", "keepData", "generation", "declaration", "scope"]) {
+  test(`a changed ${change} before confirmation starts no sweep or rebuild`, async (t) => {
+    // arrange
+    const cwd = await hermeticCwd(t);
+    const locations = locationsFor("project", cwd);
+    await mkdir(locations.extensionRoot, { recursive: true });
+    const old = JSON.stringify({ schemaVersion: 2, marketplaces: {} });
+    await writeFile(locations.stateJsonPath, old);
+    const { composition, opts, sweeps, rebuilds, resyncs } = createResetHarness(cwd, {});
+    const reset = createResetScopes({ ...composition, loadState });
+    const review = await reviewOf(reset, opts);
+    const results: ResetOutcome[] = [];
+    if (change === "generation" || change === "selection") {
+      await writeFile(
+        locations.stateJsonPath,
+        change === "selection" ? JSON.stringify(emptyState()) : old.replace("2", "3"),
+      );
+    } else if (change === "declaration") {
+      await writeFile(locations.baseConfigJsonPath, '{"marketplaces":{"a":{"source":"./a"}}}');
+    }
+
+    // act
+    await reset({
+      ...opts,
+      ...(change === "scope" && { scope: "project" }),
+      keepData: change === "keepData",
+      request: confirm(review, results),
+    });
+
+    // assert
+    assert.deepStrictEqual(results, [{ stale: true, scopes: [], outcomes: [], notices: [] }]);
+    assert.deepStrictEqual([sweeps, rebuilds, resyncs], [[], [], []]);
+  });
+}
+
+test("Reset reports data without records and consumes the review once", async (t) => {
+  // arrange
+  const cwd = await hermeticCwd(t);
+  const locations = locationsFor("user", cwd);
+  await mkdir(locations.dataRoot, { recursive: true });
+  const file = path.join(locations.dataRoot, "lost");
+  await writeFile(file, "data");
+  const { composition, opts, resyncs } = createResetHarness(cwd, {}, { scope: "user" });
+  const reset = createResetScopes({ ...composition, sweepScope, loadState });
+  const review = await reviewOf(reset, opts);
+  const results: ResetOutcome[] = [];
+
+  // act
+  await reset({ ...opts, request: confirm(review, results) });
+  await reset({ ...opts, request: confirm(review, results) });
+
+  // assert
+  assert.strictEqual(await pathExists(file), false);
+  assert.deepStrictEqual(results, [
+    {
+      stale: false,
+      scopes: [{ scope: "user", effects: new Set(["data"]), swept: true, rebuildFinished: true }],
+      outcomes: [],
+      notices: [],
+    },
+    { stale: true, scopes: [], outcomes: [], notices: [] },
+  ]);
+  assert.strictEqual(resyncs.length, 2);
+});
+
+test("a refused preview excludes the damaged scope and rebuilds its sibling", async (t) => {
+  // arrange
+  const cwd = await hermeticCwd(t);
+  const project = locationsFor("project", cwd);
+  await mkdir(project.extensionRoot, { recursive: true });
+  await writeFile(project.stateJsonPath, "{");
+  const { composition, opts, log } = createResetHarness(cwd, {});
+  const reset = createResetScopes({ ...composition, sweepScope, loadState });
+  const review = await reviewOf(reset, opts);
+  const results: ResetOutcome[] = [];
+
+  // act
+  await reset({ ...opts, request: confirm(review, results) });
+
+  // assert
+  assert.deepStrictEqual(review.targets[0], { scope: "project" });
+  assert.deepStrictEqual(
+    log.filter((item) => item.startsWith("rebuild ")),
+    ["rebuild user"],
+  );
+  assert.strictEqual(await readFile(project.stateJsonPath, "utf8"), "{");
+  assert.deepStrictEqual(
+    results[0]?.outcomes.map(({ kind, scope }) => ({ kind, scope })),
+    [{ kind: "invalid-block", scope: "project" }],
+  );
+});
+
+test("a second scope that changes between sweeps keeps its record and the first result", async (t) => {
+  // arrange
+  const cwd = await hermeticCwd(t);
+  const user = locationsFor("user", cwd);
+  const project = locationsFor("project", cwd);
+  for (const locations of [user, project]) {
+    await mkdir(locations.extensionRoot, { recursive: true });
+    await writeFile(locations.stateJsonPath, JSON.stringify(emptyState()));
+  }
+
+  const { composition, opts, log } = createResetHarness(cwd, {});
+  const reset = createResetScopes({
+    ...composition,
+    loadState,
+    sweepScope: async (locations, options) => {
+      const result = await sweepScope(locations, options);
+      if (locations.scope === "project") {
+        await writeFile(user.stateJsonPath, "{}");
+      }
+
+      return result;
+    },
+  });
+  const review = await reviewOf(reset, opts);
+  const results: ResetOutcome[] = [];
+
+  // act
+  await reset({ ...opts, request: confirm(review, results) });
+
+  // assert
+  assert.strictEqual(await readFile(user.stateJsonPath, "utf8"), "{}");
+  assert.strictEqual(await pathExists(project.stateJsonPath), false);
+  assert.deepStrictEqual(
+    log.filter((item) => item.startsWith("rebuild ")),
+    ["rebuild project"],
+  );
+  assert.deepStrictEqual(results[0]?.scopes, [
+    { scope: "project", effects: new Set(["state"]), swept: true, rebuildFinished: true },
+    { scope: "user", effects: new Set(), swept: false, rebuildFinished: false },
+  ]);
+});
+
+for (const refused of [true, false]) {
+  test(`when both scopes are old, Project ${refused ? "stays intact after User refuses" : "runs after User clears its records"}`, async (t) => {
+    // arrange
+    const cwd = await hermeticCwd(t);
+    const user = locationsFor("user", cwd);
+    const project = locationsFor("project", cwd);
+    const old = JSON.stringify({ schemaVersion: 3, marketplaces: {} });
+    for (const locations of [user, project]) {
+      await mkdir(locations.extensionRoot, { recursive: true });
+      await writeFile(locations.stateJsonPath, old);
+    }
+
+    await writeFile(
+      project.baseConfigJsonPath,
+      '{"marketplaces":{"a":{"source":"./a"}},"plugins":{"p@a":{}}}',
+    );
+    const { composition, opts, log } = createResetHarness(cwd, {});
+    const reset = createResetScopes({
+      ...composition,
+      loadState,
+      sweepScope: async (locations, options) => {
+        if (refused && locations.scope === "user") {
+          await writeFile(user.localConfigJsonPath, "{");
+        }
+
+        return sweepScope(locations, options);
+      },
+    });
+    const review = await reviewOf(reset, opts);
+    const results: ResetOutcome[] = [];
+
+    // act
+    await reset({ ...opts, request: confirm(review, results) });
+
+    // assert
+    assert.deepStrictEqual(
+      review.targets.map(({ scope, summary }) => [scope, summary !== undefined]),
+      [
+        ["user", true],
+        ["project", true],
+      ],
+    );
+    assert.strictEqual(await pathExists(project.stateJsonPath), refused);
+    assert.deepStrictEqual(
+      log.filter((item) => item.startsWith("rebuild ")),
+      refused ? [] : ["rebuild user", "rebuild project"],
+    );
+    assert.deepStrictEqual(
+      results[0]?.outcomes.map(({ scope, kind }) => [scope, kind]),
+      refused
+        ? [
+            ["user", "invalid-block"],
+            ["project", "invalid-block"],
+          ]
+        : [],
+    );
+  });
+}
+
+test("a late rebuild error preserves completed rows and the final resync", async (t) => {
+  // arrange
+  const cwd = await hermeticCwd(t);
+  const error = new Error("rebuild failed");
+  const { composition, opts, resyncs } = createResetHarness(
+    cwd,
+    {
+      rebuild: (scope, accumulators) => {
+        accumulators.outcomes.push({ kind: "mp-added", scope, marketplace: "mp" });
+        return Promise.reject(error);
+      },
+    },
+    { scope: "project" },
+  );
+  const reset = createResetScopes({ ...composition, sweepScope });
+  const review = await reviewOf(reset, opts);
+  const results: ResetOutcome[] = [];
+
+  // act
+  const attempt = reset({ ...opts, request: confirm(review, results) });
+
+  // assert
+  await assert.rejects(attempt, error);
+  assert.deepStrictEqual(results, [
+    {
+      stale: false,
+      scopes: [{ scope: "project", effects: new Set(), swept: true, rebuildFinished: false }],
+      outcomes: [{ kind: "mp-added", scope: "project", marketplace: "mp" }],
+      notices: [],
+    },
+  ]);
+  assert.strictEqual(resyncs.length, 2);
+});
 
 /**
  * GEN-02: each scope in `found` reads as of that generation until its sweep

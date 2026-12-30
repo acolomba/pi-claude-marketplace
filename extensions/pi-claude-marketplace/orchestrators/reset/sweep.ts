@@ -14,12 +14,14 @@
 import { rm } from "node:fs/promises";
 import path from "node:path";
 
+import { markerOwnerOf } from "../../bridges/mcp/marker.ts";
 import { checkOwnedMcpServers, unstageAllOwnedMcpServers } from "../../bridges/mcp/unstage.ts";
-import { loadConfig, saveConfig } from "../../persistence/config-io.ts";
+import { loadConfig, saveConfig, isDeclaredEnabled } from "../../persistence/config-io.ts";
 import {
   findLayerMarketplaceGaps,
   hasInvalidConfigLayer,
   loadMergedScopeConfig,
+  mergeScopeConfigs,
 } from "../../persistence/config-merge.ts";
 import { locationsFor } from "../../persistence/locations.ts";
 import { scopeRootsRelation } from "../../persistence/scope-roots.ts";
@@ -39,10 +41,13 @@ import { classifyReadPassThrow } from "../reconcile/apply-outcomes.ts";
 import { leftoverWorkflowsOf, requireWorkflowKeep } from "../workflow-claims.ts";
 
 import { configFromEarlierState, readEarlierState } from "./legacy/earlier-state.ts";
-import { removeFormerWorkflows } from "./legacy/former-workflows.ts";
+import { formerWorkflowArtifactPath, removeFormerWorkflows } from "./legacy/former-workflows.ts";
 import { readLegacyMcpJson, removeLegacyMcpJsonEntries } from "./legacy/mcp-json.ts";
 import {
   clearExtensionRoot,
+  fileIdentity,
+  requireReviewed,
+  reviewRemovals,
   removeOwnedAgents,
   removeRecordedWorkflows,
 } from "./sweep-removals.ts";
@@ -57,9 +62,46 @@ import type { Scope } from "../../shared/types.ts";
 import type { PerEntryOutcome } from "../reconcile/apply-outcomes.ts";
 import type { WorkflowClaims } from "../workflow-claims.ts";
 import type { EarlierStateView } from "./legacy/earlier-state.ts";
-import type { RemovalFailure } from "./sweep-removals.ts";
+import type { RemovalFailure, RemovalTargets, SweepEffect } from "./sweep-removals.ts";
 
 type SweepOptions = Parameters<typeof sweepScope>[1];
+
+/** Facts the browser can display without exposing configuration values or sources. */
+export interface SweepSummary {
+  readonly writesBase: boolean;
+  readonly installed: readonly { id: string; enabled: boolean; version?: string }[];
+  readonly marketplaces: readonly string[];
+  readonly plugins: readonly { id: string; enabled: boolean }[];
+  readonly generated: number;
+  readonly data: number;
+  readonly agents: number;
+  readonly servers: number;
+  readonly workflows: number;
+  readonly keptWorkflows: readonly string[];
+}
+
+/** Comparison data stays inside Reset and expires with its review. */
+export interface SweepReview {
+  readonly summary: SweepSummary;
+  readonly files: RemovalTargets;
+  readonly controls: Awaited<ReturnType<typeof controlFiles>>;
+  readonly current: readonly WorkflowTarget[];
+  readonly former: readonly WorkflowTarget[];
+}
+
+/** A recorded name and the identity of its envelope at review. */
+export interface WorkflowTarget {
+  readonly name: string;
+  readonly target: string;
+  readonly identity: string;
+}
+
+/** Binds one sweep to the review and records each kind of change. */
+export interface Approval {
+  readonly kind: "confirm";
+  readonly expected: SweepReview;
+  readonly effects: Set<SweepEffect>;
+}
 
 /** How the scope roots of a working folder relate (D-SI-01). */
 type RelateScopeRoots = NonNullable<Parameters<typeof sweepScope>[2]>;
@@ -114,6 +156,13 @@ export async function sweepScope(
     readonly outcomes: PerEntryOutcome[];
     readonly mcpConfigNotices: McpConfigNotice[];
     readonly relateWorkflowDirs?: typeof workflowDirsRelation;
+    readonly review?:
+      | Approval
+      | {
+          readonly kind: "preview";
+          readonly afterUser?: boolean;
+          readonly accept: (review: SweepReview) => void;
+        };
   },
   relate: (cwd: string) => Promise<ScopeRootsRelation> = scopeRootsRelation,
 ): Promise<SweepResult | undefined> {
@@ -122,6 +171,13 @@ export async function sweepScope(
     // root, or a project `.pi`, that is a symbolic link refuses the scope
     // before anything follows it.
     await assertPathInside(sweepBoundary(locations), locations.extensionRoot, SWEEP_LABEL);
+    if (options.review?.kind === "preview") {
+      await recheckScopeRoots(options.cwd, relate);
+      const { review } = await inspectScope(locations, options, options.review.afterUser);
+      options.review.accept(review);
+      return UNTOUCHED;
+    }
+
     if (!(await pathExists(locations.extensionRoot))) {
       return await sweepWithoutRoot(locations, options, relate);
     }
@@ -158,6 +214,10 @@ async function sweepWithoutRoot(
   // ISO-05: with no lock to take, the roots are checked again here, before
   // the config read and the first marker-checked removal.
   await recheckScopeRoots(options.cwd, relate);
+  if (options.review?.kind === "confirm") {
+    return sweepReviewed(locations, options, options.review, relate);
+  }
+
   if (configStopsReadPass(await loadMergedScopeConfig(locations))) {
     return UNTOUCHED;
   }
@@ -185,6 +245,10 @@ async function sweepLocked(
   // check runs under the lock, before the first read and the first write, so
   // roots that became one folder since then refuse the scope unchanged.
   await recheckScopeRoots(options.cwd, relate);
+  if (options.review?.kind === "confirm") {
+    return sweepReviewed(locations, options, options.review, relate, assertLockHeld);
+  }
+
   // D-NBC-05: a record the reader refuses throws to `sweepScope`, which
   // reports it before anything is written or removed.
   const view = (await readEarlierState(locations.stateJsonPath)) ?? EMPTY_VIEW;
@@ -264,6 +328,249 @@ async function sweepLocked(
   return swept ? { kind: "swept", view, keptWorkflows } : undefined;
 }
 
+async function controlFiles(locations: ScopedLocations) {
+  const boundary = sweepBoundary(locations);
+  const paths = [
+    locations.extensionRoot,
+    locations.stateJsonPath,
+    locations.baseConfigJsonPath,
+    locations.localConfigJsonPath,
+    locations.mcpAdapterJsonPath,
+    locations.mcpJsonPath,
+    locations.agentsDir,
+  ];
+  await Promise.all(paths.map((target) => assertPathInside(boundary, target, SWEEP_LABEL)));
+  return {
+    root: await fileIdentity(locations.extensionRoot),
+    scope: await fileIdentity(locations.scopeRoot),
+    state: await fileIdentity(locations.stateJsonPath),
+    base: await fileIdentity(locations.baseConfigJsonPath),
+    local: await fileIdentity(locations.localConfigJsonPath),
+    adapter: await fileIdentity(locations.mcpAdapterJsonPath),
+    legacy: await fileIdentity(locations.mcpJsonPath),
+  };
+}
+
+async function workflowTargets(
+  names: readonly string[],
+  resolve: (name: string) => Promise<string>,
+): Promise<WorkflowTarget[]> {
+  return Promise.all(
+    names.map(async (name) => {
+      const target = await resolve(name);
+      return { name, target, identity: await fileIdentity(target) };
+    }),
+  );
+}
+
+async function reviewedWorkflows(
+  locations: ScopedLocations,
+  options: SweepOptions,
+  view: EarlierStateView,
+) {
+  const relate = options.relateWorkflowDirs ?? workflowDirsRelation;
+  const { cwd } = options;
+  const { scope } = locations;
+  const keep = await requireWorkflowKeep(
+    { cwd, scope, names: view.workflowNames, unchanged: "scope" },
+    relate,
+    readOtherScopeClaims,
+  );
+  const disabled = disabledWorkflowsOf(view);
+  const leftovers = await leftoverWorkflowsOf(cwd, scope, disabled, relate, readOtherScopeClaims);
+  const current = await workflowTargets(
+    [...view.workflowNames.filter((name) => !keep.has(name)), ...leftovers],
+    (name) => locations.workflowArtifactPath(name),
+  );
+  const former =
+    scope === "project"
+      ? await workflowTargets([...view.workflowNames, ...disabled], (name) =>
+          formerWorkflowArtifactPath(locations, name),
+        )
+      : [];
+  return { current, former, keep };
+}
+
+function reviewDeclarations(config: ScopeLoadOutcome, view: EarlierStateView) {
+  const projection = projectedConfig(config, view);
+  const base = projection ?? validConfigOf(config.base);
+  const local = validConfigOf(config.local);
+  if (hasInvalidConfigLayer(config) || findLayerMarketplaceGaps(base, local).length > 0) {
+    throw new Error("Fix the scope configuration before Reset.");
+  }
+
+  const merged = mergeScopeConfigs(base, local);
+  const installed = view.marketplaces.flatMap((marketplace) =>
+    marketplace.plugins.map(({ name, enabled, version }) => ({
+      id: `${name}@${marketplace.name}`,
+      enabled,
+      ...(version !== undefined && { version }),
+    })),
+  );
+  const plugins = Object.entries(merged.plugins).map(([id, { entry }]) => ({
+    id,
+    enabled: isDeclaredEnabled(entry),
+  }));
+  return {
+    projection,
+    declarations: {
+      installed,
+      plugins,
+      marketplaces: Object.keys(merged.marketplaces),
+      writesBase: projection !== undefined,
+    },
+  };
+}
+
+async function inspectScope(locations: ScopedLocations, options: SweepOptions, afterUser = false) {
+  const controls = await controlFiles(locations);
+  const view = (await readEarlierState(locations.stateJsonPath)) ?? EMPTY_VIEW;
+  const config = await loadMergedScopeConfig(locations);
+  const { projection, declarations } = reviewDeclarations(config, view);
+  const legacy = await readLegacyMcpJson(locations.mcpJsonPath);
+  const legacyCount = Object.values(legacy?.serverMaps.get("mcpServers") ?? {}).filter(
+    (entry) => markerOwnerOf(entry) !== undefined,
+  ).length;
+  const servers = legacyCount + (await checkOwnedMcpServers(locations));
+  const { current, former, keep } = await reviewedWorkflows(locations, options, view);
+  if (!afterUser && locations.scope === "project" && declaresPlugins(config, projection)) {
+    await requireUserRecords(options.cwd);
+  }
+
+  const files = await reviewRemovals(locations, options.keepData);
+  const summary: SweepSummary = {
+    ...declarations,
+    servers,
+    agents: files.agents.length,
+    generated: files.generated.length,
+    data: files.data.length,
+    keptWorkflows: [...keep],
+    workflows: [...current, ...former].filter(({ identity }) => identity !== "").length,
+  };
+  requireReviewed(await controlFiles(locations), controls);
+  const review: SweepReview = { summary, controls, files, current, former };
+  return { review, projection, legacy, view, keep };
+}
+
+async function removeReviewedWorkflows(
+  locations: ScopedLocations,
+  files: readonly WorkflowTarget[],
+  approval: Approval,
+  former: boolean,
+) {
+  for (const { target, name, identity } of files) {
+    // eslint-disable-next-line no-await-in-loop -- each claim authorizes only the envelope seen at review
+    requireReviewed(await fileIdentity(target), identity);
+    if (identity === "") {
+      continue;
+    }
+
+    // eslint-disable-next-line no-await-in-loop -- record each completed removal before the next can fail
+    const failure = await (former
+      ? removeFormerWorkflows(locations, [name])
+      : removeRecordedWorkflows(locations, [name], new Set()));
+    if (failure !== undefined) {
+      return failure;
+    }
+
+    approval.effects.add("workflow");
+  }
+
+  return undefined;
+}
+
+async function sweepReviewed(
+  locations: ScopedLocations,
+  options: SweepOptions,
+  approval: Approval,
+  relate: RelateScopeRoots,
+  assertLockHeld?: () => void,
+): Promise<SweepResult | undefined> {
+  const { expected, effects } = approval;
+  requireReviewed(assertLockHeld !== undefined, expected.controls.root !== "");
+  const { review, projection, legacy, view, keep } = await inspectScope(locations, options);
+  requireReviewed(review, expected);
+  const { controls, files } = review;
+  const guard = { ...files, effects, assertHeld: () => assertLockHeld?.() };
+  const recheck = async () => {
+    await recheckScopeRoots(options.cwd, relate);
+    requireReviewed(await controlFiles(locations), controls);
+    guard.assertHeld();
+  };
+
+  if (projection !== undefined) {
+    await recheck();
+    requireReviewed(await reviewRemovals(locations, options.keepData), files);
+    requireReviewed(await reviewedWorkflows(locations, options, view), {
+      current: review.current,
+      former: review.former,
+      keep,
+    });
+    requireReviewed(await controlFiles(locations), controls);
+    if (
+      !(await writeConfigFromRecords(
+        locations,
+        projection,
+        options.outcomes,
+        guard.assertHeld,
+        approval,
+      ))
+    ) {
+      return undefined;
+    }
+
+    controls.base = await fileIdentity(locations.baseConfigJsonPath);
+    requireReviewed(await loadConfig(locations.baseConfigJsonPath), {
+      status: "valid",
+      filePath: locations.baseConfigJsonPath,
+      config: projection,
+    });
+  }
+
+  const swept = await runSteps(
+    options.outcomes,
+    locations.scope,
+    [
+      async () => {
+        const failure = await removeOwnedMcpEntries(locations, options.mcpConfigNotices, effects);
+        controls.adapter = await fileIdentity(locations.mcpAdapterJsonPath);
+        return failure;
+      },
+      async () => {
+        const failure = await removeMarkedMcpJsonEntries(
+          locations,
+          legacy,
+          options.mcpConfigNotices,
+        );
+        if (legacy !== undefined && failure === undefined) {
+          effects.add("server");
+        }
+
+        controls.legacy = await fileIdentity(locations.mcpJsonPath);
+        return failure;
+      },
+      async () => {
+        const claims = await reviewedWorkflows(locations, options, view);
+        requireReviewed(claims, { current: review.current, former: review.former, keep });
+        return removeReviewedWorkflows(locations, review.current, approval, false);
+      },
+      () => removeReviewedWorkflows(locations, review.former, approval, true),
+      () => removeOwnedAgents(locations.agentsDir, guard),
+      () => clearExtensionRoot(locations, options.keepData, guard),
+      async () => {
+        if (controls.state !== "") {
+          await rm(locations.stateJsonPath);
+          effects.add("state");
+        }
+
+        return undefined;
+      },
+    ],
+    recheck,
+  );
+  return swept ? { kind: "swept", view, keptWorkflows: keep } : undefined;
+}
+
 /** Whether the rebuild has a plugin to install, from the configs or from the one the records give. */
 function declaresPlugins(config: ScopeLoadOutcome, projection: ScopeConfig | undefined): boolean {
   return [config.merged.plugins, projection?.plugins ?? {}].some(
@@ -334,8 +641,11 @@ async function runSteps(
   outcomes: PerEntryOutcome[],
   scope: Scope,
   steps: readonly SweepStep[],
+  recheck?: () => Promise<void>,
 ): Promise<boolean> {
   for (const step of steps) {
+    // eslint-disable-next-line no-await-in-loop -- check ownership after the previous step and before the next
+    await recheck?.();
     // eslint-disable-next-line no-await-in-loop -- D-NBC-05: each removal finishes before the next, and state.json goes last
     const failure = await step();
     if (failure !== undefined) {
@@ -377,9 +687,11 @@ async function writeConfigFromRecords(
   projection: ScopeConfig,
   outcomes: PerEntryOutcome[],
   assertLockHeld: () => void,
+  approval?: Approval,
 ): Promise<boolean> {
   assertLockHeld();
   if ((await loadConfig(locations.baseConfigJsonPath)).status !== "absent") {
+    requireReviewed(approval, undefined);
     return true;
   }
 
@@ -392,6 +704,7 @@ async function writeConfigFromRecords(
   }
 
   outcomes.push({ kind: "config-written", scope: locations.scope, basename });
+  approval?.effects.add("base");
   return true;
 }
 
@@ -421,9 +734,10 @@ async function checkAdapterMarkers(
 async function removeOwnedMcpEntries(
   locations: ScopedLocations,
   notices: McpConfigNotice[],
+  effects?: Set<SweepEffect>,
 ): Promise<RemovalFailure | undefined> {
   try {
-    const removal = await unstageAllOwnedMcpServers(locations);
+    const removal = await unstageAllOwnedMcpServers(locations, () => effects?.add("server"));
     notices.push(...removal.notices);
     return undefined;
   } catch (error: unknown) {

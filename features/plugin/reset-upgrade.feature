@@ -9,6 +9,33 @@ Feature: Plugin reset upgrade
   Background:
     Given the marketplace "fixtures" is published as a dir source
 
+  Scenario: Reset with an explicit current scope leaves the other generation alone
+    Given the marketplace "fixtures" offers these plugins:
+      | name | version |
+      | demo | 1.0.0   |
+    Given the marketplace "fixtures" is added to the project scope
+    Given the marketplace "fixtures" is added to the user scope
+    Given the user has run "/claude:plugin install demo@fixtures --scope user"
+    Given the plugin "demo@fixtures" has written the file "notes.txt" with the text "Keep this." to its data directory in the user scope
+    Given the installation record of the project scope is rewritten as release "0.23.0" wrote it
+    Given the files of the project scope are remembered
+    When the user runs "/claude:plugin reset --scope user --keep-data"
+    Then the result has these fields:
+      | kind                | reconcile-applied-cascade |
+      | severity            | info                      |
+      | needs reload        | true                      |
+      | tally label         | Reset                     |
+      | tally failures      | 0                         |
+      | tally warnings      | 0                         |
+      | tally success count | 2                         |
+    Then the results list these marketplaces and plugins:
+      | marketplace name | marketplace scope | marketplace status | id            | name | status    | reasons   | scope | version |
+      | fixtures         | user              | added              | demo@fixtures | demo | installed | data kept | user  | 1.0.0   |
+    Then the data directory of "demo@fixtures" in the user scope holds these files:
+      | file      | text       |
+      | notes.txt | Keep this. |
+    Then the files of the project scope are unchanged
+
   Scenario: Reset writes claude-plugins.json from a record that release 0.23.0 wrote and leaves out the plugin installed as a dependency
     Given the marketplace "fixtures" offers these plugins with dependencies:
       | name | version | dependencies |
