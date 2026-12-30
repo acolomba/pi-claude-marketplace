@@ -84,7 +84,13 @@ names='^(Apply (waits until|closes an open|stops when a disable|stops for a chan
 
 Raw logs are under `/var/tmp/pbt/07-12-review-1000/`. The initial audit rejected the unmapped Autoapply message. The shared PN13-layer prefix passed on spike 029 first (`pin.log`). The seven paired routes matched 21 transitions in `/var/tmp/pbt/pi-tui-compare-AptAiI`. They stop before the Pi-only effects above. Both runs exited 0.
 
-The two production runs in `selected.yPd0Df` exited 1 with the seven intended assertion failures and 0 with 126 passing steps. All 28 hooks passed in each run. The candidate from `--record-selected` changed only those seven rows. After grouping the file controls in the test helper, both runs in `selected.m0sSvb` reproduced the same failures, clean steps and byte-identical candidate. The recorded audit passed for 588 adapter examples with 11,490 steps and 25 builtin examples with 482 steps. The audit and comparison self-tests passed six and 40 tests respectively. The 26 control frames are in `/var/tmp/pbt/pi-tui-compare-0eLJ3V`. The updated inventory expects 576 visual cases in 9,208 primary folders plus 16 restored siblings and 14 admission cases outside the matrix. The full runs below remain separate.
+The two production runs in `selected.yPd0Df` exited 1 with the seven intended assertion failures and 0 with 126 passing steps. All 28 hooks passed in each run. The candidate from `--record-selected` changed only those seven rows. After grouping the file controls in the test helper, both runs in `selected.m0sSvb` reproduced the same failures, clean steps and byte-identical candidate. The recorded audit passed for 588 adapter examples with 11,490 steps and 25 builtin examples with 482 steps. The audit and comparison self-tests passed six and 40 tests respectively. The 26 control frames are in `/var/tmp/pbt/pi-tui-compare-0eLJ3V`. The full runs below remain separate.
+
+### CR-02 follow-up
+
+Commit `8e9879bb5` adds PN12-configure. Install app@tools with optional Mode in both scopes. Disable the Project copy and clear the Project declaration. Hold Apply, open Installed and select Configure options for that copy. When Apply removes it, the User page must keep Configure selected. Enter opens the User form with Mode unset. Escape returns to the browser. The Project marketplace is gone.
+
+On Node v26.15.1 the paired route matched Browse, Installed and Marketplaces in `/var/tmp/pbt/pi-tui-compare-cEvPi5`. Only Pi can hold Apply and inspect the form. Use `ids=PN12-configure`, `names='^Apply keeps Configure selected on the remaining User installation$'` and one adapter worker. The reports in `/var/tmp/pbt/07-12-configure-1000/selected.ZELepp` show exit 1 for lost focus at step 20 and exit 0 for all 25 clean steps plus four hooks. The candidate changed only that row. After the focus timing fix at `5c1a77d3a`, the paired replay matched all three transitions in `/var/tmp/pbt/pi-tui-compare-HGUUmM`. The repeat runs in `selected.dKkipE` reproduced the same failure and clean outcome. Their candidate matched the ledger byte for byte. The audit self-test passed six checks. The recorded audit passed for 589 adapter examples with 11,515 steps and 25 builtin examples with 482 steps. The 577 visual cases generate 9,224 primary folders and 16 restored siblings. The 14 admission cases run outside the matrix.
 
 ## Combined verification
 
@@ -346,15 +352,16 @@ console.log(JSON.stringify({ route, example }, null, 2));
 | PN15-version | [Apply keeps a matching version and converges an eligible move](../../../features/plugin/tui/pending.feature#L776) | Pi · 1 | 13 · wider update |
 | PN16 | [Apply changes no activation for a marketplace alone](../../../features/plugin/tui/pending.feature#L810) | Pi · 3 | 11 · false reload |
 | PN12-open | [Apply closes an open marketplace when it removes the record](../../../features/plugin/tui/pending.feature#L841) | Pi · 3 | 10 · lost row |
-| PN13-holder | [Apply stops for a changed destructive plan with a new marketplace holder](../../../features/plugin/tui/pending.feature#L860) | Pi · 1 | 22 · write on cancel |
-| PN13-dependent | [Apply stops for a changed destructive plan with a new dependent](../../../features/plugin/tui/pending.feature#L903) | Pi · 1 | 20 · write on cancel |
-| PN15-config | [Apply keeps a matching plugin and installs a required option without opening Configure](../../../features/plugin/tui/pending.feature#L939) | Pi · 4 | 13 · lost result |
-| PN18 | [Closing during Apply keeps one result](../../../features/plugin/tui/pending.feature#L979) | Shared · 4 | 21 · duplicate result |
-| PN19-install | [Pending reload activates the changes once for a new plugin](../../../features/plugin/tui/pending.feature#L1016) | Shared · 5 | 18 · false reload |
-| PN19-busy | [Pending reload activates the changes once after a busy session](../../../features/plugin/tui/pending.feature#L1055) | Shared · 5 | 18 · lost notice |
-| PN17-failure | [Apply Retry returns to the unfinished scope for review after a failure](../../../features/plugin/tui/pending.feature#L1110) | Shared · 4 | 24 · unchanged enabled |
-| PN17-removal | [Apply Retry returns to the unfinished scope for review with newly destructive work](../../../features/plugin/tui/pending.feature#L1156) | Shared · 4 | 21 · disabled |
-| PN17-done | [Apply Retry returns to the unfinished scope for review when the work is already done](../../../features/plugin/tui/pending.feature#L1204) | Shared · 4 | 18 · lost focus |
+| PN12-configure | [Apply keeps Configure selected on the remaining User installation](../../../features/plugin/tui/pending.feature#L860) | Pi · 3 | 20 · lost focus |
+| PN13-holder | [Apply stops for a changed destructive plan with a new marketplace holder](../../../features/plugin/tui/pending.feature#L924) | Pi · 1 | 22 · write on cancel |
+| PN13-dependent | [Apply stops for a changed destructive plan with a new dependent](../../../features/plugin/tui/pending.feature#L967) | Pi · 1 | 20 · write on cancel |
+| PN15-config | [Apply keeps a matching plugin and installs a required option without opening Configure](../../../features/plugin/tui/pending.feature#L1003) | Pi · 4 | 13 · lost result |
+| PN18 | [Closing during Apply keeps one result](../../../features/plugin/tui/pending.feature#L1043) | Shared · 4 | 21 · duplicate result |
+| PN19-install | [Pending reload activates the changes once for a new plugin](../../../features/plugin/tui/pending.feature#L1080) | Shared · 5 | 18 · false reload |
+| PN19-busy | [Pending reload activates the changes once after a busy session](../../../features/plugin/tui/pending.feature#L1119) | Shared · 5 | 18 · lost notice |
+| PN17-failure | [Apply Retry returns to the unfinished scope for review after a failure](../../../features/plugin/tui/pending.feature#L1174) | Shared · 4 | 24 · unchanged enabled |
+| PN17-removal | [Apply Retry returns to the unfinished scope for review with newly destructive work](../../../features/plugin/tui/pending.feature#L1220) | Shared · 4 | 21 · disabled |
+| PN17-done | [Apply Retry returns to the unfinished scope for review when the work is already done](../../../features/plugin/tui/pending.feature#L1268) | Shared · 4 | 18 · lost focus |
 
 ### plugin-info.feature
 

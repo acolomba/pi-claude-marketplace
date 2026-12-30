@@ -4162,6 +4162,19 @@ cases.push(
     "Pi holds the removal while the marketplace page opens.",
   ),
   route(
+    "PN12-configure",
+    {
+      ...catalog(
+        both,
+        [{ ...app, userConfig: { mode: {} } }],
+        [held(user), held(project, false, app, false)],
+      ),
+      sharedCatalog: "tools",
+    },
+    "X Right Right",
+    "Pi keeps Configure selected on User when Apply removes the disabled Project copy.",
+  ),
+  route(
     "PN13-layer",
     pendingFixture([project], [projectDisable], [app]),
     "X Right Right Right",
@@ -6639,6 +6652,11 @@ const branches = [
     "pending",
     "Apply closes an open marketplace when it removes the record",
     [["PN12-open", [], 10, "lost row"]],
+  ],
+  [
+    "pending",
+    "Apply keeps Configure selected on the remaining User installation",
+    [["PN12-configure", [], 20, "lost focus"]],
   ],
   [
     "pending",

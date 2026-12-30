@@ -2121,6 +2121,7 @@ async function replayEntry(Browser, fixture, size, steps, setup, palette) {
 const onlyInPi = new Set([
   "Apply waits until the browser displays the selected scope",
   "Apply closes an open marketplace when it removes the record",
+  "Apply keeps Configure selected on the remaining User installation",
   "A failed Autoapply message drops Retry when the file already matches",
   "Inherit preserves a Base edit made during the save",
   "Apply keeps a matching version and converges an eligible move",

@@ -1212,6 +1212,7 @@ const lengths = {
   "PN13-swap": 4,
   "PN13-scope": 4,
   "PN12-open": 3,
+  "PN12-configure": 3,
   "PN13-layer": 4,
   "PN13-holder": 1,
   "PN13-dependent": 1,

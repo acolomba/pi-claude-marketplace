@@ -3540,6 +3540,16 @@
     11
   ],
   [
+    "PN12-configure",
+    "adapter",
+    "7a0eabefffa866f3bb7f1f0a25aa99ddd3608a504cadb2d0e18c3f39ad9a6aae",
+    20,
+    "the plugin browser shows these rows:",
+    "lost focus",
+    "plugin/picker.steps.ts:371",
+    25
+  ],
+  [
     "PN13-holder",
     "adapter",
     "0d5dfa7843e7fdab3d94604a738312ebf633f41af67fbba54ae7ea7bd3486ac5",
