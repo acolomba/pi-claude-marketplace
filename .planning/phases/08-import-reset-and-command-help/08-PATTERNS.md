@@ -70,7 +70,7 @@ edge/handlers/plugin/browse-market.ts lines 55–63 wrap nested actions. Preserv
   );
 ```
 
-edge/state-generation-gate.ts lines 22–27 exempt reset, help, marketplace help and reload. Browse currently fails before entry. Provide restricted recovery admission for bare and explicit interactive Browse before normal catalog reads. Verify incompatible stores still refuse ordinary actions, aliased roots still refuse writes and noninteractive behavior stays unchanged.
+edge/state-generation-gate.ts lines 22–27 exempt reset, help, marketplace help and reload. Browse currently fails before entry. Under D-NBC-10, retain the refusal for bare and explicit Browse. Use typed Reset for startup recovery. Test the browser preview when incompatibility develops during an open session. Verify incompatible stores still refuse ordinary actions, aliased roots still refuse writes and noninteractive behavior stays unchanged.
 
 ### Import and Reset
 

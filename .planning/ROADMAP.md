@@ -497,8 +497,43 @@ the same Inherit choice as the prototype’s Autoapply matrix.
   3. Contextual Help and the command reference describe the current keys, flags and return paths. Each actionable entry reaches its working route.
   4. A user following the shipped guide can complete the supported workflows, choose the intended scope and layer, recover from failure and activate the changes. Every route and option has the required comparison and scenario evidence.
 
-**Plans**: TBD
+**Plans**: 15 plans
 **UI hint**: yes
+
+Plans:
+
+**Wave 1**
+- [ ] 08-01-PLAN.md — Trace scoped Import from Claude settings through the registered command.
+
+**Wave 2** *(after the previous wave)*
+- [ ] 08-02-PLAN.md — Import from Settings with All, Project and User.
+
+**Wave 3** *(after the previous wave)*
+- [ ] 08-03-PLAN.md — Keep Import failures, skips, Retry and activation accurate.
+- [ ] 08-04-PLAN.md — Preserve Settings navigation and Reload after Import.
+
+**Wave 4** *(after the previous wave)*
+- [ ] 08-05-PLAN.md — Bind Reset consent to the real targets under the scope locks.
+- [ ] 08-06-PLAN.md — Prove startup refusal and the supported typed recovery.
+
+**Wave 5** *(after the previous wave)*
+- [ ] 08-07-PLAN.md — Preview and confirm a real Reset from Settings.
+
+**Wave 6** *(after the previous wave)*
+- [ ] 08-08-PLAN.md — Recover safely from changing or partially reset scopes.
+- [ ] 08-09-PLAN.md — Keep Reload and tab routes working beside Reset.
+
+**Wave 7** *(after the previous wave)*
+- [ ] 08-10-PLAN.md — Open contextual Help and the current command reference.
+
+**Wave 8** *(after the previous wave)*
+- [ ] 08-11-PLAN.md — Verify every command, contextual shortcut and return path.
+- [ ] 08-12-PLAN.md — Update Settings, Reload, search and pointer journeys for Help.
+- [ ] 08-13-PLAN.md — Verify marketplace, install and out-of-folder callers.
+
+**Wave 9** *(after the previous wave)*
+- [ ] 08-14-PLAN.md — Prove the changed journeys and update the selected evidence ledger.
+- [ ] 08-15-PLAN.md — Walk both guides through setup, recovery and activation.
 
 ## Progress
 
