@@ -98,9 +98,10 @@ Feature: Plugin TUI operations
     When the user presses "Space" while the browser works and sees "Still installing app. Wait for it to finish."
     When the user presses "Right" while the browser works and sees "Installing app…"
     When the user clicks "Changes applied. Reload now ^R" while the browser works and sees "Still installing app. Wait for it to finish."
-    When the user presses "Left" while the browser works and sees "Installing app…"
-    When the user presses "Left" while the browser works and sees "❯ ○ app (available)  @tools  [project]"
-    When the user presses "Left" while the browser works and sees "❯ Autoapply"
+    When the user presses "Right" while the browser works and sees "No pending changes."
+    When the user presses "Enter" while the browser works and sees "Still installing app. Wait for it to finish."
+    When the user presses "Right" while the browser works and sees "❯ ✓ Disabled kit.  [user]"
+    When the user presses "Right" while the browser works and sees "❯ Autoapply"
     When the user presses "Down" while the browser works and sees "❯ Reload now"
     When the user presses "Enter" while the browser works and sees "Still installing app. Wait for it to finish."
     When the pending browser read finishes
