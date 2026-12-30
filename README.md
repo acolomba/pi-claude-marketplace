@@ -287,7 +287,16 @@ The command sets this key in the config:
 }
 ```
 
-To see the value in effect, run `/claude:plugin autoapply` with no value. A new value takes effect at the next load.
+Run `/claude:plugin autoapply` with no value to see which setting takes effect and which file supplies it. The default is **Off**. Changing the setting alone leaves your plugins as they are until the next session or `/reload`.
+
+For example, to turn off Autoapply for your own checkout, set Project Local to `off`. This writes `false`, which overrides `on` in a less specific file. Run the second command to clear that override.
+
+```text
+/claude:plugin autoapply off --scope project --local
+/claude:plugin autoapply inherit --scope project --local
+```
+
+`inherit` removes only the `autoapply` key from the chosen file. If the key is absent, Pi leaves the file alone. Pi does not create a missing file.
 
 ### Scopes and layers
 
@@ -309,7 +318,7 @@ Commands write the base config of the user scope by default. To write the projec
 
 The `pending` and `apply` commands work on both scopes. To limit them to one scope, add `--scope user` or `--scope project`.
 
-Any of the four configs can set `autoapply`. The most specific config that sets it wins. The order is: project local, project base, user local, user base. To set the key in a local config, add `--local` to the `autoapply` command. If a config is not valid, the load applies nothing and reports the config.
+For `autoapply`, Pi uses the first file that sets the key. It looks in Project Local, Project Base, User Local and User Base, in that order. Pi ignores both Project settings until you trust the project. You can still save a project setting. If a file is invalid, Pi identifies it and skips automatic changes. Fix the file before you try again.
 
 ### Version control
 
@@ -496,7 +505,7 @@ Open the browser in Pi's terminal with either command.
 /claude:plugin
 ```
 
-Use Left and Right to switch between **Browse**, **Installed**, **Marketplaces**, **Messages** and **Settings**. Move with Up and Down. Press Enter to open the selected row. If you have no marketplaces, **Bootstrap** adds the official Claude Code marketplace. To add your own, choose **Add marketplace**.
+Use Left and Right to switch between **Browse**, **Installed**, **Marketplaces**, **Pending**, **Messages** and **Settings**. Move with Up and Down. Press Enter to open the selected row. If you have no marketplaces, **Bootstrap** adds the official Claude Code marketplace. To add your own, choose **Add marketplace**.
 
 To search a list, start to type. A plugin must match every word, and quotes turn several words into one phrase. The best match comes first. Press `/` to start again with an empty search. On a list with a search, Esc clears the search first.
 
@@ -509,6 +518,14 @@ Page Up and Page Down move through a long list or text. If Pi runs in fullscreen
 The browser shows a plugin from a git repository as `remote` until you fetch it. Open the plugin and choose **Fetch** to see what it contains. **Install** fetches the plugin first. If it contains a part that Pi does not support, the browser asks you before it installs the rest. **Fetch plugins** on the page of a marketplace fetches all of its plugins. If you have installed a plugin, you can also press Ctrl+A on **Installed** and fetch the plugins of a whole scope. You can use the browser during a fetch, and Ctrl+X cancels it. Plugins that were already fetched stay.
 
 **Messages** keeps the result of each operation until Pi reloads, and shows the command that does the same. If an operation failed and a new attempt can help, its message offers **Retry**. Press Ctrl+L to clear the list. The browser asks you to confirm first.
+
+Open **Pending** to compare your configuration with the installed plugins and marketplaces. Ctrl+S switches between all scopes, **Project** and **User**. The list is read-only. Marks in **Browse** have no effect here. If Pi cannot read a file or has to keep a plugin at its current version, the list explains why.
+
+If there are changes to make, the browser selects **Apply** above the list when you open the tab. Read the whole plan. Return to **Apply** and press Enter to run all the changes for the scopes it names. If the plan changes and Pi asks for another review, read the new list before you press Enter again. **Apply** refreshes the list. If Pi asks you to activate changes, choose **Reload now** or press Ctrl+R. If a plugin still says `requires config`, open **Configure options** on its page.
+
+If you close the browser during **Apply**, the work continues. Open **Messages** to see the result. If a scope failed, **Retry** returns you to **Pending** to review the unfinished work. If Pi cannot refresh the list, fix the reported problem and reopen the browser.
+
+To change Autoapply, open **Settings** and select **Autoapply**. Use the arrows to choose the **User** or **Project** row and the **Base** or **Local** column. Space or Enter cycles through **Inherit**, **On** and **Off**. You can also click the cell. Each change saves immediately. Read **Effective** below the cells to see which setting wins. Esc returns to **Settings**.
 
 Plugins can run code on your computer. Only install plugins you trust. Open a plugin and choose **Install** to see the offered version, what the plugin contains, and what Pi leaves out. Page Up and Page Down scroll this text.
 

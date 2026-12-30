@@ -49,6 +49,21 @@ Run from the repository root with Node v26.15.1, `TMPDIR=/var/tmp/pbt` and `TEST
 
 - The pin passed both paging examples with the new hint checks (`pin-paging.log`). Pi and the paired unit test reproduced the missing hint before the fix (`paging-red.log`, `owner-red.log`, exit 1). The corrected owner test and `npm run test:coverage:direct -- test/edge/browser/plugin-browser.test.ts` exited 0 at full direct coverage. `node scripts/tui-compare.mjs --case PN9-scroll,PN9-scroll-60x20-dark-color,PN9-scroll-100x32-light-color` matched 19, 24 and 19 transitions under `/var/tmp/pbt/pi-tui-compare-WOhsmu`. After adding the two hints, repeat the selected proof for PN9-scroll alone with one worker. The `paging.teSUsK` reports have the expected exit 1 and exit 0. Only the fingerprint and clean step count changed. Step 10 still rejects the wrong range.
 
+## Guide walkthrough
+
+The walkthrough at `3f3fb2ecf` used the production changes in this worktree. Both guides use the same commands, paths and flags. From the repository root run the following on the adapter profile. All nine scenarios, 187 steps and 32 hooks passed. The audit self-test passed six checks. Both commands exited 0. See `walk.log` and `walk-audit.log` in the focused evidence folder.
+
+```sh
+npm run test:cucumber:profile -- --profile adapter --name "^Inherit leaves the chosen|^Autoapply shows the winning|^Apply runs only the displayed" features/plugin/autoapply.feature features/plugin/tui/autoapply.feature features/plugin/tui/pending.feature
+node scripts/tui-browser-cases.mjs --test-audit
+```
+
+1. In AA1 press Left and Enter from Browse. All four cells inherit. The default is Off. Space turns on User Base. Down, Right and Enter turn on Project Local. Press Space once for Off and again for Inherit. User Base now supplies On. The typed Inherit examples check that sibling files, unknown fields and installations survive.
+2. In PN3-project install app@tools in both scopes. Disable it in Project Local and User Base. Press Right three times and Ctrl+S. Review the Project plan and press Enter. Only the Project copy changes. Press Ctrl+S to see User work with Reload now still selected. Press Right twice, Left twice and Enter to apply the User plan.
+3. Check activation separately in the selected reports. PN19-install covers both profiles. PN19-busy keeps the reload request while Pi is busy.
+
+The comparison self-test passed 40 tests and matched 26 control frames in `/var/tmp/pbt/pi-tui-compare-WVqi8F`. The audit of the recorded ledger found 583 adapter examples with 11,432 steps and 25 builtin examples with 482 steps. Both exited 0. The combined runs below require fresh reports.
+
 ## Combined verification
 
 The orchestrator owns the following runs on the merged tree. Every transition outside the recorded focused runs remains unverified until the matching matrix is available.
