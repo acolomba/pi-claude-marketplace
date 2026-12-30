@@ -215,7 +215,7 @@ test("discovers a declared relative path that is itself a skill directory", asyn
   });
 });
 
-test("filters hidden, non-regular, nested-only, linked, and undeclared entries", async (t) => {
+test("follows a linked folder and filters hidden, non-regular, nested-only, and undeclared entries", async (t) => {
   // arrange
   const pluginRoot = await createPluginRoot(t, "skill-discover-filter-");
   const skillsDirectory = path.join(pluginRoot, "skills");
@@ -279,10 +279,11 @@ test("filters hidden, non-regular, nested-only, linked, and undeclared entries",
   // assert
   assert.deepStrictEqual(discovery, {
     discovered: [
+      { sourceName: "linked-directory", generatedName: "acme-linked", skillDir: externalDirectory },
       { sourceName: "opaque", generatedName: "acme-opaque", skillDir: opaqueDirectory },
       { sourceName: "visible", generatedName: "acme-visible", skillDir: visibleDirectory },
     ],
-    skillsByFolderName: new Map(),
+    skillsByFolderName: new Map([["acme-linked-directory", "acme-linked"]]),
     warnings: [],
   });
 });
@@ -952,7 +953,7 @@ describe("commandUpstreamNames", () => {
     // arrange
     const root = await allocateRoot(t);
     const pluginRoot = path.join(root, "plugin");
-    const extra = path.join(root, "extra");
+    const extra = path.join(pluginRoot, "extra");
     await mkdir(path.join(pluginRoot, "commands", "nested"), { recursive: true });
     await mkdir(extra, { recursive: true });
     await writeFile(path.join(pluginRoot, "commands", "deploy.md"), "Deploy.\n");
@@ -969,7 +970,10 @@ describe("commandUpstreamNames", () => {
     const names = await commandUpstreamNames("demo", pluginRoot, ["commands", extra, "missing"]);
 
     // assert
-    assert.deepStrictEqual(names, new Set(["demo:deploy", "demo:review"]));
+    assert.deepStrictEqual(
+      names,
+      new Set(["demo:deploy", "demo:review", "demo:.hidden", "demo:linked"]),
+    );
   });
 
   test("D-CF3-05: names a declared single Markdown file, and no other declared file", async (t) => {
@@ -987,10 +991,11 @@ describe("commandUpstreamNames", () => {
       path.join("cmds", ".hidden.md"),
       path.join("cmds", "notes.txt"),
       path.join("cmds", "linked.md"),
+      "a".repeat(300),
     ]);
 
     // assert
-    assert.deepStrictEqual(names, new Set(["demo:solo"]));
+    assert.deepStrictEqual(names, new Set(["demo:solo", "demo:.hidden", "demo:linked"]));
   });
 
   test("D-CF3-03: names each valid command map key, whatever its source", async (t) => {
@@ -1024,6 +1029,25 @@ describe("commandUpstreamNames", () => {
     assert.deepStrictEqual(names, new Set(["demo:inline", "demo:mapped", "demo:walked"]));
   });
 
+  test("an unreadable declared or mapped file claims no name", async (t) => {
+    // arrange
+    const root = await createPluginRoot(t, "skill-unreadable-command-");
+    const file = path.join(root, "deploy.md");
+    await writeCommand(file);
+    await chmod(file, 0o000);
+
+    // act
+    const names = await commandUpstreamNames(
+      "demo",
+      root,
+      ["deploy.md"],
+      [{ key: "mapped", source: "deploy.md", origin: "manifest" }],
+    );
+
+    // assert
+    assert.deepStrictEqual(names, new Set());
+  });
+
   test("names no file it cannot inspect", async (t) => {
     // arrange
     const root = await mkdtemp(path.join(tmpdir(), "skill-names-"));
@@ -1041,5 +1065,103 @@ describe("commandUpstreamNames", () => {
 
     // assert
     assert.deepStrictEqual(names, new Set());
+  });
+});
+
+test("skips a skill whose frontmatter exceeds 64 KB before naming it", async (t) => {
+  // arrange
+  const pluginRoot = await createPluginRoot(t, "skill-discover-large-");
+  const folder = path.join(pluginRoot, "skills", "slow");
+  await mkdir(folder, { recursive: true });
+  await writeFile(path.join(folder, "SKILL.md"), `---\nname: ${"x".repeat(65536)}\n---`);
+  const resolved = resolvedPlugin(pluginRoot, ["skills"]);
+
+  // act
+  const discovery = await discoverPluginSkills({ pluginName: "acme", resolved });
+
+  // assert
+  assert.deepStrictEqual(discovery, {
+    discovered: [],
+    skillsByFolderName: new Map(),
+    warnings: ['Skipped "slow/SKILL.md" because its frontmatter exceeds 64 KB.'],
+  });
+});
+
+test("names a root skill from the plugin and reads the checked target of its file", async (t) => {
+  // arrange
+  const root = await createPluginRoot(t, "skill-root-");
+  const target = path.join(root, "shared.md");
+  await writeFile(target, "Root skill.\n");
+  await symlink("shared.md", path.join(root, "SKILL.md"));
+  const resolved = resolvedPlugin(root, ["."]);
+
+  // act
+  const discovery = await discoverPluginSkills({ pluginName: "notes", resolved });
+
+  // assert
+  assert.deepStrictEqual(discovery, {
+    discovered: [
+      { sourceName: "notes", generatedName: "notes", skillDir: root, skillFile: target },
+    ],
+    skillsByFolderName: new Map(),
+    warnings: [],
+  });
+});
+
+test("an oversized skill cannot take the folder name of a later skill", async (t) => {
+  // arrange
+  const root = await createPluginRoot(t, "skill-discover-elision-");
+  const skills = path.join(root, "skills");
+  const first = path.join(skills, "acme-lint");
+  const second = path.join(skills, "lint");
+  await mkdir(first, { recursive: true });
+  await writeFile(path.join(first, "SKILL.md"), `---\nname: ${"x".repeat(65536)}\n---`);
+  await writeSkill(second, "lint");
+  const resolved = resolvedPlugin(root, ["skills"]);
+
+  // act
+  const discovery = await discoverPluginSkills({ pluginName: "acme", resolved });
+
+  // assert
+  assert.deepStrictEqual(discovery, {
+    discovered: [{ sourceName: "lint", generatedName: "acme-lint", skillDir: second }],
+    skillsByFolderName: new Map(),
+    warnings: ['Skipped "acme-lint/SKILL.md" because its frontmatter exceeds 64 KB.'],
+  });
+});
+
+test("oversized file, linked, declared and mapped commands leave their skills available", async (t) => {
+  // arrange
+  const root = await createPluginRoot(t, "skill-discover-command-size-");
+  const content = `---\ndescription: ${"x".repeat(65536)}\n---`;
+  const commands = path.join(root, "commands");
+  await mkdir(commands);
+  await writeFile(path.join(commands, "flat.md"), content);
+  await writeFile(path.join(root, "declared.md"), content);
+  await symlink("../declared.md", path.join(commands, "linked.md"));
+  const names = ["declared", "flat", "inline", "linked", "mapped"];
+  await Promise.all(names.map((name) => writeSkill(path.join(root, "skills", name), name)));
+  const resolved = resolvedPlugin(
+    root,
+    ["skills"],
+    ["commands", "declared.md"],
+    [
+      { key: "inline", origin: "manifest", content },
+      { key: "mapped", origin: "manifest", source: "declared.md" },
+    ],
+  );
+
+  // act
+  const discovery = await discoverPluginSkills({ pluginName: "acme", resolved });
+
+  // assert
+  assert.deepStrictEqual(discovery, {
+    discovered: names.map((sourceName) => ({
+      sourceName,
+      generatedName: `acme-${sourceName}`,
+      skillDir: path.join(root, "skills", sourceName),
+    })),
+    skillsByFolderName: new Map(),
+    warnings: [],
   });
 });

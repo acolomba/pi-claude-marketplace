@@ -37,6 +37,7 @@ import {
   fillSkillSource,
   mapLimitsAndAgent,
   parseSkillSourceFrontmatter,
+  resolveSkillRunFields,
   withoutLoneCr,
 } from "../../domain/skill-source-frontmatter.ts";
 import { rewriteMarkdownReferences, rewriteSourceReferences } from "../../domain/skill-tokens.ts";
@@ -306,6 +307,7 @@ async function stageSkill(
   // symlink inside the source tree is preserved as a symlink rather than
   // resolved (which could escape the source tree). errorOnExist=true is a
   // belt-and-braces guard; randomUUID ensures the staging dir is fresh.
+  const sourceFile = path.join(skill.skillDir, "SKILL.md");
   await cp(skill.skillDir, stagedDir, {
     recursive: true,
     dereference: false,
@@ -324,7 +326,7 @@ async function stageSkill(
   // rewrite, the augment and the staged bytes in agreement.
   // The line writers below split on LF alone, so each lone CR becomes one here.
   const source = parseSkillSource(
-    withoutLoneCr(stripBom(await readFile(skillMdPath, "utf8"))),
+    withoutLoneCr(stripBom(await readFile(skill.skillFile ?? sourceFile, "utf8"))),
     skill.generatedName,
   );
   const { parsed } = source;
@@ -341,12 +343,13 @@ async function stageSkill(
       rewriteMarkdownReferences(content, pluginName, context.referenceNames),
       stagedFileDir,
     );
-  let staged: SkillText = parseSkillSourceFrontmatter(
+  const rewritten = parseSkillSourceFrontmatter(
     rewriteSiblingPaths(
       rewriteSourceReferences(source.content, pluginName, context.referenceNames),
       stagedDir,
     ),
   );
+  let staged: SkillText = { ...rewritten, content: resolveSkillRunFields(rewritten) };
   const fill = (text: string): string => substituteClaudeVars(text, skillVars);
 
   // The parseable (gate-1 RETURN) arm applies the SK-3 name rewrite, then
@@ -403,7 +406,10 @@ async function stageSkill(
     pluginData: context.pluginDataDir,
     ...rawHooks,
   });
-  await writeFile(skillMdPath, content, "utf8");
+  // Look up the staged name on disk so even a case variant on a
+  // case-insensitive volume is removed. Never write through a copied link.
+  await rm(skillMdPath, { force: true });
+  await writeFile(skillMdPath, content, { encoding: "utf8", flag: "wx" });
   await rewriteSupportingMarkdown(stagedDir, skillMdPath, rewriteMarkdown);
 
   // PARSE-02 / D-86-04: re-parse the STAGED bytes as a Pi-acceptability
@@ -492,6 +498,7 @@ export async function prepareStageSkills(
     resolved.pluginRoot,
     resolved.componentPaths.commands,
     resolved.componentPaths.commandMap,
+    resolved.boundary,
   );
   const stagingRoot = path.join(locations.skillsStagingDir, randomUUID());
   await mkdir(stagingRoot, { recursive: true });
@@ -538,6 +545,7 @@ export async function prepareStageSkills(
       recorded.push({
         generatedName: skill.generatedName,
         sourcePath: skill.skillDir,
+        ...(skill.skillFile !== undefined && { skillFile: skill.skillFile }),
         targetPath: staged.targetDir,
       });
     }

@@ -2,6 +2,12 @@
 
 ## [Unreleased]
 
+- Pi now finds a plugin's root `SKILL.md`, dot-named commands and linked skills, commands, agents and hooks inside the plugin or its marketplace.
+
+  - The slash menu hides skills and commands with `user-invocable: false`.
+  - Run settings honor YAML aliases and spellings such as `yes` and `off`.
+  - Pi skips skills, commands and agents with more than 64 KB of frontmatter and names each skipped file.
+
 - You can now install and update plugins from npm packages, HTTPS ZIP archives and commands you approve. (#409)
 
 - The fields of `marketplace.json` and `plugin.json` now follow Claude Code's rules, and diagnostics name the field and the rule that failed. (#408)

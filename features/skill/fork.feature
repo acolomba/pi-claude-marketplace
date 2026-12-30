@@ -4,7 +4,7 @@ Feature: Skill fork
   types it or the model reads its file, and the child's result reaches the conversation. A scripted
   model stands in for a real one, and a local marketplace for a published one.
 
-  Scenario: A typed skill that forks with background false runs its body in a pi-subagents child and puts the result in the conversation
+  Scenario Outline: A typed skill that forks with background false runs its body in a pi-subagents child and puts the result in the conversation
     Given pi runs with the scripted model and these companions:
       | companion    |
       | pi-subagents |
@@ -18,7 +18,7 @@ Feature: Skill fork
       name: fork
       description: Summarizes the notes.
       context: fork
-      background: false
+      background: <setting>
       ---
 
       Summarize the notes.
@@ -39,6 +39,13 @@ Feature: Skill fork
       | call | role | text                                       |
       | 2    | user | /skill:demo-fork\n\nThe notes are short.   |
       | 2    | user | And then?                                  |
+
+    Examples:
+      | setting |
+      | false   |
+      | No      |
+      | off     |
+      | 0       |
 
   Scenario: A typed skill that forks runs in the session with a notice when pi-subagents is not loaded
     Given pi runs with the scripted model

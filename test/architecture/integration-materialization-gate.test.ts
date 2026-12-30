@@ -54,6 +54,11 @@ test("MCP-only staging materializes no agent, command, or skill target", async (
     installable: true,
     name: "acme",
     pluginRoot,
+    boundary: {
+      label: "plugin directory and its marketplace directory",
+      pluginRoot,
+      roots: [pluginRoot, scopeRoot],
+    },
     supported: ["skills", "commands", "agents"],
     unsupported: [],
     notes: [],

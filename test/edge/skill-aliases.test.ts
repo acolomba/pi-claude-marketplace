@@ -1909,7 +1909,7 @@ test("creates a plugin-qualified completion when Pi has none", async () => {
   verify(ui);
 });
 
-test("leaves ordinary text, arguments, file completion, and /skill: to Pi", async () => {
+test("leaves ordinary text, arguments and file completion to Pi", async () => {
   // arrange
   const pi = mock<ExtensionAPI>({ exactParams: true, name: "extension API" });
   const ctx = mock<ExtensionContext>({ exactParams: true, name: "context" });
@@ -1953,9 +1953,6 @@ test("leaves ordinary text, arguments, file completion, and /skill: to Pi", asyn
     signal: new AbortController().signal,
   });
   const empty = await provider?.getSuggestions([], 0, 0, { signal: new AbortController().signal });
-  const explicit = await provider?.getSuggestions(["/skill:"], 0, 7, {
-    signal: new AbortController().signal,
-  });
   const argument = await provider?.getSuggestions(["/skill-creator task"], 0, 19, {
     signal: new AbortController().signal,
   });
@@ -1967,7 +1964,6 @@ test("leaves ordinary text, arguments, file completion, and /skill: to Pi", asyn
   // assert
   assert.deepStrictEqual(plain, native);
   assert.deepStrictEqual(empty, native);
-  assert.deepStrictEqual(explicit, native);
   assert.deepStrictEqual(argument, native);
   assert.deepStrictEqual(forcedFile, native);
   assert.strictEqual(provider?.shouldTriggerFileCompletion?.(["/skill:"], 0, 7), false);
@@ -2058,6 +2054,7 @@ async function aliasSuggestions(
   nativeItems: readonly { value: string; label: string; description?: string }[],
   aliases: ReadonlyMap<string, PluginAliasTarget>,
   notUserInvocable: ReadonlySet<string> = new Set(),
+  enableSkillCommands = true,
 ): Promise<unknown> {
   const pi = mock<ExtensionAPI>({ exactParams: true, name: "extension API" });
   const ctx = mock<ExtensionContext>({ exactParams: true, name: "context" });
@@ -2089,6 +2086,12 @@ async function aliasSuggestions(
   when(() => ctx.isProjectTrusted())
     .thenReturn(true)
     .times(1);
+  if (notUserInvocable.size > 0 && nativeItems.length > 0) {
+    when(() => pi.getSettings())
+      .thenReturn({ enableSkillCommands })
+      .times(1);
+  }
+
   const base = {
     getSuggestions: () =>
       Promise.resolve(nativeItems.length === 0 ? null : { items: [...nativeItems], prefix: typed }),
@@ -2188,7 +2191,7 @@ test("D-PG11-09: aliases that replace no row follow Pi's own items in the table'
   });
 });
 
-test("D-RG8-04: the menu leaves out the alias of a skill the user may not type and keeps Pi's own items", async () => {
+test("hides the skill and its alias while offering other matching aliases", async () => {
   // arrange
   const nativeItems = [{ value: "skill:demo-quiet", label: "skill:demo-quiet" }];
 
@@ -2205,27 +2208,83 @@ test("D-RG8-04: the menu leaves out the alias of a skill the user may not type a
 
   // assert
   assert.deepStrictEqual(suggestions, {
-    items: [...nativeItems, { value: "demo:quick", label: "demo:quick" }],
+    items: [{ value: "demo:quick", label: "demo:quick" }],
     prefix: "/demo:qu",
   });
 });
 
-test("D-RG8-04: the menu keeps Pi's own row of a command the user may not type and adds no alias of it", async () => {
+test("keeps other rows when the user types /skill: and adds no aliases", async () => {
   // arrange
+  const ownTemplate = {
+    value: "skill:demo-quiet",
+    label: "skill:demo-quiet",
+    description: "My template.",
+  };
+  const anotherSkill = { value: "skill:demo-quick", label: "skill:demo-quick" };
+
+  // act
+  const suggestions = await aliasSuggestions(
+    "/skill:",
+    [ownTemplate, anotherSkill, { value: "skill:demo-quiet", label: "skill:demo-quiet" }],
+    new Map([["skill:quick", skillAlias("demo-quick")]]),
+    new Set(["skill:demo-quiet"]),
+  );
+
+  // assert
+  assert.deepStrictEqual(suggestions, { items: [ownTemplate, anotherSkill], prefix: "/skill:" });
+});
+
+test("keeps a template that shares a hidden skill's name when Pi offers no skill rows", async () => {
+  // arrange
+  const template = { value: "skill:demo-quiet", label: "skill:demo-quiet" };
+
+  // act
+  const suggestions = await aliasSuggestions(
+    "/skill:",
+    [template],
+    new Map(),
+    new Set(["skill:demo-quiet"]),
+    false,
+  );
+
+  // assert
+  assert.deepStrictEqual(suggestions, { items: [template], prefix: "/skill:" });
+});
+
+test("a hidden command of a plugin named skill leaves the matching skill in the menu", async () => {
+  // arrange
+  const skill = { value: "skill:demo-quiet", label: "skill:demo-quiet", description: "My skill." };
+
+  // act
+  const suggestions = await aliasSuggestions(
+    "/skill:",
+    [{ value: "skill:demo-quiet", label: "skill:demo-quiet" }, skill],
+    new Map(),
+    new Set(["command:skill:demo-quiet"]),
+  );
+
+  // assert
+  assert.deepStrictEqual(suggestions, { items: [skill], prefix: "/skill:" });
+});
+
+test("hides the template and its alias and keeps the extension command with the same name", async () => {
+  // arrange
+  const extension = { value: "demo:hidden", label: "demo:hidden", description: "Extension check." };
   const nativeItems = [
     { value: "demo:hidden", label: "demo:hidden", description: "Runs the hidden check." },
+    extension,
   ];
 
   // act
   const suggestions = await aliasSuggestions(
-    "/demo:h",
+    "/demo:hidden",
     nativeItems,
     new Map([["demo:hush", { kind: "command", name: "demo:hidden", menu: NO_MENU }]]),
-    new Set(["demo:hidden"]),
+    new Set(["command:demo:hidden"]),
   );
 
   // assert
-  assert.deepStrictEqual(suggestions, { items: nativeItems, prefix: "/demo:h" });
+  assert.deepStrictEqual(suggestions, { items: [extension], prefix: "/demo:hidden" });
 });
 
 for (const { title, typed, native, expected, prefix } of [
@@ -2407,5 +2466,23 @@ test("D-RG8-04: a refused alias typed in full gets no row of a longer alias", as
   );
 
   // assert
-  assert.deepStrictEqual(suggestions, { items: nativeItems, prefix: "/fan" });
+  assert.strictEqual(suggestions, null);
 });
+
+for (const token of ["demo:ship", "skill:demo-ship", "ship"]) {
+  test(`Enter on the hidden /${token} cannot submit a longer command`, async () => {
+    // arrange
+    const longer = { value: token + "ping", label: token + "ping" };
+
+    // act
+    const suggestions = await aliasSuggestions(
+      "/" + token,
+      [{ value: token, label: token }, longer].filter((item) => item.value !== "ship"),
+      new Map([["ship", skillAlias("demo-ship")]]),
+      new Set(["command:demo:ship", "skill:demo-ship"]),
+    );
+
+    // assert
+    assert.strictEqual(suggestions, null);
+  });
+}

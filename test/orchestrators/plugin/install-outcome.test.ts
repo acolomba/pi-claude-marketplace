@@ -347,6 +347,11 @@ test("projects the complete empty-plugin summary and preserves a caller pin", as
         name: "empty",
         notes: [],
         pluginRoot: seeded.pluginRoot,
+        boundary: {
+          pluginRoot: seeded.pluginRoot,
+          roots: [seeded.pluginRoot, path.join(environment.cwd, "marketplace")],
+          label: "plugin directory and its marketplace directory",
+        },
         state: "installable",
         supported: [],
         unsupported: [],
@@ -2602,7 +2607,7 @@ test("HSRC-02: stages the hooks of a file that plugin.json names", async (t) => 
   assert.deepStrictEqual(written, SESSION_START_HOOKS.hooks);
 });
 
-test("HSRC-02 / NFR-10: refuses the hooks phase when a named hooks file became a symbolic link after resolution", async (t) => {
+test("HSRC-02 / NFR-10: refuses the hooks phase when a named hooks file becomes a link outside the marketplace after resolution", async (t) => {
   // arrange
   const environment = await createHermeticEnvironment(t, "install-outcome-named-hooks-link-");
   const seeded = await seedPlugin(environment.cwd, {
@@ -2610,7 +2615,7 @@ test("HSRC-02 / NFR-10: refuses the hooks phase when a named hooks file became a
     pluginJson: { hooks: "./extra.json" },
   });
   const namedPath = path.join(seeded.pluginRoot, "extra.json");
-  const targetPath = path.join(seeded.pluginRoot, "target.json");
+  const targetPath = path.join(environment.cwd, "target.json");
   await writeFile(namedPath, JSON.stringify(SESSION_START_HOOKS));
   await writeFile(targetPath, JSON.stringify(SESSION_START_HOOKS));
   const locations = locationsFor("project", environment.cwd);

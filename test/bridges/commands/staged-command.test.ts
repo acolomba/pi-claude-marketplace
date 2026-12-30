@@ -922,7 +922,7 @@ test("propagates Pi's parse error when a repeated malformed block passes the ope
     function (this: string, searchString: string, position?: number) {
       if (this === remainder && searchString === "---") {
         openingChecks += 1;
-        if (openingChecks === 2) {
+        if (openingChecks === 3) {
           return false;
         }
       }
@@ -939,7 +939,7 @@ test("propagates Pi's parse error when a repeated malformed block passes the ope
       assert.ok(error instanceof Error);
       assert.deepStrictEqual(
         { name: error.name, openingChecks },
-        { name: "YAMLParseError", openingChecks: 3 },
+        { name: "YAMLParseError", openingChecks: 4 },
       );
       return true;
     },
@@ -1200,4 +1200,18 @@ test("T-03-01 refuses a rebuilt frontmatter that Pi cannot read back", async (t)
       return true;
     },
   );
+});
+
+test("a malformed block cannot promote an oversized header to a command fork", async (t) => {
+  // arrange
+  const command = await commandWithSource(
+    t,
+    `---\nbad: 'one' two\n---\n---\ncontext: fork\ndescription: ${"z".repeat(65537)}\n---\nBody.`,
+  );
+
+  // act & assert
+  await assert.rejects(buildStagedCommand(command, context), {
+    name: "BridgeStagingError",
+    message: 'Skipped "acme:deploy" because its frontmatter exceeds 64 KB.',
+  });
 });

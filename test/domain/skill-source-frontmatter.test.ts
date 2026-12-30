@@ -3,9 +3,11 @@ import test from "node:test";
 
 import {
   assertLimitsAndAgent,
+  commandSizeWarning,
   fillSkillSource,
   mapLimitsAndAgent,
   parseSkillSourceFrontmatter,
+  resolveSkillRunFields,
   withoutLoneCr,
 } from "../../extensions/pi-claude-marketplace/domain/skill-source-frontmatter.ts";
 import { StagedFrontmatterChangedError } from "../../extensions/pi-claude-marketplace/shared/errors-bridges.ts";
@@ -581,5 +583,128 @@ for (const { title, content, value, message } of [
       assert.match(error.cause.message, message);
       return true;
     });
+  });
+}
+
+for (const { title, source, expected } of [
+  {
+    title: "the name can supply both prose and run fields before installation renames it",
+    source: "name: &x demo\ndescription: *x\nargument-hint: *x\neffort: *x",
+    expected: '"name": "demo"\n"description": "demo"\n"argument-hint": "demo"\n"effort": "demo"',
+  },
+  {
+    title: "keeps aliases of fields that the skill writer leaves alone",
+    source: "name: review\nother: &x demo\neffort: *x",
+    expected: "name: review\nother: &x demo\neffort: *x",
+  },
+  {
+    title: "an explicit context keeps the last anchor on a rewritten name",
+    source: "other: &x fork\nname: &x inline\n? context\n: *x",
+    expected: '"other": "fork"\n"name": "inline"\n"context": "inline"',
+  },
+  {
+    title: "an explicit model exclusion key gets a boolean",
+    source: "? disable-model-invocation\n: YES",
+    expected: '"disable-model-invocation": true',
+  },
+  {
+    title: "a description keeps the text of an anchor on a model exclusion word",
+    source: "name: quiet\ndisable-model-invocation: &flag yes\ndescription: *flag",
+    expected: '"name": "quiet"\n"disable-model-invocation": true\n"description": "yes"',
+  },
+  {
+    title: "materializes aliases before rewriting the skill name",
+    source: "other: &x low\nname: &x high\neffort: *x\nmodel: *x\ncontext: *x\nbackground: *x",
+    expected:
+      '"other": "low"\n"name": "high"\n"effort": "high"\n"model": "high"\n"context": "high"\n"background": "high"',
+  },
+  {
+    title: "keeps a fork agent that uses the only anchor of the name",
+    source: "name: &x Explore\nagent: *x\ndisallowed-tools: &limit Read",
+    expected: '"name": "Explore"\n"agent": "Explore"\n"disallowed-tools": "Read"',
+  },
+  {
+    title: "writes a list of named arguments that an alias supplies",
+    source: "name: &params [source, target]\narguments: *params",
+    expected: '"name": ["source","target"]\n"arguments": ["source","target"]',
+  },
+  {
+    title: "keeps the boolean true on its own line",
+    source: "disable-model-invocation: true",
+    expected: "disable-model-invocation: true",
+  },
+  {
+    title: "writes the boolean Pi needs for model exclusion",
+    source: "disable-model-invocation: YES",
+    expected: "disable-model-invocation: true",
+  },
+  {
+    title: "leaves an explicit agent key to the agent check after substitution",
+    source: "? agent\n: Explore",
+    expected: "? agent\n: Explore",
+  },
+  {
+    title: "keeps explicit keys that need no rewrite",
+    source: "? context\n: fork\ndisable-model-invocation: false",
+    expected: "? context\n: fork\ndisable-model-invocation: false",
+  },
+]) {
+  test(title, () => {
+    // arrange
+    const skill = parseSkillSourceFrontmatter(`---\n${source}\n---\nBody.`);
+
+    // act
+    const resolved = resolveSkillRunFields(skill);
+
+    // assert
+    assert.strictEqual(resolved, `---\n${expected}\n---\nBody.`);
+  });
+}
+
+test("refuses a cyclic alias in a skill run field", () => {
+  // arrange
+  const skill = parseSkillSourceFrontmatter("---\nname: &cycle [*cycle]\narguments: *cycle\n---\n");
+
+  // act & assert
+  assert.throws(() => resolveSkillRunFields(skill), {
+    name: "BridgeStagingError",
+    message: 'Cannot write the YAML alias in the skill field "name".',
+  });
+});
+
+const HUGE_HEADER = `---\ndescription: ${"z".repeat(65537)}\n---\nBody.`;
+const BAD_HEADER = "---\nbad: 'one' two\n---\n";
+for (const { title, source, oversized } of [
+  { title: "accepts plain command bodies", source: "Body.", oversized: false },
+  { title: "accepts a single closed header", source: "---\nname: ok\n---", oversized: false },
+  {
+    title: "accepts a command body after a closed header",
+    source: "---\nname: ok\n---\nBody.",
+    oversized: false,
+  },
+  { title: "accepts an unclosed header", source: "---\nname: ok", oversized: false },
+  {
+    title: "keeps the apparent header after a valid header in the body",
+    source: "---\nname: ok\n---\n" + HUGE_HEADER,
+    oversized: false,
+  },
+  {
+    title: "rejects an oversized promoted header",
+    source: BAD_HEADER + BAD_HEADER + HUGE_HEADER,
+    oversized: true,
+  },
+]) {
+  test(title, () => {
+    // arrange
+    const file = "check.md";
+
+    // act
+    const warning = commandSizeWarning(source, file);
+
+    // assert
+    assert.strictEqual(
+      warning,
+      oversized ? 'Skipped "check.md" because its frontmatter exceeds 64 KB.' : undefined,
+    );
   });
 }

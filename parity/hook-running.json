@@ -212,9 +212,10 @@
     {
       "id": "hook.behavior.linked-hooks-file",
       "capability": "Follows a symbolic link in the path of a hooks file that `plugin.json` names.",
-      "state": "open",
-      "requirement": "PHRN-05",
-      "note": "The extension follows a link at `hooks/hooks.json` that stays inside the plugin. It refuses a link in any other hooks path.",
+      "state": "shipped",
+      "scenarios": [
+        "features/hook/sources.feature :: A named hooks file linked to another plugin in the marketplace runs once"
+      ],
       "claudeCode": "2.1.358",
       "source": "https://code.claude.com/docs/en/plugins/host-marketplace#share-files-within-a-marketplace-with-symlinks"
     },
