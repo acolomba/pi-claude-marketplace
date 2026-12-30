@@ -90,6 +90,40 @@ Feature: Plugin import
       | app-skill/         |                                                                                                                                                                                                                                                                           |
       | app-skill/SKILL.md | ---\nname: app-skill\ndescription: A skill of app 2.0.0.\npi-claude-marketplace: {"names":["app:app-skill","app-skill"],"pluginRoot":"{home}/marketplaces/fixtures/plugins/app","pluginData":"{agent dir}/pi-claude-marketplace/data/tools/app"}\n---\n\nVersion 2.0.0.\n |
 
+  Scenario: Import keeps the good scope when another source cannot be mapped
+    Given the marketplace "fixtures" offers these plugins:
+      | name | version |
+      | app  | 1.0.0   |
+    Given the claude code settings file of the project scope holds this text:
+      """
+      {
+        "enabledPlugins": { "app@fixtures": true },
+        "extraKnownMarketplaces": { "fixtures": { "directory": "{home}/marketplaces/fixtures" } }
+      }
+      """
+    Given the claude code settings file of the user scope holds this text:
+      """
+      {
+        "enabledPlugins": { "app@remote": true },
+        "extraKnownMarketplaces": {
+          "remote": { "source": { "source": "file", "url": "https://example.test/catalog.json" } }
+        }
+      }
+      """
+    Given the files of the user scope are remembered
+    When the user runs "/claude:plugin import"
+    Then the command reports these results:
+      | kind       | severity | needs reload | tally label | tally failures | tally warnings | tally success count | header                        | lines                                                                                                                                                               |
+      | cascade    | info     | true         | Import      | 0              | 0              | 2                   |                               |                                                                                                                                                                     |
+      | diagnostic | warning  | false        |             |                |                |                     | 1 import diagnostic surfaced. | Skipping Claude marketplace "remote" because it has no supported url, github, or directory source (nested file/remote-marketplace.json sources are not importable). |
+    Then the results list these marketplaces and plugins:
+      | marketplace name | marketplace scope | marketplace status | id           | name | version | status    | reasons | scope   |
+      | fixtures         | project           | added              | app@fixtures | app  | 1.0.0   | installed |         | project |
+    Then the installation record of the project scope holds these plugins:
+      | id           | version | enabled |
+      | app@fixtures | 1.0.0   | true    |
+    Then the files of the user scope are unchanged
+
   Scenario: Import replaces an existing hosted marketplace from a changed URL
     Given the marketplace "tools" is published as a hosted source
     Given the marketplace "tools" is added to the user scope
@@ -416,6 +450,11 @@ Feature: Plugin import
     Then the user scope has no installed plugins
 
   Scenario: Importing the project scope reads only the project's claude code settings and changes only the project scope
+    Given a config in scope user and layer local, with this text:
+      """
+      { "schemaVersion": 1, "autoapply": false }
+      """
+    Given the files of the user scope are remembered
     Given the marketplace "fixtures" offers these plugins:
       | name | version |
       | tool | 2.0.0   |
@@ -461,12 +500,18 @@ Feature: Plugin import
       | fixtures | {home}/marketplaces/fixtures |
     Then the "claude-plugins.json" file of the user scope does not exist
     Then the import leaves no installation record in the user scope
+    Then the files of the user scope are unchanged
     When the user reloads pi
     Then the session offers these skills:
       | command           | description            |
       | /skill:tool-skill | A skill of tool 2.0.0. |
 
   Scenario: Importing the user scope reads only the user's claude code settings and changes only the user scope
+    Given a config in scope project and layer local, with this text:
+      """
+      { "schemaVersion": 1, "autoapply": false }
+      """
+    Given the files of the project scope are remembered
     Given the marketplace "fixtures" offers these plugins:
       | name | version |
       | demo | 1.0.0   |
@@ -512,6 +557,7 @@ Feature: Plugin import
       | fixtures | {home}/marketplaces/fixtures |
     Then the "claude-plugins.json" file of the project scope does not exist
     Then the import leaves no installation record in the project scope
+    Then the files of the project scope are unchanged
     When the user reloads pi
     Then the session offers these skills:
       | command           | description            |
