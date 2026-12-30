@@ -330,14 +330,14 @@ Feature: Plugin TUI pending
     Then the plugin browser shows these hints:
       """
       ↑ ↓ scroll · Enter apply
-      PgUp/Dn · ←→ tabs · Esc close
+      PgUp/Dn · ←→ tabs · Esc close · ? help
       """
     When the user presses "Down" in the plugin browser
     Then the list shows the range "2\u201313 of 26"
     Then the plugin browser shows these hints:
       """
       ↑↓ scroll · Home/End
-      PgUp/Dn · ←→ tabs · Esc close
+      PgUp/Dn · ←→ tabs · Esc close · ? help
       """
     When the user turns the wheel down over the plugin browser
     Then the list shows the range "3\u201314 of 26"

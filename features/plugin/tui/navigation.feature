@@ -40,6 +40,8 @@ Feature: Plugin TUI navigation
       Preview a rebuild from the existing configuration
       Reload now
       Reload Pi even when no plugin changes are pending
+      Help
+      Keys, plugin states and the command reference
       """
     When the user presses "Enter Down Right" in the plugin browser
     Then the plugin browser shows these rows:
@@ -64,6 +66,8 @@ Feature: Plugin TUI navigation
       Preview a rebuild from the existing configuration
       Reload now
       Reload Pi even when no plugin changes are pending
+      Help
+      Keys, plugin states and the command reference
       """
     When the user presses "Right" in the plugin browser
     Then the plugin browser shows these rows:
@@ -81,6 +85,8 @@ Feature: Plugin TUI navigation
       Preview a rebuild from the existing configuration
       Reload now
       Reload Pi even when no plugin changes are pending
+      Help
+      Keys, plugin states and the command reference
       """
     When the user presses "Left" in the plugin browser
     Then the plugin browser shows these rows:
@@ -147,6 +153,8 @@ Feature: Plugin TUI navigation
       Preview a rebuild from the existing configuration
       Reload now
       Reload Pi even when no plugin changes are pending
+      Help
+      Keys, plugin states and the command reference
       """
     When the user presses "Tab" in the plugin browser
     Then the plugin browser shows these rows:
@@ -164,6 +172,8 @@ Feature: Plugin TUI navigation
       Preview a rebuild from the existing configuration
       Reload now
       Reload Pi even when no plugin changes are pending
+      Help
+      Keys, plugin states and the command reference
       """
     When the user presses "Shift+Tab" in the plugin browser
     Then the plugin browser shows these rows:

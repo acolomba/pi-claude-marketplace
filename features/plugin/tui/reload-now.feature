@@ -79,11 +79,13 @@ Feature: Plugin TUI reload now
       Preview a rebuild from the existing configuration
       Reload now
       Reload Pi even when no plugin changes are pending
+      Help
+      Keys, plugin states and the command reference
       """
     Then the plugin browser shows these hints:
       """
       ↑ ↓ navigate · Enter select
-      ← → tabs · Esc close
+      ← → tabs · Esc close · ? help
       """
     When the user presses "Ctrl+R" in the plugin browser, which changes nothing
     When the user types "app" in the plugin browser, which changes nothing
@@ -235,7 +237,7 @@ Feature: Plugin TUI reload now
     Then the plugin browser shows these hints:
       """
       ↑ ↓ navigate · Space deselect · i install 2 (1 hidden) · Enter details · type to search
-      ← → tabs · Esc clear search
+      ← → tabs · Esc clear search · ? help
       """
     When the user presses "i" in the plugin browser
     Then the plugin browser shows these rows:
@@ -276,7 +278,7 @@ Feature: Plugin TUI reload now
     Then the plugin browser shows these hints:
       """
       Ctrl+F filters
-      ← → tabs · Esc close
+      ← → tabs · Esc close · ? help
       """
     When the user presses "Left Left" in the plugin browser
     Then the plugin browser shows these rows:

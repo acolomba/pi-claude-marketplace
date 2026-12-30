@@ -135,7 +135,7 @@ Feature: Plugin TUI filters
     Then the plugin browser shows these hints:
       """
       Ctrl+F filters
-      ← → tabs · Esc close
+      ← → tabs · Esc close · ? help
       """
     When the user presses "Right Right Ctrl+S Ctrl+S" in the plugin browser
     Then the plugin browser shows these controls:
@@ -149,7 +149,7 @@ Feature: Plugin TUI filters
     Then the plugin browser shows these hints:
       """
       type to search
-      ← → tabs · Esc close
+      ← → tabs · Esc close · ? help
       """
     When the user presses "Ctrl+S Ctrl+S" in the plugin browser
     When the user types "zzz" in the plugin browser
@@ -191,7 +191,7 @@ Feature: Plugin TUI filters
     Then the plugin browser shows these hints:
       """
       ↑ ↓ navigate · Space toggle · type to search marketplaces
-      Esc back
+      Esc back · ? help
       """
     When the user presses "Up" in the plugin browser
     Then the search field shows "|Search marketplaces…"
@@ -398,14 +398,14 @@ Feature: Plugin TUI filters
     Then the plugin browser shows these hints:
       """
       ↑ ↓ navigate · Space toggle · type to search marketplaces
-      Esc clear search
+      Esc clear search · ? help
       """
     When the user presses "Up" in the plugin browser
     Then the plugin browser marks the row "Clear marketplace selection"
     Then the plugin browser shows these hints:
       """
       ↑ ↓ navigate · Enter select · type to search marketplaces
-      Esc clear search
+      Esc clear search · ? help
       """
     When the user presses "Enter" in the plugin browser
     Then the plugin browser marks the row "Select all marketplaces"
@@ -482,7 +482,7 @@ Feature: Plugin TUI filters
     Then the plugin browser shows these hints:
       """
       Ctrl+F filters
-      ← → tabs · Esc clear search
+      ← → tabs · Esc clear search · ? help
       """
     When the user presses "Ctrl+F End Up" in the plugin browser
     Then the plugin browser marks the row "Select all marketplaces"
@@ -528,7 +528,7 @@ Feature: Plugin TUI filters
     Then the plugin browser shows these hints:
       """
       Ctrl+F filters
-      ← → tabs · Esc close
+      ← → tabs · Esc close · ? help
       """
     When the user presses "Ctrl+F Space Escape" in the plugin browser
     Then the plugin browser shows these controls:

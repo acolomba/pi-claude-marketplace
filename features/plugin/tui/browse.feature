@@ -16,7 +16,7 @@ Feature: Plugin TUI browse
     Then the plugin browser shows these hints:
       """
       Enter select
-      ← → tabs · Esc close
+      ← → tabs · Esc close · ? help
       """
     When the user presses "Right" in the plugin browser
     Then the plugin browser shows these rows:
@@ -37,7 +37,7 @@ Feature: Plugin TUI browse
     Then the plugin browser shows these hints:
       """
       Enter select
-      ← → tabs · Esc close
+      ← → tabs · Esc close · ? help
       """
     When the user presses "Right" in the plugin browser
     Then the plugin browser shows these rows:

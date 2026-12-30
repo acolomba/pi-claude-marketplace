@@ -785,7 +785,7 @@ Feature: Plugin TUI retry
     Then the plugin browser shows these hints:
       """
       Ctrl+F filters
-      ← → tabs · Esc close
+      ← → tabs · Esc close · ? help
       """
 
   Scenario: Retry installs only the rest, with the choices of the first attempt

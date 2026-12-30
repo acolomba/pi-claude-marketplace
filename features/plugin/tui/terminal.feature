@@ -79,6 +79,8 @@ Feature: Plugin TUI terminal
       Preview a rebuild from the existing configuration
       Reload now
       Reload Pi even when no plugin changes are pending
+      Help
+      Keys, plugin states and the command reference
       """
     When the user presses "Escape" in the plugin browser
     Then the plugin picker is closed without a duplicate notice
