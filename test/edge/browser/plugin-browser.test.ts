@@ -464,6 +464,78 @@ for (const page of ["marketplace", "plugin", "pending inspection"]) {
   });
 }
 
+for (const { options, move, expected } of [
+  { options: true, move: false, expected: "Configure options" },
+  { options: false, move: false, expected: "Info" },
+  { options: true, move: true, expected: "Install in Project scope" },
+]) {
+  test("Apply follows the User copy and selects " + expected, async () => {
+    // arrange
+    const job = delayedCommand<Awaited<ReturnType<PluginBrowserOptions["applyPending"]>>>();
+    const info = delayedCommand();
+    const project = market([installed({ status: "disabled" })]);
+    const user = market([installed({ scope: "user" })], { scope: "user" });
+    const configured: Scope[] = [];
+    const view = setup([project, user], {
+      readPending: () => Promise.resolve([pending("project", ["Remove marketplace tools"])]),
+      applyPending: () => job.promise,
+      refresh: () => Promise.resolve([user]),
+      perform: ({ scope }) =>
+        scope === "project"
+          ? Promise.resolve(outcome({ info: optionsInfo("disabled") }))
+          : info.promise,
+      configure({ scope }) {
+        configured.push(scope);
+        return Promise.resolve(undefined);
+      },
+    });
+    const projectPage = await view.press(
+      right,
+      right,
+      right,
+      enter,
+      left,
+      left,
+      enter,
+      down,
+      down,
+      down,
+    );
+
+    // act
+    job.resolve({ lines: [], isError: false, reload: true });
+    await setImmediate();
+    view.browser.handleInput(enter);
+    const waiting = view.screen();
+    if (move) {
+      view.key(up);
+    }
+
+    info.resolve(outcome({ info: options ? optionsInfo() : { ...optionsInfo(), options: [] } }));
+    await setImmediate();
+    view.browser.handleInput(enter);
+    const refreshed = view.screen();
+    const before = [...configured];
+    if (expected === "Configure options") {
+      await view.press(enter);
+    }
+
+    // assert
+    assert.match(projectPage, /❯ Configure options/u);
+    assert.match(waiting, /Scope: +user[\s\S]*❯ Info/u);
+    assert.deepEqual(
+      view.calls.map(({ action, scope }) => [action, scope]),
+      [
+        ["info", "project"],
+        ["info", "user"],
+      ],
+    );
+    assert.deepEqual(before, []);
+    assert.equal(refreshed.split("\n").includes("❯ " + expected), true, refreshed);
+    assert.deepEqual(configured, expected === "Configure options" ? ["user"] : []);
+  });
+}
+
 test("Pending keeps the operation lock across tabs and reports a partial failure once", async () => {
   // arrange
   const job = delayedCommand<Awaited<ReturnType<PluginBrowserOptions["applyPending"]>>>();

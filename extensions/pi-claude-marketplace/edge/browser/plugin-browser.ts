@@ -3339,7 +3339,7 @@ export class PluginBrowser {
       const { view } = session;
       if (view) {
         if (markets) {
-          view.renew(markets, "apply");
+          await view.renewAfterApply(markets);
         } else {
           text += " Could not refresh the browser. Close it and try again.";
           session.amend(id, [text, ...outcome.lines]);
@@ -4466,6 +4466,28 @@ export class PluginBrowser {
 
     this.entries();
     return this.position.id !== id;
+  }
+  /** A surviving copy in another scope needs its own options and components. */
+  private async renewAfterApply(markets: readonly MarketplaceEntry[]): Promise<void> {
+    const detail = this.openDetail();
+    const position = this.positions().find(({ page }) => page === detail);
+    const mark = position && idOf(this.actions(position.page)[position.cursor]);
+    this.renew(markets, "apply");
+    if (
+      !position ||
+      position.page.kind !== "detail" ||
+      position.page.plugin.scope === detail?.plugin.scope
+    ) {
+      return;
+    }
+
+    // Until the new copy answers, an action it might lack gives way to Info.
+    this.markAction(position, mark);
+    const { page, cursor } = position;
+    await this.inspectOpen();
+    // Keep any action the user selected while the inspection was in progress.
+    const selected = position.cursor === cursor ? mark : idOf(this.actions(page)[position.cursor]);
+    this.markAction(position, selected);
   }
   /** Finds a marked action again. On the page of a plugin, Info takes the place of one that is gone. */
   private markAction(position: Position, mark: string | undefined): void {

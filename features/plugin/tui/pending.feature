@@ -857,6 +857,70 @@ Feature: Plugin TUI pending
       """
     Then the project scope holds no marketplace record
 
+  Scenario: Apply keeps Configure selected on the remaining User installation
+    Given the marketplace "tools" is published as a dir source
+    Given the marketplace "tools" offers these plugins:
+      | name | version |
+      | app  | 1.0.0   |
+    Given the published plugin "app" of the marketplace "tools" has the file ".claude-plugin/plugin.json" with this text:
+      """
+      {
+        "name": "app",
+        "version": "1.0.0",
+        "userConfig": {
+          "mode": { "type": "string", "title": "Mode", "description": "The mode." }
+        }
+      }
+      """
+    Given the marketplace "tools" is added to the user scope
+    Given the marketplace "tools" is added to the project scope
+    Given the user has run "/claude:plugin install app@tools --scope user"
+    Given the user has run "/claude:plugin install app@tools --scope project"
+    Given the user has run "/claude:plugin disable app@tools --scope project"
+    Given a config in scope project and layer base, with this text:
+      """
+      {}
+      """
+    When the user opens the plugin picker with "/claude:plugin browse" in pi's terminal
+    When the user presses "Right Right Right" in the plugin browser
+    When the user confirms while the configuration read is pending
+    When the user presses "Left" while the browser works and sees "❯ tools [project]"
+    When the user presses "Left" while the browser works and sees "❯ ◍ app (disabled)  @tools  [project]"
+    When the user presses "Enter" while the browser works and sees "‹ app"
+    When the user presses "Down" while the browser works and sees "❯ Update now"
+    When the user presses "Down" while the browser works and sees "❯ Uninstall"
+    When the user presses "Down" while the browser works and sees "❯ Configure options"
+    When the pending browser read finishes
+    Then the plugin browser shows these rows:
+      """
+      ‹ app
+      Status:       ● installed
+      Marketplace:  tools
+      Scope:        user
+      Version:      1.0.0
+      Components: Skills
+      Disable plugin
+      Update now
+      Reinstall
+      Uninstall
+      ❯ Configure options
+      Install in Project scope
+      Info
+      Changes applied. Reload now ^R
+      """
+    When the user presses enter to open the plugin options
+    Then the plugin options show these rows:
+      """
+      Configure app@tools [user]
+      ❯ Mode (mode) · optional, unset
+      Save
+      The mode.
+      ↑↓ Move · Enter Save · Esc Cancel
+      """
+    When the user presses "Escape" in the plugin options
+    Then the plugin options return to the browser
+    Then the project scope holds no marketplace record
+
   Scenario: Apply stops for a changed destructive plan with a new marketplace holder
     Given the marketplace "tools" is published as a dir source
     Given the marketplace "tools" offers these plugins:
