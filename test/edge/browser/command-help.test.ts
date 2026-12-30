@@ -98,6 +98,40 @@ describe("commandHelp", () => {
     assert.deepStrictEqual(pages, expected);
   });
 
+  for (const verb of ["update", "reinstall"] as const) {
+    test(`distinguishes the bare ${verb} from a named marketplace`, () => {
+      // arrange
+      const expectedScope =
+        "With no target, include both scopes. For one plugin or @<marketplace>, use the Project record if present, otherwise User.";
+
+      // act
+      const scope = commandHelp(verb).at(-1);
+
+      // assert
+      assert.equal(scope, expectedScope);
+    });
+  }
+
+  test("fetch includes both scopes even for a named marketplace", () => {
+    // act
+    const scope = commandHelp("fetch").at(-1);
+
+    // assert
+    assert.equal(scope, "Defaults to both scopes.");
+  });
+
+  test("explains option states for disabled plugins without combining read errors", () => {
+    // act
+    const configure = commandHelp("configure");
+
+    // assert
+    assert.deepStrictEqual(configure, [
+      "/claude:plugin configure [<plugin>@<marketplace> [KEY=VALUE ...]]",
+      "Installed → plugin → Configure options. Type /claude:plugin configure to browse by marketplace. The form masks secrets and keeps unchanged values. Installed and disabled rows can show {invalid options, requires config}. A missing required value after defaults means requires config. Read failures show {unreadable} alone.",
+      "Takes no scope.",
+    ]);
+  });
+
   test("distinguishes filter flags from write choices and inert flags", () => {
     // act
     const install = commandHelp("install").join("\n");

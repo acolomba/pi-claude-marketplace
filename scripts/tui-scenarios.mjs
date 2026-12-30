@@ -1012,6 +1012,8 @@ async function replay(Browser, example, ansiPalette) {
 
 // From these steps on, only Pi can run the scenario.
 const firstOnlyInPi = new Map([
+  // The command heading and flags match. Pi describes its own target resolution and browser paths.
+  ["Help distinguishes flags from browser choices", "the plugin browser shows these rows:"],
   [
     "Reset suggests Apply after a successful sweep and failed rebuild",
     'the published plugin "app" of the marketplace "tools" has an unreadable skill file',

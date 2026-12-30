@@ -315,7 +315,9 @@ function flagValueCompletions(
   headPrefix: string,
 ): AutocompleteItem[] | undefined {
   if (prevToken === "--scope") {
-    return verb === "bootstrap" ? [] : scopeValueCompletions(current, headPrefix);
+    return verb !== null && NO_FLAG_VERBS.has(verb)
+      ? []
+      : scopeValueCompletions(current, headPrefix);
   }
 
   // SCMD-02, ER-F05: the next token is the limit's value, so `[]`, not `null`,

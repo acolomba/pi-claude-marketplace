@@ -319,3 +319,17 @@ Feature: Plugin command completion
     When the user types '/claude:plugin configure demo@fixtures mode="a  b" mo' in pi's terminal and presses "Escape"
     When the user types "" in pi's terminal and presses "Tab"
     Then pi's terminal waits with '/claude:plugin configure demo@fixtures mode="a  b" model=' typed and no menu
+
+  Scenario Outline: Tab offers no scope value for commands without a scope
+    When the user types "/claude:plugin <command> --scope p" in pi's terminal and presses "Tab"
+    Then pi's terminal waits with "/claude:plugin <command> --scope p" typed and no menu
+
+    Examples:
+      | command          |
+      | bootstrap        |
+      | browse           |
+      | reload           |
+      | help             |
+      | configure        |
+      | marketplace help |
+      | market help      |

@@ -101,3 +101,27 @@ Feature: Plugin TUI help
       | 26    | configure                 | configure [<plugin>@<marketplace> [KEY=VALUE ...]]       | none                                                                                   |
       | 27    | help                      | help [marketplace\|search]                               | none                                                                                   |
       | 28    | marketplace help          | marketplace help                                         | none                                                                                   |
+
+  Scenario: Help distinguishes flags from browser choices
+    When the user opens the plugin picker with "/claude:plugin browse" in pi's terminal, 240 columns wide
+    When the user types "?" in the plugin browser
+    When the user presses "Down" 6 times in the plugin browser
+    Then the plugin browser marks the row "update"
+    When the user presses "Enter" in the plugin browser
+    Then the plugin browser describes "/claude:plugin update [<plugin>@<marketplace> | @<marketplace>]" with flags "--map-model --partial --local --scope user|project"
+    Then the plugin browser shows these rows:
+      """
+      ‹ Command help
+      /claude:plugin update [<plugin>@<marketplace> | @<marketplace>]
+      Installed → plugin → Update, or Ctrl+A for a group.
+      --map-model
+      Accepted, but has no effect: an agent runs on the model of its file
+      --partial
+      Allow unsupported components to be omitted. Unavailable plugins still cannot be installed.
+      --local
+      For one plugin, use Local. For a group, include only plugins declared in Local and their dependencies. Neither file changes.
+      --scope user|project
+      With no target, include both scopes. For one plugin or @<marketplace>, use the Project record if present, otherwise User.
+      """
+    When the user presses "Escape Escape Escape" in the plugin browser
+    Then the plugin picker is closed without a duplicate notice

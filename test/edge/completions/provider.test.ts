@@ -322,6 +322,11 @@ test("TC-1 offers reload beside reinstall (RELOADCMD-D1)", async (t) => {
 
 for (const prefix of [
   "reload -",
+  "browse --scope ",
+  "reload --scope p",
+  "help --scope ",
+  "marketplace help --scope ",
+  "market help --scope u",
   "configure -",
   "configure held@hub -",
   "configure held@hub mode=slow --sc",
