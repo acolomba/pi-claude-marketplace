@@ -97,6 +97,7 @@
 // adds keep the marketplace path's rule and probe on every GitHub clone; each
 // add's note rides its outcome.
 
+import { optionFields } from "../../domain/source.ts";
 import { isDeclaredEnabled } from "../../persistence/config-io.ts";
 import { loadMergedScopeConfig } from "../../persistence/config-merge.ts";
 import { locationsFor } from "../../persistence/locations.ts";
@@ -434,6 +435,7 @@ async function applyMarketplaceAdds(
       scope: op.scope,
       cwd: opts.cwd,
       rawSource: op.source,
+      ...optionFields(op.options),
       completionCache: opts.completionCache,
       notifications: { mode: "orchestrated" },
       ...(op.configSource === "local" && { local: true }),

@@ -1830,8 +1830,7 @@ test("warns about a plugin whose marketplace declares no supported source and re
   const { cwd } = await createHermeticScopes(t, "unmappable");
   const { ctx, notifications, verifyBoundary } = createNotificationBoundary(2);
   const unmappableDiagnosticMessage =
-    'Skipping Claude marketplace "unknown-mp" because it has no supported url, github, ' +
-    "or directory source (nested file/remote-marketplace.json sources are not importable).";
+    'Skipping Claude marketplace "unknown-mp" because its source is missing, invalid, or unsupported.';
   const expectedResult: ClaudeImportExecutionResult = {
     ...emptyImportResult(),
     diagnostics: [
@@ -6704,8 +6703,7 @@ for (const { diagnostics, entry, recordedName, title } of [
         code: "unmappable-marketplace-source",
         marketplace: "recorded-mp",
         message:
-          'Skipping Claude marketplace "recorded-mp" because it has no supported url, github, ' +
-          "or directory source (nested file/remote-marketplace.json sources are not importable).",
+          'Skipping Claude marketplace "recorded-mp" because its source is missing, invalid, or unsupported.',
         scope: "project",
         severity: "warning",
       },
@@ -7645,5 +7643,51 @@ test("remembers only listed optional plugins turned off in the same scope with a
     (JSON.parse(await readFile(user.baseConfigJsonPath, "utf8")) as { plugins: unknown }).plugins,
     { "app@mp": {}, "user@mp": { enabled: false } },
   );
+  verifyBoundary();
+});
+
+test("keeps checkout options when adding one marketplace and repairing another", async (t) => {
+  // arrange
+  const { cwd, project } = await createHermeticScopes(t, "import-options");
+  const { ctx, verifyBoundary } = createNotificationBoundary(1);
+  const options = { path: "catalog/team.json", sparsePaths: ["catalog", "plugins/team"] };
+  const calls: unknown[] = [];
+  const extraKnownMarketplaces = {
+    first: { source: { source: "github", repo: "acme/first", ...options } },
+    second: { source: { source: "github", repo: "acme/second", ...options } },
+  };
+  const second = recordedMarketplace({
+    name: "second",
+    scope: "project",
+    source: { kind: "github", raw: "acme/second", owner: "acme", repo: "second", ...options },
+  });
+
+  // act
+  await importClaudeSettings({
+    ctx,
+    run: runWithNothingLoaded(),
+    cwd,
+    deps: collaborators({
+      addMarketplace: (request) => {
+        calls.push({ source: request.rawSource, options: request.options });
+        return Promise.resolve(addedOutcome("first"));
+      },
+      loadSettings: () => Promise.resolve(claudeSettings({ extraKnownMarketplaces })),
+      loadState: () => Promise.resolve(recordedState([second])),
+    }),
+    hooksRouting: createHooksRouting(createHooksRuntime(), { readHooksJson }),
+    selectedScopes: ["project"],
+  });
+
+  // assert
+  assert.deepStrictEqual(calls, [{ source: "acme/first", options }]);
+  assert.deepStrictEqual(JSON.parse(await readFile(project.baseConfigJsonPath, "utf8")), {
+    schemaVersion: 1,
+    marketplaces: {
+      first: { source: "acme/first", options },
+      second: { source: "acme/second", options },
+    },
+    plugins: {},
+  });
   verifyBoundary();
 });

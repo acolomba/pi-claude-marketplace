@@ -18,6 +18,8 @@
 // `EntityErrorRow` compact lines per CMC-34.
 
 import { addMarketplace } from "../../../orchestrators/marketplace/add.ts";
+import { notifyUsageError } from "../../../shared/notification-dispatch.ts";
+import { tokenizeArgs } from "../../args.ts";
 import { marketplaceUsage } from "../../router.ts";
 
 import { openMarketplaceCommand } from "./shared.ts";
@@ -27,11 +29,42 @@ import type { EdgeDeps } from "../../types.ts";
 
 const USAGE = marketplaceUsage("add");
 
+// Keep the original quotes around the source when removing the directory list.
+function extractSparsePaths(args: string): { args: string; sparsePaths?: string[] } {
+  const tokens = tokenizeArgs(args);
+  const flag = tokens.find((token) => token.value === "--sparse");
+  if (flag === undefined) {
+    return { args };
+  }
+
+  const sparsePaths: string[] = [];
+  let end = flag.end;
+  for (const token of tokens.slice(tokens.indexOf(flag) + 1)) {
+    if (token.value.startsWith("--")) {
+      break;
+    }
+
+    sparsePaths.push(token.value);
+    end = token.end;
+  }
+
+  return { args: args.slice(0, flag.start) + args.slice(end), sparsePaths };
+}
+
 export function makeAddHandler(
   deps: Pick<EdgeDeps, "completionCache" | "gitOps" | "installMissingDependencies">,
 ): SubcommandHandler {
   return async (args, ctx, run): Promise<void> => {
-    const opened = openMarketplaceCommand(args, ctx, run, {
+    const sparse = extractSparsePaths(args);
+    if (sparse.sparsePaths?.length === 0) {
+      notifyUsageError(ctx, run, {
+        message: "--sparse requires at least one directory.",
+        usage: USAGE,
+      });
+      return;
+    }
+
+    const opened = openMarketplaceCommand(sparse.args, ctx, run, {
       usage: USAGE,
       positionalName: "source",
       positionalLabel: "Source",
@@ -46,6 +79,7 @@ export function makeAddHandler(
       scope: opened.scope ?? "user",
       cwd: ctx.cwd,
       rawSource: opened.source,
+      ...(sparse.sparsePaths !== undefined && { options: { sparsePaths: sparse.sparsePaths } }),
       completionCache: deps.completionCache,
       gitOps: deps.gitOps,
       installMissingDependencies: deps.installMissingDependencies,

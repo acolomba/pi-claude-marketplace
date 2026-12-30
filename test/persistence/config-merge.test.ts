@@ -108,6 +108,28 @@ const mergeCases = [
     },
   },
   {
+    name: "a local URL cannot inherit the base catalog header command",
+    baseConfig: {
+      marketplaces: {
+        tools: {
+          source: "https://example.org/team.json",
+          options: { headersHelper: "mint" },
+          autoupdate: true,
+        },
+      },
+    },
+    localConfig: { marketplaces: { tools: { source: "https://other.example/team.json" } } },
+    expectedConfig: {
+      marketplaces: {
+        tools: {
+          entry: { source: "https://other.example/team.json", autoupdate: true },
+          source: "local",
+        },
+      },
+      plugins: {},
+    },
+  },
+  {
     name: "keeps equal keys once in stable base-first order",
     baseConfig: {
       marketplaces: {

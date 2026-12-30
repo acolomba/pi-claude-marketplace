@@ -1462,6 +1462,11 @@ test("offers the marketplace add flags under the market alias", async (t) => {
       description:
         "Write to the local config (claude-plugins.local.json), not the base config (claude-plugins.json)",
     },
+    {
+      label: "--sparse",
+      value: "market add --sparse ",
+      description: "Check out only the named git directories",
+    },
   ]);
 });
 

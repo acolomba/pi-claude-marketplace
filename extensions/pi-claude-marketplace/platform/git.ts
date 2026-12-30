@@ -58,7 +58,6 @@ import type { GitProcess, GitRequest, GitResult, SshRun, SystemGitProcess } from
  * local-lane reads of upstream's marketplace submodule selection.
  *
  * NOT exposed:
- *   - sparse checkout (PRD §11 deferred)
  *   - an auth surface beyond the optional `opts.auth` bundle, the
  *     `GitAuthBundle` declared in this module. git asks the user's
  *     credential helpers itself; the bundle decides what an auth failure
@@ -113,6 +112,8 @@ export interface CloneOptions {
    * the pin ladder checks its commit out afterwards.
    */
   noCheckout?: boolean;
+  /** Set the cone before git writes the first work tree. */
+  sparsePaths?: readonly string[];
   /**
    * D-SG-36, upstream `GHi`: pass `--recurse-submodules --shallow-submodules`
    * in place of `--no-recurse-submodules`, so the clone also fills every
@@ -617,6 +618,27 @@ export async function clone(
     },
     gitProcess,
   );
+  if (opts.sparsePaths !== undefined) {
+    await gitProcess.run({
+      subcommand: "sparse-checkout",
+      lane: "local",
+      cwd: opts.dir,
+      options: ["set", "--cone"],
+      operands: opts.sparsePaths,
+      timeoutMs: gitTimeoutMs(),
+    });
+    // A pinned clone writes its tree only after checking the commit.
+    if (opts.commitPin === undefined) {
+      await gitProcess.run({
+        subcommand: "read-tree",
+        lane: "local",
+        cwd: opts.dir,
+        options: ["-u", "--reset"],
+        operands: ["HEAD"],
+        timeoutMs: gitTimeoutMs(),
+      });
+    }
+  }
 }
 
 /** C5, D-SG-36: the options of a depth-1 clone. */
@@ -627,7 +649,7 @@ function shallowCloneOptions(opts: CloneOptions): readonly string[] {
     ...(opts.recurseSubmodules === true
       ? ["--recurse-submodules", "--shallow-submodules"]
       : ["--no-recurse-submodules"]),
-    ...(opts.noCheckout === true ? ["--no-checkout"] : []),
+    ...(opts.noCheckout === true || opts.sparsePaths !== undefined ? ["--no-checkout"] : []),
     ...(opts.ref === undefined ? [] : [`--branch=${opts.ref}`]),
     ...(opts.singleBranch === true ? ["--single-branch"] : []),
   ];

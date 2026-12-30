@@ -12,6 +12,11 @@ import { readFile } from "node:fs/promises";
 
 import { isPlainObject } from "../../../bridges/mcp/marker.ts";
 import { assertSafeName, isReservedRecordKey } from "../../../domain/name.ts";
+import {
+  marketplaceOptions,
+  optionFields,
+  type MarketplaceOptions,
+} from "../../../domain/source.ts";
 import { STATE_SCHEMA_VERSION, storedGeneration } from "../../../persistence/state-io.ts";
 import { errorMessage } from "../../../shared/errors.ts";
 import { ownValue } from "../../../shared/own-key.ts";
@@ -29,6 +34,7 @@ export interface EarlierStateView {
   readonly marketplaces: readonly {
     readonly name: string;
     readonly sourceText: string;
+    readonly options?: MarketplaceOptions;
     readonly plugins: readonly {
       readonly name: string;
       readonly enabled: boolean;
@@ -123,7 +129,7 @@ export function configFromEarlierState(
   const marketplaces = Object.fromEntries(
     kept.map((marketplace): [string, MarketplaceConfigEntry] => [
       marketplace.name,
-      { source: marketplace.sourceText },
+      { source: marketplace.sourceText, ...optionFields(marketplace.options) },
     ]),
   );
   const plugins = Object.fromEntries(
@@ -212,8 +218,10 @@ function readMarketplace(name: string, record: unknown, refuse: Refuse): Earlier
   const plugins = Object.entries(
     optionalObject(marketplace, "plugins", ` of ${label}`, refuse),
   ).map(([pluginName, pluginRecord]) => readPlugin(pluginName, pluginRecord, label, refuse));
+  const options = marketplaceOptions(ownValue(marketplace, "source"));
   return {
     name,
+    ...optionFields(Object.keys(options).length > 0 ? options : undefined),
     sourceText:
       sourceText(ownValue(marketplace, "source")) ?? refuse(`${label} has no source text`),
     plugins,

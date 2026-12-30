@@ -943,3 +943,30 @@ test("D-SG-39: on system git, fetches the plugin's submodule and asks the host f
     },
   );
 });
+
+test("a sparse checkout never reads or fetches submodules", async (t) => {
+  // arrange
+  const dir = await cloneWith(t, PLUGIN_MANIFEST);
+  const git = gitFor(dir);
+
+  // act
+  await runMarketplaceSubmoduleStep(git.gitOps, { dir, source: { sparsePaths: ["plugins"] } });
+
+  // assert
+  assert.deepStrictEqual(recordedCalls(git.state.calls), {});
+});
+
+test("the custom catalog selects submodules even when there is no default catalog", async (t) => {
+  // arrange
+  const dir = await cloneWith(t);
+  await writeIn(dir, "catalog/tools.json", PLUGIN_MANIFEST);
+  const git = gitFor(dir);
+
+  // act
+  await runMarketplaceSubmoduleStep(git.gitOps, { dir, source: { path: "catalog/tools.json" } });
+
+  // assert
+  assert.deepStrictEqual(git.state.calls.updateSubmodules, [
+    { dir, lane: "network", select: ["plugins/a"] },
+  ]);
+});

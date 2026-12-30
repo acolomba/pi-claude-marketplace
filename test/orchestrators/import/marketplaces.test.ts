@@ -80,7 +80,7 @@ test("buildClaudeImportPlan builds a complete mixed user plan with ordered diagn
             code: "unmappable-marketplace-source",
             marketplace: "missing",
             message:
-              'Skipping Claude marketplace "missing" because it has no supported url, github, or directory source (nested file/remote-marketplace.json sources are not importable).',
+              'Skipping Claude marketplace "missing" because its source is missing, invalid, or unsupported.',
             scope: "user",
             severity: "warning",
           },
@@ -108,7 +108,7 @@ test("buildClaudeImportPlan builds a complete mixed user plan with ordered diagn
         code: "unmappable-marketplace-source",
         marketplace: "missing",
         message:
-          'Skipping Claude marketplace "missing" because it has no supported url, github, or directory source (nested file/remote-marketplace.json sources are not importable).',
+          'Skipping Claude marketplace "missing" because its source is missing, invalid, or unsupported.',
         scope: "user",
         severity: "warning",
       },
@@ -299,7 +299,7 @@ test("buildClaudeImportPlan diagnoses malformed nested marketplace payloads", ()
             code: "unmappable-marketplace-source",
             marketplace: "bad-url",
             message:
-              'Skipping Claude marketplace "bad-url" because it has no supported url, github, or directory source (nested file/remote-marketplace.json sources are not importable).',
+              'Skipping Claude marketplace "bad-url" because its source is missing, invalid, or unsupported.',
             scope: "user",
             severity: "warning",
           },
@@ -307,7 +307,7 @@ test("buildClaudeImportPlan diagnoses malformed nested marketplace payloads", ()
             code: "unmappable-marketplace-source",
             marketplace: "bad-github",
             message:
-              'Skipping Claude marketplace "bad-github" because it has no supported url, github, or directory source (nested file/remote-marketplace.json sources are not importable).',
+              'Skipping Claude marketplace "bad-github" because its source is missing, invalid, or unsupported.',
             scope: "user",
             severity: "warning",
           },
@@ -315,7 +315,7 @@ test("buildClaudeImportPlan diagnoses malformed nested marketplace payloads", ()
             code: "unmappable-marketplace-source",
             marketplace: "bad-directory",
             message:
-              'Skipping Claude marketplace "bad-directory" because it has no supported url, github, or directory source (nested file/remote-marketplace.json sources are not importable).',
+              'Skipping Claude marketplace "bad-directory" because its source is missing, invalid, or unsupported.',
             scope: "user",
             severity: "warning",
           },
@@ -323,7 +323,7 @@ test("buildClaudeImportPlan diagnoses malformed nested marketplace payloads", ()
             code: "unmappable-marketplace-source",
             marketplace: "file",
             message:
-              'Skipping Claude marketplace "file" because it has no supported url, github, or directory source (nested file/remote-marketplace.json sources are not importable).',
+              'Skipping Claude marketplace "file" because its source is missing, invalid, or unsupported.',
             scope: "user",
             severity: "warning",
           },
@@ -331,7 +331,7 @@ test("buildClaudeImportPlan diagnoses malformed nested marketplace payloads", ()
             code: "unmappable-marketplace-source",
             marketplace: "unknown",
             message:
-              'Skipping Claude marketplace "unknown" because it has no supported url, github, or directory source (nested file/remote-marketplace.json sources are not importable).',
+              'Skipping Claude marketplace "unknown" because its source is missing, invalid, or unsupported.',
             scope: "user",
             severity: "warning",
           },
@@ -371,7 +371,7 @@ test("buildClaudeImportPlan diagnoses malformed nested marketplace payloads", ()
         code: "unmappable-marketplace-source",
         marketplace: "bad-url",
         message:
-          'Skipping Claude marketplace "bad-url" because it has no supported url, github, or directory source (nested file/remote-marketplace.json sources are not importable).',
+          'Skipping Claude marketplace "bad-url" because its source is missing, invalid, or unsupported.',
         scope: "user",
         severity: "warning",
       },
@@ -379,7 +379,7 @@ test("buildClaudeImportPlan diagnoses malformed nested marketplace payloads", ()
         code: "unmappable-marketplace-source",
         marketplace: "bad-github",
         message:
-          'Skipping Claude marketplace "bad-github" because it has no supported url, github, or directory source (nested file/remote-marketplace.json sources are not importable).',
+          'Skipping Claude marketplace "bad-github" because its source is missing, invalid, or unsupported.',
         scope: "user",
         severity: "warning",
       },
@@ -387,7 +387,7 @@ test("buildClaudeImportPlan diagnoses malformed nested marketplace payloads", ()
         code: "unmappable-marketplace-source",
         marketplace: "bad-directory",
         message:
-          'Skipping Claude marketplace "bad-directory" because it has no supported url, github, or directory source (nested file/remote-marketplace.json sources are not importable).',
+          'Skipping Claude marketplace "bad-directory" because its source is missing, invalid, or unsupported.',
         scope: "user",
         severity: "warning",
       },
@@ -395,7 +395,7 @@ test("buildClaudeImportPlan diagnoses malformed nested marketplace payloads", ()
         code: "unmappable-marketplace-source",
         marketplace: "file",
         message:
-          'Skipping Claude marketplace "file" because it has no supported url, github, or directory source (nested file/remote-marketplace.json sources are not importable).',
+          'Skipping Claude marketplace "file" because its source is missing, invalid, or unsupported.',
         scope: "user",
         severity: "warning",
       },
@@ -403,7 +403,7 @@ test("buildClaudeImportPlan diagnoses malformed nested marketplace payloads", ()
         code: "unmappable-marketplace-source",
         marketplace: "unknown",
         message:
-          'Skipping Claude marketplace "unknown" because it has no supported url, github, or directory source (nested file/remote-marketplace.json sources are not importable).',
+          'Skipping Claude marketplace "unknown" because its source is missing, invalid, or unsupported.',
         scope: "user",
         severity: "warning",
       },
@@ -452,7 +452,7 @@ test("buildClaudeImportPlan diagnoses nonobject and unsupported flat entries", (
             code: "unmappable-marketplace-source",
             marketplace: "array",
             message:
-              'Skipping Claude marketplace "array" because it has no supported url, github, or directory source (nested file/remote-marketplace.json sources are not importable).',
+              'Skipping Claude marketplace "array" because its source is missing, invalid, or unsupported.',
             scope: "project",
             severity: "warning",
           },
@@ -460,7 +460,7 @@ test("buildClaudeImportPlan diagnoses nonobject and unsupported flat entries", (
             code: "unmappable-marketplace-source",
             marketplace: "null",
             message:
-              'Skipping Claude marketplace "null" because it has no supported url, github, or directory source (nested file/remote-marketplace.json sources are not importable).',
+              'Skipping Claude marketplace "null" because its source is missing, invalid, or unsupported.',
             scope: "project",
             severity: "warning",
           },
@@ -468,7 +468,7 @@ test("buildClaudeImportPlan diagnoses nonobject and unsupported flat entries", (
             code: "unmappable-marketplace-source",
             marketplace: "string",
             message:
-              'Skipping Claude marketplace "string" because it has no supported url, github, or directory source (nested file/remote-marketplace.json sources are not importable).',
+              'Skipping Claude marketplace "string" because its source is missing, invalid, or unsupported.',
             scope: "project",
             severity: "warning",
           },
@@ -476,7 +476,7 @@ test("buildClaudeImportPlan diagnoses nonobject and unsupported flat entries", (
             code: "unmappable-marketplace-source",
             marketplace: "flat-url",
             message:
-              'Skipping Claude marketplace "flat-url" because it has no supported url, github, or directory source (nested file/remote-marketplace.json sources are not importable).',
+              'Skipping Claude marketplace "flat-url" because its source is missing, invalid, or unsupported.',
             scope: "project",
             severity: "warning",
           },
@@ -484,7 +484,7 @@ test("buildClaudeImportPlan diagnoses nonobject and unsupported flat entries", (
             code: "unmappable-marketplace-source",
             marketplace: "bad-github",
             message:
-              'Skipping Claude marketplace "bad-github" because it has no supported url, github, or directory source (nested file/remote-marketplace.json sources are not importable).',
+              'Skipping Claude marketplace "bad-github" because its source is missing, invalid, or unsupported.',
             scope: "project",
             severity: "warning",
           },
@@ -492,7 +492,7 @@ test("buildClaudeImportPlan diagnoses nonobject and unsupported flat entries", (
             code: "unmappable-marketplace-source",
             marketplace: "bad-source",
             message:
-              'Skipping Claude marketplace "bad-source" because it has no supported url, github, or directory source (nested file/remote-marketplace.json sources are not importable).',
+              'Skipping Claude marketplace "bad-source" because its source is missing, invalid, or unsupported.',
             scope: "project",
             severity: "warning",
           },
@@ -500,7 +500,7 @@ test("buildClaudeImportPlan diagnoses nonobject and unsupported flat entries", (
             code: "unmappable-marketplace-source",
             marketplace: "missing",
             message:
-              'Skipping Claude marketplace "missing" because it has no supported url, github, or directory source (nested file/remote-marketplace.json sources are not importable).',
+              'Skipping Claude marketplace "missing" because its source is missing, invalid, or unsupported.',
             scope: "project",
             severity: "warning",
           },
@@ -550,7 +550,7 @@ test("buildClaudeImportPlan diagnoses nonobject and unsupported flat entries", (
         code: "unmappable-marketplace-source",
         marketplace: "array",
         message:
-          'Skipping Claude marketplace "array" because it has no supported url, github, or directory source (nested file/remote-marketplace.json sources are not importable).',
+          'Skipping Claude marketplace "array" because its source is missing, invalid, or unsupported.',
         scope: "project",
         severity: "warning",
       },
@@ -558,7 +558,7 @@ test("buildClaudeImportPlan diagnoses nonobject and unsupported flat entries", (
         code: "unmappable-marketplace-source",
         marketplace: "null",
         message:
-          'Skipping Claude marketplace "null" because it has no supported url, github, or directory source (nested file/remote-marketplace.json sources are not importable).',
+          'Skipping Claude marketplace "null" because its source is missing, invalid, or unsupported.',
         scope: "project",
         severity: "warning",
       },
@@ -566,7 +566,7 @@ test("buildClaudeImportPlan diagnoses nonobject and unsupported flat entries", (
         code: "unmappable-marketplace-source",
         marketplace: "string",
         message:
-          'Skipping Claude marketplace "string" because it has no supported url, github, or directory source (nested file/remote-marketplace.json sources are not importable).',
+          'Skipping Claude marketplace "string" because its source is missing, invalid, or unsupported.',
         scope: "project",
         severity: "warning",
       },
@@ -574,7 +574,7 @@ test("buildClaudeImportPlan diagnoses nonobject and unsupported flat entries", (
         code: "unmappable-marketplace-source",
         marketplace: "flat-url",
         message:
-          'Skipping Claude marketplace "flat-url" because it has no supported url, github, or directory source (nested file/remote-marketplace.json sources are not importable).',
+          'Skipping Claude marketplace "flat-url" because its source is missing, invalid, or unsupported.',
         scope: "project",
         severity: "warning",
       },
@@ -582,7 +582,7 @@ test("buildClaudeImportPlan diagnoses nonobject and unsupported flat entries", (
         code: "unmappable-marketplace-source",
         marketplace: "bad-github",
         message:
-          'Skipping Claude marketplace "bad-github" because it has no supported url, github, or directory source (nested file/remote-marketplace.json sources are not importable).',
+          'Skipping Claude marketplace "bad-github" because its source is missing, invalid, or unsupported.',
         scope: "project",
         severity: "warning",
       },
@@ -590,7 +590,7 @@ test("buildClaudeImportPlan diagnoses nonobject and unsupported flat entries", (
         code: "unmappable-marketplace-source",
         marketplace: "bad-source",
         message:
-          'Skipping Claude marketplace "bad-source" because it has no supported url, github, or directory source (nested file/remote-marketplace.json sources are not importable).',
+          'Skipping Claude marketplace "bad-source" because its source is missing, invalid, or unsupported.',
         scope: "project",
         severity: "warning",
       },
@@ -598,7 +598,7 @@ test("buildClaudeImportPlan diagnoses nonobject and unsupported flat entries", (
         code: "unmappable-marketplace-source",
         marketplace: "missing",
         message:
-          'Skipping Claude marketplace "missing" because it has no supported url, github, or directory source (nested file/remote-marketplace.json sources are not importable).',
+          'Skipping Claude marketplace "missing" because its source is missing, invalid, or unsupported.',
         scope: "project",
         severity: "warning",
       },
@@ -868,7 +868,7 @@ test("MIM-02 / D-PL6-01: diagnoses an extra entry no enabled plugin names when i
     code: "unmappable-marketplace-source",
     marketplace: "remote",
     message:
-      'Skipping Claude marketplace "remote" because it has no supported url, github, or directory source (nested file/remote-marketplace.json sources are not importable).',
+      'Skipping Claude marketplace "remote" because its source is missing, invalid, or unsupported.',
     scope: "project",
     severity: "warning",
   } as const;
@@ -1008,4 +1008,111 @@ test("IMP-05: marks only the official marketplace an enabled plugin names as the
     { scope: "user", marketplace: "team", source: "acme/team" },
     { scope: "user", marketplace: "extra", source: "./extra" },
   ]);
+});
+
+test("keeps the catalog and checkout fields of each source kind", () => {
+  // arrange
+  const checkout = { path: "catalog/team.json", sparsePaths: ["catalog", "plugins/team"] };
+  const headers = { Authorization: "Bearer example" };
+  const settings = {
+    name: "tools",
+    owner: { name: "Acme" },
+    plugins: [{ name: "demo", source: { source: "github", repo: "acme/demo" } }],
+  };
+  const extraKnownMarketplaces = {
+    hub: { source: { source: "github", repo: "acme/hub", ref: "stable", ...checkout, headers } },
+    repo: { source: { source: "git", url: "https://example.org/repo.git", ...checkout } },
+    hosted: {
+      source: {
+        source: "url",
+        url: "https://example.org/catalog.json",
+        headers,
+        headersHelper: "get-headers",
+        useStoredHeaders: true,
+        ...checkout,
+      },
+    },
+    tools: { source: { source: "settings", ...settings } },
+    other: { source: { source: "settings", name: "other", plugins: [] } },
+    file: { source: { source: "file", path: "/opt/market.json" } },
+    relative: { source: { source: "file", path: "team/catalog.json" } },
+  };
+
+  // act
+  const plan = buildClaudeImportPlan([
+    { scope: "user", settings: { enabledPlugins: {}, extraKnownMarketplaces } },
+  ]);
+
+  // assert
+  assert.deepStrictEqual(plan.scopes[0]?.marketplacesToEnsure, [
+    { scope: "user", marketplace: "hub", source: "acme/hub@stable", options: checkout },
+    {
+      scope: "user",
+      marketplace: "repo",
+      source: "https://example.org/repo.git",
+      options: checkout,
+    },
+    {
+      scope: "user",
+      marketplace: "hosted",
+      source: "https://example.org/catalog.json",
+      options: { headers, headersHelper: "get-headers" },
+    },
+    {
+      scope: "user",
+      marketplace: "tools",
+      source: "https://settings.invalid/tools.json",
+      options: { settings },
+    },
+    {
+      scope: "user",
+      marketplace: "other",
+      source: "https://settings.invalid/other.json",
+      options: { settings: { name: "other", plugins: [] } },
+    },
+    { scope: "user", marketplace: "file", source: "/opt/market.json" },
+    { scope: "user", marketplace: "relative", source: "./team/catalog.json" },
+  ]);
+});
+
+test("skips invalid catalog declarations without printing their fields", () => {
+  // arrange
+  const extraKnownMarketplaces = {
+    hub: { source: { source: "github", repo: "acme/hub", sparsePaths: [3] } },
+    hosted: {
+      source: {
+        source: "url",
+        url: "https://example.org/catalog.json",
+        headers: { Authorization: ["secret"] },
+      },
+    },
+    wrongHost: {
+      source: {
+        source: "url",
+        url: "https://example.org/repo.git",
+        headers: { Authorization: "secret" },
+      },
+    },
+    mismatch: { source: { source: "settings", name: "other", plugins: [] } },
+    invalid: { source: { source: "settings", name: "invalid", plugins: {} } },
+    empty: { source: { source: "file", path: "" } },
+  };
+
+  // act
+  const plan = buildClaudeImportPlan([
+    { scope: "user", settings: { enabledPlugins: {}, extraKnownMarketplaces } },
+  ]);
+
+  // assert
+  assert.deepStrictEqual(plan.scopes[0]?.marketplacesToEnsure, []);
+  assert.deepStrictEqual(
+    plan.diagnostics,
+    Object.keys(extraKnownMarketplaces).map((marketplace) => ({
+      scope: "user",
+      marketplace,
+      severity: "warning",
+      code: "unmappable-marketplace-source",
+      message: `Skipping Claude marketplace "${marketplace}" because its source is missing, invalid, or unsupported.`,
+    })),
+  );
 });

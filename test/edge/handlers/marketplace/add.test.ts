@@ -107,7 +107,8 @@ type DescribedCloneCall = Omit<GitCloneCall, "auth"> & {
 };
 
 /** Written out by hand; never read back off the module under test. */
-const USAGE = "Usage: /claude:plugin marketplace add <source> [--scope user|project] [--local]";
+const USAGE =
+  "Usage: /claude:plugin marketplace add <source> [--scope user|project] [--local] [--sparse <paths...>]";
 
 const URL_SOURCE = "https://gitlab.example.com/team/alpha#main";
 const CLONE_URL = "https://gitlab.example.com/team/alpha";
@@ -648,3 +649,49 @@ for (const mode of ["json", "rpc"] as const) {
     });
   }
 }
+
+test("checks out the directories after --sparse and keeps the scope that follows them", async (t) => {
+  // arrange
+  const { cwd, sourceTree, gitProcessRuns } = await createHermeticScope(t, "sparse");
+  const { ctx, notifications, verifyBoundary } = createNotificationBoundary(1, {
+    value: cwd,
+    reads: 1,
+  });
+  const git = createGitPort(sourceTree);
+  const addHandler = makeAddHandler(createAddDeps(git.gitOps));
+
+  // act
+  await addHandler(
+    `${URL_SOURCE} --sparse .claude-plugin 'team plugins' --scope project`,
+    ctx,
+    runWithNothingLoaded(),
+  );
+
+  // assert
+  assert.deepStrictEqual(notifications, [{ message: PROJECT_ADDED_ROW }]);
+  assert.deepStrictEqual(
+    git.state.calls.clone.map((call) => describeClone(call, stagingRootFor("project", cwd))),
+    [{ ...ALPHA_CLONE, sparsePaths: [".claude-plugin", "team plugins"] }],
+  );
+  assert.strictEqual(gitProcessRuns(), 0);
+  verifyBoundary();
+});
+
+test("rejects --sparse without a directory before cloning", async (t) => {
+  // arrange
+  const { sourceTree, gitProcessRuns } = await createHermeticScope(t, "empty-sparse");
+  const { ctx, notifications, verifyBoundary } = createNotificationBoundary(1);
+  const git = createGitPort(sourceTree);
+  const addHandler = makeAddHandler(createAddDeps(git.gitOps));
+
+  // act
+  await addHandler(`${URL_SOURCE} --sparse`, ctx, runWithNothingLoaded());
+
+  // assert
+  assert.deepStrictEqual(notifications, [
+    { message: `--sparse requires at least one directory.\n\n${USAGE}`, severity: "error" },
+  ]);
+  assert.deepStrictEqual(git.state.calls.clone, []);
+  assert.strictEqual(gitProcessRuns(), 0);
+  verifyBoundary();
+});

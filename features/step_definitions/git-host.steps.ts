@@ -742,3 +742,15 @@ Then(
     assert.deepStrictEqual(await credentialStoreLines(this), []);
   },
 );
+
+Then(
+  "the git host receives these catalog credentials:",
+  function (this: ScenarioWorld, table: DataTable) {
+    const rows = this.requestHeadersOfLastCommand().map(({ path, headers }) => [
+      path,
+      headers.authorization,
+      headers["x-registry"],
+    ]);
+    assert.deepStrictEqual([["path", "authorization", "registry"], ...rows], table.raw());
+  },
+);

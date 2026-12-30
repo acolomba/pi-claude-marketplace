@@ -141,18 +141,18 @@
     {
       "id": "cli.option.plugin-dir",
       "capability": "Loads a plugin from a folder or a `.zip` file for one session, with no install, so that an author can try it.",
-      "state": "open",
-      "requirement": "PSRK-05",
+      "state": "declined",
       "claudeCode": "2.1.358",
-      "source": "https://code.claude.com/docs/en/plugins/cli-reference#flags-that-load-a-plugin-for-one-session"
+      "source": "https://code.claude.com/docs/en/plugins/cli-reference#flags-that-load-a-plugin-for-one-session",
+      "decision": "D-CPL18-01"
     },
     {
       "id": "cli.option.plugin-url",
       "capability": "Downloads a plugin as a `.zip` file from a web address and loads it for one session, with no install.",
-      "state": "open",
-      "requirement": "PSRK-05",
+      "state": "declined",
       "claudeCode": "2.1.358",
-      "source": "https://code.claude.com/docs/en/plugins/cli-reference#flags-that-load-a-plugin-for-one-session"
+      "source": "https://code.claude.com/docs/en/plugins/cli-reference#flags-that-load-a-plugin-for-one-session",
+      "decision": "D-CPL18-01"
     },
     {
       "id": "cli.plugin.configure",
@@ -504,7 +504,8 @@
         "features/marketplace/ssh-source.feature :: Adding a marketplace from a git@host:path address clones it over ssh",
         "features/marketplace/hosted-source.feature :: Adding a hosted marketplace downloads its catalog once",
         "features/marketplace/url-source.feature :: Adding a url marketplace clones it from the git host",
-        "features/plugin/import.feature :: Importing settings that declare a <source form> marketplace at a <ref kind> adds it at that ref"
+        "features/plugin/import.feature :: Importing settings that declare a <source form> marketplace at a <ref kind> adds it at that ref",
+        "features/marketplace/add.feature :: Adding a marketplace with --sparse checks out only the selected directories"
       ],
       "limits": [
         {
@@ -512,7 +513,6 @@
           "requirement": "PLDG-09"
         }
       ],
-      "note": "The option `--sparse` waits with the rows `marketplace.source.<kind>.sparsePaths`.",
       "claudeCode": "2.1.358",
       "source": "https://code.claude.com/docs/en/plugins/cli-reference#plugin-marketplace-add"
     },

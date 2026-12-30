@@ -150,3 +150,49 @@ Feature: Marketplace hosted source update
       | severity                | info                                           |
       | needs reload            | false                                          |
     Then the git host receives no request
+
+  Scenario: A hosted marketplace refresh sends the imported headers and lets the helper replace one
+    Given the marketplace "tools" is published as a hosted source
+    Given the claude code settings file of the user scope holds this text:
+      """
+      {
+        "extraKnownMarketplaces": {
+          "tools": {
+            "source": {
+              "source": "url",
+              "url": "https://{git host}/acme/tools/marketplace.json",
+              "headers": { "Authorization": "old", "X-Registry": "stored-marker" },
+              "headersHelper": "echo '{\"authorization\":\"Bearer private-marker\"}'"
+            }
+          }
+        }
+      }
+      """
+    Given the user has run "/claude:plugin import --scope user"
+    When the user runs "/claude:plugin marketplace update tools --scope user"
+    Then the results list these marketplaces and plugins:
+      | marketplace name | marketplace scope | marketplace status | marketplace reasons |
+      | tools            | user              | skipped            | up-to-date          |
+    Then the git host receives these catalog credentials:
+      | path                         | authorization         | registry      |
+      | /acme/tools/marketplace.json | Bearer private-marker | stored-marker |
+    Then no result of the command contains "stored-marker"
+    Then no result of the command contains "private-marker"
+
+  Scenario: A marketplace refresh reads an inline catalog without a request
+    Given the claude code settings file of the user scope holds this text:
+      """
+      {
+        "extraKnownMarketplaces": {
+          "tools": {
+            "source": { "source": "settings", "name": "tools", "plugins": [] }
+          }
+        }
+      }
+      """
+    Given the user has run "/claude:plugin import --scope user"
+    When the user runs "/claude:plugin marketplace update tools --scope user"
+    Then the results list these marketplaces and plugins:
+      | marketplace name | marketplace scope | marketplace status | marketplace reasons |
+      | tools            | user              | skipped            | up-to-date          |
+    Then the git host receives no request

@@ -299,7 +299,7 @@ test("AUTH-09 / D-SG-39: orchestrators/marketplace/submodule-step.ts puts no cre
 const REQUEST_CREDENTIAL_MEMBER =
   /\b(?:headers|credentials|authorization|cookie)\s*:|[{,]\s*(?:headers|credentials)\s*[,}]|["'`](?:authorization|cookie)["'`]|\.(?:credentials|authorization|cookie)\b/i;
 
-test("AUTH-09 / D-PL5-07: platform/hosted-manifest-fetch.ts sends no header, credential, or cookie", async () => {
+test("AUTH-09 / D-CPL18-03: hosted downloads send only the configured headers on the original origin", async () => {
   const absPath = path.join(REPO_ROOT, HOSTED_MANIFEST_FETCH_FILE);
   const exists = await access(absPath).then(
     () => true,
@@ -316,10 +316,24 @@ test("AUTH-09 / D-PL5-07: platform/hosted-manifest-fetch.ts sends no header, cre
     /\bfetch\(/,
     `D-07-03: ${HOSTED_MANIFEST_FETCH_FILE} calls no fetch, so this scan passes over nothing. Re-aim it at the module that downloads a hosted catalog.`,
   );
+  // Only the caller's header set can enter the chain. Once a hop drops it,
+  // even a redirect back to the original host must keep it absent.
+  const allowed = [
+    "readonly headers: Headers | undefined;",
+    "...(chain.headers !== undefined && { headers: chain.headers }),",
+    "headers: next.origin === target.origin ? chain.headers : undefined,",
+    "redirects: 0, headers, signal: AbortSignal.timeout(DOWNLOAD_TIMEOUT_MS),",
+  ];
+  let rest = stripped.replaceAll(/\s+/gu, " ");
+  for (const fragment of allowed) {
+    assert.ok(rest.includes(fragment), fragment);
+    rest = rest.replace(fragment, "");
+  }
+
   assert.doesNotMatch(
-    stripped,
+    rest,
     REQUEST_CREDENTIAL_MEMBER,
-    `AUTH-09 / D-PL5-07 violation: ${HOSTED_MANIFEST_FETCH_FILE} names a request header, credential, or cookie`,
+    `AUTH-09 / D-CPL18-03 violation: ${HOSTED_MANIFEST_FETCH_FILE} names a request header, credential, or cookie`,
   );
 });
 

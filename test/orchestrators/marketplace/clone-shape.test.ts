@@ -1,5 +1,5 @@
 import assert from "node:assert/strict";
-import { mkdir, writeFile } from "node:fs/promises";
+import { mkdir, symlink, writeFile } from "node:fs/promises";
 import path from "node:path";
 import { test, type TestContext } from "node:test";
 
@@ -8,6 +8,7 @@ import {
   GitCommandError,
   MarketplaceCommitRefusedError,
 } from "../../../extensions/pi-claude-marketplace/shared/errors.ts";
+import { SymlinkRefusedError } from "../../../extensions/pi-claude-marketplace/shared/path-safety.ts";
 import { createGitOpsFake, recordedCalls } from "../../platform/git-ops-fake.ts";
 import { createGitTestDirectory } from "../../platform/git-test-repository.ts";
 
@@ -247,4 +248,51 @@ test("D-SG-39, D-SG-40: a refused commit runs no submodule step", async (t) => {
     clone: [{ dir, url: HTTPS_URL, commitPin: { blobFilter: true } }],
     checkoutPinnedCommit: [{ dir, sha: PINNED }],
   });
+});
+
+for (const ref of ["main", PINNED]) {
+  test(`passes the chosen sparse folders to the clone of ${ref}`, async () => {
+    // arrange
+    const git = gitFor();
+    const source = { path: "catalog/tools.json", sparsePaths: ["catalog", "plugins"] };
+
+    // act
+    await cloneMarketplaceCheckout({
+      gitOps: git.gitOps,
+      dir: STAGING,
+      url: HTTPS_URL,
+      ref,
+      source,
+    });
+
+    // assert
+    assert.deepStrictEqual(git.state.calls.clone, [
+      {
+        dir: STAGING,
+        url: HTTPS_URL,
+        sparsePaths: ["catalog", "plugins"],
+        ...(ref === PINNED
+          ? { commitPin: { blobFilter: true } }
+          : { ref: "main", singleBranch: true }),
+      },
+    ]);
+  });
+}
+
+test("a custom catalog cannot follow a link outside the checkout", async (t) => {
+  // arrange
+  const git = gitFor();
+  const dir = await createGitTestDirectory(t, { boundary: "local" });
+  await symlink("..", path.join(dir, "catalog"), "dir");
+
+  // act & assert
+  await assert.rejects(
+    cloneMarketplaceCheckout({
+      gitOps: git.gitOps,
+      dir,
+      url: HTTPS_URL,
+      source: { path: "catalog/tools.json" },
+    }),
+    SymlinkRefusedError,
+  );
 });

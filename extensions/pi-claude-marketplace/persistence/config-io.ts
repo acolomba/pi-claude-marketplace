@@ -32,6 +32,7 @@ import { readFile } from "node:fs/promises";
 import Type from "typebox";
 import { Compile } from "typebox/compile";
 
+import { MARKETPLACE_OPTIONS } from "../domain/source.ts";
 import { atomicWriteJson } from "../shared/atomic-json.ts";
 import { errorMessage } from "../shared/errors.ts";
 import { assertPathInside } from "../shared/path-safety.ts";
@@ -44,6 +45,7 @@ import { assertPathInside } from "../shared/path-safety.ts";
  */
 const MARKETPLACE_CONFIG_ENTRY_SCHEMA = Type.Object({
   source: Type.String(),
+  options: Type.Optional(MARKETPLACE_OPTIONS),
   autoupdate: Type.Optional(Type.Boolean()),
 });
 

@@ -4237,10 +4237,9 @@ test(
       const originalJoin = path.join.bind(path);
       t.mock.method(path, "join", (...segments: string[]) => {
         if (
-          segments.length === 3 &&
+          segments.length === 2 &&
           segments[0]?.endsWith(`${path.sep}sources${path.sep}valid-marketplace`) === true &&
-          segments[1] === ".claude-plugin" &&
-          segments[2] === "marketplace.json"
+          segments[1] === `.claude-plugin${path.sep}marketplace.json`
         ) {
           // eslint-disable-next-line @typescript-eslint/only-throw-error -- this failure proves the inner unknown-throw normalizer after rename.
           throw stateMutationFailure;
@@ -8257,4 +8256,58 @@ test("D-PL2-11: a refused dependency install raises the add's notification to er
       },
     ]);
   });
+});
+
+test("a custom catalog is read in staging and recorded under the final clone", async () => {
+  await withTmpScope(async ({ cwd, locations }) => {
+    // arrange
+    const { gitOps } = createGitOps({
+      fixtureSourceDir: fixtureMarketplaceDir("invalid-manifest"),
+      onClone: (dir) => writeFile(path.join(dir, "tools.json"), VALID_MANIFEST_JSON),
+    });
+    const snapshot: ExtensionState = { schemaVersion: STATE_SCHEMA_VERSION, marketplaces: {} };
+    const source = parseAddableSource("acme/mp");
+    assert.strictEqual(source.kind, "github");
+
+    // act
+    await addMarketplaceToState({
+      state: snapshot,
+      locations,
+      source: { ...source, path: "tools.json" },
+      cwd,
+      removalOps: createRemovalOps(),
+      gitOps,
+      gitHubSsh: userSsh("configured"),
+    });
+
+    // assert
+    const cloneDir = await locations.sourceCloneDir("valid-marketplace");
+    assert.strictEqual(
+      snapshot.marketplaces["valid-marketplace"]?.manifestPath,
+      path.join(cloneDir, "tools.json"),
+    );
+  });
+});
+
+test("checkout selection is confined to repository sources", () => {
+  const options = { sparsePaths: ["src"] };
+  assert.deepEqual(parseAddableSource("acme/tools", "command-line", options), {
+    kind: "github",
+    owner: "acme",
+    repo: "tools",
+    raw: "acme/tools",
+    ...options,
+  });
+  assert.throws(
+    () => parseAddableSource("./tools", undefined, options),
+    /Invalid marketplace source options/,
+  );
+  assert.throws(
+    () => parseAddableSource("https://example.org/tools.json", undefined, options),
+    /Invalid marketplace source options/,
+  );
+  assert.throws(
+    () => parseAddableSource("acme/tools", undefined, { path: "../outside" }),
+    /Invalid marketplace source options/,
+  );
 });

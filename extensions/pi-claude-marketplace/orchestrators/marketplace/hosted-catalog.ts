@@ -15,9 +15,16 @@ import {
   catalogMarketplaceNameRefusal,
   reservedMarketplaceNameRefusal,
 } from "../../domain/name.ts";
+import { locationsFor } from "../../persistence/locations.ts";
+import { marketplaceHeaders } from "../../persistence/secrets-io.ts";
 import { fetchHostedManifest } from "../../platform/hosted-manifest-fetch.ts";
+import { NODE_PROCESS_HOST, type ProcessSpawn } from "../../platform/process-run.ts";
+import { NODE_PROMPT_SHELL_SPAWN } from "../../platform/prompt-shell.ts";
+import { helperHeaders } from "../../platform/source-command.ts";
 import { atomicWriteJson } from "../../shared/atomic-json.ts";
 import {
+  HostedManifestFetchError,
+  InvalidMarketplaceManifestError,
   ReservedMarketplaceNameError,
   StaleSourceCloneError,
   UnreadableSourceCloneError,
@@ -28,9 +35,15 @@ import { assertPathInside } from "../../shared/path-safety.ts";
 
 import type { HostedManifestSource } from "../../domain/source.ts";
 import type { ScopedLocations } from "../../persistence/locations.ts";
+import type { NotificationContext } from "../../platform/pi-api.ts";
+
+/** Background jobs without a trust decision cannot run project commands. */
+export interface MarketplaceContext extends NotificationContext {
+  readonly isProjectTrusted?: () => boolean;
+}
 
 /** D-PL5-07: downloads the catalog at a URL and returns its bytes. */
-export type HostedManifestFetch = (url: string) => Promise<Uint8Array>;
+export type HostedManifestFetch = (url: string, headers?: Headers) => Promise<Uint8Array>;
 
 /** D-PL5-07: the production download, `platform/hosted-manifest-fetch.ts`. */
 export const DEFAULT_HOSTED_MANIFEST_FETCH: HostedManifestFetch = fetchHostedManifest;
@@ -47,24 +60,129 @@ function hostedMarkerPath(dir: string): string {
   return path.join(dir, HOSTED_MARKER_FILE);
 }
 
-/**
- * D-PL5-06: downloads the catalog at `url` into `stagingDir`, as
- * `.claude-plugin/marketplace.json`, then writes the hosted ownership marker
- * beside it. Nothing is written before the bytes arrive. A plain write is
- * enough: the caller renames the whole staging tree into place (NFR-1).
- */
-export async function downloadHostedCatalog(args: {
-  readonly url: string;
-  readonly stagingDir: string;
+/** The source and fetch context shared by an add and a refresh. */
+export interface CatalogRequest {
+  readonly source: HostedManifestSource;
+  readonly locations: ScopedLocations;
+  readonly ctx?: MarketplaceContext | undefined;
   readonly fetchCatalog: HostedManifestFetch;
-}): Promise<void> {
-  const { url, stagingDir } = args;
-  const bytes = await args.fetchCatalog(url);
+}
+
+// Keep one short-lived answer in memory. Never share it across roots or URLs.
+let cachedHelper: { key: string; expires: number; headers: Record<string, string> } | undefined;
+
+async function runHelper(
+  request: CatalogRequest,
+  command: string,
+): Promise<Record<string, string>> {
+  const { source, locations } = request;
+  const url = new URL(source.url);
+  if (
+    url.protocol !== "https:" ||
+    url.username ||
+    url.password ||
+    !/^[ -~]{1,500}$/u.test(command) ||
+    command.includes("    ") ||
+    (locations.scope === "project" && !request.ctx?.isProjectTrusted?.())
+  ) {
+    throw new Error("Marketplace header command refused.");
+  }
+
+  const agentDir = locationsFor("user", locations.cwd).scopeRoot;
+  const key = JSON.stringify([locations.scope, locations.scopeRoot, agentDir, source.url, command]);
+  if (cachedHelper?.key === key && cachedHelper.expires > Date.now()) {
+    return cachedHelper.headers;
+  }
+
+  const headers = await helperHeaders({
+    agentDir,
+    command,
+    marketplaceScope: locations.scope,
+    env: process.env,
+    launcher: { spawn: NODE_PROMPT_SHELL_SPAWN as ProcessSpawn, host: NODE_PROCESS_HOST },
+  });
+  cachedHelper = { key, expires: Date.now() + 60000, headers };
+  return headers;
+}
+
+async function requestHeaders(request: CatalogRequest): Promise<Headers> {
+  const { source, locations } = request;
+  try {
+    const headers = new Headers(await marketplaceHeaders(source, locations));
+    if (source.headersHelper !== undefined) {
+      const minted = await runHelper(request, source.headersHelper);
+      for (const [name, content] of Object.entries(minted)) {
+        headers.set(name, content);
+      }
+    }
+
+    return headers;
+  } catch {
+    // Header validation and subprocess errors can include the secret.
+    throw new HostedManifestFetchError(
+      "unreadable",
+      "Could not prepare the marketplace request headers.",
+    );
+  }
+}
+
+function usesHeaders(source: HostedManifestSource): boolean {
+  return source.useStoredHeaders === true || source.headersHelper !== undefined;
+}
+
+// A server can echo credentials into an error page. Keep the error class
+// for the caller and discard the parser's excerpt and the original cause.
+async function readStagedCatalog(file: string, source: HostedManifestSource) {
+  try {
+    return await loadMarketplaceManifestDocument(file);
+  } catch (error: unknown) {
+    if (!usesHeaders(source) || !(error instanceof InvalidMarketplaceManifestError)) {
+      throw error;
+    }
+
+    if (error.cause instanceof SyntaxError) {
+      throw new InvalidMarketplaceManifestError("marketplace.json is not valid JSON.", {
+        cause: new SyntaxError("Invalid JSON."),
+      });
+    }
+
+    throw new InvalidMarketplaceManifestError("marketplace.json schema invalid.");
+  }
+}
+
+function catalogBytes(request: CatalogRequest): Promise<Uint8Array> {
+  const { source, fetchCatalog } = request;
+  if (source.settings !== undefined) {
+    const { name, owner = { name }, plugins } = source.settings;
+    return Promise.resolve(Buffer.from(JSON.stringify({ name, owner, plugins })));
+  }
+
+  return usesHeaders(source)
+    ? requestHeaders(request).then((headers) => fetchCatalog(source.url, headers))
+    : fetchCatalog(source.url);
+}
+
+/** Writes the catalog and marker to staging before the caller renames the tree. */
+export async function downloadHostedCatalog(
+  args: CatalogRequest & {
+    readonly stagingDir: string;
+  },
+): Promise<void> {
+  const {
+    source: { url },
+    stagingDir,
+  } = args;
+  const bytes = await catalogBytes(args);
   const catalogDir = path.join(stagingDir, CATALOG_DIR);
   const catalogPath = path.join(catalogDir, CATALOG_FILE);
   await assertPathInside(stagingDir, catalogPath, "hosted marketplace catalog");
   await mkdir(catalogDir, { recursive: true });
   await writeFile(catalogPath, bytes);
+  // The add reads this document from the manifest cache after staging.
+  if (usesHeaders(args.source)) {
+    await readStagedCatalog(catalogPath, args.source);
+  }
+
   const markerPath = hostedMarkerPath(stagingDir);
   await assertPathInside(stagingDir, markerPath, "hosted marketplace ownership marker");
   await atomicWriteJson(markerPath, { generatedBy: GENERATED_BY, url });
@@ -82,23 +200,22 @@ export async function downloadHostedCatalog(args: {
  * the stored file as it was, and a staging cleanup that leaks is appended to
  * the thrown error (MA-9).
  */
-export async function refreshHostedCatalog(args: {
-  readonly name: string;
-  readonly source: HostedManifestSource;
-  readonly manifestPath: string;
-  readonly locations: ScopedLocations;
-  readonly fetchCatalog: HostedManifestFetch;
-  readonly removalOps: RemovalOps;
-}): Promise<void> {
+export async function refreshHostedCatalog(
+  args: CatalogRequest & {
+    readonly name: string;
+    readonly manifestPath: string;
+    readonly removalOps: RemovalOps;
+  },
+): Promise<void> {
   const { name, source, manifestPath, locations, removalOps } = args;
   await assertPathInside(locations.sourcesDir, manifestPath, "hosted marketplace catalog");
-  const bytes = await args.fetchCatalog(source.url);
+  const bytes = await catalogBytes(args);
   const stagingDir = await locations.sourcesStagingDir(randomUUID());
   const stagedPath = path.join(stagingDir, CATALOG_FILE);
   try {
     await mkdir(stagingDir, { recursive: true });
     await writeFile(stagedPath, bytes);
-    const document = await loadMarketplaceManifestDocument(stagedPath);
+    const document = await readStagedCatalog(stagedPath, source);
     const refusal =
       catalogMarketplaceNameRefusal(document.manifest.name, name) ??
       reservedMarketplaceNameRefusal(document.manifest.name, source);

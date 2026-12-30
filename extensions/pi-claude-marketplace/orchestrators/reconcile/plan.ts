@@ -44,6 +44,7 @@
 // key carried in `rawKey` as the renderable subject -- the entry surfaces
 // as a `(failed)` row instead of being silently omitted.
 
+import { optionFields } from "../../domain/source.ts";
 import { parsePluginSource, samePlannedSource, sourceLogical } from "../../domain/source.ts";
 import { isDeclaredEnabled } from "../../persistence/config-io.ts";
 import { isRecordedButDisabled } from "../../persistence/state-io.ts";
@@ -134,7 +135,7 @@ interface MarketplaceClaimAccumulator {
 function recordedSourceCandidates(
   recorded: ExtensionState["marketplaces"],
   declared: MergedConfig["marketplaces"],
-  declaredSource: string,
+  entry: MergedConfig["marketplaces"][string]["entry"],
 ): string[] {
   const candidates: string[] = [];
   for (const [name, record] of Object.entries(recorded)) {
@@ -142,7 +143,7 @@ function recordedSourceCandidates(
       continue;
     }
 
-    if (samePlannedSource(record.source, declaredSource) === "same") {
+    if (samePlannedSource(record.source, entry.source, entry.options) === "same") {
       candidates.push(name);
     }
   }
@@ -162,7 +163,7 @@ function collectMarketplaceClaim(
     return;
   }
 
-  const candidates = recordedSourceCandidates(recorded, declared, declaredEntry.entry.source);
+  const candidates = recordedSourceCandidates(recorded, declared, declaredEntry.entry);
   if (candidates.length > 1) {
     acc.conflicts.push({
       declaredMarketplace,
@@ -323,12 +324,17 @@ function diffMarketplaces(
         scope,
         marketplace: mpName,
         source: declaredEntry.entry.source,
+        ...optionFields(declaredEntry.entry.options),
         configSource: declaredEntry.source,
       });
       continue;
     }
 
-    const match = samePlannedSource(recordedRecord.source, declaredEntry.entry.source);
+    const match = samePlannedSource(
+      recordedRecord.source,
+      declaredEntry.entry.source,
+      declaredEntry.entry.options,
+    );
     switch (match) {
       case "same":
         // Steady state -- no action.

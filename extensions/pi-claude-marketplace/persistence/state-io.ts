@@ -30,7 +30,12 @@ import { Compile } from "typebox/compile";
 
 import { SNAPSHOT_KEY } from "../domain/clone-key.ts";
 import { UPDATE_IN_PROGRESS_NOTE } from "../domain/mcp-implementation.ts";
-import { githubSource, parsePluginSource, pathSource } from "../domain/source.ts";
+import {
+  marketplaceOptions,
+  githubSource,
+  parsePluginSource,
+  pathSource,
+} from "../domain/source.ts";
 import { parseUserConfig, resolveOptions, type ResolvedOptions } from "../domain/user-config.ts";
 import { withoutTagCommit } from "../domain/version.ts";
 import { atomicWriteJson } from "../shared/atomic-json.ts";
@@ -572,11 +577,11 @@ function normalizeStoredSource(mpName: string, mp: Record<string, unknown>): voi
   if (obj.kind === "path" && typeof obj.raw === "string") {
     mp.source = pathSource(obj.raw);
   } else if (obj.kind === "github" && typeof obj.raw === "string") {
-    mp.source = githubSource(obj.raw);
+    mp.source = { ...githubSource(obj.raw), ...marketplaceOptions(obj) };
   } else if (obj.kind === "url" && typeof obj.raw === "string") {
-    mp.source = revalidateStoredUrlSource(mpName, obj.raw);
+    mp.source = { ...revalidateStoredUrlSource(mpName, obj.raw), ...marketplaceOptions(obj) };
   } else if (obj.kind === "hosted" && typeof obj.raw === "string") {
-    mp.source = revalidateStoredHostedSource(mpName, obj.raw);
+    mp.source = { ...revalidateStoredHostedSource(mpName, obj.raw), ...marketplaceOptions(obj) };
   } else if (obj.kind !== "unknown") {
     throw new Error(
       `state.json marketplace "${mpName}" has malformed source object (missing kind/raw)`,

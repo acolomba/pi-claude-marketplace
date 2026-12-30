@@ -112,7 +112,13 @@ export function mergeScopeConfigs(base: ScopeConfig, local: ScopeConfig): Merged
 
   for (const [key, entry] of Object.entries(localMps)) {
     const baseEntry = marketplaceEntries.get(key)?.entry;
-    marketplaceEntries.set(key, { entry: { ...baseEntry, ...entry }, source: "local" });
+    // A local source owns its checkout, inline catalog and header command together.
+    const merged = { ...baseEntry, ...entry };
+    if (baseEntry?.source !== entry.source && entry.options === undefined) {
+      delete merged.options;
+    }
+
+    marketplaceEntries.set(key, { entry: merged, source: "local" });
   }
 
   const pluginEntries = new Map<string, MergedConfigEntry<PluginConfigEntry>>();

@@ -69,7 +69,7 @@ export async function writeMarketplaceConfigEntry(
   // are responsible for shaping the patch so the merge has a `source`; this
   // cast trusts that contract with the saveConfig schema gate as the safety
   // net.
-  const merged: MarketplaceConfigEntry = { ...existing, ...patch } as MarketplaceConfigEntry;
+  const merged = patchedMarketplace(existing, patch);
   const patched: ScopeConfig = {
     ...current,
     schemaVersion: 1,
@@ -245,7 +245,7 @@ export async function writeBatchedConfigEntries(
   const marketplaceEntries = new Map(Object.entries(current.marketplaces ?? {}));
   for (const [name, patch] of Object.entries(batch.marketplaces ?? {})) {
     const existing = marketplaceEntries.get(name) ?? {};
-    marketplaceEntries.set(name, { ...existing, ...patch } as MarketplaceConfigEntry);
+    marketplaceEntries.set(name, patchedMarketplace(existing, patch));
   }
 
   const marketplaces = Object.fromEntries(marketplaceEntries);
@@ -308,4 +308,18 @@ export async function renamePluginConfigEntries(
     { ...withPluginKeyChanges(current, changes), schemaVersion: 1 },
     scopeRoot,
   );
+}
+
+/** A replacement source never inherits the previous catalog's helper or checkout. */
+function patchedMarketplace(
+  existing: Partial<MarketplaceConfigEntry>,
+  patch: Partial<MarketplaceConfigEntry>,
+): MarketplaceConfigEntry {
+  const merged = { ...existing, ...patch };
+  if (patch.source !== undefined && patch.options === undefined) {
+    delete merged.options;
+  }
+
+  // saveConfig validates the combined document before writing.
+  return merged as MarketplaceConfigEntry;
 }

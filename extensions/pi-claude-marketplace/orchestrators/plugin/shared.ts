@@ -24,7 +24,12 @@ import {
 } from "../../domain/manifest-containment.ts";
 import { MANIFEST_CANDIDATES } from "../../domain/manifest-path.ts";
 import { assertSafeName, componentPrefix } from "../../domain/name.ts";
-import { parseEntrySource } from "../../domain/source.ts";
+import {
+  marketplaceOptions,
+  optionFields,
+  type MarketplaceOptions,
+  parseEntrySource,
+} from "../../domain/source.ts";
 import { resolveOptions } from "../../domain/user-config.ts";
 import {
   computeHashVersion,
@@ -734,7 +739,7 @@ export async function collectInstallReachableMarketplaces(opts: {
  */
 type MarketplaceDeclaration =
   | { readonly kind: "declared" }
-  | { readonly kind: "source"; readonly source: string }
+  | { readonly kind: "source"; readonly source: string; readonly options?: MarketplaceOptions }
   | { readonly kind: "unknown" };
 
 /**
@@ -779,9 +784,19 @@ function undeclaredMarketplaceSource(
 
   const record = ownValue(state.marketplaces, marketplace);
   const raw = (record?.source as { raw?: unknown } | undefined)?.raw;
-  const source =
-    typeof raw === "string" ? raw : ownValue(fallback?.marketplaces, marketplace)?.source;
-  return source === undefined ? { kind: "unknown" } : { kind: "source", source };
+  if (typeof raw === "string") {
+    const options = marketplaceOptions(record?.source);
+    return {
+      kind: "source",
+      source: raw,
+      ...optionFields(Object.keys(options).length > 0 ? options : undefined),
+    };
+  }
+
+  const entry = ownValue(fallback?.marketplaces, marketplace);
+  return entry === undefined
+    ? { kind: "unknown" }
+    : { kind: "source", source: entry.source, ...optionFields(entry.options) };
 }
 
 /**
@@ -1182,11 +1197,21 @@ export async function writeAdoptingConfigEntries(opts: {
       marketplace,
     );
     return declaration.kind === "source"
-      ? [[marketplace, { source: declaration.source }] as const]
+      ? [
+          [
+            marketplace,
+            { source: declaration.source, ...optionFields(declaration.options) },
+          ] as const,
+        ]
       : [];
   });
   const adopted =
-    own.kind === "source" ? [[opts.marketplace, { source: own.source }] as const, ...added] : added;
+    own.kind === "source"
+      ? [
+          [opts.marketplace, { source: own.source, ...optionFields(own.options) }] as const,
+          ...added,
+        ]
+      : added;
 
   const { targetConfigPath } = targetLayerPaths(opts.locations, opts.targetIsLocal);
   await writeBatchedConfigEntries(opts.current, targetConfigPath, opts.locations.scopeRoot, {

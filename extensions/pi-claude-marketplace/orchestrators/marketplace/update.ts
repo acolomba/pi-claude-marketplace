@@ -159,7 +159,6 @@ import {
   installedRootsInside,
   KEEP_MARKETPLACE_ON_FAILURE_VARIABLE,
   keepMarketplaceOnFailure,
-  MARKETPLACE_MANIFEST_MARKER,
   marketplaceRefreshPlans,
   refreshCloneBySwap,
   type CloneSwapResult,
@@ -169,6 +168,7 @@ import {
   DEFAULT_HOSTED_MANIFEST_FETCH,
   refreshHostedCatalog,
   type HostedManifestFetch,
+  type MarketplaceContext,
 } from "./hosted-catalog.ts";
 import {
   DEFAULT_GIT_OPS,
@@ -194,7 +194,6 @@ import {
 import type { GitHubSource, ParsedSource, UrlSource } from "../../domain/source.ts";
 import type { ScopedLocations } from "../../persistence/locations.ts";
 import type { ExtensionState } from "../../persistence/state-io.ts";
-import type { NotificationContext } from "../../platform/pi-api.ts";
 import type { CompletionCache } from "../../shared/completion-cache.ts";
 import type { NotificationRun } from "../../shared/notification-run.ts";
 import type { Scope } from "../../shared/types.ts";
@@ -207,7 +206,7 @@ import type {
 
 export interface UpdateMarketplaceOptions {
   readonly completionCache: CompletionCache;
-  readonly ctx: NotificationContext;
+  readonly ctx: MarketplaceContext;
   /** Single marketplace by name. Required for `updateMarketplace`; rejected by `updateAllMarketplaces` (which derives the list from state). */
   readonly name: string;
   readonly scope?: Scope;
@@ -263,7 +262,7 @@ export interface UpdateMarketplaceOptions {
 
 export interface UpdateAllMarketplacesOptions {
   readonly completionCache: CompletionCache;
-  readonly ctx: NotificationContext;
+  readonly ctx: MarketplaceContext;
   readonly scope?: Scope;
   readonly cwd: string;
   readonly gitOps?: GitOps;
@@ -386,7 +385,7 @@ export async function updateAllMarketplaces(opts: UpdateAllMarketplacesOptions):
 
 interface RefreshOneArgs {
   readonly completionCache: CompletionCache;
-  readonly ctx: NotificationContext;
+  readonly ctx: MarketplaceContext;
   readonly cardinality: "single" | "plural";
   readonly name: string;
   readonly scope: Scope;
@@ -489,7 +488,6 @@ async function refreshGitSource(
     ...(source.ref !== undefined && { ref: source.ref }),
     gitOps,
     auth,
-    liveMarker: MARKETPLACE_MANIFEST_MARKER,
     keepOnUnreachable: args.keepOnFailure,
     ownershipMarker: true,
     carryOver: installedRootsInside(liveDir, marketplaces),
@@ -594,6 +592,7 @@ async function refreshRecord(
       // D-PL5-09: download the catalog again; it replaces the stored one only
       // once it validates. Nothing is cloned, so no retry hint applies.
       await refreshHostedCatalog({
+        ctx: args.ctx,
         name,
         source,
         manifestPath: recordedManifestPath(record),
