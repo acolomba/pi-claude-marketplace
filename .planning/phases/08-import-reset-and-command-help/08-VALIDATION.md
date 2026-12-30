@@ -47,3 +47,7 @@ Review any unresolved compact layout or interaction differences using paired fra
 ## Wave 1 on 2026-12-30
 
 At `1a04e19f1` with Node v26.15.1, `npm run check:merge` exited 0. The Import feature passed 45 adapter and four builtin scenarios. Logs are in `/var/tmp/pbt/review-08-w1-gUaIKS`.
+
+## Wave 2 on 2026-12-30
+
+At `606e48004` with Node v26.15.1, `npm run check:merge` exited 0. Typed and interactive Import passed 51 adapter, four builtin and six pinned scenarios. Logs are in `/var/tmp/pbt/review-08-w2-qLfQPT`.

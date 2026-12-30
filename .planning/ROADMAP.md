@@ -506,7 +506,7 @@ Plans:
 - [x] 08-01-PLAN.md — Trace scoped Import from Claude settings through the registered command.
 
 **Wave 2** *(after the previous wave)*
-- [ ] 08-02-PLAN.md — Import from Settings with All, Project and User.
+- [x] 08-02-PLAN.md — Import from Settings with All, Project and User.
 
 **Wave 3** *(after the previous wave)*
 - [ ] 08-03-PLAN.md — Keep Import failures, skips, Retry and activation accurate.
