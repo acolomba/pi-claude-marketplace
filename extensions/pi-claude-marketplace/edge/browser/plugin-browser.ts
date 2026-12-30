@@ -163,6 +163,7 @@ import type {
 } from "../../orchestrators/plugin/fetch.ts";
 import type { InstalledDependents } from "../../orchestrators/plugin/removal-preview.ts";
 import type { RemovalExpectation } from "../../orchestrators/plugin/uninstall.ts";
+import type { PendingReview } from "../../orchestrators/reconcile/types.ts";
 import type { Theme } from "../../platform/pi-api.ts";
 import type {
   AutoapplyConfigFile,
@@ -428,7 +429,24 @@ export interface AutoapplySettings extends AutoapplyStatusSurface {
   readonly trusted: boolean;
 }
 
+/** One read of a scope. Only actionable work carries permission to apply it. */
+export interface PendingScope {
+  readonly scope: Scope;
+  readonly rows: readonly string[];
+  readonly review: PendingReview | undefined;
+}
+
 export interface PluginBrowserOptions {
+  readonly readPending: () => Promise<readonly PendingScope[]>;
+  readonly applyPending: (
+    scopes: ReadonlyMap<Scope, PendingReview>,
+    args: string,
+  ) => Promise<{
+    readonly lines: readonly string[];
+    readonly isError: boolean;
+    readonly warning?: boolean;
+    readonly reload: boolean;
+  }>;
   readonly readAutoapply: () => Promise<AutoapplySettings | string>;
   readonly changeAutoapply: (args: string) => Promise<string | undefined>;
   /** Edits only the selected installation. Values stay inside the private form. */
@@ -662,12 +680,25 @@ function takesKey({ options, checked }: Item, key: string, horizontal: boolean):
 }
 
 /** Names the keys of an item. */
-function itemHint({ options, checked, use = "select" }: Item): string {
-  if (options) {
-    return " · ← → choose · Space/Enter next";
+function itemHint(
+  { id, options, checked, use = "select" }: Item,
+  arrows: string,
+  scrolling: boolean,
+  count: number,
+): string {
+  if (id === "apply") {
+    if (scrolling) {
+      return "↑ ↓ scroll · Enter apply";
+    }
+
+    return count === 1 ? "Enter apply" : "↑ ↓ navigate · Enter apply";
   }
 
-  return checked === undefined ? " · Enter " + use : " · Space toggle";
+  if (options) {
+    return arrows + " · ← → choose · Space/Enter next";
+  }
+
+  return arrows + (checked === undefined ? " · Enter " + use : " · Space toggle");
 }
 
 /** A drawn row with its targets. Its place on the screen follows when the frame is complete. */
@@ -715,6 +746,7 @@ const nouns: Record<Tab, string> = {
   Browse: "plugins",
   Installed: "installed plugins",
   Marketplaces: "marketplaces",
+  Pending: "changes",
   Messages: "messages",
   Settings: "settings",
 };
@@ -1264,6 +1296,7 @@ export class PluginBrowser {
     Browse: "",
     Installed: "",
     Marketplaces: "",
+    Pending: "",
     Messages: "",
     Settings: "",
   };
@@ -1271,6 +1304,7 @@ export class PluginBrowser {
     Browse: "all",
     Installed: "all",
     Marketplaces: "all",
+    Pending: "all",
     Messages: "all",
     Settings: "all",
   };
@@ -1288,6 +1322,11 @@ export class PluginBrowser {
   );
   private readonly sourceScopes = keepLast(sourceScopes);
   private readonly messagesIn = keepLast(messagesIn);
+  private readonly pendingIn = keepLast((plans: readonly PendingScope[], choice: ScopeChoice) =>
+    plans
+      .filter(({ scope }) => choice === "all" || choice === scope)
+      .flatMap(({ scope, rows }) => rows.map((row) => ({ scope, row }))),
+  );
   private readonly messageRows = perWidth(messageRows);
   private readonly messagePage = perWidth(messagePage);
   private readonly retrySelection = keepLast(retrySelection);
@@ -1305,6 +1344,7 @@ export class PluginBrowser {
   /** How many plugins this browser began to read. A read keeps its number. */
   private reads = 0;
   private reading: boolean | "configuration" = false;
+  private plans: readonly PendingScope[] | undefined;
   private autoapply: AutoapplySettings | string | undefined;
   /** Whether the last input chose something that waits for the end of the operation. */
   private isRefused = false;
@@ -1436,7 +1476,7 @@ export class PluginBrowser {
       this.close();
     } else {
       this.position = previous;
-      if (this.tab === "Settings" && this.autoapply === undefined) {
+      if (this.readingSettings) {
         void this.loadAutoapply();
       }
 
@@ -1555,7 +1595,7 @@ export class PluginBrowser {
     } else if (page.kind === "members") {
       const { scope } = this.choicesOf(page.form);
       entries = this.memberEntries(this.markets, this.membersIn(page), scope);
-    } else if (page.kind !== "root" || this.tab === "Settings") {
+    } else if (page.kind !== "root" || this.tab === "Settings" || this.tab === "Pending") {
       return [];
     } else if (this.tab === "Messages") {
       entries = this.messagesIn(this.options.session.messages, this.scope);
@@ -1602,6 +1642,10 @@ export class PluginBrowser {
       return false;
     }
 
+    if (tab === "Pending") {
+      return this.options.session.reloadDue || !!this.plans?.some((plan) => plan.rows.length > 0);
+    }
+
     if (tab === "Messages") {
       return this.options.session.messages.length > 0;
     }
@@ -1614,7 +1658,7 @@ export class PluginBrowser {
   private hasField(): boolean {
     const { page, tab } = this;
     if (page.kind === "root") {
-      return tab !== "Messages" && (this.editing || this.hasRecords(tab));
+      return tab !== "Messages" && tab !== "Pending" && (this.editing || this.hasRecords(tab));
     }
 
     const isCatalog = page.kind === "catalog" && (this.editing || page.market.plugins.length > 0);
@@ -1783,7 +1827,12 @@ export class PluginBrowser {
     return { pieces: [{ text, run }], key: "ctrl+" + letter, run };
   }
   private chooseScope(scope: ScopeChoice): void {
+    const current = this.items[this.position.cursor];
     this.scopes[this.tab] = scope;
+    if (this.tab === "Pending") {
+      this.markAction(this.position, idOf(current));
+    }
+
     this.position.offset = 0;
     if (this.editing) {
       this.searchTyped();
@@ -3120,6 +3169,10 @@ export class PluginBrowser {
       return [isMarkets ? { label: "Add marketplace", run: add } : { label: "Bootstrap", run }];
     }
 
+    if (this.tab === "Pending") {
+      return this.pendingItems();
+    }
+
     if (this.tab !== "Settings") {
       return [];
     }
@@ -3138,6 +3191,122 @@ export class PluginBrowser {
     return [{ label: "Autoapply", note, run: open }, this.reloadItem()];
   }
 
+  /** Any change can finish while the user is reviewing Pending. */
+  private refreshPending(): Promise<void> | undefined {
+    return this.tab === "Pending" ? this.loadPending() : undefined;
+  }
+  private async loadPending(): Promise<void> {
+    const epoch = ++this.epoch;
+    const current = () => epoch === this.epoch && this.tab === "Pending";
+    this.plans = undefined;
+    // Passing through this tab in a burst of keys needs no file reads.
+    await Promise.resolve();
+    if (!current()) {
+      return;
+    }
+
+    const plans = await this.options.readPending().catch(() => []);
+    if (current()) {
+      this.plans = plans;
+      this.redraw();
+    }
+  }
+  private pendingItems(): Item[] {
+    if (!this.plans) {
+      return [];
+    }
+
+    const items: Item[] = [];
+    const scopes = new Map<Scope, PendingReview>();
+    for (const { scope, review } of this.plans) {
+      if (review && (this.scope === "all" || this.scope === scope)) {
+        scopes.set(scope, review);
+      }
+    }
+
+    if (scopes.size) {
+      const target = scopes.size === 1 ? caption(at([...scopes.keys()], 0)) : "all pending";
+      items.push({
+        id: "apply",
+        label: "Apply " + target + " changes",
+        run: () => {
+          this.applyPending(scopes);
+        },
+      });
+    }
+
+    if (this.options.session.reloadDue) {
+      items.push({ ...this.reloadItem(), note: "Activate applied changes in Pi" });
+    }
+
+    return items;
+  }
+  private applyPending(scopes: ReadonlyMap<Scope, PendingReview>): void {
+    if (this.refuses()) {
+      return;
+    }
+
+    const selected = [...scopes.keys()];
+    const scope = selected.length === 1 ? selected[0] : undefined;
+    const args = scope ? "--scope " + scope : "";
+    const work: Work = {
+      verb: "Applying",
+      target: "pending changes",
+      place: "",
+      from: scope,
+      start: this.position,
+      mark: markOf(this.position),
+      isRunning: true,
+    };
+    this.endNotice();
+    this.track(work, async () => {
+      const { session } = this.options;
+      const outcome = await this.options.applyPending(scopes, args);
+      if (outcome.reload) {
+        session.changed();
+      }
+
+      const where = scope ? caption(scope) + " scope" : "both scopes";
+      let text = "Applied the changes of " + where + ".";
+      if (outcome.isError || outcome.warning) {
+        text = (outcome.lines[0] ?? "Apply failed.") + " See Messages.";
+      }
+
+      if (outcome.reload) {
+        text += " Reload to activate.";
+      }
+
+      const id = session.add({
+        lines: [text, ...outcome.lines],
+        commands: [("/claude:plugin apply " + args).trimEnd()],
+        selection: { action: "apply", scope },
+        scopes: selected,
+        from: scope,
+        mayRetry: false,
+        unfinished: undefined,
+        isError: outcome.isError,
+      });
+      const markets = await session.view?.options.refresh().catch(() => undefined);
+      const { view } = session;
+      if (view) {
+        if (markets) {
+          view.renew(markets);
+        } else {
+          text += " Could not refresh the browser. Close it and try again.";
+          session.amend(id, [text, ...outcome.lines]);
+        }
+
+        await view.refreshPending();
+        if (view.position === work.start) {
+          view.say(text, outcome.isError);
+        }
+      }
+    });
+  }
+
+  private get readingSettings(): boolean {
+    return this.tab === "Settings" && this.autoapply === undefined;
+  }
   private async loadAutoapply(): Promise<void> {
     const epoch = ++this.epoch;
     this.autoapply = undefined;
@@ -3956,6 +4125,7 @@ export class PluginBrowser {
       this.options.session.amend(message.id, [text, ...causes]);
     }
 
+    await this.refreshPending();
     this.endNotice();
     // Only the message of a command on several plugins has the reasons.
     const hasReasons = message.isError && isBulkChange(command);
@@ -4563,6 +4733,7 @@ export class PluginBrowser {
   private isText(): boolean {
     const { kind } = this.page;
     return (
+      (kind === "root" && this.tab === "Pending") ||
       kind === "document" ||
       kind === "info" ||
       kind === "message" ||
@@ -4682,7 +4853,9 @@ export class PluginBrowser {
     this.stack.length = 0;
     this.tab = tab;
     this.position = newPosition({ kind: "root" });
-    if (tab === "Settings") {
+    if (tab === "Pending") {
+      void this.loadPending();
+    } else if (tab === "Settings") {
       void this.loadAutoapply();
     }
   }
@@ -4827,6 +5000,13 @@ export class PluginBrowser {
       this.place(next, sheet);
     } else if (direction) {
       this.turnPage(direction);
+    } else if (
+      this.tab === "Pending" &&
+      this.scroller &&
+      delta &&
+      ((delta > 0 && offset < this.scroller.lastOffset) || (delta < 0 && offset > 0))
+    ) {
+      this.scrollTo(offset + delta);
     } else if (page.kind === "document" || page.kind === "info" || isQuestion(page)) {
       this.scrollTo(offset + delta);
     } else {
@@ -5298,6 +5478,51 @@ export class PluginBrowser {
       : [this.packed(fields, 0), this.packed(fields, 1, 2, 3)];
     return [...rows, ...warnings, ...(tall || this.height >= 24 ? [""] : []), ...this.buttons()];
   }
+  private pendingRows(space: number): Line[] {
+    if (!this.plans) {
+      return [];
+    }
+
+    if (!this.plans.length) {
+      return ["    Cannot read pending changes.", ...this.buttons()];
+    }
+
+    const top: Line[] = this.controlRows();
+    if (top.length && this.height >= 24) {
+      top.push("");
+    }
+
+    const buttons = this.buttons();
+    if (this.items[0]?.id === "apply") {
+      top.push(at(buttons, 0));
+      buttons.shift();
+    }
+
+    const rows = this.pendingIn(this.plans, this.scope);
+    const visible = this.rowWindow(rows, space - top.length - buttons.length);
+    const lines = visible.map(({ scope, row }) => {
+      const suffix = " [" + scope + "]";
+      return "    " + safeProse(cut(clean(row), this.width - 10 - suffix.length)) + suffix;
+    });
+    if (!rows.length) {
+      const where =
+        this.scope !== "all" && this.hasRecords("Pending")
+          ? " in " + caption(this.scope) + " scope"
+          : "";
+      const note = this.options.session.reloadDue ? "" : " Configuration edits appear here.";
+      lines.push(
+        ...proseRows("No pending changes" + where + "." + note, this.width - 9).map(
+          (line) => "    " + this.muted(line),
+        ),
+      );
+    }
+
+    return [
+      ...top,
+      ...(this.scroller ? this.withScrollbar(lines, this.scroller) : lines),
+      ...buttons,
+    ];
+  }
   private autoapplyRows(page: AutoapplyPage): Line[] {
     const settings = this.autoapply;
     if (!settings) {
@@ -5349,6 +5574,10 @@ export class PluginBrowser {
 
     switch (page.kind) {
       case "root":
+        if (this.tab === "Pending") {
+          return this.pendingRows(space);
+        }
+
         return this.tab === "Settings" ? this.buttons() : this.list(space);
       case "autoapply":
         return this.autoapplyRows(page);
@@ -5793,7 +6022,7 @@ export class PluginBrowser {
       return this.scroller ? this.scrollHint(wide) : this.emptyHint();
     }
 
-    return arrows + itemHint(current);
+    return itemHint(current, arrows, !!this.scroller, this.items.length);
   }
   private scrollHint(wide: boolean): string {
     if (this.sheet) {
@@ -5883,7 +6112,7 @@ export class PluginBrowser {
       return ["  " + this.muted(hint), this.workLine(this.work)];
     }
 
-    if (this.reading || (this.tab === "Settings" && this.autoapply === undefined)) {
+    if (this.reading || (this.tab === "Pending" && !this.plans) || this.readingSettings) {
       return [this.reading === "configuration" ? "  Checking configuration…" : "  Working…"];
     }
 

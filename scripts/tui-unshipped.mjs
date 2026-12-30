@@ -12,10 +12,9 @@ export const pinTabs = ["Browse", "Installed", "Marketplaces", "Pending", "Messa
 /**
  * `rows` are whole rows of a page, without the marker, and `on` is the tab that
  * the page must belong to before they count.
- * `tab` is a tab of the strip, and `hint` a part of the footer.
+ * `hint` a part of the footer.
  */
 export const unshipped = {
-  pending: { tab: "Pending" },
   import: {
     on: "Settings",
     rows: ["    Import", "      Add marketplaces and plugins from Claude Code"],

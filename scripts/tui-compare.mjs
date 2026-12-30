@@ -329,9 +329,6 @@ function applyControl(frame, rule, context) {
   };
 }
 
-/** The tabs that only the pin shows. */
-const hiddenTabs = (context) =>
-  lacks(context.unshipped, "pending") ? [{ tab: unshipped.pending.tab, entry: "pending" }] : [];
 const tabLogo = "⡇⠶⢿⡾⢷⡿⠉⢸";
 const fullStrip =
   /^ {2}Plugins {2}Browse {2}Installed {2}Marketplaces {2}Pending {2}Messages( \(\d+\+?\))? {2}Settings(?: +⡇⠶⢿⡾⢷⡿⠉⢸)?$/u;
@@ -352,86 +349,14 @@ function selectedTab({ rows: [, row] }) {
 
 const down = { name: "Down", text: "\x1b[B" };
 
-/**
- * What the pin still needs to reach the row that Pi marks: the same key again on
- * a hidden tab, and Down on a row that the comparison takes out.
- */
-function stepToShown(frame, step, context) {
+/** Skips Settings actions that only the pin offers. */
+function stepToShown(frame, context) {
   const tab = selectedTab(frame);
-  if (hiddenTabs(context).some((item) => item.tab === tab)) {
-    assert.ok(step.text, "only a key passes a hidden tab");
-    return step;
-  }
-
   const texts = frame.rows.map(rowText);
   const marked = texts.find((row) => row.startsWith("  ❯ "))?.replace("❯", " ");
   const rows = texts.map((row) => row.replace(/^ {2}❯ /u, "    "));
   const isHidden = unshippedRows(context.unshipped, rows, tab).some(({ line }) => line === marked);
   return isHidden ? { ...down, row: marked } : undefined;
-}
-
-// Takes cells out of the strip. The free cells land before the logo, or at the end of the row.
-function takeFromStrip(row, start, length) {
-  const text = rowText(row);
-  const end = text.endsWith(tabLogo) ? text.length - tabLogo.length : row.cells.length;
-  const removed = row.cells.splice(start, length);
-  row.cells.splice(end - length, 0, ...Array(length).fill(blank));
-  return removed;
-}
-
-function hideFromCompact(row, hidden, save) {
-  const strip = compactStrip.exec(rowText(row));
-  const shown = pinTabs.filter((name) => !hidden.some(({ tab }) => tab === name));
-  if (!strip || !hidden.length || !shown.includes(strip[2])) {
-    return;
-  }
-
-  const [, lead, current, place] = strip;
-  const numbers = [shown.indexOf(current) + 1, shown.length].join("/");
-  const removed = row.cells.slice(lead.length, lead.length + place.length);
-  const inserted = [...numbers].map((glyph, i) => [glyph, ...removed[i].slice(1)]);
-  row.cells.splice(lead.length, place.length, ...inserted);
-  save({ ...hidden[0], tab: "Tab position" }, lead.length, removed, inserted);
-}
-
-// D-PBT-02: the strip shows a tab only when its page works. A selected tab always
-// stays, so a pin that stands on a hidden tab fails the comparison.
-function hideTabs(frame, context, changes) {
-  const row = frame.rows[1];
-  const hidden = hiddenTabs(context);
-  const save = ({ tab, entry }, column, removed, inserted = []) => {
-    changes.push({
-      ...context,
-      decision: "D-PBT-02",
-      control: tab,
-      entry,
-      row: 2,
-      column: column + 1,
-      removed,
-      inserted,
-    });
-  };
-
-  const strip = fullStrip.exec(rowText(row));
-  if (!strip) {
-    hideFromCompact(row, hidden, save);
-    return;
-  }
-
-  let end = "  Plugins ".length;
-  const places = pinTabs.map((name) => {
-    const start = end;
-    end += name.length + 2 + (name === "Messages" ? (strip[1] ?? "").length : 0);
-    return { name, start, length: end - start };
-  });
-  // From the right, so that the places of the other tabs still hold.
-  for (const { name, start, length } of places.reverse()) {
-    const tab = hidden.find((item) => item.tab === name);
-    const cells = row.cells.slice(start, start + length);
-    if (tab && !cells.some(([, , flags]) => flags.includes("Inverse"))) {
-      save(tab, start, takeFromStrip(row, start, length));
-    }
-  }
 }
 
 /** Takes one row out. `reason` names the entry, or says how long the rule holds. */
@@ -584,9 +509,7 @@ function staged(expected, context) {
     rowText(frame.rows[1]).startsWith("  Plugins ")
   ) {
     nameFetch(frame, context, changes);
-    // A strip without its hidden tabs no longer names the selected one.
     const tab = selectedTab(frame);
-    hideTabs(frame, context, changes);
     stageLocal(frame, tab, context, changes);
     for (const rule of hints) {
       const find = unshipped[rule.entry].hint;
@@ -892,12 +815,12 @@ async function shownFrame(folder, scenario, index, expected, host, first) {
   let shown = first;
   const passed = new Set();
   for (let n = 1; ; n += 1) {
-    const next = stepToShown(shown.raw, scenario.events[index], scenario);
+    const next = stepToShown(shown.raw, scenario);
     if (!next) {
       return shown.normalized;
     }
 
-    const from = next.row ?? selectedTab(shown.raw);
+    const from = next.row;
     assert.ok(!passed.has(from), "the pin does not reach the page that Pi shows");
     passed.add(from);
     shown = await record(expected, next, index, true, host, shown.normalized);
@@ -2099,10 +2022,10 @@ async function stagedControls(folder, scenario, frames) {
   const allowance = result.changes.find(({ control }) => control === "? help");
   assert.ok(allowance);
   const text = approved.raw.rows.map(rowText).join("\n");
-  assert.doesNotMatch(text, /\? help|Pending/);
+  assert.doesNotMatch(text, /\? help/);
   assert.match(text, /Bootstrap \^B$/m);
   const content = {
-    E1: /1\/5 .*\n.*\n {2}❯ Bootstrap \^B\n.*No marketplaces\. Run Bootstrap, or add one in\s+Marketplaces\./,
+    E1: /1\/6 .*\n.*\n {2}❯ Bootstrap \^B\n.*No marketplaces\. Run Bootstrap, or add one in\s+Marketplaces\./,
     "C9-start": /❯ \[ \] ○ app.*\n {10}│ ❯ Install/u,
     I1: /❯ \[ \] ○ formatter/,
   };
@@ -2404,22 +2327,22 @@ if (mode === "--negative") {
       form: "full",
       columns: 80,
       tabs: "\x1b[7m Browse \x1b[0m Installed  Marketplaces  Pending  Messages (2)  Settings ",
-      shown: "Browse  Installed  Marketplaces  Messages (2)  Settings",
+      shown: "Browse  Installed  Marketplaces  Pending  Messages (2)  Settings",
     },
     {
       form: "full strip beside the logo",
       columns: 100,
       tabs: "\x1b[7m Browse \x1b[0m Installed  Marketplaces  Pending  Messages  Settings ",
-      shown: "Browse  Installed  Marketplaces  Messages  Settings",
+      shown: "Browse  Installed  Marketplaces  Pending  Messages  Settings",
     },
     {
       form: "compact",
       columns: 61,
       tabs: " ‹ \x1b[7mInstalled\x1b[0m 2/6 ›  Messages (2)",
-      shown: "‹ Installed 2/5 ›  Messages (2)",
+      shown: "‹ Installed 2/6 ›  Messages (2)",
     },
   ]) {
-    test("hidden tabs leave the " + form + " strip and no other cell (D-PBT-02)", async () => {
+    test("all six tabs count in the " + form + " strip", async () => {
       const hasLogo = columns !== 80;
       const lines = [
         "  Plugins " + tabs + (hasLogo ? `\x1b[2;${columns - 8}H` + tabLogo : ""),
@@ -2433,29 +2356,35 @@ if (mode === "--negative") {
       const text = "  Plugins  " + shown;
       assert.equal(strip, hasLogo ? text.padEnd(columns - 9) + tabLogo : text);
       assert.deepEqual(approved.rows[3], frame.rows[3]);
-      assert.ok(changes.length && changes.every((c) => c.removed.length && c.entry));
+      assert.deepEqual(changes, []);
       assert.equal(compareCells(frame, approved, context).failure, undefined);
       const wrong = structuredClone(approved);
       wrong.rows[1].cells[text.length - 2][0] = "x";
       const { kind, row, column } = compareCells(frame, wrong, context).failure;
       assert.deepEqual([kind, row, column], ["cell", 2, text.length - 1]);
-      const later = { ...context, unshipped: without("pending") };
-      assert.deepEqual(staged(frame, later).frame, frame);
+      assert.deepEqual(approved, frame);
     });
   }
 
-  test("a selected tab stays in the strip while its page is hidden (D-PBT-02)", async () => {
+  test("the comparison checks Pending and its position in both strips", async () => {
     const context = { id: "I1", unshipped: everyName, step: {} };
     const full = await draw(80, 24, [
       "  Plugins  Browse  Installed  Marketplaces \x1b[7m Pending \x1b[0m Messages  Settings ",
     ]);
+    assert.deepEqual(everyName, ["import", "reset", "help"]);
     const { frame } = staged(full, context);
+    const missing = await draw(80, 24, [
+      "  Plugins  Browse  Installed  Marketplaces  Messages  Settings",
+    ]);
+    assert.equal(compareCells(full, missing, context).failure.kind, "cell");
+    assert.equal(stepToShown(full, context), undefined);
     assert.equal(
       rowText(frame.rows[1]),
       "  Plugins  Browse  Installed  Marketplaces  Pending  Messages  Settings",
     );
     const compact = await draw(60, 20, ["  Plugins  ‹ \x1b[7mPending\x1b[0m 4/6 ›  Messages (2)"]);
     assert.deepEqual(staged(compact, context), { frame: compact, changes: [] });
+    assert.equal(stepToShown(compact, context), undefined);
   });
   test("Settings keeps Autoapply and Reload now (D-PBT-02)", async () => {
     const context = { id: "I1", unshipped: everyName, step: {} };
@@ -2497,26 +2426,6 @@ if (mode === "--negative") {
     );
     const other = staged(await page("Reload now", "Browse"), context).frame.rows.map(rowText);
     assert.ok(other.includes("    Autoapply") && other.includes("    Help"));
-  });
-  test("the pin goes on from a tab that only it has (D-PBT-02)", async () => {
-    const strip = "  Plugins  Browse  Installed  Marketplaces  Pending  Messages  Settings ";
-    const select = (tab) => strip.replace(" " + tab + " ", "\x1b[7m " + tab + " \x1b[0m");
-    const right = { name: "Right", text: "\x1b[C" };
-    const next = async (lines, step = right, names = everyName) =>
-      stepToShown(await draw(80, 24, lines), step, { unshipped: names })?.name;
-    assert.equal(await next([select("Pending")]), "Right");
-    assert.equal(await next([select("Pending")], right, without("pending")), undefined);
-    assert.equal(await next([select("Messages")]), undefined);
-    assert.equal(await next([select("Marketplaces")]), undefined);
-    assert.equal(await next([select("Settings"), "", "  ❯ Autoapply"]), undefined);
-    assert.equal(await next([select("Settings"), "", "  ❯ Reload now"]), undefined);
-    assert.equal(await next(["  Resize to at least 60 columns × 20 rows."]), undefined);
-    const compact = "  Plugins  ‹ \x1b[7mPending\x1b[0m 4/6 ›";
-    assert.equal(
-      stepToShown(await draw(60, 20, [compact]), right, { unshipped: everyName }),
-      right,
-    );
-    await assert.rejects(next([select("Pending")], { name: "Pointer press", pointer: "press" }));
   });
   test("hiding an action leaves the retention warning on its original row", async () => {
     const warning = "  ⊘ app stays installed: uninstall it from Local too.";
@@ -2873,11 +2782,9 @@ if (mode === "--negative") {
     });
   });
   test("the marker of the pin leaves the rows that Pi does not have yet", async () => {
-    const enter = { name: "Enter", text: "\r" };
     const next = async (rows, names = everyName) =>
       stepToShown(
         await draw(60, 20, ["  Plugins  ‹ \x1b[7mSettings\x1b[0m 6/6 ›", "", "  ‹ app", ...rows]),
-        enter,
         {
           unshipped: names,
         },

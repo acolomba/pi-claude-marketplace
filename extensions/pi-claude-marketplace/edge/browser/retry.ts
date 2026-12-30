@@ -439,7 +439,12 @@ export function retrySelection(
   markets: readonly MarketplaceEntry[],
 ): Selection | undefined {
   const { selection, unfinished, mayRetry } = message;
-  if (!mayRetry || selection.action === "configure" || selection.action === "autoapply") {
+  if (
+    !mayRetry ||
+    selection.action === "configure" ||
+    selection.action === "autoapply" ||
+    selection.action === "apply"
+  ) {
     return undefined;
   }
 

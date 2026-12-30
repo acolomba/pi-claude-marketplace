@@ -63,6 +63,7 @@ import {
   TOP_LEVEL_SUBCOMMANDS,
 } from "../../extensions/pi-claude-marketplace/edge/router.ts";
 import { createPluginUpdateOperations } from "../../extensions/pi-claude-marketplace/orchestrators/plugin/update-flow.ts";
+import { createApplyReconcile } from "../../extensions/pi-claude-marketplace/orchestrators/reconcile/apply.ts";
 import { locationsFor } from "../../extensions/pi-claude-marketplace/persistence/locations.ts";
 import {
   loadState,
@@ -218,6 +219,7 @@ interface CommandProbes {
   readonly createRecoveryId?: () => string;
   readonly appendAttempts?: number;
   readonly updatePlugins?: UpdatePluginsFn;
+  readonly applyReconcile?: EdgeDeps["applyReconcile"];
   /** Replaces the plugin-update run and the missing-dependency step of the dependency bag. */
   readonly cascade?: Pick<EdgeDeps, "beginPluginUpdateRun" | "installMissingDependencies">;
   readonly runForeground?: (command: () => Promise<void>) => Promise<void>;
@@ -531,7 +533,11 @@ function registerCommandWithCache(
 
   registerClaudePluginCommand(
     pi,
-    { ...createEdgeDeps(completionCache, importClaudeSettings, gitOps), ...probes.cascade },
+    {
+      ...createEdgeDeps(completionCache, importClaudeSettings, gitOps),
+      ...probes.cascade,
+      ...(probes.applyReconcile && { applyReconcile: probes.applyReconcile }),
+    },
     hooksRouting,
     probes.updatePlugins ??
       createPluginUpdateOperations(hooksRouting, completionCache).updatePlugins,
@@ -2002,7 +2008,7 @@ function browserHost(cwd: string, idle: boolean, reload: () => Promise<void>) {
       for (const key of keys) {
         screen();
         view.handleInput?.(key);
-        while (/^ {2}(?:Working|\w+ing \S+)…/mu.test(screen())) {
+        while (/^ {2}(?:Working|\w+ing .+)…/mu.test(screen())) {
           await setTimeout(5);
         }
       }
@@ -2582,6 +2588,75 @@ describe("registerClaudePluginCommand", () => {
       second.verifyRegistrar();
     });
   }
+
+  test("a corrupt declaration cannot run Apply through the registration", async (t) => {
+    // arrange
+    const { cwd } = await createHermeticScope(t, "refuse-pending");
+    await seedFactsMarketplace(cwd);
+    const owner = registerCommandUnderTest({
+      runs: 1,
+      applyReconcile: () => assert.fail("Apply ran on an unreadable scope."),
+    });
+    const host = browserHost(cwd, true, () => Promise.resolve());
+
+    // act
+    const browser = await host.open(owner.registration);
+    await writeFile(locationsFor("project", cwd).localConfigJsonPath, '{"private-value": ');
+    const plan = await browser.press("\x1b[C", "\x1b[C", "\x1b[C", "\r");
+    await browser.press("\x03");
+    await browser.command;
+
+    // assert
+    assert.match(plan, /invalid manifest/u);
+    assert.doesNotMatch(plan, /Apply|No pending changes|private-value/u);
+    assert.deepEqual(host.notices, []);
+    owner.verifyRegistrar();
+  });
+
+  test("Pending applies the declared plugin through the registration", async (t) => {
+    // arrange
+    const { cwd } = await createHermeticScope(t, "pending");
+    await seedFactsMarketplace(cwd);
+    const { extensionRoot, scopeRoot } = locationsFor("project", cwd);
+    await writeFile(
+      path.join(scopeRoot, "claude-plugins.json"),
+      JSON.stringify({
+        marketplaces: { "facts-mp": { source: "https://example.com/facts-mp.git" } },
+        plugins: { "plain@facts-mp": {} },
+      }),
+    );
+    const apply = createApplyReconcile({ loadState });
+    const scopes: unknown[] = [];
+    const owner = registerCommandUnderTest({
+      runs: 1,
+      applyReconcile: (options) => {
+        scopes.push([options.scope, ...options.review!.scopes.keys()]);
+        return apply(options);
+      },
+    });
+    const host = browserHost(cwd, true, () => Promise.resolve());
+
+    // act
+    const browser = await host.open(owner.registration);
+    const plan = await browser.press("\x1b[C", "\x1b[C", "\x1b[C");
+    const applied = await browser.press("\r");
+    await browser.press("\x03");
+    await browser.command;
+
+    // assert
+    assert.equal(
+      plan.split("\n").some((line) => line.trim() === "❯ Apply Project changes"),
+      true,
+    );
+    assert.match(applied, /No pending changes\.[\s\S]*Reload now/u);
+    assert.deepEqual(scopes, [["project", "project"]]);
+    assert.equal(
+      (await loadState(extensionRoot)).marketplaces["facts-mp"]!.plugins.plain!.enabled,
+      true,
+    );
+    assert.deepEqual(host.notices, []);
+    owner.verifyRegistrar();
+  });
 
   test("a registered browser leaves the facts of the marketplace it opens (SCACHE-01)", async (t) => {
     // arrange

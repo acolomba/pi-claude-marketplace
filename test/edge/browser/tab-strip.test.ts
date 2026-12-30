@@ -57,6 +57,7 @@ for (const width of [80, 120]) {
       " Browse ",
       "[ Installed ]",
       " Marketplaces ",
+      " Pending ",
       " Messages ",
       " Settings ",
     ]);
@@ -65,11 +66,12 @@ for (const width of [80, 120]) {
 }
 
 for (const [tab, place, before, after] of [
-  ["Browse", "1/5", "Settings", "Installed"],
-  ["Installed", "2/5", "Browse", "Marketplaces"],
-  ["Marketplaces", "3/5", "Installed", "Messages"],
-  ["Messages", "4/5", "Marketplaces", "Settings"],
-  ["Settings", "5/5", "Messages", "Browse"],
+  ["Browse", "1/6", "Settings", "Installed"],
+  ["Installed", "2/6", "Browse", "Marketplaces"],
+  ["Marketplaces", "3/6", "Installed", "Pending"],
+  ["Pending", "4/6", "Marketplaces", "Messages"],
+  ["Messages", "5/6", "Pending", "Settings"],
+  ["Settings", "6/6", "Messages", "Browse"],
 ] as const) {
   test(`shows only ${tab} below 80 columns, between arrows to its neighbors`, () => {
     // act
@@ -93,9 +95,9 @@ for (const [count, label] of [
     const current = draw("Messages", 79, count);
 
     // assert
-    assert.equal(full.text[3], ` ${label} `);
+    assert.equal(full.text[4], ` ${label} `);
     assert.deepStrictEqual(beside.text.slice(-2), ["  ", `<muted>${label}`]);
     assert.deepStrictEqual(beside.opened, ["Settings", "Installed", "Messages"]);
-    assert.deepStrictEqual(current.text.slice(-2), [`[${label}] 4/5`, "<muted> \u203a"]);
+    assert.deepStrictEqual(current.text.slice(-2), [`[${label}] 5/6`, "<muted> \u203a"]);
   });
 }
