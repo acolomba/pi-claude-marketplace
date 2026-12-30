@@ -585,6 +585,40 @@ Feature: Plugin TUI pending
     Then both scopes' declarations and staged files are unchanged
     Then the git host receives no request
 
+  Scenario: Apply stops when a disable moves from Base to Local
+    Given the marketplace "tools" is published as a dir source
+    Given the marketplace "tools" offers these plugins:
+      | name | version |
+      | app  | 1.0.0   |
+    Given the marketplace "tools" is added to the project scope
+    Given the user has run "/claude:plugin install app@tools --scope project"
+    Given a config in scope project and layer base, with these plugins:
+      | marketplace | plugin | enabled |
+      | tools       | app    | false   |
+    Given a config in scope project and layer local, with this text:
+      """
+      {"marketplaces":{"tools":{"source":"{home}/marketplaces/tools"}},"plugins":{"app@tools":{}}}
+      """
+    When the user opens the plugin picker with "/claude:plugin browse" in pi's terminal
+    When the user presses "Right Right Right" in the plugin browser
+    Then the plugin browser shows these rows:
+      """
+      ❯ Apply Project changes
+      Disable app@tools (Base) [project]
+      """
+    When a config in scope project and layer local, with these plugins:
+      | marketplace | plugin | enabled |
+      | tools       | app    | false   |
+    When the user presses "Enter" in the plugin browser
+    Then the browser reports "The plan changed. Review it before applying." and "Disable app@tools (Local) [project]" without reload
+    Then the installation record of the project scope holds these plugins:
+      | id        | version | enabled |
+      | app@tools | 1.0.0   | true    |
+    When the user presses "Enter" in the plugin browser
+    Then the installation record of the project scope holds these plugins:
+      | id        | version | enabled |
+      | app@tools | 1.0.0   | false   |
+
   Scenario: Apply stops for a changed destructive plan after an extra disable
     Given the marketplace "tools" is published as a dir source
     Given the marketplace "tools" offers these plugins:

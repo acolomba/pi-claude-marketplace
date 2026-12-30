@@ -98,7 +98,7 @@ import type {
 export async function reviewScope(
   plan: ReconcilePlan,
   state: ExtensionState,
-  merged: MergedConfig,
+  local: ScopeConfig,
   locations: ScopedLocations,
 ): Promise<PendingReview> {
   const targets = new Set<string>();
@@ -148,10 +148,8 @@ export async function reviewScope(
 
   for (const { marketplace, plugin } of plan.pluginsToDisable) {
     const key = `${plugin}@${marketplace}`;
-    const layer = ownValue(merged.plugins, key)?.source;
-    if (layer) {
-      layers.set(key, layer);
-    }
+    const override = ownValue(local.plugins, key)?.enabled;
+    layers.set(key, override === undefined ? "base" : "local");
   }
 
   reviewInstallations(plan, state, removed, targets, layers);
@@ -294,8 +292,8 @@ export function withMarketplaceSourceRepairs(
   return { ...plan, marketplacesToAdd: additions, sourceMismatches: mismatches };
 }
 
-// An absent or invalid layer declares nothing.
-function declaredConfig(result: ConfigLoadResult): ScopeConfig {
+/** An absent or invalid layer declares nothing. */
+export function declaredConfig(result: ConfigLoadResult): ScopeConfig {
   return result.status === "valid" ? result.config : {};
 }
 
@@ -356,7 +354,7 @@ export async function readPassForScope(
     reader,
     scope,
     cwd,
-    async ({ merged, state, locations, verdict, plan }) => {
+    async ({ merged, local, state, locations, verdict, plan }) => {
       // (6) APPLY1-01: a dependent the catalog moves together with the newer
       // dependency it needs is not held down; `pending` settles the same way.
       // The enables that wait on a move run after the convergence, not with
@@ -390,7 +388,7 @@ export async function readPassForScope(
       });
       if (reviewed) {
         const accepted = reviewed.get(scope);
-        const current = await reviewScope(settled.preview, state, merged, locations);
+        const current = await reviewScope(settled.preview, state, local, locations);
         if (!accepted || [...current.targets].some((target) => !accepted.targets.has(target))) {
           return { plan: undefined, invalidOutcomes: [], reviewNeeded: true };
         }
@@ -443,6 +441,7 @@ export async function readPlainPlanForScope(
 /** One scope as the read pass plans it, before any catalog move is settled. */
 interface ToggledScope {
   readonly merged: MergedConfig;
+  readonly local: ScopeConfig;
   readonly state: ExtensionState;
   readonly locations: ScopedLocations;
   readonly verdict: ScopeSatisfactionVerdict;
@@ -581,7 +580,14 @@ async function readScopeLocked(
               state,
               planReconcile(outcome.merged, state, scope, verdict),
             );
-      return finish({ merged: outcome.merged, state, locations: loc, verdict, plan: toggled });
+      return finish({
+        merged: outcome.merged,
+        local: declaredConfig(outcome.local),
+        state,
+        locations: loc,
+        verdict,
+        plan: toggled,
+      });
     },
     { loadState: reader.loadState },
   );

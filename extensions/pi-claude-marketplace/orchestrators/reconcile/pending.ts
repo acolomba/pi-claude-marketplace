@@ -93,7 +93,7 @@ import {
   type PendingInstallCandidate,
 } from "./notify.ts";
 import { planReconcile, plansRemovalWithoutBaseConfig } from "./plan.ts";
-import { reviewScope, withMarketplaceSourceRepairs } from "./read-pass.ts";
+import { declaredConfig, reviewScope, withMarketplaceSourceRepairs } from "./read-pass.ts";
 import {
   composeLayerMarketplaceCause,
   composeMissingBaseConfigCause,
@@ -512,8 +512,9 @@ export async function composePendingReport(opts: {
     refusedCopies.push(...(await refusedCopyRows(scope, state, loc, cascade)));
     // WR-02: a held-down record `apply` moves and then enables lists one row.
     const scopePlan = settled.preview;
+    const local = declaredConfig(outcome.local);
     // eslint-disable-next-line no-await-in-loop -- each scope owns its settled snapshot
-    opts.onReview?.(scope, await reviewScope(scopePlan, state, view, loc));
+    opts.onReview?.(scope, await reviewScope(scopePlan, state, local, loc));
 
     plans.push(scopePlan);
     // WR-07 / D-PL2-02: the moves `apply` defers to after its

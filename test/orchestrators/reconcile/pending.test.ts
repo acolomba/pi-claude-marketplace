@@ -1557,6 +1557,13 @@ test("Pending binds the reviewed disable and uninstall to the displayed project 
     recorded: { app: { version }, lib: { version } },
     declared: [{ key: "app@tools", enabled: false }],
   });
+  await writeUnder(
+    project.localConfigJsonPath,
+    JSON.stringify({
+      marketplaces: { tools: { source: "acme/tools" } },
+      plugins: { "app@tools": {} },
+    }),
+  );
   const before = await readFile(project.stateJsonPath);
   const captured: string[] = [];
 

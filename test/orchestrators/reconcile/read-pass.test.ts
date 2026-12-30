@@ -222,7 +222,7 @@ async function seedWaitingDependent(scope: ProjectScope): Promise<void> {
 
 describe("reviewScope", () => {
   const app = { scope: "project", marketplace: "mp", plugin: "app" } as const;
-  const empty = { marketplaces: {}, plugins: {} };
+  const empty = {};
 
   test("distinguishes the source, layer and reason for disabling an installation", async (t) => {
     // arrange
@@ -230,16 +230,14 @@ describe("reviewScope", () => {
     const seed = recordedState(scope);
     const state = withEnabledPlugin(seed, seed.marketplaces["mp"]!, scope.marketplaceRoot, "app");
     const plan = planOf({ pluginsToDisable: [app] });
-    const local = {
-      marketplaces: {},
-      plugins: { "app@mp": { source: "local", entry: { enabled: false } } },
-    } as const;
+    const local = { plugins: { "app@mp": { enabled: false } } };
     const held = planOf({
       pluginsToDependencyDisable: [{ ...app, dependency: "lib@mp", kind: "missing" }],
     });
 
     // act
     const original = await reviewScope(plan, state, local, scope.project);
+    const inherited = await reviewScope(plan, state, { plugins: { "app@mp": {} } }, scope.project);
     const otherLayer = await reviewScope(plan, state, empty, scope.project);
     const dependency = await reviewScope(held, state, local, scope.project);
     state.marketplaces["mp"]!.source = pathSource("/different");
@@ -249,6 +247,8 @@ describe("reviewScope", () => {
 
     // assert
     assert.deepStrictEqual([...original.layers], [["app@mp", "local"]]);
+    assert.deepStrictEqual([...inherited.layers], [["app@mp", "base"]]);
+    assert.deepStrictEqual(inherited.targets, otherLayer.targets);
     assert.strictEqual(
       new Set([
         ...original.targets,
