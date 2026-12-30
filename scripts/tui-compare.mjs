@@ -1196,6 +1196,32 @@ const lengths = {
   "PN7-compact": 19,
   "PN8-pending": 9,
   "PN8-autoapply": 11,
+  "PN9-page": 9,
+  "PN9-scroll": 19,
+  "PN10-held": 1,
+  "PN10-base": 1,
+  "PN10-invalid": 1,
+  "PN10-record": 1,
+  "PN10-retained": 1,
+  "PN11-project": 1,
+  "PN11-user": 1,
+  "PN12-add": 3,
+  "PN12-remove": 3,
+  "PN13-extra": 4,
+  "PN13-swap": 4,
+  "PN13-scope": 4,
+  "PN13-holder": 1,
+  "PN13-dependent": 1,
+  PN14: 4,
+  "PN15-version": 1,
+  "PN15-config": 4,
+  PN16: 3,
+  "PN17-failure": 4,
+  "PN17-removal": 4,
+  "PN17-done": 4,
+  PN18: 4,
+  "PN19-install": 5,
+  "PN19-busy": 5,
   AA1: 11,
   AA2: 6,
   "AA3-ub": 13,
@@ -1784,6 +1810,7 @@ function droppedResizes({ id, columns }) {
         "MV4-hidden": 3,
         N14: 2,
         "PN7-compact": 1,
+        "PN9-scroll": columns === 60 ? 1 : 0,
         "U5-list": 1,
         "U10-names": 1,
       }[id] ?? 0);
@@ -1818,7 +1845,9 @@ function checkMatrix(inventory, matrix) {
     const expected = scenario.events.length + (minimum ? 6 : 0) - resizes;
     assert.equal(cell.events.length, expected, "missing transition in " + cellId(cell));
     const ordered = cell.events.filter((event, index) => !minimum || !index || index > 6);
-    const base = scenario.events.filter((event) => !resizes || !event.columns);
+    const base = scenario.events.filter(
+      (event) => !resizes || !event.columns || (cell.id === "PN9-scroll" && event.rows === 40),
+    );
     assert.deepEqual(
       ordered.map((event) => (event.restore > 0 ? { ...event, columns: 60, rows: 20 } : event)),
       base,
@@ -3129,7 +3158,7 @@ if (mode === "--negative") {
     const filters = "F1 F8 F9 F12 F15 F19 F20 F21 N12 N17 N20".split(" ");
     for (const route of [
       ...routes,
-      ...Array.from({ length: 8 }, (_, i) => "PN" + String(i + 1)),
+      ...Array.from({ length: 19 }, (_, i) => "PN" + String(i + 1)),
       ...Array.from({ length: 10 }, (_, i) => "AA" + String(i + 1)),
       "N13",
       "N19",

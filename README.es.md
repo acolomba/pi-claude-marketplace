@@ -287,7 +287,16 @@ El comando fija esta clave en la configuración:
 }
 ```
 
-Para ver el valor en vigor, ejecuta `/claude:plugin autoapply` sin valor. Un valor nuevo entra en vigor en la carga siguiente.
+Ejecuta `/claude:plugin autoapply` sin valor para ver qué ajuste se aplica y de qué archivo procede. El valor predeterminado es **Off**. Si solo cambias el ajuste, los complementos siguen como están hasta la próxima sesión o hasta que ejecutes `/reload`.
+
+Por ejemplo, para desactivar la aplicación automática en tu copia del proyecto, usa `off` en la capa local del proyecto. Esto escribe `false`, que tiene prioridad sobre `on` en un archivo menos específico. Ejecuta el segundo comando para quitar ese ajuste local.
+
+```text
+/claude:plugin autoapply off --scope project --local
+/claude:plugin autoapply inherit --scope project --local
+```
+
+`inherit` elimina solo la clave `autoapply` del archivo elegido. Si falta la clave, Pi no modifica el archivo. Si falta el archivo, Pi no lo crea.
 
 ### Ámbitos y capas
 
@@ -309,7 +318,7 @@ De forma predeterminada, los comandos escriben la configuración base del ámbit
 
 Los comandos `pending` y `apply` actúan sobre los dos ámbitos. Para limitarlos a un ámbito, agrega `--scope user` o `--scope project`.
 
-Cualquiera de las cuatro configuraciones puede fijar `autoapply`. Gana la configuración más específica que la fija. El orden es: local del proyecto, base del proyecto, local del usuario, base del usuario. Para fijar la clave en una configuración local, agrega `--local` al comando `autoapply`. Si una configuración no es válida, la carga no aplica nada e informa de esa configuración.
+Pi usa el primer archivo que define `autoapply`. Busca la clave en la capa local del proyecto, la base del proyecto, la local del usuario y la base del usuario, en ese orden. Pi ignora ambos ajustes del proyecto hasta que confíes en él. Aun así puedes guardar un ajuste del proyecto. Si un archivo no es válido, Pi lo identifica y omite los cambios automáticos. Corrige el archivo antes de volver a intentarlo.
 
 ### Control de versiones
 
@@ -496,7 +505,7 @@ Abre el explorador en la terminal de Pi con cualquiera de estos comandos.
 /claude:plugin
 ```
 
-Usa las flechas izquierda y derecha para cambiar entre **Browse** (explorar), **Installed** (instalados), **Marketplaces** (mercados), **Messages** (mensajes) y **Settings** (ajustes). Desplázate con las flechas arriba y abajo. Pulsa Intro para abrir la fila seleccionada. Si no tienes mercados, **Bootstrap** añade el mercado oficial de Claude Code. Para añadir el tuyo, elige **Add marketplace**.
+Usa las flechas izquierda y derecha para cambiar entre **Browse** (explorar), **Installed** (instalados), **Marketplaces** (mercados), **Pending** (pendientes), **Messages** (mensajes) y **Settings** (ajustes). Desplázate con las flechas arriba y abajo. Pulsa Intro para abrir la fila seleccionada. Si no tienes mercados, **Bootstrap** añade el mercado oficial de Claude Code. Para añadir el tuyo, elige **Add marketplace**.
 
 Para buscar en una lista, empieza a escribir. Un complemento debe coincidir con todas las palabras, y las comillas convierten varias palabras en una sola frase. La mejor coincidencia aparece primero. Pulsa `/` para empezar de nuevo con una búsqueda vacía. En una lista con una búsqueda, Esc borra primero la búsqueda.
 
@@ -509,6 +518,14 @@ Re Pág y Av Pág recorren una lista o un texto largos. Si Pi se ejecuta en modo
 El explorador muestra un complemento de un repositorio git como `remote` hasta que lo obtienes. Abre el complemento y elige **Fetch** para ver qué contiene. **Install** obtiene primero el complemento. Si contiene una parte que Pi no admite, el explorador te pregunta antes de instalar el resto. **Fetch plugins**, en la página de un mercado, obtiene todos sus complementos. Si has instalado algún complemento, también puedes pulsar Ctrl+A en **Installed** y obtener los complementos de todo un ámbito. Puedes usar el explorador mientras se obtienen, y Ctrl+X cancela la operación. Los complementos que ya se obtuvieron se conservan.
 
 **Messages** conserva el resultado de cada operación hasta que Pi se recarga y muestra el comando que hace lo mismo. Si una operación falló y un nuevo intento puede ayudar, su mensaje ofrece **Retry**. Pulsa Ctrl+L para borrar la lista. Antes, el explorador te pide que lo confirmes.
+
+Abre **Pending** para comparar tu configuración con los complementos y mercados instalados. Ctrl+S alterna entre todos los ámbitos, **Project** y **User**. La lista es de solo lectura. Las marcas de **Browse** no influyen aquí. Si Pi no puede leer un archivo o tiene que mantener la versión actual de un complemento, la lista explica el motivo.
+
+Si hay cambios que aplicar, al abrir la pestaña verás **Apply** seleccionado encima de la lista. Lee el plan completo. Vuelve a **Apply** y pulsa Intro para ejecutar todos los cambios de los ámbitos indicados. Si el plan cambia y Pi pide otra revisión, lee la nueva lista antes de volver a pulsar Intro. **Apply** actualiza la lista. Si Pi te pide que actives los cambios, elige **Reload now** o pulsa Ctrl+R. Si un complemento sigue indicando `requires config`, abre **Configure options** en su página.
+
+Si cierras el explorador mientras se ejecuta **Apply**, el trabajo continúa. Abre **Messages** para ver el resultado. Si falla un ámbito, **Retry** te devuelve a **Pending** para revisar lo que queda por hacer. Si Pi no puede actualizar la lista, corrige el problema indicado y vuelve a abrir el explorador.
+
+Para cambiar el ajuste de aplicación automática, abre **Settings** y elige **Autoapply**. Con las flechas, selecciona la fila **User** o **Project** y la columna **Base** o **Local**. Pulsa la barra espaciadora o Intro para alternar entre **Inherit**, **On** y **Off**. También puedes hacer clic en la celda. Cada cambio se guarda al instante. Consulta **Effective** debajo de las celdas para ver qué ajuste prevalece. Esc vuelve a **Settings**.
 
 Los complementos pueden ejecutar código en tu equipo. Instala solo complementos de confianza. Abre un complemento y elige **Install** para ver la versión que se ofrece, qué contiene el complemento y qué deja fuera Pi. Re Pág y Av Pág desplazan este texto.
 

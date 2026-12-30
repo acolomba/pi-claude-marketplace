@@ -49,6 +49,18 @@ BeforeStep(async function ({ pickle, pickleStep }) {
 
   if (id === "M3-plain-cancel" || id === "M3-plain-confirm") {
     await changeRemovalFootprint(this, fault);
+  } else if (id.startsWith("AA3-")) {
+    const [, sibling, scope] =
+      /^the "(claude-plugins(?:\.local)?\.json)" file of the (user|project) scope does not exist$/u.exec(
+        pickleStep.text,
+      );
+    await writeFile(
+      path.join(this.scopeRoot(scope), sibling),
+      JSON.stringify({ autoapply: true }),
+      {
+        flag: "wx",
+      },
+    );
   } else if (id === "G6-dismiss") {
     // A message is on the screen only. The other siblings are in a file.
     await alterScreen(this, fault, pickleStep.text);
@@ -503,6 +515,7 @@ const rowFaults = {
       (line) =>
         !line.includes("Catalog cannot be read:") && !line.includes("No configuration declares"),
     ),
+  "duplicate result": (lines) => lines.map((line) => line.replace("Messages (1)", "Messages (2)")),
   "lost notice": (lines) =>
     lines.with(-3, lines.at(-3).replace("Changes applied. Reload now ^R", "").trimEnd()),
 };

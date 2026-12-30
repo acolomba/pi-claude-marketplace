@@ -327,8 +327,18 @@ Feature: Plugin TUI pending
     When the user resizes pi's terminal to 60 columns and 20 rows
     When the user presses "Right Right Right" in the plugin browser
     Then the list shows the range "1\u201312 of 26"
+    Then the plugin browser shows these hints:
+      """
+      ↑ ↓ scroll · Enter apply
+      PgUp/Dn · ←→ tabs · Esc close
+      """
     When the user presses "Down" in the plugin browser
     Then the list shows the range "2\u201313 of 26"
+    Then the plugin browser shows these hints:
+      """
+      ↑↓ scroll · Home/End
+      PgUp/Dn · ←→ tabs · Esc close
+      """
     When the user turns the wheel down over the plugin browser
     Then the list shows the range "3\u201314 of 26"
     When the user presses "PgDn" in the plugin browser
