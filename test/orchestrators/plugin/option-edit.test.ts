@@ -1,5 +1,6 @@
 import assert from "node:assert/strict";
 import { mkdir, writeFile } from "node:fs/promises";
+import path from "node:path";
 import { describe, test } from "node:test";
 
 import {
@@ -33,29 +34,86 @@ async function seed(
 }
 
 describe("hasEditableOptions", () => {
-  for (const { label, userConfig, hookEntries, shown } of [
-    { label: "a plugin without options", userConfig: null, hookEntries: [], shown: false },
-    { label: "a fixed choice", userConfig: { choice: FIXED }, hookEntries: [], shown: false },
+  for (const { label, userConfig, commandHook, shown } of [
+    { label: "a plugin without options", userConfig: null, commandHook: true, shown: false },
+    { label: "an empty schema", userConfig: {}, commandHook: true, shown: false },
     {
-      label: "a fixed choice with hooks",
+      label: "a fixed choice with other hooks",
       userConfig: { choice: FIXED },
-      hookEntries: [{ event: "PreToolUse" }],
+      commandHook: false,
+      shown: false,
+    },
+    {
+      label: "a fixed choice with a command hook",
+      userConfig: { choice: FIXED },
+      commandHook: true,
       shown: true,
     },
     {
       label: "a choice without a default",
       userConfig: { choice: { ...TEXT, options: ["only"], required: true } },
-      hookEntries: [],
+      commandHook: false,
       shown: true,
     },
-    { label: "a text field", userConfig: { url: TEXT }, hookEntries: [], shown: true },
+    { label: "a text field", userConfig: { url: TEXT }, commandHook: false, shown: true },
   ]) {
-    test(`sets the Configure action to ${shown} for ${label}`, () => {
+    test(`sets the Configure action to ${shown} for ${label}`, async (t) => {
       // arrange
-      const record = { userConfig, hookEntries };
+      const { cwd } = await createHermeticEnvironment(t, "form-actions-");
+      const record = { ...pluginRecord(SOURCE, false), userConfig, commandHook };
 
       // act
-      const offered = hasEditableOptions(record);
+      const offered = await hasEditableOptions(cwd, "user", "demo", record);
+
+      // assert
+      assert.strictEqual(offered, shown);
+    });
+  }
+
+  test("ignores another installation's staged command for an older disabled record", async (t) => {
+    // arrange
+    const { cwd } = await createHermeticEnvironment(t, "form-disabled-");
+    const record = { ...pluginRecord(SOURCE, false), userConfig: { choice: FIXED } };
+    record.resources.hooks.push("demo");
+    const folder = path.join(locationsFor("project", cwd).hooksDir, "demo");
+    await mkdir(folder, { recursive: true });
+    const hooks = { Stop: [{ hooks: [{ type: "command", command: "true" }] }] };
+    await writeFile(path.join(folder, "hooks.json"), JSON.stringify(hooks));
+
+    // act
+    const offered = await hasEditableOptions(cwd, "project", "demo", record);
+
+    // assert
+    assert.strictEqual(offered, false);
+  });
+
+  for (const { label, hooks, shown } of [
+    {
+      label: "a command",
+      hooks: { Stop: [{ hooks: [{ type: "command", command: "true" }] }] },
+      shown: true,
+    },
+    {
+      label: "only a prompt",
+      hooks: { Stop: [{ hooks: [{ type: "prompt", prompt: "Check." }] }] },
+      shown: false,
+    },
+    { label: "an invalid config", hooks: { Stop: "invalid" }, shown: false },
+    { label: "no staged file", hooks: undefined, shown: false },
+  ]) {
+    test(`sets the fixed choice action to ${shown} for an older install with ${label}`, async (t) => {
+      // arrange
+      const { cwd } = await createHermeticEnvironment(t, "form-staged-");
+      const record = { ...pluginRecord(SOURCE, true), userConfig: { choice: FIXED } };
+      record.resources.hooks.push("demo");
+      if (hooks !== undefined) {
+        const folder = path.join(locationsFor("project", cwd).hooksDir, "demo");
+        await mkdir(folder, { recursive: true });
+        await writeFile(path.join(folder, "hooks.json"), JSON.stringify(hooks));
+      }
+
+      // act
+      const offered = await hasEditableOptions(cwd, "project", "demo", record);
 
       // assert
       assert.strictEqual(offered, shown);
@@ -64,6 +122,23 @@ describe("hasEditableOptions", () => {
 });
 
 describe("readOptionEditor", () => {
+  test("keeps a disabled plugin's fixed choice editable for its command hook", async (t) => {
+    // arrange
+    const { cwd } = await createHermeticEnvironment(t, "form-command-");
+    const demo = {
+      ...pluginRecord(SOURCE, false),
+      userConfig: { choice: FIXED },
+      commandHook: true,
+    };
+    await seedState(locationsFor("user", cwd).extensionRoot, stateFor("user", SOURCE, { demo }));
+
+    // act
+    const editor = await readOptionEditor(cwd, TARGET, "configure");
+
+    // assert
+    assert.deepStrictEqual(editor?.fields, [{ key: "choice", option: FIXED, set: false }]);
+  });
+
   test("asks for every unset field after install when a required field has no default", async (t) => {
     // arrange
     const { cwd } = await createHermeticEnvironment(t, "form-install-");

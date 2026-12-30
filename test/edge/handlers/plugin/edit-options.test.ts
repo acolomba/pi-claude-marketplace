@@ -52,6 +52,9 @@ test("the terminal renders the plugin form and Escape leaves the file absent", a
   when(() => {
     tui.requestRender();
   }).thenReturn(undefined);
+  const terminal = mock<typeof tui.terminal>({ exactParams: true, name: "size" });
+  when(() => tui.terminal).thenReturn(terminal);
+  when(() => terminal.rows).thenReturn(24);
   const theme = mock<Parameters<typeof factory>[1]>({ exactParams: true, name: "theme" });
   const keys = mock<Parameters<typeof factory>[2]>({ exactParams: true, name: "keys" });
   const closed: unknown[] = [];
@@ -67,6 +70,7 @@ test("the terminal renders the plugin form and Escape leaves the file absent", a
   assert.deepStrictEqual(closed, [undefined]);
   await assert.rejects(readFile(user.baseConfigJsonPath), { code: "ENOENT" });
   verify(tui);
+  verify(terminal);
   verify(theme);
   verify(keys);
   verify(ui);

@@ -2571,6 +2571,7 @@ test("HSRC-05: stages the hooks a plugin.json declares inline when the plugin ha
   const record = seeded.state.marketplaces.marketplace?.plugins.empty;
   assert.deepStrictEqual(record?.resources.hooks, ["empty"]);
   assert.deepStrictEqual(record?.hookEntries, [{ event: "SessionStart" }]);
+  assert.strictEqual(record?.commandHook, true);
 });
 
 test("HSRC-02: stages the hooks of a file that plugin.json names", async (t) => {

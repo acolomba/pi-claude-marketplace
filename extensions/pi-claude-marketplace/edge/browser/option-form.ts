@@ -1,4 +1,10 @@
-import { Input, matchesKey, truncateToWidth, visibleWidth } from "@earendil-works/pi-tui";
+import {
+  Input,
+  matchesKey,
+  truncateToWidth,
+  visibleWidth,
+  wrapTextWithAnsi,
+} from "@earendil-works/pi-tui";
 
 import { typedOptionValue } from "../../domain/option-values.ts";
 import { displayText } from "../../shared/display-text.ts";
@@ -15,12 +21,10 @@ interface Row extends OptionField {
 
 /** The keyboard and rendering methods that Pi calls while the form is open. */
 export interface OptionForm {
-  readonly render: (width: number) => string[];
+  readonly render: (width: number, height: number) => string[];
   readonly handleInput: (key: string) => void;
   readonly invalidate: () => void;
 }
-
-const PAGE_SIZE = 10;
 
 // A plugin supplies the title, so only the form can put a sensitive label first.
 function label(row: Row): string {
@@ -122,7 +126,7 @@ function changes(rows: readonly Row[]): TypedOption[] {
   return pairs;
 }
 
-function fieldText(row: Row, focused: boolean, width: number): string {
+function fieldText(row: Row, focused: boolean): string {
   const text = row.input.getValue();
   if (row.hidden && text === "") {
     return "(unchanged)";
@@ -144,24 +148,38 @@ function fieldText(row: Row, focused: boolean, width: number): string {
   // saved value or a paste to that renderer.
   return /[\p{Cc}\p{Zl}\p{Zp}\p{Bidi_Control}]/u.test(text)
     ? displayText(text)
-    : row.input.render(width).join("");
+    : row.input.render(visibleWidth(text) + 1).join("");
 }
 
-function renderRow(row: Row, focused: boolean, width: number, column: number): string {
-  const mark = missing(row) ? "*" : "";
-  const title = truncateToWidth(label(row), column - mark.length, "…") + mark;
-  const gap = " ".repeat(Math.max(1, column - visibleWidth(title) + 1));
-  return `${focused ? "❯" : " "} ${title}${gap}${fieldText(row, focused, width - column - 3)}`;
+function renderRow(row: Row, focused: boolean, width: number, column: number): string[] {
+  const titles = wrapTextWithAnsi(label(row) + (missing(row) ? "*" : ""), column);
+  // Ask Input for the whole line, including its cursor, before wrapping.
+  const values = wrapTextWithAnsi(fieldText(row, focused), Math.max(1, width - column - 3));
+  return Array.from({ length: Math.max(titles.length, values.length) }, (_, index) => {
+    const title = titles[index] ?? "";
+    const gap = " ".repeat(Math.max(1, column - visibleWidth(title) + 1));
+    return `${focused && index === 0 ? "❯" : " "} ${title}${gap}${values[index] ?? ""}`;
+  });
 }
 
 function description(row: Row): string {
   const reason = missing(row) && row.problem === undefined ? undefined : fault(row);
-  return reason === undefined ? displayText(row.option.description) : `✘ ${reason}`;
+  return reason === undefined
+    ? row.option.description
+        .split(/\r\n?|\n/u)
+        .map((line) => displayText(line))
+        .join("\n")
+    : `✘ ${reason}`;
 }
 
 function hints(row: Row | undefined): string {
   const change = row && row.choices.length > 0 ? "←/→ to change · " : "";
   return `↑/↓ to move · ${change}enter to continue · esc to cancel`;
+}
+
+function withArrow(line: string, width: number, arrow: string): string {
+  const text = truncateToWidth(line, Math.max(0, width - 1)).trimEnd();
+  return text + " ".repeat(Math.max(0, width - visibleWidth(text) - 1)) + arrow;
 }
 
 /** Edits one plugin's options. Escape returns undefined and Save returns the changed pairs. */
@@ -173,7 +191,8 @@ export function optionForm(
   const rows = fields.map(draft);
   const longest = rows.reduce((max, row) => Math.max(max, visibleWidth(label(row)) + 1), 0);
   let focus = 0;
-
+  let pageSize = 1;
+  let offset = 0;
   function firstFault(): string | undefined {
     for (const row of rows) {
       const reason = fault(row);
@@ -194,9 +213,9 @@ export function optionForm(
     } else if (matchesKey(key, "down")) {
       focus = Math.min(rows.length, focus + 1);
     } else if (matchesKey(key, "pageUp")) {
-      focus = Math.max(0, focus - PAGE_SIZE);
+      offset = Math.max(0, offset - pageSize);
     } else if (matchesKey(key, "pageDown")) {
-      focus = Math.min(rows.length, focus + PAGE_SIZE);
+      offset += pageSize;
     } else if (matchesKey(key, "enter")) {
       if (focus < rows.length - 1) {
         focus++;
@@ -208,24 +227,39 @@ export function optionForm(
     }
   }
 
-  function render(width: number): string[] {
+  function render(width: number, height: number): string[] {
     const row = rows[focus];
-    const start = Math.max(0, Math.min(focus - PAGE_SIZE / 2, rows.length - PAGE_SIZE));
-    const column = Math.max(1, Math.min(longest, Math.floor(width / 2)));
-    const visible = rows.slice(start, start + PAGE_SIZE);
+    // Leave one cell for the scroll indicators. Page keys move the viewport
+    // independently of the selection, as in Claude Code's plugin panel.
+    const contentWidth = Math.max(1, width - 1);
+    const column = Math.max(1, Math.min(longest, Math.floor(contentWidth / 2)));
     const reason = row ? undefined : firstFault();
-    return [
+    const save = `${row ? " " : "❯"} Save${reason ? " · " + reason : ""}`;
+    const lines = [
       `Configure ${displayText(plugin)}`,
       "Plugin options",
       "",
-      ...visible.map((field, index) => renderRow(field, start + index === focus, width, column)),
+      ...rows.flatMap((field, index) => renderRow(field, index === focus, contentWidth, column)),
       "",
-      `${row ? " " : "❯"} Save${reason ? " · " + reason : ""}`,
+      ...wrapTextWithAnsi(save, contentWidth),
       "",
-      row ? description(row) : "",
+      ...wrapTextWithAnsi(row ? description(row) : "", contentWidth),
       "",
-      hints(row),
-    ].map((line) => truncateToWidth(line, width).trimEnd());
+      ...wrapTextWithAnsi(hints(row), contentWidth),
+    ];
+    pageSize = Math.max(1, height);
+    offset = Math.min(offset, Math.max(0, lines.length - pageSize));
+    return lines.slice(offset, offset + pageSize).map((line, index) => {
+      if (index === 0 && offset > 0) {
+        return withArrow(line, width, "↑");
+      }
+
+      if (index === pageSize - 1 && offset + pageSize < lines.length) {
+        return withArrow(line, width, "↓");
+      }
+
+      return truncateToWidth(line, width).trimEnd();
+    });
   }
 
   function invalidate(): void {

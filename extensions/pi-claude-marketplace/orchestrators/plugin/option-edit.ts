@@ -1,3 +1,6 @@
+import { readFile } from "node:fs/promises";
+
+import { hasCommandHook, parseHooksValue } from "../../domain/components/hooks.ts";
 import { optionStatesOf } from "../../domain/option-state.ts";
 import { unreadFilesOf, type SavedPluginOptions } from "../../domain/option-values.ts";
 import {
@@ -8,14 +11,17 @@ import {
 } from "../../domain/user-config.ts";
 import { locationsFor } from "../../persistence/locations.ts";
 import { readSavedOptions } from "../../persistence/saved-options.ts";
+import { isRecordedButDisabled, type PluginInstallRecord } from "../../persistence/state-io.ts";
 import { SCOPES, type Scope } from "../../shared/types.ts";
 
 import { installedPlugins, type InstalledPlugin } from "./option-save.ts";
-
-import type { PluginInstallRecord } from "../../persistence/state-io.ts";
+import { stagedHooksPath } from "./shared.ts";
 
 /** The parts of an installation that determine whether it offers editable options. */
-export type RecordOptions = Pick<PluginInstallRecord, "userConfig" | "hookEntries">;
+export type RecordOptions = Pick<
+  PluginInstallRecord,
+  "userConfig" | "resources" | "commandHook" | "enabled"
+>;
 
 /** A field the terminal can show. No secret has a current value here. */
 export interface OptionField {
@@ -37,47 +43,92 @@ export interface EditTarget {
   readonly scope?: Scope;
 }
 
-/** A fixed choice needs no input. The record names hook events but omits handler types. */
-function editable(option: UserConfigOption, record: RecordOptions): boolean {
-  return (
-    option.options?.length !== 1 ||
-    option.default !== option.options[0] ||
-    record.hookEntries.length > 0
-  );
+function fixedChoice(option: UserConfigOption): boolean {
+  return option.options?.length === 1 && option.default === option.options[0];
+}
+
+/** Older records omit the handler type. Only their staged copy can confirm a command hook. */
+async function commandHookFor(
+  cwd: string,
+  scope: Scope,
+  plugin: string,
+  record: RecordOptions,
+): Promise<boolean> {
+  if (record.commandHook !== undefined) {
+    return record.commandHook;
+  }
+
+  if (isRecordedButDisabled(record) || !record.resources.hooks.includes(plugin)) {
+    return false;
+  }
+
+  let hooks: unknown;
+  try {
+    const file = await stagedHooksPath(locationsFor(scope, cwd), plugin);
+    hooks = JSON.parse(await readFile(file, "utf8"));
+  } catch {
+    return false;
+  }
+
+  const parsed = parseHooksValue(hooks, "standard-file");
+  return parsed.ok && hasCommandHook(parsed.events);
 }
 
 /** Whether Configure can offer a field for this installation. */
-export function hasEditableOptions(record: RecordOptions): boolean {
+export async function hasEditableOptions(
+  cwd: string,
+  scope: Scope,
+  plugin: string,
+  record: RecordOptions,
+): Promise<boolean> {
   const parsed = parseUserConfig(record.userConfig);
+  if (parsed.kind !== "ok") {
+    return false;
+  }
+
+  const fields = Object.values(parsed.schema);
   return (
-    parsed.kind === "ok" && Object.values(parsed.schema).some((option) => editable(option, record))
+    fields.some((option) => !fixedChoice(option)) ||
+    (fields.length > 0 && commandHookFor(cwd, scope, plugin, record))
   );
 }
 
 /** A named command covers both versions. Install and enable ask about their own version only. */
-function schemaFor(
+async function schemaFor(
+  cwd: string,
+  target: EditTarget,
   installed: readonly InstalledPlugin[],
-  scope: Scope | undefined,
   trigger: EditTrigger,
-): UserConfigSchema | undefined {
+): Promise<UserConfigSchema | undefined> {
+  const schemas = await Promise.all(
+    installed.map(async ({ record, scope }) => {
+      const parsed = parseUserConfig(record.userConfig ?? {});
+      if (parsed.kind !== "ok") {
+        return undefined;
+      }
+
+      const selected = target.scope === undefined || target.scope === scope;
+      const showFixed =
+        trigger !== "configure" ||
+        (selected &&
+          Object.values(parsed.schema).some(fixedChoice) &&
+          (await commandHookFor(cwd, scope, target.plugin, record)));
+      return { schema: parsed.schema, selected, showFixed };
+    }),
+  );
   const fields = new Map<string, UserConfigOption>();
   const sensitive = new Set<string>();
-  for (const item of installed) {
-    const { record } = item;
-    const parsed = parseUserConfig(record.userConfig ?? {});
-    if (parsed.kind !== "ok") {
+  for (const item of schemas) {
+    if (item === undefined) {
       return undefined;
     }
 
-    for (const [key, option] of Object.entries(parsed.schema)) {
+    for (const [key, option] of Object.entries(item.schema)) {
       if (option.sensitive === true) {
         sensitive.add(key);
       }
 
-      if (
-        (scope === undefined || scope === item.scope) &&
-        (trigger !== "configure" || editable(option, record))
-      ) {
+      if (item.selected && (!fixedChoice(option) || item.showFixed)) {
         fields.set(key, option);
       }
     }
@@ -154,7 +205,7 @@ export async function readOptionEditor(
     return undefined;
   }
 
-  const schema = schemaFor(expected, target.scope, trigger);
+  const schema = await schemaFor(cwd, target, expected, trigger);
   if (schema === undefined || Object.keys(schema).length === 0) {
     return undefined;
   }

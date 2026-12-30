@@ -242,3 +242,34 @@ Feature: Plugin option form
       }
 
       """
+
+  Scenario: Narrowing the terminal wraps the full option description
+    Given the published plugin "demo" of the marketplace "fixtures" has the file ".claude-plugin/plugin.json" with this text:
+      """
+      {
+        "name": "demo",
+        "version": "1.0.0",
+        "userConfig": {
+          "region": {
+            "type": "string",
+            "title": "Region",
+            "description": "Choose a region close to your users to reduce the time for each request."
+          }
+        }
+      }
+      """
+    Given the user has run "/claude:plugin install demo@fixtures --scope user"
+    When the user runs "/claude:plugin configure demo@fixtures" in pi's terminal
+    When the user resizes pi's terminal to 60 columns and 24 rows
+    Then the plugin options form shows:
+      """
+      Configure demo
+      Plugin options
+      ❯ Region
+      Save
+      Choose a region close to your users to reduce the time for
+      each request.
+      ↑/↓ to move · enter to continue · esc to cancel
+      """
+    When the user types "" in pi's terminal and presses "Escape"
+    Then the plugin options form closes

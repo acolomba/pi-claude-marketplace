@@ -31,7 +31,7 @@ export async function editPluginOptions(
     (tui, _theme, _keys, done) => {
       const form = optionForm(target.plugin, editor.fields, done);
       return {
-        render: (width: number) => form.render(width),
+        render: (width: number) => form.render(width, tui.terminal.rows),
         invalidate: () => {
           form.invalidate();
         },

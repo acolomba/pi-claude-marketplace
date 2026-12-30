@@ -3862,6 +3862,7 @@ test("HSRC-05: a swap stages the hooks the new plugin.json declares inline", asy
   const record = (await loadState(args.locations.extensionRoot)).marketplaces.mp?.plugins.hello;
   assert.deepStrictEqual(record?.resources.hooks, ["hello"]);
   assert.deepStrictEqual(record?.hookEntries, [{ event: "PreToolUse", matcher: "" }]);
+  assert.strictEqual(record?.commandHook, true);
 });
 
 test("HSRC-02: a swap stages the hooks of a file that the new plugin.json names", async (t) => {

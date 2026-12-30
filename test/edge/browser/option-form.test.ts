@@ -41,11 +41,11 @@ test("marks a missing secret, masks a paste and saves only the first line", () =
   const form = optionForm("server", [token(false)], done);
 
   // act
-  const empty = form.render(80);
+  const empty = form.render(80, 24);
   form.handleInput("\x1b[200~sëcret\r\nsecond line\x1b[201~");
-  const editing = form.render(80);
+  const editing = form.render(80, 24);
   form.handleInput(DOWN);
-  const saving = form.render(80);
+  const saving = form.render(80, 24);
   form.handleInput(ENTER);
 
   // assert
@@ -85,7 +85,7 @@ test("distinguishes a plain field that imitates the sensitive label from a maske
   );
 
   // act
-  const screen = form.render(80);
+  const screen = form.render(80, 24);
 
   // assert
   assert.match(screen[3] ?? "", /^❯ \(plain\) \(sensitive\) Token/);
@@ -128,18 +128,18 @@ test("shows the saved value's error and blocks Save until the user corrects it",
   );
 
   // act
-  const invalid = form.render(80);
+  const invalid = form.render(80, 24);
   form.handleInput(DOWN);
   form.handleInput(DOWN);
   form.handleInput(ENTER);
-  const blocked = form.render(80);
+  const blocked = form.render(80, 24);
   form.handleInput(UP);
   form.handleInput(UP);
   form.handleInput("8");
-  const corrected = form.render(80);
+  const corrected = form.render(80, 24);
   form.handleInput(ENTER);
   form.handleInput(ENTER);
-  const choice = form.render(80);
+  const choice = form.render(80, 24);
   form.handleInput(RIGHT);
   form.handleInput(ENTER);
 
@@ -175,7 +175,7 @@ for (const type of ["string", "file", "directory"] as const) {
     // act
     form.handleInput(BACKSPACE);
     form.handleInput(ENTER);
-    const screen = form.render(80);
+    const screen = form.render(80, 24);
     form.handleInput(ENTER);
 
     // assert
@@ -195,7 +195,7 @@ test("keeps a saved secret when the user erases its replacement", () => {
   // act
   form.handleInput("x");
   form.handleInput(BACKSPACE);
-  const screen = form.render(80);
+  const screen = form.render(80, 24);
   form.handleInput(ENTER);
 
   // assert
@@ -232,7 +232,7 @@ test("blocks Save on the first missing field even with a text default", () => {
   form.handleInput(DOWN);
   form.handleInput("x");
   form.handleInput(ENTER);
-  const screen = form.render(80);
+  const screen = form.render(80, 24);
 
   // assert
   assert.match(screen[3] ?? "", /^ {2}Name\*$/);
@@ -258,12 +258,12 @@ test("Enter keeps focus on the last option until Save shows the error without ec
 
   // act
   form.handleInput("\x1b[200~private\0token\nsecond line\x1b[201~");
-  const rejected = form.render(80);
+  const rejected = form.render(80, 24);
   form.handleInput(ENTER);
   form.handleInput(ENTER);
-  const last = form.render(80);
+  const last = form.render(80, 24);
   form.handleInput(DOWN);
-  const blocked = form.render(80);
+  const blocked = form.render(80, 24);
 
   // assert
   assert.strictEqual(rejected[8], "✘ Token must not hold a null character.");
@@ -302,13 +302,13 @@ test("checks a secret number as it changes without echoing a rejected value", ()
 
   // act
   form.handleInput("81");
-  const rejected = form.render(80);
+  const rejected = form.render(80, 24);
   form.handleInput(DOWN);
-  const blocked = form.render(80);
+  const blocked = form.render(80, 24);
   form.handleInput(ENTER);
   form.handleInput(UP);
   form.handleInput(BACKSPACE);
-  const corrected = form.render(80);
+  const corrected = form.render(80, 24);
   form.handleInput(ENTER);
 
   // assert
@@ -371,13 +371,13 @@ test("cycles booleans and fixed choices, ignores letters, and saves the displaye
   );
 
   // act
-  const saved = form.render(80);
+  const saved = form.render(80, 24);
   form.handleInput(LEFT);
   form.handleInput("other");
-  const selected = form.render(80);
+  const selected = form.render(80, 24);
   form.handleInput(ENTER);
   form.handleInput(RIGHT);
-  const enabled = form.render(80);
+  const enabled = form.render(80, 24);
   form.handleInput(RIGHT);
   form.handleInput(ENTER);
   form.handleInput(ENTER);
@@ -434,7 +434,7 @@ test("shows the selected choices and preserves saved spellings during an unrelat
   );
 
   // act
-  const screen = form.render(80);
+  const screen = form.render(80, 24);
   form.handleInput(RIGHT);
   form.handleInput(LEFT);
   form.handleInput(ENTER);
@@ -483,7 +483,7 @@ test("keeps saved number and boolean lists intact when another option changes", 
   );
 
   // act
-  const screen = form.render(80);
+  const screen = form.render(80, 24);
   form.handleInput(ENTER);
   form.handleInput(ENTER);
   form.handleInput("sky");
@@ -529,9 +529,9 @@ test("edits a saved path at the cursor and leaves an untouched list and a cleare
   // act
   form.handleInput(LEFT);
   form.handleInput("🐝");
-  const editing = form.render(60);
+  const editing = form.render(60, 24);
   form.handleInput(ENTER);
-  const tags = form.render(60);
+  const tags = form.render(60, 24);
   form.handleInput(ENTER);
   form.handleInput(BACKSPACE);
   form.handleInput(ENTER);
@@ -581,10 +581,10 @@ test("keeps a hidden value until the user picks a replacement after the plugin d
 
   // act
   form.handleInput("x");
-  const hidden = form.render(80);
+  const hidden = form.render(80, 24);
   form.handleInput(ENTER);
   form.handleInput(LEFT);
-  const changed = form.render(80);
+  const changed = form.render(80, 24);
   form.handleInput(ENTER);
 
   // assert
@@ -604,7 +604,7 @@ test("Escape drops all edits, even on Save", () => {
   // act
   form.handleInput("replacement");
   form.handleInput(DOWN);
-  const screen = form.render(80);
+  const screen = form.render(80, 24);
   form.handleInput(ESC);
 
   // assert
@@ -630,17 +630,17 @@ test("keeps terminal controls from plugin metadata, saved text and pasted input 
 
   // act
   form.handleInput("\x1b[200~two\x1b]52;bad\x07\x1b[201~");
-  const screen = form.render(80);
+  const screen = form.render(80, 24);
 
   // assert
   assert.strictEqual(screen[0], "Configure safe");
   assert.strictEqual(screen[3], "❯ name  onetwo");
-  assert.strictEqual(screen[7], "A name");
+  assert.deepStrictEqual(screen.slice(7, 9), ["A", "name"]);
   assert.doesNotMatch(screen.join(""), /[\p{Cc}]/u);
   verify(done);
 });
 
-test("keeps the focused option visible through paging and a narrow resize", () => {
+test("pages without moving the selection and resizes wide characters safely", () => {
   // arrange
   const done = mock<Done>({ exactParams: true, name: "done" });
   const fields = Array.from({ length: 21 }, (_, index): OptionField => ({
@@ -651,19 +651,118 @@ test("keeps the focused option visible through paging and a narrow resize", () =
   const form = optionForm("server", fields, done);
 
   // act
+  const top = form.render(60, 19);
   form.handleInput("\x1b[6~");
-  const middle = form.render(60);
+  const middle = form.render(60, 19);
   form.handleInput("\x1b[6~");
   form.invalidate();
-  const narrow = form.render(15);
+  form.render(15, 19);
+  form.handleInput("\x1b[6~");
+  const narrow = form.render(15, 19);
   form.handleInput("\x1b[5~");
-  const back = form.render(80);
+  form.handleInput("\x1b[5~");
+  const back = form.render(80, 24);
 
   // assert
-  assert.ok(middle.includes("File 10"));
-  assert.ok(narrow.includes("File 20"));
-  assert.match(narrow.join("\n"), /❯ Row 20/);
+  assert.match(top.at(-1) ?? "", /↓$/);
+  assert.match(middle[0] ?? "", /↑$/);
+  assert.ok(middle.includes("File 0"));
+  assert.match(narrow.join("\n"), /Row 20/);
   assert.ok(narrow.every((line) => visibleWidth(line) <= 15));
-  assert.ok(back.includes("File 10"));
+  assert.match(back.join("\n"), /❯ Row 0/);
+  verify(done);
+});
+
+test("wraps a long label, plain input and description at words without losing line breaks", () => {
+  // arrange
+  const done = mock<Done>({ exactParams: true, name: "done" });
+  const form = optionForm(
+    "demo",
+    [
+      {
+        key: "region",
+        set: true,
+        current: "Choose a region near the customer office",
+        option: {
+          type: "string",
+          title: "Location of the support team",
+          description: "First line\nSecond line gives more details about regional support.",
+        },
+      },
+    ],
+    done,
+  );
+
+  // act
+  const lines = form.render(40, 24);
+  form.handleInput(DOWN);
+  const saved = form.render(40, 24);
+
+  // assert
+  for (const screen of [lines, saved]) {
+    assert.ok(screen.every((line) => visibleWidth(line) <= 40));
+    assert.match(
+      screen.join("\n"),
+      /❯? *Location of the +Choose a region\n +support team +near the customer\n +office/,
+    );
+  }
+
+  assert.ok(lines.includes("First line"));
+  assert.ok(lines.includes("regional support."));
+  verify(done);
+});
+
+test("a live height change shows more fields while a short screen keeps the selection", () => {
+  // arrange
+  const done = mock<Done>({ exactParams: true, name: "done" });
+  const fields = Array.from({ length: 18 }, (_, index): OptionField => ({
+    key: String(index),
+    set: false,
+    option: { type: "string", title: `Field ${index}`, description: "Edit here" },
+  }));
+  const form = optionForm("demo", fields, done);
+
+  // act
+  const tall = form.render(80, 30);
+  const short = form.render(40, 8);
+  form.handleInput(UP);
+  const tiny = form.render(20, 4);
+
+  // assert
+  assert.ok(tall.some((line) => line.includes("Field 17")));
+  assert.ok(short.length <= 8);
+  assert.match(short.join("\n"), /❯ Field 0/);
+  assert.ok(tiny.length <= 4);
+  assert.match(tiny.join("\n"), /❯ Field 0/);
+  verify(done);
+});
+
+test("pages through a description taller than the screen", () => {
+  // arrange
+  const done = mock<Done>({ exactParams: true, name: "done" });
+  const form = optionForm(
+    "server",
+    [
+      {
+        key: "host",
+        set: false,
+        option: { type: "string", title: "Host", description: "one\ntwo\nthree\nfour\nfive\nsix" },
+      },
+    ],
+    done,
+  );
+
+  // act
+  const start = form.render(20, 8);
+  form.handleInput("\x1b[6~");
+  const end = form.render(20, 8);
+  form.handleInput("\x1b[5~");
+  const back = form.render(20, 8);
+
+  // assert
+  assert.ok(start.every((line) => line !== "six"));
+  assert.ok(end.includes("six"));
+  assert.deepStrictEqual(back, start);
+
   verify(done);
 });

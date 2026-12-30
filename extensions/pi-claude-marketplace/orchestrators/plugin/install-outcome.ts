@@ -110,7 +110,7 @@ import {
   type AgentHookFlags,
   needsPiSubagents,
 } from "../../domain/components/hooks/pi-subagents-need.ts";
-import { projectHookSummaryEntries } from "../../domain/components/hooks.ts";
+import { hasCommandHook, projectHookSummaryEntries } from "../../domain/components/hooks.ts";
 import {
   MAX_DIRECTORY_PIN_FIELD_CHARS,
   recordedVersionSatisfies,
@@ -1968,6 +1968,9 @@ async function runInstallLedgerBody(
         // a later `info` need not read the config back off disk. Empty when
         // the plugin declares no hooks config (GEN-05).
         hookEntries: [...installCtx.hookEntries],
+        ...(installCtx.resolved.hooksValue !== undefined && {
+          commandHook: hasCommandHook(installCtx.resolved.hooksValue),
+        }),
         ...installCtx.agentHookFlags,
         ...installCtx.mcpToolHookFlags,
         // D-RG6-07: absent when no staged skill or command forks (GEN-01).

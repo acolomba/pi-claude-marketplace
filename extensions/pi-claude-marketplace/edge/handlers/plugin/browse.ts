@@ -75,13 +75,17 @@ async function loadMarketplaceEntries(cwd: string): Promise<readonly Marketplace
     visible.map(async ({ scope, record }): Promise<MarketplaceEntry> => {
       const source = record.source as ParsedSource;
       const installed = Object.entries(record.plugins);
+      const configurable = await Promise.all(
+        installed.map(([name, plugin]) => hasEditableOptions(cwd, scope, name, plugin)),
+      );
+
       return {
         name: record.name,
         scope,
         pluginCount: await offeredPluginCount(record.name, source, recordedManifestPath(record)),
         installedCount: installed.length,
         configurablePlugins: new Set(
-          installed.filter(([, plugin]) => hasEditableOptions(plugin)).map(([name]) => name),
+          installed.filter((_, index) => configurable[index]).map(([name]) => name),
         ),
         source: sourceLogical(source),
       };

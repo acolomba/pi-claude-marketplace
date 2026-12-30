@@ -505,6 +505,13 @@ function compileGroupIfPredicates<P>(
   }
 }
 
+/** Only a command hook makes a fixed option editable. */
+export function hasCommandHook(config: HooksConfig): boolean {
+  return Object.values(config)
+    .flat()
+    .some((group) => group.hooks.some((handler) => handler.type === "command"));
+}
+
 // ──────────────────────────────────────────────────────────────────────────
 // Hook-summary projection (SURF-01 / D-63-06, D-100-02): the single home for
 // turning a hooks description -- parsed config or persisted record entries --
