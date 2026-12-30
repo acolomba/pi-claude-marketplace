@@ -368,7 +368,30 @@ export interface ImportDeps {
   ) => Promise<EnableDisablePluginOutcome>;
 }
 
+/** A marketplace or enabled plugin discovered in one scope. */
+export interface ImportEntry {
+  readonly kind: "marketplace" | "plugin";
+  readonly name: string;
+}
+
+/** The disposition of a discovery in the browser's import report. */
+export interface ImportOutcome extends ImportEntry {
+  readonly status: "added" | "installed";
+}
+
+/** Facts for one scope before or after its import. */
+export type ScopeObservation =
+  | { readonly stage: "planned"; readonly scope: Scope; readonly entries: readonly ImportEntry[] }
+  | {
+      readonly stage: "finished";
+      readonly scope: Scope;
+      readonly outcomes: readonly ImportOutcome[];
+      readonly needsReload: boolean;
+    };
+
 export interface ImportClaudeSettingsOptions {
+  /** Private to this invocation. Neither the command result nor its messages carry these events. */
+  readonly onScope?: (event: ScopeObservation) => void;
   readonly ctx: ExtensionContext;
   /**
    * D-05 / D-07: the command's run. The import cascade, the nested
@@ -2525,6 +2548,52 @@ function surfaceImportDiagnostics(
   notifyDiagnostic(ctx, run, header, lines);
 }
 
+function plannedEntries(plan: ScopedImportPlan): ImportEntry[] {
+  return [
+    ...plan.marketplacesToEnsure.map(({ marketplace }): ImportEntry => ({
+      kind: "marketplace",
+      name: marketplace,
+    })),
+    ...plan.pluginsToInstall.map(({ ref }): ImportEntry => ({
+      kind: "plugin",
+      name: `${ref.plugin}@${ref.marketplace}`,
+    })),
+  ];
+}
+
+async function runScope(
+  opts: ImportRunOptions,
+  result: MutableImportResult,
+  plan: ScopedImportPlan,
+): Promise<void> {
+  const added = result.addedMarketplaces.length;
+  const installed = result.installedPlugins.length;
+  try {
+    await executeScopedPlan(opts, result, plan);
+  } finally {
+    if (opts.onScope) {
+      const plugins = result.installedPlugins.slice(installed);
+      opts.onScope({
+        stage: "finished",
+        scope: plan.scope,
+        outcomes: [
+          ...result.addedMarketplaces.slice(added).map(({ marketplace }): ImportOutcome => ({
+            kind: "marketplace",
+            name: marketplace,
+            status: "added",
+          })),
+          ...plugins.map(({ ref }): ImportOutcome => ({
+            kind: "plugin",
+            name: ref,
+            status: "installed",
+          })),
+        ],
+        needsReload: plugins.some((plugin) => plugin.resourcesChanged),
+      });
+    }
+  }
+}
+
 /**
  * Imports enabled plugins and their marketplaces from Claude settings into
  * every selected scope: merges each scope's settings, plans the marketplaces
@@ -2553,6 +2622,13 @@ export async function importClaudeSettings(
     settingsResults.map((entry) => ({ scope: entry.scope, settings: entry.loaded.settings })),
   );
   result.diagnostics.push(...plan.diagnostics);
+  for (const scopePlan of plan.scopes) {
+    opts.onScope?.({
+      stage: "planned",
+      scope: scopePlan.scope,
+      entries: plannedEntries(scopePlan),
+    });
+  }
 
   // D-SG-18 / D-SG-19: one transport context for the run, so its installs and
   // enables probe the user's ssh once. Its marketplace adds keep the
@@ -2560,7 +2636,7 @@ export async function importClaudeSettings(
   const runOpts: ImportRunOptions = { ...opts, transportContext: defaultPluginTransportContext() };
   for (const scopePlan of plan.scopes) {
     // eslint-disable-next-line no-await-in-loop -- each scope plan appends to the shared result arrays
-    await executeScopedPlan(runOpts, result, scopePlan);
+    await runScope(runOpts, result, scopePlan);
   }
 
   // D-20-02 / D-19-02: cascade construction

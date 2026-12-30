@@ -7,6 +7,89 @@ Feature: Plugin import
   Background:
     Given the marketplace "fixtures" is published as a dir source
 
+  Scenario: Import preserves two scoped copies of the same plugin
+    Given the marketplace "tools" is published as a dir source
+    Given the marketplace "tools" offers these plugins:
+      | name | version |
+      | app  | 1.0.0   |
+    Given the marketplace "fixtures" offers these plugins:
+      | name | version |
+      | app  | 2.0.0   |
+    Given the marketplace "fixtures" publishes this manifest:
+      """
+      {
+        "name": "tools",
+        "owner": { "name": "features" },
+        "plugins": [{ "name": "app", "source": "./plugins/app", "version": "2.0.0" }]
+      }
+      """
+    Given the claude code settings file of the project scope holds this text:
+      """
+      {
+        "enabledPlugins": { "app@tools": true, "off@tools": false },
+        "extraKnownMarketplaces": { "tools": { "directory": "{home}/marketplaces/tools" } }
+      }
+      """
+    Given the claude code settings file of the user scope holds this text:
+      """
+      {
+        "enabledPlugins": { "app@tools": true },
+        "extraKnownMarketplaces": { "tools": { "directory": "{home}/marketplaces/fixtures" } }
+      }
+      """
+    When the user runs "/claude:plugin import"
+    Then the result has these fields:
+      | kind                | cascade |
+      | severity            | info    |
+      | needs reload        | true    |
+      | tally label         | Import  |
+      | tally failures      | 0       |
+      | tally warnings      | 0       |
+      | tally success count | 4       |
+    Then the result lists these plugins:
+      | marketplace name | marketplace scope | marketplace status | id        | name | version | status    | reasons | scope   |
+      | tools            | project           | added              | app@tools | app  | 1.0.0   | installed |         | project |
+      | tools            | user              | added              | app@tools | app  | 2.0.0   | installed |         | user    |
+    When the user runs "/claude:plugin import"
+    Then the result has these fields:
+      | kind                | cascade |
+      | severity            | info    |
+      | needs reload        | false   |
+      | tally label         | Import  |
+      | tally failures      | 0       |
+      | tally warnings      | 0       |
+      | tally success count | 4       |
+    Then the result lists these plugins:
+      | marketplace name | marketplace scope | marketplace status | marketplace reasons | id        | name | status  | reasons           | scope   |
+      | tools            | project           | skipped            | already added       | app@tools | app  | skipped | already installed | project |
+      | tools            | user              | skipped            | already added       | app@tools | app  | skipped | already installed | user    |
+    Then the "claude-plugins.json" file of the project scope declares these marketplaces:
+      | name  | source                    |
+      | tools | {home}/marketplaces/tools |
+    Then the "claude-plugins.json" file of the project scope declares these plugins:
+      | id        |
+      | app@tools |
+    Then the installation record of the project scope holds these plugins:
+      | id        | version | enabled |
+      | app@tools | 1.0.0   | true    |
+    Then the staged skills directory of the project scope holds these files:
+      | file               | text                                                                                                                                                                                                                                                                         |
+      | app-skill/         |                                                                                                                                                                                                                                                                              |
+      | app-skill/SKILL.md | ---\nname: app-skill\ndescription: A skill of app 1.0.0.\npi-claude-marketplace: {"names":["app:app-skill","app-skill"],"pluginRoot":"{home}/marketplaces/tools/plugins/app","pluginData":"{project dir}/.pi/pi-claude-marketplace/data/tools/app"}\n---\n\nVersion 1.0.0.\n |
+    Then the "claude-plugins.json" file of the user scope declares these marketplaces:
+      | name  | source                       |
+      | tools | {home}/marketplaces/fixtures |
+    Then the "claude-plugins.json" file of the user scope declares these plugins:
+      | id        |
+      | app@tools |
+    Then the installation record of the user scope holds these plugins:
+      | id        | version | enabled |
+      | app@tools | 2.0.0   | true    |
+    Then the staged skills directory of the user scope holds these files:
+      | file               | text                                                                                                                                                                                                                                                                      |
+      | app-skill/         |                                                                                                                                                                                                                                                                           |
+      | app-skill/SKILL.md | ---\nname: app-skill\ndescription: A skill of app 2.0.0.\npi-claude-marketplace: {"names":["app:app-skill","app-skill"],"pluginRoot":"{home}/marketplaces/fixtures/plugins/app","pluginData":"{agent dir}/pi-claude-marketplace/data/tools/app"}\n---\n\nVersion 2.0.0.\n |
+
   Scenario: Import replaces an existing hosted marketplace from a changed URL
     Given the marketplace "tools" is published as a hosted source
     Given the marketplace "tools" is added to the user scope

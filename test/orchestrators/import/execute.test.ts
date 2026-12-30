@@ -83,6 +83,7 @@ import type {
   ClaudeImportExecutionResult,
   ImportClaudeSettingsOptions,
   ImportDeps,
+  ScopeObservation,
 } from "../../../extensions/pi-claude-marketplace/orchestrators/import/execute.ts";
 import type { ScopedLocations } from "../../../extensions/pi-claude-marketplace/persistence/locations.ts";
 import type { McpDependency } from "../../../extensions/pi-claude-marketplace/shared/concerns/soft-dep.ts";
@@ -4234,6 +4235,7 @@ test("keeps each selected scope's marketplaces and plugins independent and rende
   const { cwd } = await createHermeticScopes(t, "two-scopes");
   const { ctx, notifications, verifyBoundary } = createNotificationBoundary(1);
   const calls: string[] = [];
+  const observations: ScopeObservation[] = [];
   const expectedResult: ClaudeImportExecutionResult = {
     ...emptyImportResult(),
     addedMarketplaces: [added("mp", "user"), added("mp", "project")],
@@ -4258,7 +4260,7 @@ test("keeps each selected scope's marketplaces and plugins independent and rende
       loadSettings: (scope) =>
         Promise.resolve(
           claudeSettings({
-            enabledPlugins: { "plugin@mp": true },
+            enabledPlugins: { "plugin@mp": true, "off@mp": false },
             extraKnownMarketplaces: { mp: { directory: `./${scope}-mp` } },
           }),
         ),
@@ -4266,6 +4268,10 @@ test("keeps each selected scope's marketplaces and plugins independent and rende
     }),
     hooksRouting: createHooksRouting(createHooksRuntime(), { readHooksJson }),
     selectedScopes: ["user", "project"],
+    onScope: (event) => {
+      observations.push(event);
+      calls.push(`${event.stage} ${event.scope}`);
+    },
   });
 
   // assert
@@ -4280,10 +4286,28 @@ test("keeps each selected scope's marketplaces and plugins independent and rende
     },
   ]);
   assert.deepStrictEqual(calls, [
+    "planned user",
+    "planned project",
     "add user ./user-mp",
     "install user plugin",
+    "finished user",
     "add project ./project-mp",
     "install project plugin",
+    "finished project",
+  ]);
+  const entries = [
+    { kind: "marketplace", name: "mp" },
+    { kind: "plugin", name: "plugin@mp" },
+  ];
+  const outcomes = [
+    { kind: "marketplace", name: "mp", status: "added" },
+    { kind: "plugin", name: "plugin@mp", status: "installed" },
+  ];
+  assert.deepStrictEqual(observations, [
+    { stage: "planned", scope: "user", entries },
+    { stage: "planned", scope: "project", entries },
+    { stage: "finished", scope: "user", outcomes, needsReload: true },
+    { stage: "finished", scope: "project", outcomes, needsReload: true },
   ]);
   verifyBoundary();
 });
