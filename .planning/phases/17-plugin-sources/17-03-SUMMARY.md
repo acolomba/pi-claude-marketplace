@@ -8,7 +8,7 @@ provides:
   - Bounded producer and header helper processes
   - Private copies with checked paths and file limits
   - User-owned approval records bound to the source and target
-  - Fresh command confirmation and redacted archive URLs
+  - Exact producer approval reuse and fresh helper consent with redacted URLs
   - A confirmation callback for one terminal install
 affects: [17-04, 17-07, 17-08, 17-09]
 actuals:
@@ -56,7 +56,7 @@ coverage:
         status: pass
     human_judgment: false
   - id: confirmation
-    description: "Fresh command confirmation and redacted archive URLs"
+    description: "Exact producer approval reuse and fresh helper consent with redacted URLs"
     requirement: PSRK-02
     verification:
       - kind: unit

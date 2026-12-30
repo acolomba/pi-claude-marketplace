@@ -3,7 +3,7 @@ status: complete
 phase: 17-plugin-sources
 source: [17-VERIFICATION.md]
 started: 2026-12-30T18:58:41Z
-updated: 2026-12-30T18:58:41Z
+updated: 2026-12-30T21:27:55Z
 ---
 
 ## Current Test
@@ -73,7 +73,7 @@ source: automated
 evidence: test/persistence/source-approvals.test.ts
 
 ### 11. 17-03 confirmation
-expected: Fresh command confirmation and redacted archive URLs
+expected: Exact producer approval reuse and fresh helper consent with redacted URLs
 result: pass
 source: automated
 evidence: test/orchestrators/plugin/source-consent.test.ts
@@ -139,7 +139,7 @@ source: automated
 evidence: test/orchestrators/plugin/source-snapshot.test.ts
 
 ### 22. 17-07 named-update
-expected: Target-specific confirmation after marketplace refresh
+expected: Target-specific consent after marketplace refresh
 result: pass
 source: automated
 evidence: test/edge/register.test.ts

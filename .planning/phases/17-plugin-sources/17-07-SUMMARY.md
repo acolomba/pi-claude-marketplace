@@ -5,7 +5,7 @@ subsystem: update
 tags: [plugin-sources, consent, snapshots]
 requires: [17-05]
 provides:
-  - Target-specific confirmation after marketplace refresh
+  - Target-specific consent after marketplace refresh
   - Verified source acquisition during preflight
   - Stable comparison across distinct staging directories
   - Durable ownership transfer and cleanup
@@ -35,7 +35,7 @@ key-decisions:
 requirements-completed: [PSRK-01, PSRK-02, PSRK-03]
 coverage:
   - id: named-update
-    description: "Target-specific confirmation after marketplace refresh"
+    description: "Target-specific consent after marketplace refresh"
     requirement: PSRK-03
     verification:
       - kind: unit

@@ -54,12 +54,12 @@ None outside the registered boundaries.
 
 ## Final verification
 
-Verified `79dc78464704d985598c0307af35023a7612fb98` on Node 26.15.1 in the gaps5 worktree. The acquisition, resolver, state and update changes share one implementation commit. The phase used one combined integration gate. The pre-commit hook passed separately.
+Verified `84fbadaa4575a47212cb1a6d12cf38cc34ec3a46` on Node 26.15.1 in the gaps5 worktree. The maintainer selected persistent authorization for matching producer commands and a fresh confirmation for each archive helper. The direct terminal regression failed before the change and passed afterward. All 17 focused scenarios passed.
 
 | Command | Exit | Scope |
 |---|---|---|
 | `npm run check:parity` | 0 | Rendered pages, source and command rows, decision IDs and scenario references |
-| `npm run check:merge` | 0 | Static checks, unpaired tests, integration and direct coverage for every pair. 34 min 31 s, 582 coverage records. |
-| `npm run test:cucumber` | 0 | Adapter 4535/4535 scenarios and 61937/61937 steps in 49 min 1.721 s. Builtin 359/359 scenarios and 5144/5144 steps in 6 min 49.527 s. |
+| `npm run check:merge` | 0 | Static checks, unpaired tests, integration and direct coverage for every pair. 37 min 33 s, 582 records. |
+| `npm run test:cucumber` | 0 | Adapter 4535 scenarios and 61935 steps in 38m 15.880s. Builtin 359 scenarios and 5144 steps in 3m 55.683s. |
 
-The two latter commands constitute the repository’s full check on identical inputs. The early interrupted behavioral run and the static check run during implementation do not count toward these results.
+Both parts of the full check ran on tree `d478735b181220f70cdbcac4c47615759e42cd6b`. An earlier adapter run saw the no-models warning during two reloads. Both cases passed in isolation and in the full rerun without changes.
