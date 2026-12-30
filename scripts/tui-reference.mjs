@@ -284,6 +284,7 @@ export function seed(app, fixture) {
   if (fixture.terminalComparison) {
     reviewedNotices(app);
     reviewedForms(app);
+    nameDisableLayers(app, fixture.edits);
   }
 
   nameAutoupdate(app);
@@ -327,6 +328,33 @@ export function seed(app, fixture) {
   if (fixture.edits) {
     app.declarations = editedDeclarations(app, fixture.edits);
   }
+}
+
+// D-PBT-11. Only the paired terminals name the file of a pending Disable.
+// The scenario replay keeps the original labels of the pin.
+function nameDisableLayers(app, edits) {
+  if (!edits) {
+    return;
+  }
+
+  const layers = new Map();
+  for (const { scope, layer, plugins } of edits) {
+    for (const { plugin, marketplace, enabled } of plugins) {
+      if (enabled === "false") {
+        layers.set(
+          scope + ":Disable " + plugin + "@" + marketplace,
+          layer === "local" ? "Local" : "Base",
+        );
+      }
+    }
+  }
+
+  const plan = app.pendingPlan.bind(app);
+  app.pendingPlan = (scope) =>
+    plan(scope).map((row) => {
+      const layer = layers.get(row.scope + ":" + row.label);
+      return layer ? { ...row, label: row.label + " (" + layer + ")" } : row;
+    });
 }
 
 /** Config edits happen after installation and change only the desired state. */
