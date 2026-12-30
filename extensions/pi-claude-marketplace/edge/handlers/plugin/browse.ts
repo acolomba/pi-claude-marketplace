@@ -16,7 +16,7 @@ import {
   removalSourceKey,
 } from "../../../orchestrators/marketplace/removal-plan.ts";
 import {
-  invalidStoredSourceScope,
+  invalidStoredRecord,
   loadVisibleMarketplaces,
   recordedManifestPath,
   runWithGitAbortSignal,
@@ -26,6 +26,7 @@ import { loadPluginListPayload } from "../../../orchestrators/plugin/list-flow.t
 import { optionSourceCheck } from "../../../orchestrators/plugin/option-list.ts";
 import { readDependents } from "../../../orchestrators/plugin/removal-preview.ts";
 import { loadTargetLayers, type TargetLayers } from "../../../orchestrators/plugin/shared.ts";
+import { otherGenerationScopes } from "../../../orchestrators/state-generation.ts";
 import {
   captureTuiPresentations,
   notify,
@@ -105,6 +106,12 @@ import type {
 } from "../../../orchestrators/plugin/fetch.ts";
 import type { UpdateProgress } from "../../../orchestrators/plugin/update-preflight.ts";
 import type { PendingReview } from "../../../orchestrators/reconcile/types.ts";
+import type {
+  ResetOutcome,
+  ResetProgress,
+  ResetRequest,
+  ResetReview,
+} from "../../../orchestrators/reset/reset.ts";
 import type { ExtensionCommandContext } from "../../../platform/pi-api.ts";
 import type { CompletionCache } from "../../../shared/completion-cache.ts";
 import type { ResolvedRow } from "../../../shared/notification-resolve.ts";
@@ -120,6 +127,7 @@ import type { makeImportHandler } from "./import.ts";
 import type { makePendingHandler } from "./pending.ts";
 import type { PruneHandler } from "./prune.ts";
 import type { ReinstallHandler } from "./reinstall.ts";
+import type { makeResetHandler } from "./reset.ts";
 import type { UninstallHandler } from "./uninstall.ts";
 import type { UpdateHandler } from "./update.ts";
 import type { TuiMouseEvent } from "@earendil-works/pi-tui";
@@ -146,6 +154,7 @@ export interface BrowseActionHandlers extends MarketActionHandlers {
   readonly autoapply: SubcommandHandler;
   readonly import: ReturnType<typeof makeBrowseImport>;
   readonly pending: ReturnType<typeof makePendingHandler>;
+  readonly pluginReset: ReturnType<typeof makeResetHandler>;
   readonly pluginApply: ReturnType<typeof makeApplyHandler>;
 }
 
@@ -277,6 +286,111 @@ function importFailure({ presentation, text }: TuiPresentation): string[] {
   }
 
   return presentation.kind === "internal-error" ? ["Import stopped unexpectedly."] : [];
+}
+
+function resetProgressLine(
+  { scope, effects, swept }: Readonly<ResetProgress>,
+  keepData: boolean,
+  unfinished: boolean,
+): string {
+  const parts = [caption(scope) + (swept ? ": sweep complete." : ": sweep incomplete.")];
+  if (keepData) {
+    parts.push("Data kept.");
+  } else if (effects.has("data")) {
+    parts.push(swept ? "Data removed." : "Some data removed.");
+  }
+
+  if (effects.has("base")) {
+    parts.push("Restored claude-plugins.json.");
+  }
+
+  if (unfinished) {
+    parts.push("Rebuild incomplete.");
+  }
+
+  return parts.join(" ");
+}
+
+function resetRebuild(items: readonly TuiPresentation[]) {
+  const failed = new Set<Scope>();
+  const lines: string[] = [];
+  for (const item of items) {
+    const { presentation } = item;
+    if (presentation.kind === "reconcile-applied-cascade") {
+      for (const block of presentation.marketplaces) {
+        if (block.severity === "error" || block.plugins.some((row) => row.severity === "error")) {
+          failed.add(block.scope);
+        }
+      }
+    } else if (presentation.kind === "mcp-config-notices") {
+      lines.push(
+        ...presentation.notices.map(
+          (notice) => "MCP [" + notice.scope + "]: " + notice.kind.replaceAll("-", " "),
+        ),
+      );
+      continue;
+    } else if (presentation.kind !== "reconcile-pending-empty") {
+      continue;
+    }
+
+    lines.push(...reconcileLines(item).map(shownText));
+  }
+
+  return { failed, lines };
+}
+
+function resetReport(
+  review: ResetReview,
+  outcome: ResetOutcome | undefined,
+  items: readonly TuiPresentation[],
+): ScopedResult {
+  if (!outcome || outcome.stale) {
+    const gate = items.find((item) => item.presentation.kind === "scope-roots-refused");
+    const failure = outcome
+      ? "Reset targets changed. Review Reset again."
+      : "Reset could not start.";
+    return {
+      lines: [gate?.text ? shownText(gate.text) : failure],
+      failure,
+      isError: true,
+      reload: false,
+    };
+  }
+
+  const rebuild = resetRebuild(items);
+  const remaining: Scope[] = [];
+  const lines: string[] = [];
+  let changed = outcome.outcomes.length > 0;
+  let removedData = false;
+  for (const progress of outcome.scopes) {
+    const { scope, effects, rebuildFinished } = progress;
+    const unfinished = !rebuildFinished || rebuild.failed.has(scope);
+    if (unfinished) {
+      remaining.push(scope);
+    }
+
+    removedData ||= effects.has("data");
+    changed ||= [...effects].some((effect) => effect !== "data");
+    lines.push(resetProgressLine(progress, review.keepData, unfinished));
+  }
+
+  lines.push(...rebuild.lines);
+
+  const isError = remaining.length > 0 || items.some((item) => item.severity === "error");
+  const where = outcome.scopes.map(({ scope }) => caption(scope)).join(" and ");
+  const suffix = outcome.scopes.length === 1 ? " scope." : " scopes.";
+  const idle = removedData
+    ? "Reset " + where + suffix + " Data removed."
+    : "Reset: nothing to change.";
+  return {
+    ...(!changed && { success: idle }),
+    failure: isError ? "Reset failed." : "Reset finished with warnings.",
+    warning: items.some((item) => item.severity === "warning"),
+    lines,
+    isError,
+    remaining,
+    reload: needsReload(items),
+  };
 }
 
 function reconcileRow(row: ResolvedRow, market: string, review?: PendingReview): string {
@@ -1438,17 +1552,21 @@ export function makeBrowseHandler(
     try {
       marketplaces = await refresh();
     } catch (error: unknown) {
-      const scope = invalidStoredSourceScope(cwd, error);
+      const record = invalidStoredRecord(cwd, error);
+      const scope = record?.scope ?? "user";
+      const diagnosis = record?.invalidJson
+        ? `Invalid JSON in state.json. Move it aside, then run /claude:plugin reset --scope ${scope} --keep-data.`
+        : "Invalid marketplace source in state.json.";
       const failedRow: PluginFailedMessage = {
         status: "failed",
         name: "(browse)",
         reasons: [],
-        cause: scope ? new Error("Invalid marketplace source in state.json.") : (error as Error),
+        cause: record ? new Error(diagnosis) : (error as Error),
         severity: "error",
         needsReload: false,
       };
       notify(ctx, run, {
-        marketplaces: [{ name: "(browse)", scope: scope ?? "user", plugins: [failedRow] }],
+        marketplaces: [{ name: "(browse)", scope, plugins: [failedRow] }],
       });
       return;
     }
@@ -1728,6 +1846,14 @@ export function makeBrowseHandler(
       };
     }
 
+    async function reset(args: string, request: ResetRequest) {
+      const handler: SubcommandHandler = (raw, context, derived, view) =>
+        handlers.pluginReset(raw, context, derived, view, request);
+      return captureTuiPresentations(ctx, run, (derived) =>
+        runThroughGates({ commandId: "plugin reset", handler, args }, ctx, derived),
+      );
+    }
+
     async function autoapply(args: string) {
       const items = await captureTuiPresentations(ctx, run, (derived) =>
         runThroughGates(
@@ -1775,6 +1901,37 @@ export function makeBrowseHandler(
             },
             readPending,
             applyPending,
+            async resetHint() {
+              const [first, second] = await otherGenerationScopes(cwd);
+              return first && !second ? "Only " + caption(first.scope) + " needs recovery" : "";
+            },
+            async reviewReset(args) {
+              let review: ResetReview | undefined;
+              const items = await reset(args, {
+                kind: "review",
+                onReview(value) {
+                  review = value;
+                },
+              });
+              const gate = items.find((item) => item.presentation.kind === "scope-roots-refused");
+              return (
+                review ??
+                (gate?.text
+                  ? shownText(gate.text)
+                  : "Cannot preview Reset. Check the scope and try again.")
+              );
+            },
+            async confirmReset(args, review) {
+              let outcome: ResetOutcome | undefined;
+              const items = await reset(args, {
+                kind: "confirm",
+                review,
+                onOutcome(value) {
+                  outcome = value;
+                },
+              });
+              return resetReport(review, outcome, items);
+            },
             async reviewImport(scopes) {
               let pending: readonly Scope[] | undefined;
               const args = scopes.length === 1 ? "--scope " + scopes.join("") : "";

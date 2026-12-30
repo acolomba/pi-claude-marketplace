@@ -51,6 +51,15 @@ export interface Message {
   readonly selection:
     | Selection
     | {
+        readonly action: "reset";
+        readonly scope: Scope | undefined;
+        readonly remaining: readonly Scope[];
+        readonly keepData: boolean;
+        readonly partial?: undefined;
+        readonly plugin?: undefined;
+        readonly marketplace?: undefined;
+      }
+    | {
         readonly action: "import";
         readonly remaining: readonly Scope[];
         readonly scope: Scope | undefined;
@@ -153,7 +162,11 @@ export function createBrowserSession(): BrowserSession {
     add(message) {
       const id = nextId++;
       const { selection } = message;
-      if (selection.action === "apply" || selection.action === "import") {
+      if (
+        selection.action === "apply" ||
+        selection.action === "import" ||
+        selection.action === "reset"
+      ) {
         messages = messages.map((older) => {
           const prior = older.selection;
           if (prior.action !== selection.action || !prior.remaining) {

@@ -226,6 +226,7 @@ export function registerClaudePluginCommand(
   const reload = makeReloadHandler(requestReload);
   const autoapply = makeAutoapplyHandler();
   const pending = makePendingHandler();
+  const pluginReset = makeResetHandler(deps, hooksRouting);
   const pluginImport = makeImportHandler(deps, hooksRouting);
   const pluginApply = makeApplyHandler(deps, hooksRouting);
   const browse = makeBrowseHandler(
@@ -247,6 +248,7 @@ export function registerClaudePluginCommand(
       marketplaceNoautoupdate,
       autoapply,
       import: makeBrowseImport(pluginImport),
+      pluginReset,
       pending,
       pluginApply,
       reload: makeReloadHandler(requestReload, "browser"),
@@ -268,7 +270,7 @@ export function registerClaudePluginCommand(
     search: makeSearchHandler(deps.completionCache),
     pending,
     pluginApply,
-    pluginReset: makeResetHandler(deps, hooksRouting),
+    pluginReset,
     autoapply,
     enable: makeEnableDisableHandler(true, hooksRouting, runOptionSession),
     disable,

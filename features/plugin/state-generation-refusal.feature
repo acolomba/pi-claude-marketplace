@@ -115,44 +115,51 @@ Feature: Plugin state generation refusal
       | /claude:plugin        | a nonnumeric schema version before the reset | unknown                |
       | /claude:plugin browse | a nonnumeric schema version before the reset | unknown                |
 
-  Scenario: Browse recovery leaves corrupt json untouched until the user moves it aside
-    Given the marketplace "fixtures" is added to the user scope
-    Given the user has run "/claude:plugin install demo@fixtures --scope user"
-    Given the plugin "demo@fixtures" has written the file "notes.txt" with the text "Keep this." to its data directory in the user scope
-    Given what the user scope holds is remembered before the reset
-    Given the user has deleted the installed skills of "demo@fixtures" in the user scope
-    Given the installation record of the user scope is not valid json
+  Scenario Outline: Browse recovery leaves corrupt json untouched until the user moves it aside
+    Given the marketplace "fixtures" is added to the <scope> scope
+    Given the user has run "/claude:plugin install demo@fixtures --scope <scope>"
+    Given the plugin "demo@fixtures" has written the file "notes.txt" with the text "Keep this." to its data directory in the <scope> scope
+    Given what the <scope> scope holds is remembered before the reset
+    Given the user has deleted the installed skills of "demo@fixtures" in the <scope> scope
+    Given the installation record of the <scope> scope is not valid json
     Given the browser terminal loads the plugin registry probe
     Given the running pi has no skill "demo-skill"
-    Given the files of the user scope are remembered
+    Given the files of the <scope> scope are remembered
     When the user resizes pi's terminal to 400 columns and 40 rows
-    When the user types "/claude:plugin browse" in pi's terminal and presses "Enter"
+    When the user types "<command>" in pi's terminal and presses "Enter"
     Then pi's terminal shows this result of the command:
       """
       Error: A plugin operation has failed.
 
-      ● (browse) [user]
+      ● (browse) [<scope>]
         ⊘ (browse) (failed)
-          cause: state.json at {agent dir}/pi-claude-marketplace/state.json is not valid JSON: Expected property name or '}' in JSON at position 1 (line 1 column 2) -> Expected property name or '}' in JSON at position 1 (line 1 column 2)
+          cause: Invalid JSON in state.json. Move it aside, then run /claude:plugin reset --scope <scope> --keep-data.
       """
     Then the plugin picker is closed without a duplicate notice
-    Then the files of the user scope are unchanged
-    When the user runs "/claude:plugin reset --scope user --keep-data"
+    Then the files of the <scope> scope are unchanged
+    When the user runs "/claude:plugin reset --scope <scope> --keep-data"
     Then the results list these marketplaces and plugins:
       | marketplace name | marketplace scope | marketplace status | marketplace reasons | id                    | name       | status | reasons     | scope | cause chain                                                                                                                                                                                    | cause truncated | leaks | rollback partial |
-      | state.json       | user              | failed             | unparseable         | state.json@state.json | state.json | failed | unparseable | user  | state.json at state.json is not valid JSON: Expected property name or '}' in JSON at position 1 (line 1 column 2); move state.json aside, then run /claude:plugin reset again with --keep-data | false           |       |                  |
+      | state.json       | <scope>              | failed             | unparseable         | state.json@state.json | state.json | failed | unparseable | <scope>  | state.json at state.json is not valid JSON: Expected property name or '}' in JSON at position 1 (line 1 column 2); move state.json aside, then run /claude:plugin reset again with --keep-data | false           |       |                  |
     Then the command result contains no absolute sandbox path
-    Then the files of the user scope are unchanged
-    When the user moves the user installation record to the home folder before the reset
-    When the user runs "/claude:plugin reset --scope user --keep-data"
+    Then the files of the <scope> scope are unchanged
+    When the user moves the <scope> installation record to the home folder before the reset
+    When the user runs "/claude:plugin reset --scope <scope> --keep-data"
     Then the results list these marketplaces and plugins:
       | marketplace name | marketplace scope | marketplace status | id            | name | status    | reasons   | scope | version |
-      | fixtures         | user              | added              | demo@fixtures | demo | installed | data kept | user  | 1.0.0   |
-    Then the reset has left the user installation record in the home folder unchanged
-    Then the user scope holds what it held before the reset
-    Then the data directory of "demo@fixtures" in the user scope holds these files:
+      | fixtures         | <scope>              | added              | demo@fixtures | demo | installed | data kept | <scope>  | 1.0.0   |
+    Then the reset has left the <scope> installation record in the home folder unchanged
+    Then the <scope> scope holds what it held before the reset
+    Then the data directory of "demo@fixtures" in the <scope> scope holds these files:
       | file      | text       |
       | notes.txt | Keep this. |
+
+    Examples:
+      | scope   | command               |
+      | user    | /claude:plugin        |
+      | project | /claude:plugin        |
+      | user    | /claude:plugin browse |
+      | project | /claude:plugin browse |
 
   Scenario: Listing refuses while the project scope is of another generation and changes nothing (GEN-03)
     Given the marketplace "fixtures" is added to the project scope

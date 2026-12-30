@@ -501,6 +501,19 @@ function firstValidationErrorDetail(first: {
   return `${first.instancePath || "<root>"}: ${first.message}`;
 }
 
+/** Retain the failing root even when a caller reads more than one scope. */
+export class InvalidStateJsonError extends Error {
+  readonly extensionRoot: string;
+
+  constructor(extensionRoot: string, cause: unknown) {
+    super(
+      `state.json at ${stateJsonPathFor(extensionRoot)} is not valid JSON: ${errorMessage(cause)}`,
+      { cause },
+    );
+    this.extensionRoot = extensionRoot;
+  }
+}
+
 /** A list read can load both scopes, even when the caller requests only one. */
 export class InvalidStoredSourceError extends Error {
   readonly extensionRoot: string;
@@ -683,9 +696,7 @@ export async function loadState(extensionRoot: string): Promise<ExtensionState> 
   try {
     parsed = JSON.parse(raw);
   } catch (err) {
-    throw new Error(`state.json at ${stateJsonPath} is not valid JSON: ${errorMessage(err)}`, {
-      cause: err,
-    });
+    throw new InvalidStateJsonError(extensionRoot, err);
   }
 
   // D-NBC-05: a root that is not an object is unreadable, not another

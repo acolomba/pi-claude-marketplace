@@ -4,6 +4,7 @@ import { once } from "node:events";
 
 import { isKeyRelease, parseKey, visibleWidth, wrapTextWithAnsi } from "@earendil-works/pi-tui";
 
+import { RESET_KEEP_DATA_FLAG } from "../flag-catalog.ts";
 import { marketplaceDescription } from "../marketplace-counts.ts";
 
 import {
@@ -164,6 +165,7 @@ import type {
 import type { InstalledDependents } from "../../orchestrators/plugin/removal-preview.ts";
 import type { RemovalExpectation } from "../../orchestrators/plugin/uninstall.ts";
 import type { PendingReview } from "../../orchestrators/reconcile/types.ts";
+import type { ResetReview } from "../../orchestrators/reset/reset.ts";
 import type { Theme } from "../../platform/pi-api.ts";
 import type {
   AutoapplyConfigFile,
@@ -448,6 +450,9 @@ export interface ScopedResult {
 }
 
 export interface PluginBrowserOptions {
+  readonly resetHint: () => Promise<string>;
+  readonly reviewReset: (args: string) => Promise<ResetReview | string>;
+  readonly confirmReset: (args: string, review: ResetReview) => Promise<ScopedResult>;
   readonly reviewImport: (scopes: readonly Scope[]) => Promise<readonly Scope[] | undefined>;
   readonly importSettings: (scope: ScopeChoice) => Promise<ScopedResult>;
   readonly readPending: () => Promise<readonly PendingScope[]>;
@@ -608,6 +613,121 @@ interface RemoveQuestion {
   readonly command: MarketRemove;
   readonly preview: MarketRemovalPreview;
 }
+interface ResetMenu {
+  readonly kind: "reset";
+  keepData: boolean;
+  hint?: string;
+}
+
+interface ResetQuestion {
+  readonly kind: "reset-review";
+  readonly review: ResetReview;
+  readonly before: readonly Message[];
+}
+
+function resetScopeNames(review: ResetReview): string {
+  return review.targets.map(({ scope }) => caption(scope)).join(" and ");
+}
+
+function resetArgs(scope: ScopeChoice, keepData: boolean): string {
+  return [scope === "all" ? "" : "--scope " + scope, keepData ? RESET_KEEP_DATA_FLAG : ""]
+    .filter(Boolean)
+    .join(" ");
+}
+
+function resetLines(review: ResetReview): string[] {
+  const { targets, keepData } = review;
+  const lines = [
+    (targets.length === 1 ? "Scope: " : "Scopes: ") + resetScopeNames(review),
+    keepData ? "Keep saved plugin data." : "Delete saved plugin data before rebuilding.",
+  ];
+  lines.push(...resetTargets(targets));
+  if (!targets.some((target) => target.summary)) {
+    return lines;
+  }
+
+  lines.push(
+    "Remove generated plugin state and rebuild from the existing configuration. Keep plugin and marketplace declarations.",
+  );
+  if (targets.some((target) => target.summary?.plugins.length)) {
+    lines.push("Reload after recovery to activate the rebuilt artifacts.");
+  }
+
+  lines.push("Keep saved options and shared data (_shared).");
+  lines.push(
+    keepData
+      ? "Keep data for unrecorded installations too."
+      : "Delete all other data, including entries without an installation.",
+  );
+  for (const { scope, summary } of targets) {
+    if (summary) {
+      lines.push(...resetDetails(scope, summary, keepData));
+    }
+  }
+
+  return lines;
+}
+
+function resetTargets(targets: ResetReview["targets"]): string[] {
+  const lines: string[] = [];
+  for (const { scope, summary } of targets) {
+    if (!summary) {
+      lines.push(
+        caption(scope) +
+          " excluded. Cannot safely read this scope. Check its configuration and state.json.",
+      );
+      continue;
+    }
+
+    for (const plugin of summary.plugins) {
+      const disabled = plugin.enabled ? "" : " (disabled)";
+      lines.push("  Rebuild " + shownText(plugin.id) + " [" + scope + "]" + disabled);
+    }
+  }
+
+  return lines;
+}
+
+function resetDetails(
+  scope: Scope,
+  summary: NonNullable<ResetReview["targets"][number]["summary"]>,
+  keepData: boolean,
+): string[] {
+  const entries = String(summary.data) + (summary.data === 1 ? " data entry" : " data entries");
+  const markets = summary.marketplaces.map(shownText).join(", ") || "none";
+  const lines = [
+    caption(scope) +
+      ": " +
+      (keepData ? "data kept" : entries) +
+      ". Rebuild marketplaces: " +
+      markets +
+      ".",
+  ];
+  if (summary.writesBase) {
+    lines.push("Restore missing claude-plugins.json from installed records.");
+  }
+
+  if (summary.installed.length) {
+    const installed = summary.installed.map(
+      ({ id, version, enabled }) =>
+        shownText(id) + (version ? " " + shownText(version) : "") + (enabled ? "" : " (disabled)"),
+    );
+    lines.push("Installed: " + installed.join(", ") + ".");
+  }
+
+  if (summary.agents || summary.workflows || summary.servers) {
+    lines.push(
+      `Remove owned agents: ${summary.agents}, workflows: ${summary.workflows}, MCP servers: ${summary.servers}.`,
+    );
+  }
+
+  if (summary.keptWorkflows.length) {
+    lines.push("Keep workflows: " + summary.keptWorkflows.map(shownText).join(", ") + ".");
+  }
+
+  return lines;
+}
+
 interface ApplyWarning {
   readonly kind: "apply-warning";
   readonly lines: readonly string[];
@@ -620,6 +740,8 @@ interface AutoapplyPage {
 }
 
 type Page =
+  | ResetMenu
+  | ResetQuestion
   | AutoapplyPage
   | ApplyWarning
   | RemoveQuestion
@@ -733,7 +855,8 @@ const resultLabels = new Map<Command["action"], string>([
   ["reinstall", "Reinstall"],
 ]);
 const scopeChoices = ["all", "project", "user"] as const;
-const bulkTitles: Record<BulkPage["kind"] | FlipForm["kind"], string> = {
+const bulkTitles: Record<BulkPage["kind"] | FlipForm["kind"] | ResetMenu["kind"], string> = {
+  reset: "Reset",
   import: "Import",
   "market-flips": "Autoupdate",
   actions: "Plugin actions",
@@ -742,7 +865,7 @@ const bulkTitles: Record<BulkPage["kind"] | FlipForm["kind"], string> = {
   "market-scopes": "Update marketplaces",
 };
 
-function isBulkPage(page: Page): page is BulkPage | FlipForm {
+function isBulkPage(page: Page): page is BulkPage | FlipForm | ResetMenu {
   return Object.hasOwn(bulkTitles, page.kind);
 }
 
@@ -1205,7 +1328,7 @@ function questionKeys(answers: number): string[] {
   return answers > 1 ? ["Tab/←→ choose", "Enter select"] : ["Enter select"];
 }
 
-type Question = Extract<Page, Removal | Clearing | RemoveQuestion | ApplyWarning>;
+type Question = Extract<Page, Removal | Clearing | RemoveQuestion | ApplyWarning | ResetQuestion>;
 
 /** Whether a page asks for confirmation. Its first button is Cancel (TUI-S44). */
 function isQuestion(page: Page): page is Question {
@@ -1213,12 +1336,15 @@ function isQuestion(page: Page): page is Question {
     page.kind === "remove" ||
     page.kind === "clear" ||
     page.kind === "market-remove" ||
+    page.kind === "reset-review" ||
     page.kind === "apply-warning"
   );
 }
 
 function questionTitle(page: Question): string {
   switch (page.kind) {
+    case "reset-review":
+      return "Reset " + resetScopeNames(page.review) + "?";
     case "apply-warning":
       return "Install anyway?";
     case "remove":
@@ -3079,6 +3205,10 @@ export class PluginBrowser {
       return this.heldItems(this.formActions(page));
     }
 
+    if (isBulkPage(page)) {
+      return this.bulkActions(page);
+    }
+
     switch (page.kind) {
       case "apply-warning":
         return this.heldItems(this.confirmation("Install", page.install));
@@ -3095,6 +3225,33 @@ export class PluginBrowser {
       case "document":
       case "info":
         return [];
+      case "reset-review": {
+        const buttons = this.confirmation("Reset", () => {
+          this.back();
+          if (this.options.session.messages !== page.before || this.options.session.view !== this) {
+            this.say("Reset changed. Select a scope again.", true);
+            return;
+          }
+
+          this.back();
+          this.runReset(page.review);
+        });
+        return this.heldItems(
+          page.review.targets.some((target) => target.summary) ? buttons : buttons.slice(0, 1),
+        );
+      }
+
+      case "detail":
+        return this.detailItems(page);
+      case "clear":
+        return this.confirmation("Clear", () => {
+          this.options.session.clear();
+          this.back();
+        });
+    }
+  }
+  private bulkActions(page: BulkPage | ResetMenu): Item[] {
+    switch (page.kind) {
       case "market-actions":
         return [
           {
@@ -3110,6 +3267,8 @@ export class PluginBrowser {
             },
           },
         ];
+      case "reset":
+        return this.resetItems(page);
       case "import":
         return this.heldItems(
           scopeChoices.map((scope) => ({
@@ -3136,13 +3295,6 @@ export class PluginBrowser {
         return this.bulkItems();
       case "scopes":
         return this.scopeItems();
-      case "detail":
-        return this.detailItems(page);
-      case "clear":
-        return this.confirmation("Clear", () => {
-          this.options.session.clear();
-          this.back();
-        });
     }
   }
   private formActions(page: FormPage): Item[] {
@@ -3238,8 +3390,68 @@ export class PluginBrowser {
           this.push({ kind: "import" });
         },
       },
+      {
+        label: "Reset",
+        note: "Preview a rebuild from the existing configuration",
+        run: () => {
+          if (!this.refuses()) {
+            const page: ResetMenu = { kind: "reset", keepData: false };
+            this.push(page);
+            void this.readReset(page);
+          }
+        },
+      },
       this.reloadItem(),
     ];
+  }
+
+  private resetItems(page: ResetMenu): Item[] {
+    const choices = scopeChoices.map((scope): Item => ({
+      label: caption(scope),
+      use: "preview",
+      ...(scope === "all" && page.hint && { note: page.hint }),
+      run: () => {
+        void this.readReset(page, scope);
+      },
+    }));
+    return this.heldItems([
+      ...choices,
+      {
+        label: "Keep data",
+        checked: page.keepData,
+        run: () => {
+          page.keepData = !page.keepData;
+        },
+      },
+    ]);
+  }
+
+  private async readReset(page: ResetMenu, scope?: ScopeChoice): Promise<void> {
+    const epoch = ++this.epoch;
+    const { session } = this.options;
+    const before = session.messages;
+    this.reading = true;
+    this.dropFrame();
+    const result =
+      scope === undefined
+        ? await this.options.resetHint()
+        : await this.options.reviewReset(resetArgs(scope, page.keepData));
+    if (epoch !== this.epoch || this.page !== page) {
+      return;
+    }
+
+    this.reading = false;
+    if (session.view !== this || this.work || before !== session.messages) {
+      this.say("Reset changed. Select a scope again.", true);
+    } else if (typeof result !== "string") {
+      this.push({ kind: "reset-review", review: result, before });
+    } else if (scope === undefined) {
+      page.hint = result;
+    } else {
+      this.say(result, true);
+    }
+
+    this.redraw();
   }
 
   /** Any change can finish while the user is reviewing Pending. */
@@ -3360,7 +3572,24 @@ export class PluginBrowser {
 
     return items;
   }
-  /** Both commands can change several lists before a later scope fails. */
+
+  private runReset(review: ResetReview): void {
+    const { scope, keepData } = review;
+    const selected = review.targets.map((target) => target.scope);
+    const args = resetArgs(scope ?? "all", keepData);
+    const where = resetScopeNames(review) + (selected.length === 1 ? " scope" : " scopes");
+    this.submitScoped({
+      selection: { action: "reset", scope, keepData },
+      selected,
+      args,
+      verb: "Resetting",
+      target: where,
+      success: "Reset " + where + ".",
+      run: () => this.options.confirmReset(args, review),
+    });
+  }
+
+  /** All three commands can change several lists before a later scope fails. */
   private runScoped(request: ReadonlyMap<Scope, PendingReview> | ScopeChoice): void {
     if (this.refuses()) {
       return;
@@ -3380,9 +3609,41 @@ export class PluginBrowser {
     const where = scope ? caption(scope) + " scope" : "both scopes";
     const success =
       (importing ? "Imported from Claude Code into " : "Applied the changes of ") + where + ".";
-    const work: Work = {
+    this.submitScoped({
+      selection: { action, scope },
+      selected,
+      args,
       verb: importing ? "Importing" : "Applying",
       target: importing ? "from Claude Code" : "pending changes",
+      success,
+      run: () =>
+        importing ? this.options.importSettings(request) : this.options.applyPending(request, args),
+    });
+  }
+
+  private submitScoped({
+    selection,
+    selected,
+    args,
+    verb,
+    target,
+    success,
+    run,
+  }: {
+    selection:
+      | { action: "import" | "apply"; scope: Scope | undefined }
+      | { action: "reset"; scope: Scope | undefined; keepData: boolean };
+    selected: Scope[];
+    args: string;
+    verb: Work["verb"];
+    target: string;
+    success: string;
+    run: () => Promise<ScopedResult>;
+  }): void {
+    const { action, scope } = selection;
+    const work: Work = {
+      verb,
+      target,
       place: "",
       from: scope,
       start: this.position,
@@ -3392,9 +3653,7 @@ export class PluginBrowser {
     this.endNotice();
     this.track(work, async () => {
       const { session } = this.options;
-      const outcome = await (importing
-        ? this.options.importSettings(request)
-        : this.options.applyPending(request, args));
+      const outcome = await run();
       if (outcome.reload) {
         session.changed();
       }
@@ -3413,7 +3672,7 @@ export class PluginBrowser {
       const id = session.add({
         lines: [text, ...outcome.lines],
         commands: [("/claude:plugin " + action + " " + args).trimEnd()],
-        selection: { action, scope, remaining },
+        selection: { ...selection, remaining },
         scopes: selected,
         from: scope,
         mayRetry: remaining.length > 0,
@@ -5779,13 +6038,7 @@ export class PluginBrowser {
     }
 
     if (isBulkPage(page)) {
-      if (page.kind === "import") {
-        return ["    " + this.options.theme.bold("Scope"), ...this.buttons()];
-      }
-
-      return page.kind === "market-scopes" || page.kind === "scopes"
-        ? this.scopeRows()
-        : this.buttons();
+      return this.bulkRows(page);
     }
 
     switch (page.kind) {
@@ -5795,6 +6048,8 @@ export class PluginBrowser {
         }
 
         return this.tab === "Settings" ? this.buttons() : this.list(space);
+      case "reset-review":
+        return this.question(resetLines(page.review), space);
       case "autoapply":
         return this.autoapplyRows(page);
       case "filters":
@@ -5816,6 +6071,21 @@ export class PluginBrowser {
       case "clear":
         return this.question(clearQuestion(this.options.session.messages.length), space);
     }
+  }
+  private bulkRows(page: BulkPage | ResetMenu): Line[] {
+    if (page.kind === "reset") {
+      const choices: Line[][] = this.items.map((item, index) => this.itemRows(item, index));
+      choices.splice(scopeChoices.length, 0, [""]);
+      return ["    " + this.options.theme.bold("Scope"), ...choices.flat()];
+    }
+
+    if (page.kind === "import") {
+      return ["    " + this.options.theme.bold("Scope"), ...this.buttons()];
+    }
+
+    return page.kind === "market-scopes" || page.kind === "scopes"
+      ? this.scopeRows()
+      : this.buttons();
   }
   private formBody(page: FormPage, space: number): Line[] {
     switch (page.kind) {

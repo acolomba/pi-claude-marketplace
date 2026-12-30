@@ -15,10 +15,6 @@ export const pinTabs = ["Browse", "Installed", "Marketplaces", "Pending", "Messa
  * `hint` a part of the footer.
  */
 export const unshipped = {
-  reset: {
-    on: "Settings",
-    rows: ["    Reset", "      Preview a rebuild from the existing configuration"],
-  },
   help: {
     on: "Settings",
     rows: ["    Help", "      Keys, plugin states and the command reference"],

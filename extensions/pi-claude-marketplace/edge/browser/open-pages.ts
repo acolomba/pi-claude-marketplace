@@ -48,6 +48,8 @@ interface OtherPage {
     | "apply-warning"
     | "autoapply"
     | "import"
+    | "reset"
+    | "reset-review"
     | "document"
     | "market-actions"
     | "market-scopes"

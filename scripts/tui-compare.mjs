@@ -1244,6 +1244,13 @@ const lengths = {
   "AA9-base": 4,
   AA9: 5,
   AA10: 5,
+  RS1: 7,
+  "RS2-project-discard": 6,
+  "RS2-user-discard": 7,
+  "RS2-project-keep": 9,
+  "RS2-user-keep": 8,
+  "RS3-data": 6,
+  "RS4-owners": 9,
   IM1: 8,
   IM2: 4,
   "IM3-project": 5,
@@ -2433,7 +2440,7 @@ if (mode === "--negative") {
     const full = await draw(80, 24, [
       "  Plugins  Browse  Installed  Marketplaces \x1b[7m Pending \x1b[0m Messages  Settings ",
     ]);
-    assert.deepEqual(everyName, ["reset", "help"]);
+    assert.deepEqual(everyName, ["help"]);
     const { frame } = staged(full, context);
     const missing = await draw(80, 24, [
       "  Plugins  Browse  Installed  Marketplaces  Messages  Settings",
@@ -2473,7 +2480,7 @@ if (mode === "--negative") {
       }
     });
   });
-  test("Settings keeps Autoapply, Import and Reload now (D-PBT-02)", async () => {
+  test("Settings keeps Autoapply, Import, Reset and Reload now (D-PBT-02)", async () => {
     const context = { id: "I1", unshipped: everyName, step: {} };
     const items = {
       Autoapply: "Effective: Off · default",
@@ -2501,6 +2508,8 @@ if (mode === "--negative") {
       "      " + items.Autoapply,
       "    Import",
       "      " + items.Import,
+      "    Reset",
+      "      " + items.Reset,
       "  ❯ Reload now",
       "      " + items["Reload now"],
     ];
@@ -2514,7 +2523,7 @@ if (mode === "--negative") {
     );
     assert.deepEqual(
       changes.filter(({ row }) => row > 3).map(({ control, entry }) => [control, entry]),
-      ["Reset", "Help"].flatMap((name) => [
+      ["Help"].flatMap((name) => [
         [name, name.toLowerCase()],
         [items[name], name.toLowerCase()],
       ]),
@@ -2874,8 +2883,7 @@ if (mode === "--negative") {
     }
 
     assert.equal(await next(["  ❯ Import", "    Info"]), undefined);
-    assert.equal(await next(["  ❯ Reset", "    Info"]), "Down");
-    assert.equal(await next(["  ❯ Reset", "    Info"], without("reset")), undefined);
+    assert.equal(await next(["  ❯ Reset", "    Info"]), undefined);
     assert.equal(await next(["  ❯ Uninstall"]), undefined);
   });
   test("only Messages says fetch where the pin says info --fetch", async () => {

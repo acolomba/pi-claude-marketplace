@@ -10,6 +10,7 @@ import {
   DEFAULT_STATE,
   type DisabledPluginRecord,
   type ExtensionState,
+  InvalidStateJsonError,
   InvalidStoredSourceError,
   type PluginInstallRecord,
   isRecordedButDisabled,
@@ -1697,7 +1698,8 @@ test("rejects malformed JSON with its complete structured cause", async (t) => {
   await assert.rejects(
     () => loadState(extensionRoot),
     (error: unknown) => {
-      assert.ok(error instanceof Error);
+      assert.ok(error instanceof InvalidStateJsonError);
+      assert.equal(error.extensionRoot, extensionRoot);
       assert.ok(error.cause instanceof SyntaxError);
       assert.deepStrictEqual(
         {

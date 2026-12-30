@@ -41,7 +41,11 @@ import { unstagePluginSkills } from "../../bridges/skills/index.ts";
 import { unstagePluginWorkflows } from "../../bridges/workflows/index.ts";
 import { generatedMcpServerKey } from "../../domain/name.ts";
 import { locationsFor } from "../../persistence/locations.ts";
-import { InvalidStoredSourceError, loadState } from "../../persistence/state-io.ts";
+import {
+  InvalidStateJsonError,
+  InvalidStoredSourceError,
+  loadState,
+} from "../../persistence/state-io.ts";
 import * as defaultGit from "../../platform/git.ts";
 import { hookDebugLog } from "../../shared/debug-log.ts";
 import { WorkflowsUnstageRefusedError, type McpWrittenFile } from "../../shared/errors-bridges.ts";
@@ -776,12 +780,17 @@ export async function resolveScopeOrNotifyNotAdded(
 }
 
 /** The plugin list reads both state files even when it returns only one scope. */
-export function invalidStoredSourceScope(cwd: string, error: unknown): Scope | undefined {
-  if (!(error instanceof InvalidStoredSourceError)) {
+export function invalidStoredRecord(
+  cwd: string,
+  error: unknown,
+): { scope: Scope; invalidJson: boolean } | undefined {
+  if (!(error instanceof InvalidStoredSourceError || error instanceof InvalidStateJsonError)) {
     return undefined;
   }
 
-  return error.extensionRoot === locationsFor("project", cwd).extensionRoot ? "project" : "user";
+  const scope =
+    error.extensionRoot === locationsFor("project", cwd).extensionRoot ? "project" : "user";
+  return { scope, invalidJson: error instanceof InvalidStateJsonError };
 }
 
 /**

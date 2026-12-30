@@ -29,6 +29,7 @@ import {
   formerSavedWorkflowsDirectory,
   plantFormerSavedWorkflows,
 } from "../../lib/former-saved-workflows.ts";
+import { waitForPickerSettlement } from "../../lib/plugin-picker.ts";
 import { projectTokens } from "../../lib/run-tokens.ts";
 import { writeScenarioFile } from "../../lib/scenario-file.ts";
 
@@ -237,6 +238,19 @@ Given(
   },
 );
 
+When("the user confirms the reset twice in one burst", async function (this: ScenarioWorld) {
+  const tui = this.requireTuiSession();
+  const mark = tui.markOutput();
+  tui.typeText("\r\r");
+  await tui.waitForScreen(
+    (lines, output) =>
+      output.length > mark && lines.some((line) => line.includes("Resetting User scope")),
+    10000,
+    "Reset in progress",
+  );
+  await waitForPickerSettlement(tui);
+});
+
 When(
   "the user moves the {word} installation record to the home folder before the reset",
   async function (this: ScenarioWorld, scope: string) {
@@ -267,6 +281,20 @@ Then(
       .filter((block) => /scope (?:skipped|refused):/u.test(block))
       .map((block) => projectTokens("", block.replaceAll("\n", " "), this.tokens));
     assert.deepStrictEqual(notices, expected.split("\n"));
+  },
+);
+
+Then(
+  "the reset has {word} the notes of {string} in the {word} scope",
+  async function (this: ScenarioWorld, effect: string, id: string, scope: string) {
+    const [plugin, marketplace] = id.split("@");
+    assert.ok(plugin && marketplace);
+    const folder = path.join(extensionFolder(this, scope), "data", marketplace, plugin);
+    assert.ok(effect === "kept" || effect === "deleted");
+    assert.deepEqual(await fileNames(folder), effect === "kept" ? ["notes.txt"] : []);
+    if (effect === "kept") {
+      assert.equal(await readFile(path.join(folder, "notes.txt"), "utf8"), "Saved.");
+    }
   },
 );
 
