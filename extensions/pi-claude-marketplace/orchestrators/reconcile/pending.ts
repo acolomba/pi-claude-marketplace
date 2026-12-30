@@ -93,7 +93,7 @@ import {
   type PendingInstallCandidate,
 } from "./notify.ts";
 import { planReconcile, plansRemovalWithoutBaseConfig } from "./plan.ts";
-import { withMarketplaceSourceRepairs } from "./read-pass.ts";
+import { reviewScope, withMarketplaceSourceRepairs } from "./read-pass.ts";
 import {
   composeLayerMarketplaceCause,
   composeMissingBaseConfigCause,
@@ -118,7 +118,7 @@ import type {
   PlannedMove,
 } from "./convergence.ts";
 import type { ScopeSatisfactionVerdict } from "./dependency-verdict.ts";
-import type { PlannedPluginInstall, ReconcilePlan } from "./types.ts";
+import type { PendingReview, PlannedPluginInstall, ReconcilePlan } from "./types.ts";
 
 export interface PendingReconcileOptions {
   readonly ctx: NotificationContext;
@@ -375,6 +375,7 @@ async function refusedCopyRows(
  * implementation, so a switch alone plans nothing (D-P3-15).
  */
 export async function composePendingReport(opts: {
+  readonly onReview?: (scope: Scope, review: PendingReview) => void;
   readonly cwd: string;
   readonly scopes: readonly Scope[];
   readonly mcpImplementation: ActiveMcpImplementation;
@@ -510,6 +511,9 @@ export async function composePendingReport(opts: {
     refusedCopies.push(...(await refusedCopyRows(scope, state, loc, cascade)));
     // WR-02: a held-down record `apply` moves and then enables lists one row.
     const scopePlan = settled.preview;
+    // eslint-disable-next-line no-await-in-loop -- each scope owns its settled snapshot
+    opts.onReview?.(scope, await reviewScope(scopePlan, state, view, loc));
+
     plans.push(scopePlan);
     // WR-07 / D-PL2-02: the moves `apply` defers to after its
     // missing-dependency install are listed there, with the enables that wait
