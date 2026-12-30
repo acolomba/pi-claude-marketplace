@@ -149,6 +149,7 @@ function setup(
     readAutoapply: () => Promise.resolve(settings()),
     readPending: () => Promise.resolve([]),
     applyPending: () => Promise.reject(new Error("Unexpected Apply.")),
+    importSettings: () => Promise.reject(new Error("Unexpected Import.")),
     changeAutoapply: () => Promise.reject(new Error("Unexpected Autoapply change.")),
     theme: { fg: (_color, text) => text, bold: (text) => text, inverse: (text) => text },
     tui: {
@@ -888,6 +889,97 @@ for (const [place, keys] of [
   });
 }
 
+test("Import keeps its focus and accepts just one submission in a compact terminal", async () => {
+  // arrange
+  const job = delayedCommand<Awaited<ReturnType<PluginBrowserOptions["importSettings"]>>>();
+  const calls: string[] = [];
+  const view = setup([], {
+    readAutoapply: () => Promise.resolve("Cannot read settings."),
+    importSettings(scope) {
+      calls.push(scope);
+      return job.promise;
+    },
+    refresh: () => Promise.resolve([market([installed()])]),
+  });
+  view.terminal.columns = 60;
+  view.terminal.rows = 20;
+
+  // act
+  const menu = await view.press(left, down, enter, down, escape, enter);
+  view.terminal.rows = 12;
+  view.key(enter);
+  assert.deepEqual(calls, []);
+  view.terminal.rows = 20;
+  view.screen();
+  view.browser.handleInput(enter);
+  view.browser.handleInput(enter);
+  const progress = view.screen();
+  job.resolve({
+    lines: ["Installed fmt@tools [project]"],
+    reload: true,
+    isError: false,
+    remaining: [],
+  });
+  await setImmediate();
+  const returned = view.screen();
+  const list = await view.press(right, right);
+
+  // assert
+  assert.match(
+    menu,
+    /‹ Import\nScope\n❯ All\nKeep each item in its Claude Code scope\nProject\nUser\n↑↓ move · Enter import/u,
+  );
+  assert.match(progress, /Importing from Claude Code…/u);
+  assert.match(returned, /Cannot read settings\.\n❯ Import/u);
+  assert.match(list, /❯ ● fmt {2}@tools {2}\[project\]/u);
+  assert.deepEqual(calls, ["all"]);
+  assert.deepEqual(view.session.messages, [
+    {
+      id: 0,
+      lines: [
+        "Imported from Claude Code into both scopes. Reload to activate.",
+        "Installed fmt@tools [project]",
+      ],
+      isError: false,
+      scopes: ["project", "user"],
+      commands: ["/claude:plugin import"],
+      selection: { action: "import", scope: undefined, remaining: [] },
+      from: undefined,
+      mayRetry: false,
+      unfinished: undefined,
+    },
+  ]);
+});
+
+test("Import reports a failed scope even when the list refresh fails", async () => {
+  // arrange
+  const view = setup([], {
+    importSettings: () =>
+      Promise.resolve({
+        lines: ["Failed marketplace tools [user]"],
+        failure: "Import failed.",
+        isError: true,
+        reload: false,
+        remaining: ["user"],
+      }),
+    refresh: () => Promise.reject(new Error("Refresh failed.")),
+  });
+
+  // act
+  const summary = await view.press(left, down, enter, end, enter);
+  const details = await view.press(left, enter);
+
+  // assert
+  assert.match(summary, /Import failed\. See Messages\./u);
+  assert.match(details, /Could not refresh the browser\. Close it and try again\./u);
+  assert.deepEqual(view.session.messages[0]?.selection, {
+    action: "import",
+    scope: "user",
+    remaining: ["user"],
+  });
+  assert.equal(view.session.reloadDue, false);
+});
+
 test("TUI-S116: Autoapply opens on User Base without changing a setting", async () => {
   // arrange
   const view = setup();
@@ -897,7 +989,7 @@ test("TUI-S116: Autoapply opens on User Base without changing a setting", async 
   const matrix = await view.press(enter);
 
   // assert
-  assert.match(summary, /❯ Autoapply\nEffective: Off · default\nReload now/u);
+  assert.match(summary, /❯ Autoapply\nEffective: Off · default\nImport/u);
   assert.match(
     matrix,
     /‹ Autoapply\nScope +Base +Local\nUser +❯ Inherit +Inherit\nProject +Inherit +Inherit/u,
@@ -1046,7 +1138,7 @@ test("User Local can keep Autoapply on after a change to User Base", async () =>
   assert.ok(matrix.includes("Local keeps it on."), matrix);
 });
 
-test("Down can select Reload between the Settings read and the next frame", async () => {
+test("Down can select Import between the Settings read and the next frame", async () => {
   // arrange
   const view = setup();
   view.key(left);
@@ -1057,7 +1149,7 @@ test("Down can select Reload between the Settings read and the next frame", asyn
   const summary = view.screen();
 
   // assert
-  assert.match(summary, /Effective: Off · default\n❯ Reload now/u);
+  assert.match(summary, /Effective: Off · default\n❯ Import/u);
 });
 
 test("Autoapply keeps the new summary when a read ends after Back", async () => {
@@ -1426,7 +1518,7 @@ for (const { due, footer } of [
 
     // assert
     const page =
-      "❯ Autoapply\nEffective: Off · default\nReload now\nReload Pi even when no plugin changes are pending" +
+      "❯ Autoapply\nEffective: Off · default\nImport\nAdd marketplaces and plugins from Claude Code\nReload now\nReload Pi even when no plugin changes are pending" +
       footer;
     assert.ok(wide.endsWith(page + "\n↑ ↓ navigate · Enter select\n← → tabs · Esc close"), wide);
     assert.deepStrictEqual(ignored, Array(5).fill(wide));
@@ -1442,7 +1534,7 @@ for (const { due, footer } of [
     }
 
     // act
-    await view.press(left, down, enter);
+    await view.press(left, down, down, enter);
 
     // assert
     assert.equal(view.exits(), 1);
@@ -5543,8 +5635,13 @@ const pointerTargets = [
   },
   { title: "Cancel button", text: "Cancel", route: toRemoval, keys: [enter] },
   { title: "Uninstall button", text: "Uninstall \n", route: toRemoval, keys: [right, enter] },
-  { title: "marked item of Settings", text: "Reload now", route: [left, down], keys: [enter] },
-  { title: "note of that item", text: "Reload Pi even", route: [left, down], keys: [enter] },
+  {
+    title: "marked item of Settings",
+    text: "Reload now",
+    route: [left, down, down],
+    keys: [enter],
+  },
+  { title: "note of that item", text: "Reload Pi even", route: [left, down, down], keys: [enter] },
   {
     title: "number of messages in the compact strip",
     text: "Messages (1)",
@@ -8357,10 +8454,10 @@ describe("a second operation while one runs", () => {
     { name: "Reload now by key", act: press(reloadKey) },
     { name: "Reload now by click", act: pressOn("Changes applied") },
     { name: "Autoapply in Settings", keys: [...toLists, left], act: press(enter) },
-    { name: "Reload now in Settings", keys: [...toLists, left, down], act: press(enter) },
+    { name: "Reload now in Settings", keys: [...toLists, left, down, down], act: press(enter) },
     {
       name: "Reload now in Settings by click",
-      keys: [...toLists, left, down],
+      keys: [...toLists, left, down, down],
       act: pressOn("❯ Reload"),
     },
     { name: "Disable on its form", during: "disable", act: press(enter) },
@@ -12971,7 +13068,7 @@ describe("PBM-01: Add marketplace in the browser", () => {
       const after = await view.press(addKey);
 
       // assert
-      assert.doesNotMatch(before, /Add marketplace/u);
+      assert.doesNotMatch(before, /Add marketplace\b/u);
       assert.equal(after, before);
     });
   }

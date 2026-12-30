@@ -443,6 +443,7 @@ export function retrySelection(
     !mayRetry ||
     selection.action === "configure" ||
     selection.action === "autoapply" ||
+    selection.action === "import" ||
     selection.action === "apply"
   ) {
     return undefined;

@@ -47,6 +47,7 @@ interface OtherPage {
     | "clear"
     | "apply-warning"
     | "autoapply"
+    | "import"
     | "document"
     | "market-actions"
     | "market-scopes"

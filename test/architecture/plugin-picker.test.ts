@@ -188,6 +188,8 @@ describe("isControlRow", () => {
 describe("isWorkRow", () => {
   // These operations cannot be canceled, so their rows end after the text.
   const rows = [
+    "Importing from Claude Code…",
+    "Still importing from Claude Code. Wait for it to finish.",
     "Updating app…",
     "Updating lib@tools: 1 of 3 done",
     "Still updating app. Wait for it to finish.",

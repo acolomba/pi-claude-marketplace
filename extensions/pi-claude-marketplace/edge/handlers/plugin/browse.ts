@@ -77,6 +77,7 @@ import {
   PluginBrowser,
   type ApplyConflict,
   type AutoapplySettings,
+  type ScopedResult,
   type PendingScope,
   type BulkChange,
   type BulkCheck,
@@ -95,6 +96,7 @@ import { runMarketCommand, runThroughGates, type MarketActionHandlers } from "./
 import { runOptionSession } from "./option-session.ts";
 import { parsePluginTarget, rejectArguments, type PluginCommandTarget } from "./shared.ts";
 
+import type { ImportClaudeSettingsOptions } from "../../../orchestrators/import/index.ts";
 import type {
   FetchControl,
   FetchedSource,
@@ -161,6 +163,88 @@ export function makeBrowseImport(command: ReturnType<typeof makeImportHandler>) 
       runThroughGates({ commandId: "plugin import", handler, args }, ctx, derived),
     );
   };
+}
+
+type ImportObservation = Parameters<NonNullable<ImportClaudeSettingsOptions["onScope"]>>[0];
+type ImportResult = Exclude<ImportObservation, { stage: "planned" }>;
+
+// The cascade omits some skips. Use its owner's scoped facts, never raw settings or causes.
+function importRows({ scope, outcomes, dependencies }: ImportResult, discovered: number) {
+  const suffix = " [" + scope + "]";
+  const failed = outcomes.filter((row) => row.status === "failed").length;
+  const skipped = outcomes.filter(
+    (row) => row.status === "skipped" || row.status === "unavailable",
+  ).length;
+  const added = outcomes.length - failed - skipped;
+  return [
+    `${caption(scope)}: ${discovered} discovered, ${added} added, ${skipped} skipped, ${failed} failed.`,
+    ...outcomes.map(({ kind, name, status, reason }) => {
+      const why = reason ? " (" + reason.replaceAll("-", " ") + ")" : "";
+      return caption(status) + " " + kind + " " + name + suffix + why;
+    }),
+    ...(dependencies ?? []).map(
+      ({ name, marketplace, status }) =>
+        caption(status) + " dependency " + name + "@" + marketplace + suffix,
+    ),
+  ];
+}
+
+function importReport(
+  events: readonly ImportObservation[],
+  items: readonly TuiPresentation[],
+): ScopedResult {
+  const counts = new Map<Scope, number>();
+  const lines: string[] = [];
+  const diagnostics: string[] = [];
+  const notices: string[] = [];
+  let changed = false;
+  for (const event of events) {
+    if (event.stage === "planned") {
+      counts.set(event.scope, event.entries.length);
+      continue;
+    }
+
+    const { scope } = event;
+    const discovered = counts.get(scope);
+    assert.ok(discovered !== undefined);
+    lines.push(...importRows(event, discovered));
+    changed ||= event.needsReload;
+    if (event.stage === "finished" && !event.outcomes.some((row) => row.status === "failed")) {
+      counts.delete(scope);
+    }
+
+    for (const code of event.diagnostics ?? []) {
+      diagnostics.push("Diagnostic [" + scope + "]: " + code.replaceAll("-", " "));
+    }
+
+    for (const notice of event.notices ?? []) {
+      notices.push("MCP [" + scope + "]: " + notice.replaceAll("-", " "));
+    }
+  }
+
+  const remaining = [...counts.keys()];
+  const isError = remaining.length > 0 || items.some((item) => item.severity === "error");
+  return {
+    lines: [...lines, ...diagnostics, ...notices, ...items.flatMap(importFailure)],
+    remaining,
+    isError,
+    failure: isError ? "Import failed." : "Import finished with warnings.",
+    warning: items.some((item) => item.severity === "warning"),
+    reload: needsReload(items) || changed,
+  };
+}
+
+/** Gate refusals carry recovery advice. An unexpected error may quote private settings. */
+function importFailure({ presentation, text }: TuiPresentation): string[] {
+  if (
+    presentation.kind === "state-generation-refused" ||
+    presentation.kind === "scope-roots-refused"
+  ) {
+    assert.ok(text);
+    return [shownText(text)];
+  }
+
+  return presentation.kind === "internal-error" ? ["Import stopped unexpectedly."] : [];
 }
 
 function reconcileRow(row: ResolvedRow, market: string, review?: PendingReview): string {
@@ -1659,6 +1743,13 @@ export function makeBrowseHandler(
             },
             readPending,
             applyPending,
+            async importSettings(scope) {
+              const events: ImportObservation[] = [];
+              const items = await handlers.import(scope, ctx, run, (event) => {
+                events.push(event);
+              });
+              return importReport(events, items);
+            },
             async readAutoapply(): Promise<AutoapplySettings | string> {
               const result = await autoapply("");
               if (typeof result === "string") {

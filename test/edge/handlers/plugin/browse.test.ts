@@ -33,6 +33,7 @@ import {
   notify,
   notifyDiagnostic,
   notifyReloadStarted,
+  notifyScopeRootsRefused,
 } from "../../../../extensions/pi-claude-marketplace/shared/notification-dispatch.ts";
 import { createHermeticEnvironment } from "../../../platform/hermetic-environment.ts";
 import { noStatusReaders } from "../../../platform/mcp-status-seed.ts";
@@ -1142,6 +1143,219 @@ function inspectAny(events: string[] = []): SubcommandHandler {
     return Promise.resolve();
   };
 }
+
+test("Import keeps both scopes, dependencies and notices without copying private diagnostics", async (t) => {
+  // arrange
+  const session = createBrowserSession();
+  const calls: string[] = [];
+  const browser = await mount(
+    await seedOffer(t),
+    {
+      autoapply: () => Promise.resolve(),
+      import: makeBrowseImport((args, ctx, run, _view, observe) => {
+        calls.push(args);
+        assert.ok(observe);
+        observe({
+          stage: "planned",
+          scope: "project",
+          entries: [
+            { kind: "marketplace", name: "tools" },
+            { kind: "plugin", name: "app@tools" },
+          ],
+        });
+        observe({
+          stage: "planned",
+          scope: "user",
+          entries: [
+            { kind: "marketplace", name: "tools" },
+            { kind: "plugin", name: "app@tools" },
+          ],
+        });
+        observe({
+          stage: "finished",
+          scope: "project",
+          outcomes: [
+            { kind: "marketplace", name: "tools", status: "added" },
+            { kind: "plugin", name: "app@tools", status: "installed" },
+          ],
+          dependencies: [{ marketplace: "tools", name: "lib", status: "installed" }],
+          needsReload: true,
+          notices: ["comments-dropped"],
+        });
+        observe({
+          stage: "finished",
+          scope: "user",
+          outcomes: [
+            { kind: "marketplace", name: "tools", status: "failed", reason: "add-failed" },
+            { kind: "plugin", name: "app@tools", status: "skipped", reason: "marketplace-failed" },
+          ],
+          needsReload: false,
+          diagnostics: ["malformed-plugin-ref"],
+        });
+        notify(ctx, run, {
+          marketplaces: [
+            { name: "tools", scope: "project", plugins: [], status: "added", severity: "info" },
+          ],
+        });
+        notifyDiagnostic(ctx, run, "Details", ["https://token:secret@example.test"]);
+        return Promise.resolve();
+      }),
+    },
+    undefined,
+    undefined,
+    session,
+  );
+
+  // act
+  browser.press("\x1b[D", down, enter);
+  await browser.choose();
+  await browser.close();
+
+  // assert
+  assert.deepEqual(calls, [""]);
+  assert.deepEqual(session.messages[0]?.lines, [
+    "Import failed. See Messages. Reload to activate.",
+    "Project: 2 discovered, 2 added, 0 skipped, 0 failed.",
+    "Added marketplace tools [project]",
+    "Installed plugin app@tools [project]",
+    "Installed dependency lib@tools [project]",
+    "User: 2 discovered, 0 added, 1 skipped, 1 failed.",
+    "Failed marketplace tools [user] (add failed)",
+    "Skipped plugin app@tools [user] (marketplace failed)",
+    "Diagnostic [user]: malformed plugin ref",
+    "MCP [project]: comments dropped",
+  ]);
+  assert.deepEqual(session.messages[0]?.selection, {
+    action: "import",
+    scope: undefined,
+    remaining: ["user"],
+  });
+  assert.equal(session.reloadDue, true);
+});
+
+test("Import reports an interruption without replaying the completed scope", async (t) => {
+  // arrange
+  const session = createBrowserSession();
+  const browser = await mount(
+    await seedOffer(t),
+    {
+      autoapply: () => Promise.resolve(),
+      import: makeBrowseImport((_args, _ctx, _run, _view, observe) => {
+        assert.ok(observe);
+        observe({ stage: "planned", scope: "project", entries: [] });
+        observe({ stage: "planned", scope: "user", entries: [] });
+        observe({ stage: "finished", scope: "project", outcomes: [], needsReload: false });
+        observe({ stage: "interrupted", scope: "user", outcomes: [], needsReload: false });
+        throw new Error("private configuration");
+      }),
+    },
+    undefined,
+    undefined,
+    session,
+  );
+
+  // act
+  browser.press("\x1b[D", down, enter);
+  await browser.choose();
+  await browser.close();
+
+  // assert
+  assert.deepEqual(session.messages[0]?.lines, [
+    "Import failed. See Messages.",
+    "Project: 0 discovered, 0 added, 0 skipped, 0 failed.",
+    "User: 0 discovered, 0 added, 0 skipped, 0 failed.",
+    "Import stopped unexpectedly.",
+  ]);
+  assert.deepEqual(session.messages[0]?.selection, {
+    action: "import",
+    scope: undefined,
+    remaining: ["user"],
+  });
+  assert.equal(session.reloadDue, false);
+});
+
+test("Import reports a gate refusal without claiming a changed or retryable scope", async (t) => {
+  // arrange
+  const session = createBrowserSession();
+  const browser = await mount(
+    await seedOffer(t),
+    {
+      autoapply: () => Promise.resolve(),
+      import: makeBrowseImport((_args, ctx, run) => {
+        notifyScopeRootsRefused(ctx, run, "shared");
+        return Promise.resolve();
+      }),
+    },
+    undefined,
+    undefined,
+    session,
+  );
+
+  // act
+  browser.press("\x1b[D", down, enter, down);
+  await browser.choose();
+  await browser.close();
+
+  // assert
+  assert.match(
+    session.messages[0]?.lines.join(" ") ?? "",
+    /both scopes share one store, and nothing was changed/u,
+  );
+  assert.deepEqual(session.messages[0]?.selection, {
+    action: "import",
+    scope: "project",
+    remaining: [],
+  });
+  assert.equal(session.reloadDue, false);
+});
+
+test("Import distinguishes a warning from a failure in the selected scope", async (t) => {
+  // arrange
+  const session = createBrowserSession();
+  const browser = await mount(
+    await seedOffer(t),
+    {
+      autoapply: () => Promise.resolve(),
+      import: makeBrowseImport((_args, ctx, run, _view, observe) => {
+        assert.ok(observe);
+        observe({
+          stage: "planned",
+          scope: "user",
+          entries: [{ kind: "plugin", name: "app@tools" }],
+        });
+        observe({
+          stage: "finished",
+          scope: "user",
+          outcomes: [
+            { kind: "plugin", name: "app@tools", status: "unavailable", reason: "unavailable" },
+          ],
+          needsReload: false,
+          diagnostics: ["post-install-warning"],
+        });
+        notifyDiagnostic(ctx, run, "Details", ["private option"]);
+        return Promise.resolve();
+      }),
+    },
+    undefined,
+    undefined,
+    session,
+  );
+
+  // act
+  browser.press("\x1b[D", down, enter, end);
+  await browser.choose();
+  await browser.close();
+
+  // assert
+  assert.deepEqual(session.messages[0]?.lines, [
+    "Import finished with warnings. See Messages.",
+    "User: 1 discovered, 0 added, 1 skipped, 0 failed.",
+    "Unavailable plugin app@tools [user] (unavailable)",
+    "Diagnostic [user]: post install warning",
+  ]);
+  assert.equal(session.messages[0]?.isError, false);
+  assert.equal(session.reloadDue, false);
+});
 
 test("Autoapply uses the typed command and reads all files after a write", async (t) => {
   // arrange

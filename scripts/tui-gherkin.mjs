@@ -34,7 +34,7 @@ export async function scenarios() {
 
 function loadExamples(gherkinDocument, examples) {
   for (const child of gherkinDocument?.feature.children ?? []) {
-    for (const block of child.scenario.examples) {
+    for (const block of child.scenario?.examples ?? []) {
       for (const row of block.tableBody) {
         examples.set(
           row.id,

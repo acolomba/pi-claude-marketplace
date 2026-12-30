@@ -436,19 +436,23 @@ export interface PendingScope {
   readonly review: PendingReview | undefined;
 }
 
+/** A scoped operation can complete some work before reporting an error. */
+export interface ScopedResult {
+  readonly lines: readonly string[];
+  readonly isError: boolean;
+  readonly warning?: boolean;
+  readonly failure?: string | undefined;
+  readonly remaining?: readonly Scope[];
+  readonly reload: boolean;
+}
+
 export interface PluginBrowserOptions {
+  readonly importSettings: (scope: ScopeChoice) => Promise<ScopedResult>;
   readonly readPending: () => Promise<readonly PendingScope[]>;
   readonly applyPending: (
     scopes: ReadonlyMap<Scope, PendingReview>,
     args: string,
-  ) => Promise<{
-    readonly lines: readonly string[];
-    readonly isError: boolean;
-    readonly warning?: boolean;
-    readonly failure?: string | undefined;
-    readonly remaining?: readonly Scope[];
-    readonly reload: boolean;
-  }>;
+  ) => Promise<ScopedResult>;
   readonly readAutoapply: () => Promise<AutoapplySettings | string>;
   readonly changeAutoapply: (args: string) => Promise<string | undefined>;
   /** Edits only the selected installation. Values stay inside the private form. */
@@ -561,9 +565,9 @@ interface Choices {
   readonly local: boolean;
   readonly hasLayers: boolean;
 }
-/** The actions of Installed for several plugins, and the scopes that a fetch of them can take. */
+/** Operations on several records and their scope menus. */
 interface BulkPage {
-  readonly kind: "actions" | "scopes" | "market-actions" | "market-scopes";
+  readonly kind: "actions" | "scopes" | "market-actions" | "market-scopes" | "import";
 }
 /** The form of a command on several plugins: those of a marketplace, or those of the scope that runs it. */
 interface ChangePage extends InstallOptions {
@@ -728,6 +732,7 @@ const resultLabels = new Map<Command["action"], string>([
 ]);
 const scopeChoices = ["all", "project", "user"] as const;
 const bulkTitles: Record<BulkPage["kind"] | FlipForm["kind"], string> = {
+  import: "Import",
   "market-flips": "Autoupdate",
   actions: "Plugin actions",
   scopes: "Fetch plugins",
@@ -3097,6 +3102,18 @@ export class PluginBrowser {
             },
           },
         ];
+      case "import":
+        return this.heldItems(
+          scopeChoices.map((scope) => ({
+            label: caption(scope),
+            use: "import",
+            ...(scope === "all" && { note: "Keep each item in its Claude Code scope" }),
+            run: () => {
+              this.back();
+              this.runScoped(scope);
+            },
+          })),
+        );
       case "market-scopes":
         return this.heldItems(
           scopeChoices.map((scope) => ({
@@ -3204,7 +3221,17 @@ export class PluginBrowser {
       }
     };
 
-    return [{ label: "Autoapply", note, run: open }, this.reloadItem()];
+    return [
+      { label: "Autoapply", note, run: open },
+      {
+        label: "Import",
+        note: "Add marketplaces and plugins from Claude Code",
+        run: () => {
+          this.push({ kind: "import" });
+        },
+      },
+      this.reloadItem(),
+    ];
   }
 
   /** Any change can finish while the user is reviewing Pending. */
@@ -3283,7 +3310,7 @@ export class PluginBrowser {
         id: "apply",
         label: "Apply " + target + " changes",
         run: () => {
-          this.applyPending(scopes);
+          this.runScoped(scopes);
         },
       });
     }
@@ -3294,17 +3321,29 @@ export class PluginBrowser {
 
     return items;
   }
-  private applyPending(scopes: ReadonlyMap<Scope, PendingReview>): void {
+  /** Both commands can change several lists before a later scope fails. */
+  private runScoped(request: ReadonlyMap<Scope, PendingReview> | ScopeChoice): void {
     if (this.refuses()) {
       return;
     }
 
-    const selected = [...scopes.keys()];
+    const importing = typeof request === "string";
+    const action = importing ? "import" : "apply";
+    let selected: Scope[];
+    if (importing) {
+      selected = request === "all" ? ["project", "user"] : [request];
+    } else {
+      selected = [...request.keys()];
+    }
+
     const scope = selected.length === 1 ? selected[0] : undefined;
     const args = scope ? "--scope " + scope : "";
+    const where = scope ? caption(scope) + " scope" : "both scopes";
+    const success =
+      (importing ? "Imported from Claude Code into " : "Applied the changes of ") + where + ".";
     const work: Work = {
-      verb: "Applying",
-      target: "pending changes",
+      verb: importing ? "Importing" : "Applying",
+      target: importing ? "from Claude Code" : "pending changes",
       place: "",
       from: scope,
       start: this.position,
@@ -3314,15 +3353,17 @@ export class PluginBrowser {
     this.endNotice();
     this.track(work, async () => {
       const { session } = this.options;
-      const outcome = await this.options.applyPending(scopes, args);
+      const outcome = await (importing
+        ? this.options.importSettings(request)
+        : this.options.applyPending(request, args));
       if (outcome.reload) {
         session.changed();
       }
 
-      const where = scope ? caption(scope) + " scope" : "both scopes";
-      let text = "Applied the changes of " + where + ".";
+      let text = success;
       if (outcome.isError || outcome.warning) {
-        text = (outcome.failure ?? outcome.lines[0] ?? "Apply failed.") + " See Messages.";
+        text =
+          (outcome.failure ?? outcome.lines[0] ?? caption(action) + " failed.") + " See Messages.";
       }
 
       if (outcome.reload) {
@@ -3332,8 +3373,8 @@ export class PluginBrowser {
       const remaining = outcome.remaining ?? (outcome.isError ? selected : []);
       const id = session.add({
         lines: [text, ...outcome.lines],
-        commands: [("/claude:plugin apply " + args).trimEnd()],
-        selection: { action: "apply", scope, remaining },
+        commands: [("/claude:plugin " + action + " " + args).trimEnd()],
+        selection: { action, scope, remaining },
         scopes: selected,
         from: scope,
         mayRetry: remaining.length > 0,
@@ -5683,6 +5724,16 @@ export class PluginBrowser {
       return this.formBody(page, space);
     }
 
+    if (isBulkPage(page)) {
+      if (page.kind === "import") {
+        return ["    " + this.options.theme.bold("Scope"), ...this.buttons()];
+      }
+
+      return page.kind === "market-scopes" || page.kind === "scopes"
+        ? this.scopeRows()
+        : this.buttons();
+    }
+
     switch (page.kind) {
       case "root":
         if (this.tab === "Pending") {
@@ -5696,12 +5747,6 @@ export class PluginBrowser {
       case "catalog":
       case "members":
         return this.list(space);
-      case "market-actions":
-      case "actions":
-        return this.buttons();
-      case "market-scopes":
-      case "scopes":
-        return this.scopeRows();
       case "message":
         return this.message(this.current(page.message), space);
       case "document":

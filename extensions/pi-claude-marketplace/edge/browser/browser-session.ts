@@ -51,6 +51,14 @@ export interface Message {
   readonly selection:
     | Selection
     | {
+        readonly action: "import";
+        readonly remaining: readonly Scope[];
+        readonly scope: Scope | undefined;
+        readonly partial?: undefined;
+        readonly plugin?: undefined;
+        readonly marketplace?: undefined;
+      }
+    | {
         readonly action: "apply";
         readonly remaining?: readonly Scope[];
         readonly scope: Scope | undefined;

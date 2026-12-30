@@ -1244,6 +1244,12 @@ const lengths = {
   "AA9-base": 4,
   AA9: 5,
   AA10: 5,
+  IM1: 8,
+  IM2: 4,
+  "IM3-project": 5,
+  "IM3-user": 6,
+  "IM3-up": 6,
+  IM4: 9,
   "Z4-busy": 6,
   "Z5-journey": 11,
   "V30-journey": 31,
@@ -2427,7 +2433,7 @@ if (mode === "--negative") {
     const full = await draw(80, 24, [
       "  Plugins  Browse  Installed  Marketplaces \x1b[7m Pending \x1b[0m Messages  Settings ",
     ]);
-    assert.deepEqual(everyName, ["import", "reset", "help"]);
+    assert.deepEqual(everyName, ["reset", "help"]);
     const { frame } = staged(full, context);
     const missing = await draw(80, 24, [
       "  Plugins  Browse  Installed  Marketplaces  Messages  Settings",
@@ -2467,7 +2473,7 @@ if (mode === "--negative") {
       }
     });
   });
-  test("Settings keeps Autoapply and Reload now (D-PBT-02)", async () => {
+  test("Settings keeps Autoapply, Import and Reload now (D-PBT-02)", async () => {
     const context = { id: "I1", unshipped: everyName, step: {} };
     const items = {
       Autoapply: "Effective: Off · default",
@@ -2493,41 +2499,28 @@ if (mode === "--negative") {
     const kept = [
       "    Autoapply",
       "      " + items.Autoapply,
+      "    Import",
+      "      " + items.Import,
       "  ❯ Reload now",
       "      " + items["Reload now"],
     ];
     assert.deepEqual(rows.filter(Boolean), kept);
     assert.deepEqual(rows.slice(0, kept.length), kept);
     const missing = structuredClone(frame);
-    missing.rows[3] = plainRow("", 80);
+    missing.rows[5] = plainRow("", 80);
     assert.equal(
       compareCells(await page("Reload now", "Settings"), missing, context).failure.kind,
       "cell",
     );
     assert.deepEqual(
       changes.filter(({ row }) => row > 3).map(({ control, entry }) => [control, entry]),
-      ["Import", "Reset", "Help"].flatMap((name) => [
+      ["Reset", "Help"].flatMap((name) => [
         [name, name.toLowerCase()],
         [items[name], name.toLowerCase()],
       ]),
     );
     const other = staged(await page("Reload now", "Browse"), context).frame.rows.map(rowText);
     assert.ok(other.includes("    Autoapply") && other.includes("    Help"));
-  });
-  test("hiding an action leaves the retention warning on its original row", async () => {
-    const warning = "  ⊘ app stays installed: uninstall it from Local too.";
-    const frame = await replay([
-      { kind: "resize", columns: 60, rows: 20 },
-      {
-        kind: "output",
-        text: "\x1b[10;1H    Import\r\n  ❯ Uninstall\x1b[17;1H" + warning,
-      },
-    ]);
-    const original = structuredClone(frame.rows[16]);
-    omitRow(frame, "    Import", { entry: "import" }, {}, []);
-    assert.equal(rowText(frame.rows[9]), "  ❯ Uninstall");
-    assert.equal(rowText(original), warning);
-    assert.deepEqual(frame.rows[16], original);
   });
   test("missing cases, sizes, appearances and transitions fail the sweep", () => {
     const matrix = cases.flatMap((scenario) => [...journeys(scenario, true)]);
@@ -2880,8 +2873,9 @@ if (mode === "--negative") {
       assert.equal(await next(["  Status:       " + status, "  ❯ Install"]), undefined);
     }
 
-    assert.equal(await next(["  ❯ Import", "    Info"]), "Down");
-    assert.equal(await next(["  ❯ Import", "    Info"], without("import")), undefined);
+    assert.equal(await next(["  ❯ Import", "    Info"]), undefined);
+    assert.equal(await next(["  ❯ Reset", "    Info"]), "Down");
+    assert.equal(await next(["  ❯ Reset", "    Info"], without("reset")), undefined);
     assert.equal(await next(["  ❯ Uninstall"]), undefined);
   });
   test("only Messages says fetch where the pin says info --fetch", async () => {
