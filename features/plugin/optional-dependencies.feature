@@ -843,6 +843,35 @@ Feature: Plugin optional dependencies
       | id        | version | enabled |
       | app@tools | 1.0.0   | true    |
 
+  Scenario: Updating leaves out a dependency removed while its holder's manifest was unreadable
+    Given the marketplace "tools" offers these plugins:
+      | name   | version |
+      | app    | 1.0.0   |
+      | helper | 1.0.0   |
+    Given the published plugin "app" of the marketplace "tools" has the file ".claude-plugin/plugin.json" with this text:
+      """
+      { "name": "app", "version": "1.0.0", "optionalDependencies": ["helper"] }
+      """
+    Given the marketplace "tools" is added to the project scope
+    Given the user has run "/claude:plugin install app@tools --scope project"
+    Given the installation record of the plugin "app@tools" in the project scope names a plugin root outside its marketplace
+    Given the user has run "/claude:plugin uninstall helper@tools --scope project"
+    Given the marketplace "tools" offers these plugins:
+      | name   | version |
+      | app    | 2.0.0   |
+      | helper | 1.0.0   |
+    Given the published plugin "app" of the marketplace "tools" has the file ".claude-plugin/plugin.json" with this text:
+      """
+      { "name": "app", "version": "2.0.0", "optionalDependencies": ["helper"] }
+      """
+    When the user runs "/claude:plugin update app@tools --scope project"
+    Then the result lists these plugins:
+      | marketplace name | marketplace scope | id        | name | status  | reasons | scope   | from  | to    | cause chain                                                                                  | cause truncated | leaks | rollback partial |
+      | tools            | project           | app@tools | app  | updated |         | project | 1.0.0 | 2.0.0 | left out: helper@tools, uninstalled or turned off earlier; install it by name to get it back | false           |       |                  |
+    Then the installation record of the project scope holds these plugins:
+      | id        | version | enabled |
+      | app@tools | 2.0.0   | true    |
+
   Scenario: Updating a plugin leaves out an optional dependency the user removed
     Given the marketplace "tools" offers these plugins:
       | name   | version |

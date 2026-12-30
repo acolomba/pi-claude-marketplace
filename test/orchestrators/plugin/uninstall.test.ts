@@ -9091,7 +9091,9 @@ for (const [mode, base, local, expectedBase, kept] of [
       const state = await loadState(locations.extensionRoot);
       assert.deepStrictEqual(
         state.declinedOptionalDependencies,
-        mode === "local-only" || mode === "explicit" || sweep ? ["x@mp"] : undefined,
+        mode === "local-only" || mode === "explicit" || mode === "unreadable" || sweep
+          ? ["x@mp"]
+          : undefined,
       );
     });
   });

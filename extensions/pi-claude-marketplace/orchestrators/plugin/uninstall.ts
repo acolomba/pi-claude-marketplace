@@ -513,10 +513,10 @@ async function rememberDecline(
   const optional = await buildOptionalHolderIndex({ state, locations, exclude: key });
   if (!optional.ok) {
     hookDebugLog(`the optional listings of the scope cannot be read: ${optional.cause.message}`);
-    return;
   }
 
-  if (findDependents(key, optional.index).length > 0) {
+  // An unreadable holder may list this plugin, so keep the explicit choice.
+  if (!optional.ok || findDependents(key, optional.index).length > 0) {
     const declined = new Set(state.declinedOptionalDependencies);
     declined.add(key);
     state.declinedOptionalDependencies = [...declined];
