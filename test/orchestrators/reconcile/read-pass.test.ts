@@ -334,6 +334,10 @@ describe("reviewScope", () => {
     assert.deepStrictEqual(after.removals.get("mp")?.needers, [
       { key: "tool@other", enabled: true },
     ]);
+    assert.deepStrictEqual(after.affected, [
+      { holder: "tool@other", dependency: "app@mp", enabled: true },
+    ]);
+    assert.deepStrictEqual(uninstall.affected, after.affected);
     assert.strictEqual(before.targets.size, 2);
     assert.strictEqual(after.targets.size, 3);
     assert.strictEqual(uninstall.targets.size, 2);
@@ -959,7 +963,12 @@ describe("openScopePass", () => {
     await writeUnder(scope.project.baseConfigJsonPath, declaring({}));
     const pass = accumulators();
     const inputs: McpLoadStepInput[] = [];
-    const reviewed = { targets: new Set<string>(), layers: new Map(), removals: new Map() };
+    const reviewed = {
+      targets: new Set<string>(),
+      affected: [],
+      layers: new Map(),
+      removals: new Map(),
+    };
     const request = {
       ...pass,
       reader,

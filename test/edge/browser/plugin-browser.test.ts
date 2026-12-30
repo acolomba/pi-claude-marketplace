@@ -220,7 +220,12 @@ function setup(
 }
 
 function pending(scope: Scope, rows: string[] = ["Install fmt@tools"]) {
-  const review = { targets: new Set(["private-target"]), layers: new Map(), removals: new Map() };
+  const review = {
+    targets: new Set(["private-target"]),
+    affected: [],
+    layers: new Map(),
+    removals: new Map(),
+  };
   return { scope, rows, review: rows.length ? review : undefined };
 }
 

@@ -887,6 +887,7 @@ Feature: Plugin TUI pending
     When both scopes' declarations and staged files are remembered
     When the user presses "Enter" in the plugin browser
     Then the browser reports "The plan changed. Review it before applying." and "❯ Apply Project changes" without reload
+    Then the browser reports "two@spare needs lib@tools [project]" and "Uninstall lib@tools [project]" without reload
     Then both scopes' declarations and staged files are unchanged
 
   Scenario: Apply stops for a changed destructive plan with a new dependent
@@ -922,6 +923,7 @@ Feature: Plugin TUI pending
     When both scopes' declarations and staged files are remembered
     When the user presses "Enter" in the plugin browser
     Then the browser reports "The plan changed. Review it before applying." and "❯ Apply Project changes" without reload
+    Then the browser reports "two@spare needs lib@tools [project]" and "Uninstall lib@tools [project]" without reload
     Then both scopes' declarations and staged files are unchanged
 
   Scenario: Apply keeps a matching plugin and installs a required option without opening Configure

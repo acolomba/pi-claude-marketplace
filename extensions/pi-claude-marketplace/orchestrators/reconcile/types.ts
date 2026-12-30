@@ -337,9 +337,17 @@ export type DeferredPinRestore = (
   before: ExtensionState,
 ) => Promise<void>;
 
+/** An installed plugin that still names a dependency marked for removal. */
+export interface RemovalImpact {
+  readonly holder: string;
+  readonly dependency: string;
+  readonly enabled: boolean;
+}
+
 /** Pending keeps these identities in memory and sends only the report to Pi. */
 export interface PendingReview {
   readonly targets: ReadonlySet<string>;
+  readonly affected: readonly RemovalImpact[];
   readonly layers: ReadonlyMap<string, "base" | "local">;
   readonly removals: ReadonlyMap<string, MarketRemovalExpectation>;
 }

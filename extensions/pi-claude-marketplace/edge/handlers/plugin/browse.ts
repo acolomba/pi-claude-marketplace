@@ -1531,7 +1531,15 @@ export function makeBrowseHandler(
           derived,
         ),
       );
-      const rows = items.flatMap((item) => reconcileLines(item, review)).map(shownText);
+      const affected = new Set(
+        review?.affected.map(
+          ({ holder, dependency, enabled }) =>
+            holder + (enabled ? "" : " (disabled)") + " needs " + dependency,
+        ),
+      );
+      const rows = [...items.flatMap((item) => reconcileLines(item, review)), ...affected].map(
+        shownText,
+      );
       const actionable = items.some(
         ({ presentation }) => presentation.kind === "cascade" && presentation.envelope.needsApply,
       );

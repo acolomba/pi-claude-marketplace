@@ -91,6 +91,7 @@ import type {
   McpLoadStepInput,
   PendingReview,
   ReconcilePlan,
+  RemovalImpact,
   ScopeReadResult,
 } from "./types.ts";
 
@@ -102,6 +103,7 @@ export async function reviewScope(
   locations: ScopedLocations,
 ): Promise<PendingReview> {
   const targets = new Set<string>();
+  const affected: RemovalImpact[] = [];
   const layers = new Map<string, "base" | "local">();
   const removals = new Map<string, MarketRemovalExpectation>();
   const removed = new Set<string>();
@@ -110,7 +112,7 @@ export async function reviewScope(
   const markets = Object.entries(state.marketplaces).filter(([name]) => toRemove.has(name));
   for (const [marketplace, record] of markets) {
     // eslint-disable-next-line no-await-in-loop -- read each cascade against the same snapshot
-    const removal = await reviewedRemoval(marketplace, record, state, locations);
+    const removal = await reviewedRemoval(marketplace, record, state, locations, affected);
     removals.set(marketplace, removal);
     targets.add(JSON.stringify([scope, "remove", marketplace, removal.sourceKey]));
     for (const member of removal.removed) {
@@ -143,7 +145,7 @@ export async function reviewScope(
   }
 
   if (plan.pluginsToUninstall.length) {
-    await reviewDependents(state, locations, removed, targets);
+    await reviewDependents(state, locations, removed, targets, affected);
   }
 
   for (const { marketplace, plugin } of plan.pluginsToDisable) {
@@ -153,7 +155,7 @@ export async function reviewScope(
   }
 
   reviewInstallations(plan, state, removed, targets, layers);
-  return { targets, layers, removals };
+  return { targets, layers, removals, affected };
 }
 
 async function reviewedRemoval(
@@ -161,8 +163,9 @@ async function reviewedRemoval(
   record: MarketplaceStateRecord,
   state: ExtensionState,
   locations: ScopedLocations,
+  affected: RemovalImpact[],
 ): Promise<MarketRemovalExpectation> {
-  const { sourceKey, layerOnly, declarations, removed, kept, needers } =
+  const { sourceKey, layerOnly, declarations, removed, kept, needers, index } =
     await readMarketplaceRemoval({
       marketplace,
       record,
@@ -173,6 +176,12 @@ async function reviewedRemoval(
       orchestrated: true,
       checkDependents: true,
     });
+  for (const { key: holder, enabled } of needers ?? []) {
+    for (const dependency of removed.filter((key) => index.get(holder)?.has(key))) {
+      affected.push({ holder, dependency, enabled });
+    }
+  }
+
   return { sourceKey, layerOnly, declarations, removed, kept, ...(needers && { needers }) };
 }
 
@@ -181,6 +190,7 @@ async function reviewDependents(
   locations: ScopedLocations,
   removed: ReadonlySet<string>,
   targets: Set<string>,
+  affected: RemovalImpact[],
 ): Promise<void> {
   const read = await buildScopeDeclarationIndex({ state, locations });
   if (!read.ok) {
@@ -193,6 +203,7 @@ async function reviewDependents(
   for (const [holder, dependencies] of read.index) {
     for (const dependency of dependencies) {
       if (removed.has(dependency) && !removed.has(holder)) {
+        affected.push({ holder, dependency, enabled: enabled.has(holder) });
         targets.add(
           JSON.stringify([locations.scope, "dependent", dependency, holder, enabled.has(holder)]),
         );

@@ -2342,6 +2342,10 @@ function pendingReport(reads: string[], targets: string[] = []): BrowseActionHan
     reads.push(scope);
     onReview?.(scope, {
       targets: new Set(targets),
+      affected: [
+        { holder: "one@spare", dependency: "lib@tools", enabled: false },
+        { holder: "two@spare", dependency: "lib@tools", enabled: true },
+      ],
       layers: new Map([["app@tools", "local"]]),
       removals: new Map(),
     });
@@ -2403,6 +2407,10 @@ test("Pending keeps marketplace work and passes both reviews to one Apply, even 
     /❯ Apply all pending changes\nAdd marketplace new \[project\]\nDisable app@tools \(Local\) \[project\]/u,
   );
   assert.match(plan, /Install fmt@tools \(Partial\) \[user\]\nUpdate lint@tools 1 → 2 \[user\]/u);
+  assert.match(
+    plan,
+    /one@spare \(disabled\) needs lib@tools \[project\]\ntwo@spare needs lib@tools \[project\]/u,
+  );
   assert.match(
     plan,
     /Skipped lib@tools \(already installed in base layer\) \[user\]\nCheck the tools marketplace\./u,
