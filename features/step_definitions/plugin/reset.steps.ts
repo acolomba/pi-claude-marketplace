@@ -19,16 +19,17 @@
 
 import assert from "node:assert/strict";
 import { existsSync } from "node:fs";
-import { lstat, mkdir, readdir, readFile, rm, symlink } from "node:fs/promises";
+import { lstat, mkdir, readdir, readFile, rename, rm, symlink } from "node:fs/promises";
 import path from "node:path";
 
-import { type DataTable, Given, Then } from "@cucumber/cucumber";
+import { type DataTable, Given, Then, When } from "@cucumber/cucumber";
 
 import { jsonObject } from "../../lib/earlier-version-state.ts";
 import {
   formerSavedWorkflowsDirectory,
   plantFormerSavedWorkflows,
 } from "../../lib/former-saved-workflows.ts";
+import { projectTokens } from "../../lib/run-tokens.ts";
 import { writeScenarioFile } from "../../lib/scenario-file.ts";
 
 import type { ScenarioWorld, ScopeInventory } from "../../support/world.ts";
@@ -221,6 +222,62 @@ Given(
   "what the {word} scope holds is remembered before the reset",
   async function (this: ScenarioWorld, scope: string) {
     this.rememberedScopeInventories.set(scope, await scopeInventory(this, scope));
+  },
+);
+
+Given(
+  "the installation record of the project scope is rewritten with a nonnumeric schema version before the reset",
+  async function (this: ScenarioWorld) {
+    const file = path.join(extensionFolder(this, "project"), "state.json");
+    const state = jsonObject(JSON.parse(await readFile(file, "utf8")), file);
+    const replacement = { ...state, schemaVersion: "unrecognized" };
+    await writeScenarioFile(this, file + ".tmp", JSON.stringify(replacement));
+    await rename(file + ".tmp", file);
+    assert.deepStrictEqual(JSON.parse(await readFile(file, "utf8")), replacement);
+  },
+);
+
+When(
+  "the user moves the {word} installation record to the home folder before the reset",
+  async function (this: ScenarioWorld, scope: string) {
+    const backup = path.join(this.tokens.home, "state.json");
+    assert.equal(existsSync(backup), false);
+    await rename(path.join(extensionFolder(this, scope), "state.json"), backup);
+    this.onRelease(() => rm(backup, { force: true }));
+  },
+);
+
+When(
+  "the user reloads pi in the same terminal after the reset",
+  async function (this: ScenarioWorld) {
+    await this.requireTuiSession().reload();
+  },
+);
+
+Then(
+  "pi's terminal shows this startup warning and refusal before the reset:",
+  async function (this: ScenarioWorld, expected: string) {
+    const tui = this.requireTuiSession();
+    await tui.waitForText("scope refused:", 10_000);
+    assert.doesNotMatch(tui.text, /Search plugins…|Plugin browser/u);
+    const lines = tui.screenLines().map((line) => line.trim());
+    const notices = lines
+      .join("\n")
+      .split(/\n{2,}/u)
+      .filter((block) => /scope (?:skipped|refused):/u.test(block))
+      .map((block) => projectTokens("", block.replaceAll("\n", " "), this.tokens));
+    assert.deepStrictEqual(notices, expected.split("\n"));
+  },
+);
+
+Then(
+  "the reset has left the {word} installation record in the home folder unchanged",
+  async function (this: ScenarioWorld, scope: string) {
+    const files = this.rememberedScopeFiles.get(scope);
+    assert.ok(files);
+    const original = new Map(files).get(path.join("pi-claude-marketplace", "state.json"));
+    assert.ok(original);
+    assert.equal(await readFile(path.join(this.tokens.home, "state.json"), "base64"), original);
   },
 );
 
