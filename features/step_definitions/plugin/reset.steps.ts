@@ -22,13 +22,14 @@ import { existsSync } from "node:fs";
 import { lstat, mkdir, readdir, readFile, rm, symlink } from "node:fs/promises";
 import path from "node:path";
 
-import { type DataTable, Given, Then } from "@cucumber/cucumber";
+import { type DataTable, Given, Then, When } from "@cucumber/cucumber";
 
 import { jsonObject } from "../../lib/earlier-version-state.ts";
 import {
   formerSavedWorkflowsDirectory,
   plantFormerSavedWorkflows,
 } from "../../lib/former-saved-workflows.ts";
+import { projectTokens } from "../../lib/run-tokens.ts";
 import { writeScenarioFile } from "../../lib/scenario-file.ts";
 
 import type { ScenarioWorld, ScopeInventory } from "../../support/world.ts";
@@ -221,6 +222,29 @@ Given(
   "what the {word} scope holds is remembered before the reset",
   async function (this: ScenarioWorld, scope: string) {
     this.rememberedScopeInventories.set(scope, await scopeInventory(this, scope));
+  },
+);
+
+When(
+  "the user reloads pi in the same terminal after the reset",
+  async function (this: ScenarioWorld) {
+    await this.requireTuiSession().reload();
+  },
+);
+
+Then(
+  "pi's terminal shows this startup warning and refusal before the reset:",
+  async function (this: ScenarioWorld, expected: string) {
+    const tui = this.requireTuiSession();
+    await tui.waitForText("scope refused:", 10_000);
+    assert.doesNotMatch(tui.text, /Search plugins…|Plugin browser/u);
+    const lines = tui.screenLines().map((line) => line.trim());
+    const notices = lines
+      .join("\n")
+      .split(/\n{2,}/u)
+      .filter((block) => /scope (?:skipped|refused):/u.test(block))
+      .map((block) => projectTokens("", block.replaceAll("\n", " "), this.tokens));
+    assert.deepStrictEqual(notices, expected.split("\n"));
   },
 );
 
