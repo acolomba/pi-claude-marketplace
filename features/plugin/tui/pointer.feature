@@ -3,6 +3,117 @@ Feature: Plugin TUI pointer
   Lists, controls, prompts and long texts of the plugin browser take the mouse and the page keys.
   A click that the user takes back never runs. The terminal sends real mouse reports to an isolated Pi.
 
+  Scenario: Pointer reaches each tab and cancels a stale press on the wide strip
+    When the user opens the plugin picker with "/claude:plugin browse" in pi's terminal
+    When the user resizes pi's terminal to 100 columns and 32 rows
+    When the user clicks "Pending" in the plugin browser
+    Then the plugin browser shows these rows:
+      """
+      No pending changes. Configuration edits appear here.
+      """
+    When the user clicks "Settings" in the plugin browser
+    Then the plugin browser shows these rows:
+      """
+      ❯ Autoapply
+      Effective: Off · default
+      Reload now
+      Reload Pi even when no plugin changes are pending
+      """
+    When the user clicks "Installed" in the plugin browser
+    Then the plugin browser shows these rows:
+      """
+      No plugins installed. Install one from Browse.
+      """
+    When the user clicks "Messages" in the plugin browser
+    Then the plugin browser shows these rows:
+      """
+      No messages. Operation results appear here.
+      """
+    When the user clicks "Marketplaces" in the plugin browser
+    Then the plugin browser shows these rows:
+      """
+      No marketplaces. Add one or run Bootstrap.
+      """
+    When the user clicks "Browse" in the plugin browser
+    Then the plugin browser shows these rows:
+      """
+      No marketplaces. Run Bootstrap, or add one in Marketplaces.
+      """
+    When the user presses the pointer on "Pending"
+    When the user releases the pointer on "Messages"
+    Then the plugin browser shows these rows:
+      """
+      No marketplaces. Run Bootstrap, or add one in Marketplaces.
+      """
+    When the user resizes pi's terminal to 80 columns and 24 rows
+    When the user presses the pointer on "Pending"
+    When the user resizes pi's terminal to 100 columns and 32 rows
+    When the user releases the pointer on "Pending"
+    Then the plugin browser shows these rows:
+      """
+      No marketplaces. Run Bootstrap, or add one in Marketplaces.
+      """
+    When the user presses "Escape" in the plugin browser
+    Then the plugin picker is closed without a duplicate notice
+
+  Scenario: Pointer reaches each tab and cancels a stale press on the compact strip
+    When the user opens the plugin picker with "/claude:plugin browse" in pi's terminal
+    When the user resizes pi's terminal to 60 columns and 20 rows
+    When the user clicks "›" in the plugin browser
+    Then the plugin browser shows these rows:
+      """
+      No plugins installed. Install one from Browse.
+      """
+    When the user clicks "›" in the plugin browser
+    Then the plugin browser shows these rows:
+      """
+      No marketplaces. Add one or run Bootstrap.
+      """
+    When the user clicks "›" in the plugin browser
+    Then the plugin browser shows these rows:
+      """
+      No pending changes. Configuration edits appear
+      here.
+      """
+    When the user clicks "›" in the plugin browser
+    Then the plugin browser shows these rows:
+      """
+      No messages. Operation results appear here.
+      """
+    When the user clicks "›" in the plugin browser
+    Then the plugin browser shows these rows:
+      """
+      ❯ Autoapply
+      Effective: Off · default
+      Reload now
+      Reload Pi even when no plugin changes are pending
+      """
+    When the user clicks "›" in the plugin browser
+    Then the plugin browser shows these rows:
+      """
+      No marketplaces. Run Bootstrap, or add one in
+      Marketplaces.
+      """
+    When the user clicks "‹" in the plugin browser
+    Then the plugin browser shows these rows:
+      """
+      ❯ Autoapply
+      Effective: Off · default
+      Reload now
+      Reload Pi even when no plugin changes are pending
+      """
+    When the user presses the pointer on "›"
+    When the user releases the pointer on "‹"
+    Then the plugin browser shows these rows:
+      """
+      ❯ Autoapply
+      Effective: Off · default
+      Reload now
+      Reload Pi even when no plugin changes are pending
+      """
+    When the user presses "Escape" in the plugin browser
+    Then the plugin picker is closed without a duplicate notice
+
   Scenario: Page keys reach the first and the last plugin
     Given the marketplace "tools" is published as a dir source
     Given the marketplace "tools" offers 40 numbered plugins

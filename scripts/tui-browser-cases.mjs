@@ -401,6 +401,7 @@ const threeRemote = catalog([gits(project)], remotes("one", "two", "three"));
 const formatter = { ...app, name: "formatter" };
 const pair = [app, lintOffer];
 const kit = { ...app, name: "kit" };
+const kitOfSpare = { ...kit, market: "spare" };
 const kitInPart = { ...kit, partial: true, reasons: ["unsupported hooks"] };
 const part = { ...kitInPart, name: "part" };
 const ghpBad = { ...ghpBroken, name: "bad" };
@@ -822,6 +823,37 @@ function small(columns, rows, close) {
   return scenario;
 }
 
+// Each edit supplies the same declaration to Pi's files and to the pin's model.
+function pendingFixture(scopes, pending) {
+  return {
+    ...catalog(
+      scopes.map((scope) => tools(scope)),
+      pair,
+      scopes.map((scope) => held(scope)),
+    ),
+    sharedCatalog: "tools",
+    pending,
+    edits: pending.map(({ scope, local, plugins }) => ({
+      scope,
+      layer: local ? "local" : "base",
+      plugins: Object.entries(plugins).map(([plugin, enabled]) => ({
+        marketplace: "tools",
+        plugin,
+        enabled: String(enabled),
+      })),
+    })),
+  };
+}
+
+const pendingDisables = (projectEnabled) =>
+  pendingFixture(
+    [project, user],
+    [
+      { scope: project, local: true, plugins: { app: projectEnabled } },
+      { scope: user, local: false, plugins: { app: false } },
+    ],
+  );
+
 const scrollCatalog = [
   pointer("wheel up", undefined, true),
   ...arrowCell("↓"),
@@ -872,12 +904,12 @@ cases.push(
   route(
     "BS2-browse",
     { ...empty, isOfficialPublished: true },
-    "X Enter Enter Right Right Right Enter Back Exit",
+    "X Enter Enter Left Left Enter Back Exit",
   ),
   route(
     "BS2-failed",
     { ...empty, isOfficialPublished: true, failure: lockHeld("Bootstrap", user) },
-    ["X Enter", fails, "Back Right Right Right Enter Enter Down Enter Back Exit"],
+    ["X Enter", fails, "Back Left Left Enter Enter Down Enter Back Exit"],
   ),
   route("BS2-markets", officialBesideTools, [
     "X Right Right",
@@ -903,7 +935,7 @@ cases.push(
         ...step,
         publish: step.pointer === "press",
       })),
-      "Enter Enter Back Right Enter Back Exit",
+      "Enter Enter Back Left Left Left Left Enter Back Exit",
     ],
   ),
   route(
@@ -986,7 +1018,7 @@ cases.push(
     "Removal by another Pi session",
   ),
   route("BS3", catalog([tools(user)]), [
-    "X Right Right Right Left Left Left",
+    "X Right Right Left Left Left Left Right Right",
     typed("app"),
     "Ctrl+B Back Back Exit",
   ]),
@@ -1024,7 +1056,7 @@ cases.push(
   route(
     "AU4-local",
     catalog([tools(project), { ...tools(user), layers: twoLayers, autoLayers: {} }], scopedApps),
-    "X Right Right Ctrl+A Down Enter Enter Down Enter Up Enter Enter Down Down Enter Back Right Enter Back Exit",
+    "X Right Right Ctrl+A Down Enter Enter Down Enter Up Enter Enter Down Down Enter Back Left Left Left Left Enter Back Exit",
   ),
   route(
     "AU5",
@@ -1278,7 +1310,7 @@ cases.push(
     [
       "X Right Right Enter End Enter Right",
       fails,
-      "Back Right Enter Down Enter Back Enter Down Enter Right Enter Down Enter Back Exit",
+      "Back Left Left Left Left Enter Down Enter Back Enter Down Enter Right Enter Down Enter Back Exit",
     ],
   ),
   route(
@@ -1386,7 +1418,7 @@ cases.push(
   route("AU1", catalog([tools(user)]), [
     "X Right Right Enter",
     ...click("Enable autoupdate"),
-    "Enter Enter Back Right Enter Back Exit",
+    "Enter Enter Back Left Left Left Left Enter Back Exit",
   ]),
   route(
     "MV1",
@@ -1436,7 +1468,7 @@ cases.push(
   route("AD5", empty, [
     "X Right Right Enter Enter Space Space Down Down Down Enter Space",
     typed("a"),
-    "Back Right Exit",
+    "Back Left Left Left Left Exit",
   ]),
   route("AD6", { ...toolsBeside(), failure: mistyped }, [
     "X Right Right Enter",
@@ -1451,7 +1483,7 @@ cases.push(
     typed(toolsFolder),
     "Down Left Down Right Down",
     fails,
-    "Back Right Enter Enter Down Enter Back Exit",
+    "Back Left Left Left Left Enter Enter Down Enter Back Exit",
   ]),
   route(
     "AD7-scope",
@@ -1493,7 +1525,7 @@ cases.push(
     typed("../home/marketplaces/other/tools"),
     "Enter",
     typed("x"),
-    "Back Right Enter Back Exit",
+    "Back Left Left Left Left Enter Back Exit",
   ]),
   route("AD10", repository, [
     "X Ctrl+F End Up Enter Back Right Right Ctrl+N",
@@ -1585,25 +1617,25 @@ cases.push(
   route(
     "BS4-project",
     { ...empty, isOfficialPublished: true },
-    "X Enter Enter Right Right Right Enter Back Exit",
+    "X Enter Enter Left Left Enter Back Exit",
     "Another terminal adds the official marketplace in Project before confirmation",
   ),
   route(
     "BS4-local",
     { ...empty, isOfficialPublished: true },
-    "X Enter Enter Right Right Right Enter Back Exit",
+    "X Enter Enter Left Left Enter Back Exit",
     "Another terminal adds the official marketplace in User Local before confirmation",
   ),
   route(
     "BS4-retry",
     { ...empty, isOfficialPublished: true, failure: lockHeld("Bootstrap", user) },
-    ["X Enter", fails, "Back Right Right Right Enter Enter Exit"],
+    ["X Enter", fails, "Back Left Left Enter Enter Exit"],
     "Another terminal adds the official marketplace before Retry",
   ),
   route(
     "BS4-retry-project",
     { ...empty, isOfficialPublished: true, failure: lockHeld("Bootstrap", user) },
-    ["X Enter", fails, "Back Right Right Right Enter Enter Exit"],
+    ["X Enter", fails, "Back Left Left Enter Enter Exit"],
     "Another terminal adds the official marketplace in Project before Retry",
   ),
   route("E3", catalog([tools(user)], []), "X Ignore I Exit"),
@@ -1697,7 +1729,7 @@ cases.push(
   route("C11-forged", { ...catalog([tools(project)]), failure: lockHeld("Install", project) }, [
     "X Enter Enter",
     fails,
-    "Back Right Right Right Exit",
+    "Back Left Left Exit",
   ]),
   ...targets(user),
   ...targets(project),
@@ -1802,7 +1834,7 @@ cases.push(
   route(
     "R13-overflow",
     overflow,
-    form + " Enter Enter Back Back Right Right Right Enter End Back Exit",
+    form + " Enter Enter Back Back Left Left Enter End Back Exit",
     "Pi skips eleven installed dependencies and stages duplicate agents.",
   ),
   route(
@@ -1832,14 +1864,14 @@ cases.push(
   route(
     "R14-long",
     overflow,
-    scopedDetail + " Enter Enter Back Back Back Right Enter End Back Exit",
+    scopedDetail + " Enter Enter Back Back Back Left Left Left Left Enter End Back Exit",
     "Only Pi holds the read and acknowledges Down.",
   ),
   route("D6", catalog([tools(project)], [appInPart]), "X Enter End Enter " + cancel),
   route(
     "H1-partial",
     catalog([tools(project)], [appInPart]),
-    form + " End Enter Up Space End Enter Back Right Right Right Enter Back Down Enter Back Exit",
+    form + " End Enter Up Space End Enter Back Left Left Enter Back Down Enter Back Exit",
   ),
   route(
     "H1-refused",
@@ -1850,7 +1882,7 @@ cases.push(
   route(
     "H3-model",
     catalog([tools(project)], [withAgent]),
-    form + " Enter Back Right Right Right Enter Back Exit",
+    form + " Enter Back Left Left Enter Back Exit",
     "D-PBT-11. Only Pi writes the agent and preserves its model provenance.",
   ),
   route("H4-long", catalog([tools(project)], [withoutHooks(sixEvents, numberedWords(500))]), [
@@ -1861,7 +1893,7 @@ cases.push(
   route(
     "H5-scope",
     catalog([tools(user)], [withoutHooks(["ConfigChange"])]),
-    form + " End Up Space Home Left End Enter Back Right Right Right Enter Back Exit",
+    form + " End Up Space Home Left End Enter Back Left Left Enter Back Exit",
     "Only Pi compares the records of both scopes.",
   ),
   route(
@@ -1975,7 +2007,7 @@ cases.push(
       ...catalog([tools(user)], [app], [{ ...held(user), ...newer }]),
       failure: lockHeld("Update", user),
     },
-    ["X Right Enter Down Enter Home End", fails, "Back Right Right Enter Back Exit"],
+    ["X Right Enter Down Enter Home End", fails, "Back Left Left Left Enter Back Exit"],
   ),
   route(
     "U41-same",
@@ -2066,7 +2098,7 @@ cases.push(
     route(
       id,
       catalog([tools(project)], [app], [held(project)]),
-      openReinstall + choice + "End Enter Back Right Right Exit",
+      openReinstall + choice + "End Enter Back Left Left Left Exit",
       "Only Pi has data on the disk, and staged files to repair.",
     ),
   ),
@@ -2076,7 +2108,7 @@ cases.push(
       ...catalog([tools(project)], [app], [held(project)]),
       failure: lockHeld("Reinstall", project),
     },
-    [openReinstall + "End", fails, "Back Right Right Enter Back Exit"],
+    [openReinstall + "End", fails, "Back Left Left Left Enter Back Exit"],
     "Only Pi has data on the disk.",
   ),
   route("B1-actions", repository, [
@@ -2084,7 +2116,7 @@ cases.push(
     ignored("Ctrl+A"),
     "Left Enter Enter Enter Back Right Ctrl+A Back Exit",
   ]),
-  route("B2-installed", bulk, "X Right Ctrl+A Enter Enter Back Right Right Enter Back Exit"),
+  route("B2-installed", bulk, "X Right Ctrl+A Enter Enter Back Left Left Left Enter Back Exit"),
   route(
     "B2-count",
     twoOutdated,
@@ -2105,7 +2137,7 @@ cases.push(
     [
       "X Right Right Down Enter",
       ...click("Update plugins"),
-      "Enter Down Space End Enter Enter Back Back Right Enter Back Exit",
+      "Enter Down Space End Enter Enter Back Back Left Left Left Left Enter Back Exit",
     ],
   ),
   route(
@@ -2115,18 +2147,18 @@ cases.push(
       [app, lib, util],
       [{ ...outdated(app), layers: twoLayers }, outdated(lib), { ...outdated(util), local: true }],
     ),
-    "X Right Ctrl+A Enter Down Down Down Space Home Enter Back Right Right Enter Back Exit",
+    "X Right Ctrl+A Enter Down Down Down Space Home Enter Back Left Left Left Enter Back Exit",
   ),
   route(
     "B5-causes",
     bulk,
-    "X Right Ctrl+A Enter Down Enter Back Right Right Enter Back Exit",
+    "X Right Ctrl+A Enter Down Enter Back Left Left Left Enter Back Exit",
     "The pin holds no plugin back, and none of its plugins fails or leaves its marketplace.",
   ),
   route(
     "B6-stopped",
     bulk,
-    "X Right Ctrl+A Enter Down Down Enter Back Right Right Enter Back Exit",
+    "X Right Ctrl+A Enter Down Down Enter Back Left Left Left Enter Back Exit",
     "The pin updates from the facts that it holds, so no command of it stops early.",
   ),
   route("B7-none", catalog([tools(user)], [app], [held(user)]), [
@@ -2154,13 +2186,13 @@ cases.push(
       [{ ...option, userConfig: { key: required } }],
       [{ ...outdated(option), prompt: true }],
     ),
-    "X Right Ctrl+A Down Enter Home Enter Back Right Right Enter Back Exit",
+    "X Right Ctrl+A Down Enter Home Enter Back Left Left Left Enter Back Exit",
     "D-PBT-10. Pi verifies that an unset option is not an omission.",
   ),
   route(
     "B8-installed",
     catalog([tools(project), more], [app, tool], [held(project), held(user, false, tool)]),
-    "X Right Ctrl+A Down Enter Enter Home Enter Back Right Right Enter Back Exit",
+    "X Right Ctrl+A Down Enter Enter Home Enter Back Left Left Left Enter Back Exit",
   ),
   route(
     "B8-market",
@@ -2172,7 +2204,7 @@ cases.push(
     [
       "X Right Right Down Enter",
       ...click("Reinstall plugins"),
-      "Enter End Enter Back Right Enter Back Exit",
+      "Enter End Enter Back Left Left Left Left Enter Back Exit",
     ],
   ),
   route(
@@ -2189,7 +2221,7 @@ cases.push(
     ),
     [
       "X Right Ctrl+A Down Enter Home Down Enter Enter Home Down Down Enter",
-      "Back Right Right Down Enter Back Exit",
+      "Back Left Left Left Down Enter Back Exit",
     ],
   ),
   route(
@@ -2206,17 +2238,17 @@ cases.push(
   route(
     "P31-dry",
     unused,
-    "X Right Ctrl+A End Enter Down Space End Enter Back Right Right Enter Back Exit",
+    "X Right Ctrl+A End Enter Down Space End Enter Back Left Left Left Enter Back Exit",
   ),
   route(
     "P32-prune",
     unused,
-    "X Right Ctrl+A End Enter End Enter Back Ctrl+S Ctrl+S Right Right Enter Back Exit",
+    "X Right Ctrl+A End Enter End Enter Back Ctrl+S Ctrl+S Left Left Left Enter Back Exit",
   ),
   route(
     "P32-none",
     catalog([tools(user)], [app], [held(user)]),
-    "X Right Ctrl+A End Enter End Enter Enter Down Space End Enter Back Right Right Exit",
+    "X Right Ctrl+A End Enter End Enter Enter Down Space End Enter Back Left Left Left Exit",
   ),
   route(
     "P33-kept",
@@ -2315,7 +2347,7 @@ cases.push(
   route(
     "Y36-confirm",
     { ...catalog([tools(user)], [app], [held(user)]), failure: lockHeld("Reinstall", user) },
-    [openReinstall + "End", fails, "Back Right Right Enter"],
+    [openReinstall + "End", fails, "Back Left Left Left Enter"],
     "D-PBT-09. Pi creates saved data, releases the lock and checks that Retry asks before deletion.",
   ),
   route(
@@ -2521,7 +2553,7 @@ cases.push(
   route(
     "X1-fetch",
     catalog([gits(project)], [remotely(ghp)]),
-    "X Enter Down Enter Down Enter Back Back Right Right Right Enter Back Exit",
+    "X Enter Down Enter Down Enter Back Back Left Left Enter Back Exit",
   ),
   route(
     "X2-none",
@@ -2564,16 +2596,20 @@ cases.push(
   route(
     "X5-fail",
     catalog([gits(project)], [{ ...ghp, components: [] }], [held(project, false, ghp)]),
-    "X Right Enter End Up Enter Down Enter Back Back Right Right Enter Back Exit",
+    "X Right Enter End Up Enter Down Enter Back Back Left Left Left Enter Back Exit",
   ),
   // A long source gives the page of a marketplace one more row in a narrow terminal, so a
   // click finds the fetch there.
   route("X6-market", catalog([gits(project)], [inGits, ...remotes("one", "two")]), [
     "X Right Right Enter",
     ...click("Fetch plugins"),
-    "Enter Home Enter Back Back Right Enter Enter Back Back Exit",
+    "Enter Home Enter Back Back Left Left Left Left Enter Enter Back Back Exit",
   ]),
-  route("X7-all", everywhere, "X Right Ctrl+A Down Enter Enter Back Right Right Enter Back Exit"),
+  route(
+    "X7-all",
+    everywhere,
+    "X Right Ctrl+A Down Enter Enter Back Left Left Left Enter Back Exit",
+  ),
   route(
     "X8-none",
     catalog(
@@ -2581,13 +2617,17 @@ cases.push(
       [inGits, ...remotes("one"), lintOffer],
       [held(project, false, inGits)],
     ),
-    ["X Right Ctrl+A Down Enter Down", ignored("Down"), "Enter Back Right Right Enter Back Exit"],
+    [
+      "X Right Ctrl+A Down Enter Down",
+      ignored("Down"),
+      "Enter Back Left Left Left Enter Back Exit",
+    ],
   ),
   // The pin fetches at once, so nothing can stop it there or hold the lock of one scope.
   route(
     "X9-cancel",
     everywhere,
-    "X Right Ctrl+A Down Enter Down Enter Back Right Right Enter Back Exit",
+    "X Right Ctrl+A Down Enter Down Enter Back Left Left Left Enter Back Exit",
   ),
   route("X10-again", catalog([gits(project)], remotes("one", "two", "three")), [
     "X Right Right Enter",
@@ -2604,13 +2644,13 @@ cases.push(
   route(
     "X12-lock",
     everywhere,
-    "X Right Ctrl+A Down Enter End Enter Back Right Right Enter Back Exit",
+    "X Right Ctrl+A Down Enter End Enter Back Left Left Left Enter Back Exit",
   ),
   // The pin ends each fetch at once, so only the scenario moves the marker before the end.
   route(
     "X13-mark",
     catalog([gits(project)], [{ ...ghp, components: [] }], [held(project, false, ghp)]),
-    "X Right Enter End Up Enter Home Back Right Right Enter Back Exit",
+    "X Right Enter End Up Enter Home Back Left Left Left Enter Back Exit",
   ),
   // The pin has ended the fetch before Info can open, so this is Info after a fetch.
   route(
@@ -2635,18 +2675,18 @@ cases.push(
   route(
     "J1-remote",
     catalog([gits(project)], [remotely(ghp)]),
-    form + " Enter Back Right Right Right Enter Back Exit",
+    form + " Enter Back Left Left Enter Back Exit",
     "Only Pi has a host that counts its requests.",
   ),
   route(
     "J2-omits",
     catalog([gits(project)], [ghpInPart]),
-    form + " Enter Up Space End Enter Back Right Right Right Enter Back Down Enter Back Exit",
+    form + " Enter Up Space End Enter Back Left Left Enter Back Down Enter Back Exit",
   ),
   route(
     "J3-unavailable",
     catalog([gits(project)], [ghpBroken]),
-    form + " Enter Back Back Right Right Right Exit",
+    form + " Enter Back Back Left Left Exit",
     "Only the message of Pi names the reason and offers the plugin.",
   ),
   route(
@@ -2655,7 +2695,7 @@ cases.push(
       ...catalog([gits(project)], [remotely(ghp)]),
       failure: { operation: "Install", ...ghpGone },
     },
-    [form, fails, "Back Right Right Right Enter Down Enter Down Enter Back Exit"],
+    [form, fails, "Back Left Left Enter Down Enter Down Enter Back Exit"],
   ),
   // The pin downloads at once, so nothing can stop it there.
   route(
@@ -2789,7 +2829,7 @@ cases.push(
   route(
     "AW2",
     { ...personal, pending: [{ scope: user, local: true }], failure: lockHeld("Install", user) },
-    [form + " Up Space End", fails, "Back Right Right Right Enter"],
+    [form + " Up Space End", fails, "Back Left Left Enter"],
     "D-PBT-11. Only Pi changes Local after the failed install and checks it again on Retry.",
   ),
   route(
@@ -2885,7 +2925,7 @@ cases.push(
   route(
     "U13-message",
     catalog([tools(user)], [app, kit]),
-    "X Space Down Space i Enter Right Right Right Enter Back Exit",
+    "X Space Down Space i Enter Left Left Enter Back Exit",
   ),
   route(
     "U14-omits",
@@ -2969,7 +3009,7 @@ cases.push(
     [
       "X Space Down Space i",
       fails,
-      "Back Right Right Right Enter End Up Enter Down Enter Back Left Left Left Exit",
+      "Back Left Left Enter End Up Enter Down Enter Back Right Right Exit",
     ],
   ),
   // The pin fails or installs a batch as a whole, and it has no second Pi.
@@ -2982,7 +3022,7 @@ cases.push(
   route(
     "V3-other",
     { ...catalog([tools(project)], [app, kit]), failure: lockHeld("Install", project) },
-    ["X Space Down Space i", fails, "Back Right Right Right Enter Back Exit"],
+    ["X Space Down Space i", fails, "Back Left Left Enter Back Exit"],
     "Only Pi has a second process that installs one of the plugins.",
   ),
   route(
@@ -2991,13 +3031,13 @@ cases.push(
       ...catalog([tools(project)], [withoutHooks(["ConfigChange"]), kit]),
       failure: lockHeld("Install", project),
     },
-    ["X Space Down Space i Down Space End", fails, "Back Right Right Right Enter Back Exit"],
+    ["X Space Down Space i Down Space End", fails, "Back Left Left Enter Back Exit"],
     "Only Pi reads a plugin again for Retry. The comparison ends before it.",
   ),
   route(
     "V7-hidden",
     { ...catalog([tools(project)], [app]), failure: lockHeld("Install", project) },
-    ["X Enter Enter", fails, "Back Right Right Right Enter Back Exit"],
+    ["X Enter Enter", fails, "Back Left Left Enter Back Exit"],
     "The pin holds one text for each source. The comparison ends before the change.",
   ),
   // The pin installs a batch at once, so no Cancel leaves its dependencies open.
@@ -3054,7 +3094,7 @@ cases.push(
       ),
       failure: lockHeld("Install", project),
     },
-    ["X Space Down Space i Down Space End", fails, "Back Right Right Right Enter"],
+    ["X Space Down Space i Down Space End", fails, "Back Left Left Enter"],
     "D-PBT-10. Only Pi releases the lock and adds CwdChanged to kit before Retry.",
   ),
   route(
@@ -3063,7 +3103,7 @@ cases.push(
       ...catalog([tools(project)], [withoutHooks(["ConfigChange"]), kit]),
       failure: lockHeld("Install", project),
     },
-    ["X Space Down Space i Down Space End", fails, "Back Right Right Right Enter Back Exit"],
+    ["X Space Down Space i Down Space End", fails, "Back Left Left Enter Back Exit"],
     "Only Pi reads a plugin again for Retry. The comparison ends before it.",
   ),
   route(
@@ -3075,7 +3115,7 @@ cases.push(
       ),
       failure: lockHeld("Install", project),
     },
-    ["X Space Down Space i Down Space End", fails, "Back Right Right Right Enter Back Exit"],
+    ["X Space Down Space i Down Space End", fails, "Back Left Left Enter Back Exit"],
     "Only Pi reads a plugin again for Retry. The comparison ends before it.",
   ),
   route(
@@ -3119,7 +3159,7 @@ cases.push(
   route(
     "V4-declared",
     { ...catalog([tools(project)], [app]), failure: lockHeld("Install", project) },
-    [form, fails, "Back Right Right Right Enter Down Enter Exit"],
+    [form, fails, "Back Left Left Enter Down Enter Exit"],
     "Only Pi has a plugin that a file declares and nothing installed.",
   ),
   route(
@@ -3128,7 +3168,7 @@ cases.push(
       ...catalog([gits(project)], [remotely(ghp)]),
       failure: { operation: "Fetch", ...ghpGone },
     },
-    ["X Enter Down", fails, "Back Right Right Right Enter Down Enter Down Enter Back Exit"],
+    ["X Enter Down", fails, "Back Left Left Enter Down Enter Down Enter Back Exit"],
   ),
   route(
     "Y2-install",
@@ -3136,7 +3176,7 @@ cases.push(
     [
       "X Enter Enter Home Down Right End",
       fails,
-      "Back Right Right Right Enter Down Enter Down Enter Back Exit",
+      "Back Left Left Enter Down Enter Down Enter Back Exit",
     ],
   ),
   // The pin has no other Pi that settles the second failure.
@@ -3146,7 +3186,7 @@ cases.push(
       ...catalog([tools(project)], [app, lib], [held(project)]),
       failure: lockHeld("Disable", project),
     },
-    ["X Right", failing("Space"), "Space Right Right Down Enter Back Exit"],
+    ["X Right", failing("Space"), "Space Left Left Left Down Enter Back Exit"],
   ),
   route(
     "Y4-remove",
@@ -3157,7 +3197,7 @@ cases.push(
     [
       "X Right Enter End Up Enter End Enter Right",
       fails,
-      "Back Right Right Enter Down Enter Enter Enter Down Enter Right Enter Exit",
+      "Back Left Left Left Enter Down Enter Enter Enter Down Enter Right Enter Exit",
     ],
   ),
   route(
@@ -3169,7 +3209,7 @@ cases.push(
     [
       "X Right Enter Down Enter Up Up Space End",
       fails,
-      "Back Right Right Enter Down Enter Down Enter Back Exit",
+      "Back Left Left Left Enter Down Enter Down Enter Back Exit",
     ],
   ),
   route(
@@ -3178,7 +3218,11 @@ cases.push(
       ...catalog([tools(project)], [app], [held(project)]),
       failure: lockHeld("Reinstall", project),
     },
-    [openReinstall + "Space End", fails, "Back Right Right Enter Down Enter Down Enter Back Exit"],
+    [
+      openReinstall + "Space End",
+      fails,
+      "Back Left Left Left Enter Down Enter Down Enter Back Exit",
+    ],
     "Only Pi has data on the disk.",
   ),
   route(
@@ -3193,7 +3237,7 @@ cases.push(
       ...catalog([tools(project)], [lib], [{ ...held(project, false, lib), ...newerInPart }]),
       failure: lockHeld("Update", project),
     },
-    ["X Right Enter Down Enter Space End", fails, "Back Right Right Enter Back Exit"],
+    ["X Right Enter Down Enter Space End", fails, "Back Left Left Left Enter Back Exit"],
     "Only Pi has a source that moves before Retry. The comparison ends with the message.",
   ),
   route(
@@ -3203,7 +3247,7 @@ cases.push(
       [app, lib, tool],
       [outdated(app), outdated(lib), outdated(tool)],
     ),
-    "X Right Ctrl+A Enter Down Enter Back Right Right Enter Back Exit",
+    "X Right Ctrl+A Enter Down Enter Back Left Left Left Enter Back Exit",
     "The pin has one failure for a whole command, and its Retry repeats that command.",
   ),
   route(
@@ -3215,13 +3259,13 @@ cases.push(
   route(
     "X30-rows",
     longNames,
-    "X Right Ctrl+A Enter Enter End Enter End Enter Back Right Right Enter Back Down Enter Back Exit",
+    "X Right Ctrl+A Enter Enter End Enter End Enter Back Left Left Left Enter Back Down Enter Back Exit",
   ),
   route("X31-message", overScopes, [
     "X Right Right Enter",
     ...click("Update plugins"),
     "Enter End Enter Back Left Ctrl+A Enter End Up Space Home Enter",
-    "Back Right Right Enter Back Down Enter Back Exit",
+    "Back Left Left Left Enter Back Down Enter Back Exit",
   ]),
   route(
     "X33-half",
@@ -3239,13 +3283,17 @@ cases.push(
         skill: "extra",
       },
     },
-    ["X Right Enter Down Enter", fails, "Back Right Right Enter End Up Enter Down Enter Back Exit"],
+    [
+      "X Right Enter Down Enter",
+      fails,
+      "Back Left Left Left Enter End Up Enter Down Enter Back Exit",
+    ],
     "The pin has no file of the user in the way of a new skill.",
   ),
   route("Y35-prune", { ...unused, failure: lockHeld("Prune", user) }, [
     "X Right Ctrl+A End Enter End",
     fails,
-    "Back Back Right Right Enter Enter Down Enter Back Exit",
+    "Back Back Left Left Left Enter Enter Down Enter Back Exit",
   ]),
   route(
     "Y33-again",
@@ -3260,7 +3308,7 @@ cases.push(
     [
       "X Right Enter End Up Enter Space End Enter Right",
       fails,
-      "Back Right Right Enter Down Enter Back Exit",
+      "Back Left Left Left Enter Down Enter Back Exit",
     ],
     "Another Pi removes other before Retry, so lib goes too.",
   ),
@@ -3268,7 +3316,7 @@ cases.push(
   route("Y5-canceled", catalog([gits(project)], remotes("one", "two", "three")), [
     "X Right Right Enter",
     ...click("Fetch plugins"),
-    "Enter Back Right Enter Back Exit",
+    "Enter Back Left Left Left Left Enter Back Exit",
   ]),
   route(
     "Y6-market",
@@ -3285,7 +3333,7 @@ cases.push(
       "X Right Right Enter",
       ...click("Fetch plugins"),
       fails,
-      "Back Right Enter Down Enter Enter Back Exit",
+      "Back Left Left Left Left Enter Down Enter Enter Back Exit",
     ],
   ),
   // The pin has no address with a credential, so this part shows the page of the plugin only.
@@ -3302,13 +3350,13 @@ cases.push(
       ...catalog([tools(project)], [lib], [held(project, false, lib)]),
       failure: lockHeld("Disable", project),
     },
-    ["X Right", failing("Space"), "Right Right Enter Down Enter Exit"],
+    ["X Right", failing("Space"), "Left Left Left Enter Down Enter Exit"],
   ),
   // The pin has no records of an earlier release, so its fetch works at once.
   route("Y9-refused", catalog([gits(project)], remotes("one", "two")), [
     "X Right Right Enter",
     ...click("Fetch plugins"),
-    "Enter Back Right Enter Back Exit",
+    "Enter Back Left Left Left Left Enter Back Exit",
   ]),
   route("K1", half, form + " Home Right " + cancel),
   route("K2", half, "B Exit"),
@@ -3470,7 +3518,7 @@ cases.push(
   route(
     "E32-base",
     layeredApp(true),
-    "X I Enter Enter Space End Enter Up Space End Enter Back Right Right Down Enter Back Exit",
+    "X I Enter Enter Space End Enter Up Space End Enter Back Left Left Left Down Enter Back Exit",
   ),
   route(
     "E33-needed",
@@ -3630,26 +3678,21 @@ cases.push(
     ],
     "Only Pi checks the installation record.",
   ),
-  route(
-    "N3",
-    catalog([tools(project)], [app, lib, lintOffer], installedApp),
-    [
-      "X",
-      slash,
-      "Right",
-      slash,
-      "Left",
-      slash,
-      "Tab",
-      slash,
-      "Shift+Tab",
-      typed("li"),
-      "Left",
-      ignored("Tab"),
-      "Right Back Back Exit",
-    ],
-    "The prototype has one more tab, so Z3-settings compares both ends of the tab strip.",
-  ),
+  route("N3", catalog([tools(project)], [app, lib, lintOffer], installedApp), [
+    "X",
+    slash,
+    "Right",
+    slash,
+    "Left",
+    slash,
+    "Tab",
+    slash,
+    "Shift+Tab",
+    typed("li"),
+    "Left",
+    ignored("Tab"),
+    "Right Back Left Tab Shift+Tab Shift+Tab Shift+Tab Shift+Tab Exit",
+  ]),
   route("N9", catalog([tools(project)], [app, formatter, lib, lintOffer]), [
     "X",
     typed("li"),
@@ -3734,28 +3777,25 @@ cases.push(
     pointer("release", "⌕ lint", true),
     "Ctrl+W Ctrl+Y Back Back Exit",
   ]),
-  route(
-    "P7",
-    searchableInstalled,
-    [
-      "X",
-      ...click(tabTo("Installed", "›")),
-      ...click(tabTo("Browse", "‹")),
-      ...click("Filters ^F"),
-      ...click("‹ Filters"),
-      ...click("lint"),
-      ...click("Info"),
-      ...click("Info"),
-      ...click("‹ Info"),
-      "Home Enter",
-      ...click("( ) Local"),
-      ...click("‹ Install · lint"),
-      "Back Right Enter End Up Enter End Enter",
-      ...click("Cancel"),
-      "Back Back Exit",
-    ],
-    "The prototype has two more tabs, so only Pi clicks a tab that is not a neighbor.",
-  ),
+  route("P7", searchableInstalled, [
+    "X",
+    ...click(tabTo("Installed", "›")),
+    ...click(tabTo("Browse", "‹")),
+    ...click(tabTo("Installed", "›")),
+    ...click(tabTo("Browse", "‹")),
+    ...click("Filters ^F"),
+    ...click("‹ Filters"),
+    ...click("lint"),
+    ...click("Info"),
+    ...click("Info"),
+    ...click("‹ Info"),
+    "Home Enter",
+    ...click("( ) Local"),
+    ...click("‹ Install · lint"),
+    "Back Right Enter End Up Enter End Enter",
+    ...click("Cancel"),
+    "Back Back Exit",
+  ]),
   route(
     "P7-notice",
     searchable,
@@ -3941,6 +3981,84 @@ cases.push(
       "Enter Down Back Exit",
     ],
   ),
+  route(
+    "PN1",
+    pendingDisables(false),
+    "X Ctrl+S Space Right Right Right Ctrl+S Left Left Left Right Right Right Exit",
+  ),
+  route("PN2", empty, "X Right Right Right Ignore Exit"),
+  route(
+    "PN3-project",
+    pendingDisables(false),
+    "X Right Right Right Ctrl+S Enter Ctrl+S Right Right Left Left Enter Exit",
+  ),
+  route("PN3-both", pendingDisables(false), "X Right Right Right Enter Exit"),
+  route("PN3-user", pendingDisables(true), "X Right Right Right Enter Exit"),
+  route(
+    "PN4",
+    pendingFixture([project], [{ scope: project, local: false, plugins: { lint: true } }]),
+    [
+      "X Right Right Right",
+      pointer("press", "Install lint@tools", true),
+      pointer("release", "Install lint@tools", true),
+      "IgnoreSpace Exit",
+    ],
+  ),
+  route("PN5", empty, [
+    "X Right Right Right Right Right Enter Down Right Back Right",
+    "Left Left Left Left Left Left Exit",
+  ]),
+  route("PN6", empty, [
+    "X Tab Tab Tab Tab Tab Tab",
+    "Shift+Tab Shift+Tab Shift+Tab Shift+Tab Shift+Tab Shift+Tab Interrupt",
+  ]),
+  route("PN7-wide", empty, [
+    "X",
+    { name: "Wide strip with logo", columns: 88, rows: 24 },
+    ...click("Pending"),
+    ...click("Settings"),
+    ...click("Installed"),
+    ...click("Messages"),
+    ...click("Marketplaces"),
+    ...click("Browse"),
+    pointer("press", "Pending", true),
+    pointer("release", "Messages", true),
+    { name: "Wide strip without logo", columns: 80, rows: 24 },
+    pointer("press", "Pending", true),
+    { name: "Resize during press", columns: 100, rows: 32 },
+    pointer("release", "Pending", true),
+    "Exit",
+  ]),
+  route("PN7-compact", empty, [
+    "X",
+    { name: "Compact strip", columns: 60, rows: 20 },
+    ...click(tabTo("Installed", "›")),
+    ...click(tabTo("Marketplaces", "›")),
+    ...click(tabTo("Pending", "›")),
+    ...click(tabTo("Messages", "›")),
+    ...click(tabTo("Settings", "›")),
+    ...click(tabTo("Browse", "›")),
+    ...click(tabTo("Settings", "‹")),
+    pointer("press", tabTo("Browse", "›"), true),
+    pointer("release", tabTo("Messages", "‹"), true),
+    "Exit",
+  ]),
+  route("PN8-pending", empty, [
+    "X Right Right Right",
+    { name: "59x20", columns: 59, rows: 20 },
+    "Ignore",
+    ignored("Up"),
+    { name: "Recover Pending", columns: 60, rows: 20, restore: 3 },
+    "Exit",
+  ]),
+  route("PN8-autoapply", empty, [
+    "X Left Enter Down Right",
+    { name: "59x20", columns: 59, rows: 20 },
+    "Ignore",
+    ignored("Up"),
+    { name: "Recover Autoapply", columns: 60, rows: 20, restore: 4 },
+    "Back Exit",
+  ]),
   route("AA3-ub", empty, [
     "X Left Enter Down Right",
     ...click("Autoapply User Base"),
@@ -3984,6 +4102,7 @@ cases.push(
     "AA6",
     { ...empty, autoapply: { "user:true": true, "project:true": true } },
     "X Left Enter Right Space Space Back Exit",
+    "D-PBT-03. Only Pi shows the typed Inherit command in Messages.",
   ),
   route(
     "AA7",
@@ -4045,39 +4164,35 @@ cases.push(
       ],
     ),
     "X Right Enter Down Enter Enter Down Enter Space End Enter Back Down Enter End Up Enter " +
-      "End Enter Right Enter Ctrl+A End Enter End Enter Back Right Right Exit",
+      "End Enter Right Enter Ctrl+A End Enter End Enter Back Left Left Left Exit",
   ),
-  route("G1-empty", repository, "X Right Right Right Exit"),
+  route("G1-empty", repository, "X Left Left Exit"),
   route("G2-list", twoResults, [
     "X Right Enter End Up Enter End Enter Right Enter Back",
-    "Down Space Right Right Down Up End Home Exit",
+    "Down Space Left Left Left Down Up End Home Exit",
   ]),
   route("G3-scope", twoResults, [
-    "X Right Down Space Right Right Ctrl+S Left Left",
-    "Enter End Up Enter End Enter Right Enter Back Right Right Ctrl+S Ctrl+S Exit",
+    "X Right Down Space Left Left Left Ctrl+S Right Right Right",
+    "Enter End Up Enter End Enter Right Enter Back Left Left Left Ctrl+S Ctrl+S Exit",
   ]),
   route("G4-page", twoResults, [
     "X Right Enter End Up Enter End Enter Right Enter Back",
-    "Down Space Right Right Down Enter Down Up Enter Back Down Back Exit",
+    "Down Space Left Left Left Down Enter Down Up Enter Back Down Back Exit",
   ]),
-  route("G5-gone", repository, "X Enter Enter Enter Back Right Right Right Enter Back Exit"),
+  route("G5-gone", repository, "X Enter Enter Enter Back Left Left Enter Back Exit"),
   route("G6-dismiss", threeHeld, [
-    "X Right Space Down Space Down Space Right Right",
+    "X Right Space Down Space Down Space Left Left Left",
     "Down Enter End Enter Enter End Enter Exit",
   ]),
   route("G7-many", catalog([tools(project)], [lib], [held(project, false, lib)]), [
-    "X Right " + Array(101).fill("Space").join(" ") + " Right Right End Exit",
+    "X Right " + Array(101).fill("Space").join(" ") + " Left Left Left End Exit",
   ]),
   route("G8-reopen", repository, "X Enter Enter Enter Back Exit"),
   route("G9-cancel", twoHeld, [
-    "X Right Space Down Space Right Right",
+    "X Right Space Down Space Left Left Left",
     "Ctrl+L Enter Ctrl+L Right Left Tab Back Exit",
   ]),
-  route(
-    "G10-clear",
-    repository,
-    "X Enter Enter Enter Back Right Right Right Ctrl+L Right Enter Exit",
-  ),
+  route("G10-clear", repository, "X Enter Enter Enter Back Left Left Ctrl+L Right Enter Exit"),
   route("G11-error", twoResults, [
     "X Right Enter End Up Enter End Enter Right Enter",
     "Down Back Down Space Down Exit",
@@ -4093,7 +4208,7 @@ cases.push(
   route("G13-market", catalog([gits(project)], [inGits, ...remotes("one")]), [
     "X Right Right Enter",
     ...click("Fetch plugins"),
-    "Enter Back Right Enter Enter Enter Enter Enter Enter Back",
+    "Enter Back Left Left Left Left Enter Enter Enter Enter Enter Enter Back",
   ]),
   // The pin ends each operation at once. These routes send the keys of the
   // scenarios, and the scenarios check what Pi shows while an operation runs.
@@ -4102,7 +4217,12 @@ cases.push(
     typed("li"),
     "Enter Enter Down Enter Back Back Right Exit",
   ]),
-  route("W2-busy", siblingsOfProject, "X Enter Enter Enter Back Enter Down Back Right Exit"),
+  route(
+    "W2-busy",
+    catalog(resultMarkets, [app, lib, kitOfSpare], [held(user, false, kitOfSpare)]),
+    "X Right Space Left Enter Enter Enter Back Enter Down Back Right Right Right Right Right Down Exit",
+    "Only Pi can hold an installation open and refuse a second action on Pending and Settings.",
+  ),
   route("W3-late", catalog([tools(project)], [app, lib, lintOffer]), [
     "X Enter Enter Enter Back",
     typed("li"),
@@ -4111,7 +4231,7 @@ cases.push(
   route("W4-closed", siblingsOfProject, "X Enter Enter Enter Back Exit"),
   route("W5-toggle", twoHeld, "X Right Down Space Exit"),
   route("W6-away", twoHeld, "X Right Space Down Right Left Exit"),
-  route("W7-unread", twoHeld, "X Right Down Space Right Right Enter Back Exit"),
+  route("W7-unread", twoHeld, "X Right Down Space Left Left Left Enter Back Exit"),
   route(
     "W8-gone",
     catalog(
@@ -4144,7 +4264,7 @@ const viewports = [
 const appearances = [{ theme: "dark" }, { theme: "light" }, { theme: "dark", noColor: true }];
 
 // These routes shrink the terminal themselves.
-const shrinks = ({ id }) => id === "L6" || id.startsWith("K4-");
+const shrinks = ({ id }) => id === "L6" || id.startsWith("K4-") || id.startsWith("PN8-");
 
 export function* journeys(scenario, all) {
   const size = shrinks(scenario) ? [60, 20] : [120, 40];
@@ -4160,9 +4280,9 @@ export function* journeys(scenario, all) {
     for (const [columns, rows] of viewports) {
       const events = shrinks(scenario)
         ? scenario.events.map((event) =>
-            event.restore === 2 ? { ...event, columns, rows } : event,
+            event.restore !== undefined ? { ...event, columns, rows } : event,
           )
-        : scenario.events.filter((event) => !event.columns);
+        : scenario.events.filter((event) => !event.columns || scenario.id === "PN7-wide");
       if (columns === 60 && !shrinks(scenario)) {
         events.splice(
           1,
@@ -6307,6 +6427,54 @@ const branches = [
     [["N17", [], 17, "lingering overlay"]],
   ],
   ["filters", "A reopened browser starts with its first view", [["N20", [], 18, "lost row"]]],
+  [
+    "pending",
+    "Pending ignores Browse marks and remembers its scope",
+    [["PN1", [], 15, "lost row"]],
+  ],
+  ["pending", "Pending is empty without an Apply action", [["PN2", [], 3, "lost row"]]],
+  [
+    "pending",
+    "Apply runs only the displayed scopes and refreshes the plan in sequence",
+    [["PN3-project", [], 17, "disabled"]],
+  ],
+  [
+    "pending",
+    "Apply runs only the displayed scopes and refreshes the plan for both scopes",
+    [["PN3-both", [], 16, "unchanged enabled"]],
+  ],
+  [
+    "pending",
+    "Apply runs only the displayed scopes and refreshes the plan for one scope",
+    [["PN3-user", [], 16, "disabled"]],
+  ],
+  ["pending", "Pending rows never select changes", [["PN4", [], 12, "write on cancel"]]],
+  [
+    "navigation",
+    "Pending is the fourth tab and Back leaves Autoapply on Settings",
+    [["PN5", [], 16, "lost focus"]],
+  ],
+  ["navigation", "Tab and Shift Tab reach every root in order", [["PN6", [], 20, "lost row"]]],
+  [
+    "pointer",
+    "Pointer reaches each tab and cancels a stale press on the wide strip",
+    [["PN7-wide", [], 22, "lost row"]],
+  ],
+  [
+    "pointer",
+    "Pointer reaches each tab and cancels a stale press on the compact strip",
+    [["PN7-compact", [], 19, "lost focus"]],
+  ],
+  [
+    "terminal",
+    "The active tab survives a shrink and restore on Pending",
+    [["PN8-pending", [], 8, "lost row"]],
+  ],
+  [
+    "terminal",
+    "The active tab survives a shrink and restore on Autoapply",
+    [["PN8-autoapply", [], 8, "lost row"]],
+  ],
   [
     "autoapply",
     "Autoapply shows the winning file after each change",

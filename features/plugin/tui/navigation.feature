@@ -3,6 +3,176 @@ Feature: Plugin TUI navigation
   Returning to a list keeps the current selection. Closing the browser returns control to Pi.
   An isolated terminal and local plugins exercise back, interrupt and reload.
 
+  Scenario: Pending is the fourth tab and Back leaves Autoapply on Settings
+    When the user opens the plugin picker with "/claude:plugin browse" in pi's terminal
+    Then the plugin browser shows these rows:
+      """
+      No marketplaces. Run Bootstrap, or add one in Marketplaces.
+      """
+    When the user presses "Right" in the plugin browser
+    Then the plugin browser shows these rows:
+      """
+      No plugins installed. Install one from Browse.
+      """
+    When the user presses "Right" in the plugin browser
+    Then the plugin browser shows these rows:
+      """
+      No marketplaces. Add one or run Bootstrap.
+      """
+    When the user presses "Right" in the plugin browser
+    Then the plugin browser shows these rows:
+      """
+      No pending changes. Configuration edits appear here.
+      """
+    When the user presses "Right" in the plugin browser
+    Then the plugin browser shows these rows:
+      """
+      No messages. Operation results appear here.
+      """
+    When the user presses "Right" in the plugin browser
+    Then the plugin browser shows these rows:
+      """
+      ❯ Autoapply
+      Effective: Off · default
+      Reload now
+      Reload Pi even when no plugin changes are pending
+      """
+    When the user presses "Enter Down Right" in the plugin browser
+    Then the plugin browser shows these rows:
+      """
+      ‹ Autoapply
+      Scope       Base         Local
+      User        Inherit      Inherit
+      Project     Inherit    ❯ Inherit
+      Effective: Off · default
+      Apply configuration when Pi starts or reloads.
+      Inherit leaves the setting unset in this file.
+      Project overrides User. Local overrides Base.
+      """
+    When the user presses "Escape" in the plugin browser
+    Then the plugin browser shows these rows:
+      """
+      ❯ Autoapply
+      Effective: Off · default
+      Reload now
+      Reload Pi even when no plugin changes are pending
+      """
+    When the user presses "Right" in the plugin browser
+    Then the plugin browser shows these rows:
+      """
+      No marketplaces. Run Bootstrap, or add one in Marketplaces.
+      """
+    When the user presses "Left" in the plugin browser
+    Then the plugin browser shows these rows:
+      """
+      ❯ Autoapply
+      Effective: Off · default
+      Reload now
+      Reload Pi even when no plugin changes are pending
+      """
+    When the user presses "Left" in the plugin browser
+    Then the plugin browser shows these rows:
+      """
+      No messages. Operation results appear here.
+      """
+    When the user presses "Left" in the plugin browser
+    Then the plugin browser shows these rows:
+      """
+      No pending changes. Configuration edits appear here.
+      """
+    When the user presses "Left" in the plugin browser
+    Then the plugin browser shows these rows:
+      """
+      No marketplaces. Add one or run Bootstrap.
+      """
+    When the user presses "Left" in the plugin browser
+    Then the plugin browser shows these rows:
+      """
+      No plugins installed. Install one from Browse.
+      """
+    When the user presses "Left" in the plugin browser
+    Then the plugin browser shows these rows:
+      """
+      No marketplaces. Run Bootstrap, or add one in Marketplaces.
+      """
+    When the user presses "Escape" in the plugin browser
+    Then the plugin picker is closed without a duplicate notice
+
+  Scenario: Tab and Shift Tab reach every root in order
+    When the user opens the plugin picker with "/claude:plugin browse" in pi's terminal
+    Then the plugin browser shows these rows:
+      """
+      No marketplaces. Run Bootstrap, or add one in Marketplaces.
+      """
+    When the user presses "Tab" in the plugin browser
+    Then the plugin browser shows these rows:
+      """
+      No plugins installed. Install one from Browse.
+      """
+    When the user presses "Tab" in the plugin browser
+    Then the plugin browser shows these rows:
+      """
+      No marketplaces. Add one or run Bootstrap.
+      """
+    When the user presses "Tab" in the plugin browser
+    Then the plugin browser shows these rows:
+      """
+      No pending changes. Configuration edits appear here.
+      """
+    When the user presses "Tab" in the plugin browser
+    Then the plugin browser shows these rows:
+      """
+      No messages. Operation results appear here.
+      """
+    When the user presses "Tab" in the plugin browser
+    Then the plugin browser shows these rows:
+      """
+      ❯ Autoapply
+      Effective: Off · default
+      Reload now
+      Reload Pi even when no plugin changes are pending
+      """
+    When the user presses "Tab" in the plugin browser
+    Then the plugin browser shows these rows:
+      """
+      No marketplaces. Run Bootstrap, or add one in Marketplaces.
+      """
+    When the user presses "Shift+Tab" in the plugin browser
+    Then the plugin browser shows these rows:
+      """
+      ❯ Autoapply
+      Effective: Off · default
+      Reload now
+      Reload Pi even when no plugin changes are pending
+      """
+    When the user presses "Shift+Tab" in the plugin browser
+    Then the plugin browser shows these rows:
+      """
+      No messages. Operation results appear here.
+      """
+    When the user presses "Shift+Tab" in the plugin browser
+    Then the plugin browser shows these rows:
+      """
+      No pending changes. Configuration edits appear here.
+      """
+    When the user presses "Shift+Tab" in the plugin browser
+    Then the plugin browser shows these rows:
+      """
+      No marketplaces. Add one or run Bootstrap.
+      """
+    When the user presses "Shift+Tab" in the plugin browser
+    Then the plugin browser shows these rows:
+      """
+      No plugins installed. Install one from Browse.
+      """
+    When the user presses "Shift+Tab" in the plugin browser
+    Then the plugin browser shows these rows:
+      """
+      No marketplaces. Run Bootstrap, or add one in Marketplaces.
+      """
+    When the user presses "Ctrl+C" in the plugin browser
+    Then the plugin picker is closed without a duplicate notice
+
   Scenario: Installing from a marketplace preserves every parent page
     Given the marketplace "tools" is published as a dir source
     Given the marketplace "tools" offers these plugins:
