@@ -443,6 +443,99 @@ test("a Pending read that ends on another tab cannot replace the next plan", asy
   assert.doesNotMatch(view.screen(), /fmt@tools/u);
 });
 
+test("Retry reviews the whole unfinished scope and checks it again before showing Apply", async () => {
+  // arrange
+  const sent: string[] = [];
+  let plans = [pending("project"), pending("user")];
+  const view = setup(undefined, {
+    readPending: () => Promise.resolve(plans),
+    applyPending(scopes, args) {
+      sent.push(args);
+      if (!args) {
+        return Promise.resolve({
+          lines: ["Lock held."],
+          reload: true,
+          isError: true,
+          remaining: ["user"],
+        });
+      }
+
+      assert.deepEqual([...scopes], [["user", plans[1]?.review]]);
+      plans = [pending("project"), pending("user", [])];
+      return Promise.resolve({ lines: ["Disabled."], reload: true, isError: false });
+    },
+  });
+
+  // act
+  const message = await view.press(right, right, right, enter, right, enter);
+  plans = [pending("project"), pending("user", ["Uninstall lib@tools"])];
+  const review = await view.press(enter);
+
+  // assert
+  assert.match(message, /Retry reviews all remaining changes in User scope\.\n❯ Retry/u);
+  assert.match(review, /❯ Apply User changes\nUninstall lib@tools \[user\]/u);
+  assert.doesNotMatch(review, /Install fmt|private-target/u);
+  assert.deepEqual(sent, [""]);
+  await view.press(enter);
+  assert.deepEqual(sent, ["", "--scope user"]);
+  assert.deepEqual(
+    view.session.messages.map(({ mayRetry }) => mayRetry),
+    [false, false],
+  );
+  assert.equal(view.session.reloadDue, true);
+});
+
+for (const reason of ["settled", "unreadable", "left", "both", "dismissed"] as const) {
+  test("Apply checks the plan again on Retry when the scopes are " + reason, async () => {
+    // arrange
+    const plans = [pending("project"), pending("user")];
+    const read = delayedCommand<typeof plans>();
+    let wait = false;
+    const view = setup(undefined, {
+      readPending: () => (wait ? read.promise : Promise.resolve(plans)),
+      applyPending: () => Promise.resolve({ lines: ["Refused."], isError: true, reload: false }),
+    });
+    const message = await view.press(right, right, right, enter, right, enter);
+
+    // act
+    wait = true;
+    const waiting = await view.press(enter);
+    if (reason === "left") {
+      view.key(escape);
+    }
+
+    if (reason === "dismissed") {
+      view.session.clear();
+    }
+
+    if (reason === "unreadable") {
+      read.reject(new Error("private"));
+    } else {
+      read.resolve(reason === "settled" ? [pending("project", []), pending("user", [])] : plans);
+    }
+
+    await setImmediate();
+
+    // assert
+    assert.match(message, /Retry reviews all remaining changes in both scopes\./u);
+    assert.match(waiting, /Working…/u);
+    const screen = view.screen();
+    if (reason === "both") {
+      assert.match(screen, /❯ Apply all pending changes/u);
+    } else if (reason === "left") {
+      assert.doesNotMatch(screen, /‹ Message|Apply all pending/u);
+    } else {
+      assert.match(
+        screen,
+        reason === "unreadable" ? /Cannot read pending changes/u : /Nothing left to retry/u,
+      );
+      assert.doesNotMatch(screen, /❯ Retry|private/u);
+    }
+
+    assert.equal(view.session.messages.length, reason === "dismissed" ? 0 : 1);
+  });
+}
+
 test("Apply finishes after closing and leaves the next browser a warning in Messages", async () => {
   // arrange
   const job = delayedCommand<Awaited<ReturnType<PluginBrowserOptions["applyPending"]>>>();

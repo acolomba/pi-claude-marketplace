@@ -214,6 +214,28 @@ function applyFailure(item: TuiPresentation): string | undefined {
   return failures[0];
 }
 
+/** A later refusal or throw cannot put an already completed scope back into Retry. */
+function unfinishedApply(
+  scopes: Iterable<Scope>,
+  items: readonly TuiPresentation[],
+  stopped: Scope | undefined,
+): Scope[] {
+  const reported = items.flatMap(({ presentation }) =>
+    presentation.kind === "reconcile-applied-cascade" ? presentation.marketplaces : [],
+  );
+  return [...scopes].filter((scope) => {
+    const blocks = reported.filter((block) => block.scope === scope);
+    return (
+      scope === stopped ||
+      !blocks.length ||
+      blocks.some(
+        (block) =>
+          block.severity === "error" || block.plugins.some((row) => row.severity === "error"),
+      )
+    );
+  });
+}
+
 function advisories(report: {
   readonly advisories?: readonly string[];
   readonly retainedWorkflows?: Parameters<typeof composeRetainedWorkflowsAdvisories>[0];
@@ -1559,6 +1581,7 @@ export function makeBrowseHandler(
         isError,
         warning: items.some((item) => item.severity === "warning"),
         failure: error && applyFailure(error),
+        remaining: isError ? unfinishedApply(scopes.keys(), items, stopped) : [],
       };
     }
 

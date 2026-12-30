@@ -179,3 +179,39 @@ test("Only the newest Autoapply request for a cell can offer Retry", () => {
   );
   assert.equal(session.reloadDue, false);
 });
+
+test("A later Apply replaces Retry only in the scopes it covered", () => {
+  // arrange
+  const session = createBrowserSession();
+  const failure: Omit<Message, "id"> = {
+    ...result("Apply failed."),
+    scopes: ["project", "user"],
+    commands: ["/claude:plugin apply"],
+    selection: { action: "apply", scope: undefined, remaining: ["project", "user"] },
+    isError: true,
+    mayRetry: true,
+  };
+  session.add(failure);
+  session.add(result("Unrelated change."));
+
+  // act
+  for (const scope of ["project", "user"] as const) {
+    session.add({
+      ...result("Applied."),
+      scopes: [scope],
+      commands: ["/claude:plugin apply --scope " + scope],
+      selection: { action: "apply", scope },
+    });
+
+    // assert
+    const first = session.messages.at(-1);
+    assert.deepEqual(first?.commands, ["/claude:plugin apply"]);
+    assert.deepEqual(first?.scopes, ["project", "user"]);
+    assert.deepEqual(first?.selection, {
+      action: "apply",
+      scope: undefined,
+      remaining: scope === "project" ? ["user"] : [],
+    });
+    assert.equal(first?.mayRetry, scope === "project");
+  }
+});
