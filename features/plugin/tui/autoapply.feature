@@ -21,6 +21,8 @@ Feature: Plugin TUI autoapply
       Preview a rebuild from the existing configuration
       Reload now
       Reload Pi even when no plugin changes are pending
+      Help
+      Keys, plugin states and the command reference
       """
     When the user presses "Enter" in the plugin browser
     Then the plugin browser shows these rows:
@@ -37,7 +39,7 @@ Feature: Plugin TUI autoapply
     Then the plugin browser shows these hints:
       """
       ↑ ↓ scope · ← → column · Space/Enter change
-      Esc back
+      Esc back · ? help
       """
     When the user presses "Space" in the plugin browser
     Then the plugin browser shows these rows:
@@ -102,6 +104,8 @@ Feature: Plugin TUI autoapply
       Preview a rebuild from the existing configuration
       Reload now
       Reload Pi even when no plugin changes are pending
+      Help
+      Keys, plugin states and the command reference
       """
     Then the "claude-plugins.json" file of the user scope sets autoapply to on and holds nothing else
     Then the "claude-plugins.local.json" file of the user scope does not exist
@@ -140,6 +144,8 @@ Feature: Plugin TUI autoapply
       Preview a rebuild from the existing configuration
       Reload now
       Reload Pi even when no plugin changes are pending
+      Help
+      Keys, plugin states and the command reference
       """
     When the user presses "Enter Space" in the plugin browser
     Then the plugin browser shows these rows:
@@ -195,6 +201,8 @@ Feature: Plugin TUI autoapply
       Preview a rebuild from the existing configuration
       Reload now
       Reload Pi even when no plugin changes are pending
+      Help
+      Keys, plugin states and the command reference
       """
     Then the git host receives no request
     Then the "<file>" file of the <scope> scope holds this text:
@@ -458,6 +466,8 @@ Feature: Plugin TUI autoapply
       Preview a rebuild from the existing configuration
       Reload now
       Reload Pi even when no plugin changes are pending
+      Help
+      Keys, plugin states and the command reference
       """
     When the user presses "Left" in the plugin browser
     Then the plugin browser shows these rows:

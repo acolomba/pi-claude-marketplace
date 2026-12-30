@@ -22,7 +22,17 @@ Feature: Plugin TUI pointer
       Preview a rebuild from the existing configuration
       Reload now
       Reload Pi even when no plugin changes are pending
+      Help
+      Keys, plugin states and the command reference
       """
+    When the user presses the pointer on "Help"
+    When the user resizes pi's terminal to 60 columns and 20 rows
+    When the user releases the pointer on "Help"
+    Then the plugin browser marks the row "Autoapply"
+    When the user presses the pointer on "Reload now"
+    When the user resizes pi's terminal to 100 columns and 32 rows
+    When the user releases the pointer on "Reload now"
+    Then the plugin browser marks the row "Autoapply"
     When the user clicks "Installed" in the plugin browser
     Then the plugin browser shows these rows:
       """
@@ -95,6 +105,8 @@ Feature: Plugin TUI pointer
       Preview a rebuild from the existing configuration
       Reload now
       Reload Pi even when no plugin changes are pending
+      Help
+      Keys, plugin states and the command reference
       """
     When the user clicks "›" in the plugin browser
     Then the plugin browser shows these rows:
@@ -113,9 +125,11 @@ Feature: Plugin TUI pointer
       Preview a rebuild from the existing configuration
       Reload now
       Reload Pi even when no plugin changes are pending
+      Help
+      Keys, plugin states and the command reference
       """
     When the user presses the pointer on "›"
-    When the user releases the pointer on "‹"
+    When the user releases the pointer on "‹ Settings 6/6 ›"
     Then the plugin browser shows these rows:
       """
       ❯ Autoapply
@@ -126,6 +140,8 @@ Feature: Plugin TUI pointer
       Preview a rebuild from the existing configuration
       Reload now
       Reload Pi even when no plugin changes are pending
+      Help
+      Keys, plugin states and the command reference
       """
     When the user presses "Escape" in the plugin browser
     Then the plugin picker is closed without a duplicate notice
@@ -140,7 +156,7 @@ Feature: Plugin TUI pointer
     Then the plugin browser shows these hints:
       """
       ↑ ↓ navigate · Space select · Enter details · type to search
-      PgUp/PgDn page · ← → tabs · Esc close
+      PgUp/PgDn page · ← → tabs · Esc close · ? help
       """
     When the user presses "PgDn" in the plugin browser
     Then the list shows the range "15\u201328 of 40"
@@ -172,7 +188,7 @@ Feature: Plugin TUI pointer
     Then the plugin browser shows these hints:
       """
       ↑ ↓ navigate · Space select · Enter details · type to search
-      ← → tabs · Esc clear search
+      ← → tabs · Esc clear search · ? help
       """
     When the user presses "PgDn" in the plugin browser
     Then the plugin browser marks the row "○ lib-19 (available)  @tools  [project]"
