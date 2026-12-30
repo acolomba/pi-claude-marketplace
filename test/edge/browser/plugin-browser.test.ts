@@ -465,11 +465,13 @@ for (const page of ["marketplace", "plugin", "pending inspection"]) {
 }
 
 for (const { options, move, expected } of [
-  { options: true, move: false, expected: "Configure options" },
-  { options: false, move: false, expected: "Info" },
-  { options: true, move: true, expected: "Install in Project scope" },
+  { options: true, move: "without input", expected: "Configure options" },
+  { options: false, move: "without options", expected: "Info" },
+  { options: true, move: "after Up", expected: "Install in Project scope" },
+  { options: true, move: "after Up and Down", expected: "Info" },
+  { options: true, move: "after clicking away and back", expected: "Info" },
 ]) {
-  test("Apply follows the User copy and selects " + expected, async () => {
+  test("Apply follows the User copy and selects " + expected + " " + move, async () => {
     // arrange
     const job = delayedCommand<Awaited<ReturnType<PluginBrowserOptions["applyPending"]>>>();
     const info = delayedCommand();
@@ -507,7 +509,13 @@ for (const { options, move, expected } of [
     await setImmediate();
     view.browser.handleInput(enter);
     const waiting = view.screen();
-    if (move) {
+    if (move === "after clicking away and back") {
+      clickAt(view, cellOf(view, "Install in Project scope"));
+      clickAt(view, cellOf(view, "Info"));
+    } else if (move === "after Up and Down") {
+      view.key(up);
+      view.key(down);
+    } else if (move === "after Up") {
       view.key(up);
     }
 

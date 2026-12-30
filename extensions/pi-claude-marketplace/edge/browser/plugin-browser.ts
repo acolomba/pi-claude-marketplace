@@ -658,6 +658,8 @@ interface Position {
   offset: number;
   /** The focused entry of a list, found again in `shown` when the list changes. */
   id: string | undefined;
+  /** A focus change while loading another scope replaces the original action, even on a return to Info. */
+  pendingAction?: string | undefined;
   shown: readonly ListEntry<ListRecord>[];
   /** Whether each entry of `shown` takes two rows. */
   tall: boolean;
@@ -1634,6 +1636,9 @@ export class PluginBrowser {
         ? nearestAction(this.lists.checklist(this.query, this.filters), next, from, delta)
         : next;
     pos.id = pos.shown[pos.cursor]?.id;
+    if (pos.pendingAction !== undefined && pos.cursor !== from) {
+      pos.pendingAction = idOf(this.items[pos.cursor]);
+    }
   }
   private hasRecords(tab: Tab): boolean {
     if (tab === "Settings") {
@@ -4469,25 +4474,20 @@ export class PluginBrowser {
   }
   /** A surviving copy in another scope needs its own options and components. */
   private async renewAfterApply(markets: readonly MarketplaceEntry[]): Promise<void> {
-    const detail = this.openDetail();
-    const position = this.positions().find(({ page }) => page === detail);
+    const position = this.positions().find(({ page }) => page.kind === "detail");
+    const scope = position?.page.kind === "detail" ? position.page.plugin.scope : undefined;
     const mark = position && idOf(this.actions(position.page)[position.cursor]);
     this.renew(markets, "apply");
-    if (
-      !position ||
-      position.page.kind !== "detail" ||
-      position.page.plugin.scope === detail?.plugin.scope
-    ) {
+    if (position?.page.kind !== "detail" || position.page.plugin.scope === scope) {
       return;
     }
 
     // Until the new copy answers, an action it might lack gives way to Info.
     this.markAction(position, mark);
-    const { page, cursor } = position;
+    position.pendingAction = mark;
     await this.inspectOpen();
-    // Keep any action the user selected while the inspection was in progress.
-    const selected = position.cursor === cursor ? mark : idOf(this.actions(page)[position.cursor]);
-    this.markAction(position, selected);
+    this.markAction(position, position.pendingAction);
+    delete position.pendingAction;
   }
   /** Finds a marked action again. On the page of a plugin, Info takes the place of one that is gone. */
   private markAction(position: Position, mark: string | undefined): void {
@@ -5426,7 +5426,7 @@ export class PluginBrowser {
         if (pos.cursor === index) {
           run();
         } else {
-          pos.cursor = index;
+          this.focus(index);
         }
       };
 
