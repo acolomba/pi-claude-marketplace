@@ -564,6 +564,10 @@ Feature: Plugin catalog renames
     Then the installation record of the project scope holds these plugins:
       | id           | version | enabled |
       | new@fixtures | 1.0.0   | true    |
+    When the user reloads pi
+    Then the session offers these skills:
+      | command              | description           |
+      | /skill:old-new-skill | A skill of new 1.0.0. |
 
 
 

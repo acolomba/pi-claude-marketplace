@@ -383,6 +383,22 @@ Feature: Plugin install
     Then the result lists these plugins:
       | marketplace name | marketplace scope | id            | name | status    | reasons | scope   | version |
       | fixtures         | project           | demo@fixtures | demo | installed |         | project | 1.0.0   |
+    When the user runs "/claude:plugin info demo@fixtures --scope project"
+    Then the result has these fields:
+      | kind                           | plugin-info   |
+      | marketplace details autoupdate | false         |
+      | marketplace name               | fixtures      |
+      | marketplace scope              | project       |
+      | needs reload                   | false         |
+      | plugin components resolved     | true          |
+      | plugin components skills       | demo-skill    |
+      | plugin id                      | demo@fixtures |
+      | plugin name                    | demo          |
+      | plugin reasons                 |               |
+      | plugin scope                   | project       |
+      | plugin status                  | installed     |
+      | plugin version                 | 1.0.0         |
+      | severity                       | info          |
 
   Scenario: Installing a path-source plugin whose directory is missing names it unavailable as source missing
     Given the marketplace "fixtures" publishes this manifest:

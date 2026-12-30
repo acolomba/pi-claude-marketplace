@@ -316,9 +316,26 @@ Feature: Plugin install options
       | needs reload | false                          |
       | summary      | A plugin operation has failed. |
     Then the result lists these plugins:
-      | marketplace name | marketplace scope | id            | name | status      | reasons          |
-      | fixtures         | project           | demo@fixtures | demo | unavailable | invalid manifest |
+      | marketplace name | marketplace scope | id            | name | status      | reasons          | cause chain                                      | cause truncated | leaks | rollback partial |
+      | fixtures         | project           | demo@fixtures | demo | unavailable | invalid manifest | malformed plugin.json: userConfig: Invalid input | false           |       |                  |
     Then the config bytes of the user scope are unchanged
+
+  Scenario: A staging failure saves no valid option value (D-PO3-03)
+    Given the published plugin "demo" of the marketplace "fixtures" adds the skill "extra" over a file in the project scope
+    Given the marketplace "fixtures" is added to the project scope
+    Given the config bytes of the user scope are remembered
+    When the user runs "/claude:plugin install demo@fixtures --scope project --config token=dummy-value-7"
+    Then the result has these fields:
+      | kind         | cascade                        |
+      | severity     | error                          |
+      | needs reload | false                          |
+      | summary      | A plugin operation has failed. |
+    Then the result lists these plugins:
+      | marketplace name | marketplace scope | id            | name | status | reasons | scope   | version | cause chain | cause truncated | leaks | rollback partial |
+      | fixtures         | project           | demo@fixtures | demo | failed |         | project | 1.0.0   | ENOTDIR: not a directory, rename 'demo-extra' -> 'demo-extra' | false           |       |                  |
+    Then the config bytes of the user scope are unchanged
+    Then no result of the command contains "dummy-value-7"
+    Then the installation record of the project scope holds no plugins
 
   Scenario: Installing a plugin that is already installed says how many options are not set (D-PO3-02, D-PO3-03)
     Given the marketplace "fixtures" is added to the project scope
