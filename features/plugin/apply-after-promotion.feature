@@ -23,7 +23,7 @@ Feature: Plugin apply after promotion
     When a config in scope project and layer base, with these plugins:
       | marketplace | plugin | enabled |
       | tools       | lib    | false   |
-    When the user presses "Escape Right Right Right Enter Down Enter" in the plugin browser
+    When the user presses "Escape Left Left Enter Down Enter" in the plugin browser
     Then the plugin browser shows these rows:
       """
       ‹ Install anyway?
@@ -54,7 +54,7 @@ Feature: Plugin apply after promotion
     When a config in scope project and layer local, with these plugins:
       | marketplace | plugin | enabled |
       | tools       | lib    | false   |
-    When the user presses "Escape Right Right Right Enter Down Enter" in the plugin browser
+    When the user presses "Escape Left Left Enter Down Enter" in the plugin browser
     Then the plugin browser shows these rows:
       """
       ‹ Install anyway?
@@ -86,7 +86,7 @@ Feature: Plugin apply after promotion
     When a config in scope project and layer local, with these plugins:
       | marketplace | plugin | enabled |
       | tools       | lib    | false   |
-    When the user presses "Escape Right Right Right Enter Down Enter" in the plugin browser
+    When the user presses "Escape Left Left Enter Down Enter" in the plugin browser
     Then the plugin browser waits until it says "✓ Installed lib."
     Then the "claude-plugins.json" file of the project scope declares these plugins:
       | id        | enabled |
