@@ -55,3 +55,7 @@ At `606e48004` with Node v26.15.1, `npm run check:merge` exited 0. Typed and int
 ## Wave 3 on 2026-12-30
 
 At `8c59bc9f1` with Node v26.15.1, `npm run check:merge` exited 0. All 371 shared scenarios passed. Of 146 adapter cases, 136 passed initially. Ten Pi startup timeouts passed on rerun with two workers and unchanged inputs. All five builtin cases passed. Logs are in `/var/tmp/pbt/review-08-w3-zK6lZa`.
+
+## Wave 4 on 2026-12-30
+
+At `2b30a5508` with Node v26.15.1, `npm run check:merge` exited 0. The first two combined runs timed out waiting for set_model in the orphan hook test. It passed alone, then the complete gate passed at concurrency six. The same revision passed 489 adapter and 251 builtin Reset, admission and MCP scenarios in /var/tmp/pbt/review-08-w4b-A491zy. Logs are in `/var/tmp/pbt/review-08-w4c-xigkRM`.

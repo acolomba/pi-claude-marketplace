@@ -513,8 +513,8 @@ Plans:
 - [x] 08-04-PLAN.md — Preserve Settings navigation and Reload after Import.
 
 **Wave 4** *(after the previous wave)*
-- [ ] 08-05-PLAN.md — Bind Reset consent to the real targets under the scope locks.
-- [ ] 08-06-PLAN.md — Prove startup refusal and the supported typed recovery.
+- [x] 08-05-PLAN.md — Bind Reset consent to the real targets under the scope locks.
+- [x] 08-06-PLAN.md — Prove startup refusal and the supported typed recovery.
 
 **Wave 5** *(after the previous wave)*
 - [ ] 08-07-PLAN.md — Preview and confirm a real Reset from Settings.
