@@ -866,6 +866,38 @@ function referenceSteps({ name, steps }) {
   return result;
 }
 
+async function replayImport(Browser, scenario, first, fixture, size, setup, palette) {
+  const route = sharedSteps(scenario, first).slice(first + 1);
+  const result = route.findIndex(({ text }) => text.startsWith("the browser reports "));
+  const commands = [];
+  // Check the execution key and target, stopping before the pin simulates the outcome.
+  class ImportBrowser extends Browser {
+    execute() {
+      commands.push(this.commandFor(this.operation(), this.detail.subject, this.target));
+      this.back();
+    }
+  }
+
+  const installed = fixture.installations.map(({ name, market, scope, enabled }) => [
+    name,
+    market,
+    scope,
+    enabled,
+  ]);
+  const seeds = new Map([
+    ["Import counts skipped and failed items separately", [["app", "tools", "project", false]]],
+    ["Import activates the installed skill and server", [["lib", "tools", "user", true]]],
+  ]);
+  assert.deepEqual(installed, seeds.get(scenario.name) ?? []);
+  const common = result < 0 ? route : route.slice(0, result);
+  await replayEntry(ImportBrowser, fixture, size, common, setup, palette);
+  const command = route
+    .flatMap((step) => step.argument?.docString?.content.split("\n") ?? [])
+    .find((line) => line.startsWith("/claude:plugin import"));
+  const all = common.some(({ text }) => text === 'the plugin browser marks the row "All"');
+  assert.deepEqual(commands, result < 0 ? [] : [all ? "/claude:plugin import" : command]);
+}
+
 async function replay(Browser, example, ansiPalette) {
   const steps = referenceSteps(example);
   const scenario = { ...example, steps };
@@ -920,24 +952,7 @@ async function replay(Browser, example, ansiPalette) {
   }
 
   if (scenario.name.startsWith("Import ")) {
-    const route = sharedSteps(scenario, first).slice(first + 1);
-    const result = route.findIndex(({ text }) => text.startsWith("the browser reports "));
-    const commands = [];
-    // Check the execution key and target, stopping before the pin simulates the outcome.
-    class ImportBrowser extends Browser {
-      execute() {
-        commands.push(this.commandFor(this.operation(), this.detail.subject, this.target));
-        this.back();
-      }
-    }
-
-    assert.deepEqual(fixture.installations, []);
-    const common = result < 0 ? route : route.slice(0, result);
-    await replayEntry(ImportBrowser, fixture, size, common, setup, palette);
-    const command = route
-      .flatMap((step) => step.argument?.docString?.content.split("\n") ?? [])
-      .find((line) => line.startsWith("/claude:plugin import"));
-    assert.deepEqual(commands, result < 0 ? [] : [command]);
+    await replayImport(Browser, scenario, first, fixture, size, setup, palette);
     return;
   }
 
@@ -947,6 +962,15 @@ async function replay(Browser, example, ansiPalette) {
 // From these steps on, only Pi can run the scenario. The pin has a Help page and
 // no typed command.
 const firstOnlyInPi = new Map([
+  [
+    "Import retries the failed scope after a lock is released",
+    "another process holds the state lock of the user scope",
+  ],
+  ["Import drops a resolved retry", "another process holds the state lock of the project scope"],
+  [
+    "Import still reports a slow operation after close",
+    "the user starts import while the project settings read is pending",
+  ],
   [
     "Import returns to Settings without changing either scope",
     "both scopes' declarations and staged files are unchanged",

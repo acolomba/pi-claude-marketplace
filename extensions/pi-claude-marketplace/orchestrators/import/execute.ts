@@ -376,6 +376,7 @@ export interface ImportEntry {
 
 /** The disposition of a discovery in the browser's import report. */
 export interface ImportOutcome extends ImportEntry {
+  readonly reasons?: readonly ContentReason[];
   readonly status:
     "added" | "updated" | "installed" | "enabled" | "skipped" | "unavailable" | "failed";
   readonly reason?:
@@ -1615,6 +1616,36 @@ function desiredConfigFor(scopePlan: ScopedImportPlan): MergedConfig {
   return { marketplaces, plugins };
 }
 
+/** Checks the settings without writing or locking. Execution plans again under its own lock. */
+export async function pendingImportScopes(cwd: string, scopes: readonly Scope[]): Promise<Scope[]> {
+  const pending = await Promise.all(
+    scopes.map(async (scope) => {
+      const { settings } = await defaultLoadSettings(scope, { cwd });
+      const [desired] = buildClaudeImportPlan([{ scope, settings }]).scopes;
+      if (!desired?.marketplacesToEnsure.length) {
+        return false;
+      }
+
+      const locations = locationsFor(scope, cwd);
+      const state = await defaultLoadState(locations.extensionRoot);
+      const verdict = await buildScopeSatisfactionVerdict({ state, locations });
+      const plan = planReconcile(desiredConfigFor(desired), state, scope, verdict);
+      return (
+        plan.pluginsToEnable.length > 0 ||
+        desired.marketplacesToEnsure.some(
+          ({ marketplace }) =>
+            !ownValue(state.marketplaces, marketplace) || plannedMismatchFor(plan, marketplace),
+        ) ||
+        desired.pluginsToInstall.some(({ ref }) => {
+          const market = ownValue(state.marketplaces, ref.marketplace);
+          return ownValue(market?.plugins, ref.plugin)?.provenance !== "explicit";
+        })
+      );
+    }),
+  );
+  return scopes.filter((_, index) => pending[index]);
+}
+
 type ImportReadPass =
   | {
       readonly kind: "planned";
@@ -2618,7 +2649,7 @@ function scopeChanges(result: MutableImportResult) {
 }
 
 type ScopeChanges = ReturnType<typeof scopeChanges>;
-type Disposition = Pick<ImportOutcome, "status" | "reason">;
+type Disposition = Pick<ImportOutcome, "status" | "reason" | "reasons">;
 
 function marketStatuses(
   plan: ScopedImportPlan,
@@ -2653,10 +2684,13 @@ function pluginStatuses(changes: ScopeChanges) {
     plugins.set(`${plugin}@${marketplace}`, { status: reenabled ? "enabled" : "installed" });
   }
 
-  for (const { plugin, marketplace, reason } of [...changes.skipped(), ...changes.warnings()]) {
-    const status =
-      reason === "unavailable" || reason === "uninstallable" ? "unavailable" : "skipped";
-    plugins.set(`${plugin}@${marketplace}`, { status, reason });
+  for (const row of [...changes.skipped(), ...changes.warnings()]) {
+    const { plugin, marketplace, reason } = row;
+    const disposition: Disposition =
+      reason === "unavailable" || reason === "uninstallable"
+        ? { status: "unavailable", reason, reasons: importWarningReasons(row) }
+        : { status: "skipped", reason };
+    plugins.set(`${plugin}@${marketplace}`, disposition);
   }
 
   for (const { plugin, marketplace, reason } of [

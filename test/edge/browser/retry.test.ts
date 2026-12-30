@@ -1353,6 +1353,19 @@ test("a plugin retry cannot cycle an Autoapply setting", () => {
   assert.equal(retry, undefined);
 });
 
+test("Retry describes the remaining scope when the original Import asked for both", () => {
+  // arrange
+  const request = { action: "import", scope: undefined } as const;
+
+  // act
+  const both = retryExtent({ ...request, remaining: ["project", "user"] }, undefined);
+  const user = retryExtent({ ...request, remaining: ["user"] }, undefined);
+
+  // assert
+  assert.equal(both, "Retry checks all current Claude Code settings in both scopes.");
+  assert.equal(user, "Retry checks all current Claude Code settings in User scope.");
+});
+
 test("a configuration message cannot repeat a save", () => {
   // arrange
   const message = failed(change("install"), {

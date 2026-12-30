@@ -149,6 +149,7 @@ function setup(
     readAutoapply: () => Promise.resolve(settings()),
     readPending: () => Promise.resolve([]),
     applyPending: () => Promise.reject(new Error("Unexpected Apply.")),
+    reviewImport: () => Promise.resolve(undefined),
     importSettings: () => Promise.reject(new Error("Unexpected Import.")),
     changeAutoapply: () => Promise.reject(new Error("Unexpected Autoapply change.")),
     theme: { fg: (_color, text) => text, bold: (text) => text, inverse: (text) => text },
@@ -978,6 +979,124 @@ test("Import reports a failed scope even when the list refresh fails", async () 
     remaining: ["user"],
   });
   assert.equal(view.session.reloadDue, false);
+});
+
+test("Retry checks the remaining Import scope again before dispatch", async () => {
+  // arrange
+  const checks: Scope[][] = [];
+  const calls: string[] = [];
+  const view = setup([], {
+    importSettings(scope) {
+      calls.push(scope);
+      return Promise.resolve({
+        lines: ["Failed marketplace tools [project]"],
+        isError: true,
+        reload: true,
+        remaining: ["project"],
+      });
+    },
+    reviewImport(scopes) {
+      checks.push([...scopes]);
+      return Promise.resolve(checks.length === 1 ? ["project"] : []);
+    },
+  });
+
+  // act
+  const details = await view.press(left, down, enter, enter, left, enter);
+  const settled = await view.press(enter);
+
+  // assert
+  assert.deepEqual(messageMenuOf(details), ["❯ Retry", "Dismiss message"]);
+  assert.match(settled, /Nothing left to retry\./u);
+  assert.deepEqual(checks, [["project"], ["project"]]);
+  assert.deepEqual(calls, ["all"]);
+  assert.equal(view.session.messages[0]?.mayRetry, false);
+});
+
+for (const remaining of [["user"], ["project", "user"]] as const) {
+  test("Retry selects the new Import result for " + remaining.join(" and "), async () => {
+    // arrange
+    const calls: string[] = [];
+    const view = setup([], {
+      importSettings(scope) {
+        calls.push(scope);
+        return Promise.resolve({
+          lines: ["Failed marketplace tools [user]"],
+          failure: "Import failed.",
+          isError: true,
+          reload: false,
+          remaining,
+        });
+      },
+      reviewImport: (scopes) => Promise.resolve(scopes),
+    });
+
+    // act
+    const details = await view.press(left, down, enter, enter, left, enter);
+    const list = await view.press(enter);
+
+    // assert
+    assert.deepEqual(messageMenuOf(details), ["❯ Retry", "Dismiss message"]);
+    assert.deepEqual(calls, ["all", remaining.length === 1 ? "user" : "all"]);
+    assert.match(list, /❯ ⊘ Import failed\./u);
+    assert.equal(list.split("Import failed.").length, 3);
+    assert.equal(view.session.messages[1]?.mayRetry, false);
+  });
+}
+
+test("Reading another message while Import runs keeps that message selected", async () => {
+  // arrange
+  const retry = delayedCommand<Awaited<ReturnType<PluginBrowserOptions["importSettings"]>>>();
+  const view = setup([], {
+    reviewImport: (scopes) => Promise.resolve(scopes),
+    importSettings: () => retry.promise,
+  });
+  view.session.add(kept("Earlier result."));
+  view.session.add(
+    kept("Lock held.", {
+      isError: true,
+      mayRetry: true,
+      selection: { action: "import", scope: "project", remaining: ["project"] },
+      commands: ["/claude:plugin import --scope project"],
+    }),
+  );
+
+  // act
+  await view.press(left, left, enter, enter, down);
+  retry.resolve({ lines: ["Installed app@tools."], isError: false, reload: true });
+  await setImmediate();
+  const screen = view.screen();
+
+  // assert
+  assert.match(screen, /❯ ✓ Earlier result\./u);
+  assert.equal(view.session.messages.length, 3);
+  assert.equal(view.session.reloadDue, true);
+});
+
+test("Closing during the retry check leaves the Import unstarted", async () => {
+  // arrange
+  const review = delayedCommand<readonly Scope[]>();
+  const view = setup([], {
+    importSettings: () =>
+      Promise.resolve({
+        lines: ["Failed marketplace tools [user]"],
+        isError: true,
+        reload: false,
+        remaining: ["user"],
+      }),
+    reviewImport: () => review.promise,
+  });
+
+  // act
+  await view.press(left, down, enter, enter, left, enter);
+  view.browser.dispose();
+  const frames = view.frames();
+  review.resolve([]);
+  await setImmediate();
+
+  // assert
+  assert.equal(view.frames(), frames);
+  assert.equal(view.session.messages[0]?.mayRetry, true);
 });
 
 test("TUI-S116: Autoapply opens on User Base without changing a setting", async () => {

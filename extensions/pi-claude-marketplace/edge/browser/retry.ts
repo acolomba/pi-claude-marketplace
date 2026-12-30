@@ -371,6 +371,12 @@ export function retryExtent(
   unfinished: Message["unfinished"],
 ): string {
   const { action, marketplace, plugin } = selection;
+  if (action === "import") {
+    const [first, second] = selection.remaining;
+    const where = first && !second ? caption(first) + " scope" : "both scopes";
+    return "Retry checks all current Claude Code settings in " + where + ".";
+  }
+
   if (
     !marketplace &&
     (action === "marketplace autoupdate" || action === "marketplace noautoupdate")

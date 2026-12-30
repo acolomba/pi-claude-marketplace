@@ -44,7 +44,10 @@ import {
 } from "../../../extensions/pi-claude-marketplace/bridges/hooks/index.ts";
 import { asAbsolutePluginRoot } from "../../../extensions/pi-claude-marketplace/domain/plugin-root.ts";
 import { resolveOptions } from "../../../extensions/pi-claude-marketplace/domain/user-config.ts";
-import { importClaudeSettings as importClaudeSettingsWithCache } from "../../../extensions/pi-claude-marketplace/orchestrators/import/execute.ts";
+import {
+  importClaudeSettings as importClaudeSettingsWithCache,
+  pendingImportScopes,
+} from "../../../extensions/pi-claude-marketplace/orchestrators/import/execute.ts";
 import { createInstallOperation } from "../../../extensions/pi-claude-marketplace/orchestrators/plugin/operations.ts";
 import { planReconcile } from "../../../extensions/pi-claude-marketplace/orchestrators/reconcile/plan.ts";
 import { emptyReconcilePlan } from "../../../extensions/pi-claude-marketplace/orchestrators/reconcile/types.ts";
@@ -2055,7 +2058,13 @@ for (const { cause, error, token, title, warning } of [
       outcomes: [
         { kind: "marketplace", name: "mp", status: "added" },
         { kind: "plugin", name: "before@mp", status: "installed" },
-        { kind: "plugin", name: "target@mp", status: "unavailable", reason: warning.reason },
+        {
+          kind: "plugin",
+          name: "target@mp",
+          status: "unavailable",
+          reason: warning.reason,
+          reasons: [token],
+        },
         { kind: "plugin", name: "after@mp", status: "installed" },
       ],
     });
@@ -7741,4 +7750,41 @@ test("D-SG-22: an import names the clone each enable ran on its row, and an enab
       "/reload to pick up changes",
   );
   verifyBoundary();
+});
+
+test("Retry reads current settings and records without taking a lock or making a declaration", async (t) => {
+  // arrange
+  const { cwd, project } = await createHermeticScopes(t, "retry");
+  const settings = path.join(cwd, ".claude", "settings.json");
+  const source = path.join(cwd, "plugins");
+  await writeUnder(settings, settingsNaming(source, { "sample@fixture-mp": true }));
+  const record = recordedMarketplace({
+    name: "fixture-mp",
+    scope: "project",
+    source: pathSource(source),
+    plugins: ["sample"],
+  });
+
+  // act
+  const missing = await pendingImportScopes(cwd, ["project", "user"]);
+  await createScopeRoots(project);
+  await saveState(project.extensionRoot, recordedState([record]));
+  const resolved = await pendingImportScopes(cwd, ["project"]);
+  await writeUnder(settings, settingsNaming(source, { "another@fixture-mp": true }));
+  const added = await pendingImportScopes(cwd, ["project"]);
+  await writeUnder(settings, settingsNaming(cwd, {}));
+  const moved = await pendingImportScopes(cwd, ["project"]);
+  await writeUnder(settings, "{}");
+  const removed = await pendingImportScopes(cwd, ["project"]);
+
+  // assert
+  assert.deepEqual(missing, ["project"]);
+  assert.deepEqual(resolved, []);
+  assert.deepEqual(added, ["project"]);
+  assert.deepEqual(moved, ["project"]);
+  assert.deepEqual(removed, []);
+  assert.deepEqual(await loadState(project.extensionRoot), recordedState([record]));
+  await assert.rejects(readFile(path.join(project.scopeRoot, "claude-plugins.json")), {
+    code: "ENOENT",
+  });
 });

@@ -233,3 +233,39 @@ test("A later Apply replaces Retry only in the scopes it covered", () => {
     assert.equal(first?.mayRetry, scope === "project");
   }
 });
+
+test("Retry only covers the scopes the next Import did not revisit", () => {
+  // arrange
+  const session = createBrowserSession();
+  const failure: Omit<Message, "id"> = {
+    ...result("Import failed."),
+    scopes: ["project", "user"],
+    commands: ["/claude:plugin import"],
+    selection: { action: "import", scope: undefined, remaining: ["project", "user"] },
+    isError: true,
+    mayRetry: true,
+  };
+  session.add(failure);
+  const original = session.messages[0];
+
+  // act
+  session.add({
+    ...failure,
+    selection: { action: "apply", scope: undefined, remaining: ["user"] },
+  });
+  session.add({
+    ...result("Imported."),
+    scopes: ["user"],
+    commands: ["/claude:plugin import --scope user"],
+    selection: { action: "import", scope: "user", remaining: [] },
+  });
+
+  // assert
+  assert.deepEqual(original, { ...failure, id: 0 });
+  assert.deepEqual(session.messages.at(-1), {
+    ...failure,
+    id: 0,
+    selection: { action: "import", scope: undefined, remaining: ["project"] },
+  });
+  assert.equal(session.messages[1]?.mayRetry, true);
+});

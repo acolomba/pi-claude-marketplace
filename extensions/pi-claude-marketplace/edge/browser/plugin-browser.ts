@@ -438,6 +438,7 @@ export interface PendingScope {
 
 /** A scoped operation can complete some work before reporting an error. */
 export interface ScopedResult {
+  readonly success?: string;
   readonly lines: readonly string[];
   readonly isError: boolean;
   readonly warning?: boolean;
@@ -447,6 +448,7 @@ export interface ScopedResult {
 }
 
 export interface PluginBrowserOptions {
+  readonly reviewImport: (scopes: readonly Scope[]) => Promise<readonly Scope[] | undefined>;
   readonly importSettings: (scope: ScopeChoice) => Promise<ScopedResult>;
   readonly readPending: () => Promise<readonly PendingScope[]>;
   readonly applyPending: (
@@ -1349,7 +1351,7 @@ export class PluginBrowser {
   private reads = 0;
   private reading: boolean | "configuration" = false;
   private plans: readonly PendingScope[] | undefined;
-  private applyRetries: readonly Scope[] = [];
+  private retryScopes: readonly Scope[] = [];
   private autoapply: AutoapplySettings | string | undefined;
   /** Whether the last input chose something that waits for the end of the operation. */
   private isRefused = false;
@@ -1851,7 +1853,9 @@ export class PluginBrowser {
     if (isMessage(record)) {
       this.push({ kind: "message", message: record });
       // An operation reads the lists again at its end.
-      if (record.mayRetry && record.selection.action === "apply") {
+      if (record.mayRetry && record.selection.action === "import") {
+        void this.reviewImport(record.id, record.selection.remaining, false);
+      } else if (record.mayRetry && record.selection.action === "apply") {
         void this.reviewApply(record.id, false);
       } else if (record.mayRetry && record.selection.action === "autoapply") {
         void this.reviewAutoapply(record.id, record.selection, false);
@@ -2751,8 +2755,8 @@ export class PluginBrowser {
         void this.retry(message);
       },
     };
-    if (message.selection.action === "apply") {
-      return message.mayRetry && this.applyRetries.length ? [retry, dismiss] : [dismiss];
+    if (message.selection.action === "apply" || message.selection.action === "import") {
+      return message.mayRetry && this.retryScopes.length ? [retry, dismiss] : [dismiss];
     }
 
     const canRetry =
@@ -2789,6 +2793,10 @@ export class PluginBrowser {
   private async retry(message: Message): Promise<void> {
     if (this.refuses()) {
       return;
+    }
+
+    if (message.selection.action === "import") {
+      return this.reviewImport(message.id, this.retryScopes, true);
     }
 
     if (message.selection.action === "apply") {
@@ -3254,10 +3262,41 @@ export class PluginBrowser {
       this.redraw();
     }
   }
+  private async reviewImport(
+    id: number,
+    remaining: readonly Scope[],
+    retry: boolean,
+  ): Promise<void> {
+    const epoch = ++this.epoch;
+    this.reading = true;
+    this.retryScopes = [];
+    this.dropFrame();
+    const scopes = await this.options.reviewImport(remaining);
+    if (epoch !== this.epoch) {
+      return;
+    }
+
+    this.reading = false;
+    if (!scopes) {
+      this.say("Cannot check Import. Close the browser and try again.", true);
+    } else if (!scopes.length) {
+      this.options.session.retireRetry(id);
+      if (retry) {
+        this.say("Nothing left to retry.", false);
+      }
+    } else if (retry) {
+      this.back();
+      this.runScoped(scopes.length === 1 ? at(scopes, 0) : "all");
+    } else {
+      this.retryScopes = scopes;
+    }
+
+    this.redraw();
+  }
   private async reviewApply(id: number, showPlan: boolean): Promise<void> {
     const epoch = ++this.epoch;
     this.reading = true;
-    this.applyRetries = [];
+    this.retryScopes = [];
     this.dropFrame();
     const plans = await this.options.readPending().catch(() => []);
     if (epoch !== this.epoch) {
@@ -3268,7 +3307,7 @@ export class PluginBrowser {
     const message = this.options.session.messages.find((entry) => entry.id === id);
     const selection = message?.selection;
     if (selection?.action === "apply" && selection.remaining) {
-      this.applyRetries = selection.remaining.filter((scope) =>
+      this.retryScopes = selection.remaining.filter((scope) =>
         plans.some((plan) => plan.scope === scope && plan.review),
       );
     }
@@ -3282,7 +3321,7 @@ export class PluginBrowser {
     this.redraw();
   }
   private showApplyReview(plans: readonly PendingScope[]): void {
-    const scopes = this.applyRetries;
+    const scopes = this.retryScopes;
     if (!scopes.length) {
       this.say("Nothing left to retry.", false);
       return;
@@ -3360,7 +3399,7 @@ export class PluginBrowser {
         session.changed();
       }
 
-      let text = success;
+      let text = outcome.success ?? success;
       if (outcome.isError || outcome.warning) {
         text =
           (outcome.failure ?? outcome.lines[0] ?? caption(action) + " failed.") + " See Messages.";
@@ -3383,18 +3422,26 @@ export class PluginBrowser {
       });
       const markets = await session.view?.options.refresh().catch(() => undefined);
       const { view } = session;
-      if (view) {
-        if (markets) {
-          await view.renewAfterApply(markets);
-        } else {
-          text += " Could not refresh the browser. Close it and try again.";
-          session.amend(id, [text, ...outcome.lines]);
-        }
+      if (!view) {
+        return;
+      }
 
-        await view.refreshPending();
-        if (view.position === work.start) {
-          view.say(text, outcome.isError);
-        }
+      if (markets) {
+        await view.renewAfterApply(markets);
+      } else {
+        text += " Could not refresh the browser. Close it and try again.";
+        session.amend(id, [text, ...outcome.lines]);
+      }
+
+      await view.refreshPending();
+      if (view.position !== work.start) {
+        return;
+      }
+
+      if (view.tab !== "Messages") {
+        view.say(text, outcome.isError);
+      } else if (markOf(view.position) === work.mark) {
+        view.position = newPosition(view.page);
       }
     });
   }
@@ -5568,10 +5615,16 @@ export class PluginBrowser {
     const visible = this.textWindow(rows, room);
     return this.scroller ? this.withScrollbar(visible, this.scroller) : visible;
   }
-  private applyExtent(): string {
-    const [first, second] = this.applyRetries;
+  private scopedExtent(
+    selection: Extract<Message["selection"], { action: "apply" | "import" }>,
+  ): string {
+    const [first, second] = this.retryScopes;
     if (!first) {
       return "";
+    }
+
+    if (selection.action === "import") {
+      return retryExtent({ ...selection, remaining: this.retryScopes }, undefined);
     }
 
     const where = second ? "both scopes" : caption(first) + " scope";
@@ -5581,8 +5634,9 @@ export class PluginBrowser {
     const page = this.messagePage(message, this.width - 9);
     const selection = this.retrySelection(message, this.markets);
     const extent =
-      message.selection.action === "apply" && message.mayRetry
-        ? this.applyExtent()
+      (message.selection.action === "apply" || message.selection.action === "import") &&
+      message.mayRetry
+        ? this.scopedExtent(message.selection)
         : selection && retryExtent(selection, message.unfinished);
     const text = extent ? [...page, ...proseRows(extent, this.width - 9)] : page;
     const sheet = { text: text.length, actions: this.items.length, room };
