@@ -17,7 +17,7 @@ The first three terminal scenarios failed before the implementation. The focused
 | 19-03 | POPT-01, POPT-02 | The picker, routing, completion and redaction tests cover browser access and config as an alias. |
 | 19-04 | POPT-01, POPT-02 | features/plugin/option-form.feature drives a terminal. features/mcp-server/saved-options.feature exercises the consumer. The parity gate checks the ledger. |
 
-## Phase gates
+## Initial phase gates
 
 Node v26.15.1, clean implementation commit `6c496195bf4742e52decea0ca0f31f64b918e3e7`, 2026-12-30 UTC. The combined tree contains all four plans. The two commands together cover the full check under the local verification rules.
 
@@ -25,3 +25,15 @@ Node v26.15.1, clean implementation commit `6c496195bf4742e52decea0ca0f31f64b918
 - `npm run test:cucumber` exited 0 at 15:04:58. The adapter profile passed 4,518 scenarios and 61,646 steps with seed 177232. The built-in profile passed 359 scenarios and 5,144 steps with seed 845907. Both passed all 32 hooks.
 
 Only planning Markdown changed after the implementation commit. No build input changed.
+
+## Follow-up validation
+
+| Plan | Requirement | Regression checks |
+| --- | --- | --- |
+| 19-05 | POPT-01 | features/plugin/browse-fixed-choice.feature distinguishes a command hook from an HTTP hook. The HTTP example failed before the fix. The 21 browser scenarios passed 276 steps. The operations pair checks the whole saved record after install, disable and reinstall. |
+| 19-06 | POPT-01, POPT-02 | features/plugin/option-form.feature reproduced a lost line on resize. The final six scenarios passed 107 steps. The paired tests check wrapping, paging, current height, control removal and masking. |
+
+Clean commit `5d994c0c4f3e9fe2dc028459ca13627d30d45c2a`, Node v26.15.1, 2026-12-30 UTC. The first combined check failed on three whole-record expectations at `44ea5e7ec`. The test correction passed its commit hook.
+
+- `TEST_CONCURRENCY=6 timeout 2400 npm run check:merge` exited 0 at 16:51:42. All static checks, unpaired tests, integration tests and direct coverage passed. The merged LCOV contains 574 records.
+- Two adapter attempts on that commit failed. Seven failures in the first run passed on focused retry. Three failed in the second run. The MCP setup timeout cleared on retry. Two reload scenarios still read a startup warning before the reload completed. The terminal driver now waits for Pi's completion message after issuing the reload command. The three state warnings, ordinary reload and MCP configuration passed all 50 steps together. The full gate must run again after this test change.
