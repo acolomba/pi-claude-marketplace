@@ -26,7 +26,7 @@ Feature: Plugin TUI operations
     Then the plugin picker is closed without a duplicate notice
     When the user runs "/claude:plugin list --installed" in the same terminal after closing the plugin picker
     When the user opens the plugin picker with "/claude:plugin browse" in pi's terminal
-    When the user presses "Right Right Right" in the plugin browser
+    When the user presses "Left Left" in the plugin browser
     Then the tab strip names "Messages (1)"
     Then the browser reports "✓ Enabled autoupdate for tools." and "[project]" without reload
     Then the "claude-plugins.json" file of the project scope declares these marketplaces:
@@ -98,8 +98,9 @@ Feature: Plugin TUI operations
     When the user presses "Space" while the browser works and sees "Still installing app. Wait for it to finish."
     When the user presses "Right" while the browser works and sees "Installing app…"
     When the user clicks "Changes applied. Reload now ^R" while the browser works and sees "Still installing app. Wait for it to finish."
-    When the user presses "Right" while the browser works and sees "Installing app…"
-    When the user presses "Right" while the browser works and sees "❯ Autoapply"
+    When the user presses "Left" while the browser works and sees "Installing app…"
+    When the user presses "Left" while the browser works and sees "❯ ○ app (available)  @tools  [project]"
+    When the user presses "Left" while the browser works and sees "❯ Autoapply"
     When the user presses "Down" while the browser works and sees "❯ Reload now"
     When the user presses "Enter" while the browser works and sees "Still installing app. Wait for it to finish."
     When the pending browser read finishes
@@ -169,7 +170,7 @@ Feature: Plugin TUI operations
       ❯ ○ lib (available)  @tools  [project]
       1\u20131 of 1   Changes applied. Reload now ^R
       """
-    When the user presses "Right Right Right" in the plugin browser
+    When the user presses "Left Left" in the plugin browser
     Then the tab strip names "Messages (1)"
     Then the plugin browser shows these rows:
       """
@@ -323,7 +324,7 @@ Feature: Plugin TUI operations
       """
     Then both scopes' declarations and staged files are unchanged
     Then the tab strip names "Messages (1)"
-    When the user presses "Right Right Enter" in the plugin browser
+    When the user presses "Left Left Left Enter" in the plugin browser
     Then the plugin browser shows these rows:
       """
       ‹ Message

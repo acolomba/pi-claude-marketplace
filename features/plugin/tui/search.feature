@@ -478,7 +478,7 @@ Feature: Plugin TUI search
       """
       No messages. Operation results appear here.
       """
-    When the user presses "Shift+Tab" in the plugin browser
+    When the user presses "Tab Tab Tab Tab" in the plugin browser
     Then the search field keeps "Search marketplaces…"
     When the user presses "Escape" in the plugin browser
     Then the plugin picker is closed without a duplicate notice

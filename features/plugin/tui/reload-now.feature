@@ -367,7 +367,7 @@ Feature: Plugin TUI reload now
       ✓ No unused dependencies to prune.
       Changes applied. Reload now ^R
       """
-    When the user presses "Escape Right Right" in the plugin browser
+    When the user presses "Escape Left Left Left" in the plugin browser
     Then the plugin browser shows these rows:
       """
       ❯ ✓ No unused dependencies to prune.  [project]
@@ -394,7 +394,7 @@ Feature: Plugin TUI reload now
       ❯ ● app (installed)  @tools  [project]
       1\u20131 of 1
       """
-    When the user presses "Right Right" in the plugin browser
+    When the user presses "Left Left Left" in the plugin browser
     Then the plugin browser shows these rows:
       """
       No messages. Operation results appear here.
