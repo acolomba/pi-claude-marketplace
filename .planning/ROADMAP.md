@@ -480,8 +480,8 @@ the same Inherit choice as the prototype’s Autoapply matrix.
 - [x] 07-09-PLAN.md — Show the production Pending plan and apply the selected scopes.
 
 **Wave 6** *(after the previous wave)*
-- [ ] 07-10-PLAN.md — Verify all six tabs and migrate the comparison journeys.
-- [ ] 07-11-PLAN.md — Handle diagnostics, changed plans, partial results, Retry and activation.
+- [x] 07-10-PLAN.md — Verify all six tabs and migrate the comparison journeys.
+- [x] 07-11-PLAN.md — Handle diagnostics, changed plans, partial results, Retry and activation.
 
 **Wave 7** *(after the previous wave)*
 - [ ] 07-12-PLAN.md — Audit scenario evidence and document Pending and Autoapply.

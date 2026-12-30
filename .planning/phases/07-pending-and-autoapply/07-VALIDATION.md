@@ -64,3 +64,7 @@ At `6db742e8b` with Node v26.15.1, `npm run check:merge` exited 0. Pending, Appl
 ## Wave 5 on 2026-12-29
 
 At `27e175f82` with Node v26.15.1, `npm run check:merge` exited 0. Pending, Apply, missing-config and browser Pending passed 99 adapter and 5 builtin scenarios. All three prototype cases matching the Pending title prefix passed. Logs are in `/var/tmp/pbt/review-07-w5-WIToHk`.
+
+## Wave 6 on 2026-12-29
+
+At `6996c5fe6` with Node v26.15.1, `npm run check:merge` exited 0. The first run found RM1 still opened Pending. Commit 6996c5fe6 fixed the route and all 18 frames matched. On rerun, Pending, Apply and 31 browser features passed 580 adapter and 29 builtin scenarios, 356 prototype checks and 40 comparison self-tests. Logs are in `/var/tmp/pbt/review-07-w6b-KJd0WO`.
