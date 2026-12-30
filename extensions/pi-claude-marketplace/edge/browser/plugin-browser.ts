@@ -1829,6 +1829,7 @@ export class PluginBrowser {
     this.scopes[this.tab] = scope;
     if (this.tab === "Pending") {
       this.markAction(this.position, idOf(current));
+      this.dropFrame();
     }
 
     this.position.offset = 0;

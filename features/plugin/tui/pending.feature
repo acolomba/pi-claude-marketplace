@@ -130,6 +130,28 @@ Feature: Plugin TUI pending
       | id        | enabled |
       | app@tools | false   |
 
+  Scenario: Apply waits until the browser displays the selected scope
+    Given a config in scope project and layer base, with these marketplaces:
+      | name  | source                    | autoupdate |
+      | tools | {home}/marketplaces/tools | false      |
+    Given a config in scope user and layer base, with these marketplaces:
+      | name  | source                    | autoupdate |
+      | spare | {home}/marketplaces/spare | false      |
+    Given the marketplace "tools" is published as a dir source
+    Given the marketplace "spare" is published as a dir source
+    When the user opens the plugin picker with "/claude:plugin browse" in pi's terminal
+    When the user presses "Right Right Right" in the plugin browser
+    # Send Ctrl+S and Enter together before Pi draws the Project plan.
+    When the user types "\u0013\u000d" in the plugin browser
+    Then the plugin browser shows these rows:
+      """
+      ❯ Apply Project changes
+      Add marketplace tools [project]
+      """
+    When the user presses "Enter" in the plugin browser
+    Then the installation record of the project scope holds the marketplace "tools" from its local directory
+    Then the user scope holds no marketplace record
+
   Scenario: Apply runs only the displayed scopes and refreshes the plan for both scopes
     Given the marketplace "tools" is published as a dir source
     Given the marketplace "tools" offers these plugins:

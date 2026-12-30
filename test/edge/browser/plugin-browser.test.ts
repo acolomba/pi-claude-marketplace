@@ -338,6 +338,44 @@ test("Pending reads once and filters scrolled changes without touching marks or 
   assert.deepEqual(view.calls, []);
 });
 
+for (const { keys, userRows, expected } of [
+  { keys: [scopeKey], userRows: ["Install lint@tools"], expected: "❯ Apply Project changes" },
+  {
+    keys: [scopeKey, scopeKey],
+    userRows: ["Install lint@tools"],
+    expected: "❯ Apply User changes",
+  },
+  {
+    keys: [scopeKey, scopeKey],
+    userRows: [],
+    expected: "No pending changes in User scope. Configuration edits appear here.",
+  },
+]) {
+  test("Enter waits until Pending shows " + expected, async () => {
+    // arrange
+    const sent: string[] = [];
+    const view = setup(undefined, {
+      readPending: () => Promise.resolve([pending("project"), pending("user", userRows)]),
+      applyPending(_scopes, args) {
+        sent.push(args);
+        return Promise.resolve({ lines: [], isError: false, reload: false });
+      },
+    });
+    await view.press(right, right, right);
+
+    // act
+    for (const key of [...keys, enter]) {
+      view.browser.handleInput(key);
+    }
+
+    const rows = view.screen().split("\n");
+
+    // assert
+    assert.equal(rows.includes(expected), true);
+    assert.deepEqual(sent, []);
+  });
+}
+
 test("Apply sends only the reviewed scope, refreshes the catalog and keeps activation separate", async () => {
   // arrange
   const plan = pending("project");
