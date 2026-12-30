@@ -523,16 +523,38 @@ async function openingError(cwd: string) {
   return capturedNotify.value;
 }
 
-test("TUI mode when loadMarketplaceEntries throws emits structured failure notification", async (t) => {
-  const { cwd } = await createHermeticScope(t, "load-err");
-  const { extensionRoot } = locationsFor("project", cwd);
-  await mkdir(extensionRoot, { recursive: true });
-  await writeFile(path.join(extensionRoot, "state.json"), "invalid json");
+for (const scope of ["project", "user"] as const) {
+  test(`reports corrupt ${scope} JSON without exposing its path or contents`, async (t) => {
+    // arrange
+    const { cwd } = await createHermeticScope(t, "load-err");
+    const { extensionRoot } = locationsFor(scope, cwd);
+    await mkdir(extensionRoot, { recursive: true });
+    await writeFile(path.join(extensionRoot, "state.json"), "private content");
 
+    // act
+    const message = await openingError(cwd);
+
+    // assert
+    assert.ok(message.includes(`(browse) [${scope}]`), message);
+    assert.equal(
+      message.split("cause: ").at(-1),
+      `Invalid JSON in state.json. Move it aside, then run /claude:plugin reset --scope ${scope} --keep-data.`,
+    );
+  });
+}
+
+test("retains the original diagnosis of other state read errors", async (t) => {
+  // arrange
+  const { cwd } = await createHermeticScope(t, "read-err");
+  const { extensionRoot } = locationsFor("user", cwd);
+  await mkdir(extensionRoot, { recursive: true });
+  await writeFile(path.join(extensionRoot, "state.json"), "[]");
+
+  // act
   const message = await openingError(cwd);
 
-  assert.ok(message.includes("(browse)"));
-  assert.ok(message.includes("cause:"));
+  // assert
+  assert.match(message, /cause: .*state\.json.*schema/u);
 });
 
 for (const [scope, kind, raw] of [

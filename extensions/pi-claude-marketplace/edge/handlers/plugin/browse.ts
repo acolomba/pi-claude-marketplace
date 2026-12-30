@@ -16,7 +16,7 @@ import {
   removalSourceKey,
 } from "../../../orchestrators/marketplace/removal-plan.ts";
 import {
-  invalidStoredSourceScope,
+  invalidStoredRecord,
   loadVisibleMarketplaces,
   recordedManifestPath,
   runWithGitAbortSignal,
@@ -1438,17 +1438,21 @@ export function makeBrowseHandler(
     try {
       marketplaces = await refresh();
     } catch (error: unknown) {
-      const scope = invalidStoredSourceScope(cwd, error);
+      const record = invalidStoredRecord(cwd, error);
+      const scope = record?.scope ?? "user";
+      const diagnosis = record?.invalidJson
+        ? `Invalid JSON in state.json. Move it aside, then run /claude:plugin reset --scope ${scope} --keep-data.`
+        : "Invalid marketplace source in state.json.";
       const failedRow: PluginFailedMessage = {
         status: "failed",
         name: "(browse)",
         reasons: [],
-        cause: scope ? new Error("Invalid marketplace source in state.json.") : (error as Error),
+        cause: record ? new Error(diagnosis) : (error as Error),
         severity: "error",
         needsReload: false,
       };
       notify(ctx, run, {
-        marketplaces: [{ name: "(browse)", scope: scope ?? "user", plugins: [failedRow] }],
+        marketplaces: [{ name: "(browse)", scope, plugins: [failedRow] }],
       });
       return;
     }

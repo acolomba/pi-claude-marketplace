@@ -17,7 +17,7 @@ import {
   crossScopeFlag,
   foldUnstageNotices,
   fsErrnoReason,
-  invalidStoredSourceScope,
+  invalidStoredRecord,
   marketplaceFailureRows,
   marketplaceInOtherScope,
   marketplaceNotAddedMessage,
@@ -29,6 +29,7 @@ import {
 } from "../../../extensions/pi-claude-marketplace/orchestrators/marketplace/shared.ts";
 import { locationsFor } from "../../../extensions/pi-claude-marketplace/persistence/locations.ts";
 import {
+  InvalidStateJsonError,
   InvalidStoredSourceError,
   saveState,
   STATE_SCHEMA_VERSION,
@@ -1909,9 +1910,13 @@ test("identifies the rejected source by its state root across both list reads", 
   );
 
   // act & assert
-  assert.equal(invalidStoredSourceScope(cwd, project), "project");
-  assert.equal(invalidStoredSourceScope(cwd, user), "user");
-  assert.equal(invalidStoredSourceScope(cwd, new Error(project.message)), undefined);
+  assert.deepEqual(invalidStoredRecord(cwd, project), { scope: "project", invalidJson: false });
+  assert.deepEqual(invalidStoredRecord(cwd, user), { scope: "user", invalidJson: false });
+  assert.deepEqual(
+    invalidStoredRecord(cwd, new InvalidStateJsonError(project.extensionRoot, new SyntaxError())),
+    { scope: "project", invalidJson: true },
+  );
+  assert.equal(invalidStoredRecord(cwd, new Error(project.message)), undefined);
 });
 
 test("loadVisibleMarketplaces preserves input record order in one selected scope", async (t) => {
