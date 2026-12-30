@@ -350,6 +350,7 @@ export async function readPassForScope(
   scope: Scope,
   cwd: string,
   mcpImplementation: ActiveMcpImplementation,
+  reviewed?: ReadonlyMap<Scope, PendingReview>,
 ): Promise<ScopeReadResult> {
   return readScopeLocked(
     reader,
@@ -387,6 +388,14 @@ export async function readPassForScope(
             ),
           ),
       });
+      if (reviewed) {
+        const accepted = reviewed.get(scope);
+        const current = await reviewScope(settled.preview, state, merged, locations);
+        if (!accepted || [...current.targets].some((target) => !accepted.targets.has(target))) {
+          return { plan: undefined, invalidOutcomes: [], reviewNeeded: true };
+        }
+      }
+
       const deferred = new Set(
         settled.deferredEnables.map((op) => `${op.plugin}@${op.marketplace}`),
       );
@@ -709,6 +718,7 @@ export interface ScopePassAccumulators {
 
 /** One scope's pass inputs; `mcpLoadStep` is optional. */
 export interface ScopePassInput extends ScopePassAccumulators {
+  readonly reviewed?: ReadonlyMap<Scope, PendingReview> | undefined;
   readonly reader: ReconcileStateReader;
   readonly scope: Scope;
   readonly cwd: string;
@@ -747,21 +757,28 @@ export async function openScopePass(input: ScopePassInput): Promise<ScopeReadRes
       input.scope,
       input.cwd,
       input.mcpImplementation,
+      input.reviewed,
     );
   } catch (err) {
     input.outcomes.push(readPassFailureOutcome(input.scope, err));
     return undefined;
   }
 
-  await runMcpLoadStep(
-    {
-      mcpLoadStep: input.mcpLoadStep,
-      scope: input.scope,
-      cwd: input.cwd,
-      notices: input.mcpLoadStepNotices,
-    },
-    input.outcomes,
-  );
+  if (readResult.reviewNeeded) {
+    return readResult;
+  }
+
+  if (!input.reviewed || readResult.invalidOutcomes.length === 0) {
+    await runMcpLoadStep(
+      {
+        mcpLoadStep: input.mcpLoadStep,
+        scope: input.scope,
+        cwd: input.cwd,
+        notices: input.mcpLoadStepNotices,
+      },
+      input.outcomes,
+    );
+  }
 
   if (readResult.invalidOutcomes.length > 0) {
     (input.configOutcomes ?? input.outcomes).push(...readResult.invalidOutcomes);

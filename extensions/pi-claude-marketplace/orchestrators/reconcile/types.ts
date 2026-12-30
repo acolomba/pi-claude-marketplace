@@ -441,6 +441,7 @@ export type McpLoadStep = (input: McpLoadStepInput) => Promise<void>;
  * mass-uninstall).
  */
 export interface ScopeReadResult {
+  readonly reviewNeeded?: true;
   readonly plan: ReconcilePlan | undefined;
   /** CFG-03 + state-load failure rows surfaced from the read pass. */
   readonly invalidOutcomes: readonly PerEntryOutcome[];

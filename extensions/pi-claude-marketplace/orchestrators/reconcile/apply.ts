@@ -168,9 +168,11 @@ import {
   openScopePass,
   readPassForScope,
   readPlainPlanForScope,
+  reviewScope,
   runScopeIsolated,
 } from "./read-pass.ts";
 import { RECONCILE_APPLIED_CONTEXT } from "./reconcile.messaging.ts";
+import { emptyReconcilePlan } from "./types.ts";
 
 import type { ScopedLocations } from "../../persistence/locations.ts";
 import type { ExtensionState, PluginInstallRecord } from "../../persistence/state-io.ts";
@@ -218,6 +220,7 @@ const APPLY_REPORT = { context: RECONCILE_APPLIED_CONTEXT, mcpConfigNotices: [] 
  * each run, so no two runs share one (T-04-48).
  */
 type ApplyRunOptions = ApplyReconcileOptions & {
+  reviewNeeded?: Scope;
   readonly transportContext: PluginTransportContext;
   /**
    * D-NBC-04 / RST-07: the reset rebuild installs each declared plugin as
@@ -256,8 +259,10 @@ async function applyMarketplaceRemoves(
 ): Promise<void> {
   for (const op of plan.marketplacesToRemove) {
     try {
+      const expected = opts.review?.scopes.get(op.scope)?.removals.get(op.marketplace);
       // eslint-disable-next-line no-await-in-loop -- each remove locks the scope (retries: 0)
       const result = await removeMarketplace({
+        ...(expected && { expected }),
         ctx: opts.ctx,
         run: opts.run,
         name: op.marketplace,
@@ -268,6 +273,10 @@ async function applyMarketplaceRemoves(
         notifications: { mode: "orchestrated" },
       });
       foldRemoveOutcome(result, op.scope, op.marketplace, outcomes);
+      if (expected && result.status === "failed" && result.reason === "concurrently updated") {
+        opts.reviewNeeded = op.scope;
+        return;
+      }
     } catch (err) {
       // AFILE-04: a removal that threw after its plugin cascades rewrote MCP
       // config files carries their notices; its cause is the original throw.
@@ -966,7 +975,7 @@ async function refreshTogglePlan(
   opts: ApplyRunOptions,
   toggles: TogglePlan,
   outcomes: PerEntryOutcome[],
-): Promise<TogglePlan> {
+): Promise<TogglePlan | undefined> {
   const plan = toggles.plan;
   let fresh: ScopeReadResult = { plan: undefined, invalidOutcomes: [] };
   await runScopeIsolated(plan.scope, outcomes, async () => {
@@ -975,10 +984,16 @@ async function refreshTogglePlan(
       plan.scope,
       opts.cwd,
       opts.run.softDeps.mcpImplementation,
+      opts.review?.scopes,
     );
   });
 
   outcomes.push(...fresh.invalidOutcomes);
+  if (opts.review && !fresh.plan) {
+    opts.reviewNeeded = plan.scope;
+    return undefined;
+  }
+
   return fresh.plan === undefined
     ? toggles
     : {
@@ -1401,6 +1416,10 @@ async function applyPlan(
   const plan = round1.plan;
   await applyPluginUninstalls(opts, plan, outcomes);
   await applyMarketplaceRemoves(opts, plan, outcomes);
+  if (opts.reviewNeeded) {
+    return round1;
+  }
+
   await applyMarketplaceAdds(opts, plan, outcomes);
   const installed = await applyPluginInstalls(opts, plan.pluginsToInstall, outcomes);
   const installedDisabled = await applyDeclaredDisabledInstalls(reader, opts, plan.scope, outcomes);
@@ -1408,6 +1427,10 @@ async function applyPlan(
     installed || installedDisabled
       ? await refreshTogglePlan(reader, opts, round1, outcomes)
       : round1;
+  if (!toggles) {
+    return round1;
+  }
+
   await applyToggleSteps(opts, toggles.plan, outcomes);
   const repairedMarketplaces = new Set(plan.marketplacesToAdd.map((op) => op.marketplace));
   outcomes.push(
@@ -2199,6 +2222,20 @@ async function judgeScopeAfterCascade(
     seeded,
   });
   const ops = enabledHolds(after, state, scope).filter((op) => !judged.refused.has(pluginKey(op)));
+  if (opts.review && ops.length) {
+    const current = await reviewScope(
+      { ...emptyReconcilePlan(scope), pluginsToDependencyDisable: ops },
+      state,
+      { marketplaces: {}, plugins: {} },
+      locations,
+    );
+    const accepted = opts.review.scopes.get(scope);
+    if ([...current.targets].some((target) => !accepted?.targets.has(target))) {
+      opts.reviewNeeded = scope;
+      return;
+    }
+  }
+
   addTrailing(ops, judged.refusedInstalls, judged.trailing);
 
   const enabledNow = Object.values(state.marketplaces).flatMap((mp) =>
@@ -2448,7 +2485,13 @@ async function applyReconcileWithReader(
   // IL-2 / RECON-04: the MCP load step's notices, then the single cascade
   // through RECONCILE_APPLIED_CONTEXT. An empty-and-clean pass sends
   // the apply-empty advisory instead (APL-01 / D-08).
-  if (!reportApplyPasses(opts, accumulators, APPLY_REPORT)) {
+  const reported = reportApplyPasses(opts, accumulators, APPLY_REPORT);
+  if (opts.reviewNeeded) {
+    opts.review?.onReviewNeeded(opts.reviewNeeded);
+    return;
+  }
+
+  if (!reported) {
     // AAP-02 / D-07: an autoapply load with nothing to change keeps the load's
     // silence (RECON-05); the advisory answers the command.
     if (opts.run.origin.kind !== "load") {
@@ -2475,6 +2518,7 @@ async function applyScopes(
     // runs before the plan is applied (`openScopePass`).
     // eslint-disable-next-line no-await-in-loop -- each scope's pass edits shared hooks routing
     const readResult = await openScopePass({
+      reviewed: opts.review?.scopes,
       ...accumulators,
       reader,
       scope,
@@ -2482,6 +2526,11 @@ async function applyScopes(
       mcpImplementation: opts.run.softDeps.mcpImplementation,
       mcpLoadStep: opts.mcpLoadStep,
     });
+    if (opts.review && (!readResult || readResult.reviewNeeded)) {
+      opts.reviewNeeded = scope;
+      return;
+    }
+
     if (readResult === undefined) {
       continue;
     }
@@ -2501,6 +2550,10 @@ async function applyScopes(
       // eslint-disable-next-line no-await-in-loop -- each scope's pass edits shared hooks routing
       await closeScopePass(scope, readResult, opts.cwd, opts.hooksRouting, outcomes);
       outcomes.push(...unreportedFailures(outcomes, convergeFailures));
+    }
+
+    if (opts.reviewNeeded) {
+      return;
     }
   }
 }
@@ -2528,6 +2581,10 @@ async function applyAndConverge(
     },
     sinks.outcomes,
   );
+  if (opts.reviewNeeded) {
+    return;
+  }
+
   await convergeScope(
     reader,
     restoreDeferredPin,

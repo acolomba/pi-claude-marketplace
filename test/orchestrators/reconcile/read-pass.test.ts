@@ -952,6 +952,63 @@ async function holdScopeLock(t: TestContext, locations: ScopedLocations): Promis
 }
 
 describe("openScopePass", () => {
+  test("returns a new marketplace removal for review before the MCP step", async (t) => {
+    // arrange
+    const scope = await createProjectScope(t, "open-review");
+    await seedRecordedState(scope);
+    await writeUnder(scope.project.baseConfigJsonPath, declaring({}));
+    const pass = accumulators();
+    const inputs: McpLoadStepInput[] = [];
+    const reviewed = { targets: new Set<string>(), layers: new Map(), removals: new Map() };
+    const request = {
+      ...pass,
+      reader,
+      scope: "project",
+      cwd: scope.cwd,
+      mcpImplementation: "adapter",
+      mcpLoadStep: recordingStep(inputs),
+    } as const;
+
+    // act
+    const result = await openScopePass({ ...request, reviewed: new Map([["project", reviewed]]) });
+    const missing = await openScopePass({ ...request, reviewed: new Map() });
+
+    // assert
+    assert.deepStrictEqual(inputs, []);
+    assert.deepStrictEqual(result, { plan: undefined, invalidOutcomes: [], reviewNeeded: true });
+    assert.deepStrictEqual(missing, result);
+    assert.deepStrictEqual(pass.outcomes, []);
+    assert.strictEqual(existsSync(path.join(scope.project.extensionRoot, ".state-lock")), false);
+  });
+
+  test("a reviewed scope with an invalid layer reports the failure before the MCP step", async (t) => {
+    // arrange
+    const scope = await createProjectScope(t, "review-invalid");
+    await seedRecordedState(scope);
+    await writeUnder(scope.project.localConfigJsonPath, "{");
+    const pass = accumulators();
+    const inputs: McpLoadStepInput[] = [];
+
+    // act
+    const result = await openScopePass({
+      ...pass,
+      reader,
+      scope: "project",
+      cwd: scope.cwd,
+      mcpImplementation: "adapter",
+      reviewed: new Map(),
+      mcpLoadStep: recordingStep(inputs),
+    });
+
+    // assert
+    assert.strictEqual(result, undefined);
+    assert.deepStrictEqual(inputs, []);
+    assert.deepStrictEqual(
+      pass.outcomes.map((row) => row.kind),
+      ["invalid-block"],
+    );
+  });
+
   test("D-PG10-25: a readable scope returns its read pass after the MCP load step ran", async (t) => {
     // arrange
     const scope = await createProjectScope(t, "open-readable");
