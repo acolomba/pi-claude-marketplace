@@ -138,6 +138,7 @@ test("executes a blocking hook through the portable process boundary", async (t)
     };
     const stdout = JSON.stringify({
       hookSpecificOutput: {
+        hookEventName: "PreToolUse",
         additionalContext: JSON.stringify(observation),
         permissionDecision: "allow",
       },
@@ -266,6 +267,7 @@ test("executes a blocking hook through the portable process boundary", async (t)
   const expectedAdditionalContext = JSON.stringify(expectedObservation);
   const expectedStdout = JSON.stringify({
     hookSpecificOutput: {
+      hookEventName: "PreToolUse",
       additionalContext: expectedAdditionalContext,
       permissionDecision: "allow",
     },
@@ -307,9 +309,9 @@ test("executes a blocking hook through the portable process boundary", async (t)
     },
     { category: true, context: true, text: true },
   );
-  assert.deepStrictEqual(timerDelays, [37_000, 42_000]);
-  assert.strictEqual(timerCallbacks.length, 2);
-  assert.strictEqual(timerHandles.length, 2);
+  assert.deepStrictEqual(timerDelays, [37_000, 42_000, 10_000]);
+  assert.strictEqual(timerCallbacks.length, 3);
+  assert.strictEqual(timerHandles.length, 3);
   assert.deepStrictEqual(timerUnrefHandles, timerHandles);
   assert.deepStrictEqual(timerClearHandles, timerHandles);
   assert.strictEqual(pendingTimerHandles.size, 0);
@@ -1607,7 +1609,7 @@ test("preserves chunk order within each stream and decodes split UTF-8", async (
   const processBoundary = observeSpawn(t, processChild);
   const entry = makeEntry(caseRoot);
   const stdout = Buffer.from(
-    '{"hookSpecificOutput":{"additionalContext":"first € last","permissionDecision":"ask","permissionDecisionReason":"review"}}',
+    '{"hookSpecificOutput":{"hookEventName":"PreToolUse","additionalContext":"first € last","permissionDecision":"ask","permissionDecisionReason":"review"}}',
     "utf8",
   );
   const euro = Buffer.from("€", "utf8");
@@ -2592,7 +2594,9 @@ test("blocks a hook that exits 1 whose JSON allows the call when onFailure is bl
     t,
     { command: "guard", onFailure: "block" },
     async (child) => {
-      child.stdout?.write('{"hookSpecificOutput":{"permissionDecision":"allow"}}');
+      child.stdout?.write(
+        '{"hookSpecificOutput":{"hookEventName":"PreToolUse","permissionDecision":"allow"}}',
+      );
       await child.close(1);
     },
   );
@@ -2814,7 +2818,7 @@ describe("PostCompact runs (D-BG-503)", () => {
       },
       outcome: {
         kind: "block",
-        reason: '[guard]: timed out; blocking because onFailure is "block"\nlate',
+        reason: '[guard]: timed out; blocking because onFailure is "block"',
         suppressOriginalPrompt: true,
         postCompactRun: {
           succeeded: false,
@@ -3148,7 +3152,7 @@ test("settles a hook that its own timeout ended with no failure (D-PG5-10)", asy
   assert.deepStrictEqual(hookOutcome, { kind: "noop" });
 });
 
-test("keeps the JSON system message of a hook that its timeout ended and that exits 1", async (t) => {
+test("discards the JSON system message of a hook that its timeout ended and that exits 1", async (t) => {
   // arrange
   t.mock.timers.enable({ apis: ["setTimeout"] });
 
@@ -3160,10 +3164,10 @@ test("keeps the JSON system message of a hook that its timeout ended and that ex
   });
 
   // assert
-  assert.deepStrictEqual(hookOutcome, { kind: "noop", systemMessage: "late" });
+  assert.deepStrictEqual(hookOutcome, { kind: "noop" });
 });
 
-test("keeps the JSON block of a hook that its timeout ended and that exits 1", async (t) => {
+test("discards the JSON block of a hook that its timeout ended and that exits 1", async (t) => {
   // arrange
   t.mock.timers.enable({ apis: ["setTimeout"] });
 
@@ -3175,7 +3179,7 @@ test("keeps the JSON block of a hook that its timeout ended and that exits 1", a
   });
 
   // assert
-  assert.deepStrictEqual(hookOutcome, { kind: "block", reason: "late" });
+  assert.deepStrictEqual(hookOutcome, { kind: "noop" });
 });
 
 test("keeps the exit-2 block of a hook with onFailure block", async (t) => {
@@ -4041,3 +4045,117 @@ test("D-FCH-02: the end of a foreground child's session leaves its running end h
   assert.strictEqual(outcome.kind, "block");
   assert.deepStrictEqual(processChild.killSignals, []);
 });
+
+test("stops reading ten seconds after exit when a descendant holds the pipes", async (t) => {
+  // arrange
+  t.mock.timers.enable({ apis: ["setTimeout"] });
+  let closedEarly = false;
+
+  // act
+  const outcome = await dispatchDriven(t, {}, async (child) => {
+    child.emitExit(0);
+    t.mock.timers.tick(9999);
+    closedEarly = child.stdout?.destroyed === true;
+    child.stdout?.write('{"decision":"block","reason":"last"}');
+    t.mock.timers.tick(1);
+    await child.close(2);
+  });
+
+  // assert
+  assert.strictEqual(closedEarly, false);
+  assert.deepStrictEqual(outcome, { kind: "block", reason: "last" });
+});
+
+test("reports a prompt timeout even if the child then reports a missing script", async (t) => {
+  // arrange
+  t.mock.timers.enable({ apis: ["setTimeout"] });
+
+  // act
+  const outcome = await dispatchDriven(
+    t,
+    { claudeEvent: "UserPromptSubmit", timeout: 1 },
+    async (child) => {
+      t.mock.timers.tick(1000);
+      child.stderr?.write(
+        "python3: can't open file '/x/gone.py': [Errno 2] No such file or directory",
+      );
+      await child.close(2);
+    },
+    { type: "input", text: "hello", source: "interactive" },
+  );
+
+  // assert
+  assert.deepStrictEqual(outcome, { kind: "noop", failure: { kind: "timeout", seconds: 1 } });
+});
+
+for (const { line, milliseconds } of [
+  { line: '{"async":true}', milliseconds: 15000 },
+  { line: '{"async":true,"asyncTimeout":125}', milliseconds: 125 },
+  { line: '{"async":true,"asyncTimeout":"oops"}', milliseconds: 15000 },
+]) {
+  test(`moves a split first line ${line} to the background with its own deadline`, async (t) => {
+    // arrange
+    t.mock.timers.enable({ apis: ["setTimeout"] });
+    const runtime = createHooksRuntime();
+    const root = await makeCaseRoot(t, "dispatch-background-");
+    const child = makeInjectedChild(t);
+    const boundary = observeSpawn(t, child);
+    const pi = mock<ExtensionAPI>({ exactParams: true, name: "extension api" });
+
+    // act
+    const pending = dispatchHookExec(
+      makeEntry(root, { timeout: 1 }),
+      { toolName: "bash", input: {} },
+      makeContext(root),
+      pi,
+      runtime,
+      { spawnImpl: boundary.spawnImpl, pidTableWriter: () => Promise.resolve() },
+    );
+    const call = await boundary.spawned;
+    child.stdout?.write(line.slice(0, 5));
+    child.stdout?.write(line.slice(5) + "\r\n");
+    const outcome = await pending;
+    t.mock.timers.tick(milliseconds - 1);
+    const early = [...child.killSignals];
+    t.mock.timers.tick(1);
+    await child.close(null, "SIGTERM");
+
+    // assert
+    assert.deepStrictEqual(outcome, { kind: "noop" });
+    assert.strictEqual(typeof call.options.env?.PI_CLAUDE_MARKETPLACE_REWAKE_DISPATCH, "string");
+    assert.strictEqual(boundary.calls.length, 1);
+    assert.deepStrictEqual(early, []);
+    assert.deepStrictEqual(child.killSignals, ["SIGTERM"]);
+    verify(pi);
+  });
+}
+
+for (const line of ["null", "true", "{}", '{"async":false}', "text"]) {
+  test(`keeps a hook in the foreground after the first line ${line}`, async (t) => {
+    // arrange
+    const runtime = createHooksRuntime();
+    const root = await makeCaseRoot(t, "dispatch-foreground-");
+    const child = makeInjectedChild(t);
+    const boundary = observeSpawn(t, child);
+    const pi = mock<ExtensionAPI>({ exactParams: true, name: "extension api" });
+
+    // act
+    const pending = dispatchHookExec(
+      makeEntry(root),
+      { toolName: "bash", input: {} },
+      makeContext(root),
+      pi,
+      runtime,
+      { spawnImpl: boundary.spawnImpl },
+    );
+    await boundary.spawned;
+    child.stdout?.write(line + "\n");
+    child.stdout?.write('{"async":true}\n');
+    child.stderr?.write("guard");
+    await child.close(2);
+
+    // assert
+    assert.deepStrictEqual(await pending, { kind: "block", reason: "guard", fromStderr: true });
+    verify(pi);
+  });
+}

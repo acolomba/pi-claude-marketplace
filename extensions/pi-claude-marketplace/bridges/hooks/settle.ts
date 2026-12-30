@@ -63,7 +63,6 @@ import {
   hookStoppedText,
 } from "./hook-labels.ts";
 import { classifyStopFailure } from "./payloads/stop-failure.ts";
-import { STOP_OVERRIDE_CAP, type HooksRuntime } from "./runtime.ts";
 
 import type { StopFailureErrorType } from "../../domain/components/hook-events.ts";
 import type {
@@ -83,6 +82,7 @@ import type { StopFailureEvent } from "./payloads/stop-failure.ts";
 import type { StopEvent } from "./payloads/stop.ts";
 import type { SubagentStopEvent } from "./payloads/subagent-stop.ts";
 import type { RoutingEntry } from "./routing-state.ts";
+import type { HooksRuntime } from "./runtime.ts";
 
 /**
  * Custom-message type of the hidden entry that carries the Stop hooks'
@@ -470,7 +470,7 @@ function stopFeedback(
 // that fails to show is debug-logged and never fails the settle.
 function showStopNotice(ctx: ExtensionContext, run: NotificationRun, notice: string): void {
   showStopNoticeWith(() => {
-    notifyHookNotice(ctx, run, notice);
+    notifyHookNotice(ctx, run, notice, "info");
   });
 }
 
@@ -510,10 +510,23 @@ export function showStopNotices(
     }
   }
 
+  for (const { entry, result } of outcomes) {
+    if (result.kind === "block") {
+      const reason = blockMessage(
+        result.reason,
+        hookDisplayName(entry.handlerDecl),
+        result.fromStderr === true,
+      );
+      showStopNoticeWith(() => {
+        notifyHookNotice(ctx, run, `${label} hook reported a problem\n${reason}`, "warning");
+      });
+    }
+  }
+
   for (const notice of failureNotices(lane.event, label, outcomes)) {
     showStopNoticeWith(() => {
       showHookNotice(runtime, notice, (text) => {
-        notifyHookNotice(ctx, run, text);
+        notifyHookNotice(ctx, run, text, "error");
       });
     });
   }
@@ -754,17 +767,9 @@ export async function runStopFailureEvent(
 }
 
 /**
- * STOP-07 bounded continuation bookkeeping shared by BOTH continuation lanes
- * -- a `block` continuation and an `additionalContext`-without-block
- * continuation (D-88-08, D-PG5-04). The first `STOP_OVERRIDE_CAP` blocking
- * outcomes continue; the next one does not and instead fires the one-shot
- * override-cap warning (guarded by `capNotifiedThisSession` so a later
- * continuation does not re-notify). Any continuation below the cap sets
- * `stopHookActive` -- the continuation is bridge-driven regardless of lane
- * (D-88-08). Returns whether the run continues. The cap is the T-88-02
- * livelock mitigation: an always-continuing hook, whether via block or
- * additionalContext, is bounded to 8 continuations then surfaced, never spun
- * unbounded and never suppressed without notice (transparency, D-88-01).
+ * Stop blocks and extra context count toward the same limit. The first
+ * continuation over the limit warns the user once per session. A limit of
+ * zero lets the hooks continue without a cap.
  */
 function continuesBounded(
   runtime: HooksRuntime,
@@ -774,7 +779,7 @@ function continuesBounded(
   const transition = runtime.recordStopReentry();
   if (transition.notifyCap) {
     try {
-      notifyStopHookOverrideCap(ctx, run, pluginId, STOP_OVERRIDE_CAP);
+      notifyStopHookOverrideCap(ctx, run, pluginId, runtime.stopBlockCap);
     } catch (err: unknown) {
       hookDebugLog(`settle: cap notification failed (${pluginId}): ${errorMessage(err)}`);
     }

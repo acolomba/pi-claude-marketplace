@@ -248,10 +248,10 @@ function destroyChildren(children: readonly ChildHarness[]): void {
 }
 
 function assertLaneParity(syncEnv: NodeJS.ProcessEnv, asyncEnv: NodeJS.ProcessEnv): void {
-  const asyncWithoutMarker = Object.fromEntries(
-    Object.entries(asyncEnv).filter(([key]) => key !== "PI_CLAUDE_MARKETPLACE_REWAKE_DISPATCH"),
-  );
-  assert.deepStrictEqual(asyncWithoutMarker, syncEnv);
+  const marker = "PI_CLAUDE_MARKETPLACE_REWAKE_DISPATCH";
+  assert.strictEqual(typeof syncEnv[marker], "string");
+  assert.notStrictEqual(syncEnv[marker], asyncEnv[marker]);
+  assert.deepStrictEqual({ ...syncEnv, [marker]: asyncEnv[marker] }, asyncEnv);
 }
 
 async function waitForPidTable(

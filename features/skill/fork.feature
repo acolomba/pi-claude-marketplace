@@ -1181,7 +1181,7 @@ Feature: Skill fork
       | tool result | write failed: Permission to use Write has been denied.                                                                     |
     Then the hooks show the user these messages:
       | severity | text                                                                    |
-      | info     | PreToolUse:Write hook error: Failed with non-blocking status code: boom |
+      | error    | PreToolUse:Write hook error: Failed with non-blocking status code: boom |
     Then the project has no file "out.txt"
 
   Scenario: A waiting fork that the user detaches goes on under its limits and runs its own end hooks

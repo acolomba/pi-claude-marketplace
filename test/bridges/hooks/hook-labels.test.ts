@@ -414,6 +414,20 @@ describe("postCompactLineText", () => {
 });
 
 describe("hookFailureText", () => {
+  test("a timeout names the hook and its time limit", () => {
+    // arrange
+    const hook = { ...FAILED_HOOK, command: "slow.sh" };
+
+    // act
+    const notice = hookFailureText("UserPromptSubmit", { kind: "timeout", seconds: 1 }, hook);
+
+    // assert
+    assert.strictEqual(
+      notice,
+      `UserPromptSubmit hook [slow.sh] timed out after 1s\nIts output was discarded. Raise the hook's "timeout" to allow more time.`,
+    );
+  });
+
   for (const [cause, reason] of [
     ["unavailable-input", "The hook input was unavailable"],
     ["unavailable-model", "No model is available"],
@@ -632,6 +646,12 @@ describe("hookFailureText", () => {
       label: "PreToolUse:Bash",
       failure: { kind: "spawn", error: "e".repeat(118) },
       text: `${SPAWN_HEAD}${"e".repeat(117)}…`,
+    },
+    {
+      name: "an invalid answer from a command that ran",
+      label: "UserPromptSubmit",
+      failure: { kind: "output", error: "Invalid JSON hook output" },
+      text: "UserPromptSubmit hook error: Invalid JSON hook output",
     },
     {
       name: "an exception in the runner with its error",

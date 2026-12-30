@@ -1777,11 +1777,8 @@ function scopeRootsSurfaceText(
 }
 
 /** The text as given, or nothing when it is empty. */
-function nonEmptyNotice(
-  text: string,
-  kind: ResolvedRawSurface["kind"],
-): NotifyArguments | undefined {
-  return text.length === 0 ? undefined : [text, RAW_SURFACE_SEVERITY[kind]];
+function nonEmptyNotice(text: string, severity: Severity): NotifyArguments | undefined {
+  return text.length === 0 ? undefined : [text, severity];
 }
 
 /**
@@ -1824,7 +1821,7 @@ export function formatRawSurface(
         ? undefined
         : [`${surface.header}\n\n${surface.lines.join("\n")}`, RAW_SURFACE_SEVERITY[surface.kind]];
     case "async-rewake-summary":
-      return nonEmptyNotice(surface.summary, surface.kind);
+      return nonEmptyNotice(surface.summary, RAW_SURFACE_SEVERITY[surface.kind]);
     case "stop-override-cap":
       // D-07: the cap arrives as data from the settle bridge.
       return [
@@ -1857,10 +1854,11 @@ export function formatRawSurface(
         RAW_SURFACE_SEVERITY[surface.kind],
       ];
     case "hook-notice":
+      return nonEmptyNotice(surface.text, surface.severity);
     case "fork-result":
       // D-CF5-14 / FMRUN-04: the producer composed the text and the seam made
       // it terminal-safe; it passes through as given.
-      return nonEmptyNotice(surface.text, surface.kind);
+      return nonEmptyNotice(surface.text, RAW_SURFACE_SEVERITY[surface.kind]);
     case "reload-started":
       // RELOADCMD-D1: Pi's terminal shows its own reload, and it rebuilds the chat
       // during the reload, so the text strategy adds nothing.

@@ -229,11 +229,13 @@
     {
       "id": "hook.behavior.missing-script-after-a-timeout",
       "capability": "Discards the output and the exit code of a hook that its time limit stopped, so the rule about a missing script does not count for it.",
-      "state": "open",
-      "requirement": "PHRN-07",
-      "note": "The extension applies that rule to a stopped `Stop`, `SubagentStop`, or `UserPromptSubmit` hook too, so the hook ends as if it had succeeded.",
+      "state": "shipped",
       "claudeCode": "2.1.358",
-      "source": "https://code.claude.com/docs/en/hooks#timeouts"
+      "source": "https://code.claude.com/docs/en/hooks#timeouts",
+      "scenarios": [
+        "features/hook/process.feature :: A timed out prompt hook that reports a missing script shows the timeout",
+        "features/hook/async.feature :: An async rewake hook that exits 2 after its deadline cannot wake the model"
+      ]
     },
     {
       "id": "hook.behavior.missing-script-does-not-block",
@@ -259,11 +261,15 @@
     {
       "id": "hook.behavior.notice-severity",
       "capability": "Shows each notice of a hook as an error, a warning, or an information, as its kind asks.",
-      "state": "open",
-      "requirement": "PHIO-09",
-      "note": "The extension shows every notice of a hook as an information.",
+      "state": "shipped",
       "claudeCode": "2.1.358",
-      "source": "https://code.claude.com/docs/en/hooks#exit-code-output"
+      "source": "https://code.claude.com/docs/en/hooks#exit-code-output",
+      "scenarios": [
+        "features/hook/messages.feature :: A prompt hook's system message is shown to the user and not sent to the model",
+        "features/hook/prompt-and-stop.feature :: Every blocking stop hook's reason reaches the model in one feedback message",
+        "features/hook/session-end.feature :: A SessionEnd hook that exits 1 shows its error and does not keep the next session from starting",
+        "features/hook/process.feature :: A timed out prompt hook that reports a missing script shows the timeout"
+      ]
     },
     {
       "id": "hook.behavior.one-bad-hook",
@@ -309,27 +315,32 @@
     {
       "id": "hook.behavior.prompt-timeout-notice",
       "capability": "Shows the user a notice when a `UserPromptSubmit` hook reaches its time limit, with the name of the hook and the limit.",
-      "state": "open",
-      "requirement": "PHIO-09",
+      "state": "shipped",
       "claudeCode": "2.1.358",
-      "source": "https://code.claude.com/docs/en/hooks#userpromptsubmit"
+      "source": "https://code.claude.com/docs/en/hooks#userpromptsubmit",
+      "scenarios": [
+        "features/hook/process.feature :: A timed out prompt hook that reports a missing script shows the timeout"
+      ]
     },
     {
       "id": "hook.behavior.session-end-does-not-wait-for-a-hook",
       "capability": "Ends the session on time when a `SessionEnd` hook ignores the signal to stop.",
-      "state": "open",
-      "requirement": "PHRN-07",
-      "note": "The extension stops such a hook by force only 5 seconds after the signal, and Pi waits for that.",
+      "state": "shipped",
       "claudeCode": "2.1.358",
-      "source": "https://code.claude.com/docs/en/hooks#sessionend-input"
+      "source": "https://code.claude.com/docs/en/hooks#sessionend-input",
+      "scenarios": [
+        "features/hook/session-end.feature :: A SessionEnd hook that ignores SIGTERM cannot delay the next session"
+      ]
     },
     {
       "id": "hook.behavior.session-end-error-notice",
       "capability": "Shows the user an error when a `SessionEnd` hook exits with a code other than 0 and 2.",
-      "state": "open",
-      "requirement": "PHIO-09",
+      "state": "shipped",
       "claudeCode": "2.1.358",
-      "source": "https://code.claude.com/docs/en/hooks#other-exit-codes"
+      "source": "https://code.claude.com/docs/en/hooks#other-exit-codes",
+      "scenarios": [
+        "features/hook/session-end.feature :: A SessionEnd hook that exits 1 shows its error and does not keep the next session from starting"
+      ]
     },
     {
       "id": "hook.behavior.session-end-time-limit",
@@ -378,10 +389,12 @@
     {
       "id": "hook.behavior.stop-block-notice",
       "capability": "Shows the user a notice with the reason when a `Stop` hook keeps the model working.",
-      "state": "open",
-      "requirement": "PHIO-09",
+      "state": "shipped",
       "claudeCode": "2.1.358",
-      "source": "binary:hook blocking error from command"
+      "source": "binary:hook blocking error from command",
+      "scenarios": [
+        "features/hook/prompt-and-stop.feature :: Every blocking stop hook's reason reaches the model in one feedback message"
+      ]
     },
     {
       "id": "hook.behavior.two-plugins-with-one-manifest-name",
@@ -416,10 +429,12 @@
     {
       "id": "hook.behavior.wait-for-open-output",
       "capability": "Waits at most 10 seconds for a hook whose process has ended while a program that it started still holds its output open.",
-      "state": "open",
-      "requirement": "PHRN-07",
+      "state": "shipped",
       "claudeCode": "2.1.358",
-      "source": "https://code.claude.com/docs/en/hooks#hooks-that-start-a-background-process"
+      "source": "https://code.claude.com/docs/en/hooks#hooks-that-start-a-background-process",
+      "scenarios": [
+        "features/hook/process.feature :: A hook that exits with its output open holds the turn for at most ten seconds"
+      ]
     },
     {
       "id": "hook.exit.ConfigChange",

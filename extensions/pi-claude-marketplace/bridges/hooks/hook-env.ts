@@ -18,7 +18,8 @@ import {
 } from "../../domain/user-config.ts";
 import { assertPathInside } from "../../shared/path-safety.ts";
 import { claudeSessionEnvFor } from "../../shared/session-env.ts";
-import { withoutRemovedVariables } from "../../shared/subprocess-env.ts";
+
+import { inheritedHookEnv } from "./hook-credentials.ts";
 
 import type { ClaudeEffort } from "../../domain/argument-substitution.ts";
 import type { ScopedLocations } from "../../persistence/locations.ts";
@@ -129,7 +130,7 @@ export async function prepareHookEnv(
   const pluginData = await pluginDataOf(entry, vars, loc);
 
   const env: NodeJS.ProcessEnv = {
-    ...withoutRemovedVariables(process.env),
+    ...inheritedHookEnv(process.env),
     CLAUDE_PROJECT_DIR: vars.projectDir,
     CLAUDE_PLUGIN_ROOT: vars.pluginRoot,
     CLAUDE_PLUGIN_DATA: pluginData,

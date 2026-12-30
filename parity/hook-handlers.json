@@ -114,10 +114,15 @@
       "limits": [
         {
           "text": "Pi's Bash tool, and the programs that the model starts with it, still get these variables. Claude Code removes them there too.",
-          "requirement": "PENF-03"
+          "gap": {
+            "package": "@earendil-works/pi-coding-agent",
+            "version": "1.11.0",
+            "missing": "An extension cannot filter the environment of the built-in Bash tool for each call through a tool event.",
+            "read": "dist/core/tools/bash.js, resolveSpawnContext and createLocalShellOperations"
+          }
         }
       ],
-      "note": "Removed are every name that begins with `OTEL_`, and `CLAUDE_CODE_OAUTH_TOKEN`, `CLAUDE_CODE_OAUTH_TOKEN_FILE_DESCRIPTOR`, `CLAUDE_CODE_API_KEY_FILE_DESCRIPTOR`, `CLAUDE_CODE_WEBSOCKET_AUTH_FILE_DESCRIPTOR`, `CCR_AGENT_PROXY_TOKEN_FILE_DESCRIPTOR`, and `CLAUDE_TRUSTED_DEVICE_TOKEN`. Claude Code also removes the names with which it controls its own process. They hold no secret, and a hook still sees them here.",
+      "note": "Removed are every name that begins with `OTEL_`, and `CLAUDE_CODE_OAUTH_TOKEN`, `CLAUDE_CODE_OAUTH_TOKEN_FILE_DESCRIPTOR`, `CLAUDE_CODE_API_KEY_FILE_DESCRIPTOR`, `CLAUDE_CODE_WEBSOCKET_AUTH_FILE_DESCRIPTOR`, `CCR_AGENT_PROXY_TOKEN_FILE_DESCRIPTOR`, and `CLAUDE_TRUSTED_DEVICE_TOKEN`. Hooks also lose Pi's `ANTHROPIC_OAUTH_TOKEN`. Claude Code also removes the names with which it controls its own process. They hold no secret, and a hook still sees them here.",
       "claudeCode": "2.1.358",
       "source": "https://code.claude.com/docs/en/hooks#environment-variables-a-hook-inherits"
     },
@@ -151,17 +156,23 @@
     {
       "id": "hook.behavior.windows-default-shell",
       "capability": "Runs a hook with no `shell` in Git Bash on Windows, and in PowerShell when Git Bash is not installed.",
-      "state": "open",
-      "requirement": "PHRN-08",
+      "state": "shipped",
+      "scenarios": [
+        "features/hook/shells.feature :: A hook with no shell on Windows with Git Bash runs bash",
+        "features/hook/shells.feature :: A hook with no shell on Windows without Git Bash runs powershell"
+      ],
+      "note": "These scenarios need Windows. They run separately on computers with and without Git Bash.",
       "claudeCode": "2.1.358",
       "source": "https://code.claude.com/docs/en/hooks#exec-form-and-shell-form"
     },
     {
       "id": "hook.behavior.windows-without-git-bash",
       "capability": "Blocks the tool call when a `PreToolUse` hook with no `shell` fails on Windows without Git Bash, because a guard written for Bash cannot be trusted there.",
-      "state": "open",
-      "requirement": "PHRN-08",
-      "note": "The requirement covers the shell that runs the hook. That a failure blocks the call follows from the same choice.",
+      "state": "shipped",
+      "scenarios": [
+        "features/hook/shells.feature :: A failed PreToolUse command on Windows without Git Bash blocks the tool call"
+      ],
+      "note": "The Windows scenario needs a computer without Git Bash. An explicit `onFailure` still takes precedence.",
       "claudeCode": "2.1.358",
       "source": "https://code.claude.com/docs/en/hooks#failed-hooks-on-windows-without-git-bash"
     },
@@ -274,7 +285,7 @@
       "capability": "Starts the PowerShell of a hook by the rules for scripts that the computer has, when it is set to `1`. Without it, Claude Code starts PowerShell with `-ExecutionPolicy Bypass`.",
       "state": "open",
       "requirement": "PLDG-09",
-      "note": "Proposed: deferred. A hook that names PowerShell waits itself (`hook.handler.command.shell.powershell`), and this extension passes no execution policy to PowerShell today.",
+      "note": "Proposed: deferred. The hook launcher leaves the execution policy of PowerShell in place, whatever the variable says.",
       "claudeCode": "2.1.358",
       "source": "https://code.claude.com/docs/en/env-vars#variables"
     },
@@ -299,10 +310,12 @@
     {
       "id": "hook.env.CLAUDE_CODE_SESSIONEND_HOOKS_TIMEOUT_MS",
       "capability": "Lets the user give the `SessionEnd` hooks more or less time than the usual 1.5 seconds.",
-      "state": "open",
-      "requirement": "PHRN-07",
+      "state": "shipped",
       "claudeCode": "2.1.358",
-      "source": "https://code.claude.com/docs/en/env-vars#variables"
+      "source": "https://code.claude.com/docs/en/env-vars#variables",
+      "scenarios": [
+        "features/hook/session-end.feature :: A SessionEnd hook gets the extra time the user sets"
+      ]
     },
     {
       "id": "hook.env.CLAUDE_CODE_SESSION_ATTENDED",
@@ -326,26 +339,32 @@
     {
       "id": "hook.env.CLAUDE_CODE_SHELL_PREFIX",
       "capability": "Puts a command of the user before each shell command of a hook, for example to write a log of what ran.",
-      "state": "open",
-      "requirement": "PENF-03",
+      "state": "shipped",
+      "scenarios": [
+        "features/hook/shells.feature :: The shell prefix receives the whole command as one argument"
+      ],
+      "note": "The prefix receives one argument with the whole shell command. PowerShell and commands with an `args` list run directly.",
       "claudeCode": "2.1.358",
       "source": "https://code.claude.com/docs/en/env-vars#variables"
     },
     {
       "id": "hook.env.CLAUDE_CODE_STOP_HOOK_BLOCK_CAP",
       "capability": "Lets the user choose how many times in a row a `Stop` hook can keep the session going. The usual number is 8, and `0` takes the limit away.",
-      "state": "open",
-      "requirement": "PHRN-07",
-      "note": "The number is always 8 here.",
+      "state": "shipped",
       "claudeCode": "2.1.358",
-      "source": "https://code.claude.com/docs/en/env-vars#variables"
+      "source": "https://code.claude.com/docs/en/env-vars#variables",
+      "scenarios": [
+        "features/hook/prompt-and-stop.feature :: The Stop block cap lets the first block continue and overrides the second"
+      ]
     },
     {
       "id": "hook.env.CLAUDE_CODE_SUBPROCESS_ENV_SCRUB",
       "capability": "Lets the user keep credentials out of the environment of hooks, so a script of a plugin cannot read them.",
-      "state": "open",
-      "requirement": "PENF-03",
-      "note": "The requirement covers the hooks. For other commands the variable has no effect here either.",
+      "state": "shipped",
+      "scenarios": [
+        "features/hook/shells.feature :: The environment scrub removes credentials and keeps the registry address"
+      ],
+      "note": "The filter applies to variables a hook inherits from Pi. It leaves GitHub tokens and proxy settings in place and removes credentials from package registry URLs. It cannot detect every secret.",
       "claudeCode": "2.1.358",
       "source": "https://code.claude.com/docs/en/env-vars#what-the-subprocess-environment-scrub-removes"
     },
@@ -602,7 +621,8 @@
       "state": "shipped-with-limit",
       "scenarios": [
         "features/hook/async.feature :: A plain async hook goes on running after the prompt that started it",
-        "features/hook/async.feature :: A plain async hook's answer reaches the model's next call and never the user"
+        "features/hook/async.feature :: A plain async hook's answer reaches the model's next call and never the user",
+        "features/hook/async.feature :: An async hook keeps the system message when the context has the wrong type"
       ],
       "limits": [
         {
@@ -649,18 +669,13 @@
     {
       "id": "hook.handler.command.onFailure",
       "capability": "Decides what a failed hook does: `block` stops the action as exit code 2 does, and `continue` lets it go on.",
-      "state": "shipped-with-limit",
+      "state": "shipped",
       "scenarios": [
         "features/hook/failures.feature :: A failing prompt hook with onFailure block stops the prompt",
         "features/hook/failures.feature :: A failing prompt hook without onFailure lets the prompt through and shows its error",
         "features/hook/tool-use.feature :: A PreToolUse hook that fails with onFailure block shows the model Claude Code's message",
-        "features/hook/failures.feature :: A failing prompt hook with onFailure continue lets the prompt through and shows its error"
-      ],
-      "limits": [
-        {
-          "text": "Output that is JSON but breaks the schema of the event is not counted as a failure.",
-          "requirement": "PHIO-07"
-        }
+        "features/hook/failures.feature :: A failing prompt hook with onFailure continue lets the prompt through and shows its error",
+        "features/hook/answers.feature :: A prompt guard blocks when its answer fails validation"
       ],
       "note": "A misspelled value acts as `block` here, and Claude Code refuses such a hook (D-RG17-13).",
       "claudeCode": "2.1.358",
@@ -708,19 +723,11 @@
     {
       "id": "hook.handler.command.shell",
       "capability": "Chooses the shell that runs the command: `bash` means Git Bash on Windows and `sh` on macOS and Linux, and `powershell` means PowerShell.",
-      "state": "shipped-with-limit",
+      "state": "shipped",
       "scenarios": [
-        "features/hook/process.feature :: A command hook runs its command in the shell <shell> that its shell field names"
-      ],
-      "limits": [
-        {
-          "text": "On macOS and Linux, `bash` starts `bash` and not `sh`, so the hook fails on a computer with no `bash`.",
-          "requirement": "PHRN-08"
-        },
-        {
-          "text": "On Windows, `bash` starts the first `bash` on the `PATH`, which can be another one than Git Bash.",
-          "requirement": "PHRN-08"
-        }
+        "features/hook/process.feature :: A command hook runs its command in the shell <shell> that its shell field names",
+        "features/hook/shells.feature :: A hook that selects powershell runs pwsh on a Unix host",
+        "features/hook/shells.feature :: A hook with no shell on Windows with Git Bash runs bash"
       ],
       "note": "`powershell` has its own row. The path of a shell, such as `/bin/bash`, works here too. Claude Code takes only the two words.",
       "claudeCode": "2.1.358",
@@ -729,9 +736,11 @@
     {
       "id": "hook.handler.command.shell.powershell",
       "capability": "Runs the command of the hook in PowerShell, whatever the default shell of the computer is.",
-      "state": "open",
-      "requirement": "PHRN-08",
-      "note": "The word itself is started as a program. On macOS and Linux PowerShell is named `pwsh`, so the hook does not start there. On Windows it can start, and no scenario shows it.",
+      "state": "shipped",
+      "scenarios": [
+        "features/hook/shells.feature :: A hook that selects powershell runs pwsh on a Unix host"
+      ],
+      "note": "The scenario uses a stand-in for `pwsh`. On Windows the launcher looks for PowerShell 7 and falls back to Windows PowerShell.",
       "claudeCode": "2.1.358",
       "source": "https://code.claude.com/docs/en/hooks#command-hook-fields"
     },

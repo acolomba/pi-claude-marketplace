@@ -57,6 +57,10 @@ function plainRun(facts: HookExitFacts, answer: HookExecResult): PostCompactRun 
     return { succeeded: false, output: facts.stderr };
   }
 
+  if (answer.kind === "noop" && answer.failure?.kind === "output") {
+    return { succeeded: false, output: answer.failure.error };
+  }
+
   const succeeded = facts.exitCode === 0;
   if (answer.kind === "block" && answer.fromStderr !== true) {
     return { succeeded, output: answer.reason ?? facts.stderr };

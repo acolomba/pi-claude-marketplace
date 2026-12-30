@@ -65,8 +65,8 @@ Feature: Hook agent tool
     When the user prompts "Ask the reviewer to check the README."
     Then the hooks show the user these messages:
       | severity | text                                                                                |
-      | info     | SubagentStart:demo:reviewer hook error: HTTP 500 from http://{http hook host}/audit |
-      | info     | SubagentStart:demo:reviewer hook error: HTTP 503 from http://{http hook host}/guard |
+      | error    | SubagentStart:demo:reviewer hook error: HTTP 500 from http://{http hook host}/audit |
+      | error    | SubagentStart:demo:reviewer hook error: HTTP 503 from http://{http hook host}/guard |
     Then the model call 2 receives these messages:
       | role | text                    |
       | user | task Review the README. |

@@ -419,4 +419,4 @@ Feature: Hook agent outcomes
     Then the project file "marker" has the text "ran" after a tool hook
     Then the hooks show the user these messages:
       | severity | text                                                                                                                         |
-      | info     | PreToolUse:Bash hook error: demo@fixtures agent hook: The agent could not be registered. The hook did not check this action. |
+      | error    | PreToolUse:Bash hook error: demo@fixtures agent hook: The agent could not be registered. The hook did not check this action. |

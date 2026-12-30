@@ -2549,7 +2549,7 @@ describe("resolveRawSurface", () => {
     { kind: "usage-info", usage: "usage: add <https://user:tok@host/o/r>" },
     { kind: "async-rewake-summary", summary: "rewake with Bearer abc" },
     { kind: "stop-override-cap", pluginId: "alpha@official", cap: 8 },
-    { kind: "hook-notice", text: "UserPromptSubmit says: token Bearer abc" },
+    { kind: "hook-notice", severity: "info", text: "UserPromptSubmit says: token Bearer abc" },
     { kind: "fork-result", name: "/skill:demo-fork", text: "token Bearer abc" },
     { kind: "reload-started" },
     { kind: "state-generation-skipped", scope: "user", found: "3" },

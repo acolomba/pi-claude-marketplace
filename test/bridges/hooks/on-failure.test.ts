@@ -2,6 +2,7 @@ import assert from "node:assert/strict";
 import { describe, test } from "node:test";
 
 import {
+  isBrokenJson,
   onFailureBlock,
   type HookExitFacts,
 } from "../../../extensions/pi-claude-marketplace/bridges/hooks/on-failure.ts";
@@ -64,6 +65,26 @@ function observeDebug(t: import("node:test").TestContext): string[] {
   return lines;
 }
 
+describe("isBrokenJson", () => {
+  for (const [stdout, broken] of [
+    ['{"x":1}\n{"continue":true}', true],
+    [" {not json}\n", true],
+    ['{"x":1}\n{not json}', true],
+    ['{"x":true}\n\n{"y":true}\n', false],
+    ['{"continue":true}', false],
+    ["all good", false],
+    [" {not json\n", false],
+  ] as const) {
+    test(`recognizes ${JSON.stringify(stdout)} as ${broken ? "broken" : "valid"} output`, () => {
+      // act
+      const result = isBrokenJson(stdout);
+
+      // assert
+      assert.strictEqual(result, broken);
+    });
+  }
+});
+
 describe("onFailureBlock with onFailure block", () => {
   const entry = guardEntry({ onFailure: "block" });
 
@@ -72,16 +93,9 @@ describe("onFailureBlock with onFailure block", () => {
       name: "a hook that cannot start",
       facts: { ...CLEAN_EXIT, startFailed: true, exitCode: null },
     },
+
     { name: "exit code 1", facts: { ...CLEAN_EXIT, exitCode: 1 } },
     { name: "an exit with no code", facts: { ...CLEAN_EXIT, exitCode: null } },
-    {
-      name: "stdout that starts and ends a JSON object and does not parse",
-      facts: { ...CLEAN_EXIT, stdout: " {not json}\n" },
-    },
-    {
-      name: "JSON lines mixed with a broken line",
-      facts: { ...CLEAN_EXIT, stdout: '{"continue":true}\n{not json}' },
-    },
   ] as const) {
     test(`blocks with upstream's failed message for ${name}`, () => {
       // act
@@ -95,6 +109,24 @@ describe("onFailureBlock with onFailure block", () => {
       });
     });
   }
+
+  test("blocks an answer that failed validation even on exit zero", () => {
+    // arrange
+    const facts = { ...CLEAN_EXIT, stdout: '{"reason":42}' };
+
+    // act
+    const block = onFailureBlock(entry, facts, {
+      kind: "noop",
+      failure: { kind: "output", error: "invalid" },
+    });
+
+    // assert
+    assert.deepStrictEqual(block, {
+      kind: "block",
+      reason: FAILED_REASON,
+      suppressOriginalPrompt: true,
+    });
+  });
 
   test("says timed out for a hook that exits 0 after its timeout fired", () => {
     // act
@@ -148,6 +180,7 @@ describe("onFailureBlock with onFailure block", () => {
   });
 
   for (const { name, facts } of [
+    { name: "exit 0 with a decision", facts: { ...CLEAN_EXIT, stdout: '{"decision":"approve"}' } },
     { name: "exit 0 with valid JSON", facts: { ...CLEAN_EXIT, stdout: '{"continue":true}' } },
     { name: "exit 0 with plain text", facts: { ...CLEAN_EXIT, stdout: "all good" } },
     {
@@ -156,7 +189,7 @@ describe("onFailureBlock with onFailure block", () => {
     },
     {
       name: "exit 0 with JSON lines",
-      facts: { ...CLEAN_EXIT, stdout: '{"continue":true}\n\n{"suppressOutput":true}\n' },
+      facts: { ...CLEAN_EXIT, stdout: '{"x":true}\n\n{"y":true}\n' },
     },
     { name: "exit 2", facts: { ...CLEAN_EXIT, exitCode: 2 } },
   ] as const) {
@@ -466,5 +499,37 @@ describe("onFailureBlock for the exit 2 of a missing script (D-PG5-09)", () => {
 
     // assert
     assert.strictEqual(block, undefined);
+  });
+});
+
+test("a Windows guard without Git Bash blocks a tool on failure", () => {
+  // arrange
+  const entry = guardEntry({}, "PreToolUse");
+  const failure = { ...CLEAN_EXIT, blockWithoutBash: true, exitCode: 1 };
+
+  // act
+  const block = onFailureBlock(entry, failure, NOOP);
+
+  // assert
+  assert.deepStrictEqual(block, {
+    kind: "block",
+    reason: `[${COMMAND}]: failed; blocking because Git Bash wasn't found, so only exit code 0 or 2 counts as this hook's verdict.\nboom`,
+    suppressOriginalPrompt: true,
+  });
+});
+
+test("explains why a Windows guard that prints its command did not run", () => {
+  // arrange
+  const entry = guardEntry({}, "PreToolUse");
+  const failure = { ...CLEAN_EXIT, blockWithoutBash: true, exitCode: 127, stderr: "" };
+
+  // act
+  const block = onFailureBlock(entry, failure, NOOP);
+
+  // assert
+  assert.deepStrictEqual(block, {
+    kind: "block",
+    reason: `[${COMMAND}]: failed; blocking because Git Bash wasn't found, so only exit code 0 or 2 counts as this hook's verdict. The hook ended with exit code 127. If its command is only quoted strings, PowerShell started no program.`,
+    suppressOriginalPrompt: true,
   });
 });

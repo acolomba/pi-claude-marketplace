@@ -9,8 +9,8 @@
 // `display: false` matching Claude Code's <system-reminder> semantic: an idle
 // Pi starts a turn with it, and a running turn reads it at its next turn
 // boundary (D-BG-201, D-BG-202). An asyncRewake child is stopped at its
-// timeout; a plain async child has no timer and runs until it ends, a reload,
-// or the next start (D-PG5-17).
+// timeout. A declared async hook runs until it ends, a reload, or the next
+// start (D-PG5-17). A child that requested async on stdout has its own deadline.
 //
 // This is one of exactly FIVE sanctioned `node:child_process` import
 // sites in the extension tree (closed-set whitelist at
@@ -76,7 +76,12 @@ import {
 } from "../session-start-context.ts";
 import { planSpawn, serializeWithTruncation } from "../spawn-helpers.ts";
 import { startErrorText } from "../start-error.ts";
-import { ceilingBound, collectStreamText, type StreamTextBound } from "../stream-text.ts";
+import {
+  ceilingBound,
+  collectStreamText,
+  type StreamTextBound,
+  type StreamText,
+} from "../stream-text.ts";
 import { resolveTimeoutSeconds } from "../timeout.ts";
 import {
   buildTranslationContext,
@@ -108,7 +113,7 @@ import type { ChildJournalOwner, HooksRuntime, HooksRuntimeChildEntry } from "..
  * orphan-reap pass can probe `/proc/<pid>/environ` on Linux and refuse
  * to SIGKILL a stranger process that may have inherited a recycled pid.
  */
-const MARKER_ENV = "PI_CLAUDE_MARKETPLACE_REWAKE_DISPATCH" as const;
+export const MARKER_ENV = "PI_CLAUDE_MARKETPLACE_REWAKE_DISPATCH" as const;
 const MAX_CHILD_JOURNAL_BYTES = 1024 * 1024;
 const MAX_CHILD_JOURNAL_ROWS = 4096;
 const MAX_CHILD_JOURNALS_SCANNED = 1024;
@@ -303,6 +308,67 @@ export interface SpawnDeps {
   readonly saveHookOutput?: typeof saveHookOutput;
 }
 
+export interface HookIdentity {
+  readonly capturedGeneration: number;
+  readonly sessionId: string;
+  readonly dispatchId: string;
+}
+
+interface HookLaunch extends HookIdentity {
+  readonly start: () => ChildProcess | undefined;
+  readonly label: string;
+  readonly stdinJson: string;
+}
+
+export interface RunningHook extends HookIdentity {
+  readonly child: ChildProcess;
+  readonly stdout: StreamText;
+  readonly stderr: StreamText;
+  readonly seconds: number;
+}
+
+async function prepareLaunch(
+  runtime: HooksRuntime,
+  entry: RoutingEntry,
+  event: unknown,
+  ctx: ExtensionContext,
+  loc: ScopedLocations,
+  deps: SpawnDeps,
+): Promise<HookLaunch> {
+  const spawnImpl = deps.spawnImpl ?? spawn;
+  const dispatchId = (deps.dispatchId ?? randomUUID)();
+  const capturedGeneration = runtime.currentGeneration();
+  const identity = runtime.childIdentityFor(ctx.sessionManager.getSessionId());
+  const transCtx = buildTranslationContext(ctx, childHookIdentityOf(identity));
+  const stdinPayload = buildPayload(entry.claudeEvent, event, transCtx);
+  const env = await prepareAsyncEnv(entry, transCtx, loc, dispatchId);
+  const plan = planSpawn(entry, hookPathVars(entry, transCtx, loc));
+
+  return {
+    dispatchId,
+    capturedGeneration,
+    sessionId: transCtx.ownSessionId,
+    stdinJson: serializeWithTruncation(stdinPayload),
+    label: rewakeLabel(entry.claudeEvent, stdinPayload),
+    start() {
+      try {
+        return spawnImpl(plan.command, [...plan.args], {
+          cwd: env.CLAUDE_PROJECT_DIR,
+          env,
+          stdio: ["pipe", "pipe", "pipe"],
+          shell: plan.shell,
+          detached: process.platform !== "win32",
+        });
+      } catch (err) {
+        hookDebugLog(
+          `async-rewake: spawn threw (${entry.pluginId}/${entry.claudeEvent}): ${startErrorText(entry, err)}`,
+        );
+        return undefined;
+      }
+    },
+  };
+}
+
 /**
  * EXEC-05 / HOOK-06 / D-62-01 spawn + register seam. Resolves once the
  * in-memory entry is recorded AND the PID-table write has been issued;
@@ -329,92 +395,49 @@ export async function spawnAndRegister(
   ctx: ExtensionContext,
   pi: ExtensionAPI,
   loc: ScopedLocations,
-  deps: SpawnDeps = {},
+  deps: SpawnDeps & { readonly running?: RunningHook } = {},
 ): Promise<boolean> {
-  const spawnImpl = deps.spawnImpl ?? spawn;
-  const makeDispatchId = deps.dispatchId ?? (() => randomUUID());
+  const { running } = deps;
   const pidTableWriter = deps.pidTableWriter ?? writePidTable;
 
   try {
-    const dispatchId = makeDispatchId();
-    const capturedGeneration = runtime.currentGeneration();
-    const identity = runtime.childIdentityFor(ctx.sessionManager.getSessionId());
-    const transCtx = buildTranslationContext(ctx, childHookIdentityOf(identity));
+    const processInfo = running ?? (await prepareLaunch(runtime, entry, event, ctx, loc, deps));
+    // Start and attach the listeners in the same tick. A failed launch
+    // can emit its error before an awaited spawn returns.
+    const child = "child" in processInfo ? processInfo.child : processInfo.start();
+    if (child === undefined) {
+      return false;
+    }
+
+    const { sessionId, dispatchId, capturedGeneration } = processInfo;
     const persistenceOwner = runtime.childSession()
-      ? runtime.persistenceOwner(loc, transCtx.ownSessionId, dispatchId)
+      ? runtime.persistenceOwner(loc, sessionId, dispatchId)
       : undefined;
-    const stdinPayload = buildPayload(entry.claudeEvent, event, transCtx);
     const exit: RewakeExit = {
       ctx,
       pi,
       runtime,
-      label: rewakeLabel(entry.claudeEvent, stdinPayload),
+      label: "label" in processInfo ? processInfo.label : entry.claudeEvent,
       lane: laneOf(entry),
       command: entry.handlerDecl.command,
       saveHookOutput: deps.saveHookOutput ?? saveHookOutput,
     };
-    const stdinJson = serializeWithTruncation(stdinPayload);
-    const env = await prepareAsyncEnv(entry, transCtx, loc, dispatchId);
-    const planValue = planSpawn(entry, hookPathVars(entry, transCtx, loc));
-    const startLadder = ladderFor(entry, exit.lane);
-
-    let child: ChildProcess;
-    try {
-      child = spawnImpl(planValue.command, [...planValue.args], {
-        cwd: env.CLAUDE_PROJECT_DIR,
-        env,
-        stdio: ["pipe", "pipe", "pipe"],
-        shell: planValue.shell,
-        // The hook leads its own process group, which the ladder of an
-        // asyncRewake hook, `/reload`, and the orphan reap signal
-        // (../process-group.ts). A detached Windows process would open a
-        // console window of its own.
-        detached: process.platform !== "win32",
-      });
-    } catch (err) {
-      hookDebugLog(
-        `async-rewake: spawn threw (${entry.pluginId}/${entry.claudeEvent}): ${startErrorText(entry, err)}`,
-      );
-      return false;
-    }
-
     const pid = child.pid;
     if (pid === undefined) {
       stopPidlessChild(child, entry);
       return false;
     }
 
-    // Each `ChildProcess` is its own EventEmitter; its lifecycle listeners and
-    // the owned-stream listeners live on their respective emitters. Node's default
-    // `defaultMaxListeners = 10` applies per-instance, not across the
-    // bridge, so no `setMaxListeners` adjustment is needed even for
-    // large fan-ins.
-    // EXEC-02: an asyncRewake hook keeps the whole of each stream up to the
-    // NFR-2 ceiling, as Claude Code keeps every byte a hook prints; a plain
-    // async hook keeps only the start and the end of its stdout (`streamBoundFor`).
-    // The collectors attach their `end` listeners before the finalize
-    // listeners below, so the decoder tail is in the text first.
-    const stderr = collectStreamText(
-      child.stderr,
-      (err) => {
-        hookDebugLog(
-          `async-rewake: stderr error (${entry.pluginId}/${entry.claudeEvent}): ${errorMessage(err)}`,
-        );
-      },
-      streamBoundFor(entry, exit.lane, "stderr"),
-    );
-    const stdout = collectStreamText(
-      child.stdout,
-      (err) => {
-        hookDebugLog(
-          `async-rewake: stdout error (${entry.pluginId}/${entry.claudeEvent}): ${errorMessage(err)}`,
-        );
-      },
-      streamBoundFor(entry, exit.lane, "stdout"),
-    );
-
+    const { stdout, stderr } = running ?? hookStreams(child, entry, exit.lane);
     const hookProcess = asGroupLeader(child, deps);
-    const ladder = startLadder(hookProcess);
+    const ladder =
+      running === undefined
+        ? ladderFor(entry, exit.lane)(hookProcess)
+        : installTimerLadder(
+            hookProcess,
+            running.seconds,
+            `${entry.pluginId}/${entry.claudeEvent}`,
+          );
 
     const rewakeMessageField = entry.handlerDecl.rewakeMessage;
     const rewakeSummaryField = entry.handlerDecl.rewakeSummary;
@@ -439,61 +462,11 @@ export async function spawnAndRegister(
 
     runtime.registerChild(asyncEntry);
 
-    let exitOutcome:
-      { readonly code: number | null; readonly signal: NodeJS.Signals | null } | undefined;
-    let finalized = false;
-    let stderrEnded = child.stderr === null || child.stderr.readableEnded;
-    let stdoutEnded = child.stdout === null || child.stdout.readableEnded;
+    watchChild(child, asyncEntry, exit, pidTableWriter);
 
-    const finalizeOnce = (
-      outcome: { readonly code: number | null; readonly signal: NodeJS.Signals | null } | undefined,
-    ): void => {
-      if (finalized) {
-        return;
-      }
-
-      finalized = true;
-      finalizeChild(runtime, dispatchId, persistenceOwner, outcome, exit, pidTableWriter);
-    };
-
-    const finalizeAfterOwnedStreams = (): void => {
-      if (exitOutcome !== undefined && stdoutEnded && stderrEnded) {
-        finalizeOnce(exitOutcome);
-      }
-    };
-
-    child.stderr?.once("end", () => {
-      stderrEnded = true;
-      finalizeAfterOwnedStreams();
-    });
-    child.stdout?.once("end", () => {
-      stdoutEnded = true;
-      finalizeAfterOwnedStreams();
-    });
-    child.once("exit", (code, signal) => {
-      ladder.cancel();
-      exitOutcome = { code, signal };
-      finalizeAfterOwnedStreams();
-    });
-    child.once("close", (code, signal) => {
-      ladder.cancel();
-      finalizeOnce(exitOutcome ?? { code, signal });
-    });
-    child.once("error", (err) => {
-      ladder.cancel();
-      hookDebugLog(`async-rewake: child error dispatchId=${dispatchId}: ${errorMessage(err)}`);
-      finalizeOnce(undefined);
-    });
-
-    // EPIPE defense: attach the stdin error listener BEFORE the write
-    // so a child that exits before reading stdin cannot surface as an
-    // unhandled exception. Mirrors the sync dispatch-exec.ts pattern.
-    child.stdin?.on("error", (err) => {
-      hookDebugLog(
-        `async-rewake: stdin error (${entry.pluginId}/${entry.claudeEvent}): ${errorMessage(err)}`,
-      );
-    });
-    child.stdin?.end(stdinJson);
+    if ("stdinJson" in processInfo) {
+      sendInput(child, entry, processInfo.stdinJson);
+    }
 
     // Persist the PID table snapshot so a parent crash mid-spawn leaves
     // a recoverable record. Fire-and-forget at the body's tail -- the
@@ -513,6 +486,133 @@ export async function spawnAndRegister(
     );
     return false;
   }
+}
+
+function hookStreams(child: ChildProcess, entry: RoutingEntry, lane: BackgroundLane) {
+  // Each `ChildProcess` is its own EventEmitter; its lifecycle listeners and
+  // the owned-stream listeners live on their respective emitters. Node's default
+  // `defaultMaxListeners = 10` applies per-instance, not across the
+  // bridge, so no `setMaxListeners` adjustment is needed even for
+  // large fan-ins.
+  // EXEC-02: an asyncRewake hook keeps the whole of each stream up to the
+  // NFR-2 ceiling, as Claude Code keeps every byte a hook prints; a plain
+  // async hook keeps only the start and the end of its stdout (`streamBoundFor`).
+  // The collectors attach their `end` listeners before the finalize
+  // listeners below, so the decoder tail is in the text first.
+  const stderr = collectStreamText(
+    child.stderr,
+    (err) => {
+      hookDebugLog(
+        `async-rewake: stderr error (${entry.pluginId}/${entry.claudeEvent}): ${errorMessage(err)}`,
+      );
+    },
+    streamBoundFor(entry, lane, "stderr"),
+  );
+  const stdout = collectStreamText(
+    child.stdout,
+    (err) => {
+      hookDebugLog(
+        `async-rewake: stdout error (${entry.pluginId}/${entry.claudeEvent}): ${errorMessage(err)}`,
+      );
+    },
+    streamBoundFor(entry, lane, "stdout"),
+  );
+
+  return { stderr, stdout };
+}
+
+function sendInput(child: ChildProcess, entry: RoutingEntry, stdinJson: string): void {
+  // EPIPE defense: attach the stdin error listener BEFORE the write
+  // so a child that exits before reading stdin cannot surface as an
+  // unhandled exception. Mirrors the sync dispatch-exec.ts pattern.
+  child.stdin?.on("error", (err) => {
+    hookDebugLog(
+      `async-rewake: stdin error (${entry.pluginId}/${entry.claudeEvent}): ${errorMessage(err)}`,
+    );
+  });
+  child.stdin?.end(stdinJson);
+}
+
+function watchChild(
+  child: ChildProcess,
+  owned: AsyncRewakeEntry,
+  exit: RewakeExit,
+  pidTableWriter: typeof writePidTable,
+): void {
+  const { dispatchId, persistenceOwner, ladder } = owned;
+  const { runtime } = exit;
+  let exitOutcome:
+    { readonly code: number | null; readonly signal: NodeJS.Signals | null } | undefined;
+  let finalized = false;
+  let drain: NodeJS.Timeout | undefined;
+  let stderrEnded = child.stderr === null || child.stderr.readableEnded;
+  let stdoutEnded = child.stdout === null || child.stdout.readableEnded;
+
+  const finalizeOnce = (
+    outcome: { readonly code: number | null; readonly signal: NodeJS.Signals | null } | undefined,
+  ): void => {
+    if (finalized) {
+      return;
+    }
+
+    finalized = true;
+    child.removeListener("exit", exited);
+    clearTimeout(drain);
+    finalizeChild(
+      runtime,
+      dispatchId,
+      persistenceOwner,
+      ladder.fired() ? undefined : outcome,
+      exit,
+      pidTableWriter,
+    );
+  };
+
+  const finalizeAfterOwnedStreams = (): void => {
+    if (exitOutcome !== undefined && stdoutEnded && stderrEnded) {
+      finalizeOnce(exitOutcome);
+    }
+  };
+
+  child.stderr?.once("end", () => {
+    stderrEnded = true;
+    finalizeAfterOwnedStreams();
+  });
+  child.stdout?.once("end", () => {
+    stdoutEnded = true;
+    finalizeAfterOwnedStreams();
+  });
+  function exited(code: number | null, signal: NodeJS.Signals | null): void {
+    ladder.cancel();
+    exitOutcome = { code, signal };
+    finalizeAfterOwnedStreams();
+    if (!finalized) {
+      // A descendant can keep either pipe open after the hook exits.
+      drain = setTimeout(() => {
+        finalizeOnce(exitOutcome);
+        for (const pipe of [child.stdout, child.stderr]) {
+          pipe?.destroy();
+        }
+      }, 10_000).unref();
+    }
+  }
+
+  // A hook can exit while the first async line is being handed over.
+  if (child.exitCode !== null || child.signalCode !== null) {
+    exited(child.exitCode, child.signalCode);
+  } else {
+    child.once("exit", exited);
+  }
+
+  child.once("close", (code, signal) => {
+    ladder.cancel();
+    finalizeOnce(exitOutcome ?? { code, signal });
+  });
+  child.once("error", (err) => {
+    ladder.cancel();
+    hookDebugLog(`async-rewake: child error dispatchId=${dispatchId}: ${errorMessage(err)}`);
+    finalizeOnce(undefined);
+  });
 }
 
 /**

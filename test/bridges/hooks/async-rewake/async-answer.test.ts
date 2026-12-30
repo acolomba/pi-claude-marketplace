@@ -21,23 +21,52 @@ const cases: ReadonlyArray<
 > = [
   ["an object with both fields", BOTH, BOTH_TEXTS],
   [
+    "a system message beside a malformed context",
+    JSON.stringify({
+      systemMessage: "kept",
+      hookSpecificOutput: { hookEventName: "UserPromptSubmit", additionalContext: 7 },
+    }),
+    [{ source: "systemMessage", text: "kept" }],
+  ],
+  [
+    "context beside a malformed system message",
+    JSON.stringify({
+      systemMessage: 42,
+      hookSpecificOutput: { hookEventName: "UserPromptSubmit", additionalContext: "kept" },
+    }),
+    [{ source: "additionalContext", text: "kept" }],
+  ],
+  [
+    "no context for another event",
+    JSON.stringify({ hookSpecificOutput: { hookEventName: "Stop", additionalContext: "ignored" } }),
+    [],
+  ],
+  [
     "only a system message",
     JSON.stringify({ systemMessage: "only" }),
     [{ source: "systemMessage", text: "only" }],
   ],
   [
     "only additional context",
-    JSON.stringify({ hookSpecificOutput: { additionalContext: "context" } }),
+    JSON.stringify({
+      hookSpecificOutput: { hookEventName: "UserPromptSubmit", additionalContext: "context" },
+    }),
     [{ source: "additionalContext", text: "context" }],
   ],
   [
     "empty and non-string fields",
-    JSON.stringify({ systemMessage: "", hookSpecificOutput: { additionalContext: 7 } }),
+    JSON.stringify({
+      systemMessage: "",
+      hookSpecificOutput: { hookEventName: "UserPromptSubmit", additionalContext: 7 },
+    }),
     [],
   ],
   [
     "an empty context beside a system message",
-    JSON.stringify({ systemMessage: "kept", hookSpecificOutput: { additionalContext: "" } }),
+    JSON.stringify({
+      systemMessage: "kept",
+      hookSpecificOutput: { hookEventName: "UserPromptSubmit", additionalContext: "" },
+    }),
     [{ source: "systemMessage", text: "kept" }],
   ],
   ["the rest after a first async line", `{"async":true}\n${BOTH}`, BOTH_TEXTS],

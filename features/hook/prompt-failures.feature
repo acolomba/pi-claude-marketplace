@@ -40,7 +40,7 @@ Feature: Hook prompt failures
       | faux/claude-haiku-5-5 | 0     | false    | off      | []    | user   | Check {"session_id":"{session id}","transcript_path":"","cwd":"{project dir}","hook_event_name":"PreToolUse","tool_name":"Bash","tool_input":{"command":"printf saved > private-event && printf complete"},"tool_use_id":"{tool use 1}"} |
     Then the hooks show the user these messages:
       | severity | text                                                                                                  |
-      | info     | PreToolUse:Bash hook error: demo@fixtures prompt hook: <warning>. The hook did not check this action. |
+      | error    | PreToolUse:Bash hook error: demo@fixtures prompt hook: <warning>. The hook did not check this action. |
     Then the prompt hook debug log reports only these failures:
       | event      | cause   |
       | PreToolUse | <cause> |
@@ -83,7 +83,7 @@ Feature: Hook prompt failures
       | Complete. |
     Then the hooks show the user these messages:
       | severity | text                                                                                                                     |
-      | info     | UserPromptSubmit hook error: demo@fixtures prompt hook: The model request timed out. The hook did not check this action. |
+      | error    | UserPromptSubmit hook error: demo@fixtures prompt hook: The model request timed out. The hook did not check this action. |
     When the user prompts "next"
     Then the model receives these calls:
       | call | role      | text          |
@@ -133,7 +133,7 @@ Feature: Hook prompt failures
       | faux/claude-haiku-5-5 | 0     | false    | off      | []    | user   | Condition: Check {"session_id":"{session id}","transcript_path":"","cwd":"{project dir}","hook_event_name":"Stop","last_assistant_message":"Complete.","stop_hook_active":false}                                                                                                                                                                                                             |
     Then the hooks show the user these messages:
       | severity | text                                                                                                           |
-      | info     | Stop hook error: demo@fixtures prompt hook: The answer was not valid JSON. The hook did not check this action. |
+      | error    | Stop hook error: demo@fixtures prompt hook: The answer was not valid JSON. The hook did not check this action. |
     Then the prompt hook debug log reports only these failures:
       | event | cause        |
       | Stop  | invalid-json |
@@ -162,7 +162,7 @@ Feature: Hook prompt failures
       | Complete. |
     Then the hooks show the user these messages:
       | severity | text                                                                                                                       |
-      | info     | UserPromptSubmit hook error: demo@fixtures prompt hook: The answer was not valid JSON. The hook did not check this action. |
+      | error    | UserPromptSubmit hook error: demo@fixtures prompt hook: The answer was not valid JSON. The hook did not check this action. |
     When the user prompts "next"
     Then the model receives these calls:
       | call | role      | text          |
@@ -180,7 +180,7 @@ Feature: Hook prompt failures
       | faux/claude-haiku-5-5 | 1     | false    | off      | []    | user   | Check {"session_id":"{session id}","transcript_path":"","cwd":"{project dir}","hook_event_name":"UserPromptSubmit","prompt":"next"}                                                                                |
     Then the hooks show the user these messages:
       | severity | text                                                                                                                       |
-      | info     | UserPromptSubmit hook error: demo@fixtures prompt hook: The answer was not valid JSON. The hook did not check this action. |
+      | error    | UserPromptSubmit hook error: demo@fixtures prompt hook: The answer was not valid JSON. The hook did not check this action. |
     Then the prompt hook debug log reports only these failures:
       | event            | cause        |
       | UserPromptSubmit | invalid-json |
@@ -212,7 +212,7 @@ Feature: Hook prompt failures
     Then the prompt hook models receive no calls
     Then the hooks show the user these messages:
       | severity | text                                                                                                                       |
-      | info     | PreToolUse:Bash hook error: demo@fixtures prompt hook: The hook input was unavailable. The hook did not check this action. |
+      | error    | PreToolUse:Bash hook error: demo@fixtures prompt hook: The hook input was unavailable. The hook did not check this action. |
     Then the prompt hook debug log reports only these failures:
       | event      | cause             |
       | PreToolUse | unavailable-input |

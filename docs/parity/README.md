@@ -23,13 +23,13 @@ This page is generated from the ledger files under `parity/`. To change it, edit
 | [Agents](agents.md) | 28 | 11 | 0 | 4 | 0 | 11 | 22 |
 | [Commands](commands.md) | 36 | 18 | 0 | 0 | 1 | 9 | 12 |
 | [Hook events](hook-events.md) | 16 | 15 | 0 | 10 | 0 | 0 | 0 |
-| [Hook handlers](hook-handlers.md) | 28 | 22 | 0 | 1 | 0 | 7 | 47 |
+| [Hook handlers](hook-handlers.md) | 21 | 20 | 0 | 1 | 0 | 7 | 56 |
 | [Hook input of the other events](hook-input-other-events.md) | 70 | 0 | 0 | 27 | 0 | 0 | 0 |
 | [Hook input of prompt and stop events](hook-input-prompts.md) | 8 | 4 | 0 | 0 | 0 | 0 | 23 |
 | [Hook input](hook-input.md) | 14 | 27 | 0 | 0 | 1 | 1 | 22 |
 | [Hook matchers and conditions](hook-matchers.md) | 24 | 16 | 0 | 5 | 0 | 0 | 16 |
-| [Hook output](hook-output.md) | 47 | 25 | 0 | 4 | 0 | 3 | 16 |
-| [How hooks run](hook-running.md) | 33 | 5 | 0 | 6 | 1 | 1 | 30 |
+| [Hook output](hook-output.md) | 42 | 15 | 0 | 4 | 0 | 3 | 31 |
+| [How hooks run](hook-running.md) | 26 | 5 | 0 | 6 | 1 | 1 | 37 |
 | [Tool names and notification types in hooks](hook-tool-names.md) | 19 | 2 | 0 | 35 | 2 | 20 | 9 |
 | [The plugin manifest](manifest.md) | 12 | 5 | 0 | 0 | 3 | 12 | 28 |
 | [Marketplaces](marketplaces.md) | 24 | 13 | 0 | 0 | 2 | 13 | 42 |
