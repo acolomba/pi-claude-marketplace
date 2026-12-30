@@ -45,6 +45,8 @@ Feature: Plugin TUI import
       Effective: Off · default
       ❯ Import
       Add marketplaces and plugins from Claude Code
+      Reset
+      Preview a rebuild from the existing configuration
       Reload now
       Reload Pi even when no plugin changes are pending
       """
@@ -65,6 +67,8 @@ Feature: Plugin TUI import
       Effective: Off · default
       ❯ Import
       Add marketplaces and plugins from Claude Code
+      Reset
+      Preview a rebuild from the existing configuration
       Reload now
       Reload Pi even when no plugin changes are pending
       """
@@ -85,6 +89,8 @@ Feature: Plugin TUI import
       Effective: Off · default
       ❯ Import
       Add marketplaces and plugins from Claude Code
+      Reset
+      Preview a rebuild from the existing configuration
       Reload now
       Reload Pi even when no plugin changes are pending
       """
@@ -115,6 +121,8 @@ Feature: Plugin TUI import
       Effective: Off · default
       ❯ Import
       Add marketplaces and plugins from Claude Code
+      Reset
+      Preview a rebuild from the existing configuration
       Reload now
       Reload Pi even when no plugin changes are pending
       """
@@ -215,6 +223,8 @@ Feature: Plugin TUI import
       Effective: Off · default
       ❯ Import
       Add marketplaces and plugins from Claude Code
+      Reset
+      Preview a rebuild from the existing configuration
       Reload now
       Reload Pi even when no plugin changes are pending
       """
@@ -275,6 +285,8 @@ Feature: Plugin TUI import
       Effective: Off · default
       ❯ Import
       Add marketplaces and plugins from Claude Code
+      Reset
+      Preview a rebuild from the existing configuration
       Reload now
       Reload Pi even when no plugin changes are pending
       """
@@ -595,6 +607,7 @@ Feature: Plugin TUI import
     Then the plugin browser marks the row "All"
     When the user starts import while the project settings read is pending
     Then the browser reports "Work continues after close. See Messages." and "Importing from Claude Code…" without reload
+    When the user presses "Down" while the browser works and sees "❯ Reset"
     When the user presses "Down" while the browser works and sees "❯ Reload now"
     When the user presses "Enter" while the browser works and sees "Still importing from Claude Code. Wait for it to finish."
     When the user presses "Left" while the browser works and sees "Importing from Claude Code…"
@@ -603,6 +616,7 @@ Feature: Plugin TUI import
     When the user opens the plugin picker with "/claude:plugin browse" while an operation runs and sees "Importing from Claude Code…"
     When the user presses "Left" while the browser works and sees "❯ Autoapply"
     When the user presses "Down" while the browser works and sees "❯ Import"
+    When the user presses "Down" while the browser works and sees "❯ Reset"
     When the user presses "Down" while the browser works and sees "❯ Reload now"
     When the user presses "Enter" while the browser works and sees "Still importing from Claude Code. Wait for it to finish."
     When the pending browser read finishes

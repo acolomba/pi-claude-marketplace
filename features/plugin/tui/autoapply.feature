@@ -17,6 +17,8 @@ Feature: Plugin TUI autoapply
       Effective: Off · default
       Import
       Add marketplaces and plugins from Claude Code
+      Reset
+      Preview a rebuild from the existing configuration
       Reload now
       Reload Pi even when no plugin changes are pending
       """
@@ -96,6 +98,8 @@ Feature: Plugin TUI autoapply
       Effective: On · [user] Base
       Import
       Add marketplaces and plugins from Claude Code
+      Reset
+      Preview a rebuild from the existing configuration
       Reload now
       Reload Pi even when no plugin changes are pending
       """
@@ -132,6 +136,8 @@ Feature: Plugin TUI autoapply
       Effective: Off · [project] Local
       Import
       Add marketplaces and plugins from Claude Code
+      Reset
+      Preview a rebuild from the existing configuration
       Reload now
       Reload Pi even when no plugin changes are pending
       """
@@ -185,6 +191,8 @@ Feature: Plugin TUI autoapply
       Effective: Off · default
       Import
       Add marketplaces and plugins from Claude Code
+      Reset
+      Preview a rebuild from the existing configuration
       Reload now
       Reload Pi even when no plugin changes are pending
       """
@@ -444,6 +452,8 @@ Feature: Plugin TUI autoapply
       Effective: On · [project] Local
       Import
       Add marketplaces and plugins from Claude Code
+      Reset
+      Preview a rebuild from the existing configuration
       Reload now
       Reload Pi even when no plugin changes are pending
       """
