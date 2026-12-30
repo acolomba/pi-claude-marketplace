@@ -824,12 +824,12 @@ function small(columns, rows, close) {
 }
 
 // Each edit supplies the same declaration to Pi's files and to the pin's model.
-function pendingFixture(scopes, pending) {
+function pendingFixture(scopes, pending, offers = pair, installed = [app]) {
   return {
     ...catalog(
       scopes.map((scope) => tools(scope)),
-      pair,
-      scopes.map((scope) => held(scope)),
+      offers,
+      scopes.flatMap((scope) => installed.map((offer) => held(scope, false, offer))),
     ),
     sharedCatalog: "tools",
     pending,
@@ -853,6 +853,17 @@ const pendingDisables = (projectEnabled) =>
       { scope: user, local: false, plugins: { app: false } },
     ],
   );
+
+const projectDisable = { scope: project, local: false, plugins: { app: false } };
+const userDisable = { scope: user, local: false, plugins: { app: false } };
+const bothDisables = pendingFixture([project, user], [projectDisable, userDisable]);
+const oneDisable = pendingFixture([project], [projectDisable]);
+const changedPlan = pendingFixture(
+  [project],
+  [{ ...projectDisable, plugins: { app: false, lint: true } }],
+  pair,
+  pair,
+);
 
 const scrollCatalog = [
   pointer("wheel up", undefined, true),
@@ -4059,6 +4070,142 @@ cases.push(
     { name: "Recover Autoapply", columns: 60, rows: 20, restore: 4 },
     "Back Exit",
   ]),
+  route(
+    "PN9-page",
+    pendingFixture([project], [{ ...projectDisable, plugins: { lint: true, app: false } }]),
+    [
+      "X Right Right Right",
+      { ...typed("x"), unchanged: true },
+      "IgnoreSpace",
+      pointer("wheel down", undefined, true),
+      pointer("press", "Install lint@tools", true),
+      pointer("release", "Install lint@tools", true),
+    ],
+  ),
+  route(
+    "PN9-scroll",
+    pendingFixture(
+      [project],
+      [
+        {
+          scope: project,
+          local: false,
+          plugins: Object.fromEntries(
+            longCatalog.plugins.slice(0, 24).map(({ name }) => [name, true]),
+          ),
+        },
+      ],
+      longCatalog.plugins,
+      [longCatalog.plugins.at(-1)],
+    ),
+    [
+      "X",
+      { name: "Compact plan", columns: 60, rows: 20 },
+      "Right Right Right Down",
+      pointer("wheel down"),
+      "PgDn",
+      ...drag("start"),
+      ...drag("end"),
+      pointer("press", "Uninstall lib-40@tools", true),
+      pointer("release", "Uninstall lib-40@tools", true),
+      "PgUp Up",
+      { name: "Whole plan", columns: 100, rows: 40 },
+    ],
+  ),
+  route(
+    "PN10-held",
+    searchableInstalled,
+    "X",
+    "Only Pi resolves a dependency constraint and computes the held move.",
+  ),
+  route("PN10-base", searchableInstalled, "X", "Only Pi removes the Base file after installing."),
+  route("PN10-invalid", searchableInstalled, "X", "Pi corrupts Local after entry."),
+  route("PN10-record", searchableInstalled, "X", "Pi corrupts the record after entry."),
+  route("PN10-retained", empty, "X", "Only Pi reads a retained workflow envelope."),
+  route(
+    "PN11-project",
+    pendingFixture([project, user], [projectDisable]),
+    "X",
+    "Pi breaks the User file before applying Project.",
+  ),
+  route(
+    "PN11-user",
+    pendingFixture([project, user], [userDisable]),
+    "X",
+    "Pi breaks the Project file before applying User.",
+  ),
+  route("PN12-add", empty, "X Right Right", "Only Pi previews a marketplace addition."),
+  route("PN12-remove", repository, "X Right Right", "Only Pi previews a marketplace removal."),
+  route(
+    "PN13-extra",
+    changedPlan,
+    "X Right Right Right",
+    "Pi adds a second disable before approval.",
+  ),
+  route("PN13-swap", changedPlan, "X Right Right Right", "Pi swaps the disable before approval."),
+  route(
+    "PN13-scope",
+    pendingFixture([project, user], [projectDisable, { ...userDisable, plugins: { app: true } }]),
+    "X Right Right Right",
+    "Pi adds User work after Project review.",
+  ),
+  route("PN13-holder", searchableInstalled, "X", "Pi adds a marketplace holder during review."),
+  route("PN13-dependent", searchableInstalled, "X", "Pi installs a dependent during review."),
+  route("PN14", bothDisables, "X Right Right Right", "Pi holds the User lock after review."),
+  route(
+    "PN15-version",
+    searchableInstalled,
+    "X",
+    "Pi publishes a newer offer and checks the staged skill.",
+  ),
+  route(
+    "PN15-config",
+    pendingFixture(
+      [project],
+      [{ scope: project, local: false, plugins: { app: true, lint: true } }],
+      pair,
+      [lintOffer],
+    ),
+    "X Right Right Right",
+    "Only Pi checks the missing required option after Apply.",
+  ),
+  route(
+    "PN16",
+    empty,
+    "X Right Right",
+    "Only Pi adds and removes a marketplace without activation.",
+  ),
+  route(
+    "PN17-failure",
+    bothDisables,
+    "X Right Right Right",
+    "Pi retries the failed scope after release.",
+  ),
+  route(
+    "PN17-removal",
+    bothDisables,
+    "X Right Right Right",
+    "Pi replaces a failed disable with removal.",
+  ),
+  route(
+    "PN17-done",
+    bothDisables,
+    "X Right Right Right",
+    "Pi settles the scope outside the picker.",
+  ),
+  route("PN18", oneDisable, "X Right Right Right", "Pi holds the configuration read across close."),
+  route(
+    "PN19-install",
+    pendingFixture([user], [{ scope: user, local: false, plugins: { app: true } }], pair, []),
+    "X Right Right Right Enter",
+    "Pi reloads and calls a real MCP tool.",
+  ),
+  route(
+    "PN19-busy",
+    oneDisable,
+    "X Right Right Right Enter",
+    "Pi refuses reload while a tool runs.",
+  ),
   route("AA3-ub", empty, [
     "X Left Enter Down Right",
     ...click("Autoapply User Base"),
@@ -4282,7 +4429,12 @@ export function* journeys(scenario, all) {
         ? scenario.events.map((event) =>
             event.restore !== undefined ? { ...event, columns, rows } : event,
           )
-        : scenario.events.filter((event) => !event.columns || scenario.id === "PN7-wide");
+        : scenario.events.filter(
+            (event) =>
+              !event.columns ||
+              scenario.id === "PN7-wide" ||
+              (scenario.id === "PN9-scroll" && (event.columns !== columns || event.rows !== rows)),
+          );
       if (columns === 60 && !shrinks(scenario)) {
         events.splice(
           1,
@@ -6450,6 +6602,132 @@ const branches = [
   ],
   ["pending", "Pending rows never select changes", [["PN4", [], 12, "write on cancel"]]],
   [
+    "pending",
+    "Pending scrolls a complete inert plan on one page",
+    [["PN9-page", [], 14, "write on cancel"]],
+  ],
+  [
+    "pending",
+    "Pending scrolls a complete inert plan across pages",
+    [["PN9-scroll", [], 10, "wrong range"]],
+  ],
+  [
+    "pending",
+    "Pending explains a blocked plan without Apply for a held move",
+    [["PN10-held", [], 9, "lost row"]],
+  ],
+  [
+    "pending",
+    "Pending explains a blocked plan without Apply for a missing base file",
+    [["PN10-base", [], 9, "lost row"]],
+  ],
+  [
+    "pending",
+    "Pending explains a blocked plan without Apply for an invalid layer",
+    [["PN10-invalid", [], 9, "lost row"]],
+  ],
+  [
+    "pending",
+    "Pending explains a blocked plan without Apply for an unreadable record",
+    [["PN10-record", [], 9, "lost row"]],
+  ],
+  [
+    "pending",
+    "Pending explains a blocked plan without Apply for a retained workflow",
+    [["PN10-retained", [], 5, "lost row"]],
+  ],
+  [
+    "pending",
+    "Pending keeps diagnostics beside actionable work in Project",
+    [["PN11-project", [], 16, "write on cancel"]],
+  ],
+  [
+    "pending",
+    "Pending keeps diagnostics beside actionable work in User",
+    [["PN11-user", [], 16, "write on cancel"]],
+  ],
+  [
+    "pending",
+    "Pending includes marketplace changes without plugin rows for an addition",
+    [["PN12-add", [], 6, "lost row"]],
+  ],
+  [
+    "pending",
+    "Pending includes marketplace changes without plugin rows for a removal",
+    [["PN12-remove", [], 7, "lost row"]],
+  ],
+  [
+    "pending",
+    "Apply stops for a changed destructive plan after an extra disable",
+    [["PN13-extra", [], 13, "disabled"]],
+  ],
+  [
+    "pending",
+    "Apply stops for a changed destructive plan after a swapped target",
+    [["PN13-swap", [], 13, "disabled"]],
+  ],
+  [
+    "pending",
+    "Apply stops for a changed destructive plan in another scope",
+    [["PN13-scope", [], 16, "disabled"]],
+  ],
+  [
+    "pending",
+    "Apply preserves a completed scope after a failure",
+    [["PN14", [], 15, "unchanged enabled"]],
+  ],
+  [
+    "pending",
+    "Apply keeps a matching version and converges an eligible move",
+    [["PN15-version", [], 13, "wider update"]],
+  ],
+  [
+    "pending",
+    "Apply changes no activation for a marketplace alone",
+    [["PN16", [], 11, "false reload"]],
+  ],
+  [
+    "pending",
+    "Apply stops for a changed destructive plan with a new marketplace holder",
+    [["PN13-holder", [], 21, "write on cancel"]],
+  ],
+  [
+    "pending",
+    "Apply stops for a changed destructive plan with a new dependent",
+    [["PN13-dependent", [], 19, "write on cancel"]],
+  ],
+  [
+    "pending",
+    "Apply keeps a matching plugin and installs a required option without opening Configure",
+    [["PN15-config", [], 13, "lost result"]],
+  ],
+  ["pending", "Closing during Apply keeps one result", [["PN18", [], 21, "duplicate result"]]],
+  [
+    "pending",
+    "Pending reload activates the changes once for a new plugin",
+    [["PN19-install", [], 18, "false reload"]],
+  ],
+  [
+    "pending",
+    "Pending reload activates the changes once after a busy session",
+    [["PN19-busy", [], 18, "lost notice"]],
+  ],
+  [
+    "pending",
+    "Apply Retry returns to the unfinished scope for review after a failure",
+    [["PN17-failure", [], 24, "unchanged enabled"]],
+  ],
+  [
+    "pending",
+    "Apply Retry returns to the unfinished scope for review with newly destructive work",
+    [["PN17-removal", [], 21, "disabled"]],
+  ],
+  [
+    "pending",
+    "Apply Retry returns to the unfinished scope for review when the work is already done",
+    [["PN17-done", [], 18, "lost focus"]],
+  ],
+  [
     "navigation",
     "Pending is the fourth tab and Back leaves Autoapply on Settings",
     [["PN5", [], 16, "lost focus"]],
@@ -6498,8 +6776,8 @@ const branches = [
           "project",
           "Right",
         ],
-        4,
-        "lost row",
+        11,
+        "wrong Autoapply layer",
       ],
       [
         "AA3-ul",
@@ -6515,8 +6793,8 @@ const branches = [
           "project",
           "Left",
         ],
-        4,
-        "lost row",
+        11,
+        "wrong Autoapply layer",
       ],
       [
         "AA3-pb",
@@ -6532,8 +6810,8 @@ const branches = [
           "user",
           "Right",
         ],
-        4,
-        "lost row",
+        11,
+        "wrong Autoapply layer",
       ],
       [
         "AA3-pl",
@@ -6549,8 +6827,8 @@ const branches = [
           "user",
           "Left",
         ],
-        4,
-        "lost row",
+        11,
+        "wrong Autoapply layer",
       ],
     ],
   ],
@@ -7107,6 +7385,7 @@ const branches = [
 
 // The scenarios that name an MCP server run under both implementations.
 const builtinToo = new Set([
+  "PN19-install",
   "R34-long",
   "MJ1",
   "MU5-notices",
