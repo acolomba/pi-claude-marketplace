@@ -113,6 +113,7 @@ import type { CommandRow, RestEnd } from "../../browser/bulk-outcome.ts";
 import type { SubcommandHandler } from "../../router.ts";
 import type { makeApplyHandler } from "./apply.ts";
 import type { FetchHandler } from "./fetch.ts";
+import type { makeImportHandler } from "./import.ts";
 import type { makePendingHandler } from "./pending.ts";
 import type { PruneHandler } from "./prune.ts";
 import type { ReinstallHandler } from "./reinstall.ts";
@@ -140,8 +141,26 @@ export interface BrowseActionHandlers extends MarketActionHandlers {
   readonly prune: PruneHandler;
   readonly reload: SubcommandHandler;
   readonly autoapply: SubcommandHandler;
+  readonly import: ReturnType<typeof makeBrowseImport>;
   readonly pending: ReturnType<typeof makePendingHandler>;
   readonly pluginApply: ReturnType<typeof makeApplyHandler>;
+}
+
+/** Runs one scoped Import with the browser's snapshot and captures all its presentations. */
+export function makeBrowseImport(command: ReturnType<typeof makeImportHandler>) {
+  return (
+    scope: Scope | "all",
+    ctx: ExtensionCommandContext,
+    run: NotificationRun,
+    onScope: NonNullable<Parameters<typeof command>[4]>,
+  ): Promise<readonly TuiPresentation[]> => {
+    const args = scope === "all" ? "" : "--scope " + scope;
+    const handler: SubcommandHandler = (raw, context, derived, view) =>
+      command(raw, context, derived, view, onScope);
+    return captureTuiPresentations(ctx, run, (derived) =>
+      runThroughGates({ commandId: "plugin import", handler, args }, ctx, derived),
+    );
+  };
 }
 
 function reconcileRow(row: ResolvedRow, market: string, review?: PendingReview): string {

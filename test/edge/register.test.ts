@@ -2377,8 +2377,10 @@ describe("registerClaudePluginCommand", () => {
     );
     const hooksRouting = createHooksRouting(createHooksRuntime(), { readHooksJson });
     let forwardedHooksRouting: unknown;
+    let selectedScopes: readonly string[] = [];
     const importClaudeSettings: ImportDelegate = (options) => {
       forwardedHooksRouting = Reflect.get(options, "hooksRouting");
+      selectedScopes = options.selectedScopes;
       return Promise.resolve({
         addedMarketplaces: [],
         changedResources: false,
@@ -2405,6 +2407,7 @@ describe("registerClaudePluginCommand", () => {
     await registration.handler("import --scope project", ctx);
 
     // assert
+    assert.deepStrictEqual(selectedScopes, ["project"]);
     assert.strictEqual(forwardedHooksRouting, hooksRouting);
     assert.deepStrictEqual(notifications, []);
     verifyBoundary();
