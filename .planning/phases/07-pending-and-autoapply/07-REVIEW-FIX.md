@@ -1,8 +1,8 @@
 ---
 phase: 07-pending-and-autoapply
-fixed_at: 2026-12-30T04:54:00Z
+fixed_at: 2026-12-30T05:35:15Z
 review_path: .planning/phases/07-pending-and-autoapply/07-REVIEW.md
-iteration: 1
+iteration: 3
 findings_in_scope: 6
 fixed: 6
 skipped: 0
@@ -81,3 +81,36 @@ The phase workflow owns the combined checks and the full suite. The six logic ch
 _Fixed: 2026-12-30T04:54:00Z_
 _Fixer: the agent (gsd-code-fixer)_
 _Iteration: 1_
+
+## Iteration 2 follow-up
+
+### CR-02: Applying a marketplace removal leaves a live plugin page that can crash
+
+**Files modified:** `extensions/pi-claude-marketplace/edge/browser/plugin-browser.ts`, `test/edge/browser/plugin-browser.test.ts`, `features/plugin/tui/pending.feature`
+**Commit:** 8e9879bb5
+**Status:** fixed: requires human verification
+**Applied fix:** When Apply removes the open installation and another scope still has a copy, the browser reads the options and components of that copy. It restores the selected action by identity, uses Info if the action is absent and keeps a new selection made during the read.
+
+**Verification:** All checks ran in the isolated review worktree with `TMPDIR=/var/tmp/pbt` and `TEST_CONCURRENCY=5`. On the previous code, the new terminal scenario highlighted Uninstall and omitted Configure options and Components. All three new component cases also failed. After the fix, the scenario opened Configure for User and all 28 steps passed. The component cases covered Enter before repaint, a missing action and cursor movement during inspection. Direct coverage of the browser pair, type checking, lint and the commit hooks passed.
+
+- The adapter profile passed all 58 Pending and marketplace removal scenarios with 1,277 steps and all 17 Browse and Configure scenarios with 373 steps.
+- The builtin profile passed the selected Pending scenario with 21 steps.
+
+_Fixed: 2026-12-30T05:19:25Z_
+_Fixer: the agent (gsd-code-fixer)_
+_Iteration: 2_
+
+## Iteration 3 follow-up
+
+### CR-02: Applying a marketplace removal leaves a live plugin page that can crash
+
+**Files modified:** `extensions/pi-claude-marketplace/edge/browser/plugin-browser.ts`, `test/edge/browser/plugin-browser.test.ts`
+**Commit:** 5c1a77d3a
+**Status:** fixed: requires human verification
+**Applied fix:** Each keyboard or pointer change of focus updates the action to restore. If the user moves away from Info and returns before the inspection finishes, Info stays selected. Leaving the cursor untouched still restores Configure options when available.
+
+**Verification:** The two new component cases reproduced the jump from Info to Configure on `8e9879bb5` with Up then Down and with two clicks. All five delayed reads passed after the fix. In the isolated review worktree, direct coverage of the browser pair, type checking, uncached lint of the pair and the final commit hooks passed. The first hook run had reused stale lint diagnostics. The existing Pending, Browse and Configure features passed under the adapter profile (53 scenarios, 1,071 steps) and builtin profile (one scenario, 21 steps). These checks used `TMPDIR=/var/tmp/pbt` and `TEST_CONCURRENCY=5`.
+
+_Fixed: 2026-12-30T05:35:15Z_
+_Fixer: the agent (gsd-code-fixer)_
+_Iteration: 3_
