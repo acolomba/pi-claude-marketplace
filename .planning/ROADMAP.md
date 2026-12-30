@@ -509,8 +509,8 @@ Plans:
 - [x] 08-02-PLAN.md — Import from Settings with All, Project and User.
 
 **Wave 3** *(after the previous wave)*
-- [ ] 08-03-PLAN.md — Keep Import failures, skips, Retry and activation accurate.
-- [ ] 08-04-PLAN.md — Preserve Settings navigation and Reload after Import.
+- [x] 08-03-PLAN.md — Keep Import failures, skips, Retry and activation accurate.
+- [x] 08-04-PLAN.md — Preserve Settings navigation and Reload after Import.
 
 **Wave 4** *(after the previous wave)*
 - [ ] 08-05-PLAN.md — Bind Reset consent to the real targets under the scope locks.

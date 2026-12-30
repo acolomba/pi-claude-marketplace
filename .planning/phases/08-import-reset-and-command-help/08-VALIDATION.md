@@ -51,3 +51,7 @@ At `1a04e19f1` with Node v26.15.1, `npm run check:merge` exited 0. The Import fe
 ## Wave 2 on 2026-12-30
 
 At `606e48004` with Node v26.15.1, `npm run check:merge` exited 0. Typed and interactive Import passed 51 adapter, four builtin and six pinned scenarios. Logs are in `/var/tmp/pbt/review-08-w2-qLfQPT`.
+
+## Wave 3 on 2026-12-30
+
+At `8c59bc9f1` with Node v26.15.1, `npm run check:merge` exited 0. All 371 shared scenarios passed. Of 146 adapter cases, 136 passed initially. Ten Pi startup timeouts passed on rerun with two workers and unchanged inputs. All five builtin cases passed. Logs are in `/var/tmp/pbt/review-08-w3-zK6lZa`.
