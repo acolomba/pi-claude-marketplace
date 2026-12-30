@@ -21,6 +21,9 @@ import { describe, test, type TestContext } from "node:test";
 
 import {
   clearExtensionRoot,
+  fileIdentity,
+  reviewRemovals,
+  type SweepEffect,
   removeOwnedAgents,
   removeRecordedWorkflows,
 } from "../../../extensions/pi-claude-marketplace/orchestrators/reset/sweep-removals.ts";
@@ -83,7 +86,124 @@ async function filesUnder(root: string): Promise<Readonly<Record<string, string>
   return Object.fromEntries(pairs.sort(([left], [right]) => left.localeCompare(right)));
 }
 
+describe("fileIdentity", () => {
+  test("distinguishes a missing file from an unreadable path", async (t) => {
+    // arrange
+    const locations = await createScope(t, "identity");
+    await writeUnder(locations.extensionRoot, { plain: "content" });
+
+    // act
+    const missing = await fileIdentity(locations.stateJsonPath);
+    const invalid = fileIdentity(path.join(locations.extensionRoot, "plain", "nested"));
+
+    // assert
+    assert.strictEqual(missing, "");
+    await assert.rejects(invalid, { code: "ENOTDIR" });
+  });
+});
+
 describe("clearExtensionRoot", () => {
+  test("removes only reviewed files and leaves a link target and shared data in place", async (t) => {
+    // arrange
+    const locations = await createScope(t, "review");
+    const outside = await createOutsideDirectory(t);
+    await writeUnder(locations.extensionRoot, {
+      "cache/item": "generated",
+      "state.json": "{}",
+      "data/_shared/file": "live",
+      "data/old/file": "unused",
+      "git-neutral/file": "working",
+    });
+    await symlink(outside, path.join(locations.extensionRoot, "linked"));
+    const targets = await reviewRemovals(locations, false);
+    const effects = new Set<SweepEffect>();
+
+    // act
+    const failure = await clearExtensionRoot(locations, false, {
+      ...targets,
+      effects,
+      assertHeld: () => undefined,
+    });
+
+    // assert
+    assert.strictEqual(failure, undefined);
+    assert.deepStrictEqual(effects, new Set(["generated", "data"]));
+    assert.deepStrictEqual(await filesUnder(locations.extensionRoot), {
+      "state.json": "{}",
+      "data/_shared/file": "live",
+      "git-neutral/file": "working",
+    });
+    assert.deepStrictEqual(await filesUnder(outside), { "kept.txt": "outside" });
+  });
+
+  test("a replacement under a reviewed directory stops deletion", async (t) => {
+    // arrange
+    const locations = await createScope(t, "replacement");
+    await writeUnder(locations.dataRoot, { "old/file": "abc" });
+    const targets = await reviewRemovals(locations, false);
+    const effects = new Set<SweepEffect>();
+    await unlink(path.join(locations.dataRoot, "old/file"));
+    await writeUnder(locations.dataRoot, { "old/file": "xyz" });
+
+    // act
+    const failure = await clearExtensionRoot(locations, false, {
+      ...targets,
+      effects,
+      assertHeld: () => undefined,
+    });
+
+    // assert
+    assert.strictEqual(failure?.basename, "data");
+    assert.deepStrictEqual(effects, new Set());
+    assert.deepStrictEqual(await filesUnder(locations.dataRoot), { "old/file": "xyz" });
+  });
+
+  test("a lost lock stops at the next file and preserves the first effect", async (t) => {
+    // arrange
+    const locations = await createScope(t, "lost");
+    await writeUnder(locations.extensionRoot, { a: "first", b: "second", "data/old": "kept" });
+    const targets = await reviewRemovals(locations, true);
+    const effects = new Set<SweepEffect>();
+    const error = new Error("lock lost");
+
+    // act
+    const failure = await clearExtensionRoot(locations, true, {
+      ...targets,
+      effects,
+      assertHeld: () => {
+        if (effects.size > 0) {
+          throw error;
+        }
+      },
+    });
+
+    // assert
+    assert.deepStrictEqual(failure, { basename: "pi-claude-marketplace", error });
+    assert.deepStrictEqual(effects, new Set(["generated"]));
+    assert.deepStrictEqual(await filesUnder(locations.extensionRoot), {
+      b: "second",
+      "data/old": "kept",
+    });
+  });
+
+  test("an empty review cannot remove new plugin data", async (t) => {
+    // arrange
+    const locations = await createScope(t, "added");
+    await writeUnder(locations.dataRoot, { "late/data.txt": "new" });
+
+    // act
+    const failure = await clearExtensionRoot(locations, false, {
+      generated: [],
+      data: [],
+      effects: new Set(),
+      assertHeld: () => undefined,
+    });
+
+    // assert
+    assert.deepStrictEqual(await filesUnder(locations.dataRoot), { "late/data.txt": "new" });
+    assert.strictEqual(failure?.basename, "data");
+  });
+
   test("NFR-10: removes a root child that links outside the root as a link, and the outside directory keeps its bytes", async (t) => {
     // arrange
     const locations = await createScope(t, "link-child");
@@ -310,6 +430,56 @@ describe("removeRecordedWorkflows", () => {
 });
 
 describe("removeOwnedAgents", () => {
+  test("refuses a newly marked agent and leaves both agents for a fresh review", async (t) => {
+    // arrange
+    const locations = await createScope(t, "agents-changed");
+    const marker = "generated by pi-claude-marketplace";
+    await writeUnder(locations.agentsDir, {
+      "pi-claude-marketplace-a.md": marker,
+      "mine.md": "mine",
+    });
+    const targets = await reviewRemovals(locations, true);
+    await writeUnder(locations.agentsDir, { "pi-claude-marketplace-b.md": marker });
+
+    // act
+    const failure = await removeOwnedAgents(locations.agentsDir, {
+      ...targets,
+      effects: new Set(),
+      assertHeld: () => undefined,
+    });
+
+    // assert
+    assert.strictEqual(failure?.basename, "agents");
+    assert.deepStrictEqual(await filesUnder(locations.agentsDir), {
+      "pi-claude-marketplace-a.md": marker,
+      "pi-claude-marketplace-b.md": marker,
+      "mine.md": "mine",
+    });
+  });
+
+  test("removes the approved agent alone", async (t) => {
+    // arrange
+    const locations = await createScope(t, "agents-confirmed");
+    await writeUnder(locations.agentsDir, {
+      "pi-claude-marketplace-a.md": "generated by pi-claude-marketplace",
+      "mine.md": "mine",
+    });
+    const targets = await reviewRemovals(locations, true);
+    const effects = new Set<SweepEffect>();
+
+    // act
+    const failure = await removeOwnedAgents(locations.agentsDir, {
+      ...targets,
+      effects,
+      assertHeld: () => undefined,
+    });
+
+    // assert
+    assert.strictEqual(failure, undefined);
+    assert.deepStrictEqual(effects, new Set(["agent"]));
+    assert.deepStrictEqual(await filesUnder(locations.agentsDir), { "mine.md": "mine" });
+  });
+
   test("AG-5: removes the regular files with the generated prefix and a marker, and keeps every other entry", async (t) => {
     // arrange
     const locations = await createScope(t, "agents");

@@ -25,6 +25,7 @@ import { extractLocalFlag } from "../shared.ts";
 import { withParsedArgs } from "./shared.ts";
 
 import type { InstallHooksRouting } from "../../../orchestrators/plugin/install-disable-cascade.ts";
+import type { ResetRequest } from "../../../orchestrators/reset/reset.ts";
 import type { CompletionCache } from "../../../shared/completion-cache.ts";
 import type { SubcommandHandler } from "../../router.ts";
 import type { EdgeDeps } from "../../types.ts";
@@ -41,9 +42,9 @@ export interface ResetHandlerDeps {
 export function makeResetHandler(
   deps: ResetHandlerDeps,
   hooksRouting: InstallHooksRouting,
-): SubcommandHandler {
+): (...params: [...Parameters<SubcommandHandler>, ResetRequest?]) => Promise<void> {
   // fallow-ignore-next-line code-duplication -- reviewed: prune and reset share the same --scope and verb-flag argument prologue on purpose, so each handler reads top to bottom
-  return async (args, ctx, run): Promise<void> => {
+  return async (args, ctx, run, _view, request): Promise<void> => {
     const scanned = extractLocalFlag(args, { ctx, run, usage: USAGE }, CONSUMED_FLAGS);
     if (scanned === undefined) {
       return;
@@ -70,6 +71,7 @@ export function makeResetHandler(
         hooksRouting,
         completionCache: deps.completionCache,
         keepData: scanned.consumedFlags.has(RESET_KEEP_DATA_FLAG),
+        ...(request !== undefined && { request }),
         ...(parsed.scope !== undefined && { scope: parsed.scope }),
       });
     })(scanned.residualArgs, ctx, run);
