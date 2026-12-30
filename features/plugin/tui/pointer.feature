@@ -16,6 +16,8 @@ Feature: Plugin TUI pointer
       """
       ❯ Autoapply
       Effective: Off · default
+      Import
+      Add marketplaces and plugins from Claude Code
       Reload now
       Reload Pi even when no plugin changes are pending
       """
@@ -85,6 +87,8 @@ Feature: Plugin TUI pointer
       """
       ❯ Autoapply
       Effective: Off · default
+      Import
+      Add marketplaces and plugins from Claude Code
       Reload now
       Reload Pi even when no plugin changes are pending
       """
@@ -99,6 +103,8 @@ Feature: Plugin TUI pointer
       """
       ❯ Autoapply
       Effective: Off · default
+      Import
+      Add marketplaces and plugins from Claude Code
       Reload now
       Reload Pi even when no plugin changes are pending
       """
@@ -108,6 +114,8 @@ Feature: Plugin TUI pointer
       """
       ❯ Autoapply
       Effective: Off · default
+      Import
+      Add marketplaces and plugins from Claude Code
       Reload now
       Reload Pi even when no plugin changes are pending
       """
