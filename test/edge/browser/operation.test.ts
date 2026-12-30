@@ -59,6 +59,24 @@ test("closing stops an install before its first write and skips only queued plug
   assert.equal(last, "Work continues after close. See Messages.");
 });
 
+test("Closing leaves a running Autoapply save in Messages", () => {
+  // arrange
+  const save = fetchWork({
+    verb: "Saving",
+    target: "Autoapply",
+    isRunning: true,
+    cancel: undefined,
+  });
+
+  // act
+  const hint = closeHint(save, true);
+  const busy = stillRow(save, 60);
+
+  // assert
+  assert.equal(hint, "Work continues after close. See Messages.");
+  assert.equal(busy, "Still saving Autoapply. Wait for it to finish.");
+});
+
 test("only closing the browser that started a fetch cancels it", () => {
   // arrange
   const work = fetchWork({ isRunning: true });

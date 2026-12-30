@@ -735,8 +735,10 @@ function autoapplyValue(settings: AutoapplySettings, scope: Scope, local: boolea
   return entry.value;
 }
 
+type AutoapplyChange = Extract<Message["selection"], { action: "autoapply" }>;
+
 function autoapplyNotice(
-  { scope, local, value }: Extract<Message["selection"], { action: "autoapply" }>,
+  { scope, local, value }: AutoapplyChange,
   { source, enabled, trusted }: AutoapplySettings,
 ): string {
   const where = caption(scope) + " scope (" + (local ? "Local" : "Base") + ").";
@@ -2687,7 +2689,10 @@ export class PluginBrowser {
         void this.retry(message);
       },
     };
-    const canRetry = this.retrySelection(message, this.markets) !== undefined;
+    const canRetry =
+      message.selection.action === "autoapply"
+        ? message.mayRetry
+        : this.retrySelection(message, this.markets) !== undefined;
     return [...this.subjectItems(message), ...(canRetry ? [retry] : []), dismiss];
   }
   /**
@@ -2718,6 +2723,10 @@ export class PluginBrowser {
   private async retry(message: Message): Promise<void> {
     if (this.refuses()) {
       return;
+    }
+
+    if (message.selection.action === "autoapply") {
+      return this.retryAutoapply(message.id, message.selection);
     }
 
     const isFresh = await this.reread();
@@ -3148,13 +3157,45 @@ export class PluginBrowser {
     const current = autoapplyValue(this.autoapply, scope, local);
     const next = current ? "off" : "inherit";
     const value = current === undefined ? "on" : next;
+    this.saveAutoapply({ action: "autoapply", scope, local, value });
+  }
+
+  private async retryAutoapply(id: number, selection: AutoapplyChange): Promise<void> {
+    const epoch = ++this.epoch;
+    this.reading = true;
+    this.dropFrame();
+    const status = await this.options.readAutoapply();
+    if (epoch !== this.epoch) {
+      return;
+    }
+
+    this.back();
+    if (typeof status === "string") {
+      this.say(status, true);
+    } else {
+      const { scope, local, value } = selection;
+      const desired = value === "inherit" ? undefined : value === "on";
+      const pending = this.options.session.messages.some(
+        (message) => message.id === id && message.mayRetry,
+      );
+      if (!pending || autoapplyValue(status, scope, local) === desired) {
+        this.say("Nothing left to retry.", false);
+      } else if (!this.refuses()) {
+        this.saveAutoapply(selection);
+      }
+    }
+
+    this.redraw();
+  }
+
+  private saveAutoapply(selection: AutoapplyChange): void {
+    const { scope, local, value } = selection;
     const args = value + " --scope " + scope + (local ? " --local" : "");
-    const selection = { action: "autoapply", scope, local, value } as const;
     const work: Work = {
       target: "Autoapply",
       place: "",
       from: scope,
-      verb: "Configuring",
+      verb: "Saving",
       start: this.position,
       mark: markOf(this.position),
       isRunning: true,
@@ -3176,15 +3217,21 @@ export class PluginBrowser {
         selection,
         scopes: [scope],
         from: scope,
-        mayRetry: false,
+        mayRetry: failure !== undefined,
         unfinished: undefined,
         isError,
       });
-      if (this.isOpen() && this.tab === "Settings") {
-        this.autoapply = result;
-        if (this.position === work.start) {
-          this.say(text, isError);
-        }
+      const { view } = this.options.session;
+      if (!view) {
+        return;
+      }
+
+      if (view.position === work.start) {
+        view.autoapply = result;
+        view.say(text, isError);
+      } else if (view.tab === "Settings") {
+        // This browser could have read Settings before the write completed.
+        await view.loadAutoapply();
       }
     });
   }
@@ -5258,7 +5305,7 @@ export class PluginBrowser {
     }
 
     if (typeof settings === "string") {
-      return proseRows(settings, this.width - 8).map((line) => "    " + line);
+      return this.notice ? [] : proseRows(settings, this.width - 8).map((line) => "    " + line);
     }
 
     const row = (scope: Scope) => {

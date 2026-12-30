@@ -351,9 +351,9 @@ Feature: Plugin TUI autoapply
     When the user presses "Enter" in the plugin browser
     Then the plugin browser shows these rows:
       """
-      ❯ ✓ Turned Autoapply on in Project scope (Local).  [project]
+      ✓ Turned Autoapply on in Project scope (Local).  [project]
       /claude:plugin autoapply on --scope project --local
-      ⊘ Autoapply failed for claude-plugins.local.json: lock held.  [project]
+      ❯ ⊘ Autoapply failed for claude-plugins.local.json [project]: lock held.  [project]
       /claude:plugin autoapply on --scope project --local
       ✓ Turned Autoapply on in Project scope (Local).
       1\u20132 of 2
@@ -385,7 +385,7 @@ Feature: Plugin TUI autoapply
     When the user presses "Left Enter" in the plugin browser
     When this project's .pi folder is a symbolic link to pi's agent folder
     When the user presses "Space" in the plugin browser
-    Then the browser reports "both scopes share one store" and "PI_CODING_AGENT_DIR" without reload
+    Then the browser reports "PI_CODING_AGENT_DIR" and "both scopes share one store" without reload
     Then the config bytes of the project scope are unchanged
     Then the config bytes of the user scope are unchanged
 
@@ -397,8 +397,8 @@ Feature: Plugin TUI autoapply
     When the user opens the plugin picker with "/claude:plugin browse" in pi's terminal
     When the user presses "Left Enter Down Right" in the plugin browser
     When the user starts the autoapply save while its first read is pending
-    Then the browser reports "Work continues after close. See Messages." and "Configuring Autoapply…" without reload
-    When the user presses "Space" while the browser works and sees "Still configuring Autoapply. Wait for it to finish."
+    Then the browser reports "Work continues after close. See Messages." and "Saving Autoapply…" without reload
+    When the user presses "Space" while the browser works and sees "Still saving Autoapply. Wait for it to finish."
     When the user presses "Escape" while the browser works and sees "❯ Autoapply"
     When the user presses "Left" while the browser works and sees "No messages. Operation results appear here."
     When the user presses "Right" while the browser works and sees "Effective: Off · default"

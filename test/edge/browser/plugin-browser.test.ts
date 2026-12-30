@@ -585,6 +585,220 @@ test("A save followed by an unreadable configuration reports both facts", async 
   assert.equal(view.session.messages[0]?.isError, true);
 });
 
+for (const reopen of [true, false]) {
+  test(
+    "A delayed save wins over a stale Settings read after " +
+      (reopen ? "reopening" : "changing tabs"),
+    async () => {
+      // arrange
+      const save = delayedCommand<undefined>();
+      const stale = delayedCommand<string>();
+      let saving = false;
+      let saved = false;
+      const options = {
+        readAutoapply: () => {
+          if (saving) {
+            return stale.promise;
+          }
+
+          const initial = settings();
+          return Promise.resolve(
+            saved
+              ? {
+                  ...initial,
+                  enabled: true,
+                  source: initial.files[0],
+                  files: [{ ...initial.files[0], value: true }, ...initial.files.slice(1)],
+                }
+              : initial,
+          );
+        },
+        changeAutoapply: () => {
+          saving = true;
+          return save.promise;
+        },
+      };
+      const origin = setup(undefined, options);
+      await origin.press(left, enter, " ", ...(reopen ? ["\x03"] : [escape, left]));
+      const { session } = origin;
+      const view = reopen ? setup(undefined, { ...options, session }) : origin;
+      await view.press(reopen ? left : right);
+
+      // act
+      saving = false;
+      saved = true;
+      save.resolve(undefined);
+      await setImmediate();
+      const after = view.screen();
+      stale.resolve("Late failure.");
+      await setImmediate();
+
+      // assert
+      assert.match(after, /❯ Autoapply\nEffective: On · \[user\] Base/u);
+      assert.equal(view.screen(), after);
+      assert.equal(session.messages.length, 1);
+      assert.equal(session.reloadDue, false);
+    },
+  );
+}
+
+test("Retry repeats the Autoapply request for the original file", async () => {
+  // arrange
+  const changes: string[] = [];
+  const view = setup(undefined, {
+    changeAutoapply: (args) => {
+      changes.push(args);
+      return Promise.resolve(changes.length === 1 ? "Lock held." : undefined);
+    },
+  });
+
+  await view.press(left, enter, down, right, " ", escape, left, enter);
+
+  // act
+  const retried = await view.press(enter);
+
+  // assert
+  assert.match(retried, /✓ Turned Autoapply on in Project scope \(Local\)\./u);
+  assert.deepEqual(changes, ["on --scope project --local", "on --scope project --local"]);
+  assert.deepEqual(
+    view.session.messages.map(({ mayRetry }) => mayRetry),
+    [false, false],
+  );
+});
+
+for (const failure of [false, true]) {
+  test(
+    "Retry skips an Autoapply file that is " + (failure ? "unreadable" : "already set"),
+    async () => {
+      // arrange
+      const initial = settings();
+      const changes: string[] = [];
+      let changed = false;
+      const view = setup(undefined, {
+        readAutoapply: () => {
+          if (!changed) {
+            return Promise.resolve(initial);
+          }
+
+          return Promise.resolve(
+            failure
+              ? "Read failed."
+              : {
+                  ...initial,
+                  files: [{ ...initial.files[0], value: true }, ...initial.files.slice(1)],
+                },
+          );
+        },
+        changeAutoapply: (args) => {
+          changes.push(args);
+          return Promise.resolve("Lock held.");
+        },
+      });
+      await view.press(left, enter, " ", escape, left, enter);
+      changed = true;
+
+      // act
+      const skipped = await view.press(enter);
+
+      // assert
+      assert.match(skipped, failure ? /⊘ Read failed\./u : /✓ Nothing left to retry\./u);
+      assert.deepEqual(changes, ["on --scope user"]);
+      assert.equal(view.session.messages.length, 1);
+    },
+  );
+}
+
+test("Autoapply can retry clearing an explicit Off", async () => {
+  // arrange
+  const initial = settings();
+  const changes: string[] = [];
+  const view = setup(undefined, {
+    readAutoapply: () =>
+      Promise.resolve({
+        ...initial,
+        files: [{ ...initial.files[0], value: false }, ...initial.files.slice(1)],
+      }),
+    changeAutoapply: (args) => {
+      changes.push(args);
+      return Promise.resolve("Lock held.");
+    },
+  });
+  await view.press(left, enter, " ", escape, left, enter);
+
+  // act
+  await view.press(enter);
+
+  // assert
+  assert.deepEqual(changes, ["inherit --scope user", "inherit --scope user"]);
+  assert.deepEqual(
+    view.session.messages.map(({ mayRetry }) => mayRetry),
+    [true, false],
+  );
+});
+
+for (const finished of [false, true]) {
+  test(
+    "Autoapply Retry sees another save that " +
+      (finished ? "finished" : "started") +
+      " during the read",
+    async () => {
+      // arrange
+      const pending = delayedCommand<ReturnType<typeof settings>>();
+      let retry = false;
+      const view = setup(undefined, {
+        readAutoapply: () => (retry ? pending.promise : Promise.resolve(settings())),
+        changeAutoapply: () => Promise.resolve("Lock held."),
+      });
+      await view.press(left, enter, " ", escape, left, enter);
+      retry = true;
+      await view.press(enter);
+      const save = delayedCommand<undefined>();
+      const other = setup(undefined, {
+        session: view.session,
+        changeAutoapply: () => save.promise,
+      });
+      await other.press(left, enter, " ");
+
+      // act
+      if (finished) {
+        save.resolve(undefined);
+        await setImmediate();
+      }
+
+      pending.resolve(settings());
+      await setImmediate();
+      const after = view.screen();
+      save.resolve(undefined);
+      await setImmediate();
+
+      // assert
+      assert.match(after, finished ? /Nothing left to retry/u : /Still saving Autoapply/u);
+      assert.equal(view.session.messages.length, 2);
+    },
+  );
+}
+
+test("Leaving a pending Autoapply retry starts no write", async () => {
+  // arrange
+  const pending = delayedCommand<ReturnType<typeof settings>>();
+  let retry = false;
+  const view = setup(undefined, {
+    readAutoapply: () => (retry ? pending.promise : Promise.resolve(settings())),
+    changeAutoapply: () => Promise.resolve("Lock held."),
+  });
+  await view.press(left, enter, " ", escape, left, enter);
+  retry = true;
+
+  // act
+  await view.press(enter, escape);
+  pending.resolve(settings());
+  await setImmediate();
+
+  // assert
+  assert.equal(view.session.messages.length, 1);
+  assert.match(view.screen(), /❯ ⊘ Lock held\./u);
+});
+
 test("A delayed Autoapply save runs once after Back", async () => {
   // arrange
   const save = delayedCommand<undefined>();
