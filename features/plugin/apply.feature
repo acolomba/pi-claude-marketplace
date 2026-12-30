@@ -1330,6 +1330,38 @@ Feature: Plugin apply
       | severity     | info                    |
       | needs reload | false                   |
 
+  Scenario: Apply keeps a matching installation and reconciles the declared changes
+    Given the marketplace "fixtures" is added to the project scope
+    Given the marketplace "fixtures" is added to the user scope
+    Given the user has run "/claude:plugin install demo@fixtures --scope project"
+    Given the user has run "/claude:plugin install demo@fixtures --scope user"
+    Given a config in scope user and layer base, with these plugins:
+      | marketplace | plugin | enabled |
+      | fixtures    | demo   | false   |
+    Given the config and installation record bytes of the project scope are remembered
+    When the user runs "/claude:plugin apply"
+    Then the result has these fields:
+      | kind                | reconcile-applied-cascade |
+      | severity            | info                      |
+      | needs reload        | true                      |
+      | tally label         | Reconcile                 |
+      | tally failures      | 0                         |
+      | tally warnings      | 0                         |
+      | tally success count | 1                         |
+    Then the result lists these plugins:
+      | marketplace name | marketplace scope | id            | name | status   | reasons | scope | version |
+      | fixtures         | user              | demo@fixtures | demo | disabled |         | user  | 1.0.0   |
+    Then the config and installation record bytes of the project scope are unchanged
+    Then the installation record of the user scope holds these plugins:
+      | id            | version | enabled |
+      | demo@fixtures | 1.0.0   | false   |
+    When the user runs "/claude:plugin apply"
+    Then the result has these fields:
+      | kind         | reconcile-pending-empty |
+      | severity     | info                    |
+      | needs reload | false                   |
+    Then the config and installation record bytes of the project scope are unchanged
+
   Scenario: Apply with nothing to change reports so and changes nothing
     Given the marketplace "fixtures" is added to the project scope
     Given the user has run "/claude:plugin install demo@fixtures --scope project"

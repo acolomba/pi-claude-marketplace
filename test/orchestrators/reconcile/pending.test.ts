@@ -1548,20 +1548,56 @@ test("D-12 / D-24: pending lists a consent decline with the hint naming update -
   verifyBoundary();
 });
 
+test("Pending binds the reviewed disable and uninstall to the displayed project plan", async (t) => {
+  // arrange
+  const { cwd, project } = await createHermeticScopes(t, "review");
+  const version = "1.0.0";
+  await stageDependencyScope(cwd, project, {
+    offered: { app: { version }, lib: { version } },
+    recorded: { app: { version }, lib: { version } },
+    declared: [{ key: "app@tools", enabled: false }],
+  });
+  const before = await readFile(project.stateJsonPath);
+  const captured: string[] = [];
+
+  // act
+  const report = await composePendingReport({
+    cwd,
+    scopes: ["project"],
+    mcpImplementation: "adapter",
+    onReview: (scope, review) => {
+      captured.push(scope, ...review.targets);
+      assert.deepStrictEqual([...review.layers], [["app@tools", "base"]]);
+    },
+  });
+
+  // assert
+  assert.strictEqual(report.needsApply, true);
+  assert.strictEqual(captured[0], "project");
+  assert.strictEqual(new Set(captured.slice(1)).size, 2);
+  assert.deepStrictEqual(await readFile(project.stateJsonPath), before);
+  assert.deepStrictEqual(Object.keys(report), ["marketplaces", "retained", "needsApply"]);
+});
+
 test("D-12: composePendingReport does not count a range hold as a change apply makes", async (t) => {
   // arrange
   const { cwd, project } = await createHermeticScopes(t, "compose-hold");
   await stageDependencyScope(cwd, project, LIB_PAST_APP_RANGE);
   await stageOfferedPlugins(project, LIB_PAST_APP_RANGE.offered);
+  const targets: string[] = [];
 
   // act
   const report = await composePendingReport({
     cwd,
     mcpImplementation: "adapter",
     scopes: ["project"],
+    onReview: (_scope, review) => {
+      targets.push(...review.targets);
+    },
   });
 
   // assert
+  assert.deepStrictEqual(targets, []);
   assert.deepStrictEqual(report, {
     marketplaces: [
       {

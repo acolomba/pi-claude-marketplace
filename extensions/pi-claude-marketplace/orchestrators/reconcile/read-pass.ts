@@ -45,6 +45,15 @@ import { notifyReconcileAppliedWithContext } from "../../shared/notify-context.t
 import { ownValue } from "../../shared/own-key.ts";
 import { redactAbsolutePaths } from "../../shared/redact-absolute-paths.ts";
 import { withLockedStateTransaction } from "../../transaction/with-state-guard.ts";
+import {
+  readMarketplaceRemoval,
+  removalSourceKey,
+  type MarketRemovalExpectation,
+} from "../marketplace/removal-plan.ts";
+import {
+  buildScopeDeclarationIndex,
+  type MarketplaceStateRecord,
+} from "../plugin/dependency-index.ts";
 
 import { classifyReadPassThrow } from "./apply-outcomes.ts";
 import { settleMoveCascade, withPlannedInstallsLanded } from "./convergence.ts";
@@ -77,7 +86,160 @@ import type { Scope } from "../../shared/types.ts";
 import type { InstallHooksRouting } from "../plugin/install-disable-cascade.ts";
 import type { PerEntryOutcome } from "./apply-outcomes.ts";
 import type { ScopeSatisfactionVerdict } from "./dependency-verdict.ts";
-import type { McpLoadStep, McpLoadStepInput, ReconcilePlan, ScopeReadResult } from "./types.ts";
+import type {
+  McpLoadStep,
+  McpLoadStepInput,
+  PendingReview,
+  ReconcilePlan,
+  ScopeReadResult,
+} from "./types.ts";
+
+/** Compare the actual installations, even when their names and counts stay the same. */
+export async function reviewScope(
+  plan: ReconcilePlan,
+  state: ExtensionState,
+  merged: MergedConfig,
+  locations: ScopedLocations,
+): Promise<PendingReview> {
+  const targets = new Set<string>();
+  const layers = new Map<string, "base" | "local">();
+  const removals = new Map<string, MarketRemovalExpectation>();
+  const removed = new Set<string>();
+  const { scope } = plan;
+  const toRemove = new Set(plan.marketplacesToRemove.map((op) => op.marketplace));
+  const markets = Object.entries(state.marketplaces).filter(([name]) => toRemove.has(name));
+  for (const [marketplace, record] of markets) {
+    // eslint-disable-next-line no-await-in-loop -- read each cascade against the same snapshot
+    const removal = await reviewedRemoval(marketplace, record, state, locations);
+    removals.set(marketplace, removal);
+    targets.add(JSON.stringify([scope, "remove", marketplace, removal.sourceKey]));
+    for (const member of removal.removed) {
+      removed.add(member);
+    }
+
+    for (const holder of removal.needers ?? []) {
+      targets.add(JSON.stringify([scope, "dependent", marketplace, holder.key, holder.enabled]));
+    }
+  }
+
+  for (const op of plan.marketplacesToAdd) {
+    const recorded = ownValue(state.marketplaces, op.marketplace);
+    if (recorded) {
+      targets.add(
+        JSON.stringify([
+          scope,
+          "replace",
+          op.marketplace,
+          removalSourceKey(recorded),
+          op.source,
+          op.configSource,
+        ]),
+      );
+    }
+  }
+
+  for (const op of plan.pluginsToUninstall) {
+    removed.add(`${op.plugin}@${op.marketplace}`);
+  }
+
+  if (plan.pluginsToUninstall.length) {
+    await reviewDependents(state, locations, removed, targets);
+  }
+
+  for (const { marketplace, plugin } of plan.pluginsToDisable) {
+    const key = `${plugin}@${marketplace}`;
+    const layer = ownValue(merged.plugins, key)?.source;
+    if (layer) {
+      layers.set(key, layer);
+    }
+  }
+
+  reviewInstallations(plan, state, removed, targets, layers);
+  return { targets, layers, removals };
+}
+
+async function reviewedRemoval(
+  marketplace: string,
+  record: MarketplaceStateRecord,
+  state: ExtensionState,
+  locations: ScopedLocations,
+): Promise<MarketRemovalExpectation> {
+  const { sourceKey, layerOnly, declarations, removed, kept, needers } =
+    await readMarketplaceRemoval({
+      marketplace,
+      record,
+      state,
+      locations,
+      target: { schemaVersion: 1 },
+      targetIsLocal: false,
+      orchestrated: true,
+      checkDependents: true,
+    });
+  return { sourceKey, layerOnly, declarations, removed, kept, ...(needers && { needers }) };
+}
+
+async function reviewDependents(
+  state: ExtensionState,
+  locations: ScopedLocations,
+  removed: ReadonlySet<string>,
+  targets: Set<string>,
+): Promise<void> {
+  const read = await buildScopeDeclarationIndex({ state, locations });
+  if (!read.ok) {
+    throw read.cause;
+  }
+
+  const enabled = new Set(
+    read.candidates.filter((row) => row.record.enabled).map((row) => row.key),
+  );
+  for (const [holder, dependencies] of read.index) {
+    for (const dependency of dependencies) {
+      if (removed.has(dependency) && !removed.has(holder)) {
+        targets.add(
+          JSON.stringify([locations.scope, "dependent", dependency, holder, enabled.has(holder)]),
+        );
+      }
+    }
+  }
+}
+
+function reviewInstallations(
+  plan: ReconcilePlan,
+  state: ExtensionState,
+  removed: ReadonlySet<string>,
+  targets: Set<string>,
+  layers: ReadonlyMap<string, "base" | "local">,
+): void {
+  const keyOf = (op: { plugin: string; marketplace: string }) => `${op.plugin}@${op.marketplace}`;
+  const disabled = new Set(plan.pluginsToDisable.map(keyOf));
+  const held = new Set(plan.pluginsToDependencyDisable.map(keyOf));
+  for (const [marketplace, market] of Object.entries(state.marketplaces)) {
+    const source = removalSourceKey(market);
+    for (const [plugin, record] of Object.entries(market.plugins)) {
+      const key = `${plugin}@${marketplace}`;
+      const identity = [
+        plan.scope,
+        marketplace,
+        source,
+        plugin,
+        record.resolvedSource,
+        record.installedAt,
+        record.version,
+      ];
+      if (removed.has(key)) {
+        targets.add(JSON.stringify(["uninstall", ...identity]));
+      }
+
+      if (disabled.has(key)) {
+        targets.add(JSON.stringify(["disable", ...identity, layers.get(key)]));
+      }
+
+      if (record.enabled && held.has(key)) {
+        targets.add(JSON.stringify(["dependency-disable", ...identity]));
+      }
+    }
+  }
+}
 
 /** Reads the one state snapshot selected by the reconcile read pass. */
 export interface ReconcileStateReader {
@@ -188,6 +350,7 @@ export async function readPassForScope(
   scope: Scope,
   cwd: string,
   mcpImplementation: ActiveMcpImplementation,
+  reviewed?: ReadonlyMap<Scope, PendingReview>,
 ): Promise<ScopeReadResult> {
   return readScopeLocked(
     reader,
@@ -225,6 +388,14 @@ export async function readPassForScope(
             ),
           ),
       });
+      if (reviewed) {
+        const accepted = reviewed.get(scope);
+        const current = await reviewScope(settled.preview, state, merged, locations);
+        if (!accepted || [...current.targets].some((target) => !accepted.targets.has(target))) {
+          return { plan: undefined, invalidOutcomes: [], reviewNeeded: true };
+        }
+      }
+
       const deferred = new Set(
         settled.deferredEnables.map((op) => `${op.plugin}@${op.marketplace}`),
       );
@@ -547,6 +718,7 @@ export interface ScopePassAccumulators {
 
 /** One scope's pass inputs; `mcpLoadStep` is optional. */
 export interface ScopePassInput extends ScopePassAccumulators {
+  readonly reviewed?: ReadonlyMap<Scope, PendingReview> | undefined;
   readonly reader: ReconcileStateReader;
   readonly scope: Scope;
   readonly cwd: string;
@@ -585,21 +757,28 @@ export async function openScopePass(input: ScopePassInput): Promise<ScopeReadRes
       input.scope,
       input.cwd,
       input.mcpImplementation,
+      input.reviewed,
     );
   } catch (err) {
     input.outcomes.push(readPassFailureOutcome(input.scope, err));
     return undefined;
   }
 
-  await runMcpLoadStep(
-    {
-      mcpLoadStep: input.mcpLoadStep,
-      scope: input.scope,
-      cwd: input.cwd,
-      notices: input.mcpLoadStepNotices,
-    },
-    input.outcomes,
-  );
+  if (readResult.reviewNeeded) {
+    return readResult;
+  }
+
+  if (!input.reviewed || readResult.invalidOutcomes.length === 0) {
+    await runMcpLoadStep(
+      {
+        mcpLoadStep: input.mcpLoadStep,
+        scope: input.scope,
+        cwd: input.cwd,
+        notices: input.mcpLoadStepNotices,
+      },
+      input.outcomes,
+    );
+  }
 
   if (readResult.invalidOutcomes.length > 0) {
     (input.configOutcomes ?? input.outcomes).push(...readResult.invalidOutcomes);
