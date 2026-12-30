@@ -2,6 +2,8 @@
 
 ## [Unreleased]
 
+- You can now install and update plugins from npm packages, HTTPS ZIP archives and commands you approve. (#409)
+
 - The fields of `marketplace.json` and `plugin.json` now follow Claude Code's rules, and diagnostics name the field and the rule that failed. (#408)
 
   - One bad entry no longer stops a whole marketplace. Its plugin reads `(unavailable) {invalid manifest}`, `info` and `install` name the field, and the other plugins install.
