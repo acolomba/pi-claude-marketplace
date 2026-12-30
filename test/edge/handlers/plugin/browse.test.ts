@@ -1083,6 +1083,43 @@ test("Autoapply uses the typed command and reads all files after a write", async
   assert.ok(matrix.includes("Effective: On · [project] Local"));
 });
 
+test("Autoapply keeps option values out of a failed read and its message", async (t) => {
+  // arrange
+  const cwd = await seedOffer(t);
+  const browser = await mount(
+    cwd,
+    { autoapply: makeAutoapplyHandler() },
+    undefined,
+    undefined,
+    undefined,
+    (ctx) => {
+      when(() => ctx.isProjectTrusted())
+        .thenReturn(true)
+        .times(6);
+      return ctx;
+    },
+  );
+  browser.press("\x1b[D");
+  await browser.settle();
+  await browser.choose();
+  await writeFile(
+    locationsFor("project", cwd).localConfigJsonPath,
+    JSON.stringify({ autoapply: "private-option-value" }),
+  );
+
+  // act
+  const matrix = await browser.choose();
+  browser.press("\x1b", "\x1b[D");
+  const message = await browser.choose();
+  await browser.close();
+
+  // assert
+  const diagnostic = "Autoapply failed for claude-plugins.local.json [project]: invalid manifest.";
+  assert.equal(matrix.filter((line) => line.includes(diagnostic)).length, 1);
+  assert.ok(message.includes(diagnostic), message.join("\n"));
+  assert.doesNotMatch([...matrix, ...message].join("\n"), /private-option-value/u);
+});
+
 test("Autoapply refuses a partial read and rechecks the state before a save", async (t) => {
   // arrange
   const cwd = await seedOffer(t);

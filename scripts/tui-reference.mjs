@@ -207,6 +207,7 @@ function offerPublished(app, published, sharedCatalog, readded) {
 
 export function seed(app, fixture) {
   app.autoapply = { ...fixture.autoapply };
+  app.projectTrusted = fixture.projectTrusted ?? true;
   app.markets = fixture.markets.map(({ stored, autoLayers, ...market }) => ({
     ...market,
     autoLayers: structuredClone(autoLayers),
@@ -1212,6 +1213,13 @@ async function terminal(root, options, run) {
     path.join(sandbox.agentDir, "settings.json"),
     JSON.stringify({ theme: options.theme }),
   );
+  if (options.projectTrusted === false) {
+    await writeFile(
+      path.join(sandbox.agentDir, "trust.json"),
+      JSON.stringify({ [await realpath(sandbox.cwd)]: false }),
+    );
+  }
+
   const tui = await PiTuiSession.start({
     sandbox,
     reference: options.reference,
@@ -1590,6 +1598,7 @@ async function setup({ tui, sandbox }, fixture) {
       root,
       local === "true" ? "claude-plugins.local.json" : "claude-plugins.json",
     );
+    await mkdir(root, { recursive: true });
     await writeFile(file, JSON.stringify({ autoapply }), { flag: "wx" });
   }
 
@@ -1788,11 +1797,15 @@ export function withPair(source, fixture, options, run) {
         }),
       );
       return terminal(root, { ...options, reference: "browser" }, (expected) =>
-        terminal(actualRoot, options, async (actual) => {
-          assert.notEqual(expected.sandbox.home, actual.sandbox.home);
-          await setup(actual, fixture);
-          return run({ expected, actual });
-        }),
+        terminal(
+          actualRoot,
+          { ...options, projectTrusted: fixture.projectTrusted },
+          async (actual) => {
+            assert.notEqual(expected.sandbox.home, actual.sandbox.home);
+            await setup(actual, fixture);
+            return run({ expected, actual });
+          },
+        ),
       );
     }),
   );

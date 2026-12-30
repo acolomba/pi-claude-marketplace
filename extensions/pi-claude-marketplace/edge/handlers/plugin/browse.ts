@@ -1413,9 +1413,24 @@ export function makeBrowseHandler(
         ),
       );
       const outcome = items.find((item) => item.isOutcome);
-      return outcome?.presentation.kind === "autoapply-status"
-        ? outcome.presentation
-        : shownText(textOf(items));
+      if (outcome?.presentation.kind === "autoapply-status") {
+        return outcome.presentation;
+      }
+
+      // A configuration diagnostic can quote a saved option. Keep just the file and reasons.
+      const failures = items
+        .flatMap(cascadeRows)
+        .map(
+          ({ row, scope }) =>
+            "Autoapply failed for " +
+            row.name +
+            " [" +
+            scope +
+            "]: " +
+            row.reasons.join(", ") +
+            ".",
+        );
+      return shownText(failures.length ? failures.join(" ") : textOf(items));
     }
 
     let opened: PluginBrowser | undefined;
