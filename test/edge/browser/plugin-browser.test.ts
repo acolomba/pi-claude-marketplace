@@ -408,6 +408,52 @@ test("Apply sends only the reviewed scope, refreshes the catalog and keeps activ
   assert.equal(view.session.reloadDue, true);
 });
 
+for (const page of ["marketplace", "plugin", "pending inspection"]) {
+  test("Apply closes a removed " + page, async () => {
+    // arrange
+    const job = delayedCommand<Awaited<ReturnType<PluginBrowserOptions["applyPending"]>>>();
+    const info = delayedCommand();
+    const view = setup([market([installed({ status: "disabled" })])], {
+      readPending: () => Promise.resolve([pending("project", ["Remove marketplace tools"])]),
+      applyPending: () => job.promise,
+      refresh: () => Promise.resolve([]),
+      perform: () => info.promise,
+    });
+    if (page === "plugin") {
+      info.resolve(outcome());
+    }
+
+    await view.press(right, right, right, enter, left);
+
+    // act
+    if (page !== "marketplace") {
+      await view.press(left);
+    }
+
+    const opened = await view.press(enter);
+    job.resolve({ lines: [], isError: false, reload: true });
+    await setImmediate();
+    const refreshed = view.screen();
+    info.resolve(outcome());
+    await setImmediate();
+    const settled = view.screen();
+
+    // assert
+    if (page === "marketplace") {
+      assert.match(opened, /Browse plugins/u);
+      assert.match(refreshed, /No marketplaces\./u);
+    } else {
+      if (page === "plugin") {
+        assert.match(opened, /Enable plugin/u);
+      }
+
+      assert.match(refreshed, /No plugins installed\./u);
+    }
+
+    assert.equal(settled, refreshed);
+  });
+}
+
 test("Pending keeps the operation lock across tabs and reports a partial failure once", async () => {
   // arrange
   const job = delayedCommand<Awaited<ReturnType<PluginBrowserOptions["applyPending"]>>>();

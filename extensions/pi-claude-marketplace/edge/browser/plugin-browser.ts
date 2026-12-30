@@ -636,7 +636,7 @@ type Page =
   | AddPage
   | InfoPage
   /** A text that stays as it was read. */
-  | { kind: "document"; lines: DocumentLine[] };
+  | { kind: "document"; lines: DocumentLine[]; inspecting?: PluginEntry };
 /** The pages that run a command from their items. None of these does anything while one runs. */
 const formKinds = [
   "market-form",
@@ -1858,7 +1858,7 @@ export class PluginBrowser {
       return;
     }
 
-    this.push({ kind: "document", lines: [] });
+    this.push({ kind: "document", lines: [], inspecting: record });
     void this.inspect(record, (detail) => {
       this.position = newPosition(detail);
     });
@@ -3337,7 +3337,7 @@ export class PluginBrowser {
       const { view } = session;
       if (view) {
         if (markets) {
-          view.renew(markets);
+          view.renew(markets, "apply");
         } else {
           text += " Could not refresh the browser. Close it and try again.";
           session.amend(id, [text, ...outcome.lines]);
@@ -4402,7 +4402,7 @@ export class PluginBrowser {
    */
   private renew(
     markets: readonly MarketplaceEntry[],
-    ended?: Pick<EndedOperation, "command" | "outcome">,
+    ended?: Pick<EndedOperation, "command" | "outcome"> | "apply",
   ): boolean {
     const positions = this.positions();
     const marks = positions.map(({ page, cursor }) => idOf(this.actions(page)[cursor]));
@@ -4444,12 +4444,17 @@ export class PluginBrowser {
       }
     }
 
-    const removed = ended?.outcome.market?.removedRecord ? ended.command : undefined;
-    this.followChecks(
-      removed?.action === "marketplace remove"
-        ? withoutMarket(this.positions(), removed, records)
-        : this.positions(),
-    );
+    if (ended === "apply") {
+      this.followChecks(withoutMarket(this.positions(), "apply", records));
+    } else if (
+      ended?.outcome.market?.removedRecord &&
+      ended.command.action === "marketplace remove"
+    ) {
+      this.followChecks(withoutMarket(this.positions(), ended.command, records));
+    } else {
+      this.followChecks();
+    }
+
     this.entries();
     return this.position.id !== id;
   }

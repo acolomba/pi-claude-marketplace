@@ -794,6 +794,25 @@ Feature: Plugin TUI pending
       """
     Then the project scope holds no marketplace record
 
+  Scenario: Apply closes an open marketplace when it removes the record
+    Given the marketplace "tools" is published as a dir source
+    Given the marketplace "tools" is added to the project scope
+    Given a config in scope project and layer base, with this text:
+      """
+      {}
+      """
+    When the user opens the plugin picker with "/claude:plugin browse" in pi's terminal
+    When the user presses "Right Right Right" in the plugin browser
+    When the user confirms while the configuration read is pending
+    When the user presses "Left" while the browser works and sees "❯ tools [project]"
+    When the user presses "Enter" while the browser works and sees "‹ tools [project]"
+    When the pending browser read finishes
+    Then the plugin browser shows these rows:
+      """
+      No marketplaces. Add one or run Bootstrap.
+      """
+    Then the project scope holds no marketplace record
+
   Scenario: Apply stops for a changed destructive plan with a new marketplace holder
     Given the marketplace "tools" is published as a dir source
     Given the marketplace "tools" offers these plugins:

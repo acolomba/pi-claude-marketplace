@@ -391,6 +391,22 @@ describe("withoutMarket", () => {
     assert.deepStrictEqual(kept, [root]);
   });
 
+  test("Apply closes lost pages and inspections even when their marketplace stays", () => {
+    // arrange
+    const inspecting = { page: { kind: "document", inspecting: oldApp } } as const;
+    const positions = [root, { page: of }, { page: detail }, inspecting];
+
+    // act
+    const gone = withoutMarket(positions, "apply", records());
+    const listed = withoutMarket(positions, "apply", records(market([])));
+    const present = withoutMarket(positions, "apply", records(fresh));
+
+    // assert
+    assert.deepStrictEqual(gone, [root]);
+    assert.deepStrictEqual(listed, [root, { page: of }]);
+    assert.deepStrictEqual(present, positions);
+  });
+
   test("a surviving offer renews the plugin and Info but never inherits a form", () => {
     // arrange
     const positions = [root, ...related];

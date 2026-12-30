@@ -39,6 +39,7 @@ interface BatchPage {
 
 /** The pages that show no record, or look it up when they are drawn. */
 interface OtherPage {
+  readonly inspecting?: PluginEntry;
   readonly kind:
     | "root"
     | "filters"
@@ -108,20 +109,23 @@ function followTwin(position: OpenPage, plugin: PluginEntry, records: Records): 
   return true;
 }
 
-/** A removal here closes only the selected record and plugin pages it orphaned. */
+/** Apply can remove several records. A direct removal closes only its own pages. */
 // fallow-ignore-next-line private-type-leak -- The browser owns the page union used by renewPages.
 export function withoutMarket<T extends OpenPage>(
   positions: readonly T[],
-  removed: { readonly marketplace: string; readonly scope: Scope },
+  removed: { readonly marketplace: string; readonly scope: Scope } | "apply",
   records: Parameters<typeof renewPages>[1],
 ): readonly T[] {
   const gone = (name: string, scope: Scope) =>
-    name === removed.marketplace && scope === removed.scope;
-  const keep = (p: PluginEntry) => !gone(p.marketplace, p.scope) || records.plugin(p) !== undefined;
+    removed === "apply"
+      ? !records.market(name, scope)
+      : name === removed.marketplace && scope === removed.scope;
+  const keep = (p: PluginEntry) =>
+    (removed !== "apply" && !gone(p.marketplace, p.scope)) || records.plugin(p) !== undefined;
   return positions.filter((position) => {
     const { page } = position;
     if (!holdsRecord(page)) {
-      return true;
+      return !page.inspecting || keep(page.inspecting);
     }
 
     switch (page.kind) {
