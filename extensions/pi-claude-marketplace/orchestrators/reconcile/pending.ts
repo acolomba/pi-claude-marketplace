@@ -121,6 +121,7 @@ import type { ScopeSatisfactionVerdict } from "./dependency-verdict.ts";
 import type { PendingReview, PlannedPluginInstall, ReconcilePlan } from "./types.ts";
 
 export interface PendingReconcileOptions {
+  readonly onReview?: (scope: Scope, review: PendingReview) => void;
   readonly ctx: NotificationContext;
   /** D-05: the command's run; both pending notifications render from its snapshot. */
   readonly run: NotificationRun;
@@ -375,7 +376,7 @@ async function refusedCopyRows(
  * implementation, so a switch alone plans nothing (D-P3-15).
  */
 export async function composePendingReport(opts: {
-  readonly onReview?: (scope: Scope, review: PendingReview) => void;
+  readonly onReview?: PendingReconcileOptions["onReview"];
   readonly cwd: string;
   readonly scopes: readonly Scope[];
   readonly mcpImplementation: ActiveMcpImplementation;
@@ -683,6 +684,7 @@ export async function pendingReconcile(opts: PendingReconcileOptions): Promise<v
   // explicit scope only.
   const scopes: readonly Scope[] = opts.scope === undefined ? ["project", "user"] : [opts.scope];
   const report = await composePendingReport({
+    onReview: opts.onReview,
     cwd: opts.cwd,
     scopes,
     mcpImplementation: opts.run.softDeps.mcpImplementation,

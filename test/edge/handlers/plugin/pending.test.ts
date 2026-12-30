@@ -85,6 +85,8 @@ import https from "node:https";
 import path from "node:path";
 import { test, type TestContext } from "node:test";
 
+import { when } from "strong-mock";
+
 import { SCOPE_TARGET_FLAG } from "../../../../extensions/pi-claude-marketplace/edge/flag-catalog.ts";
 import { makePendingHandler } from "../../../../extensions/pi-claude-marketplace/edge/handlers/plugin/pending.ts";
 import { STATE_SCHEMA_VERSION } from "../../../../extensions/pi-claude-marketplace/persistence/state-io.ts";
@@ -246,6 +248,63 @@ for (const { args, expectedMessage, label, summary } of [
     verifyBoundary();
   });
 }
+
+test("prints the typed Pending report without private review data", async (t) => {
+  // arrange
+  const workspace = await createHermeticWorkspace(t, "print");
+  await seedBothScopes(workspace);
+  const { ctx, notifications, verifyBoundary } = createNotificationBoundary(
+    1,
+    { value: workspace.cwd, reads: 1 },
+    0,
+  );
+  when(() => ctx.mode).thenReturn("print");
+
+  // act
+  await makePendingHandler()("--scope project", ctx, runWithNothingLoaded());
+
+  // assert
+  assert.deepStrictEqual(notifications, [
+    {
+      message: `${PROJECT_BLOCK}\n\nReconcile pending: 2 successes\n\n/claude:plugin apply to make these changes`,
+    },
+  ]);
+  verifyBoundary();
+});
+
+test("returns only the restricted User review while keeping the printed report unchanged", async (t) => {
+  // arrange
+  const workspace = await createHermeticWorkspace(t, "review-view");
+  await seedBothScopes(workspace);
+  const before = await bothTreeListings(workspace);
+  const { ctx, notifications, verifyBoundary } = createNotificationBoundary(1, {
+    value: workspace.cwd,
+    reads: 1,
+  });
+  const reviews: string[] = [];
+
+  // act
+  await makePendingHandler()(
+    "--scope project",
+    ctx,
+    runWithNothingLoaded(),
+    { scope: "user" },
+    (scope, review) => {
+      reviews.push(scope, ...review.targets);
+    },
+  );
+
+  // assert
+  assert.deepStrictEqual(reviews, ["user"]);
+  assert.deepStrictEqual(notifications, [
+    {
+      message: `${USER_BLOCK}\n\nReconcile pending: 2 successes\n\n/claude:plugin apply to make these changes`,
+    },
+  ]);
+  assert.deepStrictEqual(await bothTreeListings(workspace), before);
+  assert.strictEqual(workspace.transportCalls(), 0);
+  verifyBoundary();
+});
 
 for (const args of ["", "--scope project"]) {
   test(`reports the user scope's pending diff alone under the read view for ${JSON.stringify(args)} (ISO-01)`, async (t) => {
@@ -475,6 +534,32 @@ for (const { args, expectedSentence, label, summary } of [
 }
 
 for (const mode of ["json", "rpc"] as const) {
+  test(`keeps review data out of the ${mode} Pending result`, async (t) => {
+    // arrange
+    const workspace = await createHermeticWorkspace(t, mode);
+    const { ctx, run, capture, verifyBoundary } = createMachineNotificationBoundary(mode);
+    when(() => ctx.cwd).thenReturn(workspace.cwd);
+
+    // act
+    await makePendingHandler()("--scope project", ctx, run);
+
+    // assert
+    assert.deepStrictEqual(capture.entries, [
+      {
+        customType: "claude-plugin",
+        payload: {
+          schemaVersion: 1,
+          origin: { kind: "command", commandId: "plugin", invocationId: "test-run" },
+          kind: "reconcile-pending-empty",
+          severity: "info",
+          needsReload: false,
+        },
+      },
+    ]);
+    capture.assertValid();
+    verifyBoundary();
+  });
+
   for (const { args, message } of [
     {
       args: "--scope bad",
