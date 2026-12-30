@@ -128,7 +128,7 @@ Feature: Plugin TUI reinstall
       | file               | text |
       | app-skill/         |      |
       | app-skill/SKILL.md | ---\nname: app-skill\ndescription: A skill of app 1.0.0.\npi-claude-marketplace: {"names":["app:app-skill","app-skill"],"pluginRoot":"{home}/marketplaces/tools/plugins/app","pluginData":"{project dir}/.pi/pi-claude-marketplace/data/tools/app"}\n---\n\nVersion 1.0.0.\n |
-    When the user presses "Escape Right Right" in the plugin browser
+    When the user presses "Escape Left Left Left" in the plugin browser
     Then the plugin browser shows these rows:
       """
       ❯ <result>  [project]
@@ -257,7 +257,7 @@ Feature: Plugin TUI reinstall
     When another process holds the state lock of the project scope
     When the user presses "Enter Space End Enter" in the plugin browser
     Then the plugin browser waits until it says "⊘ Reinstall failed for app: lock held. See Messages."
-    When the user presses "Escape Right Right Enter" in the plugin browser
+    When the user presses "Escape Left Left Left Enter" in the plugin browser
     When the other process releases the state lock of the project scope
     When the marketplace "tools" offers these plugins:
       | name | version |
@@ -356,7 +356,7 @@ Feature: Plugin TUI reinstall
       | app@tools | 2.0.0   | true    |
     Then the reinstall has kept the file "notes.txt" with the text "Notes of app" of "app@tools" in the project scope
     Then the browser reports "✓ Reinstalled app: 1.0.0 → 2.0.0. Saved data may remain." and "Version:      2.0.0" with reload
-    When the user presses "Escape Right Right Enter" in the plugin browser
+    When the user presses "Escape Left Left Left Enter" in the plugin browser
     Then the plugin browser shows these rows:
       """
       ‹ Message
@@ -393,7 +393,7 @@ Feature: Plugin TUI reinstall
     When the user presses "End Enter" in the plugin browser
     Then the reinstall has removed the data directory of "lib@tools" from the project scope
     Then the reinstall has kept the file "notes.txt" with the text "Notes of app" of "app@tools" in the project scope
-    When the user presses "Escape Right Enter" in the plugin browser
+    When the user presses "Escape Left Left Left Left Enter" in the plugin browser
     Then the plugin browser shows these rows:
       """
       ‹ Message

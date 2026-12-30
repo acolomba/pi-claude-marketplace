@@ -126,7 +126,7 @@ Feature: Plugin TUI prune
       """
     Then the files of the user scope are unchanged
     Then the files of the project scope are unchanged
-    When the user presses "Escape Right Right Enter" in the plugin browser
+    When the user presses "Escape Left Left Left Enter" in the plugin browser
     Then the plugin browser shows these rows:
       """
       ‹ Message
@@ -192,7 +192,7 @@ Feature: Plugin TUI prune
       ❯ ● app (installed)  @tools  [user]
       1\u20131 of 1   Changes applied. Reload now ^R
       """
-    When the user presses "Right Right Enter" in the plugin browser
+    When the user presses "Left Left Left Enter" in the plugin browser
     Then the plugin browser shows these rows:
       """
       ‹ Message
@@ -235,7 +235,7 @@ Feature: Plugin TUI prune
       ✓ No unused dependencies to prune.
       """
     Then the files of the user scope are unchanged
-    When the user presses "Escape Right Right" in the plugin browser
+    When the user presses "Escape Left Left Left" in the plugin browser
     Then the plugin browser shows these rows:
       """
       ❯ ✓ No unused dependencies to prune.  [user]
@@ -381,7 +381,7 @@ Feature: Plugin TUI prune
       ⊘ Prune failed: unreadable. See Messages.
       """
     Then the files of the user scope are unchanged
-    When the user presses "Escape Escape Right Right Enter" in the plugin browser
+    When the user presses "Escape Escape Left Left Left Enter" in the plugin browser
     Then the plugin browser shows these rows:
       """
       ‹ Message
@@ -469,7 +469,7 @@ Feature: Plugin TUI prune
     Then the user scope stages these skills and prompts:
       | kind  | name      |
       | skill | app-skill |
-    When the user presses "Escape Right Right End Enter" in the plugin browser
+    When the user presses "Escape Left Left Left End Enter" in the plugin browser
     Then the plugin browser shows these rows:
       """
       ‹ Message
@@ -519,7 +519,7 @@ Feature: Plugin TUI prune
     When the user presses "Escape Escape" in the plugin browser
     Then the plugin picker is closed without a duplicate notice
     When the user opens the plugin picker with "/claude:plugin browse" in pi's terminal
-    When the user presses "Right Right Right Enter" in the plugin browser
+    When the user presses "Left Left Enter" in the plugin browser
     Then the plugin browser shows these rows:
       """
       ‹ Message

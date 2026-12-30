@@ -108,7 +108,7 @@ Feature: Plugin TUI bulk
     Then the installation record of the user scope holds these plugins:
       | id        | version | enabled |
       | tool@more | 2.0.0   | true    |
-    When the user presses "Escape Right Right Enter" in the plugin browser
+    When the user presses "Escape Left Left Left Enter" in the plugin browser
     Then the plugin browser shows these rows:
       """
       ‹ Message
@@ -190,7 +190,7 @@ Feature: Plugin TUI bulk
       Update
       Changes applied. Reload now ^R
       """
-    When the user presses "Escape Escape Right Enter" in the plugin browser
+    When the user presses "Escape Escape Left Left Left Left Enter" in the plugin browser
     Then the plugin browser shows these rows:
       """
       ‹ Message
@@ -251,7 +251,7 @@ Feature: Plugin TUI bulk
       | app@tools  | 1.0.0   | true    |
       | both@tools | 2.0.0   | true    |
       | loc@tools  | 2.0.0   | true    |
-    When the user presses "Escape Right Right Enter" in the plugin browser
+    When the user presses "Escape Left Left Left Enter" in the plugin browser
     Then the plugin browser shows these rows:
       """
       ‹ Message
@@ -412,7 +412,7 @@ Feature: Plugin TUI bulk
       bad. See Messages.
       Changes applied. Reload now ^R
       """
-    When the user presses "Escape Right Right Enter" in the plugin browser
+    When the user presses "Escape Left Left Left Enter" in the plugin browser
     Then the plugin browser shows these rows:
       """
       ‹ Message
@@ -487,7 +487,7 @@ Feature: Plugin TUI bulk
       | id        | version | enabled |
       | app@tools | 2.0.0   | true    |
     Then the files of the user scope are unchanged
-    When the user presses "Escape Right Right Enter" in the plugin browser
+    When the user presses "Escape Left Left Left Enter" in the plugin browser
     Then the plugin browser shows these rows:
       """
       ‹ Message
@@ -553,7 +553,7 @@ Feature: Plugin TUI bulk
     When the plugin "app@tools" has written the file "notes.txt" with the text "Notes of app" to its data directory in the project scope
     When the plugin "kit@tools" has written the file "notes.txt" with the text "Notes of kit" to its data directory in the project scope
     When the plugin "lib@tools" has written the file "notes.txt" with the text "Notes of lib" to its data directory in the project scope
-    When the user presses "Escape Right Right Enter Enter" in the plugin browser
+    When the user presses "Escape Left Left Left Enter Enter" in the plugin browser
     Then the plugin browser shows these rows:
       """
       ‹ Reinstall plugins
@@ -640,7 +640,7 @@ Feature: Plugin TUI bulk
       """
     Then the reinstall has kept the file "notes.txt" with the text "Notes of tool" of "tool@more" in the user scope
     Then the reinstall has kept the file "notes.txt" with the text "Notes of app" of "app@tools" in the project scope
-    When the user presses "Escape Right Right Enter" in the plugin browser
+    When the user presses "Escape Left Left Left Enter" in the plugin browser
     Then the plugin browser shows these rows:
       """
       ‹ Message
@@ -704,7 +704,7 @@ Feature: Plugin TUI bulk
     Then the reinstall has removed the data directory of "app@tools" from the project scope
     Then the reinstall has removed the data directory of "lib@tools" from the project scope
     Then the reinstall has kept the file "notes.txt" with the text "Notes of fmt" of "fmt@extras" in the project scope
-    When the user presses "Escape Right Enter" in the plugin browser
+    When the user presses "Escape Left Left Left Left Enter" in the plugin browser
     Then the plugin browser shows these rows:
       """
       ‹ Message
@@ -775,7 +775,7 @@ Feature: Plugin TUI bulk
       Changes applied. Reload now ^R
       """
     Then the files of the user scope are unchanged
-    When the user presses "Escape Right Right Down Enter" in the plugin browser
+    When the user presses "Escape Left Left Left Down Enter" in the plugin browser
     Then the plugin browser shows these rows:
       """
       ‹ Message
@@ -898,7 +898,7 @@ Feature: Plugin TUI bulk
       ✓ Reinstalled 1 plugin.
       Changes applied. Reload now ^R
       """
-    When the user presses "Escape Right Right Enter" in the plugin browser
+    When the user presses "Escape Left Left Left Enter" in the plugin browser
     Then the plugin browser shows these rows:
       """
       ‹ Message
