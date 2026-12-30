@@ -315,7 +315,13 @@ The install writes no environment value into `mcp-adapter.json`. Claude Code wit
 
 A plugin declares its options in `userConfig`. The value of an option is the one that you saved, or else its `default` (D-PO1-03).
 
-There are two ways to save a value. These examples set two options of the plugin `demo` from the marketplace `fixtures`. You can save the values while you install the plugin, with one `--config` for each option (D-PO3-03):
+In the terminal, run `/claude:plugin configure demo@fixtures` or choose **Configure options** in the browser. Use ↑ and ↓ to move between fields and ← and → to change a switch or a choice. An asterisk marks a missing required value. Press Enter on the last field or on **Save** to save. Escape discards the edits. Run `/reload` after a save.
+
+A sensitive field starts with `(sensitive)`. It hides every character and shows `(unchanged)` for a saved secret. A blank secret or number keeps its saved value. Clearing a saved optional text or path sets it to an empty string. For a paste, the form takes only the first line.
+
+The form opens after installation if a required option has neither a saved value nor a default. When you enable a plugin, any unset option opens the form. Both operations ask only for unset values. Canceling leaves the plugin installed or enabled.
+
+You can also pass values on the command line. These examples set two options of the plugin `demo` from the marketplace `fixtures`. You can save the values while you install the plugin, with one `--config` for each option (D-PO3-03):
 
 ```text
 /claude:plugin install demo@fixtures --config mode=slow --config count=3
@@ -417,7 +423,7 @@ Only one value of an option counts (D-PO4-02, `features/hook/options.feature`):
 
 The next save of an option writes the right file and takes the key out of the other one (`features/plugin/secrets.feature`). No load moves a value.
 
-**Look at the mark before you type a token.** The author of a project's plugin chooses the mark. A plugin can ask for a token and not mark the option as sensitive. A token that you type for it then stands in `claude-plugins.json`, which you may share, and the plugin's skills, commands, and agents can show it. In a project that you do not trust, install the plugin without `--config`, and then run `/claude:plugin configure <plugin>@<marketplace>` with no option. The list shows `sensitive` for each option that the plugin marks. If the mark is missing, do not type the token there.
+**Look at the mark before you type a token.** The author of a project's plugin chooses the mark. A plugin can ask for a token and not mark the option as sensitive. A token that you type for it then stands in `claude-plugins.json`, which you may share, and the plugin's skills, commands, and agents can show it. In a project that you do not trust, install the plugin without `--config`, and then run `/claude:plugin configure` without arguments. The list shows `sensitive` for each option that the plugin marks. If the mark is missing, do not type the token there.
 
 These parts of the plugin get a secret (D-PO4-04):
 
@@ -431,7 +437,7 @@ An MCP server can also repeat a secret in its answer. In the result of an MCP to
 
 #### Where a typed secret can stay
 
-A secret on a command line can stay in more places than its file. The safe way is to [write it into the file by hand](#write-a-secret-by-hand). Two facts were measured in Pi, and no scenario proves them: Pi writes the line to no file, and it sends a line that is no command to the model (D-PO4-03).
+A secret on a command line can stay in more places than its file. Use the masked field in the terminal form or [write the secret into the file by hand](#write-a-secret-by-hand). Two facts were measured in Pi, and no scenario proves them: Pi writes the line to no file, and it sends a line that is no command to the model (D-PO4-03).
 
 These are the places:
 
@@ -486,13 +492,13 @@ Pi keeps the last lines that you typed in its input history while it runs. So so
 
 #### See which options are set
 
-Run `/claude:plugin configure` to see the options of all installed plugins, grouped by marketplace. To see just one plugin, add its name and marketplace.
+Run `/claude:plugin configure` to see the options of all installed plugins, grouped by marketplace. In JSON or RPC mode, add a plugin reference to list just its options. In the terminal, that reference opens the form when the options are editable.
 
 ```text
 /claude:plugin configure demo@fixtures
 ```
 
-The command lists the options that the installed plugin declares:
+The terminal overview shows a block like this for each plugin:
 
 ```text
 ● fixtures [user]
@@ -504,8 +510,6 @@ The command lists the options that the installed plugin declares:
       depth: It takes a number between 1 and 5.
     ● token (required, sensitive, not set)
       API token
-
-Set values with /claude:plugin configure demo@fixtures KEY=VALUE.
 ```
 
 - `set` means that you saved a value that fits. The word `sensitive` stands only for an option that the plugin marks, so an option that is a secret only through its file reads as any other option.
@@ -647,7 +651,7 @@ Keep the entries of the other plugins. Then run `/reload`.
 
 This list holds each difference in how you save options and in what the parts of a plugin get from them, with its reason. The behavior of Claude Code was measured, except where an item says otherwise. The runs are in [Claude Code plugin options](research/claude-plugin-options.md) and [Claude Code plugin options form](research/claude-plugin-options-form.md). The differences that concern only MCP servers are in [Divergences and documented absences](mcp-compatibility.md#divergences-and-documented-absences).
 
-- Claude Code opens a form for the options of a plugin. The form opens for `/plugin configure <plugin>`, for "Configure options" in the details of a plugin, after `/plugin install` when a `required` option has no value and no default, and after `/plugin enable` when an option is not set. After a save, Claude Code loads its plugins again by itself. This extension opens no form. `configure` with only the plugin prints the options and their states, the result of an install says how many are not set, and you run `/reload` after a save. Here `configure` needs the full `<plugin>@<marketplace>`. Reason: a project decision (D-PO-08).
+- The terminal form masks every character of a sensitive value. Claude Code shows the last six while you type. Here you use the full `<plugin>@<marketplace>` reference and run `/reload` after saving (D-CPL19-01).
 - Claude Code finds the saved options and the secrets of a plugin by `<plugin>@<marketplace>`. This extension finds both by the plugin and the source of its marketplace, in both files. An entry with a key of Claude Code's form gives no value and no secret here, and no message says so. Reason: a project decision (D-PO-06).
 - In the file of Claude Code, the secrets stand directly in the entry of the plugin. Here they stand in its member `options`, as in `claude-plugins.json`. Reason: a project decision (D-PO5-07).
 - Claude Code uses a saved value that does not fit as it is, except for a declared choice in an MCP server. This extension refuses it and says why. A skill or command that names the option does not start, and an agent keeps the reference and still runs. Reason: a project decision (D-PO1-02, D-PO2-07).
@@ -656,7 +660,7 @@ This list holds each difference in how you save options and in what the parts of
 - Claude Code puts a backslash before the `!` of a command that a value holds, so the model reads `` \! `cmd` ``. This extension keeps the letters that you saved. In both programs, the command does not run. Reason: a project decision (D-PO2-02).
 - When a command that the author wrote gets a value and fails, this extension does not show the output, because the output can repeat the value. What Claude Code shows there was not measured. Reason: a project decision (D-PO2-03).
 - In both programs, a saved key that the plugin does not declare reaches its hooks. If the plugin declares any option, it also reaches the MCP servers, skills, commands, and agents. Here the key counts only when its name has the form of a declared key: ASCII letters, digits, and `_`, with no digit at the start. Claude Code also takes a key such as `a-b`. Reason: a project decision (D-PO1-02).
-- In a shell, Claude Code's `claude plugin configure` prints the options, also as JSON with `--json`, and it saves values only from a JSON object on standard input, with `--values-stdin`. Pi has no shell command for plugins, so here `configure` takes `KEY=VALUE` pairs, as `--config` does. Reason: a project decision (D-PO1-07).
+- In a shell, Claude Code's `claude plugin configure` prints the options, also as JSON with `--json`, and it saves values only from a JSON object on standard input, with `--values-stdin`. Use Pi's JSON mode for structured results and `KEY=VALUE` pairs for input. Do not pipe secrets into Pi. Pi puts standard input before the slash command, so the text can go to the model. Reason: a project decision (D-PO1-07).
 - Claude Code limits a value to 65,536 characters. `configure` has this limit too, and it also refuses a value that the environment variable of its option cannot hold. Reason: a limit of the operating system (D-PO1-02).
 - On Linux, Claude Code saves a secret in its credentials file, `.credentials.json`. On macOS, it uses the Keychain (from its documentation, not measured). This extension has a file of its own on every system, `claude-plugins.secrets.json`. Reason: Pi gives extensions no keychain, and the credentials file of Pi, `auth.json`, belongs to Pi (D-PO4-01).
 - When the secrets file is not valid JSON, a save in Claude Code replaces it with a new file and says nothing. This extension saves nothing and leaves the file as it is. Reason: a project decision, because the file holds the secrets of every plugin (D-PO4-01).

@@ -52,8 +52,12 @@
         "features/plugin/browse.feature :: Choosing User (global) in the terminal picker installs the plugin in the user scope (D-BG-1203)",
         "features/plugin/browse.feature :: Choosing Disable in the terminal picker turns an installed plugin off",
         "features/plugin/browse.feature :: Choosing Enable in the terminal picker turns a disabled plugin on",
-        "features/plugin/browse.feature :: Choosing Uninstall in the terminal picker uninstalls the plugin"
+        "features/plugin/browse.feature :: Choosing Uninstall in the terminal picker uninstalls the plugin",
+        "features/plugin/option-form.feature :: The picker opens the saved options and Escape discards both edits"
       ],
+      "note": "The command here is `/claude:plugin browse`, or `/claude:plugin` with no more words.",
+      "claudeCode": "2.1.358",
+      "source": "https://code.claude.com/docs/en/plugins/cli-reference#plugin-in-a-session",
       "limits": [
         {
           "text": "The panel has no view of the installed plugins alone, of load errors, or of the use of each skill.",
@@ -62,15 +66,8 @@
         {
           "text": "The panel starts with the marketplaces and has no search over the plugins of all of them. It cannot update a plugin, and it cannot add, update, or remove a marketplace.",
           "requirement": "PLDG-07"
-        },
-        {
-          "text": "The panel cannot set the options of a plugin.",
-          "requirement": "POPT-01"
         }
-      ],
-      "note": "The command here is `/claude:plugin browse`, or `/claude:plugin` with no more words.",
-      "claudeCode": "2.1.358",
-      "source": "https://code.claude.com/docs/en/plugins/cli-reference#plugin-in-a-session"
+      ]
     },
     {
       "id": "cli.behavior.reload-plugins",
@@ -106,20 +103,17 @@
       "scenarios": [
         "features/plugin/list.feature :: The ls alias lists an installed plugin",
         "features/marketplace/remove.feature :: The rm alias removes a marketplace without a reload",
-        "features/marketplace/market-alias.feature :: The market alias adds a marketplace to the chosen scope"
+        "features/marketplace/market-alias.feature :: The market alias adds a marketplace to the chosen scope",
+        "features/plugin/configure.feature :: Config saves a plugin option without showing its secret"
       ],
+      "claudeCode": "2.1.358",
+      "source": "https://code.claude.com/docs/en/plugins/cli-reference#plugin-in-a-session",
       "limits": [
         {
           "text": "These short names are missing: `i` for `install`, `rm` and `remove` for `uninstall`, `autoremove` for `prune`, and `/plugins` and `/marketplace` for `/plugin`.",
           "requirement": "PLDG-07"
-        },
-        {
-          "text": "Use configure in full. The short name config is missing.",
-          "requirement": "POPT-01"
         }
-      ],
-      "claudeCode": "2.1.358",
-      "source": "https://code.claude.com/docs/en/plugins/cli-reference#plugin-in-a-session"
+      ]
     },
     {
       "id": "cli.command.workflows",
@@ -157,34 +151,40 @@
     {
       "id": "cli.plugin.configure",
       "capability": "Lists the options of an installed plugin and says which ones are set, and in a session opens a dialog to change them.",
-      "state": "shipped-with-limit",
+      "state": "shipped",
       "claudeCode": "2.1.358",
       "source": "https://code.claude.com/docs/en/plugins/cli-reference#plugin-configure",
       "scenarios": [
-        "features/plugin/configure.feature :: Configure with only a plugin lists its options (D-PO3-05)"
-      ],
-      "limits": [
-        {
-          "text": "The command accepts KEY=VALUE pairs. It opens no dialog.",
-          "requirement": "POPT-01"
-        }
+        "features/plugin/configure.feature :: Configure with only a plugin lists its options (D-PO3-05)",
+        "features/plugin/option-form.feature :: Configure saves paths, a number, a switch and a choice"
       ]
     },
     {
       "id": "cli.plugin.configure.json",
       "capability": "Prints the options of a plugin, or the result of saving them, as one JSON object, so that a script can read it.",
-      "state": "open",
-      "requirement": "POPT-01",
+      "state": "shipped",
       "claudeCode": "2.1.358",
-      "source": "https://code.claude.com/docs/en/plugins/cli-reference#plugin-configure"
+      "source": "https://code.claude.com/docs/en/plugins/cli-reference#plugin-configure",
+      "note": "Use Pi in JSON mode. The extension puts one result in a claude-plugin entry. The slash command takes no --json flag.",
+      "scenarios": [
+        "features/plugin/configure.feature :: Configure with only a plugin lists its options (D-PO3-05)",
+        "features/plugin/configure.feature :: Config saves a plugin option without showing its secret"
+      ]
     },
     {
       "id": "cli.plugin.configure.values-stdin",
       "capability": "Reads option values as a JSON object from the standard input and saves them, so that a script can set the options of a plugin.",
-      "state": "open",
-      "requirement": "POPT-01",
+      "state": "gap",
       "claudeCode": "2.1.358",
-      "source": "https://code.claude.com/docs/en/plugins/cli-reference#plugin-configure"
+      "source": "https://code.claude.com/docs/en/plugins/cli-reference#plugin-configure",
+      "gaps": [
+        {
+          "package": "@earendil-works/pi-coding-agent",
+          "version": "1.11.0",
+          "missing": "A slash command has no input stream of its own. Use configure with KEY=VALUE pairs. Never pipe secrets into a Pi prompt.",
+          "read": "In a trial, dist/cli/initial-message.js put piped JSON before the slash command. The command never starts. In RPC mode, dist/modes/rpc/rpc-mode.js reads the stream as protocol messages."
+        }
+      ]
     },
     {
       "id": "cli.plugin.details",

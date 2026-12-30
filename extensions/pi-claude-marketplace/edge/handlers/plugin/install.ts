@@ -19,10 +19,12 @@
 // platform/. Only orchestrators/, shared/, edge/ (sibling) imports.
 
 import { createInstallOperation } from "../../../orchestrators/plugin/operations.ts";
+import { PluginShapeError } from "../../../shared/errors.ts";
 import { notifyUsageError } from "../../../shared/notification-dispatch.ts";
 import { passThroughFlagNames } from "../../flag-catalog.ts";
 import { extractLocalFlag } from "../shared.ts";
 
+import { editPluginOptions } from "./edit-options.ts";
 import { takeConfigPairs, type InstallPairs } from "./option-pairs.ts";
 import { parseInstallOrUpdateArgs, parsePluginRef } from "./shared.ts";
 
@@ -113,11 +115,13 @@ export function makeInstallHandler(
       return;
     }
 
-    await installPlugin({
+    const scope = flagged.scope ?? "user";
+    const cwd = ctx.cwd;
+    const outcome = await installPlugin({
       ctx,
       run,
-      scope: flagged.scope ?? "user",
-      cwd: ctx.cwd,
+      scope,
+      cwd,
       marketplace: ref.marketplace,
       plugin: ref.plugin,
       // DFEN-04 / D-102-03: the standalone user path honors the plugin's
@@ -129,5 +133,16 @@ export function makeInstallHandler(
       ...(localFlag.local && { local: true }),
       ...optionValuesMember(taken, ctx),
     });
+
+    // A repeated install can finish the options of the named plugin too.
+    if (
+      outcome.status === "installed" ||
+      (outcome.error instanceof PluginShapeError &&
+        outcome.error.shape.kind === "already-installed" &&
+        outcome.error.shape.plugin === ref.plugin &&
+        outcome.error.shape.marketplace === ref.marketplace)
+    ) {
+      await editPluginOptions(ctx, run, { ...ref, scope }, "install", cwd);
+    }
   };
 }

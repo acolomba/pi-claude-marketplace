@@ -2,8 +2,9 @@
 //
 // Thin-shim handler factory for
 // `/claude:plugin configure [<plugin>@<marketplace> [KEY=VALUE ...]]`. With pairs
-// it saves them (D-PO1-07). Otherwise it lists the options of one plugin or
-// all installed plugins (D-PO7-01). It refuses a line with fixed sentences:
+// it saves them (D-PO1-07). With a name the terminal opens the form, and
+// without one it lists all installed plugins with options (D-PO7-01).
+// It refuses a line with fixed sentences:
 // the shared argument helpers repeat the typed text, and an argument with no
 // `=` can be the rest of a secret that the user did not quote (D-PO1-09). A key
 // ends at the first `=`, so a value can hold more of them.
@@ -14,6 +15,7 @@ import { notifyUsageError } from "../../../shared/notification-dispatch.ts";
 import { tokenizeArgs } from "../../args.ts";
 import { holdsConfigFlag, isConfigFlag } from "../../flag-catalog.ts";
 
+import { editPluginOptions } from "./edit-options.ts";
 import { QUOTE_REFUSED, quotesEncloseWholeValues, splitOptionPair } from "./option-pairs.ts";
 import { splitPluginMarketplaceRef, type PluginMarketplaceRef } from "./shared.ts";
 
@@ -94,10 +96,15 @@ export function makeConfigureHandler(): SubcommandHandler {
 
     // The runtime context is read only once the arguments are valid.
     const { line } = parsed;
-    if (line === undefined || line.pairs.length === 0) {
+    if (line === undefined || view !== undefined) {
       // ISO-01: a shared store is read once, as the user scope.
       const scopes: readonly Scope[] = view === undefined ? ["project", "user"] : [view.scope];
       await listPluginOptions({ ctx, run, cwd: ctx.cwd, target: line, scopes });
+      return;
+    }
+
+    if (line.pairs.length === 0) {
+      await editPluginOptions(ctx, run, line, "configure");
       return;
     }
 

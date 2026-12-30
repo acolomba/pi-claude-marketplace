@@ -77,6 +77,7 @@ import { makeAutoapplyHandler } from "./handlers/plugin/autoapply.ts";
 import { makeBootstrapHandler } from "./handlers/plugin/bootstrap.ts";
 import { makeBrowseHandler } from "./handlers/plugin/browse.ts";
 import { makeConfigureHandler } from "./handlers/plugin/configure.ts";
+import { editPluginOptions } from "./handlers/plugin/edit-options.ts";
 import { makeEnableDisableHandler } from "./handlers/plugin/enable-disable.ts";
 import { makeFetchHandler } from "./handlers/plugin/fetch.ts";
 import { makeHelpHandler } from "./handlers/plugin/help.ts";
@@ -201,7 +202,7 @@ export function registerClaudePluginCommand(
   const disable = makeEnableDisableHandler(false, hooksRouting);
   const list = makeListHandler(deps.completionCache);
   const browse = makeBrowseHandler(
-    { install, uninstall, pluginInfo, enable, disable },
+    { install, uninstall, pluginInfo, enable, disable, editPluginOptions },
     deps.completionCache,
   );
   // RELOADCMD-D1: Pi makes a fresh command context for each invocation

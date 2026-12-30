@@ -42,18 +42,20 @@
 //
 // NFR-5: offline. It names no git surface.
 
+import { isDeepStrictEqual } from "node:util";
+
 import { savedOptionsIn, secretsOf } from "../../domain/option-stores.ts";
 import {
   longTextRefusal,
   typedOptionValue,
   type OptionOwner,
-  type OptionRule,
   type OptionValue,
   type TypedOptionValue,
 } from "../../domain/option-values.ts";
 import {
   fitsHookVariable,
   parseUserConfig,
+  type UserConfigOption,
   type UserConfigSchema,
 } from "../../domain/user-config.ts";
 import { writePluginOptions } from "../../persistence/config-write-back.ts";
@@ -109,6 +111,8 @@ export interface OptionSaveRequest {
   readonly scope?: Scope;
   /** The pairs in the order typed. The last pair of a key is the one that counts. */
   readonly pairs: readonly TypedOption[];
+  /** The installations whose options the form showed, before the user began editing. */
+  readonly expected?: readonly InstalledPlugin[];
   /**
    * The sentences for arguments that are no pair. One fault refuses every pair,
    * and the faults stand before the sentences on the pairs (D-PO3-03).
@@ -234,9 +238,24 @@ type SavedFiles = (key: string) => readonly OptionStoreFile[];
  */
 function judgeText(
   { key, text }: TypedOption,
-  option: OptionRule,
+  option: UserConfigOption,
   files: readonly OptionStoreFile[],
+  fromForm: boolean,
 ): TypedOptionValue {
+  // Clearing a saved optional text field keeps an explicit empty value.
+  // An empty KEY= argument remains an error.
+  if (
+    fromForm &&
+    text === "" &&
+    !option.required &&
+    !option.sensitive &&
+    option.options === undefined &&
+    option.type !== "number" &&
+    option.type !== "boolean"
+  ) {
+    return { ok: true, value: "" };
+  }
+
   const typed = typedOptionValue(key, option, text, files);
   return typed.ok && !fitsHookVariable(key, String(typed.value))
     ? { ok: false, reason: longTextRefusal(key).reason }
@@ -261,12 +280,13 @@ function judgePair(
   installed: readonly DeclaringPlugin[],
   pair: TypedOption,
   savedFiles: SavedFiles,
+  fromForm: boolean,
 ): readonly JudgedOption[] {
   const holding = savedFiles(pair.key);
   const files = holding.length === 0 ? [fileOf(installed, pair.key)] : holding;
   return installed.flatMap(({ scope, options }) => {
     const option = ownValue(options, pair.key);
-    return option === undefined ? [] : [{ scope, typed: judgeText(pair, option, files) }];
+    return option === undefined ? [] : [{ scope, typed: judgeText(pair, option, files, fromForm) }];
   });
 }
 
@@ -330,7 +350,7 @@ type JudgedPairs =
  */
 function judgePairs(
   installed: readonly DeclaringPlugin[],
-  { pairs, faults = [] }: OptionSaveRequest,
+  { pairs, faults = [], expected }: OptionSaveRequest,
   savedFiles: SavedFiles,
 ): JudgedPairs {
   const values = new Map<string, OptionValue>();
@@ -339,7 +359,7 @@ function judgePairs(
   // A fault names no key, so it refuses in every scope that has the plugin.
   const refusing = new Set<Scope>(faults.length === 0 ? [] : installed.map(({ scope }) => scope));
   for (const pair of pairs) {
-    const judged = judgePair(installed, pair, savedFiles);
+    const judged = judgePair(installed, pair, savedFiles, expected !== undefined);
     const [first] = judged;
     if (first === undefined) {
       undeclared.add(pair.key);
@@ -497,6 +517,15 @@ function installationsToSave(
   return installed.filter(({ owner }) => owner.key === target?.owner.key);
 }
 
+/** The source and option declarations must still match the ones the user saw. */
+function declarationsOf(installed: readonly InstalledPlugin[]) {
+  return installed.map(({ scope, owner, record }) => ({
+    scope,
+    key: owner.key,
+    options: record.userConfig,
+  }));
+}
+
 /**
  * Judges the pairs against every record of the plugin that has the source of
  * the target, and saves each value in its own file when no pair is refused. `current` is the loaded
@@ -518,6 +547,15 @@ async function saveOptions(
   const { owner } = first;
   if (request.scope === undefined && installed.length < everywhere.length) {
     return refusedIn("user", "source mismatch", [twoSourcesSentence(owner.id)]);
+  }
+
+  if (
+    request.expected !== undefined &&
+    !isDeepStrictEqual(declarationsOf(request.expected), declarationsOf(installed))
+  ) {
+    return refusedIn(first.scope, "source mismatch", [
+      "The plugin source or its options changed. Open the form again.",
+    ]);
   }
 
   const secretsFile = await loadSecretsFile(user);
