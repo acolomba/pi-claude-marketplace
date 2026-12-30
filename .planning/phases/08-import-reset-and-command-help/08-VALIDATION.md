@@ -59,3 +59,7 @@ At `8c59bc9f1` with Node v26.15.1, `npm run check:merge` exited 0. All 371 share
 ## Wave 4 on 2026-12-30
 
 At `2b30a5508` with Node v26.15.1, `npm run check:merge` exited 0. The first two combined runs timed out waiting for set_model in the orphan hook test. It passed alone, then the complete gate passed at concurrency six. The same revision passed 489 adapter and 251 builtin Reset, admission and MCP scenarios in /var/tmp/pbt/review-08-w4b-A491zy. Logs are in `/var/tmp/pbt/review-08-w4c-xigkRM`.
+
+## Wave 5 on 2026-12-30
+
+At `3322467cb` with Node v26.15.1, `npm run check:merge` exited 0. Three runs hit a set_model timeout during the subagent ownership test. The complete check passed with five workers after host load fell. Startup, removal and browser Reset cases passed 69 adapter, three builtin and five pin checks on identical inputs in /var/tmp/pbt/review-08-w5b-jLC3Z1. Logs are in `/var/tmp/pbt/review-08-w5d-7z125l`.

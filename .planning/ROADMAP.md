@@ -517,7 +517,7 @@ Plans:
 - [x] 08-06-PLAN.md — Prove startup refusal and the supported typed recovery.
 
 **Wave 5** *(after the previous wave)*
-- [ ] 08-07-PLAN.md — Preview and confirm a real Reset from Settings.
+- [x] 08-07-PLAN.md — Preview and confirm a real Reset from Settings.
 
 **Wave 6** *(after the previous wave)*
 - [ ] 08-08-PLAN.md — Recover safely from changing or partially reset scopes.
