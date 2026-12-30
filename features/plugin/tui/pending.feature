@@ -481,7 +481,7 @@ Feature: Plugin TUI pending
       Failed claude-plugins.local.json@claude-plugins.local.json (invalid manifest) [user]
       ❯ Reload now
       Activate applied changes in Pi
-      ✓ Applied the changes of Project scope. Reload to activate.
+      ✓ Applied the changes of Project scope. Reload to activate. Could not refresh the browser. Close it and try again.
       Changes applied. Reload now ^R
       """
     Then the installation record of the project scope holds these plugins:
@@ -520,7 +520,7 @@ Feature: Plugin TUI pending
       Failed claude-plugins.local.json@claude-plugins.local.json (invalid manifest) [project]
       ❯ Reload now
       Activate applied changes in Pi
-      ✓ Applied the changes of User scope. Reload to activate.
+      ✓ Applied the changes of User scope. Reload to activate. Could not refresh the browser. Close it and try again.
       Changes applied. Reload now ^R
       """
     Then the installation record of the user scope holds these plugins:

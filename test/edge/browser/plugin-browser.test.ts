@@ -260,6 +260,50 @@ test("Pending cannot activate a hidden Reload before the plan is ready", async (
   assert.match(view.screen(), /❯ Apply Project changes/u);
 });
 
+test("Pending reads only visible rows and ignores Enter when Apply scrolls out of view", async () => {
+  // arrange
+  const counts: number[] = [];
+  for (const count of [100, 10000]) {
+    let reads = 0;
+    let starts = 0;
+    const rows = new Proxy(
+      Array.from({ length: count }, (_, i) => "Install item-" + String(i)),
+      {
+        get(target, key, receiver) {
+          if (/^\d+$/u.test(String(key))) {
+            reads++;
+          }
+
+          return Reflect.get(target, key, receiver) as unknown;
+        },
+      },
+    );
+    const view = setup(undefined, {
+      readPending: () => Promise.resolve([pending("project", rows)]),
+      applyPending: () => {
+        starts++;
+        return Promise.resolve({ isError: false, lines: [], reload: false });
+      },
+    });
+    view.terminal.columns = 60;
+    view.terminal.rows = 20;
+
+    // act
+    const top = await view.press(right, right, right);
+    const bottom = await view.press(end, enter);
+    counts.push(reads);
+
+    // assert
+    assert.match(top, /❯ Apply Project changes +↑\nInstall item-0/u);
+    assert.doesNotMatch(bottom, /Apply Project changes/u);
+    assert.ok(bottom.includes("Install item-" + String(count - 1)));
+    assert.equal(starts, 0);
+  }
+
+  assert.equal(counts[0], counts[1]);
+  assert.ok(counts.every((count) => count > 0 && count < 100));
+});
+
 test("Pending reads once and filters scrolled changes without touching marks or running a row", async () => {
   // arrange
   let reads = 0;
@@ -275,13 +319,15 @@ test("Pending reads once and filters scrolled changes without touching marks or 
 
   // act
   const top = await view.press(right, right, right);
+  view.key(down);
   const next = view.key(down);
+  view.key(up);
   const back = view.key(up);
   const last = view.key(end);
   const empty = await view.press(scopeKey, scopeKey, " ", "/", enter);
 
   // assert
-  assert.match(top, /❯ Apply Project changes\nInstall entry-0@tools \[project\]/u);
+  assert.match(top, /❯ Apply Project changes +↑\nInstall entry-0@tools \[project\]/u);
   assert.match(next, /Install entry-1@tools \[project\]/u);
   assert.doesNotMatch(next, /entry-0@/u);
   assert.equal(back, top);
