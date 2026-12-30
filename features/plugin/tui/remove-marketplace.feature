@@ -75,7 +75,7 @@ Feature: Plugin TUI remove marketplace
       ✓ Removed marketplace tools and uninstalled 2 plugins.
       1\u20132 of 2   Changes applied. Reload now ^R
       """
-    When the user presses "Right Enter" in the plugin browser
+    When the user presses "Left Left Left Left Enter" in the plugin browser
     Then the plugin browser shows these rows:
       """
       ‹ Message

@@ -1312,7 +1312,7 @@ const lengths = {
   RM6: 9,
   RM2: 15,
   RM9: 11,
-  RM1: 15,
+  RM1: 18,
   AU1: 16,
   AU2: 14,
   "AU4-scope": 13,

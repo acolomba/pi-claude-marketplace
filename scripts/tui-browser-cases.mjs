@@ -1413,7 +1413,7 @@ cases.push(
       [app, lib],
       [held(user), held(user, false, lib)],
     ),
-    "X Right Right Down Enter End Enter Enter Enter Right Enter Right Enter Back Exit",
+    "X Right Right Down Enter End Enter Enter Enter Right Enter Left Left Left Left Enter Back Exit",
   ),
   route("AU1", catalog([tools(user)]), [
     "X Right Right Enter",
