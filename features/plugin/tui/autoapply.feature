@@ -421,6 +421,27 @@ Feature: Plugin TUI autoapply
     When the user presses "Escape" in the plugin browser
     Then the plugin picker is closed without a duplicate notice
 
+  Scenario: Inherit preserves a Base edit made during the save
+    Given a config in scope project and layer base, with this text:
+      """
+      {"autoapply":false}
+      """
+    When the user opens the plugin picker with "/claude:plugin browse" in pi's terminal
+    When the user presses "Left Enter Down" in the plugin browser
+    When the user starts the autoapply save while its first read is pending
+    When a config in scope project and layer base, with this text:
+      """
+      {"autoapply":false,"future":"keep"}
+      """
+    When the pending browser read finishes
+    Then the "claude-plugins.json" file of the project scope holds this text:
+      """
+      {
+        "future": "keep"
+      }
+
+      """
+
   Scenario: Autoapply recovers after a failed refresh
     Given a config in scope project and layer base, with this text:
       """

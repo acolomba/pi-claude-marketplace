@@ -22,6 +22,7 @@ import {
 } from "../../../extensions/pi-claude-marketplace/orchestrators/reconcile/config-setting.ts";
 import { locationsFor } from "../../../extensions/pi-claude-marketplace/persistence/locations.ts";
 import {
+  loadState,
   saveState,
   STATE_SCHEMA_VERSION,
 } from "../../../extensions/pi-claude-marketplace/persistence/state-io.ts";
@@ -134,6 +135,58 @@ describe("loadConfigFiles", () => {
 });
 
 describe("writeConfigUnderLock", () => {
+  for (const clearAutoapply of [true, false]) {
+    test(
+      (clearAutoapply ? "Inherit" : "Configure") + " gets the Base edit seen by the guard",
+      async (t) => {
+        // arrange
+        const { cwd, user: loc } = await createTree(t, "base-edit");
+        const filePath = loc.baseConfigJsonPath;
+        await writeUnder(filePath, '{"autoapply":true}');
+        const edited = { autoapply: true, future: "keep", plugins: { "app@tools": {} } };
+
+        // act
+        const outcome = await writeConfigUnderLock(
+          { cwd, loc, filePath, clearAutoapply },
+          (current) => Promise.resolve(current),
+          async (root) => {
+            await writeFile(filePath, JSON.stringify(edited));
+            return loadState(root);
+          },
+        );
+
+        // assert
+        assert.deepStrictEqual(outcome, { kind: "written", written: edited });
+      },
+    );
+  }
+
+  for (const layer of ["base", "local"] as const) {
+    test("rejects a newly invalid " + layer + " file before writing Base", async (t) => {
+      // arrange
+      const { cwd, project: loc } = await createTree(t, "invalid-edit");
+      const filePath = loc.baseConfigJsonPath;
+      await writeUnder(filePath, '{"autoapply":true}');
+
+      // act
+      const outcome = await writeConfigUnderLock(
+        { cwd, loc, filePath, clearAutoapply: true },
+        unexpectedWrite,
+        async (root) => {
+          await writeFile(layer === "base" ? filePath : loc.localConfigJsonPath, "{");
+          return loadState(root);
+        },
+      );
+
+      // assert
+      assert.equal(outcome.kind, "invalid");
+      assert.deepStrictEqual(
+        outcome.files.filter((file) => file.result.status === "invalid").map((file) => file.layer),
+        [layer],
+      );
+    });
+  }
+
   test("rejects a target outside the locked scope", async (t) => {
     // arrange
     const tree = await createTree(t, "wrong-scope");
