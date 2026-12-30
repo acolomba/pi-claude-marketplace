@@ -119,6 +119,8 @@ Feature: Plugin TUI operations
       Preview a rebuild from the existing configuration
       ❯ Reload now
       Reload Pi even when no plugin changes are pending
+      Help
+      Keys, plugin states and the command reference
       ✓ Installed app.
       Changes applied. Reload now ^R
       """
@@ -484,6 +486,8 @@ Feature: Plugin TUI operations
       Preview a rebuild from the existing configuration
       ❯ Reload now
       Reload Pi even when no plugin changes are pending
+      Help
+      Keys, plugin states and the command reference
       ✓ Installed app.
       Changes applied. Reload now ^R
       """

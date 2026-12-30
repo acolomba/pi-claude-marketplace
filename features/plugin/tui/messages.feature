@@ -20,7 +20,7 @@ Feature: Plugin TUI messages
     Then the plugin browser shows these hints:
       """
 
-      ← → tabs · Esc close
+      ← → tabs · Esc close · ? help
       """
 
   Scenario: Messages lists results with their scope and command
@@ -60,7 +60,7 @@ Feature: Plugin TUI messages
     Then the plugin browser shows these hints:
       """
       ↑ ↓ navigate · Enter details
-      ← → tabs · Esc close
+      ← → tabs · Esc close · ? help
       """
 
   Scenario: The scope of Messages narrows the list and not the count
@@ -135,7 +135,7 @@ Feature: Plugin TUI messages
     Then the plugin browser shows these hints:
       """
       ↑ ↓ navigate · Enter select
-      Esc back
+      Esc back · ? help
       """
     When the user presses "Enter" in the plugin browser
     Then the plugin browser shows these rows:
