@@ -4,8 +4,8 @@ milestone: parity-ledger
 milestone_name: Claude Code Parity Ledger
 current_phase: 6
 current_phase_name: Hook Matching and Sources
-status: ready_to_plan
-stopped_at: Phase 6 context gathered. Ready for research and planning.
+status: executing
+stopped_at: Executing four hook plans in one wave.
 last_updated: "2026-12-30T13:00:31.532Z"
 last_activity: 2026-12-30
 last_activity_desc: "Captured both hook decisions after PR #408 merged as d238824b4."
@@ -32,15 +32,15 @@ component as a working Pi artifact.
 ## Current Position
 
 Phase: 6 — Hook Matching and Sources
-Plan: Not started
-Status: Ready to plan
+Plan: 1–4 in parallel
+Status: Executing
 Last activity: 2026-12-30 -- Captured both hook decisions after PR #408 merged as d238824b4.
 
 
 ## Known Snags for the Next Close
 
 - `phase.complete` drops `current_phase_name`, resets Current Position to
-  `Plan: Not started`, and rewrites the historical `Stopped at:` line under an
+  `Plan: 1–4 in parallel`, and rewrites the historical `Stopped at:` line under an
   older heading. Restore by hand and check with `git diff`.
 - `milestone complete` leaves every original-path deletion **unstaged**
   (`git add -u .planning/phases .planning/quick`) and writes 40 verbose
@@ -148,5 +148,5 @@ Entries of closed milestones are in [STATE-ARCHIVE.md](STATE-ARCHIVE.md).
 ## Session Continuity
 
 Last session: 2026-12-30T13:00:28.488Z
-Stopped at: Phase 6 context gathered. Ready for research and planning.
+Stopped at: Executing four hook plans in one wave.
 Resume file: .planning/phases/06-hook-matching-and-sources/06-CONTEXT.md

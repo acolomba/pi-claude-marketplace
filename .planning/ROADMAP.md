@@ -405,7 +405,12 @@ Plans:
   3. A matcher that selects only tools Pi lacks still requires `--partial`. A matcher that also selects a supported tool does not require it for that reason alone (PHRN-03).
   4. A malformed hook source still makes the plugin unavailable. A valid bare event map still works at the default path and fails with a diagnostic in a separately named file (PHRN-04).
   5. A user sets one key and no plugin hook runs. When the user removes it, they run again (PHRN-10).
-**Plans**: TBD
+**Plans**: 4 plans in one wave
+
+- [ ] 06-01-PLAN.md — Hook conditions
+- [ ] 06-02-PLAN.md — Equivalent tool calls
+- [ ] 06-03-PLAN.md — Disable plugin hooks
+- [ ] 06-04-PLAN.md — Event patterns and installation rules
 
 #### Phase 7: Hook Process, Answers, and Notices
 
