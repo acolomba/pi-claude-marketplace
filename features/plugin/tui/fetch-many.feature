@@ -68,7 +68,7 @@ Feature: Plugin TUI fetch many
       ○ two (available)  [project]
       1\u20133 of 3
       """
-    When the user presses "Escape Escape Right Enter" in the plugin browser
+    When the user presses "Escape Escape Left Left Left Left Enter" in the plugin browser
     Then the plugin browser shows these rows:
       """
       ‹ Message
@@ -150,7 +150,7 @@ Feature: Plugin TUI fetch many
       ◌ two (remote)  [project]
       1\u20133 of 3
       """
-    When the user presses "Escape Escape Right Enter" in the plugin browser
+    When the user presses "Escape Escape Left Left Left Left Enter" in the plugin browser
     Then the plugin browser shows these rows:
       """
       ‹ Message
@@ -234,7 +234,7 @@ Feature: Plugin TUI fetch many
       ○ two (available)  @gits  [project]
       1\u20133 of 3
       """
-    When the user presses "Right Right Right Enter" in the plugin browser
+    When the user presses "Left Left Enter" in the plugin browser
     Then the plugin browser shows these rows:
       """
       ‹ Message
@@ -289,7 +289,7 @@ Feature: Plugin TUI fetch many
       | GET    | /acme/one.git/info/refs?service=git-upload-pack | 200    |
       | POST   | /acme/one.git/git-upload-pack                   | 200    |
       | POST   | /acme/one.git/git-upload-pack                   | 200    |
-    When the user presses "Escape Right Right Enter" in the plugin browser
+    When the user presses "Escape Left Left Left Enter" in the plugin browser
     Then the plugin browser shows these rows:
       """
       ‹ Message
@@ -382,7 +382,7 @@ Feature: Plugin TUI fetch many
       1\u20133 of 3
       """
     Then the tab strip names "Messages (1)"
-    When the user presses "Right Right Right Enter" in the plugin browser
+    When the user presses "Left Left Enter" in the plugin browser
     Then the plugin browser shows these rows:
       """
       ‹ Message
@@ -440,7 +440,7 @@ Feature: Plugin TUI fetch many
       ○ two (available)  @more  [user]
       1\u20132 of 2
       """
-    When the user presses "Right Right Right Enter" in the plugin browser
+    When the user presses "Left Left Enter" in the plugin browser
     Then the plugin browser shows these rows:
       """
       ‹ Message
