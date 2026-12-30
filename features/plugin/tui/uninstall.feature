@@ -1278,7 +1278,7 @@ Feature: Plugin TUI uninstall
     Then the plugin browser shows these hints:
       """
 
-      Enter select · Esc back
+      Enter select · Esc back · ? help
       """
     When the user presses "Escape Escape Escape Escape" in the plugin browser
     Then the plugin picker is closed without a duplicate notice

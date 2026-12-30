@@ -18,7 +18,7 @@ Feature: Plugin TUI install many
     Then the plugin browser shows these hints:
       """
       ↑ ↓ navigate · Space deselect · i install 3 (1 hidden) · Enter details · type to search
-      ← → tabs · Esc clear search
+      ← → tabs · Esc clear search · ? help
       """
     When the user presses "i Up Enter Down" in the plugin browser
     Then the plugin browser marks the row "○ kit@tools"
@@ -97,7 +97,7 @@ Feature: Plugin TUI install many
     Then the plugin browser shows these hints:
       """
       ↑ ↓ navigate · Space select · Enter details · type to search
-      ← → tabs · Esc close
+      ← → tabs · Esc close · ? help
       """
     Then the installation record of the user scope holds these plugins:
       | id         | version | enabled |
@@ -161,7 +161,7 @@ Feature: Plugin TUI install many
     Then the plugin browser shows these hints:
       """
       Ctrl+F filters
-      ← → tabs · Esc close
+      ← → tabs · Esc close · ? help
       """
     Then the installation record of the project scope holds these plugins:
       | id        | version | enabled |
@@ -329,7 +329,7 @@ Feature: Plugin TUI install many
     Then the plugin browser shows these hints:
       """
       ↑ ↓ navigate · Space deselect · Enter details
-      Esc back
+      Esc back · ? help
       """
     When the user presses "Down Enter" in the plugin browser
     Then the plugin browser shows these rows:
@@ -579,7 +579,7 @@ Feature: Plugin TUI install many
     Then the plugin browser shows these hints:
       """
       ↑ ↓ navigate · Space deselect · i install 1 · Enter details · type to search
-      ← → tabs · Esc close
+      ← → tabs · Esc close · ? help
       """
     Then the installation record of the project scope holds these plugins:
       | id        | version | enabled |
@@ -770,7 +770,7 @@ Feature: Plugin TUI install many
     Then the plugin browser shows these hints:
       """
       ↑ ↓ navigate · Space deselect · i install 2 · Enter details · type to search
-      ← → tabs · Esc close
+      ← → tabs · Esc close · ? help
       """
     Then the installation record of the project scope holds these plugins:
       | id        | version | enabled |
@@ -834,7 +834,7 @@ Feature: Plugin TUI install many
     Then the plugin browser shows these hints:
       """
       ↑ ↓ navigate · Space deselect · i install 1 · Enter details · type to search
-      ← → tabs · Esc close
+      ← → tabs · Esc close · ? help
       """
     Then both scopes' declarations and staged files are unchanged
     When the git host stops holding the response body for the plugin "ghp"
@@ -1097,7 +1097,7 @@ Feature: Plugin TUI install many
     Then the plugin browser shows these hints:
       """
       ↑ ↓ navigate · Space deselect · i install 1 · Enter details · type to search
-      ← → tabs · Esc close
+      ← → tabs · Esc close · ? help
       """
     Then the installation record of the project scope holds these plugins:
       | id         | version | enabled |

@@ -204,7 +204,7 @@ Feature: Plugin TUI remove marketplace
     Then the plugin browser shows these hints:
       """
 
-      Enter select · Esc back
+      Enter select · Esc back · ? help
       """
     When the user presses "Right Enter Escape Escape Escape" in the plugin browser
     Then the plugin picker is closed without a duplicate notice
@@ -534,7 +534,7 @@ Feature: Plugin TUI remove marketplace
     Then the plugin browser shows these hints:
       """
 
-      Enter select · Esc back
+      Enter select · Esc back · ? help
       """
     When the user presses "Right Enter" in the plugin browser
     Then the browser reports "‹ tools [project]" and "❯ Remove marketplace" with reload
@@ -790,7 +790,7 @@ Feature: Plugin TUI remove marketplace
     Then the plugin browser shows these hints:
       """
       ↑ ↓ navigate · Space deselect · i install 2 (1 hidden) · Enter details · type to search
-      ← → tabs · Esc close
+      ← → tabs · Esc close · ? help
       """
     When the user presses "Right Right End Enter End Enter Right Enter" in the plugin browser
     Then the plugin browser shows these rows:
@@ -825,7 +825,7 @@ Feature: Plugin TUI remove marketplace
     Then the plugin browser shows these hints:
       """
       ↑ ↓ navigate · Space select · i install 1 · Enter details · type to search
-      ← → tabs · Esc close
+      ← → tabs · Esc close · ? help
       """
     When the user presses "Escape" in the plugin browser
     Then the plugin picker is closed without a duplicate notice
@@ -847,7 +847,7 @@ Feature: Plugin TUI remove marketplace
     Then the plugin browser shows these hints:
       """
       ↑ ↓ navigate · Space deselect · i install 2 (1 hidden) · Enter details · type to search
-      ← → tabs · Esc close
+      ← → tabs · Esc close · ? help
       """
     When the user presses "Right Right End Enter End Enter Right Enter" in the plugin browser
     Then the plugin browser shows these rows:
@@ -877,7 +877,7 @@ Feature: Plugin TUI remove marketplace
     Then the plugin browser shows these hints:
       """
       ↑ ↓ navigate · Space deselect · i install 2 · Enter details · type to search
-      ← → tabs · Esc close
+      ← → tabs · Esc close · ? help
       """
     When the user presses "Escape" in the plugin browser
     Then the plugin picker is closed without a duplicate notice
