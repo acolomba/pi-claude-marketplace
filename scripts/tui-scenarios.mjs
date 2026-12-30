@@ -1012,6 +1012,10 @@ async function replay(Browser, example, ansiPalette) {
 
 // From these steps on, only Pi can run the scenario.
 const firstOnlyInPi = new Map([
+  [
+    "Help leaves a typed or pasted question mark in its field",
+    'the user runs "/claude:plugin list --installed" in the same terminal after closing the plugin picker',
+  ],
   // The command heading and flags match. Pi describes its own target resolution and browser paths.
   ["Help distinguishes flags from browser choices", "the plugin browser shows these rows:"],
   [
@@ -2291,6 +2295,7 @@ async function replayEntry(Browser, fixture, size, steps, setup, palette) {
 // These scenarios need Pi's own modes, files, processes or errors. The
 // prototype models none of them.
 const onlyInPi = new Set([
+  "Configure keeps a question mark private",
   "Reset reports a data-only sweep",
   "Reset retains saved options and other owners",
   "Apply waits until the browser displays the selected scope",

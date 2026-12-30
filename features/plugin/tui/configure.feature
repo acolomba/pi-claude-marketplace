@@ -38,7 +38,7 @@ Feature: Plugin TUI configure
       The mode.
       ↑↓ Move · Enter Next · Esc Cancel
       """
-    When the user types "fast" in the plugin options
+    When the user types "fast?" in the plugin options
     When the user presses "Enter Enter Enter" in the plugin options
     Then the plugin options return to the browser
     Then the browser reports "✓ Configured app." and "❯ Info" with reload
@@ -49,7 +49,7 @@ Feature: Plugin TUI configure
       | app@tools | 1.0.0   | true    |
     Then the "claude-plugins.json" file of the user scope holds this "pluginConfigs" member:
       """
-      { "app@{home}/marketplaces/tools": { "marketplace": "tools", "options": { "mode": "fast" } } }
+      { "app@{home}/marketplaces/tools": { "marketplace": "tools", "options": { "mode": "fast?" } } }
       """
 
   Scenario: Optional-only detail install goes straight to Configure options
@@ -428,7 +428,15 @@ Feature: Plugin TUI configure
       The mode.
       ↑↓ Move · Enter Save · Esc Cancel
       """
-    When the user types "cancelled" in the plugin options
+    When the user types "cancelled?" in the plugin options
+    Then the plugin options show these rows:
+      """
+      Configure app@tools [project]
+      ❯ Mode (mode) · optional, unset  cancelled?
+      Save
+      The mode.
+      ↑↓ Move · Enter Save · Esc Cancel
+      """
     When the user presses "Escape" in the plugin options
     Then the plugin options return to the browser
     Then the browser reports "✓ Enabled app." and "❯ Disable plugin" with reload
@@ -523,3 +531,95 @@ Feature: Plugin TUI configure
     Then the installation record of the project scope holds these plugins:
       | id        | version | enabled |
       | app@tools | 1.0.0   | true    |
+
+  Scenario: Configure keeps a question mark private
+    Given pi runs with the scripted model and saves its session
+    Given the marketplace "tools" is published as a dir source
+    Given the marketplace "tools" offers these plugins:
+      | name | version |
+      | app  | 1.0.0   |
+    Given the published plugin "app" of the marketplace "tools" has the file ".claude-plugin/plugin.json" with this text:
+      """
+      {
+        "name": "app",
+        "version": "1.0.0",
+        "userConfig": {
+          "mode": { "type": "string", "title": "Mode", "description": "The mode." },
+          "key": { "type": "string", "title": "Key", "description": "The key.", "sensitive": true },
+          "flag": { "type": "boolean", "title": "Flag", "description": "The flag.", "sensitive": true }
+        }
+      }
+      """
+    Given the marketplace "tools" is added to the project scope
+    Given the user has run "/claude:plugin install app@tools --scope project --config flag=yes"
+    When the user starts recording the plugin options
+    When the user types "/claude:plugin configure app@tools" in pi's terminal and presses "Enter"
+    Then the plugin options show these rows:
+      """
+      Configure app@tools [project]
+      ❯ Mode (mode) · optional, unset
+      Key (key) · optional, sensitive, unset
+      Flag (flag) · optional, sensitive, set  (unchanged)
+      Save
+      The mode.
+      ↑↓ Move · Enter Next · Esc Cancel
+      """
+    When the user types "fast?" in the plugin options
+    When the user presses "Enter" in the plugin options
+    When the user types "Q7zk?" in the plugin options
+    When the user pastes "B6n" in the plugin options
+    When the user presses "Enter" in the plugin options
+    When the user pastes "Fn7?z3\u000d" in the plugin options
+    Then the plugin options show these rows:
+      """
+      Configure app@tools [project]
+      Mode (mode) · optional, unset  fast?
+      Key (key) · optional, sensitive, unset  ********
+      ❯ Flag (flag) · optional, sensitive, set  (unchanged)
+      Save
+      Use one line without control characters.
+      ↑↓ Move · Enter Save · Esc Cancel
+      """
+    When the user types "R3e?" in the plugin options
+    Then the plugin options show these rows:
+      """
+      Configure app@tools [project]
+      Mode (mode) · optional, unset  fast?
+      Key (key) · optional, sensitive, unset  ********
+      ❯ Flag (flag) · optional, sensitive, set  ****
+      Save
+      flag must be true or false (or 1/0, yes/no, on/off).
+      ↑↓ Move · Enter Save · Esc Cancel
+      """
+    When the user presses "Ctrl+U Enter" in the plugin options
+    Then the plugin options close
+    Then pi's terminal shows this result of the command:
+      """
+      ● tools [project]
+        ● app v1.0.0 (configured)
+
+      /reload to pick up changes
+      """
+    Then no terminal frame or output contains "Q7zk B6n Fn7 R3e"
+    Then of all files below the home, the agent folder, and the project, these hold "Q7zk?B6n":
+      | file                                    |
+      | {agent dir}/claude-plugins.secrets.json |
+    Then the secrets file of the user scope has the mode 600 and this text:
+      """
+      {
+        "pluginSecrets": {
+          "app@{home}/marketplaces/tools": {
+            "marketplace": "tools",
+            "options": {
+              "flag": "true",
+              "key": "Q7zk?B6n"
+            }
+          }
+        }
+      }
+
+      """
+    Then the "claude-plugins.json" file of the user scope holds this "pluginConfigs" member:
+      """
+      { "app@{home}/marketplaces/tools": { "marketplace": "tools", "options": { "mode": "fast?" } } }
+      """

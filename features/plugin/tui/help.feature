@@ -212,3 +212,30 @@ Feature: Plugin TUI help
       | Right             | No plugins installed. Install one from Browse.        |
       | Right Right Right | No pending changes. Configuration edits appear here. |
       | Left Left         | No messages. Operation results appear here.          |
+
+  Scenario: Help leaves a typed or pasted question mark in its field
+    When the user opens the plugin picker with "/claude:plugin browse" in pi's terminal
+    When the user types "a?" in the plugin browser
+    Then the search field shows "a?|"
+    When the user presses "Left" in the search field
+    When the user pastes "b?\u000d" in the plugin browser
+    Then the search field shows "ab?|?"
+    When the user presses "Ctrl+K" in the search field
+    Then the search field shows "ab?|"
+    When the user presses "Escape Escape Ctrl+F" in the plugin browser
+    When the user types "t?" in the plugin browser
+    When the user pastes "o?\u000d" in the plugin browser
+    Then the search field shows "t?o?|"
+    When the user presses "Ctrl+Y" in the search field
+    Then the search field shows "t?o??|"
+    When the user presses "Escape Escape Escape Right Right Ctrl+N" in the plugin browser
+    When the user types "local?" in the plugin browser
+    When the user pastes "path?\u000d" in the plugin browser
+    Then the source field shows "local?path?|"
+    When the user presses "Escape" in the plugin browser
+    When the user types "?" in the plugin browser
+    Then the plugin browser marks the row "bootstrap"
+    When the user types "\u0004\u0004" in the plugin browser, which changes nothing
+    When the user presses "Ctrl+C" in the plugin browser
+    Then the plugin picker is closed without a duplicate notice
+    When the user runs "/claude:plugin list --installed" in the same terminal after closing the plugin picker
