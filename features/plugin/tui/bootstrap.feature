@@ -68,7 +68,7 @@ Feature: Plugin TUI bootstrap
       ✓ Added marketplace claude-plugins-official.
       1\u20131 of 1
       """
-    When the user presses "Right Right Right Enter" in the plugin browser
+    When the user presses "Left Left Enter" in the plugin browser
     Then the plugin browser shows these rows:
       """
       ‹ Message
@@ -102,7 +102,7 @@ Feature: Plugin TUI bootstrap
       ❯ Bootstrap
       ⊘ Bootstrap failed: lock held. See Messages.
       """
-    When the user presses "Escape Right Right Right Enter" in the plugin browser
+    When the user presses "Escape Left Left Enter" in the plugin browser
     Then the plugin browser shows these rows:
       """
       ‹ Message
@@ -190,9 +190,9 @@ Feature: Plugin TUI bootstrap
       """
       Scope ^S: (x) All  ( ) Project  ( ) User   Add marketplace ^N   Actions ^A   Bootstrap ^B
       """
-    When the user presses "Right" in the plugin browser
+    When the user presses "Left Left Left Left" in the plugin browser
     Then the plugin browser shows no control
-    When the user presses "Left Left Left" in the plugin browser
+    When the user presses "Right Right" in the plugin browser
     When the user types "app" in the plugin browser
     When the user presses "Ctrl+B" in the plugin browser
     Then the plugin browser shows these rows:
@@ -324,7 +324,7 @@ Feature: Plugin TUI bootstrap
       | frontend-design | 1.0.0   | Design and implement interfaces. |
     Given another process holds the state lock of the user scope
     When the user opens the plugin picker with "/claude:plugin browse" in pi's terminal
-    When the user presses "Enter Enter Escape Right Right Right Enter" in the plugin browser
+    When the user presses "Enter Enter Escape Left Left Enter" in the plugin browser
     Then the message offers these actions:
       """
       ❯ Retry
@@ -347,7 +347,7 @@ Feature: Plugin TUI bootstrap
       """
       ❯ Dismiss message
       """
-    When the user presses "Escape Left Left Left" in the plugin browser
+    When the user presses "Escape Right Right" in the plugin browser
     Then the plugin browser shows these controls:
       """
       Scope ^S: (x) All  ( ) Project  ( ) User   Filters ^F
@@ -390,7 +390,7 @@ Feature: Plugin TUI bootstrap
       ✓ Marketplace claude-plugins-official is already added.
       1\u20131 of 1
       """
-    When the user presses "Right Right Right" in the plugin browser
+    When the user presses "Left Left" in the plugin browser
     Then the plugin browser shows these rows:
       """
       ❯ ✓ Marketplace claude-plugins-official is already added.  [user]
@@ -438,7 +438,7 @@ Feature: Plugin TUI bootstrap
       ✓ Marketplace claude-plugins-official is already added.
       1\u20131 of 1
       """
-    When the user presses "Right Right Right" in the plugin browser
+    When the user presses "Left Left" in the plugin browser
     Then the plugin browser shows these rows:
       """
       ❯ ✓ Marketplace claude-plugins-official is already added.  [user]
@@ -465,7 +465,7 @@ Feature: Plugin TUI bootstrap
       | frontend-design | 1.0.0   | Design and implement interfaces. |
     Given another process holds the state lock of the user scope
     When the user opens the plugin picker with "/claude:plugin browse" in pi's terminal
-    When the user presses "Enter Enter Escape Right Right Right Enter" in the plugin browser
+    When the user presses "Enter Enter Escape Left Left Enter" in the plugin browser
     Then the message offers these actions:
       """
       ❯ Retry

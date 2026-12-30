@@ -1318,7 +1318,7 @@ Feature: Plugin TUI uninstall
       | id        | version | enabled |
       | off@tools | 1.0.0   | false   |
       | top@tools | 1.0.0   | true    |
-    When the user presses "Right Right Enter" in the plugin browser
+    When the user presses "Left Left Left Enter" in the plugin browser
     Then the plugin browser shows these rows:
       """
       ‹ Message
@@ -1391,7 +1391,7 @@ Feature: Plugin TUI uninstall
     Then the installation record of the project scope holds no plugins
     Then the uninstall has kept the file "notes.txt" with the text "Notes of app" of "app@tools" in the project scope
     Then the uninstall has kept the file "notes.txt" with the text "Notes of lib" of "lib@tools" in the project scope
-    When the user presses "Right Right Enter" in the plugin browser
+    When the user presses "Left Left Left Enter" in the plugin browser
     Then the plugin browser shows these rows:
       """
       ‹ Message

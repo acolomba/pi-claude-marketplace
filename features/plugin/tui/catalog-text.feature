@@ -515,7 +515,7 @@ Feature: Plugin TUI catalog text
       ⊘ Install failed for
       │ ❯Install-again-to-repair-all-of-tools: lock held.
       """
-    When the user presses "Escape Right Right Right" in the plugin browser
+    When the user presses "Escape Left Left" in the plugin browser
     Then the plugin browser shows these rows:
       """
       ❯ ⊘ Install failed for

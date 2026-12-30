@@ -61,7 +61,7 @@ Feature: Plugin TUI fetch
       ❯ ○ ghp (available)  @gits  [project]
       1\u20131 of 1
       """
-    When the user presses "Right Right Right Enter" in the plugin browser
+    When the user presses "Left Left Enter" in the plugin browser
     Then the plugin browser shows these rows:
       """
       ‹ Message
@@ -292,7 +292,7 @@ Feature: Plugin TUI fetch
       No description provided.
       Skills · supported
       """
-    When the user presses "Escape Escape Right Right Right Enter" in the plugin browser
+    When the user presses "Escape Escape Left Left Enter" in the plugin browser
     Then the plugin browser shows these rows:
       """
       ‹ Message
@@ -338,7 +338,7 @@ Feature: Plugin TUI fetch
       ❯ Info
       ⊘ Fetch canceled for ghp. See Messages.
       """
-    When the user presses "Escape Right Right Right Enter Down" in the plugin browser
+    When the user presses "Escape Left Left Enter Down" in the plugin browser
     When the user presses "Enter", which reads the lists and then says "Fetching ghp…   Cancel ^X"
     When the user presses "Down" while the browser works and sees "❯ ⊘ Fetch failed for ghp: source missing.  [project]"
     When the user presses "Ctrl+X" while the browser works and sees "Canceling…"

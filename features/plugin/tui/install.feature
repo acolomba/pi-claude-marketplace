@@ -429,7 +429,7 @@ Feature: Plugin TUI install
       | POST   | /acme/ghp.git/git-upload-pack                   | 200    |
       | GET    | /acme/ghp.git/info/refs?service=git-upload-pack | 200    |
       | POST   | /acme/ghp.git/git-upload-pack                   | 200    |
-    When the user presses "Escape Right Right Right Enter" in the plugin browser
+    When the user presses "Escape Left Left Enter" in the plugin browser
     Then the plugin browser shows these rows:
       """
       ‹ Message
@@ -528,7 +528,7 @@ Feature: Plugin TUI install
       ⊘ Install canceled for ghp. See Messages.
       """
     Then both scopes' declarations and staged files are unchanged
-    When the user presses "Escape Right Right Right Enter" in the plugin browser
+    When the user presses "Escape Left Left Enter" in the plugin browser
     Then the plugin browser shows these rows:
       """
       ‹ Message

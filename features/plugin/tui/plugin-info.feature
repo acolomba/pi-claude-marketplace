@@ -556,7 +556,7 @@ Feature: Plugin TUI plugin info
       | id          | version | enabled |
       | lib@tools   | 1.0.0   | true    |
       | other@spare | 1.0.0   | true    |
-    When the user presses "Escape Right Right Enter" in the plugin browser
+    When the user presses "Escape Left Left Left Enter" in the plugin browser
     Then the plugin browser shows these rows:
       """
       ‹ Message
