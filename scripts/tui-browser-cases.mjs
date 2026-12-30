@@ -4286,7 +4286,7 @@ cases.push(
   route(
     "AA7",
     repository,
-    "X Left Enter Down Right Space Back Down Down Exit",
+    "X Left Enter Down Right Space Back Down Down Down Exit",
     "Only Pi applies the pending installation at reload.",
   ),
   route(
@@ -4381,6 +4381,28 @@ cases.push(
     pointer("release", "User", true),
     ...click("Project"),
   ]),
+  route(
+    "IM5",
+    catalog(
+      [tools(project)],
+      [app, { ...app, name: "bad", partial: true }],
+      [held(project, false, app, false)],
+    ),
+    "X Left Down Enter Down",
+    "Pi imports Project settings and counts skipped and failed items separately.",
+  ),
+  route("IM6", empty, "X Left Down Enter", "Pi finds no Claude settings."),
+  route("IM7", empty, "X Left Down Enter", "Pi imports a marketplace twice."),
+  route("IM8", empty, "X Left Down Enter", "Pi redacts credentials from the actual errors."),
+  route("IM9", empty, "X Left Down Enter", "Pi holds the User lock until Retry."),
+  route("IM10", empty, "X Left Down Enter", "Pi resolves a failed import outside the browser."),
+  route("IM11", empty, "X Left Down Enter", "Pi delays the settings read across two browsers."),
+  route(
+    "IM12",
+    catalog([tools(user)], [lib], [held(user, false, lib)]),
+    "X Left Down Enter",
+    "Pi imports an app, updates its dependency and loads its skill and server.",
+  ),
   // The pin only closes at Reload now, so the comparison stops before it.
   route("Z1-key", repository, "X Enter Enter Enter Back Exit"),
   route("Z2-click", installedRepository, "X Right Space Exit"),
@@ -4388,7 +4410,7 @@ cases.push(
     "X Left",
     ignored("Ctrl+R"),
     { ...typed("app"), unchanged: true },
-    "Right Shift+Tab Down Down Exit",
+    "Right Shift+Tab Down Down Down Exit",
   ]),
   route("Z4-busy", installedRepository, "X Right Enter Enter Back Exit"),
   route(
@@ -4469,7 +4491,7 @@ cases.push(
   route(
     "W2-busy",
     catalog(resultMarkets, [app, lib, kitOfSpare], [held(user, false, kitOfSpare)]),
-    "X Right Space Left Enter Enter Enter Back Enter Down Back Right Right Right Right Right Down Down Exit",
+    "X Right Space Left Enter Enter Enter Back Enter Down Back Right Right Right Right Right Down Down Down Exit",
     "Only Pi can hold an installation open and refuse a second action on Pending and Settings.",
   ),
   route("W3-late", catalog([tools(project)], [app, lib, lintOffer]), [
@@ -6854,7 +6876,7 @@ const branches = [
     "Pending is the fourth tab and Back leaves Autoapply on Settings",
     [["PN5", [], 16, "lost focus"]],
   ],
-  ["navigation", "Tab and Shift Tab reach every root in order", [["PN6", [], 20, "lost row"]]],
+  ["navigation", "Tab and Shift Tab reach every root in order", [["PN6", [], 16, "lost focus"]]],
   [
     "pointer",
     "Pointer reaches each tab and cancels a stale press on the wide strip",
@@ -6873,7 +6895,7 @@ const branches = [
   [
     "terminal",
     "The active tab survives a shrink and restore on Autoapply",
-    [["PN8-autoapply", [], 8, "lost row"]],
+    [["PN8-autoapply", [], 12, "lost focus"]],
   ],
   [
     "autoapply",
@@ -7092,6 +7114,22 @@ const branches = [
     ],
   ],
   ["import", "Import ignores a canceled click", [["IM4", [], 20, "lost focus"]]],
+  ["import", "Import counts skipped and failed items separately", [["IM5", [], 19, "lost retry"]]],
+  ["import", "Import finds no settings", [["IM6", [], 14, "write on cancel"]]],
+  ["import", "Import adds only a marketplace", [["IM7", [], 15, "lost row"]]],
+  ["import", "Import keeps credentials out of results", [["IM8", [], 19, "lost row"]]],
+  [
+    "import",
+    "Import retries the failed scope after a lock is released",
+    [["IM9", [], 19, "lost retry"]],
+  ],
+  ["import", "Import drops a resolved retry", [["IM10", [], 23, "stale retry"]]],
+  [
+    "import",
+    "Import still reports a slow operation after close",
+    [["IM11", [], 30, "duplicate result"]],
+  ],
+  ["import", "Import activates the installed skill and server", [["IM12", [], 19, "lost notice"]]],
   [
     "reload-now",
     "Reload now activates the plugin that the browser installed",
@@ -7101,7 +7139,7 @@ const branches = [
   [
     "reload-now",
     "Settings offers Reload now when nothing has changed",
-    [["Z3-settings", [], 11, "lost row"]],
+    [["Z3-settings", [], 22, "lost focus"]],
   ],
   [
     "reload-now",
@@ -7298,7 +7336,7 @@ const branches = [
   [
     "operations",
     "A browser that opens during an installation says what still runs",
-    [["W9-reopen", [], 21, "lost result"]],
+    [["W9-reopen", [], 24, "lost result"]],
   ],
   [
     "operations",
@@ -7618,6 +7656,7 @@ const branches = [
 
 // The scenarios that name an MCP server run under both implementations.
 const builtinToo = new Set([
+  "IM12",
   "PN19-install",
   "R34-long",
   "MJ1",

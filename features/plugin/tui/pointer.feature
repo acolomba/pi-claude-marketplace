@@ -18,6 +18,8 @@ Feature: Plugin TUI pointer
       Effective: Off · default
       Import
       Add marketplaces and plugins from Claude Code
+      Reset
+      Preview a rebuild from the existing configuration
       Reload now
       Reload Pi even when no plugin changes are pending
       """
@@ -89,6 +91,8 @@ Feature: Plugin TUI pointer
       Effective: Off · default
       Import
       Add marketplaces and plugins from Claude Code
+      Reset
+      Preview a rebuild from the existing configuration
       Reload now
       Reload Pi even when no plugin changes are pending
       """
@@ -105,6 +109,8 @@ Feature: Plugin TUI pointer
       Effective: Off · default
       Import
       Add marketplaces and plugins from Claude Code
+      Reset
+      Preview a rebuild from the existing configuration
       Reload now
       Reload Pi even when no plugin changes are pending
       """
@@ -116,6 +122,8 @@ Feature: Plugin TUI pointer
       Effective: Off · default
       Import
       Add marketplaces and plugins from Claude Code
+      Reset
+      Preview a rebuild from the existing configuration
       Reload now
       Reload Pi even when no plugin changes are pending
       """
