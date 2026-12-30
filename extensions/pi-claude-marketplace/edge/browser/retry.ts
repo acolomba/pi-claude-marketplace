@@ -16,6 +16,7 @@ import {
 } from "./market-command.ts";
 import { isTypable, shownText } from "./shown-command.ts";
 
+import type { ResetReview } from "../../orchestrators/reset/reset.ts";
 import type { PluginInfoRow, Reason } from "../../shared/notification-types.ts";
 import type { Scope } from "../../shared/types.ts";
 import type { ConfirmedOffer, Message, Selection } from "./browser-session.ts";
@@ -363,6 +364,24 @@ export function isAdded(
   command: Extract<MarketCommand, { action: "bootstrap" | "marketplace add" }>,
 ): boolean {
   return addedMarket(markets, command) !== undefined;
+}
+
+/** A generation recovery ends when All no longer identifies the scope for recovery. */
+export function resetRetryScopes(
+  remaining: readonly Scope[],
+  review: ResetReview,
+  recovery?: ResetReview,
+): Scope[] {
+  if (review.targets.some(({ scope }) => !remaining.includes(scope))) {
+    return [];
+  }
+
+  return review.targets.flatMap(({ scope, summary }) => {
+    const repaired =
+      recovery &&
+      !recovery.targets.some((target) => target.scope === scope && target.generation !== undefined);
+    return summary && !repaired ? [scope] : [];
+  });
 }
 
 /** Explains when the command must check a whole scope or repeat a batch. */

@@ -86,6 +86,19 @@ When(
 );
 
 When(
+  "the user confirms reset while the marketplace read is pending",
+  async function (this: HeldWorld) {
+    const { manifestPath } = this.requirePublished("tools");
+    this.releaseRead = await holdPickerRead(
+      this.requireTuiSession(),
+      manifestPath,
+      inputOf("Right") + inputOf("Enter"),
+    );
+    this.onRelease(async () => this.releaseRead?.());
+  },
+);
+
+When(
   "the user starts import while the project settings read is pending",
   async function (this: HeldWorld) {
     const file = path.join(this.tokens.projectDir, ".claude", "settings.json");

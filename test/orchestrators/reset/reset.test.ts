@@ -375,7 +375,7 @@ test("a refused preview excludes the damaged scope and rebuilds its sibling", as
   await reset({ ...opts, request: confirm(review, results) });
 
   // assert
-  assert.deepStrictEqual(review.targets[0], { scope: "project" });
+  assert.deepStrictEqual(review.targets[0], { scope: "project", refusedFile: "state.json" });
   assert.deepStrictEqual(
     log.filter((item) => item.startsWith("rebuild ")),
     ["rebuild user"],

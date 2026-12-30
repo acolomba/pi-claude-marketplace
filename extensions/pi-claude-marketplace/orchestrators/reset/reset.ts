@@ -40,7 +40,10 @@ export interface SelectedScope {
 export interface ResetReview {
   readonly scope?: Scope;
   readonly keepData: boolean;
-  readonly targets: readonly (SelectedScope & { readonly summary?: SweepSummary })[];
+  readonly targets: readonly (SelectedScope & {
+    readonly summary?: SweepSummary;
+    readonly refusedFile?: string;
+  })[];
 }
 
 /** Records changes to one scope through a partial sweep or rebuild. */
@@ -530,7 +533,12 @@ async function inspectReset(
       },
     });
     const summary = approvals.get(scope)?.expected?.summary;
-    targets.push({ ...target, ...(summary !== undefined && { summary }) });
+    const refusal = refusals.find((row) => row.scope === scope);
+    targets.push({
+      ...target,
+      ...(summary !== undefined && { summary }),
+      ...(refusal?.kind === "invalid-block" && { refusedFile: refusal.basename }),
+    });
   }
 
   const review = {

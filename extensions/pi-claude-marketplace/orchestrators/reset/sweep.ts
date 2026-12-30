@@ -28,6 +28,7 @@ import { scopeRootsRelation } from "../../persistence/scope-roots.ts";
 import { loadState } from "../../persistence/state-io.ts";
 import { workflowDirsRelation } from "../../persistence/workflow-dirs.ts";
 import { hookDebugLog } from "../../shared/debug-log.ts";
+import { McpConfigFileError } from "../../shared/errors-bridges.ts";
 import {
   errorMessage,
   ScopeRootsChangedError,
@@ -131,6 +132,16 @@ const EMPTY_VIEW: EarlierStateView = { marketplaces: [], workflowNames: [] };
 
 const SWEEP_LABEL = "reset sweep";
 
+class InvalidResetConfig extends Error {
+  readonly filePath: string;
+
+  constructor(config: ScopeLoadOutcome) {
+    super("Fix the scope configuration before Reset.");
+    this.filePath =
+      config.local.status === "invalid" ? "claude-plugins.local.json" : "claude-plugins.json";
+  }
+}
+
 /** One removal of the sweep, in the order D-NBC-05 fixes. */
 type SweepStep = () => Promise<RemovalFailure | undefined>;
 
@@ -186,9 +197,12 @@ export async function sweepScope(
       sweepLocked(locations, options, assertLockHeld, relate),
     );
   } catch (error: unknown) {
-    options.outcomes.push(
-      failureRow(locations.scope, path.basename(locations.stateJsonPath), error),
-    );
+    const file =
+      options.review?.kind === "preview" &&
+      (error instanceof McpConfigFileError || error instanceof InvalidResetConfig)
+        ? error.filePath
+        : locations.stateJsonPath;
+    options.outcomes.push(failureRow(locations.scope, path.basename(file), error));
     return error instanceof ScopeRootsChangedError ? ROOTS_CHANGED : undefined;
   }
 }
@@ -396,7 +410,7 @@ function reviewDeclarations(config: ScopeLoadOutcome, view: EarlierStateView) {
   const base = projection ?? validConfigOf(config.base);
   const local = validConfigOf(config.local);
   if (hasInvalidConfigLayer(config) || findLayerMarketplaceGaps(base, local).length > 0) {
-    throw new Error("Fix the scope configuration before Reset.");
+    throw new InvalidResetConfig(config);
   }
 
   const merged = mergeScopeConfigs(base, local);

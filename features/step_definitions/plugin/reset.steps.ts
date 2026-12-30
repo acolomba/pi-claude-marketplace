@@ -24,7 +24,7 @@ import path from "node:path";
 
 import { type DataTable, Given, Then, When } from "@cucumber/cucumber";
 
-import { jsonObject } from "../../lib/earlier-version-state.ts";
+import { jsonObject, rewriteStateAsRelease } from "../../lib/earlier-version-state.ts";
 import {
   formerSavedWorkflowsDirectory,
   plantFormerSavedWorkflows,
@@ -235,6 +235,68 @@ Given(
     await writeScenarioFile(this, file + ".tmp", JSON.stringify(replacement));
     await rename(file + ".tmp", file);
     assert.deepStrictEqual(JSON.parse(await readFile(file, "utf8")), replacement);
+  },
+);
+
+When(
+  "another session prepares these installation records before reset:",
+  async function (this: ScenarioWorld, table: DataTable) {
+    const [records] = table.hashes();
+    assert.ok(records);
+    for (const [scope, generation] of Object.entries(records)) {
+      if (generation === "earlier") {
+        const original = await readFile(
+          path.join(extensionFolder(this, scope), "state.json"),
+          "utf8",
+        );
+        await writeScenarioFile(this, path.join(this.tokens.home, scope + ".before"), original);
+        await rewriteStateAsRelease({ scopeRoot: this.scopeRoot(scope), release: "0.23.0" });
+      } else {
+        assert.equal(generation, "current");
+      }
+    }
+  },
+);
+
+When(
+  "another session damages this project file before reset:",
+  async function (this: ScenarioWorld, table: DataTable) {
+    const file = table.rows()[0]?.[0];
+    assert.ok(file);
+    const root =
+      file === "state.json" ? extensionFolder(this, "project") : this.scopeRoot("project");
+    await writeScenarioFile(this, path.join(root, file + ".tmp"), '{"PRIVATE8":');
+    await rename(path.join(root, file + ".tmp"), path.join(root, file));
+  },
+);
+
+When(
+  "another session changes the reset target by {string}",
+  async function (this: ScenarioWorld, change: string) {
+    const folder = extensionFolder(this, "project");
+    const state = path.join(folder, "state.json");
+    switch (change) {
+      case "repairing the record":
+        await rename(path.join(this.tokens.home, "project.before"), state);
+        break;
+      case "downgrading user":
+        await rewriteStateAsRelease({ scopeRoot: this.scopeRoot("user"), release: "0.23.0" });
+        break;
+      case "adding data":
+        await writeScenarioFile(this, path.join(folder, "data", "late"), "New data.");
+        break;
+      case "changing the declarations":
+        await rm(path.join(this.scopeRoot("project"), "claude-plugins.json"));
+        break;
+      default: {
+        assert.equal(change, "replacing a plugin");
+        const original = await readFile(state, "utf8");
+        const changed = original.replaceAll('"app"', '"another"');
+        assert.notEqual(changed, original);
+        await writeScenarioFile(this, state + ".tmp", changed);
+        await rename(state + ".tmp", state);
+      }
+    }
   },
 );
 

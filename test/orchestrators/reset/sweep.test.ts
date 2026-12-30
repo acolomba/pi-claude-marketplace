@@ -113,6 +113,34 @@ test("a review leaves a missing base file and the installation record alone", as
   assert.deepStrictEqual(options.outcomes, []);
 });
 
+for (const file of [
+  "state.json",
+  "claude-plugins.local.json",
+  "claude-plugins.json",
+  "mcp-adapter.json",
+  "mcp.json",
+]) {
+  test("a Reset preview names the unreadable file " + file, async (t) => {
+    // arrange
+    const locations = await createScope(t, "preview");
+    const root = file === "state.json" ? locations.extensionRoot : locations.scopeRoot;
+    await writeUnder(root, { [file]: '{"PRIVATE8":' });
+    const options = sweepOptions(locations);
+
+    // act
+    await sweepScope(locations, {
+      ...options,
+      review: { kind: "preview", accept: () => assert.fail() },
+    });
+
+    // assert
+    assert.deepStrictEqual(
+      options.outcomes.map((row) => row.kind === "invalid-block" && row.basename),
+      [file],
+    );
+  });
+}
+
 /** A finished sweep of `view` that kept the given workflow names. */
 function sweptWith(view: EarlierStateView, kept: readonly string[] = []): SweepResult {
   return { kind: "swept", view, keptWorkflows: new Set(kept) };

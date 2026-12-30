@@ -59,6 +59,26 @@ test("closing stops an install before its first write and skips only queued plug
   assert.equal(last, "Work continues after close. See Messages.");
 });
 
+test("Reset continues after close and rejects a second action", () => {
+  // arrange
+  const work = fetchWork({
+    verb: "Resetting",
+    target: "Project scope",
+    isRunning: true,
+    cancel: undefined,
+  });
+
+  // act
+  const progress = workRow(work, 60);
+  const hint = closeHint(work, true);
+  const busy = stillRow(work, 60);
+
+  // assert
+  assert.equal(progress, "Resetting Project scope…");
+  assert.equal(hint, "Work continues after close. See Messages.");
+  assert.equal(busy, "Still resetting Project scope. Wait for it to finish.");
+});
+
 test("Closing leaves a running Autoapply save in Messages", () => {
   // arrange
   const save = fetchWork({

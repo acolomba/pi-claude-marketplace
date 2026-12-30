@@ -1030,6 +1030,160 @@ test("a single Reset shows the reviewed command and scope after a failure", asyn
   });
 });
 
+test("Reset asks again for only the unfinished scope and keeps the first message", async () => {
+  // arrange
+  const calls: string[] = [];
+  const view = setup([], {
+    reviewReset: (args) => {
+      calls.push("preview " + args);
+      const target = { scope: "user", summary: resetSummary } as const;
+      return Promise.resolve(
+        args.startsWith("--scope")
+          ? { scope: "user", keepData: true, targets: [target] }
+          : { keepData: true, targets: [{ scope: "project", summary: resetSummary }, target] },
+      );
+    },
+    confirmReset: (args) => {
+      calls.push("confirm " + args);
+      return Promise.resolve(
+        args.startsWith("--scope")
+          ? { lines: ["Recovered."], isError: false, reload: false }
+          : { lines: ["User locked."], remaining: ["user"], isError: true, reload: true },
+      );
+    },
+  });
+  await view.press(left, down, down, enter, end, " ", home, enter, right, enter);
+
+  // act
+  const message = await view.press(left, enter);
+  const confirmation = await view.press(enter);
+  const canceled = await view.press(enter);
+  const result = await view.press(enter, right, enter);
+
+  // assert
+  assert.match(message, /Retry reviews a new Reset of User scope\./u);
+  assert.match(confirmation, /Reset User\?[\s\S]+Keep saved plugin data\.[\s\S]+❯ Cancel +Reset/u);
+  assert.match(canceled, /❯ Retry/u);
+  assert.match(result, /Reset User scope\./u);
+  assert.deepEqual(
+    view.session.messages.map((message) => [message.mayRetry, message.lines[1]]),
+    [
+      [false, "Recovered."],
+      [false, "User locked."],
+    ],
+  );
+  assert.deepEqual(calls, [
+    "preview --keep-data",
+    "confirm --keep-data",
+    "preview --scope user --keep-data",
+    "preview --scope user --keep-data",
+    "preview --scope user --keep-data",
+    "confirm --scope user --keep-data",
+  ]);
+});
+
+for (const interruption of [
+  "repair",
+  "failure",
+  "cancel",
+  "new result",
+  "resize",
+  "different browser",
+]) {
+  test("a Reset retry cannot reuse consent after " + interruption, async () => {
+    // arrange
+    const read = delayedCommand<Awaited<ReturnType<PluginBrowserOptions["reviewReset"]>>>();
+    const review = {
+      keepData: true,
+      targets: [{ scope: "user", summary: resetSummary, generation: "3" }],
+    } as const;
+    let reads = 0;
+    const view = setup([], {
+      reviewReset: () => (++reads <= 2 ? Promise.resolve(review) : read.promise),
+    });
+    view.session.add({
+      lines: ["Interrupted."],
+      commands: ["/claude:plugin reset --keep-data"],
+      scopes: ["user"],
+      from: undefined,
+      isError: true,
+      mayRetry: true,
+      unfinished: undefined,
+      selection: {
+        action: "reset",
+        scope: undefined,
+        remaining: ["user"],
+        keepData: true,
+        recovery: true,
+      },
+    });
+    const message = await view.press(left, left, enter);
+
+    // act
+    view.key(enter);
+    if (interruption === "new result") {
+      view.session.clear();
+    } else if (interruption === "different browser") {
+      setup([], { session: view.session });
+    } else if (interruption === "cancel") {
+      view.key(escape);
+    } else if (interruption === "resize") {
+      view.terminal.rows = 24;
+      view.screen();
+    }
+
+    read.resolve(
+      interruption === "failure"
+        ? "Failed."
+        : { keepData: true, targets: [{ scope: "user", summary: resetSummary }] },
+    );
+    await setImmediate();
+
+    // assert
+    assert.match(message, /❯ Retry/u);
+    assert.doesNotMatch(view.screen(), /Cancel +Reset/u);
+    if (interruption === "repair") {
+      assert.equal(view.session.messages[0]?.mayRetry, false);
+      assert.match(view.screen(), /Nothing left to retry\./u);
+    }
+  });
+}
+
+test("retry of two old scopes keeps the recovery intent through another failure and resize", async () => {
+  // arrange
+  const view = setup([], {
+    reviewReset: () =>
+      Promise.resolve({
+        keepData: false,
+        targets: [
+          { scope: "user", generation: "3", summary: resetSummary },
+          { scope: "project", generation: "3", summary: resetSummary },
+        ],
+      }),
+    confirmReset: () => Promise.resolve({ isError: true, lines: ["Locked."], reload: false }),
+  });
+  await view.press(left, down, down, enter, enter, right, enter);
+  const message = await view.press(left, enter);
+
+  // act
+  await view.press(enter, right);
+  view.terminal.columns = 80;
+  const question = view.screen();
+  await view.press(right, enter);
+
+  // assert
+  assert.match(message, /Retry reviews a new Reset of both scopes\./u);
+  assert.match(question, /❯ Cancel +Reset/u);
+  assert.deepEqual(view.session.messages[0]?.selection, {
+    action: "reset",
+    scope: undefined,
+    remaining: ["user", "project"],
+    keepData: false,
+    recovery: true,
+  });
+  assert.equal(view.session.messages[1]?.mayRetry, false);
+});
+
 test("Reset drops a question invalidated by intervening work", async () => {
   // arrange
   const view = setup([], {
@@ -1045,6 +1199,23 @@ test("Reset drops a question invalidated by intervening work", async () => {
   // assert
   assert.match(next, /Reset changed\. Select a scope again/u);
   assert.deepEqual(view.session.messages, []);
+});
+
+test("Reset names a refused file without displaying the private diagnostic", async () => {
+  // arrange
+  const view = setup([], {
+    reviewReset: () =>
+      Promise.resolve({
+        keepData: false,
+        targets: [{ scope: "project", refusedFile: "mcp.json" }],
+      }),
+  });
+
+  // act
+  const question = await view.press(left, down, down, enter, down, enter);
+
+  // assert
+  assert.match(question, /Project excluded\. Check mcp\.json\./u);
 });
 
 test("Reset offers only Cancel when every scope was refused", async () => {
@@ -1064,7 +1235,7 @@ test("Reset offers only Cancel when every scope was refused", async () => {
   assert.deepEqual(view.session.messages, []);
 });
 
-for (const reason of ["Back", "other browser", "other work", "failed read"]) {
+for (const reason of ["Back", "other browser", "other work", "failed read", "resize"]) {
   test("Reset leaves no late question after " + reason, async () => {
     // arrange
     const read = delayedCommand<Awaited<ReturnType<PluginBrowserOptions["reviewReset"]>>>();
@@ -1074,6 +1245,9 @@ for (const reason of ["Back", "other browser", "other work", "failed read"]) {
     // act
     if (reason === "Back") {
       view.key(escape);
+    } else if (reason === "resize") {
+      view.terminal.columns = 80;
+      view.screen();
     } else if (reason === "other browser") {
       setup([], { session: view.session });
     } else if (reason === "other work") {

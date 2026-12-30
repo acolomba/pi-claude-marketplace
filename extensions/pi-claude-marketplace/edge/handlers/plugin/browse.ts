@@ -288,11 +288,11 @@ function importFailure({ presentation, text }: TuiPresentation): string[] {
   return presentation.kind === "internal-error" ? ["Import stopped unexpectedly."] : [];
 }
 
-function resetProgressLine(
+function resetProgressLines(
   { scope, effects, swept }: Readonly<ResetProgress>,
   keepData: boolean,
   unfinished: boolean,
-): string {
+): string[] {
   const parts = [caption(scope) + (swept ? ": sweep complete." : ": sweep incomplete.")];
   if (keepData) {
     parts.push("Data kept.");
@@ -308,7 +308,16 @@ function resetProgressLine(
     parts.push("Rebuild incomplete.");
   }
 
-  return parts.join(" ");
+  const lines = [parts.join(" ")];
+  if (swept && unfinished) {
+    lines.push(
+      "After fixing the error, run /claude:plugin apply --scope " +
+        scope +
+        " to finish rebuilding.",
+    );
+  }
+
+  return lines;
 }
 
 function resetRebuild(items: readonly TuiPresentation[]) {
@@ -353,30 +362,35 @@ function resetReport(
       lines: [gate?.text ? shownText(gate.text) : failure],
       failure,
       isError: true,
+      remaining: [],
       reload: false,
     };
   }
 
   const rebuild = resetRebuild(items);
-  const remaining: Scope[] = [];
+  const remaining = outcome.scopes
+    .filter(
+      (progress) =>
+        !progress.swept &&
+        review.targets.some((target) => target.scope === progress.scope && target.summary),
+    )
+    .map(({ scope }) => scope);
   const lines: string[] = [];
+  let failed = false;
   let changed = outcome.outcomes.length > 0;
   let removedData = false;
   for (const progress of outcome.scopes) {
     const { scope, effects, rebuildFinished } = progress;
     const unfinished = !rebuildFinished || rebuild.failed.has(scope);
-    if (unfinished) {
-      remaining.push(scope);
-    }
-
+    failed ||= unfinished;
     removedData ||= effects.has("data");
     changed ||= [...effects].some((effect) => effect !== "data");
-    lines.push(resetProgressLine(progress, review.keepData, unfinished));
+    lines.push(...resetProgressLines(progress, review.keepData, unfinished));
   }
 
   lines.push(...rebuild.lines);
 
-  const isError = remaining.length > 0 || items.some((item) => item.severity === "error");
+  const isError = failed || items.some((item) => item.severity === "error");
   const where = outcome.scopes.map(({ scope }) => caption(scope)).join(" and ");
   const suffix = outcome.scopes.length === 1 ? " scope." : " scopes.";
   const idle = removedData
