@@ -188,6 +188,8 @@ describe("isControlRow", () => {
 describe("isWorkRow", () => {
   // These operations cannot be canceled, so their rows end after the text.
   const rows = [
+    "Resetting Project scope…",
+    "Still resetting Project scope. Wait for it to finish.",
     "Importing from Claude Code…",
     "Still importing from Claude Code. Wait for it to finish.",
     "Updating app…",
@@ -755,6 +757,7 @@ describe("removalChoice", () => {
   for (const [cue, buttons, expected] of [
     ["marker", "  ❯ Cancel    Uninstall ", "Cancel"],
     ["inverse", "    Cancel   \x1b[7m Uninstall \x1b[0m", "Uninstall"],
+    ["inverse", "    Cancel   \x1b[7m Reset \x1b[0m", "Reset"],
     ["marker", "    Cancel  ❯ Clear ", "Clear"],
     ["inverse", "    Cancel   \x1b[7m Clear \x1b[0m", "Clear"],
   ] as const) {

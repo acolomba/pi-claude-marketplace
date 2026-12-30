@@ -150,6 +150,9 @@ function setup(
     readPending: () => Promise.resolve([]),
     applyPending: () => Promise.reject(new Error("Unexpected Apply.")),
     reviewImport: () => Promise.resolve(undefined),
+    resetHint: () => Promise.resolve(""),
+    reviewReset: () => Promise.reject(new Error("Unexpected Reset review.")),
+    confirmReset: () => Promise.reject(new Error("Unexpected Reset.")),
     importSettings: () => Promise.reject(new Error("Unexpected Import.")),
     changeAutoapply: () => Promise.reject(new Error("Unexpected Autoapply change.")),
     theme: { fg: (_color, text) => text, bold: (text) => text, inverse: (text) => text },
@@ -887,6 +890,209 @@ for (const [place, keys] of [
     assert.equal(after, before);
     assert.doesNotMatch(after, /Reload now/u);
     assert.equal(view.exits(), 0);
+  });
+}
+
+const resetSummary = {
+  writesBase: false,
+  installed: [{ id: "app@tools", version: "1.0", enabled: true }],
+  plugins: [{ id: "app@tools", enabled: true }],
+  marketplaces: ["tools"],
+  generated: 1,
+  data: 1,
+  agents: 0,
+  servers: 0,
+  workflows: 0,
+  keptWorkflows: [],
+} as const;
+
+test("Reset with All keeps the review private and submits it once", async () => {
+  // arrange
+  const job = delayedCommand<Awaited<ReturnType<PluginBrowserOptions["confirmReset"]>>>();
+  const calls: string[] = [];
+  const review = {
+    keepData: true,
+    targets: [
+      { scope: "project", summary: resetSummary },
+      { scope: "user", summary: resetSummary },
+    ],
+  } as const;
+  const view = setup([], {
+    readAutoapply: () => Promise.resolve("Cannot read settings."),
+    reviewReset: (args) => {
+      calls.push("preview " + args);
+      return Promise.resolve(review);
+    },
+    confirmReset(args, reviewed) {
+      calls.push("confirm " + args);
+      assert.equal(reviewed, review);
+      return job.promise;
+    },
+  });
+
+  // act
+  const menu = await view.press(left, down, down, enter);
+  const question = await view.press(end, " ", home, enter);
+  await view.press(right);
+  view.browser.handleInput(enter);
+  view.browser.handleInput(enter);
+  const running = view.screen();
+  job.resolve({ lines: ["Swept."], reload: true, isError: false });
+  await setImmediate();
+
+  // assert
+  assert.match(menu, /‹ Reset\nScope\n❯ All\nProject\nUser\n\[ \] Keep data/u);
+  assert.match(question, /Reset Project and User\?/u);
+  assert.match(question, /Rebuild app@tools \[user\]/u);
+  assert.match(question, /❯ Cancel +Reset/u);
+  assert.match(running, /Resetting Project and User scopes…/u);
+  assert.deepEqual(calls, ["preview --keep-data", "confirm --keep-data"]);
+  assert.match(view.screen(), /❯ Reset\nPreview a rebuild/u);
+  assert.deepEqual(view.session.messages[0]?.selection, {
+    action: "reset",
+    scope: undefined,
+    keepData: true,
+    remaining: [],
+  });
+  assert.deepEqual(view.session.messages[0]?.commands, ["/claude:plugin reset --keep-data"]);
+  assert.doesNotMatch(JSON.stringify(view.session.messages), /app@tools/u);
+});
+
+test("Reset names excluded targets and approved replacements before removing data", async () => {
+  // arrange
+  const summary = {
+    ...resetSummary,
+    writesBase: true,
+    installed: [{ id: "old@tools", enabled: false }],
+    plugins: [{ id: "new@tools", enabled: false }],
+    marketplaces: [],
+    data: 2,
+    agents: 1,
+    servers: 2,
+    workflows: 3,
+    keptWorkflows: ["notes"],
+  };
+  const view = setup([], {
+    resetHint: () => Promise.resolve("Only Project needs recovery"),
+    reviewReset: () =>
+      Promise.resolve({
+        keepData: false,
+        targets: [{ scope: "user" }, { scope: "project", summary }],
+      }),
+  });
+
+  // act
+  const menu = await view.press(left, down, down, enter);
+  const question = await view.press(enter);
+  const back = await view.press(enter);
+  view.terminal.columns = 60;
+  view.terminal.rows = 20;
+  const short = await view.press(enter);
+
+  // assert
+  assert.match(menu, /Only Project needs recovery/u);
+  assert.match(question, /User excluded/u);
+  assert.match(question, /Rebuild new@tools \[project\] \(disabled\)/u);
+  assert.match(question, /Project: 2 data entries\. Rebuild marketplaces: none\./u);
+  assert.match(question, /Restore missing claude-plugins\.json/u);
+  assert.match(question, /Installed: old@tools \(disabled\)\./u);
+  assert.match(question, /Remove owned agents: 1, workflows: 3, MCP servers: 2\./u);
+  assert.match(question, /Keep workflows: notes\./u);
+  assert.match(back, /❯ All/u);
+  assert.match(short, /❯ Cancel +Reset/u);
+  assert.deepEqual(view.session.messages, []);
+});
+
+test("a single Reset shows the reviewed command and scope after a failure", async () => {
+  // arrange
+  const view = setup([], {
+    reviewReset: () =>
+      Promise.resolve({
+        scope: "project",
+        keepData: false,
+        targets: [{ scope: "project", summary: { ...resetSummary, installed: [], plugins: [] } }],
+      }),
+    confirmReset: () => Promise.resolve({ lines: ["Interrupted."], isError: true, reload: false }),
+  });
+
+  // act
+  const menu = await view.press(left, down, down, enter, down, enter, right, enter);
+  const details = await view.press(left, enter);
+
+  // assert
+  assert.match(menu, /Interrupted\. See Messages/u);
+  assert.match(details, /reset --scope project/u);
+  assert.deepEqual(view.session.messages[0]?.selection, {
+    action: "reset",
+    scope: "project",
+    keepData: false,
+    remaining: ["project"],
+  });
+});
+
+test("Reset drops a question invalidated by intervening work", async () => {
+  // arrange
+  const view = setup([], {
+    reviewReset: () =>
+      Promise.resolve({ keepData: false, targets: [{ scope: "project", summary: resetSummary }] }),
+  });
+  await view.press(left, down, down, enter, enter, right);
+  view.session.clear();
+
+  // act
+  const next = await view.press(enter);
+
+  // assert
+  assert.match(next, /Reset changed\. Select a scope again/u);
+  assert.deepEqual(view.session.messages, []);
+});
+
+test("Reset offers only Cancel when every scope was refused", async () => {
+  // arrange
+  const view = setup([], {
+    reviewReset: () => Promise.resolve({ keepData: false, targets: [{ scope: "user" }] }),
+  });
+
+  // act
+  const question = await view.press(left, down, down, enter, down, down, enter);
+  const returned = await view.press(right, enter);
+
+  // assert
+  assert.match(question, /User excluded/u);
+  assert.match(question, /❯ Cancel\n/u);
+  assert.match(returned, /❯ User/u);
+  assert.deepEqual(view.session.messages, []);
+});
+
+for (const reason of ["Back", "other browser", "other work", "failed read"]) {
+  test("Reset leaves no late question after " + reason, async () => {
+    // arrange
+    const read = delayedCommand<Awaited<ReturnType<PluginBrowserOptions["reviewReset"]>>>();
+    const view = setup([], { reviewReset: () => read.promise });
+    await view.press(left, down, down, enter, enter);
+
+    // act
+    if (reason === "Back") {
+      view.key(escape);
+    } else if (reason === "other browser") {
+      setup([], { session: view.session });
+    } else if (reason === "other work") {
+      view.session.changed();
+      view.session.clear();
+    }
+
+    read.resolve(
+      reason === "failed read"
+        ? "Cannot read state."
+        : { keepData: false, targets: [{ scope: "user", summary: resetSummary }] },
+    );
+    await setImmediate();
+
+    // assert
+    assert.doesNotMatch(view.screen(), /Cancel +Reset/u);
+    if (reason === "failed read") {
+      assert.match(view.screen(), /Cannot read state/u);
+    }
   });
 }
 
@@ -1637,7 +1843,7 @@ for (const { due, footer } of [
 
     // assert
     const page =
-      "❯ Autoapply\nEffective: Off · default\nImport\nAdd marketplaces and plugins from Claude Code\nReload now\nReload Pi even when no plugin changes are pending" +
+      "❯ Autoapply\nEffective: Off · default\nImport\nAdd marketplaces and plugins from Claude Code\nReset\nPreview a rebuild from the existing configuration\nReload now\nReload Pi even when no plugin changes are pending" +
       footer;
     assert.ok(wide.endsWith(page + "\n↑ ↓ navigate · Enter select\n← → tabs · Esc close"), wide);
     assert.deepStrictEqual(ignored, Array(5).fill(wide));
@@ -1653,7 +1859,7 @@ for (const { due, footer } of [
     }
 
     // act
-    await view.press(left, down, down, enter);
+    await view.press(left, down, down, down, enter);
 
     // assert
     assert.equal(view.exits(), 1);
@@ -5757,10 +5963,15 @@ const pointerTargets = [
   {
     title: "marked item of Settings",
     text: "Reload now",
-    route: [left, down, down],
+    route: [left, down, down, down],
     keys: [enter],
   },
-  { title: "note of that item", text: "Reload Pi even", route: [left, down, down], keys: [enter] },
+  {
+    title: "note of that item",
+    text: "Reload Pi even",
+    route: [left, down, down, down],
+    keys: [enter],
+  },
   {
     title: "number of messages in the compact strip",
     text: "Messages (1)",
@@ -8573,10 +8784,15 @@ describe("a second operation while one runs", () => {
     { name: "Reload now by key", act: press(reloadKey) },
     { name: "Reload now by click", act: pressOn("Changes applied") },
     { name: "Autoapply in Settings", keys: [...toLists, left], act: press(enter) },
-    { name: "Reload now in Settings", keys: [...toLists, left, down, down], act: press(enter) },
+    { name: "Reset in Settings", keys: [...toLists, left, down, down], act: press(enter) },
+    {
+      name: "Reload now in Settings",
+      keys: [...toLists, left, down, down, down],
+      act: press(enter),
+    },
     {
       name: "Reload now in Settings by click",
-      keys: [...toLists, left, down, down],
+      keys: [...toLists, left, down, down, down],
       act: pressOn("❯ Reload"),
     },
     { name: "Disable on its form", during: "disable", act: press(enter) },

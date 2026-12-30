@@ -292,7 +292,7 @@ function readButtons(line: xterm.IBufferLine, button: string, cue: RemovalCue): 
 
 /** The button beside Cancel in a row of buttons. Exact spacing and styling are checked later. */
 function questionButton(text: string): string | undefined {
-  return /^[ ❯]*Cancel[ ❯]+(Uninstall|Remove|Clear) *$/u.exec(text)?.[1];
+  return /^[ ❯]*Cancel[ ❯]+(Uninstall|Remove|Clear|Reset) *$/u.exec(text)?.[1];
 }
 
 /** Reads the two buttons from the final screen, including differential style updates. */
@@ -499,7 +499,7 @@ export function currentPickerScreen(tui: PiTuiSession): string[] {
  * the same words, but it starts further to the right.
  */
 export function isWorkRow(line: string): boolean {
-  return /^ {2}(?:Working…|Checking configuration…|Canceling…|(?:Configur|Sav|Apply|Import|Install|Enabl|Disabl|Uninstall|Updat|Reinstall|Prun|Add|Remov)ing .*…|Still (?:configur|sav|apply|import|install|enabl|disabl|uninstall|updat|reinstall|prun|add|remov)ing .+\.|Fetching .+…(?: {3}Cancel \^X)?|(?:Fetch|Install)ing .+: \d+ of \d+ done(?: {3}Cancel \^X)?|(?:Updat|Reinstall)ing .+: \d+ of \d+ done|Still (?:fetch|install)ing\. Wait for it to finish\. {3}Cancel \^X) *$/u.test(
+  return /^ {2}(?:Working…|Checking configuration…|Canceling…|(?:Configur|Sav|Apply|Import|Resett|Install|Enabl|Disabl|Uninstall|Updat|Reinstall|Prun|Add|Remov)ing .*…|Still (?:configur|sav|apply|import|resett|install|enabl|disabl|uninstall|updat|reinstall|prun|add|remov)ing .+\.|Fetching .+…(?: {3}Cancel \^X)?|(?:Fetch|Install)ing .+: \d+ of \d+ done(?: {3}Cancel \^X)?|(?:Updat|Reinstall)ing .+: \d+ of \d+ done|Still (?:fetch|install)ing\. Wait for it to finish\. {3}Cancel \^X) *$/u.test(
     line,
   );
 }

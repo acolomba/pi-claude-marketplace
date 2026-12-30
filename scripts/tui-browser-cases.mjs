@@ -406,6 +406,7 @@ const kitInPart = { ...kit, partial: true, reasons: ["unsupported hooks"] };
 const part = { ...kitInPart, name: "part" };
 const ghpBad = { ...ghpBroken, name: "bad" };
 const old = { ...app, name: "old" };
+const resetStores = catalog(both, [app], [held(project), held(user)]);
 const installedApp = [held(project)];
 const installedRepository = catalog([tools(project)], undefined, installedApp);
 const searchable = catalog([tools(project)], pair);
@@ -4322,6 +4323,48 @@ cases.push(
     { ...repository, autoapply: { "project:true": false } },
     "X Left Enter Space Back Exit",
   ),
+  route(
+    "RS3-data",
+    empty,
+    "X Left Down Down Enter Down",
+    "Pi alone can remove data with no recorded installation.",
+  ),
+  route(
+    "RS4-owners",
+    catalog([tools(user)], [app], [held(user)]),
+    ["X Left Down Down Enter", ...click("[ ] Keep data"), ...click("User")],
+    "Only Pi can verify retained owners.",
+  ),
+  route(
+    "RS1",
+    resetStores,
+    "X Left Down Down Enter Back Enter",
+    "Pi adds the actual file and data review.",
+  ),
+  route(
+    "RS2-project-discard",
+    resetStores,
+    "X Left Down Down Enter Down",
+    "Pi adds the actual file and data review.",
+  ),
+  route(
+    "RS2-user-discard",
+    resetStores,
+    "X Left Down Down Enter Down Down",
+    "Pi adds the actual file and data review.",
+  ),
+  route(
+    "RS2-project-keep",
+    resetStores,
+    "X Left Down Down Enter End Space Up Up",
+    "Pi adds the actual file and data review.",
+  ),
+  route(
+    "RS2-user-keep",
+    resetStores,
+    "X Left Down Down Enter End Enter Up",
+    "Pi adds the actual file and data review.",
+  ),
   route("IM1", empty, "X Left Down Enter Down Back Enter Back"),
   route("IM2", empty, "X Left Down Enter", "Only Pi can read the two Claude settings files."),
   route("IM3-project", catalog([{ name: "spare", scope: user }], []), "X Left Down Enter Down"),
@@ -6948,6 +6991,91 @@ const branches = [
   ["autoapply", "Autoapply keeps a late save out of another page", [["AA9", [], 11, "lost row"]]],
   ["autoapply", "Autoapply recovers after a failed refresh", [["AA10", [], 11, "lost row"]]],
   ["autoapply", "Autoapply keeps the winning file under an override", [["AA2", [], 9, "lost row"]]],
+  ["reset", "Reset reports a data-only sweep", [["RS3-data", [], 17, "lost row"]]],
+  ["reset", "Reset retains saved options and other owners", [["RS4-owners", [], 30, "lost row"]]],
+  [
+    "reset",
+    "Reset starts with Cancel and keeps both scopes unchanged",
+    [["RS1", [], 14, "lost focus"]],
+  ],
+  [
+    "reset",
+    "Reset rebuilds only the chosen scope",
+    [
+      [
+        "RS2-project-discard",
+        [
+          "project",
+          "user",
+          "Project",
+          "Down",
+          "Delete saved plugin data before rebuilding.",
+          "Delete all other data, including entries without an installation.",
+          "1 data entry",
+          "deleted",
+          "project",
+          "Data removed.",
+          "app@tools",
+        ],
+        26,
+        "lost row",
+      ],
+      [
+        "RS2-user-discard",
+        [
+          "user",
+          "project",
+          "User",
+          "Down Down",
+          "Delete saved plugin data before rebuilding.",
+          "Delete all other data, including entries without an installation.",
+          "1 data entry",
+          "deleted",
+          "user",
+          "Data removed.",
+          "app@tools",
+        ],
+        26,
+        "lost row",
+      ],
+      [
+        "RS2-project-keep",
+        [
+          "project",
+          "user",
+          "Project",
+          "End Space Up Up",
+          "Keep saved plugin data.",
+          "Keep data for unrecorded installations too.",
+          "data kept",
+          "kept",
+          "project --keep-data",
+          "Data kept.",
+          "app@tools (data kept)",
+        ],
+        26,
+        "lost row",
+      ],
+      [
+        "RS2-user-keep",
+        [
+          "user",
+          "project",
+          "User",
+          "End Enter Up",
+          "Keep saved plugin data.",
+          "Keep data for unrecorded installations too.",
+          "data kept",
+          "kept",
+          "user --keep-data",
+          "Data kept.",
+          "app@tools (data kept)",
+        ],
+        26,
+        "lost row",
+      ],
+    ],
+  ],
   [
     "import",
     "Import returns to Settings without changing either scope",

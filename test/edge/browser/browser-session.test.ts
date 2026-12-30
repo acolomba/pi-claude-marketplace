@@ -58,6 +58,37 @@ const result = (line: string): Omit<Message, "id"> => ({
   unfinished: [],
 });
 
+test("the next Reset retires only the repeated scope and preserves Keep data", () => {
+  // arrange
+  const session = createBrowserSession();
+  session.add({
+    ...result("Reset failed."),
+    scopes: ["project", "user"],
+    selection: {
+      action: "reset",
+      scope: undefined,
+      remaining: ["project", "user"],
+      keepData: true,
+    },
+    mayRetry: true,
+  });
+
+  // act
+  session.add({
+    ...result("Reset User scope."),
+    scopes: ["user"],
+    selection: { action: "reset", scope: "user", remaining: [], keepData: false },
+  });
+
+  // assert
+  assert.deepEqual(session.messages[1]?.selection, {
+    action: "reset",
+    scope: undefined,
+    remaining: ["project"],
+    keepData: true,
+  });
+});
+
 test("PBO-04: a session keeps every result, newest first, each with an id of its own", () => {
   // arrange
   const session = createBrowserSession();

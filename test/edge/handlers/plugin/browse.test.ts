@@ -32,6 +32,7 @@ import {
   emitUpdateNoOpCascade,
   notify,
   notifyDiagnostic,
+  notifyMcpConfigNotices,
   notifyReloadStarted,
   notifyScopeRootsRefused,
 } from "../../../../extensions/pi-claude-marketplace/shared/notification-dispatch.ts";
@@ -180,6 +181,7 @@ function createMockActionHandlers(): {
       reload: reloadHandler,
       autoapply: unused,
       import: makeBrowseImport(unused),
+      pluginReset: unused,
       pending: makePendingHandler(),
       pluginApply: unused,
       bootstrap: unused,
@@ -2805,6 +2807,261 @@ const printing =
   };
 
 const updatedTo2 = (name: string) => ({ ...updatedRow, name });
+
+const projectReset = {
+  scope: "project",
+  keepData: false,
+  targets: [
+    {
+      scope: "project",
+      summary: {
+        writesBase: false,
+        installed: [],
+        plugins: [],
+        marketplaces: [],
+        generated: 0,
+        data: 1,
+        agents: 0,
+        servers: 0,
+        workflows: 0,
+        keptWorkflows: [],
+      },
+    },
+  ],
+} as const;
+
+async function openReset(browser: Awaited<ReturnType<typeof mount>>) {
+  browser.press("\x1b[D");
+  await browser.settle();
+  browser.press(down, down);
+  return browser.choose();
+}
+
+for (const mode of [
+  "empty",
+  "data",
+  "kept",
+  "partial",
+  "failed",
+  "stale",
+  "throw",
+  "refused",
+] as const) {
+  test("Reset reports the reviewed effects of a " + mode + " run", async (t) => {
+    // arrange
+    const { cwd } = await createHermeticScope(t, "reset-run");
+    const session = createBrowserSession();
+    const calls: string[] = [];
+    const keepData = mode === "kept";
+    const review = { ...projectReset, keepData };
+    const pluginReset: BrowseActionHandlers["pluginReset"] = (args, ctx, run, _view, request) => {
+      calls.push(args);
+      assert.ok(request);
+      if (request.kind === "review") {
+        request.onReview(review);
+        return Promise.resolve();
+      }
+
+      assert.equal(request.review, review);
+      if (mode === "throw") {
+        throw new Error("PRIVATE8");
+      }
+
+      if (mode === "refused") {
+        notifyScopeRootsRefused(ctx, run, "shared");
+        return Promise.resolve();
+      }
+
+      const partial = mode === "partial";
+      const effects = new Set<"base" | "data" | "generated">();
+      if (partial || mode === "data") {
+        effects.add("data");
+      }
+
+      if (partial) {
+        effects.add("base");
+      }
+
+      if (keepData) {
+        effects.add("generated");
+        notifyMcpConfigNotices(ctx, run, [
+          { kind: "comments-dropped", scope: "project", file: "mcp-adapter.json" },
+        ]);
+      }
+
+      request.onOutcome({
+        stale: mode === "stale",
+        scopes: [{ scope: "project", swept: !partial, rebuildFinished: !partial, effects }],
+        outcomes: [],
+        notices: [],
+      });
+      if (mode === "failed") {
+        notify(ctx, run, {
+          kind: "reconcile-applied-cascade",
+          marketplaces: [
+            {
+              name: "tools",
+              scope: "project",
+              plugins: [
+                {
+                  name: "lint",
+                  status: "failed",
+                  reasons: [],
+                  severity: "error",
+                  needsReload: false,
+                },
+              ],
+            },
+          ],
+        });
+        return Promise.resolve();
+      }
+
+      if (partial) {
+        notify(ctx, run, {
+          kind: "reconcile-applied-cascade",
+          marketplaces: [{ name: "tools", scope: "project", plugins: [updatedTo2("lint")] }],
+        });
+        throw new Error("PRIVATE8");
+      }
+
+      notify(ctx, run, { kind: "reconcile-pending-empty", command: "reset" });
+      return Promise.resolve();
+    };
+
+    const browser = await mount(
+      cwd,
+      { pluginReset, autoapply: () => Promise.resolve() },
+      undefined,
+      undefined,
+      session,
+    );
+
+    // act
+    await openReset(browser);
+    browser.press(...(keepData ? [end, " ", home] : []), down);
+    const question = await browser.choose();
+    browser.press(right);
+    await browser.choose();
+    await browser.close();
+
+    // assert
+    const args = "--scope project" + (keepData ? " --keep-data" : "");
+    assert.deepEqual(calls, [args, args]);
+    assert.ok(question.includes("‹ Reset Project?"), question.join("\n"));
+    assert.equal(session.messages.length, 1);
+    const message = session.messages[0];
+    assert.ok(message);
+    assert.doesNotMatch(JSON.stringify(message), /PRIVATE8|targets":|summary":/u);
+    assert.deepEqual(message.commands, ["/claude:plugin reset " + args]);
+    const lines = message.lines.join("\n");
+    const expected = {
+      empty: /Reset: nothing to change\./u,
+      data: /Reset Project scope\. Data removed\./u,
+      kept: /sweep complete\. Data kept\.\nMCP \[project\]: comments dropped/u,
+      partial:
+        /sweep incomplete\. Some data removed\. Restored claude-plugins\.json\. Rebuild incomplete\.\nUpdated lint@tools/u,
+      failed: /sweep complete\. Rebuild incomplete\.\nFailed lint@tools/u,
+      stale: /Reset targets changed/u,
+      throw: /Reset could not start/u,
+      refused: /PI_CODING_AGENT_DIR/u,
+    };
+    assert.match(lines, expected[mode]);
+    assert.equal(session.reloadDue, mode === "partial");
+    assert.equal(
+      message.isError,
+      ["partial", "failed", "stale", "throw", "refused"].includes(mode),
+    );
+  });
+}
+
+test("Reset identifies a new generation after Browse opens and rejects a shared scope before review", async (t) => {
+  // arrange
+  const { cwd, agentDir } = await createHermeticEnvironment(t, "reset-gate-");
+  const browser = await mount(cwd, { autoapply: () => Promise.resolve() });
+  const { extensionRoot, stateJsonPath } = locationsFor("user", cwd);
+  await mkdir(extensionRoot, { recursive: true });
+  await writeFile(stateJsonPath, JSON.stringify({ schemaVersion: 1 }));
+
+  // act
+  const menu = await openReset(browser);
+  await symlink(agentDir, path.join(cwd, ".pi"));
+  const refused = await browser.choose();
+  await browser.close();
+
+  // assert
+  assert.ok(menu.includes("Only User needs recovery"), menu.join("\n"));
+  assert.match(refused.join("\n"), /PI_CODING_AGENT_DIR/u);
+});
+
+test("a Reset preview that cannot read its target discloses no error details", async (t) => {
+  // arrange
+  const { cwd } = await createHermeticScope(t, "reset-review");
+  const browser = await mount(cwd, {
+    autoapply: () => Promise.resolve(),
+    pluginReset: () => Promise.reject(new Error("PRIVATE8")),
+  });
+
+  // act
+  await openReset(browser);
+  const refused = await browser.choose();
+  await browser.close();
+
+  // assert
+  assert.match(refused.join("\n"), /Cannot preview Reset/u);
+  assert.doesNotMatch(refused.join("\n"), /PRIVATE8/u);
+});
+
+test("Reset of All omits the scope flag and reports both data sweeps", async (t) => {
+  // arrange
+  const { cwd } = await createHermeticScope(t, "reset-all");
+  const session = createBrowserSession();
+  const calls: string[] = [];
+  const targets = [...projectReset.targets, { ...projectReset.targets[0], scope: "user" as const }];
+  const browser = await mount(
+    cwd,
+    {
+      autoapply: () => Promise.resolve(),
+      pluginReset: (args, ctx, run, _view, request) => {
+        calls.push(args);
+        assert.ok(request);
+        if (request.kind === "review") {
+          request.onReview({ keepData: false, targets });
+        } else {
+          request.onOutcome({
+            stale: false,
+            scopes: targets.map(({ scope }) => ({
+              scope,
+              swept: true,
+              rebuildFinished: true,
+              effects: new Set(["data"]),
+            })),
+            outcomes: [],
+            notices: [],
+          });
+          notify(ctx, run, { kind: "reconcile-pending-empty", command: "reset" });
+        }
+
+        return Promise.resolve();
+      },
+    },
+    undefined,
+    undefined,
+    session,
+  );
+
+  // act
+  await openReset(browser);
+  await browser.choose();
+  browser.press(right);
+  await browser.choose();
+  await browser.close();
+
+  // assert
+  assert.deepEqual(calls, ["", ""]);
+  assert.deepEqual(session.messages[0]?.commands, ["/claude:plugin reset"]);
+  assert.equal(session.messages[0]?.lines[0], "Reset Project and User scopes. Data removed.");
+});
 
 function pendingReport(reads: string[], targets: string[] = []): BrowseActionHandlers["pending"] {
   return (args, ctx, run, view, onReview) => {

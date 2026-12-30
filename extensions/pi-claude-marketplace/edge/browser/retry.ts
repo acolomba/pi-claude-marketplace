@@ -449,6 +449,7 @@ export function retrySelection(
     !mayRetry ||
     selection.action === "configure" ||
     selection.action === "autoapply" ||
+    selection.action === "reset" ||
     selection.action === "import" ||
     selection.action === "apply"
   ) {

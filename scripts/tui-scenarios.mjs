@@ -866,6 +866,38 @@ function referenceSteps({ name, steps }) {
   return result;
 }
 
+async function replayReset(Browser, scenario, first, fixture, size, setup, palette) {
+  const route = scenario.steps
+    .slice(first + 1)
+    .filter(({ text }) => !text.endsWith(" scope are remembered"));
+  const end = route.findIndex(
+    ({ text }) => text.startsWith("the browser reports ") || text.startsWith("the files of "),
+  );
+  assert.ok(end > 0);
+  const common = structuredClone(
+    route.slice(0, end).filter((step) => step.text !== "the user starts tracing the confirmation"),
+  );
+  const review = common.find(({ argument }) =>
+    argument?.docString?.content.includes("Cancel    Reset"),
+  );
+  const rows = review.argument.docString.content.split("\n");
+  const firstExtra = rows.indexOf("Keep saved options and shared data (_shared).");
+  assert.ok(firstExtra > 0);
+  // The pin has declarations but no file inventory or saved plugin options.
+  review.argument.docString.content = [...rows.slice(0, firstExtra), "Cancel    Reset"].join("\n");
+  const commands = [];
+  class ResetBrowser extends Browser {
+    execute() {
+      commands.push(this.commandFor(this.operation(), this.detail.subject, this.target));
+    }
+  }
+  await replayEntry(ResetBrowser, fixture, size, common, setup, palette);
+  const command = route
+    .flatMap((step) => step.argument?.docString?.content.split("\n") ?? [])
+    .find((line) => line.startsWith("/claude:plugin reset"));
+  assert.deepEqual(commands, command ? [command] : []);
+}
+
 async function replayImport(Browser, scenario, first, fixture, size, setup, palette) {
   const route = sharedSteps(scenario, first).slice(first + 1);
   const result = route.findIndex(({ text }) => text.startsWith("the browser reports "));
@@ -948,6 +980,11 @@ async function replay(Browser, example, ansiPalette) {
     const confirm = scenario.name.endsWith("before removal");
     await replayChoice(Browser, fixture, size, route, undefined, confirm);
     await replayChoice(Browser, fixture, size, route, palette, confirm);
+    return;
+  }
+
+  if (scenario.name.startsWith("Reset ")) {
+    await replayReset(Browser, scenario, first, fixture, size, setup, palette);
     return;
   }
 
@@ -2113,9 +2150,8 @@ async function replayEntry(Browser, fixture, size, steps, setup, palette) {
     for (const { text: written, argument } of steps) {
       const text = repeatedKeys(written);
       const press = /^the user presses "(.+)" in the plugin browser$/.exec(text);
-      const focus = /^the removal question highlights "(Cancel|Uninstall|Remove|Clear)"$/.exec(
-        text,
-      );
+      const focus =
+        /^the removal question highlights "(Cancel|Uninstall|Remove|Clear|Reset)"$/.exec(text);
       if (endsOnlyInPi(fixture, setup, text, press?.[1], checked)) {
         return;
       }
@@ -2169,6 +2205,8 @@ async function replayEntry(Browser, fixture, size, steps, setup, palette) {
 // These scenarios need Pi's own modes, files, processes or errors. The
 // prototype models none of them.
 const onlyInPi = new Set([
+  "Reset reports a data-only sweep",
+  "Reset retains saved options and other owners",
   "Apply waits until the browser displays the selected scope",
   "Apply closes an open marketplace when it removes the record",
   "Apply keeps Configure selected on the remaining User installation",

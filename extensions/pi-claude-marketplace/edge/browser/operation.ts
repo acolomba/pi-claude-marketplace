@@ -40,7 +40,12 @@ export interface Progress {
 export interface Work {
   /** What its command does now. The install of a remote plugin fetches first. */
   verb:
-    (typeof words)[keyof typeof words]["now"] | "Configuring" | "Saving" | "Applying" | "Importing";
+    | (typeof words)[keyof typeof words]["now"]
+    | "Configuring"
+    | "Saving"
+    | "Applying"
+    | "Importing"
+    | "Resetting";
   readonly target: string;
   /** The end of the text of a success, such as " in Local". */
   readonly place: string;
