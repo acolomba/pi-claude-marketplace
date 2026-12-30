@@ -12,6 +12,7 @@ import { makeAddHandler } from "../../../../extensions/pi-claude-marketplace/edg
 import { makeAutoapplyHandler } from "../../../../extensions/pi-claude-marketplace/edge/handlers/plugin/autoapply.ts";
 import {
   makeBrowseHandler,
+  makeBrowseImport,
   type BrowseActionHandlers,
 } from "../../../../extensions/pi-claude-marketplace/edge/handlers/plugin/browse.ts";
 import { makePendingHandler } from "../../../../extensions/pi-claude-marketplace/edge/handlers/plugin/pending.ts";
@@ -177,6 +178,7 @@ function createMockActionHandlers(): {
       prune: pruneHandler,
       reload: reloadHandler,
       autoapply: unused,
+      import: makeBrowseImport(unused),
       pending: makePendingHandler(),
       pluginApply: unused,
       bootstrap: unused,
@@ -198,6 +200,99 @@ function createMockActionHandlers(): {
 const scopeChoices = "Scope ^S: (x) All  ( ) Project  ( ) User";
 const scopeControl = scopeChoices + "   Add marketplace ^N   Actions ^A   Bootstrap ^B";
 const browseControls = scopeChoices + "   Filters ^F   Bootstrap ^B";
+
+function importContext(cwd: string): ExtensionCommandContext {
+  const ctx = mock<ExtensionCommandContext>({ exactParams: true, name: "import context" });
+  when(() => ctx.cwd)
+    .thenReturn(cwd)
+    .atLeast(1);
+  when(() => ctx.mode)
+    .thenReturn("tui")
+    .atLeast(1);
+  return ctx;
+}
+
+for (const [scope, expected] of [
+  ["all", ""],
+  ["project", "--scope project"],
+  ["user", "--scope user"],
+] as const) {
+  test(`captures Import for ${scope} with the same command snapshot`, async (t) => {
+    // arrange
+    const { cwd } = await createHermeticScope(t, "nested-import");
+    const ctx = importContext(cwd);
+    const run = runWithNothingLoaded();
+    const observations: unknown[] = [];
+    const calls: unknown[] = [];
+    const runImport = makeBrowseImport((args, context, derived, view, onScope) => {
+      calls.push([
+        args,
+        context === ctx,
+        derived.softDeps === run.softDeps,
+        derived.origin === run.origin,
+        view,
+      ]);
+      assert.ok(onScope);
+      onScope({ stage: "planned", scope: "user", entries: [] });
+      notifyDiagnostic(context, derived, "Skipped", ["Unknown source"]);
+      return Promise.resolve();
+    });
+
+    // act
+    const items = await runImport(scope, ctx, run, (event) => {
+      observations.push(event);
+    });
+
+    // assert
+    assert.deepStrictEqual(calls, [[expected, true, true, true, undefined]]);
+    assert.deepStrictEqual(observations, [{ stage: "planned", scope: "user", entries: [] }]);
+    assert.deepStrictEqual(
+      items.map(({ presentation, severity, text }) => [presentation.kind, severity, text]),
+      [["diagnostic", "warning", "Skipped\n\nUnknown source"]],
+    );
+    verify(ctx);
+  });
+}
+
+for (const { title, prepare, expected } of [
+  {
+    title: "a shared root",
+    prepare: (cwd: string, agentDir: string) => symlink(agentDir, path.join(cwd, ".pi")),
+    expected: /both scopes share one store, and nothing was changed/u,
+  },
+  {
+    title: "a different generation",
+    prepare: async (cwd: string) => {
+      const { extensionRoot, stateJsonPath } = locationsFor("project", cwd);
+      await mkdir(extensionRoot, { recursive: true });
+      await writeFile(stateJsonPath, JSON.stringify({ schemaVersion: 3, marketplaces: {} }));
+    },
+    expected: /project scope refused: this release does not read its state\.json/u,
+  },
+]) {
+  test("refuses browser Import before reading settings with " + title, async (t) => {
+    // arrange
+    const { cwd, agentDir } = await createHermeticEnvironment(t, "gated-import-");
+    await prepare(cwd, agentDir);
+    const ctx = importContext(cwd);
+    const handler = mock<SubcommandHandler>({ exactParams: true, name: "import" });
+    const runImport = makeBrowseImport(handler);
+
+    // act
+    const items = await runImport("all", ctx, runWithNothingLoaded(), () => {
+      assert.fail("a refusal has no scoped facts");
+    });
+
+    // assert
+    assert.deepStrictEqual(
+      items.map(({ severity }) => severity),
+      ["error"],
+    );
+    assert.match(items.map(({ text }) => text).join("\n"), expected);
+    verify(handler);
+    verify(ctx);
+  });
+}
 
 test("browse rejects non-empty arguments with usage error", async () => {
   // arrange

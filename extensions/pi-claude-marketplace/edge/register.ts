@@ -75,7 +75,7 @@ import { makeMarketplaceUpdateHandler } from "./handlers/marketplace/update.ts";
 import { makeApplyHandler } from "./handlers/plugin/apply.ts";
 import { makeAutoapplyHandler } from "./handlers/plugin/autoapply.ts";
 import { makeBootstrapHandler } from "./handlers/plugin/bootstrap.ts";
-import { makeBrowseHandler } from "./handlers/plugin/browse.ts";
+import { makeBrowseHandler, makeBrowseImport } from "./handlers/plugin/browse.ts";
 import { makeConfigureHandler } from "./handlers/plugin/configure.ts";
 import { makeEnableDisableHandler } from "./handlers/plugin/enable-disable.ts";
 import { makeFetchHandler } from "./handlers/plugin/fetch.ts";
@@ -226,6 +226,7 @@ export function registerClaudePluginCommand(
   const reload = makeReloadHandler(requestReload);
   const autoapply = makeAutoapplyHandler();
   const pending = makePendingHandler();
+  const pluginImport = makeImportHandler(deps, hooksRouting);
   const pluginApply = makeApplyHandler(deps, hooksRouting);
   const browse = makeBrowseHandler(
     {
@@ -245,6 +246,7 @@ export function registerClaudePluginCommand(
       marketplaceAutoupdate,
       marketplaceNoautoupdate,
       autoapply,
+      import: makeBrowseImport(pluginImport),
       pending,
       pluginApply,
       reload: makeReloadHandler(requestReload, "browser"),
@@ -271,7 +273,7 @@ export function registerClaudePluginCommand(
     enable: makeEnableDisableHandler(true, hooksRouting, runOptionSession),
     disable,
     configure: makeConfigureHandler(),
-    import: makeImportHandler(deps, hooksRouting),
+    import: pluginImport,
     marketplaceAdd,
     marketplaceRemove,
     marketplaceList: makeMarketplaceListHandler(),

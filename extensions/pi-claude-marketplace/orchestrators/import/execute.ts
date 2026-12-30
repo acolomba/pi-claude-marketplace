@@ -368,7 +368,48 @@ export interface ImportDeps {
   ) => Promise<EnableDisablePluginOutcome>;
 }
 
+/** A marketplace or enabled plugin discovered in one scope. */
+export interface ImportEntry {
+  readonly kind: "marketplace" | "plugin";
+  readonly name: string;
+}
+
+/** The disposition of a discovery in the browser's import report. */
+export interface ImportOutcome extends ImportEntry {
+  readonly status:
+    "added" | "updated" | "installed" | "enabled" | "skipped" | "unavailable" | "failed";
+  readonly reason?:
+    | ImportWarningOutcome["reason"]
+    | MarketplaceFailureOutcome["reason"]
+    | UnexpectedPluginFailureOutcome["reason"]
+    | "source-mismatch"
+    | "already-present"
+    | "already-installed"
+    | "interrupted"
+    | "settings-read-error"
+    | "reused-source";
+}
+
+/** Facts for one scope before or after its import. */
+export type ScopeObservation =
+  | { readonly stage: "planned"; readonly scope: Scope; readonly entries: readonly ImportEntry[] }
+  | {
+      readonly stage: "finished" | "interrupted";
+      readonly scope: Scope;
+      readonly outcomes: readonly ImportOutcome[];
+      readonly needsReload: boolean;
+      readonly diagnostics?: readonly ImportDiagnosticCode[];
+      readonly dependencies?: ReadonlyArray<{
+        name: string;
+        marketplace: string;
+        status: UpdateDependencyRow["status"];
+      }>;
+      readonly notices?: ReadonlyArray<McpConfigNotice["kind"]>;
+    };
+
 export interface ImportClaudeSettingsOptions {
+  /** Private to this invocation. Neither the command result nor its messages carry these events. */
+  readonly onScope?: (event: ScopeObservation) => void;
   readonly ctx: ExtensionContext;
   /**
    * D-05 / D-07: the command's run. The import cascade, the nested
@@ -390,6 +431,7 @@ export interface ImportClaudeSettingsOptions {
  * one (T-04-48), and every install and enable of the run clones over it.
  */
 type ImportRunOptions = ImportClaudeSettingsOptions & {
+  readonly replacements?: Set<string>;
   readonly transportContext: PluginTransportContext;
 };
 
@@ -1463,6 +1505,10 @@ async function addOnePlannedMarketplace(
       ...(replaceRecorded !== undefined && { replaceRecorded }),
     });
     if (outcome?.status === "added") {
+      if (replaceRecorded !== undefined) {
+        opts.replacements?.add(replaceRecorded);
+      }
+
       result.addedMarketplaces.push({
         kind: "marketplace-added",
         scope: marketplace.scope,
@@ -2525,6 +2571,166 @@ function surfaceImportDiagnostics(
   notifyDiagnostic(ctx, run, header, lines);
 }
 
+function safeIdentity(name: string): string {
+  return /^[\p{L}\p{N}_.@-]+$/u.test(name) ? name : "(invalid name)";
+}
+
+function plannedEntries(plan: ScopedImportPlan): ImportEntry[] {
+  const markets = plan.marketplacesToEnsure.map(({ marketplace }) => marketplace);
+  for (const diagnostic of plan.diagnostics) {
+    if (diagnostic.marketplace !== undefined) {
+      markets.push(diagnostic.marketplace);
+    }
+  }
+
+  const plugins = new Set(
+    [...plan.pluginsToInstall, ...plan.skippedPlugins].map(
+      ({ ref }) => `${ref.plugin}@${ref.marketplace}`,
+    ),
+  );
+  return [
+    ...markets.map((name): ImportEntry => ({ kind: "marketplace", name })),
+    ...[...plugins].map((name): ImportEntry => ({ kind: "plugin", name })),
+  ];
+}
+
+function sinceStart<T>(rows: readonly T[]): () => T[] {
+  const start = rows.length;
+  return () => rows.slice(start);
+}
+
+// The public cascade merges scopes and omits some skips. Capture the private
+// rows at their append positions, including commits made before a late throw.
+function scopeChanges(result: MutableImportResult) {
+  return {
+    added: sinceStart(result.addedMarketplaces),
+    installed: sinceStart(result.installedPlugins),
+    present: sinceStart(result.skippedExistingMarketplaces),
+    skipped: sinceStart(result.skippedExistingPlugins),
+    failures: sinceStart(result.marketplaceFailures),
+    failedPlugins: sinceStart(result.unexpectedPluginFailures),
+    mismatches: sinceStart(result.sourceMismatches),
+    warnings: sinceStart(result.warnings),
+    dependencies: sinceStart(result.dependencyChanges),
+    notices: sinceStart(result.mcpConfigNotices),
+    diagnostics: sinceStart(result.diagnostics),
+  };
+}
+
+type ScopeChanges = ReturnType<typeof scopeChanges>;
+type Disposition = Pick<ImportOutcome, "status" | "reason">;
+
+function marketStatuses(
+  plan: ScopedImportPlan,
+  changes: ScopeChanges,
+  replacements: ReadonlySet<string>,
+) {
+  const markets = new Map<string, Disposition>();
+  for (const { marketplace } of changes.added()) {
+    markets.set(marketplace, { status: replacements.has(marketplace) ? "updated" : "added" });
+  }
+
+  for (const { marketplace, reason } of changes.present()) {
+    markets.set(marketplace, { status: "skipped", reason });
+  }
+
+  for (const { marketplace, reason } of [...changes.failures(), ...changes.mismatches()]) {
+    markets.set(marketplace, { status: "failed", reason });
+  }
+
+  for (const { marketplace } of plan.diagnostics) {
+    if (marketplace !== undefined) {
+      markets.set(marketplace, { status: "skipped", reason: "unmappable-marketplace-source" });
+    }
+  }
+
+  return markets;
+}
+
+function pluginStatuses(changes: ScopeChanges) {
+  const plugins = new Map<string, Disposition>();
+  for (const { plugin, marketplace, reenabled } of changes.installed()) {
+    plugins.set(`${plugin}@${marketplace}`, { status: reenabled ? "enabled" : "installed" });
+  }
+
+  for (const { plugin, marketplace, reason } of [...changes.skipped(), ...changes.warnings()]) {
+    const status =
+      reason === "unavailable" || reason === "uninstallable" ? "unavailable" : "skipped";
+    plugins.set(`${plugin}@${marketplace}`, { status, reason });
+  }
+
+  for (const { plugin, marketplace, reason } of [
+    ...changes.failedPlugins(),
+    ...changes.mismatches(),
+  ]) {
+    plugins.set(`${plugin}@${marketplace}`, { status: "failed", reason });
+  }
+
+  return plugins;
+}
+
+function scopedOutcomes(
+  plan: ScopedImportPlan,
+  changes: ScopeChanges,
+  replacements: ReadonlySet<string>,
+  finished: boolean,
+): ImportOutcome[] {
+  const statuses = {
+    marketplace: marketStatuses(plan, changes, replacements),
+    plugin: pluginStatuses(changes),
+  };
+  let missing: Disposition = { status: "skipped", reason: "reused-source" };
+  if (!finished) {
+    missing = { status: "failed", reason: "interrupted" };
+  } else if (changes.diagnostics().some(({ code }) => code === "settings-read-error")) {
+    missing = { status: "failed", reason: "settings-read-error" };
+  }
+
+  return plannedEntries(plan).map(({ kind, name }) => ({
+    kind,
+    name: safeIdentity(name),
+    ...(statuses[kind].get(name) ?? missing),
+  }));
+}
+
+async function runScope(
+  opts: ImportRunOptions,
+  result: MutableImportResult,
+  plan: ScopedImportPlan,
+): Promise<void> {
+  if (!opts.onScope) {
+    return executeScopedPlan(opts, result, plan);
+  }
+
+  const changes = scopeChanges(result);
+  const replacements = new Set<string>();
+  const diagnostics = result.diagnostics.filter(({ scope }) => scope === plan.scope);
+  let finished = false;
+  try {
+    await executeScopedPlan({ ...opts, replacements }, result, plan);
+    finished = true;
+  } finally {
+    const codes = [...diagnostics, ...changes.diagnostics()].map(({ code }) => code);
+    const dependencies = changes.dependencies().map(({ row, marketplace }) => ({
+      marketplace: safeIdentity(marketplace),
+      name: safeIdentity(row.name),
+      status: row.status,
+    }));
+    const notices = changes.notices().map(({ kind }) => kind);
+    opts.onScope({
+      stage: finished ? "finished" : "interrupted",
+      scope: plan.scope,
+      outcomes: scopedOutcomes(plan, changes, replacements, finished),
+      needsReload:
+        changes.installed().some((plugin) => plugin.resourcesChanged) ||
+        changes.dependencies().some(({ row }) => row.needsReload),
+      ...(codes.length > 0 && { diagnostics: codes }),
+      ...(dependencies.length > 0 && { dependencies }),
+      ...(notices.length > 0 && { notices }),
+    });
+  }
+}
+
 /**
  * Imports enabled plugins and their marketplaces from Claude settings into
  * every selected scope: merges each scope's settings, plans the marketplaces
@@ -2553,6 +2759,16 @@ export async function importClaudeSettings(
     settingsResults.map((entry) => ({ scope: entry.scope, settings: entry.loaded.settings })),
   );
   result.diagnostics.push(...plan.diagnostics);
+  for (const scopePlan of plan.scopes) {
+    opts.onScope?.({
+      stage: "planned",
+      scope: scopePlan.scope,
+      entries: plannedEntries(scopePlan).map(({ kind, name }) => ({
+        kind,
+        name: safeIdentity(name),
+      })),
+    });
+  }
 
   // D-SG-18 / D-SG-19: one transport context for the run, so its installs and
   // enables probe the user's ssh once. Its marketplace adds keep the
@@ -2560,7 +2776,7 @@ export async function importClaudeSettings(
   const runOpts: ImportRunOptions = { ...opts, transportContext: defaultPluginTransportContext() };
   for (const scopePlan of plan.scopes) {
     // eslint-disable-next-line no-await-in-loop -- each scope plan appends to the shared result arrays
-    await executeScopedPlan(runOpts, result, scopePlan);
+    await runScope(runOpts, result, scopePlan);
   }
 
   // D-20-02 / D-19-02: cascade construction
