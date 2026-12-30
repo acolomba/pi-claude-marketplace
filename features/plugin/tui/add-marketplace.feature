@@ -172,7 +172,13 @@ Feature: Plugin TUI add marketplace
     When the user presses "Space" in the source field
     When the user types "m" in the plugin browser
     Then the source field shows "/?i m|"
-    When the user presses "Down Left Home" in the plugin browser
+    When the user presses "Down" in the plugin browser
+    Then the plugin browser shows these hints:
+      """
+      ↑ ↓ navigate · ← → choose · Space/Enter next
+      Esc back · ? help
+      """
+    When the user presses "Left Home" in the plugin browser
     When the user presses "Escape" in the plugin browser
     Then the plugin browser shows these rows:
       """

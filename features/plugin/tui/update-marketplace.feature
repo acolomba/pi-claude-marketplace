@@ -119,7 +119,7 @@ Feature: Plugin TUI update marketplace
     Then the plugin browser shows these hints:
       """
       ↑ ↓ navigate · Space deselect · i install 1 · Enter details · type to search
-      ← → tabs · Esc close
+      ← → tabs · Esc close · ? help
       """
     When the user presses "Escape" in the plugin browser
     Then the plugin picker is closed without a duplicate notice
@@ -371,7 +371,7 @@ Feature: Plugin TUI update marketplace
     Then the plugin browser shows these hints:
       """
       ↑ ↓ navigate · Enter update
-      Esc back
+      Esc back · ? help
       """
     When the marketplace "tools" offers these plugins:
       | name | version |
@@ -417,7 +417,7 @@ Feature: Plugin TUI update marketplace
     Then the plugin browser shows these hints:
       """
       ↑ ↓ navigate · Enter update
-      Esc back
+      Esc back · ? help
       """
     When the marketplace "tools" offers these plugins:
       | name | version |

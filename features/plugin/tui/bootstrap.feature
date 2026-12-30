@@ -17,7 +17,7 @@ Feature: Plugin TUI bootstrap
     Then the plugin browser shows these hints:
       """
       Enter select
-      ← → tabs · Esc close
+      ← → tabs · Esc close · ? help
       """
     When the user presses "Down" in the plugin browser, which changes nothing
     Then the plugin browser shows these controls:
