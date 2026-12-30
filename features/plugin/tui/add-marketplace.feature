@@ -226,7 +226,7 @@ Feature: Plugin TUI add marketplace
       Configuration: (x) Base  ( ) Local
       Add marketplace
       """
-    When the user presses "Escape Right" in the plugin browser
+    When the user presses "Escape Left Left Left Left" in the plugin browser
     Then the plugin browser shows these rows:
       """
       No messages. Operation results appear here.
@@ -283,7 +283,7 @@ Feature: Plugin TUI add marketplace
       Add marketplace
       ⊘ Add marketplace failed: lock held. See Messages.
       """
-    When the user presses "Escape Right Enter" in the plugin browser
+    When the user presses "Escape Left Left Left Left Enter" in the plugin browser
     Then the plugin browser shows these rows:
       """
       ‹ Message
@@ -501,7 +501,7 @@ Feature: Plugin TUI add marketplace
       Add marketplace
       ⊘ Another marketplace named tools is added in User scope, from ../home/marketplaces/tools.
       """
-    When the user presses "Escape Right Enter" in the plugin browser
+    When the user presses "Escape Left Left Left Left Enter" in the plugin browser
     Then the message offers these actions:
       """
       ❯ Dismiss message
@@ -556,7 +556,7 @@ Feature: Plugin TUI add marketplace
       Add marketplace
       ⊘ Add marketplace failed: source missing. See Messages.
       """
-    When the user presses "Escape Right Enter" in the plugin browser
+    When the user presses "Escape Left Left Left Left Enter" in the plugin browser
     Then the message offers these actions:
       """
       ❯ Retry
@@ -596,7 +596,7 @@ Feature: Plugin TUI add marketplace
       https://***@{git host}/acme/tools.git?user=***&token=***
       Autoupdate:  off
       """
-    When the user presses "Escape Escape Escape Left Left Left" in the plugin browser
+    When the user presses "Escape Escape Escape Right Right" in the plugin browser
     Then the plugin browser shows these rows:
       """
       ❯ ○ app  @tools  [user]
@@ -624,7 +624,7 @@ Feature: Plugin TUI add marketplace
       Add marketplace
       ⊘ Add marketplace failed: unsupported source.
       """
-    When the user presses "Escape Right" in the plugin browser
+    When the user presses "Escape Left Left Left Left" in the plugin browser
     Then the plugin browser shows these rows:
       """
       ❯ ⊘ Add marketplace failed: unsupported source.  [user]
@@ -643,7 +643,7 @@ Feature: Plugin TUI add marketplace
     When the user opens the plugin picker with "/claude:plugin browse" in pi's terminal
     When the user presses "Right Right Enter" in the plugin browser
     When the user types "<typed>" in the plugin browser
-    When the user presses "Enter Right Enter" in the plugin browser
+    When the user presses "Enter Left Left Left Left Enter" in the plugin browser
     Then the plugin browser shows these rows:
       """
       ‹ Message
@@ -709,7 +709,7 @@ Feature: Plugin TUI add marketplace
       ⊘ Add marketplace failed: unsupported source.
       """
     Then the source field shows "--local|"
-    When the user presses "Escape Right" in the plugin browser
+    When the user presses "Escape Left Left Left Left" in the plugin browser
     Then the plugin browser shows these rows:
       """
       ❯ ⊘ Add marketplace failed: unsupported source.  [user]
@@ -866,7 +866,7 @@ Feature: Plugin TUI add marketplace
     When the user pastes "https://{git host}/acme/tools.git" in the plugin browser
     When the user presses "Enter" in the plugin browser
     Then the browser reports "⊘ Add marketplace failed: source missing." and "‹ Add marketplace" without reload
-    When the user presses "Escape Right Enter" in the plugin browser
+    When the user presses "Escape Left Left Left Left Enter" in the plugin browser
     Then the message offers these actions:
       """
       ❯ Retry
@@ -889,7 +889,7 @@ Feature: Plugin TUI add marketplace
     When the user types "../home/marketplaces/tools" in the plugin browser
     When the user presses "Enter" in the plugin browser
     Then the browser reports "⊘ Add marketplace failed: lock held." and "‹ Add marketplace" without reload
-    When the user presses "Escape Right Enter" in the plugin browser
+    When the user presses "Escape Left Left Left Left Enter" in the plugin browser
     Then the browser reports "Another pi-claude-marketplace operation is in progress" and "❯ Retry" without reload
     When the other process releases the state lock of the user scope
     When the user presses "Enter" in the plugin browser
@@ -907,7 +907,7 @@ Feature: Plugin TUI add marketplace
     When the user pastes "git@github.com:acme/tools.git" in the plugin browser
     When the user presses "Enter" in the plugin browser
     Then the browser reports "⊘ Add marketplace failed: lock held." and "‹ Add marketplace" without reload
-    When the user presses "Escape Right Enter" in the plugin browser
+    When the user presses "Escape Left Left Left Left Enter" in the plugin browser
     Then the browser reports "Another pi-claude-marketplace operation is in progress" and "❯ Retry" without reload
     When the other process releases the state lock of the user scope
     When the user has run "/claude:plugin marketplace add acme/tools --scope user"

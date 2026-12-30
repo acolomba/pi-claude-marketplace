@@ -51,7 +51,7 @@ Feature: Plugin TUI marketplace autoupdate
       Remove marketplace
       ✓ Disabled autoupdate for tools.
       """
-    When the user presses "Escape Right Enter" in the plugin browser
+    When the user presses "Escape Left Left Left Left Enter" in the plugin browser
     Then the plugin browser shows these rows:
       """
       ‹ Message
@@ -73,7 +73,7 @@ Feature: Plugin TUI marketplace autoupdate
     When the user opens the plugin picker with "/claude:plugin browse" in pi's terminal
     When the user presses "Right Right Enter End Up Enter" in the plugin browser
     Then the browser reports "✓ Enabled autoupdate for team tools." and "❯ Disable autoupdate" without reload
-    When the user presses "Escape Right Enter" in the plugin browser
+    When the user presses "Escape Left Left Left Left Enter" in the plugin browser
     Then the plugin browser shows these rows:
       """
       ‹ Message
@@ -328,7 +328,7 @@ Feature: Plugin TUI marketplace autoupdate
       ❯ Autoupdate
       ✓ Enabled autoupdate in both scopes (Local).
       """
-    When the user presses "Escape Right Enter" in the plugin browser
+    When the user presses "Escape Left Left Left Left Enter" in the plugin browser
     Then the plugin browser shows these rows:
       """
       ‹ Message
@@ -418,7 +418,7 @@ Feature: Plugin TUI marketplace autoupdate
       """
     When the user presses "Down Enter Down Down Enter" in the plugin browser
     Then the browser reports "⊘ Enabled autoupdate in Project scope. Failed in User scope: lock held. See Messages." and "‹ Autoupdate" without reload
-    When the user presses "Escape Escape Right Enter" in the plugin browser
+    When the user presses "Escape Escape Left Left Left Left Enter" in the plugin browser
     Then the browser reports "/claude:plugin marketplace autoupdate" and "❯ Retry" without reload
     When the other process releases the state lock of the user scope
     When the user presses "Enter" in the plugin browser
@@ -455,7 +455,7 @@ Feature: Plugin TUI marketplace autoupdate
     Then the browser reports "❯ <action> autoupdate (2)" and "Scope: (x) All" without reload
     When the user presses "Enter" in the plugin browser
     Then the browser reports "<change> autoupdate in Project scope" and "Failed in User scope: lock held." without reload
-    When the user presses "Escape Escape Right Enter" in the plugin browser
+    When the user presses "Escape Escape Left Left Left Left Enter" in the plugin browser
     Then the browser reports "Scope: [project] [user]" and "❯ Retry" without reload
     When the user has run "/claude:plugin marketplace <initial> --scope project"
     When the config bytes of the project scope are remembered
@@ -531,7 +531,7 @@ Feature: Plugin TUI marketplace autoupdate
     When the user has run "/claude:plugin marketplace remove tools --scope user --local"
     When the user presses "Enter" in the plugin browser
     Then the browser reports "✓ No marketplace declarations to change in both scopes (Local)." and "❯ Autoupdate" without reload
-    When the user presses "Escape Right Enter" in the plugin browser
+    When the user presses "Escape Left Left Left Left Enter" in the plugin browser
     Then the message offers these actions:
       """
       ❯ Dismiss message
@@ -550,7 +550,7 @@ Feature: Plugin TUI marketplace autoupdate
     When the user opens the plugin picker with "/claude:plugin browse" in pi's terminal
     When the user presses "Right Right Ctrl+A Down Enter Down Down Enter" in the plugin browser
     Then the browser reports "Enabled autoupdate in Project scope: tools." and "Failed in Project scope: unreadable. Not started: User scope." without reload
-    When the user presses "Escape Escape Right Enter" in the plugin browser
+    When the user presses "Escape Escape Left Left Left Left Enter" in the plugin browser
     Then the browser reports "Base enabled autoupdate for beta." and "Local still keeps it off." without reload
     Then the browser reports "saveConfig contains symlink" and "❯ Retry" without reload
     Then the "claude-plugins.json" file of the project scope declares these marketplaces:
@@ -622,7 +622,7 @@ Feature: Plugin TUI marketplace autoupdate
     When the user opens the plugin picker with "/claude:plugin browse" in pi's terminal
     When the user presses "Right Right Enter End Up Enter" in the plugin browser
     Then the browser reports "⊘ Enable autoupdate failed for tools: lock held. See Messages." and "❯ Enable autoupdate" without reload
-    When the user presses "Escape Right Enter" in the plugin browser
+    When the user presses "Escape Left Left Left Left Enter" in the plugin browser
     Then the browser reports "Another pi-claude-marketplace operation is in progress" and "❯ Retry" without reload
     When the other process releases the state lock of the user scope
     When the user has run "/claude:plugin marketplace remove tools --scope user"
@@ -643,7 +643,7 @@ Feature: Plugin TUI marketplace autoupdate
     When the user opens the plugin picker with "/claude:plugin browse" in pi's terminal
     When the user presses "Right Right Enter End Up Enter" in the plugin browser
     Then the browser reports "⊘ Enable autoupdate failed for tools: lock held. See Messages." and "❯ Enable autoupdate" without reload
-    When the user presses "Escape Right Enter" in the plugin browser
+    When the user presses "Escape Left Left Left Left Enter" in the plugin browser
     Then the browser reports "Another pi-claude-marketplace operation is in progress" and "❯ Retry" without reload
     When the other process releases the state lock of the user scope
     When a config in scope user and layer base, with this text:

@@ -56,7 +56,7 @@ Feature: Plugin TUI update marketplace
       Remove marketplace
       ✓ Marketplace tools is already up to date.
       """
-    When the user presses "Escape Right Enter" in the plugin browser
+    When the user presses "Escape Left Left Left Left Enter" in the plugin browser
     Then the plugin browser shows these rows:
       """
       ‹ Message
@@ -165,7 +165,7 @@ Feature: Plugin TUI update marketplace
       | id        | version | enabled |
       | app@tools | 2.0.0   | true    |
       | lib@tools | 1.0.0   | true    |
-    When the user presses "Escape Right Enter" in the plugin browser
+    When the user presses "Escape Left Left Left Left Enter" in the plugin browser
     Then the plugin browser shows these rows:
       """
       ‹ Message
@@ -201,7 +201,7 @@ Feature: Plugin TUI update marketplace
     When the user opens the plugin picker with "/claude:plugin browse" in pi's terminal, 240 columns wide
     When the user presses "Right Right Enter Down Enter" in the plugin browser
     Then the browser reports "✓ ⚠ Content left out: lib. Updated marketplace tools. Plugins updated: app 1.0.0 → 2.0.0, lib 1.0.0 → 2.0.0. Also installed: extra@tools." and "❯ Update marketplace" with reload
-    When the user presses "Escape Right Enter" in the plugin browser
+    When the user presses "Escape Left Left Left Left Enter" in the plugin browser
     Then the plugin browser shows these rows:
       """
       ‹ Message
@@ -234,7 +234,7 @@ Feature: Plugin TUI update marketplace
     When the user opens the plugin picker with "/claude:plugin browse" in pi's terminal, 240 columns wide
     When the user presses "Right Right Enter Down Enter" in the plugin browser
     Then the browser reports "✓ Updated marketplace tools. Plugins updated: app 1.0.0 → 2.0.0." and "❯ Update marketplace" with reload
-    When the user presses "Escape Right Enter" in the plugin browser
+    When the user presses "Escape Left Left Left Left Enter" in the plugin browser
     Then the plugin browser shows these rows:
       """
       ‹ Message
@@ -317,7 +317,7 @@ Feature: Plugin TUI update marketplace
     When the user opens the plugin picker with "/claude:plugin browse" in pi's terminal
     When the user presses "Right Right Enter Down Enter" in the plugin browser
     Then the browser reports "⊘ Updated marketplace tools. Plugins held: lib. Plugins failed: far. See Messages." and "❯ Update marketplace" without reload
-    When the user presses "Escape Right Enter" in the plugin browser
+    When the user presses "Escape Left Left Left Left Enter" in the plugin browser
     Then the browser reports "lib@tools [user]: stays installed." and "❯ Retry" without reload
     When the git host serves the plugin "far" again
     When the user presses "Enter" in the plugin browser
@@ -430,7 +430,7 @@ Feature: Plugin TUI update marketplace
       Autoupdate
       ✓ Updated 1 marketplace: tools [user]. Already up to date: beta.
       """
-    When the user presses "Escape Right Enter" in the plugin browser
+    When the user presses "Escape Left Left Left Left Enter" in the plugin browser
     Then the browser reports "/claude:plugin marketplace update --scope user" and "tools [user]: updated." without reload
     Then the config and installation record bytes of the project scope are unchanged
     When the user presses "Escape Escape" in the plugin browser
@@ -460,7 +460,7 @@ Feature: Plugin TUI update marketplace
     Then the browser reports "⊘ Update marketplace failed for ghm: network error. See Messages." and "❯ Update marketplace" without reload
     When the user presses "Escape Ctrl+A Enter Enter" in the plugin browser
     Then the browser reports "⊘ Updated 1 marketplace: tools. Failed: ghm. See Messages." and "❯ Update marketplaces" without reload
-    When the user presses "Escape Right Enter" in the plugin browser
+    When the user presses "Escape Left Left Left Left Enter" in the plugin browser
     Then the browser reports "ghm [user]: network error." and "500 on https://" without reload
     When the git host serves the marketplace "ghm" again
     When the user presses "Enter" in the plugin browser
@@ -483,7 +483,7 @@ Feature: Plugin TUI update marketplace
     When the user opens the plugin picker with "/claude:plugin browse" in pi's terminal
     When the user presses "Right Right Enter Down Enter" in the plugin browser
     Then the browser reports "⊘ Marketplace tools was not updated: network unreachable. See Messages." and "Browse plugins (1)" without reload
-    When the user presses "Escape Right Enter" in the plugin browser
+    When the user presses "Escape Left Left Left Left Enter" in the plugin browser
     Then the browser reports "Marketplace remote unreachable, keeping existing clone" and "❯ Retry" without reload
     When the git host serves the marketplace "tools" again
     When the user presses "Enter Enter" in the plugin browser
@@ -526,7 +526,7 @@ Feature: Plugin TUI update marketplace
     When the git host serves the marketplace "ghm" again
     When the git host serves the marketplace "ghn" again
     When the git host holds its answer for the marketplace "ghm"
-    When the user presses "Escape Right Enter" in the plugin browser
+    When the user presses "Escape Left Left Left Left Enter" in the plugin browser
     When the user presses "Enter", which reads the lists and then says "Updating marketplaces…"
     Then the git host is holding a request for "ghm"
     When the user presses "Ctrl+C" in the plugin browser
@@ -578,7 +578,7 @@ Feature: Plugin TUI update marketplace
     When the user has run "/claude:plugin marketplace remove tools --scope project"
     When the user presses "Down Enter" in the plugin browser
     Then the browser reports "⊘ Marketplace tools is no longer added." and "No marketplaces." without reload
-    When the user presses "Right Enter" in the plugin browser
+    When the user presses "Left Left Left Left Enter" in the plugin browser
     Then the plugin browser shows these rows:
       """
       ‹ Message
@@ -599,7 +599,7 @@ Feature: Plugin TUI update marketplace
     When the user opens the plugin picker with "/claude:plugin browse" in pi's terminal
     When the user presses "Right Right Enter Down Enter" in the plugin browser
     Then the browser reports "⊘ Update marketplace failed for tools: lock held. See Messages." and "❯ Update marketplace" without reload
-    When the user presses "Escape Right Enter" in the plugin browser
+    When the user presses "Escape Left Left Left Left Enter" in the plugin browser
     Then the browser reports "Another pi-claude-marketplace operation is in progress" and "❯ Retry" without reload
     When the other process releases the state lock of the user scope
     When the user has run "/claude:plugin marketplace remove tools --scope user"
@@ -615,5 +615,5 @@ Feature: Plugin TUI update marketplace
     When the installation record of the project scope is rewritten as release "0.23.0" wrote it
     When the user presses "Enter" in the plugin browser
     Then the browser reports "⊘ See Messages. project scope refused:" and "❯ Update marketplaces" without reload
-    When the user presses "Escape Right Enter" in the plugin browser
+    When the user presses "Escape Left Left Left Left Enter" in the plugin browser
     Then the browser reports "/claude:plugin reset --scope project --keep-data" and "tools [project]: not started." without reload

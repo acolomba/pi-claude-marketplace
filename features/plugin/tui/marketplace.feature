@@ -162,9 +162,9 @@ Feature: Plugin TUI marketplace
     Then the browser reports "✓ Removed the declaration of tools and uninstalled app." and "It stays listed while top@spare needs lib@tools." with reload
     Then the result of the browser disappears without input
     Then the browser reports "Kept because top@spare needs lib@tools." and "❯ Remove marketplace" with reload
-    When the user presses "Escape Right Ctrl+L Right Enter" in the plugin browser
+    When the user presses "Escape Left Left Left Left Ctrl+L Right Enter" in the plugin browser
     Then the tab strip names "Messages"
-    When the user presses "Left Down Enter" in the plugin browser
+    When the user presses "Right Right Right Right Down Enter" in the plugin browser
     Then the browser reports "‹ tools [project]" and "Kept because top@spare needs lib@tools." with reload
     When the user presses "Escape Escape" in the plugin browser
     Then the plugin picker is closed without a duplicate notice
