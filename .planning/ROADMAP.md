@@ -578,7 +578,17 @@ Plans:
   2. A plugin with an `archive` source installs over HTTPS. A wrong checksum, or an entry that would leave the plugin's folder, refuses the install and leaves no file (PSRK-02).
   3. For a `command` source the user reads the exact command, nothing runs before the user accepts it, and a changed command asks again (PSRK-03).
   4. `list`, `search`, `info` without `--fetch`, `uninstall`, and a load still use no network for these plugins (NFR-5).
-**Plans**: TBD
+**Plans**: 10 plans
+- [ ] 17-01-PLAN.md — Pack npm sources without scripts and check each extracted file
+- [ ] 17-02-PLAN.md — Download and verify HTTPS archives and protect entry headers
+- [ ] 17-03-PLAN.md — Bind producer and helper approval to the individual install
+- [ ] 17-04-PLAN.md — Resolve and install a verified plugin snapshot
+- [ ] 17-05-PLAN.md — Validate ownership on reload, dependency reads and collection
+- [ ] 17-06-PLAN.md — Reuse one candidate across preview, dependencies and commit
+- [ ] 17-07-PLAN.md — Update snapshots with consent and rollback
+- [ ] 17-08-PLAN.md — Keep catalog and installed metadata available offline
+- [ ] 17-09-PLAN.md — Prove consent and lifecycle behavior through Pi
+- [ ] 17-10-PLAN.md — Publish parity evidence and verify Phase 17
 
 #### Phase 18: Marketplace Sources and Plugin Folders
 
