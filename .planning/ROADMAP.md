@@ -174,7 +174,7 @@ Only the last slice closes the milestone.
 - [x] **Phase 2: Every Row and the Corrected Documents** - Each researched capability has one state, and no document states a gap that does not exist (completed 2026-12-26)
 - [x] **Phase 3: Release Check** - A scheduled run names what a new Claude Code release has and the ledger lacks (completed 2026-12-27)
 - [x] **Phase 4: Current Models** - `opus`, `sonnet`, and the other names select the models that Claude Code 2.1.358 selects (completed 2026-12-27)
-- [ ] **Phase 5: Plugin Names, Manifest, and Catalog** - The fields of `plugin.json` and `marketplace.json` have the effect that Claude Code gives them
+- [x] **Phase 5: Plugin Names, Manifest, and Catalog** - The fields of `plugin.json` and `marketplace.json` have the effect that Claude Code gives them (completed 2026-12-29)
 - [ ] **Phase 6: Hook Matching and Sources** - Matchers, `if` rules, tool names, and broken hook sources behave as in Claude Code
 - [ ] **Phase 7: Hook Process, Answers, and Notices** - A hook runs with Claude Code's timing and environment, and its answer and its failures read as they do there
 - [ ] **Phase 8: Hook Input and Session Output** - Hooks get every input field that Pi can supply, and can set the status text, the session name, and the terminal title
@@ -362,7 +362,7 @@ Plans:
   4. One bad entry leaves the rest of the catalog usable, a renamed plugin moves to its new name, and `marketplace info` shows the catalog's own description and version (PMNF-04).
   5. A plugin with an unrelated `settings.json` installs without `--partial`, `info` names each manifest field that nothing reads, and `binaries` has its effect or a decision ID (PMNF-05, PMNF-06).
   6. `update` leaves a git plugin alone while the version that it names stays the same, and moves one that names none (PMNF-07).
-**Plans**: 27/27 plans executed
+**Plans**: 27/27 plans complete
 - [x] 05-01-PLAN.md
 - [x] 05-02-PLAN.md
 - [x] 05-03-PLAN.md
@@ -846,7 +846,7 @@ Plans:
 | 2. Every Row and the Corrected Documents | 22/22 | Complete    | 2026-12-26 |
 | 3. Release Check | 3/3 | Complete - Waits for the maintainer | 2026-12-27 |
 | 4. Current Models | 10/10 | Complete     | 2026-12-27 |
-| 5. Plugin Names, Manifest, and Catalog | 27/27 | In Progress | - |
+| 5. Plugin Names, Manifest, and Catalog | 27/27 | Complete    | 2026-12-29 |
 | 6. Hook Matching and Sources | 0/TBD | Not started | - |
 | 7. Hook Process, Answers, and Notices | 0/TBD | Not started | - |
 | 8. Hook Input and Session Output | 0/TBD | Not started | - |

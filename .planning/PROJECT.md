@@ -50,8 +50,7 @@ close.
 - The scope is the maintainer's (D-CPL-01, 2026-12-26).
 - The rows that parity-gaps ranked P2 or P3 and that runtime-gaps did not take
   up have no state today. Known examples: `statusMessage`, the `sessionTitle`
-  output, `CLAUDE_ENV_FILE`, `PostToolBatch`, `omitClaudeMd`, and a plugin
-  `settings.json` that sets nothing Claude Code honors.
+  output, `CLAUDE_ENV_FILE`, `PostToolBatch`, and `omitClaudeMd`.
 - A "Pi gap" that an earlier document states is a claim to check again. The
   hooks page says that Pi has no surface for `statusMessage`, and Pi has
   `ctx.ui.setWorkingMessage()`.
@@ -1602,6 +1601,9 @@ the 36 json-output requirements in
 
 ### Validated
 
+- ✓ Plugin names, catalog changes, optional dependencies, settings and Git
+  updates follow the Phase 5 decisions. Startup warns once per hook conflict
+  and warns again if it changes (PMNF-01 through PMNF-07, PHRN-06) — parity-ledger Phase 5
 - ✓ An installed `mcp_tool` hook calls the named tool of the named server
   through pi-mcp-adapter, and its answer acts as a command hook's output does.
   Under Pi's built-in MCP, which gives an extension no such call, the hook is
