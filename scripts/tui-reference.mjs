@@ -323,6 +323,35 @@ export function seed(app, fixture) {
       }
     }
   }
+
+  if (fixture.edits) {
+    app.declarations = editedDeclarations(app, fixture.edits);
+  }
+}
+
+/** Config edits happen after installation and change only the desired state. */
+function editedDeclarations(app, edits) {
+  const replaced = new Set(edits.filter((edit) => edit.layer === "base").map((edit) => edit.scope));
+  const declarations = new Map(
+    [...app.declarations].filter(([, record]) => !replaced.has(record.scope)),
+  );
+  for (const { scope, layer, plugins } of edits) {
+    for (const { plugin: name, marketplace: market, enabled } of plugins) {
+      const offer = app.plugins.find((p) => p.market === market && p.name === name);
+      assert.ok(offer && app.markets.some((m) => m.scope === scope && m.name === market));
+      const id = name + "@" + market + ":" + scope;
+      const previous = declarations.get(id);
+      declarations.set(id, {
+        ...offer,
+        scope,
+        enabled: enabled === "true",
+        layers: previous ? ["base", "local"] : [layer],
+        enabledLayers: { ...(previous && { base: previous.enabled }), [layer]: enabled === "true" },
+      });
+    }
+  }
+
+  return declarations;
 }
 
 // D-PBT-10. The scenario replay still checks the original wording. In the

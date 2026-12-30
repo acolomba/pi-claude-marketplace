@@ -390,11 +390,23 @@ function readMarketplace(fixture, offers, name, step) {
   }
 }
 
-function readEnabledLayers(fixture, step) {
-  const config = /^a config in scope project and layer (base|local), with these plugins:$/u.exec(
-    step.text,
-  );
+function readEnabledLayers(fixture, step, title) {
+  const config =
+    /^a config in scope (project|user) and layer (base|local), with these plugins:$/u.exec(
+      step.text,
+    );
   if (!config || fixture.installations.length === 0) {
+    return;
+  }
+
+  const [, scope, layer] = config;
+  if (pendingScenario.test(title)) {
+    fixture.edits ??= [];
+    fixture.edits.push({ scope, layer, plugins: table(step) });
+    return;
+  }
+
+  if (scope !== "project") {
     return;
   }
 
@@ -402,7 +414,7 @@ function readEnabledLayers(fixture, step) {
   assert.equal(fixture.installations.length, 1);
   assert.deepEqual(record.layers, ["base", "local"]);
   const [app, sibling] = table(step);
-  const base = config[1] === "base";
+  const base = layer === "base";
   assert.deepEqual(sibling, {
     marketplace: "tools",
     plugin: base ? "later" : "other",
@@ -412,7 +424,7 @@ function readEnabledLayers(fixture, step) {
   assert.match(app.enabled, base ? /^true$/ : /^(true|false)?$/);
   record.enabledLayers ??= {};
   if (app.enabled !== "") {
-    record.enabledLayers[config[1]] = app.enabled === "true";
+    record.enabledLayers[layer] = app.enabled === "true";
   }
 }
 
@@ -464,6 +476,9 @@ function installDependencies({ plugins, installations }, record, offer, offered)
   }
 }
 
+const pendingScenario =
+  /^Pending (?:ignores Browse|is empty|rows never)|^Apply runs only the displayed/u;
+
 function readAutoapply(fixture, step, title) {
   const config = /^a config in scope (user|project) and layer (base|local), with this text:$/.exec(
     step.text,
@@ -496,7 +511,7 @@ function fixtureFor(steps, title) {
     const [, name] = text.match(/^the marketplace "([^"]+)"/) ?? [];
     readOffer(offers, name, step);
     readMarketplace(fixture, offers, name, step);
-    readEnabledLayers(fixture, step);
+    readEnabledLayers(fixture, step, title);
     readAutoapply(fixture, step, title);
 
     const command =
@@ -815,6 +830,21 @@ const priorRows = {
   ],
 };
 function referenceSteps({ name, steps }) {
+  if (pendingScenario.test(name)) {
+    // The prototype names the plugin but has no source for a disable.
+    const result = structuredClone(steps);
+    for (const { argument } of result) {
+      if (argument?.docString) {
+        argument.docString.content = argument.docString.content.replace(
+          /(Disable app@tools) \((Local|Base)\)/gu,
+          "$1",
+        );
+      }
+    }
+
+    return result;
+  }
+
   const differences = priorRows[name];
   if (!differences) {
     return steps;
@@ -1842,7 +1872,13 @@ function effectCheck(app, fixture, steps) {
       return;
     }
 
-    if (layered) {
+    if (
+      fixture.edits &&
+      (text.startsWith("the installation record of ") ||
+        text.startsWith("both scopes' declarations"))
+    ) {
+      checkCancellation(app, text, argument, before);
+    } else if (layered) {
       checkLayerChange(app, text, argument, before);
     } else if (removal) {
       checkScopedRemoval(app, text);
@@ -2333,22 +2369,12 @@ function stepToShown(app) {
   }
 }
 
-/** Takes the pin past Pending. */
-function passHiddenTab(app, input) {
-  const isHidden = () => pinTabs[app.tab] === unshipped.pending.tab && lacks(absent, "pending");
-  while (app.page === "root" && isHidden()) {
-    app.handleInput(input);
-    app.render();
-  }
-}
-
 function pressKeys(app, sequence, isClosed, record) {
   for (const key of sequence.split(" ")) {
     assert.ok(!isClosed() && Object.hasOwn(pickerKeys, key), key);
     app.handleInput(pickerKeys[key]);
     app.render();
     record?.(key);
-    passHiddenTab(app, pickerKeys[key]);
     stepToShown(app);
   }
 }

@@ -31,10 +31,12 @@ import {
   notifyUsageError,
   type TuiPresentation,
 } from "../../../shared/notification-dispatch.ts";
+import { composeRetainedWorkflowsAdvisories } from "../../../shared/notification-summary.ts";
 import { ownValue } from "../../../shared/own-key.ts";
 import { redactShownText } from "../../../shared/redact-absolute-paths.ts";
 import { parseArgs } from "../../args.ts";
 import { listOf } from "../../browser/batch.ts";
+import { caption } from "../../browser/browser-text.ts";
 import {
   bulkReport,
   pruneReport,
@@ -75,6 +77,7 @@ import {
   PluginBrowser,
   type ApplyConflict,
   type AutoapplySettings,
+  type PendingScope,
   type BulkChange,
   type BulkCheck,
   type OfferCheck,
@@ -98,6 +101,7 @@ import type {
   FetchProgress,
 } from "../../../orchestrators/plugin/fetch.ts";
 import type { UpdateProgress } from "../../../orchestrators/plugin/update-preflight.ts";
+import type { PendingReview } from "../../../orchestrators/reconcile/types.ts";
 import type { ExtensionCommandContext } from "../../../platform/pi-api.ts";
 import type { CompletionCache } from "../../../shared/completion-cache.ts";
 import type { ResolvedRow } from "../../../shared/notification-resolve.ts";
@@ -107,7 +111,9 @@ import type { Scope } from "../../../shared/types.ts";
 import type { BrowserSession, UpdateConsent } from "../../browser/browser-session.ts";
 import type { CommandRow, RestEnd } from "../../browser/bulk-outcome.ts";
 import type { SubcommandHandler } from "../../router.ts";
+import type { makeApplyHandler } from "./apply.ts";
 import type { FetchHandler } from "./fetch.ts";
+import type { makePendingHandler } from "./pending.ts";
 import type { PruneHandler } from "./prune.ts";
 import type { ReinstallHandler } from "./reinstall.ts";
 import type { UninstallHandler } from "./uninstall.ts";
@@ -134,6 +140,60 @@ export interface BrowseActionHandlers extends MarketActionHandlers {
   readonly prune: PruneHandler;
   readonly reload: SubcommandHandler;
   readonly autoapply: SubcommandHandler;
+  readonly pending: ReturnType<typeof makePendingHandler>;
+  readonly pluginApply: ReturnType<typeof makeApplyHandler>;
+}
+
+function reconcileRow(row: ResolvedRow, market: string, review?: PendingReview): string {
+  const id = row.name + "@" + market;
+  const action = caption(row.status.replace(/^will /u, ""));
+  const layer = review?.layers.get(id);
+  const reason = row.reasons.length ? " (" + row.reasons.join(", ") + ")" : "";
+  let note = "";
+  if (row.status === "will update") {
+    note = " " + row.from + " → " + row.to;
+  } else if (layer) {
+    note = " (" + caption(layer) + ")";
+  } else if (row.status === "will install" && row.partial) {
+    note = " (Partial)";
+  }
+
+  return action + " " + id + note + reason;
+}
+
+// Configuration diagnostics can quote option values. Show the resolved names,
+// statuses and reasons without the raw cause or any private review identity.
+function reconcileLines({ presentation, text }: TuiPresentation, review?: PendingReview): string[] {
+  if (presentation.kind === "reconcile-pending-empty") {
+    return advisories(presentation.message);
+  }
+
+  if (presentation.kind !== "cascade" && presentation.kind !== "reconcile-applied-cascade") {
+    return [text].filter((line) => line !== undefined);
+  }
+
+  const rows = presentation.marketplaces.flatMap((block) => {
+    const lines = block.plugins.map((row) => reconcileRow(row, block.name, review));
+    if (block.status) {
+      const reason = "reasons" in block ? " (" + block.reasons.join(", ") + ")" : "";
+      lines.unshift(
+        caption(block.status.replace(/^will /u, "")) + " marketplace " + block.name + reason,
+      );
+    }
+
+    return lines;
+  });
+  return [...rows, ...(presentation.kind === "cascade" ? advisories(presentation) : [])];
+}
+
+function advisories(report: {
+  readonly advisories?: readonly string[];
+  readonly retainedWorkflows?: Parameters<typeof composeRetainedWorkflowsAdvisories>[0];
+}): string[] {
+  return [
+    ...(report.advisories ?? []),
+    ...composeRetainedWorkflowsAdvisories(report.retainedWorkflows ?? []),
+  ];
 }
 
 type Layers = Extract<TargetLayers, { kind: "loaded" }>;
@@ -1404,6 +1464,77 @@ export function makeBrowseHandler(
       return updateResult(items, events);
     }
 
+    async function readPendingScope(requested: Scope): Promise<PendingScope> {
+      let scope = requested;
+      let review: PendingReview | undefined;
+      const handler: SubcommandHandler = (args, context, derived, view) => {
+        scope = view?.scope ?? requested;
+        return handlers.pending(args, context, derived, view, (_scope, plan) => {
+          review = plan;
+        });
+      };
+
+      const items = await captureTuiPresentations(ctx, run, (derived) =>
+        runThroughGates(
+          { commandId: "plugin pending", handler, args: "--scope " + requested },
+          ctx,
+          derived,
+        ),
+      );
+      const rows = items.flatMap((item) => reconcileLines(item, review)).map(shownText);
+      const actionable = items.some(
+        ({ presentation }) => presentation.kind === "cascade" && presentation.envelope.needsApply,
+      );
+      return { scope, rows, review: actionable ? review : undefined };
+    }
+
+    async function readPending(): Promise<PendingScope[]> {
+      const first = await readPendingScope("project");
+      return first.scope === "user" ? [first] : [first, await readPendingScope("user")];
+    }
+
+    async function applyPending(scopes: ReadonlyMap<Scope, PendingReview>, args: string) {
+      const changed = "The plan changed. Review it before applying.";
+      for (const [requested, previous] of scopes) {
+        // eslint-disable-next-line no-await-in-loop -- Stop at the first changed scope before reading the next.
+        const { scope, review } = await readPendingScope(requested);
+        if (
+          !review ||
+          scope !== requested ||
+          [...review.targets].some((target) => !previous.targets.has(target))
+        ) {
+          return { lines: [changed], reload: false, isError: true };
+        }
+      }
+
+      const result = { stopped: false };
+      const handler: SubcommandHandler = (input, context, derived, view) =>
+        handlers.pluginApply(input, context, derived, view, {
+          scopes,
+          onReviewNeeded: () => {
+            result.stopped = true;
+          },
+        });
+      const items = await captureTuiPresentations(ctx, run, (derived) =>
+        runThroughGates({ commandId: "plugin apply", handler, args }, ctx, derived),
+      );
+      const lines = items.flatMap((item) => reconcileLines(item)).map(shownText);
+      const isError =
+        result.stopped ||
+        !items.some((item) => item.isOutcome) ||
+        items.some((item) => item.severity === "error");
+      if (result.stopped) {
+        lines.unshift(changed);
+      }
+
+      return {
+        lines,
+        reload: needsReload(items),
+        isError,
+        warning: items.some((item) => item.severity === "warning"),
+      };
+    }
+
     async function autoapply(args: string) {
       const items = await captureTuiPresentations(ctx, run, (derived) =>
         runThroughGates(
@@ -1449,6 +1580,8 @@ export function makeBrowseHandler(
               marketplaces = await refresh();
               return marketplaces;
             },
+            readPending,
+            applyPending,
             async readAutoapply(): Promise<AutoapplySettings | string> {
               const result = await autoapply("");
               if (typeof result === "string") {

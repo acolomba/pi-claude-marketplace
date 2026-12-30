@@ -14,6 +14,7 @@ import {
   makeBrowseHandler,
   type BrowseActionHandlers,
 } from "../../../../extensions/pi-claude-marketplace/edge/handlers/plugin/browse.ts";
+import { makePendingHandler } from "../../../../extensions/pi-claude-marketplace/edge/handlers/plugin/pending.ts";
 import { DEFAULT_GIT_OPS } from "../../../../extensions/pi-claude-marketplace/orchestrators/marketplace/shared.ts";
 import { getPluginInfo } from "../../../../extensions/pi-claude-marketplace/orchestrators/plugin/operations.ts";
 import { locationsFor } from "../../../../extensions/pi-claude-marketplace/persistence/locations.ts";
@@ -176,6 +177,8 @@ function createMockActionHandlers(): {
       prune: pruneHandler,
       reload: reloadHandler,
       autoapply: unused,
+      pending: makePendingHandler(),
+      pluginApply: unused,
       bootstrap: unused,
       marketplaceAdd: unused,
       marketplaceRemove: unused,
@@ -853,7 +856,7 @@ for (const { title, block, error, leave, line, menu } of [
 
     // act
     await browser.choose();
-    browser.press(...leave, right, right, right);
+    browser.press(...leave, right, right, right, right);
     const list = browser.screen();
     const page = await browser.choose();
 
@@ -912,7 +915,7 @@ test("PBM-01: a second Add names its scope, and each message has its own command
   const first = await browser.choose();
   browser.press("\x0e", ...source, down, "\x1b[D", down, down);
   const second = await browser.choose();
-  const messages = browser.press(right);
+  const messages = browser.press(right, right);
 
   // assert
   const command = "/claude:plugin marketplace add ./marketplaces/official --scope ";
@@ -2276,7 +2279,7 @@ async function retryRest(
         },
       }),
   );
-  browser.press(right, right, right);
+  browser.press(right, right, right, right);
   await browser.choose();
   browser.press(enter);
   if (selection.action === "reinstall" && !selection.keepData) {
@@ -2332,6 +2335,215 @@ const printing =
   };
 
 const updatedTo2 = (name: string) => ({ ...updatedRow, name });
+
+function pendingReport(reads: string[], targets: string[] = []): BrowseActionHandlers["pending"] {
+  return (args, ctx, run, view, onReview) => {
+    const scope = view?.scope ?? (args.endsWith("project") ? "project" : "user");
+    reads.push(scope);
+    onReview?.(scope, {
+      targets: new Set(targets),
+      layers: new Map([["app@tools", "local"]]),
+      removals: new Map(),
+    });
+    notify(ctx, run, {
+      needsApply: true,
+      marketplaces: [
+        { name: "new", scope, status: "will add", plugins: [] },
+        {
+          name: "tools",
+          scope,
+          plugins: [
+            { name: "app", status: "will disable" },
+            { name: "fmt", status: "will install", partial: true },
+            { name: "lint", status: "will update", from: "1", to: "2" },
+            { name: "lib", status: "skipped", reasons: ["already installed in base layer"] },
+          ],
+        },
+      ],
+      advisories: ["Check the tools marketplace."],
+    });
+    return Promise.resolve();
+  };
+}
+
+test("Pending keeps marketplace work and passes both reviews to one Apply, even when it fails after a change", async (t) => {
+  // arrange
+  const { cwd } = await createHermeticScope(t, "apply-committed");
+  const reads: string[] = [];
+  const calls: string[] = [];
+  const session = createBrowserSession();
+  const pluginApply: BrowseActionHandlers["pluginApply"] = (args, ctx, run, _view, review) => {
+    calls.push(args);
+    assert.deepEqual([...review!.scopes.keys()], ["project", "user"]);
+    notify(ctx, run, {
+      kind: "reconcile-applied-cascade",
+      marketplaces: [{ name: "tools", scope: "project", plugins: [updatedTo2("lint")] }],
+    });
+    notifyDiagnostic(ctx, run, "Warnings", ["Skipped a hook."]);
+    throw new Error("private option");
+  };
+
+  const browser = await mount(
+    cwd,
+    { pending: pendingReport(reads, ["private identity"]), pluginApply },
+    undefined,
+    undefined,
+    session,
+  );
+
+  // act
+  browser.press(right, right, right);
+  const plan = (await browser.settle()).join("\n");
+  await browser.choose();
+  await browser.close();
+
+  // assert
+  assert.match(
+    plan,
+    /❯ Apply all pending changes\nAdd marketplace new \[project\]\nDisable app@tools \(Local\) \[project\]/u,
+  );
+  assert.match(plan, /Install fmt@tools \(Partial\) \[user\]\nUpdate lint@tools 1 → 2 \[user\]/u);
+  assert.match(
+    plan,
+    /Skipped lib@tools \(already installed in base layer\) \[user\]\nCheck the tools marketplace\./u,
+  );
+  assert.deepEqual(calls, [""]);
+  assert.deepEqual(reads, ["project", "user", "project", "user", "project", "user"]);
+  const message = session.messages[0];
+  assert.equal(message?.isError, true);
+  assert.equal(session.reloadDue, true);
+  assert.match(
+    message.lines.join(" "),
+    /Updated lint@tools.*Skipped a hook\..*Command failed unexpectedly\./su,
+  );
+  assert.doesNotMatch(plan + JSON.stringify(message), /private/u);
+});
+
+test("Pending keeps advisories without giving held or unreadable work an Apply action", async (t) => {
+  // arrange
+  const { cwd } = await createHermeticScope(t, "pending-held");
+  const pending: BrowseActionHandlers["pending"] = (args, ctx, run) => {
+    if (args.endsWith("project")) {
+      notify(ctx, run, {
+        kind: "reconcile-pending-empty",
+        command: "pending",
+        retainedWorkflows: [{ name: "retained-item" }],
+      });
+    } else {
+      notify(ctx, run, {
+        marketplaces: [
+          {
+            name: "other",
+            scope: "user",
+            status: "failed",
+            reasons: ["not found"],
+            severity: "error",
+            plugins: [],
+          },
+        ],
+      });
+    }
+
+    return Promise.resolve();
+  };
+
+  const browser = await mount(cwd, { pending });
+
+  // act
+  browser.press(right, right, right);
+  await browser.settle();
+  const result = (await browser.choose()).join("\n");
+  await browser.close();
+
+  // assert
+  assert.match(result, /retained-item/u);
+  assert.match(result, /Failed marketplace other \(not found\) \[user\]/u);
+  assert.doesNotMatch(result, /Apply|No pending changes/u);
+});
+
+test("Pending reads a shared folder only once and treats it as User", async (t) => {
+  // arrange
+  const { cwd } = await createHermeticScope(t, "pending-shared");
+  await seedMarketplace(cwd, "tools");
+  const reads: string[] = [];
+  const browser = await mount(cwd, { pending: pendingReport(reads) });
+  const user = locationsFor("user", cwd).scopeRoot;
+  await rm(user, { recursive: true, force: true });
+  await mkdir(path.dirname(user), { recursive: true });
+  await symlink(locationsFor("project", cwd).scopeRoot, user);
+
+  // act
+  browser.press(right, right, right);
+  const result = (await browser.settle()).join("\n");
+  await browser.close();
+
+  // assert
+  assert.deepEqual(reads, ["user"]);
+  assert.match(result, /Add marketplace new \[user\]/u);
+  assert.doesNotMatch(result, /Add marketplace new \[project\]/u);
+});
+
+test("Pending reads a corrupt layer after mounting without showing its values", async (t) => {
+  // arrange
+  const { cwd } = await createHermeticScope(t, "pending-corrupt");
+  await seedMarketplace(cwd, "tools");
+  const browser = await mount(cwd);
+  await writeFile(locationsFor("project", cwd).localConfigJsonPath, '{"private-option": ');
+
+  // act
+  browser.press(right, right, right);
+  const result = (await browser.settle()).join("\n");
+  await browser.close();
+
+  // assert
+  assert.match(result, /claude-plugins.local.json.*invalid manifest.*\[project\]/u);
+  assert.doesNotMatch(result, /Apply|No pending changes|private-option/u);
+});
+
+for (const change of ["expanded", "unreadable", "locked"] as const) {
+  test("Pending stops Apply when the plan changes at review: " + change, async (t) => {
+    // arrange
+    const { cwd } = await createHermeticScope(t, "pending-review");
+    const targets = ["private-current"];
+    const reads: string[] = [];
+    const report = pendingReport(reads, targets);
+    const pending: BrowseActionHandlers["pending"] = (...given) => {
+      if (change === "unreadable" && reads.length === 2) {
+        reads.push("failure");
+        throw new Error("private failure");
+      }
+
+      return report(...given);
+    };
+
+    const calls: string[] = [];
+    const pluginApply: BrowseActionHandlers["pluginApply"] = (args, _ctx, _run, _view, review) => {
+      calls.push(args);
+      review?.onReviewNeeded("project");
+      return Promise.resolve();
+    };
+
+    const browser = await mount(cwd, { pending, pluginApply });
+
+    // act
+    browser.press(right, right, right);
+    await browser.settle();
+    browser.press("\x13");
+    if (change === "expanded") {
+      targets.push("private-new");
+    }
+
+    const result = (await browser.choose()).join("\n");
+    await browser.close();
+
+    // assert
+    assert.deepEqual(calls, change === "locked" ? ["--scope project"] : []);
+    assert.match(result, /The plan changed\./u);
+    assert.doesNotMatch(result, /private/u);
+    assert.deepEqual(reads.slice(3), ["project", "user"]);
+  });
+}
+
 const reinstalledRow = {
   name: "alpha",
   status: "reinstalled",
@@ -2719,7 +2931,7 @@ test("PBL-09: Retry passes the reviewed orphan keys separately from the typed co
   );
 
   // act
-  browser.press(right, right, right);
+  browser.press(right, right, right, right);
   await browser.choose();
   await browser.choose();
   await browser.close();
@@ -4464,7 +4676,7 @@ test("PBO-04: a failed fetch gives its reason and its causes without the passwor
 
   // act
   const { browser, page, rows } = await fetchWith(cwd, fetch);
-  const message = browser.press(escape, right, right, right, enter);
+  const message = browser.press(escape, right, right, right, right, enter);
 
   // assert
   assert.deepStrictEqual(rows.slice(0, page.length), page);
@@ -4634,7 +4846,7 @@ async function fetchMarket(cwd: string, fetch: FetchHandler) {
   const browser = await mount(cwd, { pluginInfo: inspect, fetch });
   browser.press(right, right, enter, "\x1b[F", up);
   const rows = await browser.choose();
-  const message = browser.press(escape, right, enter);
+  const message = browser.press(escape, right, right, enter);
   const end = message.findIndex((row) => row.includes("Scope:"));
   await browser.close();
   return { result: rows.at(-1), lines: message.slice(1, end) };
@@ -4767,7 +4979,7 @@ test("PBO-05: a new attempt gives the command the sources that are left", async 
   const browser = await mount(cwd, { pluginInfo: inspect, fetch });
   browser.press(right, right, enter, "\x1b[F", up);
   await browser.choose();
-  browser.press(escape, right);
+  browser.press(escape, right, right);
   const message = await browser.choose();
   browser.press("\x1b[B");
 
@@ -4812,7 +5024,7 @@ test("PBO-05: Retry asks again when only a hidden part of the source changed", a
   await browser.choose();
   await browser.choose();
   await setToken("second");
-  browser.press(escape, right, right, right);
+  browser.press(escape, right, right, right, right);
   await browser.choose();
   browser.press(down);
 
@@ -4853,7 +5065,7 @@ test("PBL-08: a removal whose preview is out of date asks again and says why", a
 
   // act
   const rows = await browser.choose();
-  browser.press(escape, escape, escape, right, right);
+  browser.press(escape, escape, escape, right, right, right);
   const message = await browser.choose();
 
   // assert
@@ -4868,7 +5080,7 @@ for (const { action, args, first, open, again, isInstalled } of [
     action: "install",
     args: "alpha@official --scope project --local",
     first: [enter, enter, home, right, end],
-    open: [escape, right, right, right],
+    open: [escape, right, right, right, right],
     again: [],
     isInstalled: false,
   },
@@ -4876,7 +5088,7 @@ for (const { action, args, first, open, again, isInstalled } of [
     action: "disable",
     args: "alpha@official --scope project",
     first: [right, enter],
-    open: [escape, right, right],
+    open: [escape, right, right, right],
     again: [],
     isInstalled: true,
   },
@@ -4884,7 +5096,7 @@ for (const { action, args, first, open, again, isInstalled } of [
     action: "uninstall",
     args: "alpha@official --scope project --keep-data --prune",
     first: [right, enter, down, down, down, enter, " ", end, enter, right],
-    open: [escape, right, right],
+    open: [escape, right, right, right],
     again: [right],
     isInstalled: true,
   },
@@ -5001,7 +5213,7 @@ test("PBO-05: a read of the lists that ends late leaves the offers of a newer re
   await browser.choose();
   await browser.choose();
   await browser.choose();
-  browser.press(escape, right, right, right);
+  browser.press(escape, right, right, right, right);
   isHeld = true;
   // The message offers Retry, so opening it reads the lists. Leaving it drops that read.
   browser.press(enter, escape, right, right);
@@ -5099,7 +5311,7 @@ for (const { title, keys = [], expected = "", rows, events, result, causes = [] 
 
     // act
     const shown = await browser.choose();
-    const message = browser.press(escape, right, right, enter);
+    const message = browser.press(escape, right, right, right, enter);
 
     // assert
     const end = message.findIndex((row) => row.includes("Scope:"));
@@ -5311,7 +5523,7 @@ async function retryDependencies(
   const browser = await mount(cwd, actions, undefined, undefined, session);
   browser.press(" ", down, " ", "i", end);
   await browser.choose();
-  browser.press(right, right, right);
+  browser.press(right, right, right, right);
   const message = await browser.choose();
   assert.ok(message.includes("❯ Retry"), message.join("\n"));
   const before = reads.length;

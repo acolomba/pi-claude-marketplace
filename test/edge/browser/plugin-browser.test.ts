@@ -147,6 +147,8 @@ function setup(
     marketplaces: markets,
     configure: () => Promise.resolve(undefined),
     readAutoapply: () => Promise.resolve(settings()),
+    readPending: () => Promise.resolve([]),
+    applyPending: () => Promise.reject(new Error("Unexpected Apply.")),
     changeAutoapply: () => Promise.reject(new Error("Unexpected Autoapply change.")),
     theme: { fg: (_color, text) => text, bold: (text) => text, inverse: (text) => text },
     tui: {
@@ -216,6 +218,220 @@ function setup(
     frames: () => frames,
   };
 }
+
+function pending(scope: Scope, rows: string[] = ["Install fmt@tools"]) {
+  const review = { targets: new Set(["private-target"]), layers: new Map(), removals: new Map() };
+  return { scope, rows, review: rows.length ? review : undefined };
+}
+
+test("Pending quotes forged controls and keeps the scope visible after clipping", async () => {
+  // arrange
+  const view = setup(undefined, {
+    readPending: () =>
+      Promise.resolve([
+        { scope: "project", review: undefined, rows: ["❯ Apply now\n" + "a".repeat(120)] },
+      ]),
+  });
+  view.terminal.columns = 60;
+
+  // act
+  const screen = await view.press(right, right, right, enter);
+
+  // assert
+  assert.match(stripVTControlCharacters(screen), /│ ❯ Apply now.*… \[project\]/u);
+  assert.doesNotMatch(screen, /\n❯ /u);
+  assert.equal(view.session.messages.length, 0);
+});
+
+test("Pending cannot activate a hidden Reload before the plan is ready", async () => {
+  // arrange
+  const read = delayedCommand<Awaited<ReturnType<PluginBrowserOptions["readPending"]>>>();
+  const view = setup(undefined, { readPending: () => read.promise });
+  view.session.changed();
+
+  // act
+  const waiting = await view.press(right, right, right, enter);
+  read.resolve([pending("project")]);
+  await setImmediate();
+
+  // assert
+  assert.equal(view.exits(), 0);
+  assert.match(waiting, /Working…/u);
+  assert.match(view.screen(), /❯ Apply Project changes/u);
+});
+
+test("Pending reads once and filters scrolled changes without touching marks or running a row", async () => {
+  // arrange
+  let reads = 0;
+  const rows = Array.from({ length: 40 }, (_, i) => "Install entry-" + String(i) + "@tools");
+  const view = setup(undefined, {
+    readPending: () => {
+      reads++;
+      return Promise.resolve([pending("project", rows), pending("user", [])]);
+    },
+  });
+  view.terminal.columns = 60;
+  view.terminal.rows = 20;
+
+  // act
+  const top = await view.press(right, right, right);
+  const next = view.key(down);
+  const back = view.key(up);
+  const last = view.key(end);
+  const empty = await view.press(scopeKey, scopeKey, " ", "/", enter);
+
+  // assert
+  assert.match(top, /❯ Apply Project changes\nInstall entry-0@tools \[project\]/u);
+  assert.match(next, /Install entry-1@tools \[project\]/u);
+  assert.doesNotMatch(next, /entry-0@/u);
+  assert.equal(back, top);
+  assert.match(last, /Install entry-39@tools \[project\]/u);
+  assert.match(empty, /No pending changes in User scope\./u);
+  assert.doesNotMatch(empty, /Apply|private-target|Search/u);
+  assert.equal(reads, 1);
+  assert.deepEqual(view.calls, []);
+});
+
+test("Apply sends only the reviewed scope, refreshes the catalog and keeps activation separate", async () => {
+  // arrange
+  const plan = pending("project");
+  const sent: string[] = [];
+  const view = setup(undefined, {
+    readPending: () =>
+      Promise.resolve([sent.length ? pending("project", []) : plan, pending("user")]),
+    applyPending(scopes, args) {
+      sent.push(args);
+      assert.deepEqual([...scopes], [["project", plan.review]]);
+      return Promise.resolve({ lines: ["Installed fmt@tools"], isError: false, reload: true });
+    },
+    refresh: () => Promise.resolve([market([installed()])]),
+  });
+
+  // act
+  const applied = await view.press(right, right, right, scopeKey, enter);
+  const user = view.key(scopeKey);
+  const focused = view.key(up);
+  const catalog = await view.press(left, left);
+
+  // assert
+  assert.match(applied, /No pending changes in Project scope\.\n❯ Reload now/u);
+  assert.match(user, /Apply User changes\nInstall fmt@tools \[user\]\n❯ Reload now/u);
+  assert.match(focused, /❯ Apply User changes/u);
+  assert.match(catalog, /fmt/u);
+  assert.deepEqual(sent, ["--scope project"]);
+  assert.deepEqual(view.session.messages[0]?.commands, ["/claude:plugin apply --scope project"]);
+  assert.doesNotMatch(JSON.stringify(view.session.messages), /private-target/u);
+  assert.equal(view.session.reloadDue, true);
+});
+
+test("Pending keeps the operation lock across tabs and reports a partial failure once", async () => {
+  // arrange
+  const job = delayedCommand<Awaited<ReturnType<PluginBrowserOptions["applyPending"]>>>();
+  const sent: string[] = [];
+  const view = setup(undefined, {
+    readPending: () => Promise.resolve([pending("project"), pending("user")]),
+    applyPending(scopes, args) {
+      sent.push(args);
+      assert.deepEqual([...scopes.keys()], ["project", "user"]);
+      return job.promise;
+    },
+    refresh: () => Promise.reject(new Error("private refresh error")),
+  });
+
+  // act
+  const busy = await view.press(right, right, right, enter, enter);
+  view.key(right);
+  job.resolve({ isError: true, lines: ["Only one changed."], reload: true });
+  await setImmediate();
+
+  // assert
+  assert.match(busy, /Still applying pending changes/u);
+  assert.deepEqual(sent, [""]);
+  assert.equal(view.session.messages.length, 1);
+  assert.match(
+    view.session.messages[0]?.lines.join(" ") ?? "",
+    /Only one changed.*Could not refresh/u,
+  );
+  assert.doesNotMatch(view.screen(), /private|No pending changes/u);
+  assert.equal(view.session.reloadDue, true);
+});
+
+test("a failed Pending read explains why no action is available", async () => {
+  // arrange
+  const view = setup(undefined, {
+    readPending: () => Promise.reject(new Error("private option")),
+  });
+
+  // act
+  const error = await view.press(right, right, right, enter);
+
+  // assert
+  assert.match(error, /Cannot read pending changes/u);
+  assert.doesNotMatch(error, /No pending changes|Apply|private/u);
+});
+
+test("a Pending read that ends on another tab cannot replace the next plan", async () => {
+  // arrange
+  const first = delayedCommand<Awaited<ReturnType<PluginBrowserOptions["readPending"]>>>();
+  let read = false;
+  const view = setup(undefined, {
+    readPending() {
+      if (read) {
+        return Promise.resolve([pending("user", ["Install lint@tools"])]);
+      }
+
+      read = true;
+      return first.promise;
+    },
+  });
+
+  // act
+  const waiting = await view.press(right, right, right);
+  await view.press(left, right);
+  first.resolve([pending("project")]);
+  await setImmediate();
+
+  // assert
+  assert.match(waiting, /Working…/u);
+  assert.match(view.screen(), /Install lint@tools \[user\]/u);
+  assert.doesNotMatch(view.screen(), /fmt@tools/u);
+});
+
+test("Apply finishes after closing and leaves the next browser a warning in Messages", async () => {
+  // arrange
+  const job = delayedCommand<Awaited<ReturnType<PluginBrowserOptions["applyPending"]>>>();
+  const view = setup(undefined, {
+    readPending: () => Promise.resolve([pending("user")]),
+    applyPending: () => job.promise,
+  });
+
+  // act
+  await view.press(right, right, right, enter);
+  view.browser.dispose();
+  job.resolve({ isError: false, warning: true, lines: ["Check hooks."], reload: false });
+  await setImmediate();
+
+  // assert
+  assert.match(view.session.messages[0]?.lines[0] ?? "", /Check hooks\. See Messages\./u);
+  assert.equal(view.session.reloadDue, false);
+});
+
+test("Apply without a report leaves an error and reloads even after a catalog read failed", async () => {
+  // arrange
+  const view = setup(undefined, {
+    readPending: () => Promise.resolve([pending("project")]),
+    applyPending: () => Promise.resolve({ lines: [], isError: true, reload: false }),
+    refresh: () => Promise.reject(new Error("private")),
+  });
+
+  // act
+  const shown = await view.press(right, right, right, enter);
+
+  // assert
+  assert.match(shown, /Apply failed\. See Messages\./u);
+  assert.match(shown, /❯ Apply Project changes/u);
+  assert.doesNotMatch(shown, /private/u);
+});
 
 function countedCatalog(count: number, query = "") {
   const reads = { name: 0, description: 0 };
@@ -863,7 +1079,7 @@ for (const { due, footer } of [
       footer;
     assert.ok(wide.endsWith(page + "\n↑ ↓ navigate · Enter select\n← → tabs · Esc close"), wide);
     assert.deepStrictEqual(ignored, Array(5).fill(wide));
-    assert.match(narrow, /‹ Settings 5\/5 ›/u);
+    assert.match(narrow, /‹ Settings 6\/6 ›/u);
     assert.ok(narrow.endsWith(page + "\n↑↓ move · Enter select\n←→ tabs · Esc close"), narrow);
   });
 
@@ -2384,17 +2600,17 @@ test("sorts identical marketplace labels by scope and suppresses the logo at eig
 });
 
 for (const { columns, strip, hasLogo } of [
-  { columns: 79, strip: "  Plugins  ‹ Browse 1/5 ›", hasLogo: true },
+  { columns: 79, strip: "  Plugins  ‹ Browse 1/6 ›", hasLogo: true },
   { columns: 80, hasLogo: false },
   { columns: 87, hasLogo: false },
   { columns: 88, hasLogo: true },
-  { columns: 60, strip: "  Plugins  ‹ Browse 1/5 ›  Messages (100+)", hasLogo: true },
-  { columns: 79, strip: "  Plugins  ‹ Browse 1/5 ›  Messages (100+)", hasLogo: true },
+  { columns: 60, strip: "  Plugins  ‹ Browse 1/6 ›  Messages (100+)", hasLogo: true },
+  { columns: 79, strip: "  Plugins  ‹ Browse 1/6 ›  Messages (100+)", hasLogo: true },
   { columns: 80, label: "Messages (100+)", hasLogo: false },
   { columns: 87, label: "Messages (100+)", hasLogo: false },
   { columns: 88, label: "Messages (100+)", hasLogo: true },
 ].map(({ label = "Messages", ...rest }) => ({
-  strip: `  Plugins  Browse  Installed  Marketplaces  ${label}  Settings `,
+  strip: `  Plugins  Browse  Installed  Marketplaces  Pending  ${label}  Settings `,
   ...rest,
 }))) {
   test(`TUI-S30: ${strip.trim()} and the logo at ${columns} columns`, () => {
@@ -3284,7 +3500,7 @@ describe("a change of Base that Local overrides (TUI-S68)", () => {
     // act
     const form = await view.press(right, enter, enter, " ", end, enter);
     const page = await view.press(escape);
-    const message = await view.press(escape, right, right, enter);
+    const message = await view.press(escape, right, right, right, enter);
 
     // assert
     assert.match(form, /‹ Disable · fmt[\s\S]*\(x\) Base {2}\( \) Local\n❯ Disable\n/u);
@@ -3775,7 +3991,7 @@ test("TUI-S47: tab keys switch root tabs from a list and from an empty field onl
   const fields = (...inputs: string[]) => inputs.map((input) => fieldRow(view.key(input)));
 
   // act
-  const fromList = fields(tab, tab, tab, tab, tab, shiftTab, shiftTab, shiftTab);
+  const fromList = fields(tab, tab, tab, tab, tab, tab, shiftTab, shiftTab, shiftTab, shiftTab);
   const fromField = fields("/", shiftTab, "/", left, "/", right);
   const withText = fields("a", "p", left, tab, shiftTab, right, "p");
 
@@ -3785,7 +4001,9 @@ test("TUI-S47: tab keys switch root tabs from a list and from an empty field onl
     "⌕ Search marketplaces…",
     undefined,
     undefined,
+    undefined,
     "⌕ Search plugins…",
+    undefined,
     undefined,
     undefined,
     "⌕ Search marketplaces…",
@@ -4739,10 +4957,10 @@ const toReinstall = [right, enter, down, down, enter];
 // The last key clears the result, and the reload stays due.
 const toReload = [enter, enter, enter, up];
 // An installation leaves one message.
-const toMessages = [enter, enter, enter, escape, right, right, right];
+const toMessages = [enter, enter, enter, escape, right, right, right, right];
 const toMessage = [...toMessages, enter];
 /** The message of the failed fetch of "lint". */
-const toRetry = [down, enter, down, enter, escape, right, right, right, enter];
+const toRetry = [down, enter, down, enter, escape, right, right, right, right, enter];
 const failedFetch = (selection: Performed) =>
   selection.action === "fetch"
     ? Promise.resolve(outcome({ success: false, failure: { reason: "lost", causes: [] } }))
@@ -4758,7 +4976,7 @@ const toUpdate = [...toActions, enter];
 const toScopes = [...toActions, down, enter];
 const toPrune = [...toActions, end, enter];
 const toReinstallAll = [...toActions, end, up, enter];
-const toMarketMessage = [...toMarket, down, down, down, enter, escape, right, enter];
+const toMarketMessage = [...toMarket, down, down, down, enter, escape, right, right, enter];
 const messageMenuOf = (screen: string) =>
   screen.match(/^(?:❯ )?(?:Open \w+|Retry|Dismiss message)$/gmu);
 
@@ -4983,7 +5201,7 @@ const pointerTargets = [
     text: "Messages (1)",
     route: toReload,
     columns: 60,
-    keys: [escape, right, right, right],
+    keys: [escape, right, right, right, right],
   },
   { title: "message row", text: "✓ Installed", route: toMessages, keys: [enter] },
   { title: "command of a message", text: "/claude:plugin", route: toMessages, keys: [enter] },
@@ -6003,7 +6221,7 @@ function messagesView(messages: readonly Omit<Message, "id">[], markets = [marke
     view.session.add(message);
   }
 
-  for (const input of [right, right, right]) {
+  for (const input of [right, right, right, right]) {
     view.key(input);
   }
 
@@ -6070,7 +6288,7 @@ describe("Messages", () => {
         "← → tabs · Esc close",
       ].join("\n"),
     );
-    assert.match(narrow, /‹ Messages \(2\) 4\/5 ›/u);
+    assert.match(narrow, /‹ Messages \(2\) 5\/6 ›/u);
     assert.match(narrow, /↑↓ move · Enter open/u);
   });
 
@@ -6339,7 +6557,7 @@ describe("Open plugin", () => {
     let markets = held;
     const view = setup(held, { refresh: () => Promise.resolve(markets) });
     view.session.add(kept("Done."));
-    await view.press(right, right, right, enter, enter);
+    await view.press(right, right, right, right, enter, enter);
 
     // act
     const disabled = await view.press(enter);
@@ -6359,7 +6577,7 @@ describe("Open plugin", () => {
 
 describe("a change of a plugin that a message led to over its marketplace", () => {
   const about = { action: "fetch", marketplace: "tools", scope: "project" } as const;
-  const toPlugin = [right, right, right, enter, enter, enter, enter];
+  const toPlugin = [right, right, right, right, enter, enter, enter, enter];
   const toUninstall = [down, down, down, enter, end, enter, right, enter];
 
   /** The pages that Escape leads through, by their title or their marked row. */
@@ -6825,7 +7043,7 @@ describe("an install that finds its plugin unavailable", () => {
 
     // act
     await view.press(enter, enter, enter);
-    const page = await view.press(escape, escape, right, right, right, enter);
+    const page = await view.press(escape, escape, right, right, right, right, enter);
 
     // assert
     assert.deepStrictEqual(
@@ -7093,6 +7311,24 @@ function heldBrowser(
 
 const toInstall = [enter, enter, enter];
 const afterInstall = () => mixed(["lib", "lint"], ["app", "held", "kept"]);
+
+test("a change that ends on Pending refreshes that plan without moving the browser", async () => {
+  // arrange
+  let reads = 0;
+  const { view, finish } = heldBrowser({
+    readPending: () =>
+      Promise.resolve([pending("project", reads++ === 0 ? ["Install app@tools"] : [])]),
+  });
+
+  // act
+  const before = await view.press(...toInstall, escape, escape, right, right, right);
+  await finish(afterInstall(), { reload: false });
+
+  // assert
+  assert.match(before, /Install app@tools/u);
+  assert.match(view.screen(), /No pending changes\. Configuration edits appear here\./u);
+  assert.equal(reads, 2);
+});
 const linesOf = ({ session }: View) => session.messages.map(({ lines }) => lines);
 const actionsOf = (view: View) => view.calls.map(({ action }) => action);
 const closeInput = "\x03";
@@ -7101,7 +7337,7 @@ test("PBO-04: an open message shows what a failed refresh adds to it", async () 
   // arrange
   const lists = delayedCommand<MarketplaceEntry[]>();
   const { view, finish } = heldBrowser({ refresh: () => lists.promise });
-  await view.press(...toInstall, escape, escape, right, right, right);
+  await view.press(...toInstall, escape, escape, right, right, right, right);
   await finish();
   const opened = await view.press(enter);
 
@@ -7160,7 +7396,19 @@ describe("free use while an operation runs", () => {
     const pages = [await view.press(...toInstall)];
 
     // act
-    for (const input of [escape, escape, "l", down, enter, escape, right, right, right, right]) {
+    for (const input of [
+      escape,
+      escape,
+      "l",
+      down,
+      enter,
+      escape,
+      right,
+      right,
+      right,
+      right,
+      right,
+    ]) {
       pages.push(await view.press(input));
     }
 
@@ -7441,7 +7689,7 @@ describe("free use while an operation runs", () => {
         // arrange
         const { view, finish } = heldBrowser();
         view.session.add(kept("Before."));
-        await view.press(...toInstall, escape, escape, right, right, right);
+        await view.press(...toInstall, escape, escape, right, right, right, right);
 
         // act
         const after = await view.press(...keys);
@@ -7461,7 +7709,7 @@ describe("free use while an operation runs", () => {
     // arrange
     const lists = delayedCommand<MarketplaceEntry[]>();
     const { view, finish } = heldBrowser({ refresh: () => lists.promise });
-    await view.press(...toInstall, escape, escape, right, right, right);
+    await view.press(...toInstall, escape, escape, right, right, right, right);
     await finish();
     const counted = view.screen();
 
@@ -8253,7 +8501,7 @@ describe("Fetch", () => {
 
     // act
     const page = await view.press(...toMarket, down, down, enter);
-    const message = await view.press(escape, right, enter);
+    const message = await view.press(escape, right, right, enter);
     const opened = await view.press(enter);
 
     // assert
@@ -8292,7 +8540,7 @@ describe("Fetch", () => {
     });
 
     // act
-    const message = await view.press(...toMarket, down, down, enter, escape, right, enter);
+    const message = await view.press(...toMarket, down, down, enter, escape, right, right, enter);
 
     // assert
     assert.match(message, /fetch @tools --scope project\n❯ Dismiss message\n/u);
@@ -8677,7 +8925,7 @@ describe("Fetch", () => {
 
       // act
       const page = await view.press(...toScopes, ...steps, enter);
-      const message = await view.press(escape, right, right, enter);
+      const message = await view.press(escape, right, right, right, enter);
 
       // assert
       const [call = {}] = view.calls;
@@ -8903,7 +9151,7 @@ describe("Reinstall of several plugins", () => {
     // arrange
     const view = reinstalling({ success: false, text: "It stopped." });
     await view.press(...toMarketReinstall, home, " ", down, " ", end, enter);
-    const message = await view.press(escape, right, enter);
+    const message = await view.press(escape, right, right, enter);
 
     // act
     await view.press(down, enter);
@@ -8976,7 +9224,7 @@ describe("Prune", () => {
     // arrange
     const view = pruning(endedAs({ ...member, kind: "failed", reasons: ["lock held"] }));
     view.session.prunePreviews.set("user", new Set(["lib@tools", "old@tools"]));
-    await view.press(...toPrune, end, enter, escape, escape, right, right, enter);
+    await view.press(...toPrune, end, enter, escape, escape, right, right, right, enter);
     view.session.prunePreviews.set("user", new Set(["lib@tools", "fresh@tools"]));
 
     // act
@@ -9136,7 +9384,7 @@ describe("Prune", () => {
       // arrange
       const view = pruning({ success: false, text: "A gate refused it." });
       await view.press(...toPrune, ...keys);
-      const message = await view.press(escape, right, right, enter);
+      const message = await view.press(escape, right, right, right, enter);
 
       // act
       const list = await view.press(enter);
@@ -9458,7 +9706,7 @@ describe("Update of several plugins", () => {
     // arrange
     const view = updating([market([held])], { success: false, text: "A gate refused it." });
     await view.press(...toMarketUpdate, end, enter);
-    const message = await view.press(escape, right, enter);
+    const message = await view.press(escape, right, right, enter);
 
     // act
     await view.press(down, enter);
@@ -9517,7 +9765,7 @@ const failedTo = (
     selection,
     ...changes,
   });
-const toFirstMessage = [right, right, right, enter];
+const toFirstMessage = [right, right, right, right, enter];
 
 /** A browser with one failed message, whose next lists a test can replace. */
 function failedView(
@@ -10605,7 +10853,7 @@ describe("Retry of a fetch", () => {
     await view.press(right, right, enter, down, down, enter);
 
     // act
-    const opened = await view.press(escape, right, enter);
+    const opened = await view.press(escape, right, right, enter);
     await view.press(down, enter);
 
     // assert
@@ -10687,7 +10935,7 @@ describe("Retry of a fetch", () => {
 
     // act
     const page = await view.press(...toMarket, down, down, enter);
-    const opened = await view.press(escape, right, enter);
+    const opened = await view.press(escape, right, right, enter);
 
     // assert
     assert.match(page, /⊘ Fetch failed for tools: unparseable\.$/mu);
@@ -10698,7 +10946,7 @@ describe("Retry of a fetch", () => {
     // arrange
     const { view, next, reads } = failedView(failedTo(one), [market([far("fmt")])]);
     next([market([plugin()])]);
-    await view.press(right, right, right);
+    await view.press(right, right, right, right);
 
     // act
     const pending = view.key(enter);
@@ -10892,7 +11140,7 @@ describe("the marker of a user who stays where the operation started", () => {
       view.session.add(
         failedTo({ action: "fetch", plugin: "fmt", marketplace: "tools", scope: "project" }),
       );
-      await view.press(right, right, right, enter, down, enter);
+      await view.press(right, right, right, right, enter, down, enter);
 
       // act
       await view.press(...moves);
@@ -11184,28 +11432,28 @@ describe("Retry of a change", () => {
       title: "a disable",
       markets: mixed([], ["fmt"]),
       first: [right, " "],
-      open: [right, right, enter],
+      open: [right, right, right, enter],
       again: [],
     },
     {
       title: "an enable in Local",
       markets: [market([installed({ status: "disabled", layer: "local", toggleLocal: true })])],
       first: [right, " "],
-      open: [right, right, enter],
+      open: [right, right, right, enter],
       again: [],
     },
     {
       title: "a removal, after its question",
       markets: mixed([], ["fmt"]),
       first: [right, enter, down, down, down, enter, end, enter, right, enter],
-      open: [escape, right, right, enter],
+      open: [escape, right, right, right, enter],
       again: [right, enter],
     },
     {
       title: "a removal that keeps the data and what it no longer needs",
       markets: mixed([], ["fmt"]),
       first: [right, enter, down, down, down, enter, " ", down, " ", end, enter, right, enter],
-      open: [escape, right, right, enter],
+      open: [escape, right, right, right, enter],
       again: [right, enter],
     },
   ]) {
@@ -11495,7 +11743,7 @@ describe("Retry of an update or a reinstall", () => {
   const newer = { kind: "updated", from: "1.0.0", to: "2.0.0" } as const;
   const key = { plugin: "fmt", marketplace: "tools", scope: "project" } as const;
   const both = installed({ status: "upgradable", layer: "both" });
-  const toMessage = [escape, right, right, enter];
+  const toMessage = [escape, right, right, right, enter];
 
   /** A browser whose commands end as `ends` say, in order. Each read has the offer of now. */
   function mover(offer: PluginInfoRow | undefined, ...ends: Partial<BrowserResult>[]) {
@@ -11670,7 +11918,7 @@ describe("Retry of an update or a reinstall", () => {
     const second = offered({ status: "partially-available", version: "3.0.0" });
     await view.press(right, enter, down, enter, end, enter);
     state.read = () => Promise.resolve(outcome({ info: facts, offer: second }));
-    await view.press(enter, end, enter, escape, right, right);
+    await view.press(enter, end, enter, escape, right, right, right);
 
     // act
     await view.press(down, enter, down, enter);
@@ -11931,7 +12179,7 @@ describe("PBM-03: Bootstrap in the browser", () => {
 
     // act
     const list = await view.press(enter, enter);
-    const message = await view.press(...toMarkets, right, enter);
+    const message = await view.press(...toMarkets, right, right, enter);
 
     // assert
     assert.deepStrictEqual(view.calls, [command]);
@@ -11983,7 +12231,7 @@ describe("PBM-03: Bootstrap in the browser", () => {
 
     // act
     const kept = await view.press(enter, enter);
-    const message = await view.press(escape, ...toMarkets, right, enter);
+    const message = await view.press(escape, ...toMarkets, right, right, enter);
 
     // assert
     assert.ok(kept.includes(page), kept);
@@ -12012,7 +12260,7 @@ describe("PBM-03: Bootstrap in the browser", () => {
   test("a Retry that fails leads to the page of Bootstrap on Messages", async () => {
     // arrange
     const view = setup([], { perform: () => Promise.resolve(failure) });
-    await view.press(enter, enter, escape, ...toMarkets, right, enter);
+    await view.press(enter, enter, escape, ...toMarkets, right, right, enter);
 
     // act
     const kept = await view.press(enter);
@@ -12031,7 +12279,7 @@ describe("PBM-03: Bootstrap in the browser", () => {
     { place: "Marketplaces", keys: toMarkets, isOffered: true },
     { place: "the open search field of Marketplaces", keys: [...toMarkets, "t"], isOffered: true },
     { place: "a catalog", keys: [...toMarkets, enter, enter], isOffered: false },
-    { place: "Messages", keys: [...toMarkets, right], isOffered: false },
+    { place: "Messages", keys: [...toMarkets, right, right], isOffered: false },
     { place: "Settings", keys: [left], isOffered: false },
   ]) {
     test((isOffered ? "is" : "is not") + " offered beside a marketplace on " + place, async () => {
@@ -12193,7 +12441,7 @@ describe("PBM-03: Bootstrap in the browser", () => {
       await view.press(enter, enter, enter, escape);
 
       // act
-      const message = await view.press(...toMarkets, right, enter);
+      const message = await view.press(...toMarkets, right, right, enter);
 
       // assert
       assert.deepStrictEqual(messageMenuOf(message), ["\u276f Dismiss message"]);
@@ -12230,7 +12478,7 @@ describe("PBM-03: Bootstrap in the browser", () => {
     await setImmediate();
     const next = setup([offered], { session: view.session });
     const first = next.screen();
-    const list = await next.press(...toMarkets, right);
+    const list = await next.press(...toMarkets, right, right);
 
     // assert
     assert.doesNotMatch(first, /Added marketplace|Bootstrap/u);
@@ -12362,7 +12610,7 @@ describe("PBM-01: Add marketplace in the browser", () => {
     { place: "Browse", keys: [] },
     { place: "Installed", keys: [right] },
     { place: "a marketplace", keys: [...toMarkets, enter] },
-    { place: "Messages", keys: [...toMarkets, right] },
+    { place: "Messages", keys: [...toMarkets, right, right] },
     { place: "Settings", keys: [left] },
   ]) {
     test(place + " offers no Add", async () => {
@@ -12524,7 +12772,7 @@ describe("PBM-01: Add marketplace in the browser", () => {
 
       // act
       const list = await view.press(...keys);
-      const message = await view.press(right, enter);
+      const message = await view.press(right, right, enter);
       const page = await view.press(enter);
 
       // assert
@@ -12600,7 +12848,7 @@ describe("PBM-01: Add marketplace in the browser", () => {
     // act
     const corrected = await view.press("b");
     await view.press(enter);
-    const list = await view.press(escape, right);
+    const list = await view.press(escape, right, right);
 
     // assert
     assert.equal(focusedRow(corrected), "\u276f Source: ab|");
@@ -12616,7 +12864,7 @@ describe("PBM-01: Add marketplace in the browser", () => {
     // arrange
     const view = setup([own], { theme, perform: () => Promise.resolve(failure) });
     await view.press(...toMarkets, addKey, ...letters(typed), down, left, down, right, up, up);
-    await view.press(enter, escape, right, enter);
+    await view.press(enter, escape, right, right, enter);
 
     // act
     const kept = await view.press(enter);
@@ -12649,7 +12897,7 @@ describe("PBM-01: Add marketplace in the browser", () => {
 
     // act
     await view.press(enter);
-    const offered = await view.press(right, down, enter);
+    const offered = await view.press(right, right, down, enter);
 
     // assert
     assert.match(offered, /Add marketplace failed: source missing\./u);
@@ -12663,7 +12911,7 @@ describe("PBM-01: Add marketplace in the browser", () => {
       perform: () => Promise.resolve(failure),
       refresh: () => Promise.resolve(markets),
     });
-    await view.press(...toMarkets, addKey, ...letters(typed), enter, escape, right, enter);
+    await view.press(...toMarkets, addKey, ...letters(typed), enter, escape, right, right, enter);
     markets = [own, added];
 
     // act
@@ -12686,7 +12934,7 @@ describe("PBM-01: Add marketplace in the browser", () => {
     });
 
     // act
-    const list = await next.press(...toMarkets, right, enter, enter);
+    const list = await next.press(...toMarkets, right, right, enter, enter);
 
     // assert
     assert.deepStrictEqual(next.calls, [command]);
@@ -12836,7 +13084,7 @@ describe("PBM-01: Add marketplace in the browser", () => {
     await setImmediate();
     const next = setup([own], { theme, session: view.session });
     const form = await next.press(...toMarkets, addKey);
-    const list = await next.press(escape, right);
+    const list = await next.press(escape, right, right);
 
     // assert
     assert.deepStrictEqual(formOf(form), empty);
@@ -13022,7 +13270,7 @@ describe("Every end of a change has a message", () => {
           }),
         ),
     });
-    await view.press(...toMarket, end, enter, right, enter, escape, right, enter, down);
+    await view.press(...toMarket, end, enter, right, enter, escape, right, right, enter, down);
 
     // act
     view.browser.handleInput(enter);
@@ -13227,7 +13475,7 @@ describe("Every end of a change has a message", () => {
     const form = await view.press(right, right, actionsKey, enter);
     const back = await view.press(escape);
     const result = await view.press(enter, enter);
-    await view.press(escape, right, enter, enter);
+    await view.press(escape, right, right, enter, enter);
 
     // assert
     assert.match(form, /‹ Update marketplaces\nScope\n❯ All\nProject\nUser/u);
@@ -13342,7 +13590,7 @@ describe("Every end of a change has a message", () => {
     const page = await view.press(...toMarket, down, enter);
     view.terminal.columns = 60;
     const narrow = view.screen();
-    await view.press(escape, right, enter, enter);
+    await view.press(escape, right, right, enter, enter);
 
     // assert
     assert.match(
@@ -13503,7 +13751,7 @@ describe("Every end of a change has a message", () => {
 
       // act
       const page = await view.press(...toAdd, enter);
-      const message = await view.press(...(isDone ? [] : [escape]), right, enter);
+      const message = await view.press(...(isDone ? [] : [escape]), right, right, enter);
 
       // assert
       assert.equal(page.includes("\u2039 Add marketplace"), !isDone);
@@ -13534,7 +13782,7 @@ describe("Every end of a change has a message", () => {
     await view.press(right, down, enter, down, enter, end, enter);
 
     // act
-    const message = await view.press(escape, right, right, enter);
+    const message = await view.press(escape, right, right, right, enter);
     const page = await view.press(enter);
 
     // assert
@@ -13962,7 +14210,7 @@ describe("Retry of a change of several plugins", () => {
 
     // act
     const page = await view.press(...toUpdate, enter);
-    const message = await view.press(escape, right, right, enter);
+    const message = await view.press(escape, right, right, right, enter);
 
     // assert
     assert.match(page, /⊘ Nothing updated\. Held: fmt\. See Messages\./u);
@@ -14280,7 +14528,7 @@ describe("Retry of several plugins", () => {
     await setImmediate();
     isFirst = false;
     const first = commandsOf(view).length;
-    await view.press(escape, right, right, right, enter);
+    await view.press(escape, right, right, right, right, enter);
     return { view, later: () => commandsOf(view).slice(first) };
   }
 
@@ -14323,7 +14571,7 @@ describe("Retry of several plugins", () => {
       // assert
       assert.deepStrictEqual(later(), []);
       assert.match(list, /⊘ Needs Partial: app, kit\. See Selected plugins\./u);
-      assert.match(await view.press(left, left, left), /\[x\] ⊖ app[\s\S]*\[x\] ⊖ kit/u);
+      assert.match(await view.press(left, left, left, left), /\[x\] ⊖ app[\s\S]*\[x\] ⊖ kit/u);
     });
   }
 
@@ -14430,7 +14678,7 @@ describe("Retry of several plugins", () => {
     read.resolve(outcome({ info }));
     await setImmediate();
     const early = commandsOf(view);
-    await view.press(escape, right, right, right, enter);
+    await view.press(escape, right, right, right, right, enter);
 
     // act
     const list = await view.press(enter);
@@ -18048,7 +18296,7 @@ describe("Reinstall", () => {
 
     // act
     const page = await view.press(...toForm, end, enter);
-    const message = await view.press(escape, right, right, enter);
+    const message = await view.press(escape, right, right, right, enter);
 
     // assert
     assert.equal(focusedRow(page), "❯ Reinstall");
