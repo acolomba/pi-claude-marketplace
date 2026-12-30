@@ -400,6 +400,16 @@
     17
   ],
   [
+    "AA8-done",
+    "adapter",
+    "22a7ea3e7960c055170f527a01321b1c65861a3de46f3c8cc2cc808efc4da74d",
+    12,
+    "the message offers these actions:",
+    "stale retry",
+    "plugin/messages.steps.ts:79",
+    12
+  ],
+  [
     "AA8-generation",
     "adapter",
     "6be97548bdbf2bbe52d1d15d72d3c2688bdbc8229f0c419709f0922761eedf24",
@@ -428,6 +438,16 @@
     "lost row",
     "plugin/picker.steps.ts:371",
     16
+  ],
+  [
+    "AA9-base",
+    "adapter",
+    "bd02a58b865a6087fa143fdf7ef7efcfa7e0a2c7bc03ba2ef50cd5eb0961b144",
+    7,
+    "the \"claude-plugins.json\" file of the project scope holds this text:",
+    "lost Base edit",
+    "config.steps.ts:361",
+    7
   ],
   [
     "AA10",
@@ -3290,6 +3310,16 @@
     26
   ],
   [
+    "PN3-fast",
+    "adapter",
+    "b3be2b71d83e757c45a0d7d760321c6527be51285181211fcbfdcda8bb6faaa4",
+    8,
+    "the plugin browser shows these rows:",
+    "wrong scope",
+    "plugin/picker.steps.ts:371",
+    11
+  ],
+  [
     "PN3-both",
     "adapter",
     "74a398f63c297ed2d41b18d5672e6bb2fd1669ac0af40a7bcd630f44a8c5e025",
@@ -3430,6 +3460,16 @@
     9
   ],
   [
+    "PN13-layer",
+    "adapter",
+    "3ceb6b532f0c92f1da73b982fd9dce1203b412b2d21619a15f250f13f4d3744d",
+    13,
+    "the installation record of the project scope holds these plugins:",
+    "disabled",
+    "plugin/installation.steps.ts:606",
+    15
+  ],
+  [
     "PN13-extra",
     "adapter",
     "7c37cab8f6bb12f655a1cdaf82f2232de0e19de431219dab9fbdef11ad29f0d5",
@@ -3490,24 +3530,34 @@
     12
   ],
   [
+    "PN12-open",
+    "adapter",
+    "f78aa13c4a90449f1142a1e067a39ebb5b3fe25c462679279344a3b4d3fd34fa",
+    10,
+    "the plugin browser shows these rows:",
+    "lost row",
+    "plugin/picker.steps.ts:371",
+    11
+  ],
+  [
     "PN13-holder",
     "adapter",
-    "25cb1ac983a5ad4fcfb73f229a83758c3aa440bf7d1eefee2591a632fedd2cf9",
-    21,
+    "0d5dfa7843e7fdab3d94604a738312ebf633f41af67fbba54ae7ea7bd3486ac5",
+    22,
     "both scopes' declarations and staged files are unchanged",
     "write on cancel",
     "plugin/picker.steps.ts:621",
-    21
+    22
   ],
   [
     "PN13-dependent",
     "adapter",
-    "5c3357e3d1be81e6c283d707d1f4d4f05c82980630680c99b87ffb738f8ca601",
-    19,
+    "b29e490a852696839a7e593753107f09d0e8032c9e8d02b1538d997f5cc653ca",
+    20,
     "both scopes' declarations and staged files are unchanged",
     "write on cancel",
     "plugin/picker.steps.ts:621",
-    19
+    20
   ],
   [
     "PN15-config",

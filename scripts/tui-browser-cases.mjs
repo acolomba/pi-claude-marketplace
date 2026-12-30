@@ -4003,6 +4003,12 @@ cases.push(
     pendingDisables(false),
     "X Right Right Right Ctrl+S Enter Ctrl+S Right Right Left Left Enter Exit",
   ),
+  route(
+    "PN3-fast",
+    empty,
+    "X Right Right",
+    "Only Pi previews marketplace additions and handles keys sent before a redraw.",
+  ),
   route("PN3-both", pendingDisables(false), "X Right Right Right Enter Exit"),
   route("PN3-user", pendingDisables(true), "X Right Right Right Enter Exit"),
   route(
@@ -4149,6 +4155,18 @@ cases.push(
     "X Right Right Right",
     "Pi adds User work after Project review.",
   ),
+  route(
+    "PN12-open",
+    repository,
+    "X Right Right",
+    "Pi holds the removal while the marketplace page opens.",
+  ),
+  route(
+    "PN13-layer",
+    pendingFixture([project], [projectDisable], [app]),
+    "X Right Right Right",
+    "Pi changes the controlling layer after the Base preview.",
+  ),
   route("PN13-holder", searchableInstalled, "X", "Pi adds a marketplace holder during review."),
   route("PN13-dependent", searchableInstalled, "X", "Pi installs a dependent during review."),
   route("PN14", bothDisables, "X Right Right Right", "Pi holds the User lock after review."),
@@ -4271,6 +4289,18 @@ cases.push(
     "Pi replaces the installation record after opening the matrix.",
   ),
   route("AA8-roots", empty, "X Left Enter", "Pi links the scope roots after opening the matrix."),
+  route(
+    "AA8-done",
+    empty,
+    "X Left Enter Down Right",
+    "Pi resolves the refused save outside the browser.",
+  ),
+  route(
+    "AA9-base",
+    { ...empty, autoapply: { "project:false": false } },
+    "X Left Enter Down",
+    "Pi edits Base between the save and the guarded read.",
+  ),
   route("AA9", empty, "X Left Enter Down Right", "Only Pi can delay the save across tab changes."),
   route("AA10", empty, "X Left Enter Down Right", "Only Pi can fail a read after the write."),
   route("AA1", repository, "X Left Enter Space Down Right Enter Space Space Back Exit"),
@@ -6600,6 +6630,21 @@ const branches = [
     "Apply runs only the displayed scopes and refreshes the plan for one scope",
     [["PN3-user", [], 16, "disabled"]],
   ],
+  [
+    "pending",
+    "Apply waits until the browser displays the selected scope",
+    [["PN3-fast", [], 8, "wrong scope"]],
+  ],
+  [
+    "pending",
+    "Apply closes an open marketplace when it removes the record",
+    [["PN12-open", [], 10, "lost row"]],
+  ],
+  [
+    "pending",
+    "Apply stops when a disable moves from Base to Local",
+    [["PN13-layer", [], 13, "disabled"]],
+  ],
   ["pending", "Pending rows never select changes", [["PN4", [], 12, "write on cancel"]]],
   [
     "pending",
@@ -6689,12 +6734,12 @@ const branches = [
   [
     "pending",
     "Apply stops for a changed destructive plan with a new marketplace holder",
-    [["PN13-holder", [], 21, "write on cancel"]],
+    [["PN13-holder", [], 22, "write on cancel"]],
   ],
   [
     "pending",
     "Apply stops for a changed destructive plan with a new dependent",
-    [["PN13-dependent", [], 19, "write on cancel"]],
+    [["PN13-dependent", [], 20, "write on cancel"]],
   ],
   [
     "pending",
@@ -6855,6 +6900,16 @@ const branches = [
     "autoapply",
     "Autoapply preserves the files after a refusal for shared roots",
     [["AA8-roots", [], 7, "lost result"]],
+  ],
+  [
+    "autoapply",
+    "A failed Autoapply message drops Retry when the file already matches",
+    [["AA8-done", [], 12, "stale retry"]],
+  ],
+  [
+    "autoapply",
+    "Inherit preserves a Base edit made during the save",
+    [["AA9-base", [], 7, "lost Base edit"]],
   ],
   ["autoapply", "Autoapply keeps a late save out of another page", [["AA9", [], 11, "lost row"]]],
   ["autoapply", "Autoapply recovers after a failed refresh", [["AA10", [], 11, "lost row"]]],

@@ -64,6 +64,28 @@ node scripts/tui-browser-cases.mjs --test-audit
 
 The comparison self-test passed 40 tests and matched 26 control frames in `/var/tmp/pbt/pi-tui-compare-WVqi8F`. The audit of the recorded ledger found 583 adapter examples with 11,432 steps and 25 builtin examples with 482 steps. Both exited 0. The combined runs below require fresh reports.
 
+## Review follow-up
+
+The [review fixes](07-REVIEW-FIX.md) at `aaac55249` added five TUI scenarios and revised two. The Base edit case uses the browser in tui/autoapply.feature. All seven run under the adapter profile. From the repository root on Node v26.15.1, use `TMPDIR=/var/tmp/pbt` and `TEST_CONCURRENCY=5`. Follow [Replay a changed case](../../../docs/interactive-tui-harness.md#replay-a-changed-case) with seven workers and these selectors.
+
+```sh
+ids=PN3-fast,PN12-open,PN13-layer,PN13-holder,PN13-dependent,AA8-done,AA9-base
+names='^(Apply (waits until|closes an open|stops when a disable|stops for a changed destructive plan with a new)|A failed Autoapply message|Inherit preserves a Base edit)'
+```
+
+| Finding | Fixture, route and result |
+| --- | --- |
+| CR-01, PN3-fast | Declare tools for Project and spare for User. From Pending send Ctrl+S and Enter in one write. Wait for Apply Project changes, then press Enter. Only tools is added. The pin cannot model a key arriving before the next Pi render. |
+| CR-02, PN12-open | Remove the tools declaration. Hold Apply while opening Marketplaces and tools. On release the old page closes and the list is empty. Only Pi can pause that read. |
+| CR-03, PN13-layer | Disable app in Base and leave the Local entry empty. The shared route reaches Pending with Right three times. Set Local to false during review. Pi refuses the old approval. The installation stays enabled until Enter on the new plan. |
+| CR-04, PN13-holder and PN13-dependent | Add a marketplace holder or dependent during review. The fresh plan names two@spare and the lib@tools requirement. Keep the previous file checks at steps 22 and 20. Only Pi can check these concurrent changes and the resulting files. |
+| CR-05, AA9-base | Start with Project Base Off. Use Left, Enter and Down. Select Inherit and edit another field before the save finishes. The file keeps that edit. Only Pi can hold the read and inspect the saved bytes. |
+| WR-01, AA8-done | Use Left, Enter, Down and Right. Hold the Project lock while turning on Local. Resolve the failure outside the browser. Opening the message again after a later change still offers only Dismiss message. The pin has no state lock. |
+
+Raw logs are under `/var/tmp/pbt/07-12-review-1000/`. The initial audit rejected the unmapped Autoapply message. The shared PN13-layer prefix passed on spike 029 first (`pin.log`). The seven paired routes matched 21 transitions in `/var/tmp/pbt/pi-tui-compare-AptAiI`. They stop before the Pi-only effects above. Both runs exited 0.
+
+The two production runs in `selected.yPd0Df` exited 1 with the seven intended assertion failures and 0 with 126 passing steps. All 28 hooks passed in each run. The candidate from `--record-selected` changed only those seven rows. After grouping the file controls in the test helper, both runs in `selected.m0sSvb` reproduced the same failures, clean steps and byte-identical candidate. The recorded audit passed for 588 adapter examples with 11,490 steps and 25 builtin examples with 482 steps. The audit and comparison self-tests passed six and 40 tests respectively. The 26 control frames are in `/var/tmp/pbt/pi-tui-compare-0eLJ3V`. The updated inventory expects 576 visual cases in 9,208 primary folders plus 16 restored siblings and 14 admission cases outside the matrix. The full runs below remain separate.
+
 ## Combined verification
 
 The orchestrator owns the following runs on the merged tree. Every transition outside the recorded focused runs remains unverified until the matching matrix is available.
@@ -123,10 +145,12 @@ console.log(JSON.stringify({ route, example }, null, 2));
 | AA7 | [An Autoapply edit waits until the next load](../../../features/plugin/tui/autoapply.feature#L294) | Pi · 9 | 8 · lost result |
 | AA8-invalid | [Autoapply preserves the files after a refusal for a malformed sibling](../../../features/plugin/tui/autoapply.feature#L316) | Pi · 3 | 7 · lost result |
 | AA8-lock | [Autoapply preserves the files after a refusal for a locked target](../../../features/plugin/tui/autoapply.feature#L334) | Pi · 5 | 14 · lost row |
-| AA8-generation | [Autoapply preserves the files after a refusal for a changed generation](../../../features/plugin/tui/autoapply.feature#L365) | Pi · 4 | 10 · lost result |
-| AA8-roots | [Autoapply preserves the files after a refusal for shared roots](../../../features/plugin/tui/autoapply.feature#L381) | Pi · 3 | 7 · lost result |
-| AA9 | [Autoapply keeps a late save out of another page](../../../features/plugin/tui/autoapply.feature#L392) | Pi · 5 | 11 · lost row |
-| AA10 | [Autoapply recovers after a failed refresh](../../../features/plugin/tui/autoapply.feature#L424) | Pi · 5 | 11 · lost row |
+| AA8-done | [A failed Autoapply message drops Retry when the file already matches](../../../features/plugin/tui/autoapply.feature#L365) | Pi · 5 | 12 · stale retry |
+| AA8-generation | [Autoapply preserves the files after a refusal for a changed generation](../../../features/plugin/tui/autoapply.feature#L391) | Pi · 4 | 10 · lost result |
+| AA8-roots | [Autoapply preserves the files after a refusal for shared roots](../../../features/plugin/tui/autoapply.feature#L407) | Pi · 3 | 7 · lost result |
+| AA9 | [Autoapply keeps a late save out of another page](../../../features/plugin/tui/autoapply.feature#L418) | Pi · 5 | 11 · lost row |
+| AA9-base | [Inherit preserves a Base edit made during the save](../../../features/plugin/tui/autoapply.feature#L450) | Pi · 4 | 7 · lost Base edit |
+| AA10 | [Autoapply recovers after a failed refresh](../../../features/plugin/tui/autoapply.feature#L471) | Pi · 5 | 11 · lost row |
 
 ### bootstrap.feature
 
@@ -299,35 +323,38 @@ console.log(JSON.stringify({ route, example }, null, 2));
 | PN1 | [Pending ignores Browse marks and remembers its scope](../../../features/plugin/tui/pending.feature#L6) | Shared · 14 | 15 · lost row |
 | PN2 | [Pending is empty without an Apply action](../../../features/plugin/tui/pending.feature#L49) | Shared · 6 | 3 · lost row |
 | PN3-project | [Apply runs only the displayed scopes and refreshes the plan in sequence](../../../features/plugin/tui/pending.feature#L59) | Shared · 13 | 17 · disabled |
-| PN3-both | [Apply runs only the displayed scopes and refreshes the plan for both scopes](../../../features/plugin/tui/pending.feature#L133) | Shared · 6 | 16 · unchanged enabled |
-| PN3-user | [Apply runs only the displayed scopes and refreshes the plan for one scope](../../../features/plugin/tui/pending.feature#L176) | Shared · 6 | 16 · disabled |
-| PN4 | [Pending rows never select changes](../../../features/plugin/tui/pending.feature#L220) | Shared · 8 | 12 · write on cancel |
-| PN9-page | [Pending scrolls a complete inert plan on one page](../../../features/plugin/tui/pending.feature#L244) | Shared · 9 | 14 · write on cancel |
-| PN9-scroll | [Pending scrolls a complete inert plan across pages](../../../features/plugin/tui/pending.feature#L272) | Shared · 19 | 10 · wrong range |
-| PN10-held | [Pending explains a blocked plan without Apply for a held move](../../../features/plugin/tui/pending.feature#L364) | Pi · 1 | 9 · lost row |
-| PN10-base | [Pending explains a blocked plan without Apply for a missing base file](../../../features/plugin/tui/pending.feature#L387) | Pi · 1 | 9 · lost row |
-| PN10-invalid | [Pending explains a blocked plan without Apply for an invalid layer](../../../features/plugin/tui/pending.feature#L408) | Pi · 1 | 9 · lost row |
-| PN10-record | [Pending explains a blocked plan without Apply for an unreadable record](../../../features/plugin/tui/pending.feature#L430) | Pi · 1 | 9 · lost row |
-| PN10-retained | [Pending explains a blocked plan without Apply for a retained workflow](../../../features/plugin/tui/pending.feature#L451) | Pi · 1 | 5 · lost row |
-| PN11-project | [Pending keeps diagnostics beside actionable work in Project](../../../features/plugin/tui/pending.feature#L464) | Pi · 1 | 16 · write on cancel |
-| PN11-user | [Pending keeps diagnostics beside actionable work in User](../../../features/plugin/tui/pending.feature#L503) | Pi · 1 | 16 · write on cancel |
-| PN12-add | [Pending includes marketplace changes without plugin rows for an addition](../../../features/plugin/tui/pending.feature#L542) | Pi · 3 | 6 · lost row |
-| PN12-remove | [Pending includes marketplace changes without plugin rows for a removal](../../../features/plugin/tui/pending.feature#L558) | Pi · 3 | 7 · lost row |
-| PN13-extra | [Apply stops for a changed destructive plan after an extra disable](../../../features/plugin/tui/pending.feature#L576) | Shared · 4 | 13 · disabled |
-| PN13-swap | [Apply stops for a changed destructive plan after a swapped target](../../../features/plugin/tui/pending.feature#L612) | Shared · 4 | 13 · disabled |
-| PN13-scope | [Apply stops for a changed destructive plan in another scope](../../../features/plugin/tui/pending.feature#L648) | Shared · 4 | 16 · disabled |
-| PN14 | [Apply preserves a completed scope after a failure](../../../features/plugin/tui/pending.feature#L683) | Shared · 4 | 15 · unchanged enabled |
-| PN15-version | [Apply keeps a matching version and converges an eligible move](../../../features/plugin/tui/pending.feature#L720) | Pi · 1 | 13 · wider update |
-| PN16 | [Apply changes no activation for a marketplace alone](../../../features/plugin/tui/pending.feature#L754) | Pi · 3 | 11 · false reload |
-| PN13-holder | [Apply stops for a changed destructive plan with a new marketplace holder](../../../features/plugin/tui/pending.feature#L785) | Pi · 1 | 21 · write on cancel |
-| PN13-dependent | [Apply stops for a changed destructive plan with a new dependent](../../../features/plugin/tui/pending.feature#L827) | Pi · 1 | 19 · write on cancel |
-| PN15-config | [Apply keeps a matching plugin and installs a required option without opening Configure](../../../features/plugin/tui/pending.feature#L862) | Pi · 4 | 13 · lost result |
-| PN18 | [Closing during Apply keeps one result](../../../features/plugin/tui/pending.feature#L902) | Shared · 4 | 21 · duplicate result |
-| PN19-install | [Pending reload activates the changes once for a new plugin](../../../features/plugin/tui/pending.feature#L939) | Shared · 5 | 18 · false reload |
-| PN19-busy | [Pending reload activates the changes once after a busy session](../../../features/plugin/tui/pending.feature#L978) | Shared · 5 | 18 · lost notice |
-| PN17-failure | [Apply Retry returns to the unfinished scope for review after a failure](../../../features/plugin/tui/pending.feature#L1033) | Shared · 4 | 24 · unchanged enabled |
-| PN17-removal | [Apply Retry returns to the unfinished scope for review with newly destructive work](../../../features/plugin/tui/pending.feature#L1079) | Shared · 4 | 21 · disabled |
-| PN17-done | [Apply Retry returns to the unfinished scope for review when the work is already done](../../../features/plugin/tui/pending.feature#L1127) | Shared · 4 | 18 · lost focus |
+| PN3-fast | [Apply waits until the browser displays the selected scope](../../../features/plugin/tui/pending.feature#L133) | Pi · 3 | 8 · wrong scope |
+| PN3-both | [Apply runs only the displayed scopes and refreshes the plan for both scopes](../../../features/plugin/tui/pending.feature#L155) | Shared · 6 | 16 · unchanged enabled |
+| PN3-user | [Apply runs only the displayed scopes and refreshes the plan for one scope](../../../features/plugin/tui/pending.feature#L198) | Shared · 6 | 16 · disabled |
+| PN4 | [Pending rows never select changes](../../../features/plugin/tui/pending.feature#L242) | Shared · 8 | 12 · write on cancel |
+| PN9-page | [Pending scrolls a complete inert plan on one page](../../../features/plugin/tui/pending.feature#L266) | Shared · 9 | 14 · write on cancel |
+| PN9-scroll | [Pending scrolls a complete inert plan across pages](../../../features/plugin/tui/pending.feature#L294) | Shared · 19 | 10 · wrong range |
+| PN10-held | [Pending explains a blocked plan without Apply for a held move](../../../features/plugin/tui/pending.feature#L386) | Pi · 1 | 9 · lost row |
+| PN10-base | [Pending explains a blocked plan without Apply for a missing base file](../../../features/plugin/tui/pending.feature#L409) | Pi · 1 | 9 · lost row |
+| PN10-invalid | [Pending explains a blocked plan without Apply for an invalid layer](../../../features/plugin/tui/pending.feature#L430) | Pi · 1 | 9 · lost row |
+| PN10-record | [Pending explains a blocked plan without Apply for an unreadable record](../../../features/plugin/tui/pending.feature#L452) | Pi · 1 | 9 · lost row |
+| PN10-retained | [Pending explains a blocked plan without Apply for a retained workflow](../../../features/plugin/tui/pending.feature#L473) | Pi · 1 | 5 · lost row |
+| PN11-project | [Pending keeps diagnostics beside actionable work in Project](../../../features/plugin/tui/pending.feature#L486) | Pi · 1 | 16 · write on cancel |
+| PN11-user | [Pending keeps diagnostics beside actionable work in User](../../../features/plugin/tui/pending.feature#L525) | Pi · 1 | 16 · write on cancel |
+| PN12-add | [Pending includes marketplace changes without plugin rows for an addition](../../../features/plugin/tui/pending.feature#L564) | Pi · 3 | 6 · lost row |
+| PN12-remove | [Pending includes marketplace changes without plugin rows for a removal](../../../features/plugin/tui/pending.feature#L580) | Pi · 3 | 7 · lost row |
+| PN13-layer | [Apply stops when a disable moves from Base to Local](../../../features/plugin/tui/pending.feature#L598) | Shared · 4 | 13 · disabled |
+| PN13-extra | [Apply stops for a changed destructive plan after an extra disable](../../../features/plugin/tui/pending.feature#L632) | Shared · 4 | 13 · disabled |
+| PN13-swap | [Apply stops for a changed destructive plan after a swapped target](../../../features/plugin/tui/pending.feature#L668) | Shared · 4 | 13 · disabled |
+| PN13-scope | [Apply stops for a changed destructive plan in another scope](../../../features/plugin/tui/pending.feature#L704) | Shared · 4 | 16 · disabled |
+| PN14 | [Apply preserves a completed scope after a failure](../../../features/plugin/tui/pending.feature#L739) | Shared · 4 | 15 · unchanged enabled |
+| PN15-version | [Apply keeps a matching version and converges an eligible move](../../../features/plugin/tui/pending.feature#L776) | Pi · 1 | 13 · wider update |
+| PN16 | [Apply changes no activation for a marketplace alone](../../../features/plugin/tui/pending.feature#L810) | Pi · 3 | 11 · false reload |
+| PN12-open | [Apply closes an open marketplace when it removes the record](../../../features/plugin/tui/pending.feature#L841) | Pi · 3 | 10 · lost row |
+| PN13-holder | [Apply stops for a changed destructive plan with a new marketplace holder](../../../features/plugin/tui/pending.feature#L860) | Pi · 1 | 22 · write on cancel |
+| PN13-dependent | [Apply stops for a changed destructive plan with a new dependent](../../../features/plugin/tui/pending.feature#L903) | Pi · 1 | 20 · write on cancel |
+| PN15-config | [Apply keeps a matching plugin and installs a required option without opening Configure](../../../features/plugin/tui/pending.feature#L939) | Pi · 4 | 13 · lost result |
+| PN18 | [Closing during Apply keeps one result](../../../features/plugin/tui/pending.feature#L979) | Shared · 4 | 21 · duplicate result |
+| PN19-install | [Pending reload activates the changes once for a new plugin](../../../features/plugin/tui/pending.feature#L1016) | Shared · 5 | 18 · false reload |
+| PN19-busy | [Pending reload activates the changes once after a busy session](../../../features/plugin/tui/pending.feature#L1055) | Shared · 5 | 18 · lost notice |
+| PN17-failure | [Apply Retry returns to the unfinished scope for review after a failure](../../../features/plugin/tui/pending.feature#L1110) | Shared · 4 | 24 · unchanged enabled |
+| PN17-removal | [Apply Retry returns to the unfinished scope for review with newly destructive work](../../../features/plugin/tui/pending.feature#L1156) | Shared · 4 | 21 · disabled |
+| PN17-done | [Apply Retry returns to the unfinished scope for review when the work is already done](../../../features/plugin/tui/pending.feature#L1204) | Shared · 4 | 18 · lost focus |
 
 ### plugin-info.feature
 

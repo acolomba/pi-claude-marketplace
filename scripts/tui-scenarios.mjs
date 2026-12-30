@@ -477,7 +477,7 @@ function installDependencies({ plugins, installations }, record, offer, offered)
 }
 
 const pendingScenario =
-  /^Pending (?:ignores Browse|is empty|rows never|scrolls a complete|reload activates)|^Apply (?:runs only the displayed|stops for|preserves a completed|Retry)|^Closing during Apply/u;
+  /^Pending (?:ignores Browse|is empty|rows never|scrolls a complete|reload activates)|^Apply (?:runs only the displayed|stops for|stops when a disable|preserves a completed|Retry)|^Closing during Apply/u;
 
 function readAutoapply(fixture, step, title) {
   const config = /^a config in scope (user|project) and layer (base|local), with this text:$/.exec(
@@ -925,6 +925,10 @@ async function replay(Browser, example, ansiPalette) {
 // From these steps on, only Pi can run the scenario. The pin has a Help page and
 // no typed command.
 const firstOnlyInPi = new Map([
+  [
+    "Apply stops when a disable moves from Base to Local",
+    "a config in scope project and layer local, with these plugins:",
+  ],
   [
     "Apply stops for a changed destructive plan after an extra disable",
     "a config in scope project and layer base, with these plugins:",
@@ -2115,6 +2119,10 @@ async function replayEntry(Browser, fixture, size, steps, setup, palette) {
 // These scenarios need Pi's own modes, files, processes or errors. The
 // prototype models none of them.
 const onlyInPi = new Set([
+  "Apply waits until the browser displays the selected scope",
+  "Apply closes an open marketplace when it removes the record",
+  "A failed Autoapply message drops Retry when the file already matches",
+  "Inherit preserves a Base edit made during the save",
   "Apply keeps a matching version and converges an eligible move",
   "Apply changes no activation for a marketplace alone",
   "Apply stops for a changed destructive plan with a new marketplace holder",

@@ -131,3 +131,9 @@ None -- no security-relevant surface outside the plan's `<threat_model>` was int
 ## Self-Check: PASSED
 
 Both new files and all three task commits were present. The coverage check accepted all four entries with no errors. All 210 linked feature titles match their source lines. Both guides use the same new commands and inline code.
+
+## Review follow-up
+
+The [seven review examples](07-CASES.md#review-follow-up) cover the five additions and both changed dependency checks after the fixes merged at `aaac55249`. CR-05 belongs in the TUI ledger because Inherit saves through the browser. The cases check consent after a scope or layer change, closing a removed marketplace, displaying affected dependents, keeping a concurrent Base edit and retiring Retry.
+
+The adapter controls failed at all seven nominated assertions. The clean run passed all 126 steps. The seven paired prefixes matched 21 transitions. Both self-tests and the recorded audit passed. The registry now has 590 production cases, with 588 under adapter and 25 under builtin. The full comparison expects 9,224 folders, including 16 restored siblings. The original task metrics above cover the three plan commits before this follow-up. The orchestrator owns the fresh unfiltered reports and complete matrix.

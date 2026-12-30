@@ -97,6 +97,12 @@ async function changeDeclaration(root, text, fault) {
   const [file] = text.match(/claude-plugins(?:\.local)?\.json/u);
   const target = path.join(root, file);
   const config = await json(target);
+  if (fault === "lost Base edit") {
+    assert.equal(config.future, "keep");
+    delete config.future;
+    return replace(target, config);
+  }
+
   if (fault === "lost adopted marketplace" || fault === "unexpected enabled field") {
     assert.deepEqual(config.plugins["app@tools"], {});
     const changed = structuredClone(config);
@@ -479,6 +485,7 @@ const rowFaults = {
     assert.ok(row >= 0, "no result names two versions");
     return lines.with(row, lines[row].replace(step, ""));
   },
+  "stale retry": (lines) => lines.map((line) => line.replace("Dismiss message", "Retry")),
   "lost retry": (lines) => {
     const row = lines.findIndex((line) => line.slice(4) === "Retry");
     assert.ok(row >= 0, "no message offers Retry");
@@ -547,6 +554,7 @@ function alterRows(lines, fault) {
     case "wrong scope":
       return result.map((line) =>
         line
+          .replace("Apply Project changes", "Apply User changes")
           .replace("User (all projects)", "Project (this repository)")
           .replace("too.  [project]", "too.  [user]")
           .replace("Fetched ghp in Project", "Fetched ghp in User")
@@ -868,6 +876,14 @@ async function visitGitHost({ gitHost }) {
   await once(answer, "end");
 }
 
+const declarationFaults = new Set([
+  "lost Base edit",
+  "lost adopted marketplace",
+  "unexpected enabled field",
+  "lost declaration",
+  "wrong layer",
+]);
+
 const recordFaults = new Set([
   "disabled",
   "changed sibling",
@@ -882,6 +898,10 @@ const recordFaults = new Set([
 
 async function inject(world, fault, text) {
   const root = world.scopeRoot(text.includes("user scope") ? "user" : "project");
+  if (declarationFaults.has(fault)) {
+    return changeDeclaration(root, text, fault);
+  }
+
   if (recordFaults.has(fault)) {
     return changeRecord(root, fault);
   }
@@ -922,11 +942,6 @@ async function inject(world, fault, text) {
       return replace(path.join(root, "claude-plugins.json"), {
         plugins: { "unexpected@tools": {} },
       });
-    case "lost adopted marketplace":
-    case "unexpected enabled field":
-    case "lost declaration":
-    case "wrong layer":
-      return changeDeclaration(root, text, fault);
     default:
       return alterScreen(world, fault, text);
   }
