@@ -124,6 +124,7 @@ Feature: Agent source fields
         warnings: []
       ---
 
+      <!-- pi-claude-marketplace:user:pi-claude-marketplace-demo-review -->
       Review the file.
       """
 
@@ -196,8 +197,15 @@ Feature: Agent source fields
       | demo | 1.0.0   |
       | book | 1.0.0   |
     Given the published plugin "demo" of the marketplace "fixtures" has these agents:
-      | file      | description    | skills                        | body             |
-      | review.md | Reviews files. | book:missing, book:blank, book:book-skill | Review the file. |
+      | file      | description    | skills                                                                                                     | body             |
+      | review.md | Reviews files. | book:missing, book:blank, book:book-skill, demo-skill, book:book-skill, book:second, demo:demo-skill, last | Review the file. |
+    Given the published plugin "demo" of the marketplace "fixtures" has the file "skills/last/SKILL.md" with this text:
+      """
+      ---
+      description: Explains the last rule.
+      ---
+      Last rule.
+      """
     Given the marketplace "fixtures" is added to the user scope
     Given the user has run "/claude:plugin install demo@fixtures --scope user"
     Given the user has run "/claude:plugin install book@fixtures --scope user"
@@ -212,6 +220,13 @@ Feature: Agent source fields
       ---
       Only a fallback description.
       """
+    Given the published plugin "book" of the marketplace "fixtures" has the file "skills/second/SKILL.md" with this text:
+      """
+      ---
+      description: Explains the second rule.
+      ---
+      Second rule.
+      """
     Given the user has run "/claude:plugin update book@fixtures --scope user"
     Given the user has reloaded pi
     Given the scripted model plays these steps:
@@ -221,8 +236,11 @@ Feature: Agent source fields
       | Done.       |          |                                                            |
     When the user prompts "Ask for a review."
     Then the agent's model call 2 has these preloaded skills and their first lines:
-      | directory                                                    | first line     |
-      | {agent dir}/pi-claude-marketplace/resources/skills/book-skill | Version 1.1.0. |
+      | directory                                                     | first line     |
+      | {agent dir}/pi-claude-marketplace/resources/skills/book-skill  | Version 1.1.0. |
+      | {agent dir}/pi-claude-marketplace/resources/skills/demo-skill  | Version 1.0.0. |
+      | {agent dir}/pi-claude-marketplace/resources/skills/book-second | Second rule.   |
+      | {agent dir}/pi-claude-marketplace/resources/skills/demo-last   | Last rule.     |
     Then the model receives these calls:
       | call | role        | text                                                                          |
       | 1    | user        | Ask for a review.                                                             |

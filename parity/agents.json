@@ -188,12 +188,19 @@
     {
       "id": "agent.behavior.deny-one-mcp-server",
       "capability": "Takes all tools of one MCP server away from an agent whose `disallowedTools` holds `mcp__<server>`, also when the agent has no `tools` list.",
-      "state": "shipped",
+      "state": "shipped-with-limit",
       "scenarios": [
-        "features/mcp-server/agent-grants.feature :: An agent without a tools list excludes a whole denied server under <implementation>"
+        "features/mcp-server/agent-grants.feature :: An agent without a tools list excludes a whole denied server under <implementation>",
+        "features/mcp-server/agent-grants.feature :: A background agent can use its own server through the gateway when it denies another plugin's server (PAGT-04)"
       ],
       "claudeCode": "2.1.358",
-      "source": "https://code.claude.com/docs/en/sub-agents#restrict-which-tools-a-subagent-can-use"
+      "source": "https://code.claude.com/docs/en/sub-agents#restrict-which-tools-a-subagent-can-use",
+      "limits": [
+        {
+          "text": "On the adapter a call through the shared gateway must name an allowed server. A truncated or overlapping direct tool prefix can exclude similarly named tools.",
+          "requirement": "PLDG-07"
+        }
+      ]
     },
     {
       "id": "agent.behavior.empty-tool-list",
@@ -582,7 +589,8 @@
       "capability": "Shortens the conversation of the agent earlier, when it reaches this number of tokens. The least value is 100,000.",
       "state": "shipped-with-limit",
       "scenarios": [
-        "features/agent/limits.feature :: An agent keeps its compaction window and prompt cache lifetime"
+        "features/agent/limits.feature :: An agent keeps its compaction window and prompt cache lifetime",
+        "features/agent/limits.feature :: Only the child with autoCompactWindow and cacheTtl set compacts early and extends its cache"
       ],
       "limits": [
         {
@@ -658,7 +666,8 @@
       "capability": "Holds the settings of an agent that Claude Code is still trying out. A plugin can use one of them, `cacheTtl`.",
       "state": "shipped",
       "scenarios": [
-        "features/agent/limits.feature :: An agent keeps its compaction window and prompt cache lifetime"
+        "features/agent/limits.feature :: An agent keeps its compaction window and prompt cache lifetime",
+        "features/agent/limits.feature :: Only the child with autoCompactWindow and cacheTtl set compacts early and extends its cache"
       ],
       "claudeCode": "2.1.358",
       "source": "https://code.claude.com/docs/en/sub-agents#supported-frontmatter-fields"
@@ -668,7 +677,8 @@
       "capability": "Sets how long the prompt cache of the agent lives, `5m` or `1h`.",
       "state": "shipped-with-limit",
       "scenarios": [
-        "features/agent/limits.feature :: An agent keeps its compaction window and prompt cache lifetime"
+        "features/agent/limits.feature :: An agent keeps its compaction window and prompt cache lifetime",
+        "features/agent/limits.feature :: Only the child with autoCompactWindow and cacheTtl set compacts early and extends its cache"
       ],
       "limits": [
         {

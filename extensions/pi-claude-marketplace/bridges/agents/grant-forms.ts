@@ -26,6 +26,7 @@ import { storedGrantForms } from "../../persistence/agents-index-io.ts";
 
 import { convertAgent } from "./convert.ts";
 import { memoryGrantForm } from "./memory-grants.ts";
+import { stagedOptionBody } from "./option-body.ts";
 
 import type { McpImplementationId } from "../../domain/mcp-implementation.ts";
 import type {
@@ -71,9 +72,34 @@ export function convertAgentGrantForms(
   const memoryForm =
     fileForm === "adapter" ? memoryGrantForm(held, grantForms.memoryServers) : undefined;
   return {
-    agent,
+    agent: bindChildSettings(agent, other, input),
     recorded: storedGrantForms(fileForm, held, storedForm(other)),
     ...(memoryForm !== undefined && { memoryForm }),
+  };
+}
+
+// The companion sends the selected prompt to both kinds of child, but no
+// file path or agentScope. A grant switch replaces only the frontmatter,
+// so the same body must identify the file for either implementation.
+function bindChildSettings(
+  agent: ConvertedAgent,
+  other: ConvertedAgent,
+  input: GrantFormInput,
+): ConvertedAgent {
+  const fields =
+    /^(?:maxTurns|autoCompactWindow|cacheTtl|numericEffort|qualifiedSkills|deniedMcpServers|memory):/mu;
+  if (!fields.test(agent.frontmatter) && !fields.test(other.frontmatter)) {
+    return agent;
+  }
+
+  const scope = input.projectDir === undefined ? "user" : "project";
+  const marker = `<!-- pi-claude-marketplace:${scope}:${encodeURIComponent(agent.generatedName)} -->`;
+  const template = agent.optionBody?.template ?? agent.fileContent.slice(agent.frontmatter.length);
+  const marked = stagedOptionBody(`\n${marker}\n${template.slice(1)}`, input.options);
+  return {
+    ...agent,
+    fileContent: agent.frontmatter + marked.body,
+    ...(marked.stored !== undefined && { optionBody: marked.stored }),
   };
 }
 

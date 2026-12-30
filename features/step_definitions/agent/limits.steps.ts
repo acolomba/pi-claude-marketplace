@@ -6,8 +6,10 @@ import path from "node:path";
 
 import { type DataTable, Then, When } from "@cucumber/cucumber";
 
+import { observeMessages } from "../../lib/agent-messages.ts";
 import { FIXTURE_TIMEOUT_MS, realStarts } from "../../lib/real-subagent-child.ts";
 
+import type { ChildRequestObservation } from "../../lib/agent-messages.ts";
 import type { RealStart } from "../../lib/real-subagent-child.ts";
 import type { ScenarioWorld } from "../../support/world.ts";
 
@@ -88,5 +90,69 @@ Then(
       this.limitedForkRecords,
       /Partial result: this agent stopped at its 2-turn limit before finishing\./u,
     );
+  },
+);
+
+function observedLimits(name: string, observation: ChildRequestObservation | undefined): string[] {
+  assert.ok(observation && observation.calls >= 3, `Missing child requests for ${name}`);
+  return [name, observation.lifetime, observation.compacted ? "yes" : "no"];
+}
+
+When(
+  "two agents run the same long task with and without child limits",
+  { timeout: FIXTURE_TIMEOUT_MS },
+  async function (this: ScenarioWorld) {
+    const { git, environment } = await this.oneShotPiLaunch();
+    const messages = await observeMessages();
+    this.onRelease(messages.close);
+    const names = ["control", "limited"];
+    const limits = [
+      ["autoCompactWindow", "100000"],
+      ["experimental", "{cacheTtl: 1h}"],
+    ] as const;
+    await realStarts.run({
+      mcpProfile: this.mcpProfile,
+      piPath: git.PATH,
+      compileCache: await realpath(path.join(environment.TMPDIR, "jiti")),
+      register: (release) => {
+        this.onRelease(release);
+      },
+      messagesPort: messages.port,
+      agents: names.map((name) => ({
+        name,
+        frontmatter: [["tools", "Bash"], ...(name === "limited" ? limits : [])],
+        body: "Run the long task.",
+        calls: [],
+      })),
+      starts: Object.fromEntries(
+        names.map((name) => [
+          name,
+          {
+            calls: [
+              {
+                tool: "subagent",
+                arguments: {
+                  agent: `demo:${name}`,
+                  task: realStarts.taskText(name),
+                  async: false,
+                  model: `pg3-messages/${name}`,
+                },
+              },
+            ],
+            children: {},
+          },
+        ]),
+      ),
+    });
+    for (const name of names) {
+      this.childRequestLimits.push(observedLimits(name, messages.observations.get(name)));
+    }
+  },
+);
+
+Then(
+  "the local messages provider observes these child requests:",
+  function (this: ScenarioWorld, table: DataTable) {
+    assert.deepStrictEqual(this.childRequestLimits, table.rows());
   },
 );

@@ -258,6 +258,8 @@ export interface RealChildFixtureOptions {
   readonly asyncByDefault?: boolean;
   /** Gives the plugin's MCP server `alwaysLoad: true`, so its tools are direct ones. */
   readonly mcpAlwaysLoad?: true;
+  /** Also install this plugin with a stub server, for calls across plugins. */
+  readonly secondMcpPlugin?: string;
   /**
    * A sensitive option that the plugin declares, with the value that the
    * secrets file of the user holds for it. An argument of the plugin's MCP
@@ -287,6 +289,8 @@ export interface RealChildFixtureOptions {
   readonly mainModel?: string;
   /** The models of a second provider, `SECOND_PROVIDER`. */
   readonly secondProviderModels?: readonly string[];
+  /** A separate loopback Messages provider for the child window and cache trial. */
+  readonly messagesPort?: number;
   /** Only the main Pi loads this extension: the user's settings do not name it. */
   readonly onlyMainLoadsExtension?: true;
   /** Agent files of the user's own, as name and text, beside those of the plugin. */
@@ -802,6 +806,11 @@ async function writeWorkflowsAndUserAgents(
   }
 }
 
+// Publish and install the same plugins in the same order.
+function fixturePlugins(secondMcpPlugin?: string): string[] {
+  return secondMcpPlugin === undefined ? [PLUGIN] : [PLUGIN, secondMcpPlugin];
+}
+
 // Writes the fixture of one run: its directories, the trusted project, the
 // marketplace with the plugin, and pi-subagents' configuration.
 async function createFixture(
@@ -830,7 +839,7 @@ async function createFixture(
   await writeMarketplace(
     marketplace,
     MARKETPLACE,
-    [{ name: PLUGIN, version: "1.0.0" }],
+    fixturePlugins(options.secondMcpPlugin).map((name) => ({ name, version: "1.0.0" })),
     manifestPath,
   );
   const published = { kind: "dir", root: marketplace, source: marketplace, manifestPath } as const;
@@ -839,6 +848,10 @@ async function createFixture(
     PLUGIN,
     parseRecordingHooks(hooksTable(options.extraHooks ?? [])),
   );
+  if (options.secondMcpPlugin !== undefined) {
+    await publishStubMcpServer(published, { plugin: options.secondMcpPlugin, server: MCP_SERVER });
+  }
+
   const mcpFile = await publishStubMcpServer(published, { plugin: PLUGIN, server: MCP_SERVER });
   if (options.mcpAlwaysLoad === true) {
     const { mcpServers } = JSON.parse(await readFile(mcpFile, "utf8")) as {
@@ -927,7 +940,11 @@ function declaredModels(options: RealChildFixtureOptions): readonly string[] {
 async function writePiConfiguration(
   agentDir: string,
   origin: string,
-  { declared, second = [] }: { declared: readonly string[]; second?: readonly string[] },
+  {
+    declared,
+    second = [],
+    messagesPort,
+  }: { declared: readonly string[]; second?: readonly string[]; messagesPort?: number | undefined },
   ambient: readonly string[],
 ): Promise<void> {
   const providerAt = (prefix: string, ids: readonly string[]): object => ({
@@ -938,6 +955,16 @@ async function writePiConfiguration(
   });
   const providers = {
     [PROVIDER]: providerAt("", declared),
+    ...(messagesPort === undefined
+      ? {}
+      : {
+          "pg3-messages": {
+            baseUrl: `http://127.0.0.1:${messagesPort}`,
+            api: "anthropic-messages",
+            apiKey: DUMMY_KEY,
+            models: ["control", "limited"].map((id) => ({ id, contextWindow: 200000 })),
+          },
+        }),
     ...(second.length === 0 ? {} : { [SECOND_PROVIDER]: providerAt(SECOND_PROVIDER_PATH, second) }),
   };
   const settings = { defaultProvider: PROVIDER, defaultModel: MODEL, extensions: ambient };
@@ -1214,6 +1241,7 @@ async function withMainRun<T>(
       provider.origin,
       {
         declared: models,
+        messagesPort: options.messagesPort,
         ...(options.secondProviderModels === undefined
           ? {}
           : { second: options.secondProviderModels }),
@@ -1275,13 +1303,15 @@ async function sessionOfPi(pi: PiProcess): Promise<{ readonly id: string; readon
 async function installPlugin(
   pi: PiProcess,
   fixture: Fixture,
-  { mainModel = MODEL }: RealChildFixtureOptions,
+  { mainModel = MODEL, secondMcpPlugin }: RealChildFixtureOptions,
 ): Promise<MainSession> {
   await expectSuccess(pi, { type: "set_model", provider: PROVIDER, modelId: MODEL });
   const startup = await sessionOfPi(pi);
   for (const command of [
     `/claude:plugin marketplace add ${fixture.marketplace} --scope user`,
-    `/claude:plugin install ${PLUGIN}@${MARKETPLACE} --scope user`,
+    ...fixturePlugins(secondMcpPlugin).map(
+      (name) => `/claude:plugin install ${name}@${MARKETPLACE} --scope user`,
+    ),
   ]) {
     const severities = (await runCommandPayloads(pi, command)).map(({ severity }) => severity);
     assert.ok(!severities.includes("error"), `${command} failed: ${severities.join(", ")}`);

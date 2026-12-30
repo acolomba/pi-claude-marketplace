@@ -101,18 +101,60 @@ async function addScopePreloads(
   }
 }
 
+function isLocalHeader(entry: unknown): entry is { before: string } {
+  return (
+    typeof entry === "object" &&
+    entry !== null &&
+    "before" in entry &&
+    typeof entry.before === "string" &&
+    entry.before.startsWith("Base directory for this skill: ")
+  );
+}
+
+// Search only the original prompt so text from a foreign skill cannot move a later insertion.
+function insertPreloads(
+  prompt: string,
+  entries: readonly unknown[],
+  matches: ReadonlyMap<string, string>,
+): string {
+  const lines = "\n" + prompt + "\n";
+  const seen = new Set<string>();
+  const pending: string[] = [];
+  const sections: string[] = [];
+  let start = 0;
+  for (const entry of entries) {
+    if (typeof entry === "string") {
+      const text = matches.get(entry);
+      if (text !== undefined && !seen.has(text)) {
+        seen.add(text);
+        pending.push(text);
+      }
+    } else if (isLocalHeader(entry)) {
+      const at = lines.indexOf("\n" + entry.before + "\n", start);
+      if (at >= 0) {
+        sections.push(prompt.slice(start, at), [...pending, ""].join("\n\n"));
+        pending.length = 0;
+        start = at;
+      }
+    }
+  }
+
+  sections.push(prompt.slice(start));
+  return [sections.join(""), ...pending].join("\n\n");
+}
+
 /** Reads other plugins' skills afresh for each launch, in the order the agent names them. */
 export async function readQualifiedSkillPreloads(
   raw: unknown,
   place: AgentPlace,
-): Promise<string[]> {
-  const names = Array.isArray(raw)
-    ? raw
-        .slice(0, 32)
-        .filter((name): name is string => typeof name === "string" && name.includes(":"))
-    : [];
+  systemPrompt: string,
+): Promise<string> {
+  const entries: unknown[] = Array.isArray(raw) ? raw.slice(0, 32) : [];
+  const names = entries.filter(
+    (name): name is string => typeof name === "string" && name.includes(":"),
+  );
   if (names.length === 0) {
-    return [];
+    return systemPrompt;
   }
 
   const matches = new Map<string, string>();
@@ -121,6 +163,5 @@ export async function readQualifiedSkillPreloads(
     await addScopePreloads(locationsFor("project", place.cwd), names, matches);
   }
 
-  const texts = names.flatMap((name) => matches.get(name) ?? []);
-  return [...new Set(texts)];
+  return insertPreloads(systemPrompt, entries, matches);
 }

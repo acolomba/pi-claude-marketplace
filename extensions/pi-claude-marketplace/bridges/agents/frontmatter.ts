@@ -299,6 +299,9 @@ export interface GeneratedMemoryField {
   readonly path: string;
 }
 
+/** A foreign skill alias or the staged header that follows a group of aliases. */
+export type QualifiedSkillEntry = string | { readonly before: string };
+
 /**
  * Structured frontmatter fields for a generated agent. Identifiers
  * (name, model, tools, thinking, skills) are drawn from validated enums or
@@ -322,7 +325,7 @@ export type GeneratedFrontmatterFields = {
    */
   readonly async?: boolean;
   readonly memory?: GeneratedMemoryField;
-  readonly qualifiedSkills?: readonly string[];
+  readonly qualifiedSkills?: readonly QualifiedSkillEntry[];
   readonly numericEffort?: true;
   readonly maxTurns?: number;
   readonly autoCompactWindow?: number;

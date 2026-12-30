@@ -55,5 +55,13 @@ Feature: Agent limits
         warnings: []
       ---
 
+      <!-- pi-claude-marketplace:user:pi-claude-marketplace-demo-review -->
       Review the file.
       """
+
+  Scenario: Only the child with autoCompactWindow and cacheTtl set compacts early and extends its cache
+    When two agents run the same long task with and without child limits
+    Then the local messages provider observes these child requests:
+      | agent   | first cache lifetime | compaction |
+      | control | default              | no         |
+      | limited | 1h                   | yes        |

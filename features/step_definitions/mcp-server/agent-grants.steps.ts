@@ -17,10 +17,10 @@
 
 import assert from "node:assert/strict";
 import { randomUUID } from "node:crypto";
-import { readFile, rename, rm, stat, writeFile } from "node:fs/promises";
+import { readFile, realpath, rename, rm, stat, writeFile } from "node:fs/promises";
 import path from "node:path";
 
-import { Given, Then, When } from "@cucumber/cucumber";
+import { type DataTable, Given, Then, When } from "@cucumber/cucumber";
 
 import { mcpImplementationLaunch } from "../../lib/mcp-implementation.ts";
 import { publishMcpServerAgent } from "../../lib/mcp-server-files.ts";
@@ -29,6 +29,7 @@ import {
   readAppliedLaunchEnvironments,
   writeLaunchEnvironment,
 } from "../../lib/pi-launch-environment.ts";
+import { FIXTURE_TIMEOUT_MS, runRealSubagentChild } from "../../lib/real-subagent-child.ts";
 import { PROFILE_PI_START_TIMEOUT_MS } from "../../support/world.ts";
 
 import type { AgentGrantForm } from "../../../extensions/pi-claude-marketplace/persistence/agents-index-io.ts";
@@ -36,6 +37,7 @@ import type {
   AgentsIndex,
   AgentsIndexEntry,
 } from "../../../extensions/pi-claude-marketplace/persistence/agents-index-schema.ts";
+import type { RealChildObservation } from "../../lib/real-subagent-child.ts";
 import type { ScenarioWorld } from "../../support/world.ts";
 
 const WARNING_LEAD =
@@ -73,6 +75,7 @@ interface FileCopy {
 }
 
 interface GrantScenarioWorld extends ScenarioWorld {
+  gatewayRun?: RealChildObservation;
   grantFixture?: GrantFixture;
   /** The files of the installed MCP agent and the agents index, as the user copied them. */
   grantCopies?: readonly FileCopy[];
@@ -286,6 +289,37 @@ Given(
 );
 
 When(
+  'the background agent of "demo" denies "mcp__plugin_other_stub" and calls "other" and "demo" through the mcp gateway',
+  { timeout: FIXTURE_TIMEOUT_MS },
+  async function (this: GrantScenarioWorld) {
+    const { git, environment } = await this.oneShotPiLaunch();
+    this.gatewayRun = await runRealSubagentChild({
+      mcpProfile: this.mcpProfile,
+      piPath: git.PATH,
+      compileCache: await realpath(path.join(environment.TMPDIR, "jiti")),
+      register: (release) => {
+        this.onRelease(release);
+      },
+      secondMcpPlugin: "other",
+      agents: [
+        {
+          name: "runner",
+          frontmatter: [
+            ["background", "true"],
+            ["disallowedTools", "mcp__plugin_other_stub"],
+          ],
+          body: "Call both servers.",
+          calls: ["other", "demo"].map((plugin) => ({
+            tool: "mcp",
+            arguments: { server: `plugin_${plugin}_stub_`, tool: "echo", args: { text: plugin } },
+          })),
+        },
+      ],
+    });
+  },
+);
+
+When(
   "the user restarts pi twice with this profile's mcp implementation",
   { timeout: PROFILE_PI_START_TIMEOUT_MS * 3 },
   async function (this: GrantScenarioWorld) {
@@ -352,6 +386,25 @@ Given(
     assert.ok(copy !== undefined, "the user copied no agents index");
     assert.notStrictEqual(await readFile(copy.file, "utf8"), copy.text);
     await replaceFixtureFile(copy.file, copy.text);
+  },
+);
+
+Then(
+  'the agent gets these gateway results and only the "demo" server receives a call:',
+  function (this: GrantScenarioWorld, table: DataTable) {
+    const run = this.gatewayRun;
+    assert.ok(run);
+    const [child] = run.children;
+    assert.strictEqual(child?.mode, "background");
+    assert.ok(child.lastToolResults);
+    assert.deepStrictEqual(
+      [["result"], ...child.lastToolResults.map((text) => [text])],
+      table.raw(),
+    );
+    assert.deepStrictEqual(
+      run.stubToolCalls.map(({ plugin }) => plugin),
+      ["demo"],
+    );
   },
 );
 

@@ -1,9 +1,11 @@
 /** @fileoverview Applies an installed agent's fields inside the child that owns each model request. */
 
 import { agentContext } from "../orchestrators/agent-context.ts";
+import { runsAgentFile } from "../orchestrators/agent-models/agent-file.ts";
 import { agentGatewayRefusal } from "../orchestrators/agent-models/agent-start.ts";
 import { findInstalledAgent } from "../orchestrators/agent-models/installed-agent.ts";
 import { readQualifiedSkillPreloads } from "../orchestrators/agent-models/qualified-skills.ts";
+import { projectRootOf, readScopeSettings } from "../orchestrators/agent-models/scope-settings.ts";
 import { isForkChild, readForkLaunch, recordForkLimit } from "../orchestrators/fork/fork-launch.ts";
 import { parseFrontmatter } from "../platform/pi-api.ts";
 import { activeAgentName } from "../platform/subagent-child.ts";
@@ -52,20 +54,52 @@ function identity(
   return { name: source.backgroundAgent ?? name, fork: source.backgroundAgent !== undefined };
 }
 
+// pi-subagents trims the selected body and prefixes the active agent tag.
+// Never look for the binding inside a skill, memory note, or user instruction.
+const BINDING =
+  /^<active_agent [^\n]+\/>\n\n(<!-- pi-claude-marketplace:(user|project):([^\s]+) -->(?:\n|$))/u;
+
 async function installedFields(
   child: ChildIdentity,
   place: AgentPlace,
+  binding: RegExpExecArray | null,
 ): Promise<{ fields: Fields; generatedName?: string } | undefined> {
   if (child.fork && !child.name.includes(":")) {
     return { fields: {} };
   }
 
-  const installed = await findInstalledAgent(child.name, place);
+  const scope = binding?.[2];
+  const projectTrusted = place.projectTrusted && scope !== "user";
+  const userScope = scope === "project" ? false : undefined;
+  const installed = await findInstalledAgent(child.name, {
+    cwd: place.cwd,
+    projectTrusted,
+    userScope,
+  });
   if (installed === undefined) {
     return undefined;
   }
 
   const { row } = installed;
+  if (binding && binding[3] !== encodeURIComponent(row.generatedName)) {
+    return undefined;
+  }
+
+  if (
+    !child.fork &&
+    !runsAgentFile(row.targetPath, child.name, row.declaredName ?? child.name, {
+      projectRoot: projectTrusted ? place.cwd : undefined,
+      userScope,
+      settings: readScopeSettings(place.cwd, projectTrusted),
+    })
+  ) {
+    return undefined;
+  }
+
+  if (!binding && !child.fork) {
+    return { fields: {} };
+  }
+
   const form = row.mcpImplementation === "adapter" ? row.mcpForms.adapter : row.mcpForms.builtin;
   return {
     fields: parseFrontmatter(form.frontmatter).frontmatter,
@@ -111,9 +145,13 @@ export function registerAgentRuntime(pi: ExtensionAPI, source: ChildSource): voi
       return undefined;
     }
 
-    const place = { cwd: ctx.cwd, projectTrusted: source.projectTrusted ?? ctx.isProjectTrusted() };
     try {
-      const settings = await installedFields(child, place);
+      const trusted = source.projectTrusted ?? ctx.isProjectTrusted();
+      const root = trusted ? projectRootOf(ctx.cwd) : undefined;
+      const place = { cwd: root ?? ctx.cwd, projectTrusted: root !== undefined };
+      const { customPrompt, appendSystemPrompt } = event.systemPromptOptions;
+      const binding = BINDING.exec(customPrompt ?? "") ?? BINDING.exec(appendSystemPrompt);
+      const settings = await installedFields(child, place, binding);
       if (settings === undefined) {
         return undefined;
       }
@@ -129,11 +167,12 @@ export function registerAgentRuntime(pi: ExtensionAPI, source: ChildSource): voi
         child.name,
         settings.generatedName,
       );
-      const skills = await readQualifiedSkillPreloads(fields.qualifiedSkills, place);
-      const sections = [context, ...skills].filter((section) => section !== "");
-      return sections.length === 0
+      const marker = binding?.[1];
+      const original = marker ? event.systemPrompt.replace(marker, "") : event.systemPrompt;
+      const prompt = await readQualifiedSkillPreloads(fields.qualifiedSkills, place, original);
+      return context === "" && prompt === event.systemPrompt
         ? undefined
-        : { systemPrompt: [event.systemPrompt, ...sections].join("\n\n") };
+        : { systemPrompt: context === "" ? prompt : [prompt, context].join("\n\n") };
     } catch {
       hookDebugLog("Could not read the child agent settings.", "models");
       return undefined;
@@ -141,8 +180,20 @@ export function registerAgentRuntime(pi: ExtensionAPI, source: ChildSource): voi
   });
 
   pi.on("turn_end", (event, ctx) => {
+    const { message } = event;
+    if (
+      message.role === "assistant" &&
+      (message.stopReason === "error" || message.stopReason === "aborted")
+    ) {
+      return;
+    }
+
     turns++;
-    if (turns === fields.maxTurns && event.toolResults.length > 0) {
+    if (
+      typeof fields.maxTurns === "number" &&
+      turns >= fields.maxTurns &&
+      event.toolResults.length > 0
+    ) {
       if (launch !== undefined) {
         recordForkLimit(launch, turns);
       }

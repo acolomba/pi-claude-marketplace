@@ -3193,6 +3193,27 @@ One.
     assert.deepStrictEqual(agent.warnings, []);
   });
 
+  test("records where each group of other plugins' skills precedes a staged skill", () => {
+    // arrange
+    const preloads = new Map<string, SkillPreload>([
+      ["acme-one", { kind: "inline", text: "Base directory for this skill: /s/acme-one\n\nOne." }],
+      ["acme-two", { kind: "inline", text: "Base directory for this skill: /s/acme-two\n\nTwo." }],
+      ["acme-three", { kind: "skip", reason: "no-description" }],
+    ]);
+
+    // act
+    const agent = convertPreloadingAgent("book:a three one book:b acme:one two book:c", preloads);
+
+    // assert
+    assert.deepStrictEqual(parseFrontmatter(agent.frontmatter).frontmatter.qualifiedSkills, [
+      "book:a",
+      { before: "Base directory for this skill: /s/acme-one" },
+      "book:b",
+      { before: "Base directory for this skill: /s/acme-two" },
+      "book:c",
+    ]);
+  });
+
   for (const { reason, expectedWarning } of [
     {
       reason: "disable-model-invocation",
@@ -4024,6 +4045,53 @@ describe("convertAgent MCP grants", () => {
       assert.deepStrictEqual(agent.warnings, []);
     });
   }
+
+  test("denies the gateway and proxies of another plugin and a matching user server", () => {
+    // arrange
+    const raw = { description: "d", disallowedTools: "mcp__plugin_other_srv" };
+
+    // act
+    const agent = convertMcpAgent(raw, [], "adapter");
+
+    // assert
+    const { frontmatter } = parseFrontmatter(agent.frontmatter);
+    assert.strictEqual(frontmatter.deniedMcpServers, "plugin_other_srv,plugin_other_srv_");
+    assert.strictEqual(
+      frontmatter.excludeTools,
+      "mcp__plugin_other_srv_*,mcp__plugin_other_srv,mcp__plugin_other_srv__*,mcp__plugin_other_srv_,plugin_other_srv_*",
+    );
+  });
+
+  for (const disallowedTools of ["mcp__srv, mcp__*", "mcp__*, mcp__srv"]) {
+    test(`keeps the direct server exclusion for ${disallowedTools}`, () => {
+      // arrange
+      const raw = { description: "d", disallowedTools };
+
+      // act
+      const agent = convertMcpAgent(raw, [], "adapter");
+
+      // assert
+      const { frontmatter } = parseFrontmatter<{ excludeTools: string }>(agent.frontmatter);
+      assert.deepStrictEqual(frontmatter.excludeTools.split(",").sort(), [
+        "mcp",
+        "mcp__*",
+        "srv_*",
+      ]);
+    });
+  }
+
+  test("the built-in wildcard covers every name of an external server", () => {
+    // arrange
+    const raw = { description: "d", disallowedTools: "mcp__*, mcp__srv" };
+
+    // act
+    const agent = convertMcpAgent(raw, [], "builtin");
+
+    // assert
+    const { frontmatter } = parseFrontmatter(agent.frontmatter);
+    assert.strictEqual(frontmatter.excludeTools, "mcp,mcp__*");
+    assert.strictEqual(frontmatter.deniedMcpServers, undefined);
+  });
 
   test("keeps a denied gateway server name as text when YAML reads it as a number", () => {
     // arrange

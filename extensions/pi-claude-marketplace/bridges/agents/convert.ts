@@ -41,7 +41,11 @@ import type {
   SkillReferenceResolution,
 } from "../../domain/skill-tokens.ts";
 import type { ResolvedOptions } from "../../domain/user-config.ts";
-import type { GeneratedMemoryField, GeneratedToolsFields } from "./frontmatter.ts";
+import type {
+  GeneratedMemoryField,
+  GeneratedToolsFields,
+  QualifiedSkillEntry,
+} from "./frontmatter.ts";
 import type {
   ConvertedAgent,
   DiscoveredAgent,
@@ -308,11 +312,7 @@ function externalServer(token: string): string | undefined {
 
 // Both implementations keep 55 characters of a long tool name. The adapter
 // also registers a proxy and can offer the user's tools as server_tool.
-function serverExclusions(id: McpImplementationId, key: string, external: boolean): string[] {
-  if (id === "builtin") {
-    return [("mcp__" + foldedMcpServerKey(key) + "__").slice(0, 55) + "*"];
-  }
-
+function adapterServerExclusions(key: string): string[] {
   const proxy = adapterProxyName(key);
   const direct = ("mcp__" + key + "_").slice(0, 55);
   const names = [direct + "*", proxy];
@@ -321,11 +321,37 @@ function serverExclusions(id: McpImplementationId, key: string, external: boolea
     names.push(memory + "*");
   }
 
+  return names;
+}
+
+// A server outside this plugin can be a user entry under its literal name
+// or another plugin's server under the adapter key with a trailing underscore.
+function serverExclusions(
+  id: McpImplementationId,
+  key: string,
+  external: boolean,
+  denyAllMcp: boolean,
+): { names: string[]; gatewayKeys: string[] } {
+  if (id === "builtin") {
+    const names = denyAllMcp ? [] : [("mcp__" + foldedMcpServerKey(key) + "__").slice(0, 55) + "*"];
+    return { names, gatewayKeys: [] };
+  }
+
+  const gatewayKeys: string[] = [];
+  if (!denyAllMcp) {
+    gatewayKeys.push(key);
+    if (external && /^plugin_[^_]+_./u.test(key)) {
+      gatewayKeys.push(key + "_");
+    }
+  }
+
+  const names = gatewayKeys.flatMap(adapterServerExclusions);
+  // The wildcard covers mcp and mcp__*, but not a user's direct server_tool.
   if (external) {
     names.push((key + "_").slice(0, 55) + "*");
   }
 
-  return names;
+  return { names, gatewayKeys };
 }
 
 /**
@@ -572,7 +598,7 @@ function omittedToolMapping(
 ): OmittedToolMapping {
   const excluded: string[] = [];
   const unmapped: string[] = [];
-  const deniedMcpServers = new Set<string>();
+  const deniedMcpServers: string[] = [];
   const denyAllMcp = disallowedTokens.includes(EVERY_MCP_TOOL);
   // Skill maps to inheritSkills below, not to a Pi tool.
   const tools = disallowedTokens.filter((token) => !isSkillToken(token));
@@ -597,10 +623,12 @@ function omittedToolMapping(
     const key = match?.selector.slice("mcp:".length) ?? externalServer(token);
     if (key === undefined) {
       unmapped.push(token);
-    } else if (!denyAllMcp) {
-      excluded.push(...serverExclusions(implementation, key, match === undefined));
-      deniedMcpServers.add(key);
+      continue;
     }
+
+    const deny = serverExclusions(implementation, key, match === undefined, denyAllMcp);
+    excluded.push(...deny.names);
+    deniedMcpServers.push(...deny.gatewayKeys);
   }
 
   const warnings: string[] = [];
@@ -614,7 +642,7 @@ function omittedToolMapping(
   const excludeTools = dedupePreservingOrder(excluded);
   return {
     omitted: true,
-    deniedMcpServers: implementation === "adapter" ? [...deniedMcpServers] : [],
+    deniedMcpServers: dedupePreservingOrder(deniedMcpServers),
     excludeTools,
     dropped: [],
     warnings,
@@ -722,7 +750,7 @@ export function preloadedSkillNames(
 interface SkillsMapping {
   readonly emit: string[];
   readonly inline: string[];
-  readonly qualified: string[];
+  readonly qualified: QualifiedSkillEntry[];
   readonly warnings: string[];
 }
 
@@ -773,6 +801,11 @@ function addKnownSkill(
   if (preload === undefined) {
     mapping.emit.push(generatedName);
   } else if (preload.kind === "inline") {
+    if (typeof mapping.qualified.at(-1) === "string") {
+      // Option expansion can change body lengths. The directory header stays fixed.
+      mapping.qualified.push({ before: preload.text.split("\n", 1).join("") });
+    }
+
     mapping.inline.push(preload.text);
   } else {
     mapping.warnings.push(skippedPreloadWarning(token, preload.reason));

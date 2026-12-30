@@ -253,7 +253,9 @@ An ordinary plugin agent or fork receives Pi's global and project instructions a
 
 `autoCompactWindow` can lower the child's context window to 100,000 tokens or more. Pi reserves space for the next reply and can compact before the window fills. On Anthropic Messages requests, `experimental.cacheTtl` sets existing cache entries to five minutes (`5m`) or one hour (`1h`). An integer `effort` leaves the choice to the provider.
 
-Only the first 32 entries in `skills` count, including missing and repeated names. Use `<plugin>:<skill>` to refer to a skill of another installed plugin. The agent reads that skill at launch. A skill without a description or `when_to_use` is skipped. Reinstall plugins staged by earlier releases to distinguish generated descriptions from those a skill author wrote.
+The agent file and the agent details that pi-subagents shows can include an HTML comment with the scope and generated file name. It identifies the settings of the selected agent when two scopes share a name. The extension strips the comment from the child prompt.
+
+Only the first 32 entries in `skills` count, including missing and repeated names. Use `<plugin>:<skill>` to refer to a skill of another installed plugin. The agent reads that skill at launch and preserves the order of local and external skills. A skill without a description or `when_to_use` is skipped. Reinstall plugins staged by earlier releases to distinguish generated descriptions from those a skill author wrote.
 
 ## Fields that have no effect
 

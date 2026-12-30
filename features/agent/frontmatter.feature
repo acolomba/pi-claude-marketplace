@@ -1587,6 +1587,7 @@ Feature: Agent frontmatter
         warnings: []
       ---
 
+      <!-- pi-claude-marketplace:user:pi-claude-marketplace-demo-keeper -->
       Keep notes about the project.
       """
 
@@ -1761,6 +1762,7 @@ Feature: Agent frontmatter
         warnings: []
       ---
 
+      <!-- pi-claude-marketplace:user:pi-claude-marketplace-demo-keeper -->
       Keep notes about the project.
       """
 

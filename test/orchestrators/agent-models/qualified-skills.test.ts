@@ -63,13 +63,59 @@ test("reads the current files in request order, once per skill, with the owner's
   const names = ["book:missing", "book:two", "book:first", "book:one"];
 
   // act
-  const preloads = await readQualifiedSkillPreloads(names, { cwd, projectTrusted: false });
+  const preloads = await readQualifiedSkillPreloads(
+    names,
+    { cwd, projectTrusted: false },
+    "Review.",
+  );
 
   // assert
-  assert.deepStrictEqual(preloads, [
-    `Base directory for this skill: ${second}\n\nUse short and [sensitive option 'token' not available in skill content].`,
-    `Base directory for this skill: ${first}\n\nFirst.`,
-  ]);
+  assert.strictEqual(
+    preloads,
+    [
+      "Review.",
+      `Base directory for this skill: ${second}\n\nUse short and [sensitive option 'token' not available in skill content].`,
+      `Base directory for this skill: ${first}\n\nFirst.`,
+    ].join("\n\n"),
+  );
+});
+
+test("inserts foreign skills before local sections and appends any remaining skills", async (t) => {
+  // arrange
+  const { cwd } = await createHermeticEnvironment(t, "agent-mixed-");
+  const locations = locationsFor("user", cwd);
+  await installBook(locations, ["book-one", "book-two"]);
+  const first = await stageSkill(locations, "book-one", ["book:first", "book:one"], "First.");
+  const second = await stageSkill(locations, "book-two", ["book:two"], "Second.");
+  const local = "Base directory for this skill: /s/demo-one";
+  const prompt = `Review.\n\n${local}\n\nLocal.`;
+  const names = [
+    "book:missing",
+    "book:one",
+    { before: local },
+    "book:first",
+    "book:two",
+    { before: "Base directory for this skill: /s/removed" },
+    null,
+    {},
+    { before: false },
+    { before: "Local." },
+  ];
+
+  // act
+  const result = await readQualifiedSkillPreloads(names, { cwd, projectTrusted: false }, prompt);
+
+  // assert
+  assert.strictEqual(
+    result,
+    [
+      "Review.",
+      `Base directory for this skill: ${first}\n\nFirst.`,
+      local,
+      "Local.",
+      `Base directory for this skill: ${second}\n\nSecond.`,
+    ].join("\n\n"),
+  );
 });
 
 test("a trusted project can supply a skill that the user scope lacks", async (t) => {
@@ -81,12 +127,16 @@ test("a trusted project can supply a skill that the user scope lacks", async (t)
   const names = ["book:one"];
 
   // act
-  const trusted = await readQualifiedSkillPreloads(names, { cwd, projectTrusted: true });
-  const untrusted = await readQualifiedSkillPreloads(names, { cwd, projectTrusted: false });
+  const trusted = await readQualifiedSkillPreloads(names, { cwd, projectTrusted: true }, "Review.");
+  const untrusted = await readQualifiedSkillPreloads(
+    names,
+    { cwd, projectTrusted: false },
+    "Review.",
+  );
 
   // assert
-  assert.deepStrictEqual(trusted, [`Base directory for this skill: ${folder}\n\nLocal.`]);
-  assert.deepStrictEqual(untrusted, []);
+  assert.strictEqual(trusted, `Review.\n\nBase directory for this skill: ${folder}\n\nLocal.`);
+  assert.strictEqual(untrusted, "Review.");
 });
 
 test("ignores missing, unmarked, hidden and linked skills and claims under another plugin's name", async (t) => {
@@ -124,10 +174,14 @@ test("ignores missing, unmarked, hidden and linked skills and claims under anoth
   ];
 
   // act
-  const preloads = await readQualifiedSkillPreloads(names, { cwd, projectTrusted: false });
+  const preloads = await readQualifiedSkillPreloads(
+    names,
+    { cwd, projectTrusted: false },
+    "Review.",
+  );
 
   // assert
-  assert.deepStrictEqual(preloads, []);
+  assert.strictEqual(preloads, "Review.");
 });
 
 test("ignores a disabled plugin and an unreadable scope", async (t) => {
@@ -141,10 +195,14 @@ test("ignores a disabled plugin and an unreadable scope", async (t) => {
   await writeFile(project.stateJsonPath, "{");
 
   // act
-  const preloads = await readQualifiedSkillPreloads(["book:one"], { cwd, projectTrusted: true });
+  const preloads = await readQualifiedSkillPreloads(
+    ["book:one"],
+    { cwd, projectTrusted: true },
+    "Review.",
+  );
 
   // assert
-  assert.deepStrictEqual(preloads, []);
+  assert.strictEqual(preloads, "Review.");
 });
 
 for (const names of [undefined, [true, "plain"]]) {
@@ -153,9 +211,13 @@ for (const names of [undefined, [true, "plain"]]) {
     const { cwd } = await createHermeticEnvironment(t, "agent-no-skill-");
 
     // act
-    const preloads = await readQualifiedSkillPreloads(names, { cwd, projectTrusted: false });
+    const preloads = await readQualifiedSkillPreloads(
+      names,
+      { cwd, projectTrusted: false },
+      "Review.",
+    );
 
     // assert
-    assert.deepStrictEqual(preloads, []);
+    assert.strictEqual(preloads, "Review.");
   });
 }

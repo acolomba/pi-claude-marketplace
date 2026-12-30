@@ -441,7 +441,12 @@ test("D-RG15-01: an agent with memory whose only tool is of an sse server stores
   });
 
   // assert
-  assert.strictEqual(agent.fileContent, adapterFrontmatter + BODY);
+  assert.strictEqual(
+    agent.fileContent,
+    adapterFrontmatter +
+      "\n<!-- pi-claude-marketplace:user:pi-claude-marketplace-acme-bot -->" +
+      BODY,
+  );
   assert.deepStrictEqual(recorded, {
     mcpImplementation: "adapter",
     mcpForms: {
@@ -813,3 +818,41 @@ for (const { label, active, memoryServers } of [
     assert.strictEqual(forms.memoryForm, undefined);
   });
 }
+
+test("a project turn limit binds its generated name before option values are filled", () => {
+  // arrange
+  const input = agentInput({ description: "d", maxTurns: "3" });
+  const options = { ...resolveOptions({}), values: new Map([["mode", "fast"]]) };
+  const body = "Mode: ${user_config.mode}\n";
+  const marker = "\n<!-- pi-claude-marketplace:project:pi-claude-marketplace-acme-bot -->\n";
+
+  // act
+  const { agent } = convertAgentGrantForms(
+    { ...input, projectDir: "/project", options, discovered: { ...input.discovered, body } },
+    { active: "adapter", declaredMcpServers: {}, memoryServers: new Set() },
+  );
+
+  // assert
+  assert.strictEqual(agent.fileContent, agent.frontmatter + marker + "Mode: fast\n");
+  assert.strictEqual(agent.optionBody?.template, marker + body);
+});
+
+test("a built-in agent retains the binding for an adapter-only server deny", () => {
+  // arrange
+  const input = agentInput({ description: "d", disallowedTools: "mcp__plugin_acme_db" });
+
+  // act
+  const { agent } = convertAgentGrantForms(input, {
+    active: "builtin",
+    declaredMcpServers: { db: { command: "node" } },
+    memoryServers: new Set(),
+  });
+
+  // assert
+  assert.strictEqual(
+    agent.fileContent,
+    agent.frontmatter +
+      "\n<!-- pi-claude-marketplace:user:pi-claude-marketplace-acme-bot -->" +
+      BODY,
+  );
+});
