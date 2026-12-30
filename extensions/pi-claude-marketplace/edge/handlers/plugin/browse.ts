@@ -173,7 +173,12 @@ function reconcileLines({ presentation, text }: TuiPresentation, review?: Pendin
   }
 
   const rows = presentation.marketplaces.flatMap((block) => {
-    const lines = block.plugins.map((row) => reconcileRow(row, block.name, review));
+    const lines = block.plugins.flatMap((row) => [
+      reconcileRow(row, block.name, review),
+      ...(row.failure?.rollbackPartial ?? []).map(
+        ({ phase }) => "Rollback failed for " + phase + ".",
+      ),
+    ]);
     if (block.status) {
       const reason = "reasons" in block ? " (" + block.reasons.join(", ") + ")" : "";
       lines.unshift(
@@ -181,9 +186,32 @@ function reconcileLines({ presentation, text }: TuiPresentation, review?: Pendin
       );
     }
 
-    return lines;
+    return presentation.kind === "reconcile-applied-cascade"
+      ? lines.map((line) => line + " [" + block.scope + "]")
+      : lines;
   });
   return [...rows, ...(presentation.kind === "cascade" ? advisories(presentation) : [])];
+}
+
+/** An earlier successful change can precede the refusal in the same command. */
+function applyFailure(item: TuiPresentation): string | undefined {
+  const { presentation } = item;
+  if (presentation.kind !== "reconcile-applied-cascade") {
+    return item.text && shownText(item.text);
+  }
+
+  const failures = presentation.marketplaces.flatMap((block) => {
+    const row = block.plugins.find((plugin) => plugin.severity === "error");
+    const suffix = " [" + block.scope + "]";
+    if (row) {
+      return [shownText(reconcileRow(row, block.name)) + suffix];
+    }
+
+    return block.status === "failed"
+      ? [shownText("Failed marketplace " + block.name) + suffix]
+      : [];
+  });
+  return failures[0];
 }
 
 function advisories(report: {
@@ -1507,23 +1535,21 @@ export function makeBrowseHandler(
         }
       }
 
-      const result = { stopped: false };
+      let stopped: Scope | undefined;
       const handler: SubcommandHandler = (input, context, derived, view) =>
         handlers.pluginApply(input, context, derived, view, {
           scopes,
-          onReviewNeeded: () => {
-            result.stopped = true;
+          onReviewNeeded: (scope) => {
+            stopped = scope;
           },
         });
       const items = await captureTuiPresentations(ctx, run, (derived) =>
         runThroughGates({ commandId: "plugin apply", handler, args }, ctx, derived),
       );
       const lines = items.flatMap((item) => reconcileLines(item)).map(shownText);
-      const isError =
-        result.stopped ||
-        !items.some((item) => item.isOutcome) ||
-        items.some((item) => item.severity === "error");
-      if (result.stopped) {
+      const error = items.find((item) => item.severity === "error");
+      const isError = !!stopped || !items.some((item) => item.isOutcome) || !!error;
+      if (stopped && !error) {
         lines.unshift(changed);
       }
 
@@ -1532,6 +1558,7 @@ export function makeBrowseHandler(
         reload: needsReload(items),
         isError,
         warning: items.some((item) => item.severity === "warning"),
+        failure: error && applyFailure(error),
       };
     }
 

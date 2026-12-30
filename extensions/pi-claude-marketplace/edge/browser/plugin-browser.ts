@@ -445,6 +445,7 @@ export interface PluginBrowserOptions {
     readonly lines: readonly string[];
     readonly isError: boolean;
     readonly warning?: boolean;
+    readonly failure?: string | undefined;
     readonly reload: boolean;
   }>;
   readonly readAutoapply: () => Promise<AutoapplySettings | string>;
@@ -3264,7 +3265,7 @@ export class PluginBrowser {
       const where = scope ? caption(scope) + " scope" : "both scopes";
       let text = "Applied the changes of " + where + ".";
       if (outcome.isError || outcome.warning) {
-        text = (outcome.lines[0] ?? "Apply failed.") + " See Messages.";
+        text = (outcome.failure ?? outcome.lines[0] ?? "Apply failed.") + " See Messages.";
       }
 
       if (outcome.reload) {
@@ -5528,8 +5529,8 @@ export class PluginBrowser {
         ? " in " + caption(this.scope) + " scope"
         : "";
     const note = this.options.session.reloadDue ? "" : " Configuration edits appear here.";
-    return proseRows("No pending changes" + where + "." + note, this.width - 9).map(
-      (line) => "  " + this.muted("  " + line),
+    return proseRows("No pending changes" + where + "." + note, this.width - 9).map((line) =>
+      this.options.session.reloadDue ? "    " + line : "  " + this.muted("  " + line),
     );
   }
   private autoapplyRows(page: AutoapplyPage): Line[] {

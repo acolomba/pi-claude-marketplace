@@ -395,7 +395,7 @@ function readEnabledLayers(fixture, step, title) {
     /^a config in scope (project|user) and layer (base|local), with these plugins:$/u.exec(
       step.text,
     );
-  if (!config || fixture.installations.length === 0) {
+  if (!config || (!pendingScenario.test(title) && fixture.installations.length === 0)) {
     return;
   }
 
@@ -477,7 +477,7 @@ function installDependencies({ plugins, installations }, record, offer, offered)
 }
 
 const pendingScenario =
-  /^Pending (?:ignores Browse|is empty|rows never|scrolls a complete)|^Apply runs only the displayed/u;
+  /^Pending (?:ignores Browse|is empty|rows never|scrolls a complete|reload activates)|^Apply (?:runs only the displayed|stops for|preserves a completed|Retry)|^Closing during Apply/u;
 
 function readAutoapply(fixture, step, title) {
   const config = /^a config in scope (user|project) and layer (base|local), with this text:$/.exec(
@@ -925,6 +925,46 @@ async function replay(Browser, example, ansiPalette) {
 // From these steps on, only Pi can run the scenario. The pin has a Help page and
 // no typed command.
 const firstOnlyInPi = new Map([
+  [
+    "Apply stops for a changed destructive plan after an extra disable",
+    "a config in scope project and layer base, with these plugins:",
+  ],
+  [
+    "Apply stops for a changed destructive plan after a swapped target",
+    "a config in scope project and layer base, with these plugins:",
+  ],
+  [
+    "Apply stops for a changed destructive plan in another scope",
+    "a config in scope user and layer base, with these plugins:",
+  ],
+  [
+    "Apply preserves a completed scope after a failure",
+    "another process holds the state lock of the user scope",
+  ],
+  [
+    "Closing during Apply keeps one result",
+    "the user confirms while the configuration read is pending",
+  ],
+  [
+    "Pending reload activates the changes once for a new plugin",
+    'the user presses "Ctrl+R" in the plugin browser, which reloads pi',
+  ],
+  [
+    "Pending reload activates the changes once after a busy session",
+    'the user presses "Ctrl+R" in the plugin browser, which pi refuses with this message:',
+  ],
+  [
+    "Apply Retry returns to the unfinished scope for review after a failure",
+    "another process holds the state lock of the user scope",
+  ],
+  [
+    "Apply Retry returns to the unfinished scope for review with newly destructive work",
+    "another process holds the state lock of the user scope",
+  ],
+  [
+    "Apply Retry returns to the unfinished scope for review when the work is already done",
+    "another process holds the state lock of the user scope",
+  ],
   ["Autoapply changes only the clicked cell", "the git host receives no request"],
   ["Autoapply ignores a canceled or misplaced click", "the git host receives no request"],
   [
@@ -2075,6 +2115,11 @@ async function replayEntry(Browser, fixture, size, steps, setup, palette) {
 // These scenarios need Pi's own modes, files, processes or errors. The
 // prototype models none of them.
 const onlyInPi = new Set([
+  "Apply keeps a matching version and converges an eligible move",
+  "Apply changes no activation for a marketplace alone",
+  "Apply stops for a changed destructive plan with a new marketplace holder",
+  "Apply stops for a changed destructive plan with a new dependent",
+  "Apply keeps a matching plugin and installs a required option without opening Configure",
   "Pending explains a blocked plan without Apply for a held move",
   "Pending explains a blocked plan without Apply for a missing base file",
   "Pending explains a blocked plan without Apply for an invalid layer",
