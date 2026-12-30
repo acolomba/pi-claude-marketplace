@@ -65,6 +65,7 @@ Feature: Plugin TUI reload now
     Given the browser terminal loads the plugin registry probe
     Given the running pi has no skill "app-skill"
     Given the user has run "/claude:plugin install app@tools --scope project"
+    Given both scopes' declarations and staged files are remembered
     When the user opens the plugin picker with "/claude:plugin browse" in pi's terminal
     When the user presses "Left" in the plugin browser
     Then the plugin browser has no search field
@@ -72,6 +73,8 @@ Feature: Plugin TUI reload now
       """
       ❯ Autoapply
       Effective: Off · default
+      Import
+      Add marketplaces and plugins from Claude Code
       Reload now
       Reload Pi even when no plugin changes are pending
       """
@@ -87,9 +90,12 @@ Feature: Plugin TUI reload now
     When the user presses "Shift+Tab" in the plugin browser
     Then the plugin browser marks the row "Autoapply"
     When the user presses "Down" in the plugin browser
+    Then the plugin browser marks the row "Import"
+    When the user presses "Down" in the plugin browser
     Then the plugin browser marks the row "Reload now"
     When the user presses "Enter" in the plugin browser, which reloads pi
     Then the plugin picker is closed without a duplicate notice
+    Then both scopes' declarations and staged files are unchanged
     Then the running pi has the skill "app-skill"
 
   Scenario: A refused reload keeps the notice and says what to do

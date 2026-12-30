@@ -4285,7 +4285,7 @@ cases.push(
   route(
     "AA7",
     repository,
-    "X Left Enter Down Right Space Back Down Exit",
+    "X Left Enter Down Right Space Back Down Down Exit",
     "Only Pi applies the pending installation at reload.",
   ),
   route(
@@ -4345,7 +4345,7 @@ cases.push(
     "X Left",
     ignored("Ctrl+R"),
     { ...typed("app"), unchanged: true },
-    "Right Shift+Tab Down Exit",
+    "Right Shift+Tab Down Down Exit",
   ]),
   route("Z4-busy", installedRepository, "X Right Enter Enter Back Exit"),
   route(
@@ -4426,7 +4426,7 @@ cases.push(
   route(
     "W2-busy",
     catalog(resultMarkets, [app, lib, kitOfSpare], [held(user, false, kitOfSpare)]),
-    "X Right Space Left Enter Enter Enter Back Enter Down Back Right Right Right Right Right Down Exit",
+    "X Right Space Left Enter Enter Enter Back Enter Down Back Right Right Right Right Right Down Down Exit",
     "Only Pi can hold an installation open and refuse a second action on Pending and Settings.",
   ),
   route("W3-late", catalog([tools(project)], [app, lib, lintOffer]), [
@@ -5896,7 +5896,7 @@ const branches = [
   [
     "search",
     "An empty search field passes the tab keys to the tabs",
-    [["N3", [], 9, "lost focus"]],
+    [["N3", [], 10, "lost focus"]],
   ],
   ["search", "Escape clears the search before it closes the browser", [["N9", [], 19, "lost row"]]],
   ["search", "A resize keeps the search text and the caret", [["N14", [], 9, "wrong caret"]]],
@@ -6973,7 +6973,7 @@ const branches = [
   [
     "reload-now",
     "Settings offers Reload now when nothing has changed",
-    [["Z3-settings", [], 10, "lost row"]],
+    [["Z3-settings", [], 11, "lost row"]],
   ],
   [
     "reload-now",
@@ -7170,7 +7170,7 @@ const branches = [
   [
     "operations",
     "A browser that opens during an installation says what still runs",
-    [["W9-reopen", [], 20, "lost result"]],
+    [["W9-reopen", [], 21, "lost result"]],
   ],
   [
     "operations",

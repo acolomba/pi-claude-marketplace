@@ -438,6 +438,7 @@ Feature: Plugin TUI search
       | lint | 1.0.0   |
     Given the marketplace "tools" is added to the project scope
     Given the user has run "/claude:plugin install app@tools --scope project"
+    Given both scopes' declarations and staged files are remembered
     When the user opens the plugin picker with "/claude:plugin browse" in pi's terminal
     When the user types "/" in the plugin browser
     When the user presses "Right" in the plugin browser
@@ -472,7 +473,15 @@ Feature: Plugin TUI search
     Then the plugin browser marks the row "○ lib (available)  @tools  [project]"
     When the user presses "Shift+Tab" in the plugin browser
     Then the plugin browser has no search field
-    Then the plugin browser marks the row "Autoapply"
+    Then the plugin browser shows these rows:
+      """
+      ❯ Autoapply
+      Effective: Off · default
+      Import
+      Add marketplaces and plugins from Claude Code
+      Reload now
+      Reload Pi even when no plugin changes are pending
+      """
     When the user presses "Shift+Tab" in the plugin browser
     Then the plugin browser shows these rows:
       """
@@ -487,6 +496,7 @@ Feature: Plugin TUI search
     Then the search field keeps "Search marketplaces…"
     When the user presses "Escape" in the plugin browser
     Then the plugin picker is closed without a duplicate notice
+    Then both scopes' declarations and staged files are unchanged
 
   Scenario: Escape clears the search before it closes the browser
     Given the marketplace "tools" is published as a dir source

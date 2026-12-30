@@ -313,7 +313,8 @@ Feature: Plugin TUI autoapply
     When the user presses "Left Enter Down Right Space" in the plugin browser
     Then the browser reports "Effective: On · [project] Local" and "✓ Turned Autoapply on in Project scope (Local)." without reload
     Then the installation record of the project scope holds no plugins
-    When the user presses "Escape Down" in the plugin browser
+    When the user presses "Escape Down Down" in the plugin browser
+    Then the plugin browser marks the row "Reload now"
     When the user presses "Enter" in the plugin browser, which reloads pi
     Then the plugin picker is closed without a duplicate notice
     Then the installation record of the project scope holds these plugins:
