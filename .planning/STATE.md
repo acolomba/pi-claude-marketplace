@@ -6,10 +6,10 @@ current_phase: 6
 current_phase_name: Hook Matching and Sources
 status: ready_to_plan
 stopped_at: Phase 5 passed all seven automated acceptance checks. Phase 6 is ready for planning.
-last_updated: "2026-12-30T04:14:07.752Z"
+last_updated: "2026-12-30T12:43:11.516Z"
 last_activity: 2026-12-29
 last_activity_desc: "Phase 5 opened as PR #408 after all seven automated acceptance checks passed."
-state_head: 951bec5fb978b7c9fa499da0d74df1c301cabad3
+state_head: b893de70ea2e4933278a0dde3ca72ca364d9c766
 progress:
   total_phases: 24
   completed_phases: 5
@@ -101,6 +101,7 @@ Earlier quick tasks are in [STATE-ARCHIVE.md](STATE-ARCHIVE.md).
 | 78 | Suggest skill aliases before the user types a colon (PR #392, outside GSD; D-ALM-01) | 2026-12-25 | 18371541 | — | — |
 | 79 | Run a complete plugin command as typed on Enter (PR #394, outside GSD; D-CMR-01) | 2026-12-25 | 79954da0 | — | — |
 | 261229-8wt | Flag missing required plugin options in list and info (#407) | 2026-12-29 | ac6d4c721 | complete | [261229-8wt-show-requires-config-on-list-and-info-fo](./quick/261229-8wt-show-requires-config-on-list-and-info-fo/) |
+| 80 | Restore the English and Spanish project README files in PR #408 | 2026-12-30 | b893de70e | — | — |
 
 ## Operator Next Steps
 
