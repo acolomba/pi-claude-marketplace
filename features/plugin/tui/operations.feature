@@ -102,9 +102,12 @@ Feature: Plugin TUI operations
     When the user presses "Enter" while the browser works and sees "Still installing app. Wait for it to finish."
     When the user presses "Right" while the browser works and sees "❯ ✓ Disabled kit.  [user]"
     When the user presses "Right" while the browser works and sees "❯ Autoapply"
+    When both scopes' declarations and staged files are remembered
     When the user presses "Down" while the browser works and sees "❯ Import"
+    When the user presses "Down" while the browser works and sees "❯ Reset"
     When the user presses "Down" while the browser works and sees "❯ Reload now"
     When the user presses "Enter" while the browser works and sees "Still installing app. Wait for it to finish."
+    Then both scopes' declarations and staged files are unchanged
     When the pending browser read finishes
     Then the plugin browser shows these rows:
       """
@@ -112,6 +115,8 @@ Feature: Plugin TUI operations
       Effective: Off · default
       Import
       Add marketplaces and plugins from Claude Code
+      Reset
+      Preview a rebuild from the existing configuration
       ❯ Reload now
       Reload Pi even when no plugin changes are pending
       ✓ Installed app.
@@ -462,9 +467,12 @@ Feature: Plugin TUI operations
     When the user presses "Enter" while the browser works and sees "Still installing app. Wait for it to finish."
     When the user presses "Escape" while the browser works and sees "❯ ○ lib (available)  @tools  [project]"
     When the user presses "Left" while the browser works and sees "❯ Autoapply"
+    When both scopes' declarations and staged files are remembered
     When the user presses "Down" while the browser works and sees "❯ Import"
+    When the user presses "Down" while the browser works and sees "❯ Reset"
     When the user presses "Down" while the browser works and sees "❯ Reload now"
     When the user presses "Enter" while the browser works and sees "Still installing app. Wait for it to finish."
+    Then both scopes' declarations and staged files are unchanged
     When the pending browser read finishes
     Then the plugin browser shows these rows:
       """
@@ -472,6 +480,8 @@ Feature: Plugin TUI operations
       Effective: Off · default
       Import
       Add marketplaces and plugins from Claude Code
+      Reset
+      Preview a rebuild from the existing configuration
       ❯ Reload now
       Reload Pi even when no plugin changes are pending
       ✓ Installed app.

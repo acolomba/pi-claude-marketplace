@@ -75,6 +75,8 @@ Feature: Plugin TUI reload now
       Effective: Off · default
       Import
       Add marketplaces and plugins from Claude Code
+      Reset
+      Preview a rebuild from the existing configuration
       Reload now
       Reload Pi even when no plugin changes are pending
       """
@@ -91,6 +93,8 @@ Feature: Plugin TUI reload now
     Then the plugin browser marks the row "Autoapply"
     When the user presses "Down" in the plugin browser
     Then the plugin browser marks the row "Import"
+    When the user presses "Down" in the plugin browser
+    Then the plugin browser marks the row "Reset"
     When the user presses "Down" in the plugin browser
     Then the plugin browser marks the row "Reload now"
     When the user presses "Enter" in the plugin browser, which reloads pi
