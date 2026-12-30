@@ -503,7 +503,7 @@ the same Inherit choice as the prototype’s Autoapply matrix.
 Plans:
 
 **Wave 1**
-- [ ] 08-01-PLAN.md — Trace scoped Import from Claude settings through the registered command.
+- [x] 08-01-PLAN.md — Trace scoped Import from Claude settings through the registered command.
 
 **Wave 2** *(after the previous wave)*
 - [ ] 08-02-PLAN.md — Import from Settings with All, Project and User.

@@ -43,3 +43,7 @@ Review any unresolved compact layout or interaction differences using paired fra
 - [ ] Every task has automated coverage and runs without watch mode.
 - [ ] Both profiles, independent effects, negative controls and replay evidence pass.
 - [ ] Record any remaining review items and validate the map before phase verification.
+
+## Wave 1 on 2026-12-30
+
+At `1a04e19f1` with Node v26.15.1, `npm run check:merge` exited 0. The Import feature passed 45 adapter and four builtin scenarios. Logs are in `/var/tmp/pbt/review-08-w1-gUaIKS`.
