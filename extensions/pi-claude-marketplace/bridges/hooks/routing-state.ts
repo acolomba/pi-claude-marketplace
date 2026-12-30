@@ -75,9 +75,8 @@ export interface RoutingEntry {
   readonly handlerDecl: HookHandlerEntry;
   readonly declarationIndex: number;
   /**
-   * MATCH-03 / D-61-02 always-present-with-sentinel: absent or
-   * malformed `if` resolves to MATCH_ALL_IF so dispatch never observes
-   * undefined. Populated from the side-Map produced by
+   * Only an absent `if` resolves to MATCH_ALL_IF. The compiler gives
+   * unreadable conditions a predicate that never fires. Populated from the map produced by
    * `parseHooksConfig` at parse time -- never recompiled at flatten
    * time (mirrors the registration-time-translation stance).
    */

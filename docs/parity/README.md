@@ -27,15 +27,15 @@ This page is generated from the ledger files under `parity/`. To change it, edit
 | [Hook input of the other events](hook-input-other-events.md) | 70 | 0 | 0 | 27 | 0 | 0 | 0 |
 | [Hook input of prompt and stop events](hook-input-prompts.md) | 8 | 4 | 0 | 0 | 0 | 0 | 23 |
 | [Hook input](hook-input.md) | 14 | 27 | 0 | 0 | 1 | 1 | 22 |
-| [Hook matchers and conditions](hook-matchers.md) | 24 | 16 | 0 | 5 | 0 | 0 | 16 |
+| [Hook matchers and conditions](hook-matchers.md) | 14 | 15 | 0 | 5 | 1 | 0 | 26 |
 | [Hook output](hook-output.md) | 47 | 25 | 0 | 4 | 0 | 3 | 16 |
-| [How hooks run](hook-running.md) | 33 | 5 | 0 | 6 | 1 | 1 | 30 |
-| [Tool names and notification types in hooks](hook-tool-names.md) | 19 | 2 | 0 | 35 | 2 | 20 | 9 |
+| [How hooks run](hook-running.md) | 30 | 6 | 0 | 6 | 3 | 1 | 30 |
+| [Tool names and notification types in hooks](hook-tool-names.md) | 7 | 9 | 0 | 36 | 2 | 20 | 13 |
 | [The plugin manifest](manifest.md) | 12 | 5 | 0 | 0 | 3 | 12 | 28 |
 | [Marketplaces](marketplaces.md) | 24 | 13 | 0 | 0 | 2 | 13 | 42 |
 | [MCP servers](mcp-servers.md) | 32 | 12 | 0 | 1 | 1 | 1 | 16 |
 | [Components and options of a plugin](plugin-components.md) | 12 | 15 | 0 | 0 | 6 | 1 | 15 |
-| [Settings and environment variables](settings-and-variables.md) | 60 | 7 | 0 | 1 | 16 | 26 | 8 |
+| [Settings and environment variables](settings-and-variables.md) | 59 | 8 | 0 | 1 | 16 | 26 | 8 |
 | [Fields of skills and commands](skill-and-command-fields.md) | 12 | 11 | 0 | 0 | 0 | 11 | 32 |
 | [Skills](skills.md) | 25 | 8 | 0 | 2 | 1 | 3 | 23 |
 | [Workflows](workflows.md) | 30 | 13 | 0 | 0 | 0 | 1 | 14 |

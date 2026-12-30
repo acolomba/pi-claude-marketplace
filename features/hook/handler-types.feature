@@ -68,7 +68,7 @@ Feature: Hook handler types
       | demo | 1.0.0   |
     Given the published plugin "demo" of the marketplace "fixtures" has the file "hooks/hooks.json" with this text:
       """
-      { "hooks": { "UserPromptSubmit": [{ "hooks": [{ "type": "http", "url": "https://user:canary-password@[::broken]/?token=canary-query" }] }] } }
+      { "hooks": { "UserPromptSubmit": [{ "hooks": [{ "type": "http", "url": "https://user:canary-password@[::broken]/?token=canary-query" }, { "type": "command", "command": "echo valid" }] }] } }
       """
     Given the marketplace "fixtures" is added to the project scope
     When the user runs "/claude:plugin info demo@fixtures"

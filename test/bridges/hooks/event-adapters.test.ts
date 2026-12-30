@@ -971,6 +971,92 @@ describe("adaptToolCallResult", () => {
     capture.assertValid();
   });
 
+  for (const [piName, equivalent, original, updatedInput] of [
+    ["subagent_schedule", "CronList", { op: "list" }, { op: "delete", id: "one" }],
+    ["subagent_schedule", "CronCreate", { op: "create" }, { op: "run", id: "one" }],
+    ["subagent_schedule", undefined, { op: "run", id: "one" }, { op: "create" }],
+    ["subagent_resume", undefined, { id: "one" }, { id: "one", message: "go" }],
+    ["subagent_steer", "SendMessage", { id: "one", message: "go" }, { id: "one" }],
+    ["subagent_stop", "TaskStop", { ids: ["one"] }, { ids: ["one"], interrupt: true }],
+    ["subagent_stop", undefined, { ids: ["one"], interrupt: true }, { ids: ["one"] }],
+    ["read", "Skill", { path: "demo/SKILL.md" }, { file_path: "notes.txt" }],
+  ] as const) {
+    test(`keeps ${piName} input when a rewrite changes ${JSON.stringify(original)} into another operation`, async () => {
+      // arrange
+      const event: ToolCallEvent = {
+        type: "tool_call",
+        toolCallId: "call",
+        toolName: piName === "read" ? "read" : (equivalent ?? piName),
+        input: { ...original },
+      };
+      const context: HookAdapterContext = {
+        ...adapterContext(guardEntry()),
+        tool: {
+          piName,
+          builtinServer: undefined,
+          ...(equivalent === undefined ? {} : { equivalent }),
+        },
+        tools: { agentTool: () => Promise.resolve(true) },
+      };
+
+      // act
+      const answer = await adaptToolCallResult({ kind: "mutate", updatedInput }, event, context);
+
+      // assert
+      assert.strictEqual(answer, undefined);
+      assert.deepStrictEqual(event.input, original);
+    });
+  }
+
+  test("keeps the original fields when a hook echoes the same tool input", async () => {
+    // arrange
+    const ids = ["one"];
+    const event: ToolCallEvent = {
+      type: "tool_call",
+      toolName: "TaskStop",
+      toolCallId: "one",
+      input: { ids },
+    };
+    const context: HookAdapterContext = {
+      ...adapterContext(guardEntry()),
+      tool: { piName: "subagent_stop", builtinServer: undefined, equivalent: "TaskStop" },
+    };
+
+    // act
+    const answer = await adaptToolCallResult(
+      { kind: "mutate", updatedInput: { ids: ["one"] } },
+      event,
+      context,
+    );
+
+    // assert
+    assert.strictEqual(answer, undefined);
+    assert.deepStrictEqual(event.input, { ids: ["one"] });
+    assert.strictEqual(event.input.ids, ids);
+  });
+
+  test("allows a rewrite within the schedule deletion operation", async () => {
+    // arrange
+    const event: ToolCallEvent = {
+      type: "tool_call",
+      toolName: "CronDelete",
+      toolCallId: "one",
+      input: { op: "delete", id: "one" },
+    };
+    const context: HookAdapterContext = {
+      ...adapterContext(guardEntry()),
+      tool: { piName: "subagent_schedule", builtinServer: undefined, equivalent: "CronDelete" },
+    };
+    const updatedInput = { op: "delete", id: "two" };
+
+    // act
+    const answer = await adaptToolCallResult({ kind: "mutate", updatedInput }, event, context);
+
+    // assert
+    assert.strictEqual(answer, undefined);
+    assert.deepStrictEqual(event.input, updatedInput);
+  });
+
   test("ignores a rewrite that turns a call of pi-subagents' own subagent tool into one child start, with the notice (D-RG4-02)", async () => {
     // arrange
     const capture = createJsonCapture();

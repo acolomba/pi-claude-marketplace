@@ -81,6 +81,20 @@ const PI_TO_CLAUDE_TOOL_NAMES = {
   ls: "LS",
 } as const satisfies Record<PiToolName, string>;
 
+/** Claude names whose operation or source must be checked on each call. */
+export const EQUIVALENT_TOOL_NAMES: ReadonlySet<string> = new Set([
+  "ToolSearch",
+  "Workflow",
+  "ListMcpResourcesTool",
+  "ReadMcpResourceTool",
+  "Skill",
+  "TaskStop",
+  "SendMessage",
+  "CronCreate",
+  "CronDelete",
+  "CronList",
+]);
+
 const PI_TO_CLAUDE_TOOL_NAME_LOOKUP: ReadonlyMap<string, string> = new Map(
   Object.entries(PI_TO_CLAUDE_TOOL_NAMES),
 );

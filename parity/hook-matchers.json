@@ -16,9 +16,10 @@
     {
       "id": "hook.behavior.if-bare-tool-name",
       "capability": "Runs a hook on every call of one tool when its `if` rule is only the name of that tool, such as `Read`.",
-      "state": "open",
-      "requirement": "PHRN-01",
-      "note": "Today only `Agent` and `Task` work alone. With another name, the hook runs on every call that its matcher selects, also on a call of another tool.",
+      "state": "shipped",
+      "scenarios": [
+        "features/hook/configuration.feature :: A bare if names one tool and a Grep or Glob rule selects its search pattern"
+      ],
       "claudeCode": "2.1.358",
       "source": "https://code.claude.com/docs/en/hooks-guide#filter-by-tool-name-and-arguments-with-the-if-field"
     },
@@ -43,9 +44,10 @@
     {
       "id": "hook.behavior.if-mcp-server",
       "capability": "Runs no hook for an `if` rule that names only an MCP server, as `mcp__<server>` or `mcp__<server>__*`.",
-      "state": "open",
-      "requirement": "PHRN-01",
-      "note": "Today such a hook runs on every tool of that server.",
+      "state": "shipped",
+      "scenarios": [
+        "features/hook/mcp-tool-names.feature :: Hooks on a plugin MCP tool match it and see it under Claude Code's name"
+      ],
       "claudeCode": "2.1.358",
       "source": "https://code.claude.com/docs/en/hooks-guide#filter-by-tool-name-and-arguments-with-the-if-field"
     },
@@ -70,24 +72,20 @@
     {
       "id": "hook.behavior.if-mcp-wildcard",
       "capability": "Runs no hook for an `if` rule with `*` in the name of a tool, such as `mcp__*` or `mcp__github__get_*`.",
-      "state": "open",
-      "requirement": "PHRN-01",
-      "note": "Today the hook runs on every call that its matcher selects.",
+      "state": "shipped",
+      "scenarios": [
+        "features/hook/mcp-tool-names.feature :: Hooks on a plugin MCP tool match it and see it under Claude Code's name"
+      ],
       "claudeCode": "2.1.358",
       "source": "https://code.claude.com/docs/en/hooks-guide#filter-by-tool-name-and-arguments-with-the-if-field"
     },
     {
       "id": "hook.behavior.if-on-an-event-with-no-tool",
       "capability": "Never runs a hook that has an `if` rule on an event with no tool, such as `SessionStart`.",
-      "state": "shipped-with-limit",
+      "state": "shipped",
       "scenarios": [
-        "features/hook/configuration.feature :: A hook with an if condition on a session event does not run"
-      ],
-      "limits": [
-        {
-          "text": "A rule of spaces only does not hold the hook back here.",
-          "requirement": "PLDG-07"
-        }
+        "features/hook/configuration.feature :: A hook with an if condition on a session event does not run",
+        "features/hook/configuration.feature :: An if of spaces skips a hook on a prompt while a hook without an if runs"
       ],
       "claudeCode": "2.1.358",
       "source": "https://code.claude.com/docs/en/hooks#common-fields"
@@ -106,18 +104,21 @@
     {
       "id": "hook.behavior.if-rule-that-does-not-parse",
       "capability": "Never runs a hook whose `if` rule is not a complete rule, such as `Bash(echo` with no closing parenthesis.",
-      "state": "open",
-      "requirement": "PHRN-01",
-      "note": "Today the hook runs on every call that its matcher selects. The same is true of a rule of spaces only.",
+      "state": "shipped",
+      "scenarios": [
+        "features/hook/configuration.feature :: A bare if names one tool and a Grep or Glob rule selects its search pattern"
+      ],
       "claudeCode": "2.1.358",
       "source": "https://code.claude.com/docs/en/hooks-guide#filter-by-tool-name-and-arguments-with-the-if-field"
     },
     {
       "id": "hook.behavior.if-tool-parameter",
       "capability": "Runs no hook for an `if` rule that names an input field of the tool, such as `Bash(run_in_background:true)` or `Grep(output_mode:content)`.",
-      "state": "open",
-      "requirement": "PHRN-01",
-      "note": "This works with `Agent` and `Bash`. With a tool whose rule the extension does not read, such as `Grep`, the hook runs on every call that its matcher selects.",
+      "state": "shipped",
+      "scenarios": [
+        "features/hook/configuration.feature :: A bare if names one tool and a Grep or Glob rule selects its search pattern",
+        "features/hook/configuration.feature :: An if on a Bash input field skips a command that expands a variable"
+      ],
       "claudeCode": "2.1.358",
       "source": "https://code.claude.com/docs/en/hooks-guide#filter-by-tool-name-and-arguments-with-the-if-field"
     },
@@ -137,9 +138,9 @@
     {
       "id": "hook.behavior.matcher-for-a-tool-that-pi-lacks",
       "capability": "Installs a plugin with a hook on a tool that does not exist in the session, and the hook never runs.",
-      "state": "open",
-      "requirement": "PHRN-03",
-      "note": "Today such a plugin installs only with `--partial`, unless the matcher also names a tool that Pi has.",
+      "state": "declined",
+      "decision": "D-CPL6-01",
+      "note": "A matcher with only missing tools requires `--partial` to install the other components. A mixed matcher keeps its supported tools. See the missing-tool scenarios in features/hook/matchers.feature.",
       "claudeCode": "2.1.358",
       "source": "https://code.claude.com/docs/en/hooks#matcher-patterns"
     },
@@ -243,9 +244,10 @@
     {
       "id": "hook.behavior.matcher-regular-expression-on-session-events",
       "capability": "Reads a matcher with a character such as `.` or `^` as a regular expression also on `SessionStart`, `SessionEnd`, `PreCompact`, `PostCompact`, and `StopFailure`.",
-      "state": "open",
-      "requirement": "PHRN-01",
-      "note": "Today such a hook is left out, and the plugin installs only with `--partial`. A name or a list of names works on these events.",
+      "state": "shipped",
+      "scenarios": [
+        "features/hook/session.feature :: A SessionStart regular expression selects startup and skips a resume pattern"
+      ],
       "claudeCode": "2.1.358",
       "source": "https://code.claude.com/docs/en/hooks#matcher-patterns"
     },
@@ -339,18 +341,20 @@
     {
       "id": "hook.if.Glob",
       "capability": "Runs a hook on the `Glob` calls whose search pattern fits the rule, such as `Glob(*.ts)`.",
-      "state": "open",
-      "requirement": "PHRN-01",
-      "note": "Today the hook runs on every call that its matcher selects.",
+      "state": "shipped",
+      "scenarios": [
+        "features/hook/configuration.feature :: A bare if names one tool and a Grep or Glob rule selects its search pattern"
+      ],
       "claudeCode": "2.1.358",
       "source": "https://code.claude.com/docs/en/hooks-guide#filter-by-tool-name-and-arguments-with-the-if-field"
     },
     {
       "id": "hook.if.Grep",
       "capability": "Runs a hook on the `Grep` calls whose search pattern fits the rule, such as `Grep(password)`.",
-      "state": "open",
-      "requirement": "PHRN-01",
-      "note": "Today the hook runs on every call that its matcher selects.",
+      "state": "shipped",
+      "scenarios": [
+        "features/hook/configuration.feature :: A bare if names one tool and a Grep or Glob rule selects its search pattern"
+      ],
       "claudeCode": "2.1.358",
       "source": "https://code.claude.com/docs/en/hooks-guide#filter-by-tool-name-and-arguments-with-the-if-field"
     },
@@ -429,9 +433,10 @@
     {
       "id": "hook.if.Skill",
       "capability": "Runs a hook on each start of a skill by the model when its `if` rule is `Skill`, and on none when the rule names a skill, such as `Skill(deploy)`.",
-      "state": "open",
-      "requirement": "PHRN-01",
-      "note": "Today the hook runs on every call that its matcher selects, for both rules. In Pi, the model starts a skill when it reads the file of the skill.",
+      "state": "shipped",
+      "scenarios": [
+        "features/hook/equivalent-tools.feature :: Skill hooks select staged skill reads and plugin commands"
+      ],
       "claudeCode": "2.1.358",
       "source": "https://code.claude.com/docs/en/hooks-guide#filter-by-tool-name-and-arguments-with-the-if-field"
     },

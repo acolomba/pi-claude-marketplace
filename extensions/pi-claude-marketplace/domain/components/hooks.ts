@@ -211,10 +211,8 @@ function hookValidationReason(value: unknown, form: HooksValueForm): string {
  * `${claudeEvent}|${groupIndex}|${handlerIndex}` (e.g.
  * `"PostToolUse|0|2"`); only handlers whose `if` field is non-undefined
  * are present. The downstream `flattenPluginIntoBuckets` consumer reads
- * the map via the same key and falls back to MATCH_ALL_IF on miss --
- * absent + malformed + non-tool-event entries all collapse to the
- * fall-open sentinel so dispatch never observes `undefined`
- * (always-present-with-sentinel per D-61-02).
+ * the map via the same key and uses MATCH_ALL_IF for an absent condition.
+ * A malformed condition or one on a tool-less event never fires.
  *
  * Generic in `P` so the bridge layer's concrete `IfPredicate`
  * discriminated union flows out typed correctly.
@@ -430,10 +428,8 @@ export function parseHooksConfigValue<P>(
   const partition: HooksPartition = partitionHooks(checked.events);
   const { declaresModule } = checked;
 
-  // MATCH-03: compile the side-Map of `if` predicates via the caller-
-  // supplied `compileIf` callback. Per D-61-02 every failure path
-  // inside `compileIfPredicate` collapses to MATCH_ALL_IF -- the
-  // parser never fails on an `if`-field issue (plugin always installs).
+  // The compiler returns a predicate that never fires for an unreadable
+  // condition, so the plugin can still install.
   // The `skipIfMap` opt-out returns an empty Map without iteration
   // (HOOKSKIPIFMAP-01).
   //

@@ -2,11 +2,30 @@ import assert from "node:assert/strict";
 import { describe, test } from "node:test";
 
 import {
+  classifyAlternative,
   exactListMembers,
   matcherFiresOnCommandName,
   parseMatcher,
   parseNameMatcher,
 } from "../../../../extensions/pi-claude-marketplace/domain/components/hooks/matcher.ts";
+
+describe("classifyAlternative", () => {
+  test("accepts only a single literal and resolves its tool name", () => {
+    // arrange
+    const names = ["Glob", "Read|Write", "mcp__server", "mcp__server__get"];
+
+    // act
+    const tools = names.map(classifyAlternative);
+
+    // assert
+    assert.deepStrictEqual(tools, [
+      { kind: "tool", toolName: "find" },
+      { kind: "discarded" },
+      { kind: "discarded" },
+      { kind: "tool", toolName: "mcp__server__get" },
+    ]);
+  });
+});
 
 describe("parseMatcher", () => {
   for (const sentinel of ["", "*"]) {
@@ -25,6 +44,9 @@ describe("parseMatcher", () => {
     ["Bash", "bash"],
     ["Read", "read"],
     ["Edit", "edit"],
+    ["MultiEdit", "edit"],
+    ["Workflow", "Workflow"],
+    ["Skill", "Skill"],
     ["Write", "write"],
     ["Grep", "grep"],
     ["Glob", "find"],
@@ -161,7 +183,7 @@ describe("parseMatcher", () => {
     // arrange
 
     // act
-    const matcher = parseMatcher("Edit|Write|MultiEdit");
+    const matcher = parseMatcher("Edit|Write|ListAgents");
 
     // assert
     assert.deepStrictEqual(matcher, {
@@ -218,7 +240,7 @@ describe("parseMatcher", () => {
     // arrange
 
     // act
-    const matcher = parseMatcher("apply_patch|MultiEdit");
+    const matcher = parseMatcher("apply_patch|ListAgents");
 
     // assert
     assert.deepStrictEqual(matcher, {
@@ -229,7 +251,7 @@ describe("parseMatcher", () => {
 
   for (const token of [
     "edit",
-    "MultiEdit",
+    "ListAgents",
     "WebFetch",
     "agent",
     "task",

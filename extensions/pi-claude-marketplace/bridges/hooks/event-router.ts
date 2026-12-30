@@ -64,6 +64,7 @@ import {
 } from "../../domain/components/hooks.ts";
 import { componentPrefix } from "../../domain/name.ts";
 import { asAbsolutePluginRoot, type AbsolutePluginRoot } from "../../domain/plugin-root.ts";
+import { loadDisableAllHooks } from "../../persistence/config-merge.ts";
 import { locationsFor, type ScopedLocations } from "../../persistence/locations.ts";
 import { optionOwnerOf } from "../../persistence/option-owner.ts";
 import { scopeRootsRelation } from "../../persistence/scope-roots.ts";
@@ -116,7 +117,7 @@ import {
   type McpServerEntry,
   type McpServerNamesReader,
 } from "./mcp-server-table.ts";
-import { createHookToolView } from "./mcp-tool-view.ts";
+import { createHookToolView, type HookToolViewSources } from "./mcp-tool-view.ts";
 import { modelSelectHandlerFor, resumeModelSwitchFor } from "./model-switch.ts";
 import { claudeSessionEndReason } from "./payloads/session-end.ts";
 import { claudeSessionStartSource } from "./payloads/session-start.ts";
@@ -1068,6 +1069,7 @@ export interface HooksFileReader {
  * this bundle; it does not claim a dependency bundle is a kind of file reader.
  */
 export interface HooksHydrationDeps extends HooksFileReader {
+  readonly stagedSkillName?: HookToolViewSources["stagedSkillName"];
   readonly loadState: (extensionRoot: string) => Promise<ExtensionState>;
   /** D-PG6-07: the names of a record's MCP servers, from the one reader of them (MREC-01/02). */
   readonly readMcpServerNames: McpServerNamesReader;
@@ -2198,6 +2200,7 @@ async function registerHooksBridgeWith(
 
           requireNotificationMode(ctx.mode);
           lastContext = ctx;
+          let hooksDisabled = false;
           try {
             // ISO-04: a shared store is hydrated once, as the user scope, so
             // its project orphans are not reaped under the project label.
@@ -2205,10 +2208,15 @@ async function registerHooksBridgeWith(
             // answer, so it counts for the main session's project only.
             const projectFolder = runtime.projectFolder(ctx.cwd);
             const { kind: roots } = await relate(projectFolder);
+            const trusted = ctx.isProjectTrusted() && roots === "distinct";
+            hooksDisabled = await loadDisableAllHooks(
+              locationsFor("user", projectFolder),
+              trusted ? locationsFor("project", projectFolder) : undefined,
+            );
             await hydrateProjectScopeForCwdWith(
               reader,
               projectFolder,
-              ctx.isProjectTrusted() && roots === "distinct",
+              trusted,
               routingState,
               generationIsCurrent,
             );
@@ -2227,6 +2235,7 @@ async function registerHooksBridgeWith(
             return;
           }
 
+          runtime.setHooksDisabled(hooksDisabled);
           rebuildRoutingTablesWith(routingState);
           if (!(await prepareSessionStartDataDirs(runtime, ctx, generationIsCurrent))) {
             return;
@@ -2282,7 +2291,10 @@ async function registerHooksBridgeWith(
   // D-P5-07: both tool handlers of this generation share one view, so they
   // read the proxy rule's implementation at most once together. Creating the
   // view reads nothing (MSEL-01).
-  const tools = createHookToolView(pi, { memoryServers: opts.memoryServers });
+  const tools = createHookToolView(pi, {
+    memoryServers: opts.memoryServers,
+    stagedSkillName: reader.stagedSkillName,
+  });
   // HEVT-05, HEVT-06: the observer of this generation's foreground children.
   // A child's updates may start it, and its result ends it before the
   // result's PostToolUse hooks run, so the order is Claude Code's.
