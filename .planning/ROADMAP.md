@@ -472,9 +472,9 @@ the same Inherit choice as the prototype’s Autoapply matrix.
 - [x] 07-05-PLAN.md — Verify typed results, no-ops and refusals across all output modes.
 
 **Wave 4** *(after the previous wave)*
-- [ ] 07-06-PLAN.md — Recheck reviewed destructive targets inside each Apply scope pass.
-- [ ] 07-07-PLAN.md — Preserve install, fetch and maintenance journeys to Messages.
-- [ ] 07-08-PLAN.md — Preserve marketplace, Configure, Retry and reload journeys.
+- [x] 07-06-PLAN.md — Recheck reviewed destructive targets inside each Apply scope pass.
+- [x] 07-07-PLAN.md — Preserve install, fetch and maintenance journeys to Messages.
+- [x] 07-08-PLAN.md — Preserve marketplace, Configure, Retry and reload journeys.
 
 **Wave 5** *(after the previous wave)*
 - [ ] 07-09-PLAN.md — Show the production Pending plan and apply the selected scopes.

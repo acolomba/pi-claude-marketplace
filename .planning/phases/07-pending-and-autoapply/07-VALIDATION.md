@@ -56,3 +56,7 @@ At `6a247d478` with Node v26.15.1, `npm run check:merge` exited 0. The adapter p
 ## Wave 3 on 2026-12-29
 
 At `6a28f17f9` with Node v26.15.1, `npm run check:merge` exited 0. The adapter profile passed 147 Autoapply, missing-config, operations, Messages and Retry scenarios. All 332 shared prototype checks passed. Logs are in `/var/tmp/pbt/review-07-w3-4H96Lm`.
+
+## Wave 4 on 2026-12-29
+
+At `6db742e8b` with Node v26.15.1, `npm run check:merge` exited 0. Pending, Apply and 27 migrated browser features passed 513 adapter and 28 builtin scenarios. All 332 shared prototype checks passed. Logs are in `/var/tmp/pbt/review-07-w4-FsY43e`.
