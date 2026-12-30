@@ -6,7 +6,7 @@ Each row is a field of an agent file, a tool that an agent can have, or somethin
 
 This page is generated from the ledger files under `parity/`. To change it, edit the ledger and run `npm run parity:render`.
 
-## Open (28)
+## Open (27)
 
 This is not built, or nothing proves it, or it waits for a decision. The row names the requirement that will close it.
 
@@ -38,7 +38,6 @@ This is not built, or nothing proves it, or it waits for a decision. The row nam
 | `frontmatter.agent.experimental.cacheTtl` | Sets how long the prompt cache of the agent lives, `5m` or `1h`. | PAGT-05 | [2.1.358](https://code.claude.com/docs/en/sub-agents#supported-frontmatter-fields) |
 | `frontmatter.agent.isolation` | Runs each start of the agent in a git worktree of its own when the value is `worktree`. Today the install drops the field with a warning. The call that starts the agent can ask for a worktree. | PAGT-08 | [2.1.358](https://code.claude.com/docs/en/sub-agents#supported-frontmatter-fields) |
 | `frontmatter.agent.maxTurns` | Stops the agent after this number of turns, and marks what it returns as partial. Today the install drops the field with a warning, and the agent has no limit. | PAGT-01 | [2.1.358](https://code.claude.com/docs/en/sub-agents#supported-frontmatter-fields) |
-| `frontmatter.agent.memory.local` | Gives the agent a folder for notes about this project that stay out of the project's repository, with `memory: local`. Today the install drops the field with a warning. | PAGT-03 | [2.1.358](https://code.claude.com/docs/en/sub-agents#enable-persistent-memory) |
 | `frontmatter.agent.omitClaudeMd` | Starts the agent without the context files of the user and the project when the value is `true`. Today the install drops the field with a warning, and the agent gets the context files of the project. | PAGT-02 | [2.1.358](https://code.claude.com/docs/en/sub-agents#supported-frontmatter-fields) |
 
 ## Works, with a limit (11)
@@ -59,7 +58,7 @@ It works, but not in every case. Each limit has a reason: a gap, a decision, or 
 | `frontmatter.agent.model` | Runs the agent on the model that the field names: `sonnet`, `opus`, `haiku`, `fable`, or the full id of a model. The extension writes the real model into the call that starts the agent, so Pi's model list and the list of agents show no model for it. The value `inherit` has its own row. | With no provider that offers the model, the agent runs on the model of the conversation, and one warning says so. In Claude Code the agent fails. Reason: D-CPL-08<br>An agent that a workflow, `/run` of pi-subagents, or another extension starts gets no model. It runs on the model that such a start gives an agent without one, because its file names none and pi-subagents and the workflow engine offer no documented way to set the model of such a start. Reason: D-CPL-08<br>While a capability ceiling of pi-subagents denies extensions to subagents, an agent that another agent starts gets no model. Reason: PLDG-07<br>[An agent is listed without a model, whatever model its plugin names](../../features/agent/frontmatter.feature)<br>[An agent runs on the newest model of the family that its file names, also when pi gets it after the install](../../features/agent/invocation.feature)<br>[An agent of the family of the conversation runs on its model, and an agent that names a version runs on that version](../../features/agent/invocation.feature)<br>[An agent that names a Claude family runs on the user's model of that family, and pi offers only the user's own models](../../features/agent/invocation.feature)<br>[An agent that names a Claude family runs on the conversation's model when pi has only OpenAI models, with one warning](../../features/agent/invocation.feature)<br>[An agent whose model cannot run runs on the conversation's model, with one warning for its value](../../features/agent/invocation.feature)<br>[An agent with a model starts in a session that denies extensions to its subagents](../../features/agent/invocation.feature)<br>[An agent with a model runs on it while the user's settings allow subagents only some models](../../features/agent/invocation.feature) | [2.1.358](https://code.claude.com/docs/en/sub-agents#choose-a-model) |
 | `frontmatter.agent.tools` | Names the only tools that the agent has, as a list or as one text. Without this field, or with `*`, the agent has every tool that an agent can have. | An agent with no `tools` list that a call waits for runs without the tools of MCP servers. Reason: PLDG-07<br>[Tool lists split on commas and spaces as Claude Code splits them](../../features/agent/frontmatter.feature)<br>[A foreground run offers the child the tools its agent lists](../../features/agent/invocation.feature)<br>[A run of an agent without a tools list offers the child the tools the session has](../../features/agent/invocation.feature)<br>[A foreground agent without a tools list runs without the plugin's MCP tools (D-CF6-10)](../../features/mcp-server/agent-grants.feature) | [2.1.358](https://code.claude.com/docs/en/sub-agents#restrict-which-tools-a-subagent-can-use) |
 
-## Deferred (4)
+## Deferred (5)
 
 The maintainer put this off. It does not count as closed.
 
@@ -69,6 +68,7 @@ The maintainer put this off. It does not count as closed.
 | `agent.tool.TodoWrite` | Gives an agent whose `tools` names `TodoWrite` the tool that keeps a list of tasks. Pi has no such tool, so the name is dropped from the list. Claude Code turns it off by default, in favor of its Task tools. | D-CPL-03 | [2.1.358](https://code.claude.com/docs/en/tools-reference) |
 | `agent.tool.WebFetch` | Gives an agent whose `tools` names `WebFetch` the tool that reads a web page. Pi has no such tool, so the name is dropped from the list. | D-CPL-03 | [2.1.358](https://code.claude.com/docs/en/tools-reference#webfetch-tool-behavior) |
 | `agent.tool.WebSearch` | Gives an agent whose `tools` names `WebSearch` the tool that searches the web. Pi has no such tool, so the name is dropped from the list. | D-CPL-03 | [2.1.358](https://code.claude.com/docs/en/tools-reference#websearch-tool-behavior) |
+| `frontmatter.agent.memory.local` | Gives the agent a folder for notes about this project that stay out of the project's repository, with `memory: local`. The install warns and drops this field until pi-subagents supports local memory. | D-CPL14-01 | [2.1.358](https://code.claude.com/docs/en/sub-agents#enable-persistent-memory) |
 
 ## Not applicable (11)
 

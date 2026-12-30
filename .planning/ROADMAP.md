@@ -523,13 +523,13 @@ Plans:
 **Goal**: An installed agent runs with the limits, tools, memory, and context that its file gives it in Claude Code.
 **Depends on**: Phase 4
 **Requirements**: PAGT-01, PAGT-02, PAGT-03, PAGT-04, PAGT-05
-**Decision first**: Ask where the notes of `memory: local` live, because NFR-10 must name the folder (AF-21, D-RG15-02), and confirm that every agent loads the user's global context file, which makes each prompt longer (AR-03, PRD decision 22).
+**Decided** — D-CPL14-01 defers local memory to pi-subagents. D-CPL14-02 follows Claude Code for global instructions and Git status.
 **Trial first**: PAGT-01 and PAGT-03. Stop a real child at a turn limit, in the foreground and in the background, and read what pi-subagents reports. Then add notes to the prompt of a child.
 **Notes**: Our code already runs in both kinds of child, in `child-hooks.ts` and in the background load of `index.ts`. A compaction inside a child (AF-26) was not tried either.
 **Success Criteria** (what must be TRUE):
   1. An agent with `maxTurns` stops at that number in the foreground and in the background, and a fork that reaches the limit is reported as partial (PAGT-01).
-  2. An agent and a fork see the user's global context file and a git status, and an agent with `omitClaudeMd`, `Explore`, and `Plan` see neither (PAGT-02).
-  3. An agent with `memory: local` reads in one run what it wrote in an earlier one, the notes are not in the repository, and a fork to a plugin agent sees the notes of that agent (PAGT-03).
+  2. An agent and a fork see the user's global context file and a git status with the project instructions. `omitClaudeMd` skips both files but keeps git status. Explore and Plan skip all three (D-CPL14-02) (PAGT-02).
+  3. An agent with `memory: local` keeps its warning pending pi-subagents support (D-CPL14-01). A fork sees its plugin agent’s user or project memory (PAGT-03).
   4. An agent whose tool lists leave no tool starts with none, one whose tool names mean nothing is refused at its start while the plugin stays installed, and a denied MCP server is denied with no `tools` list (PAGT-04).
   5. The remaining fields work: a long name, a numeric effort, a skill of another plugin, the limit of 32 skills, `autoCompactWindow`, `cacheTtl`, and a file with lone carriage returns (PAGT-05).
 **Plans**: TBD

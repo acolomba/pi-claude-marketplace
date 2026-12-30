@@ -720,9 +720,9 @@
     {
       "id": "frontmatter.agent.memory.local",
       "capability": "Gives the agent a folder for notes about this project that stay out of the project's repository, with `memory: local`.",
-      "state": "open",
-      "requirement": "PAGT-03",
-      "note": "Today the install drops the field with a warning.",
+      "state": "deferred",
+      "decision": "D-CPL14-01",
+      "note": "The install warns and drops this field until pi-subagents supports local memory.",
       "claudeCode": "2.1.358",
       "source": "https://code.claude.com/docs/en/sub-agents#enable-persistent-memory"
     },
