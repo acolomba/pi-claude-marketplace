@@ -144,8 +144,8 @@ A project rule (NFR-5, NFR-10, a rule-pack chokepoint, an earlier exclusion) is 
 
 ### Plugin options (POPT)
 
-- [ ] **POPT-01**: A user sets a plugin's options in a dialog, at install, at enable, or with `configure`, and the values are kept. Rows: U-12, U-13, X-04, X-23, X-24, G-04.
-- [ ] **POPT-02**: A sensitive option is masked, never shown, and kept outside the shared config file. **[decision]** Rows: U-11.
+- [x] **POPT-01**: A user sets a plugin's options in a dialog, at install, at enable, or with `configure`, and the values are kept. Rows: U-12, U-13, X-04, X-23, X-24, G-04.
+- [x] **POPT-02**: A sensitive option is masked, never shown, and kept outside the shared config file. **[decision]** Rows: U-11.
 
 ### Commands and settings (PCMD)
 
@@ -299,8 +299,8 @@ The roadmap fills this table.
 | PSRK-03 | Phase 17 | Pending |
 | PSRK-04 | Phase 18 | Pending |
 | PSRK-05 | Phase 18 | Pending |
-| POPT-01 | Phase 19 | Pending |
-| POPT-02 | Phase 19 | Pending |
+| POPT-01 | Phase 19 | Complete |
+| POPT-02 | Phase 19 | Complete |
 | PCMD-01 | Phase 20 | Pending |
 | PCMD-02 | Phase 20 | Pending |
 | PCMD-03 | Phase 20 | Pending |
