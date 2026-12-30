@@ -54,6 +54,10 @@
 import assert from "node:assert/strict";
 import test from "node:test";
 
+import {
+  commandHelp,
+  commands,
+} from "../../extensions/pi-claude-marketplace/edge/browser/command-help.ts";
 import { getArgumentCompletions } from "../../extensions/pi-claude-marketplace/edge/completions/provider.ts";
 import {
   isCatalogVerb,
@@ -154,8 +158,17 @@ for (const { head, verb } of COMPLETION_HEADS) {
     // act
     const items = await getArgumentCompletions(`${head} -`, EMPTY_RESOLVER, completionCache);
 
+    const referenceFlags = commandHelp(verb)
+      .filter((line) => line.startsWith("--"))
+      .map((line) => line.replace(/ .*/u, ""));
+
     // assert
     assert.ok(items !== null, `expected flag completions for "${head} -"`);
+    assert.deepStrictEqual(
+      sorted(items.map((item) => item.label)),
+      referenceFlags.sort(),
+      `Browser flags differ from completion for "${head}"`,
+    );
     // The global `--scope` base flag is excluded from the emitted side.
     const emittedLabels = sorted(
       items.map((item) => item.label).filter((label) => label !== "--scope"),
@@ -239,9 +252,11 @@ test("catalog and alias completions cover the complete router inventory", () => 
 
   // act
   const catalogHeads = COMPLETION_HEADS.map(({ head }) => head);
+  const references = sorted(commands);
 
   // assert
   assert.deepStrictEqual(sorted(catalogHeads), sorted(routerHeads));
+  assert.deepStrictEqual(references, sorted(EXPECTED_CATALOG_VERBS));
   assert.deepStrictEqual(
     sorted(Object.keys(HANDLER_ACCEPTED_PARSE_SETS)),
     sorted(EXPECTED_CATALOG_VERBS),

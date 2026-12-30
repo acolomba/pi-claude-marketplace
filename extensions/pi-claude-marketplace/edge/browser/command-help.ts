@@ -90,7 +90,7 @@ const single = "Without --scope, use the Project record if present, otherwise Us
 const user = "Defaults to User.";
 const both = "Defaults to both scopes.";
 const multiple =
-  "Omit the plugin for all plugins or use @<marketplace> for one marketplace. Groups default to both scopes.";
+  "With no target, include both scopes. For one plugin or @<marketplace>, use the Project record if present, otherwise User.";
 const noScope = "Takes no scope.";
 
 // Keep the order of the browser shortcuts. New entries follow the marketplace commands.
@@ -120,8 +120,8 @@ const reference: Record<CatalogVerb, readonly [syntax: string, route: string, sc
   update: [group, "Installed → plugin → Update, or Ctrl+A for a group.", multiple],
   fetch: [
     group,
-    "Browse → plugin → Fetch downloads sources without installing them. Installed → Ctrl+A → Fetch plugins selects a group.",
-    multiple,
+    "Browse → plugin → Fetch downloads sources without installing them. Installed → Ctrl+A → Fetch plugins selects a group. Use @<marketplace> for one marketplace or omit the target for all.",
+    both,
   ],
   reinstall: [
     group,
