@@ -98,6 +98,7 @@ function grantBlock(world: ScenarioWorld, implementation: "adapter" | "builtin")
     `tools: mcp:${selector}/echo`,
     "systemPromptMode: replace",
     "inheritProjectContext: true",
+    "inheritGlobalContext: true",
     "inheritSkills: false",
     "async: true",
     "provenance:",

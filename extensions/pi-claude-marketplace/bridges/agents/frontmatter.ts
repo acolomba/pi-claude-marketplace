@@ -31,6 +31,7 @@
 // provenanceScalar collapses the line breaks of a provenance value and quotes
 // a value that YAML would not read as its own text.
 
+import { withoutLoneCr } from "../../domain/skill-source-frontmatter.ts";
 import { parseFrontmatter } from "../../platform/pi-api.ts";
 import { stripBom } from "../../shared/bom.ts";
 import { errorMessage } from "../../shared/errors.ts";
@@ -39,7 +40,9 @@ import {
   extractBodyAfterFrontmatter,
   repairFrontmatter,
 } from "../../shared/frontmatter-repair.ts";
+import { showHiddenCharacters } from "../../shared/hidden-characters.ts";
 import { setOwn } from "../../shared/own-key.ts";
+import { redactCredentials } from "../../shared/redact-credentials.ts";
 
 import { GENERATED_AGENT_MARKER } from "./marker.ts";
 
@@ -175,7 +178,7 @@ function parseSource(
 
 /**
  * D-PG7-05 as extended: one YAML value as the converter's string. A scalar is
- * its text, null is the empty string (so `tools:` keeps its AG-11 refusal), a
+ * its text, null is the empty string, a
  * sequence is its items joined with a comma, and a mapping is the empty
  * string.
  */
@@ -201,6 +204,10 @@ function isMapping(value: unknown): value is Readonly<Record<string, unknown>> {
   return typeof value === "object" && value !== null && !Array.isArray(value);
 }
 
+function experimentalCacheTtl(value: unknown): string {
+  return isMapping(value) && typeof value.cacheTtl === "string" ? value.cacheTtl : "";
+}
+
 /**
  * D-PG7-05: the fields of a parsed mapping. Each key is copied with `setOwn`,
  * so a `__proto__` key stays data and reparents nothing (T-07-03).
@@ -208,7 +215,11 @@ function isMapping(value: unknown): value is Readonly<Record<string, unknown>> {
 function rawFields(frontmatter: Readonly<Record<string, unknown>>): RawAgentFrontmatter {
   const raw: Record<string, string> = {};
   for (const [key, value] of Object.entries(frontmatter)) {
-    setOwn(raw, key.replaceAll(UNSAFE_KEY_CHARACTER, " "), fieldValue(value));
+    setOwn(
+      raw,
+      key.replaceAll(UNSAFE_KEY_CHARACTER, " "),
+      key === "experimental" ? experimentalCacheTtl(value) : fieldValue(value),
+    );
   }
 
   return raw;
@@ -223,11 +234,12 @@ function rawFields(frontmatter: Readonly<Record<string, unknown>>): RawAgentFron
  * never silent.
  */
 export function readAgentFrontmatter(rawText: string): ParsedFrontmatter {
-  const source = parseSource(rawText);
+  const text = withoutLoneCr(rawText);
+  const source = parseSource(text);
   if ("parseError" in source) {
     return {
       raw: {},
-      body: extractBodyAfterFrontmatter(stripBom(rawText)),
+      body: extractBodyAfterFrontmatter(stripBom(text)),
       parseError: source.parseError,
     };
   }
@@ -251,12 +263,8 @@ function normalizeBody(body: string): string {
  * #179: the tool grant of a generated agent -- an allowlist, an exclude
  * list, or both.
  *
- * `tools` present is an explicit, non-empty allowlist: this extension
- * installs no agent with an empty one, and the non-empty tuple encodes that
- * invariant (AG-11 -- convertAgent throws before reaching here on an empty
- * explicit list). `tools` absent means the source agent omitted `tools:` --
- * the generated frontmatter omits the allowlist so pi-subagents grants its
- * default builtin tools.
+ * An explicit empty list gives the agent no tools. An absent list leaves
+ * pi-subagents free to choose its defaults.
  * `excludeTools` (the Pi mapping of source `disallowedTools:`, non-empty
  * when present) narrows either one: pi-subagents applies it after it
  * resolves an explicit list, so beside `tools` it removes one tool of a
@@ -269,12 +277,14 @@ function normalizeBody(body: string): string {
  */
 export type GeneratedToolsFields =
   | {
-      readonly tools: readonly [string, ...string[]];
+      readonly tools: readonly string[];
+      readonly unknownTools?: string;
       readonly excludeTools?: readonly [string, ...string[]];
       readonly allowNestedSubagents?: never;
     }
   | {
       readonly tools?: never;
+      readonly deniedMcpServers?: readonly string[];
       readonly excludeTools?: readonly [string, ...string[]];
       readonly allowNestedSubagents?: true;
     };
@@ -305,12 +315,18 @@ export type GeneratedFrontmatterFields = {
   readonly thinking?: string;
   readonly skills: readonly string[];
   readonly inheritSkills: boolean;
+  readonly omitClaudeMd?: boolean;
   /**
    * D-CF4-05: pi-subagents' launch default, `true` for a background run and
    * `false` for a foreground one. Absent leaves pi-subagents' own default.
    */
   readonly async?: boolean;
   readonly memory?: GeneratedMemoryField;
+  readonly qualifiedSkills?: readonly string[];
+  readonly numericEffort?: true;
+  readonly maxTurns?: number;
+  readonly autoCompactWindow?: number;
+  readonly cacheTtl?: "5m" | "1h";
 } & GeneratedToolsFields;
 
 /**
@@ -354,7 +370,7 @@ export interface GeneratedProvenanceFields {
  * allowNestedSubagents (only when tools is absent and no deny of Agent or
  * Task, D-PG7-09), thinking,
  * skills, skillPath (only when skills is
- * non-empty), systemPromptMode, inheritProjectContext, inheritSkills,
+ * non-empty), systemPromptMode, inheritProjectContext, inheritGlobalContext, inheritSkills,
  * async (only when set; the converter sets only `true`, D-PG3-01,
  * D-CF6-10), memory (only when set, with its scope and path, D-RG15-01), then
  * the `provenance` mapping (generatedBy, sourcePlugin, sourceAgent,
@@ -380,6 +396,42 @@ export function emitGeneratedAgentFile(input: {
   return emitGeneratedAgentFrontmatter(input) + bodyFinal;
 }
 
+function pushChildSettings(lines: string[], frontmatter: GeneratedFrontmatterFields): void {
+  for (const field of ["maxTurns", "autoCompactWindow", "cacheTtl", "numericEffort"] as const) {
+    const value = frontmatter[field];
+    if (value !== undefined) {
+      lines.push(`${field}: ${String(value)}`);
+    }
+  }
+
+  if (frontmatter.qualifiedSkills !== undefined) {
+    lines.push(`qualifiedSkills: ${JSON.stringify(frontmatter.qualifiedSkills)}`);
+  }
+}
+
+// The empty string is an empty list for both YAML and pi-subagents.
+function toolLines(frontmatter: GeneratedToolsFields): string[] {
+  const lines: string[] = [];
+  if (frontmatter.tools !== undefined) {
+    lines.push(`tools: ${frontmatter.tools.length === 0 ? '""' : frontmatter.tools.join(",")}`);
+    if (frontmatter.unknownTools !== undefined) {
+      lines.push(`unknownTools: ${provenanceScalar(frontmatter.unknownTools)}`);
+    }
+  } else if (frontmatter.deniedMcpServers !== undefined) {
+    lines.push(`deniedMcpServers: ${provenanceScalar(frontmatter.deniedMcpServers.join(","))}`);
+  }
+
+  if (frontmatter.excludeTools !== undefined) {
+    lines.push(`excludeTools: ${frontmatter.excludeTools.join(",")}`);
+  }
+
+  if (frontmatter.allowNestedSubagents !== undefined) {
+    lines.push("allowNestedSubagents: true");
+  }
+
+  return lines;
+}
+
 /**
  * MGRT-01 / D-MB-03: the frontmatter block of the file `emitGeneratedAgentFile`
  * writes, from the opening `---` line through the closing `---` line and its
@@ -394,9 +446,7 @@ export function emitGeneratedAgentFrontmatter(input: {
 }): string {
   const { frontmatter, provenance } = input;
 
-  // Frontmatter block in deterministic order. systemPromptMode /
-  // inheritProjectContext are extension-side defaults and intentionally
-  // hardcoded -- they describe how this bridge interacts with pi-subagents.
+  // D-CPL14-02: omitClaudeMd controls both sets of instructions.
   // inheritSkills is derived from the source agent's Skill tool declaration
   // (AGSK-05, D-83-01).
   const lines: string[] = [
@@ -414,17 +464,7 @@ export function emitGeneratedAgentFrontmatter(input: {
     lines.push(`model: ${frontmatter.model}`);
   }
 
-  if (frontmatter.tools !== undefined) {
-    lines.push(`tools: ${frontmatter.tools.join(",")}`);
-  }
-
-  if (frontmatter.excludeTools !== undefined) {
-    lines.push(`excludeTools: ${frontmatter.excludeTools.join(",")}`);
-  }
-
-  if (frontmatter.allowNestedSubagents !== undefined) {
-    lines.push("allowNestedSubagents: true");
-  }
+  lines.push(...toolLines(frontmatter));
 
   if (frontmatter.thinking !== undefined) {
     lines.push(`thinking: ${frontmatter.thinking}`);
@@ -442,7 +482,8 @@ export function emitGeneratedAgentFrontmatter(input: {
 
   lines.push(
     "systemPromptMode: replace",
-    "inheritProjectContext: true",
+    `inheritProjectContext: ${frontmatter.omitClaudeMd ? "false" : "true"}`,
+    `inheritGlobalContext: ${frontmatter.omitClaudeMd ? "false" : "true"}`,
     `inheritSkills: ${frontmatter.inheritSkills ? "true" : "false"}`,
   );
   if (frontmatter.async !== undefined) {
@@ -456,6 +497,8 @@ export function emitGeneratedAgentFrontmatter(input: {
       `  path: ${frontmatter.memory.path}`,
     );
   }
+
+  pushChildSettings(lines, frontmatter);
 
   // T-d8i-01: provenance folded under a single `provenance` mapping,
   // appended after async and memory, inside the frontmatter -- so pi-subagents'
@@ -483,6 +526,20 @@ export function emitGeneratedAgentFrontmatter(input: {
   pushProvenanceList(provenanceLines, "warnings", provenance.warnings);
   lines.push(...provenanceLines);
   return "---\n" + lines.join("\n") + "\n---\n";
+}
+
+/** Names the tools that prevent an installed agent from starting. */
+export function agentToolRefusal(
+  agent: string,
+  { unknownTools }: Readonly<Record<string, unknown>>,
+): string | undefined {
+  if (typeof unknownTools !== "string") {
+    return undefined;
+  }
+
+  return showHiddenCharacters(
+    redactCredentials(`Agent "${agent}" cannot start. Unknown tools: ${unknownTools}.`),
+  );
 }
 
 /** The parts of a generated block that say which tools the agent gets. */
@@ -514,7 +571,7 @@ export function readGeneratedAgentGrants(block: string): GeneratedAgentGrants {
     lines.find((line) => line.startsWith(`${key}: `))?.slice(key.length + 2);
   return {
     name: (valueOf("name") ?? "").replace(/^"(.*)"$/u, "$1"),
-    tools: valueOf("tools")?.split(","),
+    tools: valueOf("tools") === '""' ? [] : valueOf("tools")?.split(","),
     excludeTools: valueOf("excludeTools")?.split(",") ?? [],
   };
 }

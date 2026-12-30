@@ -1625,7 +1625,6 @@ async function runRealStarts(
 }
 
 /** `runRealStarts`, and the names by which a test writes its starts and reads their children. */
-// fallow-ignore-next-line unused-export -- only test/integration/agent-model-conformance.test.ts makes such starts, and fallow leaves tests out
 export const realStarts = {
   run: runRealStarts,
   provider: PROVIDER,

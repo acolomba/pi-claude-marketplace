@@ -2,6 +2,12 @@
 
 ## [Unreleased]
 
+- Plugin agents now follow their turn limits and load your global instructions alongside project instructions.
+
+  - `omitClaudeMd` skips both instruction files and keeps Git status.
+  - Forks read the agent's user or project notes and report partial work at the turn limit.
+  - Agents can run without tools and preload skills from other plugins.
+
 - The fields of `marketplace.json` and `plugin.json` now follow Claude Code's rules, and diagnostics name the field and the rule that failed. (#408)
 
   - One bad entry no longer stops a whole marketplace. Its plugin reads `(unavailable) {invalid manifest}`, `info` and `install` name the field, and the other plugins install.

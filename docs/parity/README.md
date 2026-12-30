@@ -20,7 +20,7 @@ This page is generated from the ledger files under `parity/`. To change it, edit
 
 | Area | Open | Works, with a limit | Not possible today | Deferred | Declined | Not applicable | Works |
 | --- | --- | --- | --- | --- | --- | --- | --- |
-| [Agents](agents.md) | 27 | 11 | 0 | 5 | 0 | 11 | 22 |
+| [Agents](agents.md) | 11 | 15 | 0 | 5 | 0 | 11 | 34 |
 | [Commands](commands.md) | 36 | 18 | 0 | 0 | 1 | 9 | 12 |
 | [Hook events](hook-events.md) | 16 | 15 | 0 | 10 | 0 | 0 | 0 |
 | [Hook handlers](hook-handlers.md) | 28 | 22 | 0 | 1 | 0 | 7 | 47 |
@@ -37,5 +37,5 @@ This page is generated from the ledger files under `parity/`. To change it, edit
 | [Components and options of a plugin](plugin-components.md) | 12 | 15 | 0 | 0 | 6 | 1 | 15 |
 | [Settings and environment variables](settings-and-variables.md) | 60 | 7 | 0 | 1 | 16 | 26 | 8 |
 | [Fields of skills and commands](skill-and-command-fields.md) | 12 | 11 | 0 | 0 | 0 | 11 | 32 |
-| [Skills](skills.md) | 25 | 8 | 0 | 2 | 1 | 3 | 23 |
+| [Skills](skills.md) | 21 | 10 | 0 | 2 | 1 | 3 | 25 |
 | [Workflows](workflows.md) | 30 | 13 | 0 | 0 | 0 | 1 | 14 |

@@ -101,6 +101,7 @@ import {
   deleteForkLaunch,
   forkBindings,
   forkLaunchLoaded,
+  forkLimit,
   setForkLaunch,
 } from "./fork-launch.ts";
 import { resolveForkAgent } from "./plugin-agent.ts";
@@ -215,6 +216,10 @@ const SHUTDOWN: Extract<ForkEnd, { readonly kind: "shutdown" }> = { kind: "shutd
 const REFUSED: Extract<ForkEnd, { readonly kind: "refused" }> = { kind: "refused" };
 
 const IN_CHILD: Extract<ForkEnd, { readonly kind: "inline" }> = { kind: "inline", reason: "child" };
+
+function nestedForkEnd(binding: ForkBinding | "unreadable" | undefined, name: string): ForkEnd {
+  return typeof binding === "object" && name === binding.skill ? REFUSED : IN_CHILD;
+}
 
 // Claude Code's text for a fork whose agent gave no text.
 const COMMAND_COMPLETED = "Command completed";
@@ -545,6 +550,15 @@ export function createForkRunner(
       return { kind: "result", status: "failed", text: CHILD_NOT_LOADED };
     }
 
+    const limit = forkLimit(child.agent, slot);
+    if (limit !== undefined) {
+      const text = `Partial result: this agent stopped at its ${limit}-turn limit before finishing.`;
+      await runHooks("SubagentStop", () =>
+        hooks.stopped(ctx, { ...child, finalOutput: text, runId: waitEnd.runId }),
+      );
+      return { kind: "result", status: "completed", text };
+    }
+
     return ended(ctx, child, waitEnd);
   };
 
@@ -680,7 +694,7 @@ export function createForkRunner(
 
   const run = async (start: ForkStart, ctx: ExtensionContext): Promise<ForkEnd> => {
     if (isSubagentChild(env)) {
-      return typeof binding === "object" && start.name === binding.skill ? REFUSED : IN_CHILD;
+      return nestedForkEnd(binding, start.name);
     }
 
     const requestId = createRequestId();
@@ -701,6 +715,10 @@ export function createForkRunner(
 
     if (forkAgent === "unreadable") {
       return { kind: "result", status: "failed", text: AGENT_UNREADABLE };
+    }
+
+    if (forkAgent.refusal !== undefined) {
+      return { kind: "result", status: "failed", text: forkAgent.refusal };
     }
 
     const { claudeName } = forkAgent;

@@ -373,6 +373,9 @@ export function defaultPluginTransportContext(
  */
 export { runWithGitAbortSignal } from "../../platform/git.ts";
 
+/** Supplies the child with a network-free snapshot of the project (D-CPL14-02). */
+export { gitStatus } from "../../platform/git.ts";
+
 /**
  * D-02, D-03: result of one plugin's cascade through the 6 bridges.
  * Discriminated implicitly by `ok` -- on success `cause` is absent;
