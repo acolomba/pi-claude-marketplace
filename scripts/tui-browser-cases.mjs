@@ -4322,6 +4322,22 @@ cases.push(
     { ...repository, autoapply: { "project:true": false } },
     "X Left Enter Space Back Exit",
   ),
+  route("IM1", empty, "X Left Down Enter Down Back Enter Back"),
+  route("IM2", empty, "X Left Down Enter", "Only Pi can read the two Claude settings files."),
+  route("IM3-project", catalog([{ name: "spare", scope: user }], []), "X Left Down Enter Down"),
+  route(
+    "IM3-user",
+    catalog([{ name: "spare", scope: project }], []),
+    "X Left Down Enter Down Down",
+  ),
+  route("IM3-up", catalog([{ name: "spare", scope: user }], []), "X Left Down Enter End Up"),
+  route("IM4", empty, [
+    "X Left Down Enter",
+    pointer("press", "Project", true),
+    pointer("drag", "User", true),
+    pointer("release", "User", true),
+    ...click("Project"),
+  ]),
   // The pin only closes at Reload now, so the comparison stops before it.
   route("Z1-key", repository, "X Enter Enter Enter Back Exit"),
   route("Z2-click", installedRepository, "X Right Space Exit"),
@@ -6932,6 +6948,22 @@ const branches = [
   ["autoapply", "Autoapply keeps a late save out of another page", [["AA9", [], 11, "lost row"]]],
   ["autoapply", "Autoapply recovers after a failed refresh", [["AA10", [], 11, "lost row"]]],
   ["autoapply", "Autoapply keeps the winning file under an override", [["AA2", [], 9, "lost row"]]],
+  [
+    "import",
+    "Import returns to Settings without changing either scope",
+    [["IM1", [], 19, "lost focus"]],
+  ],
+  ["import", "Import keeps the scope of each Claude Code item", [["IM2", [], 20, "newer version"]]],
+  [
+    "import",
+    "Import changes only the selected scope",
+    [
+      ["IM3-project", ["Down", "Project", "project", "user", "1.0.0"], 24, "disabled"],
+      ["IM3-user", ["Down Down", "User", "user", "project", "2.0.0"], 24, "disabled"],
+      ["IM3-up", ["End Up", "Project", "project", "user", "1.0.0"], 22, "lost row"],
+    ],
+  ],
+  ["import", "Import ignores a canceled click", [["IM4", [], 20, "lost focus"]]],
   [
     "reload-now",
     "Reload now activates the plugin that the browser installed",

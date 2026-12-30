@@ -1366,6 +1366,19 @@ test("a configuration message cannot repeat a save", () => {
   assert.equal(retry, undefined);
 });
 
+test("a plugin retry cannot dispatch Import", () => {
+  // arrange
+  const message = failed(change("install"), {
+    selection: { action: "import", scope: undefined, remaining: ["user"] },
+  });
+
+  // act
+  const retry = retrySelection(message, []);
+
+  // assert
+  assert.equal(retry, undefined);
+});
+
 test("a plugin retry cannot dispatch Apply", () => {
   // arrange
   const message = failed(change("install"), {

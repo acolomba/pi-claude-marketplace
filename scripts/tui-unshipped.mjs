@@ -15,10 +15,6 @@ export const pinTabs = ["Browse", "Installed", "Marketplaces", "Pending", "Messa
  * `hint` a part of the footer.
  */
 export const unshipped = {
-  import: {
-    on: "Settings",
-    rows: ["    Import", "      Add marketplaces and plugins from Claude Code"],
-  },
   reset: {
     on: "Settings",
     rows: ["    Reset", "      Preview a rebuild from the existing configuration"],

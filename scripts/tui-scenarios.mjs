@@ -919,12 +919,38 @@ async function replay(Browser, example, ansiPalette) {
     return;
   }
 
+  if (scenario.name.startsWith("Import ")) {
+    const route = sharedSteps(scenario, first).slice(first + 1);
+    const result = route.findIndex(({ text }) => text.startsWith("the browser reports "));
+    const commands = [];
+    // Check the execution key and target, stopping before the pin simulates the outcome.
+    class ImportBrowser extends Browser {
+      execute() {
+        commands.push(this.commandFor(this.operation(), this.detail.subject, this.target));
+        this.back();
+      }
+    }
+
+    assert.deepEqual(fixture.installations, []);
+    const common = result < 0 ? route : route.slice(0, result);
+    await replayEntry(ImportBrowser, fixture, size, common, setup, palette);
+    const command = route
+      .flatMap((step) => step.argument?.docString?.content.split("\n") ?? [])
+      .find((line) => line.startsWith("/claude:plugin import"));
+    assert.deepEqual(commands, result < 0 ? [] : [command]);
+    return;
+  }
+
   return replayScenario(Browser, scenario, fixture, setup, first, size, palette);
 }
 
 // From these steps on, only Pi can run the scenario. The pin has a Help page and
 // no typed command.
 const firstOnlyInPi = new Map([
+  [
+    "Import returns to Settings without changing either scope",
+    "both scopes' declarations and staged files are unchanged",
+  ],
   [
     "Apply stops when a disable moves from Base to Local",
     "a config in scope project and layer local, with these plugins:",

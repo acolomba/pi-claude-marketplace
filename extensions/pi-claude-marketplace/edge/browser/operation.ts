@@ -39,7 +39,8 @@ export interface Progress {
 /** The operation that runs, as it was submitted. Its texts are safe to show. */
 export interface Work {
   /** What its command does now. The install of a remote plugin fetches first. */
-  verb: (typeof words)[keyof typeof words]["now"] | "Configuring" | "Saving" | "Applying";
+  verb:
+    (typeof words)[keyof typeof words]["now"] | "Configuring" | "Saving" | "Applying" | "Importing";
   readonly target: string;
   /** The end of the text of a success, such as " in Local". */
   readonly place: string;
