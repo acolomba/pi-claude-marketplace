@@ -6,7 +6,7 @@
     15,
     "the plugin browser shows these rows:",
     "lost focus",
-    "plugin/picker.steps.ts:352",
+    "plugin/picker.steps.ts:371",
     23
   ],
   [
@@ -96,7 +96,7 @@
     11,
     "the plugin browser shows these rows:",
     "lost row",
-    "plugin/picker.steps.ts:352",
+    "plugin/picker.steps.ts:371",
     13
   ],
   [
@@ -106,7 +106,7 @@
     17,
     "the plugin browser shows these rows:",
     "lost row",
-    "plugin/picker.steps.ts:352",
+    "plugin/picker.steps.ts:371",
     19
   ],
   [
@@ -116,7 +116,7 @@
     12,
     "the plugin browser shows these rows:",
     "lost result",
-    "plugin/picker.steps.ts:352",
+    "plugin/picker.steps.ts:371",
     15
   ],
   [
@@ -126,7 +126,7 @@
     12,
     "the plugin browser shows these rows:",
     "lost result",
-    "plugin/picker.steps.ts:352",
+    "plugin/picker.steps.ts:371",
     18
   ],
   [
@@ -146,7 +146,7 @@
     8,
     "the plugin browser shows these rows:",
     "lost focus",
-    "plugin/picker.steps.ts:352",
+    "plugin/picker.steps.ts:371",
     12
   ],
   [
@@ -206,7 +206,7 @@
     7,
     "the plugin browser shows these rows:",
     "parsed option",
-    "plugin/picker.steps.ts:352",
+    "plugin/picker.steps.ts:371",
     11
   ],
   [
@@ -226,7 +226,7 @@
     13,
     "the browser reports \"✓ Added marketplace tools.\" and \"Also installed: lib@tools.\" with reload",
     "lost result",
-    "plugin/picker.steps.ts:681",
+    "plugin/picker.steps.ts:700",
     16
   ],
   [
@@ -236,7 +236,7 @@
     24,
     "the plugin browser shows these rows:",
     "lost notice",
-    "plugin/picker.steps.ts:352",
+    "plugin/picker.steps.ts:371",
     27
   ],
   [
@@ -246,7 +246,7 @@
     18,
     "the plugin browser shows these rows:",
     "lost focus",
-    "plugin/picker.steps.ts:352",
+    "plugin/picker.steps.ts:371",
     24
   ],
   [
@@ -496,7 +496,7 @@
     14,
     "the plugin browser shows these rows:",
     "lost focus",
-    "plugin/picker.steps.ts:352",
+    "plugin/picker.steps.ts:371",
     16
   ],
   [
@@ -546,7 +546,7 @@
     10,
     "the browser says \"✓ Marketplace claude-plugins-official is already added.\" above its hints",
     "lost result",
-    "plugin/operations.steps.ts:88",
+    "plugin/operations.steps.ts:104",
     12
   ],
   [
@@ -596,7 +596,7 @@
     11,
     "the plugin browser shows these rows:",
     "lost row",
-    "plugin/picker.steps.ts:352",
+    "plugin/picker.steps.ts:371",
     17
   ],
   [
@@ -606,7 +606,7 @@
     14,
     "the plugin browser shows these rows:",
     "lost row",
-    "plugin/picker.steps.ts:352",
+    "plugin/picker.steps.ts:371",
     19
   ],
   [
@@ -616,7 +616,7 @@
     5,
     "the plugin browser shows these rows:",
     "lost row",
-    "plugin/picker.steps.ts:352",
+    "plugin/picker.steps.ts:371",
     10
   ],
   [
@@ -626,7 +626,7 @@
     12,
     "the plugin browser shows these rows:",
     "lost row",
-    "plugin/picker.steps.ts:352",
+    "plugin/picker.steps.ts:371",
     19
   ],
   [
@@ -636,7 +636,7 @@
     16,
     "the plugin browser shows these rows:",
     "order",
-    "plugin/picker.steps.ts:352",
+    "plugin/picker.steps.ts:371",
     26
   ],
   [
@@ -646,7 +646,7 @@
     21,
     "the plugin browser shows these rows:",
     "order",
-    "plugin/picker.steps.ts:352",
+    "plugin/picker.steps.ts:371",
     25
   ],
   [
@@ -696,7 +696,7 @@
     8,
     "the plugin browser shows these rows:",
     "false reload",
-    "plugin/picker.steps.ts:352",
+    "plugin/picker.steps.ts:371",
     17
   ],
   [
@@ -706,7 +706,7 @@
     17,
     "the browser says \"Updating ghp@gits: 1 of 2 done\" above its hints",
     "lost progress",
-    "plugin/operations.steps.ts:88",
+    "plugin/operations.steps.ts:104",
     21
   ],
   [
@@ -776,7 +776,7 @@
     14,
     "the plugin browser shows these rows:",
     "wrong reason",
-    "plugin/picker.steps.ts:352",
+    "plugin/picker.steps.ts:371",
     17
   ],
   [
@@ -786,7 +786,7 @@
     14,
     "the plugin browser shows these rows:",
     "lost notice",
-    "plugin/picker.steps.ts:352",
+    "plugin/picker.steps.ts:371",
     17
   ],
   [
@@ -806,7 +806,7 @@
     12,
     "the terminal has exposed no source credentials",
     "leaked source",
-    "plugin/picker.steps.ts:485",
+    "plugin/picker.steps.ts:504",
     18
   ],
   [
@@ -816,7 +816,7 @@
     12,
     "the terminal has exposed no source credentials",
     "leaked token",
-    "plugin/picker.steps.ts:485",
+    "plugin/picker.steps.ts:504",
     18
   ],
   [
@@ -826,7 +826,7 @@
     9,
     "the terminal has exposed no source credentials",
     "partial query leak",
-    "plugin/picker.steps.ts:485",
+    "plugin/picker.steps.ts:504",
     18
   ],
   [
@@ -836,7 +836,7 @@
     23,
     "the terminal has exposed no source credentials",
     "wrapped source leak",
-    "plugin/picker.steps.ts:485",
+    "plugin/picker.steps.ts:504",
     32
   ],
   [
@@ -846,7 +846,7 @@
     23,
     "the terminal has exposed no source credentials",
     "wrapped token leak",
-    "plugin/picker.steps.ts:485",
+    "plugin/picker.steps.ts:504",
     32
   ],
   [
@@ -856,7 +856,7 @@
     23,
     "the terminal has exposed no source credentials",
     "wrapped query leak",
-    "plugin/picker.steps.ts:485",
+    "plugin/picker.steps.ts:504",
     32
   ],
   [
@@ -866,7 +866,7 @@
     15,
     "the browser reports \"⊘ The marketplace changed. Check the offer again.\" and \"❯ Install\" without reload",
     "stale acceptance",
-    "plugin/picker.steps.ts:681",
+    "plugin/picker.steps.ts:700",
     24
   ],
   [
@@ -876,7 +876,7 @@
     10,
     "the plugin browser quotes \"❯ Install\" in these rows:",
     "forged action",
-    "plugin/picker.steps.ts:464",
+    "plugin/picker.steps.ts:483",
     19
   ],
   [
@@ -886,7 +886,7 @@
     10,
     "the plugin browser quotes \"❯ Install\" in these rows:",
     "forged action",
-    "plugin/picker.steps.ts:464",
+    "plugin/picker.steps.ts:483",
     19
   ],
   [
@@ -896,7 +896,7 @@
     10,
     "the plugin browser quotes \"✓ Installed\" in these rows:",
     "forged result",
-    "plugin/picker.steps.ts:464",
+    "plugin/picker.steps.ts:483",
     19
   ],
   [
@@ -906,7 +906,7 @@
     10,
     "the plugin browser quotes \"❯ Install\" in these rows:",
     "forged action",
-    "plugin/picker.steps.ts:464",
+    "plugin/picker.steps.ts:483",
     19
   ],
   [
@@ -916,7 +916,7 @@
     10,
     "the plugin browser quotes \"❯ Install\" in these rows:",
     "forged action",
-    "plugin/picker.steps.ts:464",
+    "plugin/picker.steps.ts:483",
     19
   ],
   [
@@ -926,7 +926,7 @@
     10,
     "the plugin browser quotes \"✓ Installed\" in these rows:",
     "forged result",
-    "plugin/picker.steps.ts:464",
+    "plugin/picker.steps.ts:483",
     19
   ],
   [
@@ -936,7 +936,7 @@
     10,
     "the plugin browser quotes \"⊘ Install failed\" in these rows:",
     "forged result",
-    "plugin/picker.steps.ts:464",
+    "plugin/picker.steps.ts:483",
     19
   ],
   [
@@ -946,7 +946,7 @@
     9,
     "the plugin browser shows these rows:",
     "missing components",
-    "plugin/picker.steps.ts:352",
+    "plugin/picker.steps.ts:371",
     15
   ],
   [
@@ -956,7 +956,7 @@
     16,
     "the catalog controls are absent from the terminal output",
     "forged success",
-    "plugin/picker.steps.ts:494",
+    "plugin/picker.steps.ts:513",
     22
   ],
   [
@@ -976,7 +976,7 @@
     13,
     "the browser shows its wide header and the \"empty\" description",
     "wrong description",
-    "plugin/picker.steps.ts:525",
+    "plugin/picker.steps.ts:544",
     19
   ],
   [
@@ -986,7 +986,7 @@
     13,
     "the browser shows its wide header and the \"empty\" description",
     "wrong description",
-    "plugin/picker.steps.ts:525",
+    "plugin/picker.steps.ts:544",
     19
   ],
   [
@@ -996,7 +996,7 @@
     13,
     "the browser shows its wide header and the \"東京 é 👩‍💻\" description",
     "wrong description",
-    "plugin/picker.steps.ts:525",
+    "plugin/picker.steps.ts:544",
     19
   ],
   [
@@ -1026,7 +1026,7 @@
     8,
     "the browser reports \"✓ Installed app.\" and \"❯ Info\" with reload",
     "lost result",
-    "plugin/picker.steps.ts:681",
+    "plugin/picker.steps.ts:700",
     23
   ],
   [
@@ -1036,7 +1036,7 @@
     8,
     "the browser reports \"✓ Installed app.\" and \"❯ Info\" with reload",
     "lost result",
-    "plugin/picker.steps.ts:681",
+    "plugin/picker.steps.ts:700",
     16
   ],
   [
@@ -1046,7 +1046,7 @@
     9,
     "the browser reports \"✓ Installed app.\" and \"❯ Info\" with reload",
     "lost result",
-    "plugin/picker.steps.ts:681",
+    "plugin/picker.steps.ts:700",
     18
   ],
   [
@@ -1056,7 +1056,7 @@
     8,
     "the browser reports \"✓ Installed app.\" and \"❯ Info\" with reload",
     "lost result",
-    "plugin/picker.steps.ts:681",
+    "plugin/picker.steps.ts:700",
     11
   ],
   [
@@ -1066,7 +1066,7 @@
     8,
     "the browser reports \"✓ Installed app.\" and \"No plugins to install.\" with reload",
     "lost result",
-    "plugin/picker.steps.ts:681",
+    "plugin/picker.steps.ts:700",
     16
   ],
   [
@@ -1076,7 +1076,7 @@
     8,
     "the browser reports \"✓ Installed 2 plugins.\" and \"No plugins to install.\" with reload",
     "lost result",
-    "plugin/picker.steps.ts:681",
+    "plugin/picker.steps.ts:700",
     11
   ],
   [
@@ -1106,7 +1106,7 @@
     11,
     "the browser reports \"✓ Enabled app.\" and \"❯ ● app (installed)\" with reload",
     "lost result",
-    "plugin/picker.steps.ts:681",
+    "plugin/picker.steps.ts:700",
     19
   ],
   [
@@ -1116,7 +1116,7 @@
     14,
     "the browser reports \"✓ Installed app.\" and \"❯ ● app (installed)\" with reload",
     "lost result",
-    "plugin/picker.steps.ts:681",
+    "plugin/picker.steps.ts:700",
     17
   ],
   [
@@ -1126,7 +1126,7 @@
     6,
     "the terminal has exposed no source credentials",
     "leaked token",
-    "plugin/picker.steps.ts:485",
+    "plugin/picker.steps.ts:504",
     10
   ],
   [
@@ -1136,7 +1136,7 @@
     6,
     "the terminal has exposed no source credentials",
     "partial query leak",
-    "plugin/picker.steps.ts:485",
+    "plugin/picker.steps.ts:504",
     10
   ],
   [
@@ -1226,7 +1226,7 @@
     8,
     "pi's json mode reports this browse argument rejection:",
     "wrong message",
-    "plugin/picker.steps.ts:378",
+    "plugin/picker.steps.ts:397",
     11
   ],
   [
@@ -1236,7 +1236,7 @@
     8,
     "pi's json mode reports this browse argument rejection:",
     "wrong message",
-    "plugin/picker.steps.ts:378",
+    "plugin/picker.steps.ts:397",
     11
   ],
   [
@@ -1246,7 +1246,7 @@
     8,
     "pi's print mode reports this browse argument rejection:",
     "printed notice",
-    "plugin/picker.steps.ts:372",
+    "plugin/picker.steps.ts:391",
     11
   ],
   [
@@ -1256,7 +1256,7 @@
     8,
     "pi's print mode reports this browse argument rejection:",
     "printed notice",
-    "plugin/picker.steps.ts:372",
+    "plugin/picker.steps.ts:391",
     11
   ],
   [
@@ -1306,7 +1306,7 @@
     16,
     "the plugin browser shows these rows:",
     "lost result",
-    "plugin/picker.steps.ts:352",
+    "plugin/picker.steps.ts:371",
     17
   ],
   [
@@ -1346,7 +1346,7 @@
     9,
     "the plugin browser shows these rows:",
     "forged action",
-    "plugin/picker.steps.ts:352",
+    "plugin/picker.steps.ts:371",
     13
   ],
   [
@@ -1356,7 +1356,7 @@
     16,
     "the plugin browser shows these rows:",
     "wrong scope",
-    "plugin/picker.steps.ts:352",
+    "plugin/picker.steps.ts:371",
     17
   ],
   [
@@ -1366,7 +1366,7 @@
     19,
     "the plugin browser shows these rows:",
     "ignored query",
-    "plugin/picker.steps.ts:352",
+    "plugin/picker.steps.ts:371",
     24
   ],
   [
@@ -1396,7 +1396,7 @@
     13,
     "the plugin browser shows these rows:",
     "stale contents",
-    "plugin/picker.steps.ts:352",
+    "plugin/picker.steps.ts:371",
     15
   ],
   [
@@ -1406,7 +1406,7 @@
     17,
     "the browser says \"Fetching ghp…   Cancel ^X\" above its hints",
     "lost cancel",
-    "plugin/operations.steps.ts:88",
+    "plugin/operations.steps.ts:104",
     25
   ],
   [
@@ -1416,7 +1416,7 @@
     9,
     "the plugin browser shows these rows:",
     "wrong reason",
-    "plugin/picker.steps.ts:352",
+    "plugin/picker.steps.ts:371",
     11
   ],
   [
@@ -1426,7 +1426,7 @@
     13,
     "the plugin browser shows these rows:",
     "ignored scope",
-    "plugin/picker.steps.ts:352",
+    "plugin/picker.steps.ts:371",
     29
   ],
   [
@@ -1436,7 +1436,7 @@
     11,
     "the plugin browser shows these rows:",
     "lost focus",
-    "plugin/picker.steps.ts:352",
+    "plugin/picker.steps.ts:371",
     13
   ],
   [
@@ -1446,7 +1446,7 @@
     6,
     "the plugin browser shows these rows:",
     "ignored scope",
-    "plugin/picker.steps.ts:352",
+    "plugin/picker.steps.ts:371",
     17
   ],
   [
@@ -1496,7 +1496,7 @@
     22,
     "the plugin browser shows these rows:",
     "lost focus",
-    "plugin/picker.steps.ts:352",
+    "plugin/picker.steps.ts:371",
     24
   ],
   [
@@ -1506,7 +1506,7 @@
     6,
     "the plugin browser shows these rows:",
     "lost row",
-    "plugin/picker.steps.ts:352",
+    "plugin/picker.steps.ts:371",
     12
   ],
   [
@@ -1516,7 +1516,7 @@
     17,
     "the plugin picker is closed without a duplicate notice",
     "lingering overlay",
-    "plugin/picker.steps.ts:392",
+    "plugin/picker.steps.ts:411",
     21
   ],
   [
@@ -1526,7 +1526,7 @@
     18,
     "the plugin browser shows these rows:",
     "lost row",
-    "plugin/picker.steps.ts:352",
+    "plugin/picker.steps.ts:371",
     20
   ],
   [
@@ -1636,7 +1636,7 @@
     9,
     "the plugin browser shows these rows:",
     "missing diagnostic",
-    "plugin/picker.steps.ts:352",
+    "plugin/picker.steps.ts:371",
     16
   ],
   [
@@ -1646,7 +1646,7 @@
     9,
     "the plugin browser shows these rows:",
     "missing diagnostic",
-    "plugin/picker.steps.ts:352",
+    "plugin/picker.steps.ts:371",
     16
   ],
   [
@@ -1656,7 +1656,7 @@
     9,
     "the plugin browser shows these rows:",
     "missing diagnostic",
-    "plugin/picker.steps.ts:352",
+    "plugin/picker.steps.ts:371",
     16
   ],
   [
@@ -1666,7 +1666,7 @@
     9,
     "the plugin browser shows these rows:",
     "missing diagnostic",
-    "plugin/picker.steps.ts:352",
+    "plugin/picker.steps.ts:371",
     16
   ],
   [
@@ -1676,7 +1676,7 @@
     14,
     "only \"app@tools\" and its source are added as needed to \"claude-plugins.local.json\" with the installation unchanged",
     "lost adopted marketplace",
-    "plugin/picker.steps.ts:831",
+    "plugin/picker.steps.ts:850",
     16
   ],
   [
@@ -1686,7 +1686,7 @@
     15,
     "only \"app@tools\" and its source are added as needed to \"claude-plugins.json\" with the installation unchanged",
     "unexpected enabled field",
-    "plugin/picker.steps.ts:831",
+    "plugin/picker.steps.ts:850",
     17
   ],
   [
@@ -1696,7 +1696,7 @@
     12,
     "the plugin browser shows these rows:",
     "missing Apply warning",
-    "plugin/picker.steps.ts:352",
+    "plugin/picker.steps.ts:371",
     27
   ],
   [
@@ -1706,7 +1706,7 @@
     12,
     "the plugin browser shows these rows:",
     "missing Apply warning",
-    "plugin/picker.steps.ts:352",
+    "plugin/picker.steps.ts:371",
     27
   ],
   [
@@ -1716,7 +1716,7 @@
     12,
     "the plugin browser shows these rows:",
     "missing Apply warning",
-    "plugin/picker.steps.ts:352",
+    "plugin/picker.steps.ts:371",
     27
   ],
   [
@@ -1726,7 +1726,7 @@
     13,
     "the plugin browser shows these rows:",
     "wrong selection",
-    "plugin/picker.steps.ts:352",
+    "plugin/picker.steps.ts:371",
     21
   ],
   [
@@ -1746,7 +1746,7 @@
     6,
     "the plugin browser shows these rows:",
     "wrong selection count",
-    "plugin/picker.steps.ts:352",
+    "plugin/picker.steps.ts:371",
     14
   ],
   [
@@ -1756,7 +1756,7 @@
     11,
     "the plugin browser shows these rows:",
     "wrong scope",
-    "plugin/picker.steps.ts:352",
+    "plugin/picker.steps.ts:371",
     13
   ],
   [
@@ -1766,7 +1766,7 @@
     7,
     "the plugin browser shows these rows:",
     "wrong scope",
-    "plugin/picker.steps.ts:352",
+    "plugin/picker.steps.ts:371",
     10
   ],
   [
@@ -1796,7 +1796,7 @@
     6,
     "the plugin browser shows these rows:",
     "lost member",
-    "plugin/picker.steps.ts:352",
+    "plugin/picker.steps.ts:371",
     17
   ],
   [
@@ -1806,7 +1806,7 @@
     10,
     "the plugin browser shows these rows:",
     "stale offer",
-    "plugin/picker.steps.ts:352",
+    "plugin/picker.steps.ts:371",
     16
   ],
   [
@@ -1816,7 +1816,7 @@
     11,
     "the plugin browser shows these rows:",
     "wrong selection count",
-    "plugin/picker.steps.ts:352",
+    "plugin/picker.steps.ts:371",
     22
   ],
   [
@@ -1826,7 +1826,7 @@
     12,
     "the plugin browser shows these rows:",
     "lost names",
-    "plugin/picker.steps.ts:352",
+    "plugin/picker.steps.ts:371",
     17
   ],
   [
@@ -1836,7 +1836,7 @@
     10,
     "both scopes' declarations and staged files are unchanged",
     "write on cancel",
-    "plugin/picker.steps.ts:602",
+    "plugin/picker.steps.ts:621",
     15
   ],
   [
@@ -1846,7 +1846,7 @@
     14,
     "the plugin browser shows these rows:",
     "wrong reason",
-    "plugin/picker.steps.ts:352",
+    "plugin/picker.steps.ts:371",
     18
   ],
   [
@@ -1856,7 +1856,7 @@
     12,
     "the plugin browser shows these rows:",
     "lost names",
-    "plugin/picker.steps.ts:352",
+    "plugin/picker.steps.ts:371",
     14
   ],
   [
@@ -1886,7 +1886,7 @@
     11,
     "the browser says \"Fetching ghp…   Cancel ^X\" above its hints",
     "lost cancel",
-    "plugin/operations.steps.ts:88",
+    "plugin/operations.steps.ts:104",
     25
   ],
   [
@@ -1926,7 +1926,7 @@
     13,
     "the browser says \"Installing three@gits: 1 of 3 done   Cancel ^X\" above its hints",
     "lost progress",
-    "plugin/operations.steps.ts:88",
+    "plugin/operations.steps.ts:104",
     25
   ],
   [
@@ -1946,7 +1946,7 @@
     14,
     "the plugin browser shows these rows:",
     "wrong reason",
-    "plugin/picker.steps.ts:352",
+    "plugin/picker.steps.ts:371",
     20
   ],
   [
@@ -1956,7 +1956,7 @@
     11,
     "the plugin browser shows these rows:",
     "wrong reason",
-    "plugin/picker.steps.ts:352",
+    "plugin/picker.steps.ts:371",
     14
   ],
   [
@@ -1966,7 +1966,7 @@
     9,
     "the plugin browser shows these rows:",
     "lost names",
-    "plugin/picker.steps.ts:352",
+    "plugin/picker.steps.ts:371",
     13
   ],
   [
@@ -1976,7 +1976,7 @@
     10,
     "the plugin browser shows these rows:",
     "lost names",
-    "plugin/picker.steps.ts:352",
+    "plugin/picker.steps.ts:371",
     11
   ],
   [
@@ -1996,7 +1996,7 @@
     18,
     "the plugin browser shows these rows:",
     "missing Apply warning",
-    "plugin/picker.steps.ts:352",
+    "plugin/picker.steps.ts:371",
     25
   ],
   [
@@ -2016,7 +2016,7 @@
     14,
     "the plugin picker attempts to lock the project scope 0 times during confirmation",
     "double lock",
-    "plugin/picker.steps.ts:338",
+    "plugin/picker.steps.ts:357",
     14
   ],
   [
@@ -2056,7 +2056,7 @@
     11,
     "the plugin browser shows these rows:",
     "lost omission",
-    "plugin/picker.steps.ts:352",
+    "plugin/picker.steps.ts:371",
     17
   ],
   [
@@ -2076,7 +2076,7 @@
     9,
     "both scopes' declarations and staged files are unchanged",
     "write on cancel",
-    "plugin/picker.steps.ts:602",
+    "plugin/picker.steps.ts:621",
     16
   ],
   [
@@ -2086,7 +2086,7 @@
     12,
     "the plugin browser shows these rows:",
     "lost omission",
-    "plugin/picker.steps.ts:352",
+    "plugin/picker.steps.ts:371",
     17
   ],
   [
@@ -2096,7 +2096,7 @@
     14,
     "the browser reports \"requires pi-subagents\" and \"Install pi-subagents\" with reload",
     "lost result",
-    "plugin/picker.steps.ts:681",
+    "plugin/picker.steps.ts:700",
     21
   ],
   [
@@ -2126,7 +2126,7 @@
     10,
     "the browser reports \"✓ Installed app.\" and \"yarn or pnpm lockfile\" with reload",
     "lost result",
-    "plugin/picker.steps.ts:681",
+    "plugin/picker.steps.ts:700",
     14
   ],
   [
@@ -2136,7 +2136,7 @@
     11,
     "the browser reports \"✓ Installed app.\" and \"Skipped lib@tools (already installed)\" with reload",
     "lost result",
-    "plugin/picker.steps.ts:681",
+    "plugin/picker.steps.ts:700",
     16
   ],
   [
@@ -2146,7 +2146,7 @@
     9,
     "the browser reports \"Already installed in project scope\" and \"Disable plugin\" without reload",
     "lost result",
-    "plugin/picker.steps.ts:681",
+    "plugin/picker.steps.ts:700",
     12
   ],
   [
@@ -2156,7 +2156,7 @@
     10,
     "the browser reports \"already disabled\" and \"Enable plugin\" without reload",
     "lost result",
-    "plugin/picker.steps.ts:681",
+    "plugin/picker.steps.ts:700",
     13
   ],
   [
@@ -2166,7 +2166,7 @@
     9,
     "the browser reports \"/claude:plugin reset\" and \"project\" without reload",
     "lost result",
-    "plugin/picker.steps.ts:681",
+    "plugin/picker.steps.ts:700",
     12
   ],
   [
@@ -2176,7 +2176,7 @@
     10,
     "the browser reports \"Status: unavailable\" and \"⊘ source missing\" without reload",
     "lost result",
-    "plugin/picker.steps.ts:681",
+    "plugin/picker.steps.ts:700",
     20
   ],
   [
@@ -2196,7 +2196,7 @@
     8,
     "the browser reports \"Install failed for app\" and \"EISDIR\" without reload",
     "lost result",
-    "plugin/picker.steps.ts:681",
+    "plugin/picker.steps.ts:700",
     14
   ],
   [
@@ -2216,7 +2216,7 @@
     28,
     "the plugin browser shows these rows:",
     "lost final warning",
-    "plugin/picker.steps.ts:352",
+    "plugin/picker.steps.ts:371",
     46
   ],
   [
@@ -2226,7 +2226,7 @@
     28,
     "the plugin browser shows these rows:",
     "lost final warning",
-    "plugin/picker.steps.ts:352",
+    "plugin/picker.steps.ts:371",
     46
   ],
   [
@@ -2256,7 +2256,7 @@
     8,
     "the plugin browser shows these rows:",
     "wrong reason",
-    "plugin/picker.steps.ts:352",
+    "plugin/picker.steps.ts:371",
     10
   ],
   [
@@ -2266,7 +2266,7 @@
     8,
     "the plugin browser shows these rows:",
     "wrong reason",
-    "plugin/picker.steps.ts:352",
+    "plugin/picker.steps.ts:371",
     10
   ],
   [
@@ -2286,7 +2286,7 @@
     13,
     "the plugin browser shows these rows:",
     "stale offer",
-    "plugin/picker.steps.ts:352",
+    "plugin/picker.steps.ts:371",
     19
   ],
   [
@@ -2296,7 +2296,7 @@
     9,
     "the plugin browser shows these rows:",
     "wrong scope",
-    "plugin/picker.steps.ts:352",
+    "plugin/picker.steps.ts:371",
     16
   ],
   [
@@ -2356,7 +2356,7 @@
     10,
     "the plugin browser shows these rows:",
     "stale offer",
-    "plugin/picker.steps.ts:352",
+    "plugin/picker.steps.ts:371",
     12
   ],
   [
@@ -2366,7 +2366,7 @@
     10,
     "the plugin browser shows these rows:",
     "stale offer",
-    "plugin/picker.steps.ts:352",
+    "plugin/picker.steps.ts:371",
     12
   ],
   [
@@ -2386,7 +2386,7 @@
     39,
     "the plugin picker attempts to lock the project scope 1 time during confirmation",
     "double lock",
-    "plugin/picker.steps.ts:338",
+    "plugin/picker.steps.ts:357",
     39
   ],
   [
@@ -2396,7 +2396,7 @@
     21,
     "both scopes' declarations and staged files are unchanged",
     "write on cancel",
-    "plugin/picker.steps.ts:602",
+    "plugin/picker.steps.ts:621",
     21
   ],
   [
@@ -2406,7 +2406,7 @@
     16,
     "the browser saves the stub server for the active mcp implementation",
     "absent server",
-    "plugin/picker.steps.ts:537",
+    "plugin/picker.steps.ts:556",
     17
   ],
   [
@@ -2416,7 +2416,7 @@
     18,
     "the plugin picker attempts to lock the project scope 1 time during confirmation",
     "double lock",
-    "plugin/picker.steps.ts:338",
+    "plugin/picker.steps.ts:357",
     18
   ],
   [
@@ -2436,7 +2436,7 @@
     8,
     "the plugin browser shows these rows:",
     "wrong reason",
-    "plugin/picker.steps.ts:352",
+    "plugin/picker.steps.ts:371",
     14
   ],
   [
@@ -2456,7 +2456,7 @@
     17,
     "the plugin browser shows these rows:",
     "stale offer",
-    "plugin/picker.steps.ts:352",
+    "plugin/picker.steps.ts:371",
     20
   ],
   [
@@ -2466,7 +2466,7 @@
     16,
     "the plugin browser shows these rows:",
     "stale offer",
-    "plugin/picker.steps.ts:352",
+    "plugin/picker.steps.ts:371",
     21
   ],
   [
@@ -2476,7 +2476,7 @@
     12,
     "the plugin browser shows these rows:",
     "order",
-    "plugin/picker.steps.ts:352",
+    "plugin/picker.steps.ts:371",
     17
   ],
   [
@@ -2506,7 +2506,7 @@
     21,
     "only the project \"Local\" declaration of \"app@tools\" changes to false",
     "wrong plugin key",
-    "plugin/picker.steps.ts:668",
+    "plugin/picker.steps.ts:687",
     28
   ],
   [
@@ -2526,7 +2526,7 @@
     21,
     "only the project \"Base\" declaration of \"app@tools\" changes to false",
     "wrote other layer",
-    "plugin/picker.steps.ts:671",
+    "plugin/picker.steps.ts:690",
     28
   ],
   [
@@ -2536,7 +2536,7 @@
     18,
     "the plugin browser shows these rows:",
     "wrong configuration",
-    "plugin/picker.steps.ts:352",
+    "plugin/picker.steps.ts:371",
     31
   ],
   [
@@ -2546,7 +2546,7 @@
     23,
     "only the project \"Local\" declaration of \"app@tools\" changes to true",
     "wrong plugin key",
-    "plugin/picker.steps.ts:668",
+    "plugin/picker.steps.ts:687",
     31
   ],
   [
@@ -2556,7 +2556,7 @@
     18,
     "the plugin browser shows these rows:",
     "wrong configuration",
-    "plugin/picker.steps.ts:352",
+    "plugin/picker.steps.ts:371",
     31
   ],
   [
@@ -2586,7 +2586,7 @@
     11,
     "the plugin browser shows these rows:",
     "wrong reason",
-    "plugin/picker.steps.ts:352",
+    "plugin/picker.steps.ts:371",
     12
   ],
   [
@@ -2596,7 +2596,7 @@
     9,
     "the plugin browser shows these rows:",
     "lost omission",
-    "plugin/picker.steps.ts:352",
+    "plugin/picker.steps.ts:371",
     10
   ],
   [
@@ -2606,7 +2606,7 @@
     10,
     "the plugin browser shows these rows:",
     "wrong reason",
-    "plugin/picker.steps.ts:352",
+    "plugin/picker.steps.ts:371",
     12
   ],
   [
@@ -2636,7 +2636,7 @@
     12,
     "the plugin browser shows these rows:",
     "lost result",
-    "plugin/picker.steps.ts:352",
+    "plugin/picker.steps.ts:371",
     18
   ],
   [
@@ -2646,7 +2646,7 @@
     11,
     "the plugin browser shows these rows:",
     "lost result",
-    "plugin/picker.steps.ts:352",
+    "plugin/picker.steps.ts:371",
     15
   ],
   [
@@ -2656,7 +2656,7 @@
     12,
     "the plugin browser shows these rows:",
     "lost result",
-    "plugin/picker.steps.ts:352",
+    "plugin/picker.steps.ts:371",
     15
   ],
   [
@@ -2666,7 +2666,7 @@
     20,
     "the plugin browser shows these rows:",
     "lost result",
-    "plugin/picker.steps.ts:352",
+    "plugin/picker.steps.ts:371",
     22
   ],
   [
@@ -2686,7 +2686,7 @@
     19,
     "the plugin browser shows these rows:",
     "lost result",
-    "plugin/picker.steps.ts:352",
+    "plugin/picker.steps.ts:371",
     25
   ],
   [
@@ -2746,7 +2746,7 @@
     16,
     "the plugin browser shows these rows:",
     "lost focus",
-    "plugin/picker.steps.ts:352",
+    "plugin/picker.steps.ts:371",
     21
   ],
   [
@@ -2776,7 +2776,7 @@
     10,
     "the browser reports \"Also set Base for 1 more.\" and \"Enable autoupdate (1)\" without reload",
     "stale acceptance",
-    "plugin/picker.steps.ts:681",
+    "plugin/picker.steps.ts:700",
     17
   ],
   [
@@ -2786,7 +2786,7 @@
     9,
     "the browser reports \"Enabled autoupdate for tools in Base. Could not refresh\" and \"Close it and try again.\" without reload",
     "stale acceptance",
-    "plugin/picker.steps.ts:681",
+    "plugin/picker.steps.ts:700",
     10
   ],
   [
@@ -2816,7 +2816,7 @@
     8,
     "the plugin browser shows these rows:",
     "wrong value",
-    "plugin/picker.steps.ts:352",
+    "plugin/picker.steps.ts:371",
     12
   ],
   [
@@ -2826,7 +2826,7 @@
     11,
     "the plugin browser shows these rows:",
     "lost row",
-    "plugin/picker.steps.ts:352",
+    "plugin/picker.steps.ts:371",
     13
   ],
   [
@@ -2836,7 +2836,7 @@
     8,
     "the plugin browser shows these rows:",
     "lost marketplace warning",
-    "plugin/picker.steps.ts:352",
+    "plugin/picker.steps.ts:371",
     16
   ],
   [
@@ -2856,7 +2856,7 @@
     7,
     "the plugin browser shows these rows:",
     "lost marketplace warning",
-    "plugin/picker.steps.ts:352",
+    "plugin/picker.steps.ts:371",
     13
   ],
   [
@@ -2866,7 +2866,7 @@
     45,
     "the plugin browser shows these rows:",
     "lost row",
-    "plugin/picker.steps.ts:352",
+    "plugin/picker.steps.ts:371",
     56
   ],
   [
@@ -2876,7 +2876,7 @@
     13,
     "the plugin browser shows these rows:",
     "lost focus",
-    "plugin/picker.steps.ts:352",
+    "plugin/picker.steps.ts:371",
     21
   ],
   [
@@ -2996,7 +2996,7 @@
     18,
     "the plugin browser shows these rows:",
     "lingering result",
-    "plugin/picker.steps.ts:352",
+    "plugin/picker.steps.ts:371",
     22
   ],
   [
@@ -3006,7 +3006,7 @@
     8,
     "the plugin browser shows these rows:",
     "lost result",
-    "plugin/picker.steps.ts:352",
+    "plugin/picker.steps.ts:371",
     11
   ],
   [
@@ -3066,7 +3066,7 @@
     29,
     "the plugin browser shows these rows:",
     "lost focus",
-    "plugin/picker.steps.ts:352",
+    "plugin/picker.steps.ts:371",
     40
   ],
   [
@@ -3076,7 +3076,7 @@
     15,
     "the plugin browser shows these rows:",
     "installation order",
-    "plugin/picker.steps.ts:352",
+    "plugin/picker.steps.ts:371",
     22
   ],
   [
@@ -3086,7 +3086,7 @@
     36,
     "the plugin browser shows these rows:",
     "installation order",
-    "plugin/picker.steps.ts:352",
+    "plugin/picker.steps.ts:371",
     49
   ],
   [
@@ -3096,7 +3096,7 @@
     34,
     "the plugin browser shows these rows:",
     "lost focus",
-    "plugin/picker.steps.ts:352",
+    "plugin/picker.steps.ts:371",
     47
   ],
   [
@@ -3106,7 +3106,7 @@
     30,
     "the plugin browser shows these rows:",
     "lost focus",
-    "plugin/picker.steps.ts:352",
+    "plugin/picker.steps.ts:371",
     39
   ],
   [
@@ -3116,7 +3116,7 @@
     8,
     "the plugin picker is closed without a duplicate notice",
     "lingering overlay",
-    "plugin/picker.steps.ts:392",
+    "plugin/picker.steps.ts:411",
     13
   ],
   [
@@ -3126,7 +3126,7 @@
     11,
     "the plugin picker is closed without a duplicate notice",
     "lingering overlay",
-    "plugin/picker.steps.ts:392",
+    "plugin/picker.steps.ts:411",
     13
   ],
   [
@@ -3136,7 +3136,7 @@
     12,
     "the browser reports \"○ lib@tools [project]\" and \"Version: 1.0.0\" without reload",
     "lost result",
-    "plugin/picker.steps.ts:681",
+    "plugin/picker.steps.ts:700",
     21
   ],
   [
@@ -3146,7 +3146,7 @@
     18,
     "both scopes' declarations and staged files are unchanged",
     "write on cancel",
-    "plugin/picker.steps.ts:602",
+    "plugin/picker.steps.ts:621",
     18
   ],
   [
@@ -3156,7 +3156,7 @@
     14,
     "the plugin browser shows these rows:",
     "lost focus",
-    "plugin/picker.steps.ts:352",
+    "plugin/picker.steps.ts:371",
     20
   ],
   [
@@ -3176,7 +3176,7 @@
     21,
     "the browser says \"Installing app…\" above its hints",
     "lost progress",
-    "plugin/operations.steps.ts:88",
+    "plugin/operations.steps.ts:104",
     23
   ],
   [
@@ -3216,7 +3216,7 @@
     27,
     "the plugin browser shows these rows:",
     "lost versions",
-    "plugin/picker.steps.ts:352",
+    "plugin/picker.steps.ts:371",
     28
   ],
   [
@@ -3226,7 +3226,7 @@
     12,
     "the plugin browser shows these rows:",
     "lost progress",
-    "plugin/picker.steps.ts:352",
+    "plugin/picker.steps.ts:371",
     15
   ],
   [
@@ -3236,7 +3236,7 @@
     16,
     "the plugin browser shows these rows:",
     "lost focus",
-    "plugin/picker.steps.ts:352",
+    "plugin/picker.steps.ts:371",
     18
   ],
   [
@@ -3256,7 +3256,7 @@
     22,
     "the plugin browser shows these rows:",
     "lost focus",
-    "plugin/picker.steps.ts:352",
+    "plugin/picker.steps.ts:371",
     24
   ],
   [
@@ -3276,7 +3276,7 @@
     18,
     "the browser says \"Installing lib…\" above its hints",
     "lost progress",
-    "plugin/operations.steps.ts:88",
+    "plugin/operations.steps.ts:104",
     25
   ],
   [
@@ -3646,7 +3646,7 @@
     12,
     "the plugin browser shows these rows:",
     "false support",
-    "plugin/picker.steps.ts:352",
+    "plugin/picker.steps.ts:371",
     17
   ],
   [
@@ -3656,7 +3656,7 @@
     11,
     "the plugin browser shows these rows:",
     "missing fact",
-    "plugin/picker.steps.ts:352",
+    "plugin/picker.steps.ts:371",
     16
   ],
   [
@@ -3666,7 +3666,7 @@
     10,
     "the plugin browser shows these rows:",
     "missing fact",
-    "plugin/picker.steps.ts:352",
+    "plugin/picker.steps.ts:371",
     12
   ],
   [
@@ -3676,7 +3676,7 @@
     7,
     "the plugin browser shows these rows:",
     "missing fact",
-    "plugin/picker.steps.ts:352",
+    "plugin/picker.steps.ts:371",
     14
   ],
   [
@@ -3686,7 +3686,7 @@
     8,
     "the plugin browser shows these rows:",
     "missing fact",
-    "plugin/picker.steps.ts:352",
+    "plugin/picker.steps.ts:371",
     15
   ],
   [
@@ -3696,7 +3696,7 @@
     9,
     "the plugin browser shows these rows:",
     "missing fact",
-    "plugin/picker.steps.ts:352",
+    "plugin/picker.steps.ts:371",
     11
   ],
   [
@@ -3706,7 +3706,7 @@
     11,
     "the plugin browser shows these rows:",
     "missing fact",
-    "plugin/picker.steps.ts:352",
+    "plugin/picker.steps.ts:371",
     15
   ],
   [
@@ -3726,7 +3726,7 @@
     9,
     "the plugin browser shows these rows:",
     "false support",
-    "plugin/picker.steps.ts:352",
+    "plugin/picker.steps.ts:371",
     17
   ],
   [
@@ -3776,7 +3776,7 @@
     12,
     "the plugin browser shows these rows:",
     "lost focus",
-    "plugin/picker.steps.ts:352",
+    "plugin/picker.steps.ts:371",
     18
   ],
   [
@@ -3786,7 +3786,7 @@
     13,
     "both scopes' declarations and staged files are unchanged",
     "write on cancel",
-    "plugin/picker.steps.ts:602",
+    "plugin/picker.steps.ts:621",
     41
   ],
   [
@@ -3856,7 +3856,7 @@
     16,
     "the plugin browser shows these rows:",
     "wrong scope",
-    "plugin/picker.steps.ts:352",
+    "plugin/picker.steps.ts:371",
     25
   ],
   [
@@ -3946,7 +3946,7 @@
     22,
     "the plugin browser shows these rows:",
     "lost omission",
-    "plugin/picker.steps.ts:352",
+    "plugin/picker.steps.ts:371",
     23
   ],
   [
@@ -3986,7 +3986,7 @@
     10,
     "the plugin browser shows these rows:",
     "lost versions",
-    "plugin/picker.steps.ts:352",
+    "plugin/picker.steps.ts:371",
     11
   ],
   [
@@ -4036,7 +4036,7 @@
     17,
     "the plugin browser shows these rows:",
     "lost omission",
-    "plugin/picker.steps.ts:352",
+    "plugin/picker.steps.ts:371",
     17
   ],
   [
@@ -4046,7 +4046,7 @@
     8,
     "the plugin browser shows these rows:",
     "lost notice",
-    "plugin/picker.steps.ts:352",
+    "plugin/picker.steps.ts:371",
     11
   ],
   [
@@ -4056,7 +4056,7 @@
     9,
     "the plugin browser shows these rows:",
     "lost notice",
-    "plugin/picker.steps.ts:352",
+    "plugin/picker.steps.ts:371",
     12
   ],
   [
@@ -4076,7 +4076,7 @@
     12,
     "the plugin browser shows these rows:",
     "lost notice",
-    "plugin/picker.steps.ts:352",
+    "plugin/picker.steps.ts:371",
     19
   ],
   [
@@ -4086,7 +4086,7 @@
     15,
     "the plugin browser shows these rows:",
     "lost result",
-    "plugin/picker.steps.ts:352",
+    "plugin/picker.steps.ts:371",
     21
   ],
   [
@@ -4126,7 +4126,7 @@
     18,
     "the plugin browser shows these rows:",
     "missing new dependent",
-    "plugin/picker.steps.ts:352",
+    "plugin/picker.steps.ts:371",
     30
   ],
   [
@@ -4136,7 +4136,7 @@
     14,
     "the plugin browser shows these rows:",
     "missing refusal",
-    "plugin/picker.steps.ts:352",
+    "plugin/picker.steps.ts:371",
     18
   ],
   [
@@ -4146,7 +4146,7 @@
     12,
     "the plugin browser shows these rows:",
     "missing extra",
-    "plugin/picker.steps.ts:352",
+    "plugin/picker.steps.ts:371",
     19
   ],
   [
@@ -4156,7 +4156,7 @@
     13,
     "the plugin browser shows these rows:",
     "missing retained declaration",
-    "plugin/picker.steps.ts:352",
+    "plugin/picker.steps.ts:371",
     24
   ],
   [
@@ -4166,7 +4166,7 @@
     32,
     "the plugin browser shows these rows:",
     "missing reload warning",
-    "plugin/picker.steps.ts:352",
+    "plugin/picker.steps.ts:371",
     36
   ],
   [
@@ -4176,7 +4176,7 @@
     9,
     "the plugin browser shows these rows:",
     "missing unused dependency",
-    "plugin/picker.steps.ts:352",
+    "plugin/picker.steps.ts:371",
     16
   ],
   [
@@ -4186,7 +4186,7 @@
     13,
     "the plugin browser shows these rows:",
     "missing retention reason",
-    "plugin/picker.steps.ts:352",
+    "plugin/picker.steps.ts:371",
     30
   ],
   [
@@ -4196,7 +4196,7 @@
     17,
     "the browser reports \"Kept because one@spare needs lib@tools.\" and \"Kept because two@spare needs lib@tools.\" with reload",
     "missing second holder",
-    "plugin/picker.steps.ts:682",
+    "plugin/picker.steps.ts:701",
     34
   ],
   [
@@ -4206,7 +4206,7 @@
     9,
     "the plugin browser shows these rows:",
     "missing dependency error",
-    "plugin/picker.steps.ts:352",
+    "plugin/picker.steps.ts:371",
     15
   ],
   [
@@ -4216,7 +4216,7 @@
     14,
     "the plugin browser shows these rows:",
     "missing holder warning",
-    "plugin/picker.steps.ts:352",
+    "plugin/picker.steps.ts:371",
     30
   ],
   [
@@ -4246,7 +4246,7 @@
     19,
     "the plugin browser shows these rows:",
     "lost focus",
-    "plugin/picker.steps.ts:352",
+    "plugin/picker.steps.ts:371",
     22
   ],
   [
@@ -4286,7 +4286,7 @@
     9,
     "the plugin browser shows these rows:",
     "missing saved data warning",
-    "plugin/picker.steps.ts:352",
+    "plugin/picker.steps.ts:371",
     15
   ],
   [
@@ -4296,7 +4296,7 @@
     19,
     "the plugin browser shows these rows:",
     "missing extra",
-    "plugin/picker.steps.ts:352",
+    "plugin/picker.steps.ts:371",
     19
   ],
   [
@@ -4306,7 +4306,7 @@
     10,
     "the browser reports \"app@tools (not declared in either configuration)\" and \"Will retain:\" without reload",
     "stale acceptance",
-    "plugin/picker.steps.ts:681",
+    "plugin/picker.steps.ts:700",
     11
   ],
   [
@@ -4326,7 +4326,7 @@
     20,
     "the browser reports \"✓ Removed marketplace tools and uninstalled lib.\" and \"Still needed by one@spare.\" with reload",
     "lost result",
-    "plugin/picker.steps.ts:681",
+    "plugin/picker.steps.ts:700",
     23
   ],
   [
@@ -4506,7 +4506,7 @@
     17,
     "the plugin browser shows these rows:",
     "wrong reason",
-    "plugin/picker.steps.ts:352",
+    "plugin/picker.steps.ts:371",
     18
   ],
   [
@@ -4516,7 +4516,7 @@
     17,
     "the plugin browser shows these rows:",
     "wrong reason",
-    "plugin/picker.steps.ts:352",
+    "plugin/picker.steps.ts:371",
     18
   ],
   [
@@ -4546,7 +4546,7 @@
     19,
     "the plugin browser shows these rows:",
     "wrong scope",
-    "plugin/picker.steps.ts:352",
+    "plugin/picker.steps.ts:371",
     23
   ],
   [
@@ -4556,7 +4556,7 @@
     18,
     "the plugin browser shows these rows:",
     "wrong reason",
-    "plugin/picker.steps.ts:352",
+    "plugin/picker.steps.ts:371",
     20
   ],
   [
@@ -4596,7 +4596,7 @@
     17,
     "the plugin browser shows these rows:",
     "lost names",
-    "plugin/picker.steps.ts:352",
+    "plugin/picker.steps.ts:371",
     19
   ],
   [
@@ -4626,7 +4626,7 @@
     18,
     "the plugin browser shows these rows:",
     "lost retry",
-    "plugin/picker.steps.ts:352",
+    "plugin/picker.steps.ts:371",
     21
   ],
   [
@@ -4736,7 +4736,7 @@
     9,
     "the plugin browser shows these rows:",
     "ignored query",
-    "plugin/picker.steps.ts:352",
+    "plugin/picker.steps.ts:371",
     20
   ],
   [
@@ -4746,7 +4746,7 @@
     18,
     "the plugin browser shows these rows:",
     "ignored query",
-    "plugin/picker.steps.ts:352",
+    "plugin/picker.steps.ts:371",
     23
   ],
   [
@@ -4756,7 +4756,7 @@
     20,
     "the plugin browser shows these rows:",
     "ignored query",
-    "plugin/picker.steps.ts:352",
+    "plugin/picker.steps.ts:371",
     22
   ],
   [
@@ -4766,7 +4766,7 @@
     17,
     "the plugin browser shows these rows:",
     "order",
-    "plugin/picker.steps.ts:352",
+    "plugin/picker.steps.ts:371",
     22
   ],
   [
@@ -4796,7 +4796,7 @@
     6,
     "the plugin browser shows these rows:",
     "stale offer",
-    "plugin/picker.steps.ts:352",
+    "plugin/picker.steps.ts:371",
     11
   ],
   [
@@ -4806,7 +4806,7 @@
     7,
     "the plugin browser shows these rows:",
     "ignored query",
-    "plugin/picker.steps.ts:352",
+    "plugin/picker.steps.ts:371",
     30
   ],
   [
@@ -4846,7 +4846,7 @@
     19,
     "the plugin browser shows these rows:",
     "lost row",
-    "plugin/picker.steps.ts:352",
+    "plugin/picker.steps.ts:371",
     21
   ],
   [
@@ -4886,7 +4886,7 @@
     15,
     "the plugin browser shows these rows:",
     "wrong selection",
-    "plugin/picker.steps.ts:352",
+    "plugin/picker.steps.ts:371",
     24
   ],
   [
@@ -4996,7 +4996,7 @@
     12,
     "the plugin picker terminal is 240 columns by 24 rows",
     "wrong width",
-    "plugin/picker.steps.ts:346",
+    "plugin/picker.steps.ts:365",
     15
   ],
   [
@@ -5006,7 +5006,7 @@
     15,
     "the plugin browser shows these rows:",
     "lost focus",
-    "plugin/picker.steps.ts:352",
+    "plugin/picker.steps.ts:371",
     23
   ],
   [
@@ -5016,7 +5016,7 @@
     15,
     "the plugin browser shows these rows:",
     "lost focus",
-    "plugin/picker.steps.ts:352",
+    "plugin/picker.steps.ts:371",
     23
   ],
   [
@@ -5026,7 +5026,7 @@
     15,
     "the plugin browser shows these rows:",
     "lost focus",
-    "plugin/picker.steps.ts:352",
+    "plugin/picker.steps.ts:371",
     23
   ],
   [
@@ -5036,7 +5036,7 @@
     14,
     "the plugin picker is closed without a duplicate notice",
     "lingering overlay",
-    "plugin/picker.steps.ts:392",
+    "plugin/picker.steps.ts:411",
     19
   ],
   [
@@ -5046,7 +5046,7 @@
     14,
     "the plugin picker is closed without a duplicate notice",
     "lingering overlay",
-    "plugin/picker.steps.ts:392",
+    "plugin/picker.steps.ts:411",
     19
   ],
   [
@@ -5056,7 +5056,7 @@
     13,
     "the plugin browser shows these rows:",
     "lost focus",
-    "plugin/picker.steps.ts:352",
+    "plugin/picker.steps.ts:371",
     21
   ],
   [
@@ -5186,7 +5186,7 @@
     14,
     "the plugin browser shows these rows:",
     "lost result",
-    "plugin/picker.steps.ts:352",
+    "plugin/picker.steps.ts:371",
     20
   ],
   [
@@ -5226,7 +5226,7 @@
     15,
     "the plugin browser shows these rows:",
     "wrong check",
-    "plugin/picker.steps.ts:352",
+    "plugin/picker.steps.ts:371",
     18
   ],
   [
@@ -5256,7 +5256,7 @@
     35,
     "both scopes' declarations and staged files are unchanged",
     "write on cancel",
-    "plugin/picker.steps.ts:602",
+    "plugin/picker.steps.ts:621",
     39
   ],
   [
@@ -5266,7 +5266,7 @@
     32,
     "only the project installation of \"app@tools\" and its base declaration and skill are removed",
     "lost sibling",
-    "plugin/picker.steps.ts:628",
+    "plugin/picker.steps.ts:647",
     38
   ],
   [
@@ -5276,7 +5276,7 @@
     21,
     "both scopes' declarations and staged files are unchanged",
     "write on cancel",
-    "plugin/picker.steps.ts:602",
+    "plugin/picker.steps.ts:621",
     22
   ],
   [
@@ -5286,7 +5286,7 @@
     25,
     "the plugin browser shows these rows:",
     "false no change",
-    "plugin/picker.steps.ts:352",
+    "plugin/picker.steps.ts:371",
     32
   ],
   [
@@ -5296,7 +5296,7 @@
     25,
     "the plugin browser shows these rows:",
     "missing retention warning",
-    "plugin/picker.steps.ts:352",
+    "plugin/picker.steps.ts:371",
     32
   ],
   [
@@ -5306,7 +5306,7 @@
     27,
     "both scopes' declarations and staged files are unchanged",
     "write on cancel",
-    "plugin/picker.steps.ts:602",
+    "plugin/picker.steps.ts:621",
     28
   ],
   [
@@ -5316,7 +5316,7 @@
     23,
     "both scopes' declarations and staged files are unchanged",
     "write on cancel",
-    "plugin/picker.steps.ts:602",
+    "plugin/picker.steps.ts:621",
     24
   ],
   [
@@ -5326,7 +5326,7 @@
     23,
     "both scopes' declarations and staged files are unchanged",
     "write on cancel",
-    "plugin/picker.steps.ts:602",
+    "plugin/picker.steps.ts:621",
     24
   ],
   [
@@ -5336,7 +5336,7 @@
     27,
     "both scopes' declarations and staged files are unchanged",
     "write on cancel",
-    "plugin/picker.steps.ts:602",
+    "plugin/picker.steps.ts:621",
     28
   ],
   [
@@ -5346,7 +5346,7 @@
     40,
     "both scopes' declarations and staged files are unchanged",
     "write on cancel",
-    "plugin/picker.steps.ts:602",
+    "plugin/picker.steps.ts:621",
     41
   ],
   [
@@ -5356,7 +5356,7 @@
     38,
     "both scopes' declarations and staged files are unchanged",
     "write on cancel",
-    "plugin/picker.steps.ts:602",
+    "plugin/picker.steps.ts:621",
     39
   ],
   [
@@ -5366,7 +5366,7 @@
     12,
     "the plugin browser shows these rows:",
     "unnamed removal",
-    "plugin/picker.steps.ts:352",
+    "plugin/picker.steps.ts:371",
     18
   ],
   [
@@ -5376,7 +5376,7 @@
     16,
     "both scopes' declarations and staged files are unchanged",
     "write on cancel",
-    "plugin/picker.steps.ts:602",
+    "plugin/picker.steps.ts:621",
     23
   ],
   [
@@ -5396,7 +5396,7 @@
     8,
     "the plugin browser shows these rows:",
     "offered removal",
-    "plugin/picker.steps.ts:352",
+    "plugin/picker.steps.ts:371",
     13
   ],
   [
@@ -5426,7 +5426,7 @@
     13,
     "the plugin browser shows these rows:",
     "offered removal",
-    "plugin/picker.steps.ts:352",
+    "plugin/picker.steps.ts:371",
     16
   ],
   [
@@ -5446,7 +5446,7 @@
     18,
     "the plugin browser shows these rows:",
     "missing new dependent",
-    "plugin/picker.steps.ts:352",
+    "plugin/picker.steps.ts:371",
     29
   ],
   [
@@ -5466,7 +5466,7 @@
     9,
     "the plugin browser shows these rows:",
     "lost row",
-    "plugin/picker.steps.ts:352",
+    "plugin/picker.steps.ts:371",
     14
   ],
   [
@@ -5506,7 +5506,7 @@
     19,
     "the plugin browser shows these rows:",
     "lost notice",
-    "plugin/picker.steps.ts:352",
+    "plugin/picker.steps.ts:371",
     20
   ],
   [
@@ -5526,7 +5526,7 @@
     8,
     "the browser reports \"✓ Marketplace tools is already up to date.\" and \"❯ Update marketplace\" without reload",
     "lost result",
-    "plugin/picker.steps.ts:681",
+    "plugin/picker.steps.ts:700",
     11
   ],
   [
@@ -5536,7 +5536,7 @@
     16,
     "the plugin browser shows these rows:",
     "lost result",
-    "plugin/picker.steps.ts:352",
+    "plugin/picker.steps.ts:371",
     18
   ],
   [
@@ -5616,7 +5616,7 @@
     18,
     "the plugin browser shows these rows:",
     "wrong neighbor",
-    "plugin/picker.steps.ts:352",
+    "plugin/picker.steps.ts:371",
     20
   ],
   [
@@ -5636,7 +5636,7 @@
     11,
     "the plugin browser shows these rows:",
     "lost omission",
-    "plugin/picker.steps.ts:352",
+    "plugin/picker.steps.ts:371",
     13
   ],
   [
@@ -5646,7 +5646,7 @@
     12,
     "the plugin browser shows these rows:",
     "wrong reason",
-    "plugin/picker.steps.ts:352",
+    "plugin/picker.steps.ts:371",
     14
   ],
   [
@@ -5656,7 +5656,7 @@
     10,
     "the plugin browser shows these rows:",
     "hidden omission",
-    "plugin/picker.steps.ts:352",
+    "plugin/picker.steps.ts:371",
     12
   ],
   [
@@ -5666,7 +5666,7 @@
     8,
     "the plugin browser shows these rows:",
     "wrong reason",
-    "plugin/picker.steps.ts:352",
+    "plugin/picker.steps.ts:371",
     12
   ],
   [
@@ -5676,7 +5676,7 @@
     9,
     "the plugin browser shows these rows:",
     "repeated omission",
-    "plugin/picker.steps.ts:352",
+    "plugin/picker.steps.ts:371",
     11
   ],
   [
@@ -5686,7 +5686,7 @@
     9,
     "the plugin browser shows these rows:",
     "false loss",
-    "plugin/picker.steps.ts:352",
+    "plugin/picker.steps.ts:371",
     11
   ],
   [
@@ -5696,7 +5696,7 @@
     12,
     "the plugin browser shows these rows:",
     "lost omission",
-    "plugin/picker.steps.ts:352",
+    "plugin/picker.steps.ts:371",
     14
   ],
   [
@@ -5706,7 +5706,7 @@
     8,
     "the plugin browser shows these rows:",
     "lost versions",
-    "plugin/picker.steps.ts:352",
+    "plugin/picker.steps.ts:371",
     14
   ],
   [
@@ -5726,7 +5726,7 @@
     10,
     "the plugin browser shows these rows:",
     "false reload",
-    "plugin/picker.steps.ts:352",
+    "plugin/picker.steps.ts:371",
     11
   ],
   [
@@ -5736,7 +5736,7 @@
     17,
     "the plugin browser shows these rows:",
     "lost omission",
-    "plugin/picker.steps.ts:352",
+    "plugin/picker.steps.ts:371",
     18
   ],
   [
@@ -5756,7 +5756,7 @@
     10,
     "the plugin browser shows these rows:",
     "lost omission",
-    "plugin/picker.steps.ts:352",
+    "plugin/picker.steps.ts:371",
     11
   ],
   [
@@ -5766,7 +5766,7 @@
     17,
     "both scopes' declarations and staged files are unchanged",
     "newer version",
-    "plugin/picker.steps.ts:602",
+    "plugin/picker.steps.ts:621",
     20
   ],
   [
@@ -5776,7 +5776,7 @@
     17,
     "both scopes' declarations and staged files are unchanged",
     "newer version",
-    "plugin/picker.steps.ts:602",
+    "plugin/picker.steps.ts:621",
     20
   ],
   [
@@ -5786,7 +5786,7 @@
     14,
     "the plugin browser shows these rows:",
     "lost versions",
-    "plugin/picker.steps.ts:352",
+    "plugin/picker.steps.ts:371",
     15
   ],
   [
@@ -5796,7 +5796,7 @@
     15,
     "both scopes' declarations and staged files are unchanged",
     "newer version",
-    "plugin/picker.steps.ts:602",
+    "plugin/picker.steps.ts:621",
     18
   ],
   [
@@ -5806,7 +5806,7 @@
     19,
     "both scopes' declarations and staged files are unchanged",
     "newer version",
-    "plugin/picker.steps.ts:602",
+    "plugin/picker.steps.ts:621",
     22
   ],
   [
@@ -5816,7 +5816,7 @@
     11,
     "the plugin browser shows these rows:",
     "wrong reason",
-    "plugin/picker.steps.ts:352",
+    "plugin/picker.steps.ts:371",
     13
   ],
   [
@@ -5826,7 +5826,7 @@
     11,
     "the plugin browser shows these rows:",
     "false reload",
-    "plugin/picker.steps.ts:352",
+    "plugin/picker.steps.ts:371",
     13
   ],
   [
@@ -5836,7 +5836,7 @@
     10,
     "the plugin browser shows these rows:",
     "wrong reason",
-    "plugin/picker.steps.ts:352",
+    "plugin/picker.steps.ts:371",
     11
   ],
   [
@@ -5846,7 +5846,7 @@
     9,
     "the plugin browser shows these rows:",
     "wrong reason",
-    "plugin/picker.steps.ts:352",
+    "plugin/picker.steps.ts:371",
     11
   ],
   [
@@ -5856,7 +5856,7 @@
     12,
     "both scopes' declarations and staged files are unchanged",
     "newer version",
-    "plugin/picker.steps.ts:602",
+    "plugin/picker.steps.ts:621",
     12
   ],
   [
@@ -5896,7 +5896,7 @@
     12,
     "the plugin browser shows these rows:",
     "lost names",
-    "plugin/picker.steps.ts:352",
+    "plugin/picker.steps.ts:371",
     17
   ],
   [
@@ -5906,7 +5906,7 @@
     14,
     "the plugin browser shows these rows:",
     "wrong reason",
-    "plugin/picker.steps.ts:352",
+    "plugin/picker.steps.ts:371",
     18
   ],
   [
@@ -5926,7 +5926,7 @@
     11,
     "the browser says \"Fetching ghp…   Cancel ^X\" above its hints",
     "lost cancel",
-    "plugin/operations.steps.ts:88",
+    "plugin/operations.steps.ts:104",
     25
   ],
   [
@@ -5956,7 +5956,7 @@
     11,
     "the plugin browser shows these rows:",
     "lost omission",
-    "plugin/picker.steps.ts:352",
+    "plugin/picker.steps.ts:371",
     17
   ],
   [
@@ -5976,7 +5976,7 @@
     9,
     "both scopes' declarations and staged files are unchanged",
     "write on cancel",
-    "plugin/picker.steps.ts:602",
+    "plugin/picker.steps.ts:621",
     16
   ],
   [
@@ -5986,7 +5986,7 @@
     12,
     "the plugin browser shows these rows:",
     "lost omission",
-    "plugin/picker.steps.ts:352",
+    "plugin/picker.steps.ts:371",
     17
   ],
   [
@@ -6006,7 +6006,7 @@
     8,
     "the browser reports \"Install failed for app\" and \"EISDIR\" without reload",
     "lost result",
-    "plugin/picker.steps.ts:681",
+    "plugin/picker.steps.ts:700",
     14
   ],
   [
@@ -6016,7 +6016,7 @@
     16,
     "the browser saves the stub server for the active mcp implementation",
     "absent server",
-    "plugin/picker.steps.ts:537",
+    "plugin/picker.steps.ts:556",
     17
   ],
   [
@@ -6026,7 +6026,7 @@
     8,
     "the plugin browser shows these rows:",
     "wrong reason",
-    "plugin/picker.steps.ts:352",
+    "plugin/picker.steps.ts:371",
     14
   ],
   [
@@ -6036,7 +6036,7 @@
     45,
     "the plugin browser shows these rows:",
     "lost row",
-    "plugin/picker.steps.ts:352",
+    "plugin/picker.steps.ts:371",
     56
   ],
   [
@@ -6056,7 +6056,7 @@
     12,
     "the plugin browser shows these rows:",
     "false support",
-    "plugin/picker.steps.ts:352",
+    "plugin/picker.steps.ts:371",
     17
   ],
   [
@@ -6066,7 +6066,7 @@
     8,
     "the plugin browser shows these rows:",
     "missing fact",
-    "plugin/picker.steps.ts:352",
+    "plugin/picker.steps.ts:371",
     15
   ],
   [
@@ -6076,7 +6076,7 @@
     9,
     "the plugin browser shows these rows:",
     "missing fact",
-    "plugin/picker.steps.ts:352",
+    "plugin/picker.steps.ts:371",
     14
   ],
   [
@@ -6086,7 +6086,7 @@
     13,
     "the plugin browser shows these rows:",
     "stale state",
-    "plugin/picker.steps.ts:352",
+    "plugin/picker.steps.ts:371",
     18
   ],
   [
@@ -6096,7 +6096,7 @@
     17,
     "the plugin browser shows these rows:",
     "lost omission",
-    "plugin/picker.steps.ts:352",
+    "plugin/picker.steps.ts:371",
     17
   ],
   [
@@ -6126,7 +6126,7 @@
     10,
     "the plugin browser shows these rows:",
     "hidden omission",
-    "plugin/picker.steps.ts:352",
+    "plugin/picker.steps.ts:371",
     12
   ],
   [
@@ -6136,7 +6136,7 @@
     17,
     "both scopes' declarations and staged files are unchanged",
     "newer version",
-    "plugin/picker.steps.ts:602",
+    "plugin/picker.steps.ts:621",
     20
   ]
 ]
